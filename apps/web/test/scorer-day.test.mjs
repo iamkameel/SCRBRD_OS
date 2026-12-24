@@ -13,8 +13,9 @@ import { readFileSync } from "node:fs";
 import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
 import {
   SECTION_ORDER, SANDBOX_WORDS, WEEK_DAYS, boardOfLog, finishedPilots, homeSections, nowItems, p0Items, scoreLine, startWords, weekOf,
-  lastRecord, liveOffPhone, recordWords,
+  lastRecord, liveOffPhone, recordWords, phoneCardMatch, splitNow,
 } from "../src/lib/scorerDay.js";
+import { cardModel } from "../src/lib/matchCard.js";
 import { homeRow, scoredOf } from "../src/lib/boardOfLog.js";
 import { summarise } from "../src/lib/practice.js";
 import { heldByMatch, pendingByMatch } from "../src/lib/deviceMatches.js";
@@ -259,16 +260,25 @@ group("This week: the next seven days of his list");
   ok("the rest are counted, for the Match Centre", later === 2, later);
   ok("his order is kept (appointed first, as lib/scorerHome.js sorted it)", week[0].match.id === "d6");
   ok("none: none", weekOf({ items: [], shown: [] }, NOW).week.length === 0);
+  // Kameel, 17 Dec 2026: the live match was under both Now and This week.
+  const once = weekOf({ items, shown: items }, NOW, { above: new Set(["live", "d0"]) });
+  ok("a fixture drawn above (Now's live card, a match on this phone) is not drawn again", once.week.map((i) => i.match.id).join() === "d6,nodate", once.week.map((i) => i.match.id));
+  ok("...nor counted as later", once.later === 2, once.later);
 }
 
 group("Start: the pad's own setup, its words from what SCRBRD said");
 {
-  ok("granted and switched on: Start Pilot Match, sent live, team names only in public",
-    startWords({ sync: true, granted: true }).action === "Start Pilot Match" && /score and team names only/.test(startWords({ sync: true, granted: true }).note));
-  ok("switched off (as shipped): a Practice Match, and it says it stays on this phone",
-    startWords({ sync: false, granted: false }).action === "Start Practice Match" && /stays on this phone/.test(startWords({ sync: false }).note));
-  ok("not granted: says so", startWords({ sync: true, granted: false }).state === "not_granted" && /can't send/.test(startWords({ sync: true, granted: false }).note));
-  ok("never asked and nothing remembered: not assumed", startWords(null).state === "unknown" && startWords(null).action === "Start Practice Match");
+  // Sentence case, and what happens said plainly, never a server's limit as a fault (Kameel, 17 Dec 2026).
+  ok("granted and switched on: Start pilot match, sent live, team names only in public",
+    startWords({ sync: true, granted: true }).action === "Start pilot match" && /score and team names only/.test(startWords({ sync: true, granted: true }).note));
+  ok("switched off (as shipped): a practice match, and what happens to it, plainly",
+    startWords({ sync: false, granted: false }).action === "Start practice match"
+    && startWords({ sync: false }).note.endsWith("A practice match stays on this phone and isn't sent or counted."));
+  ok("not granted: the same plain words, its own state", startWords({ sync: true, granted: false }).state === "not_granted"
+    && startWords({ sync: true, granted: false }).note.endsWith("A practice match stays on this phone and isn't sent or counted."));
+  ok("never asked and nothing remembered: not assumed", startWords(null).state === "unknown" && startWords(null).action === "Start practice match");
+  ok("...no state presents the server as at fault", [{ sync: false }, { sync: true, granted: false }, null].every((st) =>
+    !/could not be asked|not switched on|can't send|so this one/.test(startWords(st).note)));
   ok("still asking: says so", startWords(null, true).state === "loading" && /Checking/.test(startWords(null, true).note));
   ok("every state says what the setup asks: venue, both sides, their players", ["pilot", "off", "unknown"].every((k) =>
     /Venue/.test(startWords(k === "pilot" ? { sync: true, granted: true } : k === "off" ? { sync: false } : null).note)));
@@ -304,6 +314,45 @@ group("After a match: the plain record (§3.9), and Now's live fixture not on th
   const off = liveOffPhone(items, [{ kind: "fixture", matchId: "m-here" }, { kind: "practice", matchId: "m-live" }]);
   ok("Now's live fixtures: his side's live ones this phone does not hold", off.length === 1 && off[0].match.id === "m-live", off.map((i) => i.match.id));
   ok("...none live: none", liveOffPhone([{ match: { id: "m", status: "complete" } }], []).length === 0 && liveOffPhone(null, null).length === 0);
+}
+
+group("Now is today's; what this phone started earlier is Unfinished on this phone (17 Dec 2026)");
+{
+  // NOW is Thursday 12 Nov 10:00 SA. 21:59 UTC on the 11th is 23:59 SA on the 11th; 22:01 UTC is 00:01 SA on the 12th.
+  const row = (/** @type {string} */ id, /** @type {string} */ at, over = {}) => ({ key: id, kind: "practice", matchId: id, savedAt: Date.parse(at), ...over });
+  const items = [
+    row("practice-today", "2026-11-12T06:00:00Z"),
+    row("practice-just", "2026-11-11T22:01:00Z"),
+    row("practice-yesterday", "2026-11-11T21:59:00Z"),
+    row("practice-27nov", "2026-10-27T10:00:00Z"),
+    row("fix-live-old", "2026-11-10T10:00:00Z", { kind: "fixture", match: { id: "fix-live-old", status: "live" } }),
+    row("fix-old", "2026-11-10T10:00:00Z", { kind: "fixture", match: { id: "fix-old", status: "upcoming" } }),
+    { key: "nosave", kind: "pilot", matchId: "pilot-nosave", savedAt: null },
+  ];
+  const { now: today, unfinished } = splitNow(items, NOW);
+  ok("today's work stays in Now, by the SA day (00:01 SA counts, 23:59 the day before does not)",
+    today.map((i) => i.key).join() === "practice-today,practice-just,fix-live-old", today.map((i) => i.key));
+  ok("...a fixture the server says is live stays in Now, whenever this phone last saved it", today.some((i) => i.key === "fix-live-old"));
+  ok("anything older is Unfinished on this phone, one saved with no time too",
+    unfinished.map((i) => i.key).join() === "practice-yesterday,practice-27nov,fix-old,nosave", unfinished.map((i) => i.key));
+  ok("every item once", today.length + unfinished.length === items.length);
+}
+
+group("A match this phone has scored has started: its card says so (17 Dec 2026)");
+{
+  const fix = nowItems({ fixtures: [{ matchId: "f1", title: "Hilton College U16B v Kearsney College", events: log(4, 2, 1), curIn: 0, overs: 20, savedAt: NOW,
+    match: { id: "f1", homeTeam: "Hilton U13B", awayTeam: "Kearsney U13B", homeLabel: "Hilton College U13B", status: "upcoming", date: "2026-11-12", time: null } }],
+    pending: new Map(), held: new Map() })[0];
+  ok("the phone's log is folded for the card", fix.fold?.innings?.length === 1 && fix.fold.innings[0].runs === 7, fix.fold?.innings?.[0]?.runs);
+  const m = phoneCardMatch(fix);
+  const card = cardModel({ match: m, fold: fix.fold, now: NOW });
+  ok("a fixture the server still lists as to come, with balls on this phone: Live, never Not started or To be arranged",
+    card.state.kind === "live" && card.state.words === "Live" && !/Not started|To be arranged/.test(`${card.sentence.text} ${card.state.words}`), card);
+  ok("...its score from the phone's log, its side named in full", card.sides[0].name.full === "Hilton College U13B" && card.sides[0].score === "7/0 · 0.3 overs" && card.sides[0].batting === true, card.sides[0]);
+  ok("...nothing in on this phone: the server's word stands", phoneCardMatch({ ...fix, fold: null }).status === "upcoming");
+  ok("...a match the server says is over, called off or postponed keeps that", ["complete", "postponed", "live"].every((st) =>
+    phoneCardMatch({ ...fix, match: { ...fix.match, status: st } }).status === st));
+  ok("...with no server answer (no status), balls on it: live", phoneCardMatch({ ...fix, match: { ...fix.match, status: undefined } }).status === "live");
 }
 
 console.log(`\n${"─".repeat(52)}\nSCORER DAY: ${pass} passed, ${fail} failed`);

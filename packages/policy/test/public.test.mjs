@@ -429,6 +429,9 @@ const HAND_WRITTEN_SINCE_47 = {
   lift_seat: {},
   // db/105: a coach's target for a boy is never public as a whole (N5).
   development_target: {},
+  // db/208: the words a coach chose to show one boy and his parents. Refused
+  // whole (N5), beside the note it is a copy of.
+  development_note_share: {},
   // db/109: how and why a guardian's link ended is never public as a whole (N4).
   guardian_link_ending: {},
   // db/124: which union opened a boy's passport is never public as a whole (N5).
@@ -461,6 +464,12 @@ const HAND_WRITTEN_SINCE_47 = {
   player_born_notice: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
+  // db/201: which guardian was reminded about which boy's unanswered fixture is never public as a whole (N4).
+  availability_reminder: {},
+  // db/201: which guardian was told the boy's answer given by someone else, and the answer, is never public as a whole (N2).
+  availability_answer_told: {},
+  // db/203: the name on a boy's sign-in before and after his record was corrected is never public as a whole (N4).
+  account_name_change: {},
 };
 
 /** The db/NN files from 47 on, which is where hand-written pupil tables are held to this. */

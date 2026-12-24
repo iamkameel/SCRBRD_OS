@@ -30,6 +30,7 @@
  * so `level` belongs on the team from the start, even while only `school`
  * exists.
  */
+import { onSaClock } from "./sa-day.mjs";
 
 /** Where a team sits. Only `school` is populated today; the rest are the path. */
 export const LEVELS = Object.freeze(["school", "club", "provincial", "national"]);
@@ -239,9 +240,10 @@ const SEASON_END_OFFSET = 1;
 export function seasonYearFor(onDate, level = "school") {
   const ref = onDate instanceof Date ? onDate : new Date(onDate);
   if (Number.isNaN(ref.getTime())) return null;
-  const year = ref.getUTCFullYear();
+  const day = onSaClock(ref);
+  const year = day.getUTCFullYear();
   if (!SEASON_SPANS_NEW_YEAR[level]) return year;
-  return ref.getUTCMonth() + 1 >= SEASON_START_MONTH ? year + SEASON_END_OFFSET : year;
+  return day.getUTCMonth() + 1 >= SEASON_START_MONTH ? year + SEASON_END_OFFSET : year;
 }
 
 /**

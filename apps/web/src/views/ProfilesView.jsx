@@ -8,9 +8,9 @@ import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader, Select } fro
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
-import { useLive, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
+import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsAsHeld } from "../lib/held.js";
+import { holdsForPlayer } from "../lib/held.js";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -22,6 +22,9 @@ import { SealMark } from "../ui/sealMark.jsx";
 import { rowRate } from "../lib/compare.js";
 import { honourWords, isSealed, isWithdrawn, provenanceOf } from "../lib/recognitionWords.js";
 import { staffDutyWord } from "../lib/personProfile.js";
+import { useMedia } from "../ui/useMedia.js";
+import { CantSeePage } from "../ui/cantSee.jsx";
+import { teamsOf } from "../lib/teamContext.js";
 
 // ══════════════════════════════════════════════════════
 //  SETTINGS / RBAC VIEW
@@ -36,10 +39,14 @@ import { staffDutyWord } from "../lib/personProfile.js";
 // ══════════════════════════════════════════════════════
 /**
  * `addressed`: the player an address named (/app/players/:id, lib/things.js). Opened on him where the roster
- * read holds him; where it does not, the page says it is not one this account can open, and shows nothing of
- * him. `onSelectPlayer`: the shell keeps the address on the player in view.
+ * read holds him; where it does not, the shared "You can't see this page" screen (ui/cantSee.jsx), the same
+ * whether he exists or not, and nothing of him. `onSelectPlayer`: the shell keeps the address on the player in
+ * view; `onClearAddress`: leaves it (a phone's "All players"); `onOpenMatch`: a match's own page, by its address.
+ *
+ * His page (slice 24c, views/profiles/player.jsx): on a phone it is the whole screen, the list behind "All
+ * players"; at a desk (1200 and wider) its panel form stands beside the list, his record beside it.
  */
-function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, onSelectPlayer = null }) {
+function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, onSelectPlayer = null, onClearAddress = null, onOpenMatch = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
   const COACHES = useRows("coaches", role);
@@ -59,7 +66,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const rosterRead = CAREER.read;
   const skillsRead = useSkills(role, nonce);
   const SKILLS_MATRIX = skillsRead.skills;
-  const mayReadSkills = holdsAsHeld(role, "player.development.read");
   const STAFF = useRows("staff", role);
   const TRAINING_SESSIONS = useRows("training", role);
   // How a boy is out, and how a bowler takes his wickets — one fetch, long
@@ -72,6 +78,9 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   // A boy's page opens on his Journey (Kameel, 3 Dec 2026); a coach's on its overview.
   const [tab,     setTab]     = useState("journey");
   const [teamF,   setTeamF]   = useState("all");
+  // Slice 24c: a phone draws his page alone; a desk draws its panel form beside the list and his record.
+  const narrow = useMedia("(max-width: 880px)");
+  const desk = useMedia("(min-width: 1200px)");
 
   // Resolve target on first render, then consume it so a later manual
   // visit to Profiles doesn't re-select a stale deep-link target. A target
@@ -83,6 +92,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const selStaff  = filterRecord(role,"profiles",STAFF.find(s=>s.id===selId));
   const selEntity = selPlayer || selCoach || selStaff;
 
+  // Back to the list: the address is left, and nobody is open.
+  const leavePlayer = () => { setSelId(null); onClearAddress?.(); };
   const handleSelect = (id, category) => {
     setSelId(id);
     setCat(category);
@@ -123,59 +134,31 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   // ── Player Profile Panel ──
   const PlayerProfile = ({p}) => {
     const skills = SKILLS_MATRIX[p.id];
+    // Asked of THIS boy: a parent on the staff holds it for her own child alone (db/207).
+    const mayReadSkills = holdsForPlayer(role, "player.development.read", p.id);
     // What the skills read says about THIS boy: reading, could not read, may
     // not read, or read and nothing for him: not assessed yet, which is not a
     // radar of zeros.
     const skillsSaid = readStateFor(skillsRead, skills ? [skills] : [], { what: "skills assessments", mayRead: mayReadSkills });
     const inj = INJURIES.find(i=>i.player===p.id);
     const rCol = p.role==="BAT"?D.sky:p.role==="BOWL"?D.violet:p.role==="ALL"?D.emerald:D.amber;
+    // The coaches' notes, for a reader of them who has no Skills screen to read them on: the principal
+    // (Kameel, 24 Dec 2026). Everybody else who may read one reads it there.
+    const readsNotes = !mayReadSkills && holdsForPlayer(role, "player.note.read", p.id);
     // "conduct" is staff-only by product decision; see rbac/conduct.js.
-    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsConduct(role)?["conduct"]:[])];
-    // The read's own school name, or nothing: never a lookup in a sample list
-    // and never a guess at which school a boy belongs to.
-    const schoolInfo = p.schoolName ?? null;
+    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsNotes?["coaches' notes"]:[]),...(readsConduct(role)?["conduct"]:[])];
 
     return (
-      <div style={{flex:1,overflowY:"auto"}}>
-        {/* Hero header */}
-        <div style={{background:`linear-gradient(135deg,${rCol}18,${D.surf1} 60%)`,padding:"24px",borderBottom:`1px solid ${D.border}`}}>
-          <div style={{display:"flex",gap:"18px",alignItems:"flex-start",flexWrap:"wrap"}}>
-            <div style={{position:"relative"}}>
-              <div style={{width:"72px",height:"72px",borderRadius:"50%",background:rCol+"2a",border:`3px solid ${rCol}55`,display:"flex",alignItems:"center",justifyContent:"center"}}>
-                <span style={{fontFamily:D.head,fontSize:"24px",fontWeight:800,color:rCol}}>{p.name.split(" ").map(w=>w[0]).join("").slice(0,2)}</span>
-              </div>
-              {seesFitness&&<div style={{position:"absolute",bottom:0,right:0,width:"18px",height:"18px",borderRadius:"50%",background:p.fitness==="fit"?D.emerald:p.fitness==="injured"?D.rose:D.amber,border:`2px solid ${D.surf1}`}}/>}
-            </div>
-            <div style={{flex:1}}>
-              <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap",marginBottom:"4px"}}>
-                <span style={{fontFamily:D.head,fontSize:"22px",fontWeight:800,color:D.textPrimary}}>{p.name}</span>
-                {p.cap&&<span style={{padding:"2px 8px",borderRadius:D.pill,background:D.amber+"22",border:`1px solid ${D.amber}33`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.amber}}>{p.cap==="c"?"CAPTAIN":"VICE CAPTAIN"}</span>}
-              </div>
-              <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"8px"}}>
-                <Badge color={rCol}>{p.role==="BAT"?"Batter":p.role==="BOWL"?"Bowler":p.role==="ALL"?"Allrounder":"WK Batter"}</Badge>
-                <Badge color={D.sky}>{[schoolInfo, p.team].filter(Boolean).join(" · ")}</Badge>
-                {seesFitness&&<Badge color={p.fitness==="fit"?D.emerald:p.fitness==="injured"?D.rose:D.orange}>{p.fitness}</Badge>}
-                {p.batHand&&<Badge color={D.textMuted}>{p.batHand}HB · {p.bowlArm}{p.bowlArm?"A":""} {p.bowlStyle==="F"?"Fast":p.bowlStyle==="S"?"Spin":"Medium"}</Badge>}
-              </div>
-              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,maxWidth:"520px",lineHeight:1.5}}>{p.bio}</div>
-            </div>
-            <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
-              {p.born&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
-                <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Born</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginTop:"2px"}}>{humanDob(p.born)}</div>
-              </div>}
-              {p.height&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
-                <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Height</div>
-                <div style={{fontFamily:D.mono,fontSize:"13px",fontWeight:700,color:D.textPrimary,marginTop:"2px"}}>{p.height}</div>
-              </div>}
-              {p.weight&&<div style={{textAlign:"center",padding:"8px 12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.border}`}}>
-                <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>Weight</div>
-                <div style={{fontFamily:D.mono,fontSize:"13px",fontWeight:700,color:D.textPrimary,marginTop:"2px"}}>{p.weight}</div>
-              </div>}
-            </div>
-          </div>
-        </div>
-
+      <div style={{flex:1,minWidth:0,display:"grid",gridTemplateColumns:desk?"320px minmax(0,1fr)":"minmax(0,1fr)",gap:"16px",alignItems:"start"}}>
+        {/* His page (slice 24c): who he is, his next answer, his figures and form, his load and skills, and the
+            actions. A panel beside his record at a desk; the head of the page on a phone. */}
+        <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
+          <PlayerPage key={p.id} player={p} role={role} form={desk?"panel":"page"}
+            skills={skills} skillsRead={skillsRead} mayReadSkills={mayReadSkills} seesFitness={seesFitness}
+            figuresFailed={rosterRead.state==="partial"} teams={teamsOf(PLAYERS.filter((x)=>x.school===p.school))}
+            onChanged={retry} onLeft={()=>{ retry(); setSelId(null); onClearAddress?.(); }} onOpenMatch={onOpenMatch}/>
+        </Suspense>
+      <div data-testid="player-record" style={{minWidth:0}}>
         {/* What the school says about him, what he has earned, what happened.
             Read per boy under player.profile.read; empty means nothing, or
             nothing the reader may see, and either way no card. */}
@@ -188,7 +171,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
         {/* Tab nav */}
         <div style={{display:"flex",gap:"4px",padding:"10px 16px",borderBottom:`1px solid ${D.border}`,overflowX:"auto"}}>
           {tabs.map(t=>(
-            <button key={t} onClick={()=>setTab(t)} className="pressBtn" data-testid={`profile-tab-${t.replace(/ /g,"-")}`} style={{
+            <button key={t} onClick={()=>setTab(t)} className="pressBtn" data-testid={`profile-tab-${t.replace(/'/g,"").replace(/ /g,"-")}`} style={{
               padding:"0 14px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",textTransform:"capitalize",flexShrink:0,
               border:`1px solid ${tab===t?rCol+"55":D.border}`,background:tab===t?rCol+"12":"transparent",
               fontFamily:D.body,fontSize:"12px",fontWeight:tab===t?600:400,color:tab===t?rCol:D.textMuted,
@@ -246,7 +229,13 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                 )}
                 <Card sx={{padding:"14px"}}>
                   <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>PERSONAL</div>
+                  {/* What the old head of his page drew (slice 24c moved his name, side and role into his page):
+                      the same fields, each only where his read carries it. */}
+                  {p.bio&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5,marginBottom:"6px"}}>{p.bio}</div>}
                   {[
+                    ...(p.born?[["Born", humanDob(p.born)]]:[]),
+                    ...(p.height?[["Height", p.height]]:[]),
+                    ...(p.weight?[["Weight", p.weight]]:[]),
                     ["Hometown",    p.hometown||"—"],
                     ["School House",p.houseAtSchool||"—"],
                     ["Batting Pos", p.battingPos?`No. ${p.battingPos}`:"—"],
@@ -465,6 +454,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
           {/* CONDUCT TAB — staff only; RLS is the real guard */}
           {tab==="conduct"&&readsConduct(role)&&<ConductTab player={p} role={role}/>}
 
+          {tab==="coaches' notes"&&readsNotes&&<CoachNotesTab key={p.id} player={p} role={role}/>}
+
           {/* DEVELOPMENT TAB */}
           {tab==="development"&&(
             <div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
@@ -480,7 +471,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                           return (
                             <div key={skill} style={{display:"flex",alignItems:"center",gap:"10px"}}>
                               <div style={{width:"90px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,textTransform:"capitalize"}}>{skill}</div>
-                              <div style={{flex:1,height:"6px",borderRadius:"3px",background:D.surf3,overflow:"hidden"}}>
+                              <div style={{flex:1,height:"6px",borderRadius:"3px",background:T.fill.track,overflow:"hidden"}}>
                                 <div style={{height:"100%",width:`${score}%`,borderRadius:"3px",background:sc,transition:"width .6s"}}/>
                               </div>
                               <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:sc,width:"28px",textAlign:"right"}}>{score}</div>
@@ -501,6 +492,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             </div>
           )}
         </div>
+      </div>
       </div>
     );
   };
@@ -538,10 +530,16 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   return (
     <div className="os-page">
       <SectionHeader title="Profiles" sub="Players · Coaches · Officials · Staff · Schools — their journeys, records and honours" color={D.violet}/>
-      {addressRefused && (
-        <Card sx={{ padding: "14px 16px", marginBottom: "16px" }} data-testid="address-refused">
-          <span role="status" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>This player&apos;s page is not one this account can open. The players below are the ones it can.</span>
-        </Card>
+      {/* Slice 24c: on a phone, his page (or the can't-see screen) is the whole screen; the list waits behind
+          "All players". At a desk the list stays beside it. */}
+      {narrow&&cat==="players"&&(selPlayer||addressRefused)&&(
+        <div style={{marginBottom:"12px"}}>
+          <button type="button" className="pressBtn" data-testid="profiles-all-players" onClick={leavePlayer} style={{
+            minHeight:px(T.floor.target),padding:"0 16px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${D.border}`,
+            background:"transparent",fontFamily:D.body,fontSize:"16px",fontWeight:600,color:D.textPrimary,display:"inline-flex",alignItems:"center",gap:"6px"}}>
+            <Icon name="chevron-left"/> All players
+          </button>
+        </div>
       )}
 
       {cat==="officials"&&lazyArea(<OfficialsArea role={role} staff={STAFF} catTabs={catTabs}/>)}
@@ -549,7 +547,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
       {cat!=="officials"&&cat!=="schools"&&(
       <div style={{display:"grid",gridTemplateColumns:"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
         {/* Left: entity list */}
-        <div>
+        <div hidden={narrow&&cat==="players"&&(!!selPlayer||addressRefused)} data-testid="profiles-list">
           {catTabs}
 
           {cat==="players"&&(
@@ -633,7 +631,14 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
 
         {/* Right: profile detail */}
         <div style={{minHeight:"500px",display:"flex",flexDirection:"column"}}>
-          {!selId&&(
+          {addressRefused&&cat==="players"&&(
+            <CantSeePage testid="address-refused" action={narrow?null:{label:"Back to the players",onClick:leavePlayer,testid:"address-refused-back"}}/>
+          )}
+          {/* An address whose roster read has not answered yet: nothing of anybody until it has. */}
+          {!!addressed&&selId===addressed&&!selEntity&&!addressRefused&&rosterRead.state==="loading"&&(
+            <ReadState read={{state:"loading",sentence:"Reading this page…"}} compact/>
+          )}
+          {!selId&&!addressRefused&&(
             <Card sx={{padding:"60px",textAlign:"center",flex:1}}>
               <div style={{fontSize:"48px",marginBottom:"16px",color:D.textMuted}}><Icon name="user"/></div>
               <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>Select a Profile</div>
@@ -827,6 +832,25 @@ function PassportCard({ playerId, role }) {
  * school named, his own coach), as it always was.
  */
 const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
+/**
+ * What his coaches have written about him, to read and nothing else: the words, the day, the subject, the coach,
+ * what it did to a rating, and whether it was shared or withdrawn. Read only when the tab is open, and logged as
+ * every read of a note is.
+ */
+function CoachNotesTab({ player, role }) {
+  const [nonce, setNonce] = useState(0);
+  const read = useNotes(role, player.id, nonce);
+  const said = readStateFor(read, read.notes, { what: "the coaches' notes" });
+  return (
+    <Card sx={{padding:"16px"}} data-testid="profile-coach-notes">
+      {read.notes.length ? <Suspense fallback={null}><CoachNotes notes={read.notes}/></Suspense>
+        : said.state==="empty" ? <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted}}>No coach has written a note about him.</div>
+        : <ReadState testId="profile-notes-read-state" read={said} onRetry={()=>setNonce(n=>n+1)} compact/>}
+    </Card>
+  );
+}
+const CoachNotes = lazy(() => import("./skills/CoachNotes.jsx").then((m) => ({ default: m.CoachNotes })));
+
 // A boy's Journey tab (3 Dec 2026): its own chunk, read only when the tab is open.
 const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
 // A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.
@@ -835,6 +859,8 @@ const CoachProfileView = lazy(() => import("./profiles/coach.jsx"));
 const OfficialsArea = lazy(() => import("./profiles/official.jsx"));
 const StaffProfileView = lazy(() => import("./profiles/staff.jsx"));
 const SchoolsArea = lazy(() => import("./profiles/school.jsx"));
+// A player's page (slice 24c): its own chunk, which Squad at a desk takes as its panel (Stitch slice 28).
+const PlayerPage = lazy(() => import("./profiles/player.jsx"));
 function PassportConsentPart({ player, role }) {
   const [open, setOpen] = useState(false);
   return (

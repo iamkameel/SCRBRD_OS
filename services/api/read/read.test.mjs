@@ -5,7 +5,8 @@
  *   B. client getData() serves mock when a resource is not flagged live, and
  *      hits the API (with bearer) when it is; failures never silently fall back.
  */
-import { readResource, READ_QUERIES, RESTRICTED_FIELDS, liveResources, NOT_EXPORTED, exportResource } from "./read-api.mjs";
+import { mock } from "node:test";
+import { readResource, READ_QUERIES, RESTRICTED_FIELDS, liveResources, NOT_EXPORTED, exportResource, exportRoute } from "./read-api.mjs";
 import { EXPORTABLE, exportDrops } from "@scrbrd/policy/exports";
 import { createDataClient } from "./data-client.mjs";
 import { signToken } from "../auth/auth.mjs";
@@ -467,6 +468,22 @@ group("A. child_links (db/132): a family's email, note and ending reason are the
      norm(between(sql)).length > 100 && norm(between(sql)) === norm(between(src)) && norm(between(src)) === norm(t));
 }
 
+group("A. guardian_terms_count and _missing: the office's figure, and who it leaves out");
+{
+  const n = READ_QUERIES.guardian_terms_count, m = READ_QUERIES.guardian_terms_missing;
+  ok("the figure returns two numbers and nothing else", /^select count\(\*\)::int as boys, \(count\(\*\) filter \(where b\.agreed\)\)::int as agreed\s+from/.test(n.text));
+  const gate = "app_can('guardian.link.manage', $1::uuid, null::text, null::uuid, null::uuid)";
+  ok("both ask guardian.link.manage school-wide (no team, child or fixture), and the support-session line",
+     [n, m].every((d) => d.text.includes(gate) && /not \(select app_is_platform_wide\(\)\) or \(select app_support_access_id\(\$1::uuid\)\) is not null/.test(d.text)));
+  ok("...the figure in its HAVING too, so a reader who may not ask gets no row, never 0 of 0", n.text.split("having").pop()?.includes(gate) === true);
+  ok("the list is logged, naming the boys; the figure names nobody", typeof m.logsReads === "function" && n.logsReads === undefined);
+  ok("...and neither leaves as a file", NOT_EXPORTED.has("guardian_terms_missing") && NOT_EXPORTED.has("guardian_terms_count"));
+  for (const d of [n, m]) {
+    const status = (/** @type {any} */ q) => { try { d.params?.(q); return 200; } catch (/** @type {any} */ e) { return e.status; } };
+    ok("a school must be named, and be one: 400", status({}) === 400 && status({ schoolId: "x" }) === 400);
+  }
+}
+
 group("A. accounts (account lifecycle D5): every account, disabled ones included, under the same policy as users");
 {
   const a = READ_QUERIES.accounts.text, u = READ_QUERIES.users.text;
@@ -600,7 +617,7 @@ group("A. The cockpit's reads (SCRBRD-136/137 phase B §5, §1.4): the lead's fi
      !/app_can/.test(flat(READ_QUERIES.bowling_breaches.text)));
   ok("workload's comment names the gate workload() asks, not player.development.read",
      !/development/.test((await import("node:fs")).readFileSync(new URL("./read-api.mjs", import.meta.url), "utf8")
-       .split("\n").slice(0, 2400).join("\n").match(/\/\*\s*\n\s*\* WORKLOAD:[\s\S]*?\*\//)?.[0] ?? "development"));
+       .match(/\/\*\s*\n\s*\* WORKLOAD:[\s\S]*?\*\//)?.[0] ?? "development"));
 
   const bd = READ_QUERIES.bowler_day;
   const params = /** @type {(q: Record<string, string>) => unknown[]} */ (bd.params);
@@ -759,6 +776,17 @@ group("A. Exports follow the policy's two lists (packages/policy/src/exports.mjs
     ok("an empty roster file's header drops them too", none.columns.includes("full_name")
        && !none.columns.some((c) => exportDrops("players").includes(c)));
   }
+  // The file is named for the South African day: 00:30 on 1 January there is still 31 December in UTC.
+  {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T00:30:00+02:00") });
+    try {
+      const { pool } = fakePool({ "select s.id from school s where app_can": [{ id: "s1" }] });
+      /** @type {any} */ let head = null;
+      const res = /** @type {any} */ ({ writeHead: (/** @type {number} */ _s, /** @type {any} */ h) => { head = h; }, end: () => {}, status: () => res, json: () => {} });
+      await exportRoute({ pool, secret: SECRET })(/** @type {any} */ ({ params: { resource: "players" }, headers: { authorization: bearer("uOffice") }, query: {} }), res);
+      ok("a file taken at 00:30 on 1 January is named for 1 January", head?.["content-disposition"] === 'attachment; filename="scrbrd-players-2027-01-01.csv"');
+    } finally { mock.timers.reset(); }
+  }
   // A caller who keeps no roster at any school (a parent, a pupil, a scorer,
   // a physio) is refused the file before anything is read or logged.
   {
@@ -778,6 +806,27 @@ group("A. Exports follow the policy's two lists (packages/policy/src/exports.mjs
     const { pool } = fakePool({ "from player_masked pm": [{ id: "p1", school_id: "s1", address: "14 Ridge Road" }] });
     const rows = await readResource(pool, SECRET, bearer("uOffice"), "players", {});
     ok("the screen read keeps every column it selected", rows[0]?.address === "14 Ridge Road");
+  }
+  // THE FIRST SIX DIGITS AT MOST, NEVER THE REST (Kameel, 17 Dec 2026). The
+  // office reads the ID number on screen, and still never the whole of it:
+  // every read that returns one returns its first six and a mask, whatever
+  // query selected it and whoever asked.
+  {
+    const WHOLE = "1104075800085";
+    const { pool } = fakePool({ "from player_masked pm": [
+      { id: "p1", school_id: "s1", id_number: WHOLE },
+      { id: "p2", school_id: "s1", id_number: null },
+      { id: "p3", school_id: "s1", id_number: "12345" },
+    ] });
+    const rows = await readResource(pool, SECRET, bearer("uOffice"), "players", {});
+    ok("the office's roster read shows an ID number's first six digits and a mask",
+       rows[0]?.id_number === "110407•••••••");
+    ok("...and the last seven are nowhere in the answer", !JSON.stringify(rows).includes(WHOLE.slice(6)));
+    ok("...none on file is still none", rows[1]?.id_number === null);
+    ok("...and a malformed one shows no digit", rows[2]?.id_number === "•".repeat(13));
+    const { pool: reg } = fakePool({ "from official_panel() o": [{ id: "o1", full_name: "A Umpire", id_number: "7904125012084" }] });
+    const officials = await readResource(reg, SECRET, bearer("uOffice"), "official_register", {});
+    ok("the officials register is masked the same", officials[0]?.id_number === "790412•••••••");
   }
 }
 

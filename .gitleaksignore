@@ -1,0 +1,35 @@
+# Known false positives, by exact fingerprint (commit:file:rule:line).
+# Test constants and fixtures; no real credential. Added 2026-12-17.
+4a9971dfdfb708dbcbd888f3250052424f8888d2:services/api/revision.test.mjs:github-pat:33
+4cec09909c1e711c888863af06cd618dd0f42f3b:services/api/public/public.test.mjs:generic-api-key:44
+4cec09909c1e711c888863af06cd618dd0f42f3b:services/api/revision.test.mjs:github-pat:33
+4cec09909c1e711c888863af06cd618dd0f42f3b:services/api/write/write.test.mjs:generic-api-key:297
+5abbaeb106869ba21ad024a6bb319d5a0bb9deb4:services/api/write/write.test.mjs:generic-api-key:133
+6b42850fabe21fca61e8727f5a44278a6b78eaeb:services/api/public/public.test.mjs:generic-api-key:44
+6b42850fabe21fca61e8727f5a44278a6b78eaeb:services/api/revision.test.mjs:github-pat:33
+6b42850fabe21fca61e8727f5a44278a6b78eaeb:services/api/write/write.test.mjs:generic-api-key:297
+89b7fd2d5360fb4c3cd02f44332909948937b6c7:tools/shots-experience.mjs:generic-api-key:95
+955db52a70c38dfded7e539fb1804067d08f4547:services/api/public/public.test.mjs:generic-api-key:44
+955db52a70c38dfded7e539fb1804067d08f4547:services/api/revision.test.mjs:github-pat:33
+955db52a70c38dfded7e539fb1804067d08f4547:services/api/write/write.test.mjs:generic-api-key:297
+97c211fe43a45e161b1c8a96aef421a7a44fba53:services/api/public/public.test.mjs:generic-api-key:44
+97c211fe43a45e161b1c8a96aef421a7a44fba53:services/api/revision.test.mjs:github-pat:33
+97c211fe43a45e161b1c8a96aef421a7a44fba53:services/api/write/write.test.mjs:generic-api-key:297
+c3889423273c59d0d705080b94d0a90fcb1f66e5:services/api/public/public.test.mjs:generic-api-key:44
+c3889423273c59d0d705080b94d0a90fcb1f66e5:services/api/revision.test.mjs:github-pat:33
+c3889423273c59d0d705080b94d0a90fcb1f66e5:services/api/write/write.test.mjs:generic-api-key:297
+c94bd612a9105cfa2808330e7fe009a7f4fa0b28:services/api/public/public.test.mjs:generic-api-key:44
+c94bd612a9105cfa2808330e7fe009a7f4fa0b28:services/api/revision.test.mjs:github-pat:33
+c94bd612a9105cfa2808330e7fe009a7f4fa0b28:services/api/write/write.test.mjs:generic-api-key:297
+deafa1438dfad4402e878b2a0cc125a039911c5e:services/api/public/public.test.mjs:generic-api-key:44
+deafa1438dfad4402e878b2a0cc125a039911c5e:services/api/revision.test.mjs:github-pat:33
+deafa1438dfad4402e878b2a0cc125a039911c5e:services/api/write/write.test.mjs:generic-api-key:297
+f384487e4e10afed2857bd61d161d247d6158ce8:services/api/public/public.test.mjs:generic-api-key:38
+f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/public/public.test.mjs:generic-api-key:44
+f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/revision.test.mjs:github-pat:33
+f6e459cc4dfea4ee7cd41aba61ed12b41b0883a1:services/api/write/write.test.mjs:generic-api-key:297
+# Made-up values a walk starts its own local server with. Added 2026-12-23.
+a5e1c14c57a6da8d41aeb261e834ffb10748e034:tools/smoke-db-tls.mjs:generic-api-key:126
+a5e1c14c57a6da8d41aeb261e834ffb10748e034:tools/smoke-db-tls.mjs:generic-api-key:177
+# The web-push documentation's sample PUBLIC key, which a walk's build is given; no private half of it is held here. Added 2026-12-23.
+6d1e5d82ae968a2afd9066eaeb864d2ed4cb5925:tools/smoke-browser-push.mjs:generic-api-key:56

@@ -20,6 +20,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8926);
@@ -65,6 +66,8 @@ const read = async (/** @type {string} */ r, /** @type {string} */ token, qs = "
 const day = (/** @type {number} */ n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 const pool = new pg.Pool({ connectionString: ownerUrl() });
+/** The same rows, value for value, and at least one of them. @param {any[]} a @param {any[]} b */
+const same = (a, b) => a.length > 0 && JSON.stringify(a) === JSON.stringify(b);
 const q = async (/** @type {string} */ t, /** @type {unknown[]} */ p = []) => (await pool.query(t, p)).rows;
 /** Add a person at Hilton with one role, as the owner, and return his address. */
 const person = async (/** @type {string} */ tag, /** @type {string} */ role, /** @type {string | null} */ team) => {
@@ -131,7 +134,7 @@ try {
     ok("the rating is back where it stood, on the same anchor",
        after?.batting?.coachAssessed === before?.batting?.coachAssessed && after?.batting?.anchoredOn === before?.batting?.anchoredOn);
     ok("`skills` no longer returns it", !(await read("skills", coach)).some((s) => s.id === id));
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     const hist = await read("skills_history", coach, `?playerId=${P_OWN}`);
     const struck = hist.find((s) => s.id === id);
     ok("`skills_history` returns it struck, with who and why",
@@ -140,7 +143,15 @@ try {
     const [log] = await q(`select record_count, fields from access_log where resource = 'skills_history'`);
     ok("...and the read is in the access log, against him", log?.record_count === 1 && log?.fields?.includes("score"));
     ok("the boy reads his own history", (await read("skills_history", pupil, `?playerId=${P_SELF}`)).length >= 2);
-    ok("...his parent none of it", (await read("skills_history", parent, `?playerId=${P_SELF}`)).length === 0);
+    // Changed 24 Dec 2026 (db/207): it said his parent read none of it. Kameel:
+    // "if a child can see their own skills matrix, a parent should be able to
+    // see that." Hers are his, value for value, and no other boy's.
+    ok("...his parent the same rows, value for value", same(await read("skills_history", parent, `?playerId=${P_SELF}`), await read("skills_history", pupil, `?playerId=${P_SELF}`)));
+    await clearAccessLog(pool);
+    ok("...and none of another boy's, struck score and all", (await read("skills_history", parent, `?playerId=${P_OWN}`)).length === 0
+       && (await read("skills", parent)).every((s) => s.player_id === P_SELF) && (await read("skills", parent)).length >= 1);
+    ok("...each read of hers in the access log against him, as his coach's are",
+       (await q(`select 1 from access_log where resource = 'skills' and 'score' = any(fields) and record_ids = array[$1]::uuid[]`, [P_SELF])).length === 2);
   }
 
   group("A coaching point is a note: the coach writes it, the staff read it, the boy does not");
@@ -165,7 +176,7 @@ try {
     ok("an as-of that does not parse is a reason, not a 500", bad.status === 400 && bad.body?.error === "evidence_malformed");
     const big = await point(coach, "late on the pull", { read: "matchups", asOf: new Date().toISOString(), params: { pad: "x".repeat(5000) } });
     ok("a pointer over 4 KB is refused", big.status === 413 && big.body?.error === "evidence_too_large");
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     ok("the coach reads it", (await read("coaching_points", coach, `?playerId=${P_SELF}`)).some((p) => p.id === pointId));
     const [log] = await q(`select record_count, fields from access_log where resource = 'coaching_points'`);
     ok("...and the read is logged, the body named", log?.record_count === 1 && log?.fields?.includes("body"));
@@ -182,7 +193,7 @@ try {
     pointId = (await point(coach, "gets across too early to the short ball")).body?.id;
   }
 
-  group("A target: the coach sets it, the boy reads it, his parent does not (db/105)");
+  group("A target: the coach sets it, the boy and his parent read it (db/105, db/207)");
   /** @type {string} */
   let targetId = "";
   const TD = (await q(`select id from drill where school_id is null and name = 'Throw-downs'`))[0].id;
@@ -210,15 +221,19 @@ try {
     const r = await set(coach, base);
     ok("the coach sets one", r.status === 200 && typeof r.body?.id === "string");
     targetId = r.body?.id;
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     const mine = (await read("targets", pupil, `?playerId=${P_SELF}`)).find((t) => t.id === targetId);
     ok("the boy reads his target, standing at 9", mine?.target_score === 12 && mine?.standing_score === 9 && mine?.drill_name === "Throw-downs");
     ok("...and not the reasoning behind it", mine && mine.note_id === null);
     ok("...and the read is logged against him",
        (await q(`select 1 from access_log where resource = 'targets' and $1 = any(record_ids)`, [P_SELF])).length === 1);
     ok("the coach reads the reasoning's id", (await read("targets", coach, `?playerId=${P_SELF}`)).find((t) => t.id === targetId)?.note_id === pointId);
-    for (const [who, t] of /** @type {[string, string][]} */ ([["his parent", parent], ["the principal", principal], ["the team manager", manager]]))
+    for (const [who, t] of /** @type {[string, string][]} */ ([["the principal", principal], ["the team manager", manager]]))
       ok(`${who} reads none`, (await read("targets", t, `?playerId=${P_SELF}`)).length === 0);
+    // Changed 24 Dec 2026 (db/207): his parent read none.
+    const hers = await read("targets", parent, `?playerId=${P_SELF}`);
+    ok("his parent reads his targets as he does, and not the reasoning",
+       same(hers, await read("targets", pupil, `?playerId=${P_SELF}`)) && hers.every((t) => t.note_id === null));
     const footwork = await set(coach, { category: "technical", metric: "footwork", targetScore: 14,
                                         why: "Weight on the front foot.", skillId: SKILL });
     ok("a target sent with its why is written pointing at the new coaching point",
@@ -296,15 +311,20 @@ try {
     ok("...and the panel says no absence and no health word", !/absent|injured|missed/i.test(JSON.stringify(rows)));
     const boy = (await read("development_since", pupil, `?playerId=${P_SELF}`)).find((r) => r.discipline === "batting");
     ok("the boy reads the same panel", boy?.sessions === 2 && boy?.targets?.[0]?.drillAttended === 1);
-    ok("his parent reads none of it", (await read("development_since", parent, `?playerId=${P_SELF}`)).length === 0);
-    ok("...nor the team manager", (await read("development_since", manager, `?playerId=${P_SELF}`)).length === 0);
+    // Changed 24 Dec 2026 (db/207): his parent read none of it. She reads his
+    // row of a register and nobody else's, so the registers TAKEN are the
+    // server's yes or no: a session he was left off still counts for her.
+    const hisSince = await read("development_since", pupil, `?playerId=${P_SELF}`);
+    const herSince = await read("development_since", parent, `?playerId=${P_SELF}`);
+    ok("his parent reads the same panel, every figure of it", same(herSince, hisSince));
+    ok("...the team manager none of it", (await read("development_since", manager, `?playerId=${P_SELF}`)).length === 0);
     const bowl = rows.find((r) => r.discipline === "bowling");
     ok("a discipline rated today has an empty window", bowl?.sessions === 0);
   }
 
   group("A judgement does not leave as a file (AH-D4)");
   {
-    await q(`delete from access_log`);
+    await clearAccessLog(pool);
     for (const r of ["skills", "skills_history", "ratings", "notes", "coaching_points", "targets", "development_since"]) {
       const e = await api(`/api/export/${r}${r === "development_since" ? `?playerId=${P_SELF}` : ""}`, { token: coach });
       ok(`the export of ${r} is refused`, e.status === 403 && e.body?.error === "not_exported");

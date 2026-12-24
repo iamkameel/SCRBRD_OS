@@ -125,7 +125,7 @@ const StatusDot = ({ status }) => {
 };
 
 const ProgressBar = ({ pct, color=D.indigo, height=4 }) => (
-  <div style={{width:"100%",height:px(height),background:D.surf3,borderRadius:"4px",overflow:"hidden"}}>
+  <div style={{width:"100%",height:px(height),background:T.fill.track,borderRadius:"4px",overflow:"hidden"}}>
     <div className="skill-bar" style={{height:"100%",width:`${pct}%`,background:color,borderRadius:"4px"}}/>
   </div>
 );
@@ -179,20 +179,24 @@ const Modal = ({ title, children, onClose, width="520px" }) => {
   // Held in a ref, not read at close time: by then the opener may be gone
   // (it is often a row that the dialog's own save has just re-rendered).
   const opener = useRef(null);
+  // The latest onClose, read when it is needed: most callers pass a new function on every render, and an effect that
+  // followed it took the focus back to the card at every letter typed into a dialog's field.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
 
   useEffect(() => {
     opener.current = document.activeElement;
     // Focus the card, not the first field: dropping a screen reader straight
     // into an input skips the heading that says what this dialog is.
     card.current?.focus();
-    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose?.(); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close.current?.(); } };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       const back = opener.current;
       if (back && typeof back.focus === "function" && document.contains(back)) back.focus();
     };
-  }, [onClose]);
+  }, []);
 
   return (
   <div className="os-modal" data-testid="modal-backdrop"
@@ -292,11 +296,11 @@ function RadarChart({ data, max, color=D.indigo, size=160, caption }) {
       style={{width:px(g.width),height:px(g.height),maxWidth:"100%",display:"block"}}>
       {/* Grid: the last ring is the outer one, the value of `max`. */}
       {g.rings.map((points,i)=>(
-        <polygon key={i} points={points} fill="none" stroke={D.surf3} strokeWidth="0.8"/>
+        <polygon key={i} points={points} fill="none" stroke={T.line.strong} strokeWidth="0.8"/>
       ))}
       {/* Spokes */}
       {g.spokes.map(([x,y],i)=>(
-        <line key={i} x1={g.cx} y1={g.cy} x2={x} y2={y} stroke={D.surf3} strokeWidth="0.8"/>
+        <line key={i} x1={g.cx} y1={g.cy} x2={x} y2={y} stroke={T.line.strong} strokeWidth="0.8"/>
       ))}
       {/* Data polygon */}
       <polygon points={g.polygon} fill={color+"28"} stroke={color} strokeWidth="1.5"/>

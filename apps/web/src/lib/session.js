@@ -13,6 +13,7 @@
  */
 import { api, setToken, apiStatus, resetApi, getToken } from "./api.js";
 import { forgetAllPadCredentials } from "./padKey.js";
+import { leavePush } from "./pushLeave.js";
 import { resetFeatures, resetSports } from "./features.js";
 import { resetNotifications } from "./notifications.js";
 import { roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
@@ -110,6 +111,9 @@ export function signOut() {
   // request never arrives (no signal): without the key nothing can sign.
   if (getToken()) api("/api/auth/sign-out", { method: "POST" }).catch(() => {});
   forgetAllPadCredentials().catch(() => {});
+  // And its alerts: the server was asked first, above; the phone gives up its
+  // own end whether or not that arrives (lib/pushLeave.js).
+  leavePush();
   _profile = null;
   resetApi();
   // The module switches too. They are one school's settings, and a shared

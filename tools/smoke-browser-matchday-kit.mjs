@@ -84,7 +84,7 @@ import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, destLocator } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal, dbName } from "./db-url.mjs";
 import { local330Sql } from "./demo/local-330.mjs";
@@ -112,21 +112,39 @@ const em = (local) => `${local}@example.invalid`;
 const AHEAD = 22 * 60e3;          // the kit refuses a start under 20 minutes away (tools/demo/matchday.mjs)
 
 let pass = 0, fail = 0, shot = 0;
+// Where the walk is, for the watchdog below: the group, then the act.
+let at = "the start";
+/**
+ * THE WATCHDOG. Every wait in this walk has its own bound, and the whole walk has one more: past WALK_LIMIT_MS it
+ * says where it stopped and exits, failed, so a hang reads as a failure in minutes and never holds a CI shard for
+ * hours (19 Dec 2026: shard 2/4 sat in this walk for over an hour). Its children (the API, the browser) go with it.
+ */
+const WALK_LIMIT_MS = Number(process.env.MATCHDAY_LIMIT_MS) || 20 * 60e3;
+setTimeout(() => {
+  console.log(`  ✗ the walk did not finish in ${WALK_LIMIT_MS / 60e3} minutes: it stopped at ${at}`);
+  console.log(`\n${"─".repeat(60)}\nMATCH DAY, END TO END: ${pass} passed, ${fail + 1} failed · stopped at ${at}`);
+  try { api?.kill("SIGKILL"); } catch { /* gone */ }
+  process.exit(1);
+}, WALK_LIMIT_MS).unref();
 const ok = (name, cond, detail = "") => {
   if (cond) { pass++; console.log(`  ✓ ${name}`); }
   else { fail++; console.log(`  ✗ ${name}${detail !== "" ? ` — ${String(detail).replace(/\s+/g, " ").slice(0, 400)}` : ""}`); }
   return !!cond;
 };
-const group = (t) => console.log(`\n${t}`);
+const group = (t) => { at = t; console.log(`\n${t}`); };
 const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
-const owner = new pg.Client({ connectionString: ownerUrl() });
+// A query that waits on a lock fails in two minutes, with its words, rather than holding the shard (CI, 19 Dec: a
+// shard sat in this walk for over an hour with nothing to say).
+const owner = new pg.Client({ connectionString: ownerUrl(), options: "-c lock_timeout=120000" });
 await owner.connect();
 const q = async (t, p = []) => (await owner.query(t, p)).rows;
-const node = (cmd, args) => new Promise((res, rej) => {
+/** A tool of the kit's, run to its end: three minutes at most, then stopped and said. */
+const node = (cmd, args, ms = 180e3) => new Promise((res, rej) => {
   const c = spawn(process.execPath, [cmd, ...args], { stdio: ["ignore", "pipe", "pipe"] });
   let err = ""; c.stderr.on("data", (d) => { err += d; });
-  c.on("exit", (code) => (code === 0 ? res() : rej(new Error(`${cmd} exited ${code}: ${err.slice(-400)}`))));
+  const stop = setTimeout(() => { c.kill("SIGKILL"); rej(new Error(`${cmd} did not finish in ${ms / 1000} s: ${err.slice(-400)}`)); }, ms);
+  c.on("exit", (code) => { clearTimeout(stop); code === 0 ? res() : rej(new Error(`${cmd} exited ${code}: ${err.slice(-400)}`)); });
 });
 const tmp = `/tmp/scrbrd-matchday-kit-${dbName()}`;
 mkdirSync(tmp, { recursive: true });
@@ -160,7 +178,7 @@ const NOW = await nowMs();
 // LATE: after 23:33 no start 22 minutes ahead is left today, so the fixture is tomorrow at 01:00 and every browser's
 // clock reads 00:05 that day (as smoke-browser-cockpit.mjs does). The server keeps its clock and its day, and the
 // check book is a fixture's only on its own day until play (db/183 check_book_may): in the late window the walk skips
-// Keep the check book and the umpire's settling of it, and says so. That also changes the pad: without the check book's
+// Keep the check book and the check that an empty one asks nothing (db/205), and says so. That also changes the pad: without the check book's
 // sides it cannot read Kearsney's eleven (the away side's names reach the pen only through them), so the scorer types
 // Kearsney's bowler ("K Bowler") and batters ("K Batter 1", "K Batter 2") as they come in, and the scorecard names
 // them so. Every other act and check is the same.
@@ -314,6 +332,7 @@ async function snap(p, name) {
 }
 /** One act: its checks, and a throw counted as one failure, with the page when MATCHDAY_DEBUG is set. */
 async function act(name, p, fn) {
+  at = `${at.split(" › ")[0]} › ${name}`;
   try { await fn(); } catch (e) {
     ok(`${name}: the walk could not go on`, false, e?.message ?? e);
     if (DEBUG && p) console.log(`    [${p.email}] ${squash(await text(p.page)).slice(0, 1200)}`);
@@ -330,7 +349,9 @@ const INITIAL_SURNAME = /\b[A-Z] \d{3}\b/;
  * nor the loose initial-and-surname shape, is on the page or in anything the page received.
  */
 async function nameless(pub) {
-  const bodies = await Promise.all(pub.bodies);
+  // Each body read with a bound: a response still loading when the page moved on is read as nothing, never waited for.
+  const bounded = (/** @type {Promise<{kind: string, t: string}>} */ b) => Promise.race([b, new Promise((r) => setTimeout(() => r({ kind: "", t: "" }), 10e3))]);
+  const bodies = await Promise.all(pub.bodies.map(bounded));
   const got = bodies.map((b) => b.t).join("\n");
   const data = bodies.filter((b) => !["script", "stylesheet"].includes(b.kind)).map((b) => b.t).join("\n");
   const page = await text(pub.page);
@@ -562,7 +583,7 @@ try {
     await go(office, "squad");
     if (await tid(office.page, "squad-team-1XI").count()) await tid(office.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
     await tid(office.page, `squad-open-${B14.id}`).click({ timeout: 8000 });
-    await tid(office.page, "player-edit-profile").click({ timeout: 8000 });
+    await boyAction(office.page, "edit-profile").click({ timeout: 8000 });
     if (!(await seen(office.page, "guardian-links-pick"))) throw new Error("no Guardian links on his Edit Profile");
     await tid(office.page, "guardian-links-pick").selectOption(P3);
     await tid(office.page, "guardian-links-verify").click({ timeout: 4000 });
@@ -627,7 +648,7 @@ try {
     await tid(checker.page, "mc-keep-check-book").click({ timeout: 4000 });
     const kea = await userId(em("scorer1.kea"));
     ok("...the check book is open, kept by him", await until(async () => (await q(`select 1 from match_check_book where match_id = $1 and keeper_id = $2 and closed_at is null`, [M, kea])).length === 1));
-    // His pad opens its own book (its innings_start) at once; waited for here, so the umpire always has it to settle.
+    // His pad opens its own book (its innings_start) at once; waited for here, so the book is there, and empty, for step 12.
     ok("...his pad's first entry is held in the check book, never the log", await until(async () =>
       (await q(`select 1 from ball_event_quarantine where match_id = $1 and kind = 'check' and scorer_user_id = $2`, [M, kea])).length > 0, 15000));
   });
@@ -671,7 +692,11 @@ try {
     await parent.page.locator('[data-testid="os-main"] button:not([disabled])', { hasText: /^Raise a concern$/ }).first().click({ timeout: 6000 });
     await seen(parent.page, "sg-form");
     await tid(parent.page, "sg-about-child").click();
-    const pupils = await parent.page.$$eval("#sg-child option", (os) => os.map((o) => o.value).filter(Boolean)).catch(() => []);
+    // The child list fills from her reads after the choice is made: wait for it (it was read at once, and found
+    // empty on a slow runner, 18 Dec), then read it as it stands.
+    const options = () => parent.page.$$eval("#sg-child option", (os) => os.map((o) => o.value).filter(Boolean)).catch(() => []);
+    await until(async () => (await options()).length > 0);
+    const pupils = await options();
     ok("the form offers her own son, and no other pupil", pupils.length === 1 && pupils[0] === B1.id, JSON.stringify(pupils));
     await tid(parent.page, "sg-nature-bullying").click();
     await tid(parent.page, "sg-certainty-suspicion").click();
@@ -719,14 +744,11 @@ try {
   });
   await act("the umpire confirms the official result", umpire, async () => {
     await openMatch(umpire);
-    // The check book (scorer1.kea kept it) holds its balls until the umpire settles them (db/183, "The umpire settles").
-    const books = async () => inner(umpire.page, "mc-books-line");
-    if (LATE) console.log("  · the umpire's settling of the check book: skipped, a late run kept none");
-    else {
-      if (!(await seen(umpire.page, "mc-books-agree"))) throw new Error(`no Pen stands: ${await books()}`);
-      await tid(umpire.page, "mc-books-agree").first().click({ timeout: 4000 });
-      ok(`official.wes: Pen stands for what agrees: "${await books()}"`, await until(async () => /Scorers' books: settled/.test(await books())), await books());
-    }
+    // scorer1.kea opened a check book and scored no ball in it, so there is nothing to settle (db/205): the umpire is
+    // asked for no decision on it. The settling of a book with balls is smoke-browser-check-book.mjs's to prove.
+    if (LATE) console.log("  · the empty check book: skipped, a late run kept none");
+    else ok("the check book with no ball asks official.wes to settle nothing", (await seen(umpire.page, "mc-official-confirm"))
+      && (await tid(umpire.page, "mc-books-agree").count()) === 0, await inner(umpire.page, "mc-books-line"));
     if (!(await seen(umpire.page, "mc-official-confirm"))) throw new Error(`no Confirm result: ${await inner(umpire.page, "mc-official")}`);
     await tid(umpire.page, "mc-official-confirm").first().click({ timeout: 4000 });
     await tid(umpire.page, "mc-official-confirm-go").first().click({ timeout: 4000 });

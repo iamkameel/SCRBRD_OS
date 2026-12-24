@@ -1,6 +1,8 @@
 name: Uptime alert
 
-# Every fifteen minutes, GET /api/health on production and on the demo copy.
+# Every thirty minutes (fifteen until 17 Dec 2026, when the repository went
+# private and Actions minutes became paid; keep-warm.yml also fails, and so
+# emails, when production is bad during match hours), GET /api/health on production and on the demo copy.
 # A check that fails twice in a row (see tools/uptime-check.mjs: two rounds, a
 # pause apart, each round two tries at a ninety second timeout, because
 # Render's free plan sleeps and takes thirty to sixty seconds to wake) opens a
@@ -9,7 +11,7 @@ name: Uptime alert
 # that email is the alert.
 #
 # Addresses (Settings -> Secrets and variables -> Actions -> Variables):
-#   PROD_URL  production. Unset, it falls back to https://scrbrd.onrender.com,
+#   PROD_URL  production. Unset, it falls back to https://app.scrbrd.co.za,
 #             the address written in docs/pilot/PRODUCTION_SHEET.md.
 #   DEMO_URL  the demo copy. Unset, it falls back to
 #             https://scrbrd-demo.onrender.com (the scrbrd-demo Render service).
@@ -21,7 +23,7 @@ name: Uptime alert
 
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -38,15 +40,15 @@ jobs:
       matrix:
         include:
           - env: prod
-            url: ${{ vars.PROD_URL || 'https://scrbrd.onrender.com' }}
+            url: ${{ vars.PROD_URL || 'https://app.scrbrd.co.za' }}
           - env: demo
             url: ${{ vars.DEMO_URL || 'https://scrbrd-demo.onrender.com' }}
     concurrency:
       group: uptime-${{ matrix.env }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Check /api/health

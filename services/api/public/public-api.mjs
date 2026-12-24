@@ -98,7 +98,9 @@
  * nothing is counted per page (§9 Q8, decided no).
  */
 import pg from "pg";
+import { isIP } from "node:net";
 import { ANON, withPrincipal } from "../auth/auth.mjs";
+import { dbConfig } from "../db-tls.mjs";
 import { ROBOTS } from "@scrbrd/policy/public";
 import { projectLog } from "./redact.mjs";
 import { resultFromRow, resultWords, parReport, formatKind, dlsTable, DLS_STATUS, PAR_AT_LABEL, PAR_AT_METHOD, PAR_TRACK, RRR_TREND } from "@scrbrd/scoring";
@@ -431,6 +433,20 @@ export class RateLimit {
 }
 
 /**
+ * The one refusal a limit answers with, on every route that has one: 429
+ * { error: "rate_limited", detail }. Thrown; the route's catch sends it.
+ */
+export const RATE_LIMITED_DETAIL = "Too many tries in a short time. Wait a minute, then try again.";
+export const rateLimited = () =>
+  Object.assign(new Error("rate_limited"), { code: "rate_limited", status: 429, detail: RATE_LIMITED_DETAIL });
+
+/** X-Forwarded-For's entries, as sent. @param {IncomingMessage} req @returns {string[]} */
+function forwardedChain(req) {
+  const raw = req.headers["x-forwarded-for"];
+  return String(Array.isArray(raw) ? raw.join(",") : raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+/**
  * The client's address. With `hops` trusted proxies in front, each of which
  * appends the address it received from to X-Forwarded-For, the client is the
  * entry `hops` from the right; whatever the client wrote itself is further
@@ -440,10 +456,83 @@ export class RateLimit {
 export function clientAddress(req, hops) {
   const socket = req.socket?.remoteAddress ?? "unknown";
   if (!hops) return socket;
-  const raw = req.headers["x-forwarded-for"];
-  const chain = String(Array.isArray(raw) ? raw.join(",") : raw ?? "")
-    .split(",").map((s) => s.trim()).filter(Boolean);
+  const chain = forwardedChain(req);
   return chain.length >= hops ? chain[chain.length - hops] : socket;
+}
+
+/**
+ * Is this an address no limit should be keyed on: loopback, private (RFC
+ * 1918, fc00::/7), link-local, carrier-grade NAT (100.64/10), or unreadable?
+ * Behind a proxy with PUBLIC_TRUST_PROXY_HOPS unset, every request carries
+ * the proxy's own address, which is one of these.
+ * @param {string} address
+ */
+export function isPrivateAddress(address) {
+  const a = String(address ?? "").trim().toLowerCase().replace(/^::ffff:/, "");
+  const kind = isIP(a);
+  if (kind === 4) {
+    const [x, y] = a.split(".").map(Number);
+    return x === 10 || x === 127 || x === 0 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168)
+        || (x === 169 && y === 254) || (x === 100 && y >= 64 && y <= 127);
+  }
+  if (kind === 6) return a === "::1" || a === "::" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a);
+  return true;
+}
+
+/**
+ * The client's address for a sign-in, join-link, pad or AI limit, or null when it cannot be
+ * trusted: no proxy hops configured in production (every caller would be the
+ * proxy, and one bucket would lock out a whole school or the platform), or an
+ * address in a private or proxy range. Null means: skip the per-address
+ * limit, and keep the per-account or per-email one.
+ * @param {any} req @param {number} hops @param {boolean} production
+ */
+export function limitAddress(req, hops, production) {
+  if (production && !hops) return null;
+  const a = clientAddress(req, hops);
+  return isPrivateAddress(a) ? null : a;
+}
+
+/**
+ * What the server says at start when no address can be trusted: every
+ * per-address limit that is off, and those that stand. Null when none is off.
+ * A new limit keyed through limitAddress() is named here.
+ * @param {number} hops @param {boolean} production
+ */
+export function limitsOffWarning(hops, production) {
+  if (!production || hops) return null;
+  return "limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — the per-address limits on the code redeem, the Google sign-in, "
+    + "the signed-out join link, the owner's recovery, the pad's signed requests and the AI routes (commentary, Stats-Magic, the scorebook reader) are off; "
+    + "the per-email, per-Google-account and per-account limits stand, and the public pages' limit counts every visitor as one address";
+}
+
+/** How many forwarded requests proxyCheck() reads before it says what it saw, and how many without the header it waits through. */
+export const PROXY_CHECK = Object.freeze({ forwarded: 5, bare: 50 });
+
+/**
+ * Is PUBLIC_TRUST_PROXY_HOPS right? One line, once per start, from the first
+ * few requests that came through a proxy: how many entries the chain had (the
+ * smallest number is what the proxies themselves add, as a client may write
+ * more), the count configured, and whether the entry chosen was a public
+ * address. Counts only, never an address.
+ * @param {number} hops @param {(line: string) => void} log
+ * @returns {(req: any) => void}
+ */
+export function proxyCheck(hops, log) {
+  let seen = 0, bare = 0, min = Infinity, max = 0, open = 0, done = false;
+  return (req) => {
+    if (done) return;
+    const entries = forwardedChain(req).length;
+    if (entries) {
+      seen += 1; min = Math.min(min, entries); max = Math.max(max, entries);
+      if (!isPrivateAddress(clientAddress(req, hops))) open += 1;
+    } else bare += 1;
+    if (seen < PROXY_CHECK.forwarded && bare < PROXY_CHECK.bare) return;
+    done = true;
+    log(`limits: proxy check — X-Forwarded-For entries: ${seen ? (min === max ? `${min}` : `${min} to ${max}`) : "none"} `
+      + `(${seen} requests with the header, ${bare} without); PUBLIC_TRUST_PROXY_HOPS: ${hops}; `
+      + `the entry chosen: public in ${open}, private or unreadable in ${seen - open}`);
+  };
 }
 
 // ── The shells ──────────────────────────────────────────────────
@@ -1206,7 +1295,7 @@ function listen(url, noted) {
   };
   const connect = async () => {
     if (closed) return;
-    const c = new pg.Client({ connectionString: url });
+    const c = new pg.Client(dbConfig(url));
     client = c;
     c.on("error", () => { c.end().catch(() => {}); retry(); });
     c.on("end", retry);

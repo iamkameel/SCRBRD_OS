@@ -29,7 +29,7 @@ import {
   targetWords, targetProblem, orderDrills, sinceWords, lastLookBy, REGISTER_STATES, CELL, yOf, skillsList,
 } from "../src/lib/assessmentHistory.js";
 import { focusAreas } from "../src/lib/focusAreas.js";
-import { holdsForPlayer } from "../src/lib/held.js";
+import { holdsForPlayer, onlyAsParentOf } from "../src/lib/held.js";
 import { moved, minutesProblem } from "../src/lib/trainingPlan.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 import { Strip, TargetLine, SincePanel, DotSheet } from "../src/views/skills/History.jsx";
@@ -149,6 +149,10 @@ const boySheet = renderToStaticMarkup(h(DotSheet, { point: hist[2], staff: false
 ok("the boy: 'your coach', no name, no coaching point, no withdrawal", /by your coach\./.test(words(boySheet)) && !/R Pillay/.test(boySheet) && !/Gets squared up/.test(boySheet) && !boySheet.includes("withdraw-score") && !/COACHING POINTS/.test(boySheet), words(boySheet));
 const withdrawnSheet = renderToStaticMarkup(h(DotSheet, { point: { ...hist[0], withdrawn: true, withdrawnBy: "C Hendricks", reason: "wrong boy" }, staff: false, canWrite: true, points: [], onClose() {}, onDone() {} }));
 ok("a withdrawn score says so, and who (as his coach), and cannot be withdrawn again", /Withdrawn by your coach: wrong boy\./.test(words(withdrawnSheet)) && !withdrawnSheet.includes("withdraw-score"), words(withdrawnSheet));
+// His parent reads the same sheet (db/207): "his coach", never "your", and nothing of the staff's.
+const herSheet = renderToStaticMarkup(h(DotSheet, { point: { ...hist[0], withdrawn: true, withdrawnBy: "C Hendricks", reason: "wrong boy" }, staff: false, self: false, canWrite: false, points: [{ id: "n1", skillId: hist[0].id, body: "Gets squared up early." }], onClose() {}, onDone() {} }));
+ok("his parent: 'his coach', where 'he stands', no name and no coaching point", /by his coach\./.test(words(herSheet)) && /Withdrawn by his coach: wrong boy\./.test(words(herSheet)) && /where he stands\./.test(words(herSheet)) && !/\byour?\b|Hendricks|squared up/i.test(words(herSheet)), words(herSheet));
+ok("...on the dot and in the look too", byWords("R Pillay", false, false) === "his coach" && /rated by his coach$/.test(dotWords(hist[2], false, false)) && /^James was marked present at 5/.test(sinceWords(since, { ...ctx, name: "James", self: false }).lines[1]));
 ok("no sheet says a direction or a miss", [staffSheet, boySheet, withdrawnSheet].every((x) => sayable(words(x))));
 ok("no type under 12px on a sheet", [staffSheet, boySheet, withdrawnSheet].every((x) => fontSizes(x).every((n) => n >= 12)));
 
@@ -204,6 +208,22 @@ ok("the register code never writes the word injured", !/injured/i.test(src("../s
   ok("...nor anybody's coaching points", !holdsForPlayer("player", "player.note.read", ME, pupil));
   ok("a coach may ask for any boy's (the server decides which answer)", holdsForPlayer("coach", "player.development.read", MATE, coach));
   ok("no boy selected, no read", !holdsForPlayer("coach", "player.development.read", null, coach));
+  // A parent holds the read for her own child alone (Kameel, 24 Dec 2026; db/207).
+  const SON = { id: ME, school: "s1", team: "U14A" }, OTHER = { id: MATE, school: "s1", team: "U14A" };
+  const parent = { role: "guardian", school: "s1", team: null, subjects: [ME] };
+  ok("a parent may ask for her son's, and not his team-mate's, nor any coaching point",
+     holdsForPlayer("guardian", "player.development.read", ME, [parent]) && !holdsForPlayer("guardian", "player.development.read", MATE, [parent])
+     && !holdsForPlayer("guardian", "player.note.read", ME, [parent]));
+  // On a staff screen her son is in a side's list only where her staff role covers him.
+  const only = (who, as) => onlyAsParentOf("player.workload.read", who, as);
+  const coachOf = (team, school = "s1") => ({ role: "coach", school, team, subjects: [] });
+  ok("a team manager who is his mother has him only as his parent, and his team-mate not at all",
+     only(SON, [parent, { role: "teammanager", school: "s1", team: "U14A", subjects: [] }]) && !only(OTHER, [parent]));
+  ok("...so has the coach of another side, or of the same side at another school",
+     only(SON, [parent, coachOf("U15A")]) && only(SON, [parent, coachOf("U14A", "s2")]));
+  ok("...and his own side's coach, and a director, have him as staff do",
+     !only(SON, [parent, coachOf("U14A")]) && !only(SON, [parent, { role: "directorofsport", school: "s1", team: null, subjects: [] }]));
+  ok("a boy is never his own parent", !only(SON, pupil));
   // His Skills door (the pupil's shell, on Me): the list is himself alone.
   // He holds the side's players read through `player` (the team sheet), so
   // the list is narrowed to who he may read, before and after the skills
@@ -220,13 +240,16 @@ ok("the register code never writes the word injured", !/injured/i.test(src("../s
      /skillsList\(PLAYERS, SKILLS_MATRIX,\s*\(id\) => holdsForPlayer\(role, "player\.development\.read", id\)/.test(skillsSrc)
      && /readable\.find\(p => p\.id === selId\) \?\? assessed\[0\] \?\? readable\[0\]/.test(skillsSrc)
      && !/PLAYERS\.find\(p => p\.id === selId\)/.test(skillsSrc));
+  ok("her child's view is him alone: no list, no pencil, no notes asked for, no points, no staff words",
+     /&& \(!child \|\| id === child\.id\), skillsAnswered\)/.test(skillsSrc) && /const canEdit = !child &&/.test(skillsSrc)
+     && /useNotes\(role, selPlayer\?\.id, nonce, !child\)/.test(skillsSrc) && /const staffView = !child &&/.test(skillsSrc));
   // The pupil's door: on Me, never a fifth item on his bar (STEP4 §2.0).
   const pupilSrc = src("../src/views/family/pupil.jsx");
   ok("the pupil's Me opens the Skills screen", /testid="me-skills-open"/.test(pupilSrc) && /<SkillsView role=\{role\}\/>/.test(pupilSrc));
   ok("...and nothing in the pupil's or the parent's shell opens Make a coaching point", !/coaching.?point/i.test(pupilSrc.replace(/\/\/.*$/gm, "")));
   ok("the history reads are gated per boy, and the points only where the strip is",
      /useBoyRead\("skills_history",[^)]*mayReadHistory\)/.test(skillsSrc)
-     && /const mayReadPoints = mayReadHistory && holdsForPlayer\(role, "player\.note\.read", selPlayer\?\.id\);\s*const pointsRead = useBoyRead\("coaching_points", role, selPlayer\?\.id, nonce, mayReadPoints\)/.test(skillsSrc));
+     && /const mayReadPoints = !child && mayReadHistory && holdsForPlayer\(role, "player\.note\.read", selPlayer\?\.id\);\s*const pointsRead = useBoyRead\("coaching_points", role, selPlayer\?\.id, nonce, mayReadPoints\)/.test(skillsSrc));
   // GA-I27 slice 2: the coaching points panel and the field are drawn only
   // where the points were read (player.note.read for HIM: never the boy, never
   // his parents), and a point is made only by a writer of his scores who

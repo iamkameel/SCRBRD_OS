@@ -6,7 +6,7 @@ import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDay } from "../lib/format.js";
-import { accountAction, liveRoles, matchesPerson, mayIssueCode, peopleWithRoles, schoolLabel } from "../lib/people.js";
+import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -15,6 +15,8 @@ import { ENROL_MESSAGE, EnrolModal, FormBtn, IssuedCodeModal, grantableFor, issu
 import { EndRoleButton } from "./endrole.jsx";
 // Account lifecycle slice 1 (db/85): disabling and enabling an account, decided by the server.
 import { AccountButton } from "./accountactive.jsx";
+// db/203: correcting an adult's name, decided by the server.
+import { RenameButton, renamedWords } from "./accountname.jsx";
 
 // ══════════════════════════════════════════════════════
 //  PEOPLE — Management's user list, on the real directory
@@ -67,6 +69,9 @@ const ctl = () => ({ minHeight: "44px", boxSizing: "border-box", padding: "10px 
 // Roles that are, by construction, about the account-holder's own record
 // (decide_role_request writes selfaccess with relationship 'self'). Display only.
 const OWN_RECORD = new Set(["selfaccess"]);
+
+// Said after a principal disables an account he could not enable again (db/204).
+const ONE_WAY = " Only SCRBRD can switch it back on.";
 
 /** A role held (or once held), with its side and, if it is not live, the word for why not. */
 function RoleChip({ r, person, linkedName }) {
@@ -146,7 +151,13 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
   const accountChanged = (p, active) => {
     setNotice(active
       ? `Enabled ${p.name}'s account. They can sign in again; each device signs in afresh. They are told it was re-enabled, not why.`
-      : `Disabled ${p.name}'s account. They are signed out of every device and cannot sign in. Their roles stay.`);
+      : `Disabled ${p.name}'s account. They are signed out of every device and cannot sign in. Their roles stay.${disableIsOneWay(p, me) ? ONE_WAY : ""}`);
+    setNonce((n) => n + 1);
+    onDirectoryChanged?.();
+  };
+
+  const renamed = (out) => {
+    setNotice(renamedWords(out));
     setNonce((n) => n + 1);
     onDirectoryChanged?.();
   };
@@ -277,7 +288,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                     {/* When, from account_status_change (db/90): the office and its
                         auditors read it; a reader with user.read alone gets no date. */}
                     {changedDay(p.statusChangedAt) && (
-                      <span data-testid="account-disabled-on"> {humanDay(p.statusChangedAt)}, by the office</span>
+                      <span data-testid="account-disabled-on"> {humanDay(p.statusChangedAt)}, by the school</span>
                     )}
                   </>
                 )}
@@ -328,7 +339,8 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                 {coding === p.id ? "Issuing…" : "Sign-in code"}
               </FormBtn>
             )}
-            <AccountButton person={p} action={live ? accountAction(p, me) : null}
+            {live && mayRename(p, me) && <RenameButton person={p} onRenamed={renamed}/>}
+            <AccountButton person={p} action={live ? accountAction(p, me) : null} oneWay={live && disableIsOneWay(p, me)}
                            onChanged={(active) => accountChanged(p, active)}/>
           </li>
         ))}

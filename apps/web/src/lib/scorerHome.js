@@ -27,6 +27,7 @@ import { roleGrants } from "@scrbrd/policy/roles";
 import { couldNotRead } from "./readState.js";
 import { holderOf } from "./otherPhone.js";
 import { sidesLine } from "./matchCentre.js";
+import { saClock, saDate } from "./saTime.js";
 
 const HOUR = 3600e3;
 
@@ -166,17 +167,20 @@ export function fixtureState(m, session, decided = false) {
  * banner and handover sheet); this screen never claims anything itself.
  */
 export const STATE_WORDS = Object.freeze({
-  not_started: { label: "Not started",                       action: "Start scoring", note: null },
-  held_here:   { label: "Live · scoring on this device",     action: "Open the pad",  note: null },
-  held_you:    { label: "Live · scoring on your other device", action: "Open the pad",
+  // The card's state line already says "Live" and its sentence "Not started" (lib/matchCard.js): this line is only
+  // what they do not, so a state with nothing more to say has no label (Kameel, 17 Dec 2026: "LIVE" then "Live",
+  // and "Not started" twice, on one card).
+  not_started: { label: null,                                action: "Start scoring", note: null },
+  held_here:   { label: "Scoring on this device",            action: "Open the pad",  note: null },
+  held_you:    { label: "Scoring on your other device",      action: "Open the pad",
                  note: "Your other device holds the scoring. Hand over from it, then enter its code on the pad here." },
-  held_other:  { label: "Live · another device is scoring",  action: "Open the pad",
+  held_other:  { label: "Another device is scoring",         action: "Open the pad",
                  note: "Only the device that holds the scoring sends. To take over, the scorer on that device hands over and gives you a code to enter on the pad." },
-  handover:    { label: "Live · a handover is under way",    action: "Open the pad",
+  handover:    { label: "A handover is under way",           action: "Open the pad",
                  note: "Enter the handover code on the pad to take over." },
-  lapsed:      { label: "Live · no device is scoring now",   action: "Open the pad",
+  lapsed:      { label: "No device is scoring now",          action: "Open the pad",
                  note: "The other phone has gone quiet. Open the pad to take over scoring." },
-  live:        { label: "Live",                              action: "Open the pad",  note: null },
+  live:        { label: null,                                action: "Open the pad",  note: null },
   provisional: { label: "Your part is done · the result is confirmed next", action: null,
                  note: "The score reads provisional until then." },
   complete:    { label: "Result confirmed",                  action: null,
@@ -260,9 +264,14 @@ export function resumeItems({ saved, pending, serverMatches }) {
     const finished = Array.isArray(s.serverHas) || server?.status === "complete";
     if (!(n == null || n > 0) && finished) continue;
     const openable = !serverMatches || !!server;
+    // With no answer from the server, the fixture as the pad saved it: both sides named in full where the first open
+    // had their names (Kameel, 17 Dec 2026: the card named "U16B" alone), and its day from its start.
     const m = server ?? { id: s.matchId, homeTeam: cfg.team1, awayTeam: cfg.team2, overs: cfg.overs, live: true,
                           ...(cfg.schoolId ? { schoolId: cfg.schoolId } : {}),
-                          startsAt: cfg.startsAt ?? null, format: cfg.format ?? null };
+                          ...Object.fromEntries(["homeLabel", "awayLabel", "homeCode", "awayCode", "awayTeamCode"]
+                            .filter((k) => typeof cfg[k] === "string" && cfg[k]).map((k) => [k, cfg[k]])),
+                          startsAt: cfg.startsAt ?? null, format: cfg.format ?? null,
+                          ...(cfg.startsAt ? { date: saDate(cfg.startsAt), time: saClock(cfg.startsAt) } : {}) };
     out.push({ matchId: s.matchId, title: sidesLine({ ...m, homeTeam: m.homeTeam ?? cfg.team1, awayTeam: m.awayTeam ?? cfg.team2 }),
                pending: n, savedAt: s.savedAt ?? null, finished, openable, match: openable ? { ...m, live: true } : null,
                // The log itself, for the home's board (lib/scorerDay.js boardOfLog): what this device scored.

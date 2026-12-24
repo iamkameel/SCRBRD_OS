@@ -136,7 +136,7 @@ try {
   ok("R Pillay reads his own load", own.body?.rows?.length === 1);
 
   // ── 3. Who ─────────────────────────────────────────────────────
-  group("3. A team-mate and a parent read and record no load");
+  group("3. A team-mate reads and records no load; a parent reads her son's as he does, and records none");
   const mate = await api(`/api/read/load?playerId=${PILLAY}`, { token: pupil });
   const mateWeeks = await api(`/api/read/load_weeks?playerId=${PILLAY}`, { token: pupil });
   ok("a pupil at the school reads no load and no chart", mate.status === 200 && mate.body?.rows?.length === 0 && mateWeeks.body?.rows?.length === 0);
@@ -147,7 +147,11 @@ try {
     body: { playerId: PILLAY, kind: "nets", trainingSessionId: session, band: "36plus" } });
   ok("his parent records no nets band", parentWrite.status === 403, JSON.stringify(parentWrite.body));
   const parentLoad = await api(`/api/read/load?playerId=${PILLAY}`, { token: parent });
-  ok("...and reads no load by standing", parentLoad.body?.rows?.length === 0);
+  // Changed 24 Dec 2026 (db/207): she read none by standing. Kameel: "Parents
+  // must be able to see what a child can see." His row, value for value.
+  ok("...and reads his load, the row he reads", parentLoad.body?.rows?.length === 1 && JSON.stringify(parentLoad.body.rows) === JSON.stringify(own.body?.rows));
+  const [hisWeeks, herWeeks] = [await api(`/api/read/load_weeks?playerId=${PILLAY}&weeks=8`, { token: pillay }), await api(`/api/read/load_weeks?playerId=${PILLAY}&weeks=8`, { token: parent })];
+  ok("...and his chart", herWeeks.body?.rows?.length === 8 && JSON.stringify(herWeeks.body.rows) === JSON.stringify(hisWeeks.body?.rows));
 
   // ── 4. The consent ─────────────────────────────────────────────
   group("4. His parent's answer, and nobody else's");

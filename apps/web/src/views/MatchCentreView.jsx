@@ -10,13 +10,14 @@ import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from
 import { appointmentOf } from "../lib/scorerHome.js";
 import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
-import { decidedOn, demoScore, resultSaidOf } from "../lib/matchCard.js";
+import { decidedOn, demoScores, resultSaidOf } from "../lib/matchCard.js";
 import { useLiveFolds } from "../lib/liveFolds.js";
 import { MatchView } from "./matchcentre/MatchView.jsx";
 import { Inspector } from "./matchcentre/inspector/Inspector.jsx";
 import { SideName } from "./matchcentre/bits.jsx";
-import { listSections, sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
+import { UNPLAYED_NOTE, listSections, sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
 import { saDate } from "../lib/saTime.js";
+import { holdInView } from "../lib/holdInView.js";
 import { PostMatchReport } from "./postmatch.jsx";
 import { OppositionDossier } from "./dossier.jsx";
 import { QuarantinePanel } from "./quarantine.jsx";
@@ -38,9 +39,6 @@ import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
 import { APP_MATCHES, appPath, parseAppPath } from "../lib/matchTabs.js";
 import { navigate, usePath } from "../lib/route.js";
 import { cameInto, backTo, openedInside, useCameFrom } from "../lib/backStack.js";
-
-// A hand on the page: any of these means the person is steering, so the held scroll below lets go.
-const HAND = ["wheel", "touchstart", "pointerdown", "keydown"];
 
 function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   useTheme();
@@ -84,12 +82,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [MATCHES]);
   // A fixture opened on its duties (the Readiness screen's row, a coach's signal card) has its duty roster scrolled
-  // into view on its Match details tab once it is drawn (the effect after `openM` below). One scroll is not enough:
-  // the header, the blocks and the reads above the roster keep arriving after it, and each push moves it back under
-  // the fold. So the scroll stays armed for 8 s, repeating whenever the match page's height changes, and lets go the
-  // moment the person scrolls, touches or presses a key. A page that stays still costs nothing; one that moves is
-  // put back. Instant, never smooth: a correction that animates is a second movement, and that keeps
-  // prefers-reduced-motion honoured without asking.
+  // into view on its Match details tab once it is drawn (the effect after `openM` below), and held there while the
+  // page is still arriving (lib/holdInView.js), 8 s at most.
   // `wantDetails` names the fixture whose duties were asked for, and `dutiesAsked` counts the asks, so an ask for
   // the fixture whose tab is already open scrolls at once rather than lying in wait for a later visit.
   const wantDetails = useRef(/** @type {string | null} */ (null));
@@ -111,23 +105,14 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   const armed = useRef(/** @type {null | (() => void)} */ (null));
   const openId = openM?.id ?? null;
   useEffect(() => {
+    // Off that fixture's details tab (Back, another tab, another fixture), the hold is over: it never waits for a return.
+    if (!detailsTab || openId !== detailsTab) armed.current?.();
     if (!wantDetails.current || wantDetails.current !== detailsTab || openId !== detailsTab) return;
     wantDetails.current = null;
     armed.current?.();
-    const bring = () => (document.querySelector('[data-testid="duty-roster"]') ?? document.querySelector('[data-testid="match-details"]'))
-      ?.scrollIntoView({ block: "start", behavior: "instant" });
-    bring();
-    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(bring) : null;
-    watch?.observe(document.querySelector('[data-testid="match-view"]') ?? document.querySelector(".os-page") ?? document.body);
-    const stop = () => {
-      watch?.disconnect();
-      clearTimeout(timer);
-      for (const e of HAND) window.removeEventListener(e, stop, true);
-      if (armed.current === stop) armed.current = null;
-    };
-    const timer = setTimeout(stop, 8000);
-    for (const e of HAND) window.addEventListener(e, stop, { capture: true, passive: true });
-    armed.current = stop;
+    armed.current = holdInView(
+      () => document.querySelector('[data-testid="duty-roster"]') ?? document.querySelector('[data-testid="match-details"]'),
+      [document.querySelector('[data-testid="match-view"]') ?? document.querySelector(".os-page") ?? document.body]);
   }, [detailsTab, dutiesAsked, openId]);
   useEffect(() => () => armed.current?.(), []);
   // CRI-1.3: an open fixture has an address, /app/matches/:id and one more
@@ -404,13 +389,15 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             {sections.map((sec)=>(
               <div key={sec.key} data-testid={`mc-section-${sec.key}`} style={{display:"grid",gap:T.space.sm}}>
                 <h3 id={`mc-section-${sec.key}-h`} style={{...T.role.label,color:T.content.secondary,margin:0}}>{sec.label}</h3>
+                {/* A fixture whose day has gone by, still marked to be played: what is needed, and whose it is. */}
+                {sec.key==="unplayed"&&<p data-testid="mc-section-unplayed-note" style={{...T.role.body,color:T.content.secondary,margin:0}}>{UNPLAYED_NOTE}</p>}
                 <div role="list" aria-labelledby={`mc-section-${sec.key}-h`}
                   style={{background:T.surface.raised,border:`1px solid ${T.line.normal}`,borderRadius:T.radius.lg,overflow:"hidden"}}>
                   {sec.rows.map((m,n)=>{
                     const isLive = m.status==="live";
                     const sides = sidesOf(m);
                     const said = results[m.id] ?? null;
-                    const scores = !signedIn() && m.scorecard ? { home: demoScore(m.scorecard.home), away: demoScore(m.scorecard.away), batting: isLive && m.scorecard.home ? "home" : null } : null;
+                    const scores = !signedIn() ? demoScores(m) : null;
                     // A scheduled fixture is offered too, because that is when scoring actually begins — you open the pad
                     // at the toss. Whether this person MAY score it is decided by the database when the scorer claims it;
                     // scoresHere() only decides whether to offer the button (over this fixture, by the routes' own

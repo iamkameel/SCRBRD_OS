@@ -23,6 +23,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { WEIGHT_KEYS, weightAt, weightsFor } from "../services/api/rewards/weights.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
@@ -219,9 +220,11 @@ try {
 
   group("A change is a new row with a later date, and the past still derives");
   {
+    // Next season's first day: later than today in every month.
+    const [{ next }] = await q(`select extract(year from sa_today())::int + 1 as next`);
     ok("a later coefficient can be set",
        (await setWeight(WEIGHT_KEYS.growth, platform,
-          { value: 0.7, effectiveFrom: "2027-01-01",
+          { value: 0.7, effectiveFrom: `${next}-01-01`,
             note: "Growth weighted higher for age-group cricket" })).status === 200);
     const c = await pool.connect();
     try {
@@ -233,7 +236,7 @@ try {
       ok("the accessor gives the value in force today",
          (await weightAt(c, WEIGHT_KEYS.growth)) === 0.45);
       ok("...the later one once it has taken effect",
-         (await weightAt(c, WEIGHT_KEYS.growth, "2027-06-01")) === 0.7);
+         (await weightAt(c, WEIGHT_KEYS.growth, `${next}-06-01`)) === 0.7);
       // THE PROPERTY VERSIONING EXISTS FOR: last term re-derives to the same
       // figure it was awarded on.
       ok("...and the earlier one for a date before the change",
@@ -296,9 +299,14 @@ try {
        one.every((r) => Object.keys(r).sort().join() === "figure,name,playerId,rank,team"));
     ok("the director reads the school", (await figures(head, "")).length > one.length);
     ok("a spectator reads none", (await figures(await login("watcher@example.invalid"))).length === 0);
-    ok("a parent reads none", (await figures(await login("parent@example.invalid"))).length === 0);
+    // Changed 24 Dec 2026 (db/207): a parent read none. She reads her son's, the
+    // row he reads: his figure, and a rank that counts nobody else.
+    const [hers, his] = [await figures(await login("parent@example.invalid")), await figures(await login("pillay@example.invalid"))];
+    ok("a parent reads her son's figure as he does, and nobody else's",
+       hers.length === 1 && hers[0].name === "R Pillay" && hers[0].rank === 1 && JSON.stringify(hers) === JSON.stringify(his));
+    ok("...where his coach reads him among the side", one.some((r) => r.playerId === hers[0]?.playerId && r.figure === hers[0]?.figure));
     // On the record, as the ratings are: one row per call, naming the boys.
-    await q(`delete from access_log where resource = 'rewards'`);
+    await clearAccessLog(pool, `where resource = 'rewards'`);
     await figures(coach);
     const logged = await q(`select record_ids, fields from access_log where resource = 'rewards'`);
     ok("a read of the figures is logged once, with the figure as its field",

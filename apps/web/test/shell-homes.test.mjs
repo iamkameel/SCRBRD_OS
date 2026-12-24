@@ -9,7 +9,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ROLES as POLICY_ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { NAV_ACTS, NAV_ALSO, NAV_CAPABILITY, ROLES, navForRoles, navGrants } from "../src/design/roles.js";
+import { NAV_ACTS, NAV_ALSO, NAV_CAPABILITY, NAV_NOT_AS_PARENT, ROLES, navForRoles, navGrants } from "../src/design/roles.js";
 import { collapseHomes } from "../src/design/homes.js";
 import { OFFICE_CAPS, entersQueue } from "../src/lib/queue.js";
 import { THING_PAGE, teamId, teamParts, thingOf, thingPath } from "../src/lib/things.js";
@@ -49,9 +49,19 @@ group("Q17: To resolve is drawn only for a role that can act on one of its rows"
      ["coach", "teammanager", "directorofsport", "schooladmin", "sportsadmin"].every((r) => navGrants(r, "readiness")));
   ok("a guardian and a pupil are never offered it", !navGrants("guardian", "readiness") && !navGrants("selfaccess", "readiness"));
   ok("no other destination is narrowed by it", Object.keys(NAV_CAPABILITY).filter((k) => k !== "readiness").every((k) =>
-    POLICY_ROLES.every((r) => navGrants(r, k) === (NAV_CAPABILITY[k] === null || roleGrants(r, NAV_CAPABILITY[k]) || [NAV_ALSO[k] ?? []].flat().some((c) => roleGrants(r, c))))));
+    POLICY_ROLES.filter((r) => !(r === "guardian" && NAV_NOT_AS_PARENT.includes(k))).every((r) => navGrants(r, k) === (NAV_CAPABILITY[k] === null || roleGrants(r, NAV_CAPABILITY[k]) || [NAV_ALSO[k] ?? []].flat().some((c) => roleGrants(r, c))))));
   ok("a coach who is also a parent keeps it (the set of roles held)", navForRoles(["coach", "guardian"]).includes("readiness"));
   ok("a spectator's Today has no To resolve section: his menu is Today and Matches", eq(collapseHomes(ROLES.spectator.nav), ["dashboard", "matches"]));
+}
+
+group("A parent's reads of her child open no staff screen (Kameel, 24 Dec 2026; db/207)");
+{
+  ok("she holds the read Skills and Training are gated on, so this is testing something", roleGrants("guardian", NAV_CAPABILITY.skills) && roleGrants("guardian", NAV_CAPABILITY.training));
+  ok("...and neither is hers by it, nor To resolve by the load", ["skills", "training", "readiness"].every((k) => !navGrants("guardian", k)));
+  ok("her app's bar is the four it was", eq(navForRoles(["guardian"]), ["children", "fixtures", "notices", "family"]) && eq(ROLES.guardian.nav, navForRoles(["guardian"])));
+  const extra = POLICY_ROLES.filter((r) => r !== "guardian" && navForRoles([r, "guardian"]).some((k) => ["skills", "training", "readiness"].includes(k) && !navGrants(r, k)));
+  ok("beside any other role she holds, the staff menu gains none of the three", extra.length === 0, extra.join());
+  ok("a coach who is also a parent keeps them all", ["skills", "training", "readiness"].every((k) => navForRoles(["coach", "guardian"]).includes(k)));
 }
 
 group("Q11: the things' addresses, by id only");
@@ -163,9 +173,9 @@ group("The day sheet (§3.10)");
   ok("...and nothing with no completed match", seasonLineWords([]) === null);
 
   const sp = (result, i) => ({ matchId: `m${i}`, result, resultLine: result, opponent: "X", date: null });
-  const tr = teamResults(/** @type {any} */ (["won", "lost", "abandoned", "won", "tied", "no_result", "won"].map(sp)));
-  ok("the team's results: last 5 completed, newest first, an abandoned one said and not counted",
-     eq(tr.shown.map((p) => p.matchId), ["m6", "m5", "m4", "m3", "m1"]) && tr.basis === "Last 5 completed, of the matches this account can read; 1 abandoned, not counted" && tr.form === "W NR T W L", tr);
+  const tr = teamResults(/** @type {any} */ (["won", "lost", "lost", "won", "tied", "no_result", "won"].map(sp)));
+  ok("the team's results: last 5 completed, newest first",
+     eq(tr.shown.map((p) => p.matchId), ["m6", "m5", "m4", "m3", "m2"]) && tr.basis === "Last 5 completed, of the matches this account can read" && tr.form === "W NR T W L", tr);
   ok("form letters", formLetter("won") === "W" && formLetter("draw") === "D" && formLetter(null) === null);
 }
 

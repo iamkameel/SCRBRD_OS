@@ -2,6 +2,8 @@
 
 **Decided 2026-10-07 (Kameel): approved as recommended; S0 (lock the hand-written notice route) built now, S1–S5 after the pilot.** S0 built (#90, merged 2026-10-08). Pulled forward 2026-10-08 (Kameel): S1–S5 now, not after the pilot. S1 built (#97, merged 2026-10-08; db/89 live). Confirmed 23 Oct 2026 (Kameel): S2–S5 before the pilot, including S3 push, superseding the 15 Oct note that push was not for the pilot.
 
+**Push to phones, 21 Dec 2026 (Kameel): "Yes".** It reopens S3. Part A, the server that sends, is built (23 Dec 2026, db/202, `services/api/notify/worker.mjs`), and is **off** until `PUSH_DELIVERY=on` is set on a service. Part B, the phone's side (D15's re-register on open and Settings words, D16, and the service worker closing a recalled notice, D19), is built too (23 Dec 2026); delivery stays off until one real phone of each kind has been tried on the demo (`DEPLOYING.md`, "Trying alerts on the demo"). §5.1 and §5.2 say what was built and where each settles what this design left open.
+
 Design for Kameel's review (Fable, 2026-10-07). Only S0 is built (#90, merged 2026-10-08). Opus
 builds from it; Sonnet takes the screens over the routes once they exist.
 
@@ -86,6 +88,8 @@ trigger sets when the writer leaves it null (D4).
 | `fixture` | `progression_check()` (db/72:236, 247) | `fixture.read`; `competition.manage` | team or competition | published low; moved or cancelled medium | low: no; medium: yes | yes, by the system when a later change supersedes it (`retraction_kind = 'superseded'`) | the fixture's start + 7 days |
 | `lift` | db/70:782, db/76:179-260 | `transport.*` as db/70 and db/76 draw them | `recipient_id` (the asker, the driver, each live guardian) | seat medium; day-safety high | yes; preference allowed for medium; high always | no (a changed seat writes a new notice, SCRBRD-124 decision 13) | the lift's `meet_at` + 1 day |
 | `notice` | **only** the `news_post` trigger (D10); never a route | `news.read`, forced | team, school or competition; **no** `subject_person_id`, **no** `recipient_id` | low or medium, the author's choice; never high | low: no; medium: yes; preference allowed | yes, by the author or a `news.publish.school` holder, through the post's withdrawal | 60 days |
+
+*Availability row: Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
 
 Three rules fall out of the table and are enforced, not promised:
 
@@ -258,7 +262,83 @@ No button. The mechanism, in order:
 the worker has no caller. The gate was "pushing is publishing"; now publishing
 is writing the row, and the row's own policy is the gate, asked once per person.
 
+### 5.1 · As built (db/202, 23 Dec 2026)
+
+- **Off means nothing is kept.** D13 step 8 is about a missing key. Delivery
+  has a switch of its own, `PUSH_DELIVERY`, off by default whatever keys are
+  present. The server tells the database at boot (`push_delivery()`); while it
+  is off no job is written and what was queued is dropped, so switching on never
+  releases an older notice, and one written before db/202 was pasted never has a
+  job. On without a key, step 8 stands: jobs wait until a key appears or they
+  expire. `/api/health` says `push`: `off`, `on` or `on_without_key`.
+- **The grant (step 1).** The outbox is the schema owner's, not `scrbrd_app`'s:
+  no policy and no privilege. The worker reaches it through seven definer
+  functions, each of which refuses a session that is somebody's.
+- **The lease** is renewed before every person, so a school-wide send longer
+  than five minutes stays one instance's. Two lanes: one takes only `high`, so a
+  severe notice never waits behind a long ordinary send.
+- **A retry is a phone's own.** Step 7's waits are counted per phone from its
+  own last attempt; a phone already told, or whose person has read the notice
+  since, is not tried.
+- **A recall is a second job** (`what = 'recall'`), which waits while its push
+  is being sent. A returned notice drops a recall not yet sent (D19), and is
+  queued again only if no phone had been sent it.
+- **Pushing never stops a notice.** The triggers catch their own failures: the
+  notice, the ball that raised it, or the disabling of an account is saved, and
+  the database warns with a SQLSTATE alone.
+- **A phone already told** is known by its token or its device, for the same
+  person, so signing out and in again does not tell it twice. Another person
+  signed in on it is told his own.
+- **Asked again before each send.** A phone signed out while a job runs is sent
+  nothing.
+- **How long a push waits for a phone that is off:** until the notice expires,
+  three days at most (`ttl`, `apns-expiration`, `TTL`). A recall has none, so it
+  outlasts its push.
+- **D14's priority** is also said in `webpush` (`Urgency`), because every phone
+  registered today is a browser, which reads neither of the other two.
+- **D15.** A phone is retired on FCM's word about the token only. A bare 404 (a
+  wrong project) or a fault in our own message (too big, say) retires nobody. The delivery log
+  holds a code of ours, never FCM's text.
+
+### 5.2 · As built, the phone's side (23 Dec 2026)
+
+- **The payload carries no words** (it changes D14). It is data only: the id,
+  and `urgent: "1"` for a `high` notice. The two fixed lines are written in the
+  service worker, which shows one of them, once, for every push. With a
+  `notification` block Firebase's own worker shows the message by itself and
+  ours shows it again. So no Firebase code runs in the worker any more, and
+  the content policy no longer allows its script host.
+- **The worker shows nothing it was sent.** Title, line and icon are its own; a
+  message it cannot read is the plain line. It makes no request, stores nothing
+  and logs nothing. One notification per notice (its tag is the id). A recall
+  closes that one and shows nothing.
+- **A scope of its own.** The worker used to be registered over `sw.js`, at
+  `/`, where only one can live: alerts on would have cost the offline pad, and
+  the next open would have cost the alerts. It is now at
+  `/firebase-cloud-messaging-push-scope`.
+- **Foreground (D16).** The worker asks the open app first and shows its own
+  notification unless the app answers within 0.7 seconds. The app draws one bar,
+  "New notice", with Open and Dismiss. Over a pad nothing is drawn: the bar
+  waits until it closes.
+- **On an iPhone** a push must be shown or the permission can be taken away
+  (Apple, "Sending web push notifications in web apps and browsers"). When the
+  open app has taken a notice, the worker shows the plain line silently and
+  closes it at once. A recall shows nothing, so on an iPhone it may cost that
+  phone its permission; Settings then says so, and he turns alerts on again.
+- **The deep link** opens Notices for everybody, not only a parent. Signed out,
+  the sign-in page says "Sign in to read this." and the notice opens after it.
+  An id that is not a notice's is ignored.
+- **Whose phone it is.** A device remembers the one account that last pressed
+  the switch on it. That person is registered again on every signed-in open;
+  anybody else is registered for nothing until they press it, and then it is
+  theirs. Signing out, or somebody else signing in, gives up the browser's push
+  address, with a signal or without. A phone stopped from another device stays
+  stopped.
+- **Limits.** Ten live phones a person; a token of 4096 characters at most.
+
 ### D14 · The pointer
+
+*Superseded in part, 23 Dec 2026: the payload is data only, and the two lines are the service worker's own (§5.2).*
 
 The payload is `{notification: {title: "SCRBRD", body}, data: {notificationId}}`
 and nothing else (push-api.mjs:76-81, stands). `body` is one of two fixed
@@ -518,6 +598,8 @@ they are `high`).
 | Q11 | The one-tap "Report this notice" (D11) in S2, or later? | **S2.** It is one function and one button, and it is the SG-9 rule that makes a person-written notice acceptable to a child. |
 | Q12 | Should `availability` notices be retracted when the answer lands, or expire at the fixture's start (D2)? | **Expire.** GA-I20's list already leaves when the source changes; a retraction here is mechanism for a row that is about to expire. |
 
+*Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
+
 ### Assumptions
 
 | # | assumption | if wrong |
@@ -535,7 +617,7 @@ they are `high`).
 | **S0 · lock the door** (before the pilot) | D12's route lock; D6's pointer-only `buildPayload()`; `SUBJECT_KINDS` gains `welfare` (code only; the CHECK waits for S1, so `welfare` is accepted by the route and refused by the database until then: the route says so); `fanOut()` skips an expired notice | none | `POST /api/notifications` locked; no screen | a unit test for push-api (first under `services/api/notify/`): lock refusals, pointer for a public row, expired not sent; `smoke-push.mjs` updated | **Opus** | **8.3** (locked) |
 | **S1 · the contract and read state** | D1, D4, D5 (CHECKs, trigger); D18's four columns and `notification_retract()` (no triggers call it yet); D17's view, two receipt routes, one client store, tiered-open logging; D19's `notification_by_id()` and stub; `recognition()` and `milestone_notice_read` exclude retracted rows | **db/NN** | `POST /api/notifications/:id/read`, `/read-all`; `notifications` and `summary` over `my_notifications`; NotificationsView, every badge, Family and cards on the store | `db/99` section (CHECK refusals, trigger refusals, retracted excluded, stub, receipts self-only); `rls.test.mjs`; `smoke-summary.mjs` strengthened as §6 says; web test for the store; `smoke-read.mjs` "a cached notification is not permission" kept | **Opus** schema and routes; **Sonnet** screens | **I12**; 8.1, 8.2, 8.10 (columns) |
 | **S2 · one stream** | D9, D10, D11: `news_post.urgency`, the trigger, withdrawal retracts, `notification_report()`, publish and manual push routes return 410; Family merge removed; compose words and "Send to phones too" | **db/NN** | `POST /api/news` gains `urgency`; `POST /api/notifications/:id/report`; NewsView compose; Notices "Report" | `db/99`: a post publishes one row, an edit re-syncs, a withdrawal retracts, a report writes one no-name DSO row and refuses a repeat; `smoke-push.mjs` moves to publishing through `/api/news` | **Opus** (trigger, report function, route closure); **Sonnet** compose | **8.3** (closed), 8.4 |
-| **S3 · delivery** | D8, D13, D14, D15, D16, D22's push parts: `notification_push_job`, `notification_enqueue()`, `push_candidates_for()`, the worker, backoff, stale tokens, service-account minting, device upsert, `my_devices.push`, foreground bar, deep link; disabling retires tokens | **db/NN** | `POST /api/devices` upsert; `GET /api/read/my_devices` envelope; Settings → Alerts words; App deep link and bar | worker unit tests with the echo transport (claim once across two fakes, expired dropped, retracted dropped, retries to five, held person sent at 06:00, disabled skipped); fcm.mjs unit test (minting, 401 never retires); `smoke-push.mjs` end to end through a trigger; `smoke-end-role.mjs` asserts the role-ended notice reached the recipient path | **Opus** worker, SQL, FCM; **Sonnet** Settings, bar, deep link | **I17**; 8.5, 8.6, 8.8, 8.9, 8.12, 8.14 |
+| **S3 · delivery** (part A, the server, built 23 Dec 2026: db/202, D8, D13, D14, D15's minting, stale and refresh rules, D19's recall, D22's push parts, `my_devices.push`; part B, the phone, built 23 Dec 2026: the service worker on its own scope with the two fixed lines and the recall, D15's register on every open and Settings' words, D16's bar and deep link, the Home Screen manifest and an iPhone's three steps, sign-out giving the phone up; `browser-push` and `apps/web/test/push.test.mjs`; not yet tried on a real phone) | D8, D13, D14, D15, D16, D22's push parts: `notification_push_job`, `notification_enqueue()`, `push_candidates_for()`, the worker, backoff, stale tokens, service-account minting, device upsert, `my_devices.push`, foreground bar, deep link; disabling retires tokens | **db/NN** | `POST /api/devices` upsert; `GET /api/read/my_devices` envelope; Settings → Alerts words; App deep link and bar | worker unit tests with the echo transport (claim once across two fakes, expired dropped, retracted dropped, retries to five, held person sent at 06:00, disabled skipped); fcm.mjs unit test (minting, 401 never retires); `smoke-push.mjs` end to end through a trigger; `smoke-end-role.mjs` asserts the role-ended notice reached the recipient path | **Opus** worker, SQL, FCM; **Sonnet** Settings, bar, deep link | **I17**; 8.5, 8.6, 8.8, 8.9, 8.12, 8.14 |
 | **S4 · preferences and quiet hours** | D20, D21: `notification_pref`, the worker's step 5, minors' hours; Settings → Alerts per kind and per child | **db/NN** | `POST /api/notifications/prefs`; `GET /api/read/my_notification_prefs`; Settings → Alerts | `db/99`: own rows only, locked kinds refused; worker test: medium muted, high not, pupil held at 22:00 SAST and sent at 06:00, a parent's per-child row mutes one child's notices and not the other's | **Opus** schema and worker; **Sonnet** screen | STEP4 G9 |
 | **S5 · retraction triggers** (with GA-I36 A2 and recognition) | the callers of `notification_retract()`: `milestone_retract()`, the breach re-check, recognition D19-D21, `progression_check()` superseding; un-retract; data-only recall in the worker and the service worker's close | GA-I36 A2's **db/NN** (this design adds nothing of its own here) | none new; Notices shows "withdrawn" rows and stubs | GA-I36 A2's `db/99` section, with recognition Q7 read as D19 says; worker test: recall sent to `sent` tokens only; a service-worker unit test that a recall closes by tag and shows nothing | **Opus** | GA-I36 D4; recognition D20 |
 

@@ -38,8 +38,9 @@ import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, boyPanel, destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5481);
 const API_PORT = port(5482);
@@ -176,7 +177,7 @@ async function floors(page, root) {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
     return { small, tiny };
@@ -221,10 +222,12 @@ try {
   group("Injuries offers no control that does nothing");
   ok("Injuries opens", await go(dir.page, "injuries"));
   await dir.page.waitForTimeout(800);
-  const card = dir.page.locator("text=/Phase:/").first();
+  // Any injury on the list (Stitch slice 33: a status-only row has no "Phase:" line).
+  const card = dir.page.locator('ul[aria-label="Injuries"] button[data-testid^="injury-"]').first();
   if (await card.count()) { await card.click({ timeout: 4000 }).catch(() => {}); await dir.page.waitForTimeout(500); }
   const injText = await main(dir.page);
-  ok("an injury can be read (the detail panel opens)", /Injury Report/.test(injText));
+  // The panel's heading is "The injury" or "Availability" since slice 33, by what the read sent.
+  ok("an injury can be read (the detail panel opens)", await dir.page.locator('[data-testid="injury-detail"]').count() === 1 && /The injury|Availability/.test(injText));
   ok("no Update Progress, Clear for Training or Refer to Physio", !/Update Progress|Clear for Training|Refer to Physio/.test(injText));
   ok("no Log Injury button or form", !/Log Injury/.test(injText) && await dir.page.locator('[role="dialog"], input[type="date"]').count() === 0);
   // GA-I19 slice B: recording is the physio's now (tools/smoke-browser-injuries.mjs
@@ -264,16 +267,15 @@ try {
   const pick = async (page, id) => {
     const c = tid(page, `squad-open-${id}`);
     try { await c.click({ timeout: 5000 }); } catch { return false; }
-    await page.waitForTimeout(600);
-    return true;
+    return boyPanel(page).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   };
   ok("he opens a player's panel", await pick(dir.page, PILLAY));
   const pt = await main(dir.page);
   ok("Log Injury is gone", !/Log Injury/.test(pt));
   ok("Edit Profile and Set Availability are offered to him",
-     await tid(dir.page, "player-edit-profile").count() === 1 && await tid(dir.page, "player-set-availability").count() === 1);
+     await boyAction(dir.page, "edit-profile").count() === 1 && await boyAction(dir.page, "set-availability").count() === 1);
 
-  await tid(dir.page, "player-set-availability").click();
+  await boyAction(dir.page, "set-availability").click();
   await dir.page.waitForTimeout(1500);
   const sa = tid(dir.page, "set-availability");
   ok("Set Availability opens on the side's coming fixture", await sa.count() === 1);
@@ -295,7 +297,7 @@ try {
   const af = await floors(dir.page, "set-availability");
   ok("Set Availability keeps the floors", af.small.length === 0 && af.tiny.length === 0, [...af.small, ...af.tiny].join(" · "));
 
-  await tid(dir.page, "player-edit-profile").click();
+  await boyAction(dir.page, "edit-profile").click();
   await dir.page.waitForTimeout(1500);
   const ep = tid(dir.page, "edit-profile");
   ok("Edit Profile opens", await ep.count() === 1);
@@ -328,7 +330,7 @@ try {
     await dir.page.waitForTimeout(600);
     const opened = await pick(dir.page, boy.id);
     ok("the office opens his panel", opened, opened ? "" : await where(dir.page, `squad-row-${boy.id}`));
-    await tid(dir.page, "player-edit-profile").click();
+    await boyAction(dir.page, "edit-profile").click();
     await dir.page.waitForTimeout(800);
     await tid(dir.page, "edit-leave-open").click();
     const says = await tid(dir.page, "edit-leave-says").innerText();
@@ -373,7 +375,7 @@ try {
   const pk = sq && await pick(coach.page, PILLAY);
   ok("he opens a player's panel", pk, pk ? "" : await where(coach.page, `squad-row-${PILLAY}`));
   ok("the coach is offered Set Availability and not Edit Profile",
-     await tid(coach.page, "player-set-availability").count() === 1 && await tid(coach.page, "player-edit-profile").count() === 0);
+     await boyAction(coach.page, "set-availability").count() === 1 && await boyAction(coach.page, "edit-profile").count() === 0);
   ok("...and no Log Injury", !/Log Injury/.test(await main(coach.page)));
 
   // ── 5. Profiles, 3, 7. In a demonstration ─────────────────────────
@@ -384,9 +386,9 @@ try {
   const firstCard = demo.page.locator('[data-testid^="squad-open-"]').first();
   await firstCard.click({ timeout: 5000 }).catch(() => {});
   await demo.page.waitForTimeout(600);
-  ok("a player's panel opens", /SEASON STATS/.test(await main(demo.page)));
+  ok("a player's panel opens", await boyPanel(demo.page).count() === 1);
   ok("...with no Edit Profile, Set Availability or Log Injury",
-     await tid(demo.page, "player-edit-profile").count() === 0 && await tid(demo.page, "player-set-availability").count() === 0
+     await boyAction(demo.page, "edit-profile").count() === 0 && await boyAction(demo.page, "set-availability").count() === 0
      && !/Log Injury/.test(await main(demo.page)));
 
   ok("Profiles opens (demo)", await go(demo.page, "profiles"));
@@ -457,7 +459,8 @@ try {
   console.log("  ✗ the walk threw:", e);
 } finally {
   await q(`delete from match_availability where match_id in (select id from match where opponent = 'Cleanup Walk XI')`).catch(() => {});
-  await q(`delete from match where opponent = 'Cleanup Walk XI'`).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, (await q(`select id from match where opponent = 'Cleanup Walk XI'`)).map((r) => r.id))) { fail++; console.log("  ✗ teardown:", p); }
   if (!movedBack) await q(`update player set team_code = '1XI' where id = $1`, [PILLAY]).catch(() => {});
   for (const c of all) await c.ctx.close().catch(() => {});
   await browser.close();

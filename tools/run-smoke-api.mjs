@@ -51,6 +51,9 @@ const WALKS = [
   // coaching point on the note tier, the target, the side's plan and register
   // (never `injured`), "since the last look", and the export refusals.
   "assessment-history",
+  // The database connection encrypted and its certificate checked: a pool, both
+  // LISTEN connections and the server against four fronts to the local Postgres.
+  "db-tls",
   // The owner's key, minted from outside the platform, and redeemed.
   "bootstrap",
   // The way out of quarantine: who may open it, and what a released ball is.
@@ -72,6 +75,11 @@ const WALKS = [
   // Pre-match: who can play, naming the side, calling the toss, and the
   // conditions both sides play in.
   "availability", "squad", "toss", "conditions",
+  // A parent who hasn't answered (PARENT_UNANSWERED step 2, db/201): the 72-
+  // and 24-hour reminders to verified, agreed guardians and never the boy, an
+  // answer stopping them, a move re-arming them, a fixture called off sending
+  // none; the notice when the boy or the coach answers, and "Change it".
+  "availability-remind",
   // A competition's playing conditions (SCRBRD-114, db/61): versions,
   // citations, the fixture's competition, the document fixed on the first
   // event (live and on the pad's credential), the handover's hash.
@@ -377,6 +385,17 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-report", "browser-awards", "browser-grounds",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
+  // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
+  // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
+  "browser-availability-remind",
+  // Alerts on a phone (NOTIFICATIONS.md S3, part B): switched on, registered again on every open, the bar, the tap to
+  // the notice, nothing over the pad, the pad reopening with no signal, a sign-out that ends them, and each reason
+  // they cannot be on. Firebase is stubbed at the network's edge; the push is given to the real worker.
+  "browser-push",
+  // Stitch slice 34: the Newsfeed's masthead and its filters (All, My school, My team), each showing only the
+  // reader's own posts, for a coach, a pupil, a parent and a director; publishing and the deep link unchanged;
+  // no button for a reader who may not post; and signed out, the home page's news naming no pupil. 390 and 1366, both themes.
+  "browser-news",
   // RECOGNITION R6 (db/142): Player of the Match on the staff sheet — the
   // suggestions with their figures, none chosen; a guardian's own boy cannot
   // be chosen; the confirm sheet's words; the side told, nobody alone; a
@@ -474,6 +493,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // holds, a match resumed after a reload with its unsent events counted,
   // the empty state, and a coach kept on the day sheet.
   "browser-scorer-home",
+  // Kameel's Today and Matches of 17 Dec: Start scoring opens the fixture, Needs an outcome, To confirm, one of
+  // each on Today, Unfinished on this phone with a Discard that asks, the DSO card's links; demo and signed in.
+  "browser-scorer-today",
   // SCRBRD-094 item 1: the pad's penalty runs sheet — five to either side,
   // a short run, a credit the next innings opens on, a target raised
   // mid-chase, a refusal said in place — held to the API's live score.
@@ -511,6 +533,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // "retired hurt", and his return with his line going on — held to the
   // API's live score and SQL's player_innings at 390 × 844.
   "browser-retire",
+  // Redesign slice 22 (b): the reshaped sheets write the log main's sheets wrote (tools/golden/pad-sheets.json).
+  "browser-sheets-golden",
   // Safeguarding, phase 1 (db/57): a parent raises a concern and keeps a
   // reference; the DSO finds it in her inbox; a coach sees nothing of it.
   "browser-safeguarding",
@@ -539,6 +563,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // name; the analytics switch starts nothing there; a listed fixture's card
   // with no ground, nofollow, landing on /live/:id.
   "browser-home",
+  // What analytics sends about the page (lib/analyticsScrub.js): said yes, a player's, a match's and a team's
+  // address and moves inside the app reach Google's hosts (caught and aborted) as /app/players/:id and the like,
+  // with no UUID, id or email in any URL or body, and a page_view for each; never said yes, no request at all.
+  "browser-analytics-scrub",
   // CRI-0.3: the seed's own fixture, scored live, reached signed out from the
   // home page; every response the browser receives (shells, bundles, every
   // /api/public/ body) scanned for a seeded pupil's name, date of birth,
@@ -565,12 +593,30 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // office's answer is one notice (db/161); the DSO card last on both Homes;
   // the live card leads; the eleven on her child's fixture (Q10).
   "browser-slice4",
+  // Stitch wave 5, the XP-4 follow-up (STITCH_FULL_MAP Q2: the chip jumps to his
+  // section): two children, two chips and two sections, a tap scrolls and
+  // focuses his; one child, no chips; never another family's child; Family's
+  // count opens Home at his section; reduced motion is not smooth.
+  "browser-family-chips",
   // EXPERIENCE_PASS Slice 5: each persona's menu is its homes (Today, Matches,
   // Team, Logistics), no More on a phone; the header; To resolve only for who can
   // act (Q17); the coach's next fixture first with its chips; the DSO card last
   // on Today (Q7); the team, player and ground addresses (Q11); the director's
   // first Needs you row lands on the fix.
   "browser-homes",
+  // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
+  // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
+  // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
+  "browser-profile",
+  // Stitch slice 28: Squad at a desk. The list beside the chosen boy's page panel at 1366 in both themes, the phone
+  // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
+  // alone and under the list, and a parent never reaching Squad.
+  "browser-squad-desk",
+  // Stitch slice 30: a side's page and the list of a school's sides. The record, the results, the phases, the place,
+  // the records and the next opponent against the database at 390 and 1366 in both themes; the ordered list of boys
+  // sent to staff alone, in no answer a parent's or a pupil's browser receives; a read that failed named in its own
+  // section with the rest of the page standing; Squad's desk panel offering a second try at the skills.
+  "browser-team-page",
   // EXPERIENCE_PASS Slice 6: the office's and the director's five homes (School),
   // the platform's (Platform); Settings taken apart, a parent's name opening only
   // her own; "A parent is waiting" first, landing on her request; a new school's
@@ -583,6 +629,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // principal reads status only; the parent's and the boy's Health history;
   // 12px, 44px, Daylight, reduced motion.
   "browser-injuries",
+  // Stitch slice 33: Training as Schedule, Drills and Register, with the DD-19 load chip.
+  "browser-training",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
@@ -704,6 +752,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // all deleted from the page's own confirmation, and nothing left in
   // IndexedDB or localStorage; 390 wide.
   "browser-practice",
+  // /app/demo (Kameel, 23 Dec 2026): the pad on a match under way, for anyone, on
+  // the phone and nowhere else; fresh each time; with no signal, or a server
+  // asleep; and a scorer signed in on the phone is left on the same ball.
+  "browser-demo-link",
   // Pilot Match phase 2, slice 3 (db/151): the phone sends a granted account's
   // match with no name in a ball; an ungranted one stays on the phone, in words.
   "browser-pilot",
@@ -776,6 +828,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // phone reloads mid-innings, finishes through "Sign in to finish this
   // match", and Today says Complete.
   "browser-live-from-pad",
+  // /try-your-lock.html: the phone's own lock (WebAuthn) against Chromium's virtual authenticator. No API, no database.
+  "browser-try-your-lock",
   // The Plan, t09: the whole match day, end to end, on one fixture the
   // match-day kit makes (docs/pilot/MATCH_DAY_REHEARSAL.md §4, rows 0 to 36
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
@@ -834,6 +888,10 @@ const WEIGHTS = {
   // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
   "browser-matchday-kit": 420,
   "browser-field-tap": 400,
+  // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
+  "browser-training": 50,
+  // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
+  "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,
@@ -841,6 +899,12 @@ const WEIGHTS = {
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,
+  // Not yet measured on CI: about 60 s locally (19 Dec 2026), eight sign-ins.
+  "browser-family-chips": 60,
+  // Not yet measured on CI: four sign-ins and a signed-out visit; re-measure from its first log.
+  "browser-news": 90,
+  // Not yet measured on CI: under 30 s locally, no sign-in.
+  "browser-try-your-lock": 20,
 };
 // The same for the API set (WALKS), which CI also runs in shards. Measured
 // from CI run 40890874044 (29 Oct 2026, API walks, one job): almost every
@@ -849,7 +913,10 @@ const WEIGHTS = {
 const API_DEFAULT_COST = 19;
 /** @type {Record<string, number>} */
 const API_WEIGHTS = {
-  "free-hit": 170, "fold-figures": 130, "reset-objects": 80, "derby": 40,
+  // fold-figures re-measured 19 Dec 2026: about 18 minutes on CI (17m40s on #533), not 130 s. At 130 its
+  // run limit (five times its weight, twenty minutes at least) stopped it just short of the end.
+  "fold-figures": 1080,
+  "free-hit": 170, "reset-objects": 80, "derby": 40,
   "rewards": 36, "scorebook": 25, "cockpit": 25, "recognition": 23,
   "rating": 22, "summary": 22, "workload": 22,
 };
@@ -927,7 +994,12 @@ if (listOnly) {
   process.exit(0);
 }
 
-const sh = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const sh = (cmd, args, timeout = 0) => spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024,
+  ...(timeout ? { timeout, killSignal: "SIGKILL" } : {}) });
+// A walk's bound: five times its measured cost, and never under twenty minutes. A walk that hangs is stopped and
+// counted failed, with what it said so far, rather than holding a CI shard until the job's own six hours (19 Dec 2026:
+// shard 2/4 sat in browser-matchday-kit for over an hour, the job with no timeout of its own).
+const walkLimitMs = (/** @type {string} */ walk) => Math.max(20 * 60e3, weightOf(walk) * 5e3);
 
 // ── The live RLS verifier, once, before any walk ────────────────
 //
@@ -984,8 +1056,9 @@ for (const walk of run) {
     allPass = false; summary.push({ walk, ok: false, passed: 0 });
     continue;
   }
-  const r = sh("node", [`tools/smoke-${walk}.mjs`]);
-  const out = (r.stdout || "") + (r.stderr || "");
+  const r = sh("node", [`tools/smoke-${walk}.mjs`], walkLimitMs(walk));
+  const hung = r.error?.code === "ETIMEDOUT" || (r.status === null && r.signal === "SIGKILL");
+  const out = (r.stdout || "") + (r.stderr || "") + (hung ? `\n✗ ${walk} did not finish in ${walkLimitMs(walk) / 60e3} minutes, and was stopped\n` : "");
   const m = out.match(/(\d+) passed, (\d+) failed/);
   const passed = m ? Number(m[1]) : 0;
   const failed = m ? Number(m[2]) : (r.status === 0 ? 0 : "?");

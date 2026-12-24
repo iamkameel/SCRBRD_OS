@@ -78,6 +78,8 @@ try {
   const watcher   = await login("watcher@example.invalid");
   const wesCoach  = await login("coach.wes@example.invalid");
   const idOf = async (email) => (await q(`select id from app_user where email = $1`, [email]))[0].id;
+  // A nomination is for the season running today, so the office's records below are on that season too.
+  const SEASON = (await q(`select label from season_for(sa_today(), 'school')`))[0].label;
   const WHY = "Thirty wickets and a fifty in the final.";
 
   group("The side's coach nominates");
@@ -168,7 +170,7 @@ try {
     ok("with Full colours he is not nominated for Half, and the coach is told why", half.status === 422
        && half.body?.error === "one_colours_a_season" && /not both/.test(half.body?.message ?? ""), JSON.stringify(half.body));
     const halfRec = await api("/api/honours", { method: "POST", token: registrar,
-      body: { playerId: BEKKER, kind: "half_colours", season: "2026", decidedBy: await idOf("principal@example.invalid") } });
+      body: { playerId: BEKKER, kind: "half_colours", season: SEASON, decidedBy: await idOf("principal@example.invalid") } });
     ok("...nor recorded with them by the office", halfRec.status === 422 && halfRec.body?.error === "one_colours_a_season", JSON.stringify(halfRec.body));
     const recog = await rows(`/api/read/recognition?playerId=${BEKKER}`, coach);
     ok("...and it is on his recognition, as any honour is", recog.some((x) => x.family === "honour" && x.kind === "colours" && x.citation === WHY));
@@ -184,14 +186,14 @@ try {
     const r = await nominate(coach, { playerId: CELE, kind: "half_colours" });
     ok("the coach nominates M Cele for half colours", r.status === 200);
     const viaOffice = await api("/api/honours", { method: "POST", token: registrar,
-      body: { playerId: CELE, kind: "half_colours", season: "2026", decidedBy: await idOf("principal@example.invalid") } });
+      body: { playerId: CELE, kind: "half_colours", season: SEASON, decidedBy: await idOf("principal@example.invalid") } });
     ok("the office records the principal's decision", viaOffice.status === 200, JSON.stringify(viaOffice.body));
     const n = (await noms(coach)).find((x) => x.nominationId === r.body?.nominationId);
     ok("...which answers the open nomination", n?.status === "confirmed" && n?.honourId === viaOffice.body?.id, JSON.stringify(n));
     const told = (await rows("/api/read/notifications", principal)).filter((x) => /^Recorded as your decision: Half colours/.test(x.title ?? ""));
     ok("...and she is told it was recorded as hers (D5)", told.length === 1);
     const dl = await api("/api/honours", { method: "POST", token: registrar,
-      body: { playerId: DLAMINI, kind: "colours", season: "2026", decidedBy: await idOf("sarah@example.invalid") } });
+      body: { playerId: DLAMINI, kind: "colours", season: SEASON, decidedBy: await idOf("sarah@example.invalid") } });
     ok("the office naming the boy's guardian as decider is refused, saying who decides", dl.status === 422
        && dl.body?.error === "guardian_conflict" && dl.body?.detail === "principal", JSON.stringify(dl.body));
   }

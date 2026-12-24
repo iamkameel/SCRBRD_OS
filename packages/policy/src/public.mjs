@@ -299,6 +299,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // N5. A target is a coach's judgement of where a named child should be,
   // and the score it stood on: the whole table.
   development_target: "N5",
+  // N5. The words a coach chose to show one boy and his parents (db/208).
+  development_note_share: "N5",
 
   // ── db/70, SCRBRD-124 phase 1: parent lift clubs ──
   // N4. Who travels with whom, when, and with which adult: a child's
@@ -399,6 +401,16 @@ export const NEVER_PUBLIC = Object.freeze({
   // db/196 §5c: which guardian link the side's coach confirmed through a team
   // link, for which boy. team_invite_confirm()'s alone; never public as a whole.
   team_invite_confirmation: "N4",
+  // db/201 (PARENT_UNANSWERED step 2): which guardian was reminded about which
+  // boy's unanswered fixture, and when. The sweep's alone; never public as a whole.
+  availability_reminder: "N4",
+  // db/201 (Q6): which guardian was told that the boy or the staff answered for
+  // him, and the answer, available or not. The trigger's alone; never public as a whole.
+  availability_answer_told: "N2",
+  // db/203: the name on an account before and after a correction, a pupil's or
+  // an adult's (who a child's parent or coach is), who corrected it and why.
+  // account_rename()'s and player_name_follows()'s alone; never public as a whole.
+  account_name_change: "N4",
 });
 
 /**

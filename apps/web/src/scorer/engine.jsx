@@ -28,7 +28,7 @@ import { loadMatch, saveMatch, saveAside, storageKind, isPracticeId, isPilotId }
 // lazy: the scorer's chunk is the one a phone has cached for a ground with no
 // signal, and a practice match is started from the field.
 import { PracticeSetup, PracticeList, PracticeWeatherSheet, withWeatherChange } from "./practice.jsx";
-import { PracticeLabel, PilotLabel, PracticeWeatherChip } from "./practiceLabel.jsx";
+import { DemoLabel, PracticeLabel, PilotLabel, PracticeWeatherChip } from "./practiceLabel.jsx";
 import { clearDraft, inProgressPractice, loadPractice, savePractice, updatePractice, savedClock, cfgFromRecord, weatherChip } from "../lib/practice.js";
 import { PILOT_WORDS, createBody, namesBody, demoteToPractice, listPilot, loadPilot, pilotStatus, purgeExpiredNames, updatePilotState, abandonCode, scrubPurgedLog, noteWriteFailed, clearWriteFailed } from "../lib/pilot.js";
 import { PilotList, PilotFinish, PilotCallOff } from "./pilotList.jsx";
@@ -47,7 +47,8 @@ import { ReportOffer, SuspendSheet } from "./suspendSheet.jsx";
 import { RetireSheet } from "./retireSheet.jsx";
 import { retireHurtEvent, resumeChoices, consentChoices } from "./retire.js";
 import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords, suspensionsInMatch } from "./suspension.js";
-import { MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
+import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
+import { padMenuGroups } from "./padMenuModel.js";
 import { ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard } from "./pad.jsx";
 import { SyncBanner, clockOf } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
@@ -362,14 +363,15 @@ function SyncPill({ sync, storage, onOpenHeld }) {
   }[sync.state] ?? { dot: D.textMuted, label: "On device", title: "Saved here only" };
 
   // The state in one line, under the board (DESIGN_DIRECTION §4): the word and
-  // the count, in body size. The words are SCRBRD-078's, unchanged.
-  const pillStyle = {display:"inline-flex",alignItems:"center",gap:T.space.sm,background:T.surface.raised,
-    border:`1px solid ${T.line.normal}`,borderRadius:T.radius.pill,padding:`${T.space.xs} ${T.space.md}`,minHeight:"36px",flexShrink:0};
-  const inner = (
-    <>
+  // the count, in body size. The words are SCRBRD-078's, unchanged. Pinned
+  // with the board (slice 22c), so it is one height whatever it says: 28 drawn,
+  // refused or not (`.pad-pin-line` in ui.jsx).
+  const pill = (props, edge = T.line.normal) => (
+    <span {...props} style={{display:"inline-flex",alignItems:"center",gap:T.space.sm,background:T.surface.raised,
+      border:`1px solid ${edge}`,borderRadius:T.radius.pill,padding:`0 ${T.space.md}`,minHeight:"28px",maxWidth:"100%",boxSizing:"border-box"}}>
       <span aria-hidden="true" style={{width:"8px",height:"8px",borderRadius:"50%",background:S.dot,flexShrink:0}}/>
-      <span style={{...T.role.body,fontWeight:600,color:T.content.primary}}>{S.label}</span>
-    </>
+      <span style={{...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>{S.label}</span>
+    </span>
   );
   // Held events wait on a person, so the pill that names them is also the
   // way to them (SCRBRD-070): a count with nothing behind it was the gap.
@@ -377,17 +379,13 @@ function SyncPill({ sync, storage, onOpenHeld }) {
     <button type="button" onClick={onOpenHeld} className="pressBtn" data-testid="held-open"
       title={`${S.title} Tap to see them.`}
       aria-label={`Sync status: ${S.label}. ${S.title} Open the list.`}
-      style={{...pillStyle,minHeight:"44px",cursor:"pointer",border:`1px solid ${T.semantic.critical}`}}>
-      {inner}
+      // Tapped at 44: the gap above the line and the ring below it are the target's too, so the line's height is not.
+      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",maxWidth:"100%",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm}`,padding:0,
+        background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
+      {pill({}, T.semantic.critical)}
     </button>
   );
-  return (
-    <div title={`${S.title}${storage ? ` · ${storage}` : ""}`}
-      aria-label={`Sync status: ${S.label}. ${S.title}`}
-      style={pillStyle}>
-      {inner}
-    </div>
-  );
+  return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -412,12 +410,16 @@ function SyncPill({ sync, storage, onOpenHeld }) {
 // Centre or restored after a reload (App.jsx puts `live` on its cfg). The
 // demo's seeded fixtures and a match started on the setup screen have none.
 const isLiveFixture=(cfg)=>cfg?.live===true&&!!cfg?.matchId&&!isPracticeId(cfg.matchId);
-function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null}={}){
+function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null,onStartAgain=null}={}){
+  // The demo (/app/demo, demo/index.jsx): a match under way with no id, so
+  // nothing is saved, queued or sent, and never the start screen, which reads
+  // this phone's matches and asks the server. `onStartAgain` puts it back.
+  const demo=resume?.cfg?.demo===true;
   const homeOnly=padEntry?.homeOnly===true;
   // A live fixture opens on its own "Opening … v …" (padOpening.jsx) while
   // hydration reads it, never on the start screen's practice and
   // demonstration (audit slice 2); hydration moves it to "match".
-  const[screen,setScreen]=useState(isLiveFixture(resume?.cfg)?"opening":homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
+  const[screen,setScreen]=useState(demo||isLiveFixture(resume?.cfg)?"opening":homeOnly&&padEntry?.start==="pilot"?"practice":"setup");
   // The live fixture's reading threw (not a read that found no signal: each of
   // those already answers null and the pad opens). Try again re-runs it.
   const[openFailed,setOpenFailed]=useState(false);
@@ -543,7 +545,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // ── Identity of this device, and what the server has seen ──
   // Both are refs rather than state: they are read while appending an event
   // and must never trigger a re-render of the scoring pad mid-tap.
-  const deviceIdRef = useRef(deviceId());
+  const deviceIdRef = useRef(demo ? "demo" : deviceId());
   const matchIdRef = useRef(null);
   // A pad with a server behind it (isLiveFixture, above). The demo's seeded
   // fixtures and a match started on the setup screen have none, and nothing
@@ -2710,6 +2712,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={reviseInnings}/>
     );
 
+    // Display and feel (slice 22): the theme, the colours and the buzz, out
+    // of the menu so it fits a phone. It records nothing.
+    if(modal==="display")return <DisplaySheet onClose={()=>setModal(null)}/>;
+
     if(modal==="captains"&&fixtureLive)return (
       <CaptainSheet matchId={resume.cfg.matchId}
         home={nameSide(match?.team1)||"Home"} away={nameSide(match?.team2)||"Away"}
@@ -3151,6 +3157,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         <ExitKey onExit={onExit} to={backTo}/>
         {renderModal()}
         <div style={{width:"100%",maxWidth:"920px"}}>
+          {demo&&<div style={{marginBottom:"16px",textAlign:"center"}}><DemoLabel/></div>}
           {practiceMode&&<div style={{marginBottom:"16px",textAlign:"center"}}>{pilotMode?<PilotLabel/>:<PracticeLabel/>}</div>}
           <Glass style={{padding:"36px",textAlign:"center",marginBottom:"28px"}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.2em",textTransform:"uppercase",marginBottom:"12px"}}>
@@ -3174,7 +3181,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           {/* A tied match: the button where a super over may start, the
               engine's words where it may not (the tie stands). */}
           {offer.state!=="none"&&<div style={{marginBottom:"28px"}}><SuperOverOffer offer={offerShown} onStart={()=>setModal("superOver")}/></div>}
-          {suspensions.length>0&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
+          {!demo&&suspensions.length>0&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
           {/* One column at a phone's width (the scorer review: the result screen scrolled sideways at 390). */}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:"20px",marginBottom:"28px",minWidth:0}}>
             {[0,1].map(ii=>innings[ii]&&<ErrorBoundary key={ii} name="scorecard"><ScorecardPanel innings={innings} idx={ii}/></ErrorBoundary>)}
@@ -3223,8 +3230,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               </Btn>
             )}
             {/* One primary: where the scorer's end has its "Back to Today" (named for where he came from), this is not drawn. */}
-            {!gateBack&&<Btn variant="primary" size="lg" onClick={()=>{if(homeOnly){onExit?.();return;}setScreen("setup");setEvents([[],[]]);setCurIn(0);setMatch(null);setPractice(null);setSelSeg(null);}}>
-              {homeOnly?"Back home":practiceMode?"Back to the start":"New Match"}
+            {!gateBack&&<Btn variant="primary" size="lg" onClick={()=>{if(demo){onStartAgain?.();return;}if(homeOnly){onExit?.();return;}setScreen("setup");setEvents([[],[]]);setCurIn(0);setMatch(null);setPractice(null);setSelSeg(null);}}>
+              {demo?"Start again":homeOnly?"Back home":practiceMode?"Back to the start":"New Match"}
             </Btn>}
           </div>
         </div>
@@ -3305,7 +3312,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             menu, which holds everything occasional. The score is not here:
             it is on the board, once. */}
         <header data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
-          display:"flex",alignItems:"center",gap:T.space.sm,padding:`${T.space.xs} ${T.space.sm}`,
+          display:"flex",alignItems:"center",gap:T.space.sm,padding:`var(--pad-bar-pad,${T.space.xs}) ${T.space.sm}`,
           background:T.surface.base,borderBottom:`1px solid ${T.line.normal}`}}>
           <ExitKey onExit={onExit} inBar to={backTo}/>
           <div style={{flex:1,minWidth:0}}>
@@ -3340,85 +3347,48 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {takeOver?"Take over":"Hand over"}
             </button>
           )}
-          <PadMenu>{close=>(
-            <>
-              <MenuSection title="Scoring">
-                <MenuItem testid="pad-basic-scoring" label="Basic Scoring" checked={basic&&uiMode==="focus"} hint={basicHint}
-                  onClick={()=>{toggleBasic();close();}}/>
-                <MenuItem testid="pad-pro-mode" label="Pro mode — full capture" checked={uiMode==="pro"}
-                  hint="Approach, shot and the exact point, with the scorecards beside the pad."
-                  onClick={()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();}}/>
+          {demo&&(
+            <button type="button" onClick={onStartAgain} className="pressBtn" data-testid="demo-start-again"
+              style={{flexShrink:0,minHeight:"44px",padding:`0 ${T.space.sm}`,borderRadius:T.radius.md,cursor:"pointer",background:"transparent",
+                border:`1px solid ${T.line.normal}`,fontFamily:T.type.body,fontSize:"14px",fontWeight:600,whiteSpace:"nowrap",color:T.content.primary}}>
+              Start again
+            </button>
+          )}
+          {/* The menu, ordered by what happened (redesign slice 22): its
+              contents are padMenuGroups(), one pure function of the innings
+              state; each item's handler is the one it always had. */}
+          <PadMenu>{close=>{
+            const act={
+              "pad-basic-scoring":()=>{toggleBasic();close();},
+              "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
+              "pad-display":()=>{close();setModal("display");},
+              "pad-captains":()=>{close();setModal("captains");},
+              "pad-play-stopped":()=>{close();setModal("stop");},
+              "pad-drinks":()=>{close();markDrinks();},
+              "pad-play-resume":()=>{close();setModal("resume");},
+              "revise-innings":()=>{close();setModal("revise");},
+              "pad-declare":()=>{close();setModal("declare");},
+              "pad-penalty":()=>{close();setModal("penalty");},
+              "pad-short-run":()=>{close();setModal("shortRun");},
+              "pad-not-boundary":()=>{close();if(guardReady())setModal("notBoundary");},
+              "pad-suspend":()=>{close();setModal("suspend");},
+              "pad-retire-hurt":()=>{close();setModal("retire");},
+              "pad-keeper":()=>{close();setModal("keeper");},
+              "pad-suspend-report":()=>{close();setModal("suspendReport");},
+              "pad-practice-weather":()=>{close();setModal("practiceWeather");},
+              "pad-practice-save":()=>{close();saveScorecard();},
+            };
+            return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
+              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,suspensions:suspensions.length,
+              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint}).map(g=>(
+              <MenuSection key={g.title} title={g.title}>
+                {g.items.map(it=>(
+                  <MenuItem key={it.id} testid={it.id} label={it.label} hint={it.hint} checked={it.checked}
+                    disabled={it.disabled} onClick={act[it.id]}/>
+                ))}
               </MenuSection>
-              {/* SEASON_ROLLOVER D4 (db/194): who captains each side today, one
-                  tap a side, through the same door as the coach's sheet. A real
-                  fixture only, and the pen's pad, not the check book's. */}
-              {fixtureLive&&!checkBook&&(
-                <MenuSection title="This match">
-                  <MenuItem testid="pad-captains" label="Captains today" hint="Who captains each side in this match. It shows on the team sheet as (c)."
-                    onClick={()=>{close();setModal("captains");}}/>
-                </MenuSection>
-              )}
-              <MenuSection title="This innings">
-                {/* SCRBRD-130 R1: rain stops play; the pad waits for Resume. */}
-                {inn&&!inn.complete&&!stopped&&!isSuperOver(inn)&&(
-                  <MenuItem testid="pad-play-stopped" label="Play stopped" hint="Rain, bad light or a wet ground. No ball until play resumes."
-                    onClick={()=>{close();setModal("stop");}}/>
-                )}
-                {/* SECOND_SCORER (Kameel, 23:25; the marker 11 Dec): Drinks
-                    marks the break in the book, and brings the differences
-                    left for the umpires up on both pads. Not in a Pilot
-                    Match, whose closed list of events has no drinks. */}
-                {inn&&!inn.complete&&!inn.sealed&&!stopped&&!isSuperOver(inn)&&!pilotMode&&(
-                  <MenuItem testid="pad-drinks" label="Drinks"
-                    hint={bookFlagged?"Marks the drinks break. The differences left for the umpires come up, to settle with them. Scoring carries on."
-                      :"Marks the drinks break in the book. Scoring carries on after it."}
-                    onClick={()=>{close();markDrinks();}}/>
-                )}
-                {stopped&&(
-                  <MenuItem testid="pad-play-resume" label="Resume play" hint="With the umpires' overs, and in the chase their target."
-                    onClick={()=>{close();setModal("resume");}}/>
-                )}
-                <MenuItem testid="revise-innings" label="Revise overs or target"
-                  hint={isSuperOver(inn)?"A super over is not shortened. If it cannot be finished, it is left incomplete.":"Rain, or the umpires' decision"}
-                  disabled={isSuperOver(inn)}
-                  onClick={()=>{close();setModal("revise");}}/>
-                {inn&&!inn.complete&&!isSuperOver(inn)&&inn.freeHits===false&&(
-                  <MenuItem testid="pad-declare" label="Declare the innings" hint={`The captain closes the innings at ${inn.runs} for ${inn.wickets}.`}
-                    onClick={()=>{close();setModal("declare");}}/>
-                )}
-                <MenuItem testid="pad-penalty" label="Penalty runs" hint="Five runs the umpires award to either side"
-                  onClick={()=>{close();setModal("penalty");}}/>
-                <MenuItem testid="pad-short-run" label="Short run" hint="The umpire gave five to the fielding side. The ball counts, with no runs."
-                  onClick={()=>{close();setModal("shortRun");}}/>
-                {/* The Laws audit, F7 (Kameel, 28 Oct 2026): a four or a six
-                    is a boundary. Four all run, or runs with overthrows, are
-                    the runs and no boundary. */}
-                <MenuItem testid="pad-not-boundary" label="Runs, not a boundary" hint="All run, or with overthrows: the runs count, but no four or six."
-                  onClick={()=>{close();if(guardReady())setModal("notBoundary");}}/>
-                <MenuItem testid="pad-suspend" label="Umpire suspended the bowler" hint="He may not bowl again. Another bowler finishes the over."
-                  onClick={()=>{close();setModal("suspend");}}/>
-                <MenuItem testid="pad-retire-hurt" label="Batter retired hurt" hint="Not out, and not a wicket. He may come back later. Then choose who comes in."
-                  onClick={()=>{close();setModal("retire");}}/>
-                {inn&&(
-                  <MenuItem testid="pad-keeper" label="Change keeper"
-                    hint={keeperNow?`${keeperNow.name} is keeping. The gloves can change hands at any time.`:"Who is keeping wicket? A stumping is his alone."}
-                    onClick={()=>{close();setModal("keeper");}}/>
-                )}
-                {suspensions.length>0&&(
-                  <MenuItem testid="pad-suspend-report" label="Umpires' report" hint="The suspension, for the school's discipline record"
-                    onClick={()=>{close();setModal("suspendReport");}}/>
-                )}
-              </MenuSection>
-              {practiceMode&&(
-                <MenuSection title="Practice match">
-                  <MenuItem testid="pad-practice-weather" label="Weather" hint="Your own look at the sky, with the over and ball it changed at"
-                    onClick={()=>{close();setModal("practiceWeather");}}/>
-                  <MenuItem testid="pad-practice-save" label="Save the scorecard" hint="A file with the names in it. You choose where it goes."
-                    onClick={()=>{close();saveScorecard();}}/>
-                </MenuSection>
-              )}
-            </>
-          )}</PadMenu>
+            ));
+          }}</PadMenu>
           {/* The score, announced.
               Tapping a key on the pad changes numbers in three places and
               says nothing. For a screen-reader user that is the entire
@@ -3440,19 +3410,25 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {/* The board, once (§1, §4). Always black, in both themes, and
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
-            {inn&&<div className="pad-pin" data-testid="pad-pin"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
+            {/* The state in one line, under the board and pinned with it
+                (slice 22c; Kameel, 21 Dec 2026): the SCRBRD-078 words, how a
+                scorer knows the balls are safe. */}
+            <div className="pad-pin" data-testid="pad-pin">
+              {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
+              <div className="pad-pin-line" data-testid="pad-state">
+                {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
+              </div>
+            </div>
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}
             <div className="sr-only" role="status" aria-live="polite" data-testid="pad-moment">{moment}</div>
-            {/* The state in one line, under the board: the SCRBRD-078 words. */}
-            <div data-testid="pad-state" style={{display:"flex",alignItems:"center",gap:T.space.sm,flexWrap:"wrap"}}>
-              <SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>
-              {/* TWO_PHONES R3: the pen-holder is told his scoring stands
-                  when another phone's balls were set aside here. */}
-              {live&&attached&&padStatus?.secondAccount>0&&(
-                <PenStandsLine count={padStatus.secondAccount} onOpen={()=>setModal("penStands")}/>
-              )}
-            </div>
+            {/* TWO_PHONES R3: the pen-holder is told his scoring stands when
+                another phone's balls were set aside here. Not pinned: it is
+                news of the other phone, not whether these balls are safe, and
+                it comes, goes and wraps, which the pinned block may not. */}
+            {live&&attached&&padStatus?.secondAccount>0&&(
+              <div style={{display:"flex"}}><PenStandsLine count={padStatus.secondAccount} onOpen={()=>setModal("penStands")}/></div>
+            )}
             {/* SECOND_SCORER: the two books, at each over's end. One row of
                 fixed height, whatever it says, so the keys never move. */}
             {bookLine&&<CheckBookLine line={bookLine} onOpen={()=>openConfer()} onFlagged={()=>openUmpires(umpiresDue??"over_end")}/>}
@@ -3508,7 +3484,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 during play, where nothing may stand between a tap and the
                 next ball (§1a); the pad's menu has it from the moment it is
                 recorded. */}
-            {matchOver&&suspensions.length>0&&!modal&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
+            {!demo&&matchOver&&suspensions.length>0&&!modal&&<ReportOffer count={suspensions.length} onOpen={()=>setModal("suspendReport")}/>}
           </div>
           {/* ERROR BOUNDARIES (ui/ErrorBoundary.jsx): one round each panel that
               only SHOWS the match back — the scorecards, the partnership, the

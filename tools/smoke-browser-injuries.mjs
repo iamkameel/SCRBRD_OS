@@ -25,6 +25,12 @@
  *      words, with the physio's note on a tap, and the boy reads his own.
  *   5. Nothing the walk draws is under 12px or tapped under 44px, the
  *      screens draw in Daylight, and motion is off under reduced motion.
+ *   6. WHO'S OUT SAYS FIRST WHAT THIS READER MAY SEE (Stitch slice 33),
+ *      from what the read returned: the 1XI coach reads the injury; the 2XI
+ *      coach, granted one boy by an enquiry (status tier), reads "Availability
+ *      only. The injury is not shown to you." and no diagnosis anywhere in the
+ *      page or in any response it was sent; the parent is sent his own child
+ *      and nobody else's; the boy himself and nobody else.
  *
  * Leaves the database as it found it.
  *
@@ -98,7 +104,7 @@ async function open({ phone = false, narrow = false, theme = "floodlit", reduced
   });
   await offline(ctx);
   const page = await ctx.newPage();
-  const errors = [], refusals = [], worklist = [];
+  const errors = [], refusals = [], worklist = [], reads = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
     const t = m.text();
@@ -106,11 +112,18 @@ async function open({ phone = false, narrow = false, theme = "floodlit", reduced
     if (m.type() === "error" && !/Failed to load resource/.test(t)) errors.push(`console.error: ${t}`);
   });
   page.on("request", (r) => { if (r.url().includes("/api/read/injury_worklist")) worklist.push(r.url()); });
+  // Every answer the API gave this sitting, as text: what was SENT, not only what was drawn.
+  page.on("response", (r) => { if (r.url().startsWith(API)) reads.push(r.text().then((t) => ({ url: r.url(), t }), () => ({ url: r.url(), t: "" }))); });
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};
     try { localStorage.setItem("scrbrd:theme", ${JSON.stringify(theme)}); } catch (e) {}`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
-  return { ctx, page, errors, refusals, worklist };
+  return { ctx, page, errors, refusals, worklist, reads };
 }
+/** The rows of every `injuries` answer this sitting was sent. */
+const injuryRowsSent = async (reads) => (await Promise.all(reads)).filter((r) => /\/api\/read\/injuries(\?|$)/.test(r.url))
+  .flatMap((r) => { try { return JSON.parse(r.t)?.rows ?? []; } catch { return []; } });
+/** Every answer this sitting was sent, as one text. */
+const allSent = async (reads) => (await Promise.all(reads)).map((r) => r.t).join("\n");
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
 const inner = (page, id) => tid(page, id).innerText({ timeout: 4000 }).catch(() => "");
 const main = async (page) => ((await tid(page, "os-main").count()) ? tid(page, "os-main").innerText() : page.$eval("body", (el) => el.innerText));
@@ -149,12 +162,12 @@ async function floors(page, roots) {
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
         if (n.tagName === "INPUT" && n.type === "checkbox") {
           const r = n.getBoundingClientRect();
           const row = n.closest("label")?.getBoundingClientRect();
-          if (row && row.height < 44) tiny.push(`checkbox row ${Math.round(row.height)}px`);
+          if (row && row.height < 43.99) tiny.push(`checkbox row ${Math.round(row.height)}px`);
           if (r.width && r.width < 24) tiny.push(`checkbox ${Math.round(r.width)}px`);
         }
       }
@@ -166,7 +179,10 @@ const focusedId = (page) => page.evaluate(() => document.activeElement?.id || do
 const plus = async (n) => String((await q(`select to_char(sa_today() + $1::int, 'YYYY-MM-DD') as d`, [n]))[0].d);
 const human = async (iso) => String((await q(`select to_char($1::date, 'Dy FMDD Mon') as d`, [iso]))[0].d);
 
+const COACH2 = "coach2@example.invalid";   // the 2XI coach: no 1XI boy until an enquiry is granted
 async function cleanup() {
+  await q(`update role_assignment set active = false where role = 'enquiry' and id in (select assignment_id from assignment_subject where player_id = $1)`, [PILLAY]).catch(() => {});
+  await q(`delete from access_request where player_id = $1`, [PILLAY]).catch(() => {});
   await q(`delete from notification where subject_kind = 'injury' and subject_id in (select id from injury where injury_type like 'Smoke%' or id = $1)`, [LEAVER_INJ]).catch(() => {});
   await q(`delete from injury_review where injury_id in (select id from injury where injury_type like 'Smoke%' or id = $1) or injury_id = $2`, [LEAVER_INJ, PILLAY_INJ]).catch(() => {});
   await q(`delete from injury where injury_type like 'Smoke%' or id = $1`, [LEAVER_INJ]).catch(() => {});
@@ -443,6 +459,17 @@ try {
   const ft = await floors(A, '[data-testid="health"]');
   ok(`Health history on a phone: nothing under 12px (${ft.small.length}), nothing tapped under 44px (${ft.tiny.length})`, ft.small.length === 0 && ft.tiny.length === 0, [...ft.small, ...ft.tiny].slice(0, 4).join(" · "));
   ok("no other child's injury", !/Whitfield|Smoke strain|Smoke leaver|shoulder|Wrist/i.test(await inner(A, "health")));
+  // Who's out, if the parent is offered it, draws his child alone.
+  if (await go(A, "injuries")) {
+    await afterReads(A, 1200);
+    const rows = await A.$$eval('ul[aria-label="Injuries"] [data-testid^="injury-"]', (els) => els.map((e) => e.getAttribute("data-testid")));
+    ok("Who's out, for the parent: his child's injury and no other", rows.length >= 1 && rows.every((r) => r === `injury-${PILLAY_INJ}`), rows.join());
+  }
+  {
+    const sent = await injuryRowsSent(pa.reads);
+    ok("every injuries answer the parent was sent is his own child's", sent.length >= 1 && sent.every((r) => r.player_id === PILLAY), JSON.stringify(sent.map((r) => r.player_id)));
+    ok("...and no other child's injury is in anything he was sent", !/Left shoulder impingement|Wrist sprain|Smoke leaver/i.test(await allSent(pa.reads)));
+  }
   ok("no page error", pa.errors.length === 0 && pa.refusals.length === 0, [...pa.errors, ...pa.refusals].join(" | "));
   await pa.ctx.close();
 
@@ -456,10 +483,88 @@ try {
   ok("his own injury and its history, with the physio's note, in Daylight too",
      /Rehabilitating/.test(mine) && mine.includes(FAMILY_NOTE) && await U.evaluate(() => document.documentElement.dataset.theme) === "daylight", mine.slice(0, 200));
   ok("...and no team-mate's, and no list of anyone's reviews", !/Whitfield|Smoke strain|Smoke leaver|shoulder|Wrist/i.test(mine) && pu.worklist.length === 0);
+  {
+    const sent = await injuryRowsSent(pu.reads);
+    ok("every injuries answer the boy was sent is his own", sent.length >= 1 && sent.every((r) => r.player_id === PILLAY), JSON.stringify(sent.map((r) => r.player_id)));
+    ok("...and no team-mate's injury is in anything he was sent", !/Left shoulder impingement|Wrist sprain|Smoke leaver/i.test(await allSent(pu.reads)));
+  }
   const fu = await floors(U, '[data-testid="me-health"]');
   ok("...nothing under 12px, nothing tapped under 44px", fu.small.length === 0 && fu.tiny.length === 0, [...fu.small, ...fu.tiny].slice(0, 4).join(" · "));
   ok("no page error", pu.errors.length === 0 && pu.refusals.length === 0, [...pu.errors, ...pu.refusals].join(" | "));
   await pu.ctx.close();
+
+  // ── 6. Who's out says first what this reader may see ──────────────
+  group("6. Who's out says first what this reader may see, from what the read returned");
+  // The coach with the nature tier over his side: the injury.
+  {
+    const c = await open();
+    const C = c.page;
+    ok("the 1XI coach signs in", await signIn(C, "coach@example.invalid"));
+    ok("Who's out opens", await go(C, "injuries"));
+    await afterReads(C, 1200);
+    ok("its title is Who's out", /Who's out/.test(await main(C)));
+    const said = tid(C, "injury-reach");
+    ok("the first thing it says: he sees each injury", (await said.getAttribute("data-reach").catch(() => "")) === "nature" && /what each injury is/.test(await inner(C, "injury-reach")));
+    const first = await C.evaluate(() => {
+      const line = document.querySelector('[data-testid="injury-reach"]');
+      const list = document.querySelector('ul[aria-label="Injuries"]');
+      return !!line && !!list && !!(line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    ok("...said before the list", first);
+    await tid(C, `injury-${PILLAY_INJ}`).click({ timeout: 5000 }).catch(() => {});
+    await afterReads(C, 1200);
+    ok("...and the injury is there", /Grade 2 hamstring strain/.test(await inner(C, "injury-detail")));
+    ok("...with no 'Availability only' line anywhere", !/Availability only/.test(await main(C)));
+    const sent = await injuryRowsSent(c.reads);
+    ok("...because the server sent him the injury", sent.some((r) => r.id === PILLAY_INJ && r.injury_type === "Grade 2 hamstring strain"));
+    ok("no page error", c.errors.length === 0 && c.refusals.length === 0, [...c.errors, ...c.refusals].join(" | "));
+    await c.ctx.close();
+  }
+  // The 2XI coach, granted R Pillay by an enquiry: status tier, one boy.
+  {
+    const API_LOGIN = async (email) => (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, deviceId: "device-who-s-out" }) }).then((r) => r.json())).token;
+    const call = (path, token, body) => fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
+    const asked = await call(`/api/players/${PILLAY}/access-request`, await API_LOGIN(COACH2), { forTeam: "2XI", reason: "fill_in", note: "Is he available on Saturday?" });
+    const granted = asked.body?.id ? await call(`/api/access-requests/${asked.body.id}/decide`, await API_LOGIN("coach@example.invalid"), { grant: true, days: 7 }) : asked;
+    ok("the 2XI coach is granted R Pillay by an enquiry (the status tier)", granted.status === 200 && granted.body?.ok === true, JSON.stringify(granted.body));
+
+    for (const [label, opts] of [["at 1366, Floodlit", {}], ["on a phone at 390, Daylight", { phone: true, theme: "daylight" }]]) {
+      const c = await open(opts);
+      const C = c.page;
+      ok(`the 2XI coach signs in (${label})`, await signIn(C, COACH2));
+      ok("Who's out opens", await go(C, "injuries"));
+      await afterReads(C, 1500);
+      ok("the first thing it says, word for word: \"Availability only. The injury is not shown to you.\"",
+         (await tid(C, "injury-reach").getAttribute("data-reach").catch(() => "")) === "status"
+         && (await inner(C, "injury-reach")).trim() === "Availability only. The injury is not shown to you.", await inner(C, "injury-reach"));
+      ok("...his one granted boy is listed", await tid(C, `injury-${PILLAY_INJ}`).count() === 1);
+      ok("...and nobody else's injury", await C.locator('ul[aria-label="Injuries"] [data-testid^="injury-"]').count() === 1);
+      await tid(C, `injury-${PILLAY_INJ}`).click({ timeout: 5000 }).catch(() => {});
+      await afterReads(C, 1500);
+      ok("...opened, it says availability only again", /Availability only\. The injury is not shown to you\./.test(await inner(C, "injury-detail-availability-only")));
+      ok("...and when he is back", /Back on/.test(await inner(C, "injury-detail")));
+      const page = await C.$eval("body", (el) => el.innerText);
+      const html = await C.content();
+      ok("no diagnosis anywhere in the page, drawn or in the markup",
+         !/hamstring|strain|shoulder|wrist|sprain/i.test(page) && !/hamstring|shoulder impingement|wrist sprain/i.test(html), page.match(/.{0,30}(hamstring|strain).{0,30}/i)?.[0]);
+      ok("...no severity, no phase, no physio, no note, and no 'withheld' placeholder",
+         !/Moderate|Severe|Minor|Rehabilitating|Physio:|withheld|Clinical/i.test(page) && await tid(C, "injury-clinical-notes").count() === 0);
+      const sent = await injuryRowsSent(c.reads);
+      ok("every injuries row he was sent carries no type, severity, phase, note or physio",
+         sent.length >= 1 && sent.every((r) => r.injury_type == null && r.severity == null && r.phase == null && r.notes == null && r.physio == null), JSON.stringify(sent[0] ?? {}));
+      ok("...and no response of the sitting names a diagnosis", !/hamstring|shoulder impingement|wrist sprain|Smoke clinical/i.test(await allSent(c.reads)));
+      const fl = await floors(C, '[data-testid="injury-reach"], [data-testid="injury-detail"], ul[aria-label="Injuries"]');
+      ok(`nothing under 12px (${fl.small.length}), nothing tapped under 44px (${fl.tiny.length})`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
+      if (opts.phone) {
+        ok("nothing past the edge at 390", (await C.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0);
+        ok("...in Daylight", await C.evaluate(() => document.documentElement.dataset.theme) === "daylight");
+      }
+      ok("no page error", c.errors.length === 0 && c.refusals.length === 0, [...c.errors, ...c.refusals].join(" | "));
+      await c.ctx.close();
+    }
+  }
 } catch (e) {
   fail++;
   console.log("  ✗ the walk threw:", e.message);

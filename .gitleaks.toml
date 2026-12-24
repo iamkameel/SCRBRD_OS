@@ -1,0 +1,16 @@
+# gitleaks configuration: the default rules, plus an allowlist of known false
+# positives. Each entry is an exact path or a narrow pattern; nothing broader.
+# Added 2026-12-17 with the "Security scan" workflow.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Firebase web key only. Other known false positives are fingerprinted in .gitleaksignore"
+paths = [
+  # The Firebase web API key is public by design: it ships in the browser
+  # bundle and identifies the project. It is not a credential.
+  '''^apps/web/src/lib/firebase\.js$''',
+  '''^apps/web/src/lib/firebaseProject\.js$''',
+  '''^apps/web/public/firebase-messaging-sw\.js$''',
+]

@@ -30,10 +30,14 @@
  *   POST /api/auth/sign-out-everywhere            every session and credential ends (db/85)
  *   POST /api/auth/users/:id/disable · /enable { reason }   the office ends an account's sessions, saying why (db/85, db/90)
  *   GET  /api/auth/users/:id/preview              what disabling an account would cut (db/90)
+ *   GET  /api/auth/users/:id/name                 an adult's name on record, and what a new one would change (db/203)
+ *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name, the principal his senior staff's (db/203)
  *   POST /api/players/:id/assessment              record a coach's skill assessment
  *   POST /api/players/:id/coaching-points         a coaching point: a note with its evidence (db/104)
  *   POST /api/skills/:id/withdraw                 withdraw a score, with a reason (db/104)
  *   POST /api/notes/:id/withdraw                  withdraw a note or a coaching point (db/104)
+ *   POST /api/notes/:id/share                     its author shares it with the boy and his parents (db/208)
+ *   POST /api/note-shares/:id/take-back           take a share back, with a reason (db/208)
  *   POST /api/players/:id/targets                 set a target on one attribute (db/105)
  *   POST /api/targets/:id/withdraw                withdraw a target, with a reason (db/105)
  *   POST /api/training/:id/plan                   a session's plan from the drill library (db/105)
@@ -74,13 +78,15 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, resolve, sep } from "node:path";
 import pg from "pg";
+import { setSecurityHeaders } from "./security-headers.mjs";
 import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from "./ai/ai-service.mjs";
 import { readerConfig } from "./ai/scorebook-reader.mjs";
-import { sessionProfile, runAsPrincipal, issueLoginCode, redeemMagicLink, mintToken, afterCommit } from "./auth/auth-db.mjs";
+import { sessionProfile, runAsPrincipal, issueLoginCode, mintToken, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
-import { AuthError } from "./auth/auth.mjs";
-import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padCredentialRoutes } from "./auth/pad-resume.mjs";
-import { signInRoutes, verifierFromEnv } from "./auth/signin-api.mjs";
+import { AuthError, verifyToken } from "./auth/auth.mjs";
+import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
+import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
+import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
 import { importRoutes } from "./io/import-api.mjs";
 import { eventRoutes, amendmentRoutes, quarantineRoutes, correctionRoutes, squadRoutes, tossRoutes, conditionsRoutes, officialRoutes, availabilityRoutes, transportRoutes } from "./write/events-api.mjs";
@@ -92,6 +98,7 @@ import { guardianEndingRoutes } from "./write/guardian-ending-api.mjs";
 import { disciplineRoutes } from "./write/discipline-api.mjs";
 import { sessionRoutes } from "./realtime/session-routes.mjs";
 import { deviceRoutes, notificationRoutes, transportFor } from "./notify/push-api.mjs";
+import { startPushWorker, deliveryOn, pushState } from "./notify/worker.mjs";
 import { receiptRoutes } from "./notify/receipts-api.mjs";
 import { prefRoutes } from "./notify/prefs-api.mjs";
 import { rewardWeightRoutes } from "./rewards/weights-api.mjs";
@@ -153,14 +160,17 @@ import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
 import { weatherRoutes, weatherConfig } from "./weather/weather-api.mjs";
 import { objectStoreFromEnv } from "./io/object-store.mjs";
 import { PAGE_MAX_BYTES } from "./io/page-image.mjs";
-import { publicPages, readPlatformPublicOn } from "./public/public-api.mjs";
+import { publicPages, readPlatformPublicOn, limitsOffWarning, proxyCheck } from "./public/public-api.mjs";
 import { MatchHub } from "./realtime/realtime.mjs";
 import { schemaRefusal } from "./schema-guard.mjs";
 import { revisionFromEnv } from "./revision.mjs";
 import { appUrl, port } from "../../tools/db-url.mjs";
 import { safeErr } from "./log-safe.mjs";
+import { devLoginRefusal } from "./dev-login-guard.mjs";
+import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
+import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { Handler, IdHandler, ExactHandler } from "./api-types.mjs" */
 
@@ -187,7 +197,12 @@ const DEV = process.env.NODE_ENV !== "production";
 // (DEPLOYING.md, Cloud Run). appUrl() is only the local default — this
 // worktree's database when SCRBRD_DB is set, the plain local one otherwise.
 const DATABASE_URL = process.env.DATABASE_URL || appUrl();
-const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
+// A remote database is always reached encrypted, its certificate checked,
+// whatever the string says of it (db-tls.mjs). Every Pool and Client here
+// takes its settings from dbConfig().
+const pool = new pg.Pool({ ...dbConfig(DATABASE_URL), max: 10 });
+/** What the newest connection is, read from its socket: the start-up log's and /api/health's. */
+let dbLine = "not connected";
 // An idle connection the database or the network drops raises 'error' on the
 // pool. With no listener, Node treats it as unhandled and the whole API exits,
 // on a match day as on any other. The pool has already discarded that client
@@ -203,8 +218,31 @@ pool.on("error", (/** @type {any} */ e) => {
 // query still rejects and is answered as a failed read, and the pool discards
 // the broken client when it is released.
 pool.on("connect", (/** @type {any} */ c) => {
+  dbLine = lineState(c);
   c.on("error", (/** @type {any} */ e) => console.error("database pool: a connection in use failed:", safeErr(e)));
 });
+
+/**
+ * Refuse to start on a remote database whose certificate does not check, or
+ * that offers no encryption: one line with the host and the reason, never the
+ * string, the user or the password. Any other failure is left to be reported
+ * as it is. The first connection of the process, so nothing is asked of the
+ * database before it.
+ */
+async function assertDatabaseIsWhoItSays() {
+  if (checkIsOff(process.env)) {
+    console.warn("WARNING: DB_CERTIFICATE_CHECK=off. The database connection is encrypted, but the server's certificate is NOT checked. " +
+                 "Remove the variable and restart as soon as the certificate is right (DEPLOYING.md, \"The database connection\").");
+  }
+  try { (await pool.connect()).release(); }
+  catch (e) {
+    const why = tlsRefusal(e);
+    if (!why) throw e;
+    console.error(`Refusing to start: the database at ${dbPlace(DATABASE_URL).host} was not accepted, because ${why}. ` +
+                  "See DEPLOYING.md, \"The database connection\".");
+    process.exit(1);
+  }
+}
 
 /**
  * Refuse to serve on a connection that row-level security cannot restrain.
@@ -257,6 +295,19 @@ async function assertRlsApplies() {
  */
 async function assertSchemaCurrent() {
   const refusal = await schemaRefusal(pool);
+  if (refusal) {
+    console.error(refusal);
+    process.exit(1);
+  }
+}
+
+/**
+ * Refuse to start with dev login on unless DATABASE_URL is this machine's
+ * database or the demonstration's, never production's (dev-login-guard.mjs):
+ * NODE_ENV and ALLOW_DEV_LOGIN are settings, and never enough alone.
+ */
+function assertDevLoginNotProduction() {
+  const refusal = devLoginRefusal(DATABASE_URL, process.env);
   if (refusal) {
     console.error(refusal);
     process.exit(1);
@@ -331,7 +382,7 @@ if (!DEV && process.env.PUBLIC_NAME_INITIALS === "on") {
 // closing idle sessions) is an 'error' on the pool: logged, never a crash.
 // A read that cannot connect or answer in two seconds gives the connection
 // back, so later reads do not queue behind it.
-const switchPool = PUBLIC_ON ? new pg.Pool({ connectionString: DATABASE_URL, max: 1, allowExitOnIdle: true,
+const switchPool = PUBLIC_ON ? new pg.Pool({ ...dbConfig(DATABASE_URL), max: 1, allowExitOnIdle: true,
                                              connectionTimeoutMillis: 2000, statement_timeout: 2000 }) : null;
 switchPool?.on("error", (e) => console.error("public switch pool:", safeErr(e)));
 switchPool?.on("connect", (/** @type {any} */ c) => c.on("error", (/** @type {any} */ e) => console.error("public switch pool, in use:", safeErr(e))));
@@ -485,7 +536,13 @@ const events  = eventRoutes({ pool, secret: SECRET });
 const session = sessionRoutes({ pool, secret: SECRET, hub: Object.assign(Object.create(hub), {
   /** @param {string} matchId @param {any} s */
   broadcastSession: (matchId, s) => afterCommit(() => hub.broadcastSession(matchId, s)) }) });
-const read    = readRoute({ pool, secret: SECRET });
+// Push delivery (NOTIFICATIONS.md D13): off unless PUSH_DELIVERY=on, whatever
+// keys are present. The transport is resolved once, at boot; the worker starts
+// with the sweeps, below. my_devices says whether it is available (D15).
+const PUSH_ON = deliveryOn(process.env);
+const pushOut = transportFor();
+const PUSH    = pushState(PUSH_ON, pushOut);
+const read    = readRoute({ pool, secret: SECRET, push: PUSH });
 const assess  = assessmentRoutes({ pool, secret: SECRET });
 const access  = accessRequestRoutes({ pool, secret: SECRET });
 const notes   = developmentNoteRoutes({ pool, secret: SECRET });
@@ -533,7 +590,7 @@ const guardEnd = guardianEndingRoutes({ pool, secret: SECRET });
 const squad   = squadRoutes({ pool, secret: SECRET });
 const toss    = tossRoutes({ pool, secret: SECRET });
 const officials = officialRoutes({ pool, secret: SECRET });
-const ownerRecovery = ownerRecoveryRoutes({ pool, secret: SECRET });
+const ownerRecovery = ownerRecoveryRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const register  = officialRegisterRoutes({ pool, secret: SECRET });
 const avail    = availabilityRoutes({ pool, secret: SECRET });
 const trips    = transportRoutes({ pool, secret: SECRET });
@@ -549,12 +606,8 @@ const modAdmin = moduleAdminRoutes({ pool, secret: SECRET });
 // The pad's resume credential (SCRBRD-078): issued on a claim, revoked by the
 // office or a sign-out. Signed-in routes; a credential reaches none of them.
 const padCreds = padCredentialRoutes({ pool, secret: SECRET });
-// Push delivery. The transport is resolved once at boot so an unconfigured
-// deployment answers "not configured" on the fan-out rather than discovering
-// it per request — and so a walk can read back what a dev transport sent.
-const pushOut  = transportFor();
 const devices  = deviceRoutes({ pool, secret: SECRET });
-const notices  = notificationRoutes({ pool, secret: SECRET, transport: pushOut });
+const notices  = notificationRoutes({ pool, secret: SECRET });
 // Opening a notice and marking notices read (NOTIFICATIONS.md D17).
 const receipts = receiptRoutes({ pool, secret: SECRET });
 // Switching push off or on for a kind, or a kind about one child (D20, db/120).
@@ -590,7 +643,7 @@ const familyList = familyRegisterRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
 // Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
 // behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
-const invites = teamInviteRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+const invites = teamInviteRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const ownSignin = pupilSigninRoutes({ pool, secret: SECRET });
 // Sign-up with Google (SCRBRD-140 phase 1, db/81). Google's keys for
 // scrbrd-os; FIREBASE_TEST_KEYS (the walk's own key) is refused in
@@ -600,7 +653,56 @@ const firebase = (() => {
   catch (/** @type {any} */ e) { console.error(safeErr(e)); process.exit(1); }
 })();
 const signIn = signInRoutes({ pool, secret: SECRET, verifier: firebase.verifier,
-                              trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0) });
+                              trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+// The code redeem's limit, per address and, for a wrong code, per email
+// (signin-api.mjs); the pads' signed requests', per address
+// (auth/pad-resume.mjs); and the AI routes', per address and per account
+// (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
+const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
+const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+// Behind a proxy with no hops set, every request carries the proxy's address:
+// the per-address limits above are skipped rather than lock out everybody.
+{
+  const off = limitsOffWarning(Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), !DEV);
+  if (off) console.warn(off);
+}
+// And with it set, one line from the first few requests says whether the
+// count fits what the proxies send (public-api.mjs proxyCheck()).
+const checkProxy = proxyCheck(Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), (line) => console.log(line));
+/**
+ * The signed-in caller of an AI route, then one token from the account's
+ * bucket. No session is a 401 with a sentence.
+ *
+ * Stats-Magic checks the session as every route does (runAsPrincipal:
+ * signature, expiry, a session not ended), and reads the database anyway.
+ * Commentary checks the token itself, its signature and expiry, and touches
+ * no database: it is asked once a ball, beside the pad's own write, and
+ * before this check it never queried the database at all, so the pad's load
+ * on it stays as it was. A token whose session has been ended keeps
+ * commentary, and only commentary, until it expires (thirty minutes at most),
+ * within the same per-account limit.
+ * @param {"commentary" | "statsMagic"} route @param {any} req
+ */
+async function aiCaller(route, req) {
+  aiLimit.byAddress(route, req);
+  /** @type {string} */
+  let userId;
+  try {
+    const bearer = req.headers?.authorization;
+    if (route === "commentary") {
+      const token = typeof bearer === "string" && bearer.startsWith("Bearer ") ? bearer.slice(7) : null;
+      if (!token) throw new AuthError("missing_token");
+      userId = String(verifyToken(token, SECRET).sub);
+    } else {
+      userId = await runAsPrincipal(pool, SECRET, bearer, async (_c, p) => String(p.userId));
+    }
+  } catch (/** @type {any} */ e) {
+    if (e instanceof AuthError) throw Object.assign(new Error("not_signed_in"), { code: "not_signed_in", status: 401, detail: "Sign in to use this." });
+    throw e;
+  }
+  aiLimit.byUser(route, userId);
+}
 // A notice's public request, approval or withdrawal — and the author's own
 // withdrawal of a notice — drops the public news before it answers (db/83).
 const news = newsRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
@@ -646,7 +748,7 @@ const rain = rainRoutes({ pool, secret: SECRET });
 // SUPABASE_SERVICE_ROLE_KEY are set, a local directory in development, and
 // nothing at all in production without them (uploads answer 503).
 const pageStore = objectStoreFromEnv();
-const scorebook = scorebookRoutes({ pool, secret: SECRET, store: pageStore });
+const scorebook = scorebookRoutes({ pool, secret: SECRET, store: pageStore, limits: aiLimit });
 const scorebookFiles = scorebookFileRoutes({ pool, secret: SECRET, store: pageStore });
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
 const lifts = liftRoutes({ pool, secret: SECRET });
@@ -722,8 +824,9 @@ const EXACT = {
   "POST /api/auth/invite": async (body, req) => runAsPrincipal(
     pool, SECRET, req.headers?.authorization,
     (client) => issueLoginCode(client, SECRET, { email: body?.email, userId: body?.userId })),
-  "POST /api/auth/redeem": async (body) => redeemMagicLink(
-    pool, SECRET, { email: body?.email, code: body?.code, deviceId: body?.deviceId }),
+  // Limited per address before the code is looked at, and per email once one
+  // was wrong (429); a right code is never refused by the email's limit.
+  "POST /api/auth/redeem": redeem,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -732,19 +835,26 @@ const EXACT = {
   "POST /api/auth/firebase": signIn.exchange,
   // Signing out ends this person's sessions on this device (db/85: the token
   // is refused from its next request) and their pad resume credentials here
-  // (db/50). The client also forgets the keys, which ends them there even
+  // (db/50), and this device's push registration for them. The client also
+  // forgets the keys, which ends them there even
   // when this cannot reach the server.
   "POST /api/auth/sign-out": padCreds.signOut,
   // Stats-Magic's data is built server-side from the read path under the
   // caller's identity — no session, no answer — and every pupil's name is
-  // swapped for a token before the model sees it. Commentary stays open (the
-  // demo scorer has no session) but sends the names it is given the same
-  // masked way. See services/api/ai/ai-service.mjs.
+  // swapped for a token before the model sees it. Commentary needs a session
+  // too (assessment of 17 Dec 2026: open, anyone could spend the model on
+  // us), and sends the names it is given the same masked way. Both are
+  // limited per address and per account (aiCaller(): 401, then 429). See
+  // services/api/ai/ai-service.mjs and ai-limits.mjs.
   "POST /api/ai/stats-magic":   async (body, req) => {
+    await aiCaller("statsMagic", req);
     const ctx = await statsMagicContext(pool, SECRET, req.headers?.authorization);
-    return { answer: await askStatsMagic({ question: body.question, ...ctx }) };
+    return { answer: await askStatsMagic({ question: body?.question, ...ctx }) };
   },
-  "POST /api/ai/commentary": async (body) => ({ line: await describeDelivery({ situation: body.situation, names: body.names }) }),
+  "POST /api/ai/commentary": async (body, req) => {
+    await aiCaller("commentary", req);
+    return { line: await describeDelivery({ situation: body?.situation, names: body?.names }) };
+  },
 };
 
 /**
@@ -1044,6 +1154,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/auth\/users\/([^/]+)\/enable$/,         "POST", signIn.enable],
   // Account lifecycle slice 2 (db/90): what disabling would cut, before the tap.
   [/^\/api\/auth\/users\/([^/]+)\/preview$/,        "GET",  signIn.preview],
+  // db/203: the office corrects an adult's name (a pupil's is /api/players/:id/name).
+  [/^\/api\/auth\/users\/([^/]+)\/name$/,           "GET",  signIn.namePreview],
+  [/^\/api\/auth\/users\/([^/]+)\/name$/,           "POST", signIn.rename],
   [/^\/api\/auth\/claims\/([^/]+)\/confirm$/,        "POST", signIn.confirmClaim],
   [/^\/api\/auth\/claims\/([^/]+)\/decline$/,        "POST", signIn.declineClaim],
   [/^\/api\/requests$/,                             "POST", requests.request],
@@ -1314,6 +1427,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/coaching-points$/, "POST", development.coachingPoint, "skills"],
   [/^\/api\/skills\/([^/]+)\/withdraw$/,       "POST", development.skillWithdraw, "skills"],
   [/^\/api\/notes\/([^/]+)\/withdraw$/,        "POST", development.noteWithdraw],
+  [/^\/api\/notes\/([^/]+)\/share$/,           "POST", development.noteShare, "skills"],
+  [/^\/api\/note-shares\/([^/]+)\/take-back$/, "POST", development.noteShareTakeBack],
   // GA-I26a A2 (db/105): a target, set and withdrawn only through
   // target_set() and target_withdraw(), under the coach's own write. Skills'.
   [/^\/api\/players\/([^/]+)\/targets$/,        "POST", development.target, "skills"],
@@ -1410,6 +1525,7 @@ const LIFT_ROUTES = [
   [/^\/api\/lift-seats\/([0-9a-f-]{36})\/decline$/,     "POST", lifts.decline, "lift_club"],
   [/^\/api\/lift-seats\/([0-9a-f-]{36})\/withdraw$/,    "POST", lifts.withdraw],
   [/^\/api\/lift-seats\/([0-9a-f-]{36})\/reconfirm$/,   "POST", lifts.reconfirm, "lift_club"],
+  [/^\/api\/lift-seats\/([0-9a-f-]{36})\/guardian-yes$/,"POST", lifts.guardianYes, "lift_club"],
   // Phase 2, the day (db/76): never module-gated — a lift on the road is
   // seen through, and the platform's watch belongs to no school.
   [/^\/api\/lifts\/([0-9a-f-]{36})\/mark$/,             "POST", lifts.mark],
@@ -1594,7 +1710,9 @@ async function serveClient(req, res, path) {
   const cache = file.endsWith(".html")
     ? "no-cache"
     : (path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache");
-  res.writeHead(200, { "content-type": type, "cache-control": cache });
+  // The demo (/app/demo) is handed over by a person, not found by a search.
+  const robots = /^\/app\/demo(\/|$)/.test(path) ? { "x-robots-tag": "noindex, nofollow" } : {};
+  res.writeHead(200, { "content-type": type, "cache-control": cache, ...robots });
   res.end(req.method === "HEAD" ? undefined : body);
   return true;
 }
@@ -1616,6 +1734,7 @@ const PAD_HANDLERS = {
  * FIRST the route: a credential is good for seven, on its own match, and any
  * other path — every read, every write, /api/session, /api/health, a static
  * file — is 403 pad_scope before its body is read or a credential looked up.
+ * Then the address's limit (padLimit: a 503 the pad retries by itself).
  * Then the proof (padPrincipal: the credential, the signature, this request,
  * now, its match, once). Then the handler, with the Authorization header
  * taken away, so a handler that reached for it instead of who(req) would
@@ -1631,6 +1750,7 @@ async function servePad(req, res) {
   const route = padRoute(req.method, url.pathname);
   if (!route) return json(res, 403, { error: "pad_scope" });
   try {
+    padLimited(req);
     const raw = req.method === "POST" ? await readRaw(req) : Buffer.alloc(0);
     const principal = await padPrincipal({
       pool, secret: SECRET, authorization: String(req.headers.authorization), method: String(req.method),
@@ -1642,7 +1762,7 @@ async function servePad(req, res) {
     out.flush();
   } catch (/** @type {any} */ err) {
     const r = padRefusal(err);
-    if (r.status >= 500) console.error(`${req.method} ${url.pathname} (pad) →`, safeErr(err));
+    if (r.status >= 500 && r.body.error !== "rate_limited") console.error(`${req.method} ${url.pathname} (pad) →`, safeErr(err));
     json(res, r.status, r.body);
   }
 }
@@ -1699,6 +1819,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [ownSignin.state,           { resource: "pupil_own_signin" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
+  [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
@@ -1782,6 +1903,9 @@ for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...
 }
 
 const server = createServer(async (req, res) => {
+  // The browser protections, on every answer, before anything writes one
+  // (security-headers.mjs). A route's own value for one of them wins.
+  setSecurityHeaders(res);
   if (req.method === "OPTIONS") return json(res, 204, {});
 
   // The signed-out pages, before anything reads a credential: they run as
@@ -1811,6 +1935,10 @@ const server = createServer(async (req, res) => {
     return json(res, 200, {
       ok: db === "ok",
       db,
+      // The newest connection to the database, read from its own socket:
+      // "encrypted, certificate checked"; "encrypted, certificate NOT checked"
+      // while DB_CERTIFICATE_CHECK=off; "not encrypted" on this machine only.
+      db_connection: dbLine,
       ball_log_pinned: ballLogPinned,
       ai: aiConfigured() ? "configured" : "no_credentials",
       auth: DEV && process.env.ALLOW_DEV_LOGIN === "1" ? "dev_login_enabled" : "token_only",
@@ -1822,6 +1950,8 @@ const server = createServer(async (req, res) => {
       // "on"; "off" with the variable off or the switch off; "unreadable" when
       // the database cannot answer it (K6: nothing is served either way).
       public_switch: await publicSite.switchState(),
+      // Pushes to phones (db/202): off | on | on_without_key. Never the key.
+      push: PUSH,
       // Where scorebook photos go (SCRBRD-120): supabase | local | unconfigured.
       pages: pageStore.kind,
       // The scorebook reader's provider (SCRBRD-120 phase 4): anthropic, a
@@ -2026,10 +2156,18 @@ const server = createServer(async (req, res) => {
     // constraint and the table, never Postgres's DETAIL: on a unique
     // violation that is the duplicate email or ID number (log-safe.mjs, D24).
     if (!err.status) console.error(`${req.method} ${path} →`, safeErr(err));
-    return json(res, err.status || 500, { error: err.code || err.message || "internal_error" });
+    // A route's own refusal may carry the sentence a screen shows (`detail`,
+    // only where the route set a status: never a Postgres error's).
+    return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
+                                         ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
   }
 });
 
+// Not the host's own health probe, which comes through no proxy.
+server.on("request", (req) => { if (req.url !== "/api/health") checkProxy(req); });
+
+assertDevLoginNotProduction();
+await assertDatabaseIsWhoItSays();
 await assertRlsApplies();
 await assertSchemaCurrent();
 
@@ -2042,13 +2180,29 @@ server.on("close", () => lapseSweep.stop());
 // it (result_ack_reminders(), idempotent), this asks at boot and hourly.
 const resultAckSweep = startResultAckSweep(pool);
 server.on("close", () => resultAckSweep.stop());
+// db/201 (PARENT_UNANSWERED, Kameel 16 Dec 2026): the availability reminders,
+// 72 and 24 hours before a fixture, to the guardians of a boy nobody has
+// answered for. The database writes each once; this asks at boot and every
+// fifteen minutes. Not on a dev-login server unless AVAILABILITY_REMINDERS=on
+// (notify/availability-sweep.mjs says why).
+if (remindersOn(process.env)) {
+  const availabilitySweep = startAvailabilitySweep(pool);
+  server.on("close", () => availabilitySweep.stop());
+}
+// db/202 (NOTIFICATIONS S3, Kameel 21 Dec 2026): each medium or high notice to
+// the phones of the people who may read it, after commit. Off, it tells the
+// database so and stops: no notice is queued to be sent later.
+const pushWorker = startPushWorker({ pool, transport: pushOut, on: PUSH_ON, listenUrl: DATABASE_URL });
+server.on("close", () => pushWorker.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
-  console.log(`  db:   ${DATABASE_URL.replace(/:[^:@]*@/, ":***@")} (row-level security applies)`);
+  const { host, database } = dbPlace(DATABASE_URL);
+  console.log(`  db:   ${host}/${database}, ${dbLine} (row-level security applies)`);
   console.log(`  ai:   ${aiConfigured() ? "configured" : "NO CREDENTIALS — Stats-Magic and commentary return null"}`);
   console.log(`  scorebook reader: ${readerConfig().mode}${readerConfig().mode === "replay" ? " (a recorded answer, never a real read)" : ""}`);
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);
+  console.log(`  push: ${{ off: "off (set PUSH_DELIVERY=on)", on: "ON (PUSH_DELIVERY=on)", on_without_key: "ON WITHOUT A KEY (FCM_SERVICE_ACCOUNT missing or unreadable): notices wait" }[PUSH]}`);
   if (CLIENT_DIR) console.log(`  web:  serving the client from ${CLIENT_DIR}`);
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");
   if (firebase.test) console.log("  auth: FIREBASE TEST KEYS — Google sign-in verifies the walk's own key, for a test project only");

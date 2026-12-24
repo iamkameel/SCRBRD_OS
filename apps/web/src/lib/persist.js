@@ -127,6 +127,14 @@ async function backend() {
   return _backend;
 }
 
+/**
+ * This page keeps nothing (/app/demo, demo/index.jsx): every read and write
+ * below goes to a map that dies with the page, so nothing it does can reach a
+ * match, a practice match, a Pilot Match or the session this phone holds.
+ * Called before anything is drawn, and never undone: leaving is a page load.
+ */
+export function keepNothing() { _backend = memoryBackend(); }
+
 /** Which store is in use — surfaced in the UI so "saved" is never a lie. */
 export async function storageKind() { return (await backend()).name; }
 

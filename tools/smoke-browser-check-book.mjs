@@ -50,6 +50,11 @@
  *      is in the audit with who, when, which over and which moment, in the
  *      server's words. The pen-holder's own reads (the set-aside list, the
  *      corrections) carry no check ball (F1).
+ *   7  A second fixture (db/205, 24 Dec): Westville's scorer opens its check
+ *      book, names the batters and the bowler, and never scores a ball. After
+ *      the match the umpire is asked to settle nothing: no ball is held, no
+ *      "Scorers' books", and Confirm result is offered. He confirms. What the
+ *      empty book sent stays on the record, undecided, with who opened it.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-check-book.mjs
@@ -76,6 +81,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const HIL = "11111111-1111-1111-1111-111111111111";
 const WES = "22222222-2222-2222-2222-222222222222";
 const MATCH = "77777777-0000-0000-0000-000000000183";
+const EMPTY = "77777777-0000-0000-0000-000000000205";
 const WES_SCORER = "v183.wes.scorer@example.invalid";
 const UMPIRE = "v183.umpire@example.invalid";
 
@@ -264,7 +270,7 @@ const keysY = async (who) => (await tid(who.page, "basic-pad").first().boundingB
 const checkRows = () => dbq(`select idempotency_key, resolved_at, resolution from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [MATCH]);
 const settlements = () => dbq(`select actor_id, at, detail from scoring_audit where match_id = $1 and event = 'check_book_settlement' order by at, id`, [MATCH]);
 
-let A, B, U, D;
+let A, B, U, D, E, V;
 try {
   group("A opens the pad and holds the pen; B keeps the check book from the match page");
   A = await phone("scorer@example.invalid", "pen");
@@ -534,11 +540,58 @@ try {
   ok("every settlement in the audit has who, when, which over and which moment",
      s3.length >= 3 && s3.every((s) => s.actor_id && s.at && Number.isInteger(s.detail.over) && ["over_end", "drinks", "dismissal", "stoppage"].includes(s.detail.trigger)), JSON.stringify(s3.map((s) => s.detail)));
 
-  for (const w of [A, B, U, D]) if (w) ok(`no console errors on ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
+  group("7 · A check book opened and never scored in: nothing to settle (db/205)");
+  await dbq(`
+    INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs, status)
+    VALUES ($1, $2, '1XI', $3, '1XI', 'Westville Boys'' High', now(), 'T20', 5, 'scheduled')`, [EMPTY, HIL, WES]);
+  await dbq(`INSERT INTO match_toss (match_id, school_id, won_by, decision, called_at) VALUES ($1, $2, 'home', 'bat', now())`, [EMPTY, HIL]);
+  await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) SELECT $1, player_id, side, batting_no FROM match_squad WHERE match_id = $2`, [EMPTY, MATCH]);
+  await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id) VALUES ($1, 'official', $2, NULL, $3)`, [ump.id, HIL, EMPTY]);
+  await dbq(`INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES ($1, $2, 'umpire', 'J Venter', $3)`, [EMPTY, HIL, ump.id]);
+  E = await phone(WES_SCORER, "empty book");
+  await E.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(E.page, 1500);
+  ok("Westville's scorer opens the second fixture", await tid(E.page, `mc-open-${EMPTY}`).first().click({ timeout: 8000 }).then(() => true, () => false));
+  ok("...and is offered Keep the check book", await until(E.page, async () => (await tid(E.page, "mc-keep-check-book").count()) > 0, 15000));
+  await tid(E.page, "mc-keep-check-book").click({ timeout: 4000 }).catch(() => {});
+  await afterReads(E.page, 3000);
+  await clearBlockers(E);
+  const emptyRows = () => dbq(`select body->'payload'->>'kind' as kind, resolved_at from ball_event_quarantine where match_id = $1 and kind = 'check' order by id`, [EMPTY]);
+  const kinds = async () => (await emptyRows()).map((r) => r.kind);
+  ok("his pad sends the innings, the batters and the bowler, each held", await until(E.page, async () => {
+    await E.click(/Choose the opening (batters|bowler)/, 1500);
+    await clearBlockers(E);
+    const k = await kinds(); return ["innings_start", "batters", "bowler"].every((x) => k.includes(x));
+  }), JSON.stringify(await kinds()));
+  ok("...and no ball", !(await kinds()).includes("ball"), JSON.stringify(await kinds()));
+  await dbq(`update match set status = 'complete' where id = $1`, [EMPTY]);
+  await dbq(`insert into match_result_decision (match_id, kind, side, reason, decided_by) values ($1, 'conceded', 'away', 'The walk: the away side conceded', $2)`, [EMPTY, ds.id]);
+  const [blkE] = await dbq(`select result_confirm_blocker($1) as b`, [EMPTY]);
+  ok("nothing blocks the result", blkE.b === null, blkE.b);
+  const readE = await (await fetch(`${API}/api/matches/${EMPTY}/second-account`, { headers: { authorization: `Bearer ${tok}` } })).json();
+  ok("the umpire's comparison has no book for him to settle", Array.isArray(readE.accounts) && readE.accounts.length === 0 && readE.open === 0, JSON.stringify(readE).slice(0, 300));
+  V = await phone(UMPIRE, "umpire, again");
+  await V.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(V.page, 1500);
+  ok("the umpire opens the second fixture", await tid(V.page, `mc-open-${EMPTY}`).first().click({ timeout: 8000 }).then(() => true, () => false), (await V.text()).slice(0, 300));
+  await afterReads(V.page, 2500);
+  const offV = async () => ((await tid(V.page, "mc-official").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+  ok("Confirm result is offered to him at once", await until(V.page, async () => (await tid(V.page, "mc-official-confirm").count()) > 0), await offV());
+  ok("...no ball is said to be held, and no scorers' books are shown", !/held for a decision/.test(await offV()) && (await tid(V.page, "mc-books").count()) === 0, await offV());
+  await tid(V.page, "mc-official-confirm").first().click({ timeout: 4000 });
+  await tid(V.page, "mc-official-confirm-go").first().click({ timeout: 4000 });
+  ok("he confirms: Confirmed and published", await until(V.page, async () => /Confirmed and published/.test(await tid(V.page, "mc-official-said").first().innerText().catch(() => ""))),
+     await tid(V.page, "mc-official-said").first().innerText().catch(() => ""));
+  const keptRows = await emptyRows();
+  const [openedBy] = await dbq(`select actor_id from scoring_audit where match_id = $1 and event = 'check_book_opened'`, [EMPTY]);
+  ok("the record keeps the empty book: its rows undecided, and who opened it",
+     keptRows.length >= 3 && keptRows.every((r) => r.resolved_at == null) && openedBy?.actor_id === wes.id, JSON.stringify(keptRows));
+
+  for (const w of [A, B, U, D, E, V]) if (w) ok(`no console errors on ${w.label}'s phone`, w.errors.length === 0, w.errors.slice(0, 3).join(" | "));
 } catch (e) {
   fail++;
   console.log("  ✗ the walk stopped:", e?.stack ?? e);
-  if (DEBUG) for (const w of [A, B, U, D]) if (w) console.log(`[${w.label}]`, (await w.text()).slice(0, 800));
+  if (DEBUG) for (const w of [A, B, U, D, E, V]) if (w) console.log(`[${w.label}]`, (await w.text()).slice(0, 800));
 } finally {
   if (apiErr.length && DEBUG) console.log(apiErr.join("").slice(-2000));
   await browser.close().catch(() => {});

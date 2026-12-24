@@ -392,8 +392,8 @@ community, that is the existing `spectator` request, and the office decides it.
 Whether step 3 offers a **Pilot Match** (sent to SCRBRD) or a **Practice Match** (this
 phone only) to an account with no school is Q3. Today it can offer neither (B7). Whether
 names may be skipped is Q5, answered yes (as recommended) on 13 Nov, so a Practice or Pilot Match may start on positions; the names step stays for anyone who wants it. The words the walks
-assert stay as they are: "Start Pilot Match", "Start Practice Match", "stays on this
-phone", "Resume scoring".
+assert stay as they are: "Start pilot match", "Start practice match" (sentence case since
+17 Dec 2026, on Kameel's word; PR #508), "stays on this phone", "Resume scoring".
 
 A scorer the school **appoints** goes straight to his real home: Today, with "Appointed
 to score" on the fixture and what is missing before the toss (`lib/scorerHome.js`). A
@@ -702,7 +702,7 @@ as failed, as §1.10 does.
 | **Builds, reviews** | Opus builds (the scorer's surface and its entry to the pad; CLAUDE.md "Scoring engine … the scorer UI's event emission"). Opus reviews a second time, fresh. |
 | **Migration** | None for a Practice Match: it never leaves the phone (`lib/pilot.js:29-34`). Widening Pilot Matches beyond granted accounts is a server grant (R1, later): Opus, with Fable's red-team on Kameel's say and his word before the paste. If Q5 is answered yes (it was, on 13 Nov), no migration either: positions are words the pad already has; Opus checks that the events it writes are unchanged. |
 | **Walks** | Existing: `scorer-home`, `pilot`, `pilot-flow`, `pilot-r0`, `practice`, `solo`, `pad-resume`, `signup`, `offline-day`, `smoke-a11y`, `check-bundle`. New: `browser-first-score`: a new Google account with no school reaches the first ball, sees the `Board` move, and finds the match under "Now" after a reload |
-| **Near the pad's words** | `scorer-home`, `day-sheet`, `scorer-start-pilot`, "Start Pilot Match", "Start Practice Match", "stays on this phone", "Resume scoring", "No finished Pilot Match yet", "Pilot match", "no figure, standing or record" (`smoke-browser-scorer-home.mjs:251-480`). All kept, none reworded. The no-school home reuses `startWords()` (`scorerDay.js:304-318`) rather than writing its own. |
+| **Near the pad's words** | `scorer-home`, `day-sheet`, `scorer-start-pilot`, "Start pilot match", "Start practice match", "stays on this phone", "Resume scoring", "No finished Pilot Match yet", "Pilot match", "no figure, standing or record" (`smoke-browser-scorer-home.mjs:251-480`). All kept; the two start buttons went to sentence case on 17 Dec 2026, on Kameel's word (PR #508), and none other reworded. The no-school home reuses `startWords()` (`scorerDay.js:304-318`) rather than writing its own. |
 | **Bundle** | The pad stays a lazy chunk (`App.jsx:514-530`); the no-school screen is already outside the entry (`check-bundle.mjs:243-246`). Expected change to the entry: none. |
 | **You'll know** | On the demo, sign in as a new account with no school. **Five seconds:** "Start a match" is the first thing on the screen. **Steps, honestly:** one tap opens the set-up; while the names step stands it is six screens (where it goes, the schools, two squads of names, the toss, the openers) before the first ball moves the board, so starting does **not** meet two steps; if Q5 is answered yes (it was, on 13 Nov), it is the overs, the two sides, the toss and the first ball. Reload, then sign in again (a reload signs everyone out, Q25): the match is under "Now" with "Resume scoring". |
 

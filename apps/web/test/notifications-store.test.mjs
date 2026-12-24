@@ -22,6 +22,7 @@ import { readFileSync } from "node:fs";
 import { setToken, resetApi } from "../src/lib/api.js";
 import {
   GONE, asNotification, asOpened, markAll, open, refresh, resetNotifications, sessionKey, snapshot, withdrawnWords,
+  answersAvailability, AVAILABILITY_ASK_TITLE, AVAILABILITY_TOLD_TITLE,
 } from "../src/lib/notifications.js";
 
 let pass = 0, fail = 0;
@@ -233,6 +234,23 @@ group("Every badge and notice screen reads the store; none keeps its own read st
     /notifCount=\{unreadCount\}/.test(src("../src/App.jsx")) && /useNotifications\(role\)/.test(src("../src/App.jsx")));
   ok("the adapter keeps a tiered row's body back until it is opened",
     asNotification(ROW("t", { tiered: true, body: null })).body === null && asNotification(ROW("t", { tiered: true, body: null })).tiered === true);
+}
+
+group("db/201: an availability notice opens the one-tap answer, and nothing else does");
+{
+  const MATCH = "m1", BOY = "p1";
+  const ask = asNotification(ROW("a", { kind: "availability", title: AVAILABILITY_ASK_TITLE, subject_kind: "match", subject_id: MATCH, subject_person_id: BOY }));
+  const told = asNotification(ROW("b", { kind: "availability", title: AVAILABILITY_TOLD_TITLE, subject_kind: "match", subject_id: MATCH, subject_person_id: BOY }));
+  ok("the reminder asks", JSON.stringify(answersAvailability(ask)) === JSON.stringify({ matchId: MATCH, playerId: BOY, mode: "ask" }));
+  ok("\"answered for your child\" offers Change it", answersAvailability(told)?.mode === "change");
+  const again = asNotification(ROW("c", { kind: "availability", title: "The fixture has changed: please answer again", subject_kind: "match", subject_id: MATCH, subject_person_id: BOY }));
+  ok("another availability notice does not", answersAvailability(again) === null);
+  ok("...nor one with no boy, no fixture, or a \"withdrawn\" notice",
+    answersAvailability({ ...ask, subjectPerson: null }) === null && answersAvailability({ ...ask, subjectId: null }) === null
+      && answersAvailability({ ...ask, retracts: "x" }) === null && answersAvailability({ ...ask, type: "fixture" }) === null);
+  const sql = readFileSync(new URL("../../../db/201_availability_reminders.sql", import.meta.url), "utf8");
+  ok("the titles are the ones db/201 writes, word for word",
+    sql.includes(`'${AVAILABILITY_ASK_TITLE}'`) && sql.includes(`'${AVAILABILITY_TOLD_TITLE}'`));
 }
 
 globalThis.fetch = realFetch;

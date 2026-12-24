@@ -89,6 +89,20 @@ export async function destLocator(page, key, wait = 900) {
   return direct;
 }
 
+/**
+ * The boy's panel on Squad, whichever this width draws (Stitch slice 28): under his row below 1200 wide, his page's
+ * panel beside the list from 1200. One at a time, never both.
+ * @param {import("playwright-core").Page} page
+ */
+export const boyPanel = (page) => page.locator('[data-testid="squad-panel"], [data-testid="squad-desk-panel"] [data-testid="player-page"]');
+
+/**
+ * One of that panel's two actions, by either form's id. A walk that says an action is NOT offered checks boyPanel is
+ * drawn too, or it proves nothing.
+ * @param {import("playwright-core").Page} page @param {"edit-profile" | "set-availability"} what
+ */
+export const boyAction = (page, what) => boyPanel(page).locator(`[data-testid="player-${what}"], [data-testid="player-page-${what}"]`);
+
 /** The menu's words before the homes, each the destination it opened (EXPERIENCE_PASS §1.5, Q4). */
 const OLD_WORDS = [
   ["Dashboard", "dashboard"], ["Newsfeed", "news"], ["Match Centre", "matches"], ["Calendar", "calendar"],
@@ -146,4 +160,25 @@ export async function destByWord(page, label) {
   const re = label instanceof RegExp ? label : new RegExp(String(label));
   const hit = OLD_WORDS.find(([w]) => re.test(w));
   return hit ? destLocator(page, hit[1]) : l;
+}
+
+/**
+ * Staff Settings → Me is a list of rows, each opening its own page (redesign slice 24d): open row `id`
+ * ("clearances", "health", "appearance", "sign-in", "sign-out", "alerts", "access") from the list, Back first if
+ * another row's page is open. Resolves false when the row is not drawn for this reader: a pupil's or a parent's Me
+ * has no rows, its parts drawn whole as before, so a walk that reaches those calls this and carries on.
+ * @param {import("playwright-core").Page} page @param {string} id @param {number} [wait]
+ */
+export async function openSettingsRow(page, id, wait = 600) {
+  const back = page.locator('[data-testid="settings-page-back"]').first();
+  if (await back.count()) {
+    await back.click({ timeout: 4000 }).catch(() => {});
+    await page.locator('[data-testid="settings-rows"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+  }
+  const row = page.locator(`[data-testid="settings-row-${id}"]`).first();
+  if (!(await row.count())) return false;
+  await row.click({ timeout: 4000 }).catch(() => {});
+  const opened = await page.locator(`[data-testid="settings-page-${id}"]`).first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false);
+  await page.waitForTimeout(wait);
+  return opened;
 }

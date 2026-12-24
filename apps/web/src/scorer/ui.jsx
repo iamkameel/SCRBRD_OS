@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { isOut } from "./format.js";
 
@@ -59,11 +59,38 @@ const GS = () => (
        (pad.jsx usePinnedBoard). Beside the pad at a desktop the head is its
        own sticky column again, and the board sits in it. */
     .pad-head{display:contents}
+    /* A small phone upright (390 × 667): the pad, the docked strip and the
+       pinned block are taller together than the screen, and Wicket, the pad's
+       top key, sat part under the line at the end of the scroll. The rows
+       stand closer, the rings that mask them with it, and the title bar and
+       the page's foot give up their spare: no key is smaller, no text is. */
+    @media(max-width:599px) and (max-height:700px) and (orientation:portrait){
+      :root{--pad-row-gap:${T.space.xs};--pad-bar-pad:2px}
+      .pad-layout{padding-bottom:2px}
+    }
     /* The sides in the title bar: by code on a phone, up to 480px (Kameel, 9 Dec 2026), in full above (engine.jsx codeSide). */
     .pad-sides-short{display:none}
     @media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}
     .pad-pin{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
-      box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas};border-radius:${T.radius.lg}}
+      box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg};
+      display:grid;grid-template-columns:minmax(0,1fr);gap:var(--pad-row-gap,${T.space.sm})}
+    /* The sync line, pinned with the board (slice 22c): one row of fixed
+       height whatever it says, so the keys never move; its pill is drawn in
+       it and tapped at 44 (engine.jsx SyncPill). */
+    .pad-pin-line{display:flex;align-items:center;height:28px;min-width:0;white-space:nowrap}
+    /* No room for a key under both (pad.jsx fitPin): the board stays pinned
+       alone and the line scrolls with the page. Nothing moves: each sits
+       where it did. */
+    .pad-layout[data-line="loose"] .pad-pin{display:contents}
+    .pad-layout[data-line="loose"] .pad-pin-board{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
+      box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg}}
+    /* A phone held sideways, or a desktop at 200%: wide and short, so the line
+       sits beside the board and takes no height at all. Nothing is above it
+       there but the title bar, so the refused line's 44 starts at its top. */
+    @media(min-width:600px) and (max-width:1023px) and (max-height:480px){
+      .pad-pin{grid-template-columns:minmax(0,1fr) 184px;align-items:start}
+      .pad-pin-line{height:auto;white-space:normal;--pad-held-up:0px}
+    }
     /* The pad moves the page itself (pad.jsx useClearOfStrip): the browser's
        scroll anchoring may not move it too. With the board pinned, the anchor
        it chose was a key of the phase being replaced, and a step from Shot to
@@ -80,7 +107,7 @@ const GS = () => (
     .pad-strip-dock{position:relative}
     @media(max-width:880px){
       .pad-strip-dock{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom));z-index:10;
-        background:${T.surface.canvas};box-shadow:0 0 0 ${T.space.sm} ${T.surface.canvas}}
+        background:${T.surface.canvas};box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas}}
       .pad-strip-dock::after{content:"";position:absolute;left:-${T.space.lg};right:-${T.space.lg};top:100%;
         height:calc(74px + env(safe-area-inset-bottom));background:${T.surface.canvas}}
       /* A step whose keys or field cannot fit above the docked strip (a phone
@@ -221,7 +248,7 @@ const SignalBar = ({ label, value, pct, color, center }) => (
       <Lbl>{label}</Lbl>
       <span style={{fontFamily:D.mono,fontSize:"12px",color:textOn(color||D.textPrimary)}}>{value}</span>
     </div>
-    <div style={{height:"3px",borderRadius:"2px",background:D.surf3,overflow:"hidden",position:"relative"}}>
+    <div style={{height:"3px",borderRadius:"2px",background:T.fill.track,overflow:"hidden",position:"relative"}}>
       {center
         ? <><div style={{position:"absolute",left:"50%",width:"1px",height:"100%",background:D.border,zIndex:1}}/>
             <div style={{position:"absolute",left:pct>=50?"50%":`${pct}%`,width:`${Math.abs(pct-50)}%`,height:"100%",background:color||D.indigo,transition:"width .8s ease"}}/></>
@@ -230,6 +257,9 @@ const SignalBar = ({ label, value, pct, color, center }) => (
     </div>
   </div>
 );
+
+/** Below this much room under the board, a sheet takes the screen as it always did (§7 item 8). */
+const SHEET_MIN_ROOM = 360;
 
 /* ── Bottom Sheet ──────────────────────────────────────────────
    Every blocking decision in the scorer comes through here: who is opening
@@ -251,10 +281,25 @@ const SignalBar = ({ label, value, pct, color, center }) => (
        and the scorer starts tabbing from the beginning of the page.
      - Tab is trapped, so the only things reachable are inside the sheet.
 */
-const Sheet = ({ children, title, accent, onClose }) => {
+const Sheet = ({ children, title, accent, onClose, foot = null, back = null, clearBoard = false }) => {
   const panel = useRef(null);
+  // Redesign slice 22, §7 item 8: where the phone's height allows, the sheet
+  // stops short of the board, so the score stays in sight. Measured once, on
+  // open: the board's foot to the screen's, less a gap. Under MIN_ROOM it
+  // keeps the old 92vh, and the board goes under the scrim as before.
+  const [room] = useState(() => {
+    if (!clearBoard || typeof document === "undefined") return null;
+    const b = document.querySelector('[data-testid="pad-board"]')?.getBoundingClientRect();
+    if (!b || b.bottom <= 0) return null;
+    const free = Math.floor(window.innerHeight - b.bottom - 8);
+    return free >= SHEET_MIN_ROOM ? free : null;
+  });
   const titleId = useId();
   const returnTo = useRef(null);
+  // The latest onClose, read when it is needed: the pad passes a new one each time it draws (a sync answering is
+  // enough), and an effect that followed it took the keyboard off a name half typed.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
 
   useEffect(() => {
     returnTo.current = document.activeElement;
@@ -264,7 +309,7 @@ const Sheet = ({ children, title, accent, onClose }) => {
     panel.current?.focus();
 
     const onKey = (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose?.(); return; }
+      if (e.key === "Escape") { e.stopPropagation(); close.current?.(); return; }
       if (e.key !== "Tab") return;
       const focusables = panel.current?.querySelectorAll(
         'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
@@ -284,23 +329,34 @@ const Sheet = ({ children, title, accent, onClose }) => {
         returnTo.current?.focus?.();
       }
     };
-  }, [onClose]);
+  }, []);
 
   return (
   <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",flexDirection:"column",justifyContent:"flex-end"}}>
     {/* The scrim is decorative and is not a control: a keyboard user closes
         with Escape, and giving this a tab stop would just add a mystery one. */}
-    <div onClick={onClose} aria-hidden="true" style={{position:"absolute",inset:0,background:T.glass.scrim,backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)"}}/>
+    <div onClick={onClose} aria-hidden="true" style={{position:"absolute",inset:0,background:T.glass.scrim,
+      ...(room?{}:{backdropFilter:"blur(6px)",WebkitBackdropFilter:"blur(6px)"})}}/>
     <div ref={panel} className="slideUp" role="dialog" aria-modal="true" tabIndex={-1}
       {...(title ? { "aria-labelledby": titleId } : {})}
       style={{position:"relative",background:D.glass,backdropFilter:"blur(28px) saturate(1.8)",
       WebkitBackdropFilter:"blur(28px) saturate(1.8)",border:`1px solid ${D.borderMed}`,
       borderBottom:"none",borderRadius:`${D.xxl} ${D.xxl} 0 0`,
       boxShadow:`${T.elevation.xl},${T.elevation.sheen}`,
-      maxHeight:"92vh",display:"flex",flexDirection:"column"}}>
+      maxHeight:room?`${room}px`:"92vh",display:"flex",flexDirection:"column"}}>
       <div aria-hidden="true" style={{display:"flex",justifyContent:"center",paddingTop:"12px",paddingBottom:"4px",flexShrink:0}}>
         <div style={{width:"36px",height:"4px",borderRadius:"2px",background:D.borderMed}}/>
       </div>
+      {/* §7 item 6: inside a sheet with more than one view, Back names the view it goes to ("‹ Penalty runs"). */}
+      {back&&(
+        <div style={{padding:"0 14px",flexShrink:0}}>
+          <button type="button" onClick={back.onBack} data-testid={back.testid} aria-label={back.name??undefined} className="pressBtn os-state"
+            style={{minHeight:px(T.floor.target),padding:"0 10px",background:"transparent",border:"none",borderRadius:D.md,cursor:"pointer",
+              fontFamily:D.body,fontSize:"16px",fontWeight:600,color:D.textSecondary}}>
+            <span aria-hidden="true">‹ </span>{back.label}
+          </button>
+        </div>
+      )}
       {title&&(
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 24px 4px",flexShrink:0}}>
           <h2 id={titleId} style={{fontFamily:D.head,fontSize:"18px",fontWeight:700,color:accent||D.textPrimary,margin:0}}>{title}</h2>
@@ -308,7 +364,12 @@ const Sheet = ({ children, title, accent, onClose }) => {
           <button onClick={onClose} aria-label={`Close ${title}`} style={{width:px(T.floor.target),height:px(T.floor.target),flexShrink:0,marginRight:"-10px",display:"flex",alignItems:"center",justifyContent:"center",background:"transparent",border:"none",color:D.textSecondary,fontSize:"26px",cursor:"pointer",lineHeight:1,padding:0}}>&times;</button>
         </div>
       )}
-      <div style={{overflow:"auto",padding:"0 24px 32px"}}>{children}</div>
+      <div style={{overflow:"auto",padding:foot?"0 24px 16px":"0 24px 32px",minHeight:0}}>{children}</div>
+      {/* §7 items 3 and 4: the read-back and the one button that records, at the foot, always in reach of the thumb. */}
+      {foot&&(
+        <div data-testid="sheet-foot" style={{flexShrink:0,display:"grid",gap:"10px",padding:"12px 24px",
+          paddingBottom:"max(16px, env(safe-area-inset-bottom))",borderTop:`1px solid ${D.border}`}}>{foot}</div>
+      )}
     </div>
   </div>
   );

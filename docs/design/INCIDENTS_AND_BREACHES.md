@@ -620,11 +620,12 @@ dashboard paths; **no secret value ever appears in it**):
 |---|---|---|---|
 | `SESSION_SECRET` | Render | set a new value, redeploy | everyone signs in again; on a match day, last and never mid-innings |
 | `DATABASE_URL` (the `scrbrd_app` password) | Supabase, then Render | reset the role's password; set the string; redeploy | the API is down for the redeploy |
-| the owner connection string (`SCRBRD_PROD_OWNER_URL`) | GitHub secret; Kameel's machine | reset the owner password in Supabase; update the secret | the drill workflow needs the new one |
+| the owner's database password (`SCRBRD_PROD_DB_PASSWORD` in the drill, `SCRBRD_PROD_OWNER_URL` on Kameel's machine) | GitHub secret; Kameel's machine | reset the owner password in Supabase; update the secret | the drill workflow needs the new one |
 | `OWNER_RECOVERY_SECRET` | Render | set a new value or unset | recovery closed until set |
 | `PUBLIC_PSEUDONYM_SECRET` | Render | set a new value (32+) | every public pseudonym changes; shared public links to pseudonymous ids stop resolving. Rotate only on exposure |
 | `BACKUP_PASSPHRASE` | GitHub secret; password manager | new passphrase; re-encrypt kept dumps; delete the drill's encrypted artifacts made under the old one | — |
-| `ANTHROPIC_API_KEY` | Render | revoke in the provider console; set the new one | the reader and Stats Magic pause |
+| `ANTHROPIC_API_KEY` | Render | revoke in the provider console; set the new one | Stats Magic and commentary pause |
+| `SCOREBOOK_READER_API_KEY` | Render | revoke in the provider console; set the new one | the scorebook reader pauses |
 | `GOOGLE_WEATHER_API_KEY` | Render | DEPLOYING.md:375 | weather pauses |
 | Firebase service credentials, FCM | Firebase console; Render | revoke, reissue | push pauses; sign-in may pause |
 | Supabase service and anon keys, Storage | Supabase | regenerate | the photo store pauses |
@@ -633,7 +634,7 @@ dashboard paths; **no secret value ever appears in it**):
 
 The docs disagree on where production lives (map §0, §13). **D27.**
 `docs/pilot/PRODUCTION_SHEET.md`, one page: for each of the API (Render,
-`scrbrd.onrender.com`), the database (Supabase Postgres, Free), the photo store
+`app.scrbrd.co.za`, also `scrbrd.onrender.com`), the database (Supabase Postgres, Free), the photo store
 (Supabase Storage), the web app (Firebase Hosting), sign-in (Firebase Auth / Google),
 push (FCM), the backups (Kameel's encrypted dumps; the drill's encrypted GitHub
 artifacts), the reader (Anthropic, flag off): the provider, the region if known, the

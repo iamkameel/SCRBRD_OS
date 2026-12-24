@@ -218,6 +218,21 @@ try {
        (await api(`/api/pupil-claims/00000000-0000-4000-8000-000000000001/not-him`, { method: "POST", token: coach })).status === 403);
   }
 
+  group("A parent's enrolment carries no code: she signs in with Google (db/198)");
+  {
+    const parentBody = { email: "v198.mother@example.invalid", name: "N Mahlangu", role: "guardian", schoolId: HIL, playerId: MAHLANGU };
+    const asked = await enrol(registrar, { ...parentBody, withCode: true });
+    ok(`a parent's enrolment with a code is refused, in the office's words (was ${asked.status} ${asked.body?.error ?? ""})`,
+       asked.status === 422 && asked.body?.error === "guardian_signs_in_with_google" && !asked.body?.code);
+    ok("...before anything was written: no account, no request", (await accounts("v198.mother@example.invalid")) === 0
+       && (await openRequests("v198.mother@example.invalid")) === 0);
+    const plain = await enrol(registrar, parentBody);
+    ok(`without one she is enrolled (was ${plain.status} ${plain.body?.error ?? ""})`, plain.status === 200 && !!plain.body?.userId && plain.body?.code === undefined);
+    const later = await api("/api/auth/invite", { method: "POST", token: registrar, body: { userId: plain.body?.userId } });
+    ok("...and no code is issued for her afterwards either", later.status >= 400 && later.body?.error === "guardian_signs_in_with_google" && !later.body?.code);
+    ok("...so none is on record", (await q(`select count(*)::int n from login_code where user_id = $1`, [plain.body?.userId]))[0].n === 0);
+  }
+
   group("Enrolling without a code still makes a real account");
   const noCode = await enrol(registrar, body("b.khumalo@example.invalid", "B Khumalo", KHUMALO, "U13A"));
   ok("no code is returned when none was asked for", noCode.status === 200 && noCode.body?.code === undefined);

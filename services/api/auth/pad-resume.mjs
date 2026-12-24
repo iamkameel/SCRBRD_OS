@@ -46,6 +46,8 @@
  */
 import { createHmac, createHash, createPublicKey, verify as verifySignature, randomBytes } from "node:crypto";
 import { runAsPrincipal } from "./auth-db.mjs";
+import { retirePush } from "../notify/push-sign-out.mjs";
+import { RateLimit, limitAddress, RATE_LIMITED_DETAIL } from "../public/public-api.mjs";
 /** @import { Principal } from "./auth.mjs" */
 /** @import { Pool, Db, IdHandler } from "../api-types.mjs" */
 
@@ -146,6 +148,37 @@ export function publicJwkOf(jwk) {
   const out = { kty: /** @type {"EC"} */ ("EC"), crv: /** @type {"P-256"} */ ("P-256"), x: k.x, y: k.y };
   try { createPublicKey({ key: out, format: "jwk" }); } catch { return null; }
   return out;
+}
+
+// ── The limit in front of the lookup ──
+/**
+ * Signed pad requests, per client address, before a credential is looked up.
+ *
+ * THE ADDRESS IS A GROUND'S. Every pad at a school reaches us through one
+ * address. A pad scoring sends a beat or a send every few seconds at most
+ * (HEARTBEAT_MS 20 s, RETRY_MS 4 s, up to two requests a try, in
+ * apps/web/src/lib/sync.js): 30 a minute at its busiest. Twenty pads, ten
+ * fields with a pen and a check book each, all catching up at once, is 600 a
+ * minute; this allows twice that, and a burst of 400 for all of them
+ * reopening together when the signal comes back.
+ */
+export const PAD_RATE = Object.freeze({ perMinute: 1200, burst: 400 });
+
+/**
+ * Throws when an address's bucket is empty. The answer is a 503, not a 429:
+ * the pad takes a 5xx as "try again" on every road (flush, heartbeat, attach:
+ * RETRY in packages/sync/src/attach.mjs), keeps its credential and every ball
+ * it has queued, and asks again by itself; a 4xx on an attach stops it until
+ * a person acts. An address that cannot be trusted has no bucket.
+ * @param {{ trustProxyHops?: number, now?: () => number, production?: boolean }} [deps]
+ * @returns {(req: any) => void}
+ */
+export function padLimit({ trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" } = {}) {
+  const byAddress = new RateLimit(now, PAD_RATE);
+  return (req) => {
+    const address = limitAddress(req, trustProxyHops, production);
+    if (address !== null && byAddress.take(address)) throw new PadError("rate_limited", 503, { detail: RATE_LIMITED_DETAIL });
+  };
 }
 
 // ── The proof ──
@@ -293,13 +326,16 @@ export function padCredentialRoutes({ pool, secret, now = Date.now }) {
     },
 
     // POST /api/auth/sign-out — this person's credentials on this device end,
-    // and so do their sessions here (db/85, GA-I03): the token that asked,
-    // and any older one this device was given, are refused from now on. The
+    // and so do their push registration here and their sessions here (db/85,
+    // GA-I03): the token that asked, and any older one this device was given,
+    // are refused from now on. The
     // client also forgets its keys, which ends them on the device even when
     // this request cannot reach the server.
     signOut: async (_body, req) => {
-      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
-        (await client.query(`select pad_resume_sign_out() as n, auth_sign_out() as s`)).rows[0]);
+      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        await retirePush(client);
+        return (await client.query(`select pad_resume_sign_out() as n, auth_sign_out() as s`)).rows[0];
+      });
       return { ok: true, revoked: r?.n ?? 0, sessions: r?.s ?? 0 };
     },
   };

@@ -170,6 +170,22 @@ try {
     ok("a coach request with no side is not granted as a coach of everything", (await decide(sideless, registrar, { grant: true })).body?.error === "team_required");
     ok("...and is granted once the office names the side", (await decide(sideless, registrar, { grant: true, teamCode: "2XI" })).status === 200
        && (await q(`select team_code from role_assignment where person_id = (select id from app_user where email = 'sideless@example.invalid')`))[0].team_code === "2XI");
+    // Several sides, each named: one appointment a side, all or none.
+    await onboard({ email: "sides@example.invalid", name: "S Several", role: "coach", schoolId: HIL });
+    const several = (await requests(registrar)).find((r) => r.email === "sides@example.invalid").id;
+    const sidesOf = async () => (await q(`select coalesce(string_agg(team_code, ',' order by team_code), '') as t from role_assignment
+                                           where active and person_id = (select id from app_user where email = 'sides@example.invalid')`))[0].t;
+    ok("an empty list of sides is refused for want of a side", (await decide(several, registrar, { grant: true, teamCodes: [] })).body?.error === "team_required");
+    ok("...one that is no side refuses them all", (await decide(several, registrar, { grant: true, teamCodes: ["U14A", "NOSIDE"] })).status === 422 && await sidesOf() === "");
+    ok("...so does an empty one among them", (await decide(several, registrar, { grant: true, teamCodes: ["U14A", ""] })).body?.error === "team_code_invalid" && await sidesOf() === "");
+    ok("the office names three sides, one twice, and he is given three", (await decide(several, registrar, { grant: true, teamCodes: ["U14A", "U15A", "U14A", "2XI"] })).status === 200
+       && await sidesOf() === "2XI,U14A,U15A", await sidesOf());
+    ok("...each with its own request on the record, granted by the office", (await q(
+      `select count(*)::int as n, count(distinct assignment_id)::int as a, count(distinct decided_by)::int as d from role_request
+        where state = 'granted' and person_id = (select id from app_user where email = 'sides@example.invalid')`)).map((x) => `${x.n}:${x.a}:${x.d}`).join() === "3:3:1");
+    await onboard({ email: "manyscorer@example.invalid", name: "M Scorer", role: "scorer", schoolId: HIL });
+    const scorerAsk = (await requests(registrar)).find((r) => r.email === "manyscorer@example.invalid").id;
+    ok("several sides are for a side's staff alone", (await decide(scorerAsk, registrar, { grant: true, teamCodes: ["U14A", "U15A"] })).body?.error === "one_side_only");
     const g = await decide(id, registrar, { grant: true, note: "Welcome." });
     ok("the office grants the coach", g.status === 200 && g.body?.assignmentId);
     const a = (await q(`select role, school_id, team_code, created_by, active from role_assignment where id = $1`, [g.body.assignmentId]))[0];

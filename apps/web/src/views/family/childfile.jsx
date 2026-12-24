@@ -16,6 +16,8 @@ import { PERSONA_NAV, ROLE_IDENTITY } from "../../design/roles.js";
 import { api, signedIn } from "../../lib/api.js";
 import { useLive } from "../../lib/live.js";
 import { humanDay, humanDob } from "../../lib/format.js";
+import { familyOf } from "../../lib/held.js";
+import { navOff, useFeatures } from "../../lib/features.js";
 import { closedCardWords, holds, linkEndWords, longDate, takeDoor } from "../../lib/family.js";
 import { phaseWord, severityWord } from "../../lib/injury.js";
 import { PassportTab } from "../SettingsView.jsx";
@@ -26,6 +28,7 @@ import { AgreeTerms } from "./terms.jsx";
 import { HealthConsentPrompt, HealthConsentSection } from "../healthconsent.jsx";
 import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
+import { BowlingLoad, ChildSkills, ConductRecord } from "./hesees.jsx";
 import { useTodo } from "./todo.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
@@ -78,6 +81,10 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
   const [consentNonce, setConsentNonce] = useState(0);
   // db/190 (§5.1): the office corrected his date of birth; she is told the day, never the dates.
   const corrected = useCorrectedOn(child.id);
+  // What he sees, she sees (db/207), once her link to him is verified and live:
+  // before that the server sends nothing, and "nothing" would read as "none".
+  const { features } = useFeatures();
+  const hers = !signedIn() || familyOf().has(child.id);
   return (
     <Card label={child.name} testid={`family-child-${child.id}`}>
       <Line quiet>{[child.schoolName, child.team, child.verification === "verified" ? "link verified" : null].filter(Boolean).join(" · ")}</Line>
@@ -117,6 +124,28 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Injuries on record, how each has gone, and when {name} is back</span>
         </OpenRow>
         {panel === "health" && <Health child={child} role={role}/>}
+        {hers && !navOff(features, "skills") && (
+          <OpenRow onClick={() => toggle("skills")} testid={`family-open-skills-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Skills</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>His coach&apos;s scores for {name}, with their dates, and his targets</span>
+          </OpenRow>
+        )}
+        {hers && panel === "skills" && <ChildSkills child={child} role={role} name={name}/>}
+        {hers && !navOff(features, "training") && (
+          <OpenRow onClick={() => toggle("bowling")} testid={`family-open-bowling-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Bowling load</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What {name} has bowled this week and today</span>
+          </OpenRow>
+        )}
+        {hers && panel === "bowling" && <BowlingLoad child={child} role={role}/>}
+        {/* On request, as his own is (STEP4 §9 Q6): never on Home, never counted in a to-do. */}
+        {hers && (
+          <OpenRow onClick={() => toggle("conduct")} testid={`family-open-conduct-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Conduct record</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Anything the {w.place} has recorded about {name}&apos;s conduct</span>
+          </OpenRow>
+        )}
+        {hers && panel === "conduct" && <div data-testid={`child-conduct-${child.id}`} style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}><ConductRecord child={child} role={role}/></div>}
         <OpenRow onClick={() => toggle("consents")} testid={`family-open-consents-${child.id}`}>
           <span style={{ ...T.role.body, fontWeight: 600 }}>Consents</span>
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Public match pages, health monitoring, where {name}&apos;s {w.record} may travel, and scouts</span>
@@ -296,8 +325,11 @@ const SAY = {
 
 /**
  * What the school holds about the child that she may read (§2.1 P7b), from
- * the `players` read, masked per row by the policy. The ID number is behind
- * a tap and never in a list: it is level 4 and a phone is left on tables.
+ * the `players` read, masked per row by the policy. The ID number arrives
+ * as its first six digits and a mask, never whole (Kameel, 17 Dec 2026:
+ * "Only the first 6 digits of an ID should be visible if it should be shown.
+ * Never the last digits."). The server masks it, so there is nothing more to
+ * reveal and no Show: the six are the date of birth already drawn above.
  * The one place a date of birth is drawn — her own child, on her own screen.
  *
  * `self`: the pupil's own Me. His ID number is never drawn there, not even
@@ -310,7 +342,6 @@ export function TheirRecord({ child, role, self = false }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error } = useLive("players", role, nonce);
   const p = rows.find((r) => r.id === child.id) ?? null;
-  const [showId, setShowId] = useState(false);
   if (loading && !rows.length) return <Line quiet>Reading the record…</Line>;
   if (error) return <Unread what="the record" onRetry={() => setNonce((n) => n + 1)}/>;
   if (!p) return <Line quiet>The record could not be read.</Line>;
@@ -336,15 +367,21 @@ export function TheirRecord({ child, role, self = false }) {
           <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 150px) 1fr", gap: T.space.md, alignItems: "center" }}>
             <dt style={{ ...T.role.label, color: T.content.secondary }}>ID number</dt>
             <dd style={{ margin: 0 }}>
-              {showId
-                ? <span data-testid="record-id" style={{ ...T.role.figure.sm, color: T.content.primary }}>{p.idNumber ?? "Not on record"}</span>
-                : <Action testid="record-id-show" onClick={() => setShowId(true)}>Show</Action>}
+              <span data-testid="record-id" style={{ ...T.role.figure.sm, color: T.content.primary }}>
+                {p.idNumber == null ? "Not on record" : <><span aria-hidden="true">{p.idNumber}</span><span className="sr-only">{idSaid(p.idNumber)}</span></>}
+              </span>
             </dd>
           </div>
         )}
       </dl>
     </div>
   );
+}
+
+/** The masked number as a screen reader should say it, not as thirteen bullets. */
+function idSaid(/** @type {string} */ shown) {
+  const six = /^[0-9]{6}/.exec(shown)?.[0];
+  return six ? `${six.split("").join(" ")}, and seven digits not shown` : "On record, not shown";
 }
 
 // ── Health ─────────────────────────────────────────────

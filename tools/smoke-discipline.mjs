@@ -37,7 +37,9 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 
 const PORT = port(8829);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -140,7 +142,7 @@ try {
   // even from a league whose competition names no school; a league account
   // scoped to the school that organises its competition reads that one's.
   group("A competition administrator reads its own competitions' records, and is stamped for it");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   ok("the league reads no school's file by standing", (await read(league)).length === 0);
   const leagueDoor = async (token) => (await api("/api/read/competition_discipline", { token })).body?.rows ?? [];
   ok("...nor, through its own door, a record from a match in no competition",
@@ -195,10 +197,10 @@ try {
        [403, 404, 400].includes((await api("/api/export/competition_discipline", { token: hl })).status));
   } finally {
     await q(`delete from disciplinary_record where match_id = any($1::uuid[])`, [fixtures]);
-    await q(`delete from match where id = any($1::uuid[])`, [fixtures]);
+    for (const p of await retireMatches(q, fixtures)) { fail++; console.log("  ✗ teardown:", p); }
     await q(`delete from competition_entrant where competition_id = any($1::uuid[])`, [comps]);
     await q(`delete from competition where id = any($1::uuid[])`, [comps]);
-    await q(`delete from access_log where person_id = $1`, [U_HL]);
+    await clearAccessLog(pool, `where person_id = $1`, [U_HL]);
     await q(`delete from session where user_id = $1`, [U_HL]).catch(() => {});
     await q(`delete from role_assignment where person_id = $1`, [U_HL]).catch(() => {});
     await q(`delete from app_user where id = $1`, [U_HL]).catch(() => {});
@@ -208,7 +210,7 @@ try {
   // the coach reads the records of the boys on his own side through
   // side_discipline, never the table, and every read is logged.
   group("A coach reads his own side's records through his own door, logged");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   const sideDoor = async (token) => (await api("/api/read/side_discipline", { token })).body?.rows ?? [];
   const his = await sideDoor(coach);
   ok("the 1XI coach reads Pillay's record", his.some((r) => r.id === row.id && r.player_id === P_SELF));
@@ -220,7 +222,7 @@ try {
   ok("the boy reads nothing through it (his own record is his own read)", (await sideDoor(pupil)).length === 0);
 
   group("...and so is an ordinary school-side read");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read(prince);
   const logged = await q(`select * from access_log where resource = 'disciplinary_records'`);
   ok("the principal's read writes an entry", logged.length === 1);
@@ -275,6 +277,21 @@ try {
      (await progress(hers.id, owner, { body: "Not mine to write." })).body?.error === "not_the_author");
   ok("...and may conclude it",
      (await progress(hers.id, owner, { state: "withdrawn", outcome: "Raised in error; no further action." })).status === 200);
+
+  // Kameel, 24 Dec 2026: "Parents must be able to see what a child can see"
+  // (db/207). The boy reads the records about him; his parent reads those rows.
+  group("A parent reads the records about her own child, as he does, and files none");
+  const parent = await login("parent@example.invalid"), self = await login("pillay@example.invalid");
+  const [hisFile, herFile] = [await read(self), await read(parent)];
+  ok("the boy reads the records about him", hisFile.length >= 1 && hisFile.every((r) => r.player_id === P_SELF));
+  ok("...his parent the same rows, value for value", JSON.stringify(herFile) === JSON.stringify(hisFile));
+  ok("...and no other boy's, though the school holds one", (await read(head)).some((r) => r.player_id === P_U16B) && !herFile.some((r) => r.player_id !== P_SELF));
+  await clearAccessLog(pool);
+  await read(parent);
+  ok("...her read in the access log against him, as any reader's is",
+     (await q(`select 1 from access_log where resource = 'disciplinary_records' and $1 = any(record_ids) and 'body' = any(fields)`, [P_SELF])).length === 1);
+  ok("she may not file a matter, nor touch one", (await file(P_SELF, parent, { body: "Not mine to file." })).status === 403
+     && (await progress(row.id, parent, { state: "withdrawn", outcome: "Not mine." })).status === 403);
 
   group("A record does not move to another child");
   const moved = await q(

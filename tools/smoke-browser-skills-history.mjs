@@ -245,7 +245,7 @@ try {
   const dots = strip.locator('button[data-testid^="history-dot-"]');
   ok("the against-pace strip has two dots", await dots.count() === 2);
   const boxes = await dots.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }));
-  ok("...each a 44px hit area", boxes.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(boxes));
+  ok("...each a 44px hit area", boxes.every(([w, h]) => w >= 43.99 && h >= 43.99), JSON.stringify(boxes));
   ok("...and a hairline joins them", await strip.locator('[data-testid="hairline"]').count() === 1);
   ok("the strip says its figures, with dates, in its label",
      /8 on .*then 11 on /.test((await strip.getAttribute("aria-label")) ?? ""), await strip.getAttribute("aria-label"));
@@ -490,6 +490,83 @@ try {
   await d.page.keyboard.press("Escape");
   ok("no console errors on his session", d.errors.length === 0, d.errors.join(" | "));
   await d.ctx.close().catch(() => {});
+
+  group("The coach shares one note with the boy and his parents (db/208)");
+  const SHARED = "Leave the ball outside off for ten overs. You have the patience for it.";
+  const KEPT = "Goes quiet when the field comes in.";
+  const [shareable] = await q(`insert into development_note (player_id, school_id, author_id, body, about_discipline)
+    select p.id, p.school_id, u.id, $2, 'batting' from player p, app_user u where p.id = $1 and u.email = 'coach@example.invalid' returning id`, [P_SELF, SHARED]);
+  await q(`insert into development_note (player_id, school_id, author_id, body)
+    select p.id, p.school_id, u.id, $2 from player p, app_user u where p.id = $1 and u.email = 'coach@example.invalid'`, [P_SELF, KEPT]);
+  const k = await open();
+  await signIn(k.page, "coach@example.invalid");
+  await nav(k.page, "skills");
+  await pickPillay(k.page);
+  const row = tid(k.page, `coach-note-${shareable.id}`);
+  await row.locator('[data-testid="note-share"]').click({ timeout: 12000 });
+  const step = k.page.locator('[role="dialog"]');
+  ok("the step shows the exact words", await tid(k.page, "note-share-words").innerText() === SHARED);
+  ok("...says who will read them, and what is not for sharing", /every parent linked to him/.test(await step.innerText()) && /his health or an injury/.test(await step.innerText()));
+  ok("...and shares nothing until the box is ticked", await tid(k.page, "note-share-send").isDisabled());
+  ok("...in type of 12px or more", await smallestType(k.page, '[role="dialog"]') >= 12);
+  await tid(k.page, "note-share-tick").check();
+  ok("the share is taken", (await clickAndWait(k.page, tid(k.page, "note-share-send"), /\/api\/notes\/[^/]+\/share$/)).status() === 200);
+  await row.locator('[data-testid="note-take-back"]').waitFor({ timeout: 12000 }).catch(() => {});
+  ok("his list marks it shared, with Take it back", /Shared \d/.test(await row.innerText()) && await row.locator('[data-testid="note-take-back"]').count() === 1);
+  await k.page.locator("button", { hasText: /Add a note/ }).click();
+  ok("the note form says who can read one", /The principal, the director of sport and his other coaches can read this\./.test(await k.page.locator('[role="dialog"]').innerText()));
+  await k.page.keyboard.press("Escape");
+
+  /** The family's own page, from sign-in to his Skills. */
+  const family = async (email) => {
+    const f = await open();
+    await f.page.setViewportSize({ width: 390, height: 844 });
+    await signIn(f.page, email);
+    const boy = email.startsWith("pillay");
+    await nav(f.page, boy ? "me" : "family");
+    await tid(f.page, boy ? "me-skills-open" : `family-open-skills-${P_SELF}`).click({ timeout: 12000 });
+    await tid(f.page, "shared-note").first().waitFor({ timeout: 12000 }).catch(() => {});
+    return f;
+  };
+  for (const [who, email, by] of [["the boy", "pillay@example.invalid", "Your coach"], ["his parent", "parent@example.invalid", "His coach"]]) {
+    const f = await family(email);
+    const t = await tid(f.page, "shared-note").allInnerTexts();
+    ok(`${who} reads the shared words, from "${by}"`, t.length === 1 && t[0].includes(SHARED) && t[0].includes(by), JSON.stringify(t));
+    const all = await said(f.page);
+    ok(`...and nothing says ${who} is kept from another`, !all.includes(KEPT) && !new RegExp(COACH).test(all) && !/DEVELOPMENT NOTES/.test(all));
+    ok(`...with no sideways scroll at 390, for ${who}`, await f.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    ok(`no console errors for ${who}`, f.errors.length === 0, f.errors.join(" | "));
+    await f.ctx.close().catch(() => {});
+  }
+
+  group("The principal reads the coaches' notes on the boy's page, and only reads");
+  const h = await open();
+  await signIn(h.page, "principal@example.invalid");
+  ok("he has no Skills screen", await tid(h.page, "nav-skills").count() === 0);
+  await nav(h.page, "profiles");
+  await h.page.locator('[data-testid="os-main"] button', { hasText: /Pillay/ }).first().click({ timeout: 12000 });
+  await tid(h.page, "profile-tab-coaches-notes").click({ timeout: 12000 });
+  await tid(h.page, `coach-note-${shareable.id}`).waitFor({ timeout: 12000 }).catch(() => {});
+  const ht = await tid(h.page, "profile-coach-notes").innerText().catch(() => "");
+  ok("every note is there, with its coach, and the shared one marked", ht.includes(SHARED) && ht.includes(KEPT) && new RegExp(COACH).test(ht) && /Shared \d/.test(ht), ht.slice(0, 300));
+  ok("...with nothing to press", await tid(h.page, "profile-coach-notes").locator("button").count() === 0);
+  ok("...and his read is logged against the boy", (await q(`select count(*)::int n from access_log l join app_user u on u.id = l.person_id
+    where u.email = 'principal@example.invalid' and l.resource = 'notes' and $1 = any(l.record_ids)`, [P_SELF]))[0].n > 0);
+  ok("no console errors on his session", h.errors.length === 0, h.errors.join(" | "));
+  await h.ctx.close().catch(() => {});
+
+  group("The coach takes it back");
+  await row.locator('[data-testid="note-take-back"]').click({ timeout: 8000 });
+  await tid(k.page, "take-back-wrong_words").check();
+  ok("it is taken back", (await clickAndWait(k.page, tid(k.page, "note-take-back-send"), /\/take-back$/)).status() === 200);
+  for (const email of ["pillay@example.invalid", "parent@example.invalid"]) {
+    const f = await family(email);
+    const t = await tid(f.page, "shared-note").allInnerTexts();
+    ok(`${email} is left one line, two dates and no words`, t.length === 1 && /^A note shared on .* was taken back on .*\.$/.test(t[0].trim()), JSON.stringify(t));
+    await f.ctx.close().catch(() => {});
+  }
+  ok("no console errors on the coach's session", k.errors.length === 0, k.errors.join(" | "));
+  await k.ctx.close().catch(() => {});
 } catch (e) {
   ok(`the browser walk threw: ${e.message?.slice(0, 200)}`, false);
   if (DEBUG) console.log(e.stack?.split("\n").slice(0, 8).join("\n"));

@@ -252,6 +252,18 @@ group("F3. Above school, the season straddles the new year");
   ok("...and no age", ageAtCutoff(B, new Date("rubbish"), "club") === null);
 }
 
+// ── F2. The year is South Africa's ───────────────────────
+group("F2. At 00:30 on 1 January in South Africa it is the new year, though UTC says the old one");
+{
+  const night = new Date("2027-01-01T00:30:00+02:00");
+  ok("a school season is the new year's", seasonYearFor(night) === 2027);
+  ok("...and the last minute of the old year is the old year's", seasonYearFor(new Date("2026-12-31T23:59:00+02:00")) === 2026);
+  ok("a bare day keeps its year at both ends", seasonYearFor("2027-01-01") === 2027 && seasonYearFor("2026-12-31") === 2026);
+  ok("a boy born on 1 January 2013 is 14 at that cut-off", ageAtCutoff("2013-01-01", night) === 14);
+  // The notice reads the clock too, and its answer was already right that night: the next birthday is found either way.
+  ok("a birthday later in the year is this year's", bandChangeAhead("2013-06-10", "U13A", night)?.birthday.getUTCFullYear() === 2027);
+}
+
 // ── G. Enumerating a level ───────────────────────────────
 group("G. What a level may field");
 {

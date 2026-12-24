@@ -14,7 +14,7 @@
  * closes it. Only the built-in GITHUB_TOKEN (issues: write) is used, through
  * the gh CLI the runner carries. The issue names the path, never a body.
  *
- *   node tools/uptime-check.mjs --env prod --url https://scrbrd.onrender.com
+ *   node tools/uptime-check.mjs --env prod --url https://app.scrbrd.co.za
  *
  * Exit 0: healthy, or no URL set (a notice). Exit 1: down.
  * Pure logic is exported for tools/uptime-check.test.mjs.

@@ -17,6 +17,12 @@ const SUITES = [
   ["rejudge",  "services/api/write/rejudge.test.mjs"],
   // An idle pool connection that drops must not exit the API (Fable, db/181 review).
   ["pool-errors", "services/api/pool-errors.test.mjs"],
+  // Dev login starts only on the pilot seed's database, never production's (17 Dec 2026).
+  ["dev-login-guard", "services/api/dev-login-guard.test.mjs"],
+  // A remote database is reached encrypted and its certificate checked, whatever the string says (db-tls.mjs).
+  ["db-tls", "services/api/db-tls.test.mjs"],
+  // Browser protections (17 Dec 2026): HSTS, framing, nosniff, the CSP report-only, firebase.json the same.
+  ["security-headers", "services/api/security-headers.test.mjs"],
   // TWO_PHONES R5: the pen's book and a second account lined up by legal ball.
   ["second-account", "services/api/write/second-account.test.mjs"],
   ["check-book", "services/api/write/check-book.test.mjs"],
@@ -35,7 +41,12 @@ const SUITES = [
   ["scorebook-pad", "apps/web/test/scorebook-pad.test.mjs"],
   ["design",   "apps/web/test/design.test.mjs"],
   ["analytics","apps/web/test/analytics.test.mjs"],
+  ["push-phone","apps/web/test/push.test.mjs"],
+  // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
+  ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
+  // /app/demo (Kameel, 23 Dec 2026): its match, its invented names, the home side's name.
+  ["demo-match","apps/web/test/demo-match.test.mjs"],
   ["human-dates","apps/web/test/human-dates.test.mjs"],
   // Search that finds the right thing (Kameel, 17 Dec 2026): lib/search.js, folding, word order, the tiers, the caps.
   ["search","apps/web/test/search.test.mjs"],
@@ -248,6 +259,10 @@ const SUITES = [
   // under a never-public mark by his position, fails closed before the
   // server answers, and leaves every other name as the log has it.
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
+  // Redesign slice 23: the ground display's sentence is the public page's in
+  // each state, the band's figures (CRR, RRR, par and its margin), before the
+  // first ball, and CRI-1.8's par estimate only where par defines one.
+  ["display-band",      "apps/web/test/display-band.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Par and pressure (SCRBRD-133 G2): every row of §3.3 against hand figures —
   // the server's report (@scrbrd/scoring parReport()), the Board's words, the
   // rate track and the worm's par line — and no resource computed by a page.
@@ -330,6 +345,8 @@ const SUITES = [
   ["journey", "apps/web/test/journey.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // ...and the coach, the umpire and scorer, the groundsperson and the school, from the reads other screens make.
   ["person-profile", "apps/web/test/person-profile.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 24c: a player's page, as a page and as the 320 panel; the shared "You can't see this page".
+  ["player-page", "apps/web/test/player-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // RECOGNITION R9: school record boards — holders, joint and former, the
   // spec's empty states, the staff-only season list and none for a pupil.
   ["records", "apps/web/test/records.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -414,6 +431,8 @@ const SUITES = [
   // GA-I23: the Analytics performance tab's season bars are the career_by_season
   // read, per player per season, and no invented figure is drawn signed in.
   ["season-bars", "apps/web/test/season-bars.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Stitch slice 30: a side's page and the list of a school's sides, the words and the sums.
+  ["team-page", "apps/web/test/team-page.test.mjs"],
   ["side-season", "apps/web/test/side-season.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I23 slice 2 (B2): one boy's season innings by innings, from
   // innings_by_season: the rolling five, the 6-innings and 30-ball floors,
@@ -481,6 +500,12 @@ const SUITES = [
   // device has to resume with its unsent events, and the lines before the toss.
   ["scorer-home", "apps/web/test/scorer-home.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["scorer-day", "apps/web/test/scorer-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Where "Start scoring" opens the pad, for one fixture: the demonstration's sample at the toss (Kameel, 17 Dec 2026).
+  ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 22: the pad's menu by what happened, one pure function of the innings state, each handler pinned.
+  ["pad-menu", "apps/web/test/pad-menu.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Redesign slice 22 (b): every sheet takes one shape: the penalty family, retired hurt, the suspension's reason.
+  ["pad-sheets-shape", "apps/web/test/pad-sheets-shape.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 13: the pad when another phone holds the match (Flow E).
   ["other-phone", "apps/web/test/other-phone.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I07: Squad and Analytics open on the person's own side, and a gate
@@ -559,6 +584,7 @@ const SUITES = [
   // db/178 (PLATFORM_CONTROLS slice 1): the lapse notices' hourly sweep.
   ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
   ["result-ack-sweep", "services/api/notify/result-ack-sweep.test.mjs"],
+  ["availability-sweep", "services/api/notify/availability-sweep.test.mjs"],
   // Notifications S2 (D9, D11): a post's urgency is never high; withdrawing
   // one asks news_post_withdraw() (db/91).
   ["news-api", "services/api/write/news-api.test.mjs"],
@@ -567,6 +593,8 @@ const SUITES = [
   ["register-api", "services/api/write/register-api.test.mjs"],
   // Correcting a player's name: the rule, and full_name the only column written.
   ["roster-rename", "services/api/write/roster-rename.test.mjs"],
+  // Correcting an adult's name (db/203): the name rule and the route.
+  ["account-rename", "services/api/write/account-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
   // A pupil leaving the school and coming back (db/180): the routes and the screen's words.
   ["roster-leave", "services/api/write/roster-leave.test.mjs"],
@@ -587,6 +615,12 @@ const SUITES = [
   ["receipts", "services/api/notify/receipts.test.mjs"],
   // NOTIFICATIONS S4: D13 step 5 — muted, held to 06:00, sent; nothing hidden.
   ["push-decision", "services/api/notify/push-decision.test.mjs"],
+  // NOTIFICATIONS S3 (db/202): minting an FCM token from the service account
+  // with a key made in the test, what a refusal means for a phone, and that
+  // no key, token or provider's words come back; then the worker's arithmetic
+  // and its off switch. tools/smoke-push.mjs is the worker on a real database.
+  ["push-fcm", "services/api/notify/fcm.test.mjs"],
+  ["push-worker", "services/api/notify/worker.test.mjs"],
   // No personal value in a server log (INCIDENTS_AND_BREACHES §9.1, D24):
   // safeErr() over a duplicate email and ID number, and every console call
   // under services/ walked for a DETAIL, an email, a name or a raw message.
@@ -637,6 +671,9 @@ const SUITES = [
   // this machine, the ledger and row-count comparisons, the roles a dump's
   // grants name, and a restore aimed anywhere else refused with exit 2.
   ["backup-verify", "tools/backup-verify.test.mjs"],
+  // The match-day backup on a Mac (tools/pilot/matchday-backup.mjs): what it
+  // refuses, which old dumps it deletes, and that a stopped run takes nothing.
+  ["matchday-backup", "tools/pilot/matchday-backup.test.mjs"],
   // The uptime alert (pilot item 7): what counts as down, the retries, the issue action.
   ["uptime-check", "tools/uptime-check.test.mjs"],
   ["schema-guard", "services/api/schema-guard.test.mjs"],
@@ -657,6 +694,8 @@ const SUITES = [
   // the two sets together are every runnable walk on disk.
   ["smoke-shard", "tools/run-smoke-shard.test.mjs"],
   ["ai",       "services/api/ai/ai.test.mjs"],
+  // Sign-in and limits on the AI routes and the code redeem (assessment of 17 Dec 2026, Q3).
+  ["ai-limits", "services/api/ai/ai-limits.test.mjs"],
   // The scorebook reader (SCRBRD-120 phase 4, D8): the request carries the
   // page photos and the hint and nothing else, asserted whole; an id in a
   // name cell is dropped; our boys matched on the server, after the model.

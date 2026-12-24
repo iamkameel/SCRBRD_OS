@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { D, inkOn, textOn } from "../design/tokens.js";
+import { D, textOn } from "../design/tokens.js";
 import { api, apiStatus, signedIn } from "../lib/api.js";
 import { PLATFORM_ONLY } from "@scrbrd/policy/capabilities";
 import { holdsCapability } from "../rbac/index.js";
@@ -120,69 +120,97 @@ export function PublishPanel({ matchId, role, schools = null }) {
   );
 }
 
-// ── The ground display (SCRBRD-133 G1, §1.3) ──
+// ── The ground display (SCRBRD-133 G1, §1.3; redesign slice 23) ──
 
-const CHOICE = {
-  theme: [["floodlit", "Floodlit"], ["daylight", "Daylight"]],
-  dwell: [["normal", "Normal (12 s)"], ["long", "Long (24 s)"]],
-};
+/** The three switches, each with its one line (slice 23). The settings travel in the link. */
+const SWITCHES = [
+  ["daylight", "Daylight", "Lifts the quieter text for a screen in the sun."],
+  ["long", "Long panels (24 seconds)", "Each panel under the score stays twice as long."],
+  ["motion", "Reduce motion", "Every change is a cut, with nothing sliding or turning."],
+];
+
+/** Copy text: the clipboard where there is one, else a selected text area. @param {string} text */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the fallback */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    const done = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return done;
+  } catch { return false; }
+}
 
 /**
- * Under the switch that publishes the live page: the ground display's link and
- * QR code, its three settings, and how many of the side the public surfaces
- * name (D3). On exactly when the home side is published (D2) — the display IS
- * the public page, drawn for a pavilion TV, and signs in as nothing (D1).
+ * Under the switch that publishes the live page: the ground display's set-up,
+ * as three plain steps and one primary (slice 23): publish the fixture; open
+ * this link on the screen (Copy the display link; Open it here; its QR code);
+ * leave it. Then three switches, each with one line, and how many of the side
+ * the public surfaces name (D3). On exactly when the home side is published
+ * (D2) — the display IS the public page, drawn for a pavilion TV, and signs in
+ * as nothing (D1).
  *
  * The settings travel in the link (`?theme=daylight&dwell=long&motion=reduce`):
  * nothing is stored and nothing is counted (§1.3, 083 Q8). The names line is
  * the publication read's count (publication-api.mjs), the public projection's
  * own answer for each boy of a side this reader may publish — a count, never
- * a name. The lever it points at is consent, not a looser screen (D3).
+ * a name. The lever it points at is consent, not a looser screen (D3). Q14:
+ * the pace it claims ("every 15 seconds") is never faster than it reads.
  */
 function GroundDisplaySetup({ matchId, sides }) {
-  const [theme, setTheme] = useState("floodlit");
-  const [dwell, setDwell] = useState("normal");
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const url = displayUrl(window.location.origin, matchId, { theme, dwell, reduceMotion });
+  const [on, setOn] = useState({ daylight: false, long: false, motion: false });
+  const [copied, setCopied] = useState(/** @type {null | boolean} */ (null));
+  const url = displayUrl(window.location.origin, matchId, { theme: on.daylight ? "daylight" : "floodlit", dwell: on.long ? "long" : "normal", reduceMotion: on.motion });
   const qr = qrPath(qrMatrix(url));
   const counted = sides.filter((s) => s.names);
-  const seg = (name, value, set) => (
-    <div role="radiogroup" aria-label={name === "theme" ? "Light" : "How long each panel stays"} style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-      {CHOICE[name].map(([v, label]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => set(v)} data-testid={`display-setup-${name}-${v}`}
-          className="pressBtn"
-          style={{ minHeight: "44px", padding: "0 14px", borderRadius: "999px", cursor: "pointer", fontFamily: D.body, fontSize: "13px",
-            border: `1px solid ${value === v ? D.textPrimary : D.borderMed}`, background: value === v ? D.textPrimary : "transparent",
-            color: value === v ? inkOn(D.textPrimary) : D.textPrimary, fontWeight: value === v ? 600 : 500 }}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  useEffect(() => { setCopied(null); }, [url]);
+  const copy = async () => setCopied(await copyText(url));
+  const step = { fontFamily: D.body, fontSize: "14px", color: D.textPrimary, lineHeight: 1.45 };
+  const quiet = { fontFamily: D.body, fontSize: "13px", color: D.textMuted, margin: 0, lineHeight: 1.45 };
   return (
     <section data-testid="display-setup" aria-label="Ground display" style={{ borderTop: `1px solid ${D.border}`, marginTop: "10px", paddingTop: "10px" }}>
       <div style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textPrimary, marginBottom: "6px" }}>Ground display</div>
-      <p style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, margin: "0 0 8px" }}>
-        Open this link on the pavilion TV&apos;s browser and leave it. Nobody signs in there: it shows exactly what the live page
-        shows, and nothing on it can be pressed. After full time it holds the result, then dims.
-      </p>
-      <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", alignItems: "flex-start" }}>
-        <svg data-testid="display-setup-qr" viewBox={`0 0 ${qr.size} ${qr.size}`} width="132" height="132" role="img"
-          aria-label="QR code for the ground display's link" shapeRendering="crispEdges" style={{ background: "#ffffff", borderRadius: "6px", flexShrink: 0 }}>
-          <path d={qr.d} fill="#000000"/>
-        </svg>
-        <div style={{ display: "grid", gap: "8px", minWidth: 0, flex: "1 1 220px" }}>
-          <a href={url} data-testid="display-setup-link" target="_blank" rel="noreferrer noopener"
-            style={{ fontFamily: D.mono, fontSize: "12px", color: D.textPrimary, overflowWrap: "anywhere" }}>{url}</a>
-          {seg("theme", theme, setTheme)}
-          {seg("dwell", dwell, setDwell)}
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", minHeight: "44px", fontFamily: D.body, fontSize: "13px", color: D.textPrimary, cursor: "pointer" }}>
-            <input type="checkbox" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} data-testid="display-setup-motion"
-              style={{ width: "20px", height: "20px" }}/>
-            Reduce motion
+      <ol data-testid="display-setup-steps" style={{ margin: 0, paddingLeft: "22px", display: "grid", gap: "12px" }}>
+        <li style={step} data-testid="display-setup-step-1">Publish the fixture. <span style={{ color: D.textMuted }}>Done.</span></li>
+        <li style={step} data-testid="display-setup-step-2">
+          Open this link on the screen.
+          <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", alignItems: "flex-start", marginTop: "8px" }}>
+            <div style={{ display: "grid", gap: "8px", minWidth: 0, flex: "1 1 220px" }}>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                <Btn variant="primary" onClick={copy} data-testid="display-setup-copy">Copy the display link</Btn>
+                <a href={url} data-testid="display-setup-open" target="_blank" rel="noreferrer noopener"
+                  style={{ display: "inline-flex", alignItems: "center", minHeight: "44px", padding: "0 8px", fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
+                  Open it here
+                </a>
+              </div>
+              <span role="status" data-testid="display-setup-copied" style={{ ...quiet, minHeight: "1.45em" }}>
+                {copied === true ? "Copied. Paste it into the screen's browser." : copied === false ? "Couldn't copy. Press and hold the link below to copy it." : ""}
+              </span>
+              <span data-testid="display-setup-link" style={{ fontFamily: D.mono, fontSize: "12px", color: D.textPrimary, overflowWrap: "anywhere" }}>{url}</span>
+            </div>
+            <svg data-testid="display-setup-qr" viewBox={`0 0 ${qr.size} ${qr.size}`} width="132" height="132" role="img"
+              aria-label="QR code for the ground display's link" shapeRendering="crispEdges" style={{ background: "#ffffff", borderRadius: "6px", flexShrink: 0 }}>
+              <path d={qr.d} fill="#000000"/>
+            </svg>
+          </div>
+        </li>
+        <li style={step} data-testid="display-setup-step-3">Leave it. It runs itself, updates every 15 seconds, and sleeps ten minutes after the result.</li>
+      </ol>
+      <div style={{ display: "grid", gap: "4px", marginTop: "12px" }}>
+        {SWITCHES.map(([key, label, line]) => (
+          <label key={key} style={{ display: "flex", alignItems: "flex-start", gap: "10px", minHeight: "44px", padding: "4px 0", cursor: "pointer",
+            borderTop: `1px solid ${D.border}` }}>
+            <input type="checkbox" role="switch" checked={on[key]} onChange={(e) => setOn((o) => ({ ...o, [key]: e.target.checked }))}
+              data-testid={`display-setup-${key}`} style={{ width: "22px", height: "22px", margin: "11px 0 0", flexShrink: 0 }}/>
+            <span style={{ display: "grid", gap: "2px", paddingTop: "10px" }}>
+              <span style={{ fontFamily: D.body, fontSize: "14px", fontWeight: 600, color: D.textPrimary }}>{label}</span>
+              <span style={quiet}>{line}</span>
+            </span>
           </label>
-        </div>
+        ))}
       </div>
+      <p data-testid="display-setup-promise" style={{ ...quiet, color: D.textPrimary, marginTop: "8px" }}>No sign-in. It shows only what the public page shows.</p>
       {counted.map((s) => (
         <p key={s.side} data-testid={`display-setup-names-${s.side}`} style={{ fontFamily: D.body, fontSize: "12px", color: D.textPrimary, margin: "8px 0 0" }}>
           {SIDE[s.side]}: {s.names.total

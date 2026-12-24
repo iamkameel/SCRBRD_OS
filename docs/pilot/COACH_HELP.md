@@ -4,7 +4,7 @@ Saturday 5 December 2026. Westville Boys' High School v [opponent].
 
 ## Sign in
 
-Open `scrbrd.onrender.com/app`. Tap **Continue with Google**, or type your email and the office's code in **Sign-in code**, then **Sign In**. **Waiting for your school office** means the office has not linked you yet. A code works once: ask the office for a fresh one if it was used.
+Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email and the office's code in **Sign-in code**, then **Sign In**. **Waiting for your school office** means the office has not linked you yet. A code works once: ask the office for a fresh one if it was used.
 
 ## Your match-day screen
 
@@ -30,11 +30,11 @@ Tap **Matches**, then the fixture's card. A live match refreshes by itself. Read
 
 ## Practice match
 
-Tap **Matches**, then **Practice match**, then **Start Practice Match**. Type the sides and names, and score a few balls. A practice match is kept on this phone only. It is never sent anywhere or counted. The scorer's own sheet is `docs/pilot/SCORER_HELP.md`.
+Tap **Matches**, then **Practice match**, then **Start practice match**. Type the sides and names, and score a few balls. A practice match is kept on this phone only. It is never sent anywhere or counted. The scorer's own sheet is `docs/pilot/SCORER_HELP.md`.
 
 ## A boy's workload
 
-Tap **Training**. **Bowling & training load** lists each boy's overs this week and this month, his longest spell, his sessions, and one word: spike, rising, steady, light or rested. It says "A guide to a conversation, not a diagnosis."
+Tap **Training**. **Bowlers' load this week** gives each bowler one word and his overs this week: spike, rising, steady, light or rested (or no load, or too little to say). It says "A guide to a conversation, not a diagnosis."
 
 **Our bowlers this week** on the Coach tab shows the same, for your side.
 

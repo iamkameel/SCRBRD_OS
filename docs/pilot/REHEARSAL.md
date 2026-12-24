@@ -12,9 +12,9 @@ Steps marked S need a fixture on a server. Production has no seed, and its roste
 
 ## 1. Wake the service (P)
 
-☐ On phone A, open `https://scrbrd.onrender.com/api/health` with a stopwatch. See `"ok":true`, `"db":"ok"`, `"auth":"token_only"`, and `"public":"on"` if you turned the public pages on (otherwise `"off"`). Time to the answer: ______ (up to a minute is expected).
+☐ On phone A, open `https://app.scrbrd.co.za/api/health` with a stopwatch. See `"ok":true`, `"db":"ok"`, `"auth":"token_only"`, and `"public":"on"` if you turned the public pages on (otherwise `"off"`). Time to the answer: ______ (up to a minute is expected).
 
-☐ Then open `https://scrbrd.onrender.com/app`. Time to the sign-in screen: ______.
+☐ Then open `https://app.scrbrd.co.za/app`. Time to the sign-in screen: ______.
 
 ## 2. Sign in (P)
 
@@ -30,7 +30,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ## 4. Toss, openers, an over, a wicket, undo (P)
 
-☐ **Matches**, **Practice match**, **Start Practice Match**. Choose Custom overs, 2. Type two made-up teams and eleven made-up names each ("Test Batter 1").
+☐ **Matches**, **Practice match**, **Start practice match**. Choose Custom overs, 2. Type two made-up teams and eleven made-up names each ("Test Batter 1").
 
 ☐ At **The toss** pick a winner, then **Bat**. Name the openers and the **Opening bowler**. The pad shows the practice label "Practice match · kept on this phone".
 
@@ -42,7 +42,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ## 5. Phone offline for an over
 
-☐ (P) Airplane mode on. Score one over. See the pill read **On device**: that is right for a practice match. Airplane mode off. Reopen `https://scrbrd.onrender.com/app`, then on "Practice match in progress" tap Resume. The score is as you left it.
+☐ (P) Airplane mode on. Score one over. See the pill read **On device**: that is right for a practice match. Airplane mode off. Reopen `https://app.scrbrd.co.za/app`, then on "Practice match in progress" tap Resume. The score is as you left it.
 
 ☐ (S) Demonstration copy: airplane mode on, score an over. See **No signal** with a count. Airplane mode off. See the count fall, then **Sent**.
 
@@ -58,13 +58,13 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ☐ On a phone, open the fixture's **Match details**. Under **Public page** tap **Publish** for the home side. A Ground display section shows a link and QR code. Publishing is public: use the real fixture only if you accept that, answer nothing at the toss, and tap **Withdraw** afterwards unless you leave it until 14 October. The page names no boy while no family consent is recorded. If it names one, tap **Withdraw** and log it.
 
-☐ Open the link on the TV. Choose **Floodlit**, then **Daylight**, and the 12-second or 24-second setting, and tick **Reduce motion** once. Reopen the new link each time. See **Before the toss**, readable from the back of the room.
+☐ Open the link on the TV. Try it with **Daylight** off, then on, then **Long panels (24 seconds)**, and switch **Reduce motion** on once. Reopen the new link each time. See **Before the toss**, readable from the back of the room.
 
 ☐ (S) Score balls on A. The TV follows within seconds. Switch off the TV's Wi-Fi: see **Last updated** and "reconnecting".
 
 ## 8. Signed out, on a phone (S for the match page)
 
-☐ A phone with no session (private tab): open `https://scrbrd.onrender.com`. See the home page and its **Log in** link.
+☐ A phone with no session (private tab): open `https://app.scrbrd.co.za`. See the home page and its **Log in** link.
 
 ☐ Open the match link from step 7 (`/live/` and the match id). See the match page, not "This page is not available".
 
@@ -72,7 +72,7 @@ The coach steps are not rehearsed with a real save. **Pick the side** lists the 
 
 ☐ (P) Finish the innings. The check sheet opens. Tap **That is right — close the innings**, then **Start 2nd Innings →**. Finish the chase. See **Match Complete**.
 
-☐ (P) Back on the start screen, tap **Practice Matches**, then **Delete all practice matches**. Confirm. See "Deleted. No practice match, name or weather record is left on this phone." Do this on every phone.
+☐ (P) Back on the start screen, tap **Practice matches**, then **Delete all practice matches**. Confirm. See "Deleted. No practice match, name or weather record is left on this phone." Do this on every phone.
 
 ☐ (S) Wait for **Sent**. In **Open v** and the other side, check the scorecard.
 

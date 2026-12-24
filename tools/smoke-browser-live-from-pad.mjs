@@ -31,7 +31,7 @@
  *      coach confirms the result"). The scorer's result screen says "Your part
  *      is done. All N balls are sent. The coach confirms the result." with
  *      Back to Today, and no Finish. Until the coach confirms, the score reads
- *      provisional on his Today (Now and This week), on Matches and on the
+ *      provisional on his Today (drawn once, under Now), on Matches and on the
  *      public page, and nothing offers the pad or a take-over. db/171: the
  *      end screen puts the pen down (the pad's own key, once everything is
  *      sent: "The coach can confirm the result now."), the server's session
@@ -44,6 +44,10 @@
  *      Today "Result confirmed", the coach's and the public header "Result".
  *      Screenshots at 390, light and dark, into RS4_SHOTS when it is set; the
  *      end screen and the coach's notice at 390 and 1366 too.
+ *   7. Browser protections (17 Dec 2026): every page above, and the home
+ *      page, the ground display and the recovery page, arrived with the
+ *      headers of services/api/security-headers.mjs, and the CSP (report-only)
+ *      would have refused nothing on any of them (tools/csp-watch.mjs).
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-live-from-pad.mjs
@@ -54,6 +58,8 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
+import { watchCsp } from "./csp-watch.mjs";
+import { SECURITY_HEADERS } from "../services/api/security-headers.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
@@ -97,12 +103,16 @@ const statusOf = async (id) => (await q(`select status from match where id = $1`
 const browser = await chromium.launch({ ...launchOptions() });
 let ipN = 0;
 const opened = [];
+/** @type {Awaited<ReturnType<typeof watchCsp>>[]} */
+const csps = [];
 async function open(label, { size = DESKTOP, path = "/app" } = {}) {
   const ctx = await browser.newContext({
     viewport: size, extraHTTPHeaders: { "x-forwarded-for": `10.87.0.${++ipN}` },
     ...(size === PHONE ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
   });
   await offline(ctx);
+  // The browser protections (17 Dec 2026): what the CSP, report-only, would refuse on each page.
+  csps.push(await watchCsp(ctx));
   const page = await ctx.newPage();
   watchReads(page);
   // The public page's two paces, shortened as other walks shorten the live one:
@@ -287,7 +297,7 @@ try {
   }).catch(() => null);
   const key1 = await barKey();
   ok(`the pad's bar: Back, named for where he came from, Today (${JSON.stringify(key1)})`, !!key1 && /^‹? ?Today$/.test(key1.t) && /^Today\b/.test(key1.name ?? ""));
-  ok("...on one line, 44px to tap, on the 12px floor", !!key1 && key1.h >= 44 && key1.h < 60 && key1.w >= 44 && key1.fs >= 12);
+  ok("...on one line, 44px to tap, on the 12px floor", !!key1 && key1.h >= 43.99 && key1.h < 60 && key1.w >= 43.99 && key1.fs >= 12);
   ok("the first ball, a single, reaches the server", await run(P, 1, 0, 1, MATCH), JSON.stringify(await balls(MATCH)));
   ok("THE FIXTURE IS LIVE, from its first ball, with no SQL write", await waitFor(async () => (await statusOf(MATCH)) === "live", 5000), await statusOf(MATCH));
 
@@ -396,7 +406,7 @@ try {
      scorerFinish.status === 403 && scorerFinish.body?.error === "coach_confirms", JSON.stringify(scorerFinish.body));
   ok("...and offers the scorer no Finish or Confirm", !(await has(P, "pad-finish")));
   const back = await tid(P, "pad-done-back").first().evaluate((e) => ({ h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize), t: e.textContent.trim() })).catch(() => null);
-  ok(`"Back to Today", named for where it goes (slice 12b), is the one primary, a 44px key on the 12px floor (${JSON.stringify(back)})`, !!back && back.t === "Back to Today" && back.h >= 44 && back.fs >= 12
+  ok(`"Back to Today", named for where it goes (slice 12b), is the one primary, a 44px key on the 12px floor (${JSON.stringify(back)})`, !!back && back.t === "Back to Today" && back.h >= 43.99 && back.fs >= 12
      && (await P.locator("button", { hasText: /^(New Match|Back home)$/ }).count()) === 0);
   ok("the result screen does not scroll sideways at 390", await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
      await P.evaluate(() => `${document.documentElement.scrollWidth} > ${window.innerWidth}`));
@@ -417,18 +427,22 @@ try {
   const rowState = tid(P, `fixture-${MATCH}`);
   ok("he is back on Today", await until(P, () => !!document.querySelector('[data-testid="scorer-home"]'), 10000), (await text(P)).slice(0, 300));
   if (DEBUG) note(`Today: ${(await text(P)).slice(0, 1500)}`);
-  ok("This week: the fixture is provisional, his part done",
-     await until(P, (id) => document.querySelector(`[data-testid="fixture-${id}"]`)?.getAttribute("data-state") === "provisional", 12000, MATCH),
-     await rowState.first().getAttribute("data-state").catch(() => "?"));
-  const weekLine = await inner(P, `fixture-${MATCH}-state`);
-  ok(`...in words: "${weekLine}"`, weekLine === "Your part is done · the result is confirmed next", weekLine);
-  ok(`...its sentence says provisional ("${await inner(P, `fixture-${MATCH}-sentence`)}")`, /· provisional$/.test(await inner(P, `fixture-${MATCH}-sentence`)));
-  ok("...and offers neither the pad nor a take-over", !(await has(P, `fixture-${MATCH}-open`)) && !/no device is scoring|takes the scoring/i.test(await text(P)));
+  // Today draws the match once (17 Dec 2026, #508 item 8): Now holds his side's live fixture, so This week does not
+  // list it again. Whichever card holds it says provisional, in words and in its sentence.
   const nowCard = tid(P, `now-live-${MATCH}`);
-  if (await nowCard.count()) {
-    ok("Now: the same match card, provisional, with no pad", (await nowCard.first().getAttribute("data-state")) === "provisional"
-       && !(await has(P, `now-live-${MATCH}-open`)) && /^Provisional/i.test((await nowCard.first().innerText()).trim()), (await nowCard.first().innerText()).slice(0, 200));
-  } else note("Now does not hold it: the phone's log is cleared and the fixture is listed in This week");
+  await until(P, (id) => !!document.querySelector(`[data-testid="now-live-${id}"], [data-testid="fixture-${id}"]`), 12000, MATCH);
+  const at = (await nowCard.count()) ? `now-live-${MATCH}` : `fixture-${MATCH}`;
+  ok(`Today: the fixture is provisional, his part done (${at.startsWith("now") ? "Now" : "This week"})`,
+     await until(P, (id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute("data-state") === "provisional", 12000, at),
+     await tid(P, at).first().getAttribute("data-state").catch(() => "?"));
+  ok("...drawn once: not under both Now and This week", (await tid(P, `now-live-${MATCH}`).count()) + (await tid(P, `fixture-${MATCH}`).count()) === 1);
+  const weekLine = await inner(P, `${at}-state`);
+  ok(`...in words: "${weekLine}"`, weekLine.startsWith("Your part is done · the result is confirmed next"), weekLine);
+  const todaySentence = await inner(P, `${at}-sentence`);
+  ok(`...its sentence says provisional ("${todaySentence}")`, /· provisional$/.test(todaySentence), todaySentence);
+  ok("...and offers neither the pad nor a take-over", !(await has(P, `fixture-${MATCH}-open`)) && !(await has(P, `now-live-${MATCH}-open`))
+     && !/no device is scoring|takes the scoring/i.test(await text(P)));
+  if (at.startsWith("now")) ok("Now: the match card, provisional, with no pad", /^Provisional/i.test((await nowCard.first().innerText()).trim()), (await nowCard.first().innerText()).slice(0, 200));
   await shot(P, "today-provisional");
 
   // Matches, on the same phone: the row is provisional, and its one action opens the match.
@@ -541,6 +555,29 @@ try {
   note(`the public official label: "${await inner(pu.page, "public-official")}" (db/114's official result is the director's or the organiser's, after the coach's)`);
   ok("no console errors (scorer)", sc.errors.length === 0, sc.errors.join(" | "));
   ok("no console errors (public)", pu.errors.length === 0, pu.errors.join(" | "));
+
+  // ── 7 ──────────────────────────────────────────────────────────
+  // Browser protections (17 Dec 2026, services/api/security-headers.mjs). Every page
+  // this walk opened (the public live page, the coach's Today and Match Centre, the
+  // scorer's Today and pad) and three more, the home page, the ground display and the
+  // owner's recovery page, came with the set; the CSP, report-only, would have refused
+  // nothing any of them did. The API's own answers carry it too.
+  group("7. The browser protections: every page has them, and the CSP would refuse nothing");
+  for (const [label, path, ready] of [["home", "/", "home-static"], ["display", `/display/${MATCH}`, "public-match"], ["recover", "/recover.html", null]]) {
+    const b = await open(label, { path });
+    if (ready) await b.page.waitForSelector(`[data-testid="${ready}"]`, { timeout: 8000 }).catch(() => {});
+    await b.page.waitForTimeout(1500);
+    ok(`the ${label} page draws, with no console errors`, b.errors.length === 0 && (await text(b.page)).trim().length > 0, b.errors.join(" | "));
+    await close(b);
+  }
+  const health = await fetch(`${BASE}/api/health`);
+  const missingApi = Object.keys(SECURITY_HEADERS).filter((k) => health.headers.get(k) !== SECURITY_HEADERS[k]);
+  ok("the API's own answer (/api/health) carries the set, each value as written", missingApi.length === 0, missingApi.join(", "));
+  const docs = csps.reduce((n, c) => n + c.documents, 0);
+  const bare = csps.flatMap((c) => c.unprotected);
+  ok(`every page opened (${docs}) arrived with every header`, docs >= 8 && bare.length === 0, JSON.stringify(bare.slice(0, 4)));
+  const refused = csps.flatMap((c) => c.violations);
+  ok(`the CSP (report-only) would have refused nothing on any page (${refused.length})`, refused.length === 0, JSON.stringify(refused.slice(0, 6)));
   if (DEBUG) note(`balls: ${JSON.stringify(await balls(MATCH))}`);
 } catch (e) {
   fail++;

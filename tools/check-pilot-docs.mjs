@@ -169,8 +169,8 @@ const PIN = new Map([
   ["Summary", { in: ["views/matchcentre/MatchView.jsx"] }],
   ["Commentary", { in: ["views/matchcentre/MatchView.jsx"] }],
   ["Practice match", { in: ["views/MatchCentreView.jsx"] }],     // the Matches header's way to the pad's own start screen
-  ["Start Practice Match", { in: ["scorer/setup.jsx"] }],
-  ["Practice Matches", { in: ["scorer/setup.jsx"] }],         // the start screen's link to the list
+  ["Start practice match", { in: ["scorer/setup.jsx"] }],
+  ["Practice matches", { in: ["scorer/setup.jsx"] }],         // the start screen's link to the list
   ["Delete all practice matches", { in: ["scorer/practice.jsx"] }],
   ["Use my location", { in: ["scorer/practice.jsx"] }],       // the practice setup's weather hint
   // The coach's Pick the side dialog (REHEARSAL.md looks at it, never saves).
@@ -178,7 +178,7 @@ const PIN = new Map([
   ["Save the team sheet", { in: ["views/cockpit/PickSide.jsx"] }],
   ["Close", { in: ["views/cockpit/PickSide.jsx"] }],
   ["Training", { in: ["design/roles.js"] }],                  // the nav label
-  ["Bowling & training load", { in: ["views/TrainingView.jsx"] }],
+  ["Bowlers' load this week", { in: ["views/TrainingView.jsx"] }],
   // The parent's sheet: the family app, the consent switch, the Safeguarding screen.
   ["Join a school", { in: ["auth/NoSchool.jsx"] }],
   ["I am a parent or guardian", { in: ["lib/joinSchool.js"] }],
@@ -264,9 +264,9 @@ const BANNED = [
   // the opponent is not known yet.
   ["Michaelhouse", "the opponent is not known: use [opponent]"],
   ["77777777-", "a seed match id is not the pilot's match"],
-  ["your-api-url", "the address is scrbrd.onrender.com (render.yaml)"],
+  ["your-api-url", "the address is app.scrbrd.co.za (DEPLOYING.md)"],
   // The app runs on Render; Firebase is Google sign-in only, its hosting unused.
-  ["scrbrd-os.web.app", "the app is at scrbrd.onrender.com (render.yaml); Firebase Hosting is not deployed"],
+  ["scrbrd-os.web.app", "the app is at app.scrbrd.co.za (DEPLOYING.md); Firebase Hosting is not deployed"],
   ["Get Started", "the app opens on the sign-in screen"],
   ["Confirm Wicket", "the wicket sheet's button is Confirm out"],
   ["Arm handover", "the handover button is Hand over scoring"],

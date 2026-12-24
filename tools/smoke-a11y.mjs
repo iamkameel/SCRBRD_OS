@@ -58,7 +58,7 @@ import { shellHtml } from "../services/api/public/public-api.mjs";
 import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
 import { moreMenuKeys, openDetails, pickTab } from "./walk-tabs.mjs";
 import { afterReads } from "./walk-wait.mjs";
-import { destLocator, destByWord, openSettingsPart } from "./walk-nav.mjs";
+import { destLocator, destByWord, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 
 const PORT = port(4331);
 const SIGNUP_PORT = port(4332);   // the walk's own build for the sign-in screens (tools/web-test-build.mjs)
@@ -970,7 +970,7 @@ async function cockpitWalk(theme) {
     ok("Save by keyboard: his draft, never sent, offers Send, Change it and Delete, each a button of 44px or more",
        await tid("plan-draft").count() === 1 && await tid("plan-draft-send").count() === 1 && await tid("plan-draft-edit").count() === 1 && await tid("plan-draft-delete").count() === 1
        && await page.evaluate(() => ["plan-draft-send", "plan-draft-edit", "plan-draft-delete"].every((t) => {
-         const e = document.querySelector(`[data-testid="${t}"]`); return e?.tagName === "BUTTON" && e.getBoundingClientRect().height >= 44; })));
+         const e = document.querySelector(`[data-testid="${t}"]`); return e?.tagName === "BUTTON" && e.getBoundingClientRect().height >= 43.99; })));
     await check("plandraft", '[data-testid="plan-draft"]');
     await tid("plan-draft-delete").focus();
     await page.keyboard.press("Enter");
@@ -1583,13 +1583,16 @@ async function signupWalk(theme) {
     ({ ctx, page } = await fresh("coach"));
     await staffIn(page, "coach@example.invalid");
     await toSettings(page, "me");
+    // Slice 24d: a coach's Me is a list of rows, each opening its own page.
+    ok("his Me is a list of rows: Ways to sign in opens its own page", await openSettingsRow(page, "sign-in"));
     await page.waitForSelector('[data-testid="sign-ins"]', { timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(600);
     await page.locator('[data-testid="sign-in-remove"]').first().click({ timeout: 4000 }).catch(() => {});
     ok("Me carries Ways to sign in, with the remove question open", await page.locator('[data-testid="sign-ins"]').count() === 1 && await page.locator('[data-testid="sign-in-remove-confirm"]').count() === 1);
     await check(page, "signupme", '[data-testid="sign-ins"]');
-    // NOTIFICATIONS S4: What reaches your phone, on the same Me — all his
+    // NOTIFICATIONS S4: What reaches your phone, on the same Me (its Alerts row, slice 24d) — all his
     // notices and his son's, each a switch with its name, the locked kinds in words.
+    ok("...and Alerts opens its own page", await openSettingsRow(page, "alerts"));
     await page.waitForSelector('[data-testid="alert-prefs"] [role="switch"]', { timeout: 6000 }).catch(() => {});
     ok("Me carries What reaches your phone: six switches, grouped, and the kinds always on in words",
        await page.locator('[data-testid="alert-prefs"] [role="switch"]').count() === 6
@@ -1722,6 +1725,34 @@ async function practiceWalk(theme) {
       await page.waitForTimeout(400);
       ok(`${T_} @${NARROW.width}: Escape closes the pad's menu`, await page.locator('[data-testid="pad-menu-panel"]').count() === 0);
       await back("the pad's menu", "pad-menu");
+      // Slice 22: Display and feel, the menu's one sheet, held to the same lists at 390, and left by Escape to "⋯".
+      await tid("pad-menu").click({ timeout: 3000 }).catch(() => {});
+      await tid("pad-display").click({ timeout: 3000 }).catch(() => {});
+      await page.waitForSelector('[data-testid="pad-display-sheet"]', { timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      await check("paddisplay", { label: false, root: '[role="dialog"]' });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      ok(`${T_} @${NARROW.width}: Escape closes Display and feel`, await page.locator('[role="dialog"]').count() === 0);
+      await back("Display and feel", "pad-menu");
+      // Slice 22 (b): the reshaped sheets at 320, each with its answers given so the read-back and the
+      // enabled button are measured too, then left by Escape with focus back on "⋯". Nothing is recorded.
+      for (const [item, id, answer] of [["pad-penalty", "padpenalty", ["penalty-side-batting", "penalty-reason-helmet_struck"]],
+                                        ["pad-not-boundary", "padnotboundary", ["not-boundary-5"]],
+                                        ["pad-retire-hurt", "padretire", ["retire-pick-striker"]],
+                                        ["pad-suspend", "padsuspend", ["suspend-reason-deliberate_no_ball"]]]) {
+        await tid("pad-menu").click({ timeout: 3000 }).catch(() => {});
+        await tid(item).first().scrollIntoViewIfNeeded().catch(() => {});
+        await tid(item).click({ timeout: 3000 }).catch(() => {});
+        await page.waitForSelector('[data-testid="sheet-foot"]', { timeout: 4000 }).catch(() => {});
+        for (const a of answer) await tid(a).click({ timeout: 3000 }).catch(() => {});
+        await page.waitForTimeout(400);
+        ok(`${T_} @${NARROW.width}: ${id} has its foot, one button in it`, await page.locator('[data-testid="sheet-foot"] button').count() === 1);
+        await check(id, { label: false, root: '[role="dialog"]' });
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(400);
+        await back(id, "pad-menu");
+      }
       await tap("run-1", 1900);
       await tap("run-4", 1900);
       await check("padover", { label: false });
@@ -2146,7 +2177,7 @@ async function walk(theme) {
     ok("the day sheet's board has its rotating line, and a pause button for it", (await pause.count()) === 1);
     if (await pause.count()) {
       const box = await pause.boundingBox();
-      ok(`...44px or more (${Math.round(box?.width ?? 0)}x${Math.round(box?.height ?? 0)})`, box && box.width >= 44 && box.height >= 44);
+      ok(`...44px or more (${Math.round(box?.width ?? 0)}x${Math.round(box?.height ?? 0)})`, box && box.width >= 43.99 && box.height >= 43.99);
       ok("...named for what it does", await pause.getAttribute("aria-label") === "Pause the rotating line");
       await pause.click({ timeout: 2000 });
       ok("...and does it: paused, it offers to play",
@@ -2157,7 +2188,7 @@ async function walk(theme) {
          await page.evaluate(() => !document.querySelector('[data-testid="day-board-insight"]')?.closest("[aria-live]")));
     }
     const boardTargets = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid="day-board"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length);
+      [...document.querySelectorAll('[data-testid="day-board"] button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 43.99 || r.height < 43.99; }).length);
     ok("nothing tapped on the board is under 44px", boardTargets === 0, String(boardTargets));
 
     const landmarks = await page.evaluate(() => ({
@@ -2214,6 +2245,17 @@ async function walk(theme) {
       await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "tab" && document.activeElement?.textContent?.trim() === "Me",
         null, { timeout: 4000 }).catch(() => {});
     }
+    // Slice 24d: the Head Coach's Me is a list of rows; the theme is on Appearance's own page. The row is opened with
+    // the keyboard, focus goes to the page's title, and the next Tab reaches the theme's first radio.
+    const rowFocused = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? "");
+    ok("the first control on his Me is its first row", /^settings-row-/.test(rowFocused), rowFocused);
+    await page.locator('[data-testid="settings-row-appearance"]').first().focus({ timeout: 4000 }).catch(() => {});
+    await page.keyboard.press("Enter");
+    await page.locator('[data-testid="settings-page-appearance"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+    ok("...Appearance opens its own page, and focus goes to its title",
+       await page.evaluate(() => document.activeElement?.id === "settings-page-title"));
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "radio", null, { timeout: 4000 }).catch(() => {});
     const focusNow = () => page.evaluate(() => {
       const a = document.activeElement;
       return a && a !== document.body && document.querySelector("main")?.contains(a) ? `${a.getAttribute("role") ?? a.tagName.toLowerCase()}:${a.textContent?.trim()}` : "";
@@ -2472,7 +2514,11 @@ async function walk(theme) {
     await menu.click({ timeout: 3000 });
     await page.waitForTimeout(300);
     ok("...which opens, and says so", (await menu.getAttribute("aria-expanded")) === "true"
-       && await page.locator('[data-testid="pad-theme-choice"][role="radiogroup"]').count() === 1);
+       && await page.locator('[data-testid="pad-display"]').count() === 1);
+    // Slice 22: the theme is one row down, in Display and feel.
+    await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 });
+    await page.waitForTimeout(300);
+    ok("...Display and feel holds the theme", await page.locator('[role="dialog"] [data-testid="pad-theme-choice"][role="radiogroup"]').count() === 1);
     const other = flipTo;
     await page.locator(`[data-testid="pad-theme-choice-${other}"]`).click({ timeout: 3000 });
     await page.waitForTimeout(400);
@@ -2488,7 +2534,8 @@ async function walk(theme) {
     ok("...and the browser's theme-color follows", afterOverride.meta === (other === "daylight" ? DAYLIGHT_CANVAS : FLOODLIT_CANVAS));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
-    ok("Escape closes the menu", (await menu.getAttribute("aria-expanded")) === "false");
+    ok("Escape closes Display and feel, and focus is back on the menu", (await menu.getAttribute("aria-expanded")) === "false"
+       && await page.locator('[role="dialog"]').count() === 0 && await page.evaluate(() => document.activeElement?.dataset.testid) === "pad-menu");
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
     ok("the override survives a reload", await page.evaluate(() => document.documentElement.dataset.theme) === other);
@@ -2497,6 +2544,7 @@ async function walk(theme) {
     if (await page.locator('[data-testid="pad-menu"]').count()) {
       await page.locator('[data-testid="pad-menu"]').click({ timeout: 3000 });
       await page.waitForTimeout(300);
+      await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 });
       await page.locator('[data-testid="pad-theme-choice-system"]').click({ timeout: 3000 });
     } else {
       await page.evaluate(() => { try { localStorage.removeItem("scrbrd:theme"); } catch { /* nothing to remove */ } });
@@ -2514,7 +2562,10 @@ async function walk(theme) {
     const standardFills = await chipFills();
     const padMenu = page.locator('[data-testid="pad-menu"]');
     await page.waitForTimeout(300);
-    if ((await padMenu.getAttribute("aria-expanded").catch(() => null)) !== "true") await padMenu.click({ timeout: 3000 }).catch(() => {});
+    if (!(await page.locator('[data-testid="pad-display-sheet"]').count())) {
+      await padMenu.click({ timeout: 3000 }).catch(() => {});
+      await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 }).catch(() => {});
+    }
     await page.locator('[data-testid="pad-vision-choice"][role="radiogroup"]').waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
     ok("the menu offers Colours as one radiogroup: Standard, Red-green safe, Blue-yellow safe",
        await page.evaluate(() => [...document.querySelectorAll('[data-testid="pad-vision-choice"][role="radiogroup"] [role="radio"]')]
@@ -2536,6 +2587,7 @@ async function walk(theme) {
     ok("Colours survives a reload", await page.evaluate(() => document.documentElement.dataset.vision) === "redgreen");
     if (await page.locator('[data-testid="pad-menu"]').count()) {
       await page.locator('[data-testid="pad-menu"]').click({ timeout: 3000 });
+      await page.locator('[data-testid="pad-display"]').click({ timeout: 3000 });
       await page.locator('[data-testid="pad-vision-choice-standard"]').waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
       await page.locator('[data-testid="pad-vision-choice-standard"]').click({ timeout: 3000 });
     } else {

@@ -23,6 +23,7 @@
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 
 const PORT = port(8826);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -561,7 +562,7 @@ try {
       const ump = (await standing(typedMatch, coachWes)).find((r) => r.duty === "umpire");
       ok("an umpire's name and register id are unchanged for the other school", ump?.person_name === "U Registered" && ump?.official_id === REGISTERED && REGISTERED != null, JSON.stringify(ump));
     } finally {
-      await q(`delete from match where id = any($1::uuid[])`, [[shared, pupilMatch, typedMatch]]).catch(() => {});
+      for (const p of await retireMatches(q, [shared, pupilMatch, typedMatch])) { fail++; console.log("  ✗ teardown:", p); }
       await q(`delete from role_assignment where person_id = $1`, [pupil]).catch(() => {});
       await q(`delete from app_user where id = $1`, [pupil]).catch(() => {});
     }

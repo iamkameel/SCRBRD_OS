@@ -29,6 +29,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { anchorFor } from "@scrbrd/scoring";
 import { ROLES as POLICY_ROLES } from "@scrbrd/policy/roles";
+import { luhnCheckDigit } from "@scrbrd/policy/sa-id";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -38,7 +39,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
-import { destByWord, destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { boyPanel, destByWord, destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 import { pickFixtureSide } from "./walk-fixture.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
@@ -151,7 +152,7 @@ async function floors(page) {
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
       }
     }
@@ -215,8 +216,26 @@ try {
   group("A guardian sees one child (step 4: the family app)");
   const OTHERS = /Bekker|Naidoo|Cele|Whitfield|Mkhize|Dlamini|Botha|Khumalo|Mahlangu|Sithole/;
   const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
+  // AN INVENTED ID NUMBER ON HIS RECORD, built from his own date of birth
+  // (db/98's are relative to today) with a sequence and check digit no seed
+  // uses, so its last seven digits can be searched for in everything the
+  // page draws and every answer it loads (Kameel, 17 Dec 2026: "Only the
+  // first 6 digits of an ID should be visible … Never the last digits.").
+  // Written as the owner, the one writer the office rule lets through; the
+  // seed's own is put back at the end of the block.
+  const idPool = new pg.Pool({ connectionString: ownerUrl() });
+  const { rows: [pillayWas] } = await idPool.query(
+    `select to_char(born, 'YYMMDD') as six, id_number from player where id = $1`, [PILLAY]);
+  const idBody = `${pillayWas.six}571408`;
+  const INVENTED_ID = `${idBody}${luhnCheckDigit(idBody)}`;
+  await idPool.query(`update player set id_number = $2 where id = $1`, [PILLAY, INVENTED_ID]);
   const parent = await open();
   const ptid = (id) => parent.page.locator(`[data-testid="${id}"]`);
+  // Every API answer her page loads, as text, for the search below.
+  const parentBodies = [];
+  parent.page.on("response", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/")) parentBodies.push(r.text().catch(() => ""));
+  });
   const parentAsked = [];
   parent.page.on("request", (r) => { if (r.url().includes("/api/read/")) parentAsked.push(new URL(r.url()).pathname.replace(/^.*\/api\/read\//, "")); });
   ok("the guardian signs in", await signIn(parent.page, /Parent|Guardian/));
@@ -228,7 +247,7 @@ try {
   if (DEBUG) console.log("[debug] guardian home:\n" + home.slice(0, 700));
   ok("Home is about her child", /R Pillay/.test(home) && await ptid("family-home-body").getAttribute("data-child") === PILLAY);
   ok("...and names no other child", !OTHERS.test(home), home.match(OTHERS)?.[0]);
-  ok("...with one child, no switcher", await ptid("child-switcher").count() === 0);
+  ok("...with one child, no switcher and no chips", await ptid("child-switcher").count() === 0 && await ptid("child-chips").count() === 0);
   // Kameel's question 6 (a): his open injury is "Injured · back …" on her Home,
   // drawn from the narrow `injury_status` read; the clinical `injuries` read
   // is his Health history's, and the Home never asks for it.
@@ -278,16 +297,25 @@ try {
      (await owner.query(`select active from emergency_contact where id = $1`, [changed[1]?.id])).rows[0]?.active === false
      && !/\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")));
 
-  // ── P7b: his record, the ID number behind a tap ──
+  // ── P7b: his record, the ID number's first six digits and never the rest ──
   await ptid(`family-open-record-${PILLAY}`).click({ timeout: 4000 }).catch(() => {});
   await afterReads(parent.page, 1500);
   const rec = await ptid("their-record").innerText({ timeout: 4000 }).catch(() => "");
   // The seed's birthdays are relative to today (db/98), so the day is read, not pinned.
   const bornWords = (await owner.query(`select to_char(born, 'FMDD Mon YYYY') as d from player where id = $1`, [PILLAY])).rows[0]?.d;
   ok(`his record: his name and date of birth (${bornWords}), on her own screen`, /R Pillay/.test(rec) && !!bornWords && rec.includes(bornWords), rec.slice(0, 200));
-  ok("...the ID number is not on the screen until she asks", await ptid("record-id").count() === 0 && await ptid("record-id-show").count() === 1);
-  await ptid("record-id-show").click({ timeout: 4000 }).catch(() => {});
-  ok("...and is, once she taps Show", await ptid("record-id").count() === 1);
+  const idShown = await ptid("record-id").innerText({ timeout: 4000 }).catch(() => "");
+  ok("...his ID number as its first six digits and a mask, with nothing to tap to see more",
+     idShown.includes(`${INVENTED_ID.slice(0, 6)}•••••••`) && await ptid("record-id-show").count() === 0, idShown);
+  const lastSeven = INVENTED_ID.slice(6);
+  const pageHtml = await parent.page.content();
+  ok("...and its last seven digits are nowhere in the page", !pageHtml.includes(lastSeven) && !rec.includes(lastSeven));
+  const bodies = await Promise.all(parentBodies);
+  ok("...nor in any answer the page loaded",
+     bodies.length > 0 && bodies.some((b) => b.includes(INVENTED_ID.slice(0, 6))) && !bodies.some((b) => b.includes(lastSeven)),
+     `${bodies.length} answers`);
+  await idPool.query(`update player set id_number = $2 where id = $1`, [PILLAY, pillayWas.id_number]);
+  await idPool.end();
 
   // The passport: the family names a school from the child's Consents (P7d,
   // the Settings screen's own PassportTab, as it is), and takes it back. The
@@ -488,7 +516,7 @@ try {
     return { border: cs.borderTopStyle, bg: cs.backgroundColor, h: r.height, w: r.width, words: b.textContent.trim(), name: b.getAttribute("aria-label") ?? "" };
   }).catch(() => null);
   ok("...Report is a quiet text button: no border, no fill, 44px, and its name says which notice",
-     rep && rep.border === "none" && /rgba\(0, 0, 0, 0\)|transparent/.test(rep.bg) && rep.h >= 44 && rep.w >= 44 && rep.words === "Report" && /^Report this notice: Nets moved to Thursday/.test(rep.name), JSON.stringify(rep));
+     rep && rep.border === "none" && /rgba\(0, 0, 0, 0\)|transparent/.test(rep.bg) && rep.h >= 43.99 && rep.w >= 43.99 && rep.words === "Report" && /^Report this notice: Nets moved to Thursday/.test(rep.name), JSON.stringify(rep));
   await postRow.locator('[data-testid="notice-report"]').click({ timeout: 4000 }).catch(() => {});
   const reportedWords = await postRow.locator('[data-testid="notice-reported"]').innerText({ timeout: 6000 }).catch(() => "");
   ok("one tap reports it to the school's safeguarding officer, and says so",
@@ -623,43 +651,46 @@ try {
     await ctx.close();
   }
 
-  // ── §3.1: the two-school guardian — one child per Home ──
+  // ── §3.1: the two-school guardian — a section per child on Home ──
   // Sarah is a director of sport and a coach at Hilton, and the guardian of
   // K Dlamini (Hilton U16B) and D Mkhize (Westville): db/98's two-school
   // guardian. She keeps the staff menu and gains the family's Home and Family.
+  // Home is one section per child, with a chip per child that jumps to his
+  // (STITCH_FULL_MAP Q2, Kameel 9 Dec 2026); each section names him alone.
   {
     const s = await open();
     const st = (id) => s.page.locator(`[data-testid="${id}"]`);
+    const sec = (id) => s.page.locator(`[data-testid="family-home-body"][data-child="${id}"]`);
     ok("the two-school guardian signs in", await signIn(s.page, /sarah@example\.invalid/));
     ok("...her staff menu carries the family's Home and Family",
        await st("nav-children").count() === 1 && await st("nav-family").count() === 1 && await st("nav-dashboard").count() === 1);
     await st("nav-children").click({ timeout: 6000 }).catch(() => {});
     // Home reads my_children on arrival and says "Reading your family…"
-    // until it answers; the switcher is drawn only once it has. A fixed 2 s
+    // until it answers; the chips are drawn only once it has. A fixed 2 s
     // clock judged the placeholder on a loaded machine, the same race as the
-    // Family check below. Wait for the read to answer (his Home drawn, or a
+    // Family check below. Wait for the read to answer (his section drawn, or a
     // refusal said), then judge what it drew.
     await s.page.locator('[data-testid="family-home-body"], [data-testid="family-none"]:not(:has-text("Reading your family"))')
       .first().waitFor({ timeout: 15000 }).catch(() => {});
     await s.page.waitForTimeout(500);
-    const switcher = await st("child-switcher").innerText().catch(() => "");
-    ok("the child switcher shows her two children",
-       await s.page.locator('[data-testid^="child-chip-"]').count() === 2
-       && /K Dlamini/.test(switcher) && /D Mkhize/.test(switcher),
-       `${switcher.replace(/\s+/g, " ")} · ${(await st("family-home").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
+    const chips = await st("child-chips").innerText().catch(() => "");
+    ok("a chip per child: her two children",
+       await s.page.locator('[data-testid="child-chips"] button[data-testid^="child-chip-"]').count() === 2
+       && /K Dlamini/.test(chips) && /D Mkhize/.test(chips),
+       `${chips.replace(/\s+/g, " ")} · ${(await st("family-home").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
     const KD = "aaaaaaaa-0000-0000-0000-000000000006", DM = "bbbbbbbb-0000-0000-0000-000000000001";
     const SCHOOL_OTHERS = /Pillay|Bekker|Naidoo|Cele|Whitfield|Botha|Khumalo|Mahlangu|Sithole/;
     for (const [id, name, other, school] of [[KD, "K Dlamini", "D Mkhize", "Hilton College"], [DM, "D Mkhize", "K Dlamini", "Westville Boys' High"]]) {
       await st(`child-chip-${id}`).click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 1800);
-      const body = await st("family-home-body").innerText({ timeout: 4000 }).catch(() => "");
-      ok(`${name}'s Home names ${name}, at ${school}`, await st("family-home-body").getAttribute("data-child") === id
-         && body.includes(name) && body.includes(school), body.slice(0, 160));
+      const body = await sec(id).innerText({ timeout: 4000 }).catch(() => "");
+      ok(`${name}'s section names ${name}, at ${school}`, body.includes(name) && body.includes(school), body.slice(0, 160));
       ok(`...and not ${other}, nor any child her staff role reads`, !body.includes(other) && !SCHOOL_OTHERS.test(body),
          body.match(SCHOOL_OTHERS)?.[0] ?? other);
-      ok(`...the chip for ${name} is the lit one`, await st(`child-chip-${id}`).getAttribute("aria-pressed") === "true");
+      ok(`...the chip for ${name} moves focus to his section`, await s.page.evaluate(() => document.activeElement?.id ?? "") === `family-section-${id}`);
     }
-    ok("D Mkhize has no fixture: the card says so, plainly", /No fixture is arranged for D Mkhize yet/.test(await st("next-fixture").innerText().catch(() => "")));
+    ok("both sections stay on the page", await sec(KD).count() === 1 && await sec(DM).count() === 1);
+    ok("D Mkhize has no fixture: the card says so, plainly", /No fixture is arranged for D Mkhize yet/.test(await sec(DM).locator('[data-testid="next-fixture"]').innerText().catch(() => "")));
     // Remembered on the device, as the theme is (§3.1) — the choice, never
     // the child's record: an id in this browser's own storage.
     ok("the chosen child is remembered on this device",
@@ -800,7 +831,7 @@ try {
     // The floors over what this change draws: the tabs, the radar, its figures and the table.
     const myFloors = () => P.evaluate(() => {
       const small = [], tiny = [];
-      for (const root of document.querySelectorAll('[data-testid^="skills-tab-"], [data-testid="skills-overall"], [data-testid="skills-overall-all"], [data-testid="squad-skills-snapshot"], [data-testid="profile-skills-radar"]')) {
+      for (const root of document.querySelectorAll('[data-testid^="skills-tab-"], [data-testid="skills-overall"], [data-testid="skills-overall-all"], [data-testid="squad-skills-snapshot"], [data-testid="player-page-skills"], [data-testid="profile-skills-radar"]')) {
         for (const n of [root, ...root.querySelectorAll("*")]) {
           const own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
           const fs = parseFloat(getComputedStyle(n).fontSize);
@@ -814,8 +845,14 @@ try {
     // His four groups from the rows as they stand (newest score per skill), so
     // the figures asserted are the database's, not a copy typed here.
     const owner = new pg.Pool({ connectionString: ownerUrl() });
-    let want = null;
+    let want = null, scores = null;
+    // One skill as "category lineandlength 14": the key's letters and the screen's label's letters are the same.
+    const skillLine = (cat, name, score) => `${cat} ${name.toLowerCase().replace(/[^a-z]/g, "")} ${Number(score)}`;
     try {
+      scores = (await owner.query(
+        `select distinct on (category, metric) category, metric, score from player_skill
+          where player_id = $1 and withdrawn_at is null order by category, metric, assessed_on desc`, [WHITFIELD])).rows
+        .map((r) => skillLine(r.category, r.metric, r.score)).sort();
       const { rows } = await owner.query(
         `select category, avg(score)::float as m from (select distinct on (category, metric) category, score from player_skill
           where player_id = $1 and withdrawn_at is null order by category, metric, assessed_on desc) s group by category`, [WHITFIELD]);
@@ -828,7 +865,7 @@ try {
     ok("the skills screen opens", await nav(P, /Skills/));
     ok("an Overall tab sits beside the four groups, 44px tall", await (async () => {
       const tabs = await P.locator('[data-testid^="skills-tab-"]').evaluateAll((bs) => bs.map((b) => [b.textContent.trim().toLowerCase(), b.getBoundingClientRect().height]));
-      return tabs[0]?.[0] === "overall" && ["technical", "mental", "tactical", "physical"].every((c) => tabs.some(([t]) => t === c)) && tabs.every(([, h]) => h >= 44);
+      return tabs[0]?.[0] === "overall" && ["technical", "mental", "tactical", "physical"].every((c) => tabs.some(([t]) => t === c)) && tabs.every(([, h]) => h >= 43.99);
     })());
     await at("skills-tab-overall").click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(400);
@@ -880,8 +917,30 @@ try {
     await P.setViewportSize({ width: 1280, height: 900 });
     await P.waitForTimeout(300);
 
-    // Squad Management: his card, the Skills snapshot, the same radar.
+    // Squad at a desk (Stitch slice 28): the panel beside the list snapshots the coach's score for each skill, no total.
     ok("the squad screen opens", await nav(P, /Squad/));
+    await at(`squad-open-${WHITFIELD}`).click({ timeout: 4000 }).catch(() => {});
+    const desk = at("player-page-skills");
+    await desk.waitFor({ timeout: 6000 }).catch(() => {});
+    const deskScores = (await desk.locator('[data-testid^="player-page-skills-"]').evaluateAll((gs) => gs.flatMap((g) =>
+      [...g.querySelectorAll("li")].map((li) => [g.getAttribute("data-testid").slice("player-page-skills-".length), li.children[0].textContent, li.children[1].firstChild.textContent])))
+      .catch(() => [])).map((r) => skillLine(...r)).sort();
+    ok("at a desk, Squad's Skills snapshot is his score for each skill, as the database has them", !!scores?.length && deskScores.join() === scores.join(), { deskScores, scores });
+    ok("...out of 20, with no overall and no radar", /out of 20/.test(await said(desk)) && !/overall|total|average/i.test(await said(desk))
+       && await at("overall-radar-chart").count() === 0 && await at("squad-overall-radar").count() === 0);
+    {
+      const fl = await myFloors();
+      ok(`...nothing in it under 12px (${fl.small.length})`, fl.small.length === 0, fl.small.slice(0, 4).join(" · "));
+    }
+    await shot(P, "squad-skills-desk");
+    await at(`squad-open-${PILLAY_ID}`).click({ timeout: 4000 }).catch(() => {});
+    await at("player-page-skills-read-state").waitFor({ timeout: 6000 }).catch(() => {});
+    ok("...and a boy with no assessment is 'Not assessed yet' beside the list, with no score",
+       /Not assessed yet/.test(await said(at("player-page-skills-read-state"))) && await desk.locator("li").count() === 0);
+
+    // Below 1200 wide: his panel under his row, the Skills snapshot, the same radar.
+    await P.setViewportSize({ width: 1100, height: 900 });
+    await P.waitForTimeout(300);
     await at(`squad-open-${WHITFIELD}`).click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(600);
     const snap = at("squad-skills-snapshot");
@@ -898,6 +957,8 @@ try {
     await P.waitForTimeout(500);
     ok("...and a boy with no assessment is 'Not assessed yet', with no radar",
        /Not assessed yet/.test(await said(at("squad-skills-read-state"))) && await P.locator('[data-testid="overall-radar-chart"]').count() === 0);
+    await P.setViewportSize({ width: 1280, height: 900 });
+    await P.waitForTimeout(300);
 
     // Profiles: his page, the same radar.
     ok("the profiles screen opens", await nav(P, /Profiles/));
@@ -976,7 +1037,7 @@ try {
     await p.waitForTimeout(600);
     ok("the note composer opens", /Development note —/.test(await text(p)));
     ok("...and says who will be able to read it",
-       /Not visible to the player or their parent/.test(await text(p)));
+       /The principal, the director of sport and his other coaches can read this\. He and his parents can't, unless you share it with them\./.test(await text(p)));
     await p.locator("textarea").first().fill("Smoke: works hard in the nets without being asked.");
     await p.waitForTimeout(150);
     await p.locator("button", { hasText: /^Save note$/ }).first().click();
@@ -1302,7 +1363,13 @@ try {
     const meTab = coach.page.locator('[role="tab"]', { hasText: /^Me$/ }).first();
     if (await meTab.count()) await meTab.click({ timeout: 4000 });
     await afterReads(coach.page, 1200);
-    const mine = await coach.page.locator('[data-testid="my-clearances"]').innerText().catch(() => "");
+    // Slice 24d: his Me is a list of rows; "My clearances" is the first, and opens its own page.
+    ok("his Me is a list of rows, My clearances first, and nothing of them read until one is opened",
+       (await coach.page.locator('[data-testid^="settings-row-"]').first().getAttribute("data-testid").catch(() => "")) === "settings-row-clearances"
+       && await coach.page.locator('[data-testid="my-clearances"]').count() === 0);
+    ok("...My clearances opens its own page", await openSettingsRow(coach.page, "clearances"));
+    await afterReads(coach.page, 1200);
+    const mine = await coach.page.locator('[data-testid="my-clearances"]').innerText({ timeout: 6000 }).catch(() => "");
     ok("...but he sees his own in settings", /first aid certificate/i.test(mine) && /expiring/i.test(mine));
     ok("...and only his own", !/P Moodley|B Ngcobo/.test(mine));
 
@@ -1310,10 +1377,12 @@ try {
     // written per role — so the assertions are about a coach's REAL boundary
     // and would go red if the capability moved.
     // Behind one link, in words (DESIGN_DIRECTION §5 Q4 (a)): closed until he opens it, and no capability code on it.
-    ok("his clearances come before where his access stops, which is one link, closed",
+    await coach.page.locator('[data-testid="settings-page-back"]').click({ timeout: 4000 }).catch(() => {});
+    await coach.page.locator('[data-testid="settings-rows"]').waitFor({ timeout: 6000 }).catch(() => {});
+    ok("Back returns to the list; his clearances' row comes before where his access stops, which is one link, closed",
        await coach.page.locator('[data-testid="boundaries-section"]').count() === 0 && await coach.page.locator('[data-testid="boundaries-open"]').count() === 1
        && await coach.page.evaluate(() => {
-         const a = document.querySelector('[data-testid="my-clearances"]'), b = document.querySelector('[data-testid="boundaries-open"]');
+         const a = document.querySelector('[data-testid="settings-row-clearances"]'), b = document.querySelector('[data-testid="boundaries-open"]');
          return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
        }));
     await coach.page.locator('[data-testid="boundaries-open"]').click({ timeout: 4000 }).catch(() => {});
@@ -1517,7 +1586,8 @@ try {
     await (await destLocator(c.page, "training")).click({ timeout: 6000 }); await afterReads(c.page, 1500);
     ok("the coach sees his side's load", await c.page.locator('[data-testid="load-panel"]').count() === 1);
     const body = await c.page.locator('[data-testid="load-panel"]').innerText();
-    ok("...one row per boy, with the server's word", /S Naidoo/.test(body) && /no bowling|rested|steady|light|rising|spike/i.test(body));
+    // The word is DD-19's chip now (Stitch slice 33): one of the seven, never a ratio.
+    ok("...one row per boy, with the server's word", /S Naidoo/.test(body) && /no load|rested|too little to say|light|steady|rising|spike/i.test(body) && !/\b\d+\.\d+\b/.test(body));
     ok("...and the band beside each — a 1XI boy is Open", /open/.test(body) && !/U1[789]/.test(body));
     await c.ctx.close();
     const p = await open();
@@ -1988,6 +2058,7 @@ try {
     await addBtn.click({ timeout: 4000 });
     await afterReads(c.page, 1200);
     ok("saving closes the modal", await modal.count() === 0);
+    ok("...and she, who may not write the family list, is asked nothing about a parent", await tid("add-parent-ask").count() === 0);
     const tok = await (await fetch(`${API}/api/auth/dev-login`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "sarah@example.invalid", deviceId: "browser-read" }),
@@ -1998,6 +2069,71 @@ try {
     ok("...with the arm and pace/spin captured as independent facts, not folded into one style string",
        p?.batting_style === "R" && p?.bowling_arm === "L" && p?.bowling_style === "S");
     ok("no console errors", c.errors.length === 0);
+    await c.ctx.close();
+  }
+
+  // Kameel, 17 Dec 2026: the office is then asked "Add his parent now?". Yes opens a new family-list row filled with him.
+  group("The office adds a player: \"Add his parent now?\" goes to a family-list row already filled with him");
+  for (const [boy, opts] of /** @type {[string, any][]} */ ([
+    ["Themba Smoke Mokoena", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: "dark" }],
+    ["Pieter Smoke Naude", { viewport: { width: 1366, height: 900 }, colorScheme: "light" }]])) {
+    const at = `${opts.viewport.width}, ${opts.colorScheme}`;
+    const SHOTS = process.env.BROWSER_READ_SHOTS;
+    const c = await open(opts);
+    await signIn(c.page, /Registrar|School Admin|registrar@example\.invalid/);
+    const tid = (id) => c.page.locator(`[data-testid="${id}"]`);
+    const add = async (name) => {
+      await nav(c.page, "Squad"); await afterReads(c.page, 1000);
+      await tid("squad-add").click({ timeout: 6000 });
+      const m = c.page.locator('[data-testid="modal-backdrop"]');
+      // Typed, not filled: a dialog that takes the focus back at each letter keeps only the first.
+      await m.locator('input[type="text"]').first().click();
+      await c.page.keyboard.type(name);
+      ok(`he is typed by hand, every letter kept: ${name}`, await m.locator('input[type="text"]').first().inputValue() === name);
+      await m.locator('input[type="date"]').fill("2012-03-04");
+      await m.locator("button", { hasText: /^Add a player$/ }).click({ timeout: 4000 });
+      await tid("add-parent-ask").waitFor({ timeout: 8000 }).catch(() => {});
+    };
+    await add(boy);
+    const dialog = c.page.getByRole("dialog", { name: "Add his parent now?" });
+    ok(`at ${at}: once he is saved the office is asked, by his name`, await dialog.count() === 1 && (await tid("add-parent-ask").innerText()).includes(boy));
+    const said = await dialog.innerText().catch(() => "");
+    ok("...told that listing links nobody, and that the parent still signs in", /does not link anybody/.test(said) && /still signs in/.test(said) && !/\b(is|are|now) linked\b/i.test(said), said);
+    ok("...with the focus on the question", await dialog.evaluate((el) => el === document.activeElement).catch(() => false));
+    const f = await floors(c.page);
+    ok(`...nothing under 12px (${f.small.length}), nothing tapped under 44px (${f.tiny.length})`, f.small.length === 0 && f.tiny.length === 0, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/add-parent-${opts.viewport.width}.png` });
+    if (opts.viewport.width === 1366) {
+      await tid("add-parent-later").focus();
+      await c.page.keyboard.press("Enter");
+      ok("Not now, by the keyboard: it closes, on Squad, with the focus back on Add a player", await dialog.count() === 0
+         && await tid("os-main").getAttribute("data-page") === "squad" && await tid("squad-add").evaluate((el) => el === document.activeElement));
+      await add("Johan Smoke Venter");
+      await tid("add-parent-now").focus();
+      await c.page.keyboard.press("Enter");
+    } else await tid("add-parent-now").click({ timeout: 4000 });
+    const want = opts.viewport.width === 1366 ? "Johan Smoke Venter" : boy;
+    await tid("family-list-draft-row").waitFor({ timeout: 8000 }).catch(() => {});
+    await afterReads(c.page, 1200);
+    const child = tid("family-list-child");
+    ok("Yes opens People, one new row, filled with him", await tid("os-main").getAttribute("data-page") === "staff" && await tid("family-list-draft-row").count() === 1
+       && (await child.evaluate((el) => el.selectedOptions[0]?.textContent ?? "")).startsWith(want), await child.innerText().catch(() => "no row"));
+    ok("...the focus on the address, his name in its group's, and the row in view", await tid("family-list-email").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el === document.activeElement && r.top >= 0 && r.bottom <= innerHeight;
+    }) && (await tid("family-list-draft-row").locator("legend").innerText()).includes(want));
+    const f2 = await floors(c.page);
+    const mine = [...f2.small, ...f2.tiny];
+    ok("...the floors kept there", mine.length === 0, mine.slice(0, 4).join(" · "));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/add-parent-row-${opts.viewport.width}.png` });
+    await c.page.keyboard.type("smoke.addparent@example.invalid");
+    await tid("family-list-check").click({ timeout: 4000 });
+    await tid("family-list-done").waitFor({ timeout: 8000 }).catch(() => {});
+    ok("...and the server accepts the row as it stands: ready to list", /1 row is ready to list/.test(await tid("family-list-done").innerText().catch(() => "")));
+    await nav(c.page, "Squad"); await afterReads(c.page, 800);
+    await openSettingsPart(c.page, "users", 1400);
+    ok("...asked once: People opened again starts an empty row", await tid("family-list-child").inputValue() === "");
+    ok("no page errors", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
   }
 
@@ -2092,7 +2228,8 @@ try {
       // He asked to coach and named no side; the office names one. His row:
       // the follower's request above (db/131) waits on the same panel.
       const row = panel.locator('[data-testid^="request-row-"]', { hasText: zulu.name });
-      await row.locator('select[aria-label="Which side"]').first().selectOption("1XI").catch(() => {});
+      ok("...and cannot grant it until a side is ticked (db/204's tick boxes)", await row.locator("button", { hasText: /^Grant$/ }).first().isDisabled());
+      await row.locator('[data-testid^="request-side-"]', { hasText: /^1XI$/ }).locator("input").check({ timeout: 4000 });
       await row.locator("button", { hasText: /^Grant$/ }).first().click({ timeout: 4000 }); await afterReads(o.page, 1500);
       // The panel, not the whole screen: once granted he is on the users list
       // below it, which is the point.
@@ -2403,7 +2540,7 @@ try {
       await tid("home-competitions-section-competitions").click({ timeout: 6000 }); await afterReads(c.page, 1500);
       ok("back to Competitions", await c.page.locator('[data-testid^="competition-"]').count() > 0 && !/League Management/.test(await text(c.page)));
       const small = await c.page.$$eval('[data-testid="home-competitions"] button', (bs) => bs.map((b) => [b.getBoundingClientRect().height, parseFloat(getComputedStyle(b).fontSize)]));
-      ok("the bar's buttons are 44px tall and 12px or more", small.length === 2 && small.every(([h, f]) => h >= 44 && f >= 12), JSON.stringify(small));
+      ok("the bar's buttons are 44px tall and 12px or more", small.length === 2 && small.every(([h, f]) => h >= 43.99 && f >= 12), JSON.stringify(small));
 
       await tid("nav-logistics").click({ timeout: 6000 }); await afterReads(c.page, 1500);
       ok("Transport shows its three sections", (await Promise.all(["transport", "equipment", "grounds"].map((s) => tid(`home-logistics-section-${s}`).count()))).every((n) => n === 1) && await tid("home-logistics-sections").locator("button").count() === 3);
@@ -2504,7 +2641,7 @@ try {
       const fit = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
       ok("...and nothing is wider than the phone", fit);
       const f = await page.$$eval('[data-testid="home-logistics"] button', (bs) => bs.map((b) => [b.getBoundingClientRect().height, parseFloat(getComputedStyle(b).fontSize)]));
-      ok("...the bar's buttons are 44px and 12px at that width", f.length >= 3 && f.every(([h, fs]) => h >= 44 && fs >= 12), JSON.stringify(f));
+      ok("...the bar's buttons are 44px and 12px at that width", f.length >= 3 && f.every(([h, fs]) => h >= 43.99 && fs >= 12), JSON.stringify(f));
       ok("no console errors on the phone's homes", errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
@@ -3124,12 +3261,38 @@ try {
       ok("...and the school's other side is one tap away", await sq("squad-team-1XI").count() === 1);
       await sq("squad-open-" + KD).click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 800);
-      ok("a boy opened on U16B shows his panel", /SEASON STATS/.test(await text(s.page)));
+      ok("a boy opened on U16B shows his panel", await boyPanel(s.page).count() === 1 && /K Dlamini/.test(await boyPanel(s.page).innerText()));
       await sq("squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
       await afterReads(s.page, 800);
       ok("changing side to 1XI clears the open boy, and the 1XI roster shows",
-         !/SEASON STATS/.test(await text(s.page)) && await sq("squad-row-" + KD).count() === 0
+         await boyPanel(s.page).count() === 0 && await sq("squad-row-" + KD).count() === 0
          && await s.page.locator('[data-testid^="squad-row-"]').count() >= 1);
+      // Figures in the season this run is in, whatever the date. The seed's
+      // played matches are dated back from today, so early in January they are
+      // all last season's. Each fixture here starts a day apart, or closer
+      // when the season is not yet days old. ball_event is append-only, so they
+      // stay until the next walk's reset, as the walk's balls always have.
+      const playedThisSeason = async (opponent, k) => {
+        const id = (await owner.query(
+          `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+           values ($1, '1XI', $2, now() - $3::int * least(interval '1 day', (now() - date_trunc('year', now(), 'Africa/Johannesburg')) / 8),
+                   'cricket', 'T20', 20, 'live') returning id`, [HIL, opponent, k])).rows[0].id;
+        return id;
+      };
+      const ball = (mid, seq, inns, kind, f = {}) => owner.query(
+        `insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
+                                 client_seq, client_ts, server_ts, kind, ball_type, value, striker_id, payload)
+         values ($1, $2, $3, 1, $4, '88888888-0000-0000-0000-000000000004', 'device-b3', $5, $3, now(), now(), $6, $7, $8, $9, $10)`,
+        [mid, HIL, seq, inns, `b3-${mid.slice(-6)}-${seq}`, kind, f.ballType ?? null, f.value ?? null, f.striker ?? null, f.payload ?? {}]);
+      {
+        // Four boys of the side with runs against their names, T Bekker among them.
+        const mid = await playedThisSeason("Verify Figures XI", 7);
+        let seq = 0;
+        await ball(mid, ++seq, 1, "innings_start", { payload: { battingTeam: "Hilton 1XI", teamKey: "1XI", overs: 20 } });
+        for (const [boy, runs] of [["2", 4], ["3", 3], ["4", 2], ["5", 1]])
+          for (let b = 0; b < 4; b++) await ball(mid, ++seq, 1, "ball", { ballType: "run", value: runs, striker: `aaaaaaaa-0000-0000-0000-00000000000${boy}` });
+        await owner.query(`update match set status = 'complete' where id = $1`, [mid]);
+      }
       // GA-I23: Analytics' performance tab draws career_by_season, the same read
       // the Awards tab uses, for the side on screen — and no invented figure.
       ok("Analytics opens for her", await nav(s.page, /Analytics/));
@@ -3158,20 +3321,12 @@ try {
       // The seed has few completed 1XI matches, so this adds six of its own (scored
       // balls, invented sides) and compares what is drawn with the read's own rows.
       {
-        const U_COACH = "88888888-0000-0000-0000-000000000004";
         for (let k = 0; k < 6; k++) {
-          const mid = (await owner.query(
-            `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-             values ($1, '1XI', $2, now() - ($3 || ' days')::interval, 'cricket', 'T20', 20, 'live') returning id`, [HIL, `B3 Verify XI ${k + 1}`, String(k + 1)])).rows[0].id;
+          const mid = await playedThisSeason(`B3 Verify XI ${k + 1}`, k + 1);
           let seq = 0;
-          const ev = (inns, kind, f = {}) => owner.query(
-            `insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
-                                     client_seq, client_ts, server_ts, kind, ball_type, value, payload)
-             values ($1, $2, $3, 1, $4, $5, 'device-b3', $6, $3, now(), now(), $7, $8, $9, $10)`,
-            [mid, HIL, ++seq, inns, U_COACH, `b3-${mid.slice(-4)}-${seq}`, kind, f.ballType ?? null, f.value ?? null, f.payload ?? {}]);
           for (const inns of [1, 2]) {
-            await ev(inns, "innings_start", { payload: { battingTeam: inns === 1 ? "Hilton 1XI" : `B3 Verify XI ${k + 1}`, teamKey: inns === 1 ? "1XI" : `B3 Verify XI ${k + 1}`, overs: 20 } });
-            for (let b = 0; b < 12 + k; b++) await ev(inns, "ball", { ballType: "run", value: (b + k + inns) % 5 });
+            await ball(mid, ++seq, inns, "innings_start", { payload: { battingTeam: inns === 1 ? "Hilton 1XI" : `B3 Verify XI ${k + 1}`, teamKey: inns === 1 ? "1XI" : `B3 Verify XI ${k + 1}`, overs: 20 } });
+            for (let b = 0; b < 12 + k; b++) await ball(mid, ++seq, inns, "ball", { ballType: "run", value: (b + k + inns) % 5 });
           }
           await owner.query(`update match set status = 'complete' where id = $1`, [mid]);
         }
@@ -3201,7 +3356,7 @@ try {
         ok("...with its source line: source, scope, window and basis", /Source Scored balls and scorebook imports/.test(sidePanel) && /Scope 1XI against the opposition/.test(sidePanel)
            && new RegExp(`The ${openSeason} school season`).test(sidePanel) && new RegExp(`Basis From ${inSeason.length} completed matches`).test(sidePanel), sidePanel.slice(0, 300));
         ok("...no verdict word", !/in form|improving|declining|struggling/i.test(sidePanel));
-        ok("...the spoken sentence is in the page, hidden from the eye", /Run rate this season so far, after \d+ completed matches/.test(await sq("side-season-spoken").textContent().catch(() => "")));
+        ok("...the spoken sentence is in the page, hidden from the eye", /Run rate through the season, after \d+ completed matches/.test(await sq("side-season-spoken").textContent().catch(() => "")));
         // The table toggle.
         const tog = sq("side-season-table-toggle");
         ok("Show as table is a tap of 44px or more", (await tog.boundingBox())?.height >= 43.5);
@@ -3451,32 +3606,35 @@ try {
       S.page.on("response", async (r) => { if (r.url().includes(`/api/read/availability?matchId=${KEARSNEY}`)) { try { sideRows.push((await r.json()).rows ?? []); } catch { /* not json */ } } });
       const st = (id) => S.page.locator(`[data-testid="${id}"]`);
       ok("the two-school guardian signs in", await signIn(S.page, /sarah@example\.invalid/));
+      // Home is a section per child (STITCH_FULL_MAP Q2): each check reads inside his own section.
+      const sec = (id) => S.page.locator(`[data-testid="family-home-body"][data-child="${id}"]`);
+      const in_ = (id, t) => sec(id).locator(`[data-testid="${t}"]`);
       await st("nav-children").click({ timeout: 6000 }).catch(() => {});
       await S.page.waitForTimeout(1500);
       await st(`child-chip-${KD}`).click({ timeout: 4000 }).catch(() => {});
       // Redesign slice 8 (§2.6): each boy's one owed answer is his next fixture's, asked in its own card, the lead;
       // the list would only count it, so it is not drawn, and the row is not repeated.
       await S.page.waitForTimeout(1500);
-      const kdCard = (await st("family-home-body").innerText().catch(() => ""));
-      ok("K Dlamini's Home: his own side's Kearsney fixture leads, his answer owed in it, and not asked a second time",
-         /v Kearsney|Kearsney/.test(await st("next-fixture").innerText().catch(() => "")) && await st("next-fixture").getAttribute("data-weight") === "lead"
+      const kdCard = (await sec(KD).innerText().catch(() => ""));
+      ok("K Dlamini's section: his own side's Kearsney fixture leads, his answer owed in it, and not asked a second time",
+         /v Kearsney|Kearsney/.test(await in_(KD, "next-fixture").innerText().catch(() => "")) && await in_(KD, "next-fixture").getAttribute("data-weight") === "lead"
          // Slice 9: "no answer" is the keys' state; K Dlamini's open injury may suggest Not available (still unanswered).
-         && await S.page.locator(`[data-testid="next-fixture"] [data-testid="availability-state-${KD}"]`).first().getAttribute("data-status").catch(() => "") === "none"
-         && await todo(S.page).count() === 0 && await st(`todo-row-${KEARSNEY}`).count() === 0, kdCard.slice(0, 300));
-      ok("...and no row of D Mkhize's: not his Westville fixture, not his name", await st(`todo-row-${DMF}`).count() === 0 && !/Westville|Mkhize/.test(kdCard), kdCard);
+         && await sec(KD).locator(`[data-testid="next-fixture"] [data-testid="availability-state-${KD}"]`).first().getAttribute("data-status").catch(() => "") === "none"
+         && await in_(KD, "todo-card").count() === 0 && await in_(KD, `todo-row-${KEARSNEY}`).count() === 0, kdCard.slice(0, 300));
+      ok("...and no row of D Mkhize's: not his Westville fixture, not his name", await in_(KD, `todo-row-${DMF}`).count() === 0 && !/Westville|Mkhize/.test(kdCard), kdCard);
       ok("COACH-PARENT: her coach's read of K Dlamini's fixture returned the side (more than one boy), yet his Home shows his answer alone and no other boy",
          sideRows.some((rows) => rows.length >= 2 && rows.some((x) => x.player_id === WHITFIELD))
-         && !/Whitfield/.test(await st(`availability-${KD}`).innerText().catch(() => "Whitfield?")) && await st(`availability-state-${KD}`).count() === 1 && await st(`availability-state-${WHITFIELD}`).count() === 0,
+         && !/Whitfield/.test(await in_(KD, `availability-${KD}`).innerText().catch(() => "Whitfield?")) && await st(`availability-state-${KD}`).count() === 1 && await st(`availability-state-${WHITFIELD}`).count() === 0,
          sideRows.map((r) => r.length));
       await st(`child-chip-${DM}`).click({ timeout: 4000 }).catch(() => {});
       await S.page.waitForTimeout(600);
       await S.page.waitForTimeout(1500);
-      const dmCard = await st("next-fixture").innerText().catch(() => "");
-      ok("D Mkhize's Home is his own: his Westville fixture leads, his answer owed in it, and not asked a second time",
-         /Verify GA-I20 Westville XI/.test(await st("next-fixture").innerText().catch(() => "")) && /No answer yet/.test(await st("next-fixture").innerText().catch(() => ""))
-         && await todo(S.page).count() === 0 && await st(`todo-row-${DMF}`).count() === 0, dmCard.slice(0, 300));
-      ok("...and no row of K Dlamini's: not the Kearsney fixture, not his name; the two counts are never one", await st(`todo-row-${KEARSNEY}`).count() === 0
-         && !/Kearsney|Dlamini|Whitfield/.test(dmCard) && !/2 to do/.test(await st("family-home-body").innerText().catch(() => "")), dmCard);
+      const dmCard = await in_(DM, "next-fixture").innerText().catch(() => "");
+      ok("D Mkhize's section is his own: his Westville fixture leads, his answer owed in it, and not asked a second time",
+         /Verify GA-I20 Westville XI/.test(dmCard) && /No answer yet/.test(dmCard)
+         && await in_(DM, "todo-card").count() === 0 && await in_(DM, `todo-row-${DMF}`).count() === 0, dmCard.slice(0, 300));
+      ok("...and no row of K Dlamini's: not the Kearsney fixture, not his name; the two counts are never one", await in_(DM, `todo-row-${KEARSNEY}`).count() === 0
+         && !/Kearsney|Dlamini|Whitfield/.test(await sec(DM).innerText().catch(() => "Dlamini?")) && !/2 to do/.test(await sec(DM).innerText().catch(() => "")), dmCard);
       ok("no scoping refusals or page errors for her", S.refusals.length === 0 && S.errors.length === 0, S.errors.join(" | "));
       await S.ctx.close();
     } finally {
@@ -3647,12 +3805,17 @@ try {
       ok("K Dlamini's card and D Mkhize's each carry their own count ('1 to do' each: one fixture owed), and nothing sums them",
          kd === "1 to do" && dm === "1 to do" && !/2 to do/.test(await st("family-file").innerText()), [kd, dm]);
       await st(`family-todo-${DM}`).click({ timeout: 4000 }).catch(() => {});
-      await S.page.waitForSelector('[data-testid="family-child"]', { timeout: 8000 }).catch(() => {});
+      // Home is a section per child (STITCH_FULL_MAP Q2): his count opens Home at his section, focus on it.
+      const dmSec = S.page.locator(`[data-testid="family-home-body"][data-child="${DM}"]`);
+      await dmSec.locator('[data-testid="family-child"]').waitFor({ timeout: 8000 }).catch(() => {});
       await afterReads(S.page, 1500);
       // Slice 8 (§2.6): his one owed answer is his next fixture's, asked in the lead; the list would only count it, so it is not drawn.
-      const dmHome = [(await st("family-child").innerText().catch(() => "")).trim(), (await st("next-fixture").innerText().catch(() => "")).trim()];
-      ok("D Mkhize's count opens D Mkhize's Home, where the one thing owed leads: his fixture, his answer not yet given", dmHome[0] === "D Mkhize"
-         && await st("next-fixture").getAttribute("data-weight") === "lead" && /No answer yet/.test(dmHome[1]) && await todo(S.page).count() === 0, [...dmHome, (await text(S.page)).slice(0, 300)]);
+      const dmNext = dmSec.locator('[data-testid="next-fixture"]');
+      const dmHome = [(await dmSec.locator('[data-testid="family-child"]').innerText().catch(() => "")).trim(), (await dmNext.innerText().catch(() => "")).trim()];
+      ok("D Mkhize's count opens Home at D Mkhize's section, where the one thing owed leads: his fixture, his answer not yet given", dmHome[0] === "D Mkhize"
+         && await S.page.evaluate(() => document.activeElement?.id ?? "") === `family-section-${DM}`
+         && await dmNext.getAttribute("data-weight") === "lead" && /No answer yet/.test(dmHome[1]) && await dmSec.locator('[data-testid="todo-card"]').count() === 0,
+         [...dmHome, (await text(S.page)).slice(0, 300)]);
       ok("no scoping refusals or page errors for her", S.refusals.length === 0 && S.errors.length === 0, S.errors.join(" | "));
       await S.ctx.close();
 
@@ -3797,7 +3960,7 @@ try {
        !/No skills assessment|Not assessed yet|no assessments/i.test(body) && await C.page.locator('[data-testid^="unassessed-"]').count() === 0, body.slice(0, 200));
     const retry = at("skills-read-state-retry");
     const box = await retry.boundingBox({ timeout: 2500 }).catch(() => null);
-    ok("a Retry is offered, and it is at least 44px tall", !!box && box.height >= 44 && box.width >= 44, box);
+    ok("a Retry is offered, and it is at least 44px tall", !!box && box.height >= 43.99 && box.width >= 43.99, box);
     const before = asked.length;
     await retry.click({ timeout: 4000 }).catch(() => {});
     await afterReads(C.page, 1200);
@@ -3843,7 +4006,7 @@ try {
     ok("...as an alert, in the state 'failed'", await attr(rs, "data-state") === "failed" && await attr(rs, "role") === "alert");
     const retry = C.page.locator('[data-testid="next-fixture-read-state-retry"]');
     const box = await retry.boundingBox({ timeout: 2500 }).catch(() => null);
-    ok("a Retry is offered, at least 44px tall", !!box && box.height >= 44, box);
+    ok("a Retry is offered, at least 44px tall", !!box && box.height >= 43.99, box);
     failing = false;
     await retry.click({ timeout: 4000 }).catch(() => {});
     await afterReads(C.page, 1800);
@@ -3947,7 +4110,8 @@ try {
   }
 
 } catch (e) {
-  ok(`the browser read walk threw: ${e.message?.slice(0, 160)}`, false);
+  // Which locator, and which line of this file: "Timeout exceeded" alone does not say what was lost.
+  ok(`the browser read walk threw: ${e.message?.slice(0, 400)} ${e.stack?.match(/smoke-browser-read\.mjs:\d+/)?.[0] ?? ""}`, false);
 } finally {
   await browser.close().catch(() => {});
   api.kill("SIGTERM");

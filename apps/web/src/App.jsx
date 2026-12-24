@@ -19,7 +19,7 @@ import { canScore, holdsCapability, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn } from "./lib/api.js";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useRows } from "./lib/live.js";
-import { useNotifications } from "./lib/notifications.js";
+import { SIGN_IN_TO_READ, dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
@@ -28,6 +28,7 @@ import { AppHeader } from "./shell/AppHeader.jsx";
 import { navOff, personaOf, useFeatures, useNav } from "./lib/features.js";
 import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
+import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, loadSession, saveSession } from "./lib/persist.js";
 import { signOut, refreshProfile } from "./lib/session.js";
 import { primaryRole } from "./lib/primaryRole.js";
@@ -297,6 +298,8 @@ export default function SCRBRD_OS() {
   // The state to go back to ("app", or "pending" for the no-school pad), or false.
   const [loginForPad, setLoginForPad] = useState(/** @type {false | "app" | "pending"} */ (false));
   const restoredRef = useRef(false);
+  // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
+  const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
 
   const handleRoleChange = (r) => {
@@ -337,6 +340,8 @@ export default function SCRBRD_OS() {
       setUserName(n || "User"); setAppState("pending"); return;
     }
     setDoor(null); dropDoor();
+    // The demonstration has no notice of anybody's to open (D16).
+    if (!signedIn()) dropNoticeFromAddress();
     // A school's account never inherits the no-school pad.
     if (scorerEntry?.homeOnly) { setScorerOpen(false); setScorerEntry(null); }
     setRole(r); setUserName(n || ROLES[r]?.label || "User");
@@ -406,42 +411,26 @@ export default function SCRBRD_OS() {
     if (!canScore(asRole)) return;   // RBAC: scoring is a write capability
     setScorerEntry(null);
     setPadDirect(restored);
-    // A fixture that came from the server carries no seeded scorecard — there
-    // is no stored score to seed from, by design. It opens with its match id
-    // and the scorer builds the innings from the team sheet, which is what
-    // starting a real match looks like. `live` says there is a server behind
-    // it (the pad queues and sends); `restored` that the session restore
-    // reopened it, not a person (SCRBRD-078: such a pad never takes a match
-    // another device has claimed since).
-    if (m && m.live && m.id) {
-      setScorerResume({ cfg: {
-        matchId: m.id, team1: m.homeTeam, team2: m.awayTeam,
-        teamCode: m.homeTeam, overs: m.overs ?? 20, live: true,
-        // The home school, for the result screen's "Finish the match" offer (db/130).
-        ...(m.schoolId ? { schoolId: m.schoolId } : {}),
-        // The fixture's start dates the match for the Laws, and its format
-        // says whether a no-ball gives a free hit (SCRBRD-113).
-        ...(m.startsAt ? { startsAt: m.startsAt } : {}),
-        ...(m.format ? { format: m.format } : {}),
-        // Pro mode (db/170): the fixture's coach asked for the shot and the
-        // field, so the first innings is declared full at the toss.
-        ...(m.captureProfile ? { captureProfile: m.captureProfile } : {}),
-        // Each side named in full ("Hilton College 1XI"), where the read gives it: the other-phone screen's title (slice 13).
-        ...(m.homeLabel ? { homeLabel: m.homeLabel } : {}),
-        ...(m.awayLabel ? { awayLabel: m.awayLabel } : {}),
-        // ...and each side's code, for where a full name has no room (the pad's title bar on a narrow phone).
-        ...(m.homeCode ? { homeCode: m.homeCode } : {}),
-        ...(m.awayCode ? { awayCode: m.awayCode } : {}),
-        ...(m.awayTeamCode ? { awayTeamCode: m.awayTeamCode } : {}),
-        ...(restored ? { restored: true } : {}),
-        // SECOND_SCORER (db/183): this pad keeps the check book, not the pen.
-        ...(m.checkBook ? { checkBook: true } : {}),
-      } });
+    // What the pad opens on (lib/padOpen.js). A fixture that came from the
+    // server carries no seeded scorecard — there is no stored score to seed
+    // from, by design. It opens with its match id and the scorer builds the
+    // innings from the team sheet, which is what starting a real match looks
+    // like. `live` says there is a server behind it (the pad queues and
+    // sends); `restored` that the session restore reopened it, not a person
+    // (SCRBRD-078: such a pad never takes a match another device has claimed
+    // since).
+    const at = padOpenOf(m, { restored,
+      // A demonstration fixture's overs, from its competition's format (T20, 50-over).
+      competitionFormat: m && !m.live && m.competition ? scoped("competitions", asRole).find((c) => c.id === m.competition)?.format ?? null : null });
+    if (at.kind === "fixture" || at.kind === "sample") {
+      // A demonstration fixture still to be played (`sample`) opens the same way, at the toss, with no `live`:
+      // kept on this phone, and nothing sent (Kameel, 17 Dec 2026: it opened the pad's practice setup).
+      setScorerResume({ cfg: at.cfg });
       setScorerMatchId(m.id);
       setScorerOpen(true);
       return;
     }
-    if (m && m.status === "live" && m.scorecard?.home) {
+    if (at.kind === "seeded") {
       // This branch seeds a scorer from a STORED scorecard, which only mock
       // fixtures carry — a live match has no score column by design, because
       // the score is derived from ball_event. So there is no roster to pass
@@ -465,7 +454,7 @@ export default function SCRBRD_OS() {
       return;
     }
     setScorerResume(null);
-    setScorerMatchId(m?.id ?? null);
+    setScorerMatchId(at.matchId);
     setScorerOpen(true);
   };
 
@@ -702,6 +691,30 @@ export default function SCRBRD_OS() {
     setThing({ kind, id });
   };
 
+  // D16: a pushed notice opens /app?notice=<id> (firebase-messaging-sw.js). Arriving on it opens Notices, a parent's
+  // or everyone else's, which opens that notice and drops the id from the address. A restored app has no session
+  // (the token lives in memory), so it asks him to sign in first and comes here after. A pad stays up: Notices is
+  // under it when it closes.
+  useEffect(() => {
+    if (appState !== "app" || scorerOpen || !noticeInAddress()) return;
+    if (!signedIn()) { setAppState("login"); return; }
+    (noticeKey ? setPage : replacePage)(reach.includes("notices") ? "notices" : "notifications");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appState, role, reachKey, scorerOpen, noticeKey]);
+  /** The bar's Open, or a tap on a system notification with the app already open (shell/PushGate.jsx). */
+  const openNotice = (/** @type {string} */ id) => {
+    if (thing) setThing(null);
+    window.history.pushState(null, "", "/app?notice=" + id);
+    window.dispatchEvent(new Event("scrbrd:navigate"));
+    setNoticeKey((n) => n + 1);
+  };
+  // Alerts while the app is open. Fetched once the app is up; a phone that cannot fetch it goes without.
+  const [Push, setPush] = useState(/** @type {any} */ (null));
+  useEffect(() => {
+    if (appState === "app" && !Push) import("./shell/PushGate.jsx").then((m) => setPush(() => m.PushGate)).catch(() => {});
+  }, [appState, Push]);
+  const push = Push && <Push role={role} onPad={scorerOpen} onOpen={openNotice}/>;
+
   // PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
   // Arriving on it opens the home for a reader whose menu reaches it; anyone else is left at /app. While the home
   // is open the address says so (written in place, never over another page's own address), and leaving it leaves
@@ -751,7 +764,7 @@ export default function SCRBRD_OS() {
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad}
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
         onBack={loginForPad ? () => { const back = loginForPad; setLoginForPad(false); setAppState(back); } : undefined}/>
     </>
   );
@@ -766,6 +779,7 @@ export default function SCRBRD_OS() {
           real one, where there is no stored score to seed from and the log
           starts empty. Keying on the match id says what it means and works for
           both. */}
+      {push}
       <div className="scorer-shell">
         <Suspense fallback={<Loading what="the scorer"/>}>
           <ScorerApp
@@ -858,11 +872,14 @@ export default function SCRBRD_OS() {
     competitions: <CompetitionsHome  role={role} section={pageSection}/>,
     // Still a route (a saved session, a link): the Competitions home opened on Leagues.
     leagues:      <CompetitionsHome  role={role} section="leagues"/>,
-    squad:        thing?.kind === "teams" ? <TeamPage role={role} id={thing.id} onNav={setPage}/> : <SquadView role={role} onNav={setPage} onOpenTeam={(school, code)=>openThing("teams", teamId(school, code))}/>,
+    squad:        thing?.kind === "teams" ? <TeamPage role={role} id={thing.id} onNav={setPage}/> : <SquadView role={role} onNav={setPage} onOpenTeam={(school, code)=>openThing("teams", teamId(school, code))}
+                    onOpenPlayer={reaches("profiles") ? (id)=>openThing("players", id) : null}/>,
     profiles:     <ProfilesView      role={role} profileTarget={profileTarget} onClearTarget={()=>setProfileTarget(null)}
-                    addressed={thing?.kind === "players" ? thing.id : null} onSelectPlayer={(id)=>followThing("players", id)}/>,
+                    addressed={thing?.kind === "players" ? thing.id : null} onSelectPlayer={(id)=>followThing("players", id)}
+                    onClearAddress={()=>{ if (thing) { setThing(null); if (thingOf(window.location.pathname)) toApp(); } }}
+                    onOpenMatch={(id)=>openFound("matches", id)}/>,
     analytics:    <AnalyticsView     role={role}/>,
-    skills:       <SkillsView        role={role}/>,
+    skills:       <SkillsView        role={role} onNav={setPage}/>,
     training:     <TrainingView      role={role}/>,
     injuries:     <InjuryView        role={role}/>,
     logistics:    <LogisticsView     role={role} section={pageSection} onNav={setPage}/>,
@@ -872,16 +889,17 @@ export default function SCRBRD_OS() {
     readiness:    <ReadinessOverview role={role} onNav={setPage}/>,
     // School (EXPERIENCE_PASS §1.3, §1.6): People is the staff register's screen with Settings' People and Import
     // under it; Access is Management with Settings' Roles; Record is Settings' School. Each part as it was.
-    staff:        <><StaffView role={role}/><SettingsView role={role} part="people" users={users} setUsers={setUsersTracked} onDirectoryChanged={refreshDirectory}/></>,
+    staff:        <><StaffView role={role}/><SettingsView role={role} part="people" users={users} setUsers={setUsersTracked} onDirectoryChanged={refreshDirectory} onOpenPlayer={reaches("profiles") ? (id)=>openThing("players", id) : null}/></>,
     record:       <SettingsView      role={role} part="record" users={users}/>,
     officials:    <OfficialsView     role={role}/>,
     sponsors:     <SponsorsView      role={role}/>,
     modules:      <ModulesView       role={role}/>,
     news:         <NewsView          role={role}/>,
-    notifications:<NotificationsView role={role} onNav={setPage}/>,
+    notifications:<NotificationsView key={noticeKey} role={role} onNav={setPage}/>,
     safeguarding: <SafeguardingView  role={role}/>,
-    // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport.
-    settings:     <SettingsView      role={role} onSignOut={handleSignOut}/>,
+    // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport. Slice 24d:
+    // the lift club is on Family and a pupil's Passport on his Me; Settings opens each from a row where it was.
+    settings:     <SettingsView      role={role} onSignOut={handleSignOut} onNav={setPage}/>,
     management:   <ManagementView    role={role} onDirectoryChanged={refreshDirectory} usersAfter={<SettingsView role={role} part="roles" users={users}/>}/>,
     rulebook:     <RulebookView      role={role}/>,
     // Platform (§1.3; PLATFORM_CONTROLS §7): the platform's home first, then what no school holds, each under the
@@ -896,7 +914,7 @@ export default function SCRBRD_OS() {
     // The family app (step 4 P1–P7) and the pupil's (S1–S4).
     children:     <FamilyHome        role={role} onNav={setPage} onOpenScorer={openScorer}/>,
     fixtures:     <FamilyMatches     role={role}/>,
-    notices:      <FamilyNotices     role={role} onNav={setPage}/>,
+    notices:      <FamilyNotices     key={noticeKey} role={role} onNav={setPage}/>,
     family:       <FamilyFile        role={role} onNav={setPage}/>,
     myhome:       <PupilHome         role={role} onNav={setPage} onOpenScorer={openScorer}/>,
     mymatches:    <PupilMatches      role={role}/>,
@@ -970,6 +988,7 @@ export default function SCRBRD_OS() {
         {/* The dock (slice 31): the phone's homes, in one floating bar that never changes with the page. Not on the
             pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
         {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
+        {push}
       </div>
     </>
   );

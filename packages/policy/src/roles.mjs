@@ -60,6 +60,15 @@ export const TEAM_SCOPED_ROLES = Object.freeze(["coach", "assistantcoach", "team
  */
 export const SUBJECT_SCOPED_ROLES = Object.freeze(["guardian", "selfaccess", "enquiry"]);
 
+/**
+ * The roles whose holder signs in with her own Google account and is never
+ * issued a sign-in code (db/198; Kameel, 17 Dec 2026: "a guardian always signs
+ * in with her own Google account"). login_code_issue() refuses an account
+ * holding one, or with a request for one waiting; the enrol route refuses a
+ * code with one; the enrol form does not offer it.
+ */
+export const NO_CODE_ROLES = Object.freeze(["guardian"]);
+
 // The floor for anyone attached to a team. facility.read is here because
 // knowing WHERE a fixture is played is not sensitive — it is on the team
 // sheet — and withholding it left coaches, managers and assistants unable to
@@ -492,6 +501,15 @@ const BUNDLES = {
     "fixture.read", "team.read", "news.read", "facility.read", "competition.read",
     "player.profile.read", "player.pii.read", "player.emergency.read", "player.emergency.manage", "player.biometric.read",
     "player.performance.read",
+    // Kameel, 24 Dec 2026: "Parents must be able to see what a child can see
+    // ... if a child can see their own skills matrix, a parent should be able
+    // to see that" (db/207). The same three reads `selfaccess` holds above,
+    // about her own children only: his skills and targets, his load and
+    // breaches, the disciplinary records about him. NOT wellness.read (he
+    // shares a check-in himself), NOT player.workload.write (the nets band is
+    // his own answer) and NOT player.note.read (the coaches' notes and points,
+    // which neither of them reads).
+    "player.development.read", "player.workload.read", "discipline.read",
     // Their own children only — the assignment names them. A parent reading
     // their child's physiotherapy report is the ordinary case, not an
     // exception; the school would hand them the same letter.

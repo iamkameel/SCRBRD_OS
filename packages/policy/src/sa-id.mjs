@@ -35,6 +35,7 @@
  * disagreeing is a question somebody must answer) while a bad check digit is
  * surfaced for a human to look at.
  */
+import { onSaClock } from "./sa-day.mjs";
 
 /** Digits only, and exactly thirteen of them. */
 const WELL_FORMED = /^[0-9]{13}$/;
@@ -80,7 +81,7 @@ export function luhnCheckDigit(body) {
  * @returns {Date|null}
  */
 export function resolveCentury(yy, mm, dd, today = new Date()) {
-  const thisYear = today.getUTCFullYear();
+  const thisYear = onSaClock(today).getUTCFullYear();
   for (const century of [2000, 1900]) {
     const year = century + yy;
     if (year > thisYear) continue;                 // not born yet
@@ -159,4 +160,51 @@ export function bornAgreesWithSaId(born, idNumber, today = new Date()) {
   if (fromId == null) return { checked: false, agree: true, unreadable: true };
   const typed = String(born).slice(0, 10);
   return { checked: true, agree: typed === fromId, fromId, typed };
+}
+
+/**
+ * WHAT MAY BE SHOWN OF AN ID NUMBER (Kameel, 17 Dec 2026): "Only the first 6
+ * digits of an ID should be visible if it should be shown. Never the last
+ * digits."
+ *
+ * The first six are the date of birth, which the same reader is already shown.
+ * The last seven are what make the number a person's: the sequence that says
+ * his sex, his citizenship, and the check digit. So every read that returns an
+ * ID number returns it through here, on the server, and the whole number never
+ * reaches a browser or a file. The write path is untouched: the office still
+ * types a whole number in, and is shown it masked once it is saved.
+ *
+ * Thirteen digits (spaces as a form might carry them are allowed) give the
+ * first six and seven bullets. Nothing on file stays nothing. Anything else,
+ * a number the database should never have held, shows NO digit at all: a
+ * malformed value is not known to start with a date, and its own last digits
+ * are exactly what this rule keeps back. It reads as on file, all masked, so
+ * the screen does not say "not on record" of a number that is there.
+ */
+export const ID_MASK = "•".repeat(7);
+/** What a malformed number on file shows: that one is there, and no digit of it. */
+export const ID_MASKED_WHOLLY = "•".repeat(13);
+
+/**
+ * @param {unknown} value  an ID number as stored, or null
+ * @returns {string|null}  the first six digits and a mask; null or "" as given
+ */
+export function maskIdNumber(value) {
+  if (value === null || value === undefined) return null;
+  const s = String(value).replace(/\s/g, "");
+  if (s === "") return String(value) === "" ? "" : null;
+  return WELL_FORMED.test(s) ? s.slice(0, 6) + ID_MASK : ID_MASKED_WHOLLY;
+}
+
+/**
+ * Any thirteen-digit run in a piece of text, masked as above: for a message
+ * that carries a value back (a database's "Key (id_number)=(…) already
+ * exists"), so an error says which number without saying all of it.
+ * @param {unknown} text
+ * @returns {unknown}
+ */
+export function redactIdNumbers(text) {
+  return typeof text === "string"
+    ? text.replace(/(?<![0-9])([0-9]{6})[0-9]{7}(?![0-9])/g, `$1${ID_MASK}`)
+    : text;
 }

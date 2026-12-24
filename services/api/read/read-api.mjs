@@ -13,10 +13,11 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { OWNER_OF_READ } from "@scrbrd/policy/modules";
 import { notExported, exportAllowed, exportDrops, exportNeeds, tablesIn } from "@scrbrd/policy/exports";
 import { toCsv } from "../io/csv.mjs";
+import { maskIdNumber } from "@scrbrd/policy/sa-id";
 import {
   DISCIPLINES, battingIndex, bowlingIndex, coachIndex, adjustedRating,
   SCALE_MIN, SCALE_MAX,
-  fromRow, deriveInnings, deriveMatchPhases, NON_DELIVERY, NB_RUNS_VALUES,
+  fromRow, deriveInnings, deriveMatchPhases, matchDay, NON_DELIVERY, NB_RUNS_VALUES,
 } from "@scrbrd/scoring";
 /** @import { Pool, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
@@ -340,6 +341,50 @@ const ANSWER_WORDS_SEEN = (row, school, team, fixture) =>
  * @property {readonly string[]} [refuses]                   words the SQL raises as invalid_parameter_value
  *                                                           (22023); answered 422 with the word, not 500
  */
+
+/**
+ * WHOSE GUARDIAN HAS AGREED TO THE TERMS (Kameel, 23 Dec 2026: "Count
+ * guardians' consent to the terms now"). The one text behind the office's
+ * figure and its list, so the two cannot count differently.
+ *
+ * WHO COUNTS: a boy under 18 (is_minor, the server's word, so no date of birth
+ * reads as under 18) whose record is at this school and who has not left it.
+ * AGREED: at least one link that is live as the terms gate means it (app_can(),
+ * db/175 and my_terms_due(): a guardian's, on an appointment in force,
+ * verified, started, not ended) and whose terms are agreed ('granted'). One
+ * yes is enough; a yes later withdrawn is not one, though the gate still lets
+ * that parent read him (db/175 Q1).
+ *
+ * WHO MAY ASK: guardian.link.manage held school-wide at $1, no team, fixture
+ * or child behind it; and never platform-wide, except inside a live support
+ * session at that school (child_links' line).
+ */
+const TERMS_BOYS = `
+      select s.player_id, s.school_id, s.full_name, s.team_code,
+             coalesce(l.agreed, false) as agreed, coalesce(l.confirmed, false) as confirmed,
+             coalesce(l.linked, false) as linked, coalesce(l.withdrew, false) as withdrew
+        from player_guardian_status s
+        left join lateral (
+          select true as linked,
+                 bool_or(g.verification_state = 'verified') as confirmed,
+                 bool_or(g.verification_state = 'verified' and g.consent_state = 'granted') as agreed,
+                 bool_or(g.verification_state = 'verified' and g.consent_state = 'withdrawn') as withdrew
+            from assignment_subject g
+            join role_assignment a on a.id = g.assignment_id
+           where g.player_id = s.player_id
+             and a.role = 'guardian' and a.active and (a.school_id is null or a.school_id = s.school_id)
+             and (a.valid_from is null or a.valid_from <= sa_today())
+             and (a.valid_until is null or a.valid_until > sa_today())
+             and (a.expires_at is null or a.expires_at > now())
+             and not exists (select 1 from duty_suspension d where d.assignment_id = a.id and d.lifted_at is null)
+             and g.relationship is distinct from 'self' and g.relationship is distinct from 'enquiry'
+             and g.verification_state in ('pending', 'verified')
+             and g.valid_from <= sa_today() and (g.valid_until is null or g.valid_until > sa_today())
+          having count(*) > 0) l on true
+       where s.school_id = $1::uuid and s.is_minor and not player_left_own_school(s.player_id)`;
+const TERMS_OFFICE = `
+      (select app_can('guardian.link.manage', $1::uuid, null::text, null::uuid, null::uuid))
+      and (not (select app_is_platform_wide()) or (select app_support_access_id($1::uuid)) is not null)`;
 
 /** @type {Record<string, ReadQuery>} */
 export const READ_QUERIES = {
@@ -863,6 +908,38 @@ export const READ_QUERIES = {
   },
 
   /**
+   * The office's figure on Today: how many boys, and how many of them have a
+   * guardian who has agreed to the terms (TERMS_BOYS above). Two numbers, no
+   * name and no id, so it is not a read of a child and is not logged for the
+   * school's own office. No row at all to anybody else: never a 0.
+   */
+  guardian_terms_count: {
+    text: `select count(*)::int as boys, (count(*) filter (where b.agreed))::int as agreed
+             from (${TERMS_BOYS} and ${TERMS_OFFICE}) b
+           having ${TERMS_OFFICE}`,
+    params: (q) => [uuidParam(q, "schoolId", true)],
+  },
+
+  /**
+   * The boys that figure leaves out, by what the office does next: 'link' (no
+   * guardian linked), 'confirm' (linked, waiting for the office to confirm)
+   * or 'agree' (confirmed, and none has agreed; `withdrew`: one had, and
+   * took it back). Asked only when the office opens the list, and logged
+   * every time, naming the boys, as child_links is: it says of each named
+   * child how his family stands. No guardian is named.
+   */
+  guardian_terms_missing: {
+    text: `select b.player_id, b.school_id, b.full_name, b.team_code,
+                  case when b.confirmed then 'agree' when b.linked then 'confirm' else 'link' end as step,
+                  b.withdrew
+             from (${TERMS_BOYS} and ${TERMS_OFFICE}) b
+            where not b.agreed
+            order by b.full_name, b.player_id`,
+    params: (q) => [uuidParam(q, "schoolId", true)],
+    logsReads: () => [],
+  },
+
+  /**
    * Appointments, and WHO MADE EACH ONE.
    *
    * role_assignment is readable by the person it is about and by anyone
@@ -974,10 +1051,11 @@ export const READ_QUERIES = {
     params: (q) => [UUID_RE.test(String(q?.sessionId ?? "")) ? q.sessionId : null],
   },
 
-  // Development assessments. Governed by player.development.read, which
-  // neither spectator nor guardian holds — a parent reads their child's
-  // profile and availability, and a coaching judgement of their technique is
-  // not a document the platform hands over on its own.
+  // Development assessments. Governed by player.development.read: his coaches,
+  // the boy himself, and since 24 Dec 2026 his parent (Kameel: "if a child can
+  // see their own skills matrix, a parent should be able to see that"; db/207),
+  // the same rows he reads. A coach's notes are another table, and neither
+  // of the two reads one.
   //
   // STANDING rows only (db/104, GA-I26a AH-D5): a withdrawn score stays in the
   // table, struck, and is read through `skills_history`; here, where the
@@ -996,7 +1074,7 @@ export const READ_QUERIES = {
   /**
    * Every score ever given one boy, withdrawn ones included and struck
    * (GA-I26a §4.1): the history strip. Same reader as `skills`
-   * (player.development.read, the boy himself among them) and the same log:
+   * (player.development.read, the boy himself and his parent among them) and the same log:
    * each open is one access-log row against him (RESTRICTED_FIELDS). Who
    * gave each score, and who withdrew it and why. `school_id` so the log
    * lands at his school.
@@ -1017,10 +1095,10 @@ export const READ_QUERIES = {
   /**
    * A boy's targets (GA-I26a §1.2, db/105), open and withdrawn, under
    * player.development.read for his current side: his coach, the assistant,
-   * the director, and he himself. Met-or-not is READ, never stored: the
+   * the director, he himself and his parent. Met-or-not is READ, never stored: the
    * newest standing score on the metric, and the first standing score at or
    * above the target since it was set. `note_id` only where the reader may
-   * read the note (staff); the boy reads the target, not the reasoning.
+   * read the note (staff); the boy and his parent read the target, not the reasoning.
    * The score it stood on comes with whether it has since been withdrawn.
    */
   targets: {
@@ -1065,9 +1143,12 @@ export const READ_QUERIES = {
    *
    * Invoker rights, and a gate: the boy's row is returned only to a reader
    * who holds player.development.read for him (the same question his scores'
-   * policy asks), so the team manager and a parent get no rows rather than a
-   * panel of counts. Inside, row security is the floor: a reader who may not
-   * read the side's sessions gets no session counts.
+   * policy asks), so the team manager gets no rows rather than a panel of
+   * counts. Inside, row security is the floor: a reader who may not read the
+   * side's sessions gets no session counts. Whether a register was TAKEN is
+   * training_register_taken()'s yes or no (db/207): a parent reads her son's
+   * row of a register and nobody else's, so counting the rows she can see
+   * would have left out a day he was not marked, which he counts.
    */
   development_since: {
     text: `with b as (
@@ -1093,7 +1174,7 @@ export const READ_QUERIES = {
                from a),
            sess as (
              select w.discipline, t.id as session_id,
-                    exists (select 1 from training_attendance r where r.session_id = t.id) as registered,
+                    training_register_taken(t.id, w.player_id) as registered,
                     (select r.status from training_attendance r where r.session_id = t.id and r.player_id = w.player_id) as his
                from w join training_session t
                  on w.window_from is not null
@@ -1180,17 +1261,42 @@ export const READ_QUERIES = {
   //
   // A withdrawn note is still a note (db/104): it comes back struck, with who
   // withdrew it. `is_point` marks a coaching point; its pointer is read
-  // through `coaching_points`.
+  // through `coaching_points`. The share_* columns are its latest share with
+  // the boy and his parents (db/208), under the same capability: the words as
+  // shared, which an edit since does not change, or when it was taken back.
   notes: {
     text: `select n.id, n.player_id, n.school_id, n.body, n.about_discipline,
                   n.adjustment, n.observed_on, n.created_at, n.updated_at,
                   n.author_id, a.name as author_name,
                   p.full_name, p.team_code,
-                  n.withdrawn_at, n.withdrawn_by, n.evidence_read is not null as is_point
+                  n.withdrawn_at, n.withdrawn_by, n.evidence_read is not null as is_point,
+                  n.author_id = app_user_id() as mine,
+                  sa_date(n.withdrawn_at)::text as withdrawn_on,
+                  sh.id as share_id, sh.body as share_body, sa_date(sh.shared_at)::text as shared_on,
+                  sa_date(sh.taken_back_at)::text as taken_back_on, sh.taken_back_reason,
+                  sh.taken_back_at is null and note_share_may_take_back(sh.id) as may_take_back
              from development_note n
              join player p on p.id = n.player_id
              left join app_user a on a.id = n.author_id
+             left join lateral (
+               select s.id, s.body, s.shared_at, s.taken_back_at, s.taken_back_reason
+                 from development_note_share s
+                where s.note_id = n.id and s.taken_back_reason is distinct from 'replaced'
+                order by s.shared_at desc, s.taken_back_at desc nulls first limit 1) sh on true
             order by n.observed_on desc, n.created_at desc`,
+  },
+
+  /**
+   * The notes a coach shared with one boy and his parents (db/208): to him and
+   * to them alone, through shared_notes(), which decides. The words as shared,
+   * or a line with two dates once taken back. The coach by his part, never his name.
+   * NOT in RESTRICTED_FIELDS on purpose: nobody sees whether a family read it
+   * (SHARED_NOTE_AND_TERMS, Part A).
+   */
+  shared_notes: {
+    text: `select player_id, body, about_discipline, observed_on, former_coach, shared_on, taken_back_on
+             from shared_notes($1::uuid)`,
+    params: (q) => [UUID_RE.test(String(q?.playerId ?? "")) ? q.playerId : null],
   },
 
   /**
@@ -2359,8 +2465,9 @@ export const READ_QUERIES = {
    * date, as bowler_over dates an over), beside the directive's figures and
    * its clause. The coach's feed draws it as S2c, only while our side fields.
    * bowler_day() asks player.workload.read per boy, as workload() does, so a
-   * reader without it for a boy gets no row for him: the team manager, a
-   * scorer and a pupil get an empty answer, not an error naming the gate.
+   * reader without it for a boy gets no row for him: the team manager and a
+   * scorer get an empty answer, not an error naming the gate; a pupil and his
+   * parent get his own row and nobody else's.
    * It returns no other match's id, opponent or venue ("two matches" is a
    * count) and nothing of the load model. Logged as workload is: not for a
    * school's own staff. An optional team narrows; nothing widens.
@@ -2431,9 +2538,9 @@ export const READ_QUERIES = {
    * date of birth, and its limits are a reading of his workload. So those
    * columns, and over_spell_limit, come back only to a reader holding
    * player.workload.read for that boy (his team, his school, or the boy
-   * himself through self-access), asked per row with the same app_can() call
+   * himself through self-access, or his parent), asked per row with the same app_can() call
    * workload() and bowling_breach's policy make (SCRBRD-136/137 D15).
-   * Everyone else — a scorer, a pupil, a spectator — gets the spell with
+   * Everyone else — a scorer, a team-mate, a spectator — gets the spell with
    * them null. The gate is the join's own condition, in SQL: an unauthorised
    * reader's row never holds the figures for JavaScript to forget to strip.
    * breach_recorded needs no gate of its own: bowling_breach's policy is the
@@ -4298,7 +4405,7 @@ function ratingsQuery() {
               -- development record the reader holds: the question player_skill's
               -- own policy asks (db/09), and development_since's gate. Without
               -- it a reader who may read the boy but not his assessment (a
-              -- pupil's team-mates through \`player\`, a parent, the team
+              -- pupil's team-mates through \`player\`, the team
               -- manager, the analyst) got a row per boy, the coach half cut by
               -- row security and a 1-20 number composed from the log alone in
               -- its place (STEP4:422, SCRBRD-138:213, GA-I24-I25 D5).
@@ -4469,7 +4576,8 @@ function composeRatings(rows) {
 
 // "recognition" (db/142): the honours audit, joined into audit_log().
 // "dob" (db/172): every change to a boy's date of birth.
-const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob"]);
+// "name" (db/203): every correction of the name on an account, a pupil's by his initials.
+const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob", "name"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -4646,7 +4754,7 @@ const SUBJECT_ID = { players: "id", injuries: "player_id", skills: "player_id",
                      // which is always logged, names the child it counted.
                      emergency_contact_count: "player_id",
                      clearance_register: "person_id", clearances: "person_id",
-                     users: "id", accounts: "id", child_links: "player_id", departures: "player_id", ratings: "player_id", notes: "player_id",
+                     users: "id", accounts: "id", child_links: "player_id", guardian_terms_missing: "player_id", departures: "player_id", ratings: "player_id", notes: "player_id",
                      skills_history: "player_id", coaching_points: "player_id",
                      targets: "player_id", development_since: "player_id",
                      disciplinary_records: "player_id",
@@ -4759,10 +4867,19 @@ export async function readResource(pool, secret, bearer, resource, query = {}, o
     const composedAll = def.compose ? def.compose(raw) : raw;
     const composed = held ? composedAll.filter((/** @type {any} */ r) => held.has(r.school_id)) : composedAll;
     const omit = opts.omit?.length ? new Set(opts.omit) : null;
-    const rows = omit
+    const kept = omit
       ? composed.map((/** @type {Record<string, unknown>} */ r) =>
           Object.fromEntries(Object.entries(r).filter(([k]) => !omit.has(k))))
       : composed;
+    // AN ID NUMBER LEAVES AS ITS FIRST SIX DIGITS AT MOST (Kameel, 17 Dec
+    // 2026): "Only the first 6 digits of an ID should be visible if it should
+    // be shown. Never the last digits." Here, once, for every read and every
+    // file, so the whole number never reaches a browser or a download
+    // whichever query selected it (`players`, `official_register`). The
+    // masking view still decides WHETHER a reader gets the column; this
+    // decides how much of it, for everybody, the office included.
+    const rows = kept.map((/** @type {any} */ r) =>
+      Object.hasOwn(r, "id_number") ? { ...r, id_number: maskIdNumber(r.id_number) } : r);
 
     // Log what was ACTUALLY RECEIVED, not what was asked for. Masking is per
     // row and per capability, so two people running this same query get
@@ -4994,10 +5111,10 @@ export function exportRoute({ pool, secret }) {
       const resource = /** @type {string} */ (req.params.resource);
       const { csv, rows } = await exportResource(
         pool, secret, req.headers?.authorization, resource, req.query || {});
-      // A filename with the day in it, because a school will download the same
+      // A filename with the South African day in it, because a school will download the same
       // roster in March and again in October and needs to tell them apart in
       // a downloads folder.
-      const name = `scrbrd-${resource}-${new Date().toISOString().slice(0, 10)}.csv`;
+      const name = `scrbrd-${resource}-${matchDay(new Date())}.csv`;
       res.writeHead(200, {
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": `attachment; filename="${name}"`,
@@ -5013,13 +5130,20 @@ export function exportRoute({ pool, secret }) {
   };
 }
 
+/**
+ * What my_devices says beside the phones (NOTIFICATIONS.md D15): can this
+ * server push at all? The browser's own half ("unsupported") is the client's.
+ * @param {"off" | "on" | "on_without_key"} push
+ */
+const pushEnvelope = (push) => (push === "on" ? { available: true, reason: "ok" } : { available: false, reason: "not_configured" });
+
 // ── Express/Fastify route: GET /read/:resource ──
-/** @param {{ pool: Pool, secret: string }} deps @returns {Handler} */
-export function readRoute({ pool, secret }) {
+/** @param {{ pool: Pool, secret: string, push?: "off" | "on" | "on_without_key" }} deps @returns {Handler} */
+export function readRoute({ pool, secret, push = "off" }) {
   return async (req, res) => {
     try {
       const rows = await readResource(pool, secret, req.headers?.authorization, /** @type {string} */ (req.params.resource), req.query || {});   // set by the dispatcher, from the path
-      res.json({ resource: req.params.resource, rows });
+      res.json({ resource: req.params.resource, rows, ...(req.params.resource === "my_devices" ? { push: pushEnvelope(push) } : {}) });
     } catch (/** @type {any} */ e) {
       // A word the read's SQL refuses with (invalid_parameter_value), said as
       // that word: the caller asked wrongly, and the server did not fail.

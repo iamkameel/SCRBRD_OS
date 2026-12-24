@@ -7,9 +7,10 @@
  *
  *   1. The principal signs the school's lift policy on Settings → School,
  *      starting from the template, with the school's meeting point.
- *   2. H Whitfield reads the policy and makes her declaration on Settings →
- *      Me, choosing her own number from her son's contact card, and her
- *      standing line says she may drive.
+ *   2. H Whitfield reads the policy and makes her declaration on Family
+ *      (slice 24d: it was Settings → Me, which keeps a row that opens it),
+ *      choosing her own number from her son's contact card, and her
+ *      standing line says she may drive; her clearances then show on Me.
  *   3. On the Squad screen she offers a round trip to her son's fixture in one
  *      form, and her driver's card appears.
  *   4. A Bekker sees the offer — the driver's name, the school's point, the
@@ -20,6 +21,14 @@
  *      his own fixture — the place and time, no driver's name yet, one "Ask
  *      for a seat", for himself — asks and withdraws; at sixteen again, none
  *      (Kameel's follow-up, 2026-10-01).
+ *   6b2. A seat he took himself, once his date is corrected to sixteen (db/206;
+ *      REDATING §6.1): his mother's to-do row opens the fixture, where the
+ *      seat reads that it needs her yes and until when, with her yes and her
+ *      no, which ends it and tells the driver at once. The
+ *      driver reads it as waiting. She taps and it is confirmed; where the
+ *      school allows no lone child, her yes is refused in words and the seat is
+ *      gone; where another boy waits for the driver, her yes is kept and
+ *      the driver is asked again. The boy has no button and no lifts block.
  *   6c. The day (phase 2, db/76), on a fixture tomorrow: R Pillay, at
  *      eighteen, reads his own lift on his Home with no number; the driver
  *      marks T Bekker in, the lift as left and him handed over from her
@@ -29,7 +38,9 @@
  *      and she confirms collected; R Pillay, not collected, is on the
  *      office's exceptions by name and resolved there; the office purges a
  *      lift of three years ago from Settings → School.
- *   7. With the platform's grant taken back, no family sees a lifts block.
+ *   7. With the platform's grant taken back, no family sees a lifts block,
+ *      nor her lift club on Family, nor its row on Settings → Me. The coach
+ *      and the pupil, who arrange no lift, see neither at any time.
  *   8. On the lift screens nothing read is under 12px and nothing pressed is
  *      under 44px.
  *
@@ -134,6 +145,15 @@ async function go(page, nav) {
   await afterReads(page, 1600);
   return true;
 }
+const pageNow = (page) => page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => null);
+/** The lift club, and its row, wherever this reader is: Settings → Me, then Family if he reaches it (slice 24d). */
+async function liftClubSeen(page) {
+  await settingsTab(page, "me");
+  const atMe = { row: await tid(page, "lift-club-moved").count(), panel: await tid(page, "lift-declaration-panel").count() };
+  const reached = await go(page, "family") && (await pageNow(page)) === "family";
+  const atFamily = reached ? await tid(page, "lift-declaration-panel").count() : 0;
+  return { atMe, reached, atFamily };
+}
 /** What was Settings' tab `id`, where it lives now (Slice 6): School is School, Record; Me is the person's own. */
 async function settingsTab(page, id) {
   if (!(await openSettingsPart(page, id))) return false;
@@ -161,7 +181,11 @@ async function liftsOn(page, matchId) {
   if (await sel.count()) { await sel.selectOption(matchId).catch(() => {}); await afterReads(page, 1200); }
   return true;
 }
-/** Text under 12px and controls under 44px, inside one block, as drawn. */
+/**
+ * Text under 12px and controls under 44px, inside one block, as drawn. The
+ * comparison is with 43.99, here and in every walk: while a card's hover lift
+ * is moving, the browser reads a control of exactly 44px as 43.99994px.
+ */
 async function floors(page, root) {
   return page.$eval(`[data-testid="${root}"]`, (el) => {
     const small = [], tiny = [];
@@ -171,7 +195,7 @@ async function floors(page, root) {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
     return { small, tiny };
@@ -214,10 +238,21 @@ try {
   ok("the policy screen keeps the floors", pf.small.length === 0 && pf.tiny.length === 0, [...pf.small, ...pf.tiny].join(" · "));
 
   // ── 2. The driver declares ────────────────────────────────────────
-  group("A parent declares (Settings → Me)");
+  group("A parent declares (Family; Settings → Me keeps a row that opens it, slice 24d)");
   const drv = await open(); all.push(drv);
   ok("H Whitfield signs in", await signIn(drv.page, "parent.whitfield@example.invalid"));
-  ok("...and finds her lift club on Me", await settingsTab(drv.page, "me") && await tid(drv.page, "lift-declaration-panel").count() === 1);
+  ok("...Settings → Me keeps a row where her lift club was, and not the panel",
+     await settingsTab(drv.page, "me") && await tid(drv.page, "lift-club-moved").count() === 1
+     && await tid(drv.page, "lift-declaration-panel").count() === 0
+     && /Lift club at .*Family now/s.test(await tid(drv.page, "lift-club-moved").innerText().catch(() => "")));
+  ok("...not her clearances yet: no declaration stands for her", await tid(drv.page, "my-clearances").count() === 0);
+  const rowFloors = await floors(drv.page, "lift-club-moved");
+  ok("...the row keeps the floors", rowFloors.small.length === 0 && rowFloors.tiny.length === 0, [...rowFloors.small, ...rowFloors.tiny].join(" · "));
+  await tid(drv.page, "lift-club-moved-open").click({ timeout: 6000 }).catch(() => {});
+  await afterReads(drv.page, 1600);
+  await tid(drv.page, "lift-declaration-panel").first().waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...which opens Family, and finds her lift club there, on her family's file",
+     (await pageNow(drv.page)) === "family" && await drv.page.locator('[data-testid="family-file"] [data-testid="lift-declaration-panel"]').count() === 1);
   ok("...whose standing line asks for a declaration, in the school's words",
      /declaration/.test(await tid(drv.page, "lift-standing").innerText()));
   ok("...and shows the school's policy to read first", /Chapel|arranged between families/.test(await tid(drv.page, "lift-policy-text").innerText()));
@@ -232,6 +267,26 @@ try {
   ok("...and may drive, in the car she declared", /may offer lifts.*Fortuner.*ND 123 456/.test(await tid(drv.page, "lift-standing").innerText()));
   const df = await floors(drv.page, "lift-declaration-panel");
   ok("the declaration keeps the floors", df.small.length === 0 && df.tiny.length === 0, [...df.small, ...df.tiny].join(" · "));
+  // Slice 24d: on Family now, at a phone's width and the desktop's, in both themes.
+  for (const width of [390, 1366]) {
+    await drv.page.setViewportSize({ width, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await drv.page.emulateMedia({ colorScheme: theme });
+      await drv.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await drv.page.waitForTimeout(200);
+      const wf = await floors(drv.page, "lift-declaration-panel");
+      const sideways = await drv.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(`...on Family at ${width} wide, ${theme}: 12px (${wf.small.length}), 44px (${wf.tiny.length}), no sideways scroll (${sideways})`,
+         wf.small.length === 0 && wf.tiny.length === 0 && sideways <= 0, [...wf.small, ...wf.tiny].join(" · "));
+    }
+  }
+  await drv.page.setViewportSize({ width: 1280, height: 900 });
+  await drv.page.emulateMedia({ colorScheme: "light" });
+  await drv.page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await settingsTab(drv.page, "me");
+  await tid(drv.page, "my-clearances").waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...and, a declaration standing for her, her clearances show on Me as before, read from the row's standing",
+     await tid(drv.page, "my-clearances").count() === 1 && await tid(drv.page, "lift-club-moved").count() === 1);
 
   // ── 3. She offers a round trip ────────────────────────────────────
   group("She offers a round trip on the Squad screen");
@@ -294,6 +349,11 @@ try {
   ok("the 1XI coach signs in", await signIn(co.page, "coach@example.invalid"));
   await go(co.page, "squad");
   ok("...and his Squad screen has no lifts block", await tid(co.page, "lifts-panel").count() === 0);
+  {
+    const seen = await liftClubSeen(co.page);
+    ok("...nor a lift club, nor its row, on his Me; and no Family to find one on (slice 24d)",
+       seen.atMe.row === 0 && seen.atMe.panel === 0 && !seen.reached && seen.atFamily === 0, JSON.stringify(seen));
+  }
 
   // ── 6b. A pupil of eighteen still at school (Kameel, 2026-10-01) ──
   group("A pupil of eighteen still at school asks for himself on his fixture");
@@ -325,26 +385,132 @@ try {
   await afterReads(boy.page, 1500);
   ok("...and withdraws it", (await q(`select state from lift_seat where offer_id = $1 and player_id = $2`, [out?.id, PILLAY]))[0]?.state === "withdrawn");
   await q(`update player set born = $2::date where id = $1`, [PILLAY, pillayBorn]);
+  {
+    const seen = await liftClubSeen(boy.page);
+    ok("the pupil has no lift club and no row on his Settings, and no Family (slice 24d)",
+       seen.atMe.row === 0 && seen.atMe.panel === 0 && !seen.reached && seen.atFamily === 0, JSON.stringify(seen));
+  }
   await go(boy.page, "settings");
   await toFixture(boy.page, m.id);
   await afterReads(boy.page, 1500);
   ok("at sixteen again, his fixture has no lifts block",
      await tid(boy.page, "lifts-self").count() === 0 && await tid(boy.page, "lifts-panel").count() === 0);
 
-  // ── 6c. The day (phase 2, db/76) ──────────────────────────────────
-  group("The day: the driver's card, the coach's list, the family's card, the office, the pupil's line (db/76)");
-  /** The routes as a person, for the arrangement the day starts from (phase 1's screens are walked above). */
+  // ── 6b2. The seat he took himself, re-dated (db/206) ──────────────
+  group("Re-dated to sixteen: the seat he took himself waits for his mother's yes (REDATING §6.1)");
+  /** The routes as a person, for what phase 1's screens are walked for above. */
   const as = async (email) => (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, deviceId: "browser-lifts-day" }) }).then((x) => x.json())).token;
   const call = (token, path, body) => fetch(`${API}${path}`, { method: body ? "POST" : "GET",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined })
     .then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) }));
   const BEKKER = "aaaaaaaa-0000-0000-0000-000000000002";
-  // His mother's number on his card, as the family keeps it.
-  await q(`insert into emergency_contact (player_id, priority, name, relationship, phone) values ($1, 1, 'A Bekker', 'mother', '+27 82 000 0102')`, [BEKKER]);
   const tDrv = await as("parent.whitfield@example.invalid");
   const tFam = await as("parent.bekker@example.invalid");
   const tBoy = await as("pillay@example.invalid");
+  const [back] = await q(`select id, to_char(meet_at at time zone 'Africa/Johannesburg', 'HH24:MI "on" Dy FMDD Mon') as by from lift_offer where match_id = $1 and leg = 'back'`, [m.id]);
+  /** Eighteen, he asks for the way home and the driver takes him; then his date is corrected to sixteen. The seat's id. */
+  const ownSeat = async () => {
+    await q(`update player set born = (current_date - interval '18 years' - interval '30 days')::date where id = $1`, [PILLAY]);
+    const seatId = (await call(tBoy, `/api/lifts/${back.id}/seats`, { playerId: PILLAY })).body?.seatId;
+    const taken = await call(tDrv, `/api/lifts/${back.id}/accept`, { seatIds: [seatId] });
+    await q(`update player set born = $2::date where id = $1`, [PILLAY, pillayBorn]);
+    return taken.status === 200 ? seatId : null;
+  };
+  const seatNow = async (seatId) => (await q(`select state, consent_by from lift_seat where id = $1`, [seatId]))[0];
+  /** His mother's own app, on the fixture, read afresh. */
+  const again = async () => { await go(mum.page, "settings"); await toFixture(mum.page, m.id); await tid(mum.page, "lifts-panel").waitFor({ timeout: 8000 }).catch(() => {}); };
+  const own1 = await ownSeat();
+  ok("he took a seat himself, the driver took him, and his date is corrected", Boolean(own1));
+  const mum = await open(); all.push(mum);
+  await mum.page.setViewportSize({ width: 390, height: 844 });
+  ok("his mother signs in", await signIn(mum.page, "parent@example.invalid"));
+  const todoRow = tid(mum.page, `todo-row-R3-${own1}`);
+  await todoRow.waitFor({ timeout: 10000 }).catch(() => {});
+  const todoText = await todoRow.innerText().catch(() => "");
+  ok("...her to-do list says he took his seat himself and it needs her yes, by the meeting time",
+     /took his seat with H Whitfield home for .* himself: it needs your yes/.test(todoText) && /by \w{3} \d\d:\d\d/.test(todoText), todoText);
+  await todoRow.click({ timeout: 6000 }).catch(() => {});
+  await tid(mum.page, "lifts-panel").waitFor({ timeout: 8000 }).catch(() => {});
+  await afterReads(mum.page, 1200);
+  const needs = await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).innerText().catch(() => "");
+  ok("...and opens the fixture, where the seat says what it needs, and until when", needs
+     === `He took this seat himself. Now that his date of birth has been corrected, he needs your yes. Say yes by ${back.by}, or the seat ends.`, `${needs} | ${back.by}`);
+  const mumOffer = tid(mum.page, `lift-offer-${back.id}`);
+  ok("...with two buttons, her yes and her no, and no other child's name",
+     (await mumOffer.locator("button").allInnerTexts()).join("|") === "Say yes to the seat|Say no" && !/Bekker|Cele/.test(await mumOffer.innerText()),
+     (await mumOffer.locator("button").allInnerTexts()).join("|"));
+  for (const width of [390, 1366]) {
+    await mum.page.setViewportSize({ width, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      await mum.page.emulateMedia({ colorScheme: theme });
+      await mum.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t === "dark" ? "floodlit" : "daylight"), theme);
+      await mum.page.waitForTimeout(200);
+      const wf = await floors(mum.page, "lifts-panel");
+      const sideways = await mum.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(`...at ${width} wide, ${theme}: 12px, 44px, no sideways scroll`, wf.small.length === 0 && wf.tiny.length === 0 && sideways <= 0,
+         [...wf.small, ...wf.tiny, sideways].join(" · "));
+    }
+  }
+  await go(drv.page, "settings");
+  ok("the driver reads his seat as waiting for his family, not confirmed", await liftsOn(drv.page, m.id)
+     && /^waiting for his family's yes$/i.test(await tid(drv.page, `lift-passenger-status-${own1}`).innerText().catch(() => "")),
+     await tid(drv.page, `lift-passenger-status-${own1}`).innerText().catch(() => ""));
+  await go(boy.page, "settings");
+  await toFixture(boy.page, m.id);
+  ok("he has no button for it on his own fixture", await boy.page.locator('[data-testid^="lift-yes-"], [data-testid^="lift-reconfirm-"]').count() === 0
+     && (await call(tBoy, `/api/lift-seats/${own1}/guardian-yes`, {})).status === 403);
+  await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).click();
+  await afterReads(mum.page, 1500);
+  ok("she taps, and it reads as any confirmed seat", /^confirmed$/i.test(await tid(mum.page, `lift-status-${back.id}-${PILLAY}`).innerText().catch(() => ""))
+     && await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).count() === 0
+     && (await seatNow(own1))?.state === "confirmed" && (await seatNow(own1))?.consent_by === "guardian", await mumOffer.innerText().catch(() => ""));
+
+  // Her no: the seat ends there and then, and the driver is told.
+  await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click();
+  await afterReads(mum.page, 1200);
+  const own0 = await ownSeat();
+  await again();
+  await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click({ timeout: 6000 }).catch(() => {});
+  await afterReads(mum.page, 1200);
+  ok("she may say no: the seat ends at once", (await seatNow(own0))?.state === "withdrawn" && await tid(mum.page, `lift-needs-yes-${back.id}-${PILLAY}`).count() === 0, (await seatNow(own0))?.state);
+
+  // Where the school allows no lone child: refused, and the seat is gone.
+  const own2 = await ownSeat();
+  await q(`update lift_policy set allow_one_to_one = false where school_id = $1 and withdrawn_at is null`, [HIL]);
+  await again();
+  await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).click({ timeout: 6000 }).catch(() => {});
+  await afterReads(mum.page, 1500);
+  const refused = tid(mum.page, `lift-said-${back.id}-${PILLAY}`);
+  ok("refused, she reads that the seat has ended, why, and what to do", await refused.innerText().catch(() => "")
+     === "His seat has ended: the school does not allow one boy alone in the car with a driver who is not his parent. Please make other arrangements."
+     && await refused.getAttribute("role") === "alert", await refused.innerText().catch(() => ""));
+  ok("...and the seat is gone from her screen, as from the lift", (await seatNow(own2))?.state === "void"
+     && await tid(mum.page, `lift-status-${back.id}-${PILLAY}`).count() === 0 && await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).count() === 0);
+
+  // Another boy waits for the driver: her yes is kept, and the driver is asked again.
+  await q(`update lift_policy set allow_one_to_one = true where school_id = $1 and withdrawn_at is null`, [HIL]);
+  const own3 = await ownSeat();
+  const beside = (await call(tFam, `/api/lifts/${back.id}/seats`, { playerId: BEKKER })).body?.seatId;
+  await q(`update lift_policy set allow_one_to_one = false where school_id = $1 and withdrawn_at is null`, [HIL]);
+  await again();
+  await tid(mum.page, `lift-yes-${back.id}-${PILLAY}`).click({ timeout: 6000 }).catch(() => {});
+  await afterReads(mum.page, 1500);
+  ok("with another boy still to be taken beside him, her yes is kept and the driver is asked again",
+     await tid(mum.page, `lift-said-${back.id}-${PILLAY}`).innerText().catch(() => "") === "Your yes is kept. The driver is asked again."
+     && await tid(mum.page, `lift-said-${back.id}-${PILLAY}`).getAttribute("role") === "status"
+     && /waiting for the driver/i.test(await tid(mum.page, `lift-status-${back.id}-${PILLAY}`).innerText().catch(() => ""))
+     && (await seatNow(own3))?.state === "requested" && (await seatNow(own3))?.consent_by === "guardian", await mumOffer.innerText().catch(() => ""));
+  ok("...naming no other child", !/Bekker/.test(await mumOffer.innerText()));
+  await q(`update lift_policy set allow_one_to_one = true where school_id = $1 and withdrawn_at is null`, [HIL]);
+  await tid(mum.page, `lift-withdraw-${back.id}-${PILLAY}`).click();
+  await afterReads(mum.page, 1200);
+  await call(tFam, `/api/lift-seats/${beside}/withdraw`, {});
+
+  // ── 6c. The day (phase 2, db/76) ──────────────────────────────────
+  group("The day: the driver's card, the coach's list, the family's card, the office, the pupil's line (db/76)");
+  // His mother's number on his card, as the family keeps it.
+  await q(`insert into emergency_contact (player_id, priority, name, relationship, phone) values ($1, 1, 'A Bekker', 'mother', '+27 82 000 0102')`, [BEKKER]);
   await q(`update player set born = (current_date - interval '18 years' - interval '30 days')::date where id = $1`, [PILLAY]);
   // Tomorrow at ten, Johannesburg time: inside the day window.
   const [d] = await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
@@ -482,8 +648,13 @@ try {
   await toFixture(fam.page, m.id);
   await afterReads(fam.page, 1500);
   ok("Bekker's fixture has no lifts block", await tid(fam.page, "lifts-panel").count() === 0);
+  {
+    const seen = await liftClubSeen(drv.page);
+    ok("...and Whitfield's lift club is on neither Family nor Settings → Me, row or panel (slice 24d)",
+       seen.atMe.row === 0 && seen.atMe.panel === 0 && seen.reached && seen.atFamily === 0, JSON.stringify(seen));
+  }
 
-  for (const [who, c] of [["principal", head], ["driver", drv], ["family", fam], ["office", off], ["coach", co], ["pupil", boy]]) {
+  for (const [who, c] of [["principal", head], ["driver", drv], ["family", fam], ["office", off], ["coach", co], ["pupil", boy], ["mother", mum]]) {
     ok(`the ${who}'s session raised no page errors`, c.errors.length === 0, c.errors.slice(0, 2).join(" · "));
   }
 } catch (e) {

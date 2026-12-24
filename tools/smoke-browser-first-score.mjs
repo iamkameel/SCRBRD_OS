@@ -197,7 +197,7 @@ try {
   }));
   ok("...in the first screenful at 390", await page.evaluate(() => document.querySelector('[data-testid="start-match-go"]').getBoundingClientRect().bottom <= window.innerHeight));
   ok("...a Practice Match, said to stay on this phone, its players' names optional",
-     (await tid("start-match-go").innerText()).trim() === "Start Practice Match"
+     (await tid("start-match-go").innerText()).trim() === "Start practice match"
      && /stays on this phone/.test(await tid("start-match-note").innerText()) && /names are optional/.test(await tid("start-match-note").innerText()),
      await tid("start-match").innerText().catch(() => ""));
   const mine = await exchange(idToken(UID, EMAIL));

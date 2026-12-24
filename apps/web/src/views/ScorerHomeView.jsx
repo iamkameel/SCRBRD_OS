@@ -8,13 +8,13 @@ import { humanDay, humanWhen } from "../lib/format.js";
 import { saClock, saDate } from "../lib/saTime.js";
 import { deviceMatches } from "../lib/deviceMatches.js";
 import { deviceId } from "../lib/device.js";
-import { practiceHomeRows } from "../lib/practice.js";
+import { deletePractice, practiceHomeRows } from "../lib/practice.js";
 import { pilotHomeRows, pilotStatus, pilotUuid, mayOfferLive, writeFailures } from "../lib/pilot.js";
 import {
   SESSION_MAX_AGE_MS, STATE_WORDS, nextToPrepare, pendingWords, prepLines, resumeItems, scorerFixtures,
 } from "../lib/scorerHome.js";
 import {
-  SANDBOX_WORDS, finishedPilots, homeSections, lastRecord, liveOffPhone, nowItems, p0Items, scoreLine, startWords, weekOf,
+  SANDBOX_WORDS, finishedPilots, homeSections, lastRecord, liveOffPhone, nowItems, p0Items, phoneCardMatch, scoreLine, splitNow, startWords, weekOf,
 } from "../lib/scorerDay.js";
 // The one status sentence (CRI-1.2): what the Match Centre's card says of a fixture, said here too.
 import { PlainRecord } from "./ScoringBlock.jsx";
@@ -22,7 +22,7 @@ import { ReadState } from "../ui/primitives.jsx";
 import { Bento, BentoCard } from "../ui/surfaces.jsx";
 import { Board } from "../ui/board.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
-import { decidedOn } from "../lib/matchCard.js";
+import { decidedOn, demoScores } from "../lib/matchCard.js";
 import { useLiveFolds, useResultsSaid } from "../lib/liveFolds.js";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
@@ -38,10 +38,13 @@ import { sidesLine } from "../lib/matchCentre.js";
 //   P0          only when one applies: something on this phone not yet sent,
 //               another device holding the scoring of a match on this phone,
 //               events SCRBRD did not take, waiting on him
-//   Now         what this phone is scoring, each on the one Board, and
+//   Now         what this phone is scoring today, each on the one Board, and
 //               "Resume scoring"; and his side's live fixture that is not on
 //               this phone, with its status sentence and "Open the pad"
 //               (EXPERIENCE_PASS slice 1, d)
+//   Unfinished  what this phone is part-way through from an earlier day, with
+//   on this     "Resume scoring", and for a Practice Match "Discard", which
+//   phone       asks first, on the page (Kameel, 17 Dec 2026)
 //   Start       the quick-start: the pad's own Pilot Match setup, opened at
 //               its first step. There is no second setup
 //   Your last   after a match: what he scored in the last one this phone
@@ -233,6 +236,8 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   // Now is what this phone is part-way through: a Pilot Match that is over (finished, or called off)
   // is not, though what of it is unsent stays on the P0 card (re-check 1; review S1).
   const nowShown = nowList.filter((i) => !i.finished);
+  // Today's work is Now; anything this phone is part-way through from an earlier day is Unfinished (17 Dec 2026).
+  const { now: nowToday, unfinished } = splitNow(nowShown, now);
   // His side's fixtures that are live and not on this phone (§1.10, C1): "Now" holds them, with their sentence and the pad.
   const liveElsewhere = liveOffPhone(list.items, nowShown);
   // After a match: the last one this phone finished, as a plain record (§3.9).
@@ -250,7 +255,9 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   // ── the finished Pilot Matches, and this week ──
   const finished = finishedPilots(phone.pilots, pilotServer.rows, pilotUuid);
   const pilotsKnown = phone.pilots.length + (pilotServer.rows ?? []).filter((m) => !phone.pilots.some((r) => pilotUuid(r.id) === m.id)).length;
-  const { week, later } = weekOf(list, now);
+  // A fixture drawn above (Now's live card, a match this phone is scoring) is not drawn again under This week.
+  const above = new Set([...liveElsewhere.map((i) => i.match.id), ...nowShown.filter((i) => i.kind === "fixture").map((i) => i.matchId)]);
+  const { week, later } = weekOf(list, now, { above });
 
   // From the fixtures drawn, whose duty rosters were read.
   const prep = nextToPrepare(week);
@@ -282,15 +289,94 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const start = startWords(pilotNow.status, pilotNow.loading);
 
   const open = (m) => onOpenScorer && onOpenScorer(m);
+  // A Practice Match's Discard, asked on the page first (lib/practice.js deletePractice, the pad's own list's delete).
+  const [askDiscard, setAskDiscard] = useState(/** @type {string | null} */ (null));
+  const [discardSaid, setDiscardSaid] = useState(/** @type {string | null} */ (null));
+  // The question takes the keyboard to its answer, as the pad's own list does.
+  useEffect(() => {
+    if (askDiscard) /** @type {HTMLElement | null} */ (document.querySelector(`[data-testid="resume-${askDiscard}-discard-yes"]`))?.focus();
+  }, [askDiscard]);
+  const discardPractice = async (id) => {
+    const clean = await deletePractice(id).catch(() => false);
+    setAskDiscard(null);
+    setDiscardSaid(clean ? "Discarded. Nothing of that match is left on this phone." : "Discarded, but something could not be removed. Try again.");
+    retry();
+  };
   /** Open the pad on what this item is: a fixture through the shell's own route, a Pilot or Practice Match by its id. */
   const openItem = (it) => (it.kind === "fixture" ? open(it.match) : onOpenPad && onOpenPad({ resume: it.matchId }));
   const labelFor = (it) => (it.kind === "pilot" ? <StateLabel kind="pilot" compact/> : it.kind === "practice" ? <StateLabel kind="practice" compact/> : null);
+
+  /**
+   * One match this phone is part-way through, as Now and Unfinished draw it: a fixture on the match card at its
+   * board size, its state and sentence from the phone's own log (phoneCardMatch); a Pilot or Practice Match with its
+   * title and label over the board. `discard`: a Practice Match's Discard, which asks first, on the page.
+   */
+  const phoneItem = (it, { discard = false } = {}) => {
+    const shown = it.error
+      ? <p role="alert" style={{ ...line(), color: T.semantic.criticalText }} data-testid={`resume-${it.matchId}-unread`}>Couldn't load this match's balls on this phone. Nothing is deleted.</p>
+      : it.board
+      ? <Board {...it.board} size="card" compact testid={`resume-${it.matchId}-board`}/>
+      : <p style={line()} data-testid={`resume-${it.matchId}-noboard`}>No ball on the board yet.</p>;
+    const pending = (
+      <>
+        {it.kind === "practice" ? "Kept on this phone only: nothing is sent" : pendingWords(it.pending, online)}
+        {it.savedAt ? ` · saved ${savedAtWords(it.savedAt, now)}` : ""}
+      </>
+    );
+    const resumeAct = { label: "Resume scoring", aria: `Resume scoring: ${it.title}`, testid: `resume-${it.matchId}-open`, onClick: () => openItem(it) };
+    const closed = (
+      <p style={line()} data-testid={`resume-${it.matchId}-closed`}>
+        This match is no longer on your fixture list, so it does not open here. What is saved stays on this phone; the school office can help.
+      </p>
+    );
+    const asking = discard && it.kind === "practice" && askDiscard === it.matchId;
+    return (
+      <div key={it.key} data-testid={`resume-${it.matchId}`} data-kind={it.kind} data-pending={it.pending ?? "unknown"} style={stack(T.space.sm)}>
+        {it.kind === "fixture" && it.match ? (
+          // A fixture of his side's (slice 1): the match card at its board size, the board under both sides,
+          // the sentence, what is still to send, and one button. Its state is the log's: balls on it, it has started.
+          <MatchCard size="board" match={phoneCardMatch(it)} fold={it.fold ?? foldOf(it.match)} now={now} board={shown} line={pending} lineTestid={`resume-${it.matchId}-pending`}
+            statusTestid={`resume-${it.matchId}-sentence`} stateTestid={`resume-${it.matchId}-state`}
+            action={it.openable ? resumeAct : null} actionPrimary={false}>{!it.openable && closed}</MatchCard>
+        ) : (
+          // A Pilot or Practice Match is this phone's own sandbox, not a fixture: it has no status to say
+          // "Live" from (db/165), so it keeps its title and its label over the board.
+          <>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `0 ${T.space.sm}` }}>
+              <p style={strong()}>{it.title}</p>
+              {labelFor(it)}
+            </div>
+            {shown}
+            <p style={line()} data-testid={`resume-${it.matchId}-pending`}>{pending}</p>
+            {asking ? (
+              // In the page, not the browser's confirm(): what goes, and the two answers (practice.jsx's own words).
+              <div role="group" aria-label={`Discard ${it.title}?`} data-testid={`resume-${it.matchId}-confirm`} style={stack(T.space.sm)}>
+                <p style={{ ...line(), color: T.content.primary }}>Discard this practice match? Its names, teams, weather and every ball are removed from this phone. This cannot be undone.</p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
+                  <Act tone="secondary" testId={`resume-${it.matchId}-discard-yes`} label={`Discard ${it.title}`} onClick={() => discardPractice(it.matchId)}>Discard</Act>
+                  <Act tone="secondary" testId={`resume-${it.matchId}-discard-no`} label={`Keep ${it.title}`} onClick={() => setAskDiscard(null)}>Keep it</Act>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
+                {it.openable ? <Act tone="secondary" testId={resumeAct.testid} label={resumeAct.aria} onClick={resumeAct.onClick}>Resume scoring</Act> : closed}
+                {discard && it.kind === "practice" && (
+                  <Act tone="secondary" testId={`resume-${it.matchId}-discard`} label={`Discard ${it.title}`} onClick={() => { setDiscardSaid(null); setAskDiscard(it.matchId); }}>Discard</Act>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="os-page" data-testid="scorer-home" data-sections={sections.join(",")}>
       <div style={{ marginBottom: T.space.lg }}>
         <h1 style={{ ...T.role.title.lg, color: T.content.primary, marginBottom: "3px", display: "flex", alignItems: "center", gap: T.space.sm }}>
-          <Icon name="notebook-pen"/> Scoring
+          {/* The menu's word for this page, and the tab's (design/roles.js "Today"; EXPERIENCE_PASS §1.3). */}
+          <Icon name="notebook-pen"/> Today
         </h1>
         <div style={{ ...line(), display: "flex", flexWrap: "wrap", alignItems: "center", gap: `0 ${T.space.sm}` }}>
           <span>{humanDay(now)}</span>
@@ -328,8 +414,10 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
             ? <ReadState read={phoneRead} onRetry={retry} compact testId="scorer-resume-read"/>
             : (
               <div style={stack(T.space.lg)}>
-                {nowShown.length === 0 && liveElsewhere.length === 0 && (
-                  <p style={line()} data-testid="scorer-resume-empty">Nothing on this phone to resume. A match you start or score here is kept here first.</p>
+                {nowToday.length === 0 && liveElsewhere.length === 0 && (
+                  <p style={line()} data-testid="scorer-resume-empty">
+                    {unfinished.length ? "Nothing on this phone from today. What you started earlier is under Unfinished on this phone." : "Nothing on this phone to resume. A match you start or score here is kept here first."}
+                  </p>
                 )}
                 {/* His side's live fixture, not on this phone: its sentence, and the pad (whose take-over is the route where another device holds it). */}
                 {liveElsewhere.map(({ match: m, state, holder }) => {
@@ -340,11 +428,14 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                   const act = w?.action
                     ? { label: "Open the pad", aria: `Open the pad: ${sidesLine(m)}`, testid: `now-live-${m.id}-open`, onClick: () => open(m) }
                     : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `now-live-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
+                  // The card's state line says "Live": this line only what it does not (17 Dec 2026).
+                  const said = held ?? (w?.label ? `${w.label}${w.note ? `. ${w.note}` : ""}` : w?.note ?? null);
                   return (
-                    // The match card (slice 1): both sides, where it stands, who holds it, and the pad.
+                    // The match card (slice 1): both sides, where it stands, who holds it, and the pad. The demonstration's
+                    // score is its stored scorecard, as Matches draws it (lib/matchCard.js demoScores).
                     <div key={`live-${m.id}`} data-testid={`now-live-${m.id}`} data-state={state}>
-                      <MatchCard size="card" match={m} fold={foldOf(m)} now={now} statusTestid={`now-live-${m.id}-sentence`}
-                        line={held ?? (w?.label ? `${w.label}${w.note ? `. ${w.note}` : ""}` : null)} lineTestid={`now-live-${m.id}-state`}
+                      <MatchCard size="card" match={m} fold={foldOf(m)} scores={live ? null : demoScores(m)} now={now} statusTestid={`now-live-${m.id}-sentence`}
+                        line={said} lineTestid={`now-live-${m.id}-state`} sideTestid={`now-live-${m.id}-side`}
                         action={act} actionPrimary={false}/>
                     </div>
                   );
@@ -352,57 +443,30 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                 {leaseRead && leaseRead.state !== "ok" && leaseRead.state !== "empty" && (
                   <ReadState read={leaseRead} onRetry={retry} compact testId="scorer-lease-read"/>
                 )}
-                {nowShown.map((it) => {
-                  const shown = it.error
-                    ? <p role="alert" style={{ ...line(), color: T.semantic.criticalText }} data-testid={`resume-${it.matchId}-unread`}>Couldn't load this match's balls on this phone. Nothing is deleted.</p>
-                    : it.board
-                    ? <Board {...it.board} size="card" compact testid={`resume-${it.matchId}-board`}/>
-                    : <p style={line()} data-testid={`resume-${it.matchId}-noboard`}>No ball on the board yet.</p>;
-                  const pending = (
-                    <>
-                      {it.kind === "practice" ? "Kept on this phone only: nothing is sent" : pendingWords(it.pending, online)}
-                      {it.savedAt ? ` · saved ${savedAtWords(it.savedAt, now)}` : ""}
-                    </>
-                  );
-                  const resumeAct = { label: "Resume scoring", aria: `Resume scoring: ${it.title}`, testid: `resume-${it.matchId}-open`, onClick: () => openItem(it) };
-                  const closed = (
-                    <p style={line()} data-testid={`resume-${it.matchId}-closed`}>
-                      This match is no longer on your fixture list, so it does not open here. What is saved stays on this phone; the school office can help.
-                    </p>
-                  );
-                  return (
-                    <div key={it.key} data-testid={`resume-${it.matchId}`} data-kind={it.kind} data-pending={it.pending ?? "unknown"} style={stack(T.space.sm)}>
-                      {it.kind === "fixture" && it.match ? (
-                        // A fixture of his side's (slice 1): the match card at its board size, the board under both sides,
-                        // the sentence, what is still to send, and one button.
-                        <MatchCard size="board" match={it.match} fold={foldOf(it.match)} now={now} board={shown} line={pending} lineTestid={`resume-${it.matchId}-pending`}
-                          action={it.openable ? resumeAct : null} actionPrimary={false}>{!it.openable && closed}</MatchCard>
-                      ) : (
-                        // A Pilot or Practice Match is this phone's own sandbox, not a fixture: it has no status to say
-                        // "Live" from (db/165), so it keeps its title and its label over the board.
-                        <>
-                          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `0 ${T.space.sm}` }}>
-                            <p style={strong()}>{it.title}</p>
-                            {labelFor(it)}
-                          </div>
-                          {shown}
-                          <p style={line()} data-testid={`resume-${it.matchId}-pending`}>{pending}</p>
-                          {it.openable ? <Act tone="secondary" testId={resumeAct.testid} label={resumeAct.aria} onClick={resumeAct.onClick}>Resume scoring</Act> : closed}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
+                {nowToday.map((it) => phoneItem(it))}
               </div>
             )}
         </BentoCard>
+
+        {/* Unfinished on this phone: what this phone is part-way through from an earlier day. A Practice Match may be
+            discarded, after a question on the page; a fixture's or Pilot Match's balls are SCRBRD's record, never here. */}
+        {unfinished.length > 0 && (
+          <BentoCard level="b" title="Unfinished on this phone" data-testid="scorer-unfinished">
+            <div style={stack(T.space.lg)}>
+              {discardSaid && <p role="status" data-testid="scorer-discard-said" style={line()}>{discardSaid}</p>}
+              {unfinished.map((it) => phoneItem(it, { discard: true }))}
+            </div>
+          </BentoCard>
+        )}
 
         {/* Start: the pad's own quick-start, opened at its first step. */}
         <BentoCard level="b" title="Start a match" data-testid="scorer-start" data-state={start.state}>
           <div style={stack()}>
             <p style={line()} data-testid="scorer-start-note">{start.note}</p>
             <Act tone="secondary" testId="scorer-start-pilot" label={start.action} onClick={() => onOpenPad && onOpenPad({ start: "pilot" })}>{start.action}</Act>
-            <Act tone="secondary" testId="resume-practice-open" label="Open the pad's start screen" onClick={() => open(null)}>Open the pad</Act>
+            {/* The pad's start screen, named for what is on it: the practice matches on this phone, and the
+                demonstration. "Open the pad" is the live card's words (Kameel, 17 Dec 2026: two on one page). */}
+            <Act tone="secondary" testId="resume-practice-open" label="Practice matches: the pad's start screen" onClick={() => open(null)}>Practice matches</Act>
           </div>
         </BentoCard>
 
@@ -467,14 +531,15 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                     return (
                       // The match card's row (slice 1): the day, both sides, where it stands, then his part in it.
                       <li key={m.id} data-testid={`fixture-${m.id}`} data-group={group} data-state={state}>
-                        <MatchCard size="row" last={n === week.length - 1} match={m} fold={foldOf(m)} now={now} statusTestid={`fixture-${m.id}-sentence`}
+                        <MatchCard size="row" last={n === week.length - 1} match={m} fold={foldOf(m)} scores={live ? null : demoScores(m)} now={now} statusTestid={`fixture-${m.id}-sentence`}
                           innings={said[m.id]?.innings ?? null} resultSaid={said[m.id]?.text ?? null}
                           aside={a ? (
                             <span data-testid={`fixture-${m.id}-appointed`} style={{ ...T.role.label, color: T.brand.accentText }}>
                               Appointed to score{a.appointedAt ? ` · named ${humanDay(a.appointedAt)}` : ""}
                             </span>
                           ) : <span style={{ ...T.role.label, color: T.content.tertiary }}>Your side's fixture</span>}
-                          line={<span style={{ color: T.content.primary, fontWeight: 600 }}>{held ? `Live · ${held}` : w.label}</span>} lineTestid={`fixture-${m.id}-state`}
+                          // What the state line and the sentence do not say already: never "Live" twice, nor "Not started" (17 Dec 2026).
+                          line={(held ?? w.label) ? <span style={{ color: T.content.primary, fontWeight: 600 }}>{held ?? w.label}</span> : null} lineTestid={`fixture-${m.id}-state`}
                           action={act} actionPrimary={false}>
                           {a?.paused && (
                             <p data-testid={`fixture-${m.id}-paused`} style={{ ...line(), color: T.semantic.warningText }}>

@@ -71,7 +71,7 @@ export const EXPORTABLE = Object.freeze({
  */
 export const NAMED_NOT_EXPORTED = Object.freeze([
   // A coach's judgement of a child.
-  "skills", "skills_history", "ratings", "notes", "coaching_points", "targets", "development_since",
+  "skills", "skills_history", "ratings", "notes", "coaching_points", "shared_notes", "targets", "development_since",
   // Another school's boys, on a grant that closes.
   "opposition_squad", "opposition_context", "passport", "passport_consents", "scouting_candidates",
   // Who at a union read his passport (db/124): his family's to see, not a file.
@@ -91,6 +91,8 @@ export const NAMED_NOT_EXPORTED = Object.freeze([
   "consents", "scouting_consent",
   // A child's guardians, and why a link ended.
   "child_links",
+  // Which boys have no guardian who has agreed to the terms, and the count.
+  "guardian_terms_missing", "guardian_terms_count",
   // His figures across matches (GA-I24-I25 D9: compare exports nothing).
   "career", "career_by_season", "matchups", "matchup_coverage",
   // ...and innings by innings (GA-I23 slice 2): one boy's season, never a file.

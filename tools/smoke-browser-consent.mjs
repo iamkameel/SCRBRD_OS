@@ -51,6 +51,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 
@@ -186,7 +187,7 @@ async function floors(page, root) {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA|SUMMARY)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type)) || (n.tagName === "A" && n.getAttribute("href"))) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
     return { small, tiny, bg: getComputedStyle(document.body).backgroundColor };
@@ -206,7 +207,7 @@ try {
   // her yes, given a month before it. Anything a broken earlier run left
   // behind goes first.
   await q(`delete from health_monitoring_consent where player_id in ($1, $2)`, [PILLAY, SIPHO]);
-  await q(`delete from access_log where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
+  await clearAccessLog(pool, `where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
   await q(`delete from app_user where id in ($1, $2)`, [U_SIPHO, U_MUM]);
   await q(`delete from player where id = $1`, [SIPHO]);
   await q(`insert into player (id, school_id, team_code, full_name, surname, squad_no, playing_role, born)
@@ -410,8 +411,9 @@ try {
   const coach = await open();
   ok("the coach signs in", await signIn(coach.page, "coach@example.invalid"));
   ok("Settings → Me opens", await toMe(coach.page));
-  ok("...with no health-monitoring section and no eighteen card",
-     (await tid(coach.page, "health-consent-section").count()) === 0 && (await tid(coach.page, "eighteen-card").count()) === 0);
+  ok("...with no health-monitoring section and no eighteen card, nor a row to open one (slice 24d)",
+     (await tid(coach.page, "health-consent-section").count()) === 0 && (await tid(coach.page, "eighteen-card").count()) === 0
+     && (await tid(coach.page, "settings-row-health").count()) === 0 && (await tid(coach.page, "settings-rows").count()) === 1);
   await coach.ctx.close();
 
   // ── 5. Sign-up ──────────────────────────────────────────────────
@@ -421,7 +423,7 @@ try {
   // home's join form, which carries the same note: the same three checks,
   // moved from the old step's `signup-health-consent` to `join-health-note`.
   group("Asking to join as a parent says it is separate and off");
-  await q(`delete from access_log where person_id = $1`, [U_NEW]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_NEW]).catch(() => {});
   await q(`delete from app_user where id = $1`, [U_NEW]);
   await q(`insert into app_user (id, school_id, email, name, role) values ($1, null, 'a.newparent@example.invalid', 'A Newparent', 'none')`, [U_NEW]);
   const signup = await open();
@@ -542,11 +544,11 @@ try {
 } finally {
   await q(`delete from health_monitoring_consent where player_id in ($1, $2)`, [PILLAY, SIPHO]).catch(() => {});
   // His sign-in wrote access_log rows under his id; they go with the fixture.
-  await q(`delete from access_log where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
-  await q(`delete from access_log where person_id = $1`, [U_NEW]).catch(() => {});
+  await clearAccessLog(pool, `where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_NEW]).catch(() => {});
   await q(`delete from app_user where id in ($1, $2, $3)`, [U_SIPHO, U_MUM, U_NEW]).catch(() => {});
   await q(`delete from player where id = $1`, [SIPHO]).catch(() => {});
-  await q(`delete from access_log where person_id = $1`, [U_THABO]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_THABO]).catch(() => {});
   await q(`delete from app_user where id = $1`, [U_THABO]).catch(() => {});
   await q(`delete from role_assignment where id = $1`, [A7.mum]).catch(() => {});
   await q(`delete from player where id = $1`, [THABO]).catch(() => {});

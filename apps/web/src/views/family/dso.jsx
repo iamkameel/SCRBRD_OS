@@ -15,6 +15,13 @@
  * (SAFEGUARDING_DSO §2.6, SG-1 and SG-8), which is not built. The card says
  * whom to call instead, as Q7 allows ("or let the card say whom to call").
  *
+ * WHILE THE GUARDIAN'S LINK IS NOT SET, IT IS NOT OFFERED (Kameel, 17 Dec
+ * 2026: "Report anonymously … Its link has not been set on this platform
+ * yet"). The card then says what a person can do: the DSO by name, "Raise a
+ * concern", and SAPS and Childline. Presentation only: who may raise a
+ * concern and where it goes are the Safeguarding screen's and the server's,
+ * unchanged (SAFEGUARDING_DSO.md §2.5, §3).
+ *
  * The same words as the Safeguarding screen's own DSO card
  * (views/SafeguardingView.jsx), so a parent reads one thing in two places.
  * Nothing here says whether a concern exists: the card is the same for
@@ -58,7 +65,9 @@ export function DsoCard({ onRaise = null, testid = "dso-card" }) {
         <div key={id} data-testid={`${testid}-school`} style={{ display: "grid", gap: "2px" }}>
           {schools.length > 1 && <Line strong>{s.name}</Line>}
           {s.rows[0].heldAt === "none"
-            ? <Line testid={`${testid}-none`}>This school has not yet appointed a DSO. Please use The Guardian&apos;s app, or phone Childline on 116.</Line>
+            ? <Line testid={`${testid}-none`}>{c.guardianAppUrl
+                ? <>This school has not yet appointed a DSO. Please use The Guardian&apos;s app, or phone Childline on 116.</>
+                : <>This school has not yet appointed a DSO. Please phone Childline on 116.</>}</Line>
             : <>
                 {s.rows[0].heldAt !== "school" && <Line quiet>This school has not yet appointed a DSO. Concerns go to the {ABOVE[s.rows[0].heldAt] ?? "provincial"} DSO instead:</Line>}
                 {s.rows.map((r) => <Line key={r.personId} testid={`${testid}-name`}>{r.name}{s.rows[0].heldAt === "school" ? ", DSO" : ""}</Line>)}
@@ -67,13 +76,13 @@ export function DsoCard({ onRaise = null, testid = "dso-card" }) {
       ))}
       <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
         {onRaise && <Action testid={`${testid}-raise`} onClick={onRaise}>Raise a concern</Action>}
+        {/* Offered only where the deployment has set its link: a way in that does not open is not offered. */}
         {c.guardianAppUrl
-          ? <a href={c.guardianAppUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testid}-anonymous`} className="pressBtn os-state"
+          && <a href={c.guardianAppUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testid}-anonymous`} className="pressBtn os-state"
               style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, display: "inline-flex", alignItems: "center",
                 gap: T.space.xs, border: `1px solid ${T.line.normal}`, color: T.content.primary, textDecoration: "none", ...T.role.control, fontSize: "15px" }}>
               Report anonymously <Icon name="arrow-up-right"/>
-            </a>
-          : <Line quiet testid={`${testid}-anonymous-unset`}>Report anonymously: The Guardian&apos;s app, Cricket South Africa&apos;s safeguarding partner. Its link has not been set on this platform yet.</Line>}
+            </a>}
       </div>
       <Line quiet testid={`${testid}-danger`}>If a child is in danger now, phone SAPS on 10111 or Childline on 116.</Line>
     </Card>

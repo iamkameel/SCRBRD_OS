@@ -28,6 +28,8 @@
  *   POST /api/auth/users/:id/disable · /enable { reason }   the office or the owner (GA-I03,
  *                                                account lifecycle slice 2, db/90)
  *   GET  /api/auth/users/:id/preview             what disabling would cut (db/90)
+ *   GET  /api/auth/users/:id/name                the name on record, before a correction (db/203)
+ *   POST /api/auth/users/:id/name { name, reason? }   the office corrects an adult's name (db/203)
  * and two reads on the governed read path: my_sign_ins, sign_in_claims.
  *
  * ENDING A SESSION (GA-I03, db/85). Removing a way to sign in — yours, or the
@@ -43,10 +45,12 @@
  */
 import { readFileSync } from "node:fs";
 import { AuthError } from "./auth.mjs";
-import { runAsPrincipal, mintToken } from "./auth-db.mjs";
+import { runAsPrincipal, mintToken, redeemMagicLink } from "./auth-db.mjs";
 import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./firebase-verify.mjs";
-import { RateLimit, clientAddress } from "../public/public-api.mjs";
+import { retirePush } from "../notify/push-sign-out.mjs";
+import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
+import { cleanPersonName } from "@scrbrd/policy/person-name";
 /** @import { Pool, Handler, ApiRequest, ApiResponse, ExactHandler } from "../api-types.mjs" */
 /** @import { FirebaseVerifier } from "./firebase-verify.mjs" */
 
@@ -70,6 +74,8 @@ export const TEST_PROJECT = "scrbrd-os-test";
  *     beyond a retry); at the old 20/min with a burst of 10, seventy would
  *     have waited up to three and a half minutes;
  *   a period change, 30 pupils in a lab — inside the burst.
+ * An address that cannot be trusted (limitAddress()) has no bucket; the
+ * per-Google-account one always stands.
  * What it still stops: one address hammering the exchange. A forged token
  * costs one RSA verification (tens of microseconds) and never reaches the
  * database; a real one is limited again per Google account below, so no
@@ -77,6 +83,66 @@ export const TEST_PROJECT = "scrbrd-os-test";
  */
 export const EXCHANGE_RATE = Object.freeze({ perMinute: 120, burst: 40 });
 export const UID_RATE = Object.freeze({ perMinute: 6, burst: 6 });
+
+/**
+ * Redeeming a login code (POST /api/auth/redeem), per address and per email.
+ * Codes cannot be guessed, so this limits flooding, not guessing.
+ *
+ * The address bucket is a classroom's, for the same reason as the exchange's:
+ * a class of pupils on codes redeems through one school address, at once. A
+ * burst of 30 lets a whole class in together; after it, one every two
+ * seconds. The email bucket is a person's, and holds wrong codes only: ten a
+ * minute with a burst of five leaves room for typing it wrong, and a right
+ * code is never refused by it (redeemRoute()).
+ */
+export const REDEEM_RATE = Object.freeze({ perMinute: 30, burst: 30 });
+export const REDEEM_EMAIL_RATE = Object.freeze({ perMinute: 10, burst: 5 });
+
+/**
+ * The redeem route's two limits, each throwing the shared 429 (rateLimited())
+ * when its bucket is empty: byAddress() before the code is looked at,
+ * wrongCode() after one that was not right. State is this process's memory, created once at start and
+ * kept across requests; a restart empties it. An address that cannot be
+ * trusted (limitAddress(): no proxy hops in production, or a private or proxy
+ * range) skips the address bucket; the email bucket always stands.
+ * @param {{ trustProxyHops?: number, now?: () => number, production?: boolean }} [deps]
+ */
+export function redeemLimit({ trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" } = {}) {
+  const byAddress = new RateLimit(now, REDEEM_RATE);
+  const byEmail = new RateLimit(now, REDEEM_EMAIL_RATE);
+  return {
+    /** @param {any} req */
+    byAddress(req) {
+      const address = limitAddress(req, trustProxyHops, production);
+      if (address !== null && byAddress.take(address)) throw rateLimited();
+    },
+    /** @param {unknown} email */
+    wrongCode(email) {
+      if (typeof email === "string" && email.trim()
+          && byEmail.take(email.trim().toLowerCase().slice(0, 320))) throw rateLimited();
+    },
+  };
+}
+
+/**
+ * POST /api/auth/redeem { email, code, deviceId }. The code is looked up
+ * first, and a right one signs in whatever the email's bucket holds; a wrong
+ * one takes a token from it. The bucket is kept by the email as typed, so a
+ * wrong code is answered the same whether or not an account has that email.
+ * @param {{ pool: Pool, secret: string, limit: ReturnType<typeof redeemLimit> }} deps
+ * @returns {ExactHandler}
+ */
+export function redeemRoute({ pool, secret, limit }) {
+  return async (body, req) => {
+    limit.byAddress(req);
+    try {
+      return await redeemMagicLink(pool, secret, { email: body?.email, code: body?.code, deviceId: body?.deviceId });
+    } catch (/** @type {any} */ e) {
+      if (e instanceof AuthError && e.code === "invalid_or_expired_code") limit.wrongCode(body?.email);
+      throw e;
+    }
+  };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const err = (/** @type {string} */ code, /** @type {number} */ status) => Object.assign(new Error(code), { code, status });
@@ -100,6 +166,9 @@ export function verifierFromEnv({ env = process.env, dev }) {
   return { verifier: firebaseVerifier({ projectId, fetchKeys: async () => ({ keys, maxAgeSec: 3600 }) }), test: true };
 }
 
+/** Who corrects whose name (db/203; Kameel, 23 Dec 2026), said with every refusal that is about authority. */
+const WHO_RENAMES = "The school office corrects most people's, the principal corrects senior staff's, and SCRBRD corrects a principal's.";
+
 /**
  * Each refusal on the signed-in routes: its status and the sentence the
  * screen shows. Never the provider's uid; never whether an account exists.
@@ -121,6 +190,9 @@ export const SIGN_IN_REFUSALS = {
   // db/122 §1d (Kameel, 29 Oct 2026): a pupil's claim is answered by the
   // people shown its addresses, the school office and the principal.
   office_only:            [403, "This is a pupil's account. The school office or the principal answers its sign-in requests."],
+  // db/198 (Kameel, 17 Dec 2026): who made or checked a parent's link to a
+  // child does not also confirm whose Google account opens hers.
+  guardian_link_yours:    [403, "You made or checked this parent's link to a child, so a colleague at the office confirms her sign-in."],
   cannot_disable_yourself:[403, "You cannot disable or enable your own account. Ask a colleague at the office."],
   stale_sign_in:          [401, "For your security, sign in with Google again, then add it."],
   // Account lifecycle slice 2 (db/90): disable and enable carry a reason; the
@@ -128,6 +200,15 @@ export const SIGN_IN_REFUSALS = {
   reason_required:        [422, "Say why, in at least ten characters. It goes on the school's record, not to the person."],
   reason_too_long:        [422, "Keep the reason under 2,000 characters."],
   other_school:           [403, "Also holds roles at another school. This account cannot be disabled from here."],
+  // db/203: the office corrects an adult's name.
+  cannot_rename_yourself: [403, `You cannot change your own name here. ${WHO_RENAMES}`],
+  pupils_name:            [409, "This is a pupil's account. A pupil's name is changed on his player record, in Squad."],
+  name_required:          [422, "Give the name, two letters at least."],
+  name_too_long:          [422, "That name is too long. Keep it to 80 characters."],
+  name_letters:           [422, "Use letters, spaces, hyphens and apostrophes only. A full stop goes after a word or an initial, with a space after it. Write a click as !, straight before a letter."],
+  name_unchanged:         [422, "That is already the name on record."],
+  name_changed:           [409, "Somebody else has changed this name since you opened it. Check the name on record, and save again if yours is right."],
+  name_in_use:            [409, "There is already somebody with that name here. Say why, and save again."],
   // D21: a dead token's holder is told the same for every reason (db/85).
   session_revoked:        [401, "You were signed out. Sign in again."],
   refused:                [409, "The database refused this."],
@@ -144,6 +225,25 @@ const refuse = (code, res, own = null) => {
 };
 
 /**
+ * The refusals a rename shares with disabling an account, in a rename's words
+ * (db/203). Which other school is never said, nor what role anybody holds: the
+ * same sentence says who corrects whose name, whoever it is about.
+ * @type {Record<string, string>}
+ */
+export const RENAME_REFUSALS = {
+  not_permitted:   `You cannot change this person's name here. ${WHO_RENAMES}`,
+  superadmin_only: "This account belongs to the platform. Only SCRBRD can change its name.",
+  other_school:    "This person also holds a role at another school, so only SCRBRD can change the name. Ask SCRBRD to correct it.",
+};
+
+/**
+ * Who disables whose account (db/90; db/204, Kameel, 23 Dec 2026), said with
+ * every refusal of a disable or its preview that is about authority. The same
+ * sentence whoever it is about, so it never says what role anybody holds.
+ */
+export const DISABLE_REFUSED = "You cannot disable this account. The school office disables most people's, the principal disables the office's and the director of sport's, and SCRBRD disables a principal's and the rest.";
+
+/**
  * The honesty model (SCRBRD-140 §3.6): the same refusal, said to the boy
  * himself when he adds Google to his own account from Me. The office's
  * words above are for the office confirming somebody else's claim; his are
@@ -152,9 +252,9 @@ const refuse = (code, res, own = null) => {
 export const OWN_PAGE_WAITING = "Your school knows this account is yours. A parent or guardian needs to say yes before Google can open it, through the school's signed consent form. Ask a parent or guardian, or the school office. Until then, keep signing in with your code.";
 
 /**
- * @param {{ pool: Pool, secret: string, verifier: FirebaseVerifier, trustProxyHops?: number, now?: () => number }} deps
+ * @param {{ pool: Pool, secret: string, verifier: FirebaseVerifier, trustProxyHops?: number, now?: () => number, production?: boolean }} deps
  */
-export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now = Date.now }) {
+export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
   const byAddress = new RateLimit(now, EXCHANGE_RATE);
   const byUid = new RateLimit(now, UID_RATE);
 
@@ -188,7 +288,8 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
   const setActive = async (client, id, active, reason) => {
     const { rows: [r] } = await client.query(`select * from account_set_active($1, $2, $3)`,
                                              [id, active, typeof reason === "string" ? reason : null]);
-    return r?.ok ? { ok: true, active: r.active } : { ok: false, reason: r?.reason };
+    return r?.ok ? { ok: true, active: r.active }
+                 : { ok: false, reason: r?.reason, ...(!active && r?.reason === "not_permitted" ? { detail: DISABLE_REFUSED } : {}) };
   };
   const idOf = (/** @type {ApiRequest} */ req) => {
     const id = String(req.params?.id ?? "");
@@ -198,11 +299,12 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
 
   /** @type {ExactHandler} */
   const exchange = async (body, req) => {
-    if (byAddress.take(clientAddress(/** @type {any} */ (req), trustProxyHops))) throw err("rate_limited", 429);
+    const address = limitAddress(req, trustProxyHops, production);
+    if (address !== null && byAddress.take(address)) throw rateLimited();
     const deviceId = typeof body?.deviceId === "string" ? body.deviceId.trim() : "";
     if (!deviceId || deviceId.length > 200) throw new AuthError("missing_device");
     const id = await verifier.verify(body?.idToken);
-    if (byUid.take(`${id.provider}:${id.uid}`)) throw err("rate_limited", 429);
+    if (byUid.take(`${id.provider}:${id.uid}`)) throw rateLimited();
     const { rows } = await pool.query(`select * from auth_identity_sign_in($1, $2, $3, $4)`,
                                       [id.provider, id.uid, id.email, id.name]);
     const r = rows[0] ?? { outcome: "refused" };
@@ -271,16 +373,20 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     }),
 
     // POST /api/auth/sign-out-everywhere — every token and pad credential
-    // this person holds ends, this one included (db/85). An API route; no
-    // screen calls it yet.
+    // this person holds ends, this one included (db/85), and so does every
+    // push registration of his: a phone nobody is signed in on shows nothing.
+    // An API route; no screen calls it yet.
     signOutEverywhere: signedIn(async (_req, client) => {
+      await retirePush(client, { everywhere: true });
       const { rows: [r] } = await client.query(`select * from auth_sign_out_everywhere()`);
       return r?.ok ? { ok: true, signedOut: true } : { ok: false, reason: r?.reason };
     }),
 
     // POST /api/auth/users/:id/disable · /enable { reason } — the office or
-    // the owner, under db/81's rule for acting on somebody else's account,
-    // saying why (ten characters or more: reason_required). Disabling ends
+    // the owner, under db/81's rule for acting on somebody else's account; to
+    // disable, also the principal, for his office and his director of sport
+    // (db/204 account_disable_refusal()). Saying why (ten characters or more:
+    // reason_required). Disabling ends
     // every session and pad credential the account holds; enabling brings
     // none back, and tells the person, never why (db/85, db/90). The reason
     // goes to the database as it came; the database trims and checks it.
@@ -289,13 +395,43 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
 
     // GET /api/auth/users/:id/preview — what disabling the account would cut
     // (db/90 account_offboard_preview()): counts, and the fixtures of the
-    // scoring tokens it holds; never a child's name. Refused by the same rule
-    // as the act, first, so a stranger learns nothing.
+    // scoring tokens it holds; and, by name, the minors nobody else could
+    // answer for while it is off (db/204 account_only_parent_for()), each only
+    // where this reader may read him. Refused by the same rule as the act,
+    // first, so a stranger learns nothing.
     preview: signedIn(async (req, client) => {
       const { rows: [r] } = await client.query(`select * from account_offboard_preview($1)`, [idOf(req)]);
-      if (!r?.ok) return { ok: false, reason: r?.reason };
+      if (!r?.ok) return { ok: false, reason: r?.reason, ...(r?.reason === "not_permitted" ? { detail: DISABLE_REFUSED } : {}) };
+      const { rows: only } = await client.query(`select * from account_only_parent_for($1)`, [idOf(req)]);
       return { ok: true, active: r.active, sessions: r.sessions, padCredentials: r.pad_credentials,
-               scoringTokens: r.scoring_tokens ?? [], duties: r.duties, lifts: r.lifts, children: r.children };
+               scoringTokens: r.scoring_tokens ?? [], duties: r.duties, lifts: r.lifts, children: r.children,
+               onlyParentFor: only.map((x) => ({ name: x.player_name, otherOff: x.other_off })) };
+    }),
+
+    // GET /api/auth/users/:id/name — the name on record, and how many match
+    // sheets still to be played a new one would change (db/203
+    // account_rename_preview()). Refused as the act is.
+    namePreview: signedIn(async (req, client) => {
+      const { rows: [r] } = await client.query(`select * from account_rename_preview($1)`, [idOf(req)]);
+      if (!r?.ok) return { ok: false, reason: r?.reason, detail: RENAME_REFUSALS[r?.reason] };
+      return { ok: true, name: r.name, sheets: r.sheets };
+    }),
+
+    // POST /api/auth/users/:id/name { name, from, reason? } — `from` is the
+    // name the form was opened on, as it was read, not tidied. The office corrects an
+    // adult's name, and the principal his senior staff's (db/203 account_rename()), which decides who may, records
+    // the change and tells the person. The name's rule is asked here first
+    // only so that a misspelt request never reaches the database.
+    rename: signedIn(async (req, client) => {
+      const id = idOf(req);
+      const c = cleanPersonName(req.body?.name);
+      if (!c.ok) return { ok: false, reason: c.reason };
+      const { rows: [r] } = await client.query(`select * from account_rename($1, $2, $3, $4)`,
+                                               [id, c.name, typeof req.body?.from === "string" ? req.body.from : null,
+                                                typeof req.body?.reason === "string" ? req.body.reason : null]);
+      if (r?.reason === "name_in_use") return { ok: false, reason: r.reason, detail: `There is already a ${c.name} here. Say why, and save again.` };
+      if (!r?.ok) return { ok: false, reason: r?.reason, detail: RENAME_REFUSALS[r?.reason] };
+      return { ok: true, name: r.name, was: r.was, sheets: r.sheets, told: r.told };
     }),
   };
 }

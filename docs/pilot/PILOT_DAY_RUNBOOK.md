@@ -1,5 +1,7 @@
 # Pilot match day runbook
 
+The pilot is now two matches, on dates the school sets: read `PILOT_PLAN.md` first (Kameel, 24 Dec 2026). The dates below are from the plan before it. What to do on the day still stands.
+
 Saturday 5 December 2026. Westville Boys' High School v [opponent]. One fixture scored on the app and shown on the pavilion screen.
 
 Pilot date: Saturday 5 December 2026 (Kameel, 27 Nov 2026; first set for 31 October on 15 Oct). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on the demo copy on 27 Nov (done); solo run 2 and the production verify before the go/no-go; go/no-go on Friday 4 Dec.
@@ -28,10 +30,14 @@ These are roles, not names. The numbers for each role are on the printed card ea
 
 ### Check the server
 
-1. Open `https://scrbrd.onrender.com/api/health` in a browser. The free service sleeps when idle, so the first answer can take up to a minute; open it 30 minutes before the toss.
+1. Open `https://app.scrbrd.co.za/api/health` in a browser. The free service sleeps when idle, so the first answer can take up to a minute; open it 30 minutes before the toss.
 2. It must show `"ok":true` and `"db":"ok"`.
 3. It must show `"public":"on"`. If it says `off`, the pavilion screen cannot work. Public pages stay off until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing. The switch is in the app: a platform account opens `/app/platform`, the **Public pages** part, and presses **Switch the public pages on** (or **Switch the public pages off**); every change asks for a reason and lands in the **Control log** on the same page. The `PUBLIC_PAGES` environment variable is only the deploy-time guard the platform team uses as a fallback (`DEPLOYING.md`, "Turning the public pages on"); both must say on.
 4. `"auth":"token_only"` is right for the pilot. `"auth":"dev_login_enabled"` means a test server.
+
+### Take the backup
+
+The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). If it fails, the match goes on and the paper scorebook is the record.
 
 ### Who switches what
 
@@ -42,16 +48,16 @@ These are roles, not names. The numbers for each role are on the printed card ea
 ### Phones and accounts
 
 1. Charge both scorers' phones and restart them.
-2. Each scorer opens `https://scrbrd.onrender.com/app` on their own phone (the home page at `https://scrbrd.onrender.com` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
+2. Each scorer opens `https://app.scrbrd.co.za/app` on their own phone (the home page at `https://app.scrbrd.co.za` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
 3. If the screen says **Waiting for your school office**, the office has not linked that account yet. Ask the school office.
 4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. While it is upcoming its button reads **Start scoring**; once live it reads **Resume scoring**. If there is no button, that account is not offered scoring: tell the school office.
-5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start Practice Match**. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted.
+5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start practice match**. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted.
 6. **Do not** score balls on the real fixture before the match.
 
 ### Pavilion screen
 
 1. Someone who may publish Westville Boys' High School's side (the director of sport or the office) taps the fixture's card on Matches, then **Match details**. Under **Public page** they tap **Publish** for the home side. If Westville Boys' High School is the away side, the home school publishes its own side.
-2. A **Ground display** section appears with a link and a QR code. Choose **Floodlit** or **Daylight**, **Normal (12 s)** or **Long (24 s)**, and tick **Reduce motion** if wanted. The choices travel in the link.
+2. A **Ground display** section appears in three steps, with **Copy the display link**, **Open it here** and a QR code. Switch on **Daylight**, **Long panels (24 seconds)** or **Reduce motion** if wanted. The choices travel in the link.
 3. Open that link in the pavilion screen's browser: [match link from Matches]. Nobody signs in on it and nothing on it can be pressed.
 4. Before the toss it shows **Before the toss** and "The board opens with the first ball."
 5. If it says "This page is not available", the link is wrong or the match is not public (the side is not published, or public pages are off).
@@ -180,6 +186,7 @@ Another school's boy's details, a name on the pavilion screen where a position s
 3. In the Match Centre tap the fixture's card, then **Scorecard**, and compare with the umpires' book.
 4. The public page is at the link in the **Public page** panel: [match link from Matches]. Only players whose family has consented are named; everyone else is shown by position.
 5. To take the public page down, tap **Withdraw** in the same panel.
+   Once every phone says **Sent**, Kameel takes the second backup ([MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md)).
 6. The result is made official in two steps (Kameel, 2–3 Dec 2026). The match's appointed umpire confirms it in the Match Centre, and it is published as **Provisional**: the public keeps that word until the school's director of sport acknowledges it. The director then has 48 hours from the end of the match to acknowledge it or query it. After 48 hours staff read **Pending**, the public still reads **Provisional**, and the director gets one reminder a day, sent between 08:00 and 20:00, until nothing is outstanding. A scorer never confirms; a scorer scores.
 
 ---

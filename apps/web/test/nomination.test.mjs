@@ -14,9 +14,9 @@
  *   node --import ./tools/register-jsx.mjs apps/web/test/nomination.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { captainLead, dayName, dayTime, mineWords, nominateConfirmWords, nominateLabel, nominationRows, nominatorWord,
+import { captainLead, captainMarkWords, dayName, dayTime, mineWords, nominateConfirmWords, nominateLabel, nominationRows, nominatorWord,
          staffLine, NO_AWARD_WORDS } from "../src/lib/nomination.js";
-import { CAPTAIN_WORDS, NOMINATION_WORDS, captainWords, nominationWords } from "../../../services/api/write/nomination-api.mjs";
+import { CAPTAIN_WORDS, NOMINATION_WORDS, captainWords, nominationWords, overAt } from "../../../services/api/write/nomination-api.mjs";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(d).slice(0, 240)}`); } };
@@ -82,6 +82,22 @@ ok("each of match_nomination_decide()'s own answers", decideReasons.every((r) =>
 ok("...and R6's come through in R6's words, the guardian told who decides",
    nominationWords("guardian_conflict", "principal") === "You are his guardian, so the principal decides."
    && nominationWords("not_verified", null).startsWith("Player of the Match is decided once"));
+
+group("When the scorer marked the captain (db/204), for whoever decides");
+ok("before a ball", captainMarkWords({ innings: 0, over: null }) === "Captain marked by the scorer before the first ball");
+ok("at an over", captainMarkWords({ innings: 0, over: 7 }) === "Captain marked by the scorer at over 7");
+ok("in the second innings", captainMarkWords({ innings: 1, over: 3 }) === "Captain marked by the scorer at over 3 of the second innings"
+   && captainMarkWords({ innings: 1, over: null }) === "Captain marked by the scorer before the first ball of the second innings");
+ok("nothing where he did not", captainMarkWords(null) === null && captainMarkWords(undefined) === null);
+{
+  const evs = (...types) => [{ seq: 1, innings: 0, kind: "innings_start", payload: { battingTeam: "A", bowlingTeam: "B", overs: 20, squad: [{ id: "p1", name: "One" }, { id: "p2", name: "Two" }, { id: "p3", name: "Three" }] } },
+    ...types.map((t, i) => ({ seq: i + 2, innings: 0, kind: "ball", ball_type: t, value: t === "run" ? 1 : 0, payload: {} }))];
+  const six = evs("run", "run", "run", "run", "run", "run", "run");
+  ok("no ball yet is no over", overAt(six, {}, 1).over === null && overAt(six, {}, 0).over === null);
+  ok("the first ball is the first over, and so is the sixth; the seventh is the second",
+     overAt(six, {}, 2).over === 1 && overAt(six, {}, 7).over === 1 && overAt(six, {}, 8).over === 2, [2, 7, 8].map((n) => overAt(six, {}, n).over).join());
+  ok("a wide first is the first over", overAt(evs("wide"), {}, 2).over === 1, JSON.stringify(overAt(evs("wide"), {}, 2)));
+}
 
 group("The screens");
 const block = readFileSync(new URL("../src/views/matchcentre/captainPotm.jsx", import.meta.url), "utf8");

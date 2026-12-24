@@ -369,7 +369,20 @@ group("WL  Workload and wellness: his staff and him, never a team-mate");
   ok("fitness sets no guideline and shares nothing (it is not paged either)",
      reach("fitness", ["player.workload.plan", "wellness.alert", "wellness.share"]).length === 0);
   ok("a guardian reads no wellness record by standing (a share is an act, §6.3)",
-     !caps("guardian").includes("wellness.read") && !caps("guardian").includes("player.workload.read"));
+     !caps("guardian").includes("wellness.read"));
+  // Changed 24 Dec 2026 (db/207). It said a guardian holds no
+  // player.workload.read either; Kameel: "Parents must be able to see what a
+  // child can see ... if a child can see their own skills matrix, a parent
+  // should be able to see that."
+  ok("a guardian reads her child's skills, load and conduct record, as he does (Kameel, 24 Dec 2026)",
+     ["player.development.read", "player.workload.read", "discipline.read"]
+       .every((c) => caps("guardian").includes(c) && caps("selfaccess").includes(c)));
+  ok("...names him to do it, and writes none of it: no nets band, no score, no matter",
+     SUBJECT_SCOPED_ROLES.includes("guardian")
+       && reach("guardian", ["player.workload.write", "player.development.write", "discipline.write", "wellness.read"]).length === 0,
+     reach("guardian", ["player.workload.write", "player.development.write", "discipline.write", "wellness.read"]).join());
+  ok("...and coaches' notes stay the coaches' own: neither she nor he holds player.note.read or .write",
+     ["guardian", "selfaccess", "player"].every((r) => reach(r, ["player.note.read", "player.note.write"]).length === 0));
   ok("the boy records his own nets band and reads his own load",
      ["player.workload.read", "player.workload.write"].every((c) => caps("selfaccess").includes(c)));
   ok("the director of sport appoints the fitness coach; the office does not",
@@ -664,8 +677,12 @@ group("READERS Q10–Q16  the narrowed reads stay narrow");
   ok("...a team-scoped role, so his own side is the whole of its reach", TEAM_SCOPED_ROLES.includes("coach"));
   ok("Q14  a pupil reads no access log: neither of his bundles holds audit.read (from eighteen, through its own door, when built)",
      !caps("player").includes("audit.read") && !caps("selfaccess").includes("audit.read"));
-  ok("Q15  a parent reads no disciplinary record: the letter stays the channel",
-     !caps("guardian").includes("discipline.read"));
+  // Changed 24 Dec 2026 (db/207). Q15 said a parent reads no disciplinary
+  // record; Kameel: "Parents must be able to see what a child can see." The
+  // boy reads the records about him, so she reads those, and files none.
+  ok("Q15  a parent reads the disciplinary records about her own child, as he does, and files none",
+     caps("guardian").includes("discipline.read") && caps("selfaccess").includes("discipline.read")
+       && !caps("guardian").includes("discipline.write") && SUBJECT_SCOPED_ROLES.includes("guardian"));
   ok("Q16  a child's own ID number is never drawn on his screen: selfaccess holds no player.identity.read",
      !caps("selfaccess").includes("player.identity.read"));
   ok("...and the office still holds it, so his right of access is met on request",

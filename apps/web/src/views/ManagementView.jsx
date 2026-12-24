@@ -153,6 +153,7 @@ const AUDIT_KINDS = [
   ["recognition", "Honours"],
   // db/172: a boy's date of birth recorded, corrected or imported.
   ["dob", "Dates of birth"],
+  ["name", "Names"],
 ];
 const AUDIT_PAGE = 25;
 // A row with nobody behind it. A grant made by a seed or a migration has no
@@ -301,6 +302,28 @@ function GroundDuties({ role }) {
   );
 }
 
+// Which sides a coach is given, where his request named none: each ticked by
+// the office. The whole school is a tick of its own, by name, that ticks them all.
+function SidesField({ id, teams, value, disabled, onChange }) {
+  const all = teams.length > 0 && value.length === teams.length;
+  const box = (key, label, checked, set) => (
+    <label key={key} data-testid={`request-side-${id}-${key}`} style={{display:"inline-flex",alignItems:"center",gap:"8px",minHeight:"44px",padding:"0 12px",boxSizing:"border-box",
+      border:`1px solid ${checked?D.emerald:D.border}`,borderRadius:D.sm,background:D.surf2,cursor:disabled?"not-allowed":"pointer",fontFamily:D.body,fontSize:"13px",color:D.textPrimary}}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e)=>set(e.target.checked)} style={{width:"20px",height:"20px",margin:0,flexShrink:0}}/>
+      {label}
+    </label>
+  );
+  return (
+    <fieldset data-testid={`request-sides-${id}`} style={{width:"100%",minWidth:0,border:"none",margin:0,padding:0}}>
+      <legend style={{padding:0,marginBottom:"6px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Which side? Only the sides you tick are given.</legend>
+      <div style={{display:"flex",flexWrap:"wrap",gap:"8px"}}>
+        {teams.map((t)=>box(t, t, value.includes(t), (on)=>onChange(teams.filter((x)=>x===t?on:value.includes(x)))))}
+        {teams.length>1&&box("all", `The whole school: all ${teams.length} sides`, all, (on)=>onChange(on?[...teams]:[]))}
+      </div>
+    </fieldset>
+  );
+}
+
 // The requests this person may answer, from the server's own word
 // (`decidable`). A guardian's or a pupil's needs the child named from the
 // roster before it can be granted; the select is drawn only for those.
@@ -326,14 +349,15 @@ function RequestsPanel({ role, players }) {
   const teams = [...new Set(players.map((p) => p.team).filter(Boolean))].sort();
   const decide = async (r, grant) => {
     if (busy) return;
-    const team = side[r.id] || r.team || null;
+    // The sides ticked here, or the one the request names.
+    const sides = needsSide(r) ? side[r.id] ?? [] : r.team ? [r.team] : [];
     const label = ROLES[r.role]?.label ?? r.role;
     setBusy(r.id);
     setSaid((m) => { const { [r.id]: _dropped, ...rest } = m; return rest; });
     try {
-      await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: team,
+      await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: sides[0] ?? null, ...(grant && sides.length > 1 ? { teamCodes: sides } : {}),
         ...(grant && form[r.id]?.on === true ? { formOnFile: true, formSignedBy: (form[r.id].by ?? "").trim() || undefined, formSignedOn: form[r.id].date || undefined } : {}) } });
-      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: decidedWords(grant, label, team) } }));
+      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: decidedWords(grant, label, sides) } }));
     } catch (e) {
       setSaid((m) => ({ ...m, [r.id]: { ok: false, text: decideWords(e) } }));
     }
@@ -343,7 +367,7 @@ function RequestsPanel({ role, players }) {
   const needsChild = (r) => ["guardian", "player", "selfaccess", "enquiry"].includes(r.role);
   // A coach is a coach of a side; a request that named none is granted by naming one here.
   const needsSide = (r) => ["coach", "assistantcoach", "teammanager"].includes(r.role) && !r.team;
-  const ready = (r) => (!needsChild(r) || pick[r.id] || r.playerId) && (!needsSide(r) || side[r.id])
+  const ready = (r) => (!needsChild(r) || pick[r.id] || r.playerId) && (!needsSide(r) || (side[r.id] ?? []).length > 0)
     && (form[r.id]?.on !== true || formReady({ signedBy: form[r.id].by, signedOn: form[r.id].date }));
   const setFormOf = (id, k, v) => setForm((m) => ({ ...m, [id]: { ...(m[id] ?? {}), [k]: v } }));
   const line = (id, x) => (
@@ -390,10 +414,7 @@ function RequestsPanel({ role, players }) {
             </div>
           )}
           {needsSide(r)&&(
-            <select value={side[r.id]||""} onChange={(e)=>setSide((p)=>({...p,[r.id]:e.target.value}))} aria-label="Which side" style={sel}>
-              <option value="">Which side?</option>
-              {teams.map((t)=><option key={t} value={t}>{t}</option>)}
-            </select>
+            <SidesField id={r.id} teams={teams} value={side[r.id] ?? []} disabled={!!busy} onChange={(v)=>setSide((p)=>({...p,[r.id]:v}))}/>
           )}
           <button onClick={()=>decide(r,true)} disabled={!ready(r)||!!busy} data-testid={`request-grant-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:"none",cursor:"pointer",background:D.emerald+"22",color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Grant</button>
           <button onClick={()=>decide(r,false)} disabled={!!busy} data-testid={`request-decline-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.border}`,cursor:"pointer",background:"transparent",color:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Decline</button>

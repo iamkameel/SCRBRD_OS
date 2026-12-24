@@ -19,6 +19,8 @@ Three rules, none negotiable:
 
 It takes about 30 minutes. It costs nothing on the free plans.
 
+The pad itself, for a teacher to tap, needs none of this: open `/app/demo?home=Westville%201XI` on the phone (production or the demo copy), then Share → Add to Home Screen (iPhone, Safari) or ⋮ → Add to Home screen (Android, Chrome), and open it once from the new icon while there is signal; after that it opens with none.
+
 ## 1. Make the two SQL files
 
 On a computer with the repository and Node:
@@ -107,7 +109,7 @@ Environment:
 | `SESSION_SECRET` | a new random 32+ characters. Set it even though development does not insist: without it, every restart (the free service sleeps) signs everyone out and breaks a handover in progress |
 | `PUBLIC_PAGES` | `on` — only for the ground display and public-page steps |
 | `PUBLIC_PSEUDONYM_SECRET` | another new random 32+ characters, different from `SESSION_SECRET` |
-| `PUBLIC_TRUST_PROXY_HOPS` | `1` |
+| `PUBLIC_TRUST_PROXY_HOPS` | `3` on Render (Cloudflare and Render each add to the header; seen on both services, 23 Dec 2026). To check it: after the first five visits the server's `limits: proxy check` line must say "public in 5" |
 | `PUBLIC_NAME_INITIALS` | `on` — the 18 Nov names: a boy without public consent is "R ••••••" on the public page and the ground display (`DEPLOYING.md`). Development only; production ignores it |
 
 Leave these unset: `GOOGLE_WEATHER_API_KEY`, `SUPABASE_URL`,
@@ -122,7 +124,7 @@ in without a code (section 4).
 1. Open `https://<demo service>.onrender.com/api/health`. The first answer can
    take up to a minute. You should see `"ok":true`, `"db":"ok"`,
    `"auth":"dev_login_enabled"` and `"public":"on"`.
-2. Open `https://scrbrd.onrender.com/api/health` (production). It must still
+2. Open `https://app.scrbrd.co.za/api/health` (production). It must still
    say `"auth":"token_only"`. If production ever says `dev_login_enabled`,
    remove `ALLOW_DEV_LOGIN` from production at once and tell me.
 3. Open `https://<demo service>.onrender.com/app`. Under the sign-in form, the

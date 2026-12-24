@@ -127,6 +127,9 @@ export function schoolOf(rows, names) {
  *   parent   her Matches, on that fixture           Family, his Health, for her own child     (no destination)
  *   pupil    his Matches, on that fixture           Me, for his own injury alone              (no destination)
  *
+ * and, about skills (a note his coach shared, db/208): a parent her child's Skills, on his card in Family; the boy
+ * his Skills, from Me; staff nowhere (no staff notice carries it as a subject).
+ *
  * Offered only where the reader's menu (useNav) already holds that destination; a parent's and a pupil's are only
  * ever their own app's, never a staff screen. Nothing for a notice with no subject, for the system's "A notice was
  * withdrawn" (it points at what was taken back), for a safeguarding notice (a DSO's has its own "Open the inbox")
@@ -147,11 +150,15 @@ export function subjectLink(n, { persona, nav, kids = [], self = null }) {
     if (kind === "injury" && has("family") && child) {
       return { to: "family", words: "See his health history", door: { child, panel: "health" }, find: `[data-testid="family-open-health-${child}"]` };
     }
+    if (kind === "skills" && has("family") && child) {
+      return { to: "family", words: "See his skills", door: { child, panel: "skills" }, find: `[data-testid="family-open-skills-${child}"]` };
+    }
     return null;
   }
   if (persona === "pupil") {
     if (kind === "match" && has("mymatches")) return { to: "mymatches", words: "See the fixture", match: n.subjectId };
     if (kind === "injury" && has("me") && self && n.subjectPerson === self) return { to: "me", words: "See your health history" };
+    if (kind === "skills" && has("me") && self && n.subjectPerson === self) return { to: "me", words: "See your skills", find: '[data-testid="me-skills-open"]' };
     return null;
   }
   if (kind === "match" && has("matches")) return { to: "matches", words: "See the fixture", match: n.subjectId };

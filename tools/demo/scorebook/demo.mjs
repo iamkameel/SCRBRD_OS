@@ -29,11 +29,12 @@
  * Ferndale High (demo)" → Import a scorebook → add page-1.png and
  * page-2.png → Next: the card → Read the pages (Innings 1, Hilton batted).
  * To read the demo pages with the real provider instead, start the API with
- * ANTHROPIC_API_KEY set and SCOREBOOK_READER_REPLAY unset (invented pages
+ * SCOREBOOK_READER_API_KEY set and SCOREBOOK_READER_REPLAY unset (invented pages
  * only, never a real book, until the sign-off).
  */
 import pg from "pg";
 import { ownerUrl } from "../../db-url.mjs";
+import { dbConfig } from "../../../services/api/db-tls.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const OPPONENT = "Ferndale High (demo)";
@@ -43,7 +44,7 @@ if (process.env.NODE_ENV === "production") {
   console.error("✗ refusing: NODE_ENV=production. The reader is switched on in production only by the platform, after the sign-off.");
   process.exit(2);
 }
-const pool = new pg.Pool({ connectionString: ownerUrl() });
+const pool = new pg.Pool(dbConfig(ownerUrl(), {}));
 try {
   const seed = (await pool.query(
     `select (select count(*) from app_user where email like '%@example.invalid')::int as dev,

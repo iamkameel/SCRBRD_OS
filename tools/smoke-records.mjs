@@ -87,12 +87,20 @@ async function seal(m, inn, reason = "declared") {
   await ev(m, inn, "innings_end", { payload: { reason, confirmed: c } });
 }
 const squad = Array.from({ length: 11 }, (_, i) => ({ id: `records-${i + 1}`, name: `Records ${i + 1}` }));
-/** A match of the 1XI: his innings (runs off the bat, "W" a wicket), then the visitors all out. */
+/**
+ * A match of the 1XI, about `daysAgo` ago and always in this school season:
+ * the staff's list is this season's (D22). In January, when forty days do not
+ * fit between the season's first day and now, the matches keep their order and
+ * share out the days there are.
+ *
+ * His innings (runs off the bat, "W" a wicket), then the visitors all out. */
 async function match(opponent, daysAgo, competition, balls, striker, { sealed = true } = {}) {
   const [{ id }] = await q(
     `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status, competition_id)
-     values ($1, '1XI', $2, now() - ($3 || ' days')::interval, 'cricket', 'T20', 20, 'live', $4) returning id`,
-    [HIL, opponent, String(daysAgo), competition]);
+     values ($1, '1XI', $2, 
+             now() - least(interval '40 days', now() - (season_cutoff(sa_today())::timestamp at time zone 'Africa/Johannesburg')) * ($3::float8 / 40),
+             'cricket', 'T20', 20, 'live', $4) returning id`,
+    [HIL, opponent, daysAgo, competition]);
   await ev(id, 0, "innings_start", { payload: { battingTeam: "1XI", bowlingTeam: opponent, squad, overs: 20 } });
   for (const x of balls) await ev(id, 0, "ball", x === "W" ? { t: "W", v: 0, s: striker } : { t: "run", v: x, s: striker });
   if (sealed) await seal(id, 0);

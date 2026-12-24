@@ -17,11 +17,11 @@ import { spawnSync } from "node:child_process";
 
 export const WEB_TEST_ROOT = "apps/web/dist-test";
 
-/** @returns {{ ok: boolean, out: string }} */
-export function buildWebForWalk() {
+/** @param {Record<string, string>} [more]  a walk's own VITE_* beside these @returns {{ ok: boolean, out: string }} */
+export function buildWebForWalk(more = {}) {
   const made = spawnSync("pnpm", ["--filter", "@scrbrd/web", "exec", "vite", "build", "--outDir", "dist-test", "--emptyOutDir"], {
     env: { ...process.env, SCRBRD_TEST_HOOKS: "1",
-           VITE_FIREBASE_API_KEY: "walk-not-a-key", VITE_FIREBASE_AUTH_DOMAIN: "localhost", VITE_FIREBASE_PROJECT_ID: "scrbrd-os-test" },
+           VITE_FIREBASE_API_KEY: "walk-not-a-key", VITE_FIREBASE_AUTH_DOMAIN: "localhost", VITE_FIREBASE_PROJECT_ID: "scrbrd-os-test", ...more },
     encoding: "utf8",
   });
   return { ok: made.status === 0, out: (made.stderr || made.stdout || "").slice(-400) };

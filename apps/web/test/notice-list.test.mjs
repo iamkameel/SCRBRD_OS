@@ -136,6 +136,9 @@ group("The subject's link: a parent sees no staff destination, and only her own 
   const i = subjectLink(N({ type: "injury", subjectKind: "injury", subjectId: "inj1", subjectPerson: "k1" }), her);
   ok("an injury to her child: See his health history, on Family, his Health opened and landed on",
      i?.to === "family" && i.words === "See his health history" && i.door?.child === "k1" && i.door.panel === "health" && i.find === '[data-testid="family-open-health-k1"]', i);
+  const n = subjectLink(N({ type: "system", subjectKind: "skills", subjectId: "s1", subjectPerson: "k1" }), her);
+  ok("a note her child's coach shared (db/208): See his skills, opened on his card", n?.to === "family" && n.words === "See his skills" && n.door?.child === "k1" && n.door.panel === "skills", n);
+  ok("...and about somebody else's child, nothing", subjectLink(N({ type: "system", subjectKind: "skills", subjectId: "s1", subjectPerson: "k9" }), her) === null);
   ok("an injury notice about somebody else's child is offered nothing", subjectLink(N({ type: "injury", subjectKind: "injury", subjectId: "inj9", subjectPerson: "k9" }), her) === null);
   ok("a post's notice: nothing (her app has no Newsfeed)", subjectLink(N({ type: "notice", subjectKind: "news", subjectId: "post1" }), her) === null);
   // Even a menu that somehow listed staff screens: a family reader is never sent to one.
@@ -152,6 +155,8 @@ group("The subject's link: a pupil sees only his own");
   ok("a fixture's notice: See the fixture, on his Matches", m?.to === "mymatches" && m.words === "See the fixture" && m.match === "m1", m);
   const i = subjectLink(N({ type: "injury", subjectKind: "injury", subjectId: "inj1", subjectPerson: "p1" }), him);
   ok("his own injury: See your health history, on his Me", i?.to === "me" && i.words === "See your health history", i);
+  ok("a note his coach shared: See your skills, on his Me", subjectLink(N({ type: "system", subjectKind: "skills", subjectId: "s1", subjectPerson: "p1" }), him)?.words === "See your skills"
+     && subjectLink(N({ type: "system", subjectKind: "skills", subjectId: "s1", subjectPerson: "p2" }), him) === null);
   ok("an injury notice about a team-mate is offered nothing", subjectLink(N({ type: "injury", subjectKind: "injury", subjectId: "inj2", subjectPerson: "p2" }), him) === null);
   ok("...nor one about nobody", subjectLink(N({ type: "injury", subjectKind: "injury", subjectId: "inj3" }), him) === null);
   ok("...nor any, when his own record is not known", subjectLink(N({ type: "injury", subjectKind: "injury", subjectId: "inj1", subjectPerson: "p1" }), { ...him, self: null }) === null);
@@ -200,7 +205,7 @@ group("Following a link only navigates; the screen it opens decides");
   ok("...and a door the next screen did not take within seconds is not taken later", peekFixtureDoor() === null && takeFixtureDoor(M, KID, NOW) === null);
   Date.now = realNow;
   ok("nothing the follow did is a grant: it leaves notes and calls the shell's navigation, and the views hand it only setPage",
-     !/api\(|fetch\(/.test(src("../src/lib/noticeList.js")) && /notices:\s*<FamilyNotices\s+role=\{role\} onNav=\{setPage\}\/>/.test(src("../src/App.jsx")));
+     !/api\(|fetch\(/.test(src("../src/lib/noticeList.js")) && /notices:\s*<FamilyNotices\s+key=\{noticeKey\} role=\{role\} onNav=\{setPage\}\/>/.test(src("../src/App.jsx")));
 }
 
 group("The school: named only when her notices come from two");

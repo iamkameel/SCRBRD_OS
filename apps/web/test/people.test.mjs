@@ -15,9 +15,10 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
 import { readFileSync } from "node:fs";
-import { accountAction, liveRoles, matchesPerson, mayIssueCode, peopleWithRoles, roleState, schoolLabel } from "../src/lib/people.js";
+import { accountAction, disableIsOneWay, liveRoles, matchesPerson, mayIssueCode, mayRename, peopleWithRoles, roleState, schoolLabel } from "../src/lib/people.js";
 import { PeoplePanel } from "../src/views/people.jsx";
 import { AccountButton, AccountSheet, DisableConfirm, accountRefusalWords, loadPreview, previewLines, reasonProblem, setAccountActive, ACCOUNT_WORDS } from "../src/views/accountactive.jsx";
+import { RenameSheet, nameProblem, renameLines, renameReady, renameRefusalWords, renamedWords } from "../src/views/accountname.jsx";
 import { ManagementView } from "../src/views/ManagementView.jsx";
 import { ENROL_MESSAGE, EnrolModal, enrolWords, grantableFor } from "../src/views/enrol.jsx";
 
@@ -122,6 +123,40 @@ group("Disable or Enable is offered only where db/81's rule would allow it (acco
   ok("...a disabled one is offered Enable instead", accountAction({ ...coachP, status: "inactive" }, office) === "enable");
   ok("...but never its principal, its DSO or its physio", [principal, dso, physio].every((p) => accountAction(p, office) === null));
   ok("...nor somebody who holds a role at a second school", accountAction(twoSchools, office) === null);
+  // Edit name (db/203): the same terms, and never on a pupil's account, now or before.
+  ok("the office is offered Edit name on a coach, a parent and a disabled coach",
+     [coachP, parent, { ...coachP, status: "inactive" }].every((p) => mayRename(p, office)));
+  ok("...not on a pupil, a former pupil, a boy with an adult's role, or a pupil's bare account",
+     [pupil, person("fp", [role("player", S1, "ended"), role("coach")]), { ...coachP, player: "pl1" }, { ...person("q", []), role: "player" }].every((p) => !mayRename(p, office)));
+  ok("...nor on its principal, its DSO, its physio, somebody at a second school, or itself",
+     [principal, dso, physio, twoSchools, person("off", [role("schooladmin")])].every((p) => !mayRename(p, office)));
+  ok("a coach and the platform administrator are offered it on nobody; the owner's key on a principal",
+     ![coachP, parent, principal].some((p) => mayRename(p, coach) || mayRename(p, platform)) && mayRename(principal, owner));
+  // Kameel, 23 Dec 2026: the principal corrects his own school's senior staff.
+  const head = me("head", ["principal", S1]);
+  const held = (r, ...more) => person(`h-${r}`, [role(r), ...more]);
+  ok("the principal is offered it on his school's DSO, director, office, finance officer and physio",
+     ["dso", "directorofsport", "schooladmin", "finance", "medical", "sportsadmin"].every((r) => mayRename(held(r), head)) && mayRename(held("dso", role("coach")), head));
+  ok("...not on a coach, a parent, a pupil, a pupil who holds a senior role, himself or another principal",
+     [coachP, parent, pupil, held("finance", role("player", S1, "ended")), person("head", [role("principal")]), principal, held("dso", role("principal"))].every((p) => !mayRename(p, head)));
+  ok("...nor on a role at a second school, a platform account, another school's staff, or one whose senior role has ended",
+     [held("dso", role("coach", S2)), held("finance", role("platformadmin", null)), person("w2", [role("dso", S2)], { school: S2 }), person("e", [role("dso", S1, "ended"), role("coach")])]
+       .every((p) => !mayRename(p, head)));
+  ok("...nor to a support session standing in for him, or a principal who is the platform's",
+     ![{ user: { id: "s" }, assignments: [{ role: "principal", school: S1, expiresAt: "2026-12-23T12:00:00Z" }] }, me("b", ["principal", S1], ["platformadmin", null])].some((m) => mayRename(dso, m)));
+  // Kameel, 23 Dec 2026: "The school's principal, as well as you" (db/204).
+  const off = (p) => ({ ...p, status: "inactive" });
+  ok("the principal is offered Disable on his school's office and director of sport, one who also coaches here too",
+     [held("schooladmin"), held("directorofsport"), held("schooladmin", role("coach"))].every((p) => accountAction(p, head) === "disable" && disableIsOneWay(p, head)));
+  ok("...never Enable", [held("schooladmin"), held("directorofsport")].every((p) => accountAction(off(p), head) === null && !disableIsOneWay(off(p), head)));
+  ok("...nor anything on the DSO, the physio, a coach, another principal or himself",
+     [dso, physio, coachP, principal, held("schooladmin", role("dso")), held("schooladmin", role("principal")), person("head", [role("schooladmin")])].every((p) => accountAction(p, head) === null));
+  ok("...nor on an office account that is also a parent or a scorer here, or holds a role at a second school or the platform's",
+     [role("guardian"), role("scorer"), role("coach", S2), role("platformadmin", null)].every((r) => accountAction(held("schooladmin", r), head) === null));
+  ok("...nor to a support session standing in for him, a principal who is the platform's, or another school's",
+     ![{ user: { id: "s" }, assignments: [{ role: "principal", school: S1, expiresAt: "2026-12-23T12:00:00Z" }] }, me("b", ["principal", S1], ["platformadmin", null]), me("w", ["principal", S2])]
+       .some((m) => accountAction(held("schooladmin"), m) !== null));
+  ok("the office's own Disable is not one-way: it may enable again", !disableIsOneWay(coachP, office));
   ok("...nor an account at another school", accountAction(person("w1", [role("coach", S2)], { school: S2 }), office) === null);
   ok("...nor its own account (cannot_disable_yourself)", accountAction(person("off", [role("schooladmin")]), office) === null);
   ok("a paused role still counts; an ended or upcoming one does not",
@@ -175,7 +210,16 @@ group("Disable and Enable, drawn and posted");
      && /^Linked to 2 children at this school\. The links stay/.test(lines[4]) && /^2 devices signed in; all are signed out now\.$/.test(lines[5]), lines.join(" | "));
   const quiet = previewLines({ active: true, sessions: 0, padCredentials: 0, scoringTokens: [], duties: 0, lifts: 0, children: 0 });
   ok("...an account with nothing open says so", quiet.length === 2 && /no device/.test(quiet[0]) && /^Nothing else is open/.test(quiet[1]), quiet.join(" | "));
-  ok("...and never a child's name: the counts are all it has", !lines.some((l) => /Pillay|Whitfield|Dlamini/.test(l)));
+  // db/204: the boys nobody else could answer for, first and by name.
+  const only = previewLines({ active: true, sessions: 0, padCredentials: 0, scoringTokens: [], duties: 0, lifts: 0, children: 3,
+    onlyParentFor: [{ name: "K Verify", otherOff: false }, { name: "T Verify", otherOff: true }, { name: null, otherOff: false }] }, "S Parent");
+  ok("an account that is a boy's only parent says so first, by name",
+     only[0] === "S Parent is the only parent linked to K Verify. While this account is off, nobody can answer for him.", only[0]);
+  ok("...one whose other parent is switched off already is said as that, and one the reader may not read is not named",
+     /^Every other parent linked to T Verify is already switched off\. .*nobody can answer for him\.$/.test(only[1]) && /only parent linked to a pupil here\./.test(only[2]), only.join(" | "));
+  ok("the principal's sheet says who switches it back on",
+     /Only SCRBRD can switch this account back on\./.test(renderToStaticMarkup(h(DisableConfirm, { ...base, oneWay: true }))) && !/Only SCRBRD/.test(form));
+  ok("...and never a child's name in the counts", !lines.some((l) => /Pillay|Whitfield|Dlamini/.test(l)));
   const withPreview = renderToStaticMarkup(h(DisableConfirm, { ...base, preview: { lines } }));
   ok("the sheet lists them above the reason", /data-testid="account-preview"/.test(withPreview)
      && withPreview.indexOf("account-preview") < withPreview.indexOf("account-reason") && (withPreview.match(/<li>/g) ?? []).length === 6);
@@ -234,9 +278,40 @@ group("Signed out: the seeded directory, and nothing that writes");
   ok("no Add role", !/Add role|Add a role/.test(out));
   ok("the 'coming' line is gone: disabling is real now", !/Suspending an account is coming/.test(out) && !/people-coming/.test(out));
   ok("no Disable or Enable signed out (db/85 is a write)", !/Disable account|Enable account|account-disable-|account-enable-/.test(out));
+  ok("no Edit name signed out (db/203 is a write)", !/Edit name|data-testid="account-name-/.test(out));
   ok("no End role signed out (db/77 is a write)", !/data-testid="end-role"/.test(out));
   ok("it says it is the demonstration", /demonstration directory/.test(out));
   ok("no Edit, Promote, Suspend or Delete", !/>(Edit|Promote|Suspend|Delete|Restore)</.test(out));
+}
+
+group("Correcting an adult's name: the current name, what will change, then Save (db/203)");
+{
+  const draw = (p) => renderToStaticMarkup(h(RenameSheet, { person: { id: "u1", name: "P Moodly" }, typed: "", reason: "", ...p }));
+  const RECORD = { name: "P Moodly", sheets: 1 };
+  const same = draw({ record: RECORD, typed: "P Moodly" });
+  ok("it opens on the name on record, with nothing to change and Save waiting", /Name on record: <strong[^>]*>P Moodly</.test(same)
+     && !/account-name-changes/.test(same) && /data-testid="account-name-save"[^>]*disabled/.test(same));
+  const next = draw({ record: RECORD, typed: " P  Moodley " });
+  ok("a new name says what will change before Save", next.indexOf("P Moodly") < next.indexOf("account-name-changes")
+     && next.indexOf("account-name-changes") < next.indexOf("account-name-save") && !/data-testid="account-name-save"[^>]*disabled/.test(next));
+  const lines = renameLines({ was: "P Moodly", name: "P Moodley", sheets: 1 }).join(" ");
+  ok("...the sheets to come, what stays as written, and that they are told", /One match sheet still to be played changes too/.test(lines)
+     && /Matches already started or finished, signed forms and past records keep the old name/.test(lines) && /They are told/.test(lines) && /audit log/.test(lines));
+  ok("...no sheet, no line about one", !/match sheet/.test(renameLines({ was: "a", name: "b", sheets: 0 }).join(" ")));
+  const bad = draw({ record: RECORD, typed: "P Moodley 2" });
+  ok("a digit is refused in words beside the field, with no Save", /role="alert"[^>]*>Use letters/.test(bad) && /aria-invalid="true"/.test(bad)
+     && /data-testid="account-name-save"[^>]*disabled/.test(bad) && nameProblem("P") === null && !renameReady("P", "P Moodly"));
+  const twice = (reason) => draw({ record: RECORD, typed: "P Moodley", needsWhy: true, reason, refusal: "There is already a P Moodley here. Say why, and save again." });
+  ok("another adult's name: said in words, the reason asked for, and Save waits for one", /There is already a P Moodley here\. Say why/.test(twice(" "))
+     && !/optional/.test(twice("")) && /data-testid="account-name-save"[^>]*disabled/.test(twice(" "))
+     && !/data-testid="account-name-save"[^>]*disabled/.test(twice("His son")));
+  ok("nobody is said to read the reason, only that it is kept", /Why\? \(optional; kept on record; they are not shown it\)/.test(next) && !/office reads/.test(next));
+  const no = draw({ record: { words: "They also hold a role at another school." }, typed: "" });
+  ok("a refusal is shown as it comes, with nothing to type and only Close", /They also hold a role at another school\./.test(no)
+     && !/account-name-input|account-name-save/.test(no) && />Close</.test(no));
+  ok("a refusal without words is still a sentence, never a code", [{ code: "x", status: 500 }, { status: 401 }, {}].every((e) => /[a-z] .*\.$/.test(renameRefusalWords(e))));
+  ok("afterwards the list says both names, and if they could not be told", /^Changed P Moodly to P Moodley\. They have been told\.$/.test(renamedWords({ name: "P Moodley", was: "P Moodly", told: true }))
+     && /could not be told/.test(renamedWords({ name: "b", was: "a", told: false })));
 }
 
 group("The role picker offers what the caller may grant, and no more");
@@ -282,6 +357,20 @@ group("A refusal is said in words");
   // db/86: the server's refusal of a platform role at a school, in words.
   ok("a platform role at a school is refused in words", enrolWords("platform_role_needs_no_school")
      === "That role belongs to no school, so it cannot be given at one.");
+  // db/198 (Kameel, 17 Dec 2026): a guardian signs in with her own Google account.
+  const g = enrolWords("guardian_signs_in_with_google");
+  ok("a parent's code is refused in words that say what she does instead",
+     /Google/.test(g) && /family list/.test(g) && /request/.test(g) && /coach/.test(g) && !/guardian_signs_in_with_google/.test(g), g);
+}
+
+group("A parent is offered no code (db/198)");
+{
+  const draw = (role, extra = {}) => renderToStaticMarkup(h(EnrolModal, { role, players: [], onClose: () => {}, onEnrolled: () => {}, ...extra }));
+  const parent = draw("schooladmin", { initial: { role: "guardian" } });
+  ok("the office enrolling a parent is not offered a code", !/data-testid="enrol-code"/.test(parent), parent.slice(0, 300));
+  ok("...and is told why, and what the parent does instead", /data-testid="enrol-guardian-no-code"/.test(parent) && /Google/.test(parent));
+  const coach = draw("schooladmin", { initial: { role: "coach" } });
+  ok("a coach's enrolment still offers one", /data-testid="enrol-code"/.test(coach) && !/enrol-guardian-no-code/.test(coach));
 }
 
 group("The tabs a person has are the capabilities they hold");

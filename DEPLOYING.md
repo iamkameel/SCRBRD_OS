@@ -6,7 +6,7 @@ Nothing here uses any other Firebase project. Three pieces:
 | Piece | Where | How it gets there |
 |---|---|---|
 | Client (`apps/web`) | Render, the same service as the API (`SERVE_CLIENT`) | built and served by the API's own process on every deploy of `main` |
-| API (`services/api`) | Render, `scrbrd.onrender.com`, from `render.yaml` | Render deploys `main` by itself, from `render.yaml`; the first deploy is New → Blueprint, as in "The whole thing in one service" above |
+| API (`services/api`) | Render, `app.scrbrd.co.za` (and `scrbrd.onrender.com`, the same service), from `render.yaml` | Render deploys `main` by itself, from `render.yaml`; the first deploy is New → Blueprint, as in "The whole thing in one service" above |
 | Database | Supabase Postgres, Free | by hand, once, then by hand for every schema change |
 
 The API serves the client from its own process, so the browser talks to one
@@ -317,10 +317,14 @@ In Secret Manager, on the project:
 |---|---|
 | `DATABASE_URL` | `postgres://scrbrd_app:<app secret>@/scrbrd?host=/cloudsql/scrbrd-os:africa-south1:<instance>` |
 | `SESSION_SECRET` | 32+ random bytes; the API refuses to start without it outside development |
+| `DB_CERTIFICATE_CHECK` | **leave unset.** The emergency way out when the database's certificate can't be checked: `off`, and only that word, lets the API start without the check, still encrypted. See "The database connection" below |
 | `WEB_ORIGIN` | only when the client is served from another origin (Firebase Hosting: `https://scrbrd-os.web.app`). Unset on Render, where the API serves the client itself |
-| `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null |
+| `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
+| `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
+| `PUSH_DELIVERY` | **leave unset** until alerts have been tried on real phones on the demo ("Trying alerts on the demo", below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
+| `FCM_SERVICE_ACCOUNT` | a secret: the service account key Firebase gives for sending, as its JSON or base64 of it. An access token is minted from it in memory (`services/api/notify/fcm.mjs`); it is never logged or answered. Its `project_id` is the project sent to; if `FCM_PROJECT_ID` is also set, the two must agree. Does nothing while `PUSH_DELIVERY` is not `on` |
 | `PUBLIC_PAGES` | **leave unset** until the information officer has confirmed `docs/policy/PUBLIC_DATA.md` in writing (filed in `docs/policy/`). Unset (or anything but `on`), every public path — `/api/public/*`, `/live/*`, `/scorecard/*`, `/table/*`, `/fixtures/*` — answers the one 404. `on` serves the signed-out pages (SCRBRD-083, see below), while the platform's in-app switch (db/179, Platform → Public pages) is on too: both must say on, and the variable stays the outer gate |
 | `PUBLIC_PSEUDONYM_SECRET` | required when `PUBLIC_PAGES=on`: 32+ random bytes (`openssl rand -hex 32`), **not** the `SESSION_SECRET`. Keys the per-match HMAC pseudonyms that stand in for every player id on a public page; it is never in the code or the database, so a database dump cannot turn a pseudonym back into a boy. The API refuses to start without it, or with the session secret reused. Rotating it changes every pseudonym (harmless: they are per-match and nothing stores them) |
 | `PUBLIC_NAME_INITIALS` | **leave unset in production.** The 18 Nov names (Kameel, 18 Nov 2026; `docs/policy/PUBLIC_DATA.md`, the notes after D4): `on` shows a boy without public consent as his initial and six dots, "R ••••••", on every public page, the ground display and the big screen, never-public boys alike, where his side is published; a name the scorer typed and an unpublished side stay positions. Decided, not built for production: "production after counsel". So it is honoured only with `NODE_ENV=development` (the demo service, `docs/pilot/DEMO_COPY.md`); with `NODE_ENV=production` it is ignored, with one line at start, and every public page keeps its positions ("Batter"). When Kameel says counsel has read the rule, `services/api/server.mjs` drops the `DEV &&` from `PUBLIC_INITIALS` and production sets it |
@@ -328,7 +332,63 @@ In Secret Manager, on the project:
 | `SUPABASE_SERVICE_ROLE_KEY` | the same project's **service-role** key (Project Settings → API). A secret: it reads and writes every bucket, and never leaves the API — no photo is ever signed for a browser. Unset with `NODE_ENV=production`, photo uploads answer 503 `store_unconfigured` and nothing is written to the server's disk |
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
-| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for the public pages' per-address rate limit (120 a minute, bursts of 30). `1` behind Cloud Run alone or Render; `2` behind Firebase Hosting in front of Cloud Run. `0` behind a proxy limits everybody as one address |
+| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
+
+#### The database connection
+
+The connection to a remote database is encrypted and the server's certificate
+checked: who signed it, and that it is for the host asked for
+(`services/api/db-tls.mjs`). Supabase's hosts are held to Supabase's own
+authority, `services/api/certs/supabase-ca-2021.crt` (public, valid to 26 April
+2031); any other host to Node's root certificates and Supabase's. Nothing in
+`DATABASE_URL` changes this: an `sslmode=` or `sslrootcert=` in it is ignored
+for a remote host. A database on this machine (`localhost`, `127.0.0.1`, `::1`,
+the compose service `db`, or a unix socket such as Cloud SQL's) is reached as
+its string says.
+
+The API says which it is when it starts, read from the open connection, and on
+`GET /api/health` as `db_connection`:
+
+```
+  db:   <host>/<database>, encrypted, certificate checked (row-level security applies)
+```
+
+If the certificate doesn't check, or the server offers no encryption, the API
+stops with one line, `Refusing to start: the database at <host> was not
+accepted, because …`. It never prints the string, the user or the password.
+Render keeps the old version running when a new one fails to start, so a
+deploy that stops here takes nothing down.
+
+**Rolling it out**
+
+1. Deploy the demo service. In Render → the service → **Logs**, find the `db:`
+   line and read `encrypted, certificate checked`. `/api/health` says the same.
+2. If it reads `Refusing to start` instead, stop there: the demo's old version
+   is still serving. Send the line on; don't deploy production.
+3. Deploy production, and read the same line in its log.
+
+**When to use `DB_CERTIFICATE_CHECK=off`.** Only when the API can't start
+because of the certificate, a school needs it now, and Supabase itself has said
+the certificate changed (its status page or an email, not a guess). While it is
+set, the connection is encrypted but nothing proves who is at the other end.
+Set it in Render → **Environment** and deploy; every start logs a `WARNING`
+line and `/api/health` reads `encrypted, certificate NOT checked`. Put the new
+certificate in (next), remove the variable, deploy, and read the `db:` line
+again. It never turns encryption off: a server that offers none is still
+refused.
+
+**If Supabase replaces its certificate.** A running API can't open new
+connections (`/api/health` says `"db": "unreachable"`), and a restart or a
+sleeping instance waking stops at the line above.
+
+1. In Supabase: **Project Settings → Database → SSL Configuration → Download
+   certificate**.
+2. Add it to `services/api/certs/supabase-ca-2021.crt`, beneath the one already
+   there: every certificate in the file is accepted, so the change works
+   whichever the server presents. `tools/backup-verify.mjs` reads the same file.
+3. Merge, deploy the demo, read its `db:` line, then production. Take the old
+   certificate out once both have run on the new one, and update the
+   fingerprint in `services/api/db-tls.test.mjs`.
 
 #### Turning the public pages on (SCRBRD-083)
 
@@ -667,8 +727,8 @@ verifies only the project `scrbrd-os-test`. **Never set it on a deployment.**
 Before anybody signs in with Google (design §11): Kameel enables Authentication
 and the Google provider in the `scrbrd-os` Firebase console, with the
 address the app is served from as an authorised domain (A1): for the pilot
-that is the Render service, `scrbrd.onrender.com`, plus a custom domain if one
-is added (Authentication → Settings → Authorized domains). A domain missing
+that is `app.scrbrd.co.za` and the Render service's own `scrbrd.onrender.com`; both
+are on the list since 24 Dec 2026 (Authentication → Settings → Authorized domains). A domain missing
 from that list fails Google sign-in with `auth/unauthorized-domain`. Kameel signs
 the privacy notice's paragraph on the transfer outside the Republic (§7.5, A5).
 Until the sign-in screen ships, the route is simply unused.
@@ -2143,9 +2203,9 @@ that answer for the caller alone (`my_alert_choices()`, `my_push_quiet_hours()`)
 No other table, column, row, policy or grant changes. It refuses to run
 before db/116 and db/119 (whose `is_family_of()` asks that a parent's link
 be live today), and a second paste changes nothing. **Nothing changes on a
-phone at the paste:** the push worker that reads these settings is slice S3,
-not yet built; until then the settings are kept and shown, and apply from the
-day it ships.
+phone at the paste:** the push worker that reads these settings is slice S3
+(built 23 Dec 2026, db/202, and switched off); the settings are kept and shown,
+and apply once `PUSH_DELIVERY` is on.
 
 Paste `node tools/bundle-sql.mjs --apply 120` after 119 (the bundle names
 the one it needs first), then the verify bundle (§97 is its
@@ -4387,8 +4447,582 @@ To paste:
 - **Before the API of the same PR.** `services/api/expected-migrations.json`
   lists 197.
 
-Not pasted yet. Hash: `sha256 40bc0487…`.
+Pasted on the demo and production, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 40bc0487…`.
 <!-- ── end db/197 ── -->
+
+<!-- ── db/198: guardians sign in with Google; the platform appoints a school's head ── -->
+#### Guardians sign in with Google, and the platform appoints a school's head (db/198)
+
+`db/198_access_followups.sql` (branch claude/wip-access-followup-1217). The
+follow-up to db/197, on Kameel's two calls of 17 Dec 2026 (on the board), with
+three smaller rules beside them.
+
+- **No code for a guardian.** `login_code_issue()` (as db/197 left it,
+  md5-guarded) refuses `guardian_signs_in_with_google` for an account that
+  holds a guardian role or has a guardian request waiting, whoever asks, the
+  owner's key included. The enrol route refuses `withCode` for a guardian
+  before writing anything. A trigger on `role_assignment`
+  (`role_assignment_guardian_no_code`) withdraws a new guardian's unredeemed
+  codes and ends the sessions she opened with a code (`auth_session`'s reason
+  CHECK takes `guardian_role`). The same trigger revokes a Google sign-in the
+  account added to itself since its first code (`self_added`, or `code`), and
+  one the person writing the guardian role confirmed for it herself
+  (`office_confirmed`); revoking ends her sessions (the epoch). `login_code_redeem()`
+  (db/05, md5-guarded) redeems no code for such an account, so a code issued
+  in the moment before the role landed is not spent. The paste withdraws every
+  guardian's code not yet redeemed (`login_code_guardian_withdraw()`), ends
+  every guardian's code-opened session (`guardian_code_sessions_sweep()`), and
+  says how many in a NOTICE; a second NOTICE counts the guardians holding a
+  Google sign-in they added themselves, which the paste leaves alone. The
+  parent signs in with Google; her link comes through the family list, her
+  own request, or the coach's team link.
+- **One person does not make a parent and confirm her sign-in.**
+  `pending_claim_confirm()` (db/122, md5-guarded) refuses `guardian_link_yours`
+  to the person who wrote or verified a guardian account's link, or filed or
+  decided her guardian request; a colleague at the office confirms it. Then
+  the boy's other verified guardians are told, or his principal when he has
+  none (`guardian_claim_notice()`).
+- **Dev login never against production.** Not SQL: the API refuses to start
+  with `ALLOW_DEV_LOGIN=1` unless `DATABASE_URL` is this machine's Postgres or
+  the demonstration's Supabase project, and refuses production's project by
+  name wherever it appears in the string (`services/api/dev-login-guard.mjs`).
+- **The platform appoints a school's head.** `enrol_person()`'s gate for an
+  account with no school is skipped for the platform's key and the owner's
+  when the role is `principal` or `schooladmin`. Every other role and caller
+  meets it as before.
+- **An unverified request is not her ask.** The same gate does not count a
+  request with `asked_unverified` (db/84). `onboard_request()` (db/08, the
+  retired sign-up; no route calls it) is executable by the owner alone.
+- **Sessions from another school's code.** `role_assignment_ends_code_sessions()`
+  no longer looks back only 25 hours.
+
+Its proof is db/99 §177, with §173's two own-row cases made to reach the
+grant door, §60's parent claim confirmed by a colleague, and §151's grant-door
+refusal of a waiting claimant kept.
+
+To paste:
+
+- **After db/197** (the guard refuses without it).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again.
+- **Watch the two NOTICEs**: the guardians' codes withdrawn and code-opened
+  sessions ended, then the guardians holding a sign-in they added (expect 0 on
+  production: its five guardians are invented test accounts with no sign-in).
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 198.
+
+Pasted on the demo and production, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 c5a06519…`.
+<!-- ── end db/198 ── -->
+
+<!-- ── db/199: a late-starting match stays today's for six hours ── -->
+#### A late-starting match stays today's for six hours (db/199)
+
+`db/199_late_start.sql` (branch claude/wip-late-start-1217). Kameel's decision
+of 17 Dec 2026: a scheduled match stays "today's" for 6 hours after its start
+time. With the check book switched on, a fixture not started by midnight in
+South Africa became yesterday's: the pen's pad could toss but not score, the
+away pen could not be taken, and the public page kept saying "No live score".
+
+- **The check book and both elevens.** `check_book_may()` and
+  `scoring_sides()` (as db/183 left them, md5-guarded) also take a scheduled
+  fixture as today's while `starts_at <= now()` and `starts_at > now() -
+  interval '6 hours'`. `scoring_away_pen_may()` asks `check_book_may()`, so
+  the away pen takes the six hours from it; its body is unchanged.
+- **The public live list.** `public_live_fixtures()` (as db/159 left it,
+  md5-guarded) lists a fixture whose start is today (`sa_today()`, as
+  before), or that is live, for 36 hours from its start (the check book's F8
+  rule), or that is scheduled and started less than six hours ago. A live
+  match that began before midnight stays on the list.
+
+Every other condition stands; settings, rights and SECURITY DEFINER are
+checked unchanged. No policy, table, grant or capability. Its proof is db/99
+§178 (on a moved day, so it runs at any hour), and the scorer-missing walk's
+fixture 3 between midnight and 02:00.
+
+To paste:
+
+- **After db/198** (the guard refuses without db/159, db/183 and db/195).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 199.
+
+Pasted on the demo and production, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 a4516f7a…`.
+<!-- ── end db/199 ── -->
+
+<!-- ── db/200: the two audit logs are write-once ── -->
+#### The two audit logs are write-once (db/200)
+
+`db/200_audit_logs_write_once.sql` (branch claude/wip-audit-append-only-1217).
+`access_log` (who read which child's record) and `scoring_audit` (who held the
+pen) could be edited or erased by anyone holding the schema owner's
+connection, and the application role held UPDATE on both. Now neither can, as
+`ball_event` and `recognition_audit` cannot.
+
+- **Refused, the owner included.** `audit_log_write_once()` raises on every
+  UPDATE, DELETE and TRUNCATE of either table (`check_violation`, "access_log
+  is write-once: a row is never deleted (db/200)"), through six triggers:
+  `access_log_no_update`, `_no_delete`, `_no_truncate`, and the same three on
+  `scoring_audit`. A match holding a `scoring_audit` row can no longer be
+  deleted (its cascade meets the trigger), as one with a ball already could not.
+- **Fired always.** All six, and `ball_event_no_update`, `ball_event_no_delete`
+  and `recognition_audit_append_only`, are `ENABLE ALWAYS`: a session in
+  `session_replication_role = replica` is refused too.
+- **Only the owner may ask.** UPDATE, DELETE and TRUNCATE on `access_log`,
+  `scoring_audit`, `ball_event` and `recognition_audit` are revoked from every
+  role but the owner: `scrbrd_app` (which held UPDATE on the first three, from
+  db/06), PUBLIC, and `anon`, `authenticated`, `service_role` where they exist.
+  Nothing in the application updates or deletes any of them.
+- **One way out: the retention purge.** `access_log_purge_expired(p_by uuid)`
+  (owner only, SECURITY DEFINER) deletes the `access_log` rows over five years
+  old, as INCIDENTS_AND_BREACHES D19 decided (Kameel, 21 Oct 2026), and writes
+  one row to the log (`resource = 'access_log.purged'`, `record_count` = how
+  many, `person_id` = `p_by`); everything before its own `occurred_at` minus
+  five years is gone. The trigger lets a DELETE through only when the
+  transaction-local setting `scrbrd.audit_purge` names the purge (only it sets
+  it, and clears it straight after), the purge is on the call stack and is the
+  only function of that name in the database, and the row is over five years
+  old. Nothing ever deletes a `scoring_audit` row.
+- **Not yet built:** D19's "nothing is purged while an open data event names
+  that period" waits for the register (D13). Until then, run no purge while an
+  incident is open. No row is five years old yet, so there is nothing to run.
+
+The owner can still `DISABLE TRIGGER`: this makes an edit a deliberate act of
+DDL, not a quiet one. The walks that empty the log between steps do exactly
+that, in one transaction (`tools/clear-access-log.mjs`); a walk's fixture whose
+pen was claimed is called off at its end rather than deleted
+(`tools/retire-match.mjs`). No column, policy,
+INSERT or SELECT grant, or existing function body changes. Its proof is db/99 §179.
+
+To paste:
+
+- **After db/199** (the guard asks for db/02, db/08 and db/139).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 200.
+
+Pasted on the demo and production, 18 Dec 2026, from 51ad7e53, once CI was green, no match live. Hash-checked: `sha256 8fb0b269…`. Merged in #509 (e4ea5e10). Checked after the paste on both: an UPDATE of access_log is refused, and a DELETE under `session_replication_role = replica` is refused; all nine guards read `tgenabled = 'A'`.
+<!-- ── end db/200 ── -->
+
+<!-- ── db/201: availability reminders, and the answered-for-you notice ── -->
+#### A parent who hasn't answered: reminders, and the notice when someone else answers (db/201)
+
+`db/201_availability_reminders.sql` (branch claude/wip-parent-remind-1218).
+docs/design/PARENT_UNANSWERED.md build step 2, on Kameel's decisions of 16 Dec
+2026 (Q4 to Q7, all as recommended).
+
+- **The reminders.** `availability_reminders()` writes one notice to each
+  guardian of a boy nobody has answered for, 72 hours before a scheduled
+  fixture's start and again 24 hours before (the 24-hour one takes the
+  72-hour one back). The boys are those the availability read lists for the
+  fixture, and anybody named on its team sheet. The guardian has a live,
+  verified link with her terms agreed (`consent_state = 'granted'`), an
+  active account, and is not a pupil nor the boy's own account: never the
+  boy. Kind `availability`, `medium`, `availability.read`, at the boy's side,
+  about the fixture and the boy, to her; the push is D14's pointer.
+- **Once.** `availability_reminder`'s unique key (fixture, boy, guardian,
+  threshold, the start it was armed against) is written first, `ON CONFLICT
+  DO NOTHING`, and the notice only when the row was new: two API instances
+  sweeping at once write it once. A moved fixture has a new start, so its
+  reminders are due again; those about the old start, about a fixture since
+  postponed or abandoned, or about a boy answered for since (an answer that
+  committed while the sweep ran), are taken back at the next sweep. Postponed,
+  abandoned, live and finished fixtures send nothing.
+- **Any answer takes it back.** A trigger on `match_availability`
+  (`availability_answer_told`) retracts the boy's standing reminders
+  (`superseded`, saying nothing), so one written and not yet pushed is not.
+- **Q6.** When the boy, a coach, a team manager or any other non-guardian
+  answers (or changes the answer), each guardian whose link counts gets one
+  medium notice: who said what ("The coach, C Hendricks, said R Pillay is
+  doubtful for the fixture v …"), and "If that is not right, change it here."
+  A later answer takes it back; a guardian's own answer tells nobody.
+- **`notification_retract()`** (db/89's, md5-guarded) also supersedes an
+  `availability` notice; every other line is unchanged.
+- **The clock** is the API's: `services/api/notify/availability-sweep.mjs`
+  asks at boot and every fifteen minutes, as the lapse and result sweeps do.
+  A server with `ALLOW_DEV_LOGIN=1` (walks, a laptop, the demonstration) does
+  not sweep unless `AVAILABILITY_REMINDERS=on`; `AVAILABILITY_REMINDERS=off`
+  stops it anywhere. Production needs no setting.
+
+The two ledgers are the owner's (RLS on, no policy, no privilege); the
+application may call `availability_reminders()` and nothing else of this
+file's. No capability, role or policy changes. Its proof is db/99 §180, the
+walks `availability-remind` and `browser-availability-remind`.
+
+To paste:
+
+- **After db/200** (the guard asks for db/57, db/65, db/89, db/175 and db/191).
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 201.
+
+Pasted on the demo and production, 19 Dec 2026, from 0f228ce9, once CI was green, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 f61a6b9a…`. Merged in #518 (f13478bd), with the guard fix in #520 (0f228ce9): the guard accepts `notification_retract()` as db/89 wrote it or as pasted with its comment lines taken out, which is how the demo and production held it (the first try, on the demo, stopped at the guard and changed nothing). Checked after the paste on both: the ledger row, both tables with RLS on and nothing granted to scrbrd_app, anon or authenticated; only `availability_reminders()` is executable by scrbrd_app; the answer trigger is in place.
+<!-- ── end db/201 ── -->
+
+<!-- ── db/202: the push outbox, and the bowling limit on the fixture's day ── -->
+#### Push to phones, the server's half, and the bowling limit on the day (db/202)
+
+`db/202_push_outbox.sql` (branch claude/wip-push-server-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 71eac769…`. Merged in #546 (1094acbe). The paste left out the ledger row, so the API refused to start until it was added to both by hand; the version before kept serving. Make a paste with `node tools/bundle-sql.mjs --apply NN`, which carries the row, and check `schema_migration` after it.
+docs/design/NOTIFICATIONS.md S3, on Kameel's "Yes" of 21 Dec 2026. **Merging
+and pasting this sends nothing**: delivery is off until `PUSH_DELIVERY=on` is
+set on the service, although `FCM_SERVICE_ACCOUNT` is already there.
+
+- **The outbox.** A trigger on `notification` writes one `notification_push_job`
+  beside each medium or high notice, in the same transaction, only while
+  `push_delivery_switch` is on. The API sets the switch at boot from
+  `PUSH_DELIVERY`. Off, no job is written and what was queued is dropped; on
+  again, nothing older is released. A notice written before the paste never
+  gets a job. If the push beside a notice cannot be queued, the notice (and the
+  ball that raised it) is saved all the same, with a warning in the database's
+  log that holds a SQLSTATE and nothing else.
+- **The worker** (`services/api/notify/worker.mjs`) claims a job for five
+  minutes at a time, asks the notice's own policy once per person as that
+  person, honours preferences and a pupil's 21:00 to 06:00, sends a fixed
+  pointer (no name, no kind, no school) and records it as the recipient. A
+  failed phone is tried again after 1 min, 5 min, 30 min, 2 h and 8 h; a dead
+  one is retired, on Google's word about the token alone. A phone signed out
+  while a job runs is sent nothing. A phone that is off is held the message
+  until the notice expires, three days at most. A notice taken back after it was
+  sent is recalled; one taken back and returned before anybody was sent it still
+  goes.
+- **Phones.** Disabling an account retires its phones (`signed_out`); those of
+  accounts already disabled are retired by the paste. A phone not seen for 90
+  days is retired as `stale`, while delivery is on.
+- **Unrelated, in the same file: the bowling limit.** The breach watch asked
+  for the boy's age band today, so a December ball synced or corrected in
+  January was judged by his new, looser limit. `bowling_breach_watch()` now
+  passes the fixture's day in Johannesburg to `bowling_directive_for(player,
+  day)`. The one-argument form, for the screens, is today's; a band held by a
+  date-of-birth correction (db/190) still wins. Breaches already recorded are
+  not revisited.
+
+The two tables are the owner's (RLS on, no policy, no privilege). The
+application may call the worker's seven functions, which refuse a signed-in
+session, and `bowling_directive_for()` in both forms. It may no longer call
+db/08's `push_candidates()`, which no route used. No capability, role,
+policy or existing column changes. Its proof is db/99 §181 and the walks `push`
+and `end-role`.
+
+To paste:
+
+- **After db/201** (the guard asks for db/85, db/89, db/113, db/120, db/190 and
+  db/201). It accepts `bowling_directive_for()` and `bowling_breach_watch()` as
+  db/190 and db/113 wrote them, or as pasted without their comment lines.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). Ten-second `lock_timeout`; it can be pasted again,
+  and the second run changes nothing. Do not paste db/128 again after it: that
+  file's own check still expects the grant above.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 202.
+
+Switching it on: after the trial below. Set `PUSH_DELIVERY=on`, redeploy, and `GET /api/health` says `"push":"on"`; `"on_without_key"` means
+`FCM_SERVICE_ACCOUNT` is missing or cannot be read. To stop, unset it and
+redeploy.
+##### Trying alerts on the demo
+
+The demo is the Render service `docs/pilot/DEMO_COPY.md` sets up, with its own
+database of invented people. Kameel holds the phones; the lead sets the service.
+
+1. **The database:** paste db/202 into the demo's database, if its rebuild file
+   was older than that. `GET /api/health` must not list it as missing.
+2. **The key pair, once:** Firebase console, project scrbrd-os, Project
+   settings, Cloud Messaging, Web Push certificates, Generate key pair. The key
+   it shows is the public half.
+3. **The sending key:** Project settings, Service accounts, Generate new private
+   key. It is a secret: paste it into Render and nowhere else, then delete the file.
+4. **On the demo service, Environment:** `VITE_FCM_VAPID_KEY` = the public key
+   (read by the build), `FCM_SERVICE_ACCOUNT` = the private key's JSON,
+   `PUSH_DELIVERY` = `on`. `PUSH_TRANSPORT` must not be set: `echo` sends to nobody.
+   If the project's browser API key is limited by website, add the demo's address.
+5. **Deploy with a cleared build cache.** `GET /api/health` says `"push":"on"`.
+   `"on_without_key"` is step 3's key missing or unreadable.
+6. **An Android phone, in Chrome:** sign in as the demo's parent, Settings,
+   Alerts on this device, switch on, Allow. It says On, and My devices lists it.
+7. **An iPhone (iOS 16.4 or later):** in Safari it gives the three steps and no
+   switch. Follow them, open SCRBRD from the Home Screen, sign in, switch on.
+8. **Send one:** from a computer, postpone a fixture of her child's side (that
+   is a `medium` notice; a post is `low` and reaches no phone).
+   Check on each phone:
+   - locked: one notification, "SCRBRD" and "You have a new notice.", nothing else;
+   - a tap opens the app, asks her to sign in, and then opens that notice;
+   - with the app open: the "New notice" bar and no notification. On the iPhone
+     look for a flicker of one;
+   - with a match open on the pad: nothing, until the pad closes;
+   - aeroplane mode, with alerts on: the app and the pad still open;
+   - take a notice back (correct a scorecard that raised one): the notification
+     goes. On the iPhone, then send two more and check they still arrive;
+   - sign out and send another: nothing arrives.
+9. **Stop:** unset `PUSH_DELIVERY` and redeploy. Settings then says SCRBRD has
+   not switched alerts on yet, and nothing queued is sent later.
+
+Production is the same variables, after Kameel says the trial is good.
+`VITE_FCM_VAPID_KEY` goes wherever the client is built (GitHub's secret of that
+name for Firebase Hosting).
+<!-- ── end db/202 ── -->
+
+<!-- ── db/203: the office corrects an adult's name ── -->
+#### The office corrects an adult's name (db/203)
+
+`db/203_adult_rename.sql` (branch claude/wip-adult-rename-1223).
+Pasted on the demo and production, 23 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked: `sha256 b9345a57…`. Its ledger row, too, was added by hand (db/202).
+
+Kameel moved
+this up on 23 Dec 2026: a school's first list has spelling mistakes, and only a
+pupil's name could be corrected.
+
+- **Who.** `account_rename()` asks db/81's `auth_office_refusal()`, as disabling
+  an account does: the school's office renames the people whose roles it may
+  grant (coaches, parents, scorers, team managers, drivers); the director of
+  sport those he appoints; the owner's key everybody else, among them a
+  principal and an account with a role at a second school (refused to its own
+  office in words, without naming the school). Never oneself. Never a pupil,
+  now or before: his name is the player record's.
+- **The principal, his own school's senior staff** (Kameel, 23 Dec 2026:
+  "The principal corrects his own school's senior staff; only you correct a
+  principal's"): anybody holding a role there that the office could not have
+  granted (the DSO, the director of sport, the office, finance, the physio and
+  the like). Not himself or another principal, not a platform account, not an
+  account with a role at a second school. A live appointment only: a support
+  session, or a principal who is also the platform's, is refused. Who may be
+  *disabled* is unchanged. No refusal says what role anybody holds.
+- **A pupil's sign-in follows his record** (Kameel, the same day: "Yes, both
+  change together"). A trigger on `player` (`player_name_followed`) writes the
+  corrected name on his own account, as `player_own_accounts()` finds it, for
+  whoever may correct the record today. Never a parent's or anybody else's. A
+  pupil who also scores, and one who has left, follow. One row, as an adult's
+  has, kept to initials on the audit log; one notice, without his name. An
+  imported list can change only a name's capitals and spaces: that follows and
+  is recorded, and sends no notice.
+- **On the record.** `account_name_change` keeps one row a change: was, became,
+  who, when, an optional reason. Append-only by trigger, the owner's session
+  included. It has no foreign key, on purpose. The office may read it with the
+  reason (no route returns it yet); a school's `audit.read` holders read it on the
+  audit log (the new kind "Names"), without the reason, and with both names
+  masked where it was a pupil's correction or the account is a pupil's today. Never public.
+- **When an account goes, its names go.** A trigger on `app_user`
+  (`account_names_emptied`) empties both names and the reason when the account
+  is deleted, or kept empty by `pupil_claim_remove_account()`. Who, when and that
+  a name changed stay. No row can be changed any other way.
+- **A name** is letters of A to Z with their marks (and Æ Œ Ø Đ Ł ß), spaces,
+  hyphens, apostrophes and full stops; a click is one "!" straight before a letter
+  (!Xóbile, N!xau). Letters that pass for others (ǀ, ǃ, a dotless i), strokes
+  laid over letters, and a name with no A to Z in it are refused.
+- **Another adult's exact name** at the school needs a reason (`name_in_use`).
+- **Two people at once.** The act is given the name the form was opened on, and
+  is refused (`name_changed`) when that is no longer the name on record.
+- **The person is told**, by one `system` notice: "Your name on SCRBRD was
+  corrected to …". `notification_name_changed` lets him read it with no role at
+  all.
+- **Copies.** A match sheet (`match_official`) of a fixture from today on that has
+  not started follows where it read as the old name did. Matches started or finished, signed forms, logs, an
+  uploaded staff list and emergency contacts stay as written. The officials'
+  register changes only when its keeper does the renaming.
+- **The plain door shut.** `scrbrd_app` loses `UPDATE (name)` on `app_user`; no
+  route used it.
+
+`audit_log()` is re-emitted from the catalog with two insertions, found on code
+and not on comments. No capability or role changes. Its proof is db/99 §182.
+
+To paste:
+
+- **Any time after db/200.** It does not need db/202, and db/202 does not need
+  it: they may go in either order.
+- **As the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`, or the
+  SQL Editor's single run). It takes brief locks on `player`,
+  `app_user` and `notification`, all at once and first; if they are not free within ten
+  seconds it stops with nothing changed, and is pasted again. It can be pasted again, and
+  the second run changes nothing. Pasting db/90 again afterwards would give
+  `UPDATE (name)` back: paste db/203 after it.
+- **Before the API of the same PR.** `services/api/expected-migrations.json`
+  lists 203.
+
+`sha256 b9345a577436d8334e4b2e67a3e99187105c45a471b9841953b13212906ecc75`.
+<!-- ── end db/203 ── -->
+
+<!-- ── db/204: held limits, the recovery route, disabling an account ── -->
+#### Held bowling limits, the recovery route, and disabling an account (db/204)
+
+`db/204_office_followups.sql` (branch claude/wip-followups-204-1223).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Functions only: no table, policy, role or capability changes, and no row is written.
+
+- **A held bowling limit, on the match's day.** While a corrected date of birth's
+  looser limits wait for the office (db/190), the limit held is read as of the
+  match's day, as db/202 reads the ordinary one. Where the two dates of birth
+  give different limits that day, the lower overs a spell and the lower overs a
+  day hold: it is a child's limit, so the stricter answer when in doubt.
+- **The owner's way back in** (§3b). Only the recovery route may call
+  `owner_recovery_issue()`: with nobody signed in, in a transaction the route has
+  marked. Wrong keys are limited to ten at once from one address, then one every
+  twelve seconds; the right key is always answered. Behind a proxy that needs
+  `PUBLIC_TRUST_PROXY_HOPS`, as the other address limits do.
+- **Who disables an account** (Kameel, 23 Dec 2026: "The school's principal, as
+  well as you"). A principal may disable the account of his own school's office
+  or director of sport, with a reason, on the same record as every other; it is
+  signed out everywhere. Switching it back on stays the owner's.
+  **A principal's account is the owner's to disable**, and so are the DSO's, an
+  account with a role at a second school, and one holding a role the principal
+  could not end. `auth_office_refusal()` is not touched, so a sign-in code, an
+  account's sign-ins and claims, a rename and an enable answer as before.
+- **A boy's only parent.** Before a parent's account is disabled, the office reads
+  by name each minor nobody else could answer for while it is off. It warns and
+  stops nothing.
+- **Player of the Match.** Whoever decides the captain's nomination reads when the
+  scorer marked that boy captain. The audit already had it.
+
+Its proof is db/99 §183.
+
+To paste:
+
+- **After db/203, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks no table. It can be pasted again, and
+  the second run changes nothing. Pasting db/18, db/90, db/190 or db/202 again
+  afterwards would undo its part: paste db/204 after them.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 204. Until that API is up, the recovery page can't issue a code, and
+  nothing else changes. If the owner is locked out in between, finish the deploy;
+  §3a's SQL works throughout.
+
+`sha256 66670e1839b1a7fd7f82a6edc7df48ffde4296ea9412ce35e499f0c3dc3461b9`.
+<!-- ── end db/204 ── -->
+
+<!-- ── db/205: a check book with no ball ── -->
+#### A check book with no ball does not hold up a result (db/205)
+
+`db/205_empty_check_book.sql` (#562).
+Pasted on the demo, then production, 24 Dec 2026, no match live, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Functions only: no table, policy, role or capability changes, and no row is
+written, decided or deleted.
+
+- **The fault.** A second scorer opened a check book (db/183) and never scored a
+  ball. His pad had sent the innings, the batters and the bowler, and those rows
+  held the result: the umpire was asked to settle two books with nothing in one.
+- **What changes.** A check book whose every row is the innings opened, batters,
+  bowler, wicket-keeper or drinks holds nothing. Anything else in it, or any doubt,
+  and the result is held as before: a ball, an undo, a penalty, a retirement, an
+  innings closed, a ball already decided, a row that says no kind. A late ball
+  from another phone always holds.
+- **One question.** `result_confirm_blocker()` (db/114) and `results_to_confirm()`
+  (db/185) both ask `match_ball_held()`. The settling screen asks
+  `check_book_empty()` and leaves an empty book off.
+- **The record keeps it.** The rows stay, undecided, and the audit log keeps who
+  opened the book and when.
+
+Its proof is db/99 §184.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks no table. It can be pasted again, and
+  the second run changes nothing. Pasting db/114 or db/185 again afterwards would
+  undo its part: paste db/205 after them.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 205.
+
+`sha256 87380d639e9ea96bc220f90027210577f9a407c818a6e6e7bd8e0c433af05e94`.
+<!-- ── end db/205 ── -->
+
+#### A boy's consents, read again when his date of birth is corrected (db/206)
+
+`db/206_redating_consents.sql` (#568). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row; the after-step ran for no boy on either.
+
+It goes after db/204 (it does not depend on db/205), as one run, before the API built with it. Safe to paste twice.
+
+- Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
+- After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
+- One adult with one child is counted again when a correction moves a boy across 18: a child left alone in a car, he or another, is no longer confirmed, and his family and the driver are told. A seat that waits for a parent's yes never counts as the second child, so the boy beside it is told at once; when the yes comes, the driver accepts the two together.
+- A boy put right to 18 has his own stamp back, with the day he gave it.
+- A link of a boy who has left, with no end because his date was unconfirmed, gets its end when the office confirms or corrects the date. If that ends it at once, the parent is told.
+- A parent's yes to health monitoring given after the correction counts, and he is told.
+- **Before switching `born_confirm_only` on at a school with boys on record: confirm the dates first, then turn the switch on.** From that moment every boy whose date is not confirmed is under 18 at every door, and nobody is told: his own yeses stop counting and a lift seat he took himself ends at the meeting time.
+- At its end the paste runs the same step, once, for each boy already corrected from 18 to under 18, and says for how many in its last notice. It expects 0 today; if it says more, those boys' parents and the office have just been told. A second paste tells nobody again. No other row changes.
+- The paste adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
+
+<!-- ── db/207: a parent sees what her child sees ── -->
+#### A parent sees what her child sees (db/207)
+
+`db/207_parent_sees_child.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Kameel, 24 Dec 2026: "Parents must be able to see what a child can see. Parents
+might be able to see a bit more, but essentially if a child can see their own
+skills matrix, a parent should be able to see that." Coaches' notes stay the
+coaches' own.
+
+- **Three reads for a parent, about her own linked children only**, the ones a boy
+  already holds of himself: his skills, their history and targets
+  (`player.development.read`); his bowling and training load, the directive and
+  its breaches (`player.workload.read`); the disciplinary records about him
+  (`discipline.read`). A link that is waiting, refused, ended or not yet agreed
+  opens none of it. She writes none of it, and reads no check-in and no
+  coach's note or point.
+- **The same figures he reads.** Whether a session took a register is now the
+  server's yes or no (`training_register_taken()`), so her "since the last look"
+  counts what his does. A bowling notice reaches her while he is on the side it was
+  written to, as it reaches him (`notification_as_he_reads_it`, a restrictive
+  policy). The rewards rank never sets her sons against each other.
+- **No new screen**, and no menu changes.
+
+**Conduct waits for the school.** Kameel, 21 Oct 2026 (READERS_child_data Q5, Q15):
+a parent reads the disciplinary record only once the school's information officer
+has signed off. No school's families are on the platform yet, so the permission
+ships now and the sign-off is a step in `docs/pilot/PILOT_PLAN.md`, before any list
+is loaded. If the answer is no: `DELETE FROM role_capability WHERE role =
+'guardian' AND capability = 'discipline.read'`, and roles.mjs in the same change.
+
+The agreement parents accept (popia-2026-01) still describes what they could read
+before. Its new text is its own part of this work.
+
+Its proof is db/99 §185.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It needs neither db/205 nor db/206. It locks
+  `notification` for a moment. It can be pasted again, and the second run changes
+  nothing.
+- **db/116 can not be pasted again after it.** db/116's own check refuses a parent
+  who holds `discipline.read`, and its paste stops there, changing nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 207. That API calls `training_register_taken()` and
+  `reads_only_as_parent()`, so it must not run before the paste.
+
+To take it back: delete the three `guardian` rows from `role_capability`. The
+functions and the policy then answer as they do for everybody else.
+<!-- ── end db/207 ── -->
+
+<!-- ── db/208: a coach shares one note ── -->
+#### A coach shares one note with a boy and his parents (db/208)
+
+`db/208_shared_note.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+Design: docs/design/SHARED_NOTE_AND_TERMS.md. Its proof is db/99 §189.
+
+- One new table, `development_note_share`. The paste shares nothing: every note
+  stays the coaches' own until its author shares it. No role gains a permission.
+- A note's author shares its words with the boy and every parent whose link reads
+  him, and takes them back. Under 18, he reads nothing until a parent can.
+- The principal now reads the coaches' notes on the boy's page. The permission
+  was already his; the screen is new.
+- The agreement parents accept (`popia-2026-01`) is corrected in place in the same
+  PR. **Check production again before merging:** if a real family has agreed to it,
+  it needs a new version instead.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run.** It locks `notification` and
+  `development_note` for a moment. Pasting it twice changes nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 208. That API's `notes` read uses the new table, so it must not run
+  before the paste.
+<!-- ── end db/208 ── -->
+
 
 ### 5 · Cloud Run, the first time
 
@@ -4702,8 +5336,8 @@ been failing with `42883` worked.
 
 - **Email or SMS.** Login codes are handed over by a person; see
   `services/api/auth/auth-db.mjs` for why that is the design and not a gap.
-- **Push delivery.** Without `FCM_*` on the service the fan-out route answers
-  503 and writes no delivery log. Turn it on when the credentials exist.
+- **Push to phones, switched on.** Both halves are here (db/202) and off:
+  `PUSH_DELIVERY`, above, after the trial on the demo.
 - **Backups and retention.** Production is Supabase. What Supabase keeps
   depends on the plan, and on Free it may be nothing you can restore; the
   backup that counts is the one you take and prove yourself:

@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
-import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, mayReadLoad, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
+import { LOAD_CHIP, LOAD_SENTENCE, LOAD_WORDS, SQUAD_LOAD_ELSEWHERE, weekCount, dayChip, dayLimitOf, limitChips, loadChipOf, loadChipOfRow, LOAD_NEEDS_STATUS, NO_BOWLING_LOAD, ownDayWords, mayReadLoad, mayReadStatus, loadMarks, trainingLoadOrder, restrictedWords, sideLoadMarks, squadLoadView } from "../src/lib/loadChip.js";
 import { LOAD_SENTENCE as COCKPIT_SENTENCE, LOAD_WORDS as COCKPIT_WORDS, panelsOf } from "../src/lib/cockpit.js";
 import { NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 
@@ -25,6 +25,17 @@ group("The seven words, one source");
   ok("the cockpit's words and sentence are the chip's, the same objects", COCKPIT_WORDS === LOAD_WORDS && COCKPIT_SENTENCE === LOAD_SENTENCE);
   ok("the chip table has one row per word and no other", JSON.stringify(Object.keys(LOAD_CHIP)) === JSON.stringify(LOAD_WORDS));
   ok("the decided sentence, word for word", LOAD_SENTENCE === "A guide to a conversation, not a diagnosis.");
+}
+
+group("His own day, to him and to his parent (Kameel, 24 Dec 2026)");
+{
+  const his = (n, m) => ownDayWords(n, m, true), hers = (n, m) => ownDayWords(n, m, false);
+  ok("under the limit: the count and the limit, no chip", hers(3, 12).line === "Today: 3 overs. The limit for his age group is 12 in a day." && hers(3, 12).chip === null);
+  ok("...to him, 'your'", his(1, 12).line === "Today: 1 over. The limit for your age group is 12 in a day.");
+  ok("at it and past it: the coaches' own chip, in the warning tone", JSON.stringify(hers(12, 12).chip) === JSON.stringify(dayChip({ overs: 12, max: 12 })) && hers(13, 12).chip?.text === "Past his limit · 13 of 12");
+  ok("...to him, 'At your limit for today' and 'Past your limit'", his(12, 12).chip?.text === "At your limit for today" && his(13, 12).chip?.text === "Past your limit · 13 of 12");
+  ok("no limit on record: the count alone", hers(2, null).line === "Today: 2 overs." && hers(2, null).chip === null);
+  ok("no ratio, percentage or score in any of it", ![his(3, 12), hers(13, 12)].some((x) => /%|ratio|risk|score/i.test(JSON.stringify(x))) && !/%|ratio|risk|score/i.test(NO_BOWLING_LOAD));
 }
 
 group("Every word to its label, tone and mark");
@@ -71,7 +82,7 @@ group("A bowler with no word the database gives keeps his count, without a chip 
 {
   ok("'14 overs this week', '1 over this week', '0 overs this week'", weekCount(14) === "14 overs this week" && weekCount(1) === "1 over this week" && weekCount(null) === "0 overs this week" && weekCount(-1) === "0 overs this week");
   const tab = readFileSync(new URL("../src/views/cockpit/CoachTab.jsx", import.meta.url), "utf8");
-  ok("the Coach tab draws the count where loadChipOf() gives no chip", /: loadChipOf\(r\)\s*\? <LoadChip/.test(tab) && /coach-week-count-\$\{r\.id\}`\} style=\{fig\(\)\}>\{weekCount\(r\.overs\)\}/.test(tab));
+  ok("the Coach tab draws the count where his mark has no chip, and only where his load is shown", /\{!mark \? null : mark\.restricted\s*\? <span/.test(tab) && /: mark\.chip\s*\? <LoadChip chip=\{mark\.chip\}/.test(tab) && /coach-week-count-\$\{r\.id\}`\} style=\{fig\(\)\}>\{weekCount\(r\.overs\)\}/.test(tab));
 }
 
 group("From the workload row: a pace bowler's word, never the ratio behind it");
@@ -144,23 +155,40 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
     { playerId: "c", pace: false, loadWord: "steady", overs7d: 2 },
   ];
   const ready = [{ playerId: "a", clinicallyRestricted: true, returnDate: "2026-12-18" }, { playerId: "b", clinicallyRestricted: false, returnDate: null }];
-  const m = sideLoadMarks(work, ready, { status: true });
+  const all = () => true;
+  const read = (rows, o = {}) => ({ rows, live: true, loading: false, error: null, ...o });
+  const inj = (player, rtw) => ({ player, open: true, rtw });
+  const day = (d) => (d === "2026-12-18" ? "Fri 18 Dec" : "—");
+  const m = sideLoadMarks(work, ready, read([inj("a", "2026-12-18")]), all);
   ok("a restricted boy: his status line and his return date, no chip", m.get("a")?.restricted === true && m.get("a")?.back === "2026-12-18" && !("chip" in (m.get("a") ?? {})));
-  ok("...said as 'Restricted · back Fri 18 Dec'", restrictedWords(m.get("a")?.back, (d) => (d === "2026-12-18" ? "Fri 18 Dec" : "—")) === "Restricted · back Fri 18 Dec");
+  ok("...said as 'Restricted · back Fri 18 Dec'", restrictedWords(m.get("a")?.back, day, m.get("a")?.said) === "Restricted · back Fri 18 Dec");
   ok("a clear boy: his chip", m.get("b")?.restricted === false && m.get("b")?.chip?.text === "Steady · 3 overs this week");
   ok("a spinner: nothing", !m.has("c"));
-  const noTier = sideLoadMarks(work, ready, { status: false });
-  ok("a reader without the status tier: every pace boy his chip, nobody called restricted (the Coach tab's rule)", noTier.get("a")?.restricted === false && noTier.get("a")?.chip?.word === "spike");
-  ok("the server's null ('not yours to know') is not restricted", sideLoadMarks(work, [{ playerId: "a", clinicallyRestricted: null }], { status: true }).get("a")?.restricted === false);
-  ok("no readiness (none read, or it failed): the chips, as the Coach tab draws them then", sideLoadMarks(work, null, { status: true }).get("a")?.restricted === false);
+  // Kameel, 23 Dec: "Hide on both screens until his injury is closed".
+  const fit = ready.map((r) => ({ ...r, clinicallyRestricted: false, returnDate: null }));
+  const back = sideLoadMarks(work, fit, read([inj("a", "2026-12-18")]), all).get("a");
+  ok("cleared to play, his injury still open: no chip on the mark, and never called restricted", back?.restricted === true && !("chip" in back)
+     && restrictedWords(back.back, day, back.said) === "Injured · back Fri 18 Dec", back);
+  ok("two injuries, one closed (the read sends the open one alone): still hidden; both closed: his chip",
+     sideLoadMarks(work, fit, read([{ ...inj("a", "2026-12-01"), open: false }, inj("a", null)]), all).get("a")?.restricted === true
+     && sideLoadMarks(work, fit, read([{ ...inj("a", "2026-12-01"), open: false }]), all).get("a")?.chip?.word === "spike");
+  ok("Squad and Training say the same of every pace bowler, whatever the readiness adds",
+     [read([]), read([inj("a", null)]), read([], { loading: true }), read([], { live: false, error: "unreachable" }), read([], { disabled: "injury_status" })].every((s) =>
+       ["a", "b"].every((id) => JSON.stringify(sideLoadMarks(work, fit, s, all).get(id)) === JSON.stringify(loadMarks(work, s, all).get(id)))));
+  ok("the status still loading, refused, failed, or Injuries switched off: no boy has a mark",
+     [read([], { loading: true }), read([], { live: false }), read([], { live: false, error: "forbidden", status: 403 }), read([], { live: false, error: "unreachable" }), read([], { disabled: "injury_status" })]
+       .every((s) => sideLoadMarks(work, ready, s, all).size === 0));
+  ok("a boy whose status this reader may not read has no chip", !sideLoadMarks(work, fit, read([]), (w) => w.playerId !== "a").has("a"));
+  ok("the readiness not read: the injury status alone decides", sideLoadMarks(work, null, read([inj("a", null)]), all).get("a")?.restricted === true
+     && sideLoadMarks(work, null, read([]), all).get("a")?.restricted === false);
   const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   const squad = strip(readFileSync(new URL("../src/views/SquadView.jsx", import.meta.url), "utf8"));
   ok("Squad reads readiness for the side's next fixture only under the cockpit's gate for it (side panel, either end)",
      /readLive\("readiness", \{ matchId \}\)/.test(squad) && /const chipsPossible = loadOn && !!nextGate\?\.panels\.side;/.test(squad) && /useSideReadiness\(nextFixture\?\.id \?\? null, chipsPossible\)/.test(squad)
-     && /status: nextGate\?\.panels\.status===true/.test(squad));
+     && /sideLoadMarks\(sideLoad\.rows, sideReady\.rows, statusRead, \(w\) => mayReadStatus\(profile\(\)\?\.assignments, w\)\)/.test(squad));
   // Kameel, 9 Dec ("Hide the chips"): no answer draws no chip and one quiet line. An away week draws its chips
   // (the match-day walk, 16 Dec 2026): the readiness read answers for each side's own boys.
-  const v = (o) => squadLoadView({ nextEnd: "home", mayAsk: true, readiness: null, done: false, ...o });
+  const v = (o) => squadLoadView({ nextEnd: "home", mayAsk: true, readiness: null, done: false, status: read([]), ...o });
   ok("home, readiness answered: the chips", v({ readiness: [], done: true }) === "chips" && v({ readiness: ready, done: true }) === "chips");
   ok("away, readiness answered: the chips, as at home", v({ nextEnd: "away", readiness: ready, done: true }) === "chips" && v({ nextEnd: "away" }) === "wait");
   ok("away, but the reader's grant does not reach the read: no chip, the line", v({ nextEnd: "away", mayAsk: false }) === "coach-tab");
@@ -168,11 +196,69 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   ok("home, the read failed: no chip, the line", v({ readiness: null, done: true }) === "coach-tab");
   ok("home, still asking: nothing yet (no chip before his status is known)", v({}) === "wait");
   ok("no next fixture: nothing", v({ nextEnd: null }) === "none");
+  ok("the readiness answered, the injury status still asked: nothing yet, so no chip is drawn and then taken away",
+     v({ readiness: ready, done: true, status: read([], { loading: true }) }) === "wait" && v({ readiness: ready, done: true, status: read([], { live: false }) }) === "wait");
+  ok("the injury status failed, refused, or Injuries off: no chip, and the line that says why",
+     [read([], { live: false, error: "unreachable" }), read([], { live: false, error: "forbidden" }), read([], { disabled: "injury_status" })].every((status) => v({ readiness: ready, done: true, status }) === "needs-status"));
   ok("the line is short and points to the Coach tab, with no load word in it", SQUAD_LOAD_ELSEWHERE === "The week's load is on the Coach tab."
      && !LOAD_WORDS.some((w) => SQUAD_LOAD_ELSEWHERE.toLowerCase().includes(w)));
   ok("the week's load is asked only where the readiness is: both wait on chipsPossible", /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
   ok("Squad draws chips only in the 'chips' view", /const marks = loadView==="chips" \? sideLoadMarks\(/.test(squad) && /loadView==="coach-tab"&&/.test(squad));
   ok("...and the fitness-badge stopgap is gone", !/p\.fitness!=="fit"/.test(squad) && !/chipFor/.test(squad));
+}
+
+group("Training: an injured boy's status line and no load, and no load before it is known who is injured (Kameel, 21 Dec)");
+{
+  const work = [
+    { playerId: "a", pace: true, loadWord: "spike", overs7d: 5 },
+    { playerId: "b", pace: true, loadWord: "steady", overs7d: 3 },
+    { playerId: "c", pace: false, loadWord: null, overs7d: 2 },
+  ];
+  const all = () => true;
+  const read = (rows, o = {}) => ({ rows, live: true, loading: false, error: null, ...o });
+  const inj = (player, rtw) => ({ player, open: true, rtw });
+  const m = loadMarks(work, read([inj("a", "2026-12-18")]), all);
+  ok("available: his chip", m.get("b")?.restricted === false && m.get("b")?.chip?.text === "Steady · 3 overs this week");
+  ok("injured: his return date, and no chip on the mark at all", m.get("a")?.restricted === true && m.get("a")?.back === "2026-12-18" && !("chip" in (m.get("a") ?? {})));
+  ok("a spinner: no chip; injured, his status too", m.get("c")?.restricted === false && m.get("c")?.chip === null
+    && loadMarks(work, read([inj("c", null)]), all).get("c")?.restricted === true);
+  ok("two open injuries: back when the last ends; one with no date, no date said",
+    loadMarks(work, read([inj("a", "2026-12-18"), inj("a", "2026-12-30")]), all).get("a")?.back === "2026-12-30"
+    && loadMarks(work, read([inj("a", "2026-12-18"), inj("a", null)]), all).get("a")?.back === null);
+  ok("left the injury's school: still no load word beside him", loadMarks(work, read([{ ...inj("a", null), leftSchool: true }]), all).get("a")?.restricted === true);
+  {
+    const list = [{ playerId: "a", name: "Zulu" }, { playerId: "b", name: "Moyo" }, { playerId: "c", name: "Adams" }, { playerId: "d", name: "Botha" }];
+    const o = trainingLoadOrder(list, new Map([["a", { restricted: true, back: null }], ["b", { restricted: false, chip: null }], ["d", { restricted: false, chip: null }]]));
+    ok("boys with a load keep the server's order; the injured and the unknown follow by name", o.marks.map((m) => m.r.playerId).join("") === "bdca" && o.shown.length === 2);
+  }
+  {
+    // The server's order with a returning boy first (a spike) and last (steady): the list reads the same.
+    const list = (first) => [...(first ? ["r"] : []), "x", "y", ...(first ? [] : ["r"])].map((id) => ({ playerId: id, name: { r: "Naidoo", x: "Zulu", y: "Adams" }[id], pace: true, loadWord: id === "r" ? (first ? "spike" : "steady") : "light", overs7d: 1 }));
+    const seq = (first) => { const w = list(first); return trainingLoadOrder(w, loadMarks(w, read([inj("r", null)]), all)); };
+    ok("a returning boy stands in the same place whatever his load, and is not in the count to look at",
+      seq(true).marks.map((m) => m.r.playerId).join("") === "xyr" && seq(false).marks.map((m) => m.r.playerId).join("") === "xyr" && !seq(true).shown.some((m) => m.r.playerId === "r"));
+  }
+  ok("nobody injured: every boy known, every pace bowler his chip", loadMarks(work, read([]), all).size === 3);
+  ok("still asking, not asked yet, asked again: nobody is marked", loadMarks(work, read([], { loading: true }), all).size === 0
+    && loadMarks(work, read([], { live: false }), all).size === 0);
+  ok("the read failed, or is switched off: nobody is marked", loadMarks(work, read([], { live: false, error: "unreachable" }), all).size === 0
+    && loadMarks(work, read([], { disabled: "injury_status" }), all).size === 0);
+  ok("a boy whose status this reader may not read is unknown, not fit", !loadMarks(work, read([]), (w) => w.playerId !== "a").has("a"));
+  ok("the line gives no load word and no name", !LOAD_WORDS.some((w) => LOAD_NEEDS_STATUS.toLowerCase().includes(w)));
+
+  const w = { playerId: "p1", school: "hil", team: "U15A" };
+  const a = (role, o = {}) => ({ role, school: "hil", team: "U15A", ...o });
+  ok("his side's coach and the school's physio may read his status", mayReadStatus([a("coach")], w) && mayReadStatus([a("medical", { team: null })], w));
+  ok("...not another side's or another school's coach, nor a single fixture's", !mayReadStatus([a("coach", { team: "U14A" })], w)
+    && !mayReadStatus([a("coach", { school: "kes" })], w) && !mayReadStatus([a("coach", { fixture: "m1" })], w));
+  ok("a boy in no side: his status is not known, to anybody", !mayReadStatus([a("medical", { team: null })], { ...w, team: null })
+    && !mayReadStatus([a("selfaccess", { subjects: ["p1"] })], { ...w, team: null }));
+  ok("a pupil his own, never a team-mate's, and nobody's when it names nobody", mayReadStatus([a("selfaccess", { subjects: ["p1"] })], w)
+    && !mayReadStatus([a("selfaccess", { subjects: ["p2"] })], w) && !mayReadStatus([a("selfaccess")], w));
+  ok("not on the status alone: the server sends no row for an open injury once he may play (an enquiry)", roleGrants("enquiry", "medical.status.read") && !mayReadStatus([a("enquiry", { subjects: ["p1"] })], w));
+  ok("every role that reads a load may know whose injury is open", ROLES.filter((r) => roleGrants(r, "player.workload.read")).every((r) => roleGrants(r, "medical.status.read") && roleGrants(r, "medical.nature.read")));
+  ok("no role without the status tier, and nobody signed out", ROLES.filter((r) => !roleGrants(r, "medical.status.read")).every((r) => !mayReadStatus([a(r)], w))
+    && !mayReadStatus([], w) && !mayReadStatus(null, w));
 }
 
 group("Who a screen asks the load for (the chip's gate): one assignment, never a person's own");
@@ -209,6 +295,8 @@ group("Each screen asks for the load only behind its gate");
   ok("Squad: the workload read is in one hook, asked only with a key, and the key only when mayReadLoad",
     (squad.match(/readLive\("workload"/g) ?? []).length === 1 && /if \(!key\) return undefined;/.test(squad)
     && /const key = on && school && team/.test(squad) && /loadOn = signedIn\(\) && mayReadLoad\(/.test(squad) && /useSideLoad\(loadSchool, team, chipsPossible\)/.test(squad));
+  const page = src("../src/views/profiles/player.jsx");
+  ok("his page: the injury status is asked with the load, and his mark is Squad's", /useReadIf\("injury_status", ask \? \{\} : null\)/.test(page) && /sideLoadMarks\(.*readiness, status, \(w\) => mayReadStatus\(assignments, w\)\)/.test(page));
   const tab = src("../src/views/cockpit/CoachTab.jsx");
   ok("the Coach tab: the week is drawn under panels.load, the limit chips under p.load", /panels\.load && <TheWeek/.test(tab) && /p\.load && inPlay \? \(bowlerDay/.test(tab));
   ok("never drawn on the pad, the public page or the ground display: none imports the chip",

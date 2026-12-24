@@ -93,6 +93,21 @@ export function matchesPerson(p, { role = "all", status = "all", q = "" }, { lab
 /** A role carrying a platform capability: granted only from an assignment that names no school (db/01's floor). */
 const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PLATFORM_ONLY.includes(c));
 
+/** The question the office's acts below ask: db/81's auth_office_refusal(), over what this reader can see. */
+function mayActOn(person, me) {
+  if (!person || !me?.user?.id || person.id === me.user.id) return false;
+  const mine = me.assignments ?? [];
+  const at = (a, school) => a.school == null || (school != null && a.school === school);
+  if (!mine.some((a) => at(a, person.school ?? null) && roleGrants(a.role, "user.invite"))) return false;
+  const standing = (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
+  if (standing.some((r) => r.school == null) && !mine.some((a) => a.school == null && a.role === "superadmin")) return false;
+  const mayGrantAt = (role, school) => mine.some((a) => at(a, school)
+    && (GRANTABLE_ROLES[a.role] ?? []).includes(role)
+    && (a.school == null || !carriesPlatform(role)));
+  return standing.every((r) => mayGrantAt(r.role, r.school ?? null)
+    || (r.role === "selfaccess" && mayGrantAt("player", r.school ?? null)));
+}
+
 /**
  * Disable or enable this account: which of the two to OFFER this reader, or
  * null for neither (account lifecycle D2, slice 1).
@@ -115,25 +130,64 @@ const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PL
  * list, so the button may be drawn and then refused; the screen shows the
  * refusal in the server's words.
  *
+ * And the principal, to disable and never to enable (db/204
+ * account_disable_refusal()): disableIsOneWay() below.
+ *
  * `person` is one entry of peopleWithRoles(); `me` the session profile
  * ({ user: { id }, assignments: [{ role, school }] }).
  * @returns {"disable" | "enable" | null}
  */
 export function accountAction(person, me) {
-  if (!person || !me?.user?.id || person.id === me.user.id) return null;
-  const mine = me.assignments ?? [];
-  const at = (a, school) => a.school == null || (school != null && a.school === school);
-  if (!mine.some((a) => at(a, person.school ?? null) && roleGrants(a.role, "user.invite"))) return null;
-  const standing = (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
-  if (standing.some((r) => r.school == null) && !mine.some((a) => a.school == null && a.role === "superadmin")) return null;
-  const mayGrantAt = (role, school) => mine.some((a) => at(a, school)
-    && (GRANTABLE_ROLES[a.role] ?? []).includes(role)
-    && (a.school == null || !carriesPlatform(role)));
-  const all = standing.every((r) => mayGrantAt(r.role, r.school ?? null)
-    || (r.role === "selfaccess" && mayGrantAt("player", r.school ?? null)));
-  if (!all) return null;
+  if (!mayActOn(person, me)) return person?.status === "active" && principalMayDisable(person, me) ? "disable" : null;
   return person.status === "active" ? "disable" : "enable";
 }
+
+/** Whether this reader could disable the account and not enable it again: the principal, whose office's and director's only SCRBRD switches back on. */
+export const disableIsOneWay = (person, me) => accountAction(person, me) === "disable" && !mayActOn(person, me);
+
+/**
+ * The roles somebody at this school stands in, where the reader is its own
+ * principal: his own appointment, not a support session's (the only one that
+ * expires), and not the platform's (db/203 account_principal_at()). Else null.
+ */
+function standingUnderPrincipal(person, me) {
+  const mine = me?.assignments ?? [];
+  if (!person?.school || !me?.user?.id || person.id === me.user.id || mine.some((a) => a.school == null)
+      || !mine.some((a) => a.role === "principal" && a.school === person.school && !a.expiresAt)) return null;
+  return (person.roles ?? []).filter((r) => r.state === "live" || r.state === "paused");
+}
+
+/**
+ * The principal, of his own school's office and director of sport (db/204):
+ * every role the account holds is here and one he could end, and it is not the
+ * DSO's, whose account is SCRBRD's to disable.
+ */
+function principalMayDisable(person, me) {
+  const standing = standingUnderPrincipal(person, me);
+  return !!standing && standing.some((r) => ["schooladmin", "directorofsport"].includes(r.role))
+    && standing.every((r) => r.school === person.school && r.role !== "dso" && GRANTABLE_ROLES.principal.includes(r.role));
+}
+
+/**
+ * The principal, of his own school's senior staff (db/203): somebody holding a
+ * role there the office could not have granted, and none as a principal, at a
+ * second school or for the platform.
+ */
+function principalMayRename(person, me) {
+  const standing = standingUnderPrincipal(person, me);
+  return !!standing && standing.every((r) => r.school === person.school && r.role !== "principal")
+    && standing.some((r) => !GRANTABLE_ROLES.schooladmin.includes(r.role));
+}
+
+/**
+ * Whether to offer "Edit name" (db/203): on the terms accountAction() reads, or
+ * to the principal on senior staff, and never on a pupil's account, now or
+ * before: his name is his player record's, corrected in Squad. account_rename()
+ * decides.
+ */
+export const mayRename = (person, me) => (mayActOn(person, me) || principalMayRename(person, me)) && !person.player
+  && !["player", "selfaccess"].includes(person.role)
+  && !(person.roles ?? []).some((r) => r.role === "player" || r.role === "selfaccess");
 
 /**
  * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one

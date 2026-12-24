@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { hapticOn, hapticUnavailable, setHapticOn } from "./haptic.js";
+import { Sheet } from "./ui.jsx";
 
 /**
  * The pad's menu — the "⋯" at the end of its title bar.
@@ -12,6 +13,9 @@ import { hapticOn, hapticUnavailable, setHapticOn } from "./haptic.js";
  * runs), and the theme (§3.1, decision 2) — the pad is the screen used in
  * direct sun, and a scorer who needs Daylight should not have to leave the
  * match to find Settings — with the colour-vision palette beside it (§3.9).
+ * Since slice 22 the items come grouped by what happened (padMenuModel.js),
+ * and the theme, the colours and the buzz sit one row down, in Display and
+ * feel (DisplaySheet, below), so the menu fits a phone.
  *
  * A disclosure, not an ARIA menu: what opens is a small panel of ordinary
  * buttons and a radiogroup, which Tab reaches and arrow keys drive. Escape or
@@ -118,21 +122,37 @@ export function PadMenu({ children }) {
             padding: T.space.md, borderRadius: T.radius.lg, background: T.surface.overlay,
             border: `1px solid ${T.line.normal}`, boxShadow: T.elevation.lg, display: "grid", gap: T.space.md }}>
           {children?.(close)}
-          <section aria-label="Appearance">
-            <h3 style={menuHeading()}>Appearance</h3>
-            <ThemeChoice testid="pad-theme-choice" label="Pad appearance"/>
-          </section>
-          <section aria-label="Colours">
-            <h3 style={menuHeading()}>Colours</h3>
-            <VisionChoice testid="pad-vision-choice" label="Pad colours"/>
-          </section>
-          <section aria-label="Feel">
-            <h3 style={menuHeading()}>Feel</h3>
-            <HapticSwitch/>
-          </section>
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Display and feel (redesign slice 22): Appearance, Colours and "Buzz on
+ * every ball", in one sheet the menu's "Display and feel" row opens, so the
+ * menu itself fits a phone. Each choice is kept on this device; none is
+ * recorded in the match. Leaving is the ✕ in the title, Escape or the scrim;
+ * there is nothing to confirm, so there is no button at the foot.
+ */
+export function DisplaySheet({ onClose }) {
+  return (
+    <Sheet title="Display and feel" onClose={onClose}>
+      <div data-testid="pad-display-sheet" style={{ display: "grid", gap: T.space.lg, paddingTop: T.space.sm }}>
+        <section aria-label="Appearance">
+          <h3 style={menuHeading()}>Appearance</h3>
+          <ThemeChoice testid="pad-theme-choice" label="Pad appearance" tall={48}/>
+        </section>
+        <section aria-label="Colours">
+          <h3 style={menuHeading()}>Colours</h3>
+          <VisionChoice testid="pad-vision-choice" label="Pad colours" tall={48}/>
+        </section>
+        <section aria-label="Feel">
+          <h3 style={menuHeading()}>Feel</h3>
+          <HapticSwitch/>
+        </section>
+      </div>
+    </Sheet>
   );
 }
 

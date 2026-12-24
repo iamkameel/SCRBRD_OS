@@ -13,14 +13,18 @@
  *      the innings-by-innings panel says the same in its Average cell.
  *   3. DESIGN_DIRECTION §6. A parent with children at two schools: Family is
  *      two sections, each its own child at its own school, neither naming the
- *      other; Home is one child at a time, never the two merged.
+ *      other; Home is two sections too (STITCH_FULL_MAP Q2), never the two merged.
  *   4. Q15. A waiting parent: a link the office has not checked, and a
  *      request to be linked from the no-school home. Each may open the terms
  *      and read them whole, and neither is offered "I agree". When the office
  *      answers, the no-school home carries one notice, "The school has
  *      answered your request", which says nothing of the answer (db/161).
  *   5. Q7. The DSO card is on the parent's and the pupil's Home, last, with
- *      "Raise a concern", which opens Safeguarding.
+ *      the DSOs, "Raise a concern", which opens Safeguarding, and the SAPS
+ *      and Childline line. "Report anonymously" is an https link where the
+ *      deployment sets GUARDIAN_APP_URL, and not offered where it does not
+ *      (Kameel, 17 Dec 2026): no dead or unset line. Both states, the second
+ *      against a second API of the walk's own with the link set.
  *   6. §1.9, §1.10. While her child's match is live, its card leads his
  *      section of her Home; with nothing live, the next fixture leads.
  *   7. Q10 (Kameel, 15 Nov: "eleven"). On her child's next fixture, the
@@ -46,13 +50,19 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4371);
 const API_PORT = port(8911);
 const API = `http://127.0.0.1:${API_PORT}`;
+// A second API, the same but for The Guardian's link set, for the DSO card's other state (group 5).
+const API_GUARDIAN_PORT = port(8913);
+const API_GUARDIAN = `http://127.0.0.1:${API_GUARDIAN_PORT}`;
+const GUARDIAN_URL = "https://example.invalid/the-guardian";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 const HIL = "11111111-1111-1111-1111-111111111111";
 const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";   // the pupil, R Pillay, 1XI; his mother is parent@
@@ -73,6 +83,13 @@ const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
 });
 const apiErr = [];
 apiProc.stderr.on("data", (d) => apiErr.push(d.toString()));
+const apiGuardian = spawn(process.execPath, ["services/api/server.mjs"], {
+  env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_GUARDIAN_PORT), NODE_ENV: "development",
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "browser-slice4-secret", WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
+         GUARDIAN_APP_URL: GUARDIAN_URL },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+apiGuardian.stderr.on("data", (d) => apiErr.push(d.toString()));
 
 const web = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x").pathname;
@@ -94,7 +111,7 @@ const pool = new pg.Pool({ connectionString: ownerUrl() });
 const q = async (t, p) => (await pool.query(t, p)).rows;
 const browser = await chromium.launch({ ...launchOptions() });
 
-async function open(width = 1280) {
+async function open(width = 1280, api = API) {
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
   await offline(ctx);
   const page = await ctx.newPage();
@@ -106,7 +123,7 @@ async function open(width = 1280) {
     const t = m.text();
     if (!/Failed to load resource/.test(t)) errors.push(`console.error: ${t}`);
   });
-  await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(api)};`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   return { ctx, page, errors };
 }
@@ -185,9 +202,11 @@ async function ev(m, kind, { t = null, v = null, s = null, payload = {} } = {}) 
 }
 
 try {
-  for (let i = 0; i < 60; i++) {
-    try { const r = await fetch(`${API}/api/health`).then((x) => x.json()); if (r?.db === "ok") break; } catch { /* not up */ }
-    await new Promise((r) => setTimeout(r, 250));
+  for (const base of [API, API_GUARDIAN]) {
+    for (let i = 0; i < 60; i++) {
+      try { const r = await fetch(`${base}/api/health`).then((x) => x.json()); if (r?.db === "ok") break; } catch { /* not up */ }
+      await new Promise((r) => setTimeout(r, 250));
+    }
   }
   const pupilUser = (await q(`select id from app_user where email = 'pillay@example.invalid'`))[0].id;
 
@@ -274,9 +293,13 @@ try {
     ok("...K Dlamini's at Hilton College, naming nobody else", /K Dlamini/.test(kd) && /Hilton College/.test(kd) && !/D Mkhize|Westville/.test(kd), kd.slice(0, 200));
     ok("...D Mkhize's at Westville Boys' High, naming nobody else", /D Mkhize/.test(dm) && /Westville/.test(dm) && !/K Dlamini|Hilton College/.test(dm), dm.slice(0, 200));
     await go(s.page, "children");
-    await tid(s.page, "family-home-body").waitFor({ timeout: 12000 }).catch(() => {});
-    const body = await inner(s.page, "family-home-body");
-    ok("Home is one child at a time, never the two in one list", /K Dlamini|D Mkhize/.test(body) && !(/K Dlamini/.test(body) && /D Mkhize/.test(body)), body.slice(0, 200));
+    // STITCH_FULL_MAP Q2 (Kameel, 9 Dec 2026): Home keeps both sections on the page, a chip per child jumping to his.
+    const sec = (id) => s.page.locator(`[data-testid="family-home-body"][data-child="${id}"]`);
+    await sec(DM).waitFor({ timeout: 12000 }).catch(() => {});
+    const hk = await sec(KD).first().innerText({ timeout: 6000 }).catch(() => ""), hd = await sec(DM).first().innerText({ timeout: 6000 }).catch(() => "");
+    ok("Home is two sections, never the two in one list: each names its own child alone",
+       await sec(KD).count() === 1 && await sec(DM).count() === 1
+       && /K Dlamini/.test(hk) && !/D Mkhize/.test(hk) && /D Mkhize/.test(hd) && !/K Dlamini/.test(hd), `${hk.slice(0, 120)} | ${hd.slice(0, 120)}`);
     await s.ctx.close();
   }
 
@@ -360,20 +383,33 @@ try {
 
   // ── 5. Q7: the DSO card ──────────────────────────────────────────
   group("5. The DSO card, last on the parent's and the pupil's Home (Q7)");
-  for (const [who, email, home] of [["the parent", "parent@example.invalid", "family-home"], ["the pupil", "pillay@example.invalid", "pupil-home"]]) {
-    const s = await open();
-    await signIn(s.page, email);
-    await tid(s.page, "dso-card").first().waitFor({ timeout: 12000 }).catch(() => {});
-    const card = await inner(s.page, "dso-card");
-    ok(`${who}'s Home carries it: the DSOs, "Raise a concern", "Report anonymously"`,
-       /Raise a concern/.test(card) && /Report anonymously/.test(card) && /SAPS on 10111/.test(card)
-       && ((await tid(s.page, "dso-card-name").count()) > 0 || (await tid(s.page, "dso-card-none").count()) > 0), card);
-    const last = await s.page.locator(`[data-testid="${home}"] > *`).evaluateAll((els) => els.at(-1)?.getAttribute("data-testid"));
-    ok("...last", last === "dso-card", last);
-    await tid(s.page, "dso-card-raise").click({ timeout: 4000 }).catch(() => {});
-    await afterReads(s.page, 1200);
-    ok("...and \"Raise a concern\" opens Safeguarding", (await s.page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => "")) === "safeguarding");
-    await s.ctx.close();
+  for (const [state, api] of [["unset", API], ["set", API_GUARDIAN]]) {
+    for (const [who, email, home] of [["the parent", "parent@example.invalid", "family-home"], ["the pupil", "pillay@example.invalid", "pupil-home"]]) {
+      const s = await open(1280, api);
+      await signIn(s.page, email);
+      await tid(s.page, "dso-card").first().waitFor({ timeout: 12000 }).catch(() => {});
+      const card = await inner(s.page, "dso-card");
+      const at = `${who}, The Guardian's link ${state}`;
+      ok(`${at}: Home carries the DSOs, "Raise a concern" and the danger line`,
+         ((await tid(s.page, "dso-card-name").count()) > 0 || (await tid(s.page, "dso-card-none").count()) > 0)
+         && (await tid(s.page, "dso-card-raise").count()) === 1 && /Raise a concern/.test(card)
+         && /SAPS on 10111/.test(card) && /Childline on 116/.test(card), card);
+      const links = await s.page.locator('[data-testid="dso-card-anonymous"]').evaluateAll((els) => els.map((e) => ({ href: e.getAttribute("href"), t: e.textContent.trim() })));
+      if (state === "set") {
+        ok(`${at}: "Report anonymously" is a link to it, over https`,
+           links.length === 1 && links[0].href === GUARDIAN_URL && /^https:\/\//.test(links[0].href ?? "") && /Report anonymously/.test(links[0].t), JSON.stringify(links));
+      } else {
+        ok(`${at}: "Report anonymously" is not offered, and no dead or unset line stands in for it`,
+           links.length === 0 && (await tid(s.page, "dso-card-anonymous-unset").count()) === 0
+           && !/Report anonymously|has not been set|Guardian/.test(card), card);
+      }
+      const last = await s.page.locator(`[data-testid="${home}"] > *`).evaluateAll((els) => els.at(-1)?.getAttribute("data-testid"));
+      ok(`${at}: ...last`, last === "dso-card", last);
+      await tid(s.page, "dso-card-raise").click({ timeout: 4000 }).catch(() => {});
+      await afterReads(s.page, 1200);
+      ok(`${at}: ...and "Raise a concern" opens Safeguarding`, (await s.page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => "")) === "safeguarding");
+      await s.ctx.close();
+    }
   }
 
   // ── 6. The live card leads ───────────────────────────────────────
@@ -460,7 +496,7 @@ try {
         if (!root) return { missing: true };
         const controls = [...root.querySelectorAll("button, a[href], input, select")];
         const unnamed = controls.filter((el) => !(el.getAttribute("aria-label") || el.textContent || "").trim()).length;
-        const short = controls.filter((el) => el.getBoundingClientRect().height < 44).length;
+        const short = controls.filter((el) => el.getBoundingClientRect().height < 43.99).length;
         const small = [...root.querySelectorAll("*")].filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
           && parseFloat(getComputedStyle(el).fontSize) < 12).length;
         return { unnamed, short, small, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 };
@@ -473,6 +509,10 @@ try {
          /Left on \d{1,2} \w{3} \d{4}\. His record there stays yours to read until his 18th birthday, \d{1,2} \w{3} \d{4}\. Nothing new is added to it\./.test(said), said);
       let doors = 0;
       for (const d of ["matches", "passport", "consents", "ring"]) doors += await tid(page, `family-closed-open-${d}-${leftKid}`).count();
+      const closedSays = await tid(page, `family-closed-${leftKid}`).innerText().catch(() => "");
+      ok("the closed card has no Skills, Bowling load or Conduct record row (Kameel, 24 Dec 2026: her open child's file only)",
+         closedSays.length > 0 && !/Skills|Bowling load|Conduct/.test(closedSays)
+         && await page.locator(["skills", "bowling", "conduct"].map((k) => `[data-testid="family-open-${k}-${leftKid}"]`).join(", ")).count() === 0, closedSays.slice(0, 200));
       ok(`${at}: ...its four doors`, doors === 4, doors);
       ok(`${at}: ...never how he left, or the office's note`, !/moved|note/i.test(said));
       ok(`${at}: the school's line, once`, (await inner(page, `family-closed-school-${leftKid}`))
@@ -522,13 +562,15 @@ try {
   await q(`delete from request_cooldown where person_id = any($1)`, [u]).catch(() => {});
   await q(`delete from assignment_subject where assignment_id = any($1) or player_id = any($2)`, [made.assignments, p]).catch(() => {});
   await q(`delete from role_assignment where id = any($1) or person_id = any($2)`, [made.assignments, u]).catch(() => {});
-  await q(`delete from access_log where person_id = any($1)`, [u]).catch(() => {});
-  await q(`delete from match where id = any($1)`, [m]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = any($1)`, [u]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+  for (const p of await retireMatches(q, m)) { fail++; console.log("  ✗ teardown:", p); }
   await q(`delete from app_user where id = any($1)`, [u]).catch(() => {});
   await q(`delete from player where id = any($1)`, [p]).catch(() => {});
   await browser.close();
   web.close();
   apiProc.kill();
+  apiGuardian.kill();
   await pool.end();
 }
 

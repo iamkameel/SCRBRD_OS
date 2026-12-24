@@ -219,7 +219,8 @@ try {
     await vehicle(coord, { schoolId: HIL, registration: "NPS 999 KZ", description: "Old Hiace", kind: "minibus", capacity: 14,
       insuranceExpiresOn: iso(daysFromNow(10)), roadworthyExpiresOn: iso(daysFromNow(200)) });
     ok("a renewal that is about to lapse reads as expiring", (await vehicles(coord)).find((v) => v.registration === "NPS 999 KZ")?.cover_state === "expiring");
-    ok("the seeded fleet reads as current", vs.filter((v) => !/NPS (999|777)/.test(v.registration)).every((v) => v.cover_state === "current"));
+    const fleet = vs.filter((v) => !/NPS (999|777)/.test(v.registration));
+    ok("the seeded fleet reads as current", fleet.length > 0 && fleet.every((v) => v.cover_state === "current"));
     ok("a cover date that is not a date is refused",
        (await vehicle(coord, { schoolId: HIL, registration: "NPS 555 KZ", description: "x", kind: "car", capacity: 4, insuranceExpiresOn: "March" })).status === 400);
     // Marking the bus departed is not re-arranging it: a lapse discovered

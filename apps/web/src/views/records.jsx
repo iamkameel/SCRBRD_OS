@@ -27,19 +27,20 @@ import {
 } from "../lib/records.js";
 
 /**
- * @param {{ role: string, school: string | null, side: string | null, testid?: string }} p
+ * @param {{ role: string, school: string | null, side: string | null, testid?: string, none?: string }} p
+ * `none`: the words for no board at all, where the screen's reader may be one the read answers with nothing.
  */
-export function RecordBoards({ role, school, side, testid = "record-boards" }) {
+export function RecordBoards({ role, school, side, testid = "record-boards", none = NO_BOARDS }) {
   const [nonce, setNonce] = useState(0);
   const [group, setGroup] = useState(GROUPS[0].id);
   const read = useLive("record_boards", role, nonce, school && side ? { schoolId: school, teamCode: side } : null);
   if (!school || !side) return null;
-  return <RecordBoardsView rows={read.rows} read={read} side={side} group={group} onGroup={setGroup} testid={testid}
+  return <RecordBoardsView rows={read.rows} read={read} side={side} group={group} onGroup={setGroup} testid={testid} none={none}
     onRetry={() => setNonce((n) => n + 1)}/>;
 }
 
 /** The card itself, from rows already read (also what the unit test renders). */
-export function RecordBoardsView({ rows, read, side, group, onGroup, testid = "record-boards", onRetry }) {
+export function RecordBoardsView({ rows, read, side, group, onGroup, testid = "record-boards", none = NO_BOARDS, onRetry }) {
   const held = groupsHeld(rows);
   const boards = boardsOf(rows, group);
   const full = viewOf(rows) === "full";
@@ -57,9 +58,9 @@ export function RecordBoardsView({ rows, read, side, group, onGroup, testid = "r
         </div>
       )}
       {boards.length === 0 && (read
-        ? <NoneOr read={read} what="the record boards" none={held.length ? `No ${groupLabel(group)} yet.` : NO_BOARDS}
+        ? <NoneOr read={read} what="the record boards" none={held.length ? `No ${groupLabel(group)} yet.` : none}
             onRetry={onRetry} testid={`${testid}-none`}/>
-        : <Line quiet testid={`${testid}-none`}>{NO_BOARDS}</Line>)}
+        : <Line quiet testid={`${testid}-none`}>{none}</Line>)}
       {boards.map((b) => <Board key={`${b.metric}-${b.format}`} b={b} side={side} group={group} full={full} testid={testid}/>)}
     </Card>
   );

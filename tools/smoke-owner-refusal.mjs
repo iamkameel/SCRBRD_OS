@@ -174,12 +174,15 @@ try {
     // nothing (its paste pins it); false would mean every career read is slow.
     ok("/api/health says the ball log is pinned (db/152)", b.health?.ball_log_pinned === true,
        JSON.stringify(b.health?.ball_log_pinned));
+    // How the database is connected (db-tls.mjs): a sentence, and never where it is.
+    ok("/api/health says how the database is connected, and not where", b.health?.db_connection === "not encrypted",
+       JSON.stringify(b.health?.db_connection));
   }
 
   group("/api/health says which commit this is");
   const FULL = "0148454a1b2c3d4e5f60718293a4b5c6d7e8f901";
   const OTHER = "ffffffffffffffffffffffffffffffffffffffff";
-  const KEYS = ["ok", "db", "ball_log_pinned", "ai", "auth", "read", "write", "handover", "public", "public_switch", "pages", "reader", "weather", "revision"].sort();
+  const KEYS = ["ok", "db", "db_connection", "ball_log_pinned", "ai", "auth", "read", "write", "handover", "public", "public_switch", "push", "pages", "reader", "weather", "revision"].sort();
   {
     const b = await boot(appUrl(), { RENDER_GIT_COMMIT: FULL });
     ok("Render's RENDER_GIT_COMMIT is the revision, in full", b.health?.revision === FULL, JSON.stringify(b.health?.revision));

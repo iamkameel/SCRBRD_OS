@@ -223,6 +223,25 @@ the coach's fixture, the team sheet's picker and Squad.
 - **A restricted boy** shows his status line in place of the load chip, "Restricted · back Fri
   4 Dec", from the status tier only. His own side's rows may name him; school-wide and office
   rows stay counts (slice 11, call 3).
+- **Training too** (Kameel, 21 Dec 2026, asked whether Training should hide a bowler's load word
+  while he is injured: "Hide it while he's injured, as Squad does (one small change, using the
+  check Squad already uses)"). Its load panel shows an injured boy's status line, "Injured · back
+  Fri 4 Dec", with no word, count or breach line. The panel lists every side the reader has, with
+  or without a next fixture, so it reads the injury status Squad already reads, not one fixture's
+  answers. Until that has answered, or if it fails or is switched off, nobody has a load there and
+  the panel says why.
+- **Until his injury is closed** (Kameel, 23 Dec 2026, asked what Training and Squad should show of
+  a boy who may play again while his injury is still open, in rehab: "Hide on both screens until
+  his injury is closed"). One rule for Squad, his page and Training: an open injury hides the
+  load, whatever his return says, and no load word sits beside "Injured". He was told, and
+  accepted, that Squad then shows no load when a school switches Injuries off, because it cannot
+  tell who is injured; the same holds while the injury status is loading, or if it fails or is
+  refused, and Squad says why. No list places a hidden boy by his load.
+- **Everywhere** (Kameel, 23 Dec 2026, asked whether the Coach tab and the team sheet should do the
+  same: "Hide it everywhere until his injury is closed"). The Coach tab's "Our bowlers this week",
+  its weekly signal (S11) and the team sheet's picker follow the same rule, from the same function
+  (`loadMarks`). S11 had also shown a boy the physio has restricted; it no longer does. His bowling
+  limits, and the cards that speak as he nears them (S2b, S2c), stay: they protect him.
 - **Where it is never drawn:** a pupil's view of a team-mate, the public pages, the ground
   display, the pad. The pad's conditions line (the bowler against the competition's cap) is a
   playing condition, not health, and stays as it is.
@@ -345,8 +364,8 @@ shown as a line to read, not asked.
   last match on this phone. Never the toss, never the openers (question 4 covers names).
 - **Back** names the step it returns to; a draft survives a reload and reopens on its step.
 - **One primary per step,** named for what it does next ("Next: the sides", "Start the match").
-  The words the walks assert stay: "Start Pilot Match", "Start Practice Match", "stays on this
-  phone", "Resume scoring".
+  The words the walks assert stay: "Start pilot match", "Start practice match" (sentence case
+  since 17 Dec 2026, on Kameel's word), "stays on this phone", "Resume scoring".
 - **Another phone holds the match:** slice 13's screen comes first, never this flow. Unchanged.
 
 **States.** Offline: a Practice Match always starts. A fixture starts if this phone read the
@@ -413,6 +432,27 @@ menu's contents become one pure function of the innings state, so a test can lis
 screen while the scorer scrolls (question 1). The bar gets no sync words: at 390 it has no room,
 and the words are decided where they are.
 
+**Kameel, 21 Dec 2026, on the sync line:** "Yes pin it on the board". **On the menu, the board the
+same day:** the pad's menu may scroll; "On the field" stays fully visible. This replaces "without
+scrolling" above and "the menu does not scroll" under Tests.
+
+**22c is built.** The line is one row 28 tall in the pinned block, whatever it says; the refused
+one, which opens its list, is tapped at 44. Where the room is short:
+
+- **A phone held sideways, or a desktop at 200%:** the line sits beside the board and takes no
+  height; the refused line's 44 starts under the title bar, not behind it.
+- **Upright,** it is pinned unless that leaves no room for the tallest key above the docked strip,
+  for the smallest field on the Area step, or for an extra's runs, which open upward from the
+  strip. Then the board is pinned alone and the line scrolls
+  with the page, as before; nothing moves on the page. It is pinned at 390 × 667, and not at
+  320 × 568 under a tall board.
+- **Upright and up to 700 high,** the pad's rows stand 4 apart, not 8, and the title bar and the
+  page's foot give up their spare, so at 390 × 667, scrolled to the end, every key is whole under
+  the line with the sides on one line or two. No key and no text is smaller. Sides that take three
+  lines, or a chase's target that takes two on the board, still cover part of Wicket there.
+- **"Your scoring stands"** (the line about another phone's balls) is not pinned: it comes, goes
+  and wraps, and it does not say whether these balls are safe.
+
 **Every sheet takes one shape:**
 
 1. A title that says what happened ("Penalty runs").
@@ -454,7 +494,8 @@ The events and their order; the Laws check; the sync, the lease and the handover
 
 **High.** Large, in three PRs: (a) the menu's model, groups and "Display and feel"; (b) the
 sheets' shape, one family per PR; (c) the pinned line, if Kameel says so. Opus builds, a second
-Opus reviews. **After the pilot**, read against Saturday's notes first.
+Opus reviews. **After the pilot**, read against Saturday's notes first. (c) is built, on Kameel's
+answer of 21 Dec 2026 above.
 
 ---
 
@@ -641,6 +682,8 @@ only if it is green by Thursday night.
    the board in its words and is pinned with the board, or its words move into the title bar.
    **Recommend: pin it under the board.** The bar has no room at 390, and the 25 Sep direction
    and the walks both place the line under the board.
+   **Answered 21 Dec 2026 (Kameel):** "Yes pin it on the board". Built as 22c. The same day, on the
+   board: the pad's menu may scroll; "On the field" stays fully visible.
 2. **The load chip's colour (slice 19).** "Rising" and "spike" in the warning tone with a mark,
    and no chip ever red. Or "spike" in red. **Recommend: no red.** Red means refused or out
    everywhere else, and beside a boy's name it reads as a diagnosis, which the chip's own sentence

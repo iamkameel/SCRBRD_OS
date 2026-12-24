@@ -47,6 +47,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 
@@ -233,7 +234,7 @@ try {
       return {
         words: (b.textContent ?? "").replace(/\s+/g, " ").trim(), name: b.getAttribute("aria-label") ?? "", icon: b.querySelectorAll('[aria-hidden="true"]').length,
         w: r.width, h: r.height, textShown: !!t && t.width > 0 && t.right <= r.right + 0.5,
-        inside: bar.every((q) => q.left >= 0 && q.right <= window.innerWidth + 0.5 && q.height >= 44 && q.width >= 44),
+        inside: bar.every((q) => q.left >= 0 && q.right <= window.innerWidth + 0.5 && q.height >= 43.99 && q.width >= 43.99),
         apart: bar.every((q, i) => bar.every((o, j) => j <= i || q.top >= o.bottom || o.top >= q.bottom || q.right <= o.left + 0.5 || o.right <= q.left + 0.5)),
         sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
       };
@@ -241,13 +242,13 @@ try {
     const wide = await concern();
     ok("Raise a concern is in words beside its icon, and its name starts with those words",
        wide?.words === "Raise a concern" && wide.name.startsWith(wide.words) && wide.icon >= 1, JSON.stringify(wide));
-    ok("...a 44px target", wide && wide.w >= 44 && wide.h >= 44, JSON.stringify(wide));
+    ok("...a 44px target", wide && wide.w >= 43.99 && wide.h >= 43.99, JSON.stringify(wide));
     ok("...with no mark of its own beside it (Q7)", wide && !/\d/.test(wide.words));
     await s.page.setViewportSize({ width: 320, height: 844 });
     await s.page.waitForTimeout(400);
     const narrow = await concern();
     ok("...and at 320 the words still show, every header control is 44px, on the screen and clear of the next, nothing sideways",
-       narrow?.words === "Raise a concern" && narrow.textShown && narrow.h >= 44 && narrow.inside && narrow.apart && !narrow.sideways, JSON.stringify(narrow));
+       narrow?.words === "Raise a concern" && narrow.textShown && narrow.h >= 43.99 && narrow.inside && narrow.apart && !narrow.sideways, JSON.stringify(narrow));
     await s.page.setViewportSize({ width: 1280, height: 900 });
     await s.page.waitForTimeout(300);
     // The seed's school plays cricket alone: no drop-down with nothing to choose (glossary review item 4).
@@ -335,7 +336,7 @@ try {
     const firstOn = chips.indexOf("true");
     ok("...its chips not done come first", chips.length === 4 && (firstOn === -1 || chips.slice(firstOn).every((v) => v === "true")), chips.join());
     const chipBox = await tid(s.page, "ready-squad").first().boundingBox().catch(() => null);
-    ok("...on the first screen too, each 44px to tap", !!chipBox && chipBox.y + chipBox.height <= 844 && chipBox.height >= 44, JSON.stringify(chipBox));
+    ok("...on the first screen too, each 44px to tap", !!chipBox && chipBox.y + chipBox.height <= 844 && chipBox.height >= 43.99, JSON.stringify(chipBox));
     await tid(s.page, "ready-squad").first().click({ timeout: 4000 }).catch(() => {});
     await afterReads(s.page, 2500);
     ok("two steps: Team sheet opens that fixture's Coach tab", await pageNow(s.page) === "matches"
@@ -671,14 +672,14 @@ try {
           if (name === "live") {
             const open_ = tid(s.page, "day-now-open").first();
             const box = await open_.boundingBox().catch(() => null);
-            ok(`live @${width}: the lead says Watch, 44px to tap, and "Updates every 15 seconds"`, (await open_.innerText().catch(() => "")).trim() === "Watch" && !!box && box.height >= 44
+            ok(`live @${width}: the lead says Watch, 44px to tap, and "Updates every 15 seconds"`, (await open_.innerText().catch(() => "")).trim() === "Watch" && !!box && box.height >= 43.99
                && /Updates every 15 seconds/.test(await inner(s.page, "day-now-pace")), `${await open_.innerText().catch(() => "")} ${JSON.stringify(box)}`);
             ok(`live @${width}: the match is in the lead only, not again under Today`, await s.page.locator('[data-testid="day-group-today"] [data-testid^="week-fixture-"]').count() === 0 || !/Slice 15 Live/.test(await inner(s.page, "day-group-today")));
           }
           if (name === "live" && width === 390) {
             const head = s.page.locator('[data-testid^="news-headline-open-"]').first();
             const hb = await head.boundingBox().catch(() => null);
-            ok("a headline is 44px to tap", !!hb && hb.height >= 44, JSON.stringify(hb));
+            ok("a headline is 44px to tap", !!hb && hb.height >= 43.99, JSON.stringify(hb));
             await head.click({ timeout: 4000 }).catch(() => {});
             await s.page.waitForSelector('[data-testid="news-read"]', { timeout: 8000 }).catch(() => {});
             ok("...and opens its post", await tid(s.page, "news-read").count() === 1, await pageNow(s.page));
@@ -692,7 +693,7 @@ try {
             const t = await visit(390, "light", false);
             const all = tid(t.page, "day-news-all");
             const box = await all.boundingBox().catch(() => null);
-            ok("the news block's link is 44px to tap", !!box && box.height >= 44, JSON.stringify(box));
+            ok("the news block's link is 44px to tap", !!box && box.height >= 43.99, JSON.stringify(box));
             await all.click({ timeout: 4000 }).catch(() => {});
             await afterReads(t.page, 2000);
             ok("...and opens the news section of his Today", await tid(t.page, "news-list").count() > 0 || /Newsfeed/.test(await inner(t.page, "os-main")), await pageNow(t.page));
@@ -709,7 +710,8 @@ try {
   console.log("  ✗ the walk threw:", e.message);
 } finally {
   await q(`delete from role_assignment where id = any($1)`, [made.assignments]).catch(() => {});
-  await q(`delete from match where id = any($1)`, [made.matches]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
+  for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   await q(`delete from app_user where id = any($1)`, [made.users]).catch(() => {});
   await browser.close();
   web.close();

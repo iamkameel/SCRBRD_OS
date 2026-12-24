@@ -19,6 +19,12 @@
  *   - NOTHING KEPT: no boy's id or name in localStorage, sessionStorage or
  *     IndexedDB after the walk (D7, §4.6); every union read answered no-store.
  *   - 12px and 44px over the screen at 390 wide.
+ *   - HIS OWN PASSPORT ON HIS ME (redesign slice 24d; Kameel: "the Passport to
+ *     his Me"): the boy, on his self-access link, finds where his record may
+ *     travel on his Me — the union named, and who at it looked — and his
+ *     Settings keeps a row where the tab was, which opens Me. His mother, the
+ *     selector and the coach have no such row or tab in their Settings, and
+ *     no Me of his to open; at 390 and 1366 the floors hold, in both themes.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-passport-union.mjs
@@ -147,7 +153,7 @@ async function floors(page, sel) {
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|INPUT)$/.test(n.tagName)) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
       }
     }
@@ -321,6 +327,53 @@ try {
        && lines.some((l) => /Screen Selector \(Union Selector\), .* · opened his passport on /.test(l) && l.includes(KZN_NAME)), looked.slice(0, 300));
     ok("no page errors for her", m.errors.length === 0, m.errors.slice(0, 3).join(" | "));
     await m.ctx.close();
+  }
+
+  group("His own Passport is on his Me now; Settings keeps a row where the tab was (slice 24d)");
+  for (const [phone, wide] of [[true, 390], [false, 1366]]) {
+    const b = await open({ phone });
+    if (!phone) await b.page.setViewportSize({ width: 1366, height: 900 });
+    ok(`R Pillay signs in (${wide} wide)`, await signIn(b.page, "pillay@example.invalid"));
+    ok("...his Settings has no Passport tab, and a row where it was", await go(b.page, "settings")
+       && await tid(b.page, "own-settings").count() === 1 && await b.page.locator("#settings-tab-passport").count() === 0
+       && await tid(b.page, "passport-tab").count() === 0 && await tid(b.page, "passport-moved").count() === 1
+       && /Where your record may travel is on your Me now\./.test(await inner(b.page, "passport-moved")));
+    const fr = await floors(b.page, '[data-testid="passport-moved"]');
+    ok(`...the row at ${wide} wide: 12px (${fr.small.length}), 44px (${fr.tiny.length})`, fr.small.length === 0 && fr.tiny.length === 0, [...fr.small, ...fr.tiny].slice(0, 4).join(" · "));
+    await tid(b.page, "passport-moved-open").click({ timeout: 6000 }).catch(() => {});
+    await afterReads(b.page, 1500);
+    await tid(b.page, "me-passport").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("...which opens his Me, with his Passport on it", await tid(b.page, "os-main").getAttribute("data-page") === "me"
+       && await b.page.locator('[data-testid="pupil-me"] [data-testid="me-passport"] [data-testid="passport-tab"]').count() === 1);
+    await b.page.waitForFunction((id) => !!document.querySelector(`[data-testid="passport-union-read-${id}"]`), PILLAY, { timeout: 10000 }).catch(() => {});
+    const mine = await inner(b.page, "me-passport");
+    ok("...the union his mother named, by the same row, and who at it looked: the list and the open",
+       await tid(b.page, `passport-consent-${granted.body?.id}`).count() === 1 && mine.includes(KZN_NAME)
+       && (await b.page.locator(`[data-testid="passport-union-read-${PILLAY}"]`).allInnerTexts()).some((l) => /Screen Selector \(Union Selector\)/.test(l)), mine.slice(0, 300));
+    await b.page.selectOption('[data-testid="me-passport"] select[aria-label="Which player"]', PILLAY).catch(() => {});
+    ok("...and, his own record chosen, the words that say his guardian decides until he is eighteen",
+       /Until you are eighteen, your parent or guardian decides/.test(await inner(b.page, "passport-own-record")));
+    for (const theme of ["light", "dark"]) {
+      await b.page.emulateMedia({ colorScheme: theme });
+      await b.page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await b.page.waitForTimeout(200);
+      const fp = await floors(b.page, '[data-testid="me-passport"]');
+      const sideways = await b.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(`...his Passport at ${wide} wide, ${theme}: 12px (${fp.small.length}), 44px (${fp.tiny.length}), no sideways scroll (${sideways})`,
+         fp.small.length === 0 && fp.tiny.length === 0 && sideways <= 0, [...fp.small, ...fp.tiny].slice(0, 4).join(" · "));
+    }
+    ok("no page errors for him", b.errors.length === 0, b.errors.slice(0, 3).join(" | "));
+    await b.ctx.close();
+  }
+  for (const [who, email] of [["his mother", "parent@example.invalid"], ["the selector", SELECTOR], ["his coach", "coach@example.invalid"]]) {
+    const r = await open({ phone: true });
+    ok(`${who} signs in`, await signIn(r.page, email));
+    ok(`...${who}'s Settings: no Passport tab and no row for his`, await go(r.page, "settings")
+       && await r.page.locator("#settings-tab-passport").count() === 0 && await tid(r.page, "passport-moved").count() === 0
+       && await tid(r.page, "passport-tab").count() === 0);
+    ok(`...and no Me of his to open`, !(await go(r.page, "me")) && await tid(r.page, "me-passport").count() === 0);
+    ok(`no page errors for ${who}`, r.errors.length === 0, r.errors.slice(0, 3).join(" | "));
+    await r.ctx.close();
   }
 
   group("A consent taken back: the row goes, and a stale open says only 'No longer open' (§4.2)");

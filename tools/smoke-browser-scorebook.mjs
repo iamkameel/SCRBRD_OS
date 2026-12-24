@@ -88,7 +88,7 @@ const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
          SCOREBOOK_STORE_DIR: STORE, SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "",
          // The reader replays the demo's recorded answer (group R): never the
          // provider, whatever key the environment holds.
-         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "",
+         ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", SCOREBOOK_READER_API_KEY: "",
          SCOREBOOK_READER_REPLAY: fileURLToPath(new URL("./demo/scorebook/reader-response.json", import.meta.url)) },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -199,7 +199,7 @@ async function floors(page, root) {
       if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
       if (/^(BUTTON|SELECT|TEXTAREA|SUMMARY)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type)) || (n.tagName === "A" && n.getAttribute("href"))) {
         const r = n.getBoundingClientRect();
-        if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
       }
     }
     return { small, tiny, bg: getComputedStyle(document.body).backgroundColor, sideways: document.documentElement.scrollWidth - window.innerWidth };

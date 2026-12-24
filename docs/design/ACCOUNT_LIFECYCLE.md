@@ -163,6 +163,10 @@ What that means, school by school:
 | a platform-wide role | a superadmin only (`superadmin_only`) |
 | nothing (a school-less Google account, 140 §4) | `auth_office_refusal()` reads `app_user.school_id`, which is NULL, so only a platform-wide `user.invite` passes: the owner's key. See Q2 |
 
+**Changed 23 Dec 2026 (Kameel):** a principal may switch off a schooladmin's or director of sport's account,
+as well as the owner: "The school's principal, as well as you". It is being built in db/204.
+Built 24 Dec 2026 (#561, merge 507fd935).
+
 **`platformadmin` cannot disable a school's account.** It holds `user.role.assign` platform-wide and no
 `user.invite`. That is right: disabling is the school's act on its own people. The platform's way in, when a
 school has nobody who can act, is the support session (db/22), an hour as that school's office, every read
@@ -689,7 +693,7 @@ decision.
 | **the identity on the record** | `player.full_name`, `surname`, `known_as`, `born`, `id_number`, address, phone, `height`, `weight` | the school's period after leaving; **recommend 5 years** | minimise (D24) | `player_departure.left_on` | the office, on the due list or on the family's request after the date |
 | **honours, caps, milestones, Passport lines** | `honour`, `player_milestone`, passport | forever | keep | — | they are the match record's companions; after minimisation they say "Former pupil" where they said a name, unless he consents to be named (public name consent, as adult) |
 | **health**: injuries, clinical notes, wellness, load, fitness tests | the SCRBRD-110 tables, `injury` | **SCRBRD-110 §7.5's period** (not re-decided here) | delete, per that design | leaving | the office with the physio; §7.5's door |
-| **development notes, ratings** | `development_note`, `player_skill` | **recommend 2 years after leaving** | delete | leaving | the office; the author's uuid on the note is not a reason to keep it |
+| **development notes, ratings** | `development_note` with `development_note_share` (its shares, taken back or not, go with it: `ON DELETE CASCADE`, db/208), `player_skill` | **recommend 2 years after leaving** | delete | leaving | the office; the author's uuid on the note is not a reason to keep it |
 | **discipline** | `disciplinary_record` | the competition's rule, else **recommend 5 years** | delete | the record's date | the office; a competition's record is the competition's (db/25) |
 | **emergency contacts, guardian PII** | `emergency_contact`, the guardian's `app_user` row | while any link is live, then **1 year** | delete contacts; the guardian's account follows §6.3 | the last link's end | the office |
 | **guardian links and their endings** | `assignment_subject`, `guardian_link_ending` | **recommend 7 years** after the child's majority | minimise (the guardian's uuid stays; name through `app_user` follows that row's fate) | majority | — |
@@ -856,6 +860,8 @@ tombstone is how an erased person stays referable.
 | **Q11** | The retention periods in §6.2 | **Confirm or change each**; the shape (a signed schedule, dates enforced, nothing on a clock) stands either way. Health follows SCRBRD-110 §7.5; safeguarding follows CSA's floor |
 | **Q12** | A guardian's access to the coach's notes (reconciliation D1), raised again because minimisation would delete notes nobody was ever shown | **Take the position before the first minimisation**: either a guardian may request them through the office, logged, or the school states in its notice that they are not disclosed. The platform should not choose |
 | **Q13** | Should a disabled parent still count as a verified guardian for selection (`player_guardian_status`)? | **Yes.** Disabling is about her sign-in; the relationship is intact. If it is not, the act is a revocation, which asks for a reason |
+
+**Q12, decided 24 Dec 2026 (Kameel):** "The coach's notes remain the coach's notes. Parents and kids do not see those notes unless the coach marks that this is a note that should be seen by the parent and the kid. Otherwise, all other notes will be confidential and just be used for algorithmic purposes." Nothing built yet.
 
 ## 11 · Assumptions
 

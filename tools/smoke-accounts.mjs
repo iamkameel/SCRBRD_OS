@@ -240,7 +240,7 @@ try {
   group("The office is refused for the principal and the DSO");
   r = await disable(office, U_PRINCIPAL);
   ok("the office may not disable the principal: not_permitted, in words",
-     r.status === 403 && r.body?.error === "not_permitted" && /school office that enrolled them/.test(r.body?.detail ?? ""), JSON.stringify(r.body));
+     r.status === 403 && r.body?.error === "not_permitted" && /SCRBRD disables a principal's/.test(r.body?.detail ?? ""), JSON.stringify(r.body));
   ok("...nor enable the principal's account", (await enable(office, U_PRINCIPAL)).body?.error === "not_permitted");
   ok("...nor disable the DSO", (await disable(office, U_DSO)).body?.error === "not_permitted");
   ok("...and both are still active", (await activeOf(U_PRINCIPAL)) === true && (await activeOf(U_DSO)) === true);
@@ -266,6 +266,33 @@ try {
   ok("signed out, the preview is refused", (await api(`/api/auth/users/${U_COACH}/preview`)).status === 401);
   ok("an id that is not one: 404", (await preview(office, "not-a-uuid")).status === 404);
 
+  // ── 4c. The principal, and only-parent (db/204) ─────────────────
+  group("A principal disables his school's office account; only the owner switches it back on");
+  const U_SECOND = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'second.office@example.invalid', 'T Mabuza', 'schooladmin') returning id`, [HILTON]))[0].id;
+  await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'schooladmin', $2)`, [U_SECOND, HILTON]);
+  const second = await tokenFor("second.office@example.invalid");
+  ok("a second office account is signed in", (await who(second)) === U_SECOND);
+  pr = await preview(principal, U_SECOND);
+  ok("the principal's preview answers", pr.status === 200 && pr.body?.sessions === 1 && Array.isArray(pr.body?.onlyParentFor), JSON.stringify(pr.body));
+  ok("...with no reason, nothing moves", (await disable(principal, U_SECOND, "")).body?.error === "reason_required" && (await activeOf(U_SECOND)) === true);
+  r = await disable(principal, U_SECOND, "Left the school today");
+  ok("he disables it, saying why, and it is signed out", r.status === 200 && (await activeOf(U_SECOND)) === false && (await revoked(second)), JSON.stringify(r.body));
+  ok("...on the record as his", (await q(`select changed_by, reason from account_status_change where user_id = $1`, [U_SECOND])).map((x) => `${x.changed_by}:${x.reason}`).join() === `${U_PRINCIPAL}:Left the school today`);
+  ok("neither he nor the office switches it back on", (await enable(principal, U_SECOND)).body?.error === "not_permitted"
+     && (await enable(office, U_SECOND)).body?.error === "not_permitted" && (await activeOf(U_SECOND)) === false);
+  ok("...the owner does", (await enable(owner, U_SECOND)).status === 200 && (await activeOf(U_SECOND)) === true);
+  ok("he still may not disable a coach or the DSO", (await disable(principal, U_COACH)).body?.error === "not_permitted" && (await disable(principal, U_DSO)).body?.error === "not_permitted");
+
+  group("Before a parent's account goes off, the office reads whose only parent she is");
+  const lone = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'lone.parent@example.invalid', 'N Mabuza', 'guardian') returning id`, [HILTON]))[0].id;
+  await q(`with b as (insert into player (school_id, team_code, full_name, born) values ($1, 'U13A', 'Themba Mabuza', sa_today() - 4600) returning id),
+                a as (insert into role_assignment (person_id, role, school_id) values ($2, 'guardian', $1) returning id)
+           insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at)
+           select a.id, b.id, 'parent', 'verified', $3, now() from a, b`, [HILTON, lone, U_REG]);
+  pr = await preview(office, lone);
+  ok("she is the only parent linked to him: named, before the tap", JSON.stringify(pr.body?.onlyParentFor) === JSON.stringify([{ name: "Themba Mabuza", otherOff: false }]), JSON.stringify(pr.body));
+  ok("...and it stops nothing", (await disable(office, lone)).status === 200 && (await activeOf(lone)) === false);
+
   // ── 5. Never yourself ──────────────────────────────────────────
   group("Nobody can disable or enable themselves");
   for (const [name, token, id] of [["the office", office, U_REG], ["the principal", principal, U_PRINCIPAL],
@@ -277,6 +304,63 @@ try {
        d.status === 403 && d.body?.error === "cannot_disable_yourself" && e.body?.error === "cannot_disable_yourself"
        && /your own account/.test(d.body?.detail ?? ""), JSON.stringify(d.body));
     ok(`...and ${name} is still signed in`, (await who(token)) === id);
+  }
+
+  // ── 6. An adult's name (db/203) ────────────────────────────────
+  group("The office corrects a parent's name: recorded, told, and refused in words");
+  {
+    const PARENT = "88888888-0000-0000-0000-000000000010", PUPIL = "88888888-0000-0000-0000-000000000009";
+    const nameOf = async (id) => (await q(`select name from app_user where id = $1`, [id]))[0].name;
+    const rename = async (token, id, name, reason, from) => api(`/api/auth/users/${id}/name`, { method: "POST", token, body: { name, from: from ?? await nameOf(id), reason } });
+    const look = (token, id) => api(`/api/auth/users/${id}/name`, { token });
+    const was = await nameOf(PARENT);
+    const parent = await tokenFor("parent.whitfield@example.invalid");
+    let r = await look(office, PARENT);
+    ok("the office reads the name on record", r.status === 200 && r.body?.name === was && r.body?.sheets === 0, JSON.stringify(r.body));
+    r = await rename(office, PARENT, "H Whitfield 2");
+    ok("a digit is refused in words, and nothing moves", r.status === 422 && r.body?.error === "name_letters" && /letters/.test(r.body?.detail) && (await nameOf(PARENT)) === was);
+    r = await rename(office, PARENT, "  Helen   Whitfield-Test ", "Misspelt on the first list");
+    ok("the office corrects it", r.status === 200 && r.body?.name === "Helen Whitfield-Test" && r.body?.was === was && r.body?.told === true, JSON.stringify(r.body));
+    ok("...the People read has the new name", ((await read(office, "accounts")).body?.rows ?? []).find((x) => x.id === PARENT)?.name === "Helen Whitfield-Test");
+    const rows = await q(`select was, became, reason, changed_by, notice_id from account_name_change where user_id = $1`, [PARENT]);
+    ok("...one row says who, from what, to what and why", rows.length === 1 && rows[0].was === was && rows[0].became === "Helen Whitfield-Test"
+       && rows[0].reason === "Misspelt on the first list" && rows[0].changed_by === U_REG, JSON.stringify(rows));
+    const told = ((await read(parent, "notifications")).body?.rows ?? []).filter((n) => n.id === rows[0]?.notice_id);
+    ok("...the parent reads the notice, without the reason", told.length === 1 && /was corrected to Helen Whitfield-Test on /.test(told[0].body)
+       && !/Misspelt/.test(JSON.stringify(told[0])), JSON.stringify(told));
+    const log = ((await read(principal, "audit_log?kinds=name")).body?.rows ?? []);
+    ok("...the principal reads it on the audit log, without the reason", log.some((x) => x.action === `Corrected a name: ${was} to Helen Whitfield-Test`)
+       && !/Misspelt/.test(JSON.stringify(log)), JSON.stringify(log).slice(0, 300));
+    r = await rename(office, PARENT, "Helen Whitfield", undefined, was);
+    ok("from a name no longer on record: name_changed in words, and nothing moves", r.status === 409 && r.body?.error === "name_changed"
+       && /since you opened it/.test(r.body?.detail) && (await nameOf(PARENT)) === "Helen Whitfield-Test", JSON.stringify(r.body));
+    const other = await nameOf(U_COACH);
+    r = await rename(office, PARENT, other.toLowerCase());
+    ok("another adult's name with no reason: name_in_use in words, and nothing moves", r.status === 409 && r.body?.error === "name_in_use"
+       && r.body?.detail === `There is already a ${other.toLowerCase()} here. Say why, and save again.` && (await nameOf(PARENT)) === "Helen Whitfield-Test", JSON.stringify(r.body));
+    ok("the same name again is name_unchanged", (await rename(office, PARENT, "Helen Whitfield-Test")).body?.error === "name_unchanged");
+    for (const [name, token, id, status, code, says] of [
+      ["a colleague's own name", office, U_REG, 403, "cannot_rename_yourself", /the principal corrects senior staff's/],
+      ["the principal's", office, U_PRINCIPAL, 403, "not_permitted", /SCRBRD corrects a principal's/],
+      ["the DSO's", office, U_DSO, 403, "not_permitted", /cannot change/],
+      ["a parent's, asked by the principal", principal, PARENT, 403, "not_permitted", /The school office corrects most people's/],
+      ["the principal's own", principal, U_PRINCIPAL, 403, "cannot_rename_yourself", /SCRBRD corrects a principal's/],
+      ["a pupil's", office, PUPIL, 409, "pupils_name", /Squad/],
+      ["the director's, a parent at Westville too", office, U_SARAH, 403, "other_school", /another school/],
+      ["a parent's, asked by a coach", again, PARENT, 403, "not_permitted", /cannot change/],
+    ]) {
+      const before = await nameOf(id);
+      const [p, d] = [await look(token, id), await rename(token, id, "Somebody Else")];
+      ok(`${name}: ${code}, before the tap and after, in words`, [p, d].every((x) => x.status === status && x.body?.error === code && says.test(x.body?.detail ?? ""))
+         && !/Westville/.test(JSON.stringify([p.body, d.body])) && (await nameOf(id)) === before, JSON.stringify([p.body, d.body]));
+    }
+    // Kameel, 23 Dec 2026: the principal corrects his own school's senior staff.
+    const dsoWas = await nameOf(U_DSO);
+    r = await look(principal, U_DSO);
+    ok("the principal reads the DSO's name on record", r.status === 200 && r.body?.name === dsoWas, JSON.stringify(r.body));
+    r = await rename(principal, U_DSO, "Dorothy Verify");
+    ok("...and corrects it, and the DSO is told", r.status === 200 && r.body?.told === true && (await nameOf(U_DSO)) === "Dorothy Verify", JSON.stringify(r.body));
+    ok("signed out, both are refused", (await look(undefined, PARENT)).status === 401 && (await rename(undefined, PARENT, "Somebody Else")).status === 401);
   }
 } catch (e) {
   fail++;

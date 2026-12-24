@@ -25,6 +25,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8804);
@@ -219,8 +220,65 @@ try {
                        where polrelid = 'development_note'::regclass and polcmd = 'd'`))[0].n;
   ok("there is no delete policy on notes", n === 0);
 
+  // db/208 (Kameel, 24 Dec 2026): a coach may share one note with the boy and
+  // his parents. Everything above still holds of a note nobody has shared.
+  group("A coach shares one note with the boy and his parents (db/208)");
+  const WORDS = "Leave the ball outside off for ten overs. You have the patience for it.";
+  const toShare = (await write(P_SELF, coach, { body: WORDS, aboutDiscipline: "batting", adjustment: -2 })).body;
+  const kept = (await write(P_SELF, coach, { body: "Not to be shared: he tires after tea.", aboutDiscipline: "bowling" })).body;
+  const share = (id, token, body) => api(`/api/notes/${id}/share`, { method: "POST", token, body });
+  const back = (id, token, reason) => api(`/api/note-shares/${id}/take-back`, { method: "POST", token, body: { reason } });
+  const theirs = async (token, id = P_SELF) => read(`shared_notes?playerId=${id}`, token);
+  const told = async (token) => (await read("notifications", token)).filter((n) => n.title === "A coach has shared a note");
+  ok("before it, neither reads anything", (await theirs(pupil)).length === 0 && (await theirs(parent)).length === 0);
+  ok("...nor is told anything", (await told(pupil)).length === 0 && (await told(parent)).length === 0);
+  const rated = JSON.stringify(await ratingFor(coach, P_SELF));
+
+  const unticked = await share(toShare.id, coach, { words: WORDS });
+  ok("without the tick it is refused", unticked.status === 400 && unticked.body?.error === "confirm_required");
+  const stale = await share(toShare.id, coach, { words: "What he was shown before he edited it.", confirmed: true });
+  ok("words he was not shown are refused", stale.status === 409 && stale.body?.error === "words_changed");
+  const notHis = [await share(toShare.id, head, { words: WORDS, confirmed: true }), await share(toShare.id, parent, { words: WORDS, confirmed: true }),
+                  await share("00000000-0000-0000-0000-00000000dead", coach, { words: WORDS, confirmed: true })];
+  ok("the director, a parent and a note that isn't there get one answer",
+     notHis.every((r) => r.status === 404 && r.body?.error === "no_such_note"));
+  const named = (await write(P_SELF, coach, { body: "Bat with Whitfield in the nets." })).body;
+  const refusedName = await share(named.id, coach, { words: "Bat with Whitfield in the nets.", confirmed: true });
+  ok("a team-mate's name is refused, with the word", refusedName.status === 422 && refusedName.body?.detail === "Whitfield");
+
+  const shared = await share(toShare.id, coach, { words: WORDS, confirmed: true });
+  ok("the coach shares his own note", shared.status === 200 && !!shared.body?.id);
+  for (const [who, token] of [["the boy", pupil], ["his parent", parent]]) {
+    const rows = await theirs(token);
+    ok(`${who} reads that note and no other`, rows.length === 1 && rows[0].body === WORDS);
+    ok(`...in these columns alone, for ${who}`, Object.keys(rows[0] ?? {}).sort().join()
+       === "about_discipline,body,former_coach,observed_on,player_id,shared_on,taken_back_on");
+    const n = await told(token);
+    ok(`...and ${who} is told once, in none of its words`, n.length === 1 && !JSON.stringify(n).includes("patience"));
+    ok(`...and still reads no note`, (await read("notes", token)).length === 0);
+    ok(`...nor the one kept back, anywhere`, !JSON.stringify([rows, n, await ratingFor(token, P_SELF)]).includes("tires after tea"));
+  }
+  ok("no family read says so to anybody: none is in the access log",
+     (await q(`select count(*)::int as n from access_log where resource = 'shared_notes'`))[0].n === 0);
+  ok("the medical officer and the coach read nothing by the family's door",
+     (await theirs(medic)).length === 0 && (await theirs(coach)).length === 0);
+  ok("the coach's list marks it shared, and the other not", (await read("notes", coach)).find((n) => n.id === toShare.id)?.share_id === shared.body.id
+     && (await read("notes", coach)).find((n) => n.id === kept.id)?.share_id === null);
+  ok("sharing moved no rating", JSON.stringify(await ratingFor(coach, P_SELF)) === rated);
+
+  await revise(toShare.id, coach, { body: "Changed since.", aboutDiscipline: "batting", adjustment: -2 });
+  ok("an edit changes nothing they read", (await theirs(parent))[0]?.body === WORDS);
+  ok("a take-back needs a reason", (await back(shared.body.id, coach, "")).status === 400);
+  ok("...and is the author's", (await back(shared.body.id, head, "other")).status === 404);
+  ok("the coach takes it back", (await back(shared.body.id, coach, "wrong_words")).status === 200);
+  for (const [who, token] of [["the boy", pupil], ["his parent", parent]]) {
+    const [r] = await theirs(token);
+    ok(`${who} is left a line with two dates and no words`, !!r?.shared_on && !!r?.taken_back_on && r.body === null && r.former_coach === null);
+    ok(`...and no notice, unread, for ${who}`, (await told(token)).length === 0);
+  }
+
   group("And every read of one is logged");
-  await q(`delete from access_log`);
+  await clearAccessLog(pool);
   await read("notes", coach);
   const logged = await q(`select * from access_log where resource = 'notes'`);
   ok("reading notes writes an entry", logged.length === 1);

@@ -269,7 +269,7 @@ try {
       return { tag: b.tagName, name: b.getAttribute("aria-label"), current: b.getAttribute("aria-current"), disabled: /** @type {HTMLButtonElement} */ (b).disabled, w: r.width, h: r.height };
     }));
     const s0 = await steps();
-    ok("the demonstration's set-up: the four steps every match has, each a 44px button", s0.length === 4 && s0.every((s) => s.tag === "BUTTON" && s.w >= 44 && s.h >= 44), JSON.stringify(s0));
+    ok("the demonstration's set-up: the four steps every match has, each a 44px button", s0.length === 4 && s0.every((s) => s.tag === "BUTTON" && s.w >= 43.99 && s.h >= 43.99), JSON.stringify(s0));
     ok("...named \"Step 1 of 4: The match\" and onward, the first the current step",
        s0[0]?.name === "Step 1 of 4: The match" && s0[1]?.name === "Step 2 of 4: The sides" && s0[0]?.current === "step" && s0.slice(1).every((s) => s.current === null), JSON.stringify(s0));
     ok("...and the ones not reached yet are disabled", s0.slice(1).every((s) => s.disabled) && !s0[0]?.disabled, JSON.stringify(s0));

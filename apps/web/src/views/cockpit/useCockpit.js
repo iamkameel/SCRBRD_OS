@@ -3,6 +3,7 @@ import { api, readShared, signedIn } from "../../lib/api.js";
 import { readLive } from "../../lib/live.js";
 import { profile } from "../../lib/session.js";
 import { conditionsState, liftCounts, saDay, termsFromConditions } from "../../lib/cockpit.js";
+import { loadMarks, mayReadStatus, statusOfRows } from "../../lib/loadChip.js";
 import { evaluate, isSeen, markSeen, unseen } from "../../lib/signals.js";
 
 /**
@@ -62,7 +63,7 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
       const squad = await timed("match_squad", rl("match_squad", q));
       const sheet = (squad ?? []).filter((r) => r.side === end && !r.twelfth);
       const [readiness, workload, spells, phases, trips, duties, officials, pitch, weather, conditions, notices, opposition, directives,
-        liftRows, liftExc, points] = await Promise.all([
+        liftRows, liftExc, points, injury] = await Promise.all([
         panels.side ? timed("readiness", rl("readiness", q)) : null,
         panels.load ? timed("workload", rl("workload", teamCode ? { teamCode } : null)) : null,
         panels.load ? timed("bowling_spells", rl("bowling_spells", q)) : null,
@@ -82,6 +83,8 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
         // by a reader whose assignment holds player.note.read; the server
         // answers under the note's policy and logs the read.
         panels.points ? timed("coaching_points", rl("coaching_points", q)) : null,
+        // Whose injury is open, and when he is back; never the injury. It decides whose load may be drawn.
+        panels.load ? timed("injury_status", rl("injury_status")) : null,
       ]);
       // Our boys against pace and spin: one read per boy on the sheet, with its coverage beside it.
       let by = null;
@@ -104,7 +107,7 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
         conditionsRaw: conditions, conditions: panels.day ? conditionsState(conditions) : null,
         terms: termsFromConditions(conditions),
         notices, opposition: opposition?.[0] ?? null, directives,
-        lifts: liftRows == null ? null : liftRows, liftExceptions: liftExc, matchups: by, points,
+        lifts: liftRows == null ? null : liftRows, liftExceptions: liftExc, matchups: by, points, injury, weekUnsaid: !!panels.load && injury == null,
         at,
       });
       setLoading(false);
@@ -113,23 +116,29 @@ export function useCockpit({ match, gate, lifts = false, matchups = false, seen 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, id, match?.status, end, school, teamCode, can, lifts, matchups, again]);
 
-  // The live reads: the spells and the week's load move as the match is played.
+  // The live reads: the spells and the week's load move as the match is played, and a boy may be hurt in it.
   useEffect(() => {
     if (!on || !live || !panels?.load) return undefined;
     let cancelled = false;
     const q = { matchId: /** @type {string} */ (id) };
     const t = setTimeout(async () => {
       // Asked again because the log moved: never a shared answer from before it did.
-      const [spells, workload] = await Promise.all([readLive("bowling_spells", q, { fresh: true }), readLive("workload", teamCode ? { teamCode } : null, { fresh: true })]);
+      const [spells, workload, injury] = await Promise.all([readLive("bowling_spells", q, { fresh: true }), readLive("workload", teamCode ? { teamCode } : null, { fresh: true }),
+        readLive("injury_status", null, { fresh: true })]);
       const now = Date.now();
       if (!cancelled) setReads((r) => ({ ...r, spells: spells ?? r.spells, workload: workload ?? r.workload,
-        at: { ...r.at, ...(spells ? { bowling_spells: now } : {}), ...(workload ? { workload: now } : {}) } }));
+        // Never the last answer when this one failed: a boy may have been hurt since, and then nobody's load is drawn.
+        injury, weekUnsaid: injury == null,
+        at: { ...r.at, ...(spells ? { bowling_spells: now } : {}), ...(workload ? { workload: now } : {}), ...(injury ? { injury_status: now } : {}) } }));
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, live, id, teamCode, seen, can]);
 
-  return { reads, loading, on, reload };
+  // Whose load may be drawn, on the tab and in the feed alike (Kameel, 23 Dec: hidden until his injury is closed).
+  const marks = useMemo(() => loadMarks(reads.workload, statusOfRows(reads.injury), (w) => mayReadStatus(profile()?.assignments, w), reads.readiness),
+    [reads.workload, reads.injury, reads.readiness]);
+  return { reads, marks, loading, on, reload };
 }
 
 /**
@@ -186,11 +195,11 @@ export function useBowlerDay({ match, gate, fielding = [], seen = 0 }) {
 export function useFeed({ match, gate, cockpit, fielding = [], capFor = null, bowlerDay = null, dayAt = null, docDayFor = null, head = null, foldAt = null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
-  const { reads, loading } = cockpit;
+  const { reads, marks, loading } = cockpit;
   const cards = useMemo(() => {
     if (!gate || loading) return [];
     return evaluate({
-      now, match, gate, squad: reads.squad ?? null, readiness: reads.readiness ?? null, workload: reads.workload ?? null,
+      now, match, gate, squad: reads.squad ?? null, readiness: reads.readiness ?? null, workload: reads.workload ?? null, marks,
       spells: reads.spells ?? null, trips: reads.trips ?? null,
       lifts: reads.lifts != null ? liftCounts(reads.lifts, now) : null,
       liftExceptions: reads.liftExceptions ?? null, weather: reads.weather ?? null, duties: reads.duties ?? null,
@@ -199,7 +208,7 @@ export function useFeed({ match, gate, cockpit, fielding = [], capFor = null, bo
       at: { ...(reads.at ?? {}), ...(dayAt != null ? { bowler_day: dayAt } : {}), ...(foldAt != null ? { fold: foldAt } : {}) },
       head: head ?? null,
     });
-  }, [now, match, gate, loading, reads, fielding, capFor, bowlerDay, dayAt, docDayFor, head, foldAt]);
+  }, [now, match, gate, loading, reads, marks, fielding, capFor, bowlerDay, dayAt, docDayFor, head, foldAt]);
 
   const person = profile()?.user?.id ?? null;
   const [seen, setSeen] = useState(() => loadSeen(person));

@@ -33,9 +33,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api, forgetReads, getToken, readShared, signedIn } from "./api.js";
 import { scoped } from "../rbac/index.js";
+import { asNoticeId } from "./pushLeave.js";
 
 /** D16's one sentence, the server's own words for "not available". */
 export const GONE = "This notice is no longer available.";
+/** What a person who is not signed in is told of a notice he arrived at (D16): never whose it is, nor whether it is there. */
+export const SIGN_IN_TO_READ = "Sign in to read this.";
 
 /**
  * The words that end a decided-match notice (db/171, redesign slice 4): "U13E
@@ -51,6 +54,49 @@ export const DECIDED_TITLE_END = " is decided. Confirm the result.";
  */
 export const confirmsResult = (n) =>
   n?.type === "fixture" && n?.subjectKind === "match" && !!n?.subjectId && typeof n?.title === "string" && n.title.endsWith(DECIDED_TITLE_END);
+
+/**
+ * The two availability notices of db/201 (PARENT_UNANSWERED decisions 4 to 6),
+ * by their titles, which the database writes word for word: the reminder, 72
+ * and 24 hours before a fixture nobody has answered for, and the notice that
+ * the boy or the staff answered for her child. Both name the fixture as their
+ * subject and the boy as their person.
+ */
+export const AVAILABILITY_ASK_TITLE = "Availability: please answer";
+export const AVAILABILITY_TOLD_TITLE = "Availability: answered for your child";
+
+/**
+ * Does this notice open the one-tap answer (Q5: in the app, never on the lock
+ * screen)? `ask` for the reminder, `change` for "answered for your child"
+ * ("Change it"); null for any other notice. The answer itself is the ordinary
+ * POST /api/matches/:id/availability, as the parent: the server's policy
+ * decides, as everywhere else.
+ * @param {{ type?: string, title?: string, subjectKind?: string | null, subjectId?: string | null, subjectPerson?: string | null, retracts?: string | null } | null | undefined} n
+ * @returns {{ matchId: string, playerId: string, mode: "ask" | "change" } | null}
+ */
+export function answersAvailability(n) {
+  if (!n || n.type !== "availability" || n.subjectKind !== "match" || !n.subjectId || !n.subjectPerson || n.retracts) return null;
+  const mode = n.title === AVAILABILITY_ASK_TITLE ? "ask" : n.title === AVAILABILITY_TOLD_TITLE ? "change" : null;
+  return mode ? { matchId: n.subjectId, playerId: n.subjectPerson, mode } : null;
+}
+
+/**
+ * The notice a push opened the app on (D16: /app?notice=<id>), or null.
+ * @returns {string | null}
+ */
+export function noticeInAddress() {
+  try { return asNoticeId(new URLSearchParams(window.location.search).get("notice")); } catch { return null; }
+}
+
+/** The pushed notice's id leaves the address once it is open, so a reload does not open it again. */
+export function dropNoticeFromAddress() {
+  try {
+    const u = new URL(window.location.href);
+    if (!u.searchParams.has("notice")) return;
+    u.searchParams.delete("notice");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  } catch { /* the address stays as it was */ }
+}
 
 /**
  * A notification row from GET /api/read/notifications or from opening one,
@@ -219,6 +265,7 @@ export async function open(role, id) {
       return opened;
     }
     set(before);
+    if (e?.status === 401) return { failed: true, sentence: SIGN_IN_TO_READ };
     return { failed: true, sentence: "Could not open this notice. Try again." };
   }
 }

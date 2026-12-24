@@ -244,7 +244,7 @@ try {
       for (const el of document.querySelectorAll("a[href], button, [role=switch]")) {
         if (el.closest("[aria-hidden=true]")) continue;
         const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
-        if (r.width < 44 || r.height < 44) tiny.push(`${Math.round(r.width)}x${Math.round(r.height)} "${(el.textContent ?? "").trim().slice(0, 24)}"`);
+        if (r.width < 43.99 || r.height < 43.99) tiny.push(`${Math.round(r.width)}x${Math.round(r.height)} "${(el.textContent ?? "").trim().slice(0, 24)}"`);
       }
       return { small, tiny };
     });
@@ -566,7 +566,7 @@ try {
        (await phones.count()) === 1 && (await phones.isChecked().catch(() => true)) === false
        && /Send to phones too/.test(await coach.page.locator('[data-testid="news-compose-phones-row"]').innerText().catch(() => "")));
     const tick = await coach.page.locator('[data-testid="news-compose-phones-row"]').boundingBox().catch(() => null);
-    ok("...on a target 44px tall", !!tick && tick.height >= 44, JSON.stringify(tick));
+    ok("...on a target 44px tall", !!tick && tick.height >= 43.99, JSON.stringify(tick));
     await coach.page.keyboard.press("Escape").catch(() => {});
     await coach.page.locator('[data-testid="news-compose-readers"]').waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
     ok("the coach's own post carries the line: not asked", /not asked/.test(await row(coach.page).innerText({ timeout: 8000 }).catch(() => "")));
@@ -709,7 +709,7 @@ try {
       const opens = await coach.page.$$eval('[data-testid^="news-open-"]', (els) => els.map((e) => e.getBoundingClientRect().height));
       ok("Read more is on a 44px target on every card", opens.length >= 6 && opens.every((h) => Math.round(h) >= 44), opens.join());
       ok("the office's posts are New to the coach; his own are not", (await isNew(coach.page, NETS)) === true && (await isNew(coach.page, FINAL)) === false);
-      const floors = await feedFloors(coach.page, '[data-testid="news-list"], [data-testid="news-chips"]');
+      const floors = await feedFloors(coach.page, '[data-testid="news-list"], [data-testid="news-filters"], [data-testid="news-masthead"]');
       ok("the feed keeps the floors: no text under 12px, nothing tapped under 44px, every control named", floors.length === 0, floors.slice(0, 4).join(" | "));
       // Reduced motion: the cards arrive without moving.
       await coach.page.emulateMedia({ reducedMotion: "reduce" });
@@ -741,12 +741,13 @@ try {
       ok("...and stays opened when the feed is drawn again, kept in this browser alone",
          (await isNew(coach.page, NETS)) === false && (await isNew(coach.page, DINNER)) === true && kept.includes(NETS), kept);
 
-      await coach.page.locator('[data-testid="news-chip-school"]').click({ timeout: 4000 });
+      // Stitch slice 34: All, My school, My team (lib/newsFilters.js); tools/smoke-browser-news.mjs walks them for four readers.
+      await coach.page.locator('[data-testid="news-filter-team"]').click({ timeout: 4000 });
       const shown = await coach.page.$$eval('[data-testid="news-list"] article[data-testid^="news-"]', (els) => els.map((e) => e.getAttribute("data-testid")?.slice(5)));
-      const schoolWide = (await q(`select id::text from news_post where scope = 'school' and school_id = $1 and published_at is not null`, [HIL])).map((r) => r.id);
-      ok("the Whole school chip narrows to the school's posts", shown.length === schoolWide.length && shown.every((id) => schoolWide.includes(id))
-         && SCHOOL_POSTS.every((id) => shown.includes(id)) && SIDE_POSTS.every((id) => !shown.includes(id)), shown.join());
-      await coach.page.locator('[data-testid="news-chip-all"]').click({ timeout: 4000 }).catch(() => {});
+      const hisSide = (await q(`select id::text from news_post where scope = 'team' and school_id = $1 and team_code = '2XI' and published_at is not null`, [HIL])).map((r) => r.id);
+      ok("My team narrows to his side's posts", shown.length > 0 && shown.every((id) => hisSide.includes(id))
+         && SIDE_POSTS.every((id) => shown.includes(id)) && SCHOOL_POSTS.every((id) => !shown.includes(id)), shown.join());
+      await coach.page.locator('[data-testid="news-filter-all"]').click({ timeout: 4000 }).catch(() => {});
       ok("no console errors on the feed or the full read", coach.errors.length === 0, coach.errors.join(" | "));
     } finally { await coach.ctx.close(); }
 

@@ -19,6 +19,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { matchDay } from "@scrbrd/scoring";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8835);
@@ -83,7 +84,7 @@ try {
     ok("...as a CSV", /text\/csv/.test(r.headers.get("content-type") ?? ""));
     ok("...as a download", /attachment/.test(r.headers.get("content-disposition") ?? ""));
     ok("...with the day in the filename, so two terms' files differ",
-       new RegExp(new Date().toISOString().slice(0, 10)).test(r.headers.get("content-disposition") ?? ""));
+       new RegExp(matchDay(new Date()) ?? "no day").test(r.headers.get("content-disposition") ?? ""));
     ok("...and the row count as a header",
        Number(r.headers.get("x-scrbrd-rows")) > 0);
     // The BYTES, not the decoded text. fetch's .text() performs a UTF-8 decode
@@ -257,6 +258,18 @@ try {
     ok("...so the count is unchanged",
        (await q(`select count(*)::int c from player where full_name like 'New Boy%'`))[0].c === 2);
 
+    // db/203: a file finds a boy by his name, so it can correct only its
+    // capitals. His own sign-in follows, on record, and he is sent no notice.
+    const [own] = await q(`insert into app_user (school_id, email, name, role, player_id)
+       select school_id, 'newboy.two@example.invalid', full_name, 'player', id from player where full_name = 'New Boy Two' returning id`);
+    const caps = await importCsv("players", office, { csv: "full_name,team_code\nNEW Boy Two,U15A\n", schoolId: HIL, commit: true });
+    ok("a file that corrects a boy's capitals corrects his own sign-in's, on record", caps.body?.updated === 1
+       && (await q(`select name from app_user where id = $1`, [own.id]))[0].name === "NEW Boy Two"
+       && (await q(`select count(*)::int c from account_name_change where user_id = $1 and notice_id is null`, [own.id]))[0].c === 1, JSON.stringify(caps.body));
+    ok("...and sends him no notice", (await q(`select count(*)::int c from notification where recipient_id = $1`, [own.id]))[0].c === 0);
+    await importCsv("players", office, { csv: "full_name,team_code\nNew Boy Two,U15A\n", schoolId: HIL, commit: true });
+    await q(`delete from app_user where id = $1`, [own.id]);
+
     // A blank cell means "not in this file", never "delete this".
     await importCsv("players", office, {
       csv: "full_name,team_code\nNew Boy One,\n", schoolId: HIL, commit: true });
@@ -271,7 +284,9 @@ try {
         where p.full_name = $1 order by m.joined_on, m.left_on nulls last, m.id`, [name]))
       .map((r) => `${r.team_code}:${r.j}..${r.l ?? ""}`).join(" ");
     const [{ season, today, ago }] = await q(
-      `select s.starts_on::text season, sa_today()::text today, (sa_today() - 30)::text ago
+      `select s.starts_on::text season, sa_today()::text today,
+              -- A day inside this season (the floor below) that is not its start, the default: a month ago, or in January today.
+              (case when sa_today() - 30 > s.starts_on then sa_today() - 30 else sa_today() end)::text ago
          from season_for(sa_today(), 'school') s`);
     ok("a new boy imported with no date joined his side on the season's start",
        (await membership("New Boy One")) === `U15A:${season}..`, await membership("New Boy One"));

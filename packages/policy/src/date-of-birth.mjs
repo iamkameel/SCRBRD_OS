@@ -256,22 +256,42 @@ export function bornLinkWords(l, today, fmt = (d) => d) {
 export const BORN_LINKS_NOTE =
   "A link the corrected date ends sooner has already moved. A link it ends later waits for you: reopen it, or leave it ended with a reason. A reopened link keeps the terms she agreed and her yes for his own sign-in, unless the terms have changed since: then she is asked to agree them again.";
 
+/** The four consents a correction can undo (db/206's `consent`), as the app's own screens call them. */
+/** @type {Readonly<Record<string, string>>} */
+const CONSENT_WORDS = Object.freeze({
+  public_name: "his name on public pages", passport: "his Passport going to another school or union",
+  scouting: "being seen by scouts", health: "health monitoring",
+});
+
+/** "13:30 on Sat 26 Dec", on the Johannesburg clock (UTC+2, no summer time). @param {string} at an instant */
+function clockAndDay(at) {
+  const t = new Date(Date.parse(at) + 2 * 3600e3);
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][t.getUTCDay()];
+  return `${t.toISOString().slice(11, 16)} on ${weekday} ${shortDay(t.toISOString())}`;
+}
+
 /**
  * One row of the office's "After a correction" list (db/188's
  * born_followups()), in its words, with its one next act. Pure.
  *   act: "reopen" (Reopen her link, or Leave it ended), "limits" (His limits
  *   follow the corrected date: db/190's limits_held, settled as seen), or "seen".
+ * db/206's three are "seen" too: the parent, or the form on file, settles each,
+ * and its row goes with it. The line says who is waited for, and until when.
  * @param {{ what: string, fullName: string, guardianName?: string | null, beforeOn?: string | null,
- *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, fixtureSide?: string | null }} r
+ *           afterOn?: string | null, fixture?: string | null, fixtureOn?: string | null, fixtureSide?: string | null,
+ *           consent?: string | null, meetAt?: string | null }} r
  * @param {string} today  the school's day, yyyy-mm-dd
  * @param {(d: string) => string} [fmt]
+ * @param {number} [now]  a seat whose lift meets within a day of this asks for a phone call
  * @returns {{ line: string, act: "reopen" | "limits" | "confirm" | "seen" }}
  */
-export function followupWords(r, today, fmt = (d) => d) {
+export function followupWords(r, today, fmt = (d) => d, now = Date.now()) {
   const her = r.guardianName ? `${r.guardianName}'s link` : "A guardian's link";
   const day = (/** @type {string | null | undefined} */ d) => (d ? fmt(d) : "");
   switch (r.what) {
     case "link_moved":
+      // db/206: a leaver's link had no end until the office's date gave it one.
+      if (!r.beforeOn) return { line: `${her} to ${r.fullName} ends on ${day(r.afterOn)}, by the date the office has confirmed.`, act: "seen" };
       return { line: `${her} to ${r.fullName} now ends on ${day(r.afterOn)}, not ${day(r.beforeOn)}: the corrected date makes him 18 sooner.`,
                act: "seen" };
     case "link_to_reopen":
@@ -294,6 +314,23 @@ export function followupWords(r, today, fmt = (d) => d) {
                act: "limits" };
     case "played_over_age":
       return { line: `${r.fullName} played against ${r.fixture ?? "a side"}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}${r.fixtureSide ? ` for ${r.fixtureSide}` : ""}; by the corrected date he was over that side's age. The match stands as scored.`,
+               act: "seen" };
+    // db/206: the seat he took himself, his own sign-in, and a yes that fell.
+    case "seat_waits": {
+      const where = r.fixture && r.fixture !== "a fixture" ? `the fixture v ${r.fixture}` : "a fixture";
+      const soon = !!r.meetAt && Date.parse(r.meetAt) - now <= 24 * 3600e3;
+      const who = r.guardianName
+        ? (soon ? `Phone his parent or guardian now: ${r.guardianName}.` : `Asked: ${r.guardianName}.`)
+        : "No parent or guardian linked to him can answer: link one, or tell him the seat will end.";
+      return { line: `${r.fullName} took his own seat on a lift to ${where}${r.fixtureOn ? ` on ${day(r.fixtureOn)}` : ""}. By the corrected date it needs a parent's yes`
+                 + `${r.meetAt ? ` by ${clockAndDay(r.meetAt)}` : " before the lift meets"}, or the seat ends. ${who}`,
+               act: "seen" };
+    }
+    case "own_stamp_pending":
+      return { line: `${r.fullName}'s own sign-in waits for a parent's yes, or for the signed consent form. If the school has the form, tick "The signed consent form is on file" under "His own sign-in", on Edit Profile in Squad.`,
+               act: "seen" };
+    case "consent_fell":
+      return { line: `${r.fullName}: the yes for ${CONSENT_WORDS[r.consent ?? ""] ?? "one of his consents"}${r.beforeOn ? `, given on ${day(r.beforeOn)},` : ""} no longer counts by the corrected date. He or his parent will be asked again.`,
                act: "seen" };
     default:
       return { line: `${r.fullName}: something followed the corrected date.`, act: "seen" };

@@ -65,6 +65,12 @@ on a paid plan is a second line, not a replacement.
 
 ## 2 · The backup you take yourself
 
+**On a match day, on a Mac, it is one command:** see
+[MATCH_DAY_BACKUP.md](MATCH_DAY_BACKUP.md). It keeps each backup only until the
+next is checked, and 30 days at the most (decided 24 December 2026), which
+replaces the proposed retention in section 3 for match days. What follows is
+the same method by hand.
+
 What you need:
 
 - `pg_dump` and `pg_restore` of the same major version as production, or newer.
@@ -157,7 +163,7 @@ This is a summary for running the drill, not legal advice.
 
 **Where it may live**
 
-- On your own machine, in `~/scrbrd-backups`, **only with full-disk
+- On the Mac SCRBRD owns, in `~/scrbrd-backups`, **only with full-disk
   encryption on** (FileVault on macOS, BitLocker on Windows, LUKS on Linux),
   the folder at mode 700, and the screen locked whenever you are away.
 - A second copy off the machine is wise, because a stolen laptop takes the
@@ -179,12 +185,14 @@ This is a summary for running the drill, not legal advice.
   writing one inside the repository.
 - Any database other than a throwaway local copy (section 4).
 
-**How long** (a proposal until you decide; see "What you must decide" below)
+**How long, and who** (Kameel, 24 December 2026)
+
+Kameel takes them, on the Mac SCRBRD owns and manages and on no other machine,
+encrypted, with the passphrase in his password manager: the evening before each pilot match, and straight after it.
 
 | Dump | Kept until |
 |---|---|
-| A match day's dump | 14 days after that day, as long as a later dump has passed the drill |
-| The pre-pilot dump (14 October) | The end of the pilot |
+| A match's dumps | The next match's backup is taken, and 30 days at the most |
 | Everything | Deleted at the end of the pilot, unless the schools' agreements say otherwise |
 | A restored copy (section 4) | **Dropped the same day.** It exists only to prove the dump. |
 
@@ -334,46 +342,51 @@ Sections 2 and 4 need Postgres on your own machine. The owner's Mac is
 company-managed and cannot install it (14 October 2026), so the same tool also
 runs in a GitHub Actions job, `.github/workflows/backup-drill.yml`. Kameel chose
 this on 14 October. It does sections 2 and 4 in one go, on a fresh GitHub
-runner that is destroyed when the job ends, and hands back only an encrypted
-copy of the dump.
+runner that is destroyed when the job ends. By itself it proves the backup and
+keeps nothing; an encrypted copy is handed back only when you ask, and never
+while the repository is public.
 
 **What this means for the data.** For the few minutes the job runs, a full copy
 of production, children's records included, exists inside GitHub's runner.
 GitHub-hosted runners are not in South Africa, so this is a transfer outside the
 country under POPIA section 72, made by an operator (GitHub) on the school's
-behalf. The plain dump is deleted before the job ends. What leaves the runner is
-the dump encrypted with AES-256 under a passphrase only you hold, and the counts
-file, which has no names and no rows. Before the real pilot, check that the
+behalf. The plain dump is deleted before the job ends. Nothing leaves the runner
+unless you tick the box, and then only the dump encrypted with AES-256 under a
+passphrase only you hold, and the counts file, which has no names and no rows. Before the real pilot, check that the
 schools' data agreements allow this, or move the drill back to a machine of your
 own. This is a summary for running the drill, not legal advice.
 
-**Once: the environment and its two secrets**
+**Once: the environment and its secrets**
 
 1. GitHub → the SCRBRD_OS repository → **Settings → Environments → New
    environment**, named exactly `backup-drill`.
 2. Under **Deployment protection rules**, tick **Required reviewers** and add
    yourself. Every run then waits for you to press Approve.
 3. Under **Environment secrets**, add:
-   - `SCRBRD_PROD_OWNER_URL`: Supabase's owner string from the green
-     **Connect** button, **Session pooler** (port 5432), with your database
-     password in it. GitHub's runners have no IPv6, and Supabase's direct host
-     is IPv6-only, so the direct string will not connect.
-   - `BACKUP_PASSPHRASE`: a long passphrase (16 characters at least; a
-     five-word phrase is better), kept in your password manager. Without it the
-     downloaded file cannot be opened, by anyone.
+   - `SCRBRD_PROD_DB_PASSWORD`: production's **database** password, alone
+     (Supabase → Connect → Reset database password makes a new one). Not a connection string, and not
+     the `scrbrd_app` one. If you don't have it, press **Reset database
+     password** there: the app signs in as `scrbrd_app`, so a reset does not
+     touch it. Keep the new one in your password manager.
+   - `BACKUP_PASSPHRASE`, only if you want a copy handed back: a long passphrase
+     (16 characters at least; a five-word phrase is better), kept in your
+     password manager. Without it the downloaded file cannot be opened, by
+     anyone.
 
 **Each time: run it**
 
-1. GitHub → **Actions → Backup drill → Run workflow** (on `main`), then
-   Approve when it asks.
-2. About five minutes. Expect every step green, and step 5 to end with
-   **BACKUP VERIFIED and sealed**. Steps 3 and 4 are the proof: the ledger and
-   every table's row count match, and ALL RLS LIVE ASSERTIONS PASSED on the copy.
-3. At the bottom of the run, under **Artifacts**, download `scrbrd-backup-N`.
-   Unzip it into `~/scrbrd-backups` on your Mac. It holds `scrbrd.dump.enc`
-   and the counts file.
-4. Delete the artifact from the run page once it is downloaded (it would go by
-   itself after three days).
+1. GitHub → **Actions → Backup drill → Run workflow** (on `main`), box unticked,
+   then Approve if it asks.
+2. About five minutes. Expect step 3 to end with **BACKUP VERIFIED: 0 check(s)
+   failed**: the ledger, every table's rows, and every policy, function, trigger
+   and grant match on the restored copy.
+3. For a copy to keep, tick the box (the repository must be private). At the
+   bottom of the run, under **Artifacts**, download `scrbrd-backup-N` the same
+   day, unzip it into `~/scrbrd-backups`, then delete it from the run page. It
+   holds `scrbrd.dump.enc` and the counts file.
+
+A green drill proves the backup can be taken and restored. It is not itself a
+backup: with the box unticked, no copy is kept.
 
 **Opening the sealed dump** (only for a real restore, section 5). On a machine
 with OpenSSL 3, or in a job like this one:
@@ -390,6 +403,14 @@ hold table names and counts, never a row or a password) and keep the previous
 good file.
 
 ---
+
+### The drills run here
+
+| Date | Result |
+|---|---|
+| 24 Dec 2026, first run | Stopped at the dump: the database password saved in GitHub was refused. A fresh one was set |
+| 24 Dec 2026, second run | Dumped over an encrypted, checked connection, and restored. Ledger and row counts matched. It then failed on the default privileges: the same grants in another order (fixed in #564) |
+| 24 Dec 2026, third run (51541932633) | **BACKUP VERIFIED.** 171 tables, 3,466 rows, 195 migrations, and all 5,202 objects of the schema matched. Nothing was handed back or kept, as the repository is public |
 
 ## What you must decide
 

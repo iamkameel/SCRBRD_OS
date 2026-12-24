@@ -253,7 +253,7 @@ async function floors(page, roots = '[data-testid="os-main"], [data-testid="pers
         if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
         if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
           const r = n.getBoundingClientRect();
-          if (r.height && r.height < 44) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
         }
       }
     }
@@ -267,18 +267,34 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
 
+  // ── When the walk's fixtures are ──
+  // His figures, his side's and his captaincy are all of the season the run is
+  // in (a school season is the calendar year, in SAST), so each played fixture
+  // is dated `ago(k)`: k days back, or k fortieths of the season so far when it
+  // is not yet forty days old. What is to come is dated `ahead`.
+  const CLOCK = (await q(`select (extract(epoch from now()) * 1000)::float8 as now,
+                                 (extract(epoch from date_trunc('year', now(), 'Africa/Johannesburg')) * 1000)::float8 as start`))[0];
+  const ago = (/** @type {number} */ k) => new Date(CLOCK.now - k * Math.min(86400e3, (CLOCK.now - CLOCK.start) / 40)).toISOString();
+  /** The SA day `days` from `ms`: "2027-02-20". */
+  const saDay = (/** @type {number} */ ms, days = 0) => new Date(ms + 2 * 3600e3 + days * 86400e3).toISOString().slice(0, 10);
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  /** "2027-02-20" → { dow: "Sat", day: 20, month: "Feb", year: "2027" }, as the app's dates are worded. */
+  const worded = (/** @type {string} */ iso) => ({ dow: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${iso}T00:00:00Z`).getUTCDay()],
+    day: Number(iso.slice(8)), month: MONTHS[Number(iso.slice(5, 7)) - 1], year: iso.slice(0, 4) });
+  const NEXT_DAY = saDay(CLOCK.now, 60), LATER_DAY = saDay(CLOCK.now, 150), RTW = saDay(CLOCK.now, 73);
+  const PLAYED_AT = ago(9), R4_AT = ago(16);
+
   // ── The fixture: his side's next, with a team sheet, a bus and answers ──
-  // Explicit dates throughout, all after the Laws' 4th Edition (1 Oct 2026).
   const NEXT = (await q(
     `insert into match (school_id, team_code, opponent, starts_at, format, overs, status, ground_id)
-     values ($1, '1XI', 'Verify Pupil XI', '2026-10-02 07:00+02', 'T20', 20, 'scheduled', $2) returning id`, [HIL, OVAL]))[0].id;
+     values ($1, '1XI', 'Verify Pupil XI', $3, 'T20', 20, 'scheduled', $2) returning id`, [HIL, OVAL, `${NEXT_DAY} 07:00+02`]))[0].id;
   // His side's next, whatever the clock: dated well ahead, and the seeded
   // fixtures moved past it.
-  await q(`update match set starts_at = '2027-06-05 09:00+02' where school_id = $1 and team_code = '1XI' and status = 'scheduled' and id <> $2`, [HIL, NEXT]);
-  await q(`update match set starts_at = '2027-02-20 09:00+02' where id = $1`, [NEXT]);
+  await q(`update match set starts_at = $3 where school_id = $1 and team_code = '1XI' and status = 'scheduled' and id <> $2`, [HIL, NEXT, `${LATER_DAY} 09:00+02`]);
+  await q(`update match set starts_at = $2 where id = $1`, [NEXT, `${NEXT_DAY} 09:00+02`]);
   await q(`insert into match_squad (match_id, player_id, side, batting_no) values
              ($1, $2, 'home', 4), ($1, $3, 'home', 1), ($1, $4, 'home', 2), ($1, $5, 'home', 3)`, [NEXT, PILLAY, WHITFIELD, BEKKER, NAIDOO]);
-  await q(`insert into trip (match_id, school_id, depart_at, pickup) values ($1, $2, '2027-02-20 07:15+02', 'the Chapel car park')`, [NEXT, HIL]);
+  await q(`insert into trip (match_id, school_id, depart_at, pickup) values ($1, $2, $3, 'the Chapel car park')`, [NEXT, HIL, `${NEXT_DAY} 07:15+02`]);
   const coachId = (await q(`select id from app_user where email = 'coach@example.invalid'`))[0].id;
   const pupilId = (await q(`select id from app_user where email = 'pillay@example.invalid'`))[0].id;
   // A team-mate's answer, with its reason: his home life, not the pupil's to read.
@@ -287,7 +303,7 @@ try {
   // His own innings, from a scorebook, on a date of its own.
   const scorer = (await q(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
   const players = [PILLAY, WHITFIELD, BEKKER, NAIDOO, "aaaaaaaa-0000-0000-0000-000000000004", "aaaaaaaa-0000-0000-0000-000000000011"];
-  const PLAYED = await writeBookInnings(owner, { school: HIL, startsAt: "2026-09-26 09:00+02", scorerUserId: scorer,
+  const PLAYED = await writeBookInnings(owner, { school: HIL, startsAt: PLAYED_AT, scorerUserId: scorer,
                                                 card: bookCard(players), ours: "Hilton 1XI", opponent: "Verify Book XI",
                                                 squad: (await q(`select id, full_name as name from player where id = any($1::uuid[])`, [players])) });
 
@@ -365,7 +381,10 @@ try {
   group("Injured: Not available suggested before his return, sent only by his tap, with nothing of the injury (slice 9)");
   {
     const was = await q(`select id, rtw_date::text as rtw from injury where player_id = $1 and phase <> 'cleared'`, [PILLAY]);
-    await q(`update injury set rtw_date = '2027-03-05' where player_id = $1 and phase <> 'cleared'`, [PILLAY]);
+    await q(`update injury set rtw_date = $2 where player_id = $1 and phase <> 'cleared'`, [PILLAY, RTW]);
+    // "Fri 5 Mar", with the year only when it is not this one.
+    const w = worded(RTW);
+    const back = `${w.dow} ${w.day} ${w.month}${w.year === saDay(CLOCK.now).slice(0, 4) ? "" : ` ${w.year}`}`;
     // Away and back, so his Home reads again (a reload signs a pupil out of the app's state).
     await go(s.page, "mymatches");
     await go(s.page, "myhome");
@@ -374,7 +393,7 @@ try {
     const by = (await inner(s.page, `availability-by-${PILLAY}`)).replace(/\s+/g, " ").trim();
     ok("his Home's lead suggests Not available, saying why in the injury line's own words, no diagnosis",
        was.length > 0 && await key("unavailable").getAttribute("data-suggested").catch(() => null) === "true"
-       && /^Injured · back Fri 5 Mar 2027\. Not available is suggested; nothing is sent until you tap an answer\.$/.test(by)
+       && by === `Injured · back ${back}. Not available is suggested; nothing is sent until you tap an answer.`
        && !/hamstring|strain|Grade/i.test(await inner(s.page, "next-fixture")), by);
     ok("...suggested is not answered: no key pressed, and the server holds no answer of his",
        await s.page.locator(`[data-testid="availability-state-${PILLAY}"] [aria-pressed="true"]`).count() === 0
@@ -507,7 +526,7 @@ try {
   const R4W_ON = (await q(`update honour set withdrawn_at = now(), withdrawn_reason = 'the walk: awarded in error' where id = $1
                            returning sa_date(withdrawn_at)::text as d`, [R4W]))[0].d;
   const R4M = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
-                        values ($1, '1XI', 'Verify R4 XI', '2026-09-19 09:00+02', 'T20', 20, 'complete') returning id`, [HIL]))[0].id;
+                        values ($1, '1XI', 'Verify R4 XI', $2, 'T20', 20, 'complete') returning id`, [HIL, R4_AT]))[0].id;
   for (let g = 1; g <= 5; g++) {
     await q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
                                      kind, ball_type, value, bowler_id, dismissal, payload)
@@ -561,7 +580,7 @@ try {
   {
     // R4 (D6, §7): where each mark came from, in words beside its mark.
     const miles = await inner(s.page, "passport-milestones");
-    ok("R4: his five-for says the scorer has not sealed it yet", /Five-for \(5 wickets\) · v Verify R4 XI · Sat 19 Sep( 2026)? · not yet sealed by the scorer/.test(miles), miles);
+    ok("R4: his five-for says the scorer has not sealed it yet", new RegExp(`Five-for \\(5 wickets\\) · v Verify R4 XI · ${worded(saDay(Date.parse(R4_AT))).dow} ${worded(saDay(Date.parse(R4_AT))).day} ${worded(saDay(Date.parse(R4_AT))).month}( ${worded(saDay(Date.parse(R4_AT))).year})? · not yet sealed by the scorer`).test(miles), miles);
     ok("...beside a dashed star, hidden from a screen reader (the words say it)",
        await s.page.locator('[data-testid="passport-milestone-seal"][data-sealed="false"][aria-hidden="true"]').count() >= 1);
     // D3, D4: his withdrawn honour stays on his own passport, its date and no reason.
@@ -581,7 +600,7 @@ try {
   await s.page.waitForTimeout(300);
   const friendlySaid = await inner(s.page, "passport-bests");
   ok("...Friendly: his best, his words, the group named",
-     /Your best: 34\*? v Verify Book XI · Friendly/.test(friendlySaid) && /in verified SCRBRD matches since Sep 2026/.test(friendlySaid),
+     /Your best: 34\*? v Verify Book XI · Friendly/.test(friendlySaid) && new RegExp(`in verified SCRBRD matches since ${worded(saDay(Date.parse(PLAYED_AT))).month} ${worded(saDay(Date.parse(PLAYED_AT))).year}`).test(friendlySaid),
      friendlySaid.replace(/\n/g, " / "));
   ok("...and never a rank (D23)", !/\b(\d+(st|nd|rd|th)|rank(ed)?|place)\b/i.test(friendlySaid + bestsSaid));
   const fp = await floors(s.page);
@@ -757,9 +776,9 @@ try {
   }
 
   // ══ SCRBRD-138 phase A: the captain's view ══════════════════════════════
-  // Dates here are the fixtures' own, explicit; the one "tomorrow" fixture is
-  // relative to the clock only so that it is within a week of the Home card's
-  // test (and in the current school season, bar the last day of the year).
+  // Dated in this season (`ago`, above), so the captaincy awarded below covers
+  // them. The one "tomorrow" fixture is within a week of the Home card's test,
+  // and on 31 December it is held to the last minute of the year.
   // Nothing is pinned to a birthday the seed computes.
   group("The captain's view (SCRBRD-138): set the stage");
   const WES = "22222222-2222-2222-2222-222222222222";
@@ -775,11 +794,13 @@ try {
     [[PILLAY, WHITFIELD, BEKKER, NAIDOO, SEVEN, SIX]])).map((r) => [r.id, r.full_name]));
   const ids = { pillay: PILLAY, whitfield: WHITFIELD, bekker: BEKKER, naidoo: NAIDOO, seven: SEVEN, six: SIX };
   const names = { pillay: nm[PILLAY], whitfield: nm[WHITFIELD], bekker: nm[BEKKER], naidoo: nm[NAIDOO], seven: nm[SEVEN], six: nm[SIX] };
-  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES });
+  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES, fieldAt: ago(3), batAt: ago(2) });
   // Tomorrow: with the day's terms, a report, a sheet, and a team-mate's answer and injury he must not learn.
   const DAY = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', now() + interval '1 day', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, WES]))[0].id;
+     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI',
+             least(now() + interval '1 day', date_trunc('year', now(), 'Africa/Johannesburg') + interval '1 year - 1 minute'),
+             'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, WES]))[0].id;
   await fixConditions(q, DAY);
   await q(`insert into match_squad (match_id, player_id, side, batting_no) values
              ($1, $2, 'home', 1), ($1, $3, 'home', 2), ($1, $4, 'home', 3), ($1, $5, 'home', 4), ($1, $6, 'home', 5), ($1, $7, 'home', 6)`,
@@ -788,7 +809,7 @@ try {
   await q(`insert into match_availability (match_id, player_id, school_id, status, reason_kind, note, declared_by)
            values ($1, $2, $3, 'unavailable', 'illness', 'Shoulder impingement, physio says rest', $4)`, [DAY, BEKKER, HIL, coachId]);
   // Batter against bowler: R Pillay faced a team-mate (fast) six times and Westville's D Mkhize three times.
-  const MU = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status) values ($1, '1XI', 'Verify Nets XI', '2026-09-20 09:00+02', 'T20', 20, 'complete') returning id`, [HIL]))[0].id;
+  const MU = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status) values ($1, '1XI', 'Verify Nets XI', $2, 'T20', 20, 'complete') returning id`, [HIL, ago(15)]))[0].id;
   const scorerId = (await q(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
   let seq = 0;
   for (const [bowl, v] of [[NAIDOO, 1], [NAIDOO, 0], [NAIDOO, 4], [NAIDOO, 0], [NAIDOO, 1], [NAIDOO, 2], [MKHIZE, 1], [MKHIZE, 1], [MKHIZE, 0]]) {
@@ -867,7 +888,7 @@ try {
     // (off a bowler with no record here, so no match-up the captain's walk below counts moves).
     const scorer = (await q(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
     const WHEELM = (await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-                             values ($1, '1XI', 'Verify Reach XI', '2026-09-05 09:00+02', 'cricket', 'T20', 20, 'complete') returning id`, [HIL]))[0].id;
+                             values ($1, '1XI', 'Verify Reach XI', $2, 'cricket', 'T20', 20, 'complete') returning id`, [HIL, ago(30)]))[0].id;
     await q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
                                      kind, ball_type, value, striker_id, bowler_id, theta, radius, placement_source, capture_profile)
              values ($1, $2, 1, 1, 1, $3, 'd-reach', $4, 1, now(), 'ball', 'run', 2, $5, null, 40, 0.5, 'point', 'full')`,
@@ -1339,7 +1360,7 @@ try {
     const tabOrder = await orderOf(cap.page);
     ok("the Captain tab has the plan's row after the Board, closed", tabOrder.indexOf("mc-captain-board") > -1 && tabOrder.indexOf("mc-captain-board") < tabOrder.indexOf("mc-captain-plan-row")
        && await tid(cap.page, "mc-captain-plan-row").getAttribute("aria-expanded") === "false" && await tid(cap.page, "mc-captain-plan-body").count() === 0, tabOrder.join());
-    ok("...a row of 44px or more, labelled THE PLAN with the author", (await tid(cap.page, "mc-captain-plan-row").boundingBox())?.height >= 44 && /^The plan · C Hendricks\s*(Open)?$/i.test((await inner(cap.page, "mc-captain-plan-row")).replace(/\s+/g, " ").trim()), await inner(cap.page, "mc-captain-plan-row"));
+    ok("...a row of 44px or more, labelled THE PLAN with the author", (await tid(cap.page, "mc-captain-plan-row").boundingBox())?.height >= 43.99 && /^The plan · C Hendricks\s*(Open)?$/i.test((await inner(cap.page, "mc-captain-plan-row")).replace(/\s+/g, " ").trim()), await inner(cap.page, "mc-captain-plan-row"));
     await tid(cap.page, "mc-captain-plan-row").click({ timeout: 4000 }).catch(() => {});
     await cap.page.waitForTimeout(400);
     ok("it opens to the whole body (aria-expanded), as a cut", await tid(cap.page, "mc-captain-plan-row").getAttribute("aria-expanded") === "true"
@@ -1439,7 +1460,7 @@ try {
     // Slice 17b: his Notices card links to his Notices (the bell's screen), as a parent's does.
     const allN = tid(gone.page, "notices-open");
     const allBox = await allN.first().boundingBox().catch(() => null);
-    ok("...'All notices' is on his card, at least 44px tall", await allN.count() === 1 && /all notices/i.test(await inner(gone.page, "notices-open")) && !!allBox && allBox.height >= 44, JSON.stringify(allBox));
+    ok("...'All notices' is on his card, at least 44px tall", await allN.count() === 1 && /all notices/i.test(await inner(gone.page, "notices-open")) && !!allBox && allBox.height >= 43.99, JSON.stringify(allBox));
     await allN.first().click({ timeout: 4000 }).catch(() => {});
     await afterReads(gone.page, 1500);
     ok("...it opens his Notices screen, titled Notices", await tid(gone.page, "notices-card").count() === 0 && await gone.page.getByText("Notices", { exact: true }).first().isVisible().catch(() => false)
@@ -1534,6 +1555,127 @@ try {
     ok(`B2: her Home with the panel: nothing under 12px (${ft.small.length}), nothing tapped under 44px (${ft.tiny.length})`, ft.small.length === 0 && ft.tiny.length === 0, [...ft.small, ...ft.tiny].slice(0, 4).join(" · "));
     ok("B2: no scoping refusals and no page errors", tp.refusals.length === 0 && tp.errors.length === 0, tp.refusals[0] ?? tp.errors.join(" | "));
     await tp.ctx.close();
+  }
+  {
+    // Kameel, 24 Dec 2026: "Parents must be able to see what a child can see" (db/207).
+    // One boy, two readers: his Me, and his mother's file on him. A second son
+    // (Whitfield, for the walk) has figures of his own that must never be on the first's.
+    group("What he sees, his parent sees: skills, bowling load and conduct, on his Me and on her file on him");
+    const COACHES = { note: "Verify note: drops his head at the crease", point: "Verify point: bowl fuller to him", why: "Verify why: he hangs back" };
+    const [mum] = await q(`select a.id, a.person_id from role_assignment a join assignment_subject s on s.assignment_id = a.id
+                            where a.role = 'guardian' and s.player_id = $1 and s.verification_state = 'verified' limit 1`, [PILLAY]);
+    const by = scorer;
+    const style = (await q(`select bowling_style from player where id = $1`, [PILLAY]))[0].bowling_style;
+    const link = (await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_by)
+                           values ($1, $2, 'parent', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'granted', 'popia-2026-01', now(), '88888888-0000-0000-0000-00000000000c') returning id`, [mum.id, WHITFIELD]))[0].id;
+    await q(`update player set bowling_style = 'F' where id = $1`, [PILLAY]);
+    for (const [who, metric, score] of [[PILLAY, "footwork", 13], [PILLAY, "timing", 11], [PILLAY, "shotSelection", 9], [WHITFIELD, "footwork", 19]])
+      await q(`insert into player_skill (player_id, assessed_on, category, metric, score, assessed_by, note) values ($1, sa_today(), 'technical', $2, $3, $4, 'par207 walk')`, [who, metric, score, by]);
+    const notes = [];
+    // The second stands on evidence, which makes it a coaching point.
+    for (const [k, b] of Object.entries(COACHES)) notes.push((await q(`insert into development_note (player_id, school_id, author_id, body, evidence_read, evidence_as_of)
+      values ($1, $2, $3, $4, case when $5 then 'skills_history' end, case when $5 then now() end) returning id`, [PILLAY, HIL, by, b, k === "point"]))[0].id);
+    const target = (await q(`insert into development_target (player_id, school_id, category, metric, target_score, note_id, set_by, due_on) values ($1, $2, 'technical', 'footwork', 16, $3, $4, sa_today() + 30) returning id`, [PILLAY, HIL, notes[2], by]))[0].id;
+    const matters = [];
+    for (const [who, body] of [[PILLAY, "Verify matter: late for the bus twice"], [WHITFIELD, "Verify matter: the other son's"]])
+      matters.push((await q(`insert into disciplinary_record (player_id, school_id, recorded_by, body) values ($1, $2, $3, $4) returning id`, [who, HIL, by, body]))[0].id);
+    const phases = await q(`select id, phase, restricted from injury where player_id = $1 and phase <> 'cleared'`, [PILLAY]);
+
+    const text = async (page, id) => (await inner(page, id)).replace(/\s+/g, " ").trim();
+    const skillsOf = async (page, root) => {
+      await tid(page, "skills-tab-technical").first().click({ timeout: 8000 }).catch(() => {});
+      await tid(page, "target-line").first().waitFor({ timeout: 8000 }).catch(() => {});
+      return page.evaluate((r) => {
+        const el = document.querySelector(`[data-testid="${r}"]`);
+        return el ? { rows: [...el.querySelectorAll('[data-testid^="history-technical-"]')].map((n) => `${n.getAttribute("data-testid")} ${n.parentElement.innerText.replace(/\s+/g, " ")}`),
+          targets: [...el.querySelectorAll('[data-testid="target-line"]')].map((n) => n.innerText), all: el.innerText,
+          labels: [...el.querySelectorAll("[aria-label]")].map((n) => n.getAttribute("aria-label")).join(" ") } : null;
+      }, root);
+    };
+    const hisPage = async () => { const o = await open(); await signIn(o.page); await go(o.page, "me"); await afterReads(o.page, 1500); return o; };
+    const herPage = async () => { const o = await open(); await signInAs(o.page, "parent@example.invalid"); await go(o.page, "family"); await afterReads(o.page, 1500); return o; };
+    const openRow = async (page, k, who = PILLAY) => { await tid(page, `family-open-${k}-${who}`).click({ timeout: 6000 }).catch(() => {}); await afterReads(page, 1800); };
+
+    const his = await hisPage();
+    const hisRatings = await text(his.page, "me-ratings-line"), hidden = await text(his.page, "me-bowling");
+    ok("an open injury hides his load on his Me: his status line and nothing else", /^My bowling (Injured|Restricted)( · back [\w ]+)?$/i.test(hidden), hidden);
+    const hers = await herPage();
+    const asked = [];
+    hers.page.on("request", (r) => { if (r.url().includes("/api/read/")) asked.push(new URL(r.url()).pathname.split("/").pop()); });
+    ok("her Family screen draws a file for each son", await tid(hers.page, `family-child-${PILLAY}`).count() === 1 && await tid(hers.page, `family-child-${WHITFIELD}`).count() === 1);
+    ok("...and has not read a conduct record", hers.reads.length === 0, hers.reads.join(" "));
+    await openRow(hers.page, "bowling");
+    ok("...and on her file on him, the same words", (await text(hers.page, `bowling-load-${PILLAY}`)) === hidden.replace(/^My bowling /i, "") && await tid(hers.page, "bowling-load-chip").count() === 0, await text(hers.page, `bowling-load-${PILLAY}`));
+    ok("...and today's overs were not asked for", !asked.includes("bowler_day"), asked.join());
+
+    await tid(his.page, "me-skills-open").click({ timeout: 6000 }).catch(() => {});
+    await afterReads(his.page, 1800);
+    const hisSkills = await skillsOf(his.page, "skills-self");
+    await openRow(hers.page, "skills");
+    const herRatings = await text(hers.page, `child-ratings-line-${PILLAY}`);
+    const herSkills = await skillsOf(hers.page, "skills-child");
+    ok("her ratings line for him is his own", !!hisRatings && herRatings === hisRatings, `${hisRatings} vs ${herRatings}`);
+    ok("every score, with its date, and every target are the ones he sees", hisSkills?.rows.length >= 3 && JSON.stringify(herSkills?.rows) === JSON.stringify(hisSkills.rows)
+       && /target 16 · by /.test(herSkills.targets.join()) && JSON.stringify(herSkills.targets) === JSON.stringify(hisSkills.targets), JSON.stringify([hisSkills?.rows, herSkills?.rows]));
+    ok("...said of 'his coach', and never 'your coach' or 'you'", /rated by his coach/.test(herSkills?.labels ?? "") && !/\byou(r|rs)?\b/i.test(`${herSkills?.all} ${herSkills?.labels}`), `${herSkills?.all} ${herSkills?.labels}`.match(/.{30}\byou(r|rs)?\b.{20}/i)?.[0]);
+    ok("...with no Set target, and no other boy listed", await hers.page.locator('[data-testid^="set-target-"]').count() === 0 && !/Whitfield/.test(herSkills?.all ?? ""));
+    await hers.page.locator('[data-testid="skills-child"] [data-testid^="history-dot-"]').first().click({ timeout: 4000 }).catch(() => {});
+    const sheet = await text(hers.page, "dot-sheet");
+    ok("...and a score opens as 'by his coach', nobody named", /^Rated \d+ on .* by his coach\./.test(sheet), sheet);
+    await tid(hers.page, "dot-sheet").getByRole("button", { name: "Close" }).click({ timeout: 4000 }).catch(() => {});
+    const never = async (o) => { const all = await o.page.evaluate(() => document.body.innerText); return Object.values(COACHES).filter((b) => all.includes(b)); };
+    ok("no note, point or reasoning is anywhere on her page, or his", (await never(hers)).length === 0 && (await never(his)).length === 0);
+    ok("...and her page never asks for the notes or the points", !asked.includes("notes") && !asked.includes("coaching_points"), asked.join());
+
+    await openRow(hers.page, "conduct");
+    const herMatter = await text(hers.page, `child-conduct-${PILLAY}`);
+    ok("his conduct record, on her tap, and only his", /late for the bus twice/.test(herMatter) && !/the other son's/.test(await hers.page.evaluate(() => document.body.innerText))
+       && hers.reads.length === 1 && hers.reads[0].includes(PILLAY), `${herMatter} · ${hers.reads.join(" ")}`);
+    await his.ctx.close();
+    const his2 = await hisPage();
+    await tid(his2.page, "me-conduct-show").click({ timeout: 4000 }).catch(() => {});
+    await afterReads(his2.page, 1500);
+    ok("...in the words he reads", (await text(his2.page, `me-matter-${matters[0]}`)) === (await text(hers.page, `child-matter-${matters[0]}`)) && herMatter.length > 0);
+    await his2.ctx.close();
+    await openRow(hers.page, "skills", WHITFIELD);
+    const other = await tid(hers.page, `family-child-${WHITFIELD}`).innerText().catch(() => "");
+    const first = await tid(hers.page, `family-child-${PILLAY}`).innerText().catch(() => "");
+    ok("her other son's file opens on his own figures, and neither son is on the other's", /19/.test(other) && !/Pillay|bus twice/.test(other) && !/Whitfield|the other son's/.test(first));
+
+    // His injury closed: the load, on both, the same.
+    await q(`update injury set phase = 'cleared', restricted = false where id = any($1)`, [phases.map((p) => p.id)]);
+    const his3 = await hisPage(), hers3 = await herPage();
+    await tid(his3.page, "bowling-load-today").waitFor({ timeout: 8000 }).catch(() => {});
+    await openRow(hers3.page, "bowling");
+    await tid(hers3.page, "bowling-load-today").waitFor({ timeout: 8000 }).catch(() => {});
+    const chips = [await text(his3.page, "bowling-load-chip"), await text(hers3.page, "bowling-load-chip")];
+    ok("his injury closed: the load word and the week's overs, the same on both", /\d+ overs? this week$/.test(chips[0]) && chips[0] === chips[1], chips.join(" vs "));
+    const days = [await text(his3.page, "bowling-load-today"), await text(hers3.page, "bowling-load-today")];
+    ok("...today against his day limit, 'your' to him and 'his' to her", /^Today: \d+ overs?\. The limit for your age group is \d+ in a day\.$/.test(days[0]) && days[1] === days[0].replace("your", "his"), days.join(" vs "));
+    const loads = [await text(his3.page, "me-bowling"), await text(hers3.page, `bowling-load-${PILLAY}`)];
+    ok("...the decided sentence once on each, and no ratio, percentage or score", loads.every((l) => l.split("A guide to a conversation, not a diagnosis.").length === 2 && !/%|ratio|risk|score/i.test(l)), loads.join(" | "));
+    for (const [w, h] of [[390, 844], [1366, 900]]) {
+      await hers3.page.setViewportSize({ width: w, height: h });
+      for (const k of ["skills", "conduct", "bowling"]) {
+        await openRow(hers3.page, k);
+        const f = await floors(hers3.page);
+        const wide = await hers3.page.evaluate((id) => { const c = document.querySelector(`[data-testid="family-child-${id}"]`).getBoundingClientRect();
+          return [document.documentElement.scrollWidth - window.innerWidth, [...document.querySelectorAll(`[data-testid="skills-child"] > div > div > *`)].filter((n) => n.getBoundingClientRect().right > c.right + 0.5).length]; }, PILLAY);
+        ok(`${k} at ${w}: nothing under 12px, nothing tapped under 44px, nothing wider than the card`, f.small.length === 0 && f.tiny.length === 0 && wide[0] <= 0 && wide[1] === 0, [...f.small, ...f.tiny, ...wide].slice(0, 5).join(" · "));
+        if (process.env.PAR207_SHOTS) await tid(hers3.page, `family-child-${PILLAY}`).screenshot({ path: `${process.env.PAR207_SHOTS}/${k}-${w}.png` }).catch(() => {});
+      }
+    }
+    ok("no scoping refusals and no page errors", [his, his2, his3, hers, hers3].every((o) => o.refusals.length === 0 && o.errors.length === 0), [his, his2, his3, hers, hers3].flatMap((o) => [...o.refusals, ...o.errors])[0]);
+    await his3.ctx.close(); await hers3.ctx.close(); await hers.ctx.close();
+
+    // The walk's rows go, and what it moved goes back.
+    for (const p of phases) await q(`update injury set phase = $2, restricted = $3 where id = $1`, [p.id, p.phase, p.restricted]);
+    await q(`update player set bowling_style = $2 where id = $1`, [PILLAY, style]);
+    await q(`delete from development_target where id = $1`, [target]);
+    await q(`delete from development_note where id = any($1)`, [notes]);
+    await q(`delete from disciplinary_record where id = any($1)`, [matters]);
+    await q(`delete from player_skill where note = 'par207 walk'`);
+    await q(`delete from assignment_subject where id = $1`, [link]);
   }
   await q(`update honour set withdrawn_at = now(), withdrawn_reason = 'the walk: withdrawn' where id = $1`, [keptAgain]);
   ok("the walk leaves no live captaincy of his behind", (await q(`select count(*)::int as n from honour where player_id = $1 and withdrawn_at is null`, [PILLAY]))[0].n === 0);

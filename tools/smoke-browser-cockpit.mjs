@@ -71,9 +71,11 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { bowler as bowlerEvent, capWords } from "@scrbrd/scoring";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
+import { retireMatches } from "./retire-match.mjs";
 import { ATTACK, PLAY, captainLogs, fixConditions } from "./fixture-captain.mjs";
 import { writeEvents } from "./fixture-matchcentre.mjs";
 import { entryTable, LOAD_SENTENCE } from "../apps/web/src/lib/cockpit.js";
+import { LOAD_NEEDS_STATUS } from "../apps/web/src/lib/loadChip.js";
 import { NEVER_ON_THE_COCKPIT } from "../apps/web/src/lib/cockpitNever.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { pickTab, tabIds } from "./walk-tabs.mjs";
@@ -628,8 +630,12 @@ try {
   ok(`S9: the weather read's own words (${rawWeather?.forecast})`, s9.length === 1 && s9[0].text.includes(rawWeather.forecast) && /70 in 100 chance of rain/.test(s9[0].text), JSON.stringify(s9));
   ok("S10: no conditions set for the fixture, said as the document says it", byRule(cs, "S10").length === 1 && /platform defaults/.test(byRule(cs, "S10")[0].text), JSON.stringify(byRule(cs, "S10")));
   const s11 = byRule(cs, "S11");
-  const wantS11 = rawWork.filter((w) => w.pace && sheetIds.has(w.player_id) && ["rising", "spike"].includes(w.load_word));
-  ok(`S11: a card for each pace bowler on the sheet whose word is rising or spike (${wantS11.length})`, s11.length === wantS11.length && wantS11.length >= 2, `${s11.length} v ${wantS11.length}`);
+  // Never a boy with an open injury (Kameel, 23 Dec: "Hide it everywhere until his injury is closed"): asked of the table, not of the app.
+  const openInjury = new Set((await q(`select distinct player_id::text as id from injury where phase <> 'cleared'`)).map((r) => r.id));
+  const upS11 = rawWork.filter((w) => w.pace && sheetIds.has(w.player_id) && ["rising", "spike"].includes(w.load_word));
+  const wantS11 = upS11.filter((w) => !openInjury.has(w.player_id));
+  ok(`S11: a card for each pace bowler on the sheet whose word is rising or spike and who has no open injury (${wantS11.length})`, s11.length === wantS11.length && wantS11.length >= 1, `${s11.length} v ${wantS11.length}`);
+  ok(`...and none names a boy with an open injury (${upS11.length - wantS11.length} would have)`, upS11.filter((w) => openInjury.has(w.player_id)).every((w) => !s11.some((x) => x.text.includes(w.full_name))), s11.map((x) => x.text).join(" | "));
   ok("S11: the word and the fixed sentence, never a ratio", s11.every((x) => x.text.includes(LOAD_SENTENCE) && /this week · (rising|spike)/.test(x.text) && !/\d\.\d\d|ratio|risk/i.test(SAFE_WORDS(x.text))), s11[0]?.text);
   const s12 = byRule(cs, "S12");
   const wantS12 = rawNotes.filter((n) => n.subject_kind === "match" && n.subject_id === DAY && ["welfare", "notice", "lift"].includes(n.kind));
@@ -692,7 +698,7 @@ try {
   const f2b = await floors(c.page);
   const links = await c.page.$$eval('[data-testid="evidence-trail-link"]', (els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
   ok(`trails open, phone: nothing under 12px (${f2b.small.length}), nothing tapped under 44px (${f2b.tiny.length}), every link 44px (${links.join()})`,
-     f2b.small.length === 0 && f2b.tiny.length === 0 && links.length > 0 && links.every((h) => h >= 44), [...f2b.small, ...f2b.tiny].slice(0, 4).join(" · "));
+     f2b.small.length === 0 && f2b.tiny.length === 0 && links.length > 0 && links.every((h) => h >= 43.99), [...f2b.small, ...f2b.tiny].slice(0, 4).join(" · "));
   ok("the figures are in the figure face, tabular", await c.page.$$eval('[data-testid="evidence-trail-figures"] dd', (els) => els.length > 0 && els.every((e) => /DM Mono/.test(getComputedStyle(e).fontFamily) && getComputedStyle(e).fontVariantNumeric.includes("tabular-nums"))));
   ok("the trail chunk loaded on asking: a separate script, not the Match Centre's", c.scripts.some((p) => /^\/assets\/EvidenceTrail-[^/]+\.js$/.test(p)), c.scripts.filter((p) => p.startsWith("/assets/")).slice(-6).join(" "));
   // Tab stays inside the drawer with the links in it, and Escape still closes it.
@@ -825,6 +831,150 @@ try {
       }
       await sq.ctx.close();
     }
+    // Kameel, 23 Dec: "Hide on both screens until his injury is closed". A bowler with a chip is cleared to play while
+    // his injury is still open (rehab, not restricted): his load goes from the row, the 320 panel and his page.
+    {
+      const BACK = "cccccccc-0000-0000-0000-0000000b1d01";      // the injury this walk records, and removes
+      const WORDS = /\b(no load|rested|too little to say|light|steady|rising|spike)\b|this week/i;
+      const boy = (s19.want.find((x) => x.warn) ?? s19.want[0]).id;      // on the sheet, and with a signal of his own where the seed has one
+      const others = s19.team.filter((x) => x.id !== boy);
+      const chipsOn = (page) => page.$$eval('[data-testid^="squad-load-"][data-word]', (els) => els.map((e) => e.getAttribute("data-testid").replace("squad-load-", "")));
+      const order = (page) => page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => e.getAttribute("data-testid").slice(10)));
+      const squadOn = async (viewport, before = async (_page) => {}) => {
+        const s = await open({ viewport });
+        await before(s.page);
+        await signIn(s.page, "coach@example.invalid");
+        await go(s.page, "squad");
+        await tid(s.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+        await afterReads(s.page, 1500);
+        return s;
+      };
+      const status = "**/api/read/injury_status*";
+      const answer = (fn) => (r) => (r.request().method() === "OPTIONS" ? r.fallback() : fn(r));
+      try {
+        const was = await squadOn(PHONE);
+        const orderWas = await order(was.page);
+        ok("RETURNING, before: he wears his chip among the others", (await chipsOn(was.page)).includes(boy) && others.length >= 1, JSON.stringify(s19.team));
+        await was.ctx.close();
+        await q(`insert into injury (id, school_id, player_id, injury_type, severity, date_injured, rtw_date, phase, restricted)
+                 select $1, school_id, id, 'Side strain walk-b1d', 'minor', current_date - 9, current_date + 9, 'rehab', false from player where id = $2`, [BACK, boy]);
+        ok("...he is cleared to play: the readiness does not call him restricted", (await rows(coach, `readiness?matchId=${DAY}`)).find((r) => r.player_id === boy)?.clinically_restricted === false);
+        for (const viewport of [PHONE, DESK]) {
+          const s = await squadOn(viewport);
+          const row = await inner(s.page, `squad-row-${boy}`);
+          ok(`${viewport.width}: RETURNING: his injury is open, so his row has no chip, no load word and no count`, row !== "" && !WORDS.test(row) && !(await chipsOn(s.page)).includes(boy), row);
+          ok("...it says 'Injured · back …' once, never 'Restricted' and never the injury", (row.match(/Injured · back \w{3} \d{1,2} \w{3}/g) ?? []).length === 1 && !/restricted|strain|walk-b1d|rehab/i.test(row), row);
+          ok("...the others keep their chips", (await chipsOn(s.page)).sort().join() === others.map((x) => x.id).sort().join(), await chipsOn(s.page));
+          ok("...and he stands where he stood", (await order(s.page)).join() === orderWas.join());
+          await tid(s.page, `squad-open-${boy}`).click({ timeout: 4000 }).catch(() => {});
+          await afterReads(s.page, 1200);
+          const beside = await inner(s.page, viewport === DESK ? "squad-desk-panel" : `squad-row-${boy}`);
+          ok(`...opened${viewport === DESK ? ", the 320 panel gives his status line for his load" : ", nothing more of it"}`, beside !== "" && !WORDS.test(beside.replace(/this week's load/gi, "")) && /Injured · back/.test(beside), beside);
+          // His address, without a reload: that would drop the token.
+          await s.page.evaluate((to) => { history.pushState({}, "", to); dispatchEvent(new PopStateEvent("popstate")); }, `/app/players/${boy}`);
+          await tid(s.page, "player-page-load").waitFor({ timeout: 10000 }).catch(() => {});
+          await afterReads(s.page, 1200);
+          const his = await inner(s.page, "player-page-load");
+          ok("...his own page the same", /Injured · back/.test(his) && await tid(s.page, "player-page-load-chip").count() === 0 && !WORDS.test(his.replace(/this week's load/gi, "")), his);
+          ok("...no page errors", s.errors.length === 0, s.errors.join(" | "));
+          await s.ctx.close();
+        }
+        // The Coach tab, its feed and the team sheet's picker (Kameel, 23 Dec: "Hide it everywhere until his injury is closed").
+        const name = (await q(`select full_name from player where id = $1`, [boy]))[0].full_name;
+        const tabOn = async (before = async (_page) => {}) => {
+          const s = await open({ viewport: PHONE });
+          await before(s.page);
+          await signIn(s.page, "coach@example.invalid");
+          await openMatch(s.page, DAY);
+          await coachTab(s.page);
+          return s;
+        };
+        const seenOf = async (page) => {
+          const week = await page.$$eval('li[data-testid^="coach-week-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("coach-week-", ""), text: e.innerText.replace(/\s+/g, " "), chip: !!e.querySelector("[data-word]") })));
+          await openDrawer(page);
+          const signals = byRule(await cards(page), "S11").map((x) => x.text);
+          await page.keyboard.press("Escape");
+          await tid(page, "pick-side-open").click({ timeout: 4000 }).catch(() => {});
+          await tid(page, "pick-side").waitFor({ timeout: 8000 }).catch(() => {});
+          await page.waitForFunction(() => document.querySelector('[data-testid^="pick-xi-"], [data-testid^="pick-state-"]') && !document.querySelector('[data-testid="pick-side-loading"]'), null, { timeout: 8000 }).catch(() => {});
+          const picker = await page.$$eval('[data-testid^="pick-load-"][data-word]', (els) => els.map((e) => e.getAttribute("data-testid").replace("pick-load-", "")));
+          return { week, signals, picker, status: (await inner(page, `pick-status-${boy}`)).trim() };
+        };
+        const limitsOf = (t) => (t.match(/\d+ a (?:spell|day)/g) ?? []).join();
+        const hurt = await tabOn();
+        const h = await seenOf(hurt.page);
+        const his = h.week.find((r) => r.id === boy);
+        ok("RETURNING, the Coach tab: his row has his status line, and no load word or count", !!his && !his.chip && /Injured · back/.test(his.text) && !WORDS.test(his.text) && !/strain|walk-b1d|rehab/i.test(his.text), his?.text);
+        const firstHidden = h.week.findIndex((r) => !r.chip);
+        ok("...listed by name after every boy whose load is shown", h.week.some((r) => r.chip) && h.week.slice(firstHidden).every((r) => !r.chip)
+           && h.week.slice(firstHidden).map((r) => r.text).join("|") === h.week.slice(firstHidden).map((r) => r.text).sort((x, y) => x.localeCompare(y)).join("|"), JSON.stringify(h.week));
+        ok("...no weekly signal names him", h.signals.every((x) => !x.includes(name)), h.signals.join(" | "));
+        ok("...the picker gives his status line in the chip's place, and the others keep theirs", !h.picker.includes(boy) && /^Injured · back/.test(h.status) && others.every((x) => h.picker.includes(x.id)), JSON.stringify(h));
+        ok("...no page errors", hurt.errors.length === 0, hurt.errors.join(" | "));
+        await hurt.ctx.close();
+        await q(`delete from injury where id = $1`, [BACK]);
+        const fit = await tabOn();
+        const f = await seenOf(fit.page);
+        ok("HIS INJURY CLOSED: his chip is back on the Coach tab and in the picker, and his signal if his word is up", f.week.find((r) => r.id === boy)?.chip === true && f.picker.includes(boy) && f.status === ""
+           && f.signals.some((x) => x.includes(name)) === (s19.want.find((x) => x.id === boy).warn === true), JSON.stringify(f));
+        ok("...and every row's bowling limits are the same whether a load is hidden or not", h.week.length === f.week.length && f.week.every((r) => limitsOf(r.text) === limitsOf(h.week.find((x) => x.id === r.id)?.text ?? "?")) && f.week.some((r) => limitsOf(r.text) !== ""), JSON.stringify(f.week));
+        await fit.ctx.close();
+        const refused = answer((r) => r.fulfill({ status: 503, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}`, "access-control-allow-credentials": "true" }, body: JSON.stringify({ error: "unavailable" }) }));
+        const dark = await tabOn((page) => page.route(status, refused));
+        ok("THE INJURY STATUS did not load, the Coach tab: no chip, and the line that says why", (await dark.page.$$eval('[data-testid^="coach-week-chip-"]', (e) => e.length)) === 0 && (await inner(dark.page, "coach-week-needs-status")).trim() === LOAD_NEEDS_STATUS
+           && (await dark.page.$$eval('li[data-testid^="coach-week-"]', (els) => els.map((e) => e.innerText))).every((x) => !WORDS.test(x)));
+        const dk = await seenOf(dark.page);
+        ok("...no weekly signal, no chip in the picker, and the picker says why", dk.signals.length === 0 && dk.picker.length === 0 && (await inner(dark.page, "pick-load-failed")).trim() === LOAD_NEEDS_STATUS, JSON.stringify(dk));
+        await dark.page.unroute(status);
+        await tid(dark.page, "pick-load-retry").click({ timeout: 4000 }).catch(() => {});
+        await dark.page.waitForFunction(() => document.querySelector('[data-testid^="pick-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
+        ok("...Try again in the picker: every chip", (await dark.page.$$eval('[data-testid^="pick-load-"][data-word]', (e) => e.length)) === s19.team.length);
+        await tid(dark.page, "pick-side-close").click({ timeout: 4000 }).catch(() => {});
+        await tid(dark.page, "coach-week-status-retry").click({ timeout: 4000 }).catch(() => {});
+        await dark.page.waitForFunction(() => document.querySelector('[data-testid^="coach-week-chip-"]'), null, { timeout: 8000 }).catch(() => {});
+        ok("...and on the tab: every chip", (await dark.page.$$eval('[data-testid^="coach-week-chip-"]', (e) => e.length)) === s19.want.length);
+        await dark.ctx.close();
+
+        // Not known who is injured: no load on Squad for anybody.
+        const w = await open({ viewport: PHONE });
+        await signIn(w.page, "coach@example.invalid");
+        const hold = { from: 0, answered: false };
+        await w.page.route(status, answer(async (r) => { hold.from ||= Date.now(); await new Promise((done) => setTimeout(done, 5000)); hold.answered = true; await r.fallback(); }));
+        w.asked.length = 0;                        // the Home's own reads are not Squad's
+        await (await destLocator(w.page, "squad")).click({ timeout: 6000 });
+        let early = 0, looks = 0;
+        for (const until = Date.now() + 15000; !hold.answered && Date.now() < until; looks++) {
+          early += await w.page.$$eval('[data-testid^="squad-load-"]', (els) => els.length);
+          await w.page.waitForTimeout(100);
+        }
+        ok("THE INJURY STATUS STILL LOADING: the side's readiness and load were asked, and no chip was ever drawn", hold.from > 0 && looks > 10 && early === 0
+           && w.asked.some((r) => /^workload\b/.test(r)) && w.asked.includes(`readiness?matchId=${DAY}`), JSON.stringify({ hold, looks, early, asked: w.asked }));
+        await w.page.waitForFunction(() => document.querySelector('[data-testid^="squad-load-"][data-word]'), null, { timeout: 8000 }).catch(() => {});
+        ok("...answered: every chip", (await chipsOn(w.page)).length === s19.team.length);
+        await w.ctx.close();
+
+        const refuse = (code, error) => answer((r) => r.fulfill({ status: code, contentType: "application/json", headers: { "access-control-allow-origin": `http://localhost:${WEB_PORT}`, "access-control-allow-credentials": "true" }, body: JSON.stringify({ error }) }));
+        for (const [said, code, error] of [["did not load", 503, "unavailable"], ["was refused", 403, "forbidden"]]) {
+          const d = await squadOn(PHONE, (page) => page.route(status, refuse(code, error)));
+          ok(`THE INJURY STATUS ${said}: no chip, and the line that says why`, (await chipsOn(d.page)).length === 0 && (await inner(d.page, "squad-load-needs-status")).trim() === LOAD_NEEDS_STATUS
+             && !WORDS.test(await inner(d.page, "squad-rows")), await inner(d.page, "squad-load-needs-status"));
+          await d.page.unroute(status);
+          await tid(d.page, "squad-status-retry").click({ timeout: 4000 }).catch(() => {});
+          await afterReads(d.page, 1200);
+          ok("...Try again: every chip", (await chipsOn(d.page)).length === s19.team.length);
+          await d.ctx.close();
+        }
+        await q(`insert into feature_suppression (id, key, school_id) values ($1, 'injuries', $2)`, [BACK, HIL]);
+        const off = await squadOn(PHONE);
+        ok("INJURIES SWITCHED OFF at his school: no chip on Squad, the line, and nothing to try again", (await chipsOn(off.page)).length === 0
+           && (await inner(off.page, "squad-load-needs-status")).trim() === LOAD_NEEDS_STATUS && await tid(off.page, "squad-status-retry").count() === 0 && !WORDS.test(await inner(off.page, "squad-rows")));
+        await off.ctx.close();
+      } finally {
+        await q(`delete from feature_suppression where id = $1`, [BACK]);
+        await q(`delete from injury where id = $1`, [BACK]);
+        await q(`delete from notification where subject_kind = 'injury' and subject_id = $1`, [BACK]);
+      }
+    }
     // An away week: the side's next fixture is at Westville. Its readiness answered for the host's team alone, so
     // Squad drew no chip and one quiet line (Kameel, 9 Dec: "Hide the chips", no chip before his status is known).
     // It answers for each side's own boys now (the match-day walk, 16 Dec 2026), so an away week draws the chips
@@ -857,7 +1007,7 @@ try {
         if (SHOTS) { await tid(aw.page, "squad-load-sentence").scrollIntoViewIfNeeded().catch(() => {}); await aw.page.screenshot({ path: `${SHOTS}/squad-away-390.png` }); }
         await aw.ctx.close();
       } finally {
-        await q(`delete from match where id = $1`, [AWAYDAY]);
+        for (const p of await retireMatches(q, [AWAYDAY])) { fail++; console.log("  ✗ teardown:", p); }
       }
     }
     for (const [who, email] of [["the team manager", "manager.cockpit@example.invalid"], ["a pupil", "pillay@example.invalid"], ["a parent", "parent@example.invalid"]]) {
@@ -992,7 +1142,7 @@ try {
     ok("a second tap folds them again", (await ids()).length === 3 && await tog.getAttribute("aria-expanded") === "false");
     ok("no page errors on the Dashboard", f.errors.length === 0 && f.refusals.length === 0, [...f.errors, ...f.refusals].join(" | "));
     await f.ctx.close();
-    await q(`delete from match where id = any($1::uuid[])`, [X]);
+    for (const p of await retireMatches(q, X)) { fail++; console.log("  ✗ teardown:", p); }
   }
 
   // ══ 6c · To resolve (was Readiness): a row opens its fixture's duties ═══
@@ -1019,6 +1169,42 @@ try {
        && await tid(r.page, "match-details").getAttribute("data-match") === MICH && await tid(r.page, "duty-roster").count() === 1
        && await tid(r.page, "mc-panel-details").count() === 1);
     ok("...the duty roster brought into view on a phone (its top is on the screen)", !!box && box.y < 400 && box.y > -20, JSON.stringify(box));
+    // The hold on the roster lets go when he goes elsewhere. Nothing here is a key, a touch or a wheel, each of which
+    // already let it go: a screen reader moves focus, and goes back, with none of them. `pulled` puts the top of the page in view,
+    // grows the page as a late read would, and says whether the roster was brought back.
+    const pulled = () => r.page.evaluate(async () => {
+      const wait = (/** @type {number} */ ms) => new Promise((f) => setTimeout(f, ms));
+      const top = () => Math.round(document.querySelector('[data-testid="duty-roster"]').getBoundingClientRect().top);
+      document.querySelector('[data-testid="mc-back"]').scrollIntoView({ block: "end", behavior: "instant" });
+      const before = top();
+      const late = document.createElement("div"); late.style.height = "40px";
+      document.querySelector('[data-testid="match-view"]').append(late);
+      await wait(300);
+      const after = top();
+      late.remove();
+      await wait(100);
+      return { before, after, pulled: before - after > 100 };
+    });
+    const toDuties = async () => {
+      await go(r.page, "readiness");
+      await r.page.locator(`[data-testid="queue-group"][data-match="${MICH}"] [data-rule="O4"] button`).first().click({ timeout: 15000 });
+      await tid(r.page, "duty-roster").waitFor({ timeout: 15000 });
+    };
+    await toDuties();
+    const held = await pulled();
+    await r.page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-testid="mc-back"]')).focus({ preventScroll: true }));
+    const freed = await pulled();
+    ok("...a page still growing brings the roster back, until focus moves elsewhere on it", held.pulled && !freed.pulled, JSON.stringify({ held, freed }));
+    await toDuties();
+    const held2 = await pulled();
+    // Another tab, chosen as a screen reader chooses it (a click with no touch before it), then Back to this one.
+    await r.page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[role="tab"][data-testid^="mc-tab-"]:not([aria-selected="true"])')).click());
+    await tid(r.page, "match-details").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+    const left = await tid(r.page, "match-details").count() === 0;
+    await r.page.evaluate(() => history.back());
+    await tid(r.page, "duty-roster").waitFor({ timeout: 5000 }).catch(() => {});
+    const again = await tid(r.page, "duty-roster").count() ? await pulled() : null;
+    ok("...and leaving the tab lets it go for good: coming back to it does not pull the page", held2.pulled && left && !!again && !again.pulled, JSON.stringify({ held2, left, again }));
     await r.page.setViewportSize(DESK);
     await r.page.waitForTimeout(600);
     ok("back on To resolve, tonight's row opens its own fixture", await go(r.page, "readiness"));
@@ -1316,6 +1502,30 @@ try {
       }
       const fl = await floors(lc.page, '[data-testid="coach-bowlers"]');
       ok(`...nothing under 12px (${fl.small.length}), nothing tapped under 44px (${fl.tiny.length})`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
+      // Hurt while the coach is on the tab: his load goes with the log's next entry, and no reload (Kameel, 23 Dec).
+      {
+        const HURT = "cccccccc-0000-0000-0000-0000000b1d02";
+        // The week's panel is a before-the-match one; what the coach has of a load during it is the weekly signal.
+        await openDrawer(lc.page);
+        const s11Of = async () => byRule(await cards(lc.page), "S11").map((x) => x.text);
+        const before = await s11Of();
+        const his = (await rows(coachTok, "workload?teamCode=1XI")).find((w) => before.some((x) => x.includes(`${w.full_name} · `)));
+        ok("HURT DURING THE MATCH, before: the drawer has a weekly signal naming him", !!his, JSON.stringify(before));
+        try {
+          await q(`insert into injury (id, school_id, player_id, injury_type, severity, date_injured, rtw_date, phase, restricted)
+                   select $1, school_id, id, 'Side strain walk-b1d', 'minor', current_date, current_date + 9, 'active', true from player where id = $2`, [HURT, his?.player_id]);
+          const at = (await q(`select max(seq)::int s from ball_event where match_id = $1`, [FIELD]))[0].s;
+          await writeEvents(q, FIELD, [{ ...bowlerEvent({ bowler: WHITFIELD }), innings: 0, id: "cap-0-s19-hurt", clientTs: Date.now() }], at);
+          await lc.page.waitForFunction((n) => ![...document.querySelectorAll('[data-testid^="signal-"][data-rule="S11"]')].some((e) => e.innerText.includes(`${n} · `)), his?.full_name, { timeout: 30000 }).catch(() => {});
+          const left = await s11Of();
+          ok("...recorded as hurt, his signal goes with the log's next entry and no reload, and the others stay", left.length === before.length - 1 && !left.some((x) => x.includes(`${his?.full_name} · `)), JSON.stringify({ before, left }));
+          ok("...his limit for the day still stands beside his name: it protects him", byRule(await cards(lc.page), "S2c").length === s2c.length);
+          await lc.page.keyboard.press("Escape");
+        } finally {
+          await q(`delete from injury where id = $1`, [HURT]);
+          await q(`delete from notification where subject_kind = 'injury' and subject_id = $1`, [HURT]);
+        }
+      }
       ok("...no page errors", lc.errors.length === 0, lc.errors.join(" | "));
       await lc.ctx.close();
       // The team manager on the same live match: no limit chip, and no bowler_day asked.

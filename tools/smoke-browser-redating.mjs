@@ -11,6 +11,10 @@
  *      The preview writes nothing; the save does what it said, item for item.
  *      "After a correction" then offers "His limits follow the corrected
  *      date" on the held bowling limits.
+ *   1c. THE OFFICE'S LIST, IN FULL WORDS (db/206): a boy of eighteen with a
+ *      seat on a lift, his own sign-in and a yes to his public name, corrected
+ *      to sixteen: which seat and until when, where the form is ticked, which
+ *      yes fell. "Seen" takes a row off.
  *   2. HIS OWN GUARDIAN AT THE OFFICE reads "Another person in the office
  *      corrects your own child's record." and no form.
  *   3. THE FAMILY: his mother's card says the office corrected the date on his
@@ -35,7 +39,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, destLocator, openSettingsPart } from "./walk-nav.mjs";
 import { CORRECT_OWN_CHILD, LIMITS_FOLLOW, SIGNIN_WAITS, correctedWords, previewWords } from "../packages/policy/src/date-of-birth.mjs";
 
 const WEB_PORT = port(5671);
@@ -156,7 +160,7 @@ async function openSheet(page, team, boy) {
   if ((await side.count()) && (await side.getAttribute("aria-pressed")) !== "true") { await side.click(); await page.waitForTimeout(500); }
   await tid(page, `squad-open-${boy}`).click({ timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(600);
-  await tid(page, "player-edit-profile").click({ timeout: 6000 }).catch(() => {});
+  await boyAction(page, "edit-profile").click({ timeout: 6000 }).catch(() => {});
   return wait(page, "edit-dob-correct");
 }
 
@@ -304,6 +308,46 @@ try {
   await tid(phone.page, "edit-dob-correct-save").click();
   ok("...and saved", await wait(phone.page, "edit-dob-correct-said") && /Date of birth corrected\./.test(await inner(phone.page, "edit-dob-correct-said")));
   ok("no console errors on the phone", phone.errors.length === 0, phone.errors.join(" | "));
+
+  // ══ 1c. "After a correction", the three of slice 4 ════════════════════
+  group("1c. After a correction: the seat he took, his own sign-in, and the yes that fell");
+  const TRIO = await boyAt("Trio", "U16A", 18);
+  await accountOf(TRIO, "trio");
+  await motherOf(TRIO, "Trio");
+  // All three his own, given while the record read 18: his stamp, his yes to his public name, his seat.
+  await q(`update assignment_subject set consent_state = 'granted', consent_version = 'popia-2026-01', consent_at = now() where player_id = $1 and relationship = 'self'`, [TRIO]);
+  await q(`insert into public_name_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, recorded_by)
+           select $1, 'pupil', s.assignment_id, s.id, 'public-names-2026-10', sa_today(), a.person_id
+             from assignment_subject s join role_assignment a on a.id = s.assignment_id where s.player_id = $1 and s.relationship = 'self'`, [TRIO]);
+  await q(`with d as (insert into lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy,
+                                                          belts, code_acknowledged, policy_version, expires_on)
+                      values ($1, $2, 'silver walk car', 'ND 1', 3, true, true, true, true, true, 1, sa_today() + 300) returning id, person_id),
+                o as (insert into lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at)
+                      select $2, m.id, 'U16A', 'out', d.person_id, d.id, 3, 'ground', m.starts_at - interval '90 minutes', m.starts_at from d, match m where m.id = $3 returning id)
+           insert into lift_seat (offer_id, school_id, match_id, team_code, leg, player_id, consent_by, requested_by, guardian_ok_version, driver_ok_version, state)
+           select o.id, $2, $3, 'U16A', 'out', $4, 'self', u.id, 1, 1, 'confirmed' from o, app_user u where u.player_id = $4`, [famMum.id, HIL, FIX, TRIO]);
+  const trioFix = await call(`/api/players/${TRIO}/date-of-birth/correction`, { method: "POST", token: registrar, body: { born: sixteen, reason: "Birth certificate seen" } });
+  ok("the office corrects his date to sixteen", trioFix.status === 200, JSON.stringify(trioFix.body));
+  const [w] = await q(`select to_char((starts_at - interval '90 minutes') at time zone 'Africa/Johannesburg', 'HH24:MI "on" Dy FMDD Mon') as by from match where id = $1`, [FIX]);
+  const HIS = `Walk Redate Trio ${RUN}`;
+  const three = (page) => page.locator('[data-testid="after-correction-row"]', { hasText: HIS });
+  const lineOf = async (page, what) => (await three(page).and(page.locator(`[data-what="${what}"]`)).locator("div").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  for (const [size, s] of [["1366", off], ["390, in the other theme", phone]]) {
+    ok(`the office opens After a correction at ${size}`, await openSettingsPart(s.page, "users") && await wait(s.page, "after-correction"));
+    await three(s.page).first().waitFor({ timeout: 8000 }).catch(() => {});
+    const seat = await lineOf(s.page, "seat_waits"), stamp = await lineOf(s.page, "own_stamp_pending"), fell = await lineOf(s.page, "consent_fell");
+    ok("...which seat, until when, and who was asked", seat.startsWith(`${HIS} took his own seat on a lift to the fixture v Walk Redate XI ${RUN} on `)
+       && seat.endsWith(`By the corrected date it needs a parent's yes by ${w.by}, or the seat ends. Asked: Walk Mother Trio.`), seat);
+    ok("...his own sign-in, and where the form is ticked", stamp
+       === `${HIS}'s own sign-in waits for a parent's yes, or for the signed consent form. If the school has the form, tick "The signed consent form is on file" under "His own sign-in", on Edit Profile in Squad.`, stamp);
+    ok("...and which yes fell", fell.startsWith(`${HIS}: the yes for his name on public pages, given on `)
+       && fell.endsWith("no longer counts by the corrected date. He or his parent will be asked again."), fell);
+    await keepsFloors(`After a correction, at ${size}`, s.page, "after-correction");
+  }
+  await three(off.page).and(off.page.locator('[data-what="consent_fell"]')).locator('[data-testid="after-correction-seen"]').click({ timeout: 6000 }).catch(() => {});
+  await tid(off.page, "after-correction-said").first().waitFor({ timeout: 8000 }).catch(() => {});
+  ok("Seen takes a row off, as it does today", await three(off.page).count() === 2 && /Marked seen/.test(await inner(off.page, "after-correction-said")),
+     `${await three(off.page).count()} ${await inner(off.page, "after-correction-said")}`);
 
   // ══ 2. His own guardian at the office ═════════════════════════════════
   group("2. An office person who is his mother reads that another person corrects it");

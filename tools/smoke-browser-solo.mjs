@@ -51,9 +51,10 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, boyPanel, destLocator, openSettingsRow } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5631);
 const API_PORT = port(5632);
@@ -233,7 +234,7 @@ try {
   let release; const gate = new Promise((r) => { release = r; });
   // Left in place: once the gate is open every later read passes straight through.
   await page.route("**/api/read/assignments**", async (route) => { await gate; await route.continue(); });
-  await tid(page, "player-edit-profile").click();
+  await boyAction(page, "edit-profile").click();
   ok("while the parents are read, it says so and offers nothing to pick", await wait(page, "guardian-links-loading", 4000) && await tid(page, "guardian-links-pick").count() === 0);
   release();
   ok("then the parents are offered", await wait(page, "guardian-links-pick"));
@@ -316,10 +317,10 @@ try {
   ok("...his own family's read now lists T Bekker's link as verified and agreed", kids.some((x) => x.player_id === BEKKER && x.verification_state === "verified" && x.consent_state === "granted"), JSON.stringify(kids));
 
   // A read that fails is not an empty list.
-  await tid(page, "player-edit-profile").click();           // close
+  await boyAction(page, "edit-profile").click();           // close
   const abortReads = (route) => route.abort();
   await page.route("**/api/read/assignments**", abortReads);   // the latest route is asked first
-  await tid(page, "player-edit-profile").click();           // open again, and ask again
+  await boyAction(page, "edit-profile").click();           // open again, and ask again
   ok("a read that fails says so and offers a way to read again, and is not 'no parents'",
      await wait(page, "guardian-links-unread") && /could not be read/.test(await inner(page, "guardian-links-unread")) && await tid(page, "guardian-links-none").count() === 0);
   await page.unroute("**/api/read/assignments**", abortReads);
@@ -413,7 +414,7 @@ try {
   await dirc.page.waitForTimeout(500);
   await tid(dirc.page, `squad-open-${BEKKER}`).click({ timeout: 6000 }).catch(() => {});
   await dirc.page.waitForTimeout(600);
-  await tid(dirc.page, "player-edit-profile").click({ timeout: 4000 }).catch(() => {});
+  await boyAction(dirc.page, "edit-profile").click({ timeout: 4000 }).catch(() => {});
   await afterReads(dirc.page, 1500);
   ok("the director is on Edit Profile", await tid(dirc.page, "edit-profile").count() === 1);
   ok("...and is not offered Guardian links (she does not hold the capability)", await tid(dirc.page, "guardian-links").count() === 0 && !/Guardian links/.test(await inner(dirc.page, "edit-profile")));
@@ -434,7 +435,8 @@ try {
   ok("Squad opens (coach)", await go(coach.page, "squad"));
   await tid(coach.page, `squad-open-${BEKKER}`).click({ timeout: 6000 }).catch(() => {});
   await coach.page.waitForTimeout(600);
-  ok("the coach is offered neither Edit Profile nor Guardian links nor Family links", await tid(coach.page, "player-edit-profile").count() === 0 && await tid(coach.page, "guardian-links").count() === 0 && await tid(coach.page, "family-links").count() === 0);
+  ok("the coach opens his panel", await boyPanel(coach.page).first().waitFor({ timeout: 5000 }).then(() => true, () => false));
+  ok("the coach is offered neither Edit Profile nor Guardian links nor Family links", await boyAction(coach.page, "edit-profile").count() === 0 && await tid(coach.page, "guardian-links").count() === 0 && await tid(coach.page, "family-links").count() === 0);
   // The server says the same to a forced post: a coach may not verify or record.
   const coachToken = await login("coach@example.invalid", "device-solo-coach");
   const forced = await call(`/api/players/${BEKKER}/guardians/consent`, { method: "POST", token: coachToken, body: { guardianId: PARENT, consentVersion: "popia-2026-01" } });
@@ -611,7 +613,12 @@ try {
   const meTab = me.page.getByRole("tab", { name: /^Me/ });
   if (await meTab.count()) await meTab.click();
   await afterReads(me.page, 800);
-  ok("Sign out everywhere is on Me, beside Ways to sign in", await wait(me.page, "sign-out-everywhere") && await tid(me.page, "sign-ins").count() === 1);
+  // Slice 24d: his Me is a list of rows, each opening its own page; Sign out everywhere's is beside Ways to sign in's.
+  ok("Sign out everywhere is a row on Me, beside Ways to sign in",
+     await tid(me.page, "settings-row-sign-out").count() === 1 && await tid(me.page, "settings-row-sign-in").count() === 1
+     && await me.page.evaluate(() => document.querySelector('[data-testid="settings-row-sign-in"]')?.closest("li")?.nextElementSibling
+       ?.querySelector('[data-testid="settings-row-sign-out"]') != null));
+  ok("...which opens its own page", await openSettingsRow(me.page, "sign-out") && await wait(me.page, "sign-out-everywhere"));
   ok("it says what it does before it is pressed", /every phone, tablet and computer/.test(await inner(me.page, "sign-out-everywhere")));
   ok("the question has not been asked yet", await tid(me.page, "sign-out-everywhere-confirm").count() === 0);
   await keepsFloors("Sign out everywhere", me.page, "sign-out-everywhere");
@@ -656,7 +663,8 @@ try {
 } finally {
   const quiet = (p) => p.catch(() => {});
   await quiet(q(`delete from trip where match_id = any($1)`, [made.matches]));
-  await quiet(q(`delete from match where id = any($1)`, [made.matches]));
+  // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
+  for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   await quiet(q(`delete from vehicle where registration like 'SOLO WALK%'`));
   await quiet(q(`delete from assignment_subject where assignment_id in (select id from role_assignment where person_id = any($1))`, [made.users]));
   await quiet(q(`delete from role_assignment where person_id = any($1)`, [made.users]));

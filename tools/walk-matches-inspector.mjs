@@ -36,6 +36,7 @@ import { join } from "node:path";
 import { narrowAudit } from "./a11y-narrow.mjs";
 import { afterReads } from "./walk-wait.mjs";
 import { backToList, openDetails } from "./walk-tabs.mjs";
+import { retireMatches } from "./retire-match.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const GROUND = "ffffffff-0000-0000-0000-000000000001";
@@ -327,6 +328,7 @@ export async function inspectorWalk({ open, signIn, q, ok, group, tid, PHONE, DE
       ok(`slice 26 coach screenshots saved to ${coachShots}`, true);
     }
   } finally {
-    await q(`delete from match where id = $1`, [M]).catch(() => {});
+    // A fixture whose pen was claimed cannot be deleted (db/200): retireMatches calls it off, never leaves it live.
+    for (const p of await retireMatches(q, [M])) ok(`teardown: ${p}`, false);
   }
 }

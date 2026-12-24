@@ -308,7 +308,9 @@ try {
   // ── 5a. What is no longer there ──────────────────────────────────
   group("The fake actions are gone, and so is the line that said disabling was coming");
   const buttons = await off.page.locator('[data-testid="os-main"] button').allInnerTexts();
-  ok("no Edit, Promote, Suspend, Restore or Delete anywhere on the screen", !buttons.some((b) => /^(Edit|Promote|Suspend|Restore|Delete)\b/i.test(b.trim())), buttons.join(" | "));
+  // "Edit name" is real since db/203 (tools/smoke-browser-accounts.mjs walks it); no other Edit is.
+  ok("no Edit but Edit name, no Promote, Suspend, Restore or Delete anywhere on the screen",
+     !buttons.some((b) => b.trim() !== "Edit name" && /^(Edit|Promote|Suspend|Restore|Delete)\b/i.test(b.trim())), buttons.join(" | "));
   ok("no per-row status toggle or role dropdown on a row: only Add role, End role beside each live appointment, and Sign-in code",
      await sarahRow.locator("select").count() === 0
      && (await sarahRow.locator("button").allInnerTexts()).every((t) => /^(Add role|End role|Sign-in code)$/.test(t.trim()))
@@ -522,6 +524,11 @@ try {
      && await tid(again.page, "enrol-email").getAttribute("readonly") === null);
   await tid(again.page, "enrol-name").fill("W Walker", { timeout: 3000 }).catch(() => {});
   await tid(again.page, "enrol-email").fill(newEmail, { timeout: 3000 }).catch(() => {});
+  // db/198 (Kameel, 17 Dec 2026): a parent signs in with her own Google account.
+  await tid(again.page, "enrol-role").selectOption("guardian");
+  ok("a parent is offered no sign-in code, and the form says why and what she does instead",
+     await tid(again.page, "enrol-code").count() === 0
+     && /Google/.test(await tid(again.page, "enrol-guardian-no-code").innerText().catch(() => "")));
   await tid(again.page, "enrol-role").selectOption("scorer");
   ok("a sign-in code is asked for by default for a new account", await tid(again.page, "enrol-code").isChecked());
   await tid(again.page, "enrol-submit").click({ timeout: 5000 });
@@ -806,7 +813,8 @@ try {
 
     // 1. A refusal the database gives: the side the office chose is dropped on
     //    the way, so decide_role_request() answers team_required.
-    await tid(rq.page, `request-row-${noSide.id}`).locator('select[aria-label="Which side"]').selectOption("1XI");
+    ok("a coach's request with no side can't be granted until the office ticks one", await tid(rq.page, `request-grant-${noSide.id}`).isDisabled());
+    await tid(rq.page, `request-side-${noSide.id}-1XI`).locator("input").check();
     await rq.page.route(`**/api/requests/${noSide.id}/decide`, async (route) => {
       const req = route.request();
       await route.continue({ postData: JSON.stringify({ ...JSON.parse(req.postData() || "{}"), teamCode: null }) });
@@ -854,11 +862,22 @@ try {
     ok("...and the database holds what it says: a live coach of 1XI, the request granted",
        grantedTo.length === 1 && grantedTo[0].role === "coach" && grantedTo[0].team_code === "1XI" && await stateOf(named.id) === "granted", JSON.stringify(grantedTo));
 
-    // 5. The one that was refused, granted properly this time; and a decline.
+    // 5. The one that was refused, granted properly this time; and a decline. The whole school is a tick of its own.
+    const whole = tid(rq.page, `request-side-${noSide.id}-all`);
+    const ticked = () => rq.page.locator(`[data-testid="request-sides-${noSide.id}"] input:checked`).count();
+    await whole.locator("input").check();
+    const every = await ticked();
+    ok("the whole school is offered by name, and ticks each side", /^The whole school: all \d+ sides$/.test((await whole.innerText()).trim()) && every > 2, `${await whole.innerText()} ${every}`);
+    await whole.locator("input").uncheck();
+    ok("...unticked, no side is left and nothing can be granted", await ticked() === 0 && await tid(rq.page, `request-grant-${noSide.id}`).isDisabled());
+    const other = await rq.page.locator(`[data-testid="request-sides-${noSide.id}"] label`).evaluateAll((ls) => ls.map((l) => l.textContent.trim()).find((t) => t !== "1XI" && !t.startsWith("The whole")));
+    await tid(rq.page, `request-side-${noSide.id}-1XI`).locator("input").check();
+    await tid(rq.page, `request-side-${noSide.id}-${other}`).locator("input").check();
     await tid(rq.page, `request-grant-${noSide.id}`).click({ timeout: 5000 });
     await tid(rq.page, `request-done-${noSide.id}`).waitFor({ timeout: 15000 }).catch(() => {});
-    ok("the refused request, tried again with its side, is granted and the refusal is gone",
-       (await tid(rq.page, `request-done-${noSide.id}`).innerText().catch(() => "")).trim() === "Granted: Coach at 1XI."
+    ok("the refused request, tried again with two sides ticked, is granted for both and the refusal is gone",
+       (await tid(rq.page, `request-done-${noSide.id}`).innerText().catch(() => "")).trim() === `Granted: Coach at ${["1XI", other].sort().join(", ")}.`
+       && (await heldBy(noSide.person)).map((x) => x.team_code).sort().join() === ["1XI", other].sort().join()
        && await tid(rq.page, `request-refused-${noSide.id}`).count() === 0 && await stateOf(noSide.id) === "granted");
     await tid(rq.page, `request-decline-${toDecline.id}`).click({ timeout: 5000 }).catch(() => {});
     await tid(rq.page, `request-done-${toDecline.id}`).waitFor({ timeout: 15000 }).catch(() => {});
