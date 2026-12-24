@@ -4993,6 +4993,46 @@ To take it back: delete the three `guardian` rows from `role_capability`. The
 functions and the policy then answer as they do for everybody else.
 <!-- ── end db/207 ── -->
 
+<!-- ── db/210: notices of a new parent link and a sign-in code; a DSO's reads of the log ── -->
+#### Who is told of a new parent link and a sign-in code (db/210)
+
+`db/210_link_and_code_notices.sql` (branch claude/wip-notices-210-1224). Not pasted yet.
+
+- **A new verified parent link** sends one notice each to the child's other
+  guardians whose links are live and to the principal: who was linked, to which
+  child, by whom, on what day, and what to do if it is wrong. Where the principal
+  made the link or is the parent linked, or the school has no principal on the
+  platform, the director of sport is told instead. The person linked is not told,
+  and a refused link tells nobody.
+- **A sign-in code issued by one person for another** sends one notice each to the
+  account's owner and to the director of sport, or to the principal where the
+  director issued it or it is hers (or there is no director). It never holds the
+  code. The owner's own recovery code tells nobody.
+- **A Designated Safeguarding Officer's reads of the reading log and the audit log**
+  are filed as safeguarding rows, so the school's DSOs see them and nobody else
+  does, whatever else that person is at the school. Everybody else's reads, and a
+  DSO's reads of anything else, are filed as before.
+- **No new screen and no API change.** A phone's lock screen shows no word of a notice.
+- **A family list tells the principal once for every parent it links**, on the day
+  that parent claims her place. Say so to the principal before the list is loaded.
+
+Its proof is db/99 §188.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It needs neither db/205, db/206 nor db/209. It
+  locks `assignment_subject`, `login_code` and `access_log` for a moment. It can be
+  pasted again, and the second run changes nothing.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 210.
+- It changes no row. Links and codes already there raise no notice, and log rows
+  already written stay as they are.
+
+To take it back: drop the triggers `assignment_subject_link_told`,
+`login_code_told` and `access_log_dso_filed`.
+<!-- ── end db/210 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
