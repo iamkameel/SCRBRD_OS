@@ -17,15 +17,24 @@
 --      the office confirms or corrects his date.
 --   2. born_reread(change), after every change of a recorded date and every
 --      confirmation, in the same transaction (so the office's preview runs it):
---        own_stamp_pending  his own link's stamp back to pending, unless a
---                           guardian's or the office's yes for his sign-in stands
+--        own_stamp_pending  his own link's stamp from while the record read 18
+--                           back to pending, unless a guardian's or the office's
+--                           yes for his sign-in stands
 --        seat_waits         the lift seat he took himself waits; each guardian told
---        consent_fell       one per yes that counted by the old date and does not now
+--        consent_fell       one per yes that counted by the old date and does not
+--                           now; listed until it ends or counts again
+--        link_moved         a leaver's link that had no end until this date; a
+--                           guardian whose link it ends is told
+--      and one adult with one child is counted again on his coming lifts: older,
+--      another boy may be left the only child; younger, he may. db/70's fallback
+--      unseats the one left and tells his family and the driver.
 --   3. lift_seat_guardian_yes(seat): her one tap keeps it, naming her link. If it
 --      would leave him the one child on a lift whose school allows no such lift,
---      it is refused and the seat goes. Unanswered at the meeting time, or when the
---      lift leaves, it is void. The Reconfirm door sends a waiting seat here. A
---      waiting seat never makes up the second child when a driver accepts.
+--      it is refused and the seat goes; so too when the driver is his guardian
+--      (db/70 gives a driver's own child no seat). Unanswered at the meeting
+--      time, or when the lift leaves, it is void. The Reconfirm door sends a
+--      waiting seat here. A waiting seat never makes up the second child when a
+--      driver accepts, and its news goes to his guardians.
 --   4. HEALTH MONITORING: under 18 by a correction, a guardian's yes given after it
 --      counts over his own earlier answer, and he is told. One given before it
 --      counts for nothing until she gives it again.
@@ -37,7 +46,7 @@
 --
 -- TO PASTE: after db/204, as the schema owner, as one run (it does not depend on
 -- db/205). Safe to paste twice. SCHEMA FIRST: expected-migrations.json lists 206.
--- Its proof is db/99's "re-dating slice 4".
+-- Its proof is db/99 §186.
 
 SET lock_timeout = '10s';
 
@@ -68,6 +77,7 @@ INSERT INTO _v206_bodies VALUES
   ('lift_self_settle(uuid)', '08607ad2a2749ee0ca03609c873ca105', 'ad5cdeb7dbe2812cc5c812a3136a1026'),
   ('my_health_consents()', 'c803383d0409bd2985f6d7206eaa97e1', '564a2f46a1b0289c6a987d45651c2058'),
   ('passport_consent_writer_ok(uuid)', 'caf5c16437ea6d8d90308dd344000d2f', '3fd919df38da0e8279ff950a5e8700ea'),
+  ('player_born_correct_preview(uuid,date)', '0f338f4db8b1917397ffb27d4a4fd1a4', 'ee8405bbee0b177e11f25bf61a721180'),
   ('player_leave(uuid,date,text,uuid,text,boolean,boolean)', '2849b1bc5dff9e0efd95c4a3cd6179a9', 'd046a12f968f365de98206413c5b5f2b'),
   ('player_leave_preview(uuid)', '338104c9266ab3a5a50237eb176031ce', 'ef869cfa0db61194089dc140419a6368'),
   ('public_name_consent_set(uuid,boolean,text,uuid,text,date,text)', 'fa36f4c3e0080a2ee61c8d465415459b', '3b903f5114a14978722467e8aa743a9b'),
@@ -272,7 +282,7 @@ CREATE OR REPLACE FUNCTION born_adult_before(p_change uuid) RETURNS date AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 CREATE OR REPLACE FUNCTION born_reread(p_change uuid) RETURNS void AS $$
-DECLARE c player_born_change%ROWTYPE; r record; g uuid; v_left date; v_was date; v_now boolean;
+DECLARE c player_born_change%ROWTYPE; r record; g uuid; v_left date; v_was date; v_now boolean; v_open uuid[];
 BEGIN
   SELECT * INTO c FROM player_born_change x WHERE x.id = p_change;
   IF NOT FOUND OR c.became IS NULL OR (c.how <> 'confirmed' AND (c.was IS NULL OR c.was = c.became)) THEN RETURN; END IF;
@@ -326,7 +336,26 @@ BEGIN
     -- A club's boy was at no school: his birthday ends it, and says so.
     SELECT coalesce(max(m.left_on), '-infinity') INTO v_left
       FROM team_membership m JOIN school s ON s.id = m.school_id AND s.kind = 'school' WHERE m.player_id = c.player_id;
+    v_open := ARRAY(SELECT s.id FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id
+                     WHERE s.player_id = c.player_id AND a.role = 'guardian' AND s.valid_until IS NULL);
     PERFORM guardian_links_close_on_leaving(c.player_id, v_left);
+    -- Listed for the office; and a guardian whose live link this ends is told, as db/190 tells her.
+    FOR r IN SELECT s.id, s.valid_until, s.verification_state, a.person_id, a.active, p.full_name, p.school_id AS at_school
+               FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id JOIN player p ON p.id = s.player_id
+              WHERE s.id = ANY (v_open) AND s.valid_until IS NOT NULL ORDER BY s.id LOOP
+      INSERT INTO player_born_change_item (change_id, player_id, school_id, what, thing_id, after_on)
+      VALUES (c.id, c.player_id, c.school_id, 'link_moved', r.id, r.valid_until);
+      IF r.valid_until <= sa_today() AND r.verification_state = 'verified' AND r.active THEN
+        INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public,
+                                  subject_kind, subject_id, recipient_id, subject_person_id)
+        VALUES (r.at_school, 'school', 'system', 'medium', 'A date of birth was ' || CASE c.how WHEN 'confirmed' THEN 'confirmed' ELSE 'corrected' END,
+                'The school office ' || CASE c.how WHEN 'confirmed' THEN 'confirmed' ELSE 'corrected' END || ' the date of birth on ' || r.full_name
+                  || '''s record on ' || to_char(sa_date(c.at), 'FMDD Mon') || '. By that date he is 18, and your link to him has ended. If the date is wrong, tell the office.',
+                'news.read', false, 'system', c.id, r.person_id, c.player_id)
+        RETURNING id INTO g;
+        INSERT INTO player_born_notice (notice_id, change_id, player_id, recipient_id, reader) VALUES (g, c.id, c.player_id, r.person_id, 'guardian_ended');
+      END IF;
+    END LOOP;
   END IF;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -453,6 +482,8 @@ BEGIN
     -- A child's own seat that waits: its news goes to his guardians.
     (36, 'lift_notify_family(uuid,uuid,text,text)', 'FOR r IN SELECT lift_self_accounts(p_player) LOOP',
          'FOR r IN SELECT x FROM lift_self_accounts(p_player) x UNION SELECT y FROM lift_guardians_of(p_player) y WHERE lift_is_minor(p_player) LOOP', 1),
+    -- The preview names a link that had no end until this date, as one that ends.
+    (39, 'player_born_correct_preview(uuid,date)', 'AND i.before_on > sa_today())', 'AND (i.before_on IS NULL OR i.before_on > sa_today()))', 1),
     -- A sign-in linked to a pupil's account, and whose account is a child's.
     (37, 'auth_identity_pupil_consent()', 'p.born IS NOT NULL AND majority_on(p.born) <= sa_today()', 'adult_by(p.id, sa_today())', 1),
     (38, 'pupil_signin_child_account(uuid)', 'p.born IS NULL OR majority_on(p.born) > sa_today()', 'NOT adult_by(p.id, sa_today())', 1)

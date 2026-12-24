@@ -25163,10 +25163,12 @@ BEGIN
     -- At a school that counts 18 only on a confirmed date, an unconfirmed
     -- older date ends nobody's link; it waits for "Confirm his date", which
     -- then ends it and tells her.
-    PERFORM _assert(_v188_confirm_only(HIL, true), '§169 (confirmonly): the switch');
+    -- (Her link was dated before the school asked: since db/206 a leaver's
+    -- link is dated by no unconfirmed date at all, which §186 proves.)
     B := _v188_boy('tconf', D16, 'U16A');
     M := _v188_mum(B, 'tconf', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
     PERFORM _v188_left(B, sa_today() - 10);
+    PERFORM _assert(_v188_confirm_only(HIL, true), '§169 (confirmonly): the switch');
     PERFORM _v188_owner_born(B, D20);
     PERFORM _assert(_v188_link(L) = majority_on(D16) || '|verified|granted' AND _v190_link_items(L) = 'link_waits_confirm:-'
                     AND _v190_readers(B) = 'guardian',
@@ -25264,13 +25266,13 @@ BEGIN
                               AND permissive = 'PERMISSIVE' AND cmd = 'SELECT'), '§169 (body): the notice''s door is missing');
     PERFORM _assert((SELECT array_agg(t.tgname::text ORDER BY t.tgname::text COLLATE "C") FROM pg_trigger t
                       WHERE t.tgrelid = 'player'::regclass AND t.tgname::text LIKE 'player_born_changes%')
-                      = ARRAY['player_born_changes_are_recorded', 'player_born_changes_followed'],
+                      = ARRAY['player_born_changes_are_recorded', 'player_born_changes_followed', 'player_born_changes_reread'],   -- the last is db/206's
                     '§169 (body): the follow-through does not fire after the record');
     PERFORM _assert(md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'born_item_superseded(uuid)'::regprocedure)), '\s+', ' ', 'g'))
-                      = 'c7ee824e97458e2faae40ff9c40fc502'
+                      = '405cfab0af2c445fe2c503767e945eb0'   -- db/206's: db/190's reading, and its own three kinds
                     AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'bowling_directive_for(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = 'cf17439ecff2f8524aa4e9ed24ebccaf',   -- db/202's: db/190's reading, on today
-                    '§169 (body): a body is not db/190''s, or db/202''s');
+                    '§169 (body): a body is not db/206''s, or db/202''s');
   ELSE
     RAISE EXCEPTION '§169: no case %', p_case;
   END IF;
@@ -29324,6 +29326,20 @@ BEGIN
     PERFORM player_born_confirm(B);
     PERFORM _assert(_v188_link(L) = (sa_today() - 10)::text || '|verified|granted' AND _v188_ending(L) = 'left_school|' || (sa_today() - 10),
       format('§186 (confirmonly): confirmed, her link reads %s, %s', _v188_link(L), _v188_ending(L)));
+    -- She is told, and the office's list holds it. Corrected instead of
+    -- confirmed: the preview says it ends, and it does.
+    PERFORM _assert(_v190_readers(B) = 'guardian_ended' AND _v190_link_items(L) = 'link_moved:-' AND _v206_notices(M, 'A date of birth was confirmed') = 1,
+      format('§186 (confirmonly): her link ended, told %s, listed %s', _v190_readers(B), _v190_link_items(L)));
+    PERFORM _as(M);
+    PERFORM _assert(position('your link to him has ended' IN _v190_read(_v190_ids(B))) > 0, '§186 (confirmonly): she cannot read that her link has ended');
+    B := _v188_boy('c2065', D16, 'U16A'); M := _v206_mum(B, 'c2065'); L := _v175_link_of(M, B);
+    PERFORM _v188_left(B, sa_today() - 10);
+    PERFORM _as(REG);
+    v := player_born_correct_preview(B, D18)->>'linksEnd';
+    PERFORM _assert(v = '["V188 Mother C2065"]', format('§186 (confirmonly): the preview names %s', v));
+    PERFORM player_born_correct(B, D18, RS, 'birth_certificate');
+    PERFORM _assert(_v188_link(L) = (sa_today() - 10)::text || '|verified|granted' AND _v190_readers(B) = 'guardian,guardian_ended',
+      format('§186 (confirmonly): corrected, her link reads %s, told %s', _v188_link(L), _v190_readers(B)));
     PERFORM _v188_confirm_only(HIL, false);
 
     -- A club, at no school: a new link has no end until his date is
@@ -66008,8 +66024,8 @@ $m130$;
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(p.prosrc), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=59657ce304e3b41c2504a0bbbfa4bed0',
-      '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s)');
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=75df0d61c82d2cd836a69de436186771',
+      '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s)');
 
     -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.
     -- The office: its own guardian link to D4, its own selfaccess as A; the
@@ -68106,7 +68122,7 @@ $m130$;
   -- Broken by hand (24 Dec 2026), each went red in the case named:
   --   (younger) the after-step without the seats; settling a seat that waits;
   --     the after-step without the stamp; no item for a yes that fell;
-  --     her yes by a revoked or stranger link; her yes not naming her link
+  --     (her yes by no link of hers, and not naming it: lift_seat itself refuses)
   --   (open) the stamp whatever yes stands; the stamp on any correction
   --   (unanswered) the watch without the lapse; leaving without the lapse;
   --     the void without db/70's fallback; news of a waiting seat to himself alone
@@ -68122,6 +68138,7 @@ $m130$;
   --   (again) a fallen yes listed twice; a fallen yes that never leaves the list
   --   (confirmonly) the date before, raw; a leaver never dated;
   --     a leaver dated by nobody's date; a club's boy said to have left;
+  --     a guardian not told her link ended; the preview silent on it;
   --     a sign-in linked by the raw date; a child's account by the raw date;
   --     18 by the raw date at every door
   --   (body) no cache cleared by a confirmation

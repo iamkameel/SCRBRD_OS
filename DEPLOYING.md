@@ -4842,6 +4842,8 @@ To paste:
 
 - Every consent door reads 18 through `adult_on()`. At a school that asks for no confirmed date, nothing answers differently. Where it does ask, an unconfirmed date makes nobody 18 and ends no parent's link.
 - After a correction: his own link's stamp waits, the lift seat he took himself waits for a parent's yes until the meeting time, and each yes that no longer counts is one line on the office's "After a correction" list. No consent on record is rewritten or deleted.
+- One adult with one child is counted again when a correction moves a boy across 18: a child left alone in a car, he or another, is no longer confirmed, and his family and the driver are told.
+- A link of a boy who has left, with no end because his date was unconfirmed, gets its end when the office confirms or corrects the date. If that ends it at once, the parent is told.
 - A parent's yes to health monitoring given after the correction counts, and he is told.
 - The paste changes no row. It adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
 
