@@ -30223,6 +30223,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'safeguarding_clock:7ec937cf5474b82b1021399829d86e0c pupil_claim_held:fa37e46e1b2ea2021b34e92e1d0de968'),
     ('internal', 'Tells the DSOs, once, of a concern nobody has opened in a day (db/213): the capability it names says who may read the notice, which holds the school''s name alone.',
      'safeguarding_waiting_told_at:4aeb730ac67b9797bb1ac67332ba482c'),
+    ('internal', 'Whether the office finishes a parent''s request for a boy, yes or no; and the week''s links, asked by three functions that ask who may read them first (db/216).',
+     'guardian_link_office_finishes:917229dd114388ea1d49c44eac3e3bd6 guardian_links_between:745a0ac6bee5c523b8f529e92e0fb02a'),
+    ('internal', 'Whether the signed-in person is or was the boy''s parent, or is the boy: it only narrows who keeps the office-only mark (db/216).',
+     'guardian_link_mine_ever:5fbd370d5fc2fe1bf41d19b742789301'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558

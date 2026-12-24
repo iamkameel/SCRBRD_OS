@@ -188,8 +188,8 @@ try {
      && JSON.stringify(cMarked.body) === JSON.stringify(cOther.body) && JSON.stringify(cMarked.body) === JSON.stringify(cNobody.body), cMarked.body);
   ok("...and cannot set it", (await mark(coach.token, false)).status === 404);
   const aunt = await ask(await google("aunt"), TOK);
-  const stop = await api(`/api/requests/${aunt.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: M.id } });
-  ok("his Confirm goes to the office, in the words any boy's does", stop.status === 409 && JSON.stringify(stop.body) === JSON.stringify(second.body), stop.body);
+  const officeStop = await api(`/api/requests/${aunt.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: M.id } });
+  ok("his Confirm goes to the office, in the words any boy's does", officeStop.status === 409 && JSON.stringify(officeStop.body) === JSON.stringify(second.body), officeStop.body);
   const checkRow = await api(`/api/family-list/${HIL}`, { method: "POST", token: office, body: { rows: [{ playerId: M.id, email: `walk.aunt.${RUN}@example.invalid`, kind: "guardian", relationship: "parent" }] } });
   ok("the family list warns of him", checkRow.body?.rows?.[0]?.warning === "office_only" && /linked by the office only/.test(checkRow.body.rows[0].warningWords), checkRow.body);
   const week = await api(`/api/parent-links/${HIL}`, { token: office });
