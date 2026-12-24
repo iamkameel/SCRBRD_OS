@@ -8,7 +8,7 @@
  * secret; the principal reads six digits to the owner, the physio to the
  * principal; the owner turns the platform on and is refused a school that is
  * not ready, by name. Then the days after: a locked record opened with a touch,
- * an act refused and pressed again with nothing lost, Lock now, two minutes
+ * an act refused and pressed again with nothing lost, Lock now, five minutes
  * hidden, printed codes, a phone lost by a code and one ended by the confirmer.
  * And the refusals: stopped, a device with no fingerprint, face or PIN, a
  * browser that cannot ask.
@@ -82,6 +82,7 @@ async function clean() {
     await c.query("alter table second_step_confirmation disable trigger second_step_confirmation_kept");
     for (const t of ["second_step_confirmation", "second_step_key", "second_step_code", "second_step_challenge", "second_step_try"]) await c.query(`delete from ${t}`);
     await c.query("alter table second_step_confirmation enable trigger second_step_confirmation_kept");
+    await c.query("update role_assignment set active = false where role = 'dso' and person_id = (select id from app_user where email = 'sarah@example.invalid')");
     await c.query("update auth_session set step_at = null, step_by = null where step_at is not null");
     await c.query("commit");
   } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
@@ -185,7 +186,7 @@ const sql = {
   confirm: async (email) => { await q(`insert into second_step_confirmation (key_id, role, school_id) select distinct k.id, a.role, a.school_id from second_step_key k join role_assignment a on a.person_id = k.person_id and a.active
     join app_user u on u.id = k.person_id where u.email = $1 and k.ended_at is null`, [email]); await q(`update second_step_key set waiting = false, digits_hash = null where person_id = (select id from app_user where email = $1) and ended_at is null`, [email]); },
 };
-const MEDIC = "medical@example.invalid", HEAD = "principal@example.invalid", OFFICE = "registrar@example.invalid", OWNER = "owner@example.invalid";
+const MEDIC = "medical@example.invalid", HEAD = "principal@example.invalid", OFFICE = "registrar@example.invalid", OWNER = "owner@example.invalid", DIRECTOR = "sarah@example.invalid", LATE = "platform@example.invalid";
 
 try {
   for (let i = 0; i < 80; i++) {
@@ -253,7 +254,7 @@ try {
   ok("wrong digits: refused, with the tries left", await says(owner.page, "phone-row-said", /4 tries left/), await words(owner.page, "phone-row-said"));
   await type(owner, row, `${hd.slice(0, 3)} ${hd.slice(3)}`);
   ok("the right ones confirm", await says(owner.page, "phones-done", /is confirmed/), await words(owner.page, "phones-waiting"));
-  await press(head.page, "phone-check");
+  if (await state(head.page) !== "confirmed") await press(head.page, "phone-check");
   ok("the principal's page says so, and the digits are gone", await until(head.page, "confirmed") && (await tid(head.page, "phone-digits").count()) === 0);
 
   group("The physio, by the principal; a new number after the first");
@@ -268,6 +269,50 @@ try {
   const mrow = head.page.locator(`[data-testid="phone-row"][data-person="${id[MEDIC]}"]`);
   await type(head, mrow, second); await press(head.page, "phone-row-first-ask"); await type(head, mrow, second);
   ok("confirmed", await says(head.page, "phones-done", /is confirmed/), await words(head.page, "phones-waiting"));
+
+  group("One phone, two roles: a director of sport who is a safeguarding officer");
+  await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'dso', $2)`, [id[DIRECTOR], HIL]);
+  const both = await open(DIRECTOR, PHONE), bp = both.page;
+  const line = (r) => bp.locator(`[data-testid="phone-role"][data-role="${r}"]`).first().innerText({ timeout: 6000 }).catch(() => "");
+  const rowOf = (who, name) => who.page.locator(`[data-testid="phone-row"][data-person="${id[DIRECTOR]}"]`, { hasText: name });
+  await yourPhone(bp); await see(bp, "phone-roles");
+  ok("before a phone, each role says whose call it is", /principal/.test(await line("directorofsport")) && /SCRBRD's owner/.test(await line("dso")), await words(bp, "your-phone"));
+  await press(bp, "phone-set-up");
+  const d1 = await digitsOn(bp);
+  ok("one line for each role, with its school", (await tid(bp, "phone-role").count()) === 2 && /Hilton/.test(await line("dso")) && /ring you/.test(await line("directorofsport")), await words(bp, "your-phone"));
+  await floors(bp, "your-phone", "two roles waiting"); await shot(bp, "4b-two-roles");
+  await yourPhone(owner.page); await press(owner.page, "phones-again");
+  const mine = rowOf(owner, "Safeguarding");
+  ok("the owner's row says he confirms the first officer only", /first safeguarding officer only/.test(await mine.innerText({ timeout: 6000 }).catch(() => "")), await words(owner.page, "phones-waiting"));
+  ok("...and the director's other role is not his", (await owner.page.locator(`[data-testid="phone-row"][data-person="${id[DIRECTOR]}"]`).count()) === 1);
+  await press(head.page, "phones-again");
+  await type(head, rowOf(head, "Director"), d1);
+  if (await tid(head.page, "phone-row-first-ask").count()) { await press(head.page, "phone-row-first-ask"); await type(head, rowOf(head, "Director"), d1); }
+  ok("the principal confirms the first role", await says(head.page, "phones-done", /is confirmed/), await words(head.page, "phones-waiting"));
+  await tid(bp, "phone-digits").waitFor({ state: "detached", timeout: 12000 }).catch(() => {});
+  ok("her screen hears it by itself: the used number goes, one role is confirmed and one waits", (await tid(bp, "phone-digits").count()) === 0 && /Confirmed\./.test(await line("directorofsport")) && /SCRBRD's owner/.test(await line("dso")), await words(bp, "your-phone"));
+  await press(owner.page, "phones-again");
+  ok("...and the owner's row says there is no number yet", /no numbers to read out/.test(await rowOf(owner, "Safeguarding").innerText({ timeout: 6000 }).catch(() => "")), await words(owner.page, "phones-waiting"));
+  await press(bp, "phone-new-digits"); await bp.waitForTimeout(800);
+  const d2 = await digitsOn(bp);
+  ok("new digits on a phone already confirmed", d2.length === 6 && d2 !== d1, await words(bp, "your-phone"));
+  await floors(bp, "your-phone", "one role waiting"); await shot(bp, "4c-second-role");
+  await press(owner.page, "phones-again");
+  await type(owner, rowOf(owner, "Safeguarding"), d2);
+  if (await tid(owner.page, "phone-row-first-ask").count()) { await press(owner.page, "phone-row-first-ask"); await type(owner, rowOf(owner, "Safeguarding"), d2); }
+  ok("the owner confirms the second", await says(owner.page, "phones-done", /is confirmed/), await words(owner.page, "phones-waiting"));
+  await tid(bp, "phone-digits").waitFor({ state: "detached", timeout: 12000 }).catch(() => {});
+  ok("both confirmed, one phone", /set up and confirmed/.test(await words(bp, "phone-mine")) && (await q("select 1 from second_step_confirmation c join second_step_key k on k.id = c.key_id where k.person_id = $1 and k.ended_at is null and c.ended_at is null", [id[DIRECTOR]])).length === 2, await words(bp, "your-phone"));
+  await both.ctx.close();
+  await q(`update role_assignment set active = false where person_id = $1 and role = 'dso'`, [id[DIRECTOR]]);
+
+  group("The only owner, and somebody he may not confirm");
+  await q("insert into login_code (user_id, code_hash, expires_at, issued_by) values ($1, 'walk-phone-late', now(), $2)", [id[LATE], id[OWNER]]);
+  await q("insert into second_step_key (person_id, credential_id, public_key, waiting) values ($1, 'walk-phone-late', decode(repeat('00', 40), 'hex'), true)", [id[LATE]]);
+  await press(owner.page, "phones-again");
+  ok("he is shown why, and no box to type in", /sign-in code in the last 30 days/.test(await words(owner.page, "phone-row-ruled-out")) && (await tid(owner.page, "phone-row-ruled-out").locator("input").count()) === 0, await words(owner.page, "phones-waiting"));
+  await floors(owner.page, "phones-waiting", "ruled out"); await shot(owner.page, "4d-ruled-out");
+  await q("delete from login_code where code_hash = 'walk-phone-late'"); await q("delete from second_step_key where credential_id = 'walk-phone-late'");
 
   group("Turning it on");
   await nav(owner.page, "platform"); await see(owner.page, "turn-on");
@@ -312,7 +357,7 @@ try {
   ok("touched: it opens, on the same screen", (await tid(m, "injuries-covered").count()) === 0 && await sql.passed(MEDIC), await words(m, "injuries-covered"));
   ok("...with focus kept in the page", await m.evaluate(() => document.activeElement !== document.body));
 
-  group("Lock now, and two minutes hidden");
+  group("Lock now, and five minutes hidden");
   await press(m, "header-account");
   ok("the account menu has it, with the minutes in words", /about 1[45] minutes left/.test(await words(m, "lock-now")), await words(m, "lock-now"));
   await shot(m, "8-lock-now");
@@ -322,10 +367,10 @@ try {
   await press(m, "header-account"); ok("...and gone from the menu", (await tid(m, "lock-now").count()) === 0); await m.keyboard.press("Escape");
   await press(m, "injuries-covered-ask"); await tid(m, "injuries-covered").first().waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
   await press(m, "record-injury-open"); await see(m, "record-injury-form"); await tid(m, "record-type").fill("Invented walk strain");
-  await hide(m, 60_000); await m.waitForTimeout(500);
-  ok("a minute away changes nothing", await sql.passed(MEDIC) && (await tid(m, "step-away").count()) === 0);
-  await hide(m, 121_000); await see(m, "step-away"); await m.waitForTimeout(500);
-  ok("two minutes: locked on the server, and nothing of the page to be read", !(await sql.passed(MEDIC)) && !(await tid(m, "record-type").isVisible()), await words(m, ""));
+  await hide(m, 290_000); await m.waitForTimeout(500);
+  ok("nearly five minutes away changes nothing", await sql.passed(MEDIC) && (await tid(m, "step-away").count()) === 0);
+  await hide(m, 301_000); await see(m, "step-away"); await m.waitForTimeout(500);
+  ok("five minutes: locked on the server, and nothing of the page to be read", /hidden for five minutes/.test(await words(m, "step-away")) && !(await sql.passed(MEDIC)) && !(await tid(m, "record-type").isVisible()), await words(m, ""));
   await floors(m, "step-away", "the page that came back"); await shot(m, "9-away");
   await press(m, "step-away-ask"); await tid(m, "step-away").waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
   ok("touched: back where it was, with what was typed", (await tid(m, "record-type").inputValue().catch(() => "")) === "Invented walk strain");
