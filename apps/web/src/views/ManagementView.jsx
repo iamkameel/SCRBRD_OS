@@ -344,11 +344,13 @@ function RequestsPanel({ role, players }) {
   // gone from the list (answered, so no longer waiting) is shown under the heading.
   const [said, setSaid] = useState({});
   const [busy, setBusy] = useState(null);
-  const rows = useLive("role_requests", role, nudge).rows.filter((r) => r.decidable);
+  const asked = useLive("role_requests", role, nudge);
+  const rows = asked.rows.filter((r) => r.decidable);
+  const kept = isCovered(asked);
   const gone = Object.entries(said).filter(([id]) => !rows.some((r) => r.id === id));
   // Every hook above this line, always: a hook after a conditional return
   // changes the hook count between renders and takes the screen down.
-  if (!rows.length && !gone.length) return null;
+  if (!rows.length && !gone.length && !kept) return null;
   const teams = [...new Set(players.map((p) => p.team).filter(Boolean))].sort();
   const decide = async (r, grant) => {
     if (busy) return;
@@ -363,6 +365,8 @@ function RequestsPanel({ role, players }) {
       setSaid((m) => ({ ...m, [r.id]: { ok: true, text: decidedWords(grant, label, sides) } }));
     } catch (e) {
       setSaid((m) => ({ ...m, [r.id]: { ok: false, text: decideWords(e) } }));
+      // Refused for want of the second sign-in step alone: the row, and what was chosen on it, stay.
+      if (stepNeeded(e)) { setBusy(null); return; }
     }
     setBusy(null);
     setNudge((n) => n + 1);
@@ -382,7 +386,8 @@ function RequestsPanel({ role, players }) {
   const sel = {background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.sm,padding:"4px 8px",minHeight:"44px",fontFamily:D.body,fontSize: T.role.control.fontSize,color:D.textPrimary};
   return (
     <div data-testid="requests-panel" style={{border:`1px solid ${D.border}`,borderRadius:D.lg,background:D.surf1,padding:"14px"}}>
-      <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>{rows.length ? `Requests to answer · ${rows.length}` : "Requests answered"}</div>
+      <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>{rows.length ? `Requests to answer · ${rows.length}` : gone.length ? "Requests answered" : "Requests to answer"}</div>
+      {kept && <CoveredWhere from={asked} compact onRetry={() => setNudge((n) => n + 1)} testId="requests-covered"/>}
       {gone.map(([id, x]) => line(id, x))}
       {rows.map((r)=>(
         <div key={r.id} data-testid={`request-row-${r.id}`} style={{display:"flex",alignItems:"center",gap:"10px",padding:"8px 0",borderTop:`1px solid ${D.border}`,flexWrap:"wrap"}}>

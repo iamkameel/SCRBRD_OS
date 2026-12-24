@@ -2720,10 +2720,8 @@ export const READ_QUERIES = {
                   r.invite_id, team_invite_via(r.id) as via_link,
                   r.person_id = app_user_id() as mine,
                   (r.state = 'pending'
-                   -- The held right (db/211): a reader whose second sign-in step is not
-                   -- passed keeps the list and its buttons; the act itself asks for the step.
-                   and app_can_list('user.role.assign', r.school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,
-                                    '00000000-0000-0000-0000-000000000000'::uuid)
+                   and app_can('user.role.assign', r.school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,
+                               '00000000-0000-0000-0000-000000000000'::uuid)
                    -- The role question at the request's school (db/77), as the grant asks it.
                    and app_may_grant_at(r.role, r.school_id)) as decidable
              from role_request r

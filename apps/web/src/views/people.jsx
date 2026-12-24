@@ -1,5 +1,5 @@
 import { isCovered } from "../lib/secondStep.js";
-import { Covered } from "../ui/covered.jsx";
+import { Covered, CoveredField } from "../ui/covered.jsx";
 import { useMemo, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, textOn } from "../design/tokens.js";
@@ -282,7 +282,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                   with no email, and is told so rather than shown a blank. */}
               {p.email
                 ? <div style={{ fontFamily: D.mono, fontSize: "13px", color: D.textMuted, overflowWrap: "anywhere" }}>{p.email}</div>
-                : <div data-testid="email-withheld" style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>Email shown to the school office only</div>}
+                : <div data-testid="email-withheld" style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>{isCovered(accounts, "guardian.link.manage") ? <>Email: <CoveredField from={accounts}/></> : "Email shown to the school office only"}</div>}
               <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted, marginTop: "2px" }}>
                 {/* The state in words, never by colour alone: a disabled account
                     cannot sign in, and keeps every role it holds. */}

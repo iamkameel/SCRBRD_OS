@@ -808,6 +808,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // the design's never-words, the hairline still under reduced motion, a
   // director refused by the server in words, four register states and no fifth.
   "browser-skills-history",
+  // The second sign-in step on the screens (db/209 to db/212): on, with nobody
+  // passed, each screen it keeps something shut on says so and never says
+  // there is nothing; passed, each opens; a coach, a parent and a pupil see
+  // none of it. Turns the step off at the end.
+  "browser-second-step",
   // GA-I27 slice 2 (C4): coaching points from a browser — "Make a coaching
   // point of this" from S5 in the drawer and from a dot on the strip, the
   // field refusing a never-word and another boy's name, S13 in the drawer,

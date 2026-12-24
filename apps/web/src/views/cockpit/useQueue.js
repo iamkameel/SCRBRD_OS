@@ -31,8 +31,8 @@ import { roleGrants } from "@scrbrd/policy/roles";
  */
 
 /** @param {string} resource @param {Record<string, string> | null} [params] @param {boolean} [fresh]  a Retry: not a shared answer @returns {Promise<{rows: any[] | null, error: string | null}>} */
-/** The reads whose whole answer the step keeps back: a 0 in one would be false. The requests stay readable. */
-const KEPT = new Set(["pupil_accounts_waiting", "guardian_terms_count"]);
+/** The reads whose whole answer the step keeps back: a 0 in one would be false. */
+const KEPT = new Set(["role_requests", "pupil_accounts_waiting", "guardian_terms_count"]);
 async function ask(resource, params = null, fresh = false) {
   const r = await readOnce(resource, readQuery(params), { fresh });
   // Kept shut by the second sign-in step: no answer, never an answer of none.

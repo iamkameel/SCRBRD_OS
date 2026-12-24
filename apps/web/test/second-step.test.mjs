@@ -75,7 +75,7 @@ for (const r of routes) {
   const path = join(ROOT, file);
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
   ok(`${r.route}: ${r.component} exists`, !!name && new RegExp(`function ${name}\\b`).test(text));
-  ok(`${r.route}: ${file} draws what is kept shut`, /<Covered|<ReadState|keptWords\(|LOCKED_ACT|decideWords/.test(text));
+  ok(`${r.route}: ${file} draws what is kept shut`, /<Covered|<ReadState|keptWords\(/.test(text));
 }
 // useRows() hands over the rows and drops their state.
 const covered = new Set(routes.map((r) => r.route.match(/^\/api\/read\/(\w+)$/)?.[1]).filter(Boolean));
