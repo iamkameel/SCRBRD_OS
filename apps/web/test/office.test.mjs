@@ -136,8 +136,8 @@ group("What slice 12 left for later (DESIGN_DIRECTION_SLICES §9 24d): each part
      && ["player", "selfaccess", "coach", "registrar", "principal", "transportcoordinator"].every((r) => !roleGrants(r, "transport.lift.arrange"))
      && navForRoles(["guardian"]).includes("family") && navForRoles(["guardian", "coach"]).includes("family")
      && !navForRoles(["player", "selfaccess"]).includes("family"));
-  ok("a pupil's Passport is on his own Me: the tab's own panel, unnarrowed, under the tab's test",
-     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*><PassportTab role=\{role\}\/><\/div>\}/.test(pupilMe));
+  ok("a pupil's Passport is on his own Me: the tab's own panel, about him alone, under the tab's test",
+     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*><PassportTab role=\{role\} only=\{\[me\]\} self\s+ofAge=\{consents\.some\(\(c\) => c\.playerId === me\.id && c\.relation === "self" && c\.adult === true\)\}\/><\/div>\}/.test(pupilMe));
   ok("...and Settings keeps a row where the tab was, opening Me, under the same test",
      /const passportMoved = passportOnMe\(role\) && ownRecordsOf\(\)\.size > 0;/.test(settings)
      && /<MovedRow testid="passport-moved" [^>]*onOpen=\{onNav \? \(\) => onNav\("me"\) : null\}/.test(settings));
@@ -299,6 +299,10 @@ group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, 
   const res = resultRows({ now: NOW, rows: [{ matchId: "m1", home: "U15A", away: "Kearsney", startsAt: "2026-12-12T08:00:00Z", kind: "confirm" }] });
   const dir = officeTiles({ offices: list([A("directorofsport", H)], reads), results: { loading: false, ...res } }) ?? [];
   ok("the director: requests and sign-ins (no pupils: no guardian.link.manage), and the results", eq(dir.map((x) => x.key), ["parents", "requests", "signins", "results"]), dir.map((x) => x.key).join());
+  const dirNone = officeTiles({ offices: list([A("directorofsport", H)], () => ({ requests: [], claims: [] })), results: { loading: false, ...res } }) ?? [];
+  ok("...with none he may confirm, no sign-ins tile: a parent's may be waiting that he is not shown", eq(dirNone.map((x) => x.key), ["parents", "requests", "results"]), dirNone.map((x) => x.key).join());
+  const dirDown = officeTiles({ offices: list([A("directorofsport", H)], () => ({ requests: [], claims: null, errors: { claims: "unreachable" } })) }) ?? [];
+  ok("...and a read that failed is still said", dirDown.find((x) => x.key === "signins")?.state === "could_not_read");
   const r = dir.find((x) => x.key === "results");
   ok("...one result opens its fixture", r?.count === 1 && r.action?.kind === "result" && r.action?.matchId === "m1");
   const two = officeTiles({ offices: list([A("directorofsport", H)], reads), results: { loading: false, ...resultRows({ now: NOW, rows: [
