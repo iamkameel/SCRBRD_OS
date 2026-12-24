@@ -149,6 +149,10 @@ const boySheet = renderToStaticMarkup(h(DotSheet, { point: hist[2], staff: false
 ok("the boy: 'your coach', no name, no coaching point, no withdrawal", /by your coach\./.test(words(boySheet)) && !/R Pillay/.test(boySheet) && !/Gets squared up/.test(boySheet) && !boySheet.includes("withdraw-score") && !/COACHING POINTS/.test(boySheet), words(boySheet));
 const withdrawnSheet = renderToStaticMarkup(h(DotSheet, { point: { ...hist[0], withdrawn: true, withdrawnBy: "C Hendricks", reason: "wrong boy" }, staff: false, canWrite: true, points: [], onClose() {}, onDone() {} }));
 ok("a withdrawn score says so, and who (as his coach), and cannot be withdrawn again", /Withdrawn by your coach: wrong boy\./.test(words(withdrawnSheet)) && !withdrawnSheet.includes("withdraw-score"), words(withdrawnSheet));
+// His parent reads the same sheet (db/207): "his coach", never "your", and nothing of the staff's.
+const herSheet = renderToStaticMarkup(h(DotSheet, { point: { ...hist[0], withdrawn: true, withdrawnBy: "C Hendricks", reason: "wrong boy" }, staff: false, self: false, canWrite: false, points: [{ id: "n1", skillId: hist[0].id, body: "Gets squared up early." }], onClose() {}, onDone() {} }));
+ok("his parent: 'his coach', where 'he stands', no name and no coaching point", /by his coach\./.test(words(herSheet)) && /Withdrawn by his coach: wrong boy\./.test(words(herSheet)) && /where he stands\./.test(words(herSheet)) && !/\byour?\b|Hendricks|squared up/i.test(words(herSheet)), words(herSheet));
+ok("...on the dot and in the look too", byWords("R Pillay", false, false) === "his coach" && /rated by his coach$/.test(dotWords(hist[2], false, false)) && /^James was marked present at 5/.test(sinceWords(since, { ...ctx, name: "James", self: false }).lines[1]));
 ok("no sheet says a direction or a miss", [staffSheet, boySheet, withdrawnSheet].every((x) => sayable(words(x))));
 ok("no type under 12px on a sheet", [staffSheet, boySheet, withdrawnSheet].every((x) => fontSizes(x).every((n) => n >= 12)));
 
@@ -236,13 +240,16 @@ ok("the register code never writes the word injured", !/injured/i.test(src("../s
      /skillsList\(PLAYERS, SKILLS_MATRIX,\s*\(id\) => holdsForPlayer\(role, "player\.development\.read", id\)/.test(skillsSrc)
      && /readable\.find\(p => p\.id === selId\) \?\? assessed\[0\] \?\? readable\[0\]/.test(skillsSrc)
      && !/PLAYERS\.find\(p => p\.id === selId\)/.test(skillsSrc));
+  ok("her child's view is him alone: no list, no pencil, no notes asked for, no points, no staff words",
+     /&& \(!child \|\| id === child\.id\), skillsAnswered\)/.test(skillsSrc) && /const canEdit = !child &&/.test(skillsSrc)
+     && /useNotes\(role, selPlayer\?\.id, nonce, !child\)/.test(skillsSrc) && /const staffView = !child &&/.test(skillsSrc));
   // The pupil's door: on Me, never a fifth item on his bar (STEP4 §2.0).
   const pupilSrc = src("../src/views/family/pupil.jsx");
   ok("the pupil's Me opens the Skills screen", /testid="me-skills-open"/.test(pupilSrc) && /<SkillsView role=\{role\}\/>/.test(pupilSrc));
   ok("...and nothing in the pupil's or the parent's shell opens Make a coaching point", !/coaching.?point/i.test(pupilSrc.replace(/\/\/.*$/gm, "")));
   ok("the history reads are gated per boy, and the points only where the strip is",
      /useBoyRead\("skills_history",[^)]*mayReadHistory\)/.test(skillsSrc)
-     && /const mayReadPoints = mayReadHistory && holdsForPlayer\(role, "player\.note\.read", selPlayer\?\.id\);\s*const pointsRead = useBoyRead\("coaching_points", role, selPlayer\?\.id, nonce, mayReadPoints\)/.test(skillsSrc));
+     && /const mayReadPoints = !child && mayReadHistory && holdsForPlayer\(role, "player\.note\.read", selPlayer\?\.id\);\s*const pointsRead = useBoyRead\("coaching_points", role, selPlayer\?\.id, nonce, mayReadPoints\)/.test(skillsSrc));
   // GA-I27 slice 2: the coaching points panel and the field are drawn only
   // where the points were read (player.note.read for HIM: never the boy, never
   // his parents), and a point is made only by a writer of his scores who

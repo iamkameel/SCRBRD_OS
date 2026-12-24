@@ -40,8 +40,8 @@ const cap = (/** @type {string} */ s) => (s ? s[0].toUpperCase() + s.slice(1) : 
  * reads anyway, so the choice is words, not disclosure.
  * @param {string | null | undefined} by  @param {boolean} staff
  */
-export function byWords(by, staff) {
-  if (!staff) return "your coach";
+export function byWords(by, staff, self = true) {
+  if (!staff) return self ? "your coach" : "his coach";
   return by ? `${by}, coach` : "a coach";
 }
 
@@ -105,8 +105,8 @@ export function stripSummary(points) {
 }
 
 /** One dot's label: the score, the date, who gave it, and that it was withdrawn. @param {any} p @param {boolean} staff */
-export function dotWords(p, staff) {
-  const base = `${p.score} on ${shortDate(p.assessedOn)}, rated by ${byWords(p.by, staff)}`;
+export function dotWords(p, staff, self = true) {
+  const base = `${p.score} on ${shortDate(p.assessedOn)}, rated by ${byWords(p.by, staff, self)}`;
   return p.withdrawn ? `${base}, withdrawn` : base;
 }
 

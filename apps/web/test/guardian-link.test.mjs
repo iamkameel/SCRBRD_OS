@@ -134,7 +134,7 @@ group("N6: the terms' text is the version's, the approved text, and renders whol
   ok("the constant is the design doc's §1, byte for byte", lines.join("\n") === quote, quote.slice(0, 120));
   ok("Kameel's Q2 and Q5 lines are in it",
      GUARDIAN_TERMS.sections.some((s) => s.heading === "Your rights" && s.paragraphs.includes("The Information Regulator of South Africa (inforegulator.org.za)."))
-     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && s.paragraphs[0].endsWith("If he has his own sign-in, the His own sign-in needs your separate yes.")));
+     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && s.paragraphs[0].endsWith("His own sign-in needs your separate yes.")));
   const text = GUARDIAN_TERMS.sections.flatMap((s) => [s.heading ?? "", ...s.paragraphs]).join("\n");
   ok("its only placeholders are the two contacts", (text.match(/\{[^}]*\}/g) ?? []).sort().join() === "{SCRBRD contact},{school contact}");
   const shown = renderTerms(termsContacts("Hilton College"));

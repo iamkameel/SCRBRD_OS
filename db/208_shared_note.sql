@@ -319,18 +319,18 @@ CREATE TRIGGER development_note_takes_its_share AFTER UPDATE ON development_note
 -- ── 4 · What the family reads ──────────────────────────────────────
 /**
  * The notes shared about one boy, to him and to a parent whose link reads him.
- * A live share has its words, subject, date and coach; coach is NULL once he no
- * longer writes notes at that school ("a former coach"). One taken back has two
- * dates and nothing else. One replaced is not listed: its replacement is.
+ * A live share has its words, subject and date. The coach is named as his scores
+ * name one to a family, by his part and not his name; former_coach says he no
+ * longer writes notes at that school. One taken back has two dates and nothing
+ * else. One replaced is not listed: its replacement is.
  */
 CREATE OR REPLACE FUNCTION shared_notes(p_player uuid)
-RETURNS TABLE (player_id uuid, body text, about_discipline text, observed_on date, coach text, shared_on date, taken_back_on date) AS $$
+RETURNS TABLE (player_id uuid, body text, about_discipline text, observed_on date, former_coach boolean, shared_on date, taken_back_on date) AS $$
   SELECT s.player_id,
          CASE WHEN s.taken_back_at IS NULL THEN s.body END,
          CASE WHEN s.taken_back_at IS NULL THEN s.about_discipline END,
          CASE WHEN s.taken_back_at IS NULL THEN s.observed_on END,
-         CASE WHEN s.taken_back_at IS NULL AND note_writer_holds(s.shared_by, s.school_id, '*')
-              THEN (SELECT u.name FROM app_user u WHERE u.id = s.shared_by) END,
+         CASE WHEN s.taken_back_at IS NULL THEN NOT note_writer_holds(s.shared_by, s.school_id, '*') END,
          sa_date(s.shared_at), sa_date(s.taken_back_at)
     FROM development_note_share s
    WHERE s.player_id = p_player AND s.taken_back_reason IS DISTINCT FROM 'replaced'

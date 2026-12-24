@@ -252,7 +252,7 @@ try {
     const rows = await theirs(token);
     ok(`${who} reads that note and no other`, rows.length === 1 && rows[0].body === WORDS);
     ok(`...in these columns alone, for ${who}`, Object.keys(rows[0] ?? {}).sort().join()
-       === "about_discipline,body,coach,observed_on,player_id,shared_on,taken_back_on");
+       === "about_discipline,body,former_coach,observed_on,player_id,shared_on,taken_back_on");
     const n = await told(token);
     ok(`...and ${who} is told once, in none of its words`, n.length === 1 && !JSON.stringify(n).includes("patience"));
     ok(`...and still reads no note`, (await read("notes", token)).length === 0);
@@ -273,7 +273,7 @@ try {
   ok("the coach takes it back", (await back(shared.body.id, coach, "wrong_words")).status === 200);
   for (const [who, token] of [["the boy", pupil], ["his parent", parent]]) {
     const [r] = await theirs(token);
-    ok(`${who} is left a line with two dates and no words`, !!r?.shared_on && !!r?.taken_back_on && r.body === null && r.coach === null);
+    ok(`${who} is left a line with two dates and no words`, !!r?.shared_on && !!r?.taken_back_on && r.body === null && r.former_coach === null);
     ok(`...and no notice, unread, for ${who}`, (await told(token)).length === 0);
   }
 

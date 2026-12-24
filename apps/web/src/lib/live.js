@@ -1359,6 +1359,12 @@ function asSkill(r) {
  * is worded "R Pillay, coach" or "your coach" is the screen's choice, not a
  * disclosure (the side reads the coach table anyway).
  */
+/** A note his coach shared with him and his parents (db/208), as they read it; taken back, two dates alone. */
+function asSharedNote(r) {
+  const day = (/** @type {unknown} */ v) => (v ? String(v).slice(0, 10) : null);
+  return { playerId: r.player_id, body: r.body ?? null, discipline: r.about_discipline ?? null, observedOn: day(r.observed_on),
+           formerCoach: r.former_coach === true, sharedOn: day(r.shared_on), takenBackOn: day(r.taken_back_on) };
+}
 function asSkillPoint(r) {
   return { id: r.id, playerId: r.player_id, assessedOn: String(r.assessed_on).slice(0, 10),
            category: r.category, metric: r.metric, score: r.score,
@@ -1562,6 +1568,7 @@ const ADAPT = {
   match_squad: asSquadLine,
   skills: asSkill,
   skills_history: asSkillPoint,
+  shared_notes: asSharedNote,
   targets: asTarget,
   development_since: asSince,
   coaching_points: asPoint,
@@ -1997,10 +2004,11 @@ export function useRatings(role, nonce = 0) {
  *
  * No mock fallback: a development note is a named coach's writing about a named
  * child, and a fabricated one on a demo screen would read exactly like a real
- * one. Signed out this is empty.
+ * one. Signed out this is empty. `ask` false: never asked for (a parent's
+ * view of her child, whatever else she holds).
  */
-export function useNotes(role, playerId, nonce = 0) {
-  const { rows, live, loading, error, status, disabled } = useLive("notes", role, nonce);
+export function useNotes(role, playerId, nonce = 0, ask = true) {
+  const { rows, live, loading, error, status, disabled } = useLive(ask ? "notes" : null, role, nonce);
   return { notes: rows.filter((n) => !playerId || n.playerId === playerId), rows, live, loading, error, status, disabled: disabled ?? null };
 }
 

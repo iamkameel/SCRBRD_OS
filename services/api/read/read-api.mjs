@@ -1289,12 +1289,12 @@ export const READ_QUERIES = {
   /**
    * The notes a coach shared with one boy and his parents (db/208): to him and
    * to them alone, through shared_notes(), which decides. The words as shared,
-   * or a line with two dates once taken back; `coach` null is a former coach.
+   * or a line with two dates once taken back. The coach by his part, never his name.
    * NOT in RESTRICTED_FIELDS on purpose: nobody sees whether a family read it
    * (SHARED_NOTE_AND_TERMS, Part A).
    */
   shared_notes: {
-    text: `select player_id, body, about_discipline, observed_on, coach, shared_on, taken_back_on
+    text: `select player_id, body, about_discipline, observed_on, former_coach, shared_on, taken_back_on
              from shared_notes($1::uuid)`,
     params: (q) => [UUID_RE.test(String(q?.playerId ?? "")) ? q.playerId : null],
   },

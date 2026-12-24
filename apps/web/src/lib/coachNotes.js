@@ -12,7 +12,7 @@ export const WHO_READS_A_NOTE =
 
 /** What the share step says, above the exact words. Neither names nor counts the readers. */
 export const WHO_READS_A_SHARE =
-  "He and every parent linked to him will read these words, with your name and the date. While he is under 18, he reads them once a parent can.";
+  "He and every parent linked to him will read these words as from his coach, with the date. While he is under 18, he reads them once a parent can.";
 export const NOT_FOR_SHARING =
   "Not for sharing: his health or an injury (the physio's record), his conduct (the school's record), or a worry about him or his home.";
 export const SHARE_TICK = "This names and describes no other child.";
@@ -58,6 +58,13 @@ export function shareState(n) {
   }
   return { live: true, words: `Shared ${shortDate(n.sharedOn)}`, older: n.shareBody !== n.body };
 }
+
+/**
+ * Who wrote it, on what day and about what, as his scores name a coach to a family.
+ * @param {{ observedOn: string, discipline?: string | null, formerCoach?: boolean }} n  @param {boolean} self  to the boy himself
+ */
+export const sharedByline = (n, self) =>
+  [n.formerCoach ? "A former coach" : self ? "Your coach" : "His coach", shortDate(n.observedOn), n.discipline ? `about ${self ? "your" : "his"} ${n.discipline}` : null].filter(Boolean).join(" · ");
 
 /** The line a share taken back leaves with the family (Q3): two dates and nothing else. */
 export const takenBackLine = (/** @type {{ sharedOn: string, takenBackOn: string }} */ n) =>

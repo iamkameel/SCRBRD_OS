@@ -29619,7 +29619,7 @@ CREATE OR REPLACE FUNCTION _v208_sees(p_who uuid, p_boy uuid) RETURNS text AS $$
 DECLARE r text;
 BEGIN
   PERFORM _as(p_who);
-  SELECT coalesce((SELECT string_agg(coalesce(n.body, 'taken back') || '/' || coalesce(n.about_discipline, '-') || '/' || coalesce(n.coach, '-')
+  SELECT coalesce((SELECT string_agg(coalesce(n.body, 'taken back') || '/' || coalesce(n.about_discipline, '-') || '/' || CASE n.former_coach WHEN true THEN 'a former coach' WHEN false THEN 'his coach' ELSE '-' END
                                      || CASE WHEN n.taken_back_on IS NULL THEN '' ELSE '/' || coalesce(n.observed_on::text, 'no day') END, '; ')
                      FROM shared_notes(p_boy) n), 'none')
       || ' rows:' || (SELECT count(*) FROM development_note_share)
@@ -68743,7 +68743,7 @@ $m130$;
     BOY uuid; MUM uuid; KID uuid; COACH uuid; NOTE uuid;
     HIL constant uuid := '11111111-1111-1111-1111-111111111111';
     NOTHING constant text := 'none rows:0 notes:0 told:0 log:0';
-    ONE constant text := 'V207: the coach''s own note about him./batting/%/ rows:0 notes:0 told:1 log:0';
+    ONE constant text := 'V207: the coach''s own note about him./batting/his coach rows:0 notes:0 told:1 log:0';
   BEGIN
     PERFORM set_config('app.scope', '', true);
     PERFORM set_config('app.user_id', '', true);
@@ -68794,7 +68794,7 @@ $m130$;
     PERFORM _assert(got = 'replaced live', format('§189 (edit): the note''s shares read %s', got));
     FOREACH k IN ARRAY ARRAY['self', 'mum'] LOOP
       got := _v208_sees((z->>k)::uuid, BOY);
-      PERFORM _assert(got LIKE replace(ONE, '%/ ', '% ') AND got NOT LIKE '%/- %', format('§189 (shared): %s reads %s', k, got));
+      PERFORM _assert(got = ONE, format('§189 (shared): %s reads %s', k, got));
     END LOOP;
     w := _v208_notice(sh);
     PERFORM _assert(split_part(w, '|', 2) = 'A coach has shared a note' AND split_part(w, '|', 3) = 'It is with the skill scores.',
@@ -68844,7 +68844,7 @@ $m130$;
     PERFORM _as(MUM);
     INSERT INTO notification_read (notification_id, person_id) VALUES (nid, MUM);
     PERFORM _v208_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', COACH));
-    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %/batting/- %', format('§189 (whose): a coach who has left is named: %s', _v208_sees(MUM, BOY)));
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %/batting/a former coach %', format('§189 (whose): a coach who has left is still his coach: %s', _v208_sees(MUM, BOY)));
     PERFORM _as((p->>'second')::uuid);
     SELECT s.reason INTO why FROM note_share_take_back(sh, 'replaced') s;
     PERFORM _assert(why = 'reason_required', format('§189 (back): the system''s own reason was taken (%s)', coalesce(why, 'ok')));

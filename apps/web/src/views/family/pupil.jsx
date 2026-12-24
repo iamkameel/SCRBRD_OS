@@ -14,7 +14,7 @@
  * The words are chosen so a nine-year-old can read them and an
  * eighteen-year-old is not patronised (§1.2).
  */
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive, useRatings } from "../../lib/live.js";
 import { signedIn } from "../../lib/api.js";
@@ -49,11 +49,9 @@ import { EighteenCard, HealthConsentSection } from "../healthconsent.jsx";
 // Slice 24d: his Passport tab, from Settings, under the same test (ownRecordsOf). childfile.jsx imports it already.
 import { PassportTab } from "../SettingsView.jsx";
 import { ownRecordsOf } from "../../lib/held.js";
-
-// His Skills door (GA-I26a §4, STEP4 item 7): the staff Skills screen, read
-// under his own assignments, which reach him alone. Its own chunk, loaded
-// only when he opens it, as the staff menu loads it.
-const SkillsView = lazy(() => import("../SkillsView.jsx").then((m) => ({ default: m.SkillsView })));
+import { navOff, useFeatures } from "../../lib/features.js";
+// What he reads about himself, his parent reads too (db/207): one drawing of each.
+import { BowlingLoad, ConductRecord, RatingsLine, SharedNotes, SkillsView } from "./hesees.jsx";
 
 /** The pupil himself, in the shape the shared cards take: his own player row. */
 function useSelf(role) {
@@ -459,6 +457,7 @@ function HonoursTab({ me, role }) {
  */
 export function PupilMe({ role, onNav }) {
   const { me, loading, error } = useSelf(role);
+  const { features } = useFeatures();
   const [show, setShow] = useState({ record: false, conduct: false, skills: false });
   // One answer, two places (as Settings → Me had it): the eighteen card and his own row redraw together.
   const [consentNonce, setConsentNonce] = useState(0);
@@ -470,10 +469,12 @@ export function PupilMe({ role, onNav }) {
   // Skills screen, opened from his ratings card rather than a fifth item on
   // the bar (STEP4 §2.0: four items; every other screen from a card on them).
   // What it draws for him is GA-I26a §4.4's: himself alone, "your coach",
-  // no Set target, no Why, no notes and no coaching point.
+  // no Set target, no Why, no notes but one his coach shared (db/208), and no
+  // coaching point.
   if (show.skills) return (
     <div data-testid="pupil-skills" style={{ display: "grid", gap: "12px", alignContent: "start" }}>
       <div style={{ padding: "16px 16px 0" }}><Back testid="skills-back" onClick={() => setShow((s) => ({ ...s, skills: false }))}>{pageName("me")}</Back></div>
+      <div style={{ padding: "0 16px" }}><SharedNotes child={me} role={role} self/></div>
       <Suspense fallback={<Page><Line quiet>Opening your skills…</Line></Page>}>
         <SkillsView role={role}/>
       </Suspense>
@@ -488,8 +489,10 @@ export function PupilMe({ role, onNav }) {
       <HealthConsentSection role={role} playerId={me.id} nonce={consentNonce} onChanged={consentChanged}/>
       <Card label="My ratings" testid="me-ratings"
         aside={<Action testid="me-skills-open" onClick={() => setShow((s) => ({ ...s, skills: true }))}>Your skills</Action>}>
-        <MyRatings me={me} role={role}/>
+        <RatingsLine child={me} role={role} self/>
       </Card>
+      {/* The load is Training's: a school that has switched Training off shows it nowhere. */}
+      {!navOff(features, "training") && <Card label="My bowling" testid="me-bowling"><BowlingLoad child={me} role={role} self/></Card>}
       <Card label="My record" testid="me-record"
         aside={!show.record && <Action testid="me-record-show" onClick={() => setShow((s) => ({ ...s, record: true }))}>Show</Action>}>
         {show.record ? <TheirRecord child={me} role={role} self/> : <Line quiet>Your date of birth and address, as the school has them. For your ID number, ask the school office.</Line>}
@@ -497,7 +500,7 @@ export function PupilMe({ role, onNav }) {
       </Card>
       <Card label="Your conduct record" testid="me-conduct"
         aside={!show.conduct && <Action testid="me-conduct-show" onClick={() => setShow((s) => ({ ...s, conduct: true }))}>Show</Action>}>
-        {show.conduct ? <MyConduct me={me} role={role}/> : <Line quiet>Anything the school has recorded about your conduct. Yours to read.</Line>}
+        {show.conduct ? <ConductRecord child={me} role={role} self/> : <Line quiet>Anything the school has recorded about your conduct. Yours to read.</Line>}
       </Card>
       {/* Slice 24d (Kameel: "the Passport to his Me"): where his record may travel, moved whole from Settings, the
           tab's own panel, its routes, words and test ids, under the test the tab had: a self-access link of his own. */}
@@ -505,33 +508,4 @@ export function PupilMe({ role, onNav }) {
       {onNav && <div><Action testid="me-settings" onClick={() => onNav("settings")}>Settings: dark or light, colours, devices</Action></div>}
     </Page>
   );
-}
-
-function MyRatings({ me, role }) {
-  const { ratings, loading, error } = useRatings(role);
-  const r = ratings[me.id];
-  if (loading && !r) return <Line quiet>Reading your ratings…</Line>;
-  if (error) return <Line quiet>Your ratings would not load. Try again in a moment.</Line>;
-  const bits = r ? [["Batting", r.batting?.value], ["Bowling", r.bowling?.value]].filter(([, v]) => v != null) : [];
-  if (!bits.length) return <Line quiet>Your coach has not rated you yet.</Line>;
-  return (
-    <p data-testid="me-ratings-line" style={{ ...T.role.figure.sm, fontSize: "16px", color: T.content.primary, margin: 0 }}>
-      {bits.map(([k, v]) => `${k} ${Number(v).toFixed(1)}`).join(" · ")} <span style={{ ...T.role.body, color: T.content.secondary }}>(out of 20)</span>
-    </p>
-  );
-}
-
-function MyConduct({ me, role }) {
-  const { rows, loading, error } = useLive("disciplinary_records", role);
-  const mine = rows.filter((m) => m.playerId === me.id);
-  if (loading && !rows.length) return <Line quiet>Loading…</Line>;
-  if (error) return <Line quiet>This would not load. Try again in a moment.</Line>;
-  if (!mine.length) return <Line testid="me-conduct-none">Nothing has been recorded.</Line>;
-  return mine.map((m) => (
-    <div key={m.id} data-testid={`me-matter-${m.id}`} style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
-      <span style={{ ...T.role.label, color: T.content.secondary }}>{humanDay(m.occurredOn)} · {m.state}</span>
-      <span style={{ ...T.role.body, color: T.content.primary }}>{m.body}</span>
-      {m.outcome && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Outcome: {m.outcome}</span>}
-    </div>
-  ));
 }

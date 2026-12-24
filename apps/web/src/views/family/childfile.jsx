@@ -16,6 +16,8 @@ import { PERSONA_NAV, ROLE_IDENTITY } from "../../design/roles.js";
 import { api, signedIn } from "../../lib/api.js";
 import { useLive } from "../../lib/live.js";
 import { humanDay, humanDob } from "../../lib/format.js";
+import { familyOf } from "../../lib/held.js";
+import { navOff, useFeatures } from "../../lib/features.js";
 import { closedCardWords, holds, linkEndWords, longDate, takeDoor } from "../../lib/family.js";
 import { phaseWord, severityWord } from "../../lib/injury.js";
 import { PassportTab } from "../SettingsView.jsx";
@@ -26,6 +28,7 @@ import { AgreeTerms } from "./terms.jsx";
 import { HealthConsentPrompt, HealthConsentSection } from "../healthconsent.jsx";
 import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
+import { BowlingLoad, ChildSkills, ConductRecord } from "./hesees.jsx";
 import { useTodo } from "./todo.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
@@ -78,6 +81,10 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
   const [consentNonce, setConsentNonce] = useState(0);
   // db/190 (§5.1): the office corrected his date of birth; she is told the day, never the dates.
   const corrected = useCorrectedOn(child.id);
+  // What he sees, she sees (db/207), once her link to him is verified and live:
+  // before that the server sends nothing, and "nothing" would read as "none".
+  const { features } = useFeatures();
+  const hers = !signedIn() || familyOf().has(child.id);
   return (
     <Card label={child.name} testid={`family-child-${child.id}`}>
       <Line quiet>{[child.schoolName, child.team, child.verification === "verified" ? "link verified" : null].filter(Boolean).join(" · ")}</Line>
@@ -117,6 +124,28 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Injuries on record, how each has gone, and when {name} is back</span>
         </OpenRow>
         {panel === "health" && <Health child={child} role={role}/>}
+        {hers && !navOff(features, "skills") && (
+          <OpenRow onClick={() => toggle("skills")} testid={`family-open-skills-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Skills</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>His coach&apos;s scores for {name}, with their dates, and his targets</span>
+          </OpenRow>
+        )}
+        {hers && panel === "skills" && <ChildSkills child={child} role={role} name={name}/>}
+        {hers && !navOff(features, "training") && (
+          <OpenRow onClick={() => toggle("bowling")} testid={`family-open-bowling-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Bowling load</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What {name} has bowled this week and today</span>
+          </OpenRow>
+        )}
+        {hers && panel === "bowling" && <BowlingLoad child={child} role={role}/>}
+        {/* On request, as his own is (STEP4 §9 Q6): never on Home, never counted in a to-do. */}
+        {hers && (
+          <OpenRow onClick={() => toggle("conduct")} testid={`family-open-conduct-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Conduct record</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Anything the {w.place} has recorded about {name}&apos;s conduct</span>
+          </OpenRow>
+        )}
+        {hers && panel === "conduct" && <div data-testid={`child-conduct-${child.id}`} style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}><ConductRecord child={child} role={role}/></div>}
         <OpenRow onClick={() => toggle("consents")} testid={`family-open-consents-${child.id}`}>
           <span style={{ ...T.role.body, fontWeight: 600 }}>Consents</span>
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Public match pages, health monitoring, where {name}&apos;s {w.record} may travel, and scouts</span>
