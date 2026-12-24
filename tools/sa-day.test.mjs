@@ -29,6 +29,7 @@ const ok = (label, cond, detail = "") => {
 const DELIBERATE = [
   /replace\((p\.)?prosrc, 'sa_today\(\)', 'current_date'\)/,         // grant_md5: db/92's body, read back
   /pr\.valid_until > current_date\)\)\)' \|\| chr\(10\)/,          // grant_md5: db/176's refusal, cut after that swap
+  /'adult_by\(v_player, current_date\)', 'majority_on\(v_born\) <= current_date'/, // grant_md5: db/206's eighteen, put back after that swap
   /replace\(v_def, 'sa_today\(\)', 'current_date'\)/,            // _v128_break(true): the guard's red
   /regexp_replace\(v_def, '\\mcurrent_date\\M', 'sa_today\(\)'/,  // _v128_break(false): mended
   /position\('current_date' IN got\) = 0/,                         // §102 (k): a body no longer spells it
