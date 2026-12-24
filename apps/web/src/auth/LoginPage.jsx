@@ -246,7 +246,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           <img src={SCRBRD_LOGO} alt="SCRBRD" style={{height:"30px",objectFit:"contain",filter:"brightness(1.15)",marginBottom:"16px"}}/>
           {/* A title that is true on a first visit as on the hundredth (glossary review item 7): nobody is
               welcomed "back" who has never been. The line for someone new leads, under it (below). */}
-          <h1 data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px"}}>{pageKept ? "Sign in to carry on" : "Sign in to SCRBRD"}</h1>
+          <h1 id="login-title" data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px"}}>{pageKept ? "Sign in to carry on" : "Sign in to SCRBRD"}</h1>
           {pageKept && <div id="login-subtitle" data-testid="login-carry-on" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.secondary}}>What you typed is still here.</div>}
           {ended && !pageKept && <div role="status" data-testid="login-ended" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.primary}}>You were signed out. Sign in again.</div>}
           {forPad && (

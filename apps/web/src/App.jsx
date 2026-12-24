@@ -1008,6 +1008,7 @@ export default function SCRBRD_OS() {
   return (
     <>
       <style>{GLOBAL_CSS}</style>
+      <SignalLine/>
       <div key={sitting} className="os-shell" data-dock={dock ? "true" : undefined} style={{display:"flex",minHeight:"100vh",background:D.bg}}>
         {/* First in the document, so it is the first thing a keyboard reaches.
             Without it, getting to the content means tabbing past every
@@ -1028,7 +1029,6 @@ export default function SCRBRD_OS() {
               <button onClick={()=>setAppState("login")} className="pressBtn" data-testid="demo-banner-signin" style={{padding:"3px 10px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.amber}`,background:"transparent",color:D.textPrimary,fontFamily:D.head,fontSize:"12px",fontWeight:700,cursor:"pointer"}}>Sign in</button>
             </div>
           )}
-          <SignalLine/>
           <AppHeader role={role} persona={personaHeader ? persona : null} wide={!isMobile} demo={!signedIn()} home={home}
             onNav={navTo} onRoleChange={handleRoleChange} userName={userName} active={page} onSignOut={handleSignOut} onOpen={openFound}/>
           <main id="os-content" tabIndex={-1} className="os-main" data-testid="os-main" data-page={shown} data-persona={persona ?? undefined} style={{flex:1,overflowY:"auto",outline:"none"}}>

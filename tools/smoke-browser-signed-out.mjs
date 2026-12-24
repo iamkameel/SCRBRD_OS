@@ -98,27 +98,23 @@ const see = (id, ms = 8000) => tid(id).first().waitFor({ timeout: ms }).then(() 
 const gone = (id, ms = 8000) => tid(id).first().waitFor({ state: "detached", timeout: ms }).then(() => true, () => false);
 const words = async (id) => ((await tid(id).first().innerText({ timeout: 3000 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
 const shot = async (n) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${n}.png`) }); };
-/** Something under it asks the server: the page comes back to the front with its half hour gone, or a menu is pressed. */
-const ask = async () => { await page.evaluate(() => { document.querySelector('[data-testid="signal-again"], nav button')?.click(); }); await page.waitForTimeout(500); };
 /** A concern begun and not sent: the longest thing a person types here. */
 async function halfTyped(typed) {
-  await page.evaluate(() => {}); 
-  if (!(await tid("dso-card-raise").count()) && !(await tid("sg-raise").count())) await click(/Raise a concern|Report a concern/);
-  await afterReads(page, 800);
-  if (await tid("sg-raise").count()) await tap("sg-raise");
+  await click(/^\s*Raise a concern/);
+  if (await see("sg-raise")) await tap("sg-raise");
   if (!(await see("sg-account"))) return false;
-  for (const g of ["sg-about", "sg-nature", "sg-certainty", "sg-how"]) await tid(g).locator("button, label, input").first().click({ timeout: 2000 }).catch(() => {});
-  const who = page.locator("#sg-who"); if (await who.count()) await who.fill("A visitor at the nets");
+  for (const id of ["sg-about-child", "sg-nature-bullying", "sg-certainty-suspicion", "sg-how-told"]) await tap(id);
+  const child = page.locator("#sg-child"); if (await child.count()) await child.selectOption({ index: 1 }).catch(() => {});
   await page.fill("#sg-account", typed);
   return true;
 }
 const typedNow = () => page.locator("#sg-account").inputValue({ timeout: 2000 }).catch(() => "");
 /** Nothing under the cover can be seen or reached; and what is on it is big enough to read and to tap. */
 const coverHolds = () => page.evaluate(() => {
-  const cover = document.querySelector('[data-testid="signin-cover"]'), root = document.getElementById("root");
+  const cover = document.querySelector('[data-testid="signin-cover"]') ?? document.createElement("div"), root = document.getElementById("root");
   const small = [...cover.querySelectorAll("*")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).length;
   return { shut: root.inert && getComputedStyle(root).visibility === "hidden", inside: cover.contains(document.activeElement), small,
-    wide: cover.scrollWidth > cover.clientWidth, box: JSON.stringify(cover.getBoundingClientRect()), name: document.getElementById(cover.getAttribute("aria-labelledby"))?.innerText };
+    wide: cover.scrollWidth > cover.clientWidth, box: JSON.stringify(cover.getBoundingClientRect()), name: document.getElementById(cover.getAttribute("aria-labelledby") ?? "")?.innerText };
 });
 const serverBalls = async () => (await dbq("select idempotency_key from ball_event where match_id = $1", [MATCH])).length;
 const everywhere = async (email) => {
@@ -276,6 +272,7 @@ try {
   await halfTyped(TYPED);
   await ctx.setOffline(true); await tap("sg-send"); await page.waitForTimeout(800);
   ok("a save with no signal says so", /Not saved: no signal\. What you typed is still here\./.test(await words("signal-line")) && (await typedNow()) === TYPED, await words("signal-line"));
+  ok("...where she can see it, however far down the page she is", await tid("signal-line").evaluate((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight; }));
   await shot("no-signal"); await ctx.setOffline(false); await page.waitForTimeout(300); await tap("signal-again"); await page.waitForTimeout(800);
   ok("back: the line goes, she is still in, her typing is there", (await words("signal-line")) === "" && (await typedNow()) === TYPED && !(await tid("signin-cover").count()), await words("signal-line"));
   for (const answer of [{ status: 429, error: "rate_limited" }, { status: 500, error: "internal" }, { status: 503, error: "busy" }]) {
@@ -298,7 +295,7 @@ try {
   ok("the scorer is on the pad", await onPad());
   let balls = 0;
   const ball = async (what) => { const was = await board(); const went = await score("1"); if (went) balls++; ok(`${what}: a ball goes on the board`, went && !(await tid("signin-cover").count()), `${was} / ${await board()}`); };
-  await ball("signed in"); await ball("signed in again");
+  await ball("signed in");   // five in all: an over would ask for another bowler
   const events = async () => (await dbq("select count(*)::int n from ball_event where match_id = $1 and event_type = 'delivery'", [MATCH]).catch(() => [{ n: -1 }]))[0].n;
   await timeUp(); await ball("the time run out");
   await page.reload({ waitUntil: "networkidle" }); await page.waitForTimeout(1500);
@@ -310,7 +307,7 @@ try {
   await everywhere(SCORER); await ball("ended from another phone");
   const line = await board();
   ok("every ball is on the board", new RegExp(`^.*\\b${balls} for 0`).test(line), `${balls}: ${line}`);
-  await tap("pad-back"); await page.waitForTimeout(600);
+  await tap("exit-scorer"); await page.waitForTimeout(600);
   if (!(await tid("login-title").count())) { await click(/Sign in/); await page.waitForTimeout(600); }
   ok("closed, it is the sign-in page with the way back to scoring", await see("login-back-to-pad") && !(await tid("demo-banner").count()), (await text()).slice(0, 300));
   await signIn(SCORER); await until(async () => (await events()) >= balls, 20000);

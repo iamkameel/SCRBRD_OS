@@ -47,14 +47,14 @@ export function SignInCover({ onLogin }) {
 }
 
 /**
- * No signal is not a sign-out: said once, over every screen, for as long as
- * requests get no answer. A save that got none is said so by name.
+ * No signal is not a sign-out: said once, held at the top of every screen, for as
+ * long as requests get no answer. A save that got none is said so by name.
  */
 export function SignalLine() {
   const s = useSyncExternalStore((fn) => onStanding((news) => { if (news === "signal") fn(); }), signalNow, signalNow);
   return (
-    <div role="status" data-testid="signal-line" style={s.lost ? { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: "4px 12px", padding: "6px 16px",
-      background: T.fill.panel, borderBottom: `1px solid ${T.line.strong}`, fontFamily: D.body, fontSize: "13px", lineHeight: 1.45, color: D.textPrimary } : undefined}>
+    <div role="status" data-testid="signal-line" style={s.lost ? { position: "sticky", top: 0, zIndex: 250, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: "4px 12px", padding: "6px 16px",
+      background: T.surface.overlay, borderBottom: `1px solid ${T.line.strong}`, fontFamily: D.body, fontSize: "13px", lineHeight: 1.45, color: D.textPrimary } : undefined}>
       {s.lost && <>
         <span>{s.unsaved ? "Not saved: no signal. What you typed is still here." : `No signal. You are still signed in.${s.at ? ` Showing what we had at ${saClock(s.at)}.` : ""}`}</span>
         <button type="button" className="pressBtn" data-testid="signal-again" onClick={() => { api("/api/session").catch(() => {}); }}
