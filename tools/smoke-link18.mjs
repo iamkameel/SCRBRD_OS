@@ -187,6 +187,11 @@ try {
   ok("Hilton's office links and verifies three parents over HTTP",
      await establish(reg, P.pupil, U.mum) && await establish(reg, P.pupil, U.dad) && await establish(reg, P.minor, U.mmum));
   ok("the club's office links and verifies one", await establish(coff, P.club, U.cmum));
+  // A club counts 18 only on a confirmed date (db/188; db/206 for the doors), so
+  // her link has no end until its office confirms his.
+  ok("the club member's has no end while nobody has confirmed his date", (await link(P.club, U.cmum))?.until === null);
+  const dated = await api(`/api/players/${P.club}/date-of-birth/confirm`, { method: "POST", token: coff, body: {} });
+  ok("the club's office confirms it", dated.status === 200 && dated.body?.confirmed === true, JSON.stringify(dated.body));
   const lp = await link(P.pupil, U.mum), lc = await link(P.club, U.cmum);
   ok("the pupil's link is open while he is at school", lp?.open === true, JSON.stringify(lp));
   ok("the club member's ends on his eighteenth birthday, as before", lc?.until === lc?.majority, JSON.stringify(lc));
