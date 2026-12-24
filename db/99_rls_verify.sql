@@ -29603,6 +29603,51 @@ CREATE OR REPLACE FUNCTION _v207_askers() RETURNS text AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/207 (section 185) helpers ──────────────────────────────────────
 
+-- ┌── db/208 (section 189) helpers ──────────────────────────────────────
+-- One statement as the owner, with nobody signed in, for a stage only.
+CREATE OR REPLACE FUNCTION _v208_do(p_sql text) RETURNS void AS $$
+DECLARE who text := coalesce(current_setting('app.user_id', true), '');
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  EXECUTE p_sql;
+  PERFORM set_config('app.user_id', who, true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Everything one person reads that could say a coach wrote or shared something
+-- about this boy: the family's read, the rows, the feed, the notice by its id,
+-- the log. Dates are left out: a share is made today, here.
+CREATE OR REPLACE FUNCTION _v208_sees(p_who uuid, p_boy uuid) RETURNS text AS $$
+DECLARE r text;
+BEGIN
+  PERFORM _as(p_who);
+  SELECT coalesce((SELECT string_agg(coalesce(n.body, 'taken back') || '/' || coalesce(n.about_discipline, '-') || '/' || coalesce(n.coach, '-')
+                                     || CASE WHEN n.taken_back_on IS NULL THEN '' ELSE '/' || coalesce(n.observed_on::text, 'no day') END, '; ')
+                     FROM shared_notes(p_boy) n), 'none')
+      || ' rows:' || (SELECT count(*) FROM development_note_share)
+      || ' notes:' || (SELECT count(*) FROM development_note)
+      || ' told:' || (SELECT count(*) FROM my_notifications m WHERE m.title = 'A coach has shared a note')
+      || ' log:' || (SELECT count(*) FROM access_log l WHERE l.resource IN ('note.share', 'notes', 'coaching_points'))
+    INTO r;
+  RETURN r;
+END $$ LANGUAGE plpgsql;
+-- The functions that read the table the shared words are in, by name.
+CREATE OR REPLACE FUNCTION _v208_readers() RETURNS text AS $$
+  SELECT string_agg(f.proname, ' ' ORDER BY f.proname COLLATE "C") FROM pg_proc f
+   WHERE f.pronamespace = 'public'::regnamespace AND f.proname NOT LIKE '\_%' AND f.prosrc ~ 'development_note_share'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- One yes-or-no question only the owner may ask.
+CREATE OR REPLACE FUNCTION _v208_ask(p_sql text) RETURNS boolean AS $$
+DECLARE r boolean;
+BEGIN EXECUTE 'SELECT ' || p_sql INTO r; RETURN r; END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v208_notice(p_share uuid) RETURNS text AS $$
+  SELECT n.id || '|' || n.title || '|' || n.body FROM notification n WHERE n.subject_kind = 'skills' AND n.subject_id = p_share
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v208_logged(p_boy uuid) RETURNS text AS $$
+  SELECT string_agg(x.f || ':' || x.n, ' ' ORDER BY x.f) FROM (
+    SELECT array_to_string(l.fields, ',') AS f, count(*) AS n FROM access_log l
+     WHERE l.resource = 'note.share' AND l.record_ids = ARRAY[p_boy] GROUP BY 1) x
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/208 (section 189) helpers ──────────────────────────────────────
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -68651,13 +68696,204 @@ $m130$;
     got := _v207_askers();
     PERFORM _assert(got = 'bowler_day bowling_breach.bowling_breach_read bowling_breach_watch bowling_ceiling_open.bowling_ceiling_open_read '
                        || 'development_target.development_target_read disciplinary_record.disciplinary_record_read load_entry.load_entry_read '
-                       || 'load_summary load_weeks notification.notification_as_he_reads_it player_scouting_consent.player_scouting_consent_read '
+                       || 'load_summary load_weeks note_share note_share_family_reads notification.notification_as_he_reads_it player_scouting_consent.player_scouting_consent_read '
                        || 'player_skill.player_skill_read register_role_over_ceiling scouting_consent_in_force training_register_taken workload',
       format('§185 (askers): the three are asked for by %s', got));
   END;
   PERFORM set_config('app.scope', '', true);
   PERFORM set_config('app.user_id', '', true);
   -- └── db/207 (section 185) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§189 A coach shares one note with a boy and his parents (db/208)');
+  -- ┌── db/208 (section 189) ─────────────────────────────────────────
+  -- 189. A COACH SHARES ONE NOTE (db/208, docs/design/SHARED_NOTE_AND_TERMS.md).
+  --
+  --   (unshared)  a boy with a note and a coaching point, and his mother, read
+  --               exactly what a boy with none and his reader do
+  --   (refused)   a colleague, a coaching point, a withdrawn note and no note at
+  --               all get one answer; words changed since, a health word and
+  --               another boy's name are refused, his own name is not
+  --   (shared)    he and his mother get the words, the subject and the coach, and
+  --               one notice with none of them; nobody else does by any door
+  --   (staff)     his coaches, the director and the principal read the row; the
+  --               office, the team manager and the safeguarding officer don't
+  --   (held)      under 18 with no parent who can read, he reads nothing and is
+  --               told nothing; when she agrees, both appear; at 18, alone
+  --   (edit)      an edit leaves the family's words; sharing again replaces them
+  --   (back)      taken back, a line with two dates; an unread notice goes, a
+  --               read one stays; withdrawing the note does the same
+  --   (whose)     only the author takes it back, until he no longer coaches the
+  --               side; the principal is told where the reason asks it
+  --   (off, side, left)  the module off and on; a move; leaving
+  --   (words)     the application writes no share; no rating moves; what reads
+  --               the table is these functions; both acts are logged, no words
+  --
+  -- FALSIFIED (this section seen red under each, 24 Dec 2026):
+  --   without the policy notification_shared_note              → (shared)
+  --   the row read under player.development.read               → (shared)
+  --   note_share() without its author, or its coaching point   → (refused)
+  --   note_share() not asking for another boy's name           → (refused)
+  --   the family's read without a parent for a boy under 18    → (held)
+  --   the family's read without the module                     → (off)
+  --   shared_notes() with the words of a share taken back      → (back)
+  --   without the trigger development_note_takes_its_share     → (back)
+  --   note_share_take_back() by any coach of the side          → (whose)
+  DECLARE
+    z jsonb; p jsonb; k text; got text; n int; ok_ boolean; why text; sh uuid; sh2 uuid; w text; nid uuid;
+    BOY uuid; MUM uuid; KID uuid; COACH uuid; NOTE uuid;
+    HIL constant uuid := '11111111-1111-1111-1111-111111111111';
+    NOTHING constant text := 'none rows:0 notes:0 told:0 log:0';
+    ONE constant text := 'V207: the coach''s own note about him./batting/%/ rows:0 notes:0 told:1 log:0';
+  BEGIN
+    PERFORM set_config('app.scope', '', true);
+    PERFORM set_config('app.user_id', '', true);
+    z := _v207_stage();
+    BOY := (z->>'boy')::uuid; MUM := (z->>'mum')::uuid; KID := (z->>'self')::uuid; COACH := (z->>'coach')::uuid; NOTE := (z->>'note')::uuid;
+    p := _v71_people('v208', ARRAY[
+      ARRAY['second',    'coach',              HIL::text, 'U13F', ''], ARRAY['assistant', 'assistantcoach', HIL::text, 'U13F', ''],
+      ARRAY['director',  'directorofsport',    HIL::text, '',     ''], ARRAY['principal', 'principal',      HIL::text, '',     ''],
+      ARRAY['office',    'schooladmin',        HIL::text, '',     ''], ARRAY['sports',    'sportsadmin',    HIL::text, '',     ''],
+      ARRAY['dso',       'safeguardingofficer', HIL::text, '',    ''], ARRAY['doctor',    'medical',        HIL::text, '',     ''],
+      ARRAY['analyst',   'analyst',            HIL::text, 'U13F', ''], ARRAY['away',      'coach', '22222222-2222-2222-2222-222222222222', 'U13F', ''],
+      ARRAY['mateself',  'player',             HIL::text, 'U13F', z->>'mate']]);
+
+    -- (unshared) and (refused)
+    FOREACH k IN ARRAY ARRAY['self', 'mum'] LOOP
+      PERFORM _assert(_v208_sees((z->>k)::uuid, BOY) = NOTHING, format('§189 (unshared): %s reads %s', k, _v208_sees((z->>k)::uuid, BOY)));
+      PERFORM _assert(_v208_sees((z->>k)::uuid, (z->>'mate')::uuid) = NOTHING, format('§189 (unshared): %s reads of a boy with no note', k));
+    END LOOP;
+    got := '';
+    FOR k, nid IN SELECT * FROM (VALUES ('second', NOTE), ('mum', NOTE), ('self', NOTE), ('principal', NOTE), ('coach', (z->>'point')::uuid), ('coach', gen_random_uuid())) v(a, b) LOOP
+      PERFORM _as((coalesce(z->>k, p->>k))::uuid);
+      SELECT s.reason INTO why FROM note_share(nid, 'V207: the coach''s own note about him.') s;
+      got := got || coalesce(why, 'SHARED') || ' ';
+    END LOOP;
+    PERFORM _assert(got = repeat('no_such_note ', 6), format('§189 (refused): the refusals differ: %s', got));
+    PERFORM _as(COACH);
+    SELECT s.reason INTO why FROM note_share(NOTE, 'Other words.') s;
+    PERFORM _assert(why = 'words_changed', format('§189 (refused): words he was not shown answered %s', coalesce(why, 'ok')));
+    UPDATE development_note SET body = 'Good hands. Bat with Mate more often.' WHERE id = NOTE;
+    SELECT s.reason, s.word INTO why, w FROM note_share(NOTE, 'Good hands. Bat with Mate more often.') s;
+    PERFORM _assert(why = 'names_another_boy' AND w = 'Mate', format('§189 (refused): a team-mate''s name answered %s, %s', coalesce(why, 'ok'), w));
+    UPDATE development_note SET body = 'Rest that hamstring.' WHERE id = NOTE;
+    SELECT s.reason INTO why FROM note_share(NOTE, 'Rest that hamstring.') s;
+    PERFORM _assert(why = 'forbidden_word', format('§189 (refused): an injury answered %s', coalesce(why, 'ok')));
+    UPDATE development_note SET body = 'Well played, Boy.' WHERE id = NOTE;
+    SELECT s.ok, s.reason INTO ok_, why FROM note_share(NOTE, 'Well played, Boy.') s;
+    PERFORM _assert(ok_, format('§189 (refused): his own name answered %s', why));
+    UPDATE development_note SET body = 'V207: the coach''s own note about him.' WHERE id = NOTE;
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Well played, Boy./%', format('§189 (edit): an edit reached her: %s', _v208_sees(MUM, BOY)));
+
+    -- (shared): the new words replace the old, and one notice stands
+    PERFORM _as(COACH);
+    SELECT s.ok, s.reason, s.id INTO ok_, why, sh FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    PERFORM _assert(ok_, format('§189 (edit): sharing again answered %s', why));
+    SELECT s.reason INTO why FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    PERFORM _assert(why = 'already_shared', format('§189 (edit): the same words twice answered %s', coalesce(why, 'ok')));
+    SELECT string_agg(coalesce(s.taken_back_reason, 'live'), ' ' ORDER BY s.taken_back_at NULLS LAST) INTO got FROM development_note_share s WHERE s.note_id = NOTE;
+    PERFORM _assert(got = 'replaced live', format('§189 (edit): the note''s shares read %s', got));
+    FOREACH k IN ARRAY ARRAY['self', 'mum'] LOOP
+      got := _v208_sees((z->>k)::uuid, BOY);
+      PERFORM _assert(got LIKE replace(ONE, '%/ ', '% ') AND got NOT LIKE '%/- %', format('§189 (shared): %s reads %s', k, got));
+    END LOOP;
+    w := _v208_notice(sh);
+    PERFORM _assert(split_part(w, '|', 2) = 'A coach has shared a note' AND split_part(w, '|', 3) = 'It is with the skill scores.',
+      format('§189 (shared): the notice says %s', w));
+    nid := split_part(w, '|', 1)::uuid;
+    FOREACH k IN ARRAY ARRAY['pending', 'refused', 'ended', 'unsaid', 'mateself', 'office', 'sports', 'dso', 'doctor', 'analyst', 'away', 'tm',
+                             'second', 'assistant', 'director', 'principal', 'coach'] LOOP
+      got := _v208_sees((coalesce(z->>k, p->>k))::uuid, BOY);
+      PERFORM _assert(got LIKE 'none %' AND got LIKE '% told:0 %', format('§189 (shared): %s reads the family''s copy or its notice: %s', k, got));
+      PERFORM _assert(notification_by_id(nid) IS NULL, format('§189 (shared): %s opens the notice by its id', k));
+      SELECT count(*) INTO n FROM development_note_share;
+      PERFORM _assert(n = CASE WHEN k IN ('coach', 'second', 'assistant', 'director', 'principal') THEN 2 ELSE 0 END,
+        format('§189 (staff): %s reads %s of the 2 shares', k, n));
+    END LOOP;
+
+    -- (held)
+    PERFORM _v208_do(format('UPDATE assignment_subject SET consent_state = ''pending'', consent_at = NULL WHERE id = %L', z->>'link_mum'));
+    PERFORM _assert(NOT _v208_ask(format('note_share_parent_reads(%L, %L)', BOY, HIL)), '§189 (held): a parent who has not agreed reads him');
+    PERFORM _assert(_v208_sees(KID, BOY) = NOTHING, format('§189 (held): with no parent who can read, he reads %s', _v208_sees(KID, BOY)));
+    PERFORM _v208_do(format('UPDATE player SET born = %L WHERE id = %L', sa_today() - interval '18 years 2 days', BOY));
+    PERFORM _assert(_v208_sees(KID, BOY) LIKE 'V207: %told:1%', format('§189 (held): at 18, alone, he reads %s', _v208_sees(KID, BOY)));
+    PERFORM _v208_do(format('UPDATE player SET born = %L WHERE id = %L', sa_today() - interval '13 years', BOY));
+    PERFORM _v208_do(format('UPDATE assignment_subject SET consent_state = ''granted'', consent_at = now() WHERE id = %L', z->>'link_mum'));
+    PERFORM _assert(_v208_sees(KID, BOY) LIKE 'V207: %told:1%' AND _v208_sees(MUM, BOY) LIKE 'V207: %told:1%', '§189 (held): she agreed, and one of them does not read it');
+
+    -- (off), (side)
+    PERFORM _v208_do(format('INSERT INTO feature_suppression (key, school_id, reason, hidden_by) VALUES (''skills'', %L, ''v208'', %L)', HIL, p->>'office'));
+    PERFORM _assert(_v208_sees(MUM, BOY) = NOTHING AND _v208_sees(KID, BOY) = NOTHING, '§189 (off): the module is off and the family reads a share');
+    PERFORM _as(COACH);
+    SELECT s.reason INTO why FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    PERFORM _assert(why = 'module_off', format('§189 (off): sharing answered %s', coalesce(why, 'ok')));
+    PERFORM _v208_do('UPDATE feature_suppression SET lifted_at = now(), lifted_by = hidden_by WHERE reason = ''v208''');
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %told:1%', '§189 (off): on again, she does not read it');
+    PERFORM _v207_moves(z, 'U14F');
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %' AND _v208_sees(KID, BOY) LIKE 'V207: %', '§189 (side): the share did not move up with him');
+    PERFORM _as(COACH);
+    SELECT count(*) INTO n FROM development_note_share;
+    PERFORM _assert(n = 0, '§189 (side): his old coach still reads the share');
+    SELECT s.reason INTO why FROM note_share_take_back(sh, 'other') s;
+    PERFORM _assert(why = 'no_such_share', format('§189 (side): his old coach took it back (%s)', coalesce(why, 'ok')));
+    PERFORM _v207_moves(z, 'U13F');
+
+    -- (whose), (back)
+    PERFORM _as((p->>'second')::uuid);
+    SELECT s.reason INTO why FROM note_share_take_back(sh, 'other') s;
+    PERFORM _assert(why = 'no_such_share', format('§189 (whose): a colleague took it back (%s)', coalesce(why, 'ok')));
+    PERFORM _as(MUM);
+    INSERT INTO notification_read (notification_id, person_id) VALUES (nid, MUM);
+    PERFORM _v208_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', COACH));
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'V207: %/batting/- %', format('§189 (whose): a coach who has left is named: %s', _v208_sees(MUM, BOY)));
+    PERFORM _as((p->>'second')::uuid);
+    SELECT s.reason INTO why FROM note_share_take_back(sh, 'replaced') s;
+    PERFORM _assert(why = 'reason_required', format('§189 (back): the system''s own reason was taken (%s)', coalesce(why, 'ok')));
+    SELECT s.ok, s.reason INTO ok_, why FROM note_share_take_back(sh, 'names_another_child') s;
+    PERFORM _assert(ok_, format('§189 (whose): the author has left, and a colleague could not take it back (%s)', why));
+    PERFORM _v208_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''coach'', %L, ''U13F'')', COACH, HIL));
+    PERFORM _assert(_v208_sees(KID, BOY) = 'taken back/-/-/no day rows:0 notes:0 told:0 log:0', format('§189 (back): he reads %s', _v208_sees(KID, BOY)));
+    PERFORM _assert(_v208_sees(MUM, BOY) = 'taken back/-/-/no day rows:0 notes:0 told:1 log:0', format('§189 (back): she had opened it, and reads %s', _v208_sees(MUM, BOY)));
+    FOREACH k IN ARRAY ARRAY['principal', 'coach', 'mum', 'self', 'director', 'office'] LOOP
+      PERFORM _as((coalesce(z->>k, p->>k))::uuid);
+      SELECT count(*) INTO n FROM my_notifications m WHERE m.title = 'A shared note was taken back' AND m.subject_person_id = BOY;
+      PERFORM _assert(n = CASE k WHEN 'principal' THEN 1 ELSE 0 END, format('§189 (whose): %s has %s notices that it was taken back', k, n));
+    END LOOP;
+
+    PERFORM _as(COACH);
+    SELECT s.ok, s.id INTO ok_, sh2 FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    PERFORM _assert(ok_ AND _v208_sees(MUM, BOY) LIKE 'V207: %; taken back/%', '§189 (back): shared again, she does not read the note and then the line');
+    PERFORM _as(COACH);
+    PERFORM * FROM note_withdraw(NOTE);
+    SELECT s.taken_back_reason INTO got FROM development_note_share s WHERE s.id = sh2;
+    PERFORM _assert(got = 'note_withdrawn' AND position('V207' IN _v208_sees(MUM, BOY)) = 0, format('§189 (back): the note was withdrawn, and its share reads %s', got));
+    PERFORM _as(COACH);
+    SELECT s.reason INTO why FROM note_share(NOTE, 'V207: the coach''s own note about him.') s;
+    PERFORM _assert(why = 'no_such_note', format('§189 (refused): a withdrawn note answered %s', coalesce(why, 'ok')));
+
+    -- (words)
+    BEGIN
+      INSERT INTO development_note_share (note_id, player_id, school_id, body, observed_on, shared_by) VALUES (NOTE, BOY, HIL, 'x', sa_today(), COACH);
+      PERFORM _assert(false, '§189 (words): the application wrote a share past its door');
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    got := _v208_readers();
+    PERFORM _assert(got = 'note_share note_share_follows_note note_share_notice_reach note_share_take_back shared_notes', format('§189 (words): the shares are read by %s', got));
+    got := _v208_logged(BOY);
+    PERFORM _assert(got = 'shared:3 taken_back:2', format('§189 (words): the log reads %s', got));
+
+    -- (left): he and his mother keep what was shared, and nothing new is.
+    PERFORM _as(COACH);
+    INSERT INTO development_note (player_id, school_id, author_id, body) VALUES (BOY, HIL, COACH, 'Keep your head still.') RETURNING id INTO nid;
+    PERFORM * FROM note_share(nid, 'Keep your head still.');
+    PERFORM _v208_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, sa_today(), ''finished'', %L)', BOY, HIL, p->>'office'));
+    PERFORM _assert(_v208_sees(MUM, BOY) LIKE 'Keep your head still.%', format('§189 (left): she reads %s', _v208_sees(MUM, BOY)));
+    PERFORM _as(COACH);
+    SELECT count(*) INTO n FROM development_note_share;
+    SELECT s.reason INTO why FROM note_share(nid, 'Keep your head still.') s;
+    PERFORM _assert(n = 0 AND why = 'no_such_note', format('§189 (left): he left, and his coach reads %s shares and shares again: %s', n, coalesce(why, 'ok')));
+  END;
+  PERFORM set_config('app.scope', '', true);
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/208 (section 189) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

@@ -328,7 +328,7 @@ RETURNS TABLE (player_id uuid, body text, about_discipline text, observed_on dat
     FROM development_note_share s
    WHERE s.player_id = p_player AND s.taken_back_reason IS DISTINCT FROM 'replaced'
      AND note_share_family_reads(s.player_id, s.school_id)
-   ORDER BY s.shared_at DESC, s.id
+   ORDER BY s.shared_at DESC, s.taken_back_at DESC NULLS FIRST, s.id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The share's notice: read by whoever in his family reads the share, and gone
