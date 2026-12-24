@@ -38,7 +38,7 @@
  *                                     unless I_UNDERSTAND_THIS_ERASES_EVERY_SCRBRD_RECORD=1
  *   node tools/migrate.mjs --seed     apply, then load 98_seed_pilot.sql
  *   node tools/migrate.mjs --verify   apply, then run 99_rls_verify.sql
- *   node tools/migrate.mjs --verify --part 3/4
+ *   node tools/migrate.mjs --verify --part 3/6
  *                                     the same with one part of its sections
  *                                     (tools/verify-parts.mjs), as CI runs it
  *

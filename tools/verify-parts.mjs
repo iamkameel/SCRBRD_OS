@@ -3,9 +3,9 @@
  * db/99_rls_verify.sql in parts, so CI can run it side by side (24 Dec 2026:
  * one run of the whole file took 3 h 05 min on a runner and held every merge).
  *
- *   node tools/migrate.mjs --verify --part 3/4    run one part (needs a migrated, seeded database)
+ *   node tools/migrate.mjs --verify --part 3/6    run one part (needs a migrated, seeded database)
  *   node tools/verify-parts.mjs                   which sections are in which part
- *   node tools/verify-parts.mjs --print 3/4       one part's SQL, to stdout
+ *   node tools/verify-parts.mjs --print 3/6       one part's SQL, to stdout
  *
  * A part's own sections are neighbours: from the one named in PARTS up to the
  * next part's first. So a section is always one part's own, its neighbours',
@@ -34,9 +34,10 @@ import { dirname, join } from "node:path";
 import { sections } from "./verify-until.mjs";
 
 /** The section each part starts at. */
-export const PARTS = ["1", "89", "126", "127"];
+export const PARTS = ["1", "89", "126", "127", "163", "184"];
 /** Run in their own part, never again ahead of a later one. */
-export const SLOW = ["42", "47", "50", "52", "78", "83", "89", "91", "94", "100", "104", "106", "107", "118", "119", "121", "125", "126"];
+export const SLOW = ["42", "47", "50", "52", "78", "83", "89", "91", "94", "100", "104", "106", "107", "118", "119", "121", "125", "126",
+  "127", "130", "131", "134", "141", "142", "157", "161", "162", "163"];
 
 const CLOSE = "  RAISE NOTICE '%', pg_temp._v_section_summary();";
 const PASSED = "  RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';";
@@ -73,7 +74,7 @@ export function cutPart(text, k, starts = PARTS, slow = SLOW) {
   return out.join("\n");
 }
 
-/** "3/4" to 3, or a sentence saying what is wrong with it. */
+/** "3/6" to 3, or a sentence saying what is wrong with it. */
 export function partNumber(spec, n = PARTS.length) {
   const m = /^(\d+)\/(\d+)$/.exec(spec ?? "");
   if (!m || Number(m[2]) !== n || Number(m[1]) < 1 || Number(m[1]) > n) throw new Error(`--part wants k/${n} with 1 <= k <= ${n} (got "${spec ?? ""}")`);
