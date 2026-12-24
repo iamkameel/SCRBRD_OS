@@ -24,7 +24,8 @@
  *   fixtureRows()     one fixture's rows (S7, S3, S6, S1, S8/O4, S10, S9, O5),
  *                     each a COUNT with its source, owner, the queue's clock
  *                     and one door; a failed read is a row that says so.
- *   officeReader() / officeRows()   the office list O1, O2, O3 (O6 is a tap).
+ *   officeReader() / officeRows()   the office list O1, O2, O3, and the
+ *                     principal's Friday row O7 (O6 is a tap).
  *   groupByDay() / headerOf()       date then team; the header's three numbers.
  *   resultsReader() / resultRows()  OFFICIAL_RESULT (db/114): the results the
  *                     reader may confirm or settle (R1 to confirm, R2 blocked,
@@ -159,7 +160,7 @@ const HOUR = 3600e3;
 /**
  * @typedef {object} Row
  * @property {string} id
- * @property {string} rule        "S7" | "S3" | "S6" | "S1" | "O4" | "S10" | "S9" | "O5" | "O1" | "O2" | "O3" | "O6" | "read"
+ * @property {string} rule        "S7" | "S3" | "S6" | "S1" | "O4" | "S10" | "S9" | "O5" | "O1" | "O2" | "O3" | "O6" | "O7" | "read"
  * @property {"open" | "info" | "could_not_read"} state   a failed read is a row that says so (I08); `info` is drawn and counted as none
  * @property {string} fact        one sentence in the source's own words, with its count
  * @property {number} count
@@ -664,7 +665,7 @@ export function officeRows({ school, may, requests = [], claims = [], register =
   }
   if (may.pupils) {
     if (parentLinks == null) unread.push(unreadRow(`office:${school}:read:parentlinks`, "parentLinks", "the week's parent links", errors.parentLinks ?? null, school));
-    else if (parentLinks.friday && parentLinks.unread && parentLinks.principal && parentLinks.may_sign) rows.push(mk({ id: `office:${school}:O2L`, rule: "O2", count: 1,
+    else if (parentLinks.friday && parentLinks.unread && parentLinks.principal && parentLinks.may_sign) rows.push(mk({ id: `office:${school}:O2L`, rule: "O7", count: 1,
       fact: "This week's parent links are waiting for you to read them",
       source: SOURCE.parentLinks, owner: "the principal", action: { kind: "parentlinks", label: "Read them", school } }));
   }

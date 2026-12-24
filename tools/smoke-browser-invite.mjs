@@ -427,6 +427,8 @@ try {
     const o = await open("/", at);
     ok("the office signs in", await devSignIn(o, OFFICE));
     await go(o.page, "squad");
+    await tid(o.page, `squad-team-${SIDE}`).click({ timeout: 8000 }).catch(() => {});
+    await afterReads(o.page, 800);
     await tid(o.page, `squad-open-${M.id}`).click({ timeout: 8000 }).catch(() => {});
     await afterReads(o.page, 1200);
     await boyAction(o.page, "edit-profile").first().click({ timeout: 8000 }).catch(() => {});
