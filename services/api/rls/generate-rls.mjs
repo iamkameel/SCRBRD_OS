@@ -611,9 +611,14 @@ const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
  *
  * guardian (db/207, Kameel 24 Dec 2026: "Parents must be able to see what a
  * child can see"): the three reads `selfaccess` holds of the boy's own record.
+ * coach (db/225): asking for a correction, a capability db/24 brought and a
+ * later file grants him; rls.test.mjs holds db/24 to the holders it named.
  * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
  */
 export const GRANTED_SINCE_01 = Object.freeze({
+  coach: Object.freeze({
+    "scoring.amend.request":   "225_coach_on_the_day.sql",
+  }),
   guardian: Object.freeze({
     "player.development.read": "207_parent_sees_child.sql",
     "player.workload.read":    "207_parent_sees_child.sql",

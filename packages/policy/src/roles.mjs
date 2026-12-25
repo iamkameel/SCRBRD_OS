@@ -366,6 +366,9 @@ const BUNDLES = {
     // SCRBRD-124: the side's boys arriving by lift, and "with us" (db/70, §1.6).
     "transport.lift.receive",
     "scoring.start", "scoring.edit", "scoring.finalise",
+    // db/225 (Kameel, 24 Dec 2026): a finished match he scored himself, and no
+    // other (scoring_amend_asks()); somebody else decides it.
+    "scoring.amend.request",
     // SCRBRD-120: the lower side's match went into the paper book; he types
     // it in from the photos, and somebody else confirms it.
     "scoring.import.read", "scoring.import.write",

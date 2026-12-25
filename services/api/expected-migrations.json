@@ -209,5 +209,6 @@
   "218_umpires_over.sql",
   "219_fixture_put_right.sql",
   "220_staying_signed_in.sql",
-  "221_ground_word.sql"
+  "221_ground_word.sql",
+  "225_coach_on_the_day.sql"
 ]

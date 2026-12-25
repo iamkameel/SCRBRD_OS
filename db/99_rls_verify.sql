@@ -73148,6 +73148,49 @@ $m130$;
   -- └── db/216 (section 196) ─────────────────────────────────────────
 
 
+  -- ┌── db/225 (section 205) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§205 What a coach needs on the day (db/225)');
+  DECLARE
+    sch uuid; oth uuid; m uuid; v text; n int;
+  BEGIN
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V225 Home', 'v212-d'), (gen_random_uuid(), 'V225 Away', 'v212-dd')$q$);
+    sch := _v212_school('d'); oth := _v212_school('dd');
+    PERFORM _v212_role('dcoach', 'coach', sch); PERFORM _v212_role('dcoach2', 'coach', sch); PERFORM _v212_role('ddir', 'directorofsport', sch);
+    PERFORM _v212_role('daway', 'coach', oth); PERFORM _v212_role('dscorer', 'scorer', sch); PERFORM _v212_role('dman', 'facilities', sch);
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
+      (%L, ''1XI'', %L, ''1XI'', ''V225 Away'', now() - interval ''1 day'', ''cricket'', ''T20'', 20, ''live'')', sch, oth));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch))::uuid;
+    PERFORM _v212_do(format('INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value)
+      VALUES (%L, %L, 1, 1, 0, %L, ''v225'', ''v225-1'', 1, now(), ''ball'', ''Nb'', 6)', m, sch, _v212_id('dcoach')));
+
+    -- (ask) the coach who scored it, once it is finished; not another coach, not the visitors', not who decides it.
+    PERFORM _as(_v212_id('dcoach'));
+    PERFORM _assert(NOT scoring_amend_asks(m), '§205 (ask): a coach asked about a match still being scored');
+    PERFORM _v212_do(format('ALTER TABLE match DISABLE TRIGGER USER')); PERFORM _v212_do(format('UPDATE match SET status = ''complete'' WHERE id = %L', m));
+    PERFORM _v212_do(format('ALTER TABLE match ENABLE TRIGGER USER'));
+    PERFORM _assert(scoring_amend_asks(m), '§205 (ask): the coach who scored it may not ask');
+    INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by) VALUES (m, sch, 'v225-1', 'Four byes, not a six.', app_user_id());
+    PERFORM _as(_v212_id('dscorer')); PERFORM _assert(scoring_amend_asks(m), '§205 (ask): the school''s scorer lost it');
+    FOREACH v IN ARRAY ARRAY['dcoach2', 'daway', 'ddir', 'dman'] LOOP
+      PERFORM _as(_v212_id(v));
+      PERFORM _assert(NOT scoring_amend_asks(m), format('§205 (ask): %s may ask', v));
+      BEGIN
+        INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by) VALUES (m, sch, 'v225-2', 'x', app_user_id());
+        PERFORM _assert(false, format('§205 (ask): %s asked', v));
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    END LOOP;
+    -- (decide) never him: he holds no approval, and with one given him he is still the one who asked.
+    v := _v212_sql(format('SELECT id FROM scoring_amendment WHERE match_id = %L', m));
+    PERFORM _as(_v212_id('dcoach'));
+    PERFORM _assert((SELECT NOT d.ok AND d.reason = 'not_permitted' FROM scoring_amendment_decide(v::uuid, true, NULL) d), '§205 (decide): the coach decided');
+    PERFORM _v212_role('dcoach', 'directorofsport', sch); PERFORM _as(_v212_id('dcoach'));
+    PERFORM _assert((SELECT NOT d.ok FROM scoring_amendment_decide(v::uuid, true, NULL) d), '§205 (decide): he decided his own under another role');
+    PERFORM _v212_do(format('DELETE FROM role_assignment WHERE person_id = %L AND role = ''directorofsport''', _v212_id('dcoach')));
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/225 (section 205) ─────────────────────────────────────────
+
+
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
