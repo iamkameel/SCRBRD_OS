@@ -15,7 +15,7 @@ import {
   SHOWN, STATE_WORDS, appointmentOf, fixtureState, isTodayOrNext, mayScore, nextToPrepare, pendingWords,
   prepLines, resumeItems, saDay, scorerFixtures, scorerLanding,
 } from "../src/lib/scorerHome.js";
-import { pendingByMatch } from "../src/lib/deviceMatches.js";
+import { outboxIdOf, pendingByMatch } from "../src/lib/deviceMatches.js";
 import { combineReads, readState } from "../src/lib/readState.js";
 
 let pass = 0, fail = 0;
@@ -187,6 +187,13 @@ group("Resume: what this device is mid-way through");
      && pendingWords(1) === "1 to send · open the pad to send it. They're safe on this phone." && pendingWords(0) === "Scoring on this phone · all sent");
   ok("no signal: said first, and that they are safe (slice 4, Flow C)", pendingWords(2, false) === "No signal · 2 to send. They're safe on this phone."
      && pendingWords(0, false) === "Scoring on this phone · all sent");
+  // A check book (db/183) is saved as `check-<id>` and queued as `<id>#check`: it is still that fixture, kept as his own book.
+  const book = { matchId: "check-a", events: ev, savedAt: 9, cfg: { ...cfg("a"), checkBook: true } };
+  const asBook = (serverMatches) => resumeItems({ saved: [book], pending: new Map([["check-a", 2]]), serverMatches })[0];
+  ok("a check book resumes as the fixture it is kept for, with the server and without", [asBook(null), asBook(server)].every((r) =>
+    r?.matchId === "a" && r.match?.id === "a" && r.match.checkBook === true && r.openable && r.pending === 2), asBook(null));
+  ok("...counted by its own queue", outboxIdOf(book) === "a#check" && outboxIdOf(saved[0]) === saved[0].matchId);
+  ok("a pen's log is never opened as a check book", offline.every((r) => r.checkBook === false && !r.match?.checkBook));
   ok("a practice id never reaches here (its log is under practice:)", resumeItems({ saved: [], pending: new Map(), serverMatches: null }).length === 0);
   // Kameel, 17 Dec 2026: with no server to ask, the card named the side "U16B" alone and its day "To be arranged".
   const named = resumeItems({ saved: [{ matchId: "n", events: ev, savedAt: 1,

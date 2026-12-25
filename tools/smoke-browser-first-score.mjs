@@ -271,8 +271,8 @@ try {
   phase = "reload";
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(1500);
-  ok("a reload signs out, by design (Q25), and says so", await until(() => has("no-school-signed-out")), (await text()).slice(0, 200));
-  await tap("no-school-sign-in-again");
+  ok("a reload signs out, by design (Q25): the sign-in page, and nothing of the match without a sign-in",
+     await until(() => has("login-title")) && !(await has("held-matches")) && !(await has("no-school-title")), (await text()).slice(0, 200));
   await google(idToken(UID, EMAIL));
   ok("signed in again: the no-school screen", (await has("pending-requests")) && (await has("no-school-title")));
   const id = ids[0];

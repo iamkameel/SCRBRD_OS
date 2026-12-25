@@ -236,6 +236,7 @@ Tick: Umpire, steps 8, 9, 10, 12, 13, 15, 16.
   - *He allows a seventh ball:* tap **One more ball in this over** on the sheet that asks for the next bowler, then key the ball.
   - *Fewer turned up than were named:* **Pad menu**, **Not eleven batting?**, tap who is not here. When nobody is left to come in, tap **No more batters** on **Batting order**.
   - *Somebody not on the list bats:* type his name on **Batting order**. He counts as one of the side.
+  - The phone restarts with no signal: open SCRBRD. If it asks you to sign in, tap **Carry on scoring** on your match. When the signal returns, tap **Sign in** on the pad and see **Sent**.
 - *Step 10, during play.* At each over's end see whether the books agree. If the pill reads **No signal**, keep scoring. See it fall to **Sent** when the signal returns.
 - *Step 12, results.* After the second innings tap **Match Complete**. Wait for **Sent**.
 

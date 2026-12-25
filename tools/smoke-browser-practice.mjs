@@ -171,6 +171,15 @@ const phone = () => page.evaluate(async () => {
   return out;
 });
 
+/** From the sign-in page to the shell, as the seeded scorer. */
+const signIn = async () => {
+  await click(/Get Started|Log In/, 5000);
+  await page.waitForTimeout(600);
+  await click(/Scorer/, 4000);
+  await click(/^Sign In$/, 5000);
+  await page.waitForTimeout(2200);
+};
+
 /** From the shell to the scorer's start screen, at 390. */
 const openScorer = async () => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -209,11 +218,7 @@ try {
   await page.goto(`${ORIGIN}/`, { waitUntil: "networkidle" });
 
   group("Signing in as a scorer, and opening the scorer's start screen");
-  await click(/Get Started|Log In/, 5000);
-  await page.waitForTimeout(600);
-  await click(/Scorer/, 4000);
-  await click(/^Sign In$/, 5000);
-  await page.waitForTimeout(2200);
+  await signIn();
   await openScorer();
   ok("the scorer's start screen offers Start Practice Match", await has("start-practice"), (await text()).slice(0, 300));
   ok("...and the list of practice matches", await has("practice-list-open"));
@@ -324,7 +329,13 @@ try {
   const askedBeforeReload = hintReqs().length;
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(2200);
+  // Nothing is scored yet, so there is no match to carry on with: he signs in again. That, and the shell's own reads
+  // on the way back to the pad, are a sign-in's and not the practice match's (a name in any of them still fails E).
+  ok("...the sign-in page, with no match offered: none has a ball", (await has("login-title")) && !(await has("held-matches")));
+  phase = "signin";
+  await signIn();
   await openScorer();
+  phase = "practice";
   await tap("start-practice");
   ok("a reload mid-setup: the draft is picked up where it was left, and says so", (await has("practice-draft-note")) && (await tid("practice-venue").inputValue()) === VENUE
     && (await tid("practice-overs-20").getAttribute("aria-checked")) === "true", (await text()).slice(0, 300));
@@ -529,6 +540,18 @@ try {
     await put(`practice:log:${nid}`, { ...log, matchId: nid, savedAt: Date.now() - 86400000 * 2 });
     db.close();
   });
+  // Off the pad with nobody signed in since the reload mid-over, and refreshed there: the sign-in page holds both.
+  await page.locator(".os-exit-scorer").first().click({ timeout: 4000 });
+  await page.waitForTimeout(1200);
+  await page.reload({ waitUntil: "networkidle" });
+  await afterReads(page, 1500);
+  const heldIds = await page.$$eval('[data-testid="held-matches"] [data-kind]', (els) => els.map((e) => e.dataset.testid));
+  ok("off the pad and refreshed: the sign-in page lists both practice matches, newest first, with no sign-in", (await has("login-title")) && heldIds.length === 2 && heldIds[1] === "held-practice-copy-two", heldIds.join());
+  ok("...said to be kept on this phone, with nothing to send", (await tid(`${heldIds[0]}-pending`).innerText().catch(() => "")) === "Kept on this phone only: nothing is sent");
+  ok("no sideways scroll at 390", await noSideways());
+  await tap(`${heldIds[0]}-open`);
+  await page.waitForTimeout(1500);
+  ok("...Carry on scoring opens the pad on the same score", (await board()) === "9 for 0, 1.1 overs", await board());
   await page.reload({ waitUntil: "networkidle" });
   await afterReads(page, 2500);
   ok("after another reload the start screen still offers Resume for the match in progress", await has("practice-resume-card"));

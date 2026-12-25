@@ -78,7 +78,8 @@ const PILOT_ACCOUNTS = [
 // `ended`: the last sign-in here was ended on purpose; the words are the same
 // whatever the reason. Where a real person has used this device and there is
 // no answer from a server, that is no signal, not a demonstration: `waiting`.
-function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended = false, toRead = null, onBack }) {
+// `held`: the matches this phone is scoring, and the way back to them (App.jsx HeldSlot), first on the page.
+function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended = false, toRead = null, held = null, onBack }) {
   const liveOnly = forPad || pageKept;
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
@@ -245,6 +246,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   return (
     <div style={{minHeight:"100vh",background:T.surface.canvas,display:"flex",alignItems:"center",justifyContent:"center",padding:"24px"}}>
       <div style={{width:"100%",maxWidth:"420px"}}>
+        {held}
         <div style={{textAlign:"center",marginBottom:"32px"}}>
           <img src={SCRBRD_LOGO} alt="SCRBRD" style={{height:"30px",objectFit:"contain",filter:"brightness(1.15)",marginBottom:"16px"}}/>
           {/* A title that is true on a first visit as on the hundredth (glossary review item 7): nobody is

@@ -90,6 +90,12 @@ export async function outboxCounts() {
 }
 
 /**
+ * What a saved log's queue is keyed by: its match, or for a check book (db/183) that book's own (lib/checkBook.js).
+ * @param {any} s
+ */
+export const outboxIdOf = (s) => (s?.cfg?.checkBook === true && s.cfg.matchId ? `${s.cfg.matchId}#check` : s?.matchId);
+
+/**
  * The saved logs of live fixtures on this device, and what each still has to
  * send. `ok` false when the saved logs could not be read at all; a count that
  * could not be read is null for every match (not zero: "nothing to send" over
@@ -101,6 +107,6 @@ export async function deviceMatches() {
   const saved = await savedMatchLogs();
   if (saved == null) return { ok: false, saved: [], pending: new Map(), outbox: null };
   const outbox = await outboxCounts();
-  const pending = new Map(saved.map((s) => [s.matchId, outbox ? outbox.pending.get(s.matchId) ?? 0 : null]));
+  const pending = new Map(saved.map((s) => [s.matchId, outbox ? outbox.pending.get(outboxIdOf(s)) ?? 0 : null]));
   return { ok: true, saved, pending, outbox };
 }
