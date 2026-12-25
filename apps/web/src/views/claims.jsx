@@ -74,9 +74,9 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
       <div style={sub()}>Asked {c.asked}{c.askedAgain ? `, and again ${c.askedAgain}` : ""}</div>
       {c.inactive && <div data-testid="claim-inactive" style={{ ...sub(), color: textOn(D.amber) }}>This account was deactivated. Look harder before you confirm.</div>}
       {c.heldBack && <div data-testid="claim-held-back" style={{ ...sub(), marginTop: "6px", maxWidth: "62ch", color: D.textPrimary }}>{c.heldBack}</div>}
-      {!c.addressesWithheld && !c.heldBack && (
+      {!c.addressesWithheld && (!c.heldBack || c.otherConfirms) && (
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
-          <Act disabled={busy} onClick={onConfirm} data-testid="claim-confirm" aria-label={`Confirm ${c.name}'s Google sign-in`}>{busy ? "Working…" : "Confirm it is them"}</Act>
+          {!c.otherConfirms && <Act disabled={busy} onClick={onConfirm} data-testid="claim-confirm" aria-label={`Confirm ${c.name}'s Google sign-in`}>{busy ? "Working…" : "Confirm it is them"}</Act>}
           {!c.parent && <Act danger disabled={busy} onClick={onIssueCode} data-testid="claim-code" aria-label={`Issue ${c.name} a code instead`}>Issue a code instead</Act>}
           <Act danger disabled={busy} onClick={onDecline} data-testid="claim-decline" aria-label={`Decline ${c.name}'s Google sign-in`}>Decline</Act>
         </div>

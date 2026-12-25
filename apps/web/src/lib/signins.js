@@ -84,7 +84,7 @@ export const accountSignInLine = (d) => [d.live ? d.added && `Since ${d.added}` 
  */
 export const removeSignInWords = (name, { last, parent }) =>
   `This signs ${name} out everywhere, on every device, and they are told. This Google account can't open their account again.`
-  + (!last ? "" : parent ? " To let them back in, add another Google address of theirs to the family list." : " To let them back in, issue them a sign-in code.");
+  + (!last ? "" : parent ? " To let them back in, add another Google address of theirs to the family list. The principal is told, and somebody other than you lets the new one in." : " To let them back in, issue them a sign-in code.");
 
 /**
  * What there is to judge a waiting sign-in by (db/215): whose parent, who listed
@@ -100,13 +100,13 @@ export function claimFacts(c) {
   if (c.listed_by) lines.push(`Listed by ${c.listed_by}${c.listed_on ? ` on ${day(c.listed_on)}` : ""}`);
   if (c.google === "first") lines.push(c.parent ? "This would be her first sign-in" : "No Google account has opened this account before");
   if (c.google === "has") lines.push("Another Google account already opens this account");
-  if (c.google === "removed") lines.push("The Google account that opened this account before was removed");
+  if (c.google === "removed") lines.push(`The Google account that opened this account before was removed${c.removed_by ? ` by ${c.removed_by}` : ""}${c.removed_on ? ` on ${day(c.removed_on)}` : ""}`);
   return lines;
 }
 
 /**
  * The claims list: one line a person at the office reads.
- * @param {{ id: string, user_id: string, account_name: string, account_email: string, account_active: boolean, presented_email: string, provider: string, requested_at: string, last_requested_at?: string | null, parent?: boolean | null, withheld?: string | null, asking?: boolean | null, boys?: { name: string, side: string | null }[] | null, listed_by?: string | null, listed_on?: string | null, google?: string | null }} c
+ * @param {{ id: string, user_id: string, account_name: string, account_email: string, account_active: boolean, presented_email: string, provider: string, requested_at: string, last_requested_at?: string | null, parent?: boolean | null, withheld?: string | null, asking?: boolean | null, boys?: { name: string, side: string | null }[] | null, listed_by?: string | null, listed_on?: string | null, google?: string | null, removed_by?: string | null, removed_on?: string | null }} c
  */
 export function describeClaim(c) {
   return {
@@ -130,6 +130,8 @@ export function describeClaim(c) {
     facts: claimFacts(c),
     // db/215: why this reader does not answer her, in words; null where she may.
     heldBack: c.withheld ? CLAIM_HELD_BACK[c.withheld] ?? CLAIM_HELD_BACK.guardian_link_yours : null,
+    // db/215: he removed a member of staff's or a pupil's last one: not his to confirm, still his to decline or give a code.
+    otherConfirms: c.withheld === "sign_in_removed_by_you" && c.parent !== true,
     // A different address is worth a second look. The same one is the usual case.
     sameAddress: c.account_email != null && c.presented_email != null
       && String(c.account_email).toLowerCase() === String(c.presented_email).toLowerCase(),
@@ -142,6 +144,7 @@ export const CLAIM_WITHHELD = "This is a pupil's account. Its addresses are show
 /** Said on a parent's claim to somebody who may answer the school's others (db/215): the server's own two sentences. @type {Record<string, string>} */
 export const CLAIM_HELD_BACK = Object.freeze({
   guardian_link_yours: "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office.",
+  sign_in_removed_by_you: "You removed a sign-in from this account, so somebody else confirms the next one: a colleague at the office or, for a parent, the principal or the director of sport.",
   guardian_own_family: "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport.",
 });
 

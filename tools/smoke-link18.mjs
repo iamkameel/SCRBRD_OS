@@ -181,6 +181,8 @@ try {
   group("1. A pupil's link is open; a club member's ends on his birthday; none for an adult");
   const establish = async (token, player, guardianId) => {
     const e = await api(`/api/players/${player}/guardians`, { method: "POST", token, body: { guardianId, relationship: "parent" } });
+    // Whoever made a link never checks it (db/216; smoke-guardian proves it): this one was made by somebody else.
+    await q(`update assignment_subject set created_by = null where player_id = $1 and verification_state = 'pending'`, [player]);
     const v = await api(`/api/players/${player}/guardians/verify`, { method: "POST", token, body: { guardianId, consentVersion: "popia-2026-01" } });
     return e.status === 200 && e.body?.ok === true && v.body?.ok === true;
   };

@@ -32,6 +32,7 @@ const OWNER = ownerUrl();
 const APP = appUrl();
 
 const HIL        = "11111111-1111-1111-1111-111111111111";
+const PRINCIPAL  = "88888888-0000-0000-0000-000000000016";  // principal, Hilton
 const REGISTRAR  = "88888888-0000-0000-0000-00000000000c";  // schooladmin, Hilton
 const REG_WES    = "88888888-0000-0000-0000-00000000000d";  // schooladmin, Westville
 const SARAH      = "88888888-0000-0000-0000-000000000007";  // head of sport, U16B coach, guardian ×2
@@ -199,6 +200,11 @@ try {
   ok("a guardian cannot verify their own link",
      (await call(NEW_PARENT, "select * from guardian_link_verify($1,$2,'popia-2026-01')",
                  [NEW_PARENT, P_U13])).reason === "not_permitted");
+  ok("whoever made the link does not check it (db/216)",
+     (await call(REGISTRAR, "select * from guardian_link_verify($1,$2,'popia-2026-01')",
+                 [NEW_PARENT, P_U13])).reason === "guardian_link_yours");
+  const remade = async (player) => q("update assignment_subject set created_by = $2 where player_id = $1 and verification_state = 'pending'", [player, PRINCIPAL]);
+  await remade(P_U13); // as if the principal had made it: the office is then the second person
   const ver = await call(REGISTRAR, "select * from guardian_link_verify($1,$2,'popia-2026-01')",
                          [NEW_PARENT, P_U13]);
   ok("the office verifies it", ver.ok === true);
@@ -244,7 +250,7 @@ try {
      (await call(REGISTRAR, REVOKE_LINK, [SARAH, P_DLAMINI, null, null])).reason === "last_verified_link");
   await q(`insert into app_user (id, school_id, email, name, role)
            values ($1,$2,'second@example.invalid','P Dlamini','parent')`, [SECOND_GUA, HIL]);
-  await call(REGISTRAR, "select * from guardian_link_establish($1,$2,'parent')", [SECOND_GUA, P_DLAMINI]);
+  await call(PRINCIPAL, "select * from guardian_link_establish($1,$2,'parent')", [SECOND_GUA, P_DLAMINI]);
   await call(REGISTRAR, "select * from guardian_link_verify($1,$2,'popia-2026-01')", [SECOND_GUA, P_DLAMINI]);
   const rev = await call(REGISTRAR, REVOKE_LINK, [SARAH, P_DLAMINI, "family_left", "moved out of the province"]);
   ok("...and permitted once a second guardian is in place", rev.ok === true);
@@ -332,7 +338,7 @@ try {
     await q(`insert into app_user (id, school_id, email, name, role)
              values ($1,$2,'gated.parent@example.invalid','T Gated','parent')`, [GATED, HIL]);
     ok("the office establishes her link",
-       (await call(REGISTRAR, "select * from guardian_link_establish($1,$2,'parent')", [GATED, P_CELE])).ok === true);
+       (await call(PRINCIPAL, "select * from guardian_link_establish($1,$2,'parent')", [GATED, P_CELE])).ok === true);
     ok("...and verifies it without the terms",
        (await call(REGISTRAR, "select * from guardian_link_verify($1,$2,null::text)", [GATED, P_CELE])).ok === true);
     ok("she reads nothing of him: not his row",
@@ -416,8 +422,11 @@ try {
           body: { guardianId: HTTP_PARENT } })).status === 403);
     ok("...and the child is not yet registered", (await state(P_SITHOLE)) === "pending_verification");
 
+    const own = await api(`/api/players/${P_SITHOLE}/guardians/verify`, {
+      method: "POST", token: reg, body: { guardianId: HTTP_PARENT } });
+    ok("...whoever made it is told somebody else checks it", own.status === 403 && own.body?.error === "guardian_link_yours", JSON.stringify(own.body));
     const ver = await api(`/api/players/${P_SITHOLE}/guardians/verify`, {
-      method: "POST", token: reg, body: { guardianId: HTTP_PARENT, consentVersion: "popia-2026-01" } });
+      method: "POST", token: await devLogin("principal@example.invalid"), body: { guardianId: HTTP_PARENT, consentVersion: "popia-2026-01" } });
     ok("the office verifies it over HTTP", ver.body?.ok === true);
     ok("...and the child is registered", (await state(P_SITHOLE)) === "active");
 
