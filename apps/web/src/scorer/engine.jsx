@@ -2337,6 +2337,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // into the log the scorer is confirming — along with its own unsent toss
   // set aside with the rest.
   const handoverLogRef=useRef(null);
+  const penTakenRef=useRef(false);   // the handover sheet is closing on the phone that has just taken the pen
   const handoverRebaseRef=useRef(false);
   const [asideCount,setAsideCount]=useState(0);
   const takeHandedOverLog=async(rows,fold)=>{
@@ -2967,6 +2968,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           // comparison made at the claim (takeHandedOverLog).
           syncRef.current?.reattach(newEpoch,handoverLogRef.current??[],{rebase:handoverRebaseRef.current});
           handoverLogRef.current=null;
+          penTakenRef.current=true;
         }}
         onCancelled={(newEpoch)=>{
           // The arming device took the token back (the protocol's cancel is
@@ -2974,7 +2976,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           // generation.
           if(newEpoch!=null)syncRef.current?.reattach(newEpoch,[],{rebase:true});
         }}
-        onClose={()=>setModal(null)}/>
+        onClose={()=>{
+          // The pen taken with no innings open: the toss is this phone's question now.
+          const ask=penTakenRef.current&&(!tossRef.current||tossBackRef.current.length>0)&&!eventsRef.current.some(l=>standing(l??[]).length>0);
+          penTakenRef.current=false;
+          setModal(ask?"toss":null);
+        }}/>
     );
 
     // The Laws audit, F7: runs off the bat that did not reach the rope.
