@@ -100,7 +100,7 @@ RETURNS TABLE (match_id uuid, ground_id uuid, for_day date, word_id uuid, word t
     SELECT f.*, w.id AS wid, w.word AS said, w.said_at, w.next_at, w.reason, w.said_by, s.stood_at, s.stood_by,
            coalesce(w.word = 'not_yet' AND w.next_at <= now(), false) AS late,
            to_char(w.next_at AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI')
-             || CASE WHEN (w.next_at AT TIME ZONE 'Africa/Johannesburg')::date = f.d THEN ''
+             || CASE WHEN (w.next_at AT TIME ZONE 'Africa/Johannesburg')::date = (w.said_at AT TIME ZONE 'Africa/Johannesburg')::date THEN ''
                      ELSE to_char(w.next_at AT TIME ZONE 'Africa/Johannesburg', '" on "Dy') END AS nxt,
            to_char(w.said_at AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI')
              || CASE WHEN (w.said_at AT TIME ZONE 'Africa/Johannesburg')::date = f.d THEN ''

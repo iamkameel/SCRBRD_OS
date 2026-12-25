@@ -138,8 +138,11 @@ export const FINALISE_TIMEOUT_MS = 45000;
  *
  * `keepalive` lets the request outlive the page that sent it (a log written as
  * a tap hands the phone to its dialler or to WhatsApp). Off unless asked.
+ *
+ * `kept`: the caller holds this write on the phone and sends it again itself (lib/groundKept.js), so
+ * with no signal the page doesn't say "Not saved".
  */
-export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false } = {}) {
+export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false, kept = false } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
   // A write makes every shared read stale: the screen that wrote re-reads
@@ -271,7 +274,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       body: text,
       signal: ctl.signal,
       ...(keepalive ? { keepalive: true } : {}),
-    }).catch((e) => { if (sent) noAnswer(method !== "GET"); throw e; });
+    }).catch((e) => { if (sent) noAnswer(method !== "GET" && !kept); throw e; });
     if (sent) heard();
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).

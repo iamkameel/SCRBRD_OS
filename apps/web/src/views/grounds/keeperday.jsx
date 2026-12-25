@@ -75,7 +75,7 @@ const wireFor = (/** @type {string} */ who) => {
     pitch: (/** @type {string} */ id) => row("pitch_report", `?matchId=${id}`),
     ground: (/** @type {string} */ id) => row("ground_conditions", `?groundId=${id}`),
     closures: async (/** @type {string} */ id) => { mine(); return (await api(`/api/grounds/${id}/closures`))?.closures ?? []; },
-    post: async (/** @type {string} */ path, /** @type {any} */ body = {}) => { mine(); return api(path, { method: "POST", body }); },
+    post: async (/** @type {string} */ path, /** @type {any} */ body = {}) => { mine(); return api(path, { method: "POST", body, kept: !path.startsWith("/api/ground-closures/") }); },
   };
 };
 
@@ -338,6 +338,16 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
     const says = may && (spoken.length > 0 || waiting.length > 0);
     const lookTimes = lookAgain(nowMs, day);
     const told = "The school, both sides' families, the visiting coach and the umpires";
+    const why = is("why", g.id) && (
+      <div role="group" aria-label="Why can't it be played on?" data-testid="gk-why" style={{ marginBottom: "12px" }}>
+        <p style={sayStyle({ fontWeight: 700 })}>{says ? "Why can't it be played on?" : "Why? One tap closes it until tonight."}</p>
+        {says && <p style={sayStyle()}>{told} are told it is in doubt, and the ground is closed for the day. The school decides whether the match is off.</p>}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+          {WHY.map((w) => <PictureButton key={w.word} picture={w.picture} word={w.word} onClick={() => (says ? say(g, { word: "cant", reason: w.code }) : shut(g, w))} testid={`gk-why-${w.picture}`}/>)}
+          <PictureButton picture="undo-2" word="Cancel" onClick={() => setOpen(null)} testid="gk-why-cancel"/>
+        </div>
+      </div>
+    );
     const unread = closureRead.ready && signedIn() && g.live !== false && !closureRead.byGround[g.id];
     return (
       <>
@@ -375,7 +385,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
                   <BigButton onClick={() => setOpen(null)}>Cancel</BigButton>
                 </div>
               </div>
-            ) : !is("why", g.id) && (
+            ) : is("why", g.id) ? why : (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                 <PictureButton picture="check" word="Ready" on={spoken[0]?.word === "ready"} onClick={() => say(g, { word: "ready" })} testid="gk-ready"/>
                 <PictureButton picture="clock" word="Not yet" on={spoken[0]?.word === "not_yet"} onClick={() => setOpen({ what: "again", id: g.id })} testid="gk-not-yet"/>
@@ -397,16 +407,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         {words && <p data-testid="gk-now-words" style={sayStyle()}>{words}</p>}
         {where("ground", g.id, "gk-now")}
         {is("ground", g.id) && <GroundTaps ground={g} held={held} entry={kept.ground[g.id]} unread={!!conditions.error && !held} today={today} onSave={keep("ground", g.id)} onClose={() => setOpen(null)}/>}
-        {is("why", g.id) && (
-          <div role="group" aria-label="Why can't it be played on?" data-testid="gk-why" style={{ marginBottom: "12px" }}>
-            <p style={sayStyle({ fontWeight: 700 })}>{says ? "Why can't it be played on?" : "Why? One tap closes it until tonight."}</p>
-            {says && <p style={sayStyle()}>{told} are told it is in doubt, and the ground is closed for the day. The school decides whether the match is off.</p>}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              {WHY.map((w) => <PictureButton key={w.word} picture={w.picture} word={w.word} onClick={() => (says ? say(g, { word: "cant", reason: w.code }) : shut(g, w))} testid={`gk-why-${w.picture}`}/>)}
-              <PictureButton picture="undo-2" word="Cancel" onClick={() => setOpen(null)} testid="gk-why-cancel"/>
-            </div>
-          </div>
-        )}
+        {!says && why}
         <div style={{ display: "grid", gap: "8px" }}>
           {may && !is("ground", g.id) && <BigButton data-testid="gk-open-now" onClick={() => setOpen({ what: "ground", id: g.id })}><Picture name="heavy" size={24}/>The ground now</BigButton>}
           {may && !says && day === today && !is("why", g.id) && !kept.closure[g.id] && !closures.some((c) => standsAt(c, nowMs)) && (

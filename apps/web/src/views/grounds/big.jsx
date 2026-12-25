@@ -13,6 +13,7 @@ export const sayStyle = (sx) => ({ fontFamily: D.body, fontSize: "15px", lineHei
 
 /** The pictures nobody else draws, on the icons' own 24 grid: a boot stud in ground that takes it more or less, a roller, speed. */
 const DRAWN = {
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2",
   hard: "M2 14h20 M9 4h6l-3 9z",
   firm: "M2 14h7l3 3 3-3h7 M9 6h6l-3 9z",
   soft: "M2 12h5l5 8 5-8h5 M8 6h8l-4 11z",

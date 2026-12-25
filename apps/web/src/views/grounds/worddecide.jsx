@@ -11,10 +11,14 @@ import { useState } from "react";
 import { D, textOn } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { refreshGroundWords, toDecide, useGroundWords } from "../../lib/groundWord.js";
-import { saClock } from "../../lib/saTime.js";
+import { saClock, saDate } from "../../lib/saTime.js";
 import { sidesLine } from "../../lib/matchCentre.js";
-import { Card } from "../../ui/primitives.jsx";
+import { BentoCard } from "../../ui/surfaces.jsx";
+import { dayWords } from "../../lib/league.js";
 import { BigButton, sayStyle } from "./big.jsx";
+
+/** Why he said it, for the people deciding. @type {Record<string, string>} */
+const WHY = { standing_water: "Standing water. ", soft: "Too soft. ", unsafe: "Unsafe surface. ", no_water: "No water. ", other: "Ask him why. " };
 
 /** @param {{ matches: any[], onOpen: (match: any) => void }} p */
 export function GroundDecide({ matches, onOpen }) {
@@ -34,10 +38,12 @@ export function GroundDecide({ matches, onOpen }) {
     if (!m) return null;
     const urgent = w.lapsed || (w.word === "cant" && !w.stoodAt);
     return (
-      <Card key={w.matchId} data-testid="ground-decide" data-match-id={w.matchId} data-urgent={urgent} sx={{ padding: "16px", marginBottom: "12px", borderLeft: `4px solid ${urgent ? D.rose : D.amber}` }}>
-        <h2 style={{ fontFamily: D.head, fontSize: "16px", fontWeight: 800, color: D.textPrimary, margin: "0 0 4px" }}>{m.time ?? ""} {sidesLine(m)}</h2>
+      <BentoCard key={w.matchId} level="a" title="Is the ground ready?" data-testid="ground-decide" data-match-id={w.matchId} data-urgent={urgent}>
+        <h3 style={{ fontFamily: D.head, fontSize: "16px", fontWeight: 800, color: D.textPrimary, margin: "0 0 4px" }}>
+          {w.day === saDate(Date.now()) ? "Today" : dayWords(w.day)}, {m.time}: {sidesLine(m)}
+        </h3>
         <p role="status" data-testid="ground-decide-word" style={sayStyle({ fontSize: "16px", fontWeight: 600, color: w.lapsed ? textOn(D.rose) : D.textPrimary })}>{w.sentence}</p>
-        <p style={sayStyle()}>{m.venue}{w.saidAt ? ` · said at ${saClock(w.saidAt)}${w.saidBy ? ` by ${w.saidBy}` : ""}` : ""}{w.stoodAt ? ` · left to stand at ${saClock(w.stoodAt)}${w.stoodBy ? ` by ${w.stoodBy}` : ""}` : ""}</p>
+        <p style={sayStyle()}>{WHY[w.reason ?? ""] ?? ""}{m.venue}{w.saidAt ? ` · said at ${saClock(w.saidAt)}${w.saidBy ? ` by ${w.saidBy}` : ""}` : ""}{w.stoodAt ? ` · left to stand at ${saClock(w.stoodAt)}${w.stoodBy ? ` by ${w.stoodBy}` : ""}` : ""}</p>
         {trouble?.id === w.matchId && <p role="alert" style={sayStyle({ color: textOn(D.rose) })}>{trouble.words}</p>}
         {asking === w.matchId ? (
           <div role="group" aria-label="Call it off?">
@@ -54,7 +60,7 @@ export function GroundDecide({ matches, onOpen }) {
             {w.word === "cant" && !w.stoodAt && <BigButton disabled={busy} data-testid="ground-decide-wait" onClick={() => act(w.matchId, `/api/matches/${w.matchId}/ground-word/wait`, { wordId: w.wordId })}>Wait</BigButton>}
           </div>
         )}
-      </Card>
+      </BentoCard>
     );
   });
 }

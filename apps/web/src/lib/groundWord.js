@@ -20,7 +20,7 @@ const EVERY_MS = 60000;
 /** The sentence at `now`. @param {GroundWord} w @param {number} now */
 export function wordAt(w, now) {
   if (w.word !== "not_yet" || !w.nextAt || w.lapsed || Date.parse(w.nextAt) > now) return w;
-  const due = saClock(w.nextAt) + (saDate(w.nextAt) === w.day ? "" : ` on ${new Date(w.nextAt).toLocaleDateString("en-GB", { weekday: "short", timeZone: "Africa/Johannesburg" })}`);
+  const due = saClock(w.nextAt) + (saDate(w.nextAt) === saDate(w.saidAt ?? w.nextAt) ? "" : ` on ${new Date(w.nextAt).toLocaleDateString("en-GB", { weekday: "short", timeZone: "Africa/Johannesburg" })}`);
   return { ...w, lapsed: true, sentence: `${SILENCE} It was due at ${due}.` };
 }
 
@@ -30,13 +30,12 @@ export function hasWord(match, now) {
   return !!day && (day === saDate(now) || day === saDate(now + 86400000)) && match.status !== "live";
 }
 
-/** The four times he is offered: in an hour, 06:00, 07:30, noon; each the next one to come, up to the end of the match's day.
+/** The four times he is offered: in an hour, and 06:00, 07:30 and noon on the day of the match; none that has passed.
  * @param {number} now @param {string} day */
 export function lookAgain(now, day) {
   const end = Date.parse(`${day}T00:00:00+02:00`) + 86400000;
-  const next = (/** @type {string} */ hm) => { const t = Date.parse(`${saDate(now)}T${hm}:00+02:00`); return t > now ? t : t + 86400000; };
-  return [{ word: "In 1 hour", at: now + 3600000, key: "hour" }, ...["06:00", "07:30", "12:00"].map((hm) => ({ word: hm === "12:00" ? "Noon" : hm, at: next(hm), key: hm.replace(":", "") }))]
-    .filter((t) => t.at <= end);
+  return [{ word: "In 1 hour", at: now + 3600000, key: "hour" }, ...["06:00", "07:30", "12:00"].map((hm) => ({ word: hm === "12:00" ? "Noon" : hm, at: Date.parse(`${day}T${hm}:00+02:00`), key: hm.replace(":", "") }))]
+    .filter((t) => t.at > now && t.at <= end);
 }
 
 /** Those the decider must see, the undecided "can't" first. Ready and off are nobody's work. @param {GroundWord[]} rows @param {number} now */
@@ -70,9 +69,11 @@ export function refreshGroundWords() {
 function subscribe(/** @type {() => void} */ f) {
   listeners.add(f);
   if (held.who !== who() || Date.now() - held.at > 5000) refreshGroundWords();
-  timer ??= setInterval(refreshGroundWords, EVERY_MS);
-  return () => { listeners.delete(f); if (!listeners.size) { clearInterval(timer); timer = null; } };
+  if (!timer) { timer = setInterval(refreshGroundWords, EVERY_MS); document.addEventListener("visibilitychange", woken); }
+  return () => { listeners.delete(f); if (!listeners.size) { clearInterval(timer); timer = null; document.removeEventListener("visibilitychange", woken); } };
 }
+/** A phone taken out of a pocket reads at once: its timers slept with it. */
+const woken = () => { if (!document.hidden) refreshGroundWords(); };
 /** @returns {GroundWord[]} */
 export const useGroundWords = () => { const h = useSyncExternalStore(subscribe, () => held); return h.who && h.who === who() ? h.rows : NONE; };
 const NONE = /** @type {GroundWord[]} */ ([]);
