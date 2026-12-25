@@ -1,6 +1,6 @@
 # Identity numbers: collecting, sealing, matching and never showing them
 
-Design for Kameel's review (Fable, 17 Dec 2026). Status: **approved by Kameel on 24 Dec 2026: Q1 to Q12 as recommended, built before match 2.** Nothing is built yet. The parent's own door (Q3) waits for counsel (Q12); matching between schools stays off (Q11).
+Design for Kameel's review (Fable, 17 Dec 2026). Status: **approved by Kameel on 24 Dec 2026: Q1 to Q12 as recommended, built before match 2.** Sealing, the office's doors, the seventh condition and the duplicate refusal are built (db/232, 25 Dec; not pasted yet); the plain column's drop (§9 step 7) and officials' numbers are not. The parent's own door (Q3) waits for counsel (Q12); matching between schools stays off (Q11).
 
 **Kameel, 24 Dec 2026:** "Two boys with the same name should never have one joint record. They should each have their own individual record, and that would be governed by the identity number. That would make us, or allow us to identify each individual separately, even if their names are the same." So one number is one boy, whatever the names say; joining records is only ever for one boy entered twice, proved by the same number, and never for two boys.
 

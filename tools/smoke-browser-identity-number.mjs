@@ -18,7 +18,8 @@
  *      asked for no number.
  *   No answer the pages were sent, and no line of the server's, holds a number.
  *
- * Every number is invented. Leaves the database as it found it.
+ * Every number is invented. Leaves the database as it found it, but for the use
+ * log, which nothing may empty.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-identity-number.mjs
@@ -158,7 +159,7 @@ const fits = async (page, what, roots) => {
 };
 const token = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) })).json()).token;
 
-const OFFICE = "registrar@example.invalid", DIRECTOR = "director@example.invalid";
+const OFFICE = "registrar@example.invalid", DIRECTOR = "sarah@example.invalid";
 /** An invented SA ID number for a birthday: a good check digit, nobody's. */
 const saId = (born, seq) => { const b = born.replace(/-/g, "").slice(2) + seq + "08"; return b + luhnCheckDigit(b); };
 const Y = new Date().getUTCFullYear() - 14;
@@ -199,7 +200,7 @@ try {
   ok("she opens Squad", await go(a.page, "squad"));
   await tid(a.page, "squad-add").click(); await afterReads(a.page, 900);
   ok("the form says a number can't be kept yet, and asks for none", /can't be kept yet/.test(await inner(a.page, "add-player-number-not-kept")) && await tid(a.page, "add-player-number-value").count() === 0);
-  await fits(a.page, "the form without the keys", '[role="dialog"]');
+  await fits(a.page, "the form without the keys", '[data-testid="add-player-number-not-kept"]');
   await add(a.page, NAMES[0], { born: D1 });
   ok("he is on the roster by his date of birth", (await boy(NAMES[0])).length === 1);
   const bare = await fetch(`${API}/api/players`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await token(OFFICE)}` },
@@ -215,7 +216,7 @@ try {
   await go(P, "squad");
   await add(P, NAMES[1], { number: N1.slice(0, 12) + ((Number(N1[12]) + 1) % 10) });
   ok("one digit wrong is said beside the field", /One digit looks wrong/.test(await inner(P, "add-player-dob-note")), await inner(P, "add-player-dob-note"));
-  await fits(P, "the form with a number", '[role="dialog"]');
+  await fits(P, "the form with a number", '[data-testid="add-player-number"], [data-testid="add-player-dob-note"]');
   await add(P, NAMES[1], { number: N1 });
   const [t] = await boy(NAMES[1]);
   ok("he is on the roster, born on the day his number carries", t?.born === D1, JSON.stringify(t));
@@ -233,13 +234,14 @@ try {
   await add(P, NAMES[3], { number: N3 });
   ok("the second goes in with nobody asked: their numbers say they are two", (await boy(NAMES[3])).length === 2);
   await add(P, NAMES[3], { number: N4 });
-  ok("a third, of the first one's birthday too, is asked about once", /same name|called/i.test(await P.locator('[role="dialog"]').innerText()) && (await boy(NAMES[3])).length === 2);
+  ok("a third, of the first one's birthday too, is asked about once", /There is already a Walk Samename at the school/i.test(await P.locator('[role="dialog"]').innerText()) && (await boy(NAMES[3])).length === 2);
   await click(P, /A different boy/); await afterReads(P, 1200);
   ok("...and goes in", (await boy(NAMES[3])).length === 3, await P.locator('[role="dialog"]').innerText().catch(() => ""));
 
   group("5. One boy entered twice");
   await add(P, NAMES[4], { born: D1 });
   const profile = async (name) => {
+    await click(P, /^Not now$/i);
     await go(P, "squad");
     const search = P.locator("select", { has: P.locator("option", { hasText: name }) });
     if (await search.count()) await search.first().selectOption({ label: name });
@@ -273,7 +275,7 @@ try {
   ok("taken off, he has none and still plays", (await inner(P, "edit-number-line")).trim() === "No number given" && (await boy(NAMES[4]))[0].kind === "none", await inner(P, "edit-number"));
   await profile(NAMES[1]);
   ok("the first boy's profile, read again, is six digits", (await inner(P, "edit-number-line")).trim() === `${N1.slice(0, 6)}•••••••`, await inner(P, "edit-number"));
-  await go(P, "settings");
+  await go(P, "staff");
   ok("People counts who has one", /with a number on record/.test(await inner(P, "numbers-counts")), await inner(P, "identity-numbers"));
   await fits(P, "the office's card", '[data-testid="identity-numbers"]');
   ok("no errors on the page", o.errors.length === 0, o.errors.join(" | "));

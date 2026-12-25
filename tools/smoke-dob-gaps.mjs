@@ -32,7 +32,7 @@
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-dob-gaps.mjs
  */
-import { walkKeys } from "./walk-keys.mjs";
+import { sealedNumber, walkKeys } from "./walk-keys.mjs";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { bornFromSaId } from "@scrbrd/policy/sa-id";
@@ -238,7 +238,8 @@ try {
   const byId = await capture(P_U13, registrar, { idNumber: "1104075800085" });
   ok("the birthday is read out of the ID number", byId.status === 200 && byId.body?.bornFrom === "id_number", JSON.stringify(byId.body));
   ok("...the date it decodes to", (await q(`select to_char(born,'YYYY-MM-DD') b from player where id = $1`, [P_U13]))[0].b === "2011-04-07");
-  ok("...and the number itself is kept", (await q(`select id_number from player where id = $1`, [P_U13]))[0].id_number === "1104075800085");
+  ok("...and the number itself is kept, sealed", (await sealedNumber(q, P_U13)) === "1104075800085"
+     && (await q(`select id_number from player where id = $1`, [P_U13]))[0].id_number === null);
   ok("the gap is gone", !(await gaps(registrar)).some((r) => r.player_id === P_U13));
 
   group("\"Record it\": three refused tries a day for a boy, each one recorded (db/176; Kameel, 26 Nov 2026, Q2)");

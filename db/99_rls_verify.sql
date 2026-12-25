@@ -128,7 +128,8 @@ END $$ LANGUAGE plpgsql;
 -- trigger, and the record of the change, sees the session as it was.
 -- The order assumed: the session is blanked for every BEFORE trigger on
 -- player whose name sorts between the pair; as of db/173 that is
--- player_born_agrees_with_id alone (the check it is blanked for), and
+-- player_born_agrees_with_id alone (the check it is blanked for), with db/232's
+-- player_born_agrees_with_id_sealed, the same check of a sealed number, and
 -- player_pupil_claim_gone, the only other BEFORE trigger, sorts after it.
 DROP TRIGGER IF EXISTS _v173_fixture_before ON player;
 CREATE TRIGGER _v173_fixture_before BEFORE INSERT OR UPDATE OF born, id_number ON player
@@ -74740,7 +74741,7 @@ $m130$;
     HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES constant uuid := '22222222-2222-2222-2222-222222222222';
     OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c'; WOFF constant uuid := '88888888-0000-0000-0000-00000000000d';
     COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
-    DOS constant uuid := '88888888-0000-0000-0000-000000000003';
+    DOS constant uuid := '88888888-0000-0000-0000-000000000007';
     A uuid; B uuid; C uuid; W uuid; D date; NUM text; NUM2 text; r record; got text; k text; n int; U uuid; HERS uuid; ROW_ uuid;
   BEGIN
     PERFORM _v232_clear();
@@ -74862,7 +74863,7 @@ $m130$;
 
     -- (log)
     PERFORM _assert(_v232_uses(A) ~ '^profile:none profile:match add_player:match add_player:match profile:match', '§212 (log): his uses read ' || _v232_uses(A));
-    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM identity_number_use WHERE by_id = %L AND player_id IS NULL AND why = ''add_player'' AND result = ''none''', OFFICE)) = '2', '§212 (log): a number nobody has');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM identity_number_use WHERE by_id = %L AND player_id IS NULL AND why = ''add_player'' AND result = ''none'' AND at >= now()', OFFICE)) = '2', '§212 (log): a number nobody has');
     FOREACH k IN ARRAY ARRAY['UPDATE identity_number_use SET result = ''none''', 'DELETE FROM identity_number_use', 'TRUNCATE identity_number_use'] LOOP
       BEGIN PERFORM _v212_do(k); PERFORM _assert(false, '§212 (log): ' || k); EXCEPTION WHEN check_violation THEN NULL; END;
     END LOOP;

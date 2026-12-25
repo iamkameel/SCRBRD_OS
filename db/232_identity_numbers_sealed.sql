@@ -183,7 +183,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
-CREATE OR REPLACE TRIGGER player_number_rules BEFORE INSERT OR UPDATE OF born, id_number ON player
+CREATE OR REPLACE TRIGGER player_born_agrees_with_id_sealed BEFORE INSERT OR UPDATE OF born, id_number ON player
   FOR EACH ROW EXECUTE FUNCTION player_number_rules();
 
 -- ── 5 · The office writes one ──────────────────────────────────────
