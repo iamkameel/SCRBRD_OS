@@ -170,6 +170,14 @@ nothing in OS today.
 | Week before | Groundskeeper register | `groundskeeper-profiles`, `groundskeepers`, `groundskeeper/[groundskeeperId]` | **has** — staff records via `StaffView.jsx`, ground-report authorship via `facility.manage` |
 | Match day | Groundskeeper's own mobile checklist | `facilities/groundskeeper`, `groundskeeper/mobile`, `groundskeeper/dashboard` | **has** — `GroundskeeperDayView` (`grounds/keeperday.jsx`), the landing screen of whoever holds `facility.manage` without `team.manage`: the week on his grounds, "Can't be played on" and "Open again", the ground now, and the pitch report in taps, kept on the phone without signal. It tells nobody yet; the log, the strips and the word "ready" are later slices of `docs/design/GROUND_STAFF.md` |
 
+### Everyone (added December 2026; no AG counterpart was looked for)
+
+| Phase | Job | AG routes | OS status |
+|---|---|---|---|
+| Anytime | Being told by email, confirming an address, stopping | | **has, switched off** — the email setting in Settings and on a parent's Home (`emailHere.jsx`), and the two signed-out pages an email's links open (`/api/email/confirm`, `/api/email/stop`) (#576) |
+| Anytime | The sign-in running out over an open page | | **has** — a cover over the page until the same person signs in again (`shell/SignInCover.jsx`); the scoring pad is never covered (#577) |
+| Match day | A scorer's phone refreshed with no signal | | **has** — the matches this phone holds, offered on the sign-in page (`auth/HeldMatches.jsx`) (#577) |
+
 ### Sport hubs outside cricket
 
 | Phase | Job | AG routes | OS status |

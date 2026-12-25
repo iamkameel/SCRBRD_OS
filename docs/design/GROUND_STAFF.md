@@ -1,6 +1,6 @@
 # The ground staff's own part of SCRBRD: the design
 
-Fable, 24 Dec 2026, for Kameel to decide from. Slice 0 is built (25 Dec 2026); the rest is not. Read: `DayOfView.jsx` (`GroundskeeperDayView`, `QuickPitchForm`), `grounds/groundday.jsx`, `lib/groundsDay.js`, `FieldsView.jsx`, db/00 (`ground`), db/08 (`ground_condition`, `match_pitch_report`, `match_weather`), db/67 (parent, ends, closures, windows), `conditionsRoutes` in `events-api.mjs`, the planner, queue and notifications designs, `venue.mjs`, `SCREEN_MAP.md:165-171`.
+Fable, 24 Dec 2026, for Kameel to decide from. **Status, 25 Dec 2026:** slice 0 is live (#577, commit 6010dd85, no migration); slices 1 to 7 are not built, so the screen tells nobody yet. Read: `DayOfView.jsx` (`GroundskeeperDayView`, `QuickPitchForm`), `grounds/groundday.jsx`, `lib/groundsDay.js`, `FieldsView.jsx`, db/00 (`ground`), db/08 (`ground_condition`, `match_pitch_report`, `match_weather`), db/67 (parent, ends, closures, windows), `conditionsRoutes` in `events-api.mjs`, the planner, queue and notifications designs, `venue.mjs`, `SCREEN_MAP.md:165-171`.
 
 ## Kameel's five calls (25 Dec 2026)
 
