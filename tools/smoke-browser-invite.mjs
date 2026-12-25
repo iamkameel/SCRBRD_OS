@@ -219,7 +219,9 @@ try {
     ok("the school's name and the side", /Hilton College/.test(await tid(s.page, "join-link-school").innerText()) && (await tid(s.page, "join-link-side").innerText()).trim() === SIDE, t);
     ok("Sign in with Google", /Sign in with Google/.test(await tid(s.page, "join-link-google").innerText()));
     ok("no boy, no coach, no count", !/Inviteui|Walk Coach|requests|waiting|follows/i.test(t), t);
-    ok("it asked the server for the link and nothing else", s.requests.length === 1 && s.requests[0] === `GET /api/join/${TOK}`, s.requests.join(" | "));
+    // Staying signed in asks whether it is on (/api/health): no person's session and no data.
+    ok("it asked the server for the link, whether staying signed in is on, and nothing else",
+       s.requests.filter((r) => r === `GET /api/join/${TOK}`).length === 1 && s.requests.every((r) => r === `GET /api/join/${TOK}` || r === "GET /api/health"), s.requests.join(" | "));
     const fl = await floors(s.page, '[data-testid="join-link"]');
     ok("12px and 44px", !fl.small.length && !fl.tiny.length && !fl.wide, [...fl.small, ...fl.tiny].join(" | "));
     await s.ctx.close();

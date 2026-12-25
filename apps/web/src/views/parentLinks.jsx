@@ -81,8 +81,8 @@ export function LinkNote({ playerId }) {
   return words ? <p role="status" data-testid="link-note" style={{ ...strong(), width: "100%", margin: 0 }}>{words}</p> : null;
 }
 
-/** The links, a card each. @param {{ rows: any[], testid?: string }} p */
-function LinkRows({ rows, testid = "week-link" }) {
+/** The links, a card each; `said`: whether each has been read, where the list holds both. @param {{ rows: any[], testid?: string, said?: boolean }} p */
+function LinkRows({ rows, testid = "week-link", said = false }) {
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: "10px 0 0", display: "grid", gap: "8px" }}>
       {rows.map((r) => (
@@ -91,7 +91,7 @@ function LinkRows({ rows, testid = "week-link" }) {
           <p style={{ ...strong(), fontSize: "14px", fontWeight: 600, margin: 0 }}>{r.player || "A boy who has moved school"}{r.team ? ` · ${r.team}` : ""}</p>
           {!r.family && <p style={{ ...strong(), margin: "2px 0 0" }}>{r.parent || "An account"}{r.address ? ` · ${r.address}` : ""}</p>}
           <p style={{ ...dNote(), margin: "2px 0 0" }}>{linkRowWords(r)}</p>
-          <p style={{ ...dNote(), margin: "2px 0 0" }} data-testid="week-link-read">{linkReadWords(r)}</p>
+          {(said || r.yours || r.family) && <p style={{ ...dNote(), margin: "2px 0 0" }} data-testid="week-link-read">{linkReadWords(r)}</p>}
         </li>
       ))}
     </ul>
@@ -127,7 +127,7 @@ function WeekBack({ schoolId, today }) {
         {to !== today && <DBtn quiet onClick={() => setTo(today)} testid="week-links-now">The last seven days</DBtn>}
       </div>
       {week.rows.length === 0 && <p style={dNote()} data-testid="week-links-none">No parent was linked and no link ended in these seven days.</p>}
-      <LinkRows rows={week.rows} testid="week-link-back"/>
+      <LinkRows rows={week.rows} testid="week-link-back" said/>
     </div>
   );
 }

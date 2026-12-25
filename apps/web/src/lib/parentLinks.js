@@ -17,7 +17,7 @@ export function linkRowWords(r) {
   // His own family's row: when, and no more.
   if (r.family) return `${r.what === "ended" ? "Ended" : "Linked"} ${on}`;
   if (r.what === "ended") return `Ended ${on} ${r.by ? `by ${r.by}` : "by the system, as he left or came of age"}`;
-  return `Linked ${on} ${DOORS[/** @type {keyof typeof DOORS} */ (r.door)] ?? ""}${r.by ? `, ${r.by}` : ""}`;
+  return `Linked ${on}, ${DOORS[/** @type {keyof typeof DOORS} */ (r.door)] ?? ""}${r.by ? `, ${r.by}` : ""}`;
 }
 
 /** Who has read it, or who will. @param {any} r */
