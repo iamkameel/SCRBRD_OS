@@ -74019,6 +74019,56 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   -- └── db/224 (section 204) ─────────────────────────────────────────
 
+  -- ┌── db/228 (section 208) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§208 The bowling watch reads one day (db/228)');
+  --   (day)   his overs in two matches of one day are counted together; those of another day are not
+  --   (his)   no over in any log belongs to a bowler no ball of that match names, so the count misses none
+  --   (one)   the watch asks for that day's matches alone, and is closed as it was
+  --   (side)  a boy on no side past his limit: his ball is taken, and the coach of the side he bowls for is told
+  -- MUTATIONS (the live function, each red at its named line): only this match's log
+  -- counted → (day) the second match; db/223's body again → (one).
+  DECLARE
+    boy uuid; lim integer; m uuid[] := '{}'; v uuid; t timestamptz; w text;
+    f_over text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, bowler_id, payload)
+      SELECT %1$L, ''11111111-1111-1111-1111-111111111111'', %2$s * 6 + g, 1, 0, (SELECT u.id FROM app_user u WHERE u.email = ''scorer@example.invalid''), ''v228'', ''v228-'' || %1$L || ''-'' || (%2$s * 6 + g), %2$s * 6 + g, now(), ''ball'', ''run'', 0, %3$L, ''{}''
+        FROM generate_series(1, %4$s) g';
+    f_day text := 'SELECT string_agg(b.overs || '' of '' || b.allowed || '' on '' || b.bowled_on, '', '') FROM bowling_breach b WHERE b.bowler_id = %L AND b.kind = ''day'' AND b.bowled_on = ''2026-03-07''';
+  BEGIN
+    boy := _v212_sql('SELECT p.id FROM player p, LATERAL bowling_directive_for(p.id, date ''2026-03-07'') d
+      WHERE p.school_id = ''11111111-1111-1111-1111-111111111111'' AND p.team_code IS NOT NULL AND d.max_overs_per_day IS NOT NULL ORDER BY d.max_overs_per_day, p.id LIMIT 1');
+    PERFORM _assert(boy IS NOT NULL, '§208: no boy in the seed has a limit for the day');
+    lim := _v212_sql(format('SELECT d.max_overs_per_day FROM bowling_directive_for(%L, date ''2026-03-07'') d', boy));
+    -- A morning and an afternoon match on one day, and one the day before.
+    FOREACH t IN ARRAY ARRAY['2026-03-07 08:00+02', '2026-03-07 14:00+02', '2026-03-06 14:00+02']::timestamptz[] LOOP
+      v := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (''11111111-1111-1111-1111-111111111111'', ''1XI'', ''V228'', %L, ''cricket'', ''T20'', 50, ''scheduled'') RETURNING id', t));
+      m := m || v;
+    END LOOP;
+
+    -- (day)
+    PERFORM _v212_do(format(f_over, m[3], 0, boy, 6));
+    FOR i IN 0 .. lim - 1 LOOP PERFORM _v212_do(format(f_over, m[1], i, boy, 6)); END LOOP;
+    PERFORM _assert(_v212_sql(format(f_day, boy)) IS NULL, format('§208 (day): at his limit of %s, with one the day before, he is over it: %s', lim, _v212_sql(format(f_day, boy))));
+    PERFORM _v212_do(format(f_over, m[2], 0, boy, 1));
+    w := _v212_sql(format(f_day, boy));
+    PERFORM _assert(w IS NOT DISTINCT FROM format('%s of %s on 2026-03-07', lim + 1, lim), format('§208 (day): the second match of the day: %s', w));
+
+    -- (his)
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM bowler_over o WHERE NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.bowler_id = o.bowler_id AND b.match_id = o.match_id AND b.kind IN (''ball'', ''over_call''))') = '0',
+      '§208 (his): an over belongs to a bowler no ball of that match names');
+
+    -- (one)
+    PERFORM _assert((SELECT p.prosecdef AND p.prosrc ~ 'o\.match_id = ANY \(ARRAY\(' FROM pg_proc p WHERE p.oid = 'bowling_breach_watch()'::regprocedure),
+      '§208 (one): the watch reads every match there is');
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'bowling_breach_watch()', 'EXECUTE'), '§208 (one): the application may call it');
+
+    -- (side)
+    boy := _v212_sql(format('INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born) SELECT p.school_id, NULL, ''Verify TwoTwoEight Boy'', 228, ''bowler'', p.born + 1 FROM player p WHERE p.id = %L RETURNING id', boy));
+    PERFORM _v212_do(format(f_over, m[1], 100, boy, 6 * (lim + 1)));
+    w := _v212_sql(format('SELECT string_agg(n.team_code || '' '' || n.scope_level, '','') FROM notification n WHERE n.subject_person_id = %L AND n.kind = ''welfare''', boy));
+    PERFORM _assert(w ~ '^1XI team(,1XI team)*$', format('§208 (side): a boy on no side past his limit: told %s', w));
+  END;
+  -- └── db/228 (section 208) ─────────────────────────────────────────
+
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

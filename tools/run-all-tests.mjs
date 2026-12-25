@@ -302,6 +302,7 @@ const SUITES = [
   // the resume credential, an outbox that cannot open, a result declared with
   // balls still to send.
   ["pad-sync", "apps/web/test/pad-sync.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["held-send", "apps/web/test/held-send.test.mjs"],
   // Practice Match, phase 1: a pasted list read, the squad limits, the display
   // name, the cfg startMatch takes, a reload that loses nothing (score, wickets,
   // overs, batters, bowler, undo), no route to the sync path or to any normal
