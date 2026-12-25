@@ -1836,6 +1836,7 @@ export function deriveMatch(events = [], ctx = {}) {
     // Set on the line above when it was missing.
     /** @type {LogEvent[]} */ (byInnings.get(i)).push(ev);
   }
+  for (const [i, evs] of byInnings) if (!standing(evs).length) byInnings.delete(i);   // its opening was taken back: no innings yet
   const folded = foldMatch(byInnings, ctx);
   const indices = [...byInnings.keys()].sort((a, b) => a - b);
   // `indices` are byInnings' own keys, and foldMatch folds each.
@@ -1861,7 +1862,8 @@ export function deriveMatch(events = [], ctx = {}) {
 export function deriveInningsList(eventsByInnings = [], ctx = {}) {
   /** @type {Map<number, LogEvent[]>} */
   const byInnings = new Map();
-  eventsByInnings.forEach((evs, i) => { if (evs?.length) byInnings.set(i, evs); });
+  // An innings whose opening was taken back is no innings yet.
+  eventsByInnings.forEach((evs, i) => { if (evs?.length && standing(evs).length) byInnings.set(i, evs); });
   const folded = foldMatch(byInnings, ctx);
   return eventsByInnings.map((_, i) => folded.get(i) ?? null);
 }

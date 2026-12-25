@@ -110,6 +110,26 @@ export function TakeBackClose({ onTakeBack, busy = false, said = null }) {
   );
 }
 
+/** An innings' opening, taken back as a whole: read back once, because several entries go together. */
+export function OpeningBackKey({ what, onAsk }) {
+  useTheme();   // read from T as it draws
+  return <button type="button" data-testid="opening-back" className="pressBtn" style={{ ...key(false), marginBottom: "14px", overflowWrap: "anywhere" }} onClick={onAsk}>Undo: {what}</button>;
+}
+export function OpeningBackSheet({ what, goes, then, onConfirm, onClose }) {
+  useTheme();   // read from T as it draws
+  return (
+    <Sheet title={`Undo: ${what}?`} onClose={onClose}>
+      <div data-testid="opening-back-sheet" style={{ display: "grid", gap: "12px", paddingBottom: "8px" }}>
+        <p data-testid="opening-back-goes" style={{ ...smallOf(), fontSize: "15px", color: T.content.primary, overflowWrap: "anywhere" }}>
+          {goes.length ? `This goes too, and is asked again: ${goes.join("; ")}.` : "Nothing else has been entered."} {then}
+        </p>
+        <button type="button" data-testid="opening-back-confirm" className="pressBtn" style={key(true)} onClick={onConfirm}>Undo {what}</button>
+        <button type="button" data-testid="opening-back-cancel" className="pressBtn" style={key(false)} onClick={onClose}>Keep it</button>
+      </div>
+    </Sheet>
+  );
+}
+
 /** "No more batters", on the batting order: said, read back, then written. */
 export function NoMoreBatters({ offer, onConfirm }) {
   useTheme();   // read from T as it draws

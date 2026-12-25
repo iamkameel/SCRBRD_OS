@@ -112,7 +112,7 @@ export function padLogFrom(server) {
 }
 
 /**
- * The innings a log is in: the last one with anything in it — or, when that
+ * The innings a log is in: the last one with anything standing in it — or, when that
  * is the first and a scorer has closed it, the second, whose start is the
  * next thing the pad asks for.
  * @param {PadLog} log
@@ -120,7 +120,7 @@ export function padLogFrom(server) {
  */
 export function inningsInPlay(log) {
   let i = 0;
-  for (let k = 0; k < log.length; k++) if ((log[k] ?? []).length) i = k;
+  for (let k = 0; k < log.length; k++) if (standing(log[k] ?? []).length) i = k;
   const evs = log[i] ?? [];
   if (i === 0 && evs.length && deriveInnings(evs).sealed) return 1;
   return i;

@@ -108,6 +108,7 @@ const SUITES = [
   ["correction", "packages/scoring/test/correction.test.mjs"],
   ["batting-side", "packages/scoring/test/batting-side.test.mjs"],
   ["umpires-over-pad", "apps/web/test/umpires-over.test.mjs"],
+  ["opening-back", "apps/web/test/opening-back.test.mjs"],
   // ── end SCRBRD-130 R1 ──
   // ── SCRBRD-130 R3 (db/74): venue par — the floor pinned with SQL, par at a point ──
   ["venue",    "packages/scoring/test/venue.test.mjs"],

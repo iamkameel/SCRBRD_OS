@@ -417,14 +417,14 @@ group("J. The toss (SCRBRD-075): first, before any event, or nothing goes");
   // Answered again while the first answer is on its way: both are settled, in turn.
   {
     const st = memoryStorage(), said = [];
-    /** @type {any} */ let let1;
-    const u = unattached(st, fakeServer(), { settleToss: (t) => { said.push(t.wonBy); return said.length === 1 ? new Promise((go) => { let1 = go; }) : Promise.resolve({ settled: true }); } });
+    /** @type {{go?: (v: any) => void}} */ const first = {};
+    const u = unattached(st, fakeServer(), { settleToss: (t) => { said.push(t.wonBy); return said.length === 1 ? new Promise((go) => { first.go = go; }) : Promise.resolve({ settled: true }); } });
     await u.engine.init(); await u.engine.attach(1);
     await u.engine.queueToss({ wonBy: "home", decision: "bat" });
     const p = u.engine.sync();
-    while (!let1) await new Promise((go) => setTimeout(go, 1));
+    for (let i = 0; i < 200 && !first.go; i++) await new Promise((go) => setTimeout(go, 1));
     await u.engine.queueToss({ wonBy: "away", decision: "bat" });
-    let1({ settled: true }); await p;
+    first.go?.({ settled: true }); await p;
     ok("a second answer is not lost behind the first", said.join() === "home,away" && u.engine.toss === null, said);
   }
 
