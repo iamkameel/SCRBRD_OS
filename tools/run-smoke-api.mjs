@@ -930,8 +930,8 @@ const WEIGHTS = {
   // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
   "browser-matchday-kit": 420,
   "browser-field-tap": 400,
-  // Not yet measured on CI: about 162 s locally with its reset (25 Dec 2026).
-  "browser-whole-match": 170,
+  // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
+  "browser-whole-match": 220,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
