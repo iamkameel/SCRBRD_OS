@@ -30633,10 +30633,13 @@ CREATE OR REPLACE FUNCTION _v214_pass(p_ago interval DEFAULT '13 hours') RETURNS
   UPDATE email_outbox SET due_at = now() WHERE sent_at IS NULL;
   UPDATE email_outbox SET sent_at = now() - p_ago WHERE sent_at IS NOT NULL;
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
--- Who has it: "tag:waiting" or "tag:sent", in order.
+-- This section's own people. Those earlier sections leave behind (a platform owner reads
+-- every school's notices) are emailed too, and not counted.
+CREATE OR REPLACE FUNCTION _v214_ours(p uuid) RETURNS boolean AS $$ SELECT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p AND u.email LIKE 'v212.m%') $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Who of them has it: "tag:waiting" or "tag:sent", in order.
 CREATE OR REPLACE FUNCTION _v214_has(p_notice uuid) RETURNS text AS $$
   SELECT coalesce(string_agg(split_part(split_part(u.email, '@', 1), '.', 2) || CASE WHEN o.sent_at IS NULL THEN ':waiting' ELSE ':sent' END, ' ' ORDER BY u.email), 'nobody')
-    FROM email_outbox o JOIN app_user u ON u.id = o.person_id WHERE o.notification_id = p_notice
+    FROM email_outbox o JOIN app_user u ON u.id = o.person_id WHERE o.notification_id = p_notice AND _v214_ours(u.id)
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- One about a match, for one person.
@@ -30689,7 +30692,7 @@ BEGIN
     PERFORM email_forget(p, r, ARRAY(SELECT unnest(ids) EXCEPT SELECT unnest(mine)));
     t := NULL;
     SELECT * INTO t FROM email_take(p, r, mine);
-    IF t.address IS NOT NULL THEN
+    IF t.address IS NOT NULL AND _v214_ours(p) THEN
       said := said || (split_part(split_part(t.address, '@', 1), '.', 2) || CASE WHEN t.urgent THEN '!' ELSE '' END || CASE WHEN t.soon THEN '~' ELSE '' END || ' '
                        || (SELECT string_agg((s->>'notices') || ' at ' || (s->>'name'), ' and ') FROM jsonb_array_elements(t.schools) s));
     END IF;
