@@ -903,6 +903,9 @@ export function eventRoutes({ pool, secret }) {
  */
 function amendmentRefusal(match, voidEv) {
   const why = lawsRefusal(match, voidEv);
+  // Taking an innings' opening back before play is the pen's own Undo, never an amendment.
+  const target = (match.events ?? []).flat().find((e) => e?.id != null && e.id === /** @type {any} */ (voidEv).target);
+  if (why === null && target?.kind === KIND.INNINGS_START) return REFUSAL.VOID_FOUNDATION;
   return why === REFUSAL.VOID_NOT_LATEST ? null : why;
 }
 
