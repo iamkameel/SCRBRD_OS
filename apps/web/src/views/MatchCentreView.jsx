@@ -26,6 +26,7 @@ import { useFeatures } from "../lib/features.js";
 import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
 import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
+import { PutRightFixture } from "./fixturePutRight.jsx";
 import { useDutyCoverage, useRows } from "../lib/live.js";
 import { cockpitGate, isWithin, withSwitches } from "../lib/cockpit.js";
 import { inCoachFilter } from "../lib/matchInspector.js";
@@ -284,6 +285,11 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             a fixture just postponed offers its new-date path (db/133). */}
         {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(
           <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
+        )}
+        {/* The side, the opponent, the format or the overs typed wrong, until
+            the pad begins (db/219). The same courtesy; the database decides. */}
+        {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(fresh.status==="upcoming"||fresh.status==="postponed")&&(
+          <PutRightFixture key={`right-${fresh.id}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>
         )}
         {/* Pro mode (db/170): the side's coach or the office asks, before the
             toss, for the shot and the field on every ball. couldAskProMode()

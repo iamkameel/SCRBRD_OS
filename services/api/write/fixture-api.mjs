@@ -78,6 +78,11 @@ export function fixtureRefusal(e) {
   if (e.code === "23514" && e.constraint === "match_status_transition") {
     return { status: 422, body: { error: "status_transition", detail: e.message } };
   }
+  // db/219: the side, opponent, format or overs once the pad has begun, or on
+  // a fixture that is over or called off.
+  if (e.code === "23514" && e.constraint === "match_put_right_before_play") {
+    return { status: 422, body: { error: "put_right_before_play", detail: e.message } };
+  }
   if (e.code === "23514") return { status: 422, body: { error: "invalid_fixture", detail: e.message } };
   // db/133 (decision 1): two fixtures on one ground at overlapping times. The
   // words name the clash — "U15A v Kearsney College is on No.1 Ground
@@ -210,15 +215,18 @@ export function fixtureRoutes({ pool, secret }) {
       return runAsPrincipal(pool, secret, req.headers?.authorization, (client) => insertFixture(client, params));
     }),
 
-    // POST /api/fixtures/:id { startsAt?, groundId?, status? }
+    // POST /api/fixtures/:id { startsAt?, groundId?, status?, competitionId?,
+    //                          teamCode?, opponent? | awaySchoolId+awayTeamCode,
+    //                          format?, overs? }
+    //   → { …, squadCleared }: how many boys came off the sheet with their side
     //
     // Rescheduling, postponing, putting back on and calling a match off.
     // Postponed is { status: "postponed" }; back on is { status: "scheduled",
     // startsAt } (a new date alone on a postponed fixture puts it back on
-    // too, db/133). The side is told of each by the database. Deliberately NOT the away side or
-    // the sport: both are frozen by triggers once there is a ball log, and
-    // before that they are better corrected by arranging the right fixture
-    // than by mutating the wrong one into it.
+    // too, db/133). And putting right what was typed wrong, until the pad
+    // begins (db/219): the side, the opponent, the format, the overs. The
+    // sport stays; another sport is another fixture. Everybody who would come
+    // is told of each by the database.
     amend: handle(async (req) => {
       const b = req.body || {};
       const when = b.startsAt == null ? null : new Date(b.startsAt);
@@ -227,26 +235,49 @@ export function fixtureRoutes({ pool, secret }) {
       // The competition it is played under (SCRBRD-114): a correction before
       // the first ball; db/61 refuses it once the match is scored.
       const competition = competitionOf(b.competitionId);
-      if (when === null && b.groundId === undefined && b.status == null && competition === undefined) throw err("nothing_to_change");
+      const team = b.teamCode == null ? null : String(b.teamCode).trim();
+      if (team === "") throw err("team_required");
+      const away = b.opponent == null && b.awaySchoolId == null ? null : awaySide(b);
+      if (away?.school && !UUID.test(String(away.school))) throw err("no_such_school_ground_or_sport", 404);
+      const format = b.format == null ? null : String(b.format).trim();
+      if (format === "") throw err("format_required_for_cricket");
+      const overs = b.overs == null || b.overs === "" ? null : Number(b.overs);
+      if (overs !== null && (!Number.isInteger(overs) || overs < 1 || overs > 120)) throw err("overs_invalid");
+      if (when === null && b.groundId === undefined && b.status == null && competition === undefined
+          && team === null && away === null && format === null && overs === null) throw err("nothing_to_change");
 
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        // Counted as the caller reads the sheet, for what the screen says after.
+        const picked = async () => Number((await client.query(
+          `select count(*) as n from match_squad where match_id = $1 and not withdrawn`, [req.params.id])).rows[0].n);
+        const before = team === null && away === null ? 0 : await picked();
         const { rows } = await client.query(
           `update match
               set starts_at = coalesce($2::timestamptz, starts_at),
                   ground_id = case when $3::boolean then $4::uuid else ground_id end,
                   status    = coalesce($5, status),
-                  competition_id = case when $6::boolean then $7::uuid else competition_id end
+                  competition_id = case when $6::boolean then $7::uuid else competition_id end,
+                  team_code = coalesce($8, team_code),
+                  away_school_id = case when $9::boolean then $10::uuid else away_school_id end,
+                  away_team_code = case when $9::boolean then $11 else away_team_code end,
+                  opponent = case when $9::boolean then $12 else opponent end,
+                  format = coalesce($13, format),
+                  overs = coalesce($14::smallint, overs)
             where id = $1
-           returning id, starts_at, ground_id, status, competition_id`,
+           returning id, starts_at, ground_id, status, competition_id, team_code, away_school_id, away_team_code, opponent, format, overs`,
           [req.params.id, when ? when.toISOString() : null,
            b.groundId !== undefined, b.groundId ?? null, b.status ?? null,
-           competition !== undefined, competition ?? null]);
+           competition !== undefined, competition ?? null,
+           team, away !== null, away?.school ?? null, away?.team ?? null, away?.label ?? null, format, overs]);
         // No row is either "no such fixture" or "not yours to move", and the
         // API must not distinguish them: telling somebody a fixture exists at a
         // school they have no assignment at is the disclosure.
         if (!rows.length) throw err("not_permitted", 403);
-        return { id: rows[0].id, startsAt: rows[0].starts_at,
-                 ground: rows[0].ground_id, status: rows[0].status, competitionId: rows[0].competition_id ?? null };
+        const f = rows[0];
+        return { id: f.id, startsAt: f.starts_at, ground: f.ground_id, status: f.status, competitionId: f.competition_id ?? null,
+                 team: f.team_code, awaySchool: f.away_school_id, awayTeam: f.away_team_code, opponent: f.opponent,
+                 format: f.format, overs: f.overs,
+                 squadCleared: team === null && away === null ? 0 : before - await picked() };
       });
     }),
 
