@@ -286,19 +286,25 @@ export function resumeItems({ saved, pending, serverMatches }) {
 
 /**
  * The sync words on Today (redesign slice 4; DESIGN_DIRECTION §2.2's scorer
- * line, §3.4 Flow C): "Scoring on this phone · all sent"; "3 to send · open
- * the pad to send them. They're safe on this phone."; with no signal, "No
- * signal · 3 to send. They're safe on this phone."; or a count this device
- * could not read. Only the pad sends (lib/sync.js PadSync), so the home says
- * where they go from (18 Nov 2026), as P0's note does.
+ * line, §3.4 Flow C): "Scoring on this phone · all sent"; "3 to send · they go
+ * by themselves while SCRBRD is open. They're safe on this phone."; with no
+ * signal, "No signal · 3 to send. They're safe on this phone."; what stops
+ * them, and the way into the pad; or a count this device could not read.
+ * `alone`: this phone sends for a closed pad (lib/heldSend.js), which it does
+ * only for somebody signed in; without it, only the pad sends.
  * @param {number|null} n
  * @param {boolean} [online]  the phone's own word (navigator.onLine); a phone that cannot say is taken as online
+ * @param {{alone?: boolean, why?: string|null}} [send]  `why`: whyWords() of what stopped them
  */
-export function pendingWords(n, online = true) {
+export function pendingWords(n, online = true, { alone = false, why = null } = {}) {
   if (n == null) return "Could not count what is still to send";
   if (n === 0) return "Scoring on this phone · all sent";
+  if (why) return `${n} to send. ${why} They're safe on this phone.`;
   if (!online) return `No signal · ${n} to send. They're safe on this phone.`;
-  return `${n} to send · open the pad to send ${n === 1 ? "it" : "them"}. They're safe on this phone.`;
+  const them = n === 1 ? "it" : "them";
+  return alone
+    ? `${n} to send · ${n === 1 ? "it goes by itself" : "they go by themselves"} while SCRBRD is open. They're safe on this phone.`
+    : `${n} to send · open the pad to send ${them}. They're safe on this phone.`;
 }
 
 // ── Preparation for the next fixture ─────────────────────────────────

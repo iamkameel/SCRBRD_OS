@@ -204,7 +204,7 @@ export const RETRY = new Set(["unreachable", "server_error", "busy"]);
  * @param {() => PadLog} args.padLog         the pad's log as it is now
  * @param {(log: PadLog) => boolean | void | Promise<boolean | void>} args.adopt
  * @param {(orphans: OutboxEvent[]) => void | Promise<void>} [args.restore]
- * @param {"open"|"restore"|"takeover"} [args.intent]   "open": a person opened the pad or asked to score
+ * @param {"open"|"restore"|"takeover"|"send"} [args.intent]   "send": the app, for a pad that is closed; "open": a person opened the pad or asked to score
  *        here; "takeover": a person read the server's last ball and pressed Take over (db/126)
  * @param {number|null} [args.takeoverEpoch]  the generation that person was shown (held_elsewhere's)
  * @returns {Promise<AttachResult>}
@@ -223,6 +223,16 @@ export async function tryAttach({ engine, server, padLog, adopt, restore, intent
   // A called-off match likewise (db/132).
   if (probe.reason === "match_complete" || probe.reason === "match_abandoned") return { ok: false, reason: probe.reason, reconcile: r };
   if (r.state === "fork") return { ok: false, reason: "fork", reconcile: r };
+  // Sent with nobody at the pad ("send"): anything but this device's own
+  // continuation of the server's log, under the token it last held, waits for
+  // the pad. The office may also have taken the token off it (idle, moved on).
+  if (intent === "send") {
+    const heldBefore = engine.heldEpoch != null;
+    if (!probe.ok && probe.epoch != null && probe.epoch !== engine.heldEpoch && (heldBefore || probe.state === "active")) {
+      return { ok: false, reason: "moved_on", reconcile: r };
+    }
+    if (r.state === "behind" || r.orphans.length) return { ok: false, reason: "behind", reconcile: r };
+  }
 
   // What the server has is sent, as far as this device is concerned: marked
   // before the pad can show it, so it is never queued (SCRBRD-075) — and for

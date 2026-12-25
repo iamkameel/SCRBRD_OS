@@ -19,6 +19,7 @@ import { SyncEngine, indexedDbStorage } from "@scrbrd/sync";
 import { api, signedIn } from "./api.js";
 import { failureReason } from "./sync.js";
 import { deviceId } from "./device.js";
+import { padTakes } from "./oneSender.js";
 import { booksLine } from "./scorers.js";
 
 const RETRY_MS = 4000;
@@ -44,11 +45,19 @@ export class CheckBookSync {
     this.reason = null;
     this.halted = false;
     this.timer = null;
+    /** @type {ReturnType<typeof padTakes> | null} */
+    this.turn = null;
     this.onOnline = () => { if (!this.stopped && !this.halted) this.engine?.sync().catch(() => {}); this.status(); };
     this.onOffline = () => this.status();
   }
 
+  /** This pad sends its book, and nothing else does while it is open (lib/oneSender.js). */
+  takeTurn() { return padTakes(`${this.matchId}#check`); }
+
   async open() {
+    this.turn = this.takeTurn();
+    if (this.turn) await this.turn.ready;
+    if (this.stopped) return null;
     const device = deviceId();
     const engine = new SyncEngine({
       matchId: this.matchId, deviceId: device, scorerId: this.userId ?? "", epoch: null, innings: 0, book: "check",
@@ -113,6 +122,7 @@ export class CheckBookSync {
       window.removeEventListener("online", this.onOnline);
       window.removeEventListener("offline", this.onOffline);
     }
+    this.turn?.release(this.engine?._inflight ?? undefined);
   }
 }
 

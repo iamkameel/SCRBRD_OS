@@ -103,6 +103,7 @@ import { SyncEngine, indexedDbStorage, tryAttach, tossDecision, padLogFrom, RETR
 import { fromRow, tossFromRow, standing } from "@scrbrd/scoring";
 import { api, signedIn, PAD_TIMEOUT_MS } from "./api.js";
 import { deviceId } from "./device.js";
+import { padTakes } from "./oneSender.js";
 import { isPracticeId, isPilotId } from "./persist.js";
 import { pilotWire, pilotUnwire } from "./pilotWire.js";
 import { padResumeSupported, loadPadCredential, mintPadCredential, forgetPadCredential, padApi, padEnded } from "./padKey.js";
@@ -177,7 +178,7 @@ export class PadSync {
    * @param {object} args
    * @param {string} args.matchId
    * @param {string|undefined} args.userId
-   * @param {"open"|"restore"|"takeover"} args.intent
+   * @param {"open"|"restore"|"takeover"|"send"} args.intent
    * @param {{padLog: () => any[][], adopt: (log: any[][]) => boolean, restore: (orphans: any[]) => void,
    *          followToss: (toss: any) => void, onStatus: (s: any) => void,
    *          forked?: (reconcile: any) => void | Promise<void>}} args.hooks
@@ -229,6 +230,8 @@ export class PadSync {
     this.hbTimer = null;
     /** A heartbeat in flight. */
     this.beating = false;
+    /** This pad's turn to send (lib/oneSender.js), from open() to stop(). @type {ReturnType<typeof padTakes> | null} */
+    this.turn = null;
     /** This device put the pen down from the end screen (db/171, release()). */
     this.released = false;
     /** Taking the pen again after a release: restamp every queued event to the new generation. */
@@ -309,6 +312,10 @@ export class PadSync {
    */
   async open() {
     if (isPracticeId(this.matchId)) { this.stopped = true; return null; }
+    // The app may be sending this match (lib/heldSend.js): it stops, and only then is the queue read.
+    this.turn = this.takeTurn();
+    if (this.turn) await this.turn.ready;
+    if (this.stopped) return null;
     const device = deviceId();
     const engine = new SyncEngine({
       matchId: this.matchId, deviceId: device, scorerId: this.userId ?? "", epoch: null, innings: 0,
@@ -351,6 +358,9 @@ export class PadSync {
     this.status();
     return engine;
   }
+
+  /** This pad sends its match, and nothing else does while it is open. */
+  takeTurn() { return padTakes(this.matchId); }
 
   /** The page came back into view: the screen lock and the lease, at once. */
   onVisible = () => {
@@ -1064,5 +1074,7 @@ export class PadSync {
     }
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisible);
     this.releaseWake();
+    // What is under way settles first: then the app may send what is left.
+    this.turn?.release(Promise.allSettled([this.attaching, this.reviewing, this.engine?._inflight]));
   }
 }

@@ -144,6 +144,8 @@ const HELD_ELSEWHERE = new Set(["held_other", "held_you", "handover"]);
 export const P0_WORDS = Object.freeze({
   queue: (/** @type {number} */ n) => `${n} to send · saved on this phone, not yet on SCRBRD`,
   queueNote: "It goes when there is signal and a sign-in. Open the pad to send it.",
+  // This phone sends for a closed pad (lib/heldSend.js).
+  queueAlone: "It goes by itself when there is signal, while SCRBRD is open.",
   held: (/** @type {number} */ n) => `${n} held for you to check`,
   heldNote: "SCRBRD did not take these. Open the pad to correct or discard each one.",
   lease: {
@@ -175,7 +177,7 @@ export const P0_WORDS = Object.freeze({
  * What needs the scorer first, in the order the brief gives: what is not yet
  * sent, a device that holds the scoring of a match on this phone, and events
  * held for him to check. Each names its match and opens the pad, where the
- * send, the take-over and the held list already live; nothing here sends,
+ * take-over and the held list live, and what the app could not send; nothing here sends,
  * claims or clears anything.
  *
  * @param {ReturnType<typeof nowItems>} now
@@ -186,15 +188,17 @@ export const P0_WORDS = Object.freeze({
  * @param {string | null} [o.device]  this phone's device id
  * @param {number} [o.at]              the clock
  * @param {{id: string, what: string, title?: string | null}[]} [o.failures]  record writes that did not save (lib/pilot.js writeFailures)
+ * @param {boolean} [o.alone]          this phone sends for a closed pad, with somebody signed in (lib/heldSend.js)
+ * @param {(it: any) => string | null} [o.whyOf]  what stopped a match's balls, in words (lib/oneSender.js), or null
  * @returns {{kind: "queue"|"lease"|"held"|"calloff"|"unread"|"write", key: string, matchId: string, title: string, label: string, note: string, item: any}[]}
  */
-export function p0Items(now, { fixtureStates = null, pilotSessions = null, device = null, at = 0, failures = [] } = {}) {
+export function p0Items(now, { fixtureStates = null, pilotSessions = null, device = null, at = 0, failures = [], alone = false, whyOf = () => null } = {}) {
   /** @type {any[]} */
   const queue = [], lease = [], held = [], calloff = [], unread = [], write = [];
   for (const it of now ?? []) {
     if (it.openable === false) continue;
     if (typeof it.pending === "number" && it.pending > 0) {
-      queue.push({ kind: "queue", key: `queue-${it.key}`, matchId: it.matchId, title: it.title, label: P0_WORDS.queue(it.pending), note: P0_WORDS.queueNote, item: it });
+      queue.push({ kind: "queue", key: `queue-${it.key}`, matchId: it.matchId, title: it.title, label: P0_WORDS.queue(it.pending), note: whyOf(it) ?? (alone ? P0_WORDS.queueAlone : P0_WORDS.queueNote), item: it });
     }
     let why = null;
     // A check book is kept while another phone scores: nothing to take over.

@@ -6,6 +6,7 @@ import { useDutyCoverage, useLive } from "../lib/live.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { humanDay, humanWhen } from "../lib/format.js";
 import { saClock, saDate } from "../lib/saTime.js";
+import { onHeldSent, sendsAlone, whyOfItem } from "../lib/oneSender.js";
 import { phoneItems, readPhone } from "../lib/phoneMatches.js";
 import { deviceId } from "../lib/device.js";
 import { deletePractice } from "../lib/practice.js";
@@ -89,14 +90,14 @@ const stack = (gap = T.space.md) => ({ display: "flex", flexDirection: "column",
  * Everything this phone holds of its matches (lib/phoneMatches.js), re-read on
  * `nonce`. All local: this is what the home is drawn from with no signal.
  */
-function usePhone(nonce) {
+function usePhone(nonce, sends) {
   const [s, setS] = useState({ loading: true, ok: true, saved: [], pending: new Map(), outbox: null, pilots: [], practices: [], storesOk: true });
   useEffect(() => {
     let off = false;
     setS((x) => ({ ...x, loading: true }));
     readPhone().then((held) => { if (!off) setS({ loading: false, ...held }); });
     return () => { off = true; };
-  }, [nonce]);
+  }, [nonce, sends]);
   return s;
 }
 
@@ -164,8 +165,7 @@ function savedAtWords(ts, now) {
 function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const [nonce, setNonce] = useState(0);
   const retry = () => setNonce((n) => n + 1);
-  // Signal back: count again, and read the server again (18 Nov 2026). Today
-  // sends nothing itself; only the pad does, which the count's words say.
+  // Signal back: count again, and read the server again (18 Nov 2026).
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const back = () => setNonce((n) => n + 1);
@@ -216,7 +216,11 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const said = useResultsSaid(list.items.filter((i) => i.match.status === "complete" && !i.match.calledOff).map((i) => i.match.id), nonce);
 
   // ── the phone's own state, first ──
-  const phone = usePhone(nonce);
+  // Balls this phone holds go by themselves (lib/heldSend.js): each time some do, or cannot, count again.
+  const [sends, setSends] = useState(0);
+  useEffect(() => onHeldSent(() => setSends((n) => n + 1)), []);
+  const alone = live && sendsAlone();
+  const phone = usePhone(nonce, sends);
   const pilotNow = usePilotStatus(nonce);
   const pilotOffer = mayOfferLive(pilotNow.status);
   const pilotServer = usePilotServer(nonce, pilotOffer || phone.pilots.length > 0);
@@ -239,7 +243,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
     : null;
   // A record write the pad could not save (review S3), said on the P0 card.
   const failures = Object.entries(writeFailures()).map(([id, f]) => ({ id, what: f?.what ?? "a change", title: phone.pilots.find((r) => r.id === id)?.title ?? null }));
-  const p0 = p0Items(nowList, { fixtureStates, pilotSessions, device: deviceId(), at: now, failures });
+  const p0 = p0Items(nowList, { fixtureStates, pilotSessions, device: deviceId(), at: now, failures, alone, whyOf: whyOfItem });
 
   // ── the finished Pilot Matches, and this week ──
   const finished = finishedPilots(phone.pilots, pilotServer.rows, pilotUuid);
@@ -308,7 +312,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
       : <p style={line()} data-testid={`resume-${it.matchId}-noboard`}>No ball on the board yet.</p>;
     const pending = (
       <>
-        {it.kind === "practice" ? "Kept on this phone only: nothing is sent" : pendingWords(it.pending, online)}
+        {it.kind === "practice" ? "Kept on this phone only: nothing is sent" : pendingWords(it.pending, online, { alone, why: whyOfItem(it) })}
         {it.savedAt ? ` · saved ${savedAtWords(it.savedAt, now)}` : ""}
       </>
     );

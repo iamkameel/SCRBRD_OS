@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLive } from "../../../lib/live.js";
 import { readState } from "../../../lib/readState.js";
 import { deviceMatches } from "../../../lib/deviceMatches.js";
+import { onHeldSent, sendsAlone, whyOfItem } from "../../../lib/oneSender.js";
 import { fixtureState } from "../../../lib/scorerHome.js";
 import { phoneWords, sentWords } from "../../../lib/scorerDesk.js";
 import { ReadState } from "../../../ui/primitives.jsx";
@@ -21,6 +22,8 @@ export function PhoneBlock({ match, role, nonce = 0, decided = false }) {
   const session = (read.rows ?? []).find((r) => r?.duty === "scoring" && (r.matchId == null || r.matchId === match.id)) ?? null;
   const state = fixtureState(match, session, decided);
   const phone = phoneWords(state);
+  const [sends, setSends] = useState(0);
+  useEffect(() => onHeldSent(() => setSends((n) => n + 1)), []);
   const [box, setBox] = useState(/** @type {{ pending: number | null, held: number | null, onPhone: boolean } | null} */ (null));
   useEffect(() => {
     let off = false;
@@ -30,10 +33,11 @@ export function PhoneBlock({ match, role, nonce = 0, decided = false }) {
       setBox({ onPhone, pending: d.outbox ? d.outbox.pending.get(match.id) ?? 0 : null, held: d.outbox ? d.outbox.held.get(match.id) ?? 0 : null });
     });
     return () => { off = true; };
-  }, [match.id, nonce]);
+  }, [match.id, nonce, sends]);
   // The phone's own word for a signal; a phone that cannot say is taken as online (lib/scorerHome.js pendingWords).
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
-  const sent = box ? sentWords({ ...box, online, elsewhere: ["held_other", "held_you", "handover"].includes(state) }) : null;
+  const sent = box ? sentWords({ ...box, online, elsewhere: ["held_other", "held_you", "handover"].includes(state),
+    send: { alone: sendsAlone(), why: whyOfItem({ matchId: match.id }) } }) : null;
   return (
     <Block label="Scoring" testid="mi-phone">
       {["loading", "failed", "forbidden"].includes(said.state)
