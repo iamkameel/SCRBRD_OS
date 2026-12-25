@@ -17245,7 +17245,7 @@ BEGIN
     -- him has been agreed (pupil_signin_my_link(), agreed); answering him
     -- while his page is closed is Q10 by design (REDATING.md §5.2).
     -- §169 (family) proves it.
-    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
+    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),boarder_end(uuid,date),boarder_put_right(uuid,uuid,text,date,date),boarder_set(uuid,uuid,text,date),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
@@ -17266,6 +17266,9 @@ BEGIN
          || 'lift_contacts(uuid),lift_seat_decline(uuid),lift_seat_withdraw(uuid),match_award(uuid,uuid,jsonb),'
          || 'match_award_state(uuid),match_award_withdraw(uuid,text,text),'
          || 'match_nomination_decide(uuid,text,uuid,jsonb),match_nomination_state(uuid),my_alert_choices(),'
+         -- db/233: the office's three stamp who; boarding_office() (app_can('boarding.house.manage')) decides. my_boarding()
+         -- reads his own only through recognition_self_players(), which asks pupil_signin_open(). §213 (who), (family).
+         || 'my_boarding(),'
          -- db/180: player_return() is the office's (player_departure_office(),
          -- through app_can(), which the gate closes), as player_born_confirm() is.
          -- db/187: notification_named_to_me() is one policy's predicate, a bit about

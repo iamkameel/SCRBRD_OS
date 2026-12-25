@@ -39,6 +39,7 @@ import { Compare } from "../compare.jsx";
 import { SealMark } from "../../ui/sealMark.jsx";
 import { honourWords, isSealed, isWithdrawn, provenanceOf, seasonOnce } from "../../lib/recognitionWords.js";
 import { PersonalBests } from "./bests.jsx";
+import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { RecordBoards } from "../records.jsx";
 import { basisWords, childRate } from "../../lib/compare.js";
@@ -497,6 +498,7 @@ export function PupilMe({ role, onNav }) {
       {!navOff(features, "training") && <Card label="My bowling" testid="me-bowling"><BowlingLoad child={me} role={role} self/></Card>}
       <Card label="My record" testid="me-record"
         aside={!show.record && <Action testid="me-record-show" onClick={() => setShow((s) => ({ ...s, record: true }))}>Show</Action>}>
+        <BoardsAt playerId={me.id} self/>
         {show.record ? <TheirRecord child={me} role={role} self/> : <Line quiet>Your date of birth and address, as the school has them. For your ID number, ask the school office.</Line>}
         {corrected && <Line testid="me-dob-corrected">{correctedWords(corrected, null)}</Line>}
       </Card>

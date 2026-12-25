@@ -31,6 +31,7 @@ import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
 import { BowlingLoad, ChildSkills, ConductRecord } from "./hesees.jsx";
 import { useTodo } from "./todo.jsx";
+import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
@@ -98,6 +99,7 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
       )}
       <Line testid={`family-link-end-${child.id}`}>{linkEndWords(child, w)}</Line>
       {corrected && <Line testid={`family-dob-corrected-${child.id}`}>{correctedWords(corrected, name)}</Line>}
+      <BoardsAt playerId={child.id}/>
       {/* Q16: health monitoring's one-time ask, on his own file (it was Settings → Me's). */}
       <HealthConsentPrompt role={role} playerId={child.id} onChanged={() => setConsentNonce((n) => n + 1)}/>
       <div ref={opened} style={{ display: "grid", gap: T.space.xs }}>

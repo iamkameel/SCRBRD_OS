@@ -333,6 +333,27 @@ ${actAs(PRINCIPAL_WES)}
   SELECT * INTO l FROM lift_policy_sign(${q(WES.id)}, ${q(LIFT_POLICY)}, false, true, 'The pavilion car park');
   IF NOT coalesce(l.ok, false) THEN RAISE EXCEPTION 'The principal could not sign the lift policy: %. Nothing was changed.', l.reason; END IF;
 
+  -- ── 7b · Boarding at Westville (db/233): the platform grants the module, the office writes two invented
+  -- houses and five of the invented boys. Left out where db/233 is not pasted yet.
+  IF to_regclass('public.boarder') IS NOT NULL THEN
+  ${actAs(q(PLATFORM) + "::uuid")}
+    INSERT INTO feature_grant (key, school_id, granted, note, changed_by, changed_at)
+    VALUES ('boarding', ${q(WES.id)}, true, ${q(MARK)}, app_user_id(), now())
+    ON CONFLICT (key, school_id) DO UPDATE
+      SET granted = excluded.granted, note = excluded.note, changed_by = excluded.changed_by, changed_at = now();
+  ${actAs(q(WES.office) + "::uuid")}
+    FOR l IN SELECT h.ok, h.reason, h.id, x.name FROM (VALUES ('Demo North House'), ('Demo South House')) x(name),
+                    LATERAL boarding_house_save(NULL, ${q(WES.id)}, x.name, '06:45', '18:00') h LOOP
+      IF NOT coalesce(l.ok, false) THEN RAISE EXCEPTION 'The office could not add a demo house: %. Nothing was changed.', l.reason; END IF;
+      SELECT count(*) INTO n FROM player pl,
+             LATERAL boarder_set(pl.id, l.id, CASE WHEN pl.squad_no = 5 THEN 'weekly' ELSE 'full' END, sa_today() - 60) b
+       WHERE b.ok AND pl.school_id = ${q(WES.id)}
+         AND ((l.name = 'Demo North House' AND (pl.team_code, pl.squad_no) IN (('1XI', 1), ('1XI', 3), ('U14A', 1)))
+           OR (l.name = 'Demo South House' AND (pl.team_code, pl.squad_no) IN (('1XI', 2), ('1XI', 5))));
+      IF n = 0 THEN RAISE EXCEPTION 'No demo boy was put in %. Nothing was changed.', l.name; END IF;
+    END LOOP;
+  END IF;
+
   -- ── 8 · A minibus and today's trip, so the driver's day screen has one ──
   -- The app has no screen for these yet: POST /api/vehicles and
   -- POST /api/matches/:id/trip, by the transport coordinator, as the routes insert them.
