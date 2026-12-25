@@ -5751,7 +5751,8 @@ back,** nothing: the older API and app work with it.
   codes, a sign-in waiting to be confirmed, and its open lines on that school's two lists. An address
   somebody already has is refused. For a parent, whoever corrected it neither confirms her first
   sign-in nor checks her link, and a check already made is undone and its reader told. New table
-  `account_address_change`; the audit log gains "Email addresses".
+  `account_address_change`; the audit log gains "Email addresses"; the application may no longer write
+  `app_user.email` straight, as db/203 closed the name.
 - Section 4 edits five functions in place (`guardian_signin_withheld`, `guardian_link_verify`,
   `guardian_links_shown`, `guardian_links_unread_told`, `audit_log`) and stops if any is not the body
   it was written against.
