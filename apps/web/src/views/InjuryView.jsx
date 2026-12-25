@@ -107,7 +107,7 @@ function InjuryView({ role }) {
   const text = { fontFamily: D.body, fontSize: "12px" };
   return (
     <div className="os-page">
-      <SectionHeader title="Who's out" sub="Who cannot play, and when each player is back" color={D.rose}
+      <SectionHeader title="Who's out" sub="Injuries only: who cannot play, and when each is back. Who has said no to a match is on Squad." color={D.rose}
         actions={physio && (
           <button type="button" ref={recordBtn} className="pressBtn" data-testid="record-injury-open" aria-expanded={recording}
             onClick={() => { setSaved(""); setRecording((r) => !r); }}
@@ -153,7 +153,7 @@ function InjuryView({ role }) {
           : <KPICard label="Out"            value={n(injAnswered, counts.out)}     icon="bandage" color={D.rose}/>}
         {seesNature&&<KPICard label="Rehabilitating" value={n(injAnswered, counts.rehab)} icon="dumbbell" color={D.orange}/>}
         <KPICard label="Back within a week"  value={n(injAnswered, counts.returningSoon)} icon="circle-check" color={D.amber}/>
-        {seesSide&&<KPICard label="Available"       value={n(plAnswered, PLAYERS.filter(p=>p.fitness==="fit").length)} icon="footprints" color={D.emerald}/>}
+        {seesSide&&<KPICard label="Not injured"     value={n(plAnswered, PLAYERS.filter(p=>p.fitness==="fit").length)} icon="footprints" color={D.emerald}/>}
       </div>
       {injSaid.state!=="ok"&&<Card sx={{marginBottom:"16px"}}><ReadState read={injSaid} onRetry={()=>setNonce(x=>x+1)} icon="bandage" testId="injuries-read-state"/></Card>}
       {injSaid.state==="ok"&&plSaid.state==="failed"&&<Card sx={{marginBottom:"16px"}}><ReadState compact read={plSaid} onRetry={()=>setNonce(x=>x+1)} testId="injuries-players-read-state"/></Card>}

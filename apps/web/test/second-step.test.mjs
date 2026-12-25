@@ -5,7 +5,7 @@
  */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { LOCKED_ACT, NEEDED, actWords, confirmerWords, coveredWords, getAsk, isCovered, keptError, leftWords, noteStep, noticesWords, onStep, passedUntil, stepFrom, stepNeeded, stepOf, stepPassed, stepRefusedAct, stepShut } from "../src/lib/secondStep.js";
+import { LOCKED_ACT, NEEDED, NOTICES_MAY, actWords, confirmerWord, confirmerWords, coveredWords, getAsk, isCovered, keptError, leftWords, noteStep, onStep, passedUntil, stepFrom, stepNeeded, stepOf, stepPassed, stepRefusedAct, stepShut } from "../src/lib/secondStep.js";
 import { keptWords, readState, combineReads } from "../src/lib/readState.js";
 import { api, readShared, setToken } from "../src/lib/api.js";
 import { readOnce } from "../src/lib/live.js";
@@ -19,10 +19,13 @@ const read = (o) => ({ rows: [], live: true, loading: false, error: null, status
 // The words, and nothing but the words.
 ok("stale", coveredWords(stale) === "Locked. Touch your phone to open this.");
 ok("not set up", coveredWords({ state: "not_set_up", covered: [] }) === "Set up your phone to open this.");
-ok("waiting names who confirms", coveredWords({ state: "waiting", covered: ["discipline.read"] }, [{ role: "schooladmin" }]) === "Waiting for your principal to confirm your phone.");
-ok("...the principal's is the owner", confirmerWords([], [{ role: "principal" }]) === "SCRBRD's owner");
-ok("...an officer's is another officer or the owner", /safeguarding officer/.test(confirmerWords(["safeguarding.concern.read"], [{ role: "dso" }])));
-ok("notices are counted, and none is not said", noticesWords(2) === "2 safeguarding notices are waiting." && noticesWords(1) === "1 safeguarding notice is waiting." && noticesWords(0) === null);
+const role = (role, confirmer, confirmed = false) => ({ role, confirmer, confirmed, schoolId: "s", school: "S" });
+ok("waiting names who confirms", coveredWords({ state: "waiting", covered: ["discipline.read"] }, [role("schooladmin", "principal")]) === "Waiting for your principal to confirm your phone.");
+ok("...by the server's word, not by the role", coveredWords({ state: "waiting", covered: ["medical.nature.read"] }, [role("medical", "superadmin")]) === "Waiting for SCRBRD's owner to confirm your phone.");
+ok("...of the role that holds what was covered", confirmerWords(["safeguarding.concern.read"], [role("directorofsport", "principal", true), role("dso", "superadmin")]) === "SCRBRD's owner");
+ok("...of those not confirmed yet", confirmerWords([], [role("directorofsport", "principal", true), role("dso", "dso")]) === "another safeguarding officer");
+ok("...and of nobody, when the server names nobody", coveredWords({ state: "waiting", covered: [] }, [role("principal", null)]) === "Waiting for your phone to be confirmed." && confirmerWord("somebody") === null);
+ok("an officer is told with no number", NOTICES_MAY === "Safeguarding notices may be waiting." && !/\d/.test(NOTICES_MAY));
 ok("no button until something fills the ask", getAsk() === null);
 
 // Passed, for as long as the server said and no longer.

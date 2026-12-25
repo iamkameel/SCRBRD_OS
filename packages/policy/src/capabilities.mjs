@@ -706,11 +706,12 @@ export const SECOND_STEP = Object.freeze(ALL_CAPABILITIES.filter((c) => LEVEL[c]
 /**
  * The guarded capabilities that are acts rather than records: a printed code
  * opens none of them, only the passkey does. second_step_open() (db/209) names
- * the same five.
+ * the same six. A seventh act has no capability of its own: a code reads the mark
+ * player.public.withhold guards, and changing it asks for the phone (db/211).
  */
 export const SECOND_STEP_ACTS = Object.freeze([
   "user.role.assign", "user.invite", "guardian.link.manage",
-  "safeguarding.suspend", "platform.support.impersonate",
+  "safeguarding.concern.manage", "safeguarding.suspend", "platform.support.impersonate",
 ]);
 
 export const isCapability = (/** @type {string} */ c) => Object.hasOwn(CAPABILITIES, c);

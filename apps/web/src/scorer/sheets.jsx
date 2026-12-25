@@ -438,8 +438,8 @@ function HandOverTab({ matchId, device, epoch, pending, held = 0, onShowHeld, ba
   if (!code) return (
     <>
       <div style={{color:D.textSecondary,fontFamily:D.body,fontSize:"13px",lineHeight:1.6,padding:"4px 2px"}}>
-        Issues a six-digit code for the person taking over. Read it to them, or send it — it is not a
-        password, only a claim ticket, and it expires the moment someone else claims this match's token.
+        You get a six-digit code. Read it to the person taking over, or send it to them. It works once,
+        for this match only. You keep scoring until they have typed it in.
       </div>
       {/* Held events (SCRBRD-070) are NOT in the outbox - the server
           refused them and wrote nothing - so they do not block a handover
@@ -637,7 +637,7 @@ const entry = (p) => (typeof p === "string" ? { id: p, name: p } : { id: p?.id ?
 // to his record, so the checks the side passed would not follow him. There
 // `onlyNamed` is said, the typed field waits behind OffSideEntry, and a boy
 // typed in is marked where his figures are shown.
-function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null}){
+function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false}){
   const[timedOut,setTimedOut]=useState(false);
   const[consentFor,setConsentFor]=useState(/** @type {string|null} */(null));
   const send=timedOut&&onTimedOut?(id)=>{setTimedOut(false);onTimedOut(id);}:onSend;
@@ -664,6 +664,11 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
     <Sheet title="Batting order" accent={D.emerald} onClose={onClose}>
       <div style={{paddingTop:"12px"}}>
         {header&&<div style={{marginBottom:"14px"}}>{header}</div>}
+        {opening&&(
+          <div role="status" data-testid="openers-hint" style={{fontFamily:D.body,fontSize:"14px",color:D.textPrimary,marginBottom:"12px"}}>
+            {atCrease.length?`${atCrease[0].name} faces first. Now tap the other opener.`:"Tap the batter facing the first ball."}
+          </div>
+        )}
         {/* At crease */}
         {atCrease.length>0&&(
           <div style={{marginBottom:"12px"}}>
@@ -776,7 +781,7 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
           })}
           {available.length===0&&(
             <div style={{color:D.textMuted,fontFamily:D.body,fontSize:"13px",padding:"12px",textAlign:"center"}}>
-              All squad members have batted
+              {(squad||[]).length?"All squad members have batted":"Nobody is listed for this side. Type each batter's name below."}
             </div>
           )}
         </div>
@@ -972,7 +977,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
   return (
     <Sheet title="Wicket" accent={T.run.wicket} onClose={onClose}>
       <div style={{color:D.textSecondary,fontSize:"13px",fontFamily:D.body,marginBottom:"14px",paddingTop:"4px"}}>
-        {asksWho?whoName:batName} is dismissed
+        {asksWho?whoName:batName} is dismissed: {String(DISMISSAL_LABEL[mode]??mode).toLowerCase()}
       </div>
       {offExtra&&(
         <div data-testid="wicket-off-extra" style={{color:D.textPrimary,fontSize:"13px",fontFamily:D.body,marginBottom:"12px"}}>

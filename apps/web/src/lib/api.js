@@ -179,7 +179,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       // A resume credential's stale proof is answered with the server's
       // clock, which the pad signs by from then on (padKey.js).
       if (typeof data?.serverTime === "number") err.serverTime = data.serverTime;
-      if (err.code === NEEDED && method !== "GET") stepRefusedAct();
+      if (err.code === NEEDED && method !== "GET") stepRefusedAct(step);
       throw noteStep(err, step);
     }
     return noteStep(data, step);

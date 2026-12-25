@@ -46,7 +46,7 @@ export const EXCHANGE_WORDS = {
   token_expired: "That Google sign-in expired before it could be used. Press Continue with Google and try again.",
   rate_limited: "Too many sign-ins from here just now. Wait a minute and try again, or use a code from your school office.",
   keys_unavailable: "Google sign-in is not available right now. Use a code from your school office instead; it works the same way.",
-  claim_required: "Your school office set up an account for this email address. For your safety the office checks that it is you before Google can open it. They have been asked to; you can also ask them for a sign-in code.",
+  claim_required: "Your school office set up an account for this email address. For your safety the office checks that it is you before Google can open it. They have been asked to. Once they have, come back and sign in with Google again. If you work at the school, you can ask them for a sign-in code instead.",
   not_found: "That sign-in could not be completed. Try again, or use a code from your school office.",
   refused: "That sign-in could not be completed. Try again, or use a code from your school office.",
 };

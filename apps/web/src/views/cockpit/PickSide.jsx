@@ -488,7 +488,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
 
         <div style={{ padding: T.space.lg, display: "grid", gap: T.space.sm, borderTop: `1px solid ${T.line.normal}` }}>
           <p data-testid="pick-side-foot" style={quiet()}>
-            {pickedWords(draft)}{full ? ". The XI is full: take a boy out to pick another" : ""}. {SAVE_IS_PUBLISH_WORDS}
+            {pickedWords(draft)}{!full ? ". The side is not full yet" : ""}{full ? ". The XI is full: take a boy out to pick another" : ""}. {SAVE_IS_PUBLISH_WORDS}
           </p>
           {said && <p role="alert" data-testid="pick-side-said" style={{ ...T.role.body, fontSize: "14px", margin: 0, color: T.semantic.criticalText }}>{said.words}</p>}
           <button type="button" data-testid="pick-side-save" className="os-state" disabled={saving || read?.players == null || !!drag} onClick={save}

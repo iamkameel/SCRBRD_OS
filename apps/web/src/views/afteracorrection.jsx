@@ -1,4 +1,4 @@
-import { LOCKED_ACT, NEEDED, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { NEEDED, isCovered, lockedAct, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
@@ -140,7 +140,7 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
       }
     } catch (e) {
       const code = /** @type {any} */ (e)?.code;
-      note = { bad: true, text: code === NEEDED ? LOCKED_ACT : FOLLOWUP_MESSAGE[code] ?? "That could not be done. Try again." };
+      note = { bad: true, text: code === NEEDED ? lockedAct() : FOLLOWUP_MESSAGE[code] ?? "That could not be done. Try again." };
     }
     // The list is read again before anything is said, so the words and the
     // list agree.

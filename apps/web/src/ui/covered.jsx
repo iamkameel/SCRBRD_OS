@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { Icon } from "./iconCore.jsx";
 import { readShared } from "../lib/api.js";
-import { coveredWords, getAsk, isCovered, noticesWords, onStep, passedUntil, stepIn, whoIsAsked } from "../lib/secondStep.js";
+import { NOTICES_MAY, coveredWords, getAsk, isCovered, onStep, passedUntil, stepIn, whoIsAsked } from "../lib/secondStep.js";
 
 // Only somebody the step asks ever draws these two, so neither is in the first download.
 const StepAsk = lazy(() => import("./stepAsk.jsx").then((m) => ({ default: m.StepAsk })));
@@ -28,15 +28,31 @@ function keepPlace(el) {
 }
 
 /**
+ * The caller's roles and who confirms each, asked of the server only where the
+ * words say whose call a phone waits for.
+ * @param {import("../lib/secondStep.js").SecondStep | null | undefined} step @returns {import("../lib/secondStep.js").StepRole[]}
+ */
+function useRoles(step) {
+  const waits = step?.state === "waiting";
+  const [roles, setRoles] = useState(/** @type {any[]} */ ([]));
+  useEffect(() => {
+    if (!waits) return undefined;
+    let off = false;
+    readShared("/api/second-step/key").then((r) => { if (!off) setRoles(r?.roles ?? []); }, () => { /* the words stand without it */ });
+    return () => { off = true; };
+  }, [waits]);
+  return roles;
+}
+
+/**
  * KEPT SHUT, UNTIL THE SECOND SIGN-IN STEP IS PASSED.
  *
  * Drawn where a record would be, in a read's own place and look (ReadState).
  * It says how to open it and nothing of what is behind it: not a title, not a
  * name, not how many, and never "none", which is the one thing it cannot know.
  *
- * The one count is a safeguarding officer's own: how many notices wait for
- * her, so a child's concern is not missed because her phone was not touched.
- * It is asked for only here, only for an officer.
+ * A safeguarding officer is told that notices may be waiting, always and with
+ * no number: how many, and whether any, is behind the lock too.
  *
  * The button comes from lib/secondStep.js (setAsk) and is not drawn until
  * something fills it. `onRetry` is the screen's own re-read, run once passed,
@@ -48,39 +64,33 @@ function keepPlace(el) {
 export function Covered({ step, onRetry, compact = false, onBoard = false, testId = "covered" }) {
   const who = whoIsAsked();
   const officer = who.officer;
-  const [waiting, setWaiting] = useState(0);
-  useEffect(() => {
-    if (!officer) return undefined;
-    let off = false;
-    readShared("/api/second-step/notices").then(
-      (r) => { if (!off) setWaiting(Number(r?.waiting?.safeguarding) || 0); }, () => { /* the words stand without it */ });
-    return () => { off = true; };
-  }, [officer]);
+  const roles = useRoles(step);
   const [, drawAgain] = useState(0);
+  const [passed, setPassed] = useState(false);
   const box = useRef(/** @type {HTMLDivElement | null} */ (null));
   const retry = useRef(onRetry);
   retry.current = onRetry;
   useEffect(() => onStep((news) => {
     if (news === "passed") {
       if (box.current?.contains(document.activeElement)) keepPlace(box.current);
+      setPassed(true);
       retry.current?.();
     }
     if (news !== "refused") drawAgain((n) => n + 1);
   }), []);
   if (!step) return null;
   // Passed, on a screen with no re-read of its own: say how to see it.
-  const opened = step.state === "stale" && passedUntil() > 0 && !onRetry;
-  const ask = step.state === "stale" && !opened ? getAsk() : null;
+  const opened = !onRetry && (step.state === "stale" ? passedUntil() > 0 : step.state === "code" && passed);
+  const ask = ["stale", "code"].includes(step.state) && !opened ? getAsk() : null;
   const ink = onBoard ? T.board.figure : D.textPrimary;
-  const more = noticesWords(waiting);
   return (
     <div ref={box} data-testid={testId} data-state="covered" data-step={step.state} role="status" style={{
       padding: compact ? "10px 14px" : "16px", textAlign: "left", fontFamily: D.body, fontSize: "13px", lineHeight: 1.5,
       color: ink, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
       <span aria-hidden="true" style={{ fontSize: "18px", display: "inline-flex", color: onBoard ? ink : D.textMuted }}><Icon name="lock"/></span>
       <span style={{ display: "grid", gap: "2px", minWidth: 0 }}>
-        <span data-testid={`${testId}-sentence`}>{opened ? "Unlocked. Close this and open it again." : coveredWords(step, who.assignments)}</span>
-        {more && <span data-testid="covered-notices">{more}</span>}
+        <span data-testid={`${testId}-sentence`}>{opened ? "Unlocked. Close this and open it again." : coveredWords(step, roles)}</span>
+        {officer && <span data-testid="covered-notices">{NOTICES_MAY}</span>}
       </span>
       {ask && <Suspense fallback={null}><StepAsk testId={testId}/></Suspense>}
       {officer && <Suspense fallback={null}><UnionNumberHere/></Suspense>}
@@ -100,11 +110,11 @@ export function CoveredWhere({ from, only = [], ...rest }) {
  * @param {{ from: any, testId?: string }} p
  */
 export function CoveredField({ from, testId = "covered-field" }) {
-  const step = stepIn(from);
+  const step = stepIn(from), roles = useRoles(step);
   if (!step) return null;
   return (
     <span data-testid={testId} data-state="covered" style={{ fontFamily: D.body, fontSize: "12px", lineHeight: 1.4, color: D.textMuted, whiteSpace: "normal", overflowWrap: "anywhere" }}>
-      {coveredWords(step, whoIsAsked().assignments)}
+      {coveredWords(step, roles)}
     </span>
   );
 }

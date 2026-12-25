@@ -14,6 +14,10 @@
  *                the browser walk reads it for the component that draws it. A
  *                refusal says second_step_needed only where something was kept
  *                shut, and any other refusal is the one given with the step off.
+ *   the same for a child with a record and one without: the routes that guard
+ *                something are asked about two boys before either has a record,
+ *                and again when one has one of every kind. Not passed, the
+ *                headers, the status and the answer are the same both times.
  *   passed       nothing kept shut, and each route on the list answers as it did at first.
  *
  *   node tools/migrate.mjs --reset --seed
@@ -26,6 +30,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { mountedRoutes } from "./mounted-routes.mjs";
 import { runAsPrincipal, mintToken } from "../services/api/auth/auth-db.mjs";
+import { GUARDED } from "../services/api/auth/second-step-routes.mjs";
 import { verifyToken, principalFromClaims, withPrincipal, ANON } from "../services/api/auth/auth.mjs";
 
 const PORT = port(8871);
@@ -101,7 +106,56 @@ try {
   ok("the roles walked are every role the step is asked of", asked.join() === Object.keys(ROLES).sort().join(), asked.join());
   const people = Object.values(ROLES).map((e) => id[e]);
 
+  // ── Two boys in one side, each with a parent, and no record of either ──
+  const boys = (await q(`insert into player (school_id, team_code, full_name, playing_role, born) values ($1, '1XI', 'Walk Hasone', 'batter', '2010-03-01'), ($1, '1XI', 'Walk Hasnone', 'batter', '2010-03-01') returning id`, [HIL])).map((r) => r.id);
+  const [HAS, HASNOT] = boys;
+  /** @type {{ assignment: string, link: string, person: string }[]} */
+  const parents = [];
+  for (const boy of boys) {
+    const [{ id: person }] = await q(`insert into app_user (name, email, role, school_id) values ('Walk Parent', $1, 'guardian', $2) returning id`, [`walk-parent-${boy}@example.invalid`, HIL]);
+    const [{ id: assignment }] = await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [person, HIL]);
+    const [{ id: link }] = await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+                                    values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now()) returning id`, [assignment, boy, id[ROLES.schooladmin]]);
+    parents.push({ assignment, link, person });
+  }
+  const passkeys = () => q(`with k as (insert into second_step_key (person_id) select unnest($1::uuid[]) returning id, person_id)
+           insert into second_step_confirmation (key_id, role, school_id)
+           select k.id, a.role, a.school_id from k join role_assignment a on a.person_id = k.person_id and a.active`, [people]);
+  /** @type {Record<string, { role: string, route: string, path: string, status: number, covered: string[], state: string | null, text: string }>} */
+  const bare = {};
+  /** The routes that guard something and need no record's own id, about each boy, as each role. @param {Record<string, any>} into */
+  const askAboutBoys = async (into) => {
+    const paths = Object.keys(GUARDED).filter((r) => !/concerns|shares\/|export/.test(r)).flatMap((route) => {
+      const at = route.startsWith("/api/players/") ? boys : route.startsWith("/api/auth/users/") ? [parents[0].person] : [HIL];
+      const urls = route.includes(":id") ? at.map((v) => route.replace(":id", v)) : [route, ...boys.map((b) => `${route}?playerId=${b}&schoolId=${HIL}`)];
+      return urls.map((path) => ({ route, path }));
+    });
+    await Promise.all(Object.keys(ROLES).map(async (role) => { for (const p of paths) into[`${role} ${p.path}`] = { role, ...p, ...(await api(p.path, { token: token[role] })) }; }));
+  };
+  await passkeys();
+  await switchOn();
+  await askAboutBoys(bare);
+  await switchOff();
+  await q(`update second_step_confirmation set ended_at = now()`);
+  await q(`update second_step_key set ended_at = now()`);
+
   // ── Something behind each door ──
+  {
+    const by = id[ROLES.schooladmin], p = parents[0];
+    const [{ id: injury }] = await q(`insert into injury (school_id, player_id, injury_type, severity, date_injured, phase, restricted, notes) values ($1, $2, 'Invented strain', 'moderate', sa_today(), 'cleared', false, 'An invented note.') returning id`, [HIL, HAS]);
+    await q(`insert into injury_review (school_id, player_id, injury_id, reviewed_by, phase_after, restricted_after, note) values ($1, $2, $3, $4, 'cleared', false, 'An invented review.')`, [HIL, HAS, injury, id[ROLES.medical]]);
+    await q(`insert into development_note (player_id, school_id, author_id, body) values ($1, $2, $3, 'An invented note.')`, [HAS, HIL, id[NOT_ASKED.coach]]);
+    await q(`insert into disciplinary_record (player_id, school_id, body, recorded_by) values ($1, $2, 'An invented matter.', $3)`, [HAS, HIL, id[ROLES.directorofsport]]);
+    await q(`insert into player_never_public (player_id, reason, set_on, set_by) values ($1, 'An invented reason.', sa_today(), $2)`, [HAS, id[ROLES.dso]]);
+    await q(`insert into player_scouting_consent (player_id, consent_state, decided_by) values ($1, 'withdrawn', $2)`, [HAS, by]);
+    await q(`insert into passport_consent (player_id, to_school_id, granted_by) select $1, id, $2 from school where id <> $3 and kind = 'school' limit 1`, [HAS, p.person, HIL]);
+    for (const t of ["health_monitoring_consent", "public_name_consent"])
+      await q(`insert into ${t} (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, recorded_by) values ($1, 'guardian', $2, $3, 'walk-1', sa_today(), $4)`, [HAS, p.assignment, p.link, by]);
+    await q(`insert into guardian_link_ending (link_id, assignment_id, player_id, school_id, guardian_id, kind, reason, ended_by, ends_on) values ($1, $2, $3, $4, $5, 'office', 'An invented reason, for this walk.', $6, sa_today() + 30)`, [p.link, p.assignment, HAS, HIL, p.person, by]);
+    const raised = await api("/api/safeguarding/concerns", { method: "POST", token: token.dso, body: { schoolId: HIL, aboutKind: "child", nature: ["other"], certainty: "suspicion", howLearned: "told", subjectPlayerId: HAS,
+      account: "An invented concern about the one boy, for this walk alone, long enough to be taken." } });
+    ok("the one boy has a record of every kind", raised.status === 200, raised.text);
+  }
   const concern = await api("/api/safeguarding/concerns", { method: "POST", token: token.guardian, body: {
     schoolId: HIL, aboutKind: "child", nature: ["other"], certainty: "suspicion", howLearned: "told", subjectPlayerId: PILLAY,
     account: "An invented concern, raised for this walk alone, long enough to be taken." } });
@@ -183,9 +237,7 @@ try {
   }
 
   group("On, and not passed: the state, and what was kept shut");
-  await q(`with k as (insert into second_step_key (person_id) select unnest($1::uuid[]) returning id, person_id)
-           insert into second_step_confirmation (key_id, role, school_id)
-           select k.id, a.role, a.school_id from k join role_assignment a on a.person_id = k.person_id and a.active`, [people]);
+  await passkeys();
   await switchOn();
   const stale = [...(await walk()).values()];
   /** @type {Record<string, { covered: Set<string>, roles: Set<string> }>} */
@@ -217,6 +269,28 @@ try {
     const changed = stale.filter((r) => { const was = off.get(`${r.role} ${r.path}`); return !r.covered.length && (r.status !== was.status || (r.status >= 400 && r.text !== was.text)); });
     ok("with nothing kept shut, every route answers as it did, refusals to the letter", changed.length === 0, say(changed));
     console.log("  told second_step_needed:", [...new Set(needed.map((r) => r.route))].join(", "));
+  }
+
+  group("A child with a record, and one without: one answer");
+  {
+    /** @type {typeof bare} */
+    const now = {};
+    await askAboutBoys(now);
+    const pairs = Object.keys(bare).map((k) => [bare[k], now[k]]);
+    ok("asked of enough", pairs.length > 300, pairs.length);
+    const heads = pairs.filter(([a, b]) => a.status !== b.status || a.state !== b.state || a.covered.join() !== b.covered.join());
+    ok("before he had one and after: the same status, state and covered, on every route", heads.length === 0, say(heads.map(([, b]) => b)));
+    const twins = Object.keys(now).filter((k) => k.includes(HAS)).map((k) => [now[k], now[k.replaceAll(HAS, HASNOT)]]);
+    ok("he and the other boy: the same status, state and covered, on every route", twins.length > 100 && twins.every(([a, b]) => a.status === b.status && a.state === b.state && a.covered.join() === b.covered.join()));
+    const words = pairs.filter(([a, b]) => a.text !== b.text);
+    // What the step never asks for may differ: how fit a boy is (medical.status.read), which is what an injury's
+    // bare row, a roster's fitness and the counts are; a family's scouting decision, to staff who hold scouting; and the
+    // log of what this walk itself did.
+    const OPEN = ["/api/read/access_log", "/api/read/injuries", "/api/read/players", "/api/read/notifications", "/api/read/summary", "/api/read/scouting_consent"];
+    ok("...and the same answer, but for what the step does not ask for", words.every(([, b]) => OPEN.includes(b.route)), say(words.map(([, b]) => b).filter((b) => !OPEN.includes(b.route))));
+    // Every guarded table a policy or a masking view reads has a row, so a route that covers one would have been seen to.
+    ok("nothing was kept shut that a route is not listed for", !/does not name/.test(serverErr.join("")), [...new Set(serverErr.join("").match(/second step: GET .*/g) ?? [])].join("\n      "));
+    ok("every route that is listed kept something shut", Object.keys(GUARDED).sort().join() === Object.keys(found).sort().join(), Object.keys(GUARDED).filter((r) => !found[r]).join());
   }
 
   group("The list the covered screens are drawn from");
@@ -312,6 +386,10 @@ try {
     ok("the state is fresh, and nothing kept shut", fresh.every((r) => (r.state === null || r.state === "fresh") && !r.covered.length), say(fresh.filter((r) => r.covered.length || (r.state && r.state !== "fresh"))));
     const changed = fresh.filter((r) => r.status !== off.get(`${r.role} ${r.path}`).status);
     ok("every status is what it was", changed.length === 0, say(changed));
+    const was = new Map(stale.map((r) => [`${r.role} ${r.path}`, r]));
+    // Asked for the step first, she may still be refused for something else; but never for what another part of the request met.
+    const twice = fresh.map((r) => was.get(`${r.role} ${r.path}`)).filter((r) => r?.body?.error === "second_step_needed");
+    ok("a refusal says the step only for what that route itself asks", twice.length > 0 && twice.every((r) => r.covered.every((c) => GUARDED[r.route].covers.includes(c))), say(twice));
   }
 
   group("Off again");

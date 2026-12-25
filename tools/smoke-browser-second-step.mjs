@@ -263,7 +263,7 @@ try {
     if (who.email.startsWith("dso")) {
       await nav(o.page, "safeguarding");
       await see(o.page, "covered-notices");
-      ok("the officer is told how many notices wait", /^\d+ safeguarding notices? (is|are) waiting\.$/.test(await words(o.page, "covered-notices")), await words(o.page, "covered-notices"));
+      ok("the officer is told that notices may wait, and no number", (await words(o.page, "covered-notices")) === "Safeguarding notices may be waiting.", await words(o.page, "covered-notices"));
     } else ok("nobody else is told of a safeguarding notice", (await tid(o.page, "covered-notices").count()) === 0);
   }
 

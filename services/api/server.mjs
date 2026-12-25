@@ -1495,7 +1495,6 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/schools\/([0-9a-f-]{36})\/safeguarding-phone$/, "POST", safeguarding.setPhone],
   [/^\/api\/safeguarding\/receipts$/,                    "GET",  safeguarding.receipts],
   [/^\/api\/safeguarding\/inbox$/,                       "GET",  safeguarding.inbox],
-  [/^\/api\/second-step\/notices$/,                      "GET",  safeguarding.waiting],
   [/^\/api\/safeguarding\/concerns\/([^/]+)$/,           "GET",  safeguarding.open],
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/family$/,   "GET",  safeguarding.family],
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/notes$/,    "POST", safeguarding.note],
@@ -1900,7 +1899,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   league.entrants, league.schools, league.invitations,
   results.standings, results.progression, results.bracket,
   rain.groundVenuePar, rain.matchVenuePar, rain.matchDls, rain.matchPar, rain.dlsTables,
-  safeguarding.contacts, safeguarding.receipts, safeguarding.inbox, safeguarding.waiting, safeguarding.open, safeguarding.family,
+  safeguarding.contacts, safeguarding.receipts, safeguarding.inbox, safeguarding.open, safeguarding.family,
   safeguarding.shares, safeguarding.shareOpen,
   lifts.standing, lifts.policy, lifts.offers, lifts.summary, lifts.passengers, lifts.contacts,
   lifts.day, lifts.expected, lifts.exceptions, lifts.mine, lifts.requestsMine, lifts.purgeDue,
@@ -1946,7 +1945,7 @@ for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...
 }
 
 // Each request with its own note of the second sign-in step, and its headers.
-const server = createServer((req, res) => withStepHeaders(res, () => answer(req, res)));
+const server = createServer((req, res) => withStepHeaders(req, res, () => answer(req, res)));
 
 /** @param {IncomingMessage} req @param {ServerResponse} res @returns {Promise<unknown>} */
 async function answer(req, res) {

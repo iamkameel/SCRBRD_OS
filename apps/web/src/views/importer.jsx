@@ -124,6 +124,8 @@ function ImportLive({ role }) {
       <div style={{ ...SUB(), marginTop: "4px", marginBottom: "16px", maxWidth: "70ch" }}>
         Download the template, fill one row per line, and save it as a CSV. Check reads the file and writes nothing: it
         tells you every line to fix. Import is offered once the same file checks clean. Rows already at the school are updated, not duplicated.
+        {" "}Write every date like 2011-04-07. Excel often changes dates when it saves, so format those columns as Text first.
+        If Check cannot find a column, save as CSV with commas, not semicolons.
       </div>
 
       <div style={{ display: "grid", gap: "16px", maxWidth: "620px" }}>
@@ -181,7 +183,7 @@ function ImportLive({ role }) {
               </ul>
             )}
             {shown.unknownColumns?.length > 0 && (
-              <div data-testid="import-unknown" style={SUB()}>Not read, because the template has no such column: {shown.unknownColumns.join(", ")}.</div>
+              <div data-testid="import-unknown" style={{ ...SUB(), overflowWrap: "anywhere" }}>Not read, because the template has no such column: {shown.unknownColumns.join(", ")}.</div>
             )}
             {shown.warnings?.length > 0 && (
               <ul data-testid="import-warnings" style={{ margin: 0, paddingLeft: "18px", display: "grid", gap: "4px", ...SUB() }}>

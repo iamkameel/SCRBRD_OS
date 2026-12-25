@@ -5,8 +5,12 @@
  * their own phone) before one opens. While it is not passed the server still
  * answers, with less in it, and says so in two headers:
  *
- *   scrbrd-second-step: not_set_up | waiting | stale | fresh
+ *   scrbrd-second-step: not_set_up | waiting | stale | code | fresh
  *   scrbrd-covered: medical.nature.read,discipline.read
+ *
+ * `code` is somebody who passed with a printed code, met by what only the phone
+ * opens. `covered` is what this answer's route can keep shut of what she holds,
+ * whether there is a record or not.
  *
  * So a list with nothing in it can mean "covered" and not "none", and no
  * screen may draw the one as the other. lib/api.js keeps the two beside each
@@ -18,12 +22,16 @@
  *
  * PURE but for the note beside each answer and the one slot below. No React.
  */
-import { coveredSentence } from "./readState.js";
+import { CODE_CANT, coveredSentence } from "./readState.js";
 
 /** @typedef {{ state: string, covered: string[] }} SecondStep */
 
 /** What a refusal of an act says, beside the act. */
 export const LOCKED_ACT = "Locked. Touch your phone to do this.";
+/** The last act refused, was it refused of a printed code? Said for the screens whose words are kept by error code. */
+let ofCode = false;
+/** What a refused act says, as the last one was refused. */
+export const lockedAct = () => (ofCode ? CODE_CANT : LOCKED_ACT);
 export const NEEDED = "second_step_needed";
 
 /** The two headers of one answer, or null when it says nothing. @param {{ get: (name: string) => string | null } | null | undefined} headers @returns {SecondStep | null} */
@@ -62,32 +70,38 @@ export const stepNeeded = (e) => (e?.code === NEEDED ? stepOf(e) ?? { state: "st
 export const keptError = (from) => `${NEEDED}:${stepIn(from)?.state ?? "stale"}`;
 
 /** What to say beside an act: the locked words where the step refused it, else the screen's own. @param {any} e @param {string} said */
-export const actWords = (e, said) => (e?.code === NEEDED ? LOCKED_ACT : said);
+export const actWords = (e, said) => (e?.code === NEEDED ? stepOf(e)?.state === "code" ? CODE_CANT : LOCKED_ACT : said);
+
+/** One role of the caller's own, as GET /api/second-step/key says it. @typedef {{ role: string, schoolId: string | null, school: string | null, confirmer: string | null, confirmed: boolean }} StepRole */
+
+/** Whose call it is, in words, by the server's word for it (db/212): somebody's role, never a name. @type {Record<string, string>} */
+const CONFIRMER = { principal: "your principal", superadmin: "SCRBRD's owner", dso: "another safeguarding officer",
+  union: "the union's safeguarding officer", federation: "the federation's safeguarding officer" };
+/** Null where nobody could confirm it today. @param {string | null | undefined} c */
+export const confirmerWord = (c) => (c && CONFIRMER[c]) || null;
 
 /**
  * Who confirms a phone, in the words of "Waiting for … to confirm your phone.":
- * by the appointment that holds what was covered. The same table the server
- * keeps (db/212); a school's first officer is the owner's, and which she is
- * this screen does not know, so an officer's words name both.
- * @param {string[]} covered  @param {{ role: string }[]} assignments
+ * of the roles that hold what was covered, those not confirmed; else every role.
+ * @param {string[]} covered  @param {StepRole[]} roles
  */
-export function confirmerWords(covered, assignments) {
-  const roles = (assignments ?? []).map((a) => a.role);
-  const staff = roles.some((r) => ["medical", "schooladmin", "sportsadmin", "directorofsport"].includes(r));
-  if (roles.includes("dso") && (!staff || covered.some((c) => c.startsWith("safeguarding.")))) return "SCRBRD's owner or another safeguarding officer";
-  return staff ? "your principal" : "SCRBRD's owner";
+export function confirmerWords(covered, roles) {
+  const officer = covered.some((c) => c.startsWith("safeguarding."));
+  const held = covered.length ? roles.filter((r) => (r.role === "dso") === officer) : roles;
+  const some = held.length ? held : roles, waits = some.filter((r) => !r.confirmed);
+  const words = [...new Set((waits.length ? waits : some).map((r) => confirmerWord(r.confirmer)).filter(Boolean))];
+  return words.length ? words.join(" and ") : undefined;
 }
 
-/** The words for a thing kept shut, by state. @param {SecondStep} step @param {{ role: string }[]} [assignments] */
-export const coveredWords = (step, assignments = []) =>
-  coveredSentence(step.state, assignments.length ? confirmerWords(step.covered, assignments) : undefined);
+/** The words for a thing kept shut, by state. @param {SecondStep} step @param {StepRole[]} [roles] */
+export const coveredWords = (step, roles = []) => coveredSentence(step.state, confirmerWords(step.covered, roles));
 
-/** "2 safeguarding notices are waiting", or null for none. @param {number} n */
-export const noticesWords = (n) => (n > 0 ? `${n} safeguarding notice${n === 1 ? " is" : "s are"} waiting.` : null);
+/** What an officer reads wherever something is locked, whether or not any wait: how many is behind the lock too. */
+export const NOTICES_MAY = "Safeguarding notices may be waiting.";
 
 /**
  * What happened to the step, for whoever draws it: `ready` (the phone can be
- * asked), `passed`, `locked` (by the person), `away` (the page was hidden two
+ * asked), `passed`, `locked` (by the person), `away` (the page was hidden five
  * minutes), `ended` (the fifteen minutes ran out), `refused` (an act was).
  * @typedef {"ready" | "passed" | "locked" | "away" | "ended" | "refused"} StepNews
  */
@@ -113,8 +127,8 @@ export function stepPassed(iso) {
 export function stepShut(why) { clearTimeout(timer); until = 0; tell(why); }
 /** Another sign-in, or none: what one session passed is never another's. */
 export function stepForget() { if (until) stepShut("ended"); }
-/** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. */
-export function stepRefusedAct() { if (until) stepShut("ended"); tell("refused"); }
+/** An act the step refused (lib/api.js): the screen's own words stand, and the ask is offered beside them. A printed code still opens what it opened. @param {SecondStep | null} [step] */
+export function stepRefusedAct(step) { ofCode = step?.state === "code"; if (until && !ofCode) stepShut("ended"); tell("refused"); }
 
 /** "about 12 minutes left", never a clock. @param {number} at @param {number} [now] */
 export function leftWords(at, now = Date.now()) {

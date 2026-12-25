@@ -320,7 +320,10 @@ the route stays closed, and the start-up log says `same_as_recovery`.
 
 Do this alone, on the owner's own computer, in a terminal he closes afterwards:
 
-1. Make it: `openssl rand -hex 16`. It is on the screen this once. **Write it on
+1. Make it: `openssl rand -hex 16`, which is 128 random bits in 32 characters. Never a
+   word, a date or a phrase of his own: the server sees only the hash and cannot tell a
+   weak one. With no hash set, or with the recovery secret's, the route does not start.
+   It is on the screen this once. **Write it on
    paper**, in fours. Never copy it, photograph it, or put it in a chat or a
    password manager that also holds the recovery secret.
 2. `clear`, then make the hash by typing it back **from the paper**. That checks the
@@ -4999,7 +5002,7 @@ It goes after db/204 (it does not depend on db/205), as one run, before the API 
 <!-- ── db/207: a parent sees what her child sees ── -->
 #### A parent sees what her child sees (db/207)
 
-`db/207_parent_sees_child.sql` (branch claude/wip-parent-sees-1224). Not pasted yet.
+`db/207_parent_sees_child.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Kameel, 24 Dec 2026: "Parents must be able to see what a child can see. Parents
 might be able to see a bit more, but essentially if a child can see their own
@@ -5051,7 +5054,7 @@ functions and the policy then answer as they do for everybody else.
 <!-- ── db/208: a coach shares one note ── -->
 #### A coach shares one note with a boy and his parents (db/208)
 
-`db/208_shared_note.sql` (branch claude/wip-shared-note-1224). Not pasted yet.
+`db/208_shared_note.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 Design: docs/design/SHARED_NOTE_AND_TERMS.md. Its proof is db/99 §189.
 
 - One new table, `development_note_share`. The paste shares nothing: every note
@@ -5076,7 +5079,7 @@ To paste:
 <!-- ── db/209: the second sign-in step, its state ── -->
 #### The second sign-in step: its state and the shared gates (db/209)
 
-`db/209_second_step_state.sql` (branch claude/wip-second-step-1-1224). Not pasted yet.
+`db/209_second_step_state.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Staff pass a passkey (fingerprint, face or PIN) before a child's sensitive record
 opens. It holds 15 minutes, for that session. It is never asked at sign-in, and
@@ -5097,6 +5100,9 @@ set up a passkey yet, and **no answer changes on the paste**.
   `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
   `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
   without them; no gate calls it yet.
+- **`second_step_kept()`** answers what the caller holds that is shut to her now, from her
+  appointments alone. The API says "locked" from it, so the word never depends on
+  whether there is a record.
 - **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
   roughly 200 ms before), and nothing that can be measured on a live score.
 
@@ -5105,9 +5111,10 @@ No route and no screen changes. Its proof is db/99 §187.
 To paste:
 
 - **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It locks `role_capability` and `auth_session` for a
-  moment, and stops, changing nothing, if one of the bodies it edits is not the one it
-  expects. It can be pasted again, and the second run changes nothing.
+  or the SQL Editor's single run), with no match being scored. It locks `auth_session`
+  and `role_capability` for a moment, first thing and in the order a request takes them,
+  and stops, changing nothing, if one of the bodies it edits is not the one it expects.
+  **"deadlock detected"**: nothing changed. Paste it again. It can be pasted again, and the second run changes nothing.
 - **Earlier files after it.** db/129 and db/187 refuse to be pasted again: they pin
   `app_can()`. db/206 and db/207 can still be pasted again. **db/85 and db/203 go in
   without a word and put back a body without the step** (`app_session_begin()`,
@@ -5123,7 +5130,7 @@ To take it back while the switch is empty: nothing is needed, it changes no answ
 <!-- ── db/210: notices of a new parent link and a sign-in code; a DSO's reads of the log ── -->
 #### Who is told of a new parent link and a sign-in code (db/210)
 
-`db/210_link_and_code_notices.sql` (branch claude/wip-notices-210-1224). Not pasted yet.
+`db/210_link_and_code_notices.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **A new verified parent link** sends one notice each to the child's other
   guardians whose links are live and to the principal: who was linked, to which
@@ -5169,7 +5176,7 @@ To take it back: drop the triggers `assignment_subject_link_told`,
 <!-- ── db/211: the second sign-in step, the other gates ── -->
 #### The second sign-in step: the gates that need their own word (db/211)
 
-`db/211_second_step_gates.sql` (branch claude/wip-second-step-2-1224). Not pasted yet.
+`db/211_second_step_gates.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 db/209 taught the shared gates to ask for the second sign-in step. This settles the
 places where the shared answer alone is not the right one. The step is still off
@@ -5178,10 +5185,13 @@ everywhere, and **no answer changes on the paste**. Once it is on:
 - **Never asked:** recording a new injury, raising a concern, and reading the staff
   list and its roles. Reviewing or clearing an injury is asked, and answers
   `second_step_needed`.
-- **Now asked:** opening what a safeguarding officer shared.
+- **Now asked:** opening what a safeguarding officer shared. The step is asked before a
+  share is looked for, so a person with none is told the same.
 - **The ground screen** names a side as it did.
-- **Notices.** One the step hides is counted for its reader by kind (safeguarding,
-  injury or other), with no title, name or id: `second_step_notices_waiting()`. Her
+- **A printed code** reads the never-public mark and does not change it: that wants the
+  phone. (Working a safeguarding concern wants it too: db/209.)
+- **Notices.** The locked screen tells a safeguarding officer that notices may be
+  waiting, always the same words and no number. Her
   phone is still told, with the same fixed words as before: the push worker asks
   `notice_may_reach()`, and `push_notice_plain()` for the notice's kind and urgency.
 - **The requests waiting to be decided** open with the step, as db/209 left them.
@@ -5194,8 +5204,10 @@ a new one, or a changed one, fails the run until somebody has read it.
 To paste:
 
 - **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It locks nine tables for a moment, and stops,
-  changing nothing, if a function or policy it edits is not the one it expects. It can
+  or the SQL Editor's single run), with no match being scored. It locks `auth_session`
+  and the nine tables for a moment, first thing, and stops, changing nothing, if a
+  function or policy it edits is not the one it expects. **"deadlock detected"**: nothing
+  changed. Paste it again. It can
   be pasted again, and the second run changes nothing. db/209 can be pasted again after
   it.
 - **An earlier file that writes one of the same functions or policies**, pasted again
@@ -5210,7 +5222,7 @@ To take it back while the switch is empty: nothing is needed, it changes no answ
 <!-- ── db/212: the second sign-in step, keys and people ── -->
 #### The second sign-in step: keys, and who confirms them (db/212)
 
-`db/212_second_step_keys.sql` (branch claude/wip-second-step-5-1224). Not pasted yet.
+`db/212_second_step_keys.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 A passkey set up, confirmed on a call and passed; eight printed codes; a lost phone; and
 the function that turns the step on. **It is still off, and no answer changes on the
@@ -5224,19 +5236,33 @@ under `/api/second-step/` call it (below), and no screen shows it yet.
   and the owner's secret are kept only as hashes.
 - **Who confirms whom** is the table at the head of the file. A confirmation is for one
   role at one school and is never deleted; a role given again waits again.
-- **Ending a key signs that person out everywhere and ends her scoring pad's
+- **A key lost or refused signs that person out everywhere and ends her scoring pad's
   credential** (`second_step_key_ended`, a new reason in the checks of `auth_epoch` and
-  `pad_resume_credential`). A new phone confirmed in place of an old one ends the old
-  one. So never during play.
+  `pad_resume_credential`). So never during play. One replaced, by a second try at
+  setting up or by a new phone confirmed over the old, signs nobody out and ends no pad:
+  she touches her phone again before a private record opens.
+- **The owner's part, where nobody else can** (Kameel, 24 Dec 2026): a school's office,
+  medical staff, sports administrator and director of sport while the school has no
+  principal at all; and a union's or the federation's safeguarding officer while no
+  other officer there can, on the log, with that body's office told. Never a school's
+  officer that way, but the first there ever.
+- **While he is the only owner** he may confirm people he appointed. A sign-in code he
+  issued, or a Google sign-in he confirmed, in the last 30 days rules him out like
+  anybody else, and his list says so.
+- **The union's part** (both of a school's officers locked out, and switching off an
+  officer's lost phone) is the federation's where a province has no union.
 - **On the log** as `second_step`, and as `safeguarding.second_step` for anyone who holds
   a DSO appointment: those rows only that school's DSOs read.
 - Its proof is db/99 §190.
 
 To paste:
 
-- **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
-  or the SQL Editor's single run). It stops, changing nothing, if one of the two checks
-  is not the one it expects. It can be pasted again, and so can db/209 after it. db/85
+- **After db/209 and db/211, as the schema owner, as one run** (`psql -1 -v
+  ON_ERROR_STOP=1 -f`, or the SQL Editor's single run), with no match being scored. It
+  locks `auth_session`, `auth_epoch`, `pad_resume_credential` and `role_assignment` for a
+  moment, first thing, and stops, changing nothing, if db/211 is missing or one of the
+  two checks is not the one it expects. **"deadlock detected"**: nothing changed. Paste
+  it again. It can be pasted again, and so can db/209 after it. db/85
   after it needs db/209 again, as before.
 - **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
   212. An older API runs on it unchanged.
@@ -5252,7 +5278,8 @@ To turn it on, once its screens are out (`second_step_turn_on()`):
 
 - The **owner** does it, signed in, with his own key confirmed and passed within 15
   minutes: the platform first, then a school at a time.
-- It refuses a school without a confirmed principal and two confirmed DSOs, and answers
+- It refuses a school without a confirmed principal and two confirmed DSOs, and a union
+  or the federation without two confirmed DSOs (neither has a principal), and answers
   with the name and role of everybody else there whom nobody has confirmed. They are
   shut out of private records until somebody does.
 
@@ -5271,7 +5298,7 @@ empty: nothing is needed, it changes no answer.
 <!-- ── db/213: a safeguarding concern never waits quietly ── -->
 #### A safeguarding concern never waits quietly (db/213)
 
-`db/213_concern_not_quietly.sql` (branch claude/wip-second-step-8-1224). Not pasted yet.
+`db/213_concern_not_quietly.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The union's number.** A union's row (or the federation's) can hold the number it
   publishes for safeguarding. The form that raises a concern then says "If this can't

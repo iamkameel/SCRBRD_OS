@@ -4,7 +4,7 @@ import { ROLES } from "../design/roles.js";
 import { useLive } from "../lib/live.js";
 import { api } from "../lib/api.js";
 import { profile } from "../lib/session.js";
-import { confirmerWords, onStep, whoIsAsked } from "../lib/secondStep.js";
+import { confirmerWord, confirmerWords, onStep, whoIsAsked } from "../lib/secondStep.js";
 import { clockWords, confirmsOthers, dayOf, inThrees, isOwner, oneByOne, passWithCode, passWithPhone, saidOf, setUpPhone, step } from "../lib/phoneStep.js";
 import { StepAsk, CodeForm, StepButton, StepSaid, stepField } from "../ui/stepAsk.jsx";
 import { SECOND_STEP_EXEMPT } from "@scrbrd/policy/roles";
@@ -32,11 +32,15 @@ function Part({ title, testId, children }) {
  */
 export function YourPhone({ onSignOut }) {
   const who = whoIsAsked().assignments, owner = isOwner(/** @type {any} */ (who));
-  const confirmer = confirmerWords([], who);
   const [mine, setMine] = useState(/** @type {any} */ (null)), [said, setSaid] = useState(""), [busy, setBusy] = useState("");
-  const [shown, setShown] = useState(/** @type {{ digits: string, digitsUntil: string, signedOut?: boolean } | null} */ (null));
+  const [shown, setShown] = useState(/** @type {{ digits: string, digitsUntil: string } | null} */ (null));
   const [codes, setCodes] = useState(/** @type {string[] | null} */ (null)), [gone, setGone] = useState(false);
-  const read = useCallback(() => step("key").then((k) => { setMine(k); setSaid(""); }, (e) => setSaid(saidOf(e))), []);
+  // Her roles, and whose call confirms each: the server's own answer.
+  const roles = /** @type {import("../lib/secondStep.js").StepRole[]} */ (mine?.roles ?? []), waits = roles.filter((r) => !r.confirmed);
+  const confirmer = confirmerWords([], roles) ?? "whoever confirms you";
+  /** A number is good for one role: used, or ended by wrong tries, it is taken down. */
+  const heard = useCallback((/** @type {any} */ k) => { setMine(k); if (!k.digitsUntil) setShown(null); }, []);
+  const read = useCallback(() => step("key").then((k) => { heard(k); setSaid(""); }, (e) => setSaid(saidOf(e))), [heard]);
   useEffect(() => { read(); }, [read]);
   // The digits are good for fifteen minutes, and are taken down when they end.
   useEffect(() => {
@@ -44,6 +48,19 @@ export function YourPhone({ onSignOut }) {
     const t = setTimeout(() => { setShown(null); setSaid("Those six numbers have ended. Show new ones when you are on the call."); }, Math.max(0, Date.parse(shown.digitsUntil) - Date.now()));
     return () => clearTimeout(t);
   }, [shown]);
+  // While they are up, she is on a call: look every few seconds whether they were used.
+  const left = waits.length;
+  useEffect(() => {
+    if (!shown) return undefined;
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      step("key").then((k) => {
+        heard(k);
+        if (!k.digitsUntil && k.roles.filter((/** @type {any} */ r) => !r.confirmed).length >= left) setSaid("Those six numbers have ended. Show new ones when you are on the call.");
+      }, () => { /* the next look says */ });
+    }, 6000);
+    return () => clearInterval(t);
+  }, [shown, left, heard]);
   const does = (/** @type {string} */ what, /** @type {() => Promise<void>} */ fn) => async () => {
     setBusy(what); setSaid("");
     try { await fn(); } catch (e) { setSaid(saidOf(e)); }
@@ -52,7 +69,7 @@ export function YourPhone({ onSignOut }) {
   const setUp = does("set-up", async () => {
     const u = profile()?.user;
     const r = await setUpPhone({ id: u?.id ?? "", name: u?.name ?? "SCRBRD", email: u?.email });
-    setShown(r); setMine({ setUp: true, waiting: true });
+    setShown(r); await read();
   });
   /** Something that needs the phone touched first: touched once, in the same press. */
   const touched = async (/** @type {string} */ route) => {
@@ -69,32 +86,35 @@ export function YourPhone({ onSignOut }) {
   const state = !mine ? "asking" : !mine.setUp ? "none" : mine.waiting ? "waiting" : "confirmed";
   return (
     <div style={{ display: "grid", gap: "16px" }} data-testid="your-phone" data-state={state}>
-      <Part title={state === "confirmed" ? "Your phone is set up and confirmed" : state === "waiting" ? "Waiting to be confirmed" : "Set up your phone"} testId="phone-mine">
+      <Part title={state === "confirmed" ? waits.length ? "Confirmed, but not for every role" : "Your phone is set up and confirmed" : state === "waiting" ? "Waiting to be confirmed" : "Set up your phone"} testId="phone-mine">
         {state === "asking" && !said && <p role="status" style={SMALL()}>Asking the server…</p>}
         {state === "none" && <>
           <p style={P()}>You use the same fingerprint, face or PIN that unlocks your phone. SCRBRD never sees it. A touch opens children's private records for 15 minutes.</p>
-          <p style={P()}>At the end you are shown six numbers. {owner ? "Another owner confirms them on a call, or you type your own secret on the Platform page." : `Read them out when ${confirmer} rings you.`}</p>
+          <p style={P()}>At the end you are shown six numbers. {owner ? "Another owner confirms them on a call, or you type your own secret on the Platform page." : roles.length > 1 ? "Read them out when you are rung." : `Read them out when ${confirmer} rings you.`}</p>
+          {roles.length > 1 && <Roles roles={roles}/>}
           <span><StepButton first busy={busy === "set-up"} testId="phone-set-up" onClick={setUp}>Set up this phone</StepButton></span>
           <p style={SMALL()}>On an office computer, choose its own fingerprint, face or PIN, or choose a phone and scan the square with it.</p>
         </>}
-        {state === "waiting" && <>
+        {state === "confirmed" && <p style={P()}>Touch it to open a child's private records. It lasts 15 minutes, then asks again.</p>}
+        {(state === "waiting" || (state === "confirmed" && waits.length > 0)) && <>
           {shown ? (
             <div role="status" data-testid="phone-digits">
               <p style={P()}>Read these six numbers out when they ring you:</p>
               <span className="sr-only" data-testid="phone-digits-spoken">{oneByOne(shown.digits)}</span>
               <span aria-hidden="true" data-testid="phone-digits-shown" style={{ display: "block", margin: "10px 0", fontFamily: D.mono, fontSize: "44px", lineHeight: 1.1, fontWeight: 700, letterSpacing: "0.04em", color: D.textPrimary, whiteSpace: "nowrap" }}>{inThrees(shown.digits)}</span>
               <p style={SMALL()}>Good for 15 minutes, until {clockWords(shown.digitsUntil)}. Read them only to somebody whose voice you know.</p>
-              {shown.signedOut && <p style={P()}>This took the place of a phone that was waiting, so you were signed out everywhere. Stay on this page for the call, then sign in again.</p>}
             </div>
-          ) : <p style={P()}>Your phone is set up. It opens nothing until it is confirmed on a call.</p>}
-          <p style={P()} data-testid="phone-who">{owner ? "Another owner confirms it. If there is none, type your secret on the Platform page." : `Waiting for ${confirmer} to ring you and confirm it.`}</p>
+          ) : state === "waiting" && <p style={P()}>Your phone is set up. It opens nothing until it is confirmed on a call.</p>}
+          {roles.length > 1 ? <>
+            <Roles roles={roles}/>
+            {waits.length > 0 && <p style={SMALL()}>Six numbers are good for one role. Show new digits for each call.</p>}
+          </> : <p style={P()} data-testid="phone-who">{waitsWords(roles[0])}</p>}
           <div style={ROW}>
             <StepButton first={!shown} busy={busy === "digits"} testId="phone-new-digits" onClick={does("digits", async () => { setShown(await touched("digits")); })}>Show new digits</StepButton>
             <StepButton testId="phone-check" onClick={read}>Has it been confirmed?</StepButton>
-            <StepButton busy={busy === "set-up"} testId="phone-again" onClick={setUp}>Set up a different phone</StepButton>
+            {state === "waiting" && <StepButton busy={busy === "set-up"} testId="phone-again" onClick={setUp}>Set up a different phone</StepButton>}
           </div>
         </>}
-        {state === "confirmed" && <p style={P()}>Touch it to open a child's private records. It lasts 15 minutes, then asks again.</p>}
         <StepSaid testId="phone-said">{said}</StepSaid>
       </Part>
       {state === "confirmed" && (codes ? <Codes codes={codes} onDone={() => setCodes(null)}/> : (
@@ -109,6 +129,20 @@ export function YourPhone({ onSignOut }) {
   );
 }
 const cap = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Whose call one role waits for. @param {import("../lib/secondStep.js").StepRole | undefined} r */
+const waitsWords = (r) => r && isOwner([r]) ? "Another owner confirms it. If there is none, type your secret on the Platform page." : (!r || confirmerWord(r.confirmer) ? `Waiting for ${confirmerWord(r?.confirmer) ?? "whoever confirms you"} to ring you and confirm it.`
+  : "Nobody can confirm it today. Tell SCRBRD's owner.");
+/** One line for each role the step asks: which, where, and confirmed or whose call it waits for. @param {{ roles: import("../lib/secondStep.js").StepRole[] }} p */
+const Roles = ({ roles }) => (
+  <ul data-testid="phone-roles" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "8px" }}>
+    {roles.map((r) => (
+      <li key={`${r.role} ${r.schoolId}`} data-testid="phone-role" data-role={r.role} data-confirmed={r.confirmed} style={{ ...P(), borderLeft: `3px solid ${r.confirmed ? T.line.normal : T.line.strong}`, paddingLeft: "10px", overflowWrap: "anywhere" }}>
+        <strong>{roleWord(r.role)}{r.school ? `, ${r.school}` : ""}</strong><br/>{r.confirmed ? "Confirmed." : waitsWords(r)}
+      </li>
+    ))}
+  </ul>
+);
 
 /** The eight, once: on this page and on paper, and nowhere after. */
 function Codes({ codes, onDone }) {
@@ -170,6 +204,11 @@ function Waiting() {
     </Part>
   );
 }
+/** Why the only owner may not confirm this one: he is shown it, for there may be nobody else. @type {Record<string, string>} */
+const RULED_OUT = {
+  you_issued_a_code: "You gave them a sign-in code in the last 30 days, so you can't confirm this phone until 30 days have passed.",
+  you_confirmed_the_sign_in: "You confirmed their Google sign-in in the last 30 days, so you can't confirm this phone until 30 days have passed.",
+};
 const roleWord = (/** @type {string} */ r) => ROLES[/** @type {keyof typeof ROLES} */ (r)]?.label ?? r;
 
 function One({ w, onDone }) {
@@ -191,11 +230,21 @@ function One({ w, onDone }) {
     }
     setBusy("");
   };
+  const whom = <>
+    <p style={{ ...P(), fontWeight: 700, overflowWrap: "anywhere" }}>{w.name}, {roleWord(w.role)}{w.school ? `, ${w.school}` : ""}</p>
+    <p style={SMALL()}>{w.appointedBy ? `Given this role by ${w.appointedBy}` : "Given this role"}{w.appointedAt ? ` on ${dayOf(w.appointedAt)}` : ""}. Phone set up {dayOf(w.keyMadeAt)} at {clockWords(w.keyMadeAt)}{w.deviceName ? `, ${w.deviceName}` : ""}.</p>
+  </>;
+  if (w.refusal) return (
+    <div data-testid="phone-row-ruled-out" data-person={w.personId} style={{ borderTop: `1px solid ${T.line.normal}`, paddingTop: "12px", display: "grid", gap: "10px", minWidth: 0 }}>
+      {whom}<p style={P()}>{RULED_OUT[w.refusal] ?? "You cannot confirm this."}</p>
+    </div>
+  );
   return (
     <form data-testid="phone-row" data-person={w.personId} onSubmit={(e) => { e.preventDefault(); if (busy) return; if (digits.replace(/\D/g, "").length !== 6) { setSaid("Type all six numbers."); return; } send("confirm"); }}
       style={{ borderTop: `1px solid ${T.line.normal}`, paddingTop: "12px", display: "grid", gap: "10px", minWidth: 0 }}>
-      <p style={{ ...P(), fontWeight: 700, overflowWrap: "anywhere" }}>{w.name}, {roleWord(w.role)}{w.school ? `, ${w.school}` : ""}</p>
-      <p style={SMALL()}>{w.appointedBy ? `Given this role by ${w.appointedBy}` : "Given this role"}{w.appointedAt ? ` on ${dayOf(w.appointedAt)}` : ""}. Phone set up {dayOf(w.keyMadeAt)} at {clockWords(w.keyMadeAt)}{w.deviceName ? `, ${w.deviceName}` : ""}.</p>
+      {whom}
+      {w.firstOfficer && <p style={P()} data-testid="phone-row-first-officer">You confirm the school's first safeguarding officer only. That officer then confirms the other.</p>}
+      {!w.numberLive && <p style={P()} data-testid="phone-row-no-number">They have no numbers to read out now. Ask them to press Show new digits.</p>}
       <label htmlFor={id} style={P()}>The six numbers you hear</label>
       <div style={ROW}>
         <input id={id} value={digits} onChange={(e) => setDigits(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={9} data-testid="phone-row-digits" style={{ ...stepField(), maxWidth: "160px" }}/>

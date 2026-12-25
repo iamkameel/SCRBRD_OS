@@ -212,7 +212,7 @@ export function sessionConfigStatements(principal) {
   ];
   if (p.scope === "pad" && !p.credentialId) throw new AuthError("pad_scope_without_credential");
   const statements = [
-    { text: "select current_setting('app.second_step', true) as step from app_session_begin($1, $2, $3, $4, $5)",
+    { text: "select current_setting('app.second_step', true) as step, current_setting('app.step_by', true) as by, second_step_kept() as kept from app_session_begin($1, $2, $3, $4, $5)",
       params: [p.userId, p.deviceId || "", p.sessionId ?? null, p.epoch ?? null, p.scope === "pad" ? p.credentialId : null] },
   ];
   if (p.scope === "pad") {
@@ -268,9 +268,9 @@ export async function withPrincipal(client, principal, fn) {
   try {
     try {
       for (const s of sessionConfigStatements(principal)) {
-        const state = (await client.query(s.text, s.params))?.rows?.[0]?.step;
+        const row = (await client.query(s.text, s.params))?.rows?.[0], state = row?.step;
         // Onto this request's own principal; ANON's statements bring none back.
-        if (principal?.userId && state && state !== "not_needed") { principal.step = addStep(principal.step, { state, covered: [] }); line.on?.("notice", hear); }
+        if (principal?.userId && state && state !== "not_needed") { principal.step = addStep(principal.step, { state, covered: [], kept: String(row.kept ?? "").split(",").filter(Boolean), by: row.by }); line.on?.("notice", hear); }
       }
     } catch (/** @type {any} */ e) {
       // app_session_begin() refused (db/85): signed out, signed out

@@ -23,11 +23,13 @@
 --   3. ASKED, where nothing was:
 --        injury_review_record()        clearing or reviewing: second_step_needed
 --        safeguarding_share_open(), my_safeguarding_shares()   what a DSO shared
---      Each notes the capability (second_step_shut()), so the API can say so.
+--      Each notes the capability (second_step_shut()), so the API can say so. The two
+--      about shares ask before they look, so the answer is one for everybody: a person
+--      with nothing shared is asked for the step like a person with something.
+--        player_never_public_set(), _end()   the never-public mark: a printed code reads it,
+--                                            and changing it asks for the phone
 --   4. Notices. The step hides a notice that needs a guarded capability.
 --        second_step_hides_notice(notice)   does the step, alone, hide it from the caller?
---        second_step_notices_waiting()      how many it hides from the caller, unread, by
---                                           kind (safeguarding, injury, other); nothing else
 --        notice_may_reach(person, notice)   may her phone be told? Yes for a notice she can
 --                                           read, or that only the step hides; the caller's
 --                                           own answer alone
@@ -44,8 +46,9 @@
 -- back its own body: paste this file again after it.
 --
 -- TO PASTE: after db/209, as the schema owner, as one run (the SQL Editor's single
--- run, or psql -1 -v ON_ERROR_STOP=1 -f). It locks the nine tables whose policies
--- it changes for a moment. Safe to paste twice: the second run changes nothing.
+-- run, or psql -1 -v ON_ERROR_STOP=1 -f). It locks auth_session and the nine tables
+-- whose policies it changes for a moment, all of them before it changes anything.
+-- "deadlock detected" means nothing changed: paste it again. Safe to paste twice: the second run changes nothing.
 -- SCHEMA FIRST: services/api/expected-migrations.json lists 211. Its proof is
 -- db/99 §191.
 
@@ -72,22 +75,31 @@ INSERT INTO _v211_bodies VALUES
   END IF;'),
   ('safeguarding_concern_raise(uuid,text,text[],text,text,text,uuid,uuid,text,date,text,text,boolean,uuid)', 'ada36512bfd7ac112b025893eb084a43', '6a958c957130636f649fee3da842c848', 1,
    'NOT safeguarding_authority(''safeguarding.concern.manage''', 'NOT safeguarding_authority_held(''safeguarding.concern.manage'''),
-  ('safeguarding_share_open(uuid)', '64e8b584b329ce2256e7bd487ea22965', 'e3e12e6c58fae1786ca3d6820360fa87', 1,
-   E'    RETURN NULL;\n  END IF;\n  v := jsonb_build_object(''shareId''',
-   E'    RETURN NULL;\n  END IF;\n'
-   || E'  -- db/211: hers, and open; so the step is all that is left to ask.\n'
+  ('safeguarding_share_open(uuid)', '64e8b584b329ce2256e7bd487ea22965', '652b3acc85b12e155fb923f4cdc96a78', 1,
+   E'BEGIN\n  SELECT * INTO s FROM safeguarding_share sh',
+   E'BEGIN\n'
+   || E'  -- db/211: asked before the share is looked for, so the answer says nothing of whether there is one.\n'
    || E'  IF NOT (second_step_passed() OR second_step_shut(''safeguarding.concern.read'')) THEN RETURN NULL; END IF;\n'
-   || E'  v := jsonb_build_object(''shareId'''),
-  ('my_safeguarding_shares()', '853ec3b6da4cec88fe5ce86da385f97d', 'f2ee26986cae5da852d762a1774f2e1e', 1,
+   || E'  SELECT * INTO s FROM safeguarding_share sh'),
+  ('my_safeguarding_shares()', '853ec3b6da4cec88fe5ce86da385f97d', '6d502a5fbf4676614bfff6bc7e1db744', 1,
    E'  SELECT sh.id, sh.shared_at, sh.open_until, sh.what\n    FROM safeguarding_share sh\n    JOIN safeguarding_concern c ON c.id = sh.concern_id\n   WHERE sh.with_person_id = app_user_id() AND sh.revoked_at IS NULL AND sh.open_until > now()\n     AND c.state = ''open'' AND safeguarding_uncut(c.school_id) AND safeguarding_uncut(c.tenant_id)\n   ORDER BY sh.shared_at DESC',
-   E'  -- db/211: hers are found first (OFFSET 0), then the step is asked of each.\n'
-   || E'  SELECT q.id, q.shared_at, q.open_until, q.what FROM (\n'
+   E'  -- db/211: the step is asked once, before a share is looked for, whether there is one or not.\n'
+   || E'  WITH step AS MATERIALIZED (SELECT second_step_passed() OR second_step_shut(''safeguarding.concern.read'') AS passed)\n'
    || E'  SELECT sh.id, sh.shared_at, sh.open_until, sh.what\n    FROM safeguarding_share sh\n    JOIN safeguarding_concern c ON c.id = sh.concern_id\n   WHERE sh.with_person_id = app_user_id() AND sh.revoked_at IS NULL AND sh.open_until > now()\n     AND c.state = ''open'' AND safeguarding_uncut(c.school_id) AND safeguarding_uncut(c.tenant_id)\n'
-   || E'   OFFSET 0) q\n'
-   || E'   WHERE CASE WHEN q.open_until > now() THEN second_step_passed() OR second_step_shut(''safeguarding.concern.read'') END\n'
-   || E'   ORDER BY q.shared_at DESC'),
+   || E'     AND (SELECT passed FROM step)\n'
+   || E'   ORDER BY sh.shared_at DESC'),
   ('ground_screen_names(uuid)', 'b1650f84970e328811d1f8607ca52d4d', '5b05c7c2db5e7a547457520b80863e47', 1,
    'AND NOT app_can(''player.public.withhold''', 'AND NOT app_can_held(''player.public.withhold'''),
+  ('player_never_public_set(uuid,text)', '0293c8445d7de6e6838f398d4eedd5a3', '9d5cefdf66e69677b0efbf11bfa4e9fc', 1,
+   E'''not_permitted''; RETURN;\n  END IF;', E'''not_permitted''; RETURN;\n  END IF;\n'
+   || E'  -- db/211: a printed code opens the mark, and does not change it.\n'
+   || E'  IF current_setting(''app.step_by'', true) = ''code'' AND NOT second_step_shut(''player.public.withhold'') THEN\n'
+   || E'    RETURN QUERY SELECT false, ''not_permitted''; RETURN;\n  END IF;'),
+  ('player_never_public_end(uuid)', 'c49ea337331495a28886811038ab9e08', '9de5d20e01cdea2e87836f953805daed', 1,
+   E'''not_permitted''; RETURN;\n  END IF;', E'''not_permitted''; RETURN;\n  END IF;\n'
+   || E'  -- db/211: a printed code opens the mark, and does not change it.\n'
+   || E'  IF current_setting(''app.step_by'', true) = ''code'' AND NOT second_step_shut(''player.public.withhold'') THEN\n'
+   || E'    RETURN QUERY SELECT false, ''not_permitted''; RETURN;\n  END IF;'),
   ('assignment_suspended(uuid)', '5330de7f473fd9d7047e43267b283e32', '47dc99eb781121713612f94e1dc90dca', 1,
    'app_can(''user.role.assign''', 'app_can_held(''user.role.assign'''),
   ('official_conflict(uuid,uuid)', 'c9570693b1547c7c06993d05bb04484d', '75e910f4a80b3d8a35d9a2946e087806', 1,
@@ -124,6 +136,9 @@ BEGIN
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'role_assignment'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/211: run this as the schema owner (current_user is %), not as the application', current_user;
   END IF;
+  -- In the order a request takes them, a session's or a pad's.
+  LOCK TABLE auth_session, pad_resume_credential, role_assignment, duty_suspension, assignment_subject, role_assignment_change,
+             role_assignment_ending, account_name_change, account_status_change, notification_delivery IN ACCESS EXCLUSIVE MODE;
   FOR r IN SELECT * FROM pg_temp._v211_bodies LOOP
     SELECT pg_temp._v211_fold(p.prosrc) INTO h FROM pg_proc p WHERE p.oid = to_regprocedure(r.fn);
     IF h IS NULL OR h NOT IN (r.was, r.mine) THEN
@@ -148,9 +163,12 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 COMMENT ON FUNCTION app_can_list(text, uuid, text, uuid, uuid) IS
   'app_can_held() for user.role.assign and user.invite, and no for the rest: the read policies of the staff list ask it (db/211). Never for an act; an act asks app_can().';
 
--- For what no capability guards: has the caller nothing left to pass?
+-- For what no capability guards: has the caller nothing left to pass? A state nobody
+-- worked out is a pass only while the step is on nowhere.
 CREATE OR REPLACE FUNCTION second_step_passed() RETURNS boolean AS $$
-  SELECT coalesce(current_setting('app.second_step', true), '') NOT IN ('not_set_up', 'waiting', 'stale')
+  SELECT CASE coalesce(current_setting('app.second_step', true), '')
+           WHEN 'not_needed' THEN true WHEN 'fresh' THEN true
+           WHEN '' THEN NOT EXISTS (SELECT 1 FROM second_step_switch) ELSE false END
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 COMMENT ON FUNCTION second_step_passed() IS
   'Is the caller never asked for the second step, or has she passed it (db/211)? For a record opened to one person by name, which no capability guards.';
@@ -233,20 +251,6 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 COMMENT ON FUNCTION second_step_hides_notice(uuid) IS
   'Would the caller read this notice had she passed the second step, and can she not now (db/211)? Yes or no, of the caller alone.';
 
-CREATE OR REPLACE FUNCTION second_step_notices_waiting() RETURNS TABLE (kind text, waiting integer) AS $$
-  SELECT CASE WHEN n.kind IN ('safeguarding', 'injury') THEN n.kind ELSE 'other' END, count(*)::integer
-    FROM notification n
-   WHERE coalesce(current_setting('app.second_step', true), '') IN ('not_set_up', 'waiting', 'stale', 'fresh')
-     AND n.required_capability IN (SELECT rc.capability FROM role_capability rc WHERE rc.second_step)
-     AND n.retracted_at IS NULL AND (n.expires_at IS NULL OR n.expires_at > now())
-     AND (n.recipient_id IS NULL OR n.recipient_id = app_user_id())
-     AND NOT EXISTS (SELECT 1 FROM notification_read r WHERE r.notification_id = n.id AND r.person_id = app_user_id())
-     AND second_step_hides_notice(n.id)
-   GROUP BY 1
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
-COMMENT ON FUNCTION second_step_notices_waiting() IS
-  'How many unread notices the second step hides from the caller, by kind: safeguarding, injury or other (db/211). No title, no name, no id.';
-
 -- As the caller, so notification's own policies answer the first half.
 CREATE OR REPLACE FUNCTION notice_may_reach(p_person uuid, p_notice uuid) RETURNS boolean AS $$
   SELECT coalesce(p_person = app_user_id(), false)
@@ -287,7 +291,7 @@ DO $grants$
 DECLARE f text; r text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'second_step_passed()', 'safeguarding_upward_held(text,uuid)',
-                           'safeguarding_authority_held(text,uuid)', 'second_step_hides_notice(uuid)', 'second_step_notices_waiting()',
+                           'safeguarding_authority_held(text,uuid)', 'second_step_hides_notice(uuid)',
                            'notice_may_reach(uuid,uuid)', 'push_notice_plain(uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -295,7 +299,7 @@ BEGIN
     END LOOP;
   END LOOP;
 END $grants$;
-GRANT EXECUTE ON FUNCTION app_can_list(text, uuid, text, uuid, uuid), second_step_hides_notice(uuid), second_step_notices_waiting(),
+GRANT EXECUTE ON FUNCTION app_can_list(text, uuid, text, uuid, uuid), second_step_hides_notice(uuid),
                           notice_may_reach(uuid, uuid), push_notice_plain(uuid) TO scrbrd_app;
 COMMENT ON FUNCTION app_can_held(text, uuid, text, uuid, uuid) IS
   'app_can() but for the second step: does the caller hold it, whether or not she has passed? (db/209) Its callers are app_can() and its two copies, and db/211''s: injury_write_refusal(), ground_screen_names(), assignment_suspended(), official_conflict(), audit_log(), app_can_list(), safeguarding_authority_held(), safeguarding_upward_held() and second_step_hides_notice(). Another needs its own line, with its reason, in the proof (db/99 §191), and app_can() itself wherever a record opens.';
@@ -318,7 +322,7 @@ BEGIN
     IF h ~ '\m(app_can|safeguarding_upward)\(' OR h !~ 'app_can_held\(' THEN RAISE EXCEPTION 'db/211: % still asks for the step', f; END IF;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'safeguarding_upward_held(text,uuid)', 'safeguarding_authority_held(text,uuid)',
-                           'second_step_hides_notice(uuid)', 'second_step_notices_waiting()', 'push_notice_plain(uuid)'] LOOP
+                           'second_step_hides_notice(uuid)', 'push_notice_plain(uuid)'] LOOP
     IF NOT (SELECT prosecdef AND array_to_string(proconfig, ',') = 'search_path=pg_catalog, public, pg_temp'
               FROM pg_proc WHERE oid = f::regprocedure) THEN
       RAISE EXCEPTION 'db/211: % is not a definer with its search_path pinned', f;
@@ -327,7 +331,7 @@ BEGIN
   FOREACH f IN ARRAY ARRAY['app_can_held(text,uuid,text,uuid,uuid)', 'second_step_passed()', 'safeguarding_upward_held(text,uuid)', 'safeguarding_authority_held(text,uuid)'] LOOP
     IF has_function_privilege('scrbrd_app', f, 'EXECUTE') THEN RAISE EXCEPTION 'db/211: the application may call %', f; END IF;
   END LOOP;
-  FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'second_step_hides_notice(uuid)', 'second_step_notices_waiting()',
+  FOREACH f IN ARRAY ARRAY['app_can_list(text,uuid,text,uuid,uuid)', 'second_step_hides_notice(uuid)',
                            'notice_may_reach(uuid,uuid)', 'push_notice_plain(uuid)', 'ground_screen_names(uuid)', 'my_safeguarding_shares()',
                            'safeguarding_share_open(uuid)', 'injury_review_record(uuid,text,boolean,date,date,text)',
                            'audit_log(uuid,text[],timestamptz,timestamptz,text,integer)'] LOOP

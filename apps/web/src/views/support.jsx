@@ -1,4 +1,4 @@
-import { LOCKED_ACT } from "../lib/secondStep.js";
+import { lockedAct } from "../lib/secondStep.js";
 import { useEffect, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { ROLES as POLICY_ROLES, ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
@@ -33,7 +33,7 @@ import { holdsCapability } from "../rbac/index.js";
 // person acts on. Anything unmapped is still shown — by its code — rather
 // than swallowed.
 const REFUSAL = {
-  second_step_needed: LOCKED_ACT,
+  get second_step_needed() { return lockedAct(); },
   not_permitted: "You do not hold support access. Only a platform administrator can begin or end a session.",
   school_unknown: "That school is not on the platform.",
   role_unknown: "Choose the role you will reach the school as.",

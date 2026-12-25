@@ -80,7 +80,7 @@ function deviceName(attached) {
 /**
  * Set this phone up, or another by its square code: the browser offers both.
  * @param {{ id: string, name: string, email?: string | null }} me
- * @returns {Promise<{ digits: string, digitsUntil: string, signedOut: boolean }>}
+ * @returns {Promise<{ digits: string, digitsUntil: string }>}
  */
 export async function setUpPhone(me) {
   if (!able()) throw new StepError(SAY.none, "none");
@@ -121,8 +121,8 @@ export async function passWithCode(code) { passed(await step("code", { code }));
 
 const passed = (/** @type {any} */ r) => { watchHidden(); stepPassed(r.passedUntil); };
 
-// ── Two minutes hidden ──
-const HIDDEN_MS = 120_000;
+// ── Five minutes hidden ──
+const HIDDEN_MS = 300_000;
 let watching = false, hiddenAt = 0;
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let hiddenTimer;

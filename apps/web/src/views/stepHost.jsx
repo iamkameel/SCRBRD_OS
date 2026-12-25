@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { D, T } from "../design/tokens.js";
-import { LOCKED_ACT, onStep, setAsk, stepOf } from "../lib/secondStep.js";
+import { lockedAct, onStep, setAsk, stepOf } from "../lib/secondStep.js";
 import { offerAsk, step } from "../lib/phoneStep.js";
 import { refresh } from "../lib/notifications.js";
 import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
@@ -9,7 +9,7 @@ import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
  * The second sign-in step beside the screens, for somebody whose role it is
  * for. It fills the ask, where the server has an address; offers it when an
  * act was refused, with nothing typed touched and the act left for the person
- * to press again; and covers a page that came back after two minutes hidden.
+ * to press again; and covers a page that came back after five minutes hidden.
  * `onLocked` draws the page afresh, so that what was open on it is shut.
  * @param {{ role: string, onLocked: () => void }} p
  */
@@ -47,7 +47,7 @@ export function StepHost({ role, onLocked }) {
       style={{ position: "fixed", inset: 0, zIndex: 400, background: D.bg, display: "grid", placeContent: "center", gap: "14px", padding: "16px", outline: "none" }}>
       <h2 id="step-away" style={{ margin: 0, fontFamily: D.head, fontSize: "18px", color: D.textPrimary }}>Locked while you were away</h2>
       <p style={{ margin: 0, maxWidth: "420px", fontFamily: D.body, fontSize: "14px", lineHeight: 1.5, color: D.textPrimary }}>
-        This page was hidden for two minutes. Touch your phone to go on where you were. If you carry on locked, anything typed and not saved is lost.</p>
+        This page was hidden for five minutes. Touch your phone to go on where you were. If you carry on locked, anything typed and not saved is lost.</p>
       <StepAsk testId="step-away"/>
       <span><StepButton testId="step-away-carry-on" onClick={() => { setAway(false); locked.current(); }}>Carry on locked</StepButton></span>
     </div>
@@ -57,7 +57,7 @@ export function StepHost({ role, onLocked }) {
     <div role="region" aria-label="Locked" data-testid="step-act"
       style={{ position: "fixed", left: "16px", right: "16px", bottom: "calc(88px + env(safe-area-inset-bottom, 0px))", zIndex: 300, maxWidth: "560px", margin: "0 auto",
         background: T.surface.overlay, border: `1px solid ${T.line.strong}`, borderRadius: T.radius.lg, boxShadow: T.elevation.lg, padding: "12px 14px", display: "grid", gap: "10px" }}>
-      <p role="status" style={{ margin: 0, fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textPrimary }}>{LOCKED_ACT} What you typed is still there: press it again once it is open.</p>
+      <p role="status" style={{ margin: 0, fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textPrimary }}>{lockedAct()} What you typed is still there: press it again once it is open.</p>
       <span style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
         <StepAsk testId="step-act" onPassed={back}/>
         <StepButton testId="step-act-close" onClick={() => { setAct(false); back(); }}>Not now</StepButton>

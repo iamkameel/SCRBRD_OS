@@ -196,6 +196,8 @@ try {
   await exitScorer();
   ok("the fixture opens on the pad", await openFixture("Kearsney"));
   ok("the pad asks who won the toss", await tid("toss-sheet").count() === 1);
+  ok("a match that is not today: the sheet says it is the real one, and where to practise",
+     /not today/.test(await tid("toss-early").innerText().catch(() => "")) && /Start practice match/.test(await tid("toss-early").innerText().catch(() => "")));
   // Slice 21: a fixture asks two steps only. Its match and its sides are read, not asked.
   ok("...as the set-up's third step, its first two read, not asked",
      /Step 3 of 4 · The toss/.test(await tid("setup-step-line").first().innerText().catch(() => ""))
@@ -224,6 +226,8 @@ try {
   await tap("toss-confirm");
   await afterReads(page, 3000);
   ok("the sheet is gone", await tid("toss-sheet").count() === 0);
+  ok("...which says what a tap does: the batter facing first", /^Tap the batter facing the first ball\.$/.test((await tid("openers-hint").innerText().catch(() => "")).trim()));
+  ok("...and a side with nobody listed is said to have nobody listed, not to have batted", /Nobody is listed for this side/.test(await text()) && !/All squad members have batted/.test(await text()));
   ok("...and the openers are the set-up's fourth step", /Step 4 of 4 · The openers/.test(await tid("setup-step-line").first().innerText().catch(() => "")), await text());
   ok("...where a fixture declares nothing: what to record is its coach's switch", await page.locator('[role="dialog"] [data-testid="capture-profile-picker"]').count() === 0);
 
