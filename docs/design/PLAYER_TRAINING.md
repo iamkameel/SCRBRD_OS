@@ -1,6 +1,17 @@
 # Player training: one thing to work on, from his own matches
 
-**Status:** draft for Kameel, 25 Dec 2026. Nothing built. Design only.
+**Status:** decided by Kameel, 25 Dec 2026. Nothing built. The first slice comes after match 1.
+
+**Kameel's seven calls (25 Dec 2026, on the board).**
+
+1. A suggestion never reaches a boy without his coach's yes. One nobody answers lapses after 14 days, and the director sees a count.
+2. A coach may write his own words on the card, up to 200 characters.
+3. **A parent may pay for her own child as well** as a school, a club, a sponsor or a parents' body for a whole school. *Not as recommended below; §5.4 says how it is built.*
+4. Free and paid as in §5.1 and §5.2. Nothing is paid for in the pilot.
+5. **AI later, to help a coach word a card, with no name in it.** *The first version has none; §6 says what the later form may be.*
+6. Eight new sentences in the parents' terms, on as part of the school's coaching, with a switch for each child.
+7. One false alarm in fifty for each rule to begin with, run silently first, tightened if coaches turn down more than a third.
+
 **Asked for:** Kameel, 25 Dec: "A training module for players based on their performances. How we can help them improve. And some of this might be put behind a paywall."
 **Read for this:** `GA-I26a_assessment_history.md`, `GA-I27_coach_cards.md`, `SCRBRD-110_workload.md`, `READERS_child_data.md` (H, H2), `NOTIFICATIONS.md` (D21), `BRAND_PLACEMENTS.md` (§0), `EXPERIENCE_PASS.md` (§2.8, §3.4), `packages/scoring/src/events.mjs` and `placement.mjs`, `db/07`, `db/08` (training, skills, drill), `db/60`, `db/105`. Names are the seed's invented ones.
 
@@ -20,7 +31,7 @@
 
 **A bad day is not a pattern.** The app speaks only when the evidence comes from at least three matches. Even then, about one look in nine will point at something that is only luck. I say so plainly below, and it is the reason the coach decides and the words stay soft: "worth a look", never "weakness".
 
-**Paying.** My recommendation: only a school (or a sponsor on a school's behalf) ever pays, and what is paid for switches on for a whole school. No boy sees a locked door, a price or an "ask your parent". His record, his safety and whatever his coach gives him are free for good.
+**Paying.** A school, a club or a sponsor may pay for a whole school, and a parent may pay for her own child (Kameel). No boy sees a locked door, a price or an "ask your parent", and what his coach does for him never depends on it. His record, his safety and whatever his coach gives him are free for good.
 
 **AI.** None at run time in the first version. The figures come from the score. The sentences are written by people. No child's data goes to a model.
 
@@ -276,16 +287,29 @@ The parts that cost the most to make and that a school can do without: suggestio
 | If payment stops | extras end for all at the season's end | one child loses his extras in front of his friends | as A |
 | Risk | a poorer school goes without | a two-class side; marketing near minors | depends on a funder |
 
-### 5.4 Recommended: A, with C for the schools that cannot
+### 5.4 Decided: A and C for a whole school, and B for a parent
 
-- **Only an organisation pays**: a school, a club, or a sponsor or parents' body on a school's behalf. Never one parent for one child.
+Fable recommended A with C and advised against B. Kameel chose to allow B as well (25 Dec 2026). It is built so that the harm described under B below does not reach the side:
+
+- **What a parent may buy is only what needs nothing from the coach:** the larger drill library, an off-season plan to follow at home, and a fuller report on her own child, on her own phone.
+- **What needs the coach is the school's alone:** suggestions from the ball log and the squad view. A coach is never asked to do more for the boys whose parents pay, and never told which they are.
+- **Nobody at the school, and no team-mate, can see who has paid.**
+- **She buys in her own app, never in his.** The boy's Home shows a drill or a plan like any other, with no mark on it.
+- **When she stops,** nothing he had is taken from his record; a plan under way runs to its end.
+- **Safety is not for sale:** a home plan obeys the same rest, injury and age limits as everything else.
+- App stores' purchase rules, consumer law and cancellation rights (§5.5) apply to B and go to counsel before it is sold.
+
+What follows is the original recommendation, whose rules on A and C stand.
+
+
+- **For the whole-school parts, only an organisation pays**: a school, a club, or a sponsor or parents' body on a school's behalf.
 - **One switch, whole school.** Paid features are on for every boy and coach there, or for none. If a parents' body wants to fund it, it funds the school.
 - **No locked door.** A boy's app simply does not draw what his school has not got. No padlock, no greyed-out card, no price, no "upgrade", no "ask your parent". The same holds for the parent's view of her child. Selling happens on the office's and director's screens.
 - **A sponsor is never on a child's screen.** The brand rules already say no signed-in screen carries a brand and no brand attaches to a child. A fund is thanked on the school's adult pages.
 - **Stopping is gentle.** A plan ends at a season's end, never mid-season. Live cards run to their look-again. Nothing is deleted. The free list never changes.
 - **Not during the pilot.** The pilot is free and whole; you cannot learn what helps a boy from half a module.
 
-Why not B, even softened: the harm is not the price, it is one boy in a side of eleven seeing less than the boy next to him, by his parents' means, in an app his school gave him.
+The harm B must be kept from is not the price, it is one boy in a side of eleven seeing less than the boy next to him, by his parents' means, in an app his school gave him.
 
 ### 5.5 What the law and the app stores ask (for counsel, not settled here)
 
@@ -316,7 +340,7 @@ Model A is chosen partly because it keeps every one of these away from a child's
 - It is sent no child's name, school or figures.
 - It makes no guess about a boy's body, mood, potential or selection.
 
-If, later, coaches ask for help wording an edit, the smallest safe form is a suggestion made from the finding's code and numbers alone, no name, shown to the coach only. That is a question for another day.
+If, later, coaches ask for help wording an edit, the smallest safe form is a suggestion made from the finding's code and numbers alone, no name, shown to the coach only. **Kameel, 25 Dec 2026: yes, later, in that form.**
 
 ---
 
@@ -339,7 +363,7 @@ Slice 1 is useful by itself for ever: a coach's one thing needs no data rules. E
 
 ---
 
-## 8 · Questions for Kameel
+## 8 · Questions for Kameel (answered 25 Dec 2026: see the top)
 
 1. **May a suggestion ever reach a boy without his coach's yes?**
    I would say never. Unanswered ones lapse quietly after 14 days; the director sees a count.
