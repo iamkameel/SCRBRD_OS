@@ -7,7 +7,7 @@
  *   A. random matches, one of each kind of change: the fold of the log is the
  *      card of the same match keyed right; SQL says what the fold says (the
  *      innings' state, the live score, each over, the result), and so do each
- *      batter's and bowler's careers, and the public log as the page folds it.
+ *      batter's and bowler's careers. (The public log: redact.test.mjs.)
  *   B. What the asker is told: who faced next, by name, before anything is
  *      asked for; what cannot be, in words; and nobody else hears a thing.
  *   C. Both versions stay: the old ball's row is as it was written; the
@@ -137,13 +137,13 @@ try {
     ok(`match ${s}: and it is the match as it was bowled`, w == null, { key: c.key, was: [c.was.type, c.was.value], right: c.right, w });
     ok(`match ${s}: the old ball's row is as it was written`, (await q(`select row_to_json(b)::text t from ball_event b where idempotency_key = $1`, [c.target]))[0].t === was);
     const voids = await q(`select idempotency_key k, payload p from ball_event where match_id = $1 and kind = 'void' order by seq`, [M]);
-    const patches = voids.flatMap((v) => Object.values(v.p.plan.patch));
+    const patches = voids.flatMap((v) => Object.values(v.p.plan?.patch ?? {}));
     if (a.next) { met.asked++; ok(`match ${s}: who faced next was asked by name, of two`, a.next.length === 2 && a.first.body.choices.every((z) => /^Older [EF]\d/.test(z.name)), a.first.body); }
     if (patches.some((p) => p.notInOver)) met.longer++;
     if (patches.some((p) => p.overCall === "over")) met.shorter++;
     if (patches.some((p) => p.target != null)) met.target++;
     if (!c.right) met.never++;
-    if (voids.some((v) => v.p.plan.skip.some((k) => c.log.find((e) => e.id === k)?.kind === "ball"))) met.early++;
+    if (voids.some((v) => v.p.plan?.skip.some((k) => c.log.find((e) => e.id === k)?.kind === "ball"))) met.early++;
     if (patches.some((p) => p.confirmed)) ok(`match ${s}: the confirmed figures are kept beside the corrected`, patches.filter((p) => p.confirmed).every((p) => p.confirmedWas?.runs != null));
     const stands = (await q(`select match_seals_stand($1) s`, [M]))[0].s;
     ok(`match ${s}: the innings are still closed`, x.m.innings.every((i) => i.sealed) && stands != null, stands);
@@ -154,7 +154,7 @@ try {
   ok("every rule was met", !want().length, met);
   const wrong = [];
   for (const [id, t] of totals) {
-    const [b] = await q(`select runs::int, balls::int from player_batting_career where player_id = $1`, [id]);
+    const [b] = await q(`select runs::int, balls_faced::int balls from player_batting_career where player_id = $1`, [id]);
     const [w] = await q(`select legal_balls::int, runs_conceded::int, wickets::int from player_bowling_career where player_id = $1`, [id]);
     const got = [b?.runs ?? 0, b?.balls ?? 0, w?.legal_balls ?? 0, w?.runs_conceded ?? 0, w?.wickets ?? 0], should = [t.r, t.b, t.balls, t.runs, t.w];
     if (JSON.stringify(got) !== JSON.stringify(should)) wrong.push({ who: [...HOME, ...AWAY].find((p) => p.id === id).name, got, should });
@@ -184,8 +184,8 @@ try {
     p.must(S.batters({ striker: HOME[5].id }));
     p.must(S.battingSide({ last: true }));
     const s = await send(M, p.log);
-    const x = await parted(q, M, "Older Ends", STARTS).catch((e) => [String(e)]);
-    ok("one end is still empty and nobody is left: all out, to both", s.taken === p.log.length && p.inn.endReason === "all_out" && x.length === 0, [s.refused, p.inn.endReason, ...x]);
+    const [x] = await q(`select complete, end_reason, wickets from innings_result_state($1, 0::smallint, '{}'::jsonb, true)`, [M]);
+    ok("one end is still empty and nobody is left: all out, to both", s.taken === p.log.length && p.inn.endReason === "all_out" && x.complete && x.end_reason === "all_out" && x.wickets === p.inn.wickets, [s.refused, p.inn.endReason, x]);
   }
 
   group("F. Who may write one");

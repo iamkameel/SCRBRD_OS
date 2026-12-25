@@ -59,6 +59,15 @@ export function replacementFor(was, says) {
   if (out.type == null) out.type = was.type ?? BALL_TYPE.RUN;
   if (out.value == null) out.value = 0;
   if (STRUCK.has(out.type) && STRUCK.has(was.type ?? BALL_TYPE.RUN)) for (const k of STROKE) if (was[k] != null) out[k] = was[k];
+  // What it does not say, of a ball still of that kind, is as it was.
+  if (out.type === was.type) {
+    if (out.type === BALL_TYPE.NO_BALL && out.nbType == null && was.nbType != null) out.nbType = was.nbType;
+    if (out.dismissal != null && out.dismissal === was.dismissal) {
+      if (out.fielder == null && was.fielder != null) out.fielder = was.fielder;
+      if (out.dismissed == null && was.dismissed != null) out.dismissed = was.dismissed;
+      if (out.outAt == null && was.outAt != null && out.dismissed === was.dismissed) out.outAt = was.outAt;
+    }
+  }
   // The umpire's extra ball was his count, whatever was scored off it.
   if (out.notInOver == null && was.notInOver === UMPIRES_COUNT && out.type !== BALL_TYPE.WIDE && out.type !== BALL_TYPE.NO_BALL) out.notInOver = was.notInOver;
   return out;

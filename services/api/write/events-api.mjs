@@ -27,7 +27,7 @@
 import { runAsPrincipal, who } from "../auth/auth-db.mjs";
 import { CLAIM_WAIT } from "./replay.mjs";
 import { toRow, fromRow, normaliseDismissal, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT,
-         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf, isFairBall } from "@scrbrd/scoring";
+         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf } from "@scrbrd/scoring";
 import { planCorrection, replacementFor, correctionVoids, standing, BALL_TYPE, RUN_OUT_ENDS, NB_RUNS_VALUES, NB_TYPES } from "@scrbrd/scoring";
 import { safeErr } from "../log-safe.mjs";
 import { standingRows } from "./rejudge.mjs";
@@ -953,7 +953,10 @@ export function correctionOf(rows, ctx, { target, asked, id = "ask" }) {
     const { law: why, choices } = /** @type {any} */ (plan);
     return { ok: false, reason: why ? "laws_refused" : plan.why, ...(why ? { law: why } : {}), text: plan.text, ...(choices ? { choices } : {}) };
   }
-  return { ok: true, voids: plan.voids, rows: standingRows(rows, ctx, correctionVoids(plan.voids, `amendment:${id}`, "amendment")), head: Number(rows[rows.length - 1].seq) };
+  // A plan that says nothing is written only where it takes an earlier one's place.
+  const said = new Set(events.filter((e) => /** @type {any} */ (e).plan != null).map((e) => e.innings ?? 0));
+  const voids = plan.voids.map(({ plan: p, ...v }) => (said.has(v.innings) || Object.keys(p.patch).length || p.skip.length ? { ...v, plan: p } : v));
+  return { ok: true, voids, rows: standingRows(rows, ctx, correctionVoids(/** @type {any} */ (voids), `amendment:${id}`, "amendment")), head: Number(rows[rows.length - 1].seq) };
 }
 
 /**
@@ -1058,7 +1061,7 @@ export function amendmentRoutes({ pool, secret, onChange }) {
           if (planned[0]?.ok !== true) continue;
           const { rows: done } = await client.query(`select * from scoring_amendment_decide($1, true, $2)`, [req.params.id, req.body?.note ?? null]);
           if (done[0]?.ok) { changed = matchId; await client.query("release savepoint amendment_decide"); }
-          return done[0] ?? { ok: false, reason: "no_result" };
+          return done[0] ? { ...done[0], ...(done[0].ok ? { rejudged: can.rows.length } : {}) } : { ok: false, reason: "no_result" };
         }
         return { ok: false, reason: "log_moved", text: "The match is being scored while this is decided. Try again in a moment" };
       });
@@ -1303,7 +1306,7 @@ export function correctionRoutes({ pool, secret }) {
       try {
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           const { rows: a } = await client.query(
-            `select a.id, a.target_key, a.reason, a.state, a.requested_at, a.decided_at, a.decided_note, a.applied_key,
+            `select a.id, a.target_key, a.reason, a.asked, a.state, a.requested_at, a.decided_at, a.decided_note, a.applied_key,
                     (a.requested_by = app_user_id()) as mine,
                     (a.requested_by <> app_user_id() and ${decides("a")}) as can_decide,
                     case when ${decides("a")} then u.name end as requester_name,
@@ -1322,7 +1325,7 @@ export function correctionRoutes({ pool, secret }) {
               order by q.quarantined_at, q.id`, [req.params.id]);
           return {
             amendments: a.map((r) => ({
-              id: r.id, targetKey: r.target_key, reason: r.reason, state: r.state,
+              id: r.id, targetKey: r.target_key, reason: r.reason, asked: r.asked ?? null, state: r.state,
               requestedAt: r.requested_at, decidedAt: r.decided_at, decidedNote: r.decided_note, appliedKey: r.applied_key,
               mine: r.mine === true, canDecide: r.can_decide === true,
               ...(r.requester_name ? { requesterName: r.requester_name } : {}),

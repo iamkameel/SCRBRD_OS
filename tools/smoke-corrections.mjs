@@ -98,7 +98,7 @@ try {
   const target = (await q(`select idempotency_key from ball_event where match_id = $1 and kind = 'ball' and value = 4`, [pub2]))[0].idempotency_key;
 
   group("N1 · a request, and who may see it");
-  const asked = await api(`/api/matches/${pub2}/amendments`, { method: "POST", token: scorer, body: { targetKey: target, reason: REASON } });
+  const asked = await api(`/api/matches/${pub2}/amendments`, { method: "POST", token: scorer, body: { targetKey: target, neverBowled: true, reason: REASON } });
   ok("the scorer files a request", asked.status === 200 && asked.body?.state === "pending", asked.raw);
   const mine = await api(`/api/matches/${pub2}/corrections`, { token: scorer });
   const myRow = mine.body?.amendments?.[0];

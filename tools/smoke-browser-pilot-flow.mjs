@@ -673,6 +673,7 @@ try {
     const at =await tid(P, "mc-confirm-delivery").locator("option").evaluateAll((os, k) => os.findIndex((o) => o.value === k), wide?.idempotency_key);
     ok("the wide is a delivery he can name", at > 0, at);
     await tid(P, "mc-confirm-delivery").selectOption({ index: Math.max(at, 0) });
+    await tid(P, "mc-confirm-kind").selectOption("never");
     await tid(P, "mc-confirm-reason").fill(WIDE_REASON);
     await beat(P, 1000);
     await tap(P, "mc-confirm-submit");

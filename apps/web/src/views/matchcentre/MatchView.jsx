@@ -582,6 +582,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
       const when = clockWords(c.at);
       if (c.kind === "recovered") return `${when} · a held ball was released and written at the end of the log`;
       const b = ballLine({ events: log.events ?? [], fold: log.fold, target: c.target, nameOf: (ref) => nameOf(ref), teamName });
+      const now = c.replaced ? commentary.find((x) => x.key === `e:${c.target}`) : null;
+      if (now) return `${when} · asked by the scorer and approved · put right: ${b ? b.words : "a ball"} Now: ${now.text}`;
       return `${when} · asked by the scorer and approved · removed: ${b ? b.words : "a ball"}`;
     });
   };

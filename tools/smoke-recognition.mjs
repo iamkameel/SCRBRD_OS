@@ -786,7 +786,7 @@ try {
 
     // The scorer asks, the director of sport approves: the last six never was.
     const six = `r10-${M}-9`;
-    const asked = await api(`/api/matches/${M}/amendments`, { method: "POST", token: scorer, body: { targetKey: six, reason: "The last six was a dot ball." } });
+    const asked = await api(`/api/matches/${M}/amendments`, { method: "POST", token: scorer, body: { targetKey: six, ball: { type: "run", value: 0 }, reason: "The last six was a dot ball." } });
     const ap = await api(`/api/amendments/${asked.body?.id}/decide`, { method: "POST", token: head, body: { approve: true } });
     ok("an amendment voids his last six", asked.status === 200 && ap.body?.ok === true, JSON.stringify([asked.body, ap.body]));
     const h1 = (await q(`select withdrawn_at, withdrawn_kind from honour where id = $1`, [a.body?.honourId]))[0];

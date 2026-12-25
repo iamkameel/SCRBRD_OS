@@ -58,14 +58,14 @@ const base = [inningsStart({ battingTeam: "H", bowlingTeam: "W" }), batters({ st
   const at = (/** @type {any[]} */ evs) => evs.map((e, k) => { const { id: _id, seq: _s, ...r } = e; return { ...toRow({ innings: 0, ...r }), seq: k + 1, idempotency_key: `k${k + 1}` }; });
   const evs = [...base, ball({ type: "run", value: 1 }), ball({ type: "Wd", value: 0 }), ball({ type: "Nb", value: 2 }), ball({ type: "run", value: 2 }), ball({ type: "run", value: 0 })];
   const ask = (/** @type {string} */ target, /** @type {any} */ asked = null, /** @type {any[]} */ l = evs) => /** @type {any} */ (correctionOf(at(l), {}, { target, asked }));
-  ok("a wide in an open innings, and its last ball, are taken out as asked", ask("k5").ok && ask("k8").ok, [ask("k5"), ask("k8")]);
-  ok("a ball that changes who faced after it is not", ask("k4").reason === "moves_the_overs" && ask("k4").text.length > 60, ask("k4"));
-  ok("...nor the start of the innings", ask("k1").law === "void_foundation", ask("k1"));
+  ok("a wide in an open innings, and its last ball, are taken out as asked", ask("k5").ok && ask("k8").ok, JSON.stringify([ask("k5"), ask("k8")]));
+  ok("a ball that changes who faced after it is not", ask("k4").reason === "moves_the_overs" && ask("k4").text.length > 60, JSON.stringify(ask("k4")));
+  ok("...nor the start of the innings", ask("k1").law === "void_foundation", JSON.stringify(ask("k1")));
   ok("...nor the umpire's word on an over, whatever is asked", ask("k5", { neverBowled: true }, [...evs.slice(0, 4), overCall({ call: "over", bowler: "Bowler" })]).reason === "the_umpires_over");
   const two = ask("k4", { replacement: { type: "run", value: 2 } });
-  ok("said to have been two, not one: who faced the next ball is asked, by name", two.reason === "who_faced_next" && two.choices?.length === 2, two);
+  ok("said to have been two, not one: who faced the next ball is asked, by name", two.reason === "who_faced_next" && two.choices?.length === 2, JSON.stringify(two));
   const said = ask("k4", { replacement: { type: "run", value: 2 }, facedNext: B });
-  ok("once said, the ball's own row reads as corrected, and no other batter moves", said.ok && said.rows.find((/** @type {any} */ r) => r.seq === 4)?.standing.value === 2 && said.rows.every((/** @type {any} */ r) => r.seq === 4 || r.standing?.payload.pair == null) && said.voids.length === 1, said);
+  ok("once said, the ball's own row reads as corrected, and no other batter moves", said.ok && said.rows.find((/** @type {any} */ r) => r.seq === 4)?.standing.value === 2 && said.rows.every((/** @type {any} */ r) => r.seq === 4 || r.standing?.payload.pair == null) && said.voids.length === 1, JSON.stringify(said));
 }
 
 console.log(`\nrejudge: ${pass} passed, ${fail} failed`);
