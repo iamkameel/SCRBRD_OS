@@ -31067,6 +31067,14 @@ CREATE OR REPLACE FUNCTION _v216_link(p_person uuid, p_boy uuid) RETURNS uuid AS
   SELECT g.id FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
    WHERE a.person_id = p_person AND a.role = 'guardian' AND g.player_id = p_boy ORDER BY g.created_at DESC LIMIT 1
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Who of the stage was sent it, as _v210_sent() says. Another section's owner's key is
+-- the owner's too, and is left out; anybody else is not.
+CREATE OR REPLACE FUNCTION _v216_sent(z jsonb, p_title text, p_like text) RETURNS text AS $$
+  SELECT coalesce(string_agg(coalesce(k.key, n.recipient_id::text), ' ' ORDER BY k.key), '')
+    FROM notification n LEFT JOIN jsonb_each_text(z) k ON k.value = n.recipient_id::text
+   WHERE n.school_id = (z->>'school')::uuid AND n.title = p_title AND n.body LIKE p_like
+     AND (k.key IS NOT NULL OR NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = n.recipient_id AND a.role = 'superadmin' AND a.school_id IS NULL AND a.active))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The week's page as one person reads it: what:door:who did it:read, sorted.
 CREATE OR REPLACE FUNCTION _v216_week(z jsonb, p_as text, p_to date DEFAULT NULL) RETURNS text AS $$
 BEGIN
@@ -73047,8 +73055,8 @@ $m130$;
     -- (late): the three of thirty days ago.
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(guardian_links_unread_told() > 1 AND guardian_links_unread_told() = 0, '§196 (late): not told, or told twice');
-    PERFORM _assert(_v210_sent(z, LATE_T, '3 parent links at Verify Two-Sixteen College%') = 'head owner' AND _v210_read(z, LATE_T, '%') = 'head owner' AND _v210_sent(z, LATE_T, '%Verify Sixteen%') = '',
-      format('§196 (late): sent to "%s", read by "%s"', _v210_sent(z, LATE_T, '%'), _v210_read(z, LATE_T, '%')));
+    PERFORM _assert(_v216_sent(z, LATE_T, '3 parent links at Verify Two-Sixteen College%') = 'head owner' AND _v210_read(z, LATE_T, '%') = 'head owner' AND _v216_sent(z, LATE_T, '%Verify Sixteen%') = '',
+      format('§196 (late): sent to "%s", read by "%s"', _v216_sent(z, LATE_T, '%'), _v210_read(z, LATE_T, '%')));
 
     -- (unread)
     PERFORM _as((z->>'head')::uuid);
@@ -73093,7 +73101,7 @@ $m130$;
     PERFORM _v216_do(format('UPDATE notification SET published_at = published_at - interval ''8 days'' WHERE subject_id = %L AND title = %L', SCH, LATE_T));
     PERFORM set_config('app.user_id', '', true);
     PERFORM guardian_links_unread_told();
-    PERFORM _assert(_v210_sent(z, LATE_T, '%') = 'head owner', format('§196 (late): all read, and told again: %s', _v210_sent(z, LATE_T, '%')));
+    PERFORM _assert(_v216_sent(z, LATE_T, '%') = 'head owner', format('§196 (late): all read, and told again: %s', _v216_sent(z, LATE_T, '%')));
     PERFORM _assert(_v216_week(z, 'dso', sa_today() - 27) = 'made:office:true:false made:office:true:false made:office:true:false',
       format('§196 (week): an earlier week reads %s', _v216_week(z, 'dso', sa_today() - 27)));
 
@@ -73128,7 +73136,7 @@ $m130$;
     PERFORM _v216_do(format('INSERT INTO guardian_link_ending (link_id, assignment_id, player_id, school_id, guardian_id, kind, reason, ended_by, ends_on) '
       || 'SELECT g.id, g.assignment_id, g.player_id, %L, %L, ''office'', ''Verify 216: nobody.'', %L, sa_today() FROM assignment_subject g WHERE g.id = %L',
       SCH, z->>'clerkmum', z->>'office', _v216_link((z->>'clerkmum')::uuid, (b->>'listed')::uuid)));
-    PERFORM _assert(_v210_sent(z, ENDED_T, 'V216 Clerkmum%Listed%') = 'owner' AND _v210_read(z, ENDED_T, 'V216 Clerkmum%Listed%') = 'owner', format('§196 (ended): with neither, sent to "%s"', _v210_sent(z, ENDED_T, 'V216 Clerkmum%Listed%')));
+    PERFORM _assert(_v216_sent(z, ENDED_T, 'V216 Clerkmum%Listed%') = 'owner' AND _v210_read(z, ENDED_T, 'V216 Clerkmum%Listed%') = 'owner', format('§196 (ended): with neither, sent to "%s"', _v216_sent(z, ENDED_T, 'V216 Clerkmum%Listed%')));
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.scope', '', true);
