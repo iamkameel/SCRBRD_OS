@@ -38,9 +38,6 @@ export function padMenuGroups(s) {
     // 18.3.1, Q7 of the Laws audit): the runs are keyed, then the ends changed.
     open && s.offStrike && { id: "pad-changed-ends", label: "Batters changed ends",
       hint: `Puts ${s.offStrike} on strike. Also after one short.` },
-    // Law 17.5: the over as the umpire counted it stands.
-    s.overCall && { id: "pad-umpire-over", label: "The umpire called over", hint: "Fewer than six balls. It counts as a whole over." },
-    s.oneMoreBall && { id: "pad-one-more", label: "One more ball in this over", hint: "The umpire is still counting. The same bowler bowls it." },
     { id: "pad-retire-hurt", label: "Batter retired hurt", hint: "Not out, and not a wicket. He may come back later. Then choose who comes in." },
     inn && { id: "pad-keeper", label: "Change keeper",
       hint: s.keeper ? `${s.keeper} is keeping. The gloves can change hands at any time.` : "Who is keeping wicket? A stumping is his alone." },
@@ -53,6 +50,10 @@ export function padMenuGroups(s) {
     s.suspensions > 0 && !s.demo && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
   ];
   const innings = [
+    // Law 17.5: the over as the umpire counted it stands. First here,
+    // so that On the field stays whole on a small phone.
+    s.overCall && { id: "pad-umpire-over", label: "The umpire called over", hint: "Fewer than six balls. It counts as a whole over." },
+    s.oneMoreBall && { id: "pad-one-more", label: "One more ball in this over", hint: "The umpire is still counting. The same bowler bowls it." },
     // SCRBRD-130 R1: rain stops play; the pad waits for Resume.
     open && !s.stopped && !s.superOver && { id: "pad-play-stopped", label: "Play stopped", hint: "Rain, bad light or a wet ground. No ball until play resumes." },
     s.stopped && { id: "pad-play-resume", label: "Resume play", hint: "With the umpires' overs, and in the chase their target." },

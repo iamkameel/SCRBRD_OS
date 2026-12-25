@@ -47,7 +47,7 @@ export function noMoreBatters(match, curIn) {
   const down = `${inn.wickets} ${inn.wickets === 1 ? "wicket" : "wickets"} down and nobody left to come in: the innings ends.`;
   const who = absent.length === 0 ? "" : absent.length === 1 ? ` ${absent[0].name} is absent, not out.`
     : ` Absent, not out: ${absent.map((p) => p.name).join(", ")}.`;
-  return { event, words: down + who, ask: left.length === 0 };
+  return { event, words: down + who, ask: left.length === 0 && (inn.squad?.length ?? 0) > 0 };   // with nobody listed, it never asks
 }
 
 /**

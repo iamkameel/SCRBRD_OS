@@ -57,6 +57,12 @@ console.log("\nNo more batters");
   ok("a roster, everyone on it in: the pad asks, and calls nobody absent", l?.ask === true && l.event.absent === undefined && !/bsent/.test(l.words), l);
 }
 
+{
+  const p = new Pad({ side: "listed" }).out();
+  ok("nobody listed: the key is there, and the pad does not ask at every wicket",
+     noMoreBatters({ ...at(p), innings: [{ ...p.inn, squad: [] }] }, 0)?.ask === false);
+}
+
 console.log("\nHow many are batting");
 {
   const p = new Pad();

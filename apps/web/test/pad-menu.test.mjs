@@ -58,6 +58,8 @@ group("The umpire's over, and a side that isn't eleven");
 {
   ok("neither of his words is on the menu until the Laws would take it", !itemOf(base, "pad-umpire-over") && !itemOf(base, "pad-one-more"));
   ok("The umpire called over, mid-over", itemOf({ ...base, overCall: true }, "pad-umpire-over")?.label === "The umpire called over");
+  ok("...first in The innings: On the field stays whole on a small phone", padMenuGroups({ ...base, overCall: true })[1].items[0].id === "pad-umpire-over"
+     && padMenuGroups({ ...base, overCall: true })[0].items.length === padMenuGroups(base)[0].items.length);
   ok("One more ball in this over, once it has closed", itemOf({ ...base, oneMoreBall: true }, "pad-one-more")?.label === "One more ball in this over");
   ok("the side says how many it is, until the innings is confirmed", itemOf({ ...base, inn: inn({ sideSize: 10 }) }, "pad-side")?.hint === "10 are batting. Say how many, and who is absent."
      && !!itemOf({ ...base, inn: inn({ complete: true }) }, "pad-side") && !itemOf({ ...base, inn: inn({ complete: true, sealed: true }) }, "pad-side"));

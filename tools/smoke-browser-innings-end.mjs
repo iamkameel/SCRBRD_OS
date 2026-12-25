@@ -117,6 +117,8 @@ const click = async (re, ms = 3000) => {
 let batterCounter = 0;
 const clearBlockers = async () => {
   for (let i = 0; i < 10; i++) {
+    // Everyone on the roster has been in: the walk answers that itself.
+    if (await page.locator('[data-testid="last-batter-ask"]').count()) return;
     const bowlers = page.locator("button:not([disabled])", { hasText: /\bBOWL\b/ });
     if (await bowlers.count()) { try { await bowlers.first().click({ timeout: 1500 }); } catch {} await page.waitForTimeout(500); continue; }
     const batters = page.locator("button:not([disabled])", { hasText: /\bNEXT\b/i });

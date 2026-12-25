@@ -6,8 +6,9 @@
  * The pad's moments on the board used to come from its own counter beside the
  * fold (detectMilestone()), which showed only the first milestone a ball
  * earned. They are now deriveFacts()'s moments, read after the event is
- * emitted (apps/web/src/scorer/milestones.js). The seeded 1XI is named as a side
- * of five, so four wickets are all out (the fold's wicketsToEnd). Through the
+ * emitted (apps/web/src/scorer/milestones.js). The seeded 1XI is a roster of
+ * five, which is no count of who came (Law 13.4), so the scorer says five are
+ * batting, and four wickets are all out (the fold's wicketsToEnd). Through the
  * pad's own keys and wicket sheet:
  *
  *   over 1   six sixes to the opener: SIX! each, his 36
@@ -245,12 +246,6 @@ try {
              select id, school_id, 'home', 'bat' from match where id = $1
              on conflict (match_id) do nothing`, [MATCH]);
 
-  // The coach named five: a named side's number ends the innings (Law 13.4; db/218), a roster's does not.
-  await dbq(`insert into match_squad (match_id, player_id, side, batting_no)
-             select $1, p.id, 'home', row_number() over (order by p.id) from player p
-              where p.school_id = (select school_id from match where id = $1) and p.team_code = '1XI'
-             on conflict do nothing`, [MATCH]);
-
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
 
@@ -284,6 +279,13 @@ try {
   await page.waitForTimeout(400);
   ok("the scorer opens on the pad", /\bDOT\b/i.test(await text()));
   ok("the openers and the bowler are named on the pad's own sheets", await makeReady());
+
+  group("Not eleven batting: five, said on the menu");
+  await tap("pad-menu");
+  await tap("pad-side");
+  for (let i = 0; i < 6; i++) await tid("side-fewer").click({ timeout: 4000 });
+  ok("the sheet reads it back before it is said", (await tid("side-words").innerText()) === "5 batting: all out at 4 down.", await tid("side-words").innerText());
+  await tap("side-confirm");
 
   group("Over 1: six sixes, a flash each and nothing more");
   for (let i = 1; i <= 6; i++) {
