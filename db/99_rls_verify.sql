@@ -11306,15 +11306,15 @@ DECLARE
   six text[];
 BEGIN
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (HIL, 'U15A', 'D Erasmus', 1431, 'allrounder', make_date(extract(year FROM sa_today())::int - 15, 3, 1)) RETURNING id INTO v_e;
+  VALUES (HIL, 'U15A', 'D Erasmus', 1431, 'allrounder', make_date(extract(year FROM sa_today())::int - 15, 3, 2)) RETURNING id INTO v_e;
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (HIL, 'U15A', 'K Naidoo', 1432, 'batter', make_date(extract(year FROM sa_today())::int - 15, 5, 1)) RETURNING id INTO v_n;
+  VALUES (HIL, 'U15A', 'K Naidoo', 1432, 'batter', make_date(extract(year FROM sa_today())::int - 15, 5, 2)) RETURNING id INTO v_n;
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (HIL, 'U15A', 'Thabo Mokoena', 1433, 'bowler', make_date(extract(year FROM sa_today())::int - 15, 7, 1)) RETURNING id INTO v_m;
+  VALUES (HIL, 'U15A', 'Thabo Mokoena', 1433, 'bowler', make_date(extract(year FROM sa_today())::int - 15, 7, 2)) RETURNING id INTO v_m;
   -- He played for Hilton's U15A and is a Westville boy now: player.school_id
   -- is the opponent's.
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (WES, 'U15A', 'S Dlamini', 1434, 'batter', make_date(extract(year FROM sa_today())::int - 15, 8, 1)) RETURNING id INTO v_d;
+  VALUES (WES, 'U15A', 'S Dlamini', 1434, 'batter', make_date(extract(year FROM sa_today())::int - 15, 8, 2)) RETURNING id INTO v_d;
   ids := _v71_people('v143', ARRAY[
     ARRAY['coach',   'coach',           HIL::text, 'U15A', ''],
     ARRAY['asst',    'assistantcoach',  HIL::text, 'U15A', ''],
@@ -73560,12 +73560,12 @@ $m130$;
         (3, ONE,    'Better than Verify Twice Named (no. 72, 17XI).',      'names_another_boy', 'names_another_boy: Verify Twice Named (no. 72, 17XI'),
         (4, ONE,    'Better than Verify Twice Named, no. 72.',             'names_another_boy', 'names_another_boy: Verify Twice Named, no. 72'),
         (5, ONE,    'Better than Verify Twice Named 16XI.',                'names_another_boy', 'names_another_boy: Verify Twice Named 16XI'),
-        (6, ONE,    'Bat below Verify Lone Named.',                        'names_another_boy', 'names_another_boy: Verify Lone Named'),
-        (7, ONE,    'Bat below Verify Twice Namedson.',                    'names_another_boy', 'names_another_boy: Verify Twice Namedson'),
+        (6, ONE,    'Goes in below Verify Lone Named.',                       'names_another_boy', 'names_another_boy: Verify Lone Named'),
+        (7, ONE,    'Goes in below Verify Twice Namedson.',                   'names_another_boy', 'names_another_boy: Verify Twice Namedson'),
         (8, LONGER, 'Verify Twice Namedson plays late.',                   'ok',                'ok'),
         (9, LONGER, 'Verify Twice Namedson, then Verify Twice Named.',     'names_another_boy', 'names_another_boy: Verify Twice Named'),
         (10, FAR,   'Verify Twice Named plays late.',                      'not_permitted',     'no_such_note'),
-        (11, LONE,  'Bat above Verify Twice Named.',                       'names_another_boy', 'names_another_boy: Verify Twice Named'))
+        (11, LONE,  'Goes in above Verify Twice Named.',                      'names_another_boy', 'names_another_boy: Verify Twice Named'))
         v(n, boy, body, point, share) ORDER BY 1 LOOP
       got := _v223_point(r.boy, r.body);
       PERFORM _assert(got = r.point, format('§203 (point): "%s" answers %s, not %s', r.body, got, r.point));
