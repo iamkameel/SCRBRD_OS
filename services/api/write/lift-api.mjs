@@ -160,7 +160,7 @@ export function liftRoutes({ pool, secret }) {
     signPolicy: handle(async (client, req) => {
       const b = req.body || {};
       const r = await call(client, `select * from lift_policy_sign($1, $2, $3, $4, $5)`,
-        [id(b.schoolId), text(b.body), b.requiresClearance === true, b.allowOneToOne !== false, text(b.meetNote)]);
+        [id(b.schoolId), text(b.body), b.requiresClearance !== false, b.allowOneToOne !== false, text(b.meetNote)]);
       return { id: r.policy_id, version: r.version };
     }),
 

@@ -58,7 +58,7 @@ as it is, write dates as `YYYY-MM-DD`, and save as CSV (UTF-8).
 |---|---|---|---|
 | `players.csv` | boy | The importer's own thirteen columns, in its order. Fill `full_name`, `team_code`, `born`. Fill `squad_no`, `playing_role` (batter, bowler, allrounder, keeper), `batting_style` (R/L), `bowling_arm` (R/L) and `bowling_style` (F/M/S) if known. Leave `id_number`, `email`, `phone` and `hometown` blank. `joined_on` (a date like 2026-01-15) is the day the boy joined his side: leave it blank and he is on it from the season's start, 1 January (db/117). | `POST /api/import/players`, step 5 |
 | `staff.csv` | role a person holds | `name, email, role, team_code, valid_until`. `team_code` is required for coach, assistantcoach and teammanager, and blank otherwise. `valid_until` (a date like 2026-12-31) is read only by the staff register (SCRBRD-140 phase 2) and may be left blank | Settings → People, steps 3 and 6 |
-| `guardians.csv` | guardian, per child | The guardians import's own four columns: `player_full_name, guardian_name, guardian_email, relationship`. The child's name must match `players.csv` exactly. A parent of two boys takes two rows with the same email. `relationship` is `parent`: enrolment records a parent link only, so the import refuses any other value (gap 3) | `POST /api/import/guardians`, step 7 |
+| `guardians.csv` | guardian, per child. **The demo and rehearsals only, never real families** | The guardians import's own four columns: `player_full_name, guardian_name, guardian_email, relationship`. The child's name must match `players.csv` exactly. A parent of two boys takes two rows with the same email. `relationship` is `parent`: enrolment records a parent link only, so the import refuses any other value (gap 3) | `POST /api/import/guardians`, step 7 |
 
 Sides are `U9`–`U16` with an optional `A`–`F` (`U14A`), or `1XI`, `2XI`…. A boy's side
 must be his age group by birth or older. "U14" means fourteen and under on 1 January.
@@ -92,7 +92,7 @@ fixtures.
 | 4 | Appoint the DSO | The principal, signed in. Only the principal appoints a DSO (CSA p17). The office and the director of sport cannot | Settings → People → Enrol a person, role `dso` (`POST /api/users`). The principal cannot issue the DSO's code, so Kameel issues it (People → the row's Sign-in code button, `POST /api/auth/invite`), or the DSO signs in with Google and Kameel confirms the claim | 5 min | Every signed-in person's Safeguarding card names the DSO (`dso_contacts()`) |
 | 5 | Players: dry run, then commit | Kameel, with the office beside him reading the report. The office signs in and uses Settings → Import: Download the template, choose the file, Check, then Import (offered only after a clean Check of that file). The route needs `player.profile.manage`, which the office and the owner hold | Settings → Import; the recipe below is the same two calls by hand, if the screen is not up | 5 min | The commit answers `committed: true, inserted: <rows>`. Squad shows every side. `GET /api/export/players` gives the same count in `x-scrbrd-rows` |
 | 6 | Staff | The office (`user.role.assign`; it grants coach, assistantcoach, teammanager, scorer, official and more). Kameel or the principal does the roles the checker lists as "office cannot grant" | Settings → People → Enrol a person, one per `staff.csv` line, with the role and side. No code yet | about 1 min a line | People lists each person with role and side. A coach who is also a parent is one account with two roles |
-| 7 | Guardians: dry run, then commit | Kameel, with the office beside him, on the office's own sign-in: the route needs exactly what Settings → People needs for one guardian (`user.role.assign` at the school, and may grant `guardian`). Kameel decided on 3 Oct that the office vouches for every link in the file | `POST /api/import/guardians`, the step 5 recipe with `guardians.csv`. Each row is `enrol_person()` under the office's identity: the link is written verified by the office, with the family's consent still pending. One email for two boys is one account with two links. A boy not found, or two boys of one name, is an error on that line, never a guess; so is one email under two names, an email that is another person's account or a pupil's, and any relationship but `parent`. Sending the file again changes nothing | 5 min | The commit answers `committed: true`. People shows each guardian against each child |
+| 7 | **For the demo and rehearsals only.** At a school with real families, skip this step: parents are loaded through the family list, below. Guardians: dry run, then commit | Kameel, with the office beside him, on the office's own sign-in: the route needs exactly what Settings → People needs for one guardian (`user.role.assign` at the school, and may grant `guardian`). Kameel decided on 3 Oct that the office vouches for every link in the file | `POST /api/import/guardians`, the step 5 recipe with `guardians.csv`. Each row is `enrol_person()` under the office's identity: the link is written verified by the office, with the family's consent still pending. One email for two boys is one account with two links. A boy not found, or two boys of one name, is an error on that line, never a guess; so is one email under two names, an email that is another person's account or a pupil's, and any relationship but `parent`. Sending the file again changes nothing | 5 min | The commit answers `committed: true`. People shows each guardian against each child |
 | 8 | Grounds | The office or Kameel (`facility.manage` at the school). The route is built; the Grounds screen is not on main yet (PR #480 is coming, gap 4) | `POST /api/grounds {schoolId, name, surface?, parentId?}`, one call per ground, the step 5 token. A pitch on a field names the field as `parentId`. The same name twice at the school is refused (409) | 2 min | `GET /api/read/grounds` lists them; Fields lists them, and the fixture form offers them |
 | 9 | Fixtures | The office or the director of sport (`fixture.create`) | Calendar → Add fixture (`POST /api/fixtures`): side, date and time, opponent (typed, or the school if it is on SCRBRD), ground, format | about 1 min each | Calendar shows each fixture; an opposing school on SCRBRD sees it too |
 | 10 | Check the result | The DSO | The DSO reads People and Squad as a second pair of eyes: no stranger linked to a child, no adult in a team role the school did not list | 10 min | The DSO says so in writing (an email to Kameel) |
@@ -180,7 +180,39 @@ These steps have no screen or route today. Nothing here builds one.
 
 1. **Our set-up:** bootstrap, sides, grounds, the first office person.
 2. **The school's yes** to automatic linking.
-3. **One export** from the school: boys, parents' emails, dates of birth.
+3. **One export** from the school: boys, parents' emails, dates of birth. Before anybody uploads it, the office and the safeguarding officer read it together against the school's own file of court orders and family instructions (below).
 4. **The staff register** (SCRBRD-140 phase 2).
-5. **Parents sign themselves up with Google.**
+5. **Parents sign themselves up with Google**, from the **Family list** and nothing else. `guardians.csv` (step 7 above) is for the demo and rehearsals.
 6. **The read-only readiness check** on production before the first match: `tools/demo/matchday-check.mjs` (PR #478; not on main when this was written).
+
+## Linking parents: the office's steps
+
+These come before and after the upload. They are the school's to do; the app helps.
+
+**Before the export is uploaded**
+
+1. The office and the safeguarding officer read the export against the school's file of court orders and family instructions.
+2. Take out every adult who must not be given information about a child.
+3. Mark each of those boys. Open the boy in Squad, choose **Edit Profile**, and under **Parents linked by the office only** press **Link his parents by the office only**. From then on nobody is linked to him from the **Family list** or by his coach. The office links each parent by hand, after seeing them.
+4. The app asks for no reason. Keep the reason on the school's own file.
+
+**The upload**
+
+5. Parents are loaded through the **Family list** only.
+6. If a row warns that a boy's parents are linked by the office only, or that a link to him ended, stop and check the file before listing it.
+
+**The letter to parents says**
+
+7. "Sign in with your own Google account, not one the family shares and not your child's. If your family shares one, tell the office and we will link you by hand."
+
+**Every Friday in the first term**
+
+8. The principal or the safeguarding officer, not the office, opens **This week's parent links** and reads each one against the admissions register. The principal's is in People; the safeguarding officer's is on **Safeguarding**. Then press **I have read these**. The app keeps who read them and when.
+
+**When the school learns that who may be told about a child has changed**
+
+9. The same day, before anything else, the office withdraws that child's open rows on the **Family list** and marks him as in step 3. If somebody already linked must stop, end that link too.
+
+**Lift clubs**
+
+10. Lift clubs are switched on only after the office has read every parent link at the school. A new lift policy asks every driver for clearance unless the principal says otherwise.

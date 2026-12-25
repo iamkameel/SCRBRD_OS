@@ -24,7 +24,8 @@
  *   fixtureRows()     one fixture's rows (S7, S3, S6, S1, S8/O4, S10, S9, O5),
  *                     each a COUNT with its source, owner, the queue's clock
  *                     and one door; a failed read is a row that says so.
- *   officeReader() / officeRows()   the office list O1, O2, O3 (O6 is a tap).
+ *   officeReader() / officeRows()   the office list O1, O2, O3, and the
+ *                     principal's Friday row O7 (O6 is a tap).
  *   groupByDay() / headerOf()       date then team; the header's three numbers.
  *   resultsReader() / resultRows()  OFFICIAL_RESULT (db/114): the results the
  *                     reader may confirm or settle (R1 to confirm, R2 blocked,
@@ -159,7 +160,7 @@ const HOUR = 3600e3;
 /**
  * @typedef {object} Row
  * @property {string} id
- * @property {string} rule        "S7" | "S3" | "S6" | "S1" | "O4" | "S10" | "S9" | "O5" | "O1" | "O2" | "O3" | "O6" | "read"
+ * @property {string} rule        "S7" | "S3" | "S6" | "S1" | "O4" | "S10" | "S9" | "O5" | "O1" | "O2" | "O3" | "O6" | "O7" | "read"
  * @property {"open" | "info" | "could_not_read"} state   a failed read is a row that says so (I08); `info` is drawn and counted as none
  * @property {string} fact        one sentence in the source's own words, with its count
  * @property {number} count
@@ -275,7 +276,7 @@ export const SOURCE = Object.freeze({
   readiness: "the side read", squad: "the sheet read", trips: "the bus read", duties: "the duties read",
   conditions: "the playing-conditions read", weather: "the weather read",
   requests: "the requests read", claims: "the sign-ins read", register: "the clearance register",
-  pupils: "the pupil claims read",
+  pupils: "the pupil claims read", parentLinks: "the parent links read",
 });
 
 // ── Who enters (§1.1) ───────────────────────────────────────────────────
@@ -612,10 +613,14 @@ const GAPS = Object.freeze(["missing", "expired", "revoked", "expiring"]);
  * pupils whose guardian's yes is in force and whose account waits for the
  * office to open it. A count; the claims list names them, a tap deeper.
  *
- * @param {{school: string, may: {requests: boolean, claims: boolean, register: boolean, pupils?: boolean}, requests?: any[] | null, claims?: any[] | null, register?: any[] | null, pupils?: number | null, now: number, errors?: Record<string, string | null>}} o
+ * `parentLinks` is parent_links_waiting()'s one row (db/216): on a Friday (the
+ * server's, in South Africa) the principal is asked to read the week's parent
+ * links while one is unread. It counts nothing and names nobody.
+ *
+ * @param {{school: string, may: {requests: boolean, claims: boolean, register: boolean, pupils?: boolean}, requests?: any[] | null, claims?: any[] | null, register?: any[] | null, pupils?: number | null, parentLinks?: { unread?: boolean, friday?: boolean, principal?: boolean, may_sign?: boolean } | null, now: number, errors?: Record<string, string | null>}} o
  * @returns {{rows: Row[], unread: Row[], open: number, failed: number}}
  */
-export function officeRows({ school, may, requests = [], claims = [], register = [], pupils = 0, now, errors = {} }) {
+export function officeRows({ school, may, requests = [], claims = [], register = [], pupils = 0, parentLinks = {}, now, errors = {} }) {
   /** @type {Row[]} */ const rows = [];
   /** @type {Row[]} */ const unread = [];
   const here = (/** @type {any} */ r) => r.school == null || r.school === school;
@@ -658,6 +663,12 @@ export function officeRows({ school, may, requests = [], claims = [], register =
     else if (pupils > 0) rows.push(mk({ id: `office:${school}:O2Y`, rule: "O2", count: pupils,
       fact: pupils === 1 ? "A pupil's account waits for you to open it" : `${pupils} pupils' accounts wait for you to open them`,
       source: SOURCE.pupils, owner: OFFICE, action: { kind: "pupils", label: "Open", school } }));
+  }
+  if (may.pupils) {
+    if (parentLinks == null) unread.push(unreadRow(`office:${school}:read:parentlinks`, "parentLinks", "the week's parent links", errors.parentLinks ?? null, school));
+    else if (parentLinks.friday && parentLinks.unread && parentLinks.principal && parentLinks.may_sign) rows.push(mk({ id: `office:${school}:O2L`, rule: "O7", count: 1,
+      fact: "This week's parent links are waiting for you to read them",
+      source: SOURCE.parentLinks, owner: "the principal", action: { kind: "parentlinks", label: "Read them", school } }));
   }
   if (may.register) {
     if (register == null) unread.push(unreadRow(`office:${school}:read:register`, "register", "the clearance register", errors.register ?? null, school));

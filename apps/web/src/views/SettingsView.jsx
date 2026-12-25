@@ -40,6 +40,7 @@ import { claimsToAnswer } from "../lib/signins.js";
 import { PeoplePanel } from "./people.jsx";
 import { PupilClaimsPanel } from "./pupilClaims.jsx";
 import { FamilyListPanel } from "./familyList.jsx";
+import { WeekLinksPanel } from "./parentLinks.jsx";
 import { TermsMissingPanel } from "./termsMissing.jsx";
 import { ComingOfAgePanel } from "./comingofage.jsx";
 import { AfterCorrectionPanel } from "./afteracorrection.jsx";
@@ -412,6 +413,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         )}
         {/* db/174: the family list. The office and the principal list a child's parents' and the pupil's own addresses. */}
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <FamilyListPanel players={PLAYERS} listFor={listFor}/>}
+        {/* db/216: the week's parent links. The principal signs; the office reads. The DSO's is on Safeguarding. */}
+        {signedIn() && holdsCapability(role, "guardian.link.manage") && <WeekLinksPanel capability="guardian.link.manage"/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
         {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}

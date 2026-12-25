@@ -168,13 +168,41 @@ try {
   // Kameel, 16 Dec 2026: only for a boy with no parent linked yet.
   const dad = await ask(await google("dad"), TOK);
   const second = await api(`/api/requests/${dad.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: B } });
-  ok("a boy who has a parent linked is the office's to link", second.status === 409 && second.body?.error === "has_guardian"
-     && /school office decides/.test(second.body?.detail ?? ""), second.body);
+  ok("a boy who has a parent linked is the office's to link", second.status === 409 && second.body?.error === "office_finishes"
+     && /school office finishes this one/.test(second.body?.detail ?? ""), second.body);
   const byHand = await api(`/api/requests/${dad.body?.id}/decide`, { method: "POST", token: office, body: { grant: true, playerId: B } });
   ok("...and the office links him by hand", byHand.status === 200, byHand.body);
   const plain = await ask(await google("plain"));
   const noLink = await api(`/api/requests/${plain.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: B } });
   ok("a request through no link is the office's", noLink.status === 403 && noLink.body?.error === "not_through_link", noLink.body);
+
+  group("4b. Linked by the office only, and the week's links (db/216)");
+  const head = await login("principal@example.invalid");
+  const [M] = await q(`insert into player (school_id, team_code, full_name, playing_role, born) values ($1, $2, $3, 'batter', '2014-02-03') returning id`, [HIL, SIDE, `Walk Marked ${RUN}`]);
+  const mark = (/** @type {string} */ token, /** @type {boolean} */ on) => api(`/api/players/${M.id}/parent-links-mark`, { method: "POST", token, body: { on } });
+  const note = (/** @type {string} */ token, id = M.id) => api(`/api/players/${id}/parent-links-note`, { token });
+  ok("the office marks him", (await mark(office, true)).status === 200 && (await note(office)).body?.officeOnly === true);
+  ok("...once", (await mark(office, true)).body?.error === "already_marked");
+  const [cMarked, cOther, cNobody] = [await note(coach.token), await note(coach.token, B), await note(coach.token, "00000000-0000-4000-8000-000000000001")];
+  ok("the coach is answered the same for him, for another boy and for nobody", cMarked.status === 404
+     && JSON.stringify(cMarked.body) === JSON.stringify(cOther.body) && JSON.stringify(cMarked.body) === JSON.stringify(cNobody.body), cMarked.body);
+  ok("...and cannot set it", (await mark(coach.token, false)).status === 404);
+  const aunt = await ask(await google("aunt"), TOK);
+  const officeStop = await api(`/api/requests/${aunt.body?.id}/confirm`, { method: "POST", token: coach.token, body: { playerId: M.id } });
+  ok("his Confirm goes to the office, in the words any boy's does", officeStop.status === 409 && JSON.stringify(officeStop.body) === JSON.stringify(second.body), officeStop.body);
+  const checkRow = await api(`/api/family-list/${HIL}`, { method: "POST", token: office, body: { rows: [{ playerId: M.id, email: `walk.aunt.${RUN}@example.invalid`, kind: "guardian", relationship: "parent" }] } });
+  ok("the family list warns of him", checkRow.body?.rows?.[0]?.warning === "office_only" && /linked by the office only/.test(checkRow.body.rows[0].warningWords), checkRow.body);
+  const week = await api(`/api/parent-links/${HIL}`, { token: office });
+  ok("the office reads the week, and may not sign", week.status === 200 && week.body.maySign === false && week.body.rows.some((/** @type {any} */ x) => x.door === "coach"), week.body);
+  const all = (/** @type {any} */ w) => ({ to: w.to, made: w.rows.filter((/** @type {any} */ x) => x.what === "made").map((/** @type {any} */ x) => x.id), ended: w.rows.filter((/** @type {any} */ x) => x.what === "ended").map((/** @type {any} */ x) => x.id) });
+  ok("...nor through the route", (await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: office, body: all(week.body) })).status === 403);
+  ok("the coach reads no week", (await api(`/api/parent-links/${HIL}`, { token: coach.token })).status === 404);
+  const hers = await api(`/api/parent-links/${HIL}`, { token: head });
+  ok("the principal may sign, and does", hers.body?.maySign === true && (await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: head, body: all(hers.body) })).status === 200, hers.body);
+  ok("...and each link says who read it", (await api(`/api/parent-links/${HIL}`, { token: office })).body?.rows?.filter((/** @type {any} */ x) => x.door === "coach").every((/** @type {any} */ x) => !!x.readBy));
+  ok("the office answers her itself", (await api(`/api/requests/${aunt.body?.id}/decide`, { method: "POST", token: office, body: { grant: false } })).status === 200);
+  await mark(office, false);
+  ok("the office ends the mark", (await note(office)).body?.officeOnly === false);
 
   group("5. The flood (Q4)");
   for (let k = 0; k < 39; k++) {

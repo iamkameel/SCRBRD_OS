@@ -2715,6 +2715,9 @@ export const READ_QUERIES = {
                   -- db/174: why the family list did not link it, for the office of its school only
                   -- (family_register_line() answers NULL to anybody else, the asker included).
                   family_register_line(r.id) as family_line,
+                  -- db/216: his parents are linked by the office only, and the last day a link to him
+                  -- ended, for whoever may decide it (guardian_link_request_note() answers nobody else).
+                  ln.office_only as link_office_only, ln.ended_on::text as link_ended_on,
                   -- db/196: the team link it came through, "via the U14A link, made 3 Dec 2026",
                   -- for whoever may decide it and its own asker (team_invite_via()).
                   r.invite_id, team_invite_via(r.id) as via_link,
@@ -2730,6 +2733,7 @@ export const READ_QUERIES = {
              -- the office's own RLS on app_user reads an account only at the
              -- office's school — a join here dropped exactly those requests.
              left join lateral (select q.name, q.email from role_requester(r.id) q) u on true
+             left join lateral guardian_link_request_note(r.id) ln on r.state = 'pending'
              -- The school's name from the public list: a stranger with no
              -- assignments may not read the school row and must still see
              -- which school his request is with.
@@ -2790,6 +2794,12 @@ export const READ_QUERIES = {
    */
   pupil_accounts_waiting: {
     text: `select pupil_accounts_waiting($1::uuid) as n`,
+    params: q => [q?.schoolId || null],
+  },
+
+  // db/216: is a parent link of the last seven days unread, is it Friday, and may this reader sign. No name.
+  parent_links_waiting: {
+    text: `select may_sign, unread, friday, principal from guardian_links_waiting($1::uuid)`,
     params: q => [q?.schoolId || null],
   },
 

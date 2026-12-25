@@ -76,6 +76,7 @@ export function AgreeTerms({ child, w, onAgreed, onClose }) {
   const saving = busy || sent;
   return (
     <div data-testid={`family-terms-${child.id}`} style={{ display: "grid", gap: T.space.sm }}>
+      <Line strong testid="family-terms-declare">I am {name}&apos;s parent or legal guardian, and this is my own Google account.</Line>
       <Line>The {place}&apos;s terms for {name} at {child.schoolName || "the school"}. Read them to the end to agree.</Line>
       <TermsText schoolName={child.schoolName} onEnd={() => setRead(true)} testid="family-terms-text"/>
       <Line quiet testid="family-terms-kept">Version {GUARDIAN_TERMS_VERSION}. {AGREE_KEPT_WORDS}</Line>

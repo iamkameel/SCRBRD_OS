@@ -4421,7 +4421,7 @@ the school and the side and opens sign-up with them filled in.
   for list-made links. The office can always end one; every other link keeps
   db/08's rule.
 - **Only for a boy with no guardian yet** (Kameel, 16 Dec 2026). The coach's
-  tap is refused `has_guardian` when the boy already has a verified, live
+  tap is refused `office_finishes` (`has_guardian` before db/216) when the boy already has a verified, live
   guardian link; the request waits for the office, which links by hand. A
   pending or ended link does not count.
 
@@ -5401,6 +5401,38 @@ To paste: **after db/213, as the schema owner, as one run** (`psql -1 -v ON_ERRO
 or the SQL Editor's single run), **before the API of the same PR**, which lists 215 in
 `services/api/expected-migrations.json`. It can be pasted again. An older API runs on it.
 <!-- ── end db/215 ── -->
+
+<!-- ── db/216: parent links and the office ── -->
+#### Parent links the office finishes, and the week's links read (db/216)
+
+`db/216_parent_links_office.sql` (branch claude/wip-links-1224). Not pasted yet.
+
+- **The coach's Confirm** stands for a boy the office has listed nobody for and
+  whose parents' links have never changed. For every other boy the office finishes
+  the request, and the coach is told that and no more.
+- **"Parents are linked by the office only"** is a mark on a boy, set and ended in
+  Edit Profile by the office, the principal or the DSO. It keeps who and when, and
+  no reason. A family-list row for a parent of his then waits for the office.
+- **This week's parent links** lists every link made and ended in seven days, by
+  name. The office reads it; the principal or the DSO signs "I have read these". On
+  a Friday the principal's To do asks for it while one is unread. A link is read by
+  somebody other than the person who made or ended it.
+- **When a person ends a parent's link to a boy under eighteen** the principal is
+  told by name, every time, or the DSO where the principal ended it.
+- **A new lift policy** asks drivers for clearance unless the principal says not. A
+  policy already signed keeps what was signed.
+
+Its proof is db/99 §196.
+
+To paste:
+
+- **After db/213, as the schema owner, as one run.** It needs neither db/214 nor
+  db/215. It locks `family_register`, `guardian_link_ending` and `lift_policy` for a
+  moment. It can be pasted again, and the second run changes nothing.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 216. The requests read of that API does not answer without it.
+- It changes no row.
+<!-- ── end db/216 ── -->
 
 <!-- ── db/218: the umpire's over, and a side that isn't eleven ── -->
 #### The umpire's over, and a side that isn't eleven (db/218)

@@ -323,6 +323,17 @@ Agreed everywhere. The one undecided case: a concern about a child of the **othe
 | another family at the school | never; the passport and scouting consents are closed to them (REACH O5, O6) | | | | | `REACH_parent_pupil.md:251-252` |
 | public | never; a revoked link counts as "untrue" for the public name | | | | | `PUBLIC_DATA.md:183-184` |
 
+**"Parents are linked by the office only" (db/216).** A mark on a boy, with who set it and when, and no reason.
+
+| reader | the mark | the week's parent links, by name |
+|---|---|---|
+| office | sets, ends, reads; on a parent's request too, with the day a link to the boy last ended and never why | reads; does not sign |
+| principal | sets, ends, reads | reads and signs |
+| DSO | sets, ends, reads; alone reads its rows in the log | reads and signs, on Safeguarding |
+| director of sport | never: he does not link parents | no |
+| the owner's key | only inside a support session at the school | the same |
+| coach, parent, pupil, another family, public | never. A person linked to the boy as a parent, now or before, is not told whatever else he holds. The coach's Confirm says the office finishes this one, in the same words for every cause | never |
+
 ### L · Emergency contacts
 
 | reader | may | source |

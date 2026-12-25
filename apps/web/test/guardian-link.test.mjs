@@ -118,7 +118,8 @@ group("N6: the terms' text is the version's, the approved text, and renders whol
   // version fails here; a new version adds a line, and the old text stays.
   // Changed 24 Dec 2026: six sentences corrected in place (Kameel; GUARDIAN_TERMS.md
   // says which and why). No real family had agreed to this version.
-  const APPROVED = { "popia-2026-01": "4668d80bfc34387ae1a1cc7876ada3a694979ae62469a6ea9a21a441644610b6" };
+  // Changed 25 Dec 2026: the boarding house's sentences added in place (Kameel; trace rows 45 and 46), for the same reason.
+  const APPROVED = { "popia-2026-01": "8dce14ff4b2c8f74df9f9be494e584606bd64bc5ff51f10103e4cd065f674b64" };
   const hash = createHash("sha256").update(JSON.stringify({ title: GUARDIAN_TERMS.title, sections: GUARDIAN_TERMS.sections })).digest("hex");
   ok("the text's hash is the one approved for its version", GUARDIAN_TERMS.version === GUARDIAN_TERMS_VERSION
      && APPROVED[GUARDIAN_TERMS.version] === hash, hash);
@@ -134,7 +135,10 @@ group("N6: the terms' text is the version's, the approved text, and renders whol
   ok("the constant is the design doc's §1, byte for byte", lines.join("\n") === quote, quote.slice(0, 120));
   ok("Kameel's Q2 and Q5 lines are in it",
      GUARDIAN_TERMS.sections.some((s) => s.heading === "Your rights" && s.paragraphs.includes("The Information Regulator of South Africa (inforegulator.org.za)."))
-     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && s.paragraphs[0].endsWith("His own sign-in needs your separate yes.")));
+     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && s.paragraphs[0].includes("His own sign-in needs your separate yes.")));
+  ok("the boarding house: what its staff may see and never do, and answering for her only by her own yes",
+     GUARDIAN_TERMS.sections.some((s) => /If he boards, the staff of his house may see .* They never see his health record, ratings, notes or conduct\./.test(s.paragraphs[0]) && !/on duty/.test(s.paragraphs[0]))
+     && GUARDIAN_TERMS.sections.some((s) => s.heading === "Why" && /His house answers for you \(.*\) only if you separately say so, and you can take that back at any time\.$/.test(s.paragraphs[0])));
   const text = GUARDIAN_TERMS.sections.flatMap((s) => [s.heading ?? "", ...s.paragraphs]).join("\n");
   ok("its only placeholders are the two contacts", (text.match(/\{[^}]*\}/g) ?? []).sort().join() === "{SCRBRD contact},{school contact}");
   const shown = renderTerms(termsContacts("Hilton College"));

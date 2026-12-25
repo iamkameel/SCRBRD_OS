@@ -948,6 +948,8 @@ function asRoleRequest(r) {
            mine: r.mine === true, decidable: r.decidable === true, askedUnverified: r.asked_unverified === true,
            // db/174: the office's line on a request the family list did not link (a code; never her typed date).
            familyLine: r.family_line ?? null,
+           asksForAChild: r.role === "guardian",
+           linkOfficeOnly: r.link_office_only === true, linkEndedOn: r.link_ended_on ?? null,
            // db/196: the team link it came through, in the server's words ("via the U14A link, made 3 Dec 2026"); null if none.
            inviteId: r.invite_id ?? null, viaLink: r.via_link ?? null, live: true };
 }
@@ -1510,6 +1512,7 @@ const ADAPT = {
   // db/176: the office's count of pupil accounts waiting (a number, no name). Without an entry here readOnce's
   // rows.map(undefined) threw on a good answer and the queue said "Couldn't load the pupil claims (unreachable)".
   pupil_accounts_waiting: (r) => r,
+  parent_links_waiting: (r) => r,
   guardian_terms_count: (r) => r,
   guardian_terms_missing: (r) => r,
   drills: asDrill,

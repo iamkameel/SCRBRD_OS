@@ -42,6 +42,7 @@ export function doorsFor({ nav, byId, assignments, onNav }) {
       case "requests": return page("management", "Decide");
       case "claims": return page("staff", "Confirm");
       case "pupils": return page("staff", "Open");
+      case "parentlinks": return page("staff", "Read them");
       case "terms": return page("staff", a.label);
       case "register": return page("staff", "The register");
       case "result": return a.matchId ? { label: a.label, go: () => { requestResult(/** @type {string} */ (a.matchId)); onNav("matches"); } } : null;
