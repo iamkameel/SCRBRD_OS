@@ -12,8 +12,9 @@
  * the client and Postgres cannot disagree. This file only:
  *
  *   1. maps the legacy resource names the 19 views use onto capabilities
+ *      (rbac/records.js)
  *   2. builds a demo principal from the role switcher
- *   3. applies the decision to the mock data
+ *   3. applies the decision to the mock data (rbac/demo.js, fetched)
  *
  * When the backend lands, (3) becomes an authenticated call to read-api and
  * NOTHING ELSE CHANGES — the views already read through here, so row scoping

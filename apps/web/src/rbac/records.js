@@ -21,7 +21,7 @@ import { assignmentsForRole } from "./index.js";
  * anybody signed in, whose rows arrive decided.
  * @type {{players: any[], matches: any[]}}
  */
-export const linked = { players: [], matches: [] };
+export const demoAnchors = { players: [], matches: [] };
 
 // ── Legacy resource names → capabilities ────────────────
 // The views speak in resources ("injuries", "players"); the model speaks in
@@ -143,7 +143,7 @@ export function anchorsOf(resource, row) {
       // null on the RESOURCE narrows, a team coach would see no injuries at
       // all rather than their own squad's.
       const pid = row.playerId ?? row.player ?? null;
-      const p = pid ? linked.players.find((x) => x.id === pid) : null;
+      const p = pid ? demoAnchors.players.find((x) => x.id === pid) : null;
       return { school: p?.school ?? row.school ?? DEMO_SCHOOL, team: p?.team ?? null, person: pid };
     }
     case "matches": {
@@ -163,7 +163,7 @@ export function anchorsOf(resource, row) {
     case "pitch_report":
     case "trips":
     case "match_duties": {
-      const m = linked.matches.find((x) => x.id === row.matchId);
+      const m = demoAnchors.matches.find((x) => x.id === row.matchId);
       return m ? anchorsOf("matches", m) : { school: DEMO_SCHOOL, team: null, fixture: row.matchId ?? null };
     }
     // School-level resources: a ground, a competition, a notice belongs to the

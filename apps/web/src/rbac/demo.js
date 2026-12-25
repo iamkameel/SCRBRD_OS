@@ -11,14 +11,14 @@ import { authorize } from "@scrbrd/policy/authorize";
 // between "this is a demo on mock data" and "a server is deciding".
 import { signedIn } from "../lib/api.js";
 import { principalForRole } from "./index.js";
-import { RESOURCE, anchorsOf, assignmentsOf, linked, maskRow } from "./records.js";
+import { RESOURCE, anchorsOf, assignmentsOf, demoAnchors, maskRow } from "./records.js";
 import {
   COACHES, COMPETITIONS, GROUNDS, INJURIES, MATCHES, NOTIFICATIONS,
   PLAYERS, SKILLS_MATRIX, STAFF, TRAINING_SESSIONS, USERS_INITIAL, WEATHER,
 } from "../data/mock.js";
 
-linked.players = PLAYERS;
-linked.matches = MATCHES;
+demoAnchors.players = PLAYERS;
+demoAnchors.matches = MATCHES;
 
 // ── Reading data ────────────────────────────────────────
 const SOURCE = {
