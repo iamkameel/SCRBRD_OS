@@ -299,23 +299,35 @@ every amendment. In practice the one the Laws add is that the start of an
 innings is never voided (`void_foundation`): the SQL function already answers
 a missing, voided or void target as `no_such_live_delivery`. A refusal writes
 nothing, leaves the request pending, and answers
-`{ ok: false, reason: "laws_refused", law, text }`. **The balls bowled after an
-amended delivery are re-judged for who faced** (Kameel, 28 October 2026, the
-Laws audit Q5, F4): the fold already replays them, and in the approval's own
-transaction the route hands SQL the striker the fold now gives each ball after
-the target in its innings, where it is not the pad's stamp
-(`services/api/write/rejudge.mjs`, db/121's `scoring_amendment_rejudge()`).
-`ball_event_live` reads that striker, so every career agrees with the
-scorecard. Nothing re-judges the batters event that followed a voided wicket.
+`{ ok: false, reason: "laws_refused", law, text }`. 
 
-**A counted ball with others bowled after it is not taken out.** Until an
-amendment can carry the ball as it should have been (GA-I36 A3), removing one
-would move every later over by a ball, and the bowlers', the batters' and the
-wicket's names with it. The approval answers `{ ok: false, reason:
-"moves_the_overs", text }`, writes nothing and leaves the request pending: the
-correction is written down. A wide, a no-ball, a ball the umpire did not count,
-and the innings' last ball may still be taken out (`movesTheOvers()`,
-`services/api/write/events-api.mjs`).
+**The ball as it should have been goes in the old one's place, and every other
+ball stays as it was bowled** (GA-I36 A3; db/224;
+`packages/scoring/src/correction.mjs`). The scorer says what the ball was, or
+that it was never bowled, which is the only way to take one out. The approval's
+`void` carries `replacement`, the whole ball, and `plan`, what keeps the rest:
+
+- **The over the umpire bowled stands** (Law 17.5). A wide that was a dot makes a
+  seven-ball over, a dot that was a wide a five-ball one, said as the pad says it
+  (`one_more`, `over`). No later over, bowler or batter moves.
+- **Who faced next.** Where the change makes that uncertain, whoever asks says so by
+  name, and the approver reads it. Otherwise the fold's order stands (Kameel, 28
+  October 2026, the Laws audit Q5).
+- **A closed innings stays closed** on the corrected figures; those the scorer
+  confirmed are kept beside them (`confirmedWas`).
+- **The chase's target follows the first innings**, unless it was typed. A chase won
+  earlier than the book had it ends there, and what was bowled after counts for
+  nobody (Law 16.6).
+- **An impossible match is refused, in words**: a boy batting who had been out, an
+  innings that would not have ended when it did, two batters nobody can name. The
+  umpire's own word on an over is not taken out.
+
+One reading: `standing()` (`packages/scoring/src/undo.mjs`) is the log as it counts,
+and every fold is of it. The server hands SQL the rows as the fold reads them, under
+the match's lock (`scoring_amendment_plan()`), and `ball_event_live` reads them; the
+row in `ball_event` never changes. A pad's undo may carry neither
+(`void_is_a_correction`). A request from before db/224 says only that a ball was wrong:
+it is approved where nothing else moves, and otherwise answered `moves_the_overs`.
 
 ### A value the record cannot hold is refused per event
 

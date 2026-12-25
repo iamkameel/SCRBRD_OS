@@ -73043,6 +73043,91 @@ $m130$;
 
 
 
+  RAISE NOTICE '%', pg_temp._v_section('§204 An older ball put right, in its own place (db/224)');
+  -- ┌── db/224 (section 204) ─────────────────────────────────────────
+  -- 204. A CORRECTED BALL STANDS IN THE OLD ONE'S PLACE (db/224).
+  --
+  --   (plan)    only who may approve it records one, never who asked, never over a log that
+  --             has moved, and never for another ball
+  --   (stands)  a wide that was a dot: the over is seven balls and one over, the next bowler's
+  --             is his own, and the row in the log is as it was written
+  --   (nobody)  a plan somebody else left, or left earlier, is no plan
+  --   (ends)    two ends empty and one filled: nobody left to come in is all out
+  --   (closed)  the rows are written by the approval alone
+  --
+  -- The whole of the fold against SQL, over random matches, is tools/smoke-older-ball.mjs.
+  DECLARE
+    SARAH uuid; SCORES uuid;
+    m1 uuid; k text; a1 uuid; a2 uuid; v text; r record;
+    VOIDS jsonb; STAND jsonb;
+  BEGIN
+    v := _v212_sql($q$SELECT string_agg(id::text, ' ' ORDER BY email) FROM app_user WHERE email IN ('sarah@example.invalid', 'scorer@example.invalid')$q$);
+    SARAH := split_part(v, ' ', 1)::uuid; SCORES := split_part(v, ' ', 2)::uuid;
+    m1 := _v218_match('V224 Longer', 11, 'named', _v218_balls(1, 1) || '[{"k": "ball", "t": "Wd", "v": 0, "b": 1}]'::jsonb || _v218_balls(5, 1) || _v218_balls(6, 2));
+    PERFORM _assert(_v218_says(m1) = '1/0 12 open of 11 · 12 12' AND _v218_overs(m1) = '0:1 6/7 1:2 6/6', format('§204: the match as scored: %s, %s', _v218_says(m1), _v218_overs(m1)));
+    k := 'v218-' || m1 || '-';
+    VOIDS := jsonb_build_array(jsonb_build_object('innings', 0, 'target', k || '3', 'replacement', '{"type": "run", "value": 0}'::jsonb,
+      'plan', jsonb_build_object('skip', '[]'::jsonb, 'patch', jsonb_build_object(k || '7', '{"overCall": "one_more"}'::jsonb, k || '8', '{"notInOver": "umpires_count"}'::jsonb))));
+    STAND := '[{"seq": 3, "striker_id": null, "standing": {"ball_type": "run", "value": 0, "payload": {"corrected": true}}},
+               {"seq": 7, "striker_id": null, "standing": {"ball_type": "run", "value": 0, "payload": {"overCall": "one_more"}}},
+               {"seq": 8, "striker_id": null, "standing": {"ball_type": "run", "value": 0, "payload": {"notInOver": "umpires_count"}}}]';
+
+    -- (plan)
+    PERFORM _as(SCORES);
+    INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by, asked)
+    VALUES (m1, '11111111-1111-1111-1111-111111111111', k || '3', 'It was no wide.', SCORES, '{"replacement": {"type": "run", "value": 0}}') RETURNING id INTO a1;
+    PERFORM _assert(NOT scoring_amendment_plan(a1, 14, VOIDS, STAND), '§204 (plan): whoever asked planned it');
+    PERFORM _as(SARAH);
+    PERFORM _assert(NOT scoring_amendment_plan(a1, 13, VOIDS, STAND), '§204 (plan): over a log that has moved');
+    BEGIN
+      PERFORM scoring_amendment_plan(a1, 14, jsonb_set(VOIDS, '{0,target}', to_jsonb(k || '4')), STAND);
+      RAISE EXCEPTION '§204 (plan): for another ball';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM scoring_amendment_plan(a1, 14, VOIDS, jsonb_set(STAND, '{0,striker_id}', '"00000000-0000-0000-0000-000000000009"'));
+      RAISE EXCEPTION '§204 (plan): a batter of no innings of it';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+
+
+    PERFORM _assert(scoring_amendment_plan(a1, 14, VOIDS, STAND), '§204 (plan): the approver could not');
+
+    -- (stands)
+    SELECT * INTO r FROM scoring_amendment_decide(a1, true, 'Checked with the umpire.');
+    PERFORM _assert(r.ok, format('§204 (stands): not approved: %s', r.reason));
+    PERFORM _assert(_v218_says(m1) = '0/0 12 open of 11 · 12 12', format('§204 (stands): %s', _v218_says(m1)));
+    PERFORM _assert(_v218_overs(m1) = '0:1 6/7 1:2 6/6', format('§204 (stands): whose overs: %s', _v218_overs(m1)));
+    PERFORM _assert(_v212_sql(format('SELECT ball_type FROM ball_event WHERE idempotency_key = %L', k || '3')) = 'Wd', '§204 (stands): the ball as it was written has changed');
+    PERFORM _assert((SELECT b.ball_type FROM ball_event_live b WHERE b.idempotency_key = k || '3') = 'run', '§204 (stands): the approver reads the old ball');
+    PERFORM _assert(_v212_sql(format('SELECT payload->''plan''->''patch'' ? %L AND payload ? ''replacement'' AND payload->>''approved_by'' = %L FROM ball_event WHERE match_id = %L AND kind = ''void''', k || '7', SARAH, m1)) = 'true',
+      '§204 (stands): the void does not carry the ball and the plan');
+
+    -- (nobody)
+    PERFORM _as(SCORES);
+    INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by, planned)
+    VALUES (m1, '11111111-1111-1111-1111-111111111111', k || '14', 'Six, I say.', SCORES,
+            jsonb_build_object('head', 15, 'by', SCORES, 'at', now(), 'rows', '[]'::jsonb, 'voids', jsonb_build_array(jsonb_build_object('innings', 0, 'target', k || '14', 'replacement', '{"type": "run", "value": 6}'::jsonb)))) RETURNING id INTO a2;
+    PERFORM _as(SARAH);
+    SELECT * INTO r FROM scoring_amendment_decide(a2, true, NULL);
+    PERFORM _assert(r.ok AND _v212_sql(format('SELECT payload ? ''replacement'' FROM ball_event WHERE idempotency_key = %L', r.void_key)) = 'false' AND _v218_says(m1) = '0/0 11 open of 11 · 11 11',
+      format('§204 (nobody): the asker''s own plan was written: %s', _v218_says(m1)));
+
+    -- (ends)
+    v := _v218_says(_v218_match('V224 Ends', 11, 'named', '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}}, {"k": "ball", "t": "W", "v": 0, "d": "bowled", "b": 1},
+      {"k": "retire", "p": {"batter": "P2", "reason": "hurt"}}, {"k": "batters", "p": {"striker": "P3"}}, {"k": "batting_side", "p": {"last": true}}]'));
+    PERFORM _assert(v = '0/1 1 all_out of 11 · 1 1', format('§204 (ends): one still empty: %s', v));
+    v := _v218_says(_v218_match('V224 Ends filled', 11, 'named', '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}}, {"k": "ball", "t": "W", "v": 0, "d": "bowled", "b": 1},
+      {"k": "retire", "p": {"batter": "P2", "reason": "hurt"}}, {"k": "batters", "p": {"striker": "P3"}}, {"k": "batters", "p": {"nonStriker": "P4"}}, {"k": "batting_side", "p": {"last": true}}]'));
+    PERFORM _assert(v = '0/1 1 open of 11 · 1 1', format('§204 (ends): both filled: %s', v));
+
+    -- (closed)
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'scoring_amendment_stand(uuid)', 'EXECUTE'), '§204 (closed): the application writes the rows itself');
+    PERFORM _assert(ball_log_pinned(), '§204 (closed): ball_event_live is not pinned');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/224 (section 204) ─────────────────────────────────────────
+
+
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;
