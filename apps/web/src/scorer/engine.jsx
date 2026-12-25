@@ -75,7 +75,7 @@ import { Sourced, ballsLine } from "../ui/sourced.jsx";
 import { projectMatch } from "./chartData.js";
 import { FreeHitBanner, InningsOverBanner, PartnershipCard, ScorecardPanel, ballWords, buildEventCfg, momentQueue, wicketMomentCfg } from "./panels.jsx";
 import { ballMilestones } from "./milestones.js";
-import { ScoringBlocked, ScoringPanel } from "./scoring.jsx";
+import { ScoringBlocked, ScoringPanel, UndoKey } from "./scoring.jsx";
 import { PadClosed, PadKeys, PadUpdate, closedReason, closedWords, hasUnknownKind } from "./padClosed.jsx";
 import { SetupScreen } from "./setup.jsx";
 import { PadOpening } from "./padOpening.jsx";
@@ -2223,6 +2223,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const undoAt=lastUndoableIndex(undoLog);
   const undoWhat=closeTaken!=null?undoWords({kind:KIND.INNINGS_END},inn):undoAt>=0?undoWords(undoTogether(undoLog).shown??undoLog[undoAt],inn):null;
 
+  // The same key on the sheets that take the screen as a ball ends an over or a
+  // stand: that ball is the likeliest to be the wrong one.
+  const undoHere=closed||!undoWhat?null:<UndoKey what={undoWhat} onUndo={undoLastBall} testid="sheet-undo" lead="Wrong score?"/>;
+
   // ── Held events (SCRBRD-070) ────────────────────────────
   // An event the server refused, or that conflicts with one it already has,
   // is on this device only. Resolving one changes THE LOG — the same
@@ -3034,7 +3038,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const isThenOver=modal==="newBatsmanThenOver";
       return (
         <BattingOrderSheet
-          noMore={noMore} onNoMore={isSuperOver(inn)?null:sideSays}
+          header={undoHere} noMore={noMore} onNoMore={isSuperOver(inn)?null:sideSays}
           squad={getSquad()}
           batsmen={inn?.batsmen||[]} absent={inn?.absent}
           teamKey={inn?.teamKey}
@@ -3065,7 +3069,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       return (
         <NewOverSheet
           ovNum={Math.floor((inn?.balls||0)/6)} inn={inn}
-          calls={calls} onCall={umpireAsk}
+          header={midOver?null:undoHere&&<div style={{marginBottom:"14px"}}>{undoHere}</div>} calls={calls} onCall={umpireAsk}
           prevBowlers={inn?.bowlers||[]}
           bowlingSquad={inn?.bowlingSquad||[]}
           bowlingTeamKey={inn?.bowlingTeamKey}
@@ -3662,7 +3666,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 onApproach={onApproach} onShot={onShot} onShotSkip={onShotSkip}
                 onFieldSel={onFieldSel} onRun={onRun} onBye={onBye} onLegBye={onLegBye}
                 onWicket={onHubWicket} onWide={onWide} onNoBall={onNoBall} onReset={resetHub}
-                onBack={onBack} onUndo={closed?null:undoLastBall}/></PadKeys>
+                onBack={onBack} onUndo={closed?null:undoLastBall} undoWhat={undoWhat}/></PadKeys>
               {/* Right column: draggable cards */}
               <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
                 <div style={{display:"flex",alignItems:"center",gap:"6px",padding:"2px 0"}}>
