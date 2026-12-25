@@ -17,6 +17,7 @@
 
 /** @type {Record<string, Guarded>} */
 export const GUARDED = {
+  "/api/auth/users/:id/email": { covers: ["user.invite"] },
   "/api/auth/users/:id/name": { covers: ["user.invite"] },
   "/api/auth/users/:id/preview": { covers: ["user.invite"] },
   "/api/auth/users/:id/sign-ins": { covers: ["user.invite"] },
