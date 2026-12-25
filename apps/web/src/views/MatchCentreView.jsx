@@ -27,6 +27,7 @@ import { PublishPanel } from "./publication.jsx";
 import { ReportIncident } from "./discipline.jsx";
 import { AddFixtureModal, ProModeControl, RescheduleFixture } from "./fixtures.jsx";
 import { PutRightFixture } from "./fixturePutRight.jsx";
+import { MatchOfficials } from "./matchOfficials.jsx";
 import { useDutyCoverage, useRows } from "../lib/live.js";
 import { cockpitGate, isWithin, withSwitches } from "../lib/cockpit.js";
 import { inCoachFilter } from "../lib/matchInspector.js";
@@ -290,6 +291,11 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             the pad begins (db/219). The same courtesy; the database decides. */}
         {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(fresh.status==="upcoming"||fresh.status==="postponed")&&(
           <PutRightFixture key={`right-${fresh.id}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>
+        )}
+        {/* Umpires and a scorer, one on or one off, and the school's own
+            umpires (db/222). A courtesy; the database decides. */}
+        {fresh.live&&holdsCapability(role,"officiating.assign")&&schoolsWhere("officiating.assign").some(s=>s.id===fresh.schoolId)&&(
+          <MatchOfficials key={`officials-${fresh.id}`} match={fresh}/>
         )}
         {/* Pro mode (db/170): the side's coach or the office asks, before the
             toss, for the shot and the field on every ball. couldAskProMode()

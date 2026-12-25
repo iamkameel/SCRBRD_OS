@@ -1571,6 +1571,7 @@ const ADAPT = {
   my_children: asChild,
   child_sheets: asChildSheet,
   my_links: asLink,
+  my_match_duties: (r) => r,
   match_squad: asSquadLine,
   skills: asSkill,
   skills_history: asSkillPoint,

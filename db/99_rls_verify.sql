@@ -31096,6 +31096,35 @@ CREATE OR REPLACE FUNCTION _v221_told(p_match uuid) RETURNS text AS $$
 $$ LANGUAGE sql;
 -- └── db/221 (section 201) helpers ─────────────────────────────────────────
 
+-- ┌── db/222 (section 202) helpers ──────────────────────────────────────
+-- Umpires and a scorer on a match. Its people are §190's kind (_v212_role(), every tag
+-- here starting um). Each asks as the person named, and answers ok or the refusal.
+CREATE OR REPLACE FUNCTION _v222_add(p_tag text, p_match uuid, p_duty text, p_from text, p_ref uuid, p_name text DEFAULT NULL) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN (SELECT CASE WHEN r.ok THEN 'ok' || CASE WHEN r.linked THEN ' linked' ELSE '' END ELSE r.reason END FROM match_official_add(p_match, p_duty, p_from, p_ref, p_name) r); END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v222_off(p_tag text, p_match uuid, p_name text) RETURNS text AS $$
+DECLARE v_id uuid := _v212_sql(format('SELECT id FROM match_official WHERE match_id = %L AND person_name = %L AND NOT withdrawn', p_match, p_name))::uuid; s uuid := _v212_in(p_tag);
+BEGIN RETURN (SELECT coalesce(r.reason, 'ok') FROM match_official_take_off(v_id) r); END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v222_save(p_tag text, p_id uuid, p_school uuid, p_name text, p_email text, p_phone text DEFAULT NULL, p_adult boolean DEFAULT true) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN (SELECT coalesce(r.reason, 'ok') FROM school_official_save(p_id, p_school, p_name, p_email, p_phone, p_adult) r); END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v222_retire(p_tag text, p_id uuid) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN (SELECT coalesce(r.reason, 'ok') FROM school_official_retire(p_id) r); END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v222_sheet(p_tag text, p_match uuid) RETURNS jsonb AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN match_officials_sheet(p_match); END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v222_mine(p_tag text) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN coalesce((SELECT string_agg(d.duty || ' v ' || d.opponent, ', ' ORDER BY d.opponent) FROM my_match_duties() d), 'nothing'); END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v222_matches(p_tag text) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag);
+BEGIN RETURN coalesce((SELECT string_agg(m.opponent, ', ' ORDER BY m.opponent) FROM match m WHERE m.opponent LIKE 'V222%'), 'nothing'); END $$ LANGUAGE plpgsql;
+-- The record's id, by name, as the owner.
+CREATE OR REPLACE FUNCTION _v222_rec(p_school uuid, p_name text) RETURNS uuid AS $$
+  SELECT s.id FROM school_official s WHERE s.school_id = p_school AND s.full_name = p_name AND s.retired_at IS NULL
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/222 (section 202) helpers ──────────────────────────────────────
 
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
@@ -73147,6 +73176,97 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   -- └── db/216 (section 196) ─────────────────────────────────────────
 
+  -- ┌── db/222 (section 202) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§202 Umpires and a scorer on a match, and a school''s own umpires (db/222)');
+  --   (keeper)  the director of sport and the sports administrator of the host's school; not
+  --             its coach, the visiting school's director, a league or an umpire of another match
+  --   (adult)   only an adult, with a phone or an email; a child's or disabled address refused alike
+  --   (waits)   no account is made for him; his first sign-in with the address links his duty
+  --   (only)    what he is given is that duty on that match, and nothing else
+  --   (rules)   not himself; not twice; never the scorer and an umpire of one match
+  --   (off)     one taken off leaves the others standing; he is told and no longer sees it
+  --   (put)     a corrected address moves the duty to the right person; retiring empties the contact
+  DECLARE
+    HOME uuid := gen_random_uuid(); AWAY uuid := gen_random_uuid(); m uuid := gen_random_uuid(); m2 uuid := gen_random_uuid(); got text; k text; j jsonb;
+  BEGIN
+    PERFORM _v212_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''v222-h'', ''V222 Home''), (%L, ''v222-a'', ''V222 Away'')', HOME, AWAY));
+    PERFORM _v212_role('umadmin', 'sportsadmin', HOME), _v212_role('umdos', 'directorofsport', HOME), _v212_role('umcoach', 'coach', HOME),
+            _v212_role('umvisit', 'directorofsport', AWAY), _v212_role('umleague', 'competitionadmin', NULL), _v212_role('umscorer', 'scorer', HOME),
+            _v212_role('umboth', 'scorer', HOME), _v212_role('umold', 'spectator', AWAY);
+    PERFORM _v220_player('umkid', HOME);
+    PERFORM _v212_do(format('INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs) VALUES (%L, %L, ''1XI'', %L, ''1XI'', ''V222 Away 1XI'', now() + interval ''3 days'', ''T20'', 20), (%L, %L, ''1XI'', NULL, NULL, ''V222 Two'', now() + interval ''4 days'', ''T20'', 20)', m, HOME, AWAY, m2, HOME));
+
+    FOREACH k IN ARRAY ARRAY['umcoach', 'umvisit', 'umleague', 'umscorer', 'umold'] LOOP
+      PERFORM _assert(_v222_sheet(k, m) IS NULL, format('§202 (keeper): %s reads the sheet', k));
+      PERFORM _assert(_v222_add(k, m, 'umpire', 'name', NULL, 'V222 Nobody') = 'not_permitted', format('§202 (keeper): %s put somebody down', k));
+      PERFORM _assert(_v222_save(k, NULL, HOME, 'V222 Nobody', 'v222.nobody@example.invalid') = 'not_permitted', format('§202 (keeper): %s wrote the register', k));
+    END LOOP;
+
+    PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Ump', 'V222.Ump@example.invalid', NULL, false) = 'adult_only', '§202 (adult): added without saying he is an adult');
+    PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Ump', NULL) = 'contact_required', '§202 (adult): added with no way to reach him');
+    PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('umold')));
+    PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Kid', 'v212.umkid@example.invalid') = 'address_not_usable'
+                AND _v222_save('umadmin', NULL, HOME, 'V222 Old', 'v212.umold@example.invalid') = 'address_not_usable', '§202 (adult): a child''s address, or a disabled one, was taken');
+    PERFORM _v212_do(format('UPDATE app_user SET active = true WHERE id = %L', _v212_id('umold')));
+    PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Ump', 'V222.Ump@example.invalid', '082 555 0101') = 'ok', '§202 (keeper): the sports administrator did not add him');
+    PERFORM _assert(_v222_save('umdos', NULL, HOME, 'V222 Again', 'v222.ump@example.invalid') = 'already_registered', '§202 (rules): one address twice');
+
+    got := _v222_add('umadmin', m, 'umpire', 'school', _v222_rec(HOME, 'V222 Ump'));
+    PERFORM _assert(got = 'ok', format('§202 (waits): put on before he has signed in: %s', got));
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM app_user WHERE email = ''v222.ump@example.invalid''') = '0', '§202 (waits): an account was made for him');
+    PERFORM _assert(_v222_add('umdos', m, 'umpire', 'school', _v222_rec(HOME, 'V222 Ump')) = 'already_down', '§202 (rules): down twice');
+    PERFORM _assert(_v222_add('umdos', m, 'scorer', 'school', _v222_rec(HOME, 'V222 Ump')) = 'scorer_and_umpire', '§202 (rules): the umpire scores');
+    PERFORM _assert(_v222_add('umadmin', m, 'scorer', 'scorer', _v212_id('umscorer')) = 'ok linked', '§202 (only): the scorer is not linked');
+    PERFORM _assert(_v222_add('umadmin', m2, 'scorer', 'scorer', _v212_id('umcoach')) = 'no_such_official', '§202 (keeper): somebody who is not a scorer here was asked');
+
+    -- Another person's sign-in links nothing; his own does.
+    PERFORM _v220_nobody();
+    PERFORM _assert(_v212_sql('SELECT outcome FROM auth_identity_sign_in(''google.com'', ''v222-other'', ''v222.other@example.invalid'', ''V222 Other'') AS r(outcome, u)') = 'new_account', '§202 (waits): the sign-in was refused');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM school_official WHERE school_id = %L AND person_id IS NOT NULL', HOME)) = '0', '§202 (waits): a stranger''s sign-in took his place');
+    PERFORM _v220_nobody();
+    PERFORM _assert(_v212_sql('SELECT outcome FROM auth_identity_sign_in(''google.com'', ''v222-ump'', ''v222.ump@example.invalid'', ''V222 Ump'') AS r(outcome, u)') = 'new_account', '§202 (waits): the sign-in was refused');
+    PERFORM _v212_do('UPDATE app_user SET email = ''v212.umump@example.invalid'' WHERE email = ''v222.ump@example.invalid''');
+    got := _v212_sql(format('SELECT string_agg(role || '' '' || (school_id = %L AND fixture_id = %L)::text, '','') FROM role_assignment WHERE person_id = %L', HOME, m, _v212_id('umump')));
+    PERFORM _assert(got = 'official true', format('§202 (only): his sign-in gave him %s', got));
+    PERFORM _assert(_v222_mine('umump') = 'umpire v V222 Away 1XI' AND _v222_matches('umump') = 'V222 Away 1XI', format('§202 (only): he is down for %s and reads %s', _v222_mine('umump'), _v222_matches('umump')));
+    PERFORM _assert(_v212_sql(format('SELECT match_umpire_is(%L, %L)', m, _v212_id('umump'))) = 'true', '§202 (waits): he can''t confirm');
+    PERFORM _assert(_v222_sheet('umump', m) IS NULL AND _v222_off('umump', m, 'V212 Umscorer') = 'not_permitted', '§202 (keeper): the umpire of a match runs its sheet');
+    PERFORM _assert(_v222_sheet('umump', m2) IS NULL AND _v222_add('umump', m2, 'umpire', 'name', NULL, 'V222 Nobody') = 'not_permitted', '§202 (keeper): an umpire of another match put somebody down');
+
+    j := _v222_sheet('umadmin', m);
+    PERFORM _assert(j->'own'->0->>'phone' = '082 555 0101' AND jsonb_array_length(j->'down') = 2 AND (j->'down'->0->>'canSignIn')::boolean, format('§202 (keeper): the sheet reads %s', j));
+    PERFORM _assert(position('person_id' IN j::text) = 0 AND position(_v212_id('umump')::text IN j::text) = 0, '§202 (keeper): the sheet tells his account');
+
+    -- (rules) nobody appoints himself, through any address of his.
+    PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Self', 'v212.umdos@example.invalid') = 'ok', '§202 (rules): a director who umpires can''t be added');
+    PERFORM _assert(_v222_add('umdos', m2, 'umpire', 'school', _v222_rec(HOME, 'V222 Self')) = 'not_yourself', '§202 (rules): he put himself down');
+    PERFORM _assert(_v222_add('umadmin', m2, 'umpire', 'school', _v222_rec(HOME, 'V222 Self')) = 'ok linked', '§202 (rules): nor may the administrator put him down');
+    PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Both', 'v212.umboth@example.invalid') = 'ok'
+                AND _v222_add('umadmin', m2, 'scorer', 'scorer', _v212_id('umboth')) = 'ok linked'
+                AND _v222_add('umadmin', m2, 'umpire', 'school', _v222_rec(HOME, 'V222 Both')) = 'scorer_and_umpire', '§202 (rules): one person scores and umpires, by two records');
+
+    -- (put) the address was somebody else's.
+    PERFORM _assert(_v222_retire('umdos', _v222_rec(HOME, 'V222 Ump')) = 'still_down', '§202 (put): retired while he is down for a match');
+    PERFORM _assert(_v222_save('umvisit', _v222_rec(HOME, 'V222 Ump'), AWAY, 'V222 Taken', 'v222.taken@example.invalid') = 'not_permitted', '§202 (keeper): another school corrected his record');
+    PERFORM _assert(_v222_save('umdos', _v222_rec(HOME, 'V222 Ump'), NULL, 'V222 Umpire', 'v212.umold@example.invalid') = 'ok', '§202 (put): the address can''t be corrected');
+    PERFORM _assert(_v222_mine('umump') = 'nothing' AND _v222_matches('umump') = 'nothing' AND _v219_reads('umump', m) LIKE '%You are not needed as umpire%', format('§202 (put): the wrong person still has it, or was not told: %s', _v219_reads('umump', m)));
+    PERFORM _assert(_v222_mine('umold') = 'umpire v V222 Away 1XI', '§202 (put): the right person does not have it');
+
+    -- (off) one off, and the other stands.
+    PERFORM _assert(_v222_off('umvisit', m, 'V222 Umpire') = 'not_permitted' AND _v222_off('umcoach', m, 'V222 Umpire') = 'not_permitted', '§202 (keeper): somebody else took him off');
+    PERFORM _assert(_v222_off('umdos', m, 'V222 Umpire') = 'ok', '§202 (off): the director did not take him off');
+    PERFORM _assert(_v222_mine('umold') = 'nothing' AND _v219_reads('umold', m) LIKE '%You are not needed as umpire%', '§202 (off): he still sees it, or was not told');
+    PERFORM _assert(_v222_mine('umscorer') = 'scorer v V222 Away 1XI', '§202 (off): the scorer went with him');
+    PERFORM _assert(_v222_retire('umadmin', _v222_rec(HOME, 'V222 Umpire')) = 'ok'
+                AND _v212_sql(format('SELECT count(*) FROM school_official WHERE full_name = ''V222 Umpire'' AND email IS NULL AND phone IS NULL AND retired_at IS NOT NULL')) = '1', '§202 (put): retiring kept his contact');
+    PERFORM _assert(_v222_add('umadmin', m, 'umpire', 'name', NULL, 'V222 Standin') = 'ok', '§202 (keeper): a stand-in can''t be named');
+    PERFORM _v212_do(format('UPDATE match SET status = ''complete'' WHERE id = %L', m));
+    PERFORM _assert(_v222_add('umadmin', m, 'umpire', 'name', NULL, 'V222 Late') = 'match_over' AND _v222_off('umadmin', m, 'V222 Standin') = 'match_over', '§202 (rules): the sheet of a finished match moves');
+    PERFORM _assert(_v85_try('SELECT 1 FROM school_official') = '42501' AND _v85_try('SELECT match_official_link(NULL)') = '42501', '§202 (keeper): the application reads the register itself');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/222 (section 202) ─────────────────────────────────────────
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();

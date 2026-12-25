@@ -5545,6 +5545,31 @@ schema owner: `drop trigger ground_word_on_match on match; drop trigger ground_w
 on match_toss;`
 <!-- ── end db/221 ── -->
 
+<!-- ── db/222: umpires and a scorer on a match ── -->
+#### Umpires and a scorer on a match, and a school's own umpires (db/222)
+
+`db/222_school_umpires.sql` (branch claude/wip-offic-1225). Not pasted yet.
+
+- **What it does.** A school's director of sport or sports administrator keeps
+  the school's own umpires (`school_official`: a name, and a phone or an email,
+  adults only) and puts one person at a time on a home match as umpire or
+  scorer, or takes one off, from "Umpires and scorer" in the match's details.
+  Nobody else reads the list. An umpire with an account can act for that duty on
+  that match at once. One without is linked when he first signs in with Google
+  as the address the school wrote down: no account is made for him before that.
+- **Who puts it right.** The same two people, on the same sheet: "Correct" for a
+  name, phone or email (a corrected email moves the matches still to come to the
+  right person), "Remove" to retire him, which deletes his phone and email.
+- **When.** After db/219, as the schema owner, as one run. Safe twice. It locks
+  `match_official` and `auth_identity` for a moment, to add a column and a
+  trigger: not during a match.
+- **Order with the code.** Paste it before the API that goes with it, which
+  lists 222 in `services/api/expected-migrations.json`. An older API runs on it.
+- **Needs.** Officials switched on for the school (Settings, Modules).
+- **Proof.** db/99 §202, and the walk `browser-match-officials`.
+
+<!-- ── end db/222 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

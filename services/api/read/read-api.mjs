@@ -1780,6 +1780,12 @@ export const READ_QUERIES = {
     params: q => [q?.matchId || null],
   },
 
+  // db/222: what the reader himself is down for, as an umpire or a scorer, and whether a result waits on him.
+  my_match_duties: {
+    text: `select d.id, d.match_id, d.duty, d.home, d.opponent, d.starts_at, d.ground, d.status, d.can_confirm, d.confirmed_at
+             from my_match_duties() d`,
+  },
+
   /**
    * The office's record of suspended duties (SCRBRD-034, db/34): who paused
    * a duty, when and why, and who lifted it, when and why. duty_suspension is
