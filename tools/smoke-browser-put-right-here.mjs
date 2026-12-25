@@ -119,8 +119,8 @@ async function go(page, key) {
   if (!(await l.count())) return false;
   try { await l.click({ timeout: 6000 }); } catch { return false; }
   await afterReads(page, 1800);
-  // A phone's clearance register opens on the first few with something to chase.
-  if (key === "staff" && await tid(page, "clearance-everybody").count()) await tid(page, "clearance-everybody").click({ timeout: 5000 });
+  // On a phone the accounts and the clearance register open on who there is to chase.
+  if (key === "staff") for (const all of ["people-everyone", "clearance-everybody"]) if (await tid(page, all).count()) await tid(page, all).click({ timeout: 5000 });
   return true;
 }
 /** Text under 12px, and controls under 44px, inside each root, as drawn. */
