@@ -1,12 +1,15 @@
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, themed } from "../design/tokens.js";
 import { humanDate } from "../lib/format.js";
 import { rolesPresent, staffFrom } from "../lib/staff.js";
+import { Icon } from "../ui/icons.jsx";
 import { Avatar, Badge, Card, EmptyState, SectionHeader } from "../ui/primitives.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
+import { useMedia } from "../ui/useMedia.js";
+import { PHONE_TABLE_QUERY } from "../lib/wideTable.js";
 
 // ══════════════════════════════════════════════════════
 //  STAFF VIEW — the school's staff, from its role assignments
@@ -28,11 +31,18 @@ function StaffView({ role }) {
   const adds = holdsCapability(role, "user.role.assign") || holdsCapability(role, "user.invite");
   const [filter, setFilter] = useState("all");
   const [selId, setSelId]   = useState(null);
+  // A phone opens on who there is something to chase, and a search: everybody else is one tap away.
+  const phone = useMedia(PHONE_TABLE_QUERY);
+  const [everyone, setEveryone] = useState(false);
+  const [find, setFind] = useState("");
+  const named = (/** @type {string} */ name) => String(name).toLowerCase().includes(find.trim().toLowerCase());
+  const findId = useId();
 
   const today = new Date().toLocaleDateString("en-CA");
   const STAFF = staffFrom(accounts.rows, appointments.rows, today);
   const present = rolesPresent(STAFF).sort((a, b) => (ROLES[a]?.label ?? a).localeCompare(ROLES[b]?.label ?? b));
-  const filtered = filter === "all" ? STAFF : STAFF.filter((s) => s.roles.some((r) => r.role === filter));
+  const filtered = STAFF.filter((s) => (filter === "all" || s.roles.some((r) => r.role === filter)) && named(s.name));
+  const folded = phone && !everyone && filter === "all" && !find.trim() && STAFF.length > 0;
   const sel = STAFF.find((s) => s.id === selId) ?? null;
   const loading = accounts.loading || appointments.loading;
   const failed = !!accounts.error;
@@ -69,16 +79,29 @@ function StaffView({ role }) {
         </div>
       )}
 
-      {REGISTER.length > 0 && <ClearanceRegister rows={REGISTER}/>}
+      {STAFF.length > 1 && (
+        <div style={{ marginBottom: T.space.xl, maxWidth: "420px" }}>
+          <label htmlFor={findId} style={{ ...T.role.label, color: T.content.secondary, display: "block", marginBottom: T.space.xs }}>Find somebody on the staff</label>
+          <input id={findId} type="search" value={find} onChange={(e) => { setFind(e.target.value); setSelId(null); }} autoComplete="off" data-testid="staff-find"
+                 style={{ width: "100%", boxSizing: "border-box", minHeight: `${T.floor.target}px`, padding: `0 ${T.space.md}`, borderRadius: T.radius.md,
+                          border: `1px solid ${T.line.normal}`, background: T.surface.raised, color: T.content.primary, ...T.role.body, fontSize: "16px" }}/>
+        </div>
+      )}
+
+      {REGISTER.length > 0 && <ClearanceRegister rows={REGISTER.filter((r) => named(r.name))} fold={phone} found={!!find.trim()}/>}
 
       {failed ? (
         <Card sx={{ padding: T.space.lg }}><EmptyState error={true} what="the staff" onRetry={() => setNonce((n) => n + 1)}/></Card>
       ) : loading && STAFF.length === 0 ? (
         <Card sx={{ padding: T.space.lg }}><EmptyState loading what="the staff"/></Card>
+      ) : folded ? (
+        <button type="button" onClick={() => setEveryone(true)} className="pressBtn" data-testid="staff-everyone" style={chip(false, T.content.secondary)}>
+          Show everybody on the staff ({STAFF.length})
+        </button>
       ) : filtered.length === 0 ? (
         <Card sx={{ padding: T.space.lg }}>
           <div data-testid="staff-none" style={{ ...T.role.body, color: T.content.secondary }}>
-            {STAFF.length === 0 ? (adds ? "No one holds a staff role at this school yet. Add people under Accounts, below." : "No one holds a staff role at this school yet. The office adds them.") : "No one holds that role."}
+            {STAFF.length === 0 ? (adds ? "No one holds a staff role at this school yet. Add people under Accounts, below." : "No one holds a staff role at this school yet. The office adds them.") : find.trim() ? "Nobody on the staff has that name." : "No one holds that role."}
           </div>
         </Card>
       ) : (
@@ -141,10 +164,18 @@ const CSA_RULE = "CSA's Safeguarding Policy: a police clearance, the Children's 
   + "Sexual Offences Register for every adult who works with children, each renewed within 24 months "
   + "(a first police clearance no older than six months); the Safeguarding Awareness Certificate every "
   + "year; and the signed acknowledgement. A check recorded before these rules stays current until its own date.";
-function ClearanceRegister({ rows }) {
+/** How many people a phone's register opens on; the rest are one tap away. */
+const FIRST = 6;
+/** `fold`: on a phone each person is a line that opens to his checks, those with a gap first and alone until asked. */
+function ClearanceRegister({ rows, fold, found }) {
   const [open, setOpen] = useState(true);
+  const [everybody, setEverybody] = useState(false);
+  const [opened, setOpened] = useState(/** @type {string | null} */ (null));
   const gaps = rows.filter(r=>r.status!=="current").length;
   const byPerson = rows.reduce((acc,r)=>{ (acc[r.personId] ??= { name:r.name, role:r.role, checks:[] }).checks.push(r); return acc; }, {});
+  const chase = (/** @type {{ checks: { status: string }[] }} */ p) => p.checks.filter((c) => c.status !== "current").length;
+  const people = Object.entries(byPerson).sort(([, a], [, b]) => (fold ? chase(b) - chase(a) : 0));
+  const shown = !fold || everybody || found ? people : people.filter(([, p]) => chase(p) > 0).slice(0, FIRST);
   const cell = { padding:`${T.space.sm} ${T.space.sm}`, ...T.role.body };
   return (
     <Card sx={{padding:T.space.lg,marginBottom:T.space.xl}} data-testid="clearance-register">
@@ -161,11 +192,22 @@ function ClearanceRegister({ rows }) {
           {/* A person a block, his checks beside him at a desk and under him on a phone: as a table, the checks were off the
               side of a phone and each row was as tall as they were. */}
           <ul style={{listStyle:"none",margin:0,padding:0}}>
-            {Object.entries(byPerson).map(([id,p])=>(
+            {shown.length===0&&<li style={{...cell,color:T.content.secondary}}>{found?"Nobody on the register has that name.":"Every check on the register is current."}</li>}
+            {shown.map(([id,p])=>(
               <li key={id} data-testid={`clearance-row-${id}`} style={{display:"flex",flexWrap:"wrap",alignItems:"baseline",borderTop:`1px solid ${T.line.normal}`}}>
+                {fold ? (
+                  <button type="button" className="pressBtn" aria-expanded={opened===id} onClick={()=>setOpened(opened===id?null:id)} data-testid={`clearance-open-${id}`}
+                    style={{...cell,flex:"1 1 100%",display:"flex",gap:T.space.md,alignItems:"center",minHeight:`${T.floor.target}px`,background:"none",border:"none",
+                            cursor:"pointer",textAlign:"left",color:T.content.primary}}>
+                    <span style={{flex:1,minWidth:0}}><b style={{fontWeight:600}}>{p.name}</b><br/><span style={{color:T.content.secondary}}>{ROLES[p.role]?.label ?? p.role}</span></span>
+                    <span style={{color:chase(p)?T.semantic.criticalText:T.semantic.positive,fontWeight:600}}>{chase(p)?`${chase(p)} to chase`:"all current"}</span>
+                    <Icon name="chevron-down" style={{transform:opened===id?"rotate(180deg)":undefined}}/>
+                  </button>
+                ) : <>
                 <span style={{...cell,flex:"1 0 9rem",color:T.content.primary,fontWeight:600}}>{p.name}</span>
                 <span style={{...cell,flex:"1 0 9rem",color:T.content.secondary}}>{ROLES[p.role]?.label ?? p.role}</span>
-                <div style={{...cell,flex:"4 1 18rem",minWidth:0,display:"flex",gap:T.space.xs,flexWrap:"wrap"}}>
+                </>}
+                {(!fold||opened===id)&&<div style={{...cell,flex:"4 1 18rem",minWidth:0,display:"flex",gap:T.space.xs,flexWrap:"wrap"}}>
                   {p.checks.map(c=>(
                     <span key={c.kind} data-testid={`clearance-check-${id}-${c.kind}`} title={c.expiresOn?`${c.status} · lapses ${c.expiresOn}`:c.status}
                       style={{display:"inline-flex",gap:T.space.xs,alignItems:"baseline",padding:`${T.space.xs} ${T.space.sm}`,borderRadius:T.radius.pill,
@@ -174,10 +216,16 @@ function ClearanceRegister({ rows }) {
                       <span style={{color:STATUS_TONE[c.status],fontWeight:700,textTransform:"uppercase",letterSpacing:"0.04em"}}>{c.status}</span>
                     </span>
                   ))}
-                </div>
+                </div>}
               </li>
             ))}
           </ul>
+          {shown.length<people.length&&(
+            <button type="button" className="pressBtn" onClick={()=>setEverybody(true)} data-testid="clearance-everybody"
+              style={{minHeight:`${T.floor.target}px`,padding:`0 ${T.space.sm}`,background:"none",border:"none",cursor:"pointer",color:T.content.primary,textDecoration:"underline",...T.role.body}}>
+              Show everybody on the register ({people.length})
+            </button>
+          )}
         </>
       )}
     </Card>

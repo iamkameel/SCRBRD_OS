@@ -610,7 +610,7 @@ function PeopleTab({ role, users, players, noAccount, gapsRead, noDob, linkEnded
         <CardHead title="Accounts"
           sub="Everyone who can sign in at a school you manage, with every role they hold."
           aside={canEdit && <Btn size="sm" data-testid="enrol-person" onClick={onEnrol}>Enrol a person</Btn>}/>
-        <PeoplePanel role={role} players={players} showAddUser={false} refresh={refresh} onDirectoryChanged={onDirectoryChanged}/>
+        <PeoplePanel role={role} players={players} fold showAddUser={false} refresh={refresh} onDirectoryChanged={onDirectoryChanged}/>
       </Panel>
     </div>
   );

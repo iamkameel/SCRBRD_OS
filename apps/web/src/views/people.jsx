@@ -9,6 +9,8 @@ import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDay } from "../lib/format.js";
 import { accountAction, disableIsOneWay, isParent, liveRoles, matchesPerson, mayActOn, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
+import { PHONE_TABLE_QUERY } from "../lib/wideTable.js";
+import { useMedia } from "../ui/useMedia.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -117,12 +119,15 @@ function lastSeen(v) {
 
 /**
  * @param {{ role: string, players: any[], onDirectoryChanged?: Function,
- *           showAddUser?: boolean, refresh?: number }} props
+ *           showAddUser?: boolean, refresh?: number, fold?: boolean }} props
  * `showAddUser`: false where the screen draws its own enrolment (School →
  * People's "+ Enrol a person", which links a roster record). `refresh`: bumped
- * by that screen after its own write, so this list re-reads too.
+ * by that screen after its own write, so this list re-reads too. `fold`: under
+ * other lists on a phone, the rows wait for a search, a filter or one tap.
  */
-export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = true, refresh = 0 }) {
+export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = true, refresh = 0, fold = false }) {
+  const phone = useMedia(PHONE_TABLE_QUERY);
+  const [everyone, setEveryone] = useState(false);
   const live = signedIn();
   // Bumped after a write, so the list re-reads instead of showing the roster as it was.
   const [nonce, setNonce] = useState(0);
@@ -191,6 +196,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
   const linkedName = (p) => (p.player ? players.find((x) => x.id === p.player)?.name ?? null : null);
   const label = (r) => ROLES[r]?.label ?? r;
   const shown = people.filter((p) => matchesPerson(p, { role: roleFilter, status: statusFilter, q }, { label, linked: linkedName }));
+  const folded = fold && phone && !everyone && !q.trim() && roleFilter === "all" && statusFilter === "all" && people.length > 8;
   const rolesPresent = [...new Set(people.flatMap((p) => p.roles.map((r) => r.role)))].sort((a, b) => label(a).localeCompare(label(b)));
 
   const loading = accounts.loading || appointments.loading;
@@ -213,7 +219,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
     { label: "Active", value: people.filter((p) => p.status === "active").length },
     { label: "Disabled", value: people.filter((p) => p.status !== "active").length },
     { label: "With more than one role", value: people.filter((p) => liveRoles(p).length > 1).length },
-    { label: "Showing", value: shown.length },
+    { label: "Showing", value: folded ? 0 : shown.length },
   ];
 
   return (
@@ -271,7 +277,13 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
             {people.length ? "No one matches the current filter." : "No one is on the list yet."}
           </li>
         )}
-        {!loading && shown.map((p, i) => (
+        {!loading && folded && (
+          <li style={{ listStyle: "none", padding: "14px 16px", display: "grid", gap: "8px", justifyItems: "start", fontFamily: D.body, fontSize: "14px", color: D.textMuted }}>
+            Search for somebody above, or
+            <FormBtn variant="ghost" data-testid="people-everyone" onClick={() => setEveryone(true)}>Show all {people.length} accounts</FormBtn>
+          </li>
+        )}
+        {!loading && !folded && shown.map((p, i) => (
           <li key={p.id} data-testid={`person-row-${p.id}`} data-email={p.email} data-status={p.status}
               style={{ listStyle: "none", display: "flex", gap: "14px", alignItems: "flex-start", flexWrap: "wrap",
                        padding: "14px 16px", borderTop: i ? `1px solid ${D.border}` : "none" }}>
