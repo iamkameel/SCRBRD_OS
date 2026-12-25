@@ -15,6 +15,13 @@
  *      another person signs in on that phone. He signs in again: they go.
  *   E. His pad is open on a match in one tab and he is on Today in another: the
  *      pad sends, and Today's tab neither asks for that pen nor sends.
+ *   F. A Pilot Match: balls keyed with no signal, the app closed, opened again
+ *      and signed in on another screen: they go, as his, and to no fixture.
+ *   G. A Pilot Match started with no signal waits for its pad. Another person
+ *      signed in on that phone sends nothing of it, from Today or its pad, and
+ *      is told whose it is; its scorer signs in, and every ball goes.
+ *   H. The check book, the same: the app closed on balls still to send, another
+ *      person signed in, then its keeper.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-self-send.mjs
@@ -31,6 +38,7 @@ import pg from "pg";
 import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { watchReads } from "./walk-wait.mjs";
+import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
 
 const WEB_PORT = port(5300);
 const API_PORT = port(8815);
@@ -39,6 +47,7 @@ const DB = ownerUrl();
 const DEBUG = !!process.env.BROWSER_SELF_SEND_DEBUG;
 const SHOTS = process.env.SELF_SEND_SHOTS;
 const HIL = "11111111-1111-1111-1111-111111111111";
+const WES = "22222222-2222-2222-2222-222222222222";
 const COACH_ID = "88888888-0000-0000-0000-000000000004";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 
@@ -97,8 +106,8 @@ try {
   await offline(ctx);
   await ctx.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
   /** A tab, and the hands of whoever is at it. */
-  const tab = async () => {
-    const page = await ctx.newPage();
+  const tab = async (on = ctx) => {
+    const page = await on.newPage();
     watchReads(page);
     page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
     page.on("console", (m) => {
@@ -108,8 +117,8 @@ try {
     const asked = [];
     page.on("request", (r) => {
       const u = new URL(r.url());
-      const m = r.url().startsWith(API) && u.pathname.match(/^\/api\/matches\/([^/]+)\/(events|session\/\w+|toss)$/);
-      if (m) asked.push({ match: m[1], what: `${r.method()} /${m[2]}` });
+      const m = r.url().startsWith(API) && u.pathname.match(/^\/api\/(?:matches|pilot)\/([^/]+)\/(events|session\/\w+|toss)$/);
+      if (m) asked.push({ match: m[1], what: `${r.method()} /${m[2]}`, pilot: u.pathname.startsWith("/api/pilot/") });
     });
     await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
     const text = () => page.$eval("body", (el) => el.innerText).catch(() => "");
@@ -135,6 +144,8 @@ try {
     /** Answer the pad's openers and bowler sheets, then the one-tap pad. */
     let named = 0;
     const onPad = async () => {
+      // A toss SCRBRD already had asks for the openers from its button, not a sheet.
+      if (!(await page.locator('[role="dialog"]').count()) && await tid("scoring-blocked-fix").count()) await tap("scoring-blocked-fix");
       for (let i = 0; i < 12; i++) {
         const body = await text();
         if (/Available to Bat|Batting Order/i.test(body)) {
@@ -193,7 +204,8 @@ try {
     };
     const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
     const line = (id) => tid(`resume-${id}-pending`).innerText({ timeout: 1500 }).catch(() => "");
-    return { page, asked, text, tid, attr, until, tap, click, board, onPad, score, home, exitPad, signIn, openPad, shot, line };
+    const signOut = async () => { await tap("header-account"); await tap("header-signout"); return until(async () => (await tid("login-title").count()) === 1); };
+    return { page, asked, signOut, text, tid, attr, until, tap, click, board, onPad, score, home, exitPad, signIn, openPad, shot, line };
   };
 
   const P = await tab();
@@ -202,7 +214,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
 
   /** What waits on the phone for a match, in the order it was keyed: ids. */
-  const waiting = (id) => page.evaluate((ns) => new Promise((resolve) => {
+  const waiting = (id, on = page) => on.evaluate((ns) => new Promise((resolve) => {
     const req = indexedDB.open("scrbrd-outbox", 1);
     req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("queue")) req.result.createObjectStore("queue"); };
     req.onerror = () => resolve(null);
@@ -225,6 +237,7 @@ try {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // Long enough for a sender to have gone twice: with an answer it goes at once, and its first retry is 3 s.
   const quiet = () => page.waitForTimeout(7000);
+  const quiet2 = (t) => t.page.waitForTimeout(5000);
 
   group("A. An over keyed with no signal, the pad closed, signal back while he is on Today");
   await signIn();
@@ -311,9 +324,7 @@ try {
   ok("two more balls in the second match, no signal", await openPad(TWO) && await score("1") && await score("1"));
   await exitPad();
   const left = await waiting(TWO), before = await server(TWO);
-  await tid("header-account").first().click({ timeout: 20000 });
-  await tid("header-signout").click({ timeout: 20000 });
-  ok("he signs out", await until(async () => (await tid("login-title").count()) === 1));
+  ok("he signs out", await P.signOut());
   asked.length = 0;
   await ctx.setOffline(false);
   await quiet();
@@ -322,9 +333,7 @@ try {
   await quiet();
   ok("the coach signs in on the same phone: another person's balls do not go as his", !asked.some((x) => x.what === "POST /events" || x.what === "POST /session/claim")
      && same(await server(TWO), before) && same(await waiting(TWO), left), JSON.stringify(asked));
-  await tid("header-account").first().click({ timeout: 20000 });
-  await tid("header-signout").click({ timeout: 20000 });
-  await until(async () => (await tid("login-title").count()) === 1);
+  await P.signOut();
   await signIn();
   ok("he signs in again: they go by themselves", await home() && await until(async () => same((await server(TWO)).slice(-left.length), left), 20000), (await server(TWO)).length);
   ok("...once each, none set aside", (await balls(TWO)) === 4 && (await aside(TWO)) === 0, `${await balls(TWO)}, ${await aside(TWO)}`);
@@ -352,10 +361,118 @@ try {
   ok("the tab left open sends them", await T.until(async () => (await balls(TWO)) === 8, 25000), await balls(TWO));
   ok("...none set aside", (await aside(TWO)) === 0);
   await ctx.close();
+
+  // Two scorers of the other school: one keeps its check book, and either may sign in on a phone they share.
+  const [KEEPER, OTHER] = ["self.keeper@example.invalid", "self.other@example.invalid"];
+  for (const [email, name] of [[KEEPER, "R Moodley"], [OTHER, "S Naidoo"]]) {
+    const u = (await dbq(`insert into app_user (school_id, email, name, role, teams) values ($1, $2, $3, 'scorer', '{1XI}') returning id`, [WES, email, name]))[0].id;
+    await dbq(`insert into role_assignment (person_id, role, school_id, team_code) values ($1, 'scorer', $2, '1XI')`, [u, WES]);
+  }
+
+  group("F. A Pilot Match: keyed with no signal, the app closed, and opened again on another screen");
+  await pilotOn(dbq, ["scorer@example.invalid", OTHER]);
+  const onPhone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await offline(onPhone);
+  await onPhone.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  let F = await tab(onPhone);
+  await F.page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 }).catch(() => {});
+  const pilotRows = (id) => dbq(`select idempotency_key k, scorer_user_id by, kind from pilot.ball_event where match_id = $1 order by seq`, [id]);
+  const pilotBalls = async (id) => (await pilotRows(id)).filter((r) => r.kind === "ball").length;
+  const fixtures = async () => (await dbq(`select (select count(*) from ball_event)::int + (select count(*) from ball_event_quarantine)::int + (select count(*) from match_toss)::int as n`))[0].n;
+  const idNow = async () => (await recordOn(F.page, "pilot")).id.slice("pilot-".length);
+  const now = (id) => F.tid(`resume-pilot-${id}-pending`).innerText({ timeout: 1500 }).catch(() => "");
+  const resume = async (id) => { await F.home(); await F.tap(`resume-pilot-${id}-open`, 1200); return F.onPad(); };
+  const SCORER_ID = (await dbq(`select id from app_user where email = 'scorer@example.invalid'`))[0].id;
+  await F.signIn(); await F.home();
+  const fixtures0 = await fixtures();
+  await startPilot(F.page, 5);
+  const ONCE = await idNow();
+  ok("his Pilot Match is on SCRBRD, its opening with it", await F.until(async () => (await pilotRows(ONCE)).length === 3, 15000), (await pilotRows(ONCE)).length);
+  await F.exitPad();
+  await onPhone.setOffline(true);
+  ok("two balls with no signal", await resume(ONCE) && await F.score("4") && await F.score("1"));
+  await F.exitPad();
+  const kept = await waiting(`pilot-${ONCE}`, F.page);
+  ok("Today counts them and says they are on this phone", kept.length === 2 && await F.until(async () => /^No signal · 2 to send\. They're safe on this phone/.test(await now(ONCE))), await now(ONCE));
+  await F.page.close();
+  await onPhone.setOffline(false);
+  F = await tab(onPhone);
+  ok("the app opened again: nothing goes until he has signed in", (await pilotBalls(ONCE)) === 0 && same(await waiting(`pilot-${ONCE}`, F.page), kept));
+  await F.signIn();
+  await F.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
+  ok("signed in and on Matches, not a tap in the pad: SCRBRD has them, in order, once", await F.until(async () => (await pilotBalls(ONCE)) === 2, 20000) && same((await pilotRows(ONCE)).slice(-2).map((x) => x.k), kept));
+  ok("...as his", (await pilotRows(ONCE)).every((x) => x.by === SCORER_ID));
+  ok("...to its own routes", F.asked.some((x) => x.pilot && x.what === "POST /events") && !F.asked.some((x) => !x.pilot && x.what.startsWith("POST")), JSON.stringify(F.asked));
+  await F.page.locator("nav button", { hasText: /Today|Home/ }).first().click({ timeout: 6000 }).catch(() => {});
+  ok("Today says all are sent", await F.until(async () => /all sent/.test(await now(ONCE)), 15000), await now(ONCE));
+
+  group("G. A Pilot Match started with no signal; another person on that phone");
+  await onPhone.setOffline(true);
+  await startPilot(F.page, 5); await F.onPad();
+  const NEW = await idNow();
+  ok("started and two balls keyed with no signal", NEW !== ONCE && await F.score("2") && await F.score("2"));
+  await F.exitPad(); await F.home();
+  const first = await waiting(`pilot-${NEW}`, F.page);
+  await onPhone.setOffline(false);
+  await quiet2(F);
+  ok("signal back: Today says SCRBRD does not have it, and that the pad sends it", /5 to send\. SCRBRD does not have this match yet\. Open the pad.*safe on this phone/.test(await now(NEW)) && (await pilotRows(NEW)).length === 0, await now(NEW));
+  await F.signOut(); await F.signIn(OTHER); await F.home(); await quiet2(F);
+  ok("another scorer signs in on that phone: it says whose they are, and what sends them", /Someone else scored these\. They go when that person signs in on this phone\./.test(await now(NEW)) && !/Open the pad/.test(await now(NEW)), await now(NEW));
+  await F.tap(`resume-pilot-${NEW}-open`, 1200);
+  ok("...his pad says so too", await F.until(async () => /Someone else started this match on this phone.*Nothing is sent under your name/s.test(await F.tid("sync-banner").innerText().catch(() => "")), 12000), await F.text());
+  await F.onPad(); await F.score("1"); await quiet2(F);
+  ok("...and nothing is: it was not made his on SCRBRD, nor taken off this phone", (await dbq(`select 1 from pilot.match where id = $1`, [NEW])).length === 0
+     && same((await waiting(`pilot-${NEW}`, F.page)).slice(0, first.length), first) && (await recordOn(F.page, "pilot")).id === `pilot-${NEW}`);
+  await F.tap("key-undo"); await F.exitPad();
+  await F.signOut(); await F.signIn();
+  ok("the scorer signs in and opens it: it is his, with every ball", await resume(NEW) && await F.until(async () => (await pilotRows(NEW)).length === 5, 20000)
+     && same((await pilotRows(NEW)).map((x) => x.k), first) && (await dbq(`select owner_user_id o from pilot.match where id = $1`, [NEW]))[0]?.o === SCORER_ID, (await pilotRows(NEW)).length);
+  await F.exitPad();
+  ok("no Pilot Match wrote to a fixture", (await fixtures()) === fixtures0, `${fixtures0} → ${await fixtures()}`);
+  await F.signOut();
+
+  group("H. The check book: keyed with no signal, the app closed; another person on that phone");
+  const BOOK = (await dbq(`insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs, status)
+    values ($1, '1XI', $2, '1XI', 'Westville Boys'' High', now(), 'T20', 5, 'scheduled') returning id`, [HIL, WES]))[0].id;
+  made.push(BOOK);
+  await dbq(`insert into match_toss (match_id, school_id, won_by, decision, called_at) values ($1, $2, 'home', 'bat', now())`, [BOOK, HIL]);
+  await dbq(`insert into feature_grant (key, school_id, granted, note) values ('check_book', $1, true, 'The self-send walk') on conflict do nothing`, [HIL]);
+  const bookRows = () => dbq(`select q.idempotency_key k, u.email by from ball_event_quarantine q join app_user u on u.id = q.scorer_user_id where q.match_id = $1 and q.kind = 'check' order by q.id`, [BOOK]);
+  const line2 = () => F.tid(`resume-${BOOK}-pending`).innerText({ timeout: 1500 }).catch(() => "");
+  const openBook = async () => { await F.home(); await F.tap(`resume-${BOOK}-open`, 2000); return F.onPad(); };
+  await F.signIn(KEEPER);
+  await F.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }); await F.page.waitForTimeout(1500);
+  await F.tap(`mc-open-${BOOK}`, 2500); await F.tap("mc-keep-check-book"); await F.until(async () => (await F.tid("scoring-blocked-fix").count()) > 0, 15000); await F.onPad();
+  ok("he keeps the check book, and a ball of it is held as his", await F.score("1") && await F.until(async () => (await bookRows()).length >= 3, 15000), (await bookRows()).length);
+  await F.exitPad();
+  await onPhone.setOffline(true);
+  const held0 = (await bookRows()).length;
+  await F.page.locator("nav button", { hasText: /Today|Home/ }).first().click({ timeout: 6000 }).catch(() => {});
+  ok("two balls with no signal", await openBook() && await F.score("2") && await F.score("4"), await F.text());
+  await F.exitPad();
+  const mineToo = await waiting(`${BOOK}#check`, F.page);
+  await F.page.close(); await onPhone.setOffline(false);
+  F = await tab(onPhone);
+  await F.signIn(OTHER); await F.home(); await quiet2(F);
+  ok("another scorer signs in: it says whose they are", /2 to send\. Someone else scored these\. They go when that person signs in/.test(await line2()), await line2());
+  if (await F.tid(`resume-${BOOK}-open`).count()) {
+    await F.tap(`resume-${BOOK}-open`, 2000); await F.onPad(); await F.score("1"); await quiet2(F);
+    ok("...so does the check pad", /someone else began it on this phone, and it goes when they sign in/.test(await F.text()), await F.text());
+    await F.tap("key-undo"); await F.exitPad();
+  }
+  ok("...and nothing was sent", (await bookRows()).length === held0 && same((await waiting(`${BOOK}#check`, F.page)).slice(0, 2), mineToo), (await bookRows()).length);
+  await F.signOut(); await F.signIn(KEEPER);
+  ok("its keeper signs in: they go by themselves, in order, as his", await F.until(async () => (await bookRows()).length === held0 + 2, 20000)
+     && same((await bookRows()).slice(-2).map((x) => x.k), mineToo.map((k) => `check:${k}`)) && (await bookRows()).every((x) => x.by === KEEPER), JSON.stringify(await bookRows()));
+  await F.home();
+  ok("...and Today says so", await F.until(async () => /all sent/.test(await line2()), 15000), await line2());
+  ok("...none of it in the match's log", (await server(BOOK)).length === 0);
+  await onPhone.close();
 } catch (e) {
   ok(`the browser walk threw: ${e.message?.slice(0, 200)}`, false);
   if (DEBUG) console.log(e.stack?.split("\n").slice(0, 6).join("\n"));
 } finally {
+  await pilotOff(dbq).catch(() => {});
   for (const p of await retireMatches(dbq, made)) { fail++; console.log("  ✗ teardown:", p); }
   await browser.close();
   web.close();

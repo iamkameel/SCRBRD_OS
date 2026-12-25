@@ -103,6 +103,7 @@ import { SyncEngine, indexedDbStorage, tryAttach, tossDecision, padLogFrom, RETR
 import { fromRow, tossFromRow, standing } from "@scrbrd/scoring";
 import { api, signedIn, PAD_TIMEOUT_MS } from "./api.js";
 import { deviceId } from "./device.js";
+import { profile } from "./session.js";
 import { padTakes } from "./oneSender.js";
 import { isPracticeId, isPilotId } from "./persist.js";
 import { pilotWire, pilotUnwire } from "./pilotWire.js";
@@ -534,6 +535,10 @@ export class PadSync {
     const p = /** @type {PilotMode} */ (this.pilot);
     const state = await p.state();
     if (!state) return { ok: false, reason: "pilot_record_missing" };
+    // Another person's, on a phone they share: created and sent under this sign-in it would be this person's
+    // match, and its scorer would be told it is not his. A record from before it said whose asks the queue.
+    const me = profile()?.user?.id ?? this.userId, by = state.by ?? this.engine?.pending[0]?.scorerId;
+    if (me && by && by !== me) return { ok: false, reason: "not_yours" };
     // Asked now, of the server, never from what this phone remembers: the
     // names — and the sides' real names with them — go only while the server
     // says names may (§14 item 1), and only if the notice the scorer read

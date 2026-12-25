@@ -717,7 +717,8 @@ export async function updatePractice(id, patch) {
  */
 export function summarise(meta, log) {
   const events = Array.isArray(log?.events) ? log.events : [[], []];
-  const innings = (() => { try { return foldPad(events, {}).filter((i) => i && i.battingTeam); } catch { return []; } })();
+  // Its toss taken back and not yet answered: nobody is in, whatever the pad's note of who bats next says.
+  const innings = (() => { try { const all = foldPad(events, {}); return all[0]?.battingTeam ? all.filter((i) => i && i.battingTeam) : []; } catch { return []; } })();
   const lines = innings.map((i) => ({ team: i.battingTeam, runs: i.runs, wickets: i.wickets, balls: i.balls, overs: i.overs }));
   // A Pilot Match called off (in either innings) is over too (re-check 1): no Resume, and on its result.
   const complete = (innings.length >= 2 && innings[1]?.sealed === true) || !!meta?.pilot?.callOff;
