@@ -40,6 +40,7 @@ export const CORRECTION_TEXT = /* @__PURE__ */ Object.freeze({
   who_was_in: "With this change the two batters who were in for the next ball cannot be worked out",
   only_ball_of_its_over: "It was the only ball of its over, so the over would never have been bowled",
   still_going: "With this change the innings would not have ended when it did",
+  no_name: "This match was scored before each ball had a name of its own, so this ball cannot be put right without moving the others",
   does_not_fit: "What was scored after this ball does not fit with it",
 });
 
@@ -47,6 +48,8 @@ export const CORRECTION_TEXT = /* @__PURE__ */ Object.freeze({
 const STROKE = ["shot", "contact", "trajectory", "seg", "zone", "theta", "radius", "placementSource", "placementNull", "closePosition"];
 /** What a correction may say of a ball. */
 const SAYS = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver"];
+/** An event's name; one recorded before events had ids is itself. A plan can only change what has an id. @param {any} e */
+const nameOf = (e) => e.id ?? e;
 const STRUCK = /* @__PURE__ */ new Set([BALL_TYPE.RUN, BALL_TYPE.WICKET, BALL_TYPE.NO_BALL]);
 
 /**
@@ -105,27 +108,27 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
   const now = standing(events).map((s) => s.ev);
   const old = now.find((e) => e.id === target);
   // An event that is no ball (a change of ends, an award) can be taken out, and nothing can take its place.
-  if (!old || old.kind === KIND.INNINGS_START || (!neverBowled && (old.kind !== KIND.BALL || replacement == null))) return no("not_a_ball");
+  if (target == null || !old || old.kind === KIND.INNINGS_START || old.kind === KIND.INNINGS_END || (!neverBowled && (old.kind !== KIND.BALL || replacement == null))) return no("not_a_ball");
   if (old.kind === KIND.OVER_CALL) return no("the_umpires_over");
   const at = old.innings ?? 0;
 
   // ── As the book has it: each ball's over, and what the Laws say of each event ──
   const before = new MatchFold([], ctx);
-  /** @type {Map<string, any>} */ const was = new Map();
-  /** @type {Map<string, {striker: any, nonStriker: any}>} */ const crease = new Map();
+  /** @type {Map<any, any>} */ const was = new Map();
+  /** @type {Map<any, {striker: any, nonStriker: any}>} */ const crease = new Map();
   /** @type {any} */ let last = null;
   for (const ev of now) {
     const v = before.view(), i = ev.innings ?? 0, inn = v.innings[i];
-    /** @type {any} */ const note = { why: ev.id == null ? null : lawsRefusal(v, ev), complete: inn?.complete === true,
+    /** @type {any} */ const note = { why: ev.id == null && ev.kind !== KIND.BALL ? null : lawsRefusal(v, ev), complete: inn?.complete === true,
                                        chase: ev.kind === KIND.INNINGS_START ? chaseTarget(v.innings, i, ev, before.ctx) : null };
-    if (ev.id != null) crease.set(ev.id, { striker: inn?.striker ?? null, nonStriker: inn?.nonStriker ?? null });
+    crease.set(nameOf(ev), { striker: inn?.striker ?? null, nonStriker: inn?.nonStriker ?? null });
     before.push(ev);
     const live = /** @type {any} */ (before.byInnings.get(i)).inn;
     if (ev.kind === KIND.BALL) { note.over = `${i}/${live.overLog[live.overLog.length - 1].over}`; note.done = closed(live); last = note; }
     // The umpire's word may follow the over's last ball.
     else if (ev.kind === KIND.OVER_CALL && last) last.done = closed(live);
     if (ev.kind === KIND.INNINGS_END) { note.sealed = live.sealed === true; note.reason = live.endReason; }
-    if (ev.id != null) was.set(ev.id, note);
+    was.set(nameOf(ev), note);
   }
 
   // The log with this correction in it and no plan yet: the plan is worked out whole each time.
@@ -141,10 +144,10 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
   /** @type {any[]} */
   const log = standing([...bare, /** @type {any} */ ({ kind: KIND.VOID, innings: at, target, ...(neverBowled ? {} : { replacement }) })]).map((s) => s.ev);
   const from = now.indexOf(old);
-  const since = new Set(now.slice(from + 1).map((e) => e.id));
-  const later = new Set(now.slice(from + 1).filter((e) => e.kind === KIND.BALL && (e.innings ?? 0) === at).map((e) => e.id));
-  const next = log.find((e) => later.has(e.id)) ?? null;
-  if (next) delete saidPairs[next.id];
+  const since = new Set(now.slice(from + 1).map(nameOf));
+  const later = new Set(now.slice(from + 1).filter((e) => e.kind === KIND.BALL && (e.innings ?? 0) === at).map(nameOf));
+  const next = log.find((e) => later.has(nameOf(e))) ?? null;
+  if (next?.id != null) delete saidPairs[next.id];
 
   // Who opened is who opened, whoever took the first ball that stands.
   /** @type {Set<any>} */ const openers = new Set();
@@ -159,14 +162,16 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
     const fold = new MatchFold([], ctx);
     /** @type {Record<string, any>} */ const patch = {};
     /** @type {Set<string>} */ const skip = new Set();
-    const put = (/** @type {string} */ id, /** @type {any} */ p) => { patch[id] = { ...patch[id], ...p }; };
+    let unnamed = false;
+    const put = (/** @type {string} */ id, /** @type {any} */ p) => { if (id == null) unnamed = true; else patch[id] = { ...patch[id], ...p }; };
+    const drop = (/** @type {string} */ id) => { if (id == null) unnamed = true; else skip.add(id); };
     /** @type {Record<string, any>} */ const pairs = Object.fromEntries(Object.entries(saidPairs).map(([k, x]) => [k, x.pair]));
-    if (next && said) pairs[next.id] = said;
+    if (next?.id != null && said) pairs[next.id] = said;
     // A pair that was said takes the place of the batters events between its ball and the one before.
     for (const id of Object.keys(pairs)) {
       const k = log.findIndex((e) => e.id === id);
       for (let j = k - 1; j >= 0 && !(log[j].kind === KIND.BALL && log[j].innings === log[k].innings); j--) {
-        if (log[j].kind === KIND.BATTERS && log[j].innings === log[k].innings && log[j].captainConsent !== true && !openers.has(log[j].id)) skip.add(log[j].id);
+        if (log[j].kind === KIND.BATTERS && log[j].innings === log[k].innings && log[j].captainConsent !== true && !openers.has(log[j].id)) drop(log[j].id);
       }
     }
     /** @type {string | null} */ let bad = null;
@@ -179,22 +184,24 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
 
     for (let k = 0; k < log.length; k++) {
       let ev = log[k];
-      const i = ev.innings ?? 0, note = was.get(ev.id) ?? {};
+      const i = ev.innings ?? 0, note = was.get(nameOf(ev)) ?? {};
       if (ev.id != null && skip.has(ev.id)) continue;
       let v = fold.view(), inn = /** @type {any} */ (v.innings[i]);
       // Won already, and not in the book: nobody's.
       if (inn?.complete && inn.endReason === INNINGS_END_REASON.TARGET && !inn.sealed && !note.complete && ev.kind !== KIND.INNINGS_END) {
-        skip.add(ev.id); wonEarlier = true; continue;
+        drop(ev.id); wonEarlier = true; continue;
       }
       if (ev.kind === KIND.INNINGS_START && ev.target != null && note.chase === ev.target) {
         const t = chaseTarget(v.innings, i, ev, fold.ctx);
         if (t != null && t !== ev.target) { put(ev.id, { target: t }); ev = { ...ev, target: t }; }
       }
       if (ev === next && said == null) {
-        const c = /** @type {any} */ (crease.get(ev.id));
-        if (inn.striker !== c.striker || inn.nonStriker !== c.nonStriker) {
-          choices = [...could].map((id) => ({ id, name: inn.batsmen.find((/** @type {any} */ b) => b.id === id)?.name ?? id }));
-          return { patch, skip, bad, choices, wonEarlier };
+        const c = /** @type {any} */ (crease.get(nameOf(ev)));
+        // Taking out the innings' first ball can leave nobody named yet.
+        if ((inn?.striker ?? null) !== c.striker || (inn?.nonStriker ?? null) !== c.nonStriker) {
+          if (ev.id == null) unnamed = true;
+          choices = [...could].map((id) => ({ id, name: inn?.batsmen.find((/** @type {any} */ b) => b.id === id)?.name ?? id }));
+          return { patch, skip, bad, choices, wonEarlier, unnamed };
         }
       }
       if (ev.kind === KIND.BALL && pairs[ev.id]) {
@@ -202,31 +209,31 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
         fold.push(/** @type {any} */ ({ kind: KIND.BATTERS, innings: i, ...pairs[ev.id] }));
         v = fold.view(); inn = v.innings[i];
       }
-      if (ev.kind === KIND.BALL && inn.overReopened && countsInOver(ev)) {
+      if (ev.kind === KIND.BALL && inn?.overReopened && countsInOver(ev)) {
         put(ev.id, { notInOver: UMPIRES_COUNT }); ev = { ...ev, notInOver: UMPIRES_COUNT };
       }
       if (ev.kind === KIND.INNINGS_END && note.sealed) {
         // Closed on the figures as they now are, and those confirmed kept beside them.
         const reason = inn.complete ? inn.endReason : ev.reason;
-        if (DERIVED_END_REASONS.has(ev.reason) && !inn.complete) return { patch, skip, bad: "still_going", choices, wonEarlier };
+        if (DERIVED_END_REASONS.has(ev.reason) && !inn.complete) return { patch, skip, bad: "still_going", choices, wonEarlier, unnamed };
         const c = ev.confirmed;
         if (c.runs !== inn.runs || c.wickets !== inn.wickets || c.balls !== inn.balls || reason !== ev.reason) {
           const p = { confirmed: { ...c, runs: inn.runs, wickets: inn.wickets, balls: inn.balls }, confirmedWas: { ...(ev.confirmedWas ?? c) }, reason };
           put(ev.id, p); ev = { ...ev, ...p };
         }
       }
-      const why = ev.id == null ? null : lawsRefusal(v, ev);
+      const why = ev.id == null && ev.kind !== KIND.BALL ? null : lawsRefusal(v, ev);
       if (why && !note.why && bad == null) bad = why;
-      if (bad != null && ev === next) return { patch, skip, bad, choices, wonEarlier };
-      if (bad != null && !(next && later.has(next.id) && log.indexOf(next) > k)) return { patch, skip, bad, choices, wonEarlier };
-      if (ev.kind === KIND.BATTERS && i === at && since.has(ev.id)) for (const id of [ev.striker, ev.nonStriker]) if (id != null && start && id !== start.striker && id !== start.nonStriker) could.add(id);
+      if (bad != null && ev === next) return { patch, skip, bad, choices, wonEarlier, unnamed };
+      if (bad != null && !(next && log.indexOf(next) > k)) return { patch, skip, bad, choices, wonEarlier, unnamed };
+      if (ev.kind === KIND.BATTERS && i === at && since.has(nameOf(ev))) for (const id of [ev.striker, ev.nonStriker]) if (id != null && start && id !== start.striker && id !== start.nonStriker) could.add(id);
       fold.push(ev);
       const live = /** @type {any} */ (fold.byInnings.get(i)).inn;
       if (ev.id === target) could = new Set(atCrease({ ...live }));
       if (ev.kind !== KIND.BALL) continue;
       // ── The over, as the umpire bowled it ──
       const rest = log.slice(k + 1);
-      const more = rest.findIndex((e) => e.kind === KIND.BALL && was.get(e.id)?.over === note.over);
+      const more = rest.findIndex((e) => e.kind === KIND.BALL && was.get(nameOf(e))?.over === note.over);
       const says = (/** @type {string} */ call) => {
         const upto = rest.findIndex((e) => e.kind === KIND.BALL && (e.innings ?? 0) === i);
         return (upto < 0 ? rest : rest.slice(0, upto)).some((e) => e.kind === KIND.OVER_CALL && (e.innings ?? 0) === i && e.call === call);
@@ -238,7 +245,7 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
       if (call) { const x = fold.view().innings[i]; if (x.complete && x.endReason !== INNINGS_END_REASON.OVERS) call = null; }
       if (call) { put(ev.id, { overCall: call }); fold.push(/** @type {any} */ ({ kind: KIND.OVER_CALL, innings: i, call })); }
     }
-    return { patch, skip, bad, choices, wonEarlier };
+    return { patch, skip, bad, choices, wonEarlier, unnamed };
   };
   /** Had the book this over finished? @param {string} over */
   const doneIn = (over) => { for (const n of was.values()) if (n.over === over && n.done) return true; return false; };
@@ -248,12 +255,14 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
     if (doneIn(over) && ![...was].some(([id, n]) => id !== target && n.over === over)) return no("only_ball_of_its_over");
   }
   let out = walk(null);
+  if (out.unnamed) return no("no_name");
   if (out.choices) {
     if (out.choices.length !== 2) return no("who_was_in");
     const said = out.choices.find((c) => c.id === facedNext);
     if (!said) return no("who_faced_next", { choices: out.choices, next: next.id });
     const other = /** @type {{id: string}} */ (out.choices.find((c) => c !== said));
     out = walk({ striker: said.id, nonStriker: other.id });
+    if (out.unnamed) return no("no_name");
   }
   if (out.bad === "still_going") return no("still_going");
   if (out.bad) return no("does_not_fit", { law: out.bad, text: `${CORRECTION_TEXT.does_not_fit}: ${REFUSAL_TEXT[/** @type {keyof typeof REFUSAL_TEXT} */ (out.bad)] ?? out.bad}` });

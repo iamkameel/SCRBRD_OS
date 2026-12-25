@@ -171,7 +171,24 @@ group("D. What a removal used to leave wrong: two overs a side, A 16, B 12, A wo
   ok("the umpire's word on an over is not taken out", /** @type {any} */ (S.planCorrection(call.log, {}, { target: call.log[call.log.length - 1].id, neverBowled: true })).why === "the_umpires_over");
 }
 
-group("E. Words");
+group("E. A log with events that have no id, or with nobody named at the crease");
+{
+  const p = new Pad({ overs: 5 }).runs(0, 1, 2, 0, 4);
+  const balls = p.log.filter((e) => e.kind === "ball");
+  // Everything after the corrected ball is from before events had ids.
+  const older = p.log.map((e) => { if (e.kind !== "ball" || balls.indexOf(e) < 2) return e; const { id: _id, ...rest } = e; return rest; });
+  const says = (/** @type {number} */ k, /** @type {number} */ value) => ({ target: balls[k].id, replacement: S.replacementFor(balls[k], { type: "run", value }) });
+  const r = approve(older, says(0, 2)), whole = approve(p.log, says(0, 2));
+  ok("a ball no other ball hangs on is put right", r.ok && diff(card(S.deriveMatch(r.log)), card(S.deriveMatch(whole.log)))?.k === "overs", r);
+  const turned = /** @type {any} */ (S.planCorrection(older, {}, says(1, 2)));
+  ok("one that would have to say who faced a ball with no id is refused in words, asking nothing", turned.why === "no_name" && turned.choices == null, turned);
+  const bare = [{ kind: "ball", innings: 0, id: "b1", type: "Nb", value: 6, striker: "A1" }, { kind: "ball", innings: 0, id: "b2", type: "run", value: 1, striker: "A1" }, { kind: "ball", innings: 0, type: "run", value: 1, striker: "A1" }];
+  ok("balls with no start and no batters: the first can be taken out", approve(bare, { target: "b1", neverBowled: true }).ok === true);
+  const end = new Pad({ overs: 1 }).runs(0, 1, 2, 0, 4, 0); end.seal();
+  ok("the close of an innings is not a ball to take out", /** @type {any} */ (S.planCorrection(end.log, {}, { target: end.log[end.log.length - 1].id, neverBowled: true })).why === "not_a_ball");
+}
+
+group("F. Words");
 {
   const c = /** @type {any} */ (randomCorrection(11, { squads }));
   const start = c.log[0].id;
