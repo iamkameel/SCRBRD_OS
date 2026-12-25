@@ -181,7 +181,7 @@ async function whichBoy(client, def, rows, v, office) {
     return { refused: { column: his ? "full_name" : "born",
       message: `more than one player at this school is called ${v.full_name} (${sides}). ` + (same.length
         ? "Two of them have this date of birth, so change him on his own page."
-        : "Put the date of birth of the one you mean on this line. For a new boy of the same name, also put yes in different_boy.") } };
+        : "By name alone the import cannot tell them apart. Put the date of birth of the one you mean on this line. For a new boy of the same name, also put yes in different_boy.") } };
   }
   if (!his) return { refused: { column: "born", message: `A different boy called ${v.full_name} needs his own date of birth on this line.` } };
   if (rows.some((r) => !r.born)) {

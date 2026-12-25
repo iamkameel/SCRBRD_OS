@@ -65,7 +65,7 @@ try {
     ok("a read that only names a boy carries the mark in his name", members.length > 0 && members.every((n) => /^Lwazi Twinname\s\(1XI,\sno\.\s7[13]\)$/.test(n)), JSON.stringify(members));
 
     group("A notice says which");
-    await q(`insert into injury (player_id, school_id, injury_type) values ($1, $2, 'Walk strain')`, [younger.id, HIL]);
+    await q(`insert into injury (player_id, school_id, injury_type, date_injured) values ($1, $2, 'Walk strain', current_date)`, [younger.id, HIL]);
     const [n] = await q(`select title || ' ' || body as t from notification where school_id = $1 and body like '%Walk strain%' order by published_at desc limit 1`, [HIL]);
     ok("an injury notice names him with his mark, and no date of birth", /Lwazi Twinname \(1XI, no\. 73\)/.test(n?.t ?? "") && !/2011/.test(n?.t ?? ""), n?.t);
     await q(`delete from injury where player_id = $1`, [younger.id]);
