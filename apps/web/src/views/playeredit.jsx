@@ -42,6 +42,8 @@
  *
  * Floors: nothing read under 12px, nothing pressed under 44px.
  */
+import { sameNameSaid } from "../lib/nameApart.js";
+import { SameName } from "./samename.jsx";
 import { useEffect, useId, useMemo, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
@@ -82,7 +84,6 @@ const SAY = {
   not_found: "That player is not on record.",
   name_required: "Give his name, two letters at least.",
   name_too_long: "That name is too long. Keep it to 80 characters.",
-  already_on_the_roster: "Another player at the school already has that name.",
 };
 const words = (e) => actWords(e, e?.detail || SAY[e?.code] || BIRTH_DATE_MESSAGE[e?.code] || "The change was refused.");
 
@@ -134,19 +135,24 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
  */
 function EditName({ player, onRenamed }) {
   const id = useId();
+  const recorded = player.recordedName ?? player.name;
   const [open, setOpen] = useState(false);
-  const [v, setV] = useState(player.name ?? "");
+  const [v, setV] = useState(recorded ?? "");
   const [said, setSaid] = useState({ text: "", bad: false });
   const [busy, setBusy] = useState(false);
   const next = tidyName(v);
-  const save = async () => {
-    setBusy(true); setSaid({ text: "", bad: false });
+  const [shared, setShared] = useState(/** @type {ReturnType<typeof sameNameSaid>} */ (null));
+  const save = async (differentBoy = false) => {
+    setBusy(true); setSaid({ text: "", bad: false }); setShared(null);
     try {
-      await api(`/api/players/${player.id}/name`, { method: "POST", body: { fullName: next } });
+      await api(`/api/players/${player.id}/name`, { method: "POST", body: { fullName: next, ...(differentBoy ? { differentBoy } : {}) } });
       setOpen(false);
       setSaid({ text: "Name saved.", bad: false });
       onRenamed?.();
-    } catch (e) { setSaid({ text: words(e), bad: true }); }
+    } catch (e) {
+      const same = sameNameSaid(e, next);
+      if (same) setShared(same); else setSaid({ text: words(e), bad: true });
+    }
     finally { setBusy(false); }
   };
   return (
@@ -154,16 +160,17 @@ function EditName({ player, onRenamed }) {
       <p style={heading()}>Name</p>
       {!open && (
         <button type="button" className="pressBtn" data-testid="edit-name-open"
-          onClick={() => { setV(player.name ?? ""); setSaid({ text: "", bad: false }); setOpen(true); }}
+          onClick={() => { setV(recorded ?? ""); setSaid({ text: "", bad: false }); setShared(null); setOpen(true); }}
           style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: "pointer", background: "transparent",
             border: `1px solid ${D.border}`, color: D.textPrimary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 }}>Edit name</button>
       )}
       {open && <>
         <label htmlFor={id} style={{ ...note(false), display: "block" }}>Full name</label>
-        <input id={id} value={v} maxLength={120} autoComplete="off" onChange={(e) => setV(e.target.value)} style={field()} data-testid="edit-name-input"/>
+        <input id={id} value={v} maxLength={120} autoComplete="off" onChange={(e) => { setV(e.target.value); setShared(null); }} style={field()} data-testid="edit-name-input"/>
         {next.length > NAME_MAX && <p role="alert" style={note(true)}>{SAY.name_too_long}</p>}
+        {shared && <SameName said={shared} busy={busy} onDifferent={() => save(true)}/>}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <Go disabled={busy || !nameSaveable(v, player.name)} onClick={save} testid="edit-name-save">{busy ? "Saving…" : "Save name"}</Go>
+          <Go disabled={busy || !nameSaveable(v, recorded)} onClick={() => save()} testid="edit-name-save">{busy ? "Saving…" : "Save name"}</Go>
           <button type="button" className="pressBtn" data-testid="edit-name-cancel" onClick={() => { setOpen(false); setSaid({ text: "", bad: false }); }}
             style={{ minHeight: "44px", padding: "8px 16px", marginTop: "8px", borderRadius: D.pill, cursor: "pointer", background: "transparent",
               border: `1px solid ${D.border}`, color: D.textSecondary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 }}>Cancel</button>

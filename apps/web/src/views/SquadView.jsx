@@ -1,3 +1,5 @@
+import { sameNameSaid } from "../lib/nameApart.js";
+import { SameName } from "./samename.jsx";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
 import { ageOn, humanDay, humanDob, stat } from "../lib/format.js";
@@ -210,6 +212,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const [np, setNp] = useState({ fullName:"", teamCode:"", playingRole:"batter",
     battingStyle:"R", bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
   const [npSaid, setNpSaid] = useState("");
+  const [npSame, setNpSame] = useState(/** @type {ReturnType<typeof sameNameSaid>} */ (null));
   // The boy just added, while "Add his parent now?" is asked (Kameel, 17 Dec): only of someone who may write the
   // family list at his school, and the list is his school's own page (People).
   const [added, setAdded] = useState(/** @type {import("../lib/familyNav.js").ListedChild | null} */ (null));
@@ -497,6 +500,29 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
     </div>
   );
 
+  const addPlayer = async (differentBoy=false)=>{
+    setNpSaid(""); setNpSame(null);
+    try {
+      const his = await api("/api/players", { method:"POST", body:{
+        schoolId: np.schoolId || addSchools[0]?.id,
+        fullName: np.fullName, teamCode: npTeam, squadNo: np.squadNo || null,
+        playingRole: np.playingRole, battingStyle: np.battingStyle,
+        bowlingArm: showBowling ? (np.bowlingArm || null) : null,
+        bowlingStyle: showBowling ? (np.bowlingStyle || null) : null,
+        born: np.born || null,
+        idNumber: np.idNumber || null,
+        ...(differentBoy ? { differentBoy } : {}),
+      }});
+      setAddModal(false);
+      if (his?.id && listsFamiliesAt(his.schoolId)) setAdded({ id: his.id, name: his.fullName, team: his.teamCode ?? null, school: his.schoolId });
+      setNp({ fullName:"", teamCode:"", playingRole:"batter", battingStyle:"R",
+        bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
+      setRosterNonce(x=>x+1);
+    } catch (e) {
+      const same = sameNameSaid(e, np.fullName.trim());
+      if (same) setNpSame(same); else setNpSaid(e.message || "Refused.");
+    }
+  };
   return (
     <div className="os-page">
       <SectionHeader title="Squad" color={D.sky}
@@ -676,28 +702,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             </div>
           )}
 
+          {npSame&&<SameName said={npSame} onDifferent={()=>addPlayer(true)}/>}
           {npSaid&&<div role="alert" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{npSaid}</div>}
           <div style={{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"8px"}}>
-            <Btn variant="ghost" onClick={()=>{setAddModal(false);setNpSaid("");}}>Cancel</Btn>
-            <Btn onClick={async ()=>{
-              setNpSaid("");
-              try {
-                const his = await api("/api/players", { method:"POST", body:{
-                  schoolId: np.schoolId || addSchools[0]?.id,
-                  fullName: np.fullName, teamCode: npTeam, squadNo: np.squadNo || null,
-                  playingRole: np.playingRole, battingStyle: np.battingStyle,
-                  bowlingArm: showBowling ? (np.bowlingArm || null) : null,
-                  bowlingStyle: showBowling ? (np.bowlingStyle || null) : null,
-                  born: np.born || null,
-                  idNumber: np.idNumber || null,
-                }});
-                setAddModal(false);
-                if (his?.id && listsFamiliesAt(his.schoolId)) setAdded({ id: his.id, name: his.fullName, team: his.teamCode ?? null, school: his.schoolId });
-                setNp({ fullName:"", teamCode:"", playingRole:"batter", battingStyle:"R",
-                  bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
-                setRosterNonce(x=>x+1);
-              } catch (e) { setNpSaid(e.message || "Refused."); }
-            }} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add a player</Btn>
+            <Btn variant="ghost" onClick={()=>{setAddModal(false);setNpSaid("");setNpSame(null);}}>Cancel</Btn>
+            <Btn onClick={()=>addPlayer()} disabled={np.fullName.trim().length<2 || !npDob?.ok}>Add a player</Btn>
           </div>
         </Modal>
       )}

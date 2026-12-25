@@ -1,3 +1,4 @@
+import { nameApart } from "../lib/nameApart.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
@@ -615,7 +616,7 @@ export function ScorebookImportView({ importId, match, onClose }) {
     (async () => {
       try {
         const { rows } = await api("/api/read/players");
-        if (!dead) setRoster((rows ?? []).filter((r) => r.school_id === match.schoolId).map((r) => ({ id: r.id, name: r.full_name, team: r.team_code })));
+        if (!dead) setRoster((rows ?? []).filter((r) => r.school_id === match.schoolId).map((r) => ({ id: r.id, name: nameApart(r), team: r.team_code })));
       } catch { /* the card's own boys are named by the import (names); the rest of the roster is not offered */ }
     })();
     return () => { dead = true; };

@@ -16,6 +16,8 @@
  * the mark alone.
  */
 
+import { bareName } from "./nameApart.js";
+
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const parse = (iso) => {
@@ -49,7 +51,7 @@ export const FROM_BOOK = "from the scorebook";
 export function familyName(child) {
   const known = (child?.knownAs ?? "").trim();
   if (known) return known;
-  const full = (child?.name ?? "").trim();
+  const full = bareName(child?.name).trim();
   const first = full.split(/\s+/)[0] ?? "";
   return first.replace(/\./g, "").length > 1 ? first : full;
 }

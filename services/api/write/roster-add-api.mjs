@@ -3,10 +3,13 @@
  *
  * Until now a player could only be created by the CSV import
  * (services/api/io/import-api.mjs) — fine for the start of a season, useless
- * for the boy who transfers in on a Tuesday in June. This is the same
- * dedupe rule the import uses, at the scale of one form: a name that already
- * exists at the school is an ambiguous target, not a thing to guess about,
- * so it is refused by name rather than silently creating a second row.
+ * for the boy who transfers in on a Tuesday in June.
+ *
+ * A NAME ALREADY HERE IS A QUESTION, NOT A REFUSAL (Kameel, 24 Dec 2026: two
+ * boys of one name each have their own record). sameName() below is the rule
+ * for this door and the rename: the office is shown who has the name, and says
+ * "A different boy". The same name and the same date of birth is the same boy,
+ * and is refused here and by db/223's trigger, whichever door he comes by.
  *
  * player.profile.manage is the write capability — directorofsport,
  * schooladmin, sportsadmin — the same trio the import runs under. Nothing
@@ -38,11 +41,39 @@ const oneOf = (/** @type {unknown} */ v, /** @type {string[]} */ allowed, /** @t
   return s;
 };
 
+/**
+ * Is this name another boy's at the school, and may it be used all the same?
+ * Throws what the office is asked or told; returns when the name may be used.
+ *
+ *   same_name              asked once, with who has it (db/223
+ *                          player_namesakes(): his side, his squad number, and
+ *                          the year he was born where the caller may read it)
+ *   same_boy               one name and one date of birth: he is on the roster
+ *   other_boy_has_no_birth the other boy's date is missing, so nobody can yet
+ *                          say they are two
+ *   this_boy_has_no_birth  the same, on a rename, of the boy himself
+ *
+ * @param {import("../api-types.mjs").Db} client
+ * @param {{ schoolId: string, name: string, born: string | null, except?: string | null, different: boolean }} o
+ */
+export async function sameName(client, { schoolId, name, born, except = null, different }) {
+  const { rows } = await client.query(
+    `select player_id, team_code, squad_no, born_year, same_birth, no_birth, has_left
+       from player_namesakes($1::uuid, $2, $3::date, $4::uuid)`, [schoolId, name, born, except]);
+  if (!rows.length) return;
+  const others = rows.map((/** @type {any} */ r) => ({ playerId: r.player_id, teamCode: r.team_code, squadNo: r.squad_no, bornYear: r.born_year, left: r.has_left }));
+  const say = (/** @type {string} */ code, status = 422) => Object.assign(err(code, status), { others });
+  if (rows.some((/** @type {any} */ r) => r.same_birth === true)) throw say("same_boy");
+  if (!different) throw say("same_name", 409);
+  if (!born) throw say("this_boy_has_no_birth");
+  if (rows.some((/** @type {any} */ r) => r.no_birth)) throw say("other_boy_has_no_birth");
+}
+
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
 export function rosterAddRoutes({ pool, secret }) {
   return {
     // POST /api/players { schoolId, fullName, teamCode?, squadNo?, playingRole?,
-    //                     battingStyle?, bowlingArm?, bowlingStyle?, born?, idNumber? }
+    //                     battingStyle?, bowlingArm?, bowlingStyle?, born?, idNumber?, differentBoy? }
     //
     // born OR idNumber is now REQUIRED — see resolveBirthDate(). A boy entered
     // without one is a boy whose family can never be linked, because the
@@ -77,13 +108,7 @@ export function rosterAddRoutes({ pool, secret }) {
         const { born, idNumber } = dob;
 
         await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
-          // Same rule as the bulk import: nought found is an insert, one
-          // found is a refusal naming the boy already on the books, and the
-          // office decides from there rather than the form guessing.
-          const { rows: existing } = await client.query(
-            `select id from player where school_id = $1 and lower(btrim(full_name)) = lower($2)`,
-            [b.schoolId, fullName]);
-          if (existing.length) throw err("already_on_the_roster", 422);
+          await sameName(client, { schoolId: b.schoolId, name: fullName, born, different: b.differentBoy === true });
 
           const { rows } = await client.query(
             `insert into player (school_id, team_code, full_name, squad_no, playing_role,
@@ -104,10 +129,11 @@ export function rosterAddRoutes({ pool, secret }) {
         // 18, or an ID number, from anyone but the office.
         const named = bornRefusal(e);
         if (named) return res.status(named.status).json({ error: named.error });
+        if (e.constraint === "player_same_boy_twice") return res.status(422).json({ error: "same_boy" });
         if (e.code === "23514") return res.status(422).json({ error: "refused", detail: e.message });
         if (e.code === "23503") return res.status(404).json({ error: "no_such_school" });
         const status = e.code === "42501" ? 403 : (e.status || 500);
-        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error"), ...(e.others ? { others: e.others } : {}) });
       }
     },
   };

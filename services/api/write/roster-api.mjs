@@ -25,6 +25,7 @@
  * permitted. See player_team_history() in db/08.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
+import { sameName } from "./roster-add-api.mjs";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -184,26 +185,28 @@ export function rosterRoutes({ pool, secret, onChange }) {
       }
     },
 
-    // POST /api/players/:id/name { fullName }
+    // POST /api/players/:id/name { fullName, differentBoy? }
     //
     // Correcting a boy's name (a misspelling, a name he now goes by). The same
     // rule as the side: THE ROUTE WRITES THE COLUMN, AND ONLY THE COLUMN —
     // player.full_name, nothing else. WHO MAY is player_update's answer
     // (db/09, player.profile.manage), and an empty result is the refusal.
-    // A name another boy at the school already has is refused by name, as
-    // adding a player refuses it: two boys of one name are an ambiguous target
-    // for the import and the scorebook reader. Nothing about the name is
-    // logged here, and the answer carries the stored name back only.
+    // A name another boy at the school already has is asked about, as adding a
+    // player asks it (sameName(), roster-add-api.mjs): the office says "A
+    // different boy", and two boys of one birthday are refused. Nothing about
+    // the name is logged here, and the answer carries the stored name back only.
     rename: async (req, res) => {
       try {
         const c = cleanPlayerName((req.body || {}).fullName);
         if (!c.ok) throw err(c.reason);
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
-          const { rows: same } = await client.query(
-            `select o.id from player o join player p on p.id = $1
-              where o.school_id = p.school_id and o.id <> p.id and lower(btrim(o.full_name)) = lower($2)`,
-            [req.params.id, c.name]);
-          if (same.length) throw err("already_on_the_roster", 422);
+          // His own school and date, read as the owner of neither: the date
+          // goes only into the comparison, and never into the answer.
+          const { rows: [him] } = await client.query(
+            `select school_id, to_char(born, 'YYYY-MM-DD') as born from player where id = $1`, [req.params.id]);
+          if (!him) throw err("not_permitted", 403);
+          await sameName(client, { schoolId: him.school_id, name: c.name, born: him.born, except: String(req.params.id),
+                                   different: (req.body || {}).differentBoy === true });
           const { rows } = await client.query(
             `update player set full_name = $2 where id = $1
              returning id, full_name`, [req.params.id, c.name]);
@@ -214,8 +217,9 @@ export function rosterRoutes({ pool, secret, onChange }) {
       } catch (/** @type {any} */ e) {
         // 22P02: an id that is not a uuid is no player this caller may change.
         if (e.code === "22P02") return res.status(403).json({ error: "not_permitted" });
+        if (e.constraint === "player_same_boy_twice") return res.status(422).json({ error: "same_boy" });
         const status = e.code === "42501" ? 403 : (e.status || 500);
-        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error"), ...(e.others ? { others: e.others } : {}) });
       }
     },
 

@@ -1,0 +1,180 @@
+-- ══════════════════════════════════════════════════════════════════
+--  223 · Two boys of one name
+-- ══════════════════════════════════════════════════════════════════
+--
+-- HAND-WRITTEN. Functions, one trigger and one index: no table, column, policy,
+-- role or capability changes, and no row is written.
+--
+-- WHY. Kameel, 24 Dec 2026: "Two boys with the same name should never have one
+-- joint record. They should each have their own individual record, and that would
+-- be governed by the identity number." The identity numbers are a later piece;
+-- until they are here a boy is his name AND his date of birth, and nothing in
+-- this file reads or keeps a number.
+--
+-- WHAT THIS ADDS
+--   + player_name_mark(player)      what tells him from a boy of his name at his
+--                                   school: his side; on the same side his squad
+--                                   number, else his age group, else which of them
+--                                   he is. NULL when nobody shares his name.
+--                                   Never a date of birth. The owner's to call.
+--   + player_name_apart(player)     his name, with that mark. The owner's to call.
+--   + player_name_marks(players[])  the marks, for the boys this caller may read.
+--   + player_namesakes(…)           the office's question before a boy is added or
+--                                   renamed: who here has that name already, and
+--                                   is one of them the same boy.
+--   + player_same_boy_twice         a trigger: one name and one date of birth at
+--                                   one school is one boy, and is not entered twice.
+--   + player_name_at_school         an index for the above.
+--   ~ sixteen writers of notices    each names the boy by player_name_apart(), so a
+--                                   notice says which of the two it means. Nothing
+--                                   else in them moves: each is taken from the
+--                                   version in place, pinned by md5.
+--
+-- A SCHOOL WITH NO TWO BOYS OF ONE NAME READS EXACTLY AS IT DID.
+
+SET lock_timeout = '5s';
+
+CREATE INDEX IF NOT EXISTS player_name_at_school ON player (school_id, person_name_fold(full_name));
+
+CREATE OR REPLACE FUNCTION player_name_mark(p_player uuid) RETURNS text AS $$
+  WITH me AS (
+    SELECT p.id, p.school_id, p.team_code, p.squad_no, birth_age_group(p.born) AS age, p.created_at,
+           person_name_fold(p.full_name) AS name
+      FROM player p WHERE p.id = p_player),
+  others AS (
+    SELECT o.id, o.team_code, o.squad_no, birth_age_group(o.born) AS age, o.created_at
+      FROM me JOIN player o ON o.school_id = me.school_id AND person_name_fold(o.full_name) = me.name AND o.id <> me.id),
+  beside AS (SELECT o.* FROM others o, me WHERE o.team_code IS NOT DISTINCT FROM me.team_code)
+  SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM others) THEN NULL
+    ELSE coalesce(me.team_code, 'no side') || CASE
+      WHEN NOT EXISTS (SELECT 1 FROM beside) THEN ''
+      WHEN me.squad_no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM beside b WHERE b.squad_no = me.squad_no) THEN ', no. ' || me.squad_no
+      WHEN me.age IS NOT NULL AND NOT EXISTS (SELECT 1 FROM beside b WHERE b.age IS NULL OR b.age = me.age) THEN ', ' || me.age
+      ELSE ', ' || (1 + (SELECT count(*) FROM beside b WHERE (b.created_at, b.id) < (me.created_at, me.id)))
+                || ' of ' || (1 + (SELECT count(*) FROM beside)) END END
+    FROM me
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION player_name_apart(p_player uuid) RETURNS text AS $$
+  SELECT p.full_name || coalesce(' (' || player_name_mark(p.id) || ')', '') FROM player p WHERE p.id = p_player
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- The reader's: a mark only for a boy whose row he may read, asked as
+-- player_read (db/09) asks it, so an id alone earns nothing.
+CREATE OR REPLACE FUNCTION player_name_marks(p_players uuid[]) RETURNS TABLE (player_id uuid, mark text) AS $$
+  SELECT x.id, x.mark FROM (
+    SELECT p.id, player_name_mark(p.id) AS mark
+      FROM player p
+     WHERE p.id = ANY (p_players)
+       AND (app_can('player.profile.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
+         OR app_can('player.roster.read', p.school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,
+                    '00000000-0000-0000-0000-000000000000'::uuid))) x
+   WHERE x.mark IS NOT NULL
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- Who at the school has this name already. Asked by whoever may keep a boy's
+-- record there (player.profile.manage), and nobody else: an empty answer.
+-- born_year and same_birth only to one who may read his date (player_masked's
+-- own answer); no_birth says a date is missing, never what one is.
+CREATE OR REPLACE FUNCTION player_namesakes(p_school uuid, p_name text, p_born date, p_except uuid DEFAULT NULL)
+RETURNS TABLE (player_id uuid, team_code text, squad_no integer, born_year integer, same_birth boolean, no_birth boolean, has_left boolean) AS $$
+  SELECT p.id, p.team_code, p.squad_no::integer, extract(year FROM m.born)::integer,
+         CASE WHEN m.born IS NOT NULL THEN m.born = p_born END, p.born IS NULL,
+         EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id) AND p.team_code IS NULL
+    FROM player p LEFT JOIN player_masked m ON m.id = p.id
+   WHERE p.school_id = p_school AND person_name_fold(p.full_name) = person_name_fold(p_name)
+     AND p.id IS DISTINCT FROM p_except
+     AND app_can('player.profile.manage', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
+   ORDER BY p.team_code NULLS LAST, p.squad_no NULLS LAST, p.id
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- One name and one date of birth at one school is one boy. On a new row and on
+-- a rename; never on a corrected date, which must be free to become the truth
+-- where a boy was entered twice before this file.
+CREATE OR REPLACE FUNCTION player_same_boy_twice() RETURNS trigger AS $$
+BEGIN
+  IF NEW.born IS NULL OR (TG_OP = 'UPDATE' AND person_name_fold(NEW.full_name) = person_name_fold(OLD.full_name)) THEN
+    RETURN NEW;
+  END IF;
+  -- Two people adding him at once: the second waits, then sees the first.
+  PERFORM pg_advisory_xact_lock(hashtextextended('player-name|' || NEW.school_id::text || '|' || person_name_fold(NEW.full_name), 0));
+  IF EXISTS (SELECT 1 FROM player o WHERE o.school_id = NEW.school_id AND o.id <> NEW.id
+                AND person_name_fold(o.full_name) = person_name_fold(NEW.full_name) AND o.born = NEW.born) THEN
+    RAISE EXCEPTION 'same_name_same_birth' USING ERRCODE = 'check_violation',
+      SCHEMA = 'public', TABLE = 'player', CONSTRAINT = 'player_same_boy_twice';
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS player_same_boy_twice ON player;
+CREATE TRIGGER player_same_boy_twice BEFORE INSERT OR UPDATE OF full_name ON player
+  FOR EACH ROW EXECUTE FUNCTION player_same_boy_twice();
+
+DO $grants$
+DECLARE f text; r text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_name_marks(uuid[])',
+                           'player_namesakes(uuid,text,date,uuid)', 'player_same_boy_twice()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
+    END LOOP;
+  END LOOP;
+  GRANT EXECUTE ON FUNCTION player_name_marks(uuid[]) TO scrbrd_app;
+  GRANT EXECUTE ON FUNCTION player_namesakes(uuid,text,date,uuid) TO scrbrd_app;
+END $grants$;
+
+-- ── The notices ────────────────────────────────────────────────────
+-- Each writer as it stands (its md5), with the words that name the boy put
+-- through player_name_apart(). A second paste finds the new words and leaves
+-- them; anything else in place stops the file.
+DO $notices$
+DECLARE h record; v_oid oid; v_src text; v_def text;
+BEGIN
+  FOR h IN SELECT * FROM (VALUES
+    ('availability_answer_told',   '4562dfeb447696c8195b168d679417d4', 'SELECT full_name INTO v_name', 'SELECT player_name_apart(id) INTO v_name'),
+    ('availability_ask_again',     '80f6cc9aa09785f0f539ee2e39706e92', 'SELECT full_name INTO v_name', 'SELECT player_name_apart(id) INTO v_name'),
+    ('availability_reminders_at',  'c33fff546d0a7b316a7f0ca8ca05e75e', '''Can '' || r.full_name', '''Can '' || player_name_apart(r.player_id)'),
+    ('born_change_followthrough',  'd127c0901cf737334caf54bc6d7e7d77', 'SELECT x.id, x.full_name, x.school_id INTO p', 'SELECT x.id, player_name_apart(x.id) AS full_name, x.school_id INTO p'),
+    ('born_confirm_followthrough', '3f0bf710501e0ce67894cfbb0f54837e', 'SELECT p.full_name, p.school_id INTO v_name', 'SELECT player_name_apart(p.id), p.school_id INTO v_name'),
+    ('born_reread',                '53ad5f9dbdd3e7508f10dd509f0e1d5c', 'a.active, p.full_name, p.school_id', 'a.active, player_name_apart(p.id) AS full_name, p.school_id'),
+    ('bowling_breach_watch',       'fda1477d71b9537903dd329fd7025a52', 'v_words := p.full_name', 'v_words := player_name_apart(p.id)'),
+    ('guardian_claim_notice',      'd70837a5003647ba4afb54c099ea9725', 'SELECT p.id, p.full_name, p.school_id', 'SELECT p.id, player_name_apart(p.id) AS full_name, p.school_id'),
+    ('guardian_link_ending_told',  'd7918b2d798d64dfe85982f2e1a2aba6', 'SELECT p.full_name INTO v_child', 'SELECT player_name_apart(p.id) INTO v_child'),
+    ('guardian_link_told',         'c346c46e6869601a307571b6c3bdfcb1', 'SELECT a.person_id, p.full_name, p.school_id', 'SELECT a.person_id, player_name_apart(p.id), p.school_id'),
+    ('honour_tell_decider',        '698cf8fc9915de8e5561b3ae244cb8f9', 'SELECT match_award_short(p.full_name) INTO v_boy', 'SELECT match_award_short(p.full_name) || coalesce('' ('' || player_name_mark(p.id) || '')'', '''') INTO v_boy'),
+    ('honour_tell_side',           '5d3f57cfaf97242b41b267cc515775ee', 'SELECT match_award_short(p.full_name) INTO v_name', 'SELECT match_award_short(p.full_name) || coalesce('' ('' || player_name_mark(p.id) || '')'', '''') INTO v_name'),
+    ('milestone_notify_as',        '3a5d113f205905cfeb6a1652f3fef190', 'p.full_name', 'player_name_apart(p.id)'),
+    ('notify_injury',              '2c017c1d44da8f2f650939ee6ad6fb4a', 'v_body  := p.full_name', 'v_body  := player_name_apart(p.id)'),
+    ('player_leave',               'b032f24ad78e7a28594c3039de460864', '''The school office recorded that '' || p.full_name', '''The school office recorded that '' || p.full_name || CASE WHEN player_name_mark(p.id) IS NULL THEN '''' ELSE coalesce('' ('' || p.team_code || '')'', '''') END'),
+    ('recognition_review_tell',    '26a7ee85d85f8edeec8a0db72b52318e', 'SELECT match_award_short(p.full_name) INTO v_boy', 'SELECT match_award_short(p.full_name) || coalesce('' ('' || player_name_mark(p.id) || '')'', '''') INTO v_boy')
+  ) v(fn, was, old, new) LOOP
+    SELECT p.oid, p.prosrc INTO STRICT v_oid, v_src FROM pg_proc p WHERE p.proname = h.fn AND p.pronamespace = 'public'::regnamespace;
+    CONTINUE WHEN md5(replace(v_src, h.new, h.old)) = h.was AND position(h.new IN v_src) > 0;   -- a second paste
+    IF md5(v_src) IS DISTINCT FROM h.was OR position(h.old IN v_src) = 0 THEN
+      RAISE EXCEPTION 'db/223: % is neither the version this file was written against nor this file''s (md5 %); factor the version now in place and move its hash', h.fn, md5(v_src);
+    END IF;
+    v_def := replace(pg_get_functiondef(v_oid), h.old, h.new);
+    EXECUTE v_def;
+    IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = v_oid AND p.prosecdef AND p.prosrc = replace(v_src, h.old, h.new)) THEN
+      RAISE EXCEPTION 'db/223: % is not this file''s body after the paste', h.fn;
+    END IF;
+  END LOOP;
+END $notices$;
+
+-- ── What this file promised, checked in the same paste ─────────────
+DO $check$
+BEGIN
+  IF EXISTS (SELECT 1 FROM unnest(ARRAY['player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_same_boy_twice()']) f(fn)
+              WHERE has_function_privilege('scrbrd_app', f.fn, 'EXECUTE')) THEN
+    RAISE EXCEPTION 'db/223: a function of the owner''s can be called by the app';
+  END IF;
+  IF EXISTS (SELECT 1 FROM player p WHERE player_name_mark(p.id) IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM player o WHERE o.school_id = p.school_id AND o.id <> p.id
+                                   AND person_name_fold(o.full_name) = person_name_fold(p.full_name))) THEN
+    RAISE EXCEPTION 'db/223: a boy nobody shares a name with is marked';
+  END IF;
+END $check$;
+
+RESET lock_timeout;

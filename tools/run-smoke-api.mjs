@@ -267,6 +267,9 @@ const WALKS = [
   // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
   // once, wrong tries counted across requests, and the step turned on.
   "second-step-keys",
+  // Two boys of one name (db/223): the import, the rename, the reads, the notices and a match,
+  // each keeping the two apart; each boy's runs on his own record, each parent her own son's.
+  "names-apart",
   // Staying signed in (db/220, auth/stay.mjs): a phone's own key over the wire, and what ends it.
   "stay",
   // A child's links, and the reason for an ending (account lifecycle slice 3,

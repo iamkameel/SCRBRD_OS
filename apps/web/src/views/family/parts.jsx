@@ -471,8 +471,9 @@ export function TeamSheetLine({ match, child, role, self = false, sheet = true }
   );
 }
 
-/** Is this sheet row his: his place (his own match_squad row), or, with none, his name. */
+/** Is this sheet row his: his place (his own match_squad row), or, with none, his name. The id decides wherever the row carries it. */
 export function isHisRow(r, child, mine) {
+  if (r.playerId && child.id) return r.playerId === child.id;
   if (mine?.twelfth) return !!r.twelfth && r.name === child.name;
   if (mine?.battingNo != null) return !r.twelfth && r.battingNo === mine.battingNo;
   return r.name === child.name;
