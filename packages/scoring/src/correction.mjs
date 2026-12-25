@@ -35,6 +35,7 @@ import { standing } from "./undo.mjs";
 /** Why a correction cannot stand, in words. */
 export const CORRECTION_TEXT = Object.freeze({
   not_a_ball: "Only a ball that stands in the scorecard can be put right this way",
+  the_umpires_over: "The umpire's count of the over stands, so his word on it is not taken out",
   who_faced_next: "Say who faced the next ball",
   who_was_in: "With this change the two batters who were in for the next ball cannot be worked out",
   only_ball_of_its_over: "It was the only ball of its over, so the over would never have been bowled",
@@ -86,7 +87,7 @@ function chaseTarget(innings, i, start, ctx) {
  * @param {import("./events.mjs").LogEvent[]} events  the match's log, in order, voids and earlier corrections included
  * @param {import("./replay.mjs").FoldContext} ctx
  * @param {{target: string, replacement?: any, neverBowled?: boolean, facedNext?: string | null}} ask
- *   replacement: the whole ball (replacementFor()); neverBowled: it is taken out, and nothing replaces it
+ *   replacement: the whole ball (replacementFor()); neverBowled: it is taken out, and nothing replaces it (a ball never bowled, or any other event)
  * @returns {CorrectionAnswer}
  */
 export function planCorrection(events, ctx, { target, replacement = null, neverBowled = false, facedNext = null }) {
@@ -94,7 +95,9 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
     /** @type {CorrectionAnswer} */ ({ ok: false, why, text: CORRECTION_TEXT[why], ...more });
   const now = standing(events).map((s) => s.ev);
   const old = now.find((e) => e.id === target);
-  if (!old || old.kind !== KIND.BALL || (!neverBowled && replacement == null)) return no("not_a_ball");
+  // An event that is no ball (a change of ends, an award) can be taken out, and nothing can take its place.
+  if (!old || old.kind === KIND.INNINGS_START || (!neverBowled && (old.kind !== KIND.BALL || replacement == null))) return no("not_a_ball");
+  if (old.kind === KIND.OVER_CALL) return no("the_umpires_over");
   const at = old.innings ?? 0;
 
   // ── As the book has it: each ball's over, and what the Laws say of each event ──
@@ -106,7 +109,7 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
     const v = before.view(), i = ev.innings ?? 0, inn = v.innings[i];
     /** @type {any} */ const note = { why: ev.id == null ? null : lawsRefusal(v, ev), complete: inn?.complete === true,
                                        chase: ev.kind === KIND.INNINGS_START ? chaseTarget(v.innings, i, ev, before.ctx) : null };
-    if (ev.kind === KIND.BALL) crease.set(/** @type {string} */ (ev.id), { striker: inn?.striker ?? null, nonStriker: inn?.nonStriker ?? null });
+    if (ev.id != null) crease.set(ev.id, { striker: inn?.striker ?? null, nonStriker: inn?.nonStriker ?? null });
     before.push(ev);
     const live = /** @type {any} */ (before.byInnings.get(i)).inn;
     if (ev.kind === KIND.BALL) { note.over = `${i}/${live.overLog[live.overLog.length - 1].over}`; note.done = closed(live); last = note; }
@@ -231,7 +234,7 @@ export function planCorrection(events, ctx, { target, replacement = null, neverB
   /** Had the book this over finished? @param {string} over */
   const doneIn = (over) => { for (const n of was.values()) if (n.over === over && n.done) return true; return false; };
 
-  if (neverBowled) {
+  if (neverBowled && old.kind === KIND.BALL) {
     const over = was.get(target)?.over;
     if (doneIn(over) && ![...was].some(([id, n]) => id !== target && n.over === over)) return no("only_ball_of_its_over");
   }

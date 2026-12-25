@@ -118,7 +118,60 @@ group("C. A wicket put right");
   ok("a boy who was not in cannot be out", /** @type {any} */ (S.planCorrection(p.log, {}, { target: wicket, replacement: says({ dismissed: "A9" }) })).ok === false);
 }
 
-group("D. Words");
+group("D. What a removal used to leave wrong: two overs a side, A 16, B 12, A won by 4 runs");
+{
+  const match = () => {
+    const p = new Pad({ overs: 2 });
+    /** @type {Record<string, string>} */ const at = {};
+    const ball = (/** @type {any} */ x) => { p.next(); p.ball(x); return p.log[p.log.length - 1].id; };
+    ball({ value: 1 }); at.wide = ball({ type: "Wd", value: 0 }); at.noBall = ball({ type: "Nb", value: 1 });
+    for (let k = 0; k < 3; k++) ball({ value: 1 });
+    p.must(S.batters({ striker: p.inn.nonStriker, nonStriker: p.inn.striker })); at.swap = p.log[p.log.length - 1].id;
+    for (let k = 0; k < 7; k++) ball({ value: 1 });
+    at.lastA = ball({ value: 2 });
+    p.seal(); p.cur = 1; p.open(2, p.m.innings[0].runs + 1);
+    for (let k = 0; k < 12; k++) at.lastB = ball({ value: 1 });
+    p.seal();
+    return { p, at };
+  };
+  const { p, at } = match();
+  const m0 = /** @type {any} */ (p.m), bats = (/** @type {any} */ m) => m.innings[0].batsmen.map((/** @type {any} */ b) => `${b.id} ${b.runs}`).join();
+  ok("as scored", m0.result.text === "A won by 4 runs" && m0.innings[0].runs === 16 && m0.innings[1].runs === 12, [m0.result.text, m0.innings[0].runs]);
+  /** Taken out; who faced next is whoever the book had. @param {string} target @param {string} text @param {(m: any) => boolean} more */
+  const row = (target, text, more) => {
+    const first = /** @type {any} */ (S.planCorrection(p.log, {}, { target, neverBowled: true }));
+    const had = first.next && m0.innings[0].ballLog.find((/** @type {any} */ b) => b.id === first.next)?.strikerId;
+    const r = approve(p.log, { target, neverBowled: true, facedNext: had ?? null });
+    const m = /** @type {any} */ (r.ok ? S.deriveMatch(r.log) : null);
+    ok(text, m != null && m.innings.every((/** @type {any} */ i) => i.sealed && i.complete && i.balls === 12) && more(m), m ? [m.result.text, m.innings.map((/** @type {any} */ i) => [i.runs, i.balls, i.sealed]), bats(m0), bats(m)] : r);
+    return first;
+  };
+  row(at.lastA, "the first innings' last ball: 14 off two overs, won by 2", (m) => m.result.text === "A won by 2 runs" && m.innings[0].runs === 14);
+  row(at.lastB, "the chase's last ball: won by 5", (m) => m.result.text === "A won by 5 runs");
+  row(at.wide, "a wide: won by 3, no batter's figure moved", (m) => m.result.text === "A won by 3 runs" && bats(m) === bats(m0));
+  const nb = row(at.noBall, "a no-ball run for one: won by 2, and only its own batter loses the run", (m) => {
+    const was = Object.fromEntries(m0.innings[0].batsmen.map((/** @type {any} */ b) => [b.id, b.runs]));
+    return m.result.text === "A won by 2 runs" && m.innings[0].batsmen.every((/** @type {any} */ b) => was[b.id] - b.runs === (b.id === "A2" ? 1 : 0));
+  });
+  const ends = row(at.swap, "a change of ends: the same two boys' runs, once who faced next is said", (m) => m.result.text === "A won by 4 runs" && bats(m) === bats(m0));
+  ok("and it is said by name for both", nb.why === "who_faced_next" && ends.why === "who_faced_next" && ends.choices.every((/** @type {any} */ c) => c.name));
+  // Bowled off a free hit, he batted on for twelve: without the no-ball he was out.
+  const f = new Pad({ overs: 2 });
+  f.ball({ type: "Nb", value: 0 }); const nbId = f.log[f.log.length - 1].id;
+  f.ball({ type: "W", value: 0, dismissal: "bowled" }); f.runs(4, 4, 4);
+  const hit = /** @type {any} */ (S.planCorrection(f.log, {}, { target: nbId, neverBowled: true }));
+  ok("a no-ball whose free hit saved a wicket: refused in words", !hit.ok && hit.why === "does_not_fit" && hit.text.length > 40, hit);
+  // Nobody left to come in, and the innings confirmed on it.
+  const l = new Pad({ overs: 5 });
+  l.runs(1); l.ball({ type: "W", value: 0, dismissal: "bowled" });
+  l.must(S.battingSide({ last: true })); const lastIn = l.log[l.log.length - 1].id; l.seal();
+  const all = /** @type {any} */ (S.planCorrection(l.log, {}, { target: lastIn, neverBowled: true }));
+  ok("no more batters, after the seal: refused in words", all.why === "still_going", all);
+  const call = new Pad({ overs: 5 }).runs(0, 0, 0, 0, 0); call.over();
+  ok("the umpire's word on an over is not taken out", /** @type {any} */ (S.planCorrection(call.log, {}, { target: call.log[call.log.length - 1].id, neverBowled: true })).why === "the_umpires_over");
+}
+
+group("E. Words");
 {
   const c = /** @type {any} */ (randomCorrection(11, { squads }));
   const start = c.log[0].id;
