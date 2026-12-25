@@ -5,7 +5,7 @@
 -- ══════════════════════════════════════════════════════════════════
 --
 -- HAND-WRITTEN. Two tables, their functions, one trigger, and a small edit to
--- each of six functions that exist. No role or capability changes.
+-- each function section 6 names. No role or capability changes.
 --
 -- WHAT THIS CHANGES
 --   1. THE COACH'S CONFIRM (db/196, Q2; Kameel's D5 stands). The coach confirms
@@ -36,7 +36,10 @@
 --      guardian's link to a boy under eighteen; the DSO, where the principal
 --      ended it or there is none. Each one is sent: db/210's daily count does
 --      not fold these.
---   5. LIFT CLUBS: a new policy asks drivers for clearance unless the principal
+--   5. A LINK MADE BY HAND (db/62, db/161): whoever made a waiting link never
+--      checks it, so it takes two people; and no link is made for an account that
+--      is at no school and holds no role at this one.
+--   6. LIFT CLUBS: a new policy asks drivers for clearance unless the principal
 --      says otherwise. A signed policy keeps what was signed.
 --
 -- TO PASTE: after db/213, as the schema owner, as one run (the SQL Editor's
@@ -350,7 +353,9 @@ INSERT INTO _db216_hash VALUES
   ('family_register_line(uuid)',                     'db3fd4c06d140203f6ad375faafc8797', '53ada443420618b065ef567ed28d7f02'),
   ('family_register_rows(uuid,text)',                '4eeb76d07556912ace62d9ce4f1165f1', '5a3e2919fd9bdf63389c20eaf40058cc'),
   ('family_register_upload(uuid,jsonb,boolean,uuid[])', 'cc96635c30d95e045968efb1fe846159', 'c241609404bcdd32a0648210a2710abb'),
-  ('lift_policy_sign(uuid,text,boolean,boolean,text)', 'a25344f07a43b8a70a1bcaec30c58b90', '0bb05efa3f1f556e3a5e3199bb0460f8');
+  ('lift_policy_sign(uuid,text,boolean,boolean,text)', 'a25344f07a43b8a70a1bcaec30c58b90', '0bb05efa3f1f556e3a5e3199bb0460f8'),
+  ('guardian_link_establish(uuid,uuid,text)',        '7b0331bc2118ae085d25f4343b066914', '1a11923de87f1af2b12c4c2db52136b8'),
+  ('guardian_link_verify(uuid,uuid,text,text)',      '7b26d44e2fa3f1a6ec32cc06cac9b3ea', 'c61d75e38526be4f8c343a063688136f');
 INSERT INTO _db216_edits VALUES
 (1, 'team_invite_confirm(uuid,uuid)',
 $e$     OR family_link_ended_on(p_player, r.person_id) IS NOT NULL
@@ -400,7 +405,30 @@ $e$      -- db/216: or his parents are linked by the office only.
                       || CASE v_warn WHEN 'office_only' THEN '|office' ELSE '' END)::uuid;$e$),
 (7, 'lift_policy_sign(uuid,text,boolean,boolean,text)',
 $e$coalesce(p_requires_clearance, false)$e$,
-$e$coalesce(p_requires_clearance, true)$e$);
+$e$coalesce(p_requires_clearance, true)$e$),
+(8, 'guardian_link_establish(uuid,uuid,text)',
+$e$  v_team := player_team(p_player);
+$e$,
+$e$  -- db/216: an account at no school, with no role at this one, is not linked by hand.
+  IF NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_guardian AND u.school_id IS NOT NULL)
+     AND NOT person_live_at(p_guardian, v_school, NULL) THEN
+    RETURN QUERY SELECT false, 'account_has_no_school', NULL::uuid; RETURN;
+  END IF;
+
+  v_team := player_team(p_player);
+$e$),
+(9, 'guardian_link_verify(uuid,uuid,text,text)',
+$e$'self_verified'; RETURN; END IF;
+$e$,
+$e$'self_verified'; RETURN; END IF;
+  -- db/216: two people for every parent. Whoever made the link does not check it.
+  IF EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
+              WHERE g.player_id = p_player AND a.person_id = p_guardian AND a.role = 'guardian'
+                AND g.verification_state = 'pending' AND g.created_by = app_user_id()
+                AND (g.valid_until IS NULL OR g.valid_until > sa_today())) THEN
+    RETURN QUERY SELECT false, 'guardian_link_yours'; RETURN;
+  END IF;
+$e$);
 
 DO $edits$
 DECLARE h record; e record; v_src text; v_def text; v_cfg text; v_acl text; v_oid oid;

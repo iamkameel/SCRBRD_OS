@@ -450,7 +450,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
           <div style={{ ...SUB(), marginBottom: "10px" }}>
             <strong style={{ color: D.textPrimary }}>{captureFor.name}</strong> has no date of birth on record.
             {captureFor.guardianId
-              ? ` Once it is captured, ${captureFor.guardianName || "the guardian"}'s link (${captureFor.relationship || "parent"}) is re-established in the same step.`
+              ? ` Once it is captured, ${captureFor.guardianName || "the guardian"}'s link (${captureFor.relationship || "parent"}) is made again in the same step. The principal, or a colleague at the office, then checks it on his Edit Profile: whoever makes a link does not check it.`
               : " Type it, or give an ID number and it will be read from that."}
           </div>
           <Input label="Date of birth" value={captureValue.born}

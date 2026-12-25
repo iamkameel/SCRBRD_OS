@@ -191,7 +191,8 @@ try {
   const [{ id: PARENT }] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'A Walk Parent', 'parent') returning id`, [HIL, `solo.parent.${STAMP}@example.invalid`]);
   made.users.push(PARENT);
   const registrar = await login("registrar@example.invalid");
-  const est = await call(`/api/players/${BEKKER}/guardians`, { method: "POST", token: registrar, body: { guardianId: PARENT, relationship: "parent" } });
+  const principal = await login("principal@example.invalid"); // makes each link by hand; the office checks it (db/216)
+  const est = await call(`/api/players/${BEKKER}/guardians`, { method: "POST", token: principal, body: { guardianId: PARENT, relationship: "parent" } });
   ok("the parent's link is established, as the school does it", est.status === 200, JSON.stringify(est.body));
   const link = async (g) => (await q(
     `select s.verification_state as v, s.verified_by, s.verified_at, s.consent_state as c, s.consent_version, s.consent_at

@@ -77,6 +77,7 @@ export function GuardianLinks({ role, player }) {
       <p style={dHead()}>Guardian links</p>
       <p style={dNote()}>
         Verify a parent&apos;s link to {player.name}, or record that the family agrees to the school&apos;s terms. Pick the parent first.
+        Whoever made a link does not check it: the principal, or a colleague at the office, does.
       </p>
 
       {loading && <p data-testid="guardian-links-loading" role="status" style={dNote()}>Reading the school&apos;s parents…</p>}

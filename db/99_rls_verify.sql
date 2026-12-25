@@ -14377,6 +14377,11 @@ CREATE OR REPLACE FUNCTION _v161_ask(p_person uuid) RETURNS uuid AS $$
   RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- db/216: whoever made a waiting link never checks it. A case about something else has
+-- the boy's waiting links made by somebody else (the owner), so that one office person may check them.
+CREATE OR REPLACE FUNCTION _another_made_it(p_player uuid) RETURNS void AS $$
+  UPDATE assignment_subject SET created_by = '88888888-0000-0000-0000-000000000022' WHERE player_id = p_player AND verification_state = 'pending'
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- A link the office established and has not verified (guardian_link_establish()'s row): its id.
 CREATE OR REPLACE FUNCTION _v161_pending_link(p_person uuid, p_player uuid) RETURNS uuid AS $$
 DECLARE a uuid; s uuid;
@@ -14646,6 +14651,7 @@ BEGIN
     -- (verify) A link the office established and she waited on: guardian_link_verify() tells her, in the same words.
     lk := _v161_pending_link(ASK, P);
     PERFORM _as(OFFICE);
+    PERFORM _another_made_it(P);
     SELECT g.ok, g.reason INTO r FROM guardian_link_verify(ASK, P, NULL, NULL) g;
     PERFORM _assert(r.ok, format('§139 (verify): the office could not verify the link (%s)', r.reason));
     PERFORM _as(ASK);
@@ -14655,6 +14661,7 @@ BEGIN
       format('§139 (verify): what is stored for her is %s', array_to_string(_v161_stored(ASK), ' ~ ')));
     -- db/08's answers stand: a second verify finds no pending link and writes nothing.
     PERFORM _as(OFFICE);
+    PERFORM _another_made_it(P);
     SELECT g.reason INTO v FROM guardian_link_verify(ASK, P, NULL, NULL) g;
     PERFORM _assert(v = 'no_pending_link' AND cardinality(_v161_stored(ASK)) = 1,
       format('§139 (verify): a second verify answered %s and left %s notices', v, cardinality(_v161_stored(ASK))));
@@ -14792,8 +14799,10 @@ BEGIN
     SELECT d.ok INTO r FROM decide_role_request(req, false, 'Verify 161', NULL, NULL) d;
     PERFORM _assert(r.ok, '§139 (pupil): the office could not decline the pupil''s request');
     SELECT d.ok INTO r FROM decide_role_request(req2, false, 'Verify 161', NULL, NULL) d;
+    PERFORM _another_made_it(P);
     SELECT g.ok INTO r FROM guardian_link_verify(PUPIL, P, NULL, NULL) g;
     PERFORM _assert(r.ok, '§139 (pupil): the office could not verify the pupil''s link');
+    PERFORM _another_made_it(P);
     SELECT g.ok INTO r FROM guardian_link_verify(ADULT, P, NULL, NULL) g;
     PERFORM _assert(cardinality(_v161_stored(ADULT)) = 2 AND cardinality(_v161_stored(PUPIL)) = 0,
       format('§139 (pupil): the adult holds %s notices (2 expected); the pupil %s (none)', cardinality(_v161_stored(ADULT)), cardinality(_v161_stored(PUPIL))));
@@ -19775,6 +19784,7 @@ BEGIN
     B := _v168_boy(HIL, 'v175open', 14);
     P1 := _v175_guardian(B, 'open1', 'unverified');
     PERFORM _as(REG);
+    PERFORM _another_made_it(B);
     SELECT x.ok, x.reason INTO ok_, why FROM guardian_link_verify(P1, B, NULL, 'Verify 175: seen in person.') x;
     PERFORM _assert(ok_, format('§150 (open): the office could not verify P1''s link (%s)', why));
     PERFORM set_config('app.user_id', '', true);
@@ -30972,7 +30982,7 @@ BEGIN
     ARRAY['head', 'principal', S::text, '', ''], ARRAY['dos', 'directorofsport', S::text, '', ''], ARRAY['office', 'schooladmin', S::text, '', ''],
     ARRAY['dso', 'dso', S::text, '', ''], ARRAY['coach', 'coach', S::text, 'U13A', ''], ARRAY['mum', 'guardian', S::text, '', ''],
     ARRAY['dad', 'guardian', S::text, '', ''], ARRAY['clerkmum', 'schooladmin', S::text, '', ''], ARRAY['stranger', 'coach', S::text, 'U15A', '']]);
-  FOREACH k IN ARRAY ARRAY['open', 'listed', 'ended', 'marked', 'kid'] LOOP
+  FOREACH k IN ARRAY ARRAY['open', 'listed', 'ended', 'marked', 'kid', 'byhand'] LOOP
     INSERT INTO player (school_id, team_code, full_name, surname, playing_role, born)
     VALUES (S, 'U13A', 'Verify Sixteen ' || initcap(k), initcap(k), 'batter', make_date(extract(year FROM sa_today())::int - 12, 1, 1)) RETURNING id INTO p;
     b := b || jsonb_build_object(k, p);
@@ -37383,6 +37393,7 @@ BEGIN
     PERFORM _as(U_OFF);
     SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_establish(U_MUM, P_T, 'parent');
     PERFORM _assert(v_ok, format('db/60 (link): the office could not link the mother (%s)', v_reason));
+    PERFORM _another_made_it(P_T);
     SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_verify(U_MUM, P_T, 'popia-2026-01');
     PERFORM _assert(v_ok, format('db/60 (link): the office could not verify the mother (%s)', v_reason));
     -- Who may not answer: another child's parent, his coach, the boy himself at seventeen.
@@ -37874,12 +37885,14 @@ BEGIN
     FOR l IN SELECT * FROM (VALUES (U_MUM, P_PUP), (U_DAD, P_PUP), (U_AMUM, P_ADU), (U_MMUM, P_MIN), (U_LMUM, P_LATE)) AS v(g, p) LOOP
       SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_establish(l.g, l.p, 'parent');
       PERFORM _assert(v_ok, format('db/62 (link): Hilton''s office could not link a parent (%s)', v_reason));
+      PERFORM _another_made_it(l.p);
       SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_verify(l.g, l.p, 'popia-2026-01');
       PERFORM _assert(v_ok, format('db/62 (link): Hilton''s office could not verify a parent (%s)', v_reason));
     END LOOP;
     PERFORM _as(U_COFF);
     SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_establish(U_CMUM, P_CLUB, 'parent');
     PERFORM _assert(v_ok, format('db/62 (link): the club''s office could not link a parent (%s)', v_reason));
+    PERFORM _another_made_it(P_CLUB);
     SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_verify(U_CMUM, P_CLUB, 'popia-2026-01');
     PERFORM _assert(v_ok, format('db/62 (link): the club''s office could not verify a parent (%s)', v_reason));
     SELECT string_agg(format('%s:%s', x.k, coalesce((_v62_link(x.p, x.g)).until::text, 'open')), ' ' ORDER BY x.k) INTO v_body
@@ -42449,6 +42462,7 @@ $v49$;
     SELECT ok, reason INTO v_ok, v_reason FROM role_assignment_end((ids->>'a_mum')::uuid, WHY);
     PERFORM _assert(NOT v_ok AND v_reason = 'last_verified_link' AND (_v77_assignment((ids->>'a_mum')::uuid)).active,
       format('§56 (guardian): the last verified parent of a minor was ended: %s %s', v_ok, v_reason));
+    PERFORM _another_made_it(P_KID);
     SELECT ok, reason INTO v_ok, v_reason FROM guardian_link_verify(U_DAD, P_KID, 'popia-2026-01', NULL);
     PERFORM _assert(v_ok AND _v77_live_links(P_KID) = 2, format('§56: the fixture is void — Dad''s link was not verified: %s', v_reason));
     SELECT ok, reason INTO v_ok, v_reason FROM role_assignment_end((ids->>'a_mum')::uuid, WHY);
@@ -70745,6 +70759,7 @@ $m130$;
     SELECT e.ok, e.reason INTO ok_, why FROM guardian_link_establish((z->>'dad')::uuid, BOY, 'parent') e;
     PERFORM _assert(ok_, format('§188 (link): not made: %s', why));
     PERFORM _assert(_v210_sent(z, LINKED, '%') = '', '§188 (link): told before anybody verified it');
+    PERFORM _another_made_it(BOY);
     SELECT v.ok, v.reason INTO ok_, why FROM guardian_link_verify((z->>'dad')::uuid, BOY, NULL, NULL) v;
     PERFORM _assert(ok_, format('§188 (link): not verified: %s', why));
     PERFORM _assert(_v210_sent(z, LINKED, '%') = 'head mum', format('§188 (link): sent to "%s"', _v210_sent(z, LINKED, '%')));
@@ -70757,6 +70772,7 @@ $m130$;
 
     -- (once)
     PERFORM _as((z->>'office')::uuid);
+    PERFORM _another_made_it(BOY);
     SELECT v.ok INTO ok_ FROM guardian_link_verify((z->>'dad')::uuid, BOY, NULL, NULL) v;
     PERFORM _v210_state(z, 'dad', 'pending');
     PERFORM _v210_state(z, 'dad', 'verified');
@@ -70771,6 +70787,7 @@ $m130$;
     -- (head)
     PERFORM _as((z->>'head')::uuid);
     PERFORM guardian_link_establish((z->>'aunt')::uuid, BOY, 'parent');
+    PERFORM _another_made_it(BOY);
     SELECT v.ok, v.reason INTO ok_, why FROM guardian_link_verify((z->>'aunt')::uuid, BOY, NULL, NULL) v;
     PERFORM _assert(ok_ AND _v210_sent(z, LINKED, 'V210 Aunt % by V210 Head. %') = 'dad dos mum',
       format('§188 (head): made by the principal (%s), sent to "%s"', why, _v210_sent(z, LINKED, 'V210 Aunt %')));
@@ -70781,6 +70798,7 @@ $m130$;
     PERFORM _assert(_v210_read(z, LINKED, 'V210 Aunt %') = 'dad dos mum', format('§188 (head): once he agreed, read by "%s"', _v210_read(z, LINKED, 'V210 Aunt %')));
     PERFORM _as((z->>'office')::uuid);
     PERFORM guardian_link_establish((z->>'head')::uuid, BOY, 'parent');
+    PERFORM _another_made_it(BOY);
     PERFORM guardian_link_verify((z->>'head')::uuid, BOY, NULL, NULL);
     PERFORM _assert(_v210_sent(z, LINKED, 'V210 Head was %') = 'aunt dad dos mum', format('§188 (head): of the principal''s own link, sent to "%s"', _v210_sent(z, LINKED, 'V210 Head was %')));
 
@@ -70823,6 +70841,7 @@ $m130$;
     PERFORM _as((z->>'office')::uuid);
     FOR n IN 1..5 LOOP
       PERFORM guardian_link_establish(_v210_person('v210.family' || n || '@example.invalid'), BOY, 'parent');
+      PERFORM _another_made_it(BOY);
       SELECT v.ok INTO ok_ FROM guardian_link_verify(_v210_person('v210.family' || n || '@example.invalid'), BOY, NULL, NULL) v;
       PERFORM _assert(ok_, format('§188 (many): family %s was not linked', n));
       SELECT i.ok, i.reason INTO ok_, why FROM login_code_issue('v210.staff' || n || '@example.invalid', 'v210-hash-staff' || n, 900) i;
@@ -72775,6 +72794,8 @@ $m130$;
   --   (week)   every link made and ended, by its door; the office reads and
   --            may not sign; the principal signs all but his own; a link made
   --            after the page was drawn stays unread; an earlier week by date
+  --   (hand)   whoever made a link by hand never checks it, the office or the
+  --            principal; and an account at no school is not linked
   --   (ended)  the principal is told, or the DSO where he ended it; each one,
   --            past three; not of a man of eighteen
   --   (lift)   a new policy asks for clearance unless told not to
@@ -72870,6 +72891,20 @@ $m130$;
     PERFORM _assert((SELECT d.ok FROM decide_role_request(x.request, true, NULL, (b->>'marked')::uuid, NULL) d), '§196 (list): the office could not link him by hand');
     SELECT * INTO x FROM _v216_ask(z, 'b', NULL, make_date(extract(year FROM sa_today())::int - 12, 1, 1));
     PERFORM _assert(x.got = 'linked', format('§196 (list): a boy who is not marked was answered %s', x.got));
+
+    -- (hand): made by one, checked by another, whoever of them made it.
+    FOREACH k IN ARRAY ARRAY['office', 'head'] LOOP
+      got := CASE k WHEN 'office' THEN 'head' ELSE 'office' END;
+      PERFORM _as((z->>k)::uuid);
+      SELECT e.reason INTO want FROM guardian_link_establish(_v174_google('sixteen.none' || k), (b->>'byhand')::uuid, 'parent') e;
+      PERFORM _assert(want = 'account_has_no_school', format('§196 (hand): %s, linking an account at no school, was answered %s', k, want));
+      PERFORM _assert((SELECT e.ok FROM guardian_link_establish((z->>'dad')::uuid, (b->>'byhand')::uuid, 'parent') e), format('§196 (hand): %s could not make a link', k));
+      SELECT v.reason INTO want FROM guardian_link_verify((z->>'dad')::uuid, (b->>'byhand')::uuid, 'popia-2026-01', NULL) v;
+      PERFORM _assert(want = 'guardian_link_yours' AND _v174_link((z->>'dad')::uuid, (b->>'byhand')::uuid) !~ 'verified', format('§196 (hand): %s, checking the link %s made, was answered %s', k, k, want));
+      PERFORM _as((z->>got)::uuid);
+      PERFORM _assert((SELECT v.ok FROM guardian_link_verify((z->>'dad')::uuid, (b->>'byhand')::uuid, NULL, NULL) v), format('§196 (hand): %s could not check the link %s made', got, k));
+      PERFORM _v216_do(format('DELETE FROM assignment_subject WHERE player_id = %L', b->>'byhand'));
+    END LOOP;
 
     -- (ended)
     PERFORM _as((z->>'office')::uuid);

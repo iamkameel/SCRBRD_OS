@@ -221,6 +221,7 @@ try {
   group("Set the stage: a U14A fixture three days off, thirteen registered boys and one far too old");
   await q(`insert into app_user (id, school_id, email, name, role) values ($1, $2, 'pick.parent@example.invalid', 'A Pick Parent', 'parent')`, [GUARDIAN, HIL]);
   const registrar = await login("registrar@example.invalid");
+  const principal = await login("principal@example.invalid"); // makes each link by hand; the office checks it (db/216)
   const num = (i) => String(i).padStart(2, "0");
   /** @type {Record<string, string>} */
   const boy = {};
@@ -229,7 +230,7 @@ try {
     const id = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', $2, $3, 'batter', current_date - interval '12 years 6 months') returning id`,
       [HIL, `Verify Pick ${num(i)}`, 80 + i]))[0].id;
     boy[num(i)] = id;
-    await call(`/api/players/${id}/guardians`, { method: "POST", token: registrar, body: { guardianId: GUARDIAN, relationship: "parent" } });
+    await call(`/api/players/${id}/guardians`, { method: "POST", token: principal, body: { guardianId: GUARDIAN, relationship: "parent" } });
     await call(`/api/players/${id}/guardians/verify`, { method: "POST", token: registrar, body: { guardianId: GUARDIAN, consentVersion: "popia-2026-01" } });
   }
   // Twenty and on the U14A's list: an adult, so registered, and nowhere near U14.
@@ -526,7 +527,7 @@ try {
   const mkBoy = async (schoolId, team, name, born, no) => {
     const id = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, $2, $3, $4, 'batter', current_date - interval '${born}') returning id`, [schoolId, team, name, no]))[0].id;
     if (born.startsWith("12")) {
-      await call(`/api/players/${id}/guardians`, { method: "POST", token: registrar, body: { guardianId: GUARDIAN, relationship: "parent" } });
+      await call(`/api/players/${id}/guardians`, { method: "POST", token: principal, body: { guardianId: GUARDIAN, relationship: "parent" } });
       await call(`/api/players/${id}/guardians/verify`, { method: "POST", token: registrar, body: { guardianId: GUARDIAN, consentVersion: "popia-2026-01" } });
     }
     return id;
