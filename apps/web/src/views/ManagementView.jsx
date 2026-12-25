@@ -402,7 +402,7 @@ function RequestsPanel({ role, players }) {
             {/* db/174: what the family list found, for the office. Never the date she typed. */}
             {familyLineWords(r.familyLine)&&<div data-testid={`request-family-line-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{familyLineWords(r.familyLine)}</div>}
             {/* db/216: the boy the request names is linked by the office only, or a link to him ended before. Never why. */}
-            {linkNoteWords({officeOnly:r.linkOfficeOnly,endedOn:r.linkEndedOn})&&<div data-testid={`request-link-note-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{linkNoteWords({officeOnly:r.linkOfficeOnly,endedOn:r.linkEndedOn})}</div>}
+            {linkNoteWords(r.linkOfficeOnly,r.linkEndedOn)&&<div data-testid={`request-link-note-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{linkNoteWords(r.linkOfficeOnly,r.linkEndedOn)}</div>}
             {/* db/196: which team link it came through (the server's own words), so the office sees the Google address, the free text and the link together. */}
             {r.viaLink&&<div data-testid={`request-via-link-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{r.viaLink}</div>}
             {r.askedUnverified&&<div data-testid={`request-unverified-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.roseText}}>Asked before the email was verified: check with them before granting.</div>}

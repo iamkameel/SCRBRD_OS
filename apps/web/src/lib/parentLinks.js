@@ -34,10 +34,10 @@ export function toSign(rows) {
 /** The day `n` days from an ISO day. @param {string} day @param {number} n */
 export const dayPlus = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
-/** Beside a boy on the decide screen. @param {{officeOnly?: boolean, endedOn?: string | null} | null | undefined} n */
-export function linkNoteWords(n) {
+/** Beside a boy on the decide screen. @param {boolean | undefined} marked @param {string | null | undefined} endedOn */
+export function linkNoteWords(marked, endedOn) {
   const out = [];
-  if (n?.officeOnly) out.push("Linked by the office only.");
-  if (n?.endedOn) out.push(`A parent's link to him ended on ${dayMonthYear(n.endedOn)}.`);
+  if (marked) out.push("Linked by the office only.");
+  if (endedOn) out.push(`A parent's link to him ended on ${dayMonthYear(endedOn)}.`);
   return out.length ? out.join(" ") : null;
 }

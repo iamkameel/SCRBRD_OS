@@ -76,7 +76,7 @@ export function LinkNote({ playerId }) {
     api(`/api/players/${playerId}/parent-links-note`).then((n) => { if (!gone) setNote(n); }, () => {});
     return () => { gone = true; };
   }, [playerId]);
-  const words = linkNoteWords(note);
+  const words = linkNoteWords(note?.officeOnly, note?.endedOn);
   return words ? <p role="status" data-testid="link-note" style={{ ...strong(), width: "100%", margin: 0 }}>{words}</p> : null;
 }
 

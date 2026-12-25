@@ -21,8 +21,8 @@ ok("he signs what is unread and not his own", s.open && s.made.join() === "a" &&
 ok("with nothing left there is nothing to sign", !toSign([rows[1], rows[3]]).open);
 ok("the door and the person are said", /^Linked .*from the family list, Ann Office$/.test(linkRowWords(rows[0])) && /by the system/.test(linkRowWords(rows[2])));
 ok("who read it, or who will", /^Read by Pat Head/.test(linkReadWords(rows[3])) && /somebody else reads it/.test(linkReadWords(rows[1])));
-ok("a boy with nothing to say of him says nothing", linkNoteWords(null) === null && linkNoteWords({ officeOnly: false, endedOn: null }) === null);
-ok("the mark and the day, and never why", linkNoteWords({ officeOnly: true, endedOn: "2026-09-03" }) === "Linked by the office only. A parent's link to him ended on 3 Sep 2026.");
+ok("a boy with nothing to say of him says nothing", linkNoteWords(undefined, undefined) === null && linkNoteWords(false, null) === null);
+ok("the mark and the day, and never why", linkNoteWords(true, "2026-09-03") === "Linked by the office only. A parent's link to him ended on 3 Sep 2026.");
 ok("a week back", dayPlus("2027-01-03", -7) === "2026-12-27");
 
 const may = { requests: false, claims: false, register: false, pupils: true };
