@@ -40,11 +40,17 @@ export const loadWords = (e) => [word(LOAD_KINDS, e.kind), `${e.kind === "match_
 /** @param {string} name @param {LoadForm} f */
 export const loadAsk = (name, f) => `${name}, ${humanDay(f.onDate)}: ${loadWords(f)}?`;
 
+/** A load recorded for the wrong boy, taken back: the question. @param {string} name @param {LoadForm} e */
+export const takeBackAsk = (name, e) => `Take this load back from ${name}? ${humanDay(e.onDate)}: ${loadWords(e)}. It stays on this list as taken back, and counts in none of his figures. If it was another boy's, record it for him.`;
+
 /** @param {any} e  what was thrown */
 export function loadRefusal(e) {
   if (e?.status == null) return "Could not reach SCRBRD, so this may not be saved. Check the list below before you try again.";
   if (e.status === 401) return "Your session has ended. Sign in again. Nothing was saved.";
   if (e?.code === "module_disabled") return "Workload monitoring is switched off at this school. Nothing was saved.";
+  if (e?.code === "already_taken_back") return "Somebody has taken that load back already. Nothing was saved.";
+  if (e?.code === "already_put_right") return "Somebody has put that load right already. Look at the list again. Nothing was saved.";
+  if (e?.code === "no_such_entry") return "That load isn't one you may read now. Nothing was saved.";
   if (e.status === 403) return "You may not record a load for him. Nothing was saved.";
   return "That was refused. Nothing was saved.";
 }

@@ -787,7 +787,7 @@ function asLoad(r) {
 /** One load a staff member recorded, to put right. `effort` is the word whose button wrote it. */
 function asLoadEntry(r) {
   return { id: r.id, playerId: r.player_id, kind: r.kind, onDate: r.on_date, band: r.band ?? "", units: r.units == null ? "" : String(r.units),
-           effort: r.rpe == null ? "" : r.rpe <= 3 ? "low" : r.rpe <= 6 ? "medium" : "high", minutes: r.minutes == null ? "" : String(r.minutes), mine: r.mine === true };
+           effort: r.rpe == null ? "" : r.rpe <= 3 ? "low" : r.rpe <= 6 ? "medium" : "high", minutes: r.minutes == null ? "" : String(r.minutes), mine: r.mine === true, takenBack: r.taken_back === true };
 }
 /** One ISO week of his load, for the chart. */
 function asLoadWeek(r) {

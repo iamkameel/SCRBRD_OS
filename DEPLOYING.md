@@ -5752,10 +5752,13 @@ back,** nothing: the older API and app work with it.
   are told once each way. Put back on, a driver who has left or whose clearance has lapsed is not on it.
 - **The return time after the bus has left,** by its driver or whoever books it, until six hours after
   it was due back. The side is told once a change: "is now back at 18:30, it was 17:45".
-- Five new functions for the application, two triggers on `trip`, all pinned; one restrictive policy
-  on `notification`, so a bus's notice doesn't reach the school's other drivers. One existing function
-  changes, `trip_vehicle_fits()`: a vehicle taken off the register no longer stops its trip being
-  called off. The file refuses to run over a body it doesn't know. Its proof is db/99 §209.
+- **A bowling load on the wrong boy, taken back** by whoever recorded it or may record it for him. The
+  row is kept with who and when; `load_day`, which every figure of load reads, leaves it out.
+  `load_entry` gains two columns.
+- Six new functions for the application, two triggers on `trip` and one on `load_entry`, all pinned; one restrictive policy
+  on `notification`, so a bus's notice doesn't reach the school's other drivers. The view `load_day`
+  changes, and one existing function, `trip_vehicle_fits()`: a vehicle taken off the register no longer stops its trip being
+  called off. The file refuses to run over a body or a view it doesn't know. Its proof is db/99 §209.
 
 In this order:
 

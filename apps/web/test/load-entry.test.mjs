@@ -1,5 +1,5 @@
 /** Recording a session's load (lib/loadEntry.js): what the form asks for, what it sends, what it says. */
-import { loadAsk, loadBody, loadProblem, loadRefusal, loadWords } from "../src/lib/loadEntry.js";
+import { loadAsk, loadBody, loadProblem, loadRefusal, takeBackAsk, loadWords } from "../src/lib/loadEntry.js";
 import { mayReadLoad } from "../src/lib/loadChip.js";
 
 let pass = 0, fail = 0;
@@ -16,6 +16,8 @@ ok("a net sends a band and never a count", JSON.stringify(loadBody({ ...nets, un
 ok("a paper match sends the count and never a band", JSON.stringify(loadBody({ ...paper, band: "12_24" }, "e1")) === JSON.stringify({ playerId: "p1", kind: "match_elsewhere", onDate: today, units: 30, supersedes: "e1" }));
 ok("an entry in words", loadWords(nets) === "Nets, 12 to 24 balls, medium effort, 45 minutes" && loadWords(paper) === "A match scored on paper, 30 balls", loadWords(nets));
 ok("the question names the boy and the day", /^A Boy, Mon 12 Oct.*: Nets/.test(loadAsk("A Boy", nets)), loadAsk("A Boy", nets));
+ok("taking one back names the boy, the day and what it was, and says it counts in nothing", /^Take this load back from A Boy\? Mon 12 Oct.*: Nets.*counts in none of his figures/.test(takeBackAsk("A Boy", nets)), takeBackAsk("A Boy", nets));
+ok("...and each refusal of it has its own words", ["already_taken_back", "already_put_right", "no_such_entry"].every((code) => /Nothing was saved/.test(loadRefusal({ status: 409, code })) && !/That was refused/.test(loadRefusal({ status: 409, code }))));
 ok("no answer never says nothing was saved; a refusal does", /may not be saved/.test(loadRefusal(new Error("x"))) && /Nothing was saved/.test(loadRefusal({ status: 403, code: "not_permitted" })) && /switched off/.test(loadRefusal({ status: 403, code: "module_disabled" })));
 const a = (role, team = null) => [{ role, school: "s", team, fixture: null, subjects: [] }];
 ok("a fitness coach may record; a director who only reads may not; nor a parent, nor a coach of another side",

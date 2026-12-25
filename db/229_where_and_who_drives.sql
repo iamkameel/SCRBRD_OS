@@ -23,6 +23,9 @@
 --       whose clearance has lapsed, since it was called off.
 --   trip_return_set(trip, at)   the return time and nothing else, once the bus has left, by its
 --       named driver or whoever books it, until six hours after the time it was due back.
+--   load_entry_take_back(entry)  a bowling load recorded for the wrong boy, or never bowled,
+--       taken back by whoever recorded it or may record it for him. The row stays, marked with
+--       who and when; load_day, which every figure of load is read from, leaves it out.
 --
 -- fixture_ground_name() and trip_driver_name() repeat the read policies of `match` and
 -- `trip`, because a definer is not held by them; db/99 §209 holds them to the policies,
@@ -31,8 +34,8 @@
 --
 -- One existing body changes, trip_vehicle_fits() (db/08): a vehicle taken off the register no
 -- longer stops its trip being called off, or the return time of a bus already on the road
--- being put right; and one put back on is checked for cover as at the booking. No capability
--- changes.
+-- being put right; and one put back on is checked for cover as at the booking. One view
+-- changes, load_day (db/60), and load_entry gains two columns. No capability changes.
 --
 -- TO PASTE: after db/227, as the schema owner, as one run. Safe to paste twice.
 
@@ -44,8 +47,9 @@ BEGIN
      OR to_regprocedure('trip_fixture_driver_only(uuid)') IS NULL OR to_regprocedure('my_fixture_ends(text)') IS NULL
      OR to_regprocedure('person_live_at(uuid,uuid,text[])') IS NULL OR to_regprocedure('pupil_side_on(text,uuid,text,uuid,uuid)') IS NULL
      OR to_regprocedure('app_pad_scoped()') IS NULL OR to_regprocedure('clearance_status(uuid,uuid,text)') IS NULL
-     OR to_regprocedure('fixture_reach(text,uuid)') IS NULL OR to_regclass('notification') IS NULL THEN
-    RAISE EXCEPTION 'db/229 needs db/41, db/106, db/116, db/129 and db/180: paste them first';
+     OR to_regprocedure('fixture_reach(text,uuid)') IS NULL OR to_regclass('notification') IS NULL
+     OR to_regclass('load_day') IS NULL OR to_regprocedure('player_departed_reader_kept(uuid,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'db/229 needs db/41, db/60, db/106, db/116, db/129 and db/180: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'trip'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/229: run this as the schema owner (current_user is %), not as the application', current_user;
@@ -316,12 +320,68 @@ CREATE POLICY notification_bus_change ON notification AS RESTRICTIVE FOR SELECT
   USING (required_capability <> 'transport.read' OR recipient_id IS NOT NULL OR subject_kind IS DISTINCT FROM 'match'
          OR fixture_reach('fixture.read', subject_id));
 
+-- ── A load taken back ──────────────────────────────────────────────
+ALTER TABLE load_entry ADD COLUMN IF NOT EXISTS taken_back_at timestamptz;
+ALTER TABLE load_entry ADD COLUMN IF NOT EXISTS taken_back_by uuid REFERENCES app_user(id);
+ALTER TABLE load_entry DROP CONSTRAINT IF EXISTS load_entry_taken_back_by_somebody;
+ALTER TABLE load_entry ADD CONSTRAINT load_entry_taken_back_by_somebody CHECK ((taken_back_at IS NULL) = (taken_back_by IS NULL));
+
+/**
+ * Taken back, by whoever recorded it while he may still read the boy's load, or by whoever may
+ * record one for him in the same voice: the staff the staff's, the boy his own (db/60). An entry
+ * already put right is not: the one that stands in its place is. What it replaced stays replaced.
+ */
+CREATE OR REPLACE FUNCTION load_entry_take_back(p_entry uuid) RETURNS TABLE (ok boolean, reason text) AS $$
+DECLARE e load_entry%ROWTYPE; v_team text; v_me uuid := app_user_id(); v_no text; nil constant uuid := '00000000-0000-0000-0000-000000000000';
+BEGIN
+  SELECT * INTO e FROM load_entry x WHERE x.id = p_entry FOR UPDATE;
+  SELECT p.team_code INTO v_team FROM player p WHERE p.id = e.player_id;
+  v_no := CASE
+    WHEN e.id IS NULL OR v_me IS NULL OR app_pad_scoped() OR NOT app_can('player.workload.read', e.school_id, v_team, e.player_id, nil)
+         OR (player_departure_open(e.player_id, e.school_id) AND NOT player_departed_reader_kept(e.player_id, e.school_id)) THEN 'no_such_entry'
+    WHEN e.recorded_by <> v_me
+         AND NOT (app_can('player.workload.write', e.school_id, v_team, e.player_id, nil)
+                  AND e.recorded_as = CASE WHEN EXISTS (SELECT 1 FROM public_name_live_link(v_me, e.player_id, 'selfaccess')) THEN 'self' ELSE 'staff' END) THEN 'not_permitted'
+    WHEN e.taken_back_at IS NOT NULL THEN 'already_taken_back'
+    WHEN EXISTS (SELECT 1 FROM load_entry n WHERE n.supersedes = e.id) THEN 'already_put_right' END;
+  IF v_no IS NULL THEN UPDATE load_entry x SET taken_back_at = now(), taken_back_by = v_me WHERE x.id = e.id; END IF;
+  RETURN QUERY SELECT v_no IS NULL, v_no;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** Nobody puts right an entry somebody has just taken back: that would give the boy the load again. */
+CREATE OR REPLACE FUNCTION load_entry_stands() RETURNS trigger AS $$
+DECLARE v_gone timestamptz;
+BEGIN
+  NEW.taken_back_at := NULL; NEW.taken_back_by := NULL;
+  -- Locked before it is looked at, so one being taken back at this moment is waited for.
+  SELECT e.taken_back_at INTO v_gone FROM load_entry e WHERE e.id = NEW.supersedes FOR SHARE;
+  IF v_gone IS NOT NULL THEN RAISE EXCEPTION 'load_entry_taken_back' USING ERRCODE = 'check_violation'; END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+DROP TRIGGER IF EXISTS load_entry_stands ON load_entry;
+CREATE TRIGGER load_entry_stands BEFORE INSERT ON load_entry
+  FOR EACH ROW EXECUTE FUNCTION load_entry_stands();
+
+-- Every figure of load reads load_day: load_summary(), load_weeks() and workload().
+DO $load_day$
+DECLARE v text := pg_get_viewdef('load_day'::regclass);
+BEGIN
+  IF position('taken_back_at IS NULL' IN v) > 0 THEN RETURN; END IF;
+  IF md5(regexp_replace(btrim(v), '\s+', ' ', 'g')) <> '95f6433e6dfc1bba6533ebad963d8597' THEN
+    RAISE EXCEPTION 'db/229: load_day is not db/60''s; read what changed it before pasting';
+  END IF;
+  v := regexp_replace(v, '(\(NOT \(EXISTS \( SELECT 1\s+FROM load_entry n\s+WHERE \(n\.supersedes = (\w+)\.id\)\)\)\))', '(\1 AND \2.taken_back_at IS NULL)', 'g');
+  IF (length(v) - length(replace(v, 'taken_back_at', ''))) / 13 <> 1 THEN RAISE EXCEPTION 'db/229: load_day was not changed in its one place'; END IF;
+  EXECUTE 'CREATE OR REPLACE VIEW load_day WITH (security_invoker = true) AS ' || v;
+END $load_day$;
+
 -- ── Who may call what ──────────────────────────────────────────────
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['fixture_ground_name(uuid)', 'school_drivers()', 'trip_driver_name(uuid)', 'trip_manifest_state(uuid)', 'trip_return_set(uuid,timestamptz)'];
-  own constant text[] := ARRAY['trip_change_told()', 'trip_back_on()', 'trip_vehicle_fits()'];
+  app constant text[] := ARRAY['fixture_ground_name(uuid)', 'school_drivers()', 'trip_driver_name(uuid)', 'trip_manifest_state(uuid)', 'trip_return_set(uuid,timestamptz)', 'load_entry_take_back(uuid)'];
+  own constant text[] := ARRAY['trip_change_told()', 'trip_back_on()', 'trip_vehicle_fits()', 'load_entry_stands()'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);

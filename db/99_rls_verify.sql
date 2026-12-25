@@ -74080,7 +74080,8 @@ $m130$;
   --   (changed) a booked trip's new time, told once to each who reads the trip, old and new; a new vehicle, to its driver alone
   --   (off)     called off, and put back on, told once each way to each who reads the trip; whoever books it alone
   --   (back)    the return time alone, once it has left, by its driver or whoever books it, told once to each other reader
-  --   (pad)     a phone lent for one match's scoring is answered by none of the five
+  --   (load)    a load taken back: by whom, the row kept, and no figure of load that still counts it
+  --   (pad)     a phone lent for one match's scoring is answered by none of the six
   DECLARE
     v1 uuid; v2 uuid; d0 timestamptz;
     sch uuid; oth uuid; g uuid; m uuid; m2 uuid; t uuid; t2 uuid; boy uuid; mate uuid; lad uuid; v text; r record; n int; seen int := 0;
@@ -74288,11 +74289,45 @@ $m130$;
     PERFORM _as(_v212_id('wdriver'));
     PERFORM _assert((SELECT x.reason FROM trip_return_set(t, now() + interval '30 minutes') x) = 'already_back', '§209 (back): a trip long over is moved');
 
+    -- (load): the wrong boy's load, taken back by who recorded it or may record it for him; kept, and in no figure
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''workload_monitoring'', %L, true, ''verify db/229'')', sch));
+    v1 := _v212_sql(format('INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (%L, ''selfaccess'', %L, sa_today() - 30) RETURNING id', _v212_id('sboy'), sch));
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_by, valid_from)
+      VALUES (%L, %L, ''self'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), %3$L, sa_today() - 30)', v1, boy, _v212_id('wprincipal')));
+    PERFORM _as(_v212_id('wfitness'));
+    INSERT INTO load_entry (player_id, kind, on_date, band) VALUES (boy, 'nets', sa_today(), '24_36') RETURNING id INTO v1;
+    INSERT INTO load_entry (player_id, kind, on_date, band, supersedes) VALUES (boy, 'nets', sa_today(), 'lt12', v1) RETURNING id INTO v2;
+    PERFORM _assert((SELECT x.reason FROM load_entry_take_back(v1) x) = 'already_put_right', '§209 (load): an entry already put right is taken back');
+    FOR r IN SELECT * FROM (VALUES ('pwboy', 'not_permitted'), ('sboy', 'not_permitted'), ('waway', 'no_such_entry'), ('slad', 'no_such_entry'), ('wdriver', 'no_such_entry'), ('wmedia', 'no_such_entry')) x(who, says) LOOP
+      PERFORM _as(_v212_id(r.who));
+      PERFORM _assert((SELECT x.reason FROM load_entry_take_back(v2) x) = r.says, format('§209 (load): %s is answered %s', r.who, (SELECT x.reason FROM load_entry_take_back(v2) x)));
+    END LOOP;
+    PERFORM _as(_v212_id('wcoach'));
+    PERFORM _assert((SELECT x.units_7d FROM load_summary(boy) x) = load_band_units('lt12') AND (SELECT sum(x.units) FROM load_weeks(boy, 2) x) = load_band_units('lt12'), '§209 (load): the load is not in his figures to begin with');
+    PERFORM _assert((SELECT x.ok FROM load_entry_take_back(v2) x), '§209 (load): his coach can''t take back a load the fitness coach recorded');
+    PERFORM _assert((SELECT x.reason FROM load_entry_take_back(v2) x) = 'already_taken_back', '§209 (load): taken back twice');
+    PERFORM _assert((SELECT x.units_7d FROM load_summary(boy) x) = 0 AND (SELECT coalesce(sum(x.units), 0) FROM load_weeks(boy, 2) x) = 0
+      AND (SELECT coalesce(max(w.units_7d), 0) FROM workload('1XI') w WHERE w.player_id = boy) = 0, '§209 (load): a load taken back is still in his figures');
+    PERFORM _assert((SELECT count(*) = 2 AND count(*) FILTER (WHERE x.taken_back_at IS NOT NULL AND x.taken_back_by = _v212_id('wcoach')) = 1 FROM load_entry x WHERE x.player_id = boy), '§209 (load): the row isn''t kept and marked');
+    BEGIN
+      INSERT INTO load_entry (player_id, kind, on_date, band, supersedes) VALUES (boy, 'nets', sa_today(), '36plus', v2);
+      PERFORM _assert(false, '§209 (load): a load taken back is put right');
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'load_entry_taken_back', '§209 (load): refused with ' || SQLERRM);
+    END;
+    -- his own is his own: the boy takes his back, and the staff don't
+    PERFORM _as(_v212_id('sboy'));
+    INSERT INTO load_entry (player_id, kind, on_date, band, taken_back_at, taken_back_by) VALUES (boy, 'nets', sa_today(), '12_24', now(), app_user_id()) RETURNING id INTO v1;
+    PERFORM _assert((SELECT x.taken_back_at IS NULL AND x.recorded_as = 'self' FROM load_entry x WHERE x.id = v1), '§209 (load): an entry is written as taken back already, or not as his own');
+    PERFORM _as(_v212_id('wcoach'));
+    PERFORM _assert((SELECT x.reason FROM load_entry_take_back(v1) x) = 'not_permitted', '§209 (load): the coach takes back what the boy said himself');
+    PERFORM _as(_v212_id('sboy'));
+    PERFORM _assert((SELECT x.ok FROM load_entry_take_back(v1) x), '§209 (load): the boy can''t take his own back');
+
     -- (pad)
     PERFORM _as(_v212_id('wtransportcoordinator'));
     PERFORM set_config('app.scope', 'pad', true);
     PERFORM _assert(app_pad_scoped() AND fixture_ground_name(m) IS NULL AND trip_driver_name(t) IS NULL AND (SELECT count(*) FROM school_drivers()) = 0
-      AND (SELECT count(*) FROM trip_manifest_state(t)) = 0 AND (SELECT x.reason FROM trip_return_set(t, now()) x) = 'no_such_trip', '§209 (pad): a pad credential is answered');
+      AND (SELECT count(*) FROM trip_manifest_state(t)) = 0 AND (SELECT x.reason FROM trip_return_set(t, now()) x) = 'no_such_trip' AND (SELECT x.reason FROM load_entry_take_back(v2) x) = 'no_such_entry', '§209 (pad): a pad credential is answered');
     PERFORM set_config('app.scope', '', true);
 
     PERFORM _v212_do(format('UPDATE trip SET cancelled_at = now() WHERE id = %L', t));

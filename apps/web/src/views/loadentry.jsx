@@ -2,7 +2,8 @@
  * Record a session's load, on Squad under the side's load: for whoever may
  * write one (player.workload.write, by a staff role that covers the boy), at a
  * school that has switched workload monitoring on. Asked once, then written; what
- * was recorded in the last fortnight is listed, and a wrong one is put right there.
+ * was recorded in the last fortnight is listed, and a wrong one is put right or
+ * taken back there: taken back, it stays on the list, marked, and counts in nothing.
  *
  * A boy who is injured has no load on this page (Kameel, 21 Dec), so neither do
  * his entries here, and nobody's are listed until it is known who is injured.
@@ -13,7 +14,7 @@ import { api, signedIn } from "../lib/api.js";
 import { useFeatures } from "../lib/features.js";
 import { humanDay } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
-import { LOAD_BANDS, LOAD_EFFORTS, LOAD_KINDS, loadAsk, loadBody, loadProblem, loadRefusal, loadWords } from "../lib/loadEntry.js";
+import { LOAD_BANDS, LOAD_EFFORTS, LOAD_KINDS, loadAsk, loadBody, loadProblem, loadRefusal, loadWords, takeBackAsk } from "../lib/loadEntry.js";
 import { loadMarks, mayReadLoad, mayReadStatus } from "../lib/loadChip.js";
 import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { saDate } from "../lib/saTime.js";
@@ -38,6 +39,7 @@ function RecordForm({ role, boys }) {
   const [f, setF] = useState(null);
   const [fixing, setFixing] = useState(null);   // the entry being put right
   const [asking, setAsking] = useState(false);
+  const [taking, setTaking] = useState(null);   // the id of the entry being taken back
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(null);
   const entries = useLive("load_entries", role, nonce);
@@ -51,7 +53,7 @@ function RecordForm({ role, boys }) {
   const held = entries.rows.some((e) => known.get(e.playerId)?.restricted === true);
 
   const set = (k) => (e) => { setF((x) => ({ ...x, [k]: e.target.value })); setAsking(false); };
-  const open = (entry) => { setFixing(entry); setF(entry ? { ...empty(), ...entry } : empty()); setAsking(false); setSaid(null); };
+  const open = (entry) => { setFixing(entry); setTaking(null); setF(entry ? { ...empty(), ...entry } : empty()); setAsking(false); setSaid(null); };
   const close = () => { setF(null); setFixing(null); setAsking(false); };
   const check = () => {
     const problem = loadProblem(f, saDate(Date.now()) ?? "");
@@ -67,6 +69,15 @@ function RecordForm({ role, boys }) {
       close();
     } catch (e) { setSaid({ bad: true, text: loadRefusal(e) }); setAsking(false); }
     finally { setBusy(false); setNonce((n) => n + 1); }
+  };
+  const takeBack = async (e) => {
+    if (busy) return;
+    setBusy(true); setSaid(null);
+    try {
+      await api(`/api/load-entry/${e.id}/take-back`, { method: "POST", body: {} });
+      setSaid({ text: `Taken back from ${boyOf(e.playerId)?.name}: ${loadWords(e)}.` });
+    } catch (x) { setSaid({ bad: true, text: loadRefusal(x) }); }
+    finally { setTaking(null); setBusy(false); setNonce((n) => n + 1); }
   };
   const pick = (k, label, options, blank) => (
     <div>
@@ -101,7 +112,7 @@ function RecordForm({ role, boys }) {
             {pick("effort", "How hard", LOAD_EFFORTS, "Not said")}
             {type("minutes", "Minutes, if you know", { type: "number", inputMode: "numeric", min: 1, max: 600 })}
           </div>
-          {asking && <p data-testid="load-ask" style={{ ...dNote(), color: D.textPrimary }}>{fixing ? `Put this right? It was: ${loadWords(fixing)}. It will be: ` : "Record this? "}{loadAsk(boyOf(f.playerId)?.name, f)}{fixing ? "" : " An entry can be put right afterwards, but not taken off him."}</p>}
+          {asking && <p data-testid="load-ask" style={{ ...dNote(), color: D.textPrimary }}>{fixing ? `Put this right? It was: ${loadWords(fixing)}. It will be: ` : "Record this? "}{loadAsk(boyOf(f.playerId)?.name, f)}{fixing ? "" : " It can be put right, or taken back, afterwards."}</p>}
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
             {asking ? <DBtn onClick={save} disabled={busy} testid="load-yes">{busy ? "Saving…" : fixing ? "Yes, put it right" : "Yes, record it"}</DBtn>
               : <DBtn onClick={check} testid="load-check">{fixing ? "Put it right" : "Record it"}</DBtn>}
@@ -120,9 +131,23 @@ function RecordForm({ role, boys }) {
               <li key={e.id} data-testid={`load-entry-${e.id}`} style={{ borderTop: `1px solid ${D.border}`, padding: "6px 0", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
                 <span style={{ flex: "1 1 200px", minWidth: 0, ...T.role.body, color: D.textPrimary }}>
                   <b style={{ fontWeight: 600 }}>{boyOf(e.playerId).name}</b>, {humanDay(e.onDate)}<br/>
-                  <span style={{ color: D.textSecondary }}>{loadWords(e)}{e.mine ? "" : " · by somebody else on the staff"}</span>
+                  <span style={{ color: D.textSecondary }}>{loadWords(e)}{e.mine ? "" : " · by somebody else on the staff"}{e.takenBack && <b data-testid={`load-gone-${e.id}`} style={{ display: "block", fontWeight: 600 }}>Taken back. It counts in none of his figures.</b>}</span>
                 </span>
-                <DBtn quiet onClick={() => open(e)} testid={`load-fix-${e.id}`}>Put right</DBtn>
+                {!e.takenBack && taking !== e.id && (
+                  <>
+                    <DBtn quiet onClick={() => open(e)} testid={`load-fix-${e.id}`}>Put right</DBtn>
+                    <DBtn quiet onClick={() => { close(); setSaid(null); setTaking(e.id); }} testid={`load-take-${e.id}`}>Take back</DBtn>
+                  </>
+                )}
+                {!e.takenBack && taking === e.id && (
+                  <div role="group" aria-label="Take this load back?" data-testid="load-take-ask" style={{ flex: "1 1 100%" }}>
+                    <p style={{ ...dNote(), color: D.textPrimary }}>{takeBackAsk(boyOf(e.playerId).name, e)}</p>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <DBtn onClick={() => takeBack(e)} disabled={busy} testid="load-take-yes">{busy ? "Saving…" : "Yes, take it back"}</DBtn>
+                      <DBtn quiet onClick={() => setTaking(null)} disabled={busy} testid="load-take-back">Back</DBtn>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

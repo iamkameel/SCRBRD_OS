@@ -572,6 +572,18 @@ try {
   const tokenOf = async (mail) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: mail, deviceId: "consent-load" }) })).json()).token;
   const asked = async (mail) => (await (await fetch(`${API}/api/read/load_entries`, { headers: { authorization: `Bearer ${await tokenOf(mail)}` } })).json());
   ok("his mother, who reads his load, is not given the staff's list; his coach is", (await asked("parent.whitfield@example.invalid")).rows?.length === 0 && (await asked("coach@example.invalid")).rows?.length === 1);
+  // The wrong boy's: taken back, kept on the list and marked, and out of his figures (db/229).
+  const figure = async () => Number((await (await fetch(`${API}/api/read/load?playerId=${WHITFIELD}`, { headers: { authorization: `Bearer ${await tokenOf(FIT_MAIL)}` } })).json()).rows?.[0]?.units_7d);
+  const before = await figure();
+  await tid(fit.page, `load-take-${two[1].id}`).click({ timeout: 5000 });
+  ok("taking it back is asked once, with the boy and what it was", /Take this load back from James Whitfield\? .*under 12 balls/.test(await tid(fit.page, "load-take-ask").innerText()) && (await loads()).length === 2, await tid(fit.page, "load-take-ask").innerText());
+  const fl3 = await floors(fit.page, "load-record");
+  ok("the question keeps the floors, and nothing runs off the side", fl3.small.length === 0 && fl3.tiny.length === 0 && await fit.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), [...fl3.small, ...fl3.tiny].join(" · "));
+  await tid(fit.page, "load-take-yes").click();
+  ok("it stays on the list, marked, with nothing left to press", await tid(fit.page, `load-gone-${two[1].id}`).waitFor({ timeout: 8000 }).then(() => true, () => false) && await tid(fit.page, `load-fix-${two[1].id}`).count() === 0 && await tid(fit.page, `load-take-${two[1].id}`).count() === 0);
+  const [gone] = await q(`select taken_back_by from load_entry where id = $1`, [two[1].id]);
+  const after = await figure();
+  ok("the row is kept with who took it back, and his figure has lost the load", gone?.taken_back_by === U_FIT && before - after > 0, `${before} then ${after}`);
   // An injured boy's load is on no screen until his injury is closed, his entries among it.
   await tid(fit.page, "load-record-open").click();
   await tid(fit.page, "load-playerId").selectOption(PILLAY);

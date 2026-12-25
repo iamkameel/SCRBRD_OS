@@ -1303,6 +1303,7 @@ const PLAYER_ROUTES = [
   // coach for his group, the boy for himself. load_entry's policy and stamp
   // decide everything; the module gate is here and in the stamp.
   [/^\/api\/load-entry$/,                           "POST", load.entry, "workload_monitoring"],
+  [/^\/api\/load-entry\/([^/]+)\/take-back$/,       "POST", load.takeBack, "workload_monitoring"],
   // Health monitoring's own consent, for one child: his guardian, the office
   // from its forms, or he himself from eighteen. NOT module-gated, as the
   // scouting consent below is not: a withdrawal a school could switch off by
