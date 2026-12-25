@@ -213,6 +213,7 @@ function asTraining(r) {
     drills: r.drills ?? [],
     notes: r.notes,
     cancelled: r.cancelled,
+    mayChange: r.may_change === true,
     // The register is a SEPARATE read behind player.profile.read, because it
     // is a list of named minors and this row is a noticeboard fact. Merging
     // them here would undo the split the schema exists to make: a parent could

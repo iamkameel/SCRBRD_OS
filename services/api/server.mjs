@@ -1328,6 +1328,7 @@ const PLAYER_ROUTES = [
   // could still schedule — the half-working setting smoke-modules.mjs
   // describes, found by making that walk try every module's write.
   [/^\/api\/training$/,                              "POST", training.schedule, "training"],
+  [/^\/api\/training\/([^/]+)\/change$/,          "POST", training.change, "training"],
   // GA-I26a A2 (db/105): a session's plan, keyed to the drill library and
   // replaced whole, and its register (never `injured`). Both under
   // team.training.run through the session (the team manager holds it, and

@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+/**
+ * Put right where the person stands (db/230; Kameel, 25 Dec 2026), each by the
+ * person it is for, on a phone at 390, from signing in.
+ *
+ *   1. THE COACH moves a session, cancels it and puts it back on; the boy's
+ *      parent is told each time, with the old and the new; a marked one says why
+ *      it can't be cancelled.
+ *
+ * Leaves the database as it found it.
+ *
+ *   node tools/migrate.mjs --reset --seed
+ *   pnpm build && node tools/smoke-browser-put-right-here.mjs
+ */
+import { chromium } from "playwright-core";
+import { launchOptions } from "./chromium.mjs";
+import { offline } from "./offline-browser.mjs";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname } from "node:path";
+import pg from "pg";
+import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { afterReads } from "./walk-wait.mjs";
+import { destLocator } from "./walk-nav.mjs";
+
+const WEB_PORT = port(4487);
+const API_PORT = port(9287);
+const API = `http://127.0.0.1:${API_PORT}`;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
+const SCHOOL = "11111111-1111-1111-1111-111111111111";
+const BOY = "aaaaaaaa-0000-0000-0000-000000000005";
+
+let pass = 0, fail = 0;
+const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
+const group = (t) => console.log("\n" + t);
+
+const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
+  env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development",
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "walk-not-a-key", WEB_ORIGIN: `http://localhost:${WEB_PORT}` },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+const apiErr = [];
+apiProc.stderr.on("data", (d) => apiErr.push(d.toString()));
+
+const web = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x").pathname;
+  let body, type;
+  try {
+    const f = join("apps/web/dist", url === "/" ? "index.html" : url);
+    body = await readFile(f);
+    type = TYPES[extname(f)] ?? "application/octet-stream";
+  } catch {
+    body = await readFile("apps/web/dist/index.html");
+    type = "text/html";
+  }
+  res.writeHead(200, { "content-type": type });
+  res.end(body);
+});
+await new Promise((r) => web.listen(WEB_PORT, r));
+
+const pool = new pg.Pool({ connectionString: ownerUrl() });
+const q = async (t, p) => (await pool.query(t, p)).rows;
+const browser = await chromium.launch({ ...launchOptions() });
+
+/** A sitting: its page, its errors, and every answer the API sent it. */
+async function open({ phone = false, theme = "floodlit", reduced = false } = {}) {
+  const ctx = await browser.newContext({
+    viewport: phone ? { width: 390, height: 844 } : { width: 1366, height: 900 },
+    ...(phone ? { isMobile: true, hasTouch: true } : {}),
+    ...(reduced ? { reducedMotion: "reduce" } : {}),
+  });
+  await offline(ctx);
+  const page = await ctx.newPage();
+  const errors = [], refusals = [], reads = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => {
+    const t = m.text();
+    if (/\[scrbrd\] getData\(/.test(t)) refusals.push(t);
+    if (m.type() === "error" && !/Failed to load resource/.test(t)) errors.push(`console.error: ${t}`);
+  });
+  page.on("response", (r) => { if (r.url().startsWith(API)) reads.push(r.text().then((t) => ({ url: r.url(), t }), () => ({ url: r.url(), t: "" }))); });
+  await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};
+    try { localStorage.setItem("scrbrd:theme", ${JSON.stringify(theme)}); } catch (e) {}`);
+  await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+  return { ctx, page, errors, refusals, reads };
+}
+const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+const inner = (page, id) => tid(page, id).innerText({ timeout: 4000 }).catch(() => "");
+const click = async (page, re, ms = 4000) => {
+  const l = page.locator("button:not([disabled])", { hasText: re }).first();
+  if (!(await l.count())) return false;
+  try { await l.click({ timeout: ms }); } catch { return false; }
+  await page.waitForTimeout(300);
+  return true;
+};
+async function signIn(page, email) {
+  await click(page, /Get Started|Log In/, 5000);
+  await page.waitForTimeout(500);
+  const re = new RegExp(email.replace(/[.]/g, "\\."));
+  if (!(await click(page, re, 3000))) await page.fill("#login-email", email);
+  await click(page, /^Sign In$/, 5000);
+  await afterReads(page, 2200);
+  return /Match Centre|Dashboard|Today|Matches/i.test(await page.$eval("body", (el) => el.innerText)) || (await tid(page, "persona-bar").count()) === 1;
+}
+async function go(page, key) {
+  const l = await destLocator(page, key);
+  if (!(await l.count())) return false;
+  try { await l.click({ timeout: 6000 }); } catch { return false; }
+  await afterReads(page, 1800);
+  return true;
+}
+/** Text under 12px, and controls under 44px, inside each root, as drawn. */
+async function floors(page, roots) {
+  return page.evaluate((sel) => {
+    const small = [], tiny = [];
+    for (const root of document.querySelectorAll(sel)) {
+      for (const n of [root, ...root.querySelectorAll("*")]) {
+        if (n.closest(".sr-only")) continue;
+        const cs = getComputedStyle(n);
+        const own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+        if (own && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
+        if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
+          const r = n.getBoundingClientRect();
+          if (r.height && r.height < 43.99) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+        }
+      }
+    }
+    return { small, tiny };
+  }, roots);
+}
+const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+const fits = async (page, what, roots) => {
+  const f = await floors(page, roots);
+  ok(`${what}: nothing past the edge, under 12px or tapped under 44px`, (await wide(page)) <= 0 && !f.small.length && !f.tiny.length, JSON.stringify([await wide(page), f]));
+};
+/** What this person's own notices say, by the API, about one subject. */
+async function told(email, subject) {
+  const t = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, deviceId: "put-right-here" }) })).json()).token;
+  const r = await (await fetch(`${API}/api/read/notifications`, { headers: { authorization: `Bearer ${t}` } })).json();
+  if (!t || !Array.isArray(r.rows)) throw new Error(`${email} could not read notices`);   // or "told nothing" proves nothing
+  const mine = r.rows.filter((n) => n.subject_id === subject);
+  // The list holds the words back until the notice is opened, as every fixture's does.
+  return Promise.all(mine.map(async (n) => {
+    const o = await (await fetch(`${API}/api/notifications/${n.id}/read`, { method: "POST", headers: { authorization: `Bearer ${t}` } })).json();
+    return `${n.title} | ${o.notice?.body}`;
+  }));
+}
+
+const S1 = "7a717000-0000-0000-0000-0000000230a1", S2 = "7a717000-0000-0000-0000-0000000230a2";
+async function cleanup() {
+  await q(`delete from notification where subject_id = any($1)`, [[S1, S2]]);
+  await q(`delete from training_session where id = any($1)`, [[S1, S2]]);
+}
+
+try {
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(`${API}/api/health`).then((x) => x.json()); if (r?.db === "ok") break; } catch { /* not up */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  await cleanup();
+  await q(`insert into training_session (id, school_id, team_code, title, starts_at, duration_min, venue, session_type)
+           values ($1, $3, '1XI', 'Walk nets', date_trunc('day', now()) + interval '5 days 13 hours', 60, 'Nets 1-3', 'batting'),
+                  ($2, $3, '1XI', 'Walk marked', now() - interval '2 days', 60, 'Nets 1-3', 'batting')`, [S1, S2, SCHOOL]);
+  await q(`insert into training_attendance (session_id, player_id, status) values ($1, $2, 'present')`, [S2, BOY]);
+
+  // ── 1. The coach, a session ─────────────────────────────────────
+  group("1. The coach moves a session, cancels it, and puts it back on");
+  const c = await open({ phone: true });
+  const C = c.page;
+  ok("the 1XI coach signs in at 390", await signIn(C, "coach@example.invalid"));
+  ok("Training opens", await go(C, "training"));
+  await tid(C, `session-change-${S1}`).click();
+  const card = tid(C, `change-session-${S1}`);
+  await card.getByLabel("Time").fill("16:30");
+  await card.getByLabel("Place").fill("Main Field");
+  await tid(C, `session-save-${S1}`).click();
+  ok("he is asked once, with the new time and who is told", /16:30, Main Field\? The side, their parents/.test(await inner(C, `session-ask-${S1}`)), await inner(C, `session-ask-${S1}`));
+  ok("...and nobody is told before he says yes", (await told("parent@example.invalid", S1)).length === 0);
+  await fits(C, "the form", `[data-testid="change-session-${S1}"]`);
+  await tid(C, `session-yes-${S1}`).click();
+  await afterReads(C, 1200);
+  ok("the card reads the new time and place", /16:30.*Main Field/.test(await inner(C, `training-session-${S1}`)));
+  let n = await told("parent@example.invalid", S1);
+  ok("the boy's parent is told once, the old and the new", n.length === 1 && /at 16:30, Main Field\. It was .*at 15:00, Nets 1-3\./.test(n[0]), n.join(" / "));
+  await tid(C, `session-cancel-${S1}`).click();
+  await tid(C, `session-yes-${S1}`).click();
+  await afterReads(C, 1200);
+  ok("cancelled, it stays on the schedule and says so, with no register to take", /Cancelled/i.test(await inner(C, `training-session-${S1}`)) && await tid(C, `register-open-${S1}`).count() === 0);
+  await tid(C, `session-back-${S1}`).click();
+  await tid(C, `session-yes-${S1}`).click();
+  await afterReads(C, 1200);
+  ok("put back on, its register can be taken again", await tid(C, `register-open-${S1}`).count() === 1);
+  n = await told("parent@example.invalid", S1);
+  ok("the parent is told of each, once", n.length === 3 && n.some((x) => /^Training cancelled/.test(x)) && n.some((x) => /^Training back on/.test(x)), n.join(" / "));
+  ok("another side's coach is told nothing", (await told("u14coach@example.invalid", S1)).length === 0);
+  await tid(C, `session-cancel-${S2}`).click();
+  await tid(C, `session-yes-${S2}`).click();
+  await C.waitForTimeout(800);
+  ok("one with a marked register says it took place", /register is marked/.test(await inner(C, `session-said-${S2}`)), await inner(C, `session-said-${S2}`));
+  ok("no errors on the page", c.errors.length === 0, c.errors.join(" | "));
+  await c.ctx.close();
+  // ── next ──
+} catch (e) {
+  fail++; console.log("  ✗ the walk stopped:", e.message.slice(0, 600));
+} finally {
+  await cleanup().catch((e) => { fail++; console.log("  ✗ cleanup:", e.message); });
+  await browser.close(); web.close(); apiProc.kill(); await pool.end();
+}
+if (fail && apiErr.length) console.log(apiErr.join("").slice(-800));
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -74070,6 +74070,94 @@ $m130$;
   -- └── db/228 (section 208) ─────────────────────────────────────────
 
 
+  -- ┌── db/230 (section 210) ──────────────────────────────────┐
+  RAISE NOTICE '%', pg_temp._v_section('§210 Put right where the person stands (db/230)');
+  --   (moved)     a session to come moved by whoever arranges it: its side is told once, old and new, nobody else, no title
+  --   (off)       cancelled, and put back on; a resend tells nobody; a cancelled one takes no register and no load
+  --   (marked)    one whose register is marked can be corrected and not cancelled, nor moved to a day to come
+  --   (who)       a parent, a boy of the side, another side's coach and another school's office change nothing
+  DECLARE
+    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    U14 constant uuid := '88888888-0000-0000-0000-00000000000b'; OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
+    WES constant uuid := '88888888-0000-0000-0000-00000000000d'; BOY constant uuid := 'aaaaaaaa-0000-0000-0000-000000000005';
+    BOYU constant uuid := '88888888-0000-0000-0000-000000000009';
+    sch constant uuid := '11111111-1111-1111-1111-111111111111';
+    s1 uuid; s2 uuid; v text; n int; who uuid;
+    f_told constant text := 'SELECT count(*) FROM notification WHERE subject_kind = ''training'' AND subject_id = %L';
+    f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY ctid DESC LIMIT 1';
+  BEGIN
+    PERFORM _as(COACH);
+    INSERT INTO training_session (school_id, team_code, title, starts_at, duration_min, venue, session_type)
+    VALUES (sch, '1XI', 'V230 nets for Thabo Named', date_trunc('hour', now()) + interval '3 days', 60, 'Nets 1-3', 'batting') RETURNING id INTO s1;
+    INSERT INTO training_session (school_id, team_code, title, starts_at, duration_min, venue, session_type)
+    VALUES (sch, '1XI', 'V230 past', now() - interval '2 days', 60, 'Nets 1-3', 'batting') RETURNING id INTO s2;
+
+    -- (who)
+    FOREACH who IN ARRAY ARRAY[PARENT, U14, WES, BOYU] LOOP
+      PERFORM _as(who);
+      UPDATE training_session SET cancelled = true WHERE id = s1;
+      GET DIAGNOSTICS n = ROW_COUNT;
+      PERFORM _assert(n = 0, format('§210 (who): %s cancelled the 1XI''s session', who));
+    END LOOP;
+
+    -- (moved)
+    PERFORM _as(COACH);
+    UPDATE training_session SET starts_at = starts_at + interval '1 day', venue = 'Main Field' WHERE id = s1;
+    v := _v212_sql(format(f_last, s1));
+    PERFORM _assert(_v212_sql(format(f_told, s1)) = '1' AND v ~ '^Training changed · 1XI \| 1XI training is now on .*, Main Field\. It was .*, Nets 1-3\.$',
+      format('§210 (moved): %s', v));
+    PERFORM _assert(v !~ 'Thabo|V230', '§210 (moved): the notice repeats what the coach wrote');
+    UPDATE training_session SET starts_at = starts_at, venue = 'Main Field' WHERE id = s1;
+    PERFORM _assert(_v212_sql(format(f_told, s1)) = '1', '§210 (moved): a resend told them again');
+    FOREACH who IN ARRAY ARRAY[COACH, PARENT, BOYU, OFFICE] LOOP
+      PERFORM _as(who);
+      PERFORM _assert((SELECT count(*) FROM my_notifications WHERE subject_id = s1) = 1, format('§210 (moved): %s can see it and was not told', who));
+    END LOOP;
+    FOREACH who IN ARRAY ARRAY[U14, WES] LOOP
+      PERFORM _as(who);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_notifications WHERE subject_id = s1)
+                      AND NOT EXISTS (SELECT 1 FROM training_session WHERE id = s1), format('§210 (moved): %s is of another side, and was told', who));
+    END LOOP;
+    PERFORM _as(COACH);
+    BEGIN
+      UPDATE training_session SET starts_at = now() - interval '1 hour' WHERE id = s1;
+      RAISE EXCEPTION '§210 (moved): into the past';
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'starts_in_past', '§210 (moved): ' || SQLERRM); END;
+
+    -- (off)
+    UPDATE training_session SET cancelled = true WHERE id = s1;
+    UPDATE training_session SET cancelled = true WHERE id = s1;
+    PERFORM _assert(_v212_sql(format(f_told, s1)) = '2' AND _v212_sql(format(f_last, s1)) ~ '^Training cancelled · 1XI', '§210 (off): not told once');
+    BEGIN
+      UPDATE training_session SET venue = 'Nets 1-3' WHERE id = s1;
+      RAISE EXCEPTION '§210 (off): a cancelled one moved';
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'session_cancelled', '§210 (off): ' || SQLERRM); END;
+    BEGIN
+      INSERT INTO training_attendance (session_id, player_id, status) VALUES (s1, BOY, 'present');
+      RAISE EXCEPTION '§210 (off): a cancelled one took a register';
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'session_cancelled', '§210 (off): ' || SQLERRM); END;
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM pg_trigger WHERE tgrelid = ''load_entry''::regclass AND tgname = ''load_entry_session_is_on'' AND tgenabled = ''O''') = '1',
+      '§210 (off): nothing stops a load against it');
+    UPDATE training_session SET cancelled = false WHERE id = s1;
+    PERFORM _assert(_v212_sql(format(f_told, s1)) = '3' AND _v212_sql(format(f_last, s1)) ~ '^Training back on · 1XI', '§210 (off): back on, and not told');
+
+    -- (marked)
+    INSERT INTO training_attendance (session_id, player_id, status) VALUES (s2, BOY, 'present');
+    BEGIN
+      UPDATE training_session SET cancelled = true WHERE id = s2;
+      RAISE EXCEPTION '§210 (marked): cancelled over its register';
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'register_marked', '§210 (marked): ' || SQLERRM); END;
+    BEGIN
+      UPDATE training_session SET starts_at = now() + interval '1 day' WHERE id = s2;
+      RAISE EXCEPTION '§210 (marked): moved to a day to come';
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'register_marked', '§210 (marked): ' || SQLERRM); END;
+    UPDATE training_session SET venue = 'Nets 4-5', starts_at = starts_at - interval '1 hour' WHERE id = s2;
+    PERFORM _assert(_v212_sql(format('SELECT venue FROM training_session WHERE id = %L', s2)) = 'Nets 4-5' AND _v212_sql(format(f_told, s2)) = '0',
+      '§210 (marked): not corrected, or somebody told of a day gone');
+  END;
+  -- └── db/230 (section 210) ──────────────────────────────────┘
+
+
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;

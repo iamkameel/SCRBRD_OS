@@ -5734,6 +5734,22 @@ lists 228 in `services/api/expected-migrations.json` goes after it. No app waits
 back,** nothing: the older API and app work with it.
 <!-- ── end db/228 ── -->
 
+<!-- ── db/230: put right where the person stands ── -->
+#### Put right where the person stands (db/230)
+
+`db/230_put_right.sql` (branch claude/wip-putright-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **A training session** can be cancelled, put back on, or moved to another day, time or place, by
+  whoever may schedule one for that side. The side is told once for each change, old and new, in a
+  notice that repeats nothing the coach wrote. One whose register is marked can be corrected and not
+  cancelled. A cancelled one takes no register and no load.
+- Its proof is db/99 §210; its walk is `browser-put-right-here`.
+
+**Paste it after db/229, as the schema owner, as one run, before the app that asks for it.** It can be
+pasted again. **To go back,** put the older API and app back: they never change these rows, so nothing
+fires.
+<!-- ── end db/230 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

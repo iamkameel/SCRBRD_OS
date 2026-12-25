@@ -674,6 +674,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-injuries",
   // Stitch slice 33: Training as Schedule, Drills and Register, with the DD-19 load chip.
   "browser-training",
+  // Put right where the person stands (db/230): a training session, by its coach at 390.
+  "browser-put-right-here",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
@@ -960,6 +962,7 @@ const WEIGHTS = {
   "browser-names-apart": 120,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
+  "browser-put-right-here": 60,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
