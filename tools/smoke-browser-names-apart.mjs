@@ -308,7 +308,12 @@ try {
   await at(c.page, `mc-open-${MATCH}`).first().tap({ timeout: 10000 });
   await at(c.page, "mc-finish").first().tap({ timeout: 20000 });
   ok("confirmed", await waitFor(async () => /^Confirmed\./.test(await words(at(c.page, "mc-finish-said"))), 30000), await words(at(c.page, "mc-finish-said")));
-  await pickTab(c.page, "card").catch(() => pickTab(c.page, "scorecard"));
+  await waitFor(async () => (await at(c.page, "mc-potm-suggestions").count()) > 0, 10000);
+  const potm = (await c.page.locator('[data-testid^="mc-potm-option-"]').allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+  ok("Player of the Match tells the two apart", potm.some((t) => marked("91").test(t)) && potm.some((t) => marked("92").test(t)), potm.join(" | "));
+  await at(c.page, "mc-potm-choose").first().scrollIntoViewIfNeeded().catch(() => {});
+  await shot(c.page, "coach-player-of-the-match");
+  await pickTab(c.page, "scorecard");
   await c.page.waitForTimeout(1000);
   await at(c.page, "mc-innings-0").first().tap({ timeout: 3000 }).catch(() => {});
   const card = await body(c.page);
