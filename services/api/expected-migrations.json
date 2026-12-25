@@ -218,5 +218,6 @@
   "227_toss_taken_back.sql",
   "228_bowling_day_one_day.sql",
   "229_where_and_who_drives.sql",
-  "230_put_right.sql"
+  "230_put_right.sql",
+  "231_ground_log.sql"
 ]

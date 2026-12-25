@@ -31152,6 +31152,30 @@ CREATE OR REPLACE FUNCTION _v221_told(p_match uuid) RETURNS text AS $$
 $$ LANGUAGE sql;
 -- └── db/221 (section 201) helpers ─────────────────────────────────────────
 
+-- ┌── db/231 (section 211) helpers ─────────────────────────────────────────
+-- The ground staff's log. People are §190's kind, tags starting l, at schools of their own (v212-l, v212-ll).
+CREATE OR REPLACE FUNCTION _v231_ground(p_name text DEFAULT 'V231 Oval') RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM ground WHERE name = %L', p_name))::uuid $$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v231_log(p_tag text, p_entry text, p_held interval DEFAULT '0', p_id uuid DEFAULT NULL, p_ground text DEFAULT 'V231 Oval') RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT code FROM ground_work_record(coalesce(p_id, gen_random_uuid()), _v231_ground(p_ground), p_entry::jsonb, (extract(epoch FROM p_held) * 1000)::bigint)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v231_undo(p_tag text, p_id uuid, p_held interval DEFAULT '0') RETURNS text AS $$
+  SELECT _v212_in(p_tag); SELECT ground_work_undo(p_id, (extract(epoch FROM p_held) * 1000)::bigint)
+$$ LANGUAGE sql;
+/** What the log has put on the ground's record: days ago rolled, by which roller, days ago mown. */
+CREATE OR REPLACE FUNCTION _v231_record() RETURNS text AS $$
+  SELECT coalesce(_v212_sql(format('SELECT coalesce((sa_today() - last_rolled)::text, ''-'') || ''/'' || coalesce(roller, ''-'') || ''/'' || coalesce((sa_today() - last_mown)::text, ''-'') || ''/'' || coalesce(grass_mm::text, ''-'') FROM ground_condition WHERE ground_id = %L', _v231_ground())), 'none')
+$$ LANGUAGE sql;
+/** One entry as a reader of the log has it. */
+CREATE OR REPLACE FUNCTION _v231_reads(p_tag text, p_id uuid) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT (SELECT l.kind || '|' || l.done_by || '|' || coalesce(l.entered_by, '-') || '|' || (l.undone_at IS NOT NULL) || '|' || (l.corrected_by IS NOT NULL) FROM ground_work_list(NULL, 14) l WHERE l.id = p_id)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v231_off(p_tag text, p_ground text DEFAULT 'V231 Oval') RETURNS text AS $$
+  SELECT _v212_in(p_tag); SELECT coalesce((SELECT string_agg(k.sentence, ' + ') FROM ground_keep_off() k WHERE k.ground_id = _v231_ground(p_ground)), 'nothing')
+$$ LANGUAGE sql;
+-- └── db/231 (section 211) helpers ─────────────────────────────────────────
+
 -- ┌── db/222 (section 202) helpers ──────────────────────────────────────
 -- Umpires and a scorer on a match. Its people are §190's kind (_v212_role(), every tag
 -- here starting um). Each asks as the person named, and answers ok or the refusal.
@@ -74639,6 +74663,134 @@ $m130$;
     PERFORM _assert((SELECT count(*) FROM adult_clearance x WHERE x.person_id = PARENT) = 3 AND NOT EXISTS (SELECT 1 FROM clearance_register(sch)), '§210 (driver): her own');
   END;
   -- └── db/230 (section 210) ──────────────────────────────────┘
+  -- ┌── db/231 (section 211) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§211 The ground staff''s log (db/231)');
+  DECLARE
+    sch uuid; oth uuid; a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); c uuid := gen_random_uuid(); d uuid := gen_random_uuid(); y uuid := gen_random_uuid(); v text; n int; k text;
+    ysay interval := now() - ((sa_today() - 1 + time '15:00') AT TIME ZONE 'Africa/Johannesburg');   -- since 15:00 yesterday
+    until_ text := to_char((now() + interval '30 hours') AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD"T"HH24:MI":00+02:00"');
+  BEGIN
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V231 Home', 'v212-l'), (gen_random_uuid(), 'V231 Away', 'v212-ll')$q$);
+    sch := _v212_school('l'); oth := _v212_school('ll');
+    PERFORM _v212_role('lman', 'facilities', sch); PERFORM _v212_role('ltwo', 'facilities', sch); PERFORM _v212_role('ldir', 'directorofsport', sch); PERFORM _v212_role('loffice', 'sportsadmin', sch);
+    PERFORM _v212_role('lcoach', 'coach', sch); PERFORM _v212_role('lmum', 'guardian', sch); PERFORM _v212_role('laway', 'coach', oth); PERFORM _v212_role('lawayman', 'facilities', oth); PERFORM _v212_role('lawaydir', 'directorofsport', oth);
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V231 Oval''), (%L, ''V231 Nets''), (%L, ''V231 Away Oval'')', sch, sch, oth));
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name, parent_id) VALUES (%L, ''V231 Pitch'', %L)', sch, _v231_ground()));
+    -- (a mother linked to a boy of the school, as the office links one)
+    PERFORM _v212_do(format('INSERT INTO player (school_id, team_code, full_name, born) VALUES (%L, ''1XI'', ''Verify TwoThirtyOne'', sa_today() - 6000)', sch));
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+      SELECT r.id, p.id, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment r, player p WHERE r.person_id = %L AND p.full_name = ''Verify TwoThirtyOne''', _v212_id('loffice'), _v212_id('lmum')));
+
+    -- (closed) neither table is reached, and the owner's functions are the owner's.
+    FOREACH k IN ARRAY ARRAY['ground_work', 'ground_work_put'] LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', k, 'SELECT, INSERT, UPDATE, DELETE'), format('§211 (closed): %s', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['ground_work_kept()', 'ground_work_stands(uuid)', 'ground_work_on_condition(uuid)'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§211 (closed): %s', k));
+    END LOOP;
+    SELECT string_agg(x.attname, ',') INTO v FROM pg_attribute x WHERE x.attrelid = 'ground_work'::regclass AND x.attnum > 0 AND NOT x.attisdropped AND x.attname ~ '(lat|lon|lng|place|position|location|gps|accuracy|missed)';
+    PERFORM _assert(v IS NULL, format('§211 (closed): the log holds where he was, or what he missed (%s)', v));
+
+    -- (who) written under facility.manage at the ground's school, and by nobody else.
+    FOREACH k IN ARRAY ARRAY['lcoach', 'lmum', 'laway', 'lawayman', 'lawaydir'] LOOP
+      PERFORM _assert(_v231_log(k, '{"kind":"roll"}') = 'not_permitted', format('§211 (who): %s wrote in the log', k));
+      BEGIN
+        PERFORM _v231_reads(k, a);
+        PERFORM _assert(k IN ('lawayman', 'lawaydir'), format('§211 (who): %s was answered', k));
+      EXCEPTION WHEN insufficient_privilege THEN PERFORM _assert(k NOT IN ('lawayman', 'lawaydir'), format('§211 (who): %s is refused his own school''s log', k)); END;
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM ground_work_staff(_v231_ground())), format('§211 (who): %s has the ground staff''s names', k));
+      BEGIN
+        PERFORM count(*) FROM ground_work_list(_v231_ground(), 14);
+        PERFORM _assert(false, format('§211 (who): %s read this ground''s log', k));
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    END LOOP;
+
+    -- (once) one tap, sent twice, is one row; somebody else can't take its key.
+    PERFORM _v212_do(format('INSERT INTO ground_condition (ground_id, school_id, last_rolled, roller, last_mown, grass_mm) VALUES (%L, %L, sa_today() - 5, ''light'', sa_today() - 4, 9)', _v231_ground(), sch));
+    PERFORM _assert(_v231_log('lman', '{"kind":"roll","method":"heavy","minutes":20}', p_id => a) = 'done' AND _v231_log('lman', '{"kind":"roll","method":"heavy","minutes":20}', p_id => a) = 'already', '§211 (once): said, and sent again');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM ground_work WHERE ground_id = %L', _v231_ground())) = '1', '§211 (once): a resend made two');
+    PERFORM _assert(_v231_log('ltwo', '{"kind":"water"}', p_id => a) = 'entry_invalid', '§211 (once): another man''s key');
+
+    -- (record) the ground's own record follows, the rest of it left alone, and is put back.
+    PERFORM _assert(_v231_record() = '0/heavy/4/9', '§211 (record): rolled: ' || _v231_record());
+    PERFORM _assert(_v231_log('ltwo', '{"kind":"roll","method":"light"}', '1 second', b) = 'done' AND _v231_record() = '0/heavy/4/9', '§211 (record): an earlier one overtook');
+    PERFORM _assert(_v231_undo('lman', a) = 'done' AND _v231_record() = '0/light/4/9', '§211 (record): undone, the one before it stands: ' || _v231_record());
+    PERFORM _assert(_v231_undo('ltwo', b) = 'done' AND _v231_record() = '5/light/4/9', '§211 (record): both undone, what was there before: ' || _v231_record());
+    PERFORM _v212_do(format('UPDATE ground_condition SET last_rolled = sa_today() - 1, roller = ''none'' WHERE ground_id = %L', _v231_ground()));
+    PERFORM _assert(_v231_log('lman', '{"kind":"mow","part":"pitch","heightMm":6}', p_id => c) = 'done' AND _v231_record() = '1/none/0/9', '§211 (record): what was said by hand since: ' || _v231_record());
+    PERFORM _assert(_v231_undo('lman', c) = 'done' AND _v231_record() = '1/none/4/9', '§211 (record): mown, undone: ' || _v231_record());
+    PERFORM _assert(_v231_log('lman', '{"kind":"mow"}', p_id => d, p_ground => 'V231 Nets') = 'done' AND _v212_sql(format('SELECT count(*) FROM ground_condition WHERE ground_id = %L', _v231_ground('V231 Nets'))) = '1'
+      AND _v231_undo('lman', d) = 'done' AND _v212_sql(format('SELECT count(*) FROM ground_condition WHERE ground_id = %L', _v231_ground('V231 Nets'))) = '0', '§211 (record): one the log made, put back to none');
+
+    -- (undo) his own, until midnight; kept, and once.
+    PERFORM _assert(_v231_log('lman', '{"kind":"water","method":"sprinkler","minutes":30}', ysay, y) = 'done', '§211 (undo): yesterday''s, kept on the phone');
+    PERFORM _assert(_v212_sql(format('SELECT to_char((done_at + interval ''1 millisecond'') AT TIME ZONE ''Africa/Johannesburg'', ''YYYY-MM-DD HH24:MI'') FROM ground_work WHERE id = %L', y)) = (sa_today() - 1)::text || ' 15:00', '§211 (undo): not the time it was done');
+    PERFORM _assert(_v231_undo('lman', y) = 'day_over', '§211 (undo): after midnight');
+    a := gen_random_uuid();
+    PERFORM _assert(_v231_log('lman', '{"kind":"covers","method":"on","wet":true}', p_id => a) = 'done' AND _v231_undo('ltwo', a) = 'not_permitted' AND _v231_undo('ldir', a) = 'not_permitted'
+      AND _v231_undo('laway', a) = 'no_such_entry', '§211 (undo): somebody else''s');
+    PERFORM _assert(_v231_undo('lman', a) = 'done' AND _v231_undo('lman', a) = 'already' AND _v231_reads('ldir', a) = 'covers|V212 Lman|-|true|false', '§211 (undo): it is not kept, struck through: ' || _v231_reads('ldir', a));
+
+    -- (correct) the next day: a new entry that names the old, both kept; and only one stands.
+    b := gen_random_uuid();
+    PERFORM _assert(_v231_log('lman', format('{"kind":"water","method":"by_hand","corrects":"%s"}', y), p_id => b) = 'done', '§211 (correct): his own, the next day');
+    PERFORM _assert(_v231_reads('ldir', y) = 'water|V212 Lman|-|false|true' AND _v231_reads('ldir', b) = 'water|V212 Lman|-|false|false', '§211 (correct): both are not kept');
+    PERFORM _assert(_v212_sql(format('SELECT (SELECT done_at FROM ground_work WHERE id = %L) = (SELECT done_at FROM ground_work WHERE id = %L)', y, b))::boolean, '§211 (correct): the time it was done moved');
+    PERFORM _assert(_v231_log('ltwo', format('{"kind":"water","corrects":"%s"}', y)) = 'already_corrected' AND _v231_undo('lman', a) = 'already'
+      AND _v231_log('lman', format('{"kind":"water","corrects":"%s"}', a)) = 'already_undone' AND _v231_log('lman', format('{"kind":"water","corrects":"%s"}', gen_random_uuid())) = 'no_such_entry', '§211 (correct): twice, or one that is gone');
+    PERFORM _assert(_v231_undo('lman', b) = 'done' AND _v231_reads('ldir', y) = 'water|V212 Lman|-|false|false', '§211 (correct): the correction undone, the first stands again');
+    c := gen_random_uuid(); d := gen_random_uuid();
+    PERFORM _assert(_v231_log('lman', '{"kind":"mow"}', ysay, c) = 'done' AND _v231_record() = '1/none/1/9' AND _v231_log('ltwo', format('{"kind":"none","corrects":"%s"}', c), p_id => d) = 'done'
+      AND _v231_record() = '1/none/4/9' AND _v231_reads('ldir', d) = 'none|V212 Lman|V212 Ltwo|false|false', '§211 (correct): it was never done: ' || _v231_record());
+
+    -- (kept) nothing deletes and nothing else is written over, the owner's hand included.
+    FOREACH k IN ARRAY ARRAY['DELETE FROM ground_work', 'TRUNCATE ground_work', 'UPDATE ground_work SET done_at = done_at - interval ''1 hour''', 'UPDATE ground_work SET undone_at = NULL WHERE undone_at IS NOT NULL',
+                             'UPDATE ground_work SET undone_at = now(), kind = ''roll'' WHERE undone_at IS NULL'] LOOP
+      BEGIN
+        PERFORM _v212_do(k);
+        PERFORM _assert(false, format('§211 (kept): %s', k));
+      EXCEPTION WHEN check_violation OR feature_not_supported THEN PERFORM _assert(SQLERRM LIKE 'ground_work is append-only%', format('§211 (kept): %s: %s', k, SQLERRM)); END;
+    END LOOP;
+
+    -- (fits) each kind has its own answers, and a correction or a "never done" its rules.
+    FOREACH k IN ARRAY ARRAY['{"kind":"dig"}', '{}', '{"kind":"water","method":"heavy"}', '{"kind":"covers"}', '{"kind":"none"}', '{"kind":"roll","mm":3}', '{"kind":"check","part":"toilets"}', '{"kind":"check","part":"bar","answer":"ok"}',
+                             '{"kind":"water","keepOffUntil":"2099-01-01T00:00:00Z"}', '{"kind":"feed_spray","keepOffUntil":"2099-01-01T00:00:00Z"}', '{"kind":"rain","mm":"lots"}', '{"kind":"water","minutes":0}', '[]'] LOOP
+      PERFORM _assert(_v231_log('lman', k) = 'entry_invalid', format('§211 (fits): %s: %s', k, _v231_log('lman', k)));
+    END LOOP;
+    PERFORM _assert(_v231_log('lman', '{"kind":"water"}', '32 days') = 'too_old' AND _v231_log('lman', '{"kind":"water","agoMs":-1}') = 'too_old', '§211 (fits): a time that is not his');
+
+    -- (office) entered for him: both names. The one named is one of this school's ground staff, or a name in words.
+    a := gen_random_uuid(); b := gen_random_uuid();
+    PERFORM _assert(_v231_log('loffice', format('{"kind":"mark","part":"creases","byId":"%s"}', _v212_id('lman')), p_id => a) = 'done' AND _v231_reads('ldir', a) = 'mark|V212 Lman|V212 Loffice|false|false', '§211 (office): both names: ' || _v231_reads('ldir', a));
+    PERFORM _assert(_v231_log('loffice', '{"kind":"rain","mm":12.5,"byName":"Mr V231"}', p_id => b) = 'done' AND _v231_reads('lman', b) = 'rain|Mr V231|V212 Loffice|false|false', '§211 (office): a name in words: ' || _v231_reads('lman', b));
+    PERFORM _assert(_v231_log('loffice', format('{"kind":"mark","byId":"%s"}', _v212_id('lcoach'))) = 'who_invalid' AND _v231_log('loffice', format('{"kind":"mark","byId":"%s"}', _v212_id('lawayman'))) = 'who_invalid'
+      AND _v231_log('loffice', format('{"kind":"mark","byId":"%s","byName":"Two V231"}', _v212_id('lman'))) = 'entry_invalid', '§211 (office): somebody who is not ground staff here');
+    PERFORM _v212_in('loffice');
+    PERFORM _assert((SELECT string_agg(s.name, ',') FROM ground_work_staff(_v231_ground()) s) = 'V212 Lman,V212 Ltwo', '§211 (office): who she may choose');
+    PERFORM _assert(_v231_undo('lman', a) = 'not_permitted' AND _v231_undo('loffice', a) = 'done', '§211 (office): whose it is to undo');
+
+    -- (order) sent in the order he tapped, a slow answer never puts the second before the first.
+    a := gen_random_uuid(); b := gen_random_uuid();
+    PERFORM _assert(_v231_log('ltwo', '{"kind":"water"}', '3 seconds', a) = 'done' AND _v231_log('ltwo', '{"kind":"roll"}', '4 seconds', b) = 'done'
+      AND _v212_sql(format('SELECT (SELECT done_at FROM ground_work WHERE id = %L) < (SELECT done_at FROM ground_work WHERE id = %L)', a, b))::boolean, '§211 (order): the second tap is before the first');
+
+    -- (keep off) the home side's readers have the sentence and no name; the visitors nothing. No time given, it stands until one is.
+    PERFORM _assert(_v231_off('lcoach') = 'nothing', '§211 (keep off): before anything was sprayed');
+    a := gen_random_uuid(); b := gen_random_uuid(); c := gen_random_uuid();
+    PERFORM _assert(_v231_log('lman', '{"kind":"feed_spray","method":"sprayed","agoMs":1000,"note":"V231 mixture"}', p_id => a) = 'done', '§211 (keep off): sprayed');
+    v := 'Sprayed ' || to_char((_v212_sql(format('SELECT done_at FROM ground_work WHERE id = %L', a)))::timestamptz AT TIME ZONE 'Africa/Johannesburg', 'Dy HH24:MI');
+    FOREACH k IN ARRAY ARRAY['lcoach', 'lmum', 'ldir', 'lman'] LOOP
+      PERFORM _assert(_v231_off(k) = v || '. Ask the groundsman before using this field.', format('§211 (keep off): %s reads %s', k, _v231_off(k)));
+    END LOOP;
+    PERFORM _assert(_v231_off('lcoach', 'V231 Pitch') = v || ', V231 Oval. Ask the groundsman before using this field.' AND _v231_off('lcoach', 'V231 Nets') = 'nothing', '§211 (keep off): a pitch on it: ' || _v231_off('lcoach', 'V231 Pitch'));
+    PERFORM _assert(_v231_off('laway') = 'nothing' AND _v231_off('lawaydir') = 'nothing', '§211 (keep off): the visiting school reads the log');
+    PERFORM _assert(_v231_log('lman', format('{"kind":"feed_spray","method":"sprayed","keepOffUntil":"%s","corrects":"%s"}', until_, a), p_id => b) = 'done'
+      AND _v231_off('lmum') = v || ': keep off until ' || to_char(until_::timestamptz AT TIME ZONE 'Africa/Johannesburg', 'Dy HH24:MI') || '.', '§211 (keep off): the time he set: ' || _v231_off('lmum'));
+    PERFORM _assert(_v231_log('ldir', format('{"kind":"feed_spray","method":"sprayed","safeNow":true,"corrects":"%s"}', b), p_id => c) = 'done' AND _v231_off('lmum') = 'nothing', '§211 (keep off): said to be safe');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM ground_keep_off()), '§211 (keep off): nobody signed in');
+  END;
+  -- └── db/231 (section 211) ─────────────────────────────────────────
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;
