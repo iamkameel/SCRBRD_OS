@@ -5377,6 +5377,27 @@ To stop: take `POSTMARK_SERVER_TOKEN` away and restart. What was waiting is drop
 switching on again sends nothing older.
 <!-- ── end db/214 ── -->
 
+<!-- ── db/218: the umpire's over, and a side that isn't eleven ── -->
+#### The umpire's over, and a side that isn't eleven (db/218)
+
+`db/218_umpires_over.sql` (branch claude/wip-pad2-1225). Not pasted yet.
+
+- **What it does.** SQL reads the pad's two new events as the pad does: an over the umpire
+  ended at five or seven balls is one over, and an innings ends when nobody is left to bat.
+  Results, the live score, bowling figures, careers and the public log agree with the pad.
+- **A match already on record does not move.** The paste reads every result, live score,
+  bowling figure, over and public log before and after, and stops if one differs.
+- Its proof is db/99 §198, and `tools/smoke-umpires-over.mjs`.
+
+To paste:
+
+- **After db/214, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It adds an index to `ball_event`, so not while a match
+  is being scored. It can be pasted again.
+- **Before the API and the app of the same PR**, whose `services/api/expected-migrations.json`
+  lists 218. An older app runs on it unchanged.
+<!-- ── end db/218 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

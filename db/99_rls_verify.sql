@@ -30645,12 +30645,13 @@ CREATE OR REPLACE FUNCTION _v218_balls(p_n integer, p_bowler integer, p_more jso
   SELECT coalesce(jsonb_agg(jsonb_build_object('k', 'ball', 't', 'run', 'v', 0, 'b', p_bowler) || p_more), '[]') FROM generate_series(1, p_n)
 $$ LANGUAGE sql IMMUTABLE;
 -- How the innings stands, as match_result() reads it, with the live score's balls and the handover's beside it.
+-- (Volatile: it sees the match the same statement has just written.)
 CREATE OR REPLACE FUNCTION _v218_says(p_match uuid) RETURNS text AS $$
   SELECT format('%s/%s %s %s of %s · %s %s', s.runs, s.wickets, s.balls, coalesce(s.end_reason, 'open'), s.squad_size,
                 (SELECT l.legal_balls FROM match_live_score l WHERE l.match_id = p_match AND l.innings = 0),
                 (SELECT f.legal_balls FROM innings_score_as_folded(p_match, 0::smallint) f))
     FROM innings_result_state(p_match, 0::smallint, '{}'::jsonb, true) s
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Each over and whose: "0:1 6/5" is the first over, bowler 1's, six of the count and five bowled.
 CREATE OR REPLACE FUNCTION _v218_overs(p_match uuid) RETURNS text AS $$
   SELECT string_agg(format('%s:%s %s/%s', o.over_no, right(o.bowler_id::text, 1), o.legal_balls, o.deliveries), ' ' ORDER BY o.over_no, o.bowler_id)
