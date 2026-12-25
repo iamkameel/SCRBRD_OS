@@ -369,6 +369,9 @@ const BUNDLES = {
     // db/225 (Kameel, 24 Dec 2026): a finished match he scored himself, and no
     // other (scoring_amend_asks()); somebody else decides it.
     "scoring.amend.request",
+    // db/225 (Kameel, 24 Dec 2026): his own side's friendly, on the day, until the
+    // toss, and nothing else (fixture_day_decide()); the calendar stays the office's.
+    "fixture.cancel",
     // SCRBRD-120: the lower side's match went into the paper book; he types
     // it in from the photos, and somebody else confirms it.
     "scoring.import.read", "scoring.import.write",

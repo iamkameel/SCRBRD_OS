@@ -4,6 +4,7 @@ import { useTheme } from "../design/theme.js";
 import { humanDate } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
 import { canScore, holdsCapability } from "../rbac/index.js";
+import { DayCall } from "./dayCall.jsx";
 import { couldAskProMode, profile, schoolsWhere } from "../lib/session.js";
 import { ENTERABLE, mayEnterScoring } from "../lib/enterScoring.js";
 import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
@@ -286,6 +287,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
         {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(
           <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
         )}
+        {/* His own side's friendly, on the day (db/225). It draws nothing for anybody else. */}
+        {fresh.live&&<DayCall key={`day-${fresh.id}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>}
         {/* The side, the opponent, the format or the overs typed wrong, until
             the pad begins (db/219). The same courtesy; the database decides. */}
         {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(fresh.status==="upcoming"||fresh.status==="postponed")&&(
