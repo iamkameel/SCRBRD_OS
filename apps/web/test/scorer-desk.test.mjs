@@ -129,6 +129,8 @@ ok("held events are counted, and never 'All sent' while any is held",
 ok("nothing said for a phone that holds no log of it", sentWords({ pending: 0, onPhone: false }) === null);
 ok("an outbox nobody could read is never 'All sent'", sentWords({ pending: null, onPhone: true })?.words === "Could not count what is still to send" && sentWords({ pending: null, onPhone: false }) === null);
 ok("the scorer who scored it: XP-1's words", provisionalWords({ scores: true }).lead === "Your part is done. The coach confirms the result.");
+ok("the umpire: nothing for him to confirm, the coach and then the director do", provisionalWords({ scores: false, officiates: true }).note
+   === "There is nothing for you to confirm: the home side's coach confirms the result, and then the director of sport.");
 ok("everyone else: Provisional until the coach confirms", provisionalWords({ scores: false }).lead === "Provisional until the coach confirms.");
 ok("the home side's coach, who may score AND confirms: never 'Your part is done'; it waits on him",
    provisionalWords({ scores: true, confirms: true }).lead === "Provisional until you confirm the result." && !/part is done/.test(JSON.stringify(provisionalWords({ scores: true, confirms: true }))));

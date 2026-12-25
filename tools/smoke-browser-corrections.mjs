@@ -147,7 +147,7 @@ try {
     try { const r = await fetch(`${BASE}/api/health`); if ((await r.json()).db === "ok") break; } catch { /* not up */ }
     await new Promise((r) => setTimeout(r, 250));
   }
-  const fx = await buildPublicFixture(q);
+  const fx = await buildPublicFixture(q, { uncountedFour: true });
   const { pub2, ids } = fx;
   const SARAH = await userId("sarah@example.invalid");
   // Daniel Erasmus consented, so the public page names him: the correction line must still not.

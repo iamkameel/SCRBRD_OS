@@ -7,10 +7,10 @@ import { Block, Said } from "./frame.jsx";
  * DESIGN_DIRECTION Q2). The scorer who may score it reads XP-1's "Your part is done"; the person who confirms it,
  * that it waits on him; everyone else, "Provisional until the coach confirms". The confirming is the match page's (MatchView), never this block's. No read: the
  * list's own fold of the log decides it (lib/matchCard.js decidedOn).
- * @param {{ scores: boolean, confirms?: boolean }} p  `confirms`: he confirms it (lib/session.js couldConfirmResult)
+ * @param {{ scores: boolean, confirms?: boolean, officiates?: boolean }} p  `confirms`: he confirms it (lib/session.js couldConfirmResult)
  */
-export function ProvisionalBlock({ scores, confirms = false }) {
-  const w = provisionalWords({ scores, confirms });
+export function ProvisionalBlock({ scores, confirms = false, officiates = false }) {
+  const w = provisionalWords({ scores, confirms, officiates });
   return (
     <Block label="Result" testid="mi-provisional">
       <StateLabel kind="provisional"/>

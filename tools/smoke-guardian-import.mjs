@@ -256,8 +256,9 @@ try {
   group("The template the route serves is the file the importer reads");
   {
     const t = await fetch(`${BASE}/api/import/guardians/template`);
-    const text = (await t.text()).replace(/^﻿/, "");
-    ok("its header", t.status === 200 && text.split(/\r?\n/)[0] === HEAD);
+    const lines = (await t.text()).split(/\r?\n/);
+    ok("its first line tells any Excel which mark it uses", lines[0] === "sep=,");
+    ok("its header", t.status === 200 && lines[1] === HEAD);
   }
 } catch (e) {
   fail++;

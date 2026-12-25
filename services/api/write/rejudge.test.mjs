@@ -4,6 +4,8 @@
 import { toRow } from "@scrbrd/scoring";
 import { inningsStart, batters, bowler, ball, voidEvent } from "@scrbrd/scoring";
 import { rejudgedStrikers } from "./rejudge.mjs";
+import { movesTheOvers } from "./events-api.mjs";
+import { MatchFold } from "@scrbrd/scoring";
 import { readFileSync } from "node:fs";
 
 let pass = 0, fail = 0;
@@ -51,6 +53,17 @@ const base = [inningsStart({ battingTeam: "H", bowlingTeam: "W" }), batters({ st
   const tool = marked("../../../tools/sql/laws121-precheck.sql"), verify = marked("../../../db/99_rls_verify.sql");
   ok("the precheck's query is marked in tools/sql/laws121-precheck.sql", tool != null && tool.includes("ball_event_live"));
   ok("db/99 §98's copy is the precheck's query, word for word", tool != null && tool === verify);
+}
+{
+  // Which removals an approval refuses: one of the over's six with balls after it.
+  const at = (/** @type {any[]} */ evs) => evs.map((e, k) => ({ ...e, innings: e.innings ?? 0, id: `k${k + 1}` }));
+  const log = at([...base, ball({ type: "run", value: 1 }), ball({ type: "Wd", value: 0 }), ball({ type: "Nb", value: 2 }),
+    { ...ball({ type: "run", value: 0 }), notInOver: "fielder_returning" }, ball({ type: "run", value: 2 }), ball({ type: "run", value: 0 })]);
+  const moves = (/** @type {string} */ target, l = log) => movesTheOvers(new MatchFold(l, {}).view(), { ...voidEvent({ target }), innings: 0 });
+  ok("an older ball of the over moves the overs", moves("k4") === true && moves("k8") === true);
+  ok("a wide, a no-ball and a ball the umpire did not count do not", !moves("k5") && !moves("k6") && !moves("k7"));
+  ok("...nor the innings' last ball, nor an event that is no ball", !moves("k9") && !moves("k3"));
+  ok("a ball whose later balls were all undone is the last", moves("k8", [...log, { ...voidEvent({ target: "k9" }), innings: 0, id: "k10" }]) === false);
 }
 
 console.log(`\nrejudge: ${pass} passed, ${fail} failed`);

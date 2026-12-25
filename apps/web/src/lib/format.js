@@ -94,6 +94,18 @@ const humanDob = (v) => {
 };
 
 /**
+ * Whole years on the SA day of `now`, from a date of birth the reader was sent
+ * (it arrives null for one who may not read it); null without one.
+ * @param {unknown} v @param {unknown} [now]
+ */
+const ageOn = (v, now = Date.now()) => {
+  const born = dayOf(v), here = saDate(now);
+  if (!born || !here) return null;
+  const years = Number(here.slice(0, 4)) - Number(born.slice(0, 4)) - (here.slice(5) < born.slice(5) ? 1 : 0);
+  return years >= 0 ? years : null;
+};
+
+/**
  * A derived figure, or an em dash when there isn't one.
  *
  * Career statistics are computed from the ball log, and several of them are
@@ -143,4 +155,4 @@ const bookNote = (p) => {
 const withheld = (v, label = "Not shown at your access level") =>
   (v === null || v === undefined ? label : v);
 
-export { addDays, atLeast, bookNote, dateStr, fitnessColor, humanDate, humanDateTime, humanDay, humanDob, humanWhen, initials, pctDays, severityColor, stat, today, withheld };
+export { addDays, ageOn, atLeast, bookNote, dateStr, fitnessColor, humanDate, humanDateTime, humanDay, humanDob, humanWhen, initials, pctDays, severityColor, stat, today, withheld };

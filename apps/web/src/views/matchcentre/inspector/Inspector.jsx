@@ -72,7 +72,7 @@ export function Inspector({ match, role, nonce = 0, scores = false, decided = fa
     // Slice 27, the scorer's desk.
     phone:       () => <PhoneBlock match={match} role={role} nonce={nonce} decided={decided}/>,
     // The home side's coach may score his side AND confirms its result: he reads that it waits on him (review, #472).
-    provisional: () => <ProvisionalBlock scores={scores} confirms={signedIn() && couldConfirmResult(match.schoolId, match.homeTeam)}/>,
+    provisional: () => <ProvisionalBlock scores={scores} confirms={signedIn() && couldConfirmResult(match.schoolId, match.homeTeam)} officiates={holds("officiating.report")}/>,
     report:      () => <ReportBlock match={match} onReport={onReport}/>,
     // The match page's own Player of the Match panel is above the tabs: no "Decide on the match page" from here.
     potm:        () => <PotmBlock match={match} onOpen={null}/>,

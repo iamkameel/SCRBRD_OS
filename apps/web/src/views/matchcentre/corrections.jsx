@@ -47,6 +47,7 @@ const REFUSED = {
 /** A refusal in words: the Laws' own, or the table above. @param {any} res */
 export function refusalWords(res) {
   if (res?.reason === "laws_refused") return `The Laws refuse this: ${res.text ?? res.law}. Nothing was written, and it is still waiting.`;
+  if (res?.reason === "moves_the_overs") return `${res.text}. Nothing was written, and the request is still waiting.`;
   if (res?.reason === "value_refused") return `The record cannot hold this ball: ${res.text ?? res.value}. Nothing was written. Discard it.`;
   return REFUSED[res?.reason] ?? `Refused (${res?.reason ?? "unknown"}). Nothing was written.`;
 }

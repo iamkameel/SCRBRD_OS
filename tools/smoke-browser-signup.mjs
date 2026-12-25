@@ -605,7 +605,7 @@ try {
 
     const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 6000 }), tid(P, "register-template").click()]);
     const template = await readFile(await dl.path(), "utf8");
-    ok("the template downloads with the register's columns and made-up people", template.split("\n")[0] === HEADER && /@school\.invalid/.test(template), template);
+    ok("the template downloads with the register's columns and made-up people", template.split("\n")[0] === "sep=," && template.split("\n")[1] === HEADER && /@school\.invalid/.test(template), template);
 
     const BAD = [HEADER, `Walk Listed,${LISTED},scorer,,`, `Walk Listed,${LISTED},coach,,`, `Walk Parent,parent.row.${RUN}@example.invalid,guardian,,`, `Walk Ended,${ENDED},scorer,,`, ""].join("\n");
     await tid(P, "register-file").setInputFiles({ name: "staff.csv", mimeType: "text/csv", buffer: Buffer.from(BAD) });

@@ -45,6 +45,7 @@ import { byDay, followSubject, schoolNames, schoolOf, subjectLink, timeWords } f
 import { DayHeading, ReportButton, SchoolLine, SubjectLink, UnreadDot, UnreadWord } from "../noticeParts.jsx";
 import { WaitingTerms } from "../terms.jsx";
 import { TermsGate } from "./terms.jsx";
+import { EmailAsk } from "../emailHere.jsx";
 
 /**
  * A child whose terms are not agreed on her own link: what this device holds
@@ -221,6 +222,8 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
       <ChildChips kids={kids} counts={counts} onJump={jump}/>
       {/* Q2: her own appointment to score, if she has one: hers, not a child's, so above the sections. */}
       <AppointedCard role={role} onOpenScorer={onOpenScorer}/>
+      {/* Hers too: her address confirmed, so a notice reaches her by email. Asked once (db/214). */}
+      <EmailAsk/>
       {kids.map((c, i) => (termsGated(c)
         // The terms not agreed on her own link: his section is the card alone.
         ? (

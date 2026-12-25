@@ -534,6 +534,8 @@ const SUITES = [
   // name each Back shows, a direct link naming the fixed parent, the Match Centre's address round trip, no child's
   // name kept; the pad's key and its result screen's "Back to …".
   ["back-stack", "apps/web/test/back-stack.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The staff register's template, and its file reader held to the server's (it was in no runner until 24 Dec 2026).
+  ["staff-register", "apps/web/test/staff-register.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["office", "apps/web/test/office.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
   // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
@@ -623,6 +625,8 @@ const SUITES = [
   // no key, token or provider's words come back; then the worker's arithmetic
   // and its off switch. tools/smoke-push.mjs is the worker on a real database.
   ["push-fcm", "services/api/notify/fcm.test.mjs"],
+  // Notices by email: its settings, its words, Postmark's answers and its webhook (db/214).
+  ["email", "services/api/notify/email.test.mjs"],
   ["push-worker", "services/api/notify/worker.test.mjs"],
   // No personal value in a server log (INCIDENTS_AND_BREACHES §9.1, D24):
   // safeErr() over a duplicate email and ID number, and every console call

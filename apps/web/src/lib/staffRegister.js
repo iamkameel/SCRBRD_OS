@@ -41,6 +41,7 @@ export const MAX_ROWS = 200;
  * `.invalid` domain, so a row left in by mistake can never be a real person.
  */
 export const STAFF_TEMPLATE_CSV = [
+  "sep=,",   // tells any Excel which mark the file uses (csv.mjs EXCEL_SEP)
   REGISTER_COLUMNS.join(","),
   "Example Coach,example.coach@school.invalid,coach,U14A,",
   "Example Scorer,example.scorer@school.invalid,scorer,,",
@@ -113,7 +114,11 @@ export function dayWords(v) {
  * @returns {{ line: number, name: string, email: string }[]}
  */
 export function previewRows(text) {
-  const s = typeof text === "string" && text.charCodeAt(0) === 0xfeff ? text.slice(1) : String(text ?? "");
+  const whole = typeof text === "string" && text.charCodeAt(0) === 0xfeff ? text.slice(1) : String(text ?? "");
+  const s = whole.replace(/^"?sep=[^\r\n]?"?[,;]*(?:\r\n|\r|\n)/i, "");
+  const first = s.length === whole.length ? 2 : 3;
+  const head = (/^[^\r\n]*/.exec(s)?.[0] ?? "").replace(/"[^"]*"/g, "");
+  const sep = head.split(";").length > head.split(",").length ? ";" : ",";
   /** @type {string[][]} */
   const records = [];
   let row = [], field = "", quoted = false;
@@ -123,7 +128,7 @@ export function previewRows(text) {
       if (c === '"') { if (s[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
       else field += c;
     } else if (c === '"' && field === "") quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === sep) { row.push(field); field = ""; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
       row.push(field); field = ""; records.push(row); row = [];
@@ -139,7 +144,7 @@ export function previewRows(text) {
   // "Row 5" and the name beside it are the same row.
   return rest
     .filter((cells) => cells.some((c) => String(c).trim() !== ""))
-    .map((cells, n) => ({ cells, line: n + 2 }))
+    .map((cells, n) => ({ cells, line: n + first }))
     .map(({ cells, line }) => ({
       line,
       name: at("name") >= 0 ? String(cells[at("name")] ?? "").trim() : "",

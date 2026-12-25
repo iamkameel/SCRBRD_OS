@@ -223,10 +223,11 @@ try {
   group("The template downloads");
   {
     const [dl] = await Promise.all([off.page.waitForEvent("download", { timeout: 8000 }), tid(off.page, "import-template").click()]);
-    const body = (await readFile(await dl.path(), "utf8")).replace(/^﻿/, "");
+    const body = await readFile(await dl.path(), "utf8");
+    ok("it opens in columns in any Excel: its first line names its mark", body.startsWith("sep=,\r\n"), body.slice(0, 20));
     ok("it is named for the kind", dl.suggestedFilename() === "scrbrd-players-template.csv", dl.suggestedFilename());
-    ok("its header is the importer's own columns, in order", body.split(/\r?\n/)[0] === HEADER, body.split(/\r?\n/)[0]);
-    ok("...and it carries the example row", body.split(/\r?\n/)[1] === IMPORTS.players.example, body.split(/\r?\n/)[1]);
+    ok("its header is the importer's own columns, in order", body.split(/\r?\n/)[1] === HEADER, body.split(/\r?\n/)[1]);
+    ok("...and it carries the example row", body.split(/\r?\n/)[2] === IMPORTS.players.example, body.split(/\r?\n/)[2]);
   }
 
   // ── 3. One bad line ──────────────────────────────────────────────
@@ -246,6 +247,21 @@ try {
   const badFloors = await floors(off.page, '[data-testid="import-panel"]');
   ok("the panel with an error is on the 12px floor", badFloors.small.length === 0, badFloors.small.join(" | "));
   ok("...and the 44px floor", badFloors.taps.length === 0, badFloors.taps.join(" | "));
+
+  // ── 3b. The file a South African Excel saves ─────────────────────
+  group("Semicolons and slashes, with a birth year that does not fit the side: clean, and said");
+  await tid(off.page, "import-file").setInputFiles(file("excel.csv", "\uFEFF" + [HEADER, rowFor(NAMES[0], "2021/05/05"), rowFor(NAMES[1], "2012/08/09")].map((l) => l.replaceAll(",", ";")).join("\r\n") + "\r\n"));
+  await tid(off.page, "import-check").click();
+  await tid(off.page, "import-clean").waitFor({ timeout: 10000 }).catch(() => {});
+  ok("it says 2 rows clean", /^2 rows clean \(2 new\)\./.test((await tid(off.page, "import-clean").innerText().catch(() => "")).trim()));
+  const oddWords = (await tid(off.page, "import-warnings").innerText().catch(() => "")).trim();
+  ok("...one line worth a second look, with his age, and Import is offered", /^Line 2, born: 2021-05-05 makes him \d+ on 1 January \d{4}, which is young for the /.test(oddWords) && !/Line 3/.test(oddWords) && await tid(off.page, "import-run").isEnabled(), oddWords);
+  if (process.env.SHOTS) {
+    const was = off.page.viewportSize();
+    await off.page.setViewportSize({ width: 390, height: 844 });
+    for (const scheme of ["light", "dark"]) { await off.page.emulateMedia({ colorScheme: scheme }); await tid(off.page, "import-panel").scrollIntoViewIfNeeded(); await off.page.waitForTimeout(400); await tid(off.page, "import-panel").screenshot({ path: `${process.env.SHOTS}/import-390-${scheme}.png` }); }
+    if (was) await off.page.setViewportSize(was);
+  }
 
   // ── 4. A clean file ──────────────────────────────────────────────
   group("A clean file: Check, then Import, and the boys are on Squad");
@@ -274,7 +290,7 @@ try {
   ok("the three boys are in Postgres", inDb.length === 3 && NAMES.every((n) => inDb.includes(n)), inDb.join(" | "));
   const [{ n: hilton }] = await q(`select count(*)::int as n from player p join school s on s.id = p.school_id where p.full_name like $1 and s.name ilike '%Hilton%'`, [`Walktest % ${RUN}`]);
   ok("...at the office's own school", hilton === 3, String(hilton));
-  ok("the screen made exactly the posts it should: a bad check, two clean checks and one import", posts.length === 4, posts.join(","));
+  ok("the screen made exactly the posts it should: a bad check, three clean checks and one import", posts.length === 5, posts.join(","));
 
   // Checked again, the same file is three updates and no duplicates.
   await tid(off.page, "import-file").setInputFiles(file("boys.csv", CLEAN));

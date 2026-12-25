@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
-import { humanDay, humanDob, stat } from "../lib/format.js";
+import { ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
@@ -297,6 +297,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
 
   const showBowling = np.playingRole === "bowler" || np.playingRole === "allrounder";
   // The boy's panel, opened from his row and drawn under it (until slice 24 gives him a page).
+  // The demo's boys carry an age; a boy on record carries his date of birth, where the reader may read it.
+  const age = selected?.age ?? ageOn(selected?.born);
   const panel = selected ? (
           <Card sx={{padding:"16px"}} data-testid="squad-panel">
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:"14px"}}>
@@ -304,7 +306,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                 <Avatar name={selected.name} size={48} color={roleColor(selected.role)}/>
                 <div>
                   <div style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary}}>{selected.name}</div>
-                  <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{selected.team}{hasAge(selected.age)?` · Age ${selected.age}`:""}</div>
+                  <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{selected.team}{hasAge(age)?` · Age ${age}`:""}</div>
                 </div>
               </div>
               <button type="button" onClick={()=>setSelected(null)} aria-label={`Close ${selected.name}'s panel`} data-testid="squad-panel-close" className="pressBtn" style={{background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"16px",minWidth:"44px",minHeight:"44px",margin:"-10px -10px 0 0"}}>✕</button>
@@ -319,7 +321,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             <div style={{marginBottom:"14px"}}>
               <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"8px"}}>SEASON STATS</div>
               <div style={{display:"grid",gridTemplateColumns:"var(--g-3,1fr 1fr 1fr)",gap:"6px"}}>
-                {[["AVG",rowRate(selected,"avg").text,D.sky],["SR",rowRate(selected,"sr").text,D.amber],["WKTS",stat(selected.wkts),D.violet],["ECON",rowRate(selected,"econ").text,D.emerald],["AGE",hasAge(selected.age)?selected.age:"—",D.textMuted],[selected.cap?"ROLE":"",(selected.cap||"").toUpperCase()||"-",D.amber]].filter(([l])=>l).map(([l,v,c])=>(
+                {[["AVG",rowRate(selected,"avg").text,D.sky],["SR",rowRate(selected,"sr").text,D.amber],["WKTS",stat(selected.wkts),D.violet],["ECON",rowRate(selected,"econ").text,D.emerald],["AGE",hasAge(age)?age:"—",D.textMuted],[selected.cap?"ROLE":"",(selected.cap||"").toUpperCase()||"-",D.amber]].filter(([l])=>l).map(([l,v,c])=>(
                   <div key={l} style={{textAlign:"center",padding:"7px 4px",background:D.surf2,borderRadius:D.sm}}>
                     <div style={{fontFamily:D.mono,fontSize:"14px",fontWeight:500,color:c}}>{v}</div>
                     <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>{l}</div>

@@ -369,6 +369,18 @@ try {
   group("3. A boy too old for the age group is refused in the trigger's words, beside him");
   const before = await side(M);
   await tid(d.page, `pick-xi-${boy["03"]}`).click();                 // a place is freed
+  await tid(d.page, `pick-cannot-${boy.old}`).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("before he is picked the list says he can't be, and why, with no age", (await inner(d.page, `pick-cannot-${boy.old}`)) === "Can't be picked: too old for this side");
+  ok("...with a place free, neither button takes him", await tid(d.page, `pick-xi-${boy.old}`).isDisabled() && await tid(d.page, `pick-twelfth-${boy.old}`).isDisabled());
+  ok("...and nobody else is marked", await d.page.locator('[data-testid^="pick-cannot-"]').count() === 1 && await tid(d.page, `pick-xi-${boy["03"]}`).isEnabled());
+  const kept = await q(`select player_id, batting_no, twelfth, withdrawn from match_squad where match_id = $1 order by player_id`, [M]);
+  ok("asking wrote nothing: the sheet's rows are the thirteen saved", !kept.some((r) => r.player_id === boy.old) && JSON.stringify(await side(M)) === JSON.stringify(before));
+  // The server still decides: with the question unanswered, nobody is marked and the save refuses him.
+  await d.page.route("**/squad/check", (r) => r.abort());
+  await tid(d.page, "pick-side-close").click();
+  await tid(d.page, "pick-side-entry").click();
+  ok("with no answer to the question the screen opens and marks nobody", await dialog(d.page) && await d.page.locator('[data-testid^="pick-cannot-"]').count() === 0);
+  await tid(d.page, `pick-xi-${boy["03"]}`).click();
   await tid(d.page, `pick-xi-${boy.old}`).click();                   // the twenty-year-old takes it, at the foot
   ok("he is in the draft at number 11", (await tid(d.page, `pick-${boy.old}`).getAttribute("data-no")) === "11");
   d.posts.length = 0;
@@ -460,6 +472,21 @@ try {
   ok("signed out, it is a 401", signedOut.status === 401, JSON.stringify(signedOut));
   ok("...and the side is untouched", JSON.stringify(await side(M)) === JSON.stringify(keep));
 
+  // The umpire is sent no team sheet, so an empty line is said as that, never as a sheet nobody has made.
+  const [ump] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'pick.umpire@example.invalid', 'P Umpire', 'official') returning id`, [HIL]);
+  await q(`insert into role_assignment (person_id, role, school_id, fixture_id) values ($1, 'official', $2, $3)`, [ump.id, HIL, M]);
+  await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'umpire', 'P Umpire', $3)`, [M, HIL, ump.id]);
+  const um = await open({ width: 390, height: 844, theme: "daylight" });
+  ok("the umpire signs in", await signIn(um.page, "pick.umpire@example.invalid"));
+  await go(um.page, "matches");
+  await openDetails(um.page, M);
+  await tid(um.page, "duty-roster").waitFor({ timeout: 12000 }).catch(() => {});
+  ok("with the side saved, his duties say the team sheet is not shown to him", (await inner(um.page, "duty-squad-none")).trim() === "not shown to you", await inner(um.page, "duty-squad"));
+  ok("...and so does the chip", (await inner(um.page, "mi-ready-squad")).trim() === "Team sheet · not shown to you", await inner(um.page, "mi-ready-squad"));
+  ok("no page errors for the umpire", um.errors.length === 0, um.errors.join(" | "));
+  if (process.env.SHOTS) await tid(um.page, "duty-roster").scrollIntoViewIfNeeded().then(() => um.page.screenshot({ path: `${process.env.SHOTS}/umpire-390.png` }));
+  await um.ctx.close();
+
   // ══ 7. A phone, in Daylight ════════════════════════════════════════════
   group("7. At 390 wide, in Daylight");
   const ph = await open({ width: 390, height: 844, theme: "daylight" });
@@ -474,6 +501,14 @@ try {
   const fp = await floors(ph.page, "pick-side");
   ok(`the dialog: nothing under 12px (${fp.small.length}), nothing tapped under 44px (${fp.tiny.length}), nothing wider than the screen (${fp.wide})`, !fp.small.length && !fp.tiny.length && !fp.wide, [...fp.small, ...fp.tiny].slice(0, 4).join(" · "));
   ok("Daylight draws it on a light page", /rgb\((2[0-9]{2}|1[89][0-9]), /.test(fp.bg), fp.bg);
+  await tid(ph.page, `pick-cannot-${boy.old}`).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...the boy who can't be picked is marked on the phone too", await tid(ph.page, `pick-cannot-${boy.old}`).count() === 1);
+  if (process.env.SHOTS) for (const scheme of ["dark", "light"]) {
+    await ph.page.emulateMedia({ colorScheme: scheme });
+    await tid(ph.page, `pick-cannot-${boy.old}`).scrollIntoViewIfNeeded();
+    await ph.page.waitForTimeout(300);
+    await ph.page.screenshot({ path: `${process.env.SHOTS}/pick-cannot-390-${scheme}.png` });
+  }
   ok("the save button and the list are both reachable without leaving the dialog", await ph.page.evaluate(() => {
     const dlg = document.querySelector('[data-testid="pick-side"]'), save = document.querySelector('[data-testid="pick-side-save"]');
     const r = dlg.getBoundingClientRect(), s = save.getBoundingClientRect();
@@ -555,7 +590,30 @@ try {
   await u.page.waitForTimeout(300);
   ok("the boy already in the list is not offered again, the elder is", await tid(u.page, `pick-other-add-${UP}`).count() === 0 && await tid(u.page, `pick-other-add-${ELDER}`).count() === 1);
   await tid(u.page, `pick-other-add-${ELDER}`).click();
-  await u.page.waitForTimeout(300);
+  await tid(u.page, `pick-cannot-${ELDER}`).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("the elder is on the list, not in the side, and the reason is beside him", await tid(u.page, `pick-${ELDER}`).getAttribute("data-picked") === "no"
+    && (await inner(u.page, `pick-cannot-${ELDER}`)) === "Can't be picked: too old for this side" && await tid(u.page, `pick-xi-${ELDER}`).isDisabled());
+  // A boy on the side's own list whose family has not agreed, and one whose parent is not linked at all: the same words.
+  const WAITING = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', 'Verify Up Waiting', 74, 'batter', current_date - interval '12 years 6 months') returning id`, [HIL]))[0].id;
+  await tid(u.page, "pick-side-close").click();
+  await tid(u.page, "pick-side-entry").click();
+  await dialog(u.page);
+  await tid(u.page, `pick-cannot-${WAITING}`).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("a boy whose family has not agreed is marked before he is picked, and can't be", (await inner(u.page, `pick-cannot-${WAITING}`)) === "Can't be picked yet: his family hasn't agreed"
+    && await tid(u.page, `pick-xi-${WAITING}`).isDisabled());
+  if (process.env.SHOTS) await tid(u.page, `pick-${WAITING}`).scrollIntoViewIfNeeded().then(() => u.page.screenshot({ path: `${process.env.SHOTS}/pick-cannot.png` }));
+  const f8w = await floors(u.page, "pick-side");
+  ok(`with a boy marked: nothing under 12px (${f8w.small.length}), nothing wider (${f8w.wide})`, !f8w.small.length && !f8w.wide, f8w.small.slice(0, 4).join(" · "));
+  // The server still decides: the question unanswered, the elder goes in the draft and the save refuses him.
+  await u.page.route("**/squad/check", (r) => r.abort());
+  await tid(u.page, "pick-side-close").click();
+  await q(`delete from player where id = $1`, [WAITING]);
+  await tid(u.page, "pick-side-entry").click();
+  await dialog(u.page);
+  await tid(u.page, "pick-other-open").click();
+  await tid(u.page, "pick-other-search").fill("elder");
+  await tid(u.page, `pick-other-add-${ELDER}`).click();
+  await u.page.waitForTimeout(500);
   ok("the elder is in the draft, marked from 1XI", await tid(u.page, `pick-${ELDER}`).getAttribute("data-picked") === "xi" && (await inner(u.page, `pick-from-${ELDER}`)).trim() === "from 1XI");
   u.posts.length = 0;
   await tid(u.page, "pick-side-save").click();
