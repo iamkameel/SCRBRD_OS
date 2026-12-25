@@ -64,5 +64,6 @@ export function demoMatch(home) {
       }
     }
   });
-  return { cfg, events: [log, second.map(stamp)], curIn: 0 };
+  // The second's is the pad's own note of who bats next, with no id (opening.js): the break opens it.
+  return { cfg, events: [log, second], curIn: 0 };
 }

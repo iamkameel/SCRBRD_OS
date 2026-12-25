@@ -95,7 +95,7 @@ import { chaseOvers, openingEvents } from "./opening.js";
 import { comingIn, noMoreBatters, sideOf, umpireCalls, undoTogether } from "./umpiresOver.js";
 import { BattingSideSheet, ExtraBallLine, FacesFirst, OpeningBackKey, OpeningBackSheet, TakeBackClose, UmpireAskSheet } from "./battingSide.jsx";
 import { TAKE_BACK_WORDS, closeToTakeBack } from "./takeBack.js";
-import { answeredAgain, openingAgain, openingName, openingSteps, mirrorOf, practiceToss, swapOpenings } from "./openingBack.js";
+import { answeredAgain, openingAgain, openingName, openingSteps, mirrorOf, practiceToss, swapOpenings, tossToAsk } from "./openingBack.js";
 import { winsOnCall } from "./extras.js";
 
 /** " — WICKET: Stumped" after a wide or a no-ball that carries a wicket (Law 22.9, 21.17), else nothing; a free hit's save says so. */
@@ -1295,9 +1295,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const forkAsideRef = useRef(null);
   // A log whose first innings was taken back, opened again (a reload, another
   // phone): the toss is the question, with the answer taken back still in it.
-  const askTossAgain = async (log, cfg) => {
-    if (!fixtureLive || !log?.[0]?.length || log.some((l) => standing(l ?? []).length)) return;
-    const said = tossRef.current ?? tossFromRow(await liveFixtureRow(cfg, 2500));
+  const askTossAgain = async (log, cfg, record = null) => {
+    if (record ? !tossToAsk(log) : !fixtureLive || !log?.[0]?.length || log.some((l) => standing(l ?? []).length)) return;
+    const said = tossRef.current ?? (record ? practiceToss(record) : tossFromRow(await liveFixtureRow(cfg, 2500)));
     if (said) tossBackRef.current = [...tossBackRef.current, { wonBy: said.wonBy, decision: said.decision }];
     tossRef.current = null;
     setModal("toss");
@@ -1603,6 +1603,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     setSaveState({kind:await storageKind(),restored:true,savedAt:saved.savedAt??null});
     hydratedRef.current=true;
     setModal(null);
+    // Its toss taken back and not yet answered: asked again. A log brought from SCRBRD waits for the pen first.
+    if(rec&&!rec.pilot?.restored)askTossAgain(saved.events,cfg,rec);
     // A called-off Pilot Match reopens on its result, never the pad (re-check 1).
     setScreen(foldPad(saved.events,scoringCtxRef.current)[1]?.sealed===true||(isPilotId(id)&&rec?.pilot?.callOff)?"result":"match");
     return true;
@@ -1757,7 +1759,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // two first-innings starts would be two different sides in.
     // Opened again after it was taken back: as it was, or the other way round.
     const was=takenBackRef.current??(eventsRef.current[0]??[]).filter(e=>e.kind===KIND.INNINGS_START).at(-1);
-    if(practiceMode){reopenPractice(batsFirst,was);return;}
+    if(!fixtureLive){reopenHere(batsFirst,was);return;}
     const homeKey=match.teamKey1??match.team1;
     const open={...(was?openingAgain(was,{fixture:match,batsFirst,homeIn:(was.teamKey??was.battingTeam)===homeKey,side:listOfEnd(batsFirst)}):inningsStart({
       ...firstInningsSides({batsFirst,fixture:match,homeSquad:homeSquadRef.current,awaySquad:awaySquadRef.current}),
@@ -1782,20 +1784,22 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // (SCRBRD-075): on disk BEFORE the innings it opens exists, so no flush can
   // carry the innings_start without it, and the outbox sends it first. With
   // no signal it waits there, not in a request that failed and was dropped.
-  // A Practice Match set up on this phone: its two openings change places, and
-  // its record says the toss as it now stands.
+  // A match set up on this phone (a Practice or Pilot Match, the demonstration):
+  // its two openings change places, and its record says the toss as it now stands.
   const takenBackRef=useRef(null);
-  const reopenPractice=(batsFirst,was)=>{
-    const note=eventsRef.current[1]?.[0];
-    if(!note)return;
-    was??=mirrorOf(note);   // opened again since: the other innings says the sides
+  const reopenHere=(batsFirst,was)=>{
+    let note=eventsRef.current[1]?.[0];
+    if(!note&&!was)return;
+    was??={...mirrorOf(note),twelfthMan:match.twelfth1??null};   // opened again since: the other innings says the sides
+    note??={...mirrorOf(was),innings:1};   // a Pilot Match opened from SCRBRD: the note was never sent
     const same=(was.battingTeam===match.team1)===(batsFirst==="home");
     const [open,next]=same?[was,note]:swapOpenings(was,note);
-    const first={...open,id:newEventId(deviceIdRef.current,"local")};
+    const first={...open,id:newEventId(deviceIdRef.current,matchIdRef.current??"local")};
+    mintedRef.current.add(first.id);
     setEvents(prev=>standing(prev[0]??[]).length?prev:[[...(prev[0]??[]),first],[next]]);
     if(!same)setMatch(m=>({...m,squad1:m.squad2,squad2:m.squad1,twelfth1:m.twelfth2,twelfth2:m.twelfth1,teamKey1:m.teamKey2,teamKey2:m.teamKey1}));
     const {wonBy,decision}=tossRef.current;
-    if(practice)updatePractice(practice.id,{match:{...practice.match,toss:{won_by:wonBy,decision}}}).then(r=>{if(r)setPractice(r);});
+    if(practice)recordWrite(practice.id,"the toss",()=>updatePractice(practice.id,{match:{...practice.match,toss:{won_by:wonBy,decision}}})).then(r=>{if(r)setPractice(r);});
   };
   const answeringTossRef=useRef(false);
   // Whether this phone asked the toss (the set-up's third step was drawn
@@ -1808,7 +1812,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     tossAskedRef.current=true;
     try{
       tossRef.current={wonBy:toss.wonBy,decision:toss.decision,batsFirst};
-      if(live){
+      // A Pilot Match's toss is its record's: the server keeps none beside its log.
+      if(fixtureLive){
         const engine=syncRef.current?.engine;
         const answer=answeredAgain(toss,eventsRef.current[0],tossBackRef.current);
         if(engine) await engine.queueToss(answer).catch(()=>{ pendingTossRef.current=answer; });
@@ -2251,8 +2256,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
   // An innings' opening, taken back as a whole while only the choosing stands in it
   // (openingBack.js): the toss is asked again, or the break is, with its own Undo on it.
-  // A Pilot Match's toss went with its making, so its first innings has no such key.
-  const openingBack=finished||mustUpdate||padLock||closeTaken!=null||(curIn===0&&(pilotMode||!(fixtureLive||practiceMode)))?0:openingSteps(events,curIn);
+  const openingBack=finished||mustUpdate||padLock||closeTaken!=null?0:openingSteps(events,curIn);
   const openingWhat=openingName(curIn,{superOver:isSuperOver(inn)});
   const askOpeningBack=()=>{setModalCtx(p=>({...p,openingFrom:modal}));setModal("openingBack");};
   const openingKey=openingBack>0?<OpeningBackKey what={openingWhat} onAsk={askOpeningBack}/>:null;

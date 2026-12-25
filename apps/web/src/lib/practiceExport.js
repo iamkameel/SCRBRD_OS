@@ -38,7 +38,7 @@ export function scorecardText(meta, events) {
   const v = meta?.match?.venue;
   if (v?.name) out.push(`Venue: ${v.name}`);
   out.push(`Overs per innings: ${meta?.match?.overs ?? ""}`);
-  if (meta?.match?.toss) {
+  if (meta?.match?.toss?.won_by) {
     const side = meta.match.toss.won_by === "away" ? away : home;
     out.push(`Toss: ${side} won and chose to ${meta.match.toss.decision}`);
   }

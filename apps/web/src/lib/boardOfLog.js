@@ -22,7 +22,8 @@ export function boardOfLog(events, { curIn = null, overs = null } = {}) {
   try { innings = foldPad(events, {}); } catch { return null; }
   if (!Array.isArray(innings)) return null;
   const at = Number.isInteger(curIn) && innings[/** @type {number} */ (curIn)]?.battingTeam ? /** @type {number} */ (curIn)
-    : innings.reduce((last, inn, i) => (inn?.battingTeam ? i : last), -1);
+    // Never past the innings in play: a toss taken back leaves only the pad's note of who bats next.
+    : innings.reduce((last, inn, i) => (inn?.battingTeam && !(Number.isInteger(curIn) && i > /** @type {number} */ (curIn)) ? i : last), -1);
   const inn = at >= 0 ? innings[at] : null;
   if (!inn?.battingTeam) return null;
   const o = Number.isFinite(overs) && /** @type {number} */ (overs) > 0 ? /** @type {number} */ (overs) : inn.overs ?? 20;

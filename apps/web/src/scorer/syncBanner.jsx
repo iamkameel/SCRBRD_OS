@@ -240,6 +240,10 @@ export function bannerFor(st, match, asideCount = 0, extra = {}) {
       // B1/P5: the way back, and the balls kept here, listed.
       return { reason, tone: "stop", lead: "Another device has taken over scoring this match.", action: "scorehere", list: pendingLines,
         text: `${saved ? `Nothing more is sent from here; ${saved}${one ? " (below)" : " (listed below)"}.` : "Nothing more is sent from here."} The other phone must stop first; then press Score on this device.` };
+    // A Pilot Match another person started on this phone (lib/sync.js firstContact).
+    case "not_yours":
+      return { reason, tone: "stop", lead: "Someone else started this match on this phone.",
+        text: `Nothing is sent under your name. It goes when they sign in here${saved ? `; until then ${saved}` : ""}.` };
     case null: case undefined:
       return null;
     default:
