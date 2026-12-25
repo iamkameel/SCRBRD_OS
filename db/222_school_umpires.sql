@@ -135,7 +135,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- Asks nothing about the caller: the functions below ask that. false where
 -- there is nothing to link, or a rule says no; the duty stands either way.
 CREATE OR REPLACE FUNCTION match_official_link(p_duty uuid) RETURNS boolean AS $$
-DECLARE d match_official%ROWTYPE; v_new uuid;
+DECLARE d match_official%ROWTYPE; v_role text; v_new uuid;
 BEGIN
   SELECT * INTO d FROM match_official o WHERE o.id = p_duty FOR UPDATE;
   IF NOT FOUND OR d.withdrawn OR d.person_id IS NULL OR d.assignment_id IS NOT NULL
@@ -145,9 +145,12 @@ BEGIN
      OR NOT coalesce(feature_enabled('officials', match_school(d.match_id), NULL::uuid), false) THEN
     RETURN false;
   END IF;
+  v_role := duty_role(d.duty);
+  -- db/34's link, word for word: one person, one role, one school, one fixture.
   INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id)
-  VALUES (d.person_id, duty_role(d.duty), d.school_id, NULL, d.match_id) RETURNING id INTO v_new;
-  UPDATE match_official SET assignment_id = v_new WHERE id = d.id;
+  VALUES (d.person_id, v_role, d.school_id, NULL, d.match_id)
+  RETURNING role_assignment.id INTO v_new;
+  UPDATE match_official SET assignment_id = v_new WHERE match_official.id = d.id;
   RETURN true;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 

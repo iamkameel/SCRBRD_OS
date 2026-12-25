@@ -679,7 +679,7 @@ function DashboardView({ role, onNav, onOpenScorer }) {
       news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
       lead={<>
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
-        {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><DownFor role={role} onNav={onNav}/></Suspense>}
+        {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} onNav={onNav}/></div></Suspense>}
       </>}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}

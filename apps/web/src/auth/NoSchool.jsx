@@ -431,7 +431,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
  * (slice 3b, Q8) leads while one of its schools is live, and sits after Now
  * otherwise. An empty section says in one line what will appear there.
  */
-/** db/161's title (school_answered_words()): with an umpire's own (db/219), the notices this block draws. */
+/** db/161's title (school_answered_words()): with an umpire's own (db/219, first on the page), the notices this block draws. */
 export const ANSWERED_TITLE = "The school has answered your request";
 
 /**
@@ -440,14 +440,14 @@ export const ANSWERED_TITLE = "The school has answered your request";
  * says which. That notice, unread, and an umpire's own; any other notice of hers is the
  * Notices screen's. "Mark as read" marks the ones shown, and nothing else.
  */
-function AnsweredNotices() {
+function AnsweredNotices({ match = false }) {
   const { rows, open } = useNotifications("spectator");
-  // And, by name, that he is taken off a match he was to umpire (db/219): with that duty may go his last role.
-  const unread = rows.filter((n) => n.type === "system" && (n.title === ANSWERED_TITLE || n.subjectKind === "match") && !n.read);
+  // `match`: instead, by name, that he is taken off a match he was to umpire (db/219); his last role may go with it.
+  const unread = rows.filter((n) => n.type === "system" && !n.read && (match ? n.subjectKind === "match" : n.title === ANSWERED_TITLE));
   if (!unread.length) return null;
   const markAll = async () => { for (const n of unread) await open(n.id); };
   return (
-    <div data-testid="no-school-notices" role="status" style={{ marginTop: "8px", padding: "12px 14px", border: `1px solid ${T.line.normal}`, borderRadius: "12px", background: T.fill.panel }}>
+    <div data-testid="no-school-notices" role="status" style={{ margin: match ? "8px 0" : "8px 0 0", padding: "12px 14px", border: `1px solid ${T.line.normal}`, borderRadius: "12px", background: T.fill.panel }}>
       {unread.map((n) => (
         <div key={n.id} data-testid="no-school-notice" style={{ marginBottom: "8px" }}>
           <div style={{ ...text(14, T.content.primary), fontWeight: 600 }}>{n.title}</div>
@@ -588,6 +588,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     <div data-testid="pending-requests" style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "24px 16px", background: T.surface.canvas, boxSizing: "border-box" }}>
       <main style={{ maxWidth: "520px", width: "100%" }}>
         <h1 data-testid="no-school-title" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, color: T.content.primary }}>Hello {name || me?.name || "there"}</h1>
+        <AnsweredNotices match/>
         <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
         <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>
 

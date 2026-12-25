@@ -170,9 +170,10 @@ export function MatchOfficials({ match }) {
             <h4 style={head()}>Your school's umpires</h4>
             {sheet.own.map((/** @type {any} */ p) => (
               <div key={p.id} style={row()}>
-                <div style={{ minWidth: 0, flex: "1 1 160px" }}>
+                <div style={{ minWidth: 0, flex: "1 1 240px" }}>
                   <p style={{ ...words(), fontWeight: 700 }}>{p.name}</p>
-                  <p style={quiet()}>{[p.phone, p.email].filter(Boolean).join(" · ")}</p>
+                  {p.phone && <p style={quiet()}>{p.phone}</p>}
+                  {p.email && <p style={quiet()}>{p.email}</p>}
                 </div>
                 {asking?.id !== p.id && <div style={{ display: "flex", gap: "8px" }}>
                   <Btn size="sm" variant="ghost" aria-label={`Correct ${p.name}`} onClick={() => edit({ id: p.id, name: p.name, phone: p.phone ?? "", email: p.email ?? "" })} data-testid="school-umpire-correct">Correct</Btn>

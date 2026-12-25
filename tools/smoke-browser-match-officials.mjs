@@ -132,8 +132,8 @@ try {
     try { const r = await fetch(`${API}/api/health`); if ((await r.json()).db === "ok") break; } catch { /* not up */ }
     await new Promise((r) => setTimeout(r, 500));
   }
-  const token = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, deviceId: "officials-walk" }) })).json()).token;
+  const token = async (email, deviceId = "officials-walk") => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, deviceId }) })).json()).token;
   const call = async (path, tok, body) => { const r = await fetch(`${API}${path}`, { method: body ? "POST" : "GET",
     headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, body: await r.json().catch(() => null) }; };
   const person = async (email, name, role, school) => {
@@ -276,7 +276,7 @@ try {
   }
 
   group("After the match he confirms the result, on his phone");
-  const st = await token("scorer@example.invalid");
+  const st = await token("scorer@example.invalid", "walk-pad");
   const claim = await call(`/api/matches/${M}/session/claim`, st, { device: "walk-pad" });
   const xi = (p, name) => ["01", "02", "03", "04", "05"].slice(0, p === "a" ? 5 : 2).map((n) => ({ id: `${p.repeat(8)}-0000-0000-0000-0000000000${n}`, name: `${name} ${n}` }));
   let n = 0, took = 0;
