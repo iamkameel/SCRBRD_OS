@@ -703,6 +703,8 @@ const SUITES = [
   // what each answer offers the log, and every GET route decided.
   ["platform-reads", "services/api/read/platform-reads.test.mjs"],
   ["imports",  "tools/check-imports.test.mjs"],
+  // Every route the server mounts has a screen that calls it, or a line saying why not.
+  ["doors",    "tools/check-doors.mjs"],
   ["guard",    "tools/hooks/guard.test.mjs"],
   // The Claude Code usage report and status line: each reply counted once, in
   // its tier and its Johannesburg day; an unfinished reply's output estimated.
