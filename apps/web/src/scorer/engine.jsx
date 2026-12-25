@@ -1759,7 +1759,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // two first-innings starts would be two different sides in.
     // Opened again after it was taken back: as it was, or the other way round.
     const was=takenBackRef.current??(eventsRef.current[0]??[]).filter(e=>e.kind===KIND.INNINGS_START).at(-1);
-    if(!fixtureLive){reopenHere(batsFirst,was);return;}
+    if(!fixtureLive&&(was||eventsRef.current[1]?.[0])){reopenHere(batsFirst,was);return;}
     const homeKey=match.teamKey1??match.team1;
     const open={...(was?openingAgain(was,{fixture:match,batsFirst,homeIn:(was.teamKey??was.battingTeam)===homeKey,side:listOfEnd(batsFirst)}):inningsStart({
       ...firstInningsSides({batsFirst,fixture:match,homeSquad:homeSquadRef.current,awaySquad:awaySquadRef.current}),
@@ -1789,7 +1789,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const takenBackRef=useRef(null);
   const reopenHere=(batsFirst,was)=>{
     let note=eventsRef.current[1]?.[0];
-    if(!note&&!was)return;
     was??={...mirrorOf(note),twelfthMan:match.twelfth1??null};   // opened again since: the other innings says the sides
     note??={...mirrorOf(was),innings:1};   // a Pilot Match opened from SCRBRD: the note was never sent
     const same=(was.battingTeam===match.team1)===(batsFirst==="home");
