@@ -108,7 +108,7 @@ shown.
 | I28 | Shot-wheel filtering | Sonnet, Opus review | done · merged #111 |
 | I30 | Grounds, transport and competition homes | Sonnet, Opus review | done · merged #122 |
 | I31 | Full-name chart tables; every chart gets "Show as table" and a spoken summary | Sonnet, Opus review | done · merged #121 |
-| I36 | Lineage and correction refresh | Fable design, then Opus | A0+A1 merged #102; #109 merged; A2 is #170 (db/113 live), in the wave 3 merges, 21 Oct; A2 merged #170 (22 Oct), db/113 live |
+| I36 | Lineage and correction refresh | Fable design, then Opus | A0+A1 merged #102; #109 merged; A2 is #170 (db/113 live), in the wave 3 merges, 21 Oct; A2 merged #170 (22 Oct), db/113 live; A3, a ball replaced in its place, merged #581 (25 Dec), db/224 |
 
 ## Phase D: only when evidence exists
 
