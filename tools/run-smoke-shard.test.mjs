@@ -36,6 +36,9 @@ const onDisk = readdirSync(join(ROOT, "tools"))
 // exactly one of the two sets below.
 const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep"];
 
+/** The files a set runs: a walk split in parts ("walk:1/4") is one file. @param {string[]} walks */
+const files = (walks) => [...new Set(walks.map((w) => w.split(":")[0]))];
+
 /** @type {{ api: string[], browser: string[] }} */
 const sets = { api: [], browser: [] };
 /** @type {["api" | "browser", string[]][]} */
@@ -98,10 +101,16 @@ console.log("\nboth sets");
 const both = [...sets.api, ...sets.browser];
 check("no walk is in both sets", new Set(both).size === both.length);
 check("every browser walk on disk is in the browser set",
-  JSON.stringify(onDisk.filter((w) => w.startsWith("browser-") && !NOT_HERE.includes(w)).sort()) === JSON.stringify([...sets.browser].sort()));
+  JSON.stringify(onDisk.filter((w) => w.startsWith("browser-") && !NOT_HERE.includes(w)).sort()) === JSON.stringify(files(sets.browser).sort()));
+// "walk:1/4" is a file run in four parts: every part is there, or some of its work is nobody's.
+{
+  const parts = new Map();
+  for (const w of sets.browser) { const m = /^(.+):(\d+)\/(\d+)$/.exec(w); if (m) parts.set(m[1], [...(parts.get(m[1]) ?? []), [Number(m[2]), Number(m[3])]]); }
+  for (const [w, ps] of parts) check(`${w} is run in all its parts`, ps.every(([, n]) => n === ps.length) && new Set(ps.map(([i]) => i)).size === ps.length && !sets.browser.includes(w), JSON.stringify(ps));
+}
 const expected = onDisk.filter((w) => !NOT_HERE.includes(w)).sort();
-check("the API set and the browser set are every runnable walk on disk", JSON.stringify([...both].sort()) === JSON.stringify(expected),
-  `on disk but in neither: ${expected.filter((w) => !both.includes(w)).join(",") || "none"}; in a set but not on disk: ${both.filter((w) => !expected.includes(w)).join(",") || "none"}`);
+check("the API set and the browser set are every runnable walk on disk", JSON.stringify(files(both).sort()) === JSON.stringify(expected),
+  `on disk but in neither: ${expected.filter((w) => !files(both).includes(w)).join(",") || "none"}; in a set but not on disk: ${files(both).filter((w) => !expected.includes(w)).join(",") || "none"}`);
 
 // db/165 (18 Nov 2026): the walk that proves a fixture goes live from the pad
 // writes no status and no fixture in SQL. Every walk before it wrote 'live'

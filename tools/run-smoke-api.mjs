@@ -877,7 +877,14 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
   // outcome and its effect where the next role reads it, the public page and
   // every view agreeing on the result, and matchday-check ready at the end.
-  "browser-matchday-kit"];
+  "browser-matchday-kit",
+  // Every role in packages/policy/src/roles.mjs, signed in at 390 and walked
+  // through every screen, tab and first row its menu gives it, with something
+  // to do; what it presses is answered by a copy of the database. "walk:i/n"
+  // is the walk run for that part of its roles, so the shards can share it.
+  "browser-role-tour:1/4", "browser-role-tour:2/4", "browser-role-tour:3/4", "browser-role-tour:4/4"];
+/** A walk's file and what it is handed: "browser-role-tour:1/4" is smoke-browser-role-tour.mjs with "1/4". */
+const fileOf = (/** @type {string} */ walk) => walk.split(":")[0];
 
 // Walks that need no database, run by `pnpm smoke` instead. Named here only so
 // the completeness check below knows they are accounted for.
@@ -896,7 +903,7 @@ const BY_HAND = ["demo-cast", "browser-panel-sweep"];
 const onDisk = readdirSync("tools")
   .filter((f) => /^smoke.*\.mjs$/.test(f))
   .map((f) => f.replace(/^smoke-?/, "").replace(/\.mjs$/, ""));
-const known = new Set([...WALKS, ...BROWSER_WALKS, ...NO_DB, ...BY_HAND]);
+const known = new Set([...WALKS, ...BROWSER_WALKS.map(fileOf), ...NO_DB, ...BY_HAND]);
 const unlisted = onDisk.filter((n) => !known.has(n));
 if (unlisted.length) {
   console.error(`\n✗ smoke walks exist that nothing runs: ${unlisted.map((n) => `smoke-${n}`).join(", ")}`);
@@ -1024,12 +1031,13 @@ let shard = null;
 const only = args.filter((a) => a !== "--browser" && a !== "--list" && a !== "--no-rls-verify");
 const pool = wantBrowser ? BROWSER_WALKS : WALKS;
 const weightOf = weightIn(pool);
-if (only.some((o) => !pool.includes(o))) {
-  console.error(`✗ unknown walk: ${only.filter((o) => !pool.includes(o)).join(", ")}`);
+const named = (/** @type {string} */ o) => pool.some((w) => w === o || fileOf(w) === o);
+if (only.some((o) => !named(o))) {
+  console.error(`✗ unknown walk: ${only.filter((o) => !named(o)).join(", ")}`);
   process.exit(1);
 }
 const slice = shard ? shardOf(pool, shard.i, shard.n, weightOf) : pool;
-const run = only.length ? slice.filter((w) => only.includes(w)) : slice;
+const run = only.length ? slice.filter((w) => only.includes(w) || only.includes(fileOf(w))) : slice;
 
 // One walk per line on stdout, the slice's weight on stderr, nothing run.
 if (listOnly) {
@@ -1100,7 +1108,7 @@ for (const walk of run) {
     allPass = false; summary.push({ walk, ok: false, passed: 0 });
     continue;
   }
-  const r = sh("node", [`tools/smoke-${walk}.mjs`], walkLimitMs(walk));
+  const r = sh("node", [`tools/smoke-${fileOf(walk)}.mjs`, ...walk.split(":").slice(1)], walkLimitMs(walk));
   const hung = r.error?.code === "ETIMEDOUT" || (r.status === null && r.signal === "SIGKILL");
   const out = (r.stdout || "") + (r.stderr || "") + (hung ? `\n✗ ${walk} did not finish in ${walkLimitMs(walk) / 60e3} minutes, and was stopped\n` : "");
   const m = out.match(/(\d+) passed, (\d+) failed/);
