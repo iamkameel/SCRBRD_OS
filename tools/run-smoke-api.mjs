@@ -987,7 +987,7 @@ const WEIGHTS = {
   // Not yet measured on CI: about 90 s locally (25 Dec 2026), fourteen sign-ins.
   "browser-ground-log": 120,
   "browser-identity-number": 90,
-  "browser-boarding": 150,
+  "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
