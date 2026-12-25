@@ -43,7 +43,7 @@
  *      voids his first six. The award stands. The coach's To-resolve list
  *      carries "Player of the Match to review · J Whitfield · the scorecard
  *      was corrected"; its door opens the fixture, where the sheet reads
- *      "The figures this award cited have changed: 16* (6) → 10* (5).
+ *      "The figures this award cited have changed: 16* (6) → 10* (6), and so has the result.
  *      Withdraw, or let it stand." He lets it stand, in one tap of 44px:
  *      the review is gone and the award still stands; the floors hold; no
  *      console error.
@@ -493,7 +493,7 @@ try {
     ok("the coach arrives on the fixture", await arrive(cs.page, M3, /coach@example\.invalid|Head Coach/));
     ok("the sheet says the figures moved, in §7's words", await until(cs.page,
        () => (document.querySelector('[data-testid="mc-potm-review-words"]')?.textContent ?? "").trim()
-             === "The figures this award cited have changed: 16* (6) → 10* (5). Withdraw, or let it stand.", 12000),
+             === "The figures this award cited have changed: 16* (6) → 10* (6), and so has the result. Withdraw, or let it stand.", 12000),
        await tid(cs.page, "mc-potm-review-words").innerText().catch(() => "∅"));
     ok("...beside the award, which stands", /Player of the Match: James Whitfield/.test(await tid(cs.page, "mc-potm-standing").innerText().catch(() => "")));
     const standH = (await tid(cs.page, "mc-potm-stand").boundingBox())?.height ?? 0;

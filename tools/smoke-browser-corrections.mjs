@@ -176,7 +176,7 @@ try {
     await page.emulateMedia({ colorScheme: null });
   };
   group("1. The scorer asks, in the request sheet's words");
-  const sc = await open();
+  const sc = await open("/app", { width: 390 });   // on a phone, from signing in
   ok("the scorer signs in", await signIn(sc.page, "scorer@example.invalid"));
   ok("the finished fixture opens", await openMatch(sc.page, pub2));
   await tid(sc.page, "mc-confirm-open").click({ timeout: 4000 });
@@ -235,7 +235,7 @@ try {
   const runsOf = (s) => Number((/(\d+)\/\d+/.exec(s) ?? [])[1]);
 
   group("3. The director finds it on To resolve, and approves it from the sheet");
-  const ds = await open();
+  const ds = await open("/app", { width: 390 });   // on a phone, from signing in
   ok("the director of sport signs in", await signIn(ds.page, "sarah@example.invalid"));
   // Her own request, planted past the policy (she cannot file one): her sheet must draw no Approve on it.
   const [{ id: OWN }] = await q(`insert into scoring_amendment (match_id, school_id, target_key, reason, requested_by)

@@ -200,11 +200,11 @@ export function CorrectionsSheet({ match, events, fold, commentary, list, onClos
                 Asked by the scorer{a.requesterName ? ` (${a.requesterName})` : ""} · {at(a.requestedAt)}
               </p>
               {a.reason && <p data-testid={`corr-reason-${a.id}`} style={{ ...small(), color: T.content.primary, borderLeft: `3px solid ${T.line.normal}`, paddingLeft: T.space.sm }}>{a.reason}</p>}
-              <p data-testid={`corr-becomes-${a.id}`} style={{ ...small(), color: T.content.primary }}>
+              {(a.asked || asks.get(a.id)?.ok !== false) && <p data-testid={`corr-becomes-${a.id}`} style={{ ...small(), color: T.content.primary }}>
                 {a.asked?.replacement ? `Should be: ${asks.get(a.id)?.ball ?? "another ball"}`
                   : a.asked?.neverBowled ? `${line && [COMMENTARY_KIND.PENALTY, COMMENTARY_KIND.SHORT_RUNNING, COMMENTARY_KIND.RETIRE].includes(line.kind) ? "It did not happen" : "Never bowled"}: approving takes it out, and nothing replaces it.`
                     : "Approving removes this ball; nothing replaces it."}
-              </p>
+              </p>}
               {asks.get(a.id)?.faced && (
                 <p data-testid={`corr-faced-${a.id}`} style={{ ...small(), color: T.content.primary }}>
                   Who faced the next ball, as the scorer says: <strong>{asks.get(a.id)?.faced}</strong>. Every later ball follows it.
