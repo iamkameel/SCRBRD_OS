@@ -5716,6 +5716,24 @@ In this order:
 **To go back,** put the older API and app back. The functions can stay.
 <!-- ── end db/227 ── -->
 
+<!-- ── db/228: the bowling watch reads one day ── -->
+#### The bowling watch reads one day (db/228)
+
+`db/228_bowling_day_one_day.sql` (branch claude/wip-selfsend-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **On every ball the database checks whether the bowler is past his overs for the day.** To count
+  one day it read the log of every match ever scored. It now reads only that day's matches with a
+  ball of his in them. The answer, the words and who is told are the same.
+- On 521 matches and 124,896 balls one ball's check took about 500 ms before and 25 ms after, on a
+  development machine.
+- One function changes. No table, index, policy or capability changes, and no row is written.
+- Its proof is db/99 §208.
+
+**Paste it after db/227, as the schema owner, as one run.** It can be pasted again. The API that
+lists 228 in `services/api/expected-migrations.json` goes after it. No app waits for it. **To go
+back,** nothing: the older API and app work with it.
+<!-- ── end db/228 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
