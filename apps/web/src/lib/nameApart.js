@@ -16,6 +16,19 @@ export const nameApart = (r) => (r?.full_name && r?.name_mark ? `${r.full_name}\
 /** The name alone, for initials and for a sentence that carries no mark. @param {unknown} name */
 export const bareName = (name) => String(name ?? "").replace(/\u00a0\([^()]*\)$/, "");
 
+/** The people in a list a typed name might be: the name alone, whatever the case. @template {{id: string, name: string}} P @param {string} name @param {P[]} people @returns {P[]} */
+export const calledIt = (name, people) => {
+  const n = bareName(name.trim()).toLowerCase();
+  return people.filter((p, i) => bareName(p.name).toLowerCase() === n && people.findIndex((o) => o.id === p.id) === i);
+};
+
+/** The next boy of a name typed on the pad, where a typed name is all he is known by: "A Botha (2)". @param {string} name @param {{id: string, name: string}[]} people */
+export const nextCalledIt = (name, people) => {
+  let n = 2;
+  while (people.some((p) => p.id === `${name}\u00a0(${n})`)) n += 1;
+  return `${name}\u00a0(${n})`;
+};
+
 /**
  * What the office is asked or told when a name is already another boy's
  * (services/api/write/roster-add-api.mjs sameName()).

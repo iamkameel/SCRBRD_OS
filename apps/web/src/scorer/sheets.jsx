@@ -12,6 +12,7 @@ import { batterChoices, bowlerChoices, unavailableWords } from "./prompts.js";
 import { KeeperRow } from "./keeperSheet.jsx";
 import { NoMoreBatters, UmpireCalls } from "./battingSide.jsx";
 import { absentWords } from "./umpiresOver.js";
+import { calledIt, nextCalledIt } from "../lib/nameApart.js";
 import { OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, offSide } from "./side.js";
 import { Proposal, useProposal } from "./rainSheet.jsx";
 import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
@@ -660,6 +661,7 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
     return teamInfo.players.find(p=>p.name===name)||null;
   };
   const dismissed=batsmen.filter(b=>b.status==="out");
+  const people=[...batsmen,...(squad||[]).map(entry)];
   const typedIn=typed?()=>false:offSide(squad);
   const atCrease=batsmen.filter(b=>b.status==="batting");
   // Retired hurt — "retired, not out" — may come back, on the same line:
@@ -827,8 +829,8 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
         )}
         <Sep sx={{marginBottom:"12px"}}/>
         {onNoMore&&<NoMoreBatters offer={noMore} onConfirm={onNoMore}/>}
-        {typed?<CustomBatEntry onSend={send}/>
-          :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send}/></OffSideEntry>}
+        {typed?<CustomBatEntry onSend={send} people={people} inAlready={batsmen}/>
+          :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send} people={people} inAlready={batsmen}/></OffSideEntry>}
         {footer&&<p data-testid="batting-footer" style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.4,color:T.content.secondary,margin:"12px 0 0"}}>{footer}</p>}
       </div>
     </Sheet>
@@ -867,8 +869,27 @@ function OffSideMark(){
   return <span data-testid="off-side-mark" style={{fontFamily:T.type.body,fontSize:"12px",fontWeight:600,color:T.semantic.warningText}}>{OFF_SIDE_MARK}</span>;
 }
 
-function CustomBatEntry({onSend}){
+/**
+ * A name typed that somebody in the innings already has (Kameel, 24 Dec 2026:
+ * two boys of one name are two). The scorer says which: one of them, or a
+ * different boy, who is then "A Botha (2)" with figures of his own.
+ */
+function WhichOfTheName({name,people,can,onPick}){
+  const pick={minHeight:"44px",padding:"8px 14px",borderRadius:D.md,cursor:"pointer",textAlign:"left",border:`1px solid ${T.line.normal}`,
+    background:T.surface.interactive,color:T.content.primary,fontFamily:T.type.body,fontSize:"14px",fontWeight:600};
+  return (
+    <div role="alert" data-testid="which-of-the-name" style={{display:"grid",gap:"8px",marginTop:"10px"}}>
+      <p style={{fontFamily:T.type.body,fontSize:"14px",lineHeight:1.4,color:T.content.primary,margin:0}}>{name} is already in this innings. Who is this?</p>
+      {calledIt(name,people).filter(can).map(p=><button key={p.id} type="button" className="pressBtn" data-testid="the-same-boy" onClick={()=>onPick(p.id)} style={pick}>The same {p.name}</button>)}
+      <button type="button" className="pressBtn" data-testid="a-different-boy" onClick={()=>onPick(nextCalledIt(name,people))} style={pick}>A different boy</button>
+    </div>
+  );
+}
+
+function CustomBatEntry({onSend:sendIn,people=[],inAlready=[]}){
   const[name,setName]=useState("");
+  const[asked,setAsked]=useState("");
+  const onSend=(n)=>{if(calledIt(n,people).length)setAsked(n);else sendIn(n);};
   return (
     <div>
       <Lbl sx={{marginBottom:"7px",color:D.textMuted}}>Or Enter Unlisted Player</Lbl>
@@ -882,6 +903,7 @@ function CustomBatEntry({onSend}){
             e.preventDefault();onSend(name.trim());}}}/>
         <Btn variant="live" disabled={!name.trim()} onClick={()=>name.trim()&&onSend(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
       </div>
+      {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} can={p=>!inAlready.some(b=>b.id===p.id)} onPick={sendIn}/>}
     </div>
   );
 }
@@ -1191,6 +1213,11 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   // Mid-over, nobody is offered until the reason is chosen.
   const refusalOf=(id,nm)=>refuses?refuses(id??nm):(nm===lastBowlerName?"consecutive_overs":null);
   const canBowl=(p)=>(!midOver||!!reason)&&!refusalOf(p.id,p.name);
+  const[asked,setAsked]=useState("");
+  const people=[...prevBowlers,...allBowlers];
+  // Named already: which of the name is asked, so his being refused this over stops nobody else of it.
+  const typable=(n)=>!!n&&(!midOver||!!reason)&&(calledIt(n,people).length>0||canBowl({name:n}));
+  const typedIn=(n)=>{if(calledIt(n,people).length)setAsked(n);else onConfirm(n);};
   // One list, the likely bowler first (SCRBRD-100 item 2): the one who bowled
   // the over before last, if the Laws let him bowl this one; the rest of the
   // rotation in the order they first bowled; then those who have not bowled.
@@ -1304,9 +1331,10 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             style={{flex:1,minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
               color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,fontWeight:500,padding:"10px 14px"}}
             onFocus={e=>e.target.style.borderColor=D.amber+"66"} onBlur={e=>e.target.style.borderColor=D.border}
-            onKeyDown={e=>{if(e.key==="Enter"&&name.trim()&&canBowl({name:name.trim()}))onConfirm(name.trim());}}/>
-          <Btn variant="amber" disabled={!name.trim()||!canBowl({name:name.trim()})} onClick={()=>name.trim()&&canBowl({name:name.trim()})&&onConfirm(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
+            onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))typedIn(name.trim());}}/>
+          <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&typedIn(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
+        {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} can={canBowl} onPick={onConfirm}/>}
         </>;
         return typed?field:<OffSideEntry line={onlyNamed}>{field}</OffSideEntry>;})()}
       </div>

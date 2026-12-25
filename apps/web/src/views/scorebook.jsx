@@ -377,9 +377,9 @@ function ReviewScreen({ R }) {
     n: cur, card: cards[cur], cards, typed, checked, attempted: R.attempted, groups: R.groups, rosterMap: R.rosterMap, sideNames: R.sideNames,
     refusals: refusalsByCell(local[cur] ?? []),
     ours: (/** @type {"home" | "away"} */ side) => R.ours === "both" || side === "home",
-    nameOf: (/** @type {string} */ ref) => nameOfRef(ref, typed, R.rosterMap),
+    nameOf: (/** @type {string} */ ref) => nameOfRef(ref, typed, R.rosterMap, cards),
     setCell: (/** @type {string} */ p, /** @type {unknown} */ v) => R.setCell(cur, p, v),
-    setName: (/** @type {string} */ p, /** @type {string} */ text, /** @type {string | null} */ current) => R.setName(cur, p, text, current),
+    setName: (/** @type {string} */ p, /** @type {string} */ text, /** @type {string | null} */ current, another = false) => R.setName(cur, p, text, current, another),
     setTick: (/** @type {string} */ p, /** @type {boolean} */ on) => R.setTick(cur, p, on),
     tickRow: (/** @type {string} */ list, /** @type {number} */ i, /** @type {boolean} */ on) => R.tickRow(cur, list, i, on),
     addRow: (/** @type {string} */ list, /** @type {unknown} */ blank) => R.addRow(cur, list, blank),
@@ -538,7 +538,7 @@ function CardsRead({ R }) {
     <div style={{ display: "flex", flexDirection: "column", gap: T.space.lg }} data-testid="sb-cards-read">
       {imp.cards.map((c, n) => (
         <CardReader key={n} card={c} n={n} sideNames={R.sideNames} refusals={R.d.refusals?.[n] ?? []}
-          nameOf={(ref) => nameOfRef(ref, typed, rosterMap) || (ref && !String(ref).startsWith("t:") ? "A player (name not shown to you)" : "")}/>
+          nameOf={(ref) => nameOfRef(ref, typed, rosterMap, imp.cards) || (ref && !String(ref).startsWith("t:") ? "A player (name not shown to you)" : "")}/>
       ))}
     </div>
   );
@@ -813,8 +813,8 @@ export function ScorebookImportView({ importId, match, onClose }) {
     setCell: (/** @type {number} */ n, /** @type {string} */ path, /** @type {unknown} */ value, tick = true) => edit((x) => ({
       ...x, cards: x.cards.map((c, i) => (i === n ? setPath(c, path, value) : c)),
       checked: tick ? { ...x.checked, [`${n}.${path}`]: true } : x.checked })),
-    setName: (/** @type {number} */ n, /** @type {string} */ path, /** @type {string} */ text, /** @type {string | null} */ current) => edit((x) => {
-      const r = settleTyped(x.typed, x.cards, { name: text, current, path, card: n });
+    setName: (/** @type {number} */ n, /** @type {string} */ path, /** @type {string} */ text, /** @type {string | null} */ current, another = false) => edit((x) => {
+      const r = settleTyped(x.typed, x.cards, { name: text, current, path, card: n, another });
       return { ...x, typed: r.typed, cards: x.cards.map((c, i) => (i === n ? setPath(c, path, r.ref) : c)), checked: { ...x.checked, [`${n}.${path}`]: true } };
     }),
     setTick: (/** @type {number} */ n, /** @type {string} */ path, /** @type {boolean} */ on) => edit((x) => {

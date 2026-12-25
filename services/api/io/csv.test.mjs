@@ -279,7 +279,7 @@ group("I. Guardians: each row is enrolment, and the import refuses rather than g
   ok("the guardians template's example parses, every column read",
      mapped.errors.length === 0 && mapped.rows.length === 1 && mapped.unknown.length === 0);
   ok("...the header the office fills",
-     def.template.join(",") === "player_full_name,guardian_name,guardian_email,relationship");
+     def.template.join(",") === "player_full_name,player_team_code,player_born,guardian_name,guardian_email,relationship");
   ok("the role is not a column", !("role" in def.spec));
   ok("the relationship is the link vocabulary less self and enquiry",
      !GUARDIAN_RELATIONSHIPS.includes("self") && !GUARDIAN_RELATIONSHIPS.includes("enquiry"));
@@ -301,7 +301,7 @@ group("I. Guardians: each row is enrolment, and the import refuses rather than g
       query: async (sql, params = []) => {
         /** @param {any[]} rows */
         const out = (rows) => ({ rows, rowCount: rows.length });
-        if (/from player/.test(sql)) return out((world.boys?.[String(params[1]).trim().toLowerCase()] ?? []).map((id) => ({ id })));
+        if (/from player/.test(sql)) return out((world.boys?.[String(params[1]).trim().toLowerCase()] ?? []).map((id) => ({ id, team_code: "1XI", squad_no: null, born: id === "t2" ? "2011-02-03" : null })));
         if (/from app_user/.test(sql)) { const a = world.accounts?.[String(params[0])]; return out(a ? [a] : []); }
         if (/from assignment_subject/.test(sql)) {
           const st = world.links?.[`${params[0]}|${params[2]}`];
@@ -315,7 +315,7 @@ group("I. Guardians: each row is enrolment, and the import refuses rather than g
   };
   /** @param {string} child @param {string} name @param {string} email @param {string} [rel] */
   const row = (child, name, email, rel = "parent") =>
-    ({ player_full_name: child, guardian_name: name, guardian_email: email, relationship: rel });
+    ({ player_full_name: child, player_team_code: "1XI", guardian_name: name, guardian_email: email, relationship: rel });
   const HIL = "11111111-1111-1111-1111-111111111111";
 
   // One email, two boys: two enrolments of the one address, each granting guardian.
@@ -356,7 +356,11 @@ group("I. Guardians: each row is enrolment, and the import refuses rather than g
     ok("a boy not found is an error on the line",
        refused(await one(row("Fake Nobody", "Fake Parent", "n@example.invalid")), "player_full_name", /no player at this school/));
     ok("two boys of one name are refused, never guessed",
-       refused(await one(row("Fake Twin", "Fake Parent", "t@example.invalid")), "player_full_name", /more than one player/));
+       refused(await one(row("Fake Twin", "Fake Parent", "t@example.invalid")), "player_team_code", /More than one is on that side/));
+    ok("one boy of the name is not him by the name alone",
+       refused(await one({ ...row("Fake Pupil One", "Fake Parent", "t@example.invalid"), player_team_code: undefined }), "player_team_code", /The name alone does not say which boy/));
+    ok("a date of birth that is not his is refused",
+       refused(await one({ ...row("Fake Twin", "Fake Parent", "t@example.invalid"), player_born: "2011-02-04" }), "player_born", /None of them fits/));
     ok("an email that is a pupil's own account",
        refused(await one(row("Fake Pupil One", "A Pupil", "pupil@example.invalid")), "guardian_email", /pupil's own account/));
     ok("an email that is already another person's account",
@@ -367,7 +371,7 @@ group("I. Guardians: each row is enrolment, and the import refuses rather than g
        (/** @type {any} */ (await one(row("Fake Pupil One", "Fake Linked", "linked@example.invalid")))).did === "unchanged");
     ok("a link waiting to be verified is not doubled",
        refused(await one(row("Fake Pupil One", "Fake Waiting", "waiting@example.invalid")), null, /verify that request/));
-    const file = new Map([["d@example.invalid|fake pupil one", 2]]);
+    const file = new Map([["d@example.invalid|fake pupil one|1xi", 2]]);
     ok("the same guardian and child twice in the file",
        refused(await one(row("Fake Pupil One", "Fake Dup", "d@example.invalid"), file), null, /on line 2/));
     const named = new Map([["email:e@example.invalid", { name: "fake first", as: "Fake First", line: 2 }]]);

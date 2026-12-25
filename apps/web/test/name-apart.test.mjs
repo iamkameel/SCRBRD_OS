@@ -1,5 +1,5 @@
 /** Two boys of one name (db/223): what the screens and the pad do with the server's mark. */
-import { nameApart, bareName, sameNameSaid } from "../src/lib/nameApart.js";
+import { nameApart, bareName, sameNameSaid, calledIt, nextCalledIt } from "../src/lib/nameApart.js";
 import { monogramOf } from "../src/lib/playerPage.js";
 import { boyNamed } from "../src/lib/pickSide.js";
 import { sidesFor } from "../src/scorer/side.js";
@@ -38,6 +38,11 @@ ok("the ground's board does not guess which of two took a catch",
 const asked = sameNameSaid({ code: "same_name", data: { others: [{ teamCode: "U15A", squadNo: 4, bornYear: 2011 }, { teamCode: null, squadNo: null, bornYear: null, left: true }] } }, "Themba Nkosi");
 ok("the office is asked, and shown who", asked?.ask === true && asked.others[0] === "In U15A, no. 4, born in 2011" && asked.others[1] === "Has left the school");
 ok("the same boy is a refusal, not a question", sameNameSaid({ code: "same_boy" }, "T")?.ask === false && sameNameSaid({ code: "not_permitted" }, "T") === null);
+
+const typedAt = [{ id: "A Alike", name: "A Alike" }, { id: "u1", name: "B Alike\u00a0(1XI)" }];
+ok("a name typed on the pad finds whoever has it, marked or not", calledIt("a alike ", typedAt).length === 1 && calledIt("B Alike", typedAt)[0]?.id === "u1" && calledIt("C Alike", typedAt).length === 0);
+const next = nextCalledIt("A Alike", typedAt);
+ok("a different boy of the name is another id, and a third another again", next === "A Alike\u00a0(2)" && nextCalledIt("A Alike", [...typedAt, { id: next, name: next }]) === "A Alike\u00a0(3)");
 
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log("name-apart: all passed");

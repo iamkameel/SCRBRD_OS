@@ -52,6 +52,8 @@ const STAFF_SPEC = {
 };
 const GUARDIAN_SPEC = {
   player_full_name: { required: true, parse: asText(120) },
+  player_team_code: { parse: asText(8) },
+  player_born:      { parse: asDate },
   guardian_name:    { required: true, parse: asText(120) },
   guardian_email:   { parse: asText(254) },
   relationship:     { required: true, parse: asOneOf(GUARDIAN_RELATIONSHIPS) },
@@ -140,7 +142,7 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
   };
 
   // ── players.csv: the importer's file ───────────────────────────────
-  /** @type {Map<string, { line: number, born: string | null, name: string }>} */
+  /** @type {Map<string, { line: number, born: string | null, name: string, team: string | null }[]>} */
   const players = new Map();
   let playerRows = 0;
   if (files.players != null) {
@@ -152,11 +154,11 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
     /** @type {Map<string, number>} */ const squads = new Map();
     for (const { line, values: v } of rows) {
       const key = norm(v.full_name);
-      const first = players.get(key);
-      if (first) {
+      const alike = players.get(key) ?? [];
+      const hisDob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
+      if (alike.length && (v.different_boy !== "yes" || !hisDob.ok || alike.some((o) => o.born === hisDob.born))) {
         add("error", F, line, "full_name",
-            `${v.full_name} is already on line ${first.line}. The importer matches on the name, so the second ` +
-            "row would overwrite the first. Two boys with one name need telling apart (an initial, a second name).");
+            `${v.full_name} is already on line ${alike[0].line}. If this is another boy of the same name, give him his own date of birth and put yes in different_boy.`);
         continue;
       }
       // The importer's own birth-date rule, as a new player meets it.
@@ -167,7 +169,7 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
         add("warning", F, line, "id_number", BIRTH_DATE_MESSAGE[dob.warning] ?? dob.warning);
       }
       const born = dob.ok ? dob.born : null;
-      players.set(key, { line, born, name: v.full_name });
+      players.set(key, [...alike, { line, born, name: v.full_name, team: v.team_code ?? null }]);
 
       // What the pilot does not load (PILOT_LOAD.md): the columns exist in the
       // importer; nothing on day one needs them filled.
@@ -291,19 +293,26 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
       catch (/** @type {any} */ e) { add("error", F, line, "guardian_email", e.message); continue; }
 
       const child = norm(v.player_full_name);
-      const key = `${child}|${email}`;
+      const key = [child, norm(v.player_team_code), v.player_born, email].filter(Boolean).join("|");
       if (seen.has(key)) { add("error", F, line, null, `the same guardian and child is on line ${seen.get(key)}`); continue; }
       seen.set(key, line);
       claimEmail(email, v.guardian_name, F, line, "guardian_email");
 
       if (files.players == null) continue;
-      const p = players.get(child);
+      const called = players.get(child) ?? [];
+      const fits = called.filter((o) => (!v.player_team_code || norm(o.team) === norm(v.player_team_code)) && (!v.player_born || o.born === v.player_born));
+      const p = fits[0];
+      if (called.length && (fits.length !== 1 || !(v.player_team_code || v.player_born))) {
+        add("error", F, line, v.player_born ? "player_born" : "player_team_code",
+            `which ${v.player_full_name}? Put his side in player_team_code or his date of birth in player_born, as players.csv has them.`);
+        continue;
+      }
       if (!p) {
         add("error", F, line, "player_full_name",
             `${v.player_full_name} is not in players.csv. The name has to match his row there, letter for letter.`);
         continue;
       }
-      linked.add(child);
+      linked.add(p);
       // Eighteen on the day, not on the cut-off: majority_on() is his birthday.
       if (p.born && `${Number(p.born.slice(0, 4)) + 18}${p.born.slice(4)}` <= isoDay(on)) {
         add("error", F, line, "player_full_name",
@@ -311,8 +320,8 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
       }
     }
     if (files.players != null) {
-      for (const [key, p] of players) {
-        if (!linked.has(key)) {
+      for (const p of [...players.values()].flat()) {
+        if (!linked.has(p)) {
           add("warning", "players.csv", p.line, "full_name",
               `no guardian for ${p.name} in guardians.csv: nobody can give his consents until one is linked`);
         }
