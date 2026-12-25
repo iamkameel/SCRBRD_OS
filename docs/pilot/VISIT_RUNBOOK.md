@@ -49,6 +49,8 @@ Each person signs in once before the day, with **Continue with Google**. The ord
 - If one of those already has an account, Google waits for Kameel to say it is them: **School**, **People**, **Google sign-ins waiting for you**, **Confirm it is them**. He must do that at least 30 days before the visit. If he did it later, or gave a sign-in code, his list on the day says why he can't, and nobody else can until the 30 days have passed.
 - Everybody else may be confirmed by Kameel at any time, because he doesn't confirm their phones.
 
+The principal and the director of sport confirm a parent only after phoning her on the number the school already holds. Nobody is let in at a match.
+
 Don't rely on sign-in codes for the day. A sign-in lasts 30 minutes, and refreshing or closing the page ends it: the page then shows made-up people under the word DEMO, with **Sign in** at the top. A code works once, so each time would need a new one, only Kameel can give these people one, and giving one stops him confirming that person's phone for 30 days. The principal sees a **Sign-in code** button too, but it is always refused. With Google a person signs in again in a few seconds.
 
 ### What each person brings

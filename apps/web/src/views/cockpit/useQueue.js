@@ -141,7 +141,7 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
   const retry = useCallback((matchId) => { weatherRead.current = null; setAgain((a) => ({ ...a, [matchId]: (a[matchId] ?? 0) + 1 })); }, []);
 
   // ── The office's three reads ──
-  const [office, setOffice] = useState(/** @type {{loaded: boolean, requests?: any[] | null, claims?: any[] | null, register: Record<string, any[] | null>, pupils?: Record<string, number | null>, errors: Record<string, string | null>}} */ ({ loaded: false, register: {}, errors: {} }));
+  const [office, setOffice] = useState(/** @type {{loaded: boolean, requests?: any[] | null, claims?: any[] | null, register: Record<string, any[] | null>, pupils?: Record<string, number | null>, parentLinks?: Record<string, any>, errors: Record<string, string | null>}} */ ({ loaded: false, register: {}, errors: {} }));
   const [officeAgain, setOfficeAgain] = useState(0);
   const needRequests = offices.some((o) => o.may.requests);
   const needClaims = offices.some((o) => o.may.claims);
@@ -159,14 +159,19 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
         ...regSchools.map((s) => ask("clearance_register", { schoolId: s }, officeAgain > 0)),
         // db/176: a count per school, no name (pupil_accounts_waiting()).
         ...pupilSchools.map((s) => ask("pupil_accounts_waiting", { schoolId: s }, officeAgain > 0)),
+        // db/216: is a parent link of the last seven days unread, and is it Friday.
+        ...pupilSchools.map((s) => ask("parent_links_waiting", { schoolId: s }, officeAgain > 0)),
       ]);
       if (cancelled) return;
-      const registers = more.slice(0, regSchools.length), waits = more.slice(regSchools.length);
+      const registers = more.slice(0, regSchools.length), waits = more.slice(regSchools.length, regSchools.length + pupilSchools.length);
+      const links = more.slice(regSchools.length + pupilSchools.length);
       setOffice({ loaded: true, requests: requests.rows, claims: claims.rows,
         register: Object.fromEntries(regSchools.map((s, i) => [s, registers[i].rows])),
         pupils: Object.fromEntries(pupilSchools.map((s, i) => [s, waits[i].rows == null ? null : Number(waits[i].rows[0]?.n ?? 0)])),
+        parentLinks: Object.fromEntries(pupilSchools.map((s, i) => [s, links[i].rows == null ? null : links[i].rows[0] ?? {}])),
         errors: { requests: requests.error, claims: claims.error, ...Object.fromEntries(regSchools.map((s, i) => [`register:${s}`, registers[i].error])),
-                  ...Object.fromEntries(pupilSchools.map((s, i) => [`pupils:${s}`, waits[i].error])) } });
+                  ...Object.fromEntries(pupilSchools.map((s, i) => [`pupils:${s}`, waits[i].error])),
+                  ...Object.fromEntries(pupilSchools.map((s, i) => [`parentLinks:${s}`, links[i].error])) } });
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,9 +261,10 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
     ...(office.loaded
       ? { loading: false, terms: terms[o.school], ...officeRows({ school: o.school, may: o.may, requests: o.may.requests ? office.requests ?? null : [], claims: o.may.claims ? office.claims ?? null : [],
           register: o.may.register ? office.register[o.school] ?? null : [],
-          pupils: o.may.pupils ? office.pupils?.[o.school] ?? null : 0, now,
+          pupils: o.may.pupils ? office.pupils?.[o.school] ?? null : 0,
+          parentLinks: o.may.pupils ? office.parentLinks?.[o.school] ?? null : {}, now,
           errors: { requests: office.errors.requests ?? null, claims: office.errors.claims ?? null, register: office.errors[`register:${o.school}`] ?? null,
-                    pupils: office.errors[`pupils:${o.school}`] ?? null } }) }
+                    pupils: office.errors[`pupils:${o.school}`] ?? null, parentLinks: office.errors[`parentLinks:${o.school}`] ?? null } }) }
       : { loading: true, rows: [], unread: [], open: 0, failed: 0 }),
   })), [offices, office, terms, now]);
 

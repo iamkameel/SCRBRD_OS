@@ -2,7 +2,7 @@ import { createContext, useContext, useId, useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
 import {
   END_REASONS, HOW_OUT, READ_CHECK_BELOW, blankBatter, blankBowler, blankWicket, cellWords, cleanName, countOf, differenceOf, footnoteWords,
-  getPath, isTypedRef, otherSide, oversOf, rowPaths,
+  getPath, isTypedRef, otherSide, oversOf, refCells, rowPaths, typedAlike, typedPlace,
 } from "../lib/scorebook.js";
 
 /**
@@ -185,19 +185,42 @@ function RosterSelect({ p, value, onPick }) {
 /**
  * The opposition's name, typed. It is kept when the box is left (the name is
  * one person: typing it again elsewhere finds him) and lives only in the
- * import's typed map: never a player.
+ * import's typed map: never a player. Where two are called it, or one name
+ * both bats and bowls, the cell says which he is and lets the person choose.
  */
 function TypedName({ p, path, value }) {
   const S = styles();
   const ed = useEditor();
   const [text, setText] = useState(ed.typed[value] ?? "");
+  const [asking, setAsking] = useState(false);
   const listId = useId();
-  const commit = () => { if (cleanName(text) !== (ed.typed[value] ?? "")) ed.setName(path, text, value); };
+  const which = useId();
+  const name = cleanName(text);
+  const alike = name ? typedAlike(ed.typed, ed.cards, { name, path, card: ed.n }) : [];
+  const commit = () => {
+    if (name === (ed.typed[value] ?? "")) return setAsking(false);
+    if (alike.length > 1) return setAsking(true);
+    ed.setName(path, text, value);
+  };
+  const settled = value && name === ed.typed[value];
+  const listed = /^(batting|bowling)\.\d+\.ref$/.test(path);
+  const elsewhere = settled && listed && ed.cards.some((c, n) => refCells(c).some(([q, r]) => r === value && (n !== ed.n || q !== path) && /^(batting|bowling)\.\d+\.ref$/.test(q)));
   return (
     <>
       <input {...p} type="text" autoComplete="off" list={listId} value={text} placeholder="Type the name"
-        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} style={S.input}/>
-      <datalist id={listId}>{Object.values(ed.typed).map((n) => <option key={n} value={n}/>)}</datalist>
+        onChange={(e) => { setText(e.target.value); setAsking(false); }} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} style={S.input}/>
+      <datalist id={listId}>{[...new Set(Object.values(ed.typed))].map((n) => <option key={n} value={n}/>)}</datalist>
+      {(asking || elsewhere || (settled && alike.length > 1)) && (
+        <div style={{ marginTop: T.space.xs }}>
+          <label htmlFor={which} style={{ ...S.label, color: asking ? T.semantic.criticalText : T.content.secondary }}>{asking ? `Two boys are called ${name}. Which one?` : `Which ${name}?`}</label>
+          <select id={which} data-testid={`sb-which-${ed.n}.${path}`} value={asking ? "" : value ?? ""} style={S.input}
+            onChange={(e) => { if (e.target.value === "another") ed.setName(path, name, value, true); else if (e.target.value) ed.setCell(path, e.target.value); }}>
+            {asking && <option value="">Choose…</option>}
+            {alike.map((k) => <option key={k} value={k}>{`${name}${typedPlace(k, ed.cards) ? `, ${typedPlace(k, ed.cards)}` : ""}`}</option>)}
+            <option value="another">Another boy of this name</option>
+          </select>
+        </div>
+      )}
     </>
   );
 }

@@ -323,6 +323,17 @@ Agreed everywhere. The one undecided case: a concern about a child of the **othe
 | another family at the school | never; the passport and scouting consents are closed to them (REACH O5, O6) | | | | | `REACH_parent_pupil.md:251-252` |
 | public | never; a revoked link counts as "untrue" for the public name | | | | | `PUBLIC_DATA.md:183-184` |
 
+**"Parents are linked by the office only" (db/216).** A mark on a boy, with who set it and when, and no reason.
+
+| reader | the mark | the parent links to read, by name |
+|---|---|---|
+| office | sets, ends, reads; on a parent's request too, with the day a link to the boy last ended and never why | reads; does not sign |
+| principal | sets, ends, reads | reads and signs |
+| DSO | sets, ends, reads; alone reads its rows in the log | reads and signs, on Safeguarding |
+| director of sport | never: he does not link parents | no |
+| the owner's key | only inside a support session at the school | the same |
+| coach, parent, pupil, another family, public | never. A person linked to the boy as a parent, now or before, is not told whatever else he holds. The coach's Confirm says the office finishes this one, in the same words for every cause | never |
+
 ### L · Emergency contacts
 
 | reader | may | source |
@@ -591,6 +602,14 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
 - *30 Oct 2026 (Kameel, both as recommended; built in db/124 §5):* a passport consent or scouting decision a boy gave himself counts only if he was eighteen **on the day he gave it** (one given at fifteen never counts, not even from eighteen); and a guardian's link db/62 reopens in place when a boy returns to school, after it ended while he was away, counts as a fresh link, so a consent given before does not come back. An end date the office corrects in place still revives it.
   *30 Oct 2026, 11:06 (Kameel, as recommended, on the red-team's Q6):* "reopened" is read from his school memberships, not from the link's own history. So a link the office corrected while he was away (its end set back to open, so it never ended) still counts as reopened when he later comes back to school after his eighteenth birthday and his last leaving, and **a consent given before that return needs a fresh consent**. That is meant: the long absence is the point, however the link was kept open (db/124 §6 Q6).
 - **news-particles · "Skip them, as the three-letter ones are skipped."** The public news scan leaves out de, du, le, la, da and di as words, beside van, der and the rest; two-letter first names stay caught (db/122, which also corrects db/118's header: it said "de" was skipped, and from R6 it was not).
+
+- **Letting a listed parent in · Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."** (db/215). The
+  principal and the director of sport read, for a listed parent whose first Google sign-in waits, her name, the address the
+  school holds and the address Google gives: to judge whether it is she. Only where every link of hers is to a boy at their
+  school and she holds no other role, and only until it is answered. Not where they are family of the same boy, and nor does the
+  office then. Beside it, for the same readers and the office: the boys she is linked to, by name and side, as each reader
+  already reads them, who listed her and on what day. A boy's other guardians and the school read part of the address
+  (n...@gmail.com) in the notice.
 
 ---
 

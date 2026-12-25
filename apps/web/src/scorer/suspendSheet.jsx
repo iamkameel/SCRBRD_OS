@@ -9,8 +9,10 @@ import {
   suspendRefusal, suspensionReasonWords, suspensionRefusalWords, suspensionsInMatch,
 } from "./suspension.js";
 import { recordedScopeWords } from "./suspension.js";
-import { lawsEdition } from "@scrbrd/scoring";
+import { keeperOf, lawsEdition } from "@scrbrd/scoring";
 import { Sheet } from "./ui.jsx";
+import { calledIt } from "./calledIt.js";
+import { WhichOfTheName } from "./whichName.jsx";
 
 /**
  * "UMPIRE SUSPENDED THE BOWLER" — the pad's sheet (Law 41; SCRBRD-094 item 2).
@@ -87,7 +89,7 @@ const figures = (inn, id) => {
  * @param {(id: string, midOver: boolean) => void} p.onReplace
  * @param {() => void} p.onClose
  */
-export function SuspendSheet({ view: startView = "reason", innings, events, curIn, role = null, matchId = null,
+export function SuspendSheet({ view: startView = "reason", innings, events, curIn, role = null, matchId = null, undo = null,
   onSuspend, onReplace, onClose }) {
   useTheme();
   const [view, setView] = useState(startView);
@@ -101,10 +103,14 @@ export function SuspendSheet({ view: startView = "reason", innings, events, curI
   // ── The replacement ──────────────────────────────────────────
   if (view === "replace") {
     const { midOver, eligible, refused } = replacementOptions(match, curIn, bowlingCandidates(inn));
-    const typedCode = typed.trim() ? replacementOptions(match, curIn, [{ id: typed.trim(), name: typed.trim() }]).refused[0]?.words ?? null : null;
+    const people = [...bowlingCandidates(inn), keeperOf(inn)].filter((c) => c != null), name = typed.trim();
+    const mayBowl = (/** @type {any} */ p) => !replacementOptions(match, curIn, [p]).refused.length;
+    const shared = calledIt(name, people).length > 0;
+    const typedCode = typed.trim() && !shared ? replacementOptions(match, curIn, [{ id: typed.trim(), name: typed.trim() }]).refused[0]?.words ?? null : null;
     const title = midOver ? "Who finishes the over?" : "Who bowls the next over?";
     return (
       <Sheet title={title} onClose={onClose}>
+        {undo && <div style={{ marginBottom: "14px" }}>{undo}</div>}
         <div data-testid="suspend-replace" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
           <p style={body()}>
             {midOver
@@ -132,11 +138,12 @@ export function SuspendSheet({ view: startView = "reason", innings, events, curI
                 style={{ flex: 1, minWidth: 0, minHeight: "48px", padding: `0 ${T.space.md}`, borderRadius: T.radius.md,
                   border: `1px solid ${T.line.normal}`, background: T.surface.interactive, color: T.content.primary,
                   fontFamily: T.type.body, fontSize:T.role.control.fontSize }}/>
-              <button type="button" data-testid="suspend-typed-go" disabled={!typed.trim() || !!typedCode}
+              <button type="button" data-testid="suspend-typed-go" disabled={!name || shared || !!typedCode}
                 aria-describedby={typedCode ? refusalId : undefined}
-                onClick={() => { if (typed.trim() && !typedCode) onReplace(typed.trim(), midOver); }} className="os-state"
-                style={{ ...commit(!!typed.trim() && !typedCode), width: "auto", minHeight: "48px" }}>Bowls</button>
+                onClick={() => { if (name && !shared && !typedCode) onReplace(name, midOver); }} className="os-state"
+                style={{ ...commit(!!name && !shared && !typedCode), width: "auto", minHeight: "48px" }}>Bowls</button>
             </div>
+            {shared && <WhichOfTheName name={name} people={people} side={bowlingCandidates({ bowlingSquad: inn?.bowlingSquad })} may={mayBowl} onPick={(id) => onReplace(id, midOver)}/>}
             <Refusal id={refusalId} words={typedCode}/>
           </section>
           {refused.length > 0 && (

@@ -11,10 +11,10 @@
  * input to layout. If a view uses it to gate a fetch, that is an optimisation
  * for the person's own benefit — the server refuses regardless.
  */
-import { READ_TIMEOUT_MS, api, setToken, apiStatus, resetApi, getToken } from "./api.js";
+import { READ_TIMEOUT_MS, api, setToken, apiStatus, resetApi, getToken, signInLine } from "./api.js";
 import { leftDemo } from "./standing.js";
 import { setWho } from "./secondStep.js";
-import { forgetAllPadCredentials } from "./padKey.js";
+import { forgetAllPadCredentials } from "./padKeyStore.js";
 import { leavePush } from "./pushLeave.js";
 import { resetFeatures, resetSports } from "./features.js";
 import { resetNotifications } from "./notifications.js";
@@ -29,12 +29,58 @@ let _profile = null;
  * is FIRST, and only then is it held. A page kept behind the cover while its
  * time ran out (lib/standing.js) belongs to the person before, and must not
  * ask one question as the next.
- * @param {string} token
+ * @param {string} token @param {{ sameKey?: boolean }} [how]
  */
-async function enter(token) {
+async function enter(token, how) {
+  const line = signInLine();
   const p = await api("/api/session", { authorize: async () => `Bearer ${token}`, timeoutMs: READ_TIMEOUT_MS });
-  setToken(token);
+  // Signed out while the server was asked whose key it is.
+  if (how && line !== signInLine()) throw new Error("signed_out");
+  setToken(token, how);
   return (_profile = p);
+}
+
+/** @typedef {{ jwk: any, privateKey: CryptoKey, keep: boolean }} MadeKey */
+
+/** Is staying signed in on? The server's word (its health), asked before it is offered. */
+export async function stayOffered() { return (await apiStatus()).health?.stay === "on"; }
+
+/**
+ * A key for the sign-in about to be sent (lib/deviceKey.js): it is made inside it, and
+ * never after. None where staying signed in is off, or the phone can make none: the
+ * sign-in is the same one without it.
+ * @param {boolean} keep  "This is my own device. Keep me signed in."
+ * @returns {Promise<MadeKey | null>}
+ */
+export async function makeKey(keep) {
+  try {
+    if (!(await stayOffered())) return null;
+    const made = await (await import("./deviceKey.js")).newKey();
+    return made && { ...made, keep };
+  } catch { return null; }
+}
+/** What a sign-in is sent with. @param {MadeKey | null} [made] */
+export const stayOf = (made) => (made ? { stay: { jwk: made.jwk, keep: made.keep } } : {});
+
+/** A sign-in the server answered. @param {{ token: string, stay?: { key: string } }} r @param {MadeKey | null} [made] */
+async function signedInWith(r, made) {
+  const p = await enter(r.token);
+  if (made && r.stay?.key) await (await import("./deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: made.keep });
+  return p;
+}
+
+/**
+ * After a refresh, on a phone that has a key: the same person, with nothing asked.
+ * Throws when nobody answered: that ends nothing, and it is asked again.
+ * @returns {Promise<{ how: "renewed" | "over" | "ended", profile?: any }>}
+ */
+export async function resumeHere() {
+  const r = await (await import("./deviceKey.js")).resume();
+  if (!r.token) return { how: r.how };
+  const p = await enter(r.token, { sameKey: true });
+  r.resumed?.();
+  window.dispatchEvent(new Event("scrbrd:signed-in"));
+  return { how: "renewed", profile: p };
 }
 
 /**
@@ -49,12 +95,12 @@ async function enter(token) {
  * plus an explicit opt-in. The magic-link path that replaces it needs the
  * login_code table (see services/api/auth/auth-db.mjs).
  */
-export async function signIn(email) {
-  const { token } = await api("/api/auth/dev-login", {
+export async function signIn(email, keep = false) {
+  const made = await makeKey(keep);
+  return signedInWith(await api("/api/auth/dev-login", {
     method: "POST",
-    body: { email, deviceId: deviceId() },
-  });
-  return enter(token);
+    body: { email, deviceId: deviceId(), ...stayOf(made) },
+  }), made);
 }
 
 /**
@@ -70,12 +116,12 @@ export async function signIn(email) {
  * for the reason signIn's neighbours give: a person who typed the wrong code
  * and got in anyway has been told a lie about a permission decision.
  */
-export async function signInWithCode(email, code) {
-  const { token } = await api("/api/auth/redeem", {
+export async function signInWithCode(email, code, keep = false) {
+  const made = await makeKey(keep);
+  return signedInWith(await api("/api/auth/redeem", {
     method: "POST",
-    body: { email, code, deviceId: deviceId() },
-  });
-  return enter(token);
+    body: { email, code, deviceId: deviceId(), ...stayOf(made) },
+  }), made);
 }
 
 /**
@@ -85,8 +131,8 @@ export async function signInWithCode(email, code) {
  * A person with no assignment yet gets a profile with none, and the shell shows
  * them the school-less screen; nothing here decides what they may do.
  */
-export async function signInWithToken(token) {
-  return enter(token);
+export async function signInWithToken(token, stay = undefined, made = null) {
+  return signedInWith({ token, stay }, made);
 }
 
 /**
@@ -121,6 +167,7 @@ export function signOut() {
   // request never arrives (no signal): without the key nothing can sign.
   if (getToken()) api("/api/auth/sign-out", { method: "POST" }).catch(() => {});
   forgetAllPadCredentials().catch(() => {});
+  // The phone's own key goes with the token (resetApi, below): at once, signal or none.
   leftDemo();
   forgetPerson();
 }
@@ -233,6 +280,18 @@ export function couldAskProMode(schoolId, teamCode) {
     (roleGrants(a.role, "team.select") || roleGrants(a.role, "fixture.update")) &&
     (a.school == null || a.school === schoolId) &&
     (a.team == null || a.team === teamCode));
+}
+
+/**
+ * Is this fixture his to call off on the day alone (db/225): fixture.cancel at
+ * its home side, and not the calendar's fixture.update, whose holder has the
+ * whole control? What to OFFER; fixture_day_decide() decides.
+ * @param {string} schoolId @param {string} teamCode
+ */
+export function couldDecideToday(schoolId, teamCode) {
+  const has = (/** @type {string} */ cap) => (_profile?.assignments ?? []).some((a) => roleGrants(a.role, cap)
+    && (a.school == null || a.school === schoolId) && (a.team == null || a.team === teamCode));
+  return has("fixture.cancel") && !has("fixture.update");
 }
 
 /**

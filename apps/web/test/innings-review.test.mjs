@@ -94,7 +94,7 @@ group("The sheet reads the innings back, it does not restate a prop");
   ok("all three ways out are present and named",
      ["review-confirm", "review-fix"].every((t) => out.includes(`data-testid="${t}"`)) && /aria-label="Close"|Close/.test(out));
   ok("the consequence of confirming is stated on the sheet",
-     /needs a correction the scorer cannot approve alone/.test(out));
+     /You can undo this until the next innings starts or the result is confirmed\. After that it needs a correction somebody else approves\./.test(out));
 }
 
 // ── Every reason has words ───────────────────────────────

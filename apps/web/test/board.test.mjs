@@ -392,7 +392,7 @@ group("The pad's moments read the facts (Recognition R2; the hat-trick ball, §1
     const drop = fn("dropMoments");
     ok("dropMoments empties the queue, the flash and the live region's line",
        /milestoneQRef\.current=\[\]/.test(drop) && /setEventOverlay\(null\)/.test(drop) && /setMoment\(""\)/.test(drop), drop);
-    ok("...and undoLastBall calls it when it takes a ball back", /if\(undone\.action!=="none"\)dropMoments\(\);/.test(fn("undoLastBall")));
+    ok("...and Undo calls it when it takes something back", /if\(acted\)dropMoments\(\);/.test(fn("undoAtInnings")) && /undoAtInnings\(curIn\)/.test(src));
     ok("the line is set once per ball (playBall), never by the queue's drain", /setMoment\(ballWords\(q\)\)/.test(fn("playBall"))
        && !/setMoment/.test(fn("onOverlayDone")) && (src.match(/setMoment\(/g) ?? []).length === 2);
   }

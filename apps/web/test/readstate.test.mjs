@@ -267,7 +267,7 @@ group("useLive keeps the refusal's status, and the retry asks the same question"
 
   const live = src("../src/lib/live.js");
   ok("the hook's effect re-runs on the nonce, with the same resource and query, and calls readOnce",
-    /readOnce\(resource, query, \{ fresh: nonce > 0 \}\)/.test(live) && /\}, \[resource, role, nonce, query, back\]\);/.test(live));
+    /readOnce\(resource, query, \{ fresh: nonce > 0 \}\)/.test(live) && /\}, \[resource, role, nonce, query, back, rowsHere\]\);/.test(live));
   ok("useLive and readLive build the query with the one function", (live.match(/readQuery\(params\)/g) ?? []).length >= 2);
 }
 
@@ -286,6 +286,7 @@ group("The hooks keep their state (audit R15)");
   ok("...a signed-in skills read that has not come back is loading, not 'no assessments'",
     sk.loading === true && readStateFor(sk, [], { what: "skills assessments" }).state === "loading");
   ok("...and the pivot is empty, as it was", Object.keys(sk.skills).length === 0);
+  await (await import("../src/rbac/index.js")).loadDemo();   // its people, fetched as the sign-in page does
   const skDemo = probe(() => useSkills("coach"), false);
   ok("the demonstration still pivots the seeded matrix, with nothing to say about a read that never ran",
     Object.keys(skDemo.skills).length > 0 && skDemo.loading === false && skDemo.error === null);

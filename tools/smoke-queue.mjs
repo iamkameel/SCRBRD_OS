@@ -115,7 +115,7 @@ try {
 
   // A late lift, so the office has an exception to read (and to be logged).
   await q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'smoke-queue: ' || clock_timestamp()::text) on conflict (key, school_id) do update set granted = true, note = excluded.note`, [HIL]);
-  await api("/api/lifts/policy", { method: "POST", token: head, body: { schoolId: HIL, body: "Lifts are arranged between families; the school facilitates and does not operate them. A driver undertakes that she holds a licence, that the car is insured and roadworthy, and that every boy wears a belt." } });
+  await api("/api/lifts/policy", { method: "POST", token: head, body: { schoolId: HIL, requiresClearance: false, body: "Lifts are arranged between families; the school facilitates and does not operate them. A driver undertakes that she holds a licence, that the car is insured and roadworthy, and that every boy wears a belt." } });
   const driver = await login("parent.whitfield@example.invalid"), mum = await login("parent.bekker@example.invalid");
   const card = (await q(`select id from emergency_contact where player_id = $1 and active order by priority limit 1`, [WHITFIELD]))[0];
   await api("/api/lifts/declaration", { method: "POST", token: driver, body: { schoolId: HIL, vehicle: "silver Toyota Fortuner", registration: "nd 123-456", seats: 3,
@@ -195,8 +195,8 @@ try {
     ok("readiness gives him the roster and no declared answer for any boy (the family's half is not his)", pr.length >= 1 && pr.every((r) => r.declared_status == null && r.said_status == null && r.reason_kind == null), pr.map((r) => r.declared_status));
     const MICH = "77777777-0000-0000-0000-000000000002";
     ok("match_duties gives the seeded appointment", (await rows(principal, `match_duties?matchId=${MICH}`)).length >= 1);
-    ok("the requests and the register answer; the claims do not (no user.invite)",
-       (await rows(principal, "role_requests")).some((r) => r.decidable === true) && (await rows(principal, `clearance_register?schoolId=${HIL}`)).length > 0 && (await rows(principal, "sign_in_claims")).length === 0);
+    ok("the requests and the register answer; and the listed parent's sign-in is his to answer (db/215)",
+       (await rows(principal, "role_requests")).some((r) => r.decidable === true) && (await rows(principal, `clearance_register?schoolId=${HIL}`)).length > 0 && (await rows(principal, "sign_in_claims")).every((c) => c.parent === true) && (await rows(principal, "sign_in_claims")).some((c) => c.account_email === "parent.cele@example.invalid"));
   }
 
   // ── 5 · A coach of two sides ───────────────────────────────────────────

@@ -134,7 +134,8 @@ group("B2. Capabilities added after db/01 shipped");
     // A role added after db/01 is granted its WHOLE bundle by its own file
     // (group B3), so a capability that file's role holds is checked there,
     // not in the file that introduced the capability.
-    const holders = ROLES.filter((r) => roleGrants(r, cap)
+    // ...and one a later file still granted it to (GRANTED_SINCE_01) is group B2b's.
+    const holders = ROLES.filter((r) => roleGrants(r, cap) && !(cap in (GRANTED_SINCE_01[r] ?? {}))
       && (!(r in ROLES_ADDED_SINCE_01) || /** @type {Record<string, string>} */ (ROLES_ADDED_SINCE_01)[r] === file));
     // A ledger file may align its rows; the emitted db/01 never does.
     const grants = (/** @type {string} */ r) => new RegExp(`\\('${r}',\\s+'${cap.replaceAll(".", "\\.")}'\\)`).test(ledger);
@@ -159,8 +160,9 @@ group("B2b. Grants made after db/01 shipped");
   ok("the list is in use, so this group is testing something", grants.length > 0);
   for (const { role, cap, file } of grants) {
     ok(`${role} holds ${cap} in the model`, roleGrants(role, cap));
-    ok(`...a capability db/01 shipped, to a role db/01 shipped`,
-       !(cap in ADDED_SINCE_01) && !(role in ROLES_ADDED_SINCE_01) && shipped.includes(`  ('${cap}')`));
+    const came = /** @type {Record<string, string>} */ (ADDED_SINCE_01)[cap];
+    ok(`...a capability db/01 shipped, or an earlier file than ${file} did, to a role db/01 shipped`,
+       !(role in ROLES_ADDED_SINCE_01) && (came ? parseInt(came, 10) < parseInt(file, 10) : shipped.includes(`  ('${cap}')`)));
     ok(`...and the emitted db/01 does not grant it`, !shipped.includes(`('${role}', '${cap}')`));
     const path = join(DB, file);
     const rows = existsSync(path) ? [...readFileSync(path, "utf8").matchAll(/^\s*\('([a-z]+)',\s+'([a-z.]+)'\)/gm)].map((m) => `${m[1]} ${m[2]}`) : [];
@@ -180,14 +182,17 @@ group("B2c. The second sign-in step's lists");
   const flat = (/** @type {string} */ t) => t.replace(/\s+/g, " ");
   const sql = flat(readFileSync(join(DB, SECOND_STEP_SINCE_01), "utf8"));
   const verify = flat(readFileSync(join(DB, "99_rls_verify.sql"), "utf8"));
-  ok("everything at level 3 or more is asked for, and three acts",
-     ALL_CAPABILITIES.every((c) => SECOND_STEP.includes(c) === (LEVEL[c] >= 3 || ["user.role.assign", "user.invite", "guardian.link.manage"].includes(c))));
+  ok("everything at level 3 or more is asked for, and four acts",
+     ALL_CAPABILITIES.every((c) => SECOND_STEP.includes(c) === (LEVEL[c] >= 3 || ["user.role.assign", "user.invite", "guardian.link.manage", "guardian.signin.confirm"].includes(c))));
   ok("the acts are asked for", SECOND_STEP_ACTS.every((c) => SECOND_STEP.includes(c)));
   ok("the roles never asked are roles", SECOND_STEP_EXEMPT.every((r) => ROLES.includes(r)));
   ok("the emitted db/01 has no such column", !authz().includes("second_step"));
   ok(`${SECOND_STEP_SINCE_01} carries the generator's list`, sql.includes(flat(secondStepFlags())));
   ok("...its guard names the model's exempt roles", sql.includes(`SELECT p_role = ANY (ARRAY[${secondStepExempt()}])`));
   ok("...and the model's acts", sql.includes(`p_capability <> ALL (ARRAY[${secondStepActs()}])`));
+  const letIn = flat(readFileSync(join(DB, "215_school_lets_a_parent_in.sql"), "utf8"));
+  ok("...and db/215 adds the later act, letting a parent in, to that list",
+     SECOND_STEP_ACTS.filter((c) => afterSecondStep(c)).join() === "guardian.signin.confirm" && letIn.includes("''user.invite'', ''guardian.signin.confirm'', ''guardian.link.manage''"));
   ok("...and checks that each of the model's is asked for", sql.includes(`ANY (ARRAY[${secondStepList()}])`));
   const listed = /ASKED_CAPS constant text\[\] := ARRAY\[([^\]]*)\]/.exec(verify)?.[1].split(",").map((x) => x.trim().replaceAll("'", "")) ?? [];
   ok("db/99 §187 holds the database to the same list", listed.length === SECOND_STEP.length && SECOND_STEP.every((c) => listed.includes(c)));

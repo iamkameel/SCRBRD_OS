@@ -78,7 +78,7 @@
  *                    moment is said each time a fresh three completes.
  */
 
-import { KIND, isWicketBall, countsInOver, chargedToBowler, normaliseDismissal, isPlayerId, FIELDED_DISMISSALS } from "./events.mjs";
+import { KIND, isWicketBall, isFairBall, chargedToBowler, normaliseDismissal, isPlayerId, FIELDED_DISMISSALS } from "./events.mjs";
 import { deriveMatch, foldSteps, penaltyCredits, fieldingCredits } from "./replay.mjs";
 
 /** @import { LogEvent } from "./events.mjs" */
@@ -322,7 +322,7 @@ export function deriveFacts(events = [], roster = null, options = {}) {
           }
           // Q8: the balls of the over alone. A wide or a no-ball, a wicket
           // on one included, is not one of them: it neither makes nor breaks.
-          if (countsInOver(ev)) {
+          if (isFairBall(ev)) {
             const mine = isWicketBall(ev) && !entry.freeHitSaved && chargedToBowler(normaliseDismissal(ev.dismissal));
             const seq = run.get(bowlerId) ?? [];
             seq.push(mine);

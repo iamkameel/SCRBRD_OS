@@ -6,6 +6,7 @@ import { Icon } from "../ui/icons.jsx";
 import {
   awardRefusal, pendingCredits, reasonWords, reasonsFor, refusalWords, shortRunRefusal, whereTheRunsGo,
 } from "./penalty.js";
+import { umpiresMark } from "./delivery.js";
 import { DISALLOWED_REASONS, NOT_IN_OVER_REASONS, disallowedEvents, notInOverEvents, pairRefusal } from "./penalty.js";
 import { FACES_NEXT, lawsEdition } from "@scrbrd/scoring";
 import { Sheet } from "./ui.jsx";
@@ -216,7 +217,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
     // The fielding captain's choice: after short running, 4th Edition only.
     const chooses = fourth && why === "short_running";
     const facesNext = chooses ? faces : null;
-    const bowled = { type: delivery, value: 0, ...crease, ...(kind ? { nbType: kind } : {}), ...(facesNext ? { facesNext } : {}) };
+    const bowled = { type: delivery, value: 0, ...crease, ...umpiresMark(innings[curIn], delivery), ...(kind ? { nbType: kind } : {}), ...(facesNext ? { facesNext } : {}) };
     const code = why === "short_running"
       ? shortRunRefusal(match, curIn, bowled, ctx)
       : pairRefusal(match, curIn, disallowedEvents(curIn, bowled, why), ctx);
@@ -240,7 +241,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
       </>
     );
     return (
-      <Sheet title={why === "short_running" ? "Short run" : "Runs disallowed"} onClose={onClose} foot={foot} clearBoard
+      <Sheet title={why === "short_running" ? "Deliberate short running" : "Runs disallowed"} onClose={onClose} foot={foot} clearBoard
         back={mode === "award" ? { label: "Penalty runs", name: "Back to penalty runs", testid: "penalty-back", onBack: () => setView("award") } : null}>
         <div data-testid="short-run-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
           <p style={body()}>
@@ -457,7 +458,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
               {side === false && (
                 <button type="button" data-testid="penalty-short-run" onClick={() => setView("shortRun")} className="pressBtn os-state"
                   style={{ ...choice(false), background: T.surface.base, border: `1px dashed ${T.line.strong}` }}>
-                  <span style={{ flex: 1 }}>Short run: the umpire gave five to the fielding side</span>
+                  <span style={{ flex: 1 }}>Deliberate short running: the umpire gave five to the fielding side</span>
                   <span aria-hidden="true" style={{ color: T.content.secondary }}>›</span>
                 </button>
               )}

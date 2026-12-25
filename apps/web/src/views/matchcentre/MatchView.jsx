@@ -5,10 +5,11 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather, useLive } from "../../lib/live.js";
+import { GroundWordLine } from "../../ui/groundWordLine.jsx";
 import { boardInnings, checkBookAsked, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, offersCheckBook, playStartedUnder, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
-import { can, filterRecord } from "../../rbac/index.js";
+import { can, filterRecord } from "../../rbac/records.js";
 import { ShotWheel } from "../../scorer/charts.jsx";
 import { useIsMobile } from "../../shell/MobileNav.jsx";
 import { Icon } from "../../ui/icons.jsx";
@@ -373,7 +374,7 @@ function useCorrections(match, on, seen) {
     if (!on) { setList(null); return undefined; }
     let cancelled = false;
     api(`/api/matches/${match.id}/corrections`)
-      .then((d) => { if (!cancelled) setList({ amendments: d?.amendments ?? [], held: d?.held ?? [] }); })
+      .then((d) => { if (!cancelled) setList({ mayAsk: d?.mayAsk === true, amendments: d?.amendments ?? [], held: d?.held ?? [] }); })
       .catch(() => { if (!cancelled) setList(null); });
     return () => { cancelled = true; };
   }, [match.id, on, seen, n]);
@@ -817,6 +818,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         {/* CRI-1.2: where the match stands, in the sentence its card in the list says too — here on every
             tab but a live Summary, which says it under its board (EXPERIENCE_PASS §3.3), so it is said once. */}
         {!summarySays && <StatusLine st={status} except={["upcoming"]}/>}
+        {!log.demo && <GroundWordLine match={match}/>}
         {!staff && !summarySays && <FigureBand items={band}/>}
         {!staff && <LogStamp stamp={stamp}/>}
         {ourLine && <p data-testid="mc-our-line" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{ourLine}</p>}
@@ -866,7 +868,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               </ErrorBoundary>
               <OfficialPanel official={official} step={officialStep} setStep={setOfficialStep} result={result}/>
               <PotmPanel potm={potm}/>
-              <ConfirmScorecardPrompt match={match} role={role} commentary={commentary} innings={played} onFiled={corrections.reload}
+              <ConfirmScorecardPrompt match={match} role={role} commentary={commentary} innings={played} mayAsk={corrections.list?.mayAsk} onFiled={corrections.reload}
                 official={official.data} onConfirm={() => setOfficialStep("confirm")}/>
             </>
           )}

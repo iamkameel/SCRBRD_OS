@@ -44,7 +44,7 @@ group("Six legal balls: the pad closed the over, and a seventh is refused");
   ok("the Laws refuse the seventh ball: nobody is bowling the next over", code === REFUSAL.NEXT_BOWLER, code);
   const why = likelyCause(code, { inn });
   ok(`...and the cause counts the over's deliveries, the wide in it ("${why}")`,
-     why === "8 balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice?");
+     why === "8 balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice? If the umpire is allowing another, tap One more ball in this over.");
   const plain = deriveInnings([...open(), ...[0, 1, 2, 0, 1, 0].map(run)]);
   ok("with six deliveries and no extra, it asks about the seventh",
      /^7 balls in this over\?/.test(likelyCause(REFUSAL.NEXT_BOWLER, { inn: plain }) ?? ""));

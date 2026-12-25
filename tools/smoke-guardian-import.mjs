@@ -33,7 +33,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const DB = ownerUrl();
 const HIL = "11111111-1111-1111-1111-111111111111";
 const WES = "22222222-2222-2222-2222-222222222222";
-const HEAD = "player_full_name,guardian_name,guardian_email,relationship";
+const HEAD = "player_full_name,guardian_name,guardian_email,relationship,player_team_code";
+// The side says which boy: a name alone never does (Kameel, 24 Dec 2026).
+const inSide = (lines) => lines.map((l, i) => (i && !/,U14A$/.test(l) ? `${l},U14A` : l)).join("\n");
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ?? ""); } };
@@ -77,7 +79,7 @@ try {
 
   // Invented boys, at Hilton unless said otherwise.
   const boy = async (name, born, school = HIL) => (await q(
-    `insert into player (school_id, full_name, born) values ($1, $2, ${born}) returning id`, [school, name]))[0].id;
+    `insert into player (school_id, full_name, team_code, born) values ($1, $2, 'U14A', ${born}) returning id`, [school, name]))[0].id;
   const ALPHA  = await boy("Fake Pupil Alpha", "current_date - interval '13 years'");
   const BETA   = await boy("Fake Pupil Beta", "current_date - interval '12 years'");
   await boy("Fake Pupil Twin", "current_date - interval '14 years'");
@@ -94,11 +96,11 @@ try {
   await q(`insert into player_never_public (player_id, reason, set_on, set_by)
            values ($1, 'smoke: a court order', current_date, $2)`, [MARKED, OFFICE]);
 
-  const clean = [HEAD,
+  const clean = inSide([HEAD,
     "Fake Pupil Alpha,Fake Parent One,fake.parent.one@example.invalid,parent",
     "Fake Pupil Beta,Fake Parent One,fake.parent.one@example.invalid,Parent",
     "fake pupil alpha,Fake Parent Two,fake.parent.two@example.invalid,parent",
-  ].join("\n");
+  ]);
 
   group("1. A dry run says what would happen, and writes nothing");
   {
@@ -141,7 +143,7 @@ try {
 
   group("3. Every refusal is on its own line, and a file with one commits nothing");
   {
-    const messy = [HEAD,
+    const messy = inSide([HEAD,
       /* 2 */ "Fake Pupil Nobody,Fake Parent Three,fake.parent.three@example.invalid,parent",
       /* 3 */ "Fake Pupil Twin,Fake Parent Four,fake.parent.four@example.invalid,parent",
       /* 4 */ "Fake Pupil Grown,Fake Parent Five,fake.parent.five@example.invalid,parent",
@@ -156,14 +158,14 @@ try {
       /* 13 */ "Fake Pupil West,Fake Parent Ten,fake.parent.ten@example.invalid,parent",
       /* 14 */ "Fake Pupil Alpha,Fake Parent Eleven,fake.parent.eleven@example.invalid,self",
       /* 15 */ "Fake Pupil Alpha,Fake Parent Twelve,not-an-email,parent",
-    ].join("\n");
+    ]);
     const before = await footprint();
     const r = (await importGuardians(office, messy, { commit: true })).body;
     ok("asked to commit, it does not", r?.committed === false && r?.clean === false);
     ok("...and nothing at all was written", same(before, await footprint()));
     const says = (line, column, re) => errAt(r, line).some((e) => e.column === column && re.test(e.message));
     ok("line 2: a boy not at this school is an error, never a guess", says(2, "player_full_name", /no player at this school/));
-    ok("line 3: two boys of one name are refused, not told apart by guessing", says(3, "player_full_name", /more than one player/));
+    ok("line 3: two boys of one name are refused, not told apart by guessing", says(3, "player_team_code", /U14A; U14A\. More than one is on that side\. Put his date of birth/));
     ok("line 4: an adult is refused as enrolment refuses him", says(4, "player_full_name", /eighteen/));
     ok("line 5: a guardian with no name", says(5, "guardian_name", /required/));
     ok("line 6: a good line is not an error", errAt(r, 6).length === 0);
@@ -196,10 +198,22 @@ try {
     ok("...and it wrote nothing", same(before, await footprint()));
   }
 
+  group("3b. A boy is never known by his name alone");
+  {
+    const before = await footprint();
+    const alone = (await importGuardians(office, `${HEAD}\nFake Pupil Alpha,Fake Parent Alone,fake.parent.alone@example.invalid,parent,\n`, { commit: true })).body;
+    ok("one boy of the name, and no side or date of birth: held, naming his side",
+       alone?.committed === false && alone.errors?.[0]?.column === "player_team_code" && /U14A/.test(alone.errors[0].message) && same(before, await footprint()), JSON.stringify(alone?.errors));
+    const [twinA] = await q(`select id, to_char(born, 'YYYY-MM-DD') as born from player where full_name = 'Fake Pupil Twin' order by born limit 1`);
+    const byDate = (await importGuardians(office, `${HEAD},player_born\nFake Pupil Twin,Fake Parent Dated,fake.parent.dated@example.invalid,parent,U14A,${twinA.born}\n`, { commit: true })).body;
+    const linked = await q(`select s.player_id from assignment_subject s join role_assignment a on a.id = s.assignment_id join app_user u on u.id = a.person_id where u.email = 'fake.parent.dated@example.invalid'`);
+    ok("two of one name on one side: his date of birth links the right one", byDate?.committed === true && linked.length === 1 && linked[0].player_id === twinA.id, JSON.stringify(byDate?.errors));
+  }
+
   group("4. Nothing grants more than guardian");
   {
-    const sneaky = ["player_full_name,guardian_name,guardian_email,relationship,role,team_code",
-      "Fake Pupil Beta,Fake Parent Thirteen,fake.parent.thirteen@example.invalid,parent,schooladmin,1XI"].join("\n");
+    const sneaky = [HEAD + ",role,team_code",
+      "Fake Pupil Beta,Fake Parent Thirteen,fake.parent.thirteen@example.invalid,parent,U14A,schooladmin,1XI"].join("\n");
     const r = (await importGuardians(office, sneaky, { commit: true })).body;
     ok("a role column is reported as not read", r?.committed === true && r?.unknownColumns?.includes("role"));
     const roles = await q(
@@ -218,7 +232,7 @@ try {
       email: "fake.parent.fourteen@example.invalid", name: "Fake Parent Fourteen", role: "guardian",
       schoolId: HIL, playerId: MARKED } });
     const r = (await importGuardians(office,
-      [HEAD, "Fake Pupil Marked,Fake Parent Fifteen,fake.parent.fifteen@example.invalid,parent"].join("\n"),
+      [HEAD, "Fake Pupil Marked,Fake Parent Fifteen,fake.parent.fifteen@example.invalid,parent,U14A"].join("\n"),
       { commit: true })).body;
     ok("one at a time, the office links him", one.status === 200);
     ok("...and the import does the same", r?.committed === true && r?.inserted === 1);
@@ -228,6 +242,18 @@ try {
          join app_user u on u.id = a.person_id where s.player_id = $1 order by u.email`, [MARKED]);
     ok("...two links, written alike", links.length === 2 &&
        ["verification_state", "consent_state", "relationship", "valid_until"].every((k) => String(links[0][k]) === String(links[1][k])));
+  }
+
+  group("A school that links parents from its family list refuses the file, and says where to go");
+  {
+    await q(`insert into feature_grant (key, school_id, granted, note) values ('family_list_links', $1, true, 'the walk turns linking on')`, [HIL]);
+    const before = (await q(`select count(*)::int as n from assignment_subject`))[0].n;
+    for (const commit of [false, true]) {
+      const shut = await importGuardians(office, "player_full_name,guardian_name,guardian_email,relationship\nNobody Here,A Parent,a.parent@example.invalid,parent\n", { commit });
+      ok(`${commit ? "importing" : "checking"} it is refused by name`, shut.status === 409 && shut.body?.error === "use_the_family_list", JSON.stringify(shut.body));
+    }
+    ok("...and nothing was linked", (await q(`select count(*)::int as n from assignment_subject`))[0].n === before);
+    await q(`update feature_grant set granted = false, note = 'the walk turns linking off again' where key = 'family_list_links' and school_id = $1`, [HIL]);
   }
 
   group("6. Who may: the office of that school, and nobody else");
@@ -240,7 +266,7 @@ try {
     ok("unauthenticated is refused", [401, 403].includes((await importGuardians(undefined, clean)).status));
     ok("...and none of them wrote anything", same(before, await footprint()));
     const own = await api("/api/import/guardians", { method: "POST", token: wesOffice, body: {
-      csv: [HEAD, "Fake Pupil West,Fake Parent Ten,fake.parent.ten@example.invalid,parent"].join("\n"), schoolId: WES } });
+      csv: [HEAD, "Fake Pupil West,Fake Parent Ten,fake.parent.ten@example.invalid,parent,U14A"].join("\n"), schoolId: WES } });
     ok("...while Westville's office may dry-run its own", own.status === 200 && own.body?.clean === true);
   }
 
@@ -258,7 +284,7 @@ try {
     const t = await fetch(`${BASE}/api/import/guardians/template`);
     const lines = (await t.text()).split(/\r?\n/);
     ok("its first line tells any Excel which mark it uses", lines[0] === "sep=,");
-    ok("its header", t.status === 200 && lines[1] === HEAD);
+    ok("its header", t.status === 200 && lines[1] === "player_full_name,player_team_code,player_born,guardian_name,guardian_email,relationship");
   }
 } catch (e) {
   fail++;

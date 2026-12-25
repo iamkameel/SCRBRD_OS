@@ -173,7 +173,7 @@ const ROWS = LOG.filter((e) => KINDS_SQL.includes(e.kind)).map((e, i) => asLogRo
 // ═════════════════════════════════════════════════════════════════
 console.log("\n── The allowlist, pinned ──");
 ok("PUBLIC_EVENT_FIELDS is exactly the reviewed list", JSON.stringify(PUBLIC_EVENT_FIELDS) === JSON.stringify({
-  innings_start: ["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "overs", "target", "superOver"],
+  innings_start: ["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "overs", "target", "superOver", "side"],
   batters: ["striker", "nonStriker", "captainConsent"],
   bowler: ["bowler"],
   ball: ["type", "value", "striker", "nonStriker", "bowler", "dismissal", "fielder", "dismissed", "freeHit", "nbRuns", "nbType", "outAt", "facesNext", "notInOver",
@@ -190,6 +190,9 @@ ok("PUBLIC_EVENT_FIELDS is exactly the reviewed list", JSON.stringify(PUBLIC_EVE
   // SCRBRD-130 R1 (db/73): rain — the reason code and the time, never the note.
   play_stopped: ["reason", "at"],
   play_resumed: ["at"],
+  // db/218: the umpire's count of an over, and how many bat; never who was absent.
+  over_call: ["call", "bowler"],
+  batting_side: ["size", "last"],
 }), PUBLIC_EVENT_FIELDS);
 ok("db/59 returns exactly the kinds the allowlist lists", JSON.stringify([...KINDS_SQL].sort()) === JSON.stringify(Object.keys(PUBLIC_EVENT_FIELDS).sort()), KINDS_SQL);
 const COLUMN_FIELDS = new Set(["type", "value", "dismissal", "striker", "nonStriker", "bowler", "dismissed"]);
@@ -482,6 +485,7 @@ const fakePool = {
       if (/public_match_conditions/.test(text)) return { rows: [] };
       // SCORER_MISSING D5 (db/195): no live score, the one boolean; this one is being scored.
       if (/match_no_live_score/.test(text)) return { rows: [{ x: false }] };
+      if (/public_ground_word/.test(text)) return { rows: [{ x: null }] };
       // The result (SCRBRD-114 phase 3a, db/69), as structure, and a published competition's table.
       if (/public_match_result/.test(text)) return { rows: served ? [{ outcome: "home_win", margin_kind: "runs", margin: 12, decided_by: "play",
         winner_side: "home", play_outcome: "home_win", play_winner_side: "home", play_margin_kind: "runs", play_margin: 12,

@@ -30,6 +30,13 @@ export function chaseOvers(first, planned) {
   return had != null && kept != null && kept < had && kept < planned ? { overs: kept, cutFrom: had } : { overs: planned, cutFrom: null };
 }
 
+/**
+ * What a side's list is (Law 13.4; events.mjs SideList). At set-up the scorer
+ * lists who is playing, so his list is the side; no list is no count.
+ * @param {any[]} squad @returns {"named" | "listed"}
+ */
+const listIs = (squad) => (squad.length >= 2 ? "named" : "listed");
+
 import { inningsStart, batters as battersEvent, bowler as bowlerEvent } from "@scrbrd/scoring";
 
 /**
@@ -46,9 +53,9 @@ export function openingEvents(cfg, { intTeams = {}, stamp = (e) => e } = {}) {
   const bsq2 = intTeams[tk1]?.players.map((p) => p.name) || sq1;
   const captureProfile = cfg.captureProfile ?? undefined;
   const open1 = [stamp(inningsStart({ innings: 0, battingTeam: tk1, bowlingTeam: tk2,
-    squad: sq1, bowlingSquad: bsq1, twelfthMan: cfg.twelfth1 || null, teamKey: tk1, bowlingTeamKey: tk2, overs: cfg.overs || 20, captureProfile }))];
+    squad: sq1, bowlingSquad: bsq1, twelfthMan: cfg.twelfth1 || null, teamKey: tk1, bowlingTeamKey: tk2, overs: cfg.overs || 20, captureProfile, side: listIs(sq1) }))];
   const open2 = [inningsStart({ innings: 1, battingTeam: tk2, bowlingTeam: tk1,
-    squad: sq2, bowlingSquad: bsq2, twelfthMan: cfg.twelfth2 || null, teamKey: tk2, bowlingTeamKey: tk1, overs: cfg.overs || 20, captureProfile })];
+    squad: sq2, bowlingSquad: bsq2, twelfthMan: cfg.twelfth2 || null, teamKey: tk2, bowlingTeamKey: tk1, overs: cfg.overs || 20, captureProfile, side: listIs(sq2) })];
   // Openers and opening bowler chosen in setup step 4.
   if (cfg.opener1 && cfg.opener2 && cfg.openBowler) {
     open1.push(stamp(battersEvent({ innings: 0, striker: cfg.opener1, nonStriker: cfg.opener2 })));

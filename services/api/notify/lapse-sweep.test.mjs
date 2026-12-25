@@ -13,6 +13,7 @@
  */
 import { SWEEP_EVERY_MS, startLapseSweep } from "./lapse-sweep.mjs";
 import { tellWaitingConcerns } from "./waiting-concern.mjs";
+import { tellUnreadLinks } from "./unread-links.mjs";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -82,6 +83,16 @@ group("On the same clock: the concerns nobody has opened in a day (db/213)");
   bad = "";
   ok("the next one runs", (await tellWaitingConcerns(pool, log)) === 3 && (await s.sweep()) === 3);
   s.stop();
+}
+
+group("On the same clock: parent links unread for fourteen days (db/216)");
+{
+  const logged = /** @type {string[]} */ ([]);
+  const log = (/** @type {string} */ m) => { logged.push(m); };
+  ok("answers how many notices were written", (await tellUnreadLinks({ query: async (t) => ({ rows: [{ n: t === "select guardian_links_unread_told() as n" ? 2 : -1 }] }) }, log)) === 2);
+  ok("a failure is null, with the code and nothing the database said",
+    (await tellUnreadLinks({ query: async () => { throw Object.assign(new Error("V216 College"), { code: "57P01" }); } }, log)) === null
+      && logged.length === 1 && logged[0].includes("57P01") && !logged[0].includes("V216"));
 }
 
 group("Two never overlap");

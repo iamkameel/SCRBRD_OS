@@ -45,10 +45,12 @@ group("Drawn for the office, closed until asked, in words");
   ok("...then a labelled field, Save name and Cancel", /htmlFor=\{id\}[^>]*>Full name</.test(body) && /Save name/.test(body) && />Cancel</.test(body));
   ok("...each control at least 44px tall", (body.match(/minHeight: "44px"/g) ?? []).length >= 2 && /<Go /.test(body));
   ok("...and no text under 12px", !/fontSize: "(\d|1[01])px"/.test(body));
-  ok("it posts fullName alone to the rename route", /api\(`\/api\/players\/\$\{player\.id\}\/name`, \{ method: "POST", body: \{ fullName: next \} \}\)/.test(body));
+  ok("it posts fullName to the rename route, and \"a different boy\" only when the office said so", /api\(`\/api\/players\/\$\{player\.id\}\/name`, \{ method: "POST", body: \{ fullName: next, \.\.\.\(differentBoy \? \{ differentBoy \} : \{\}\) \} \}\)/.test(body)
+     && /onDifferent=\{\(\) => save\(true\)\}/.test(body) && /onClick=\{\(\) => save\(\)\}/.test(body));
   ok("a saved name says so, and the roster re-reads", /"Name saved\."/.test(body) && /onRenamed\?\.\(\)/.test(body));
-  for (const code of ["name_required", "name_too_long", "already_on_the_roster", "not_permitted"])
+  for (const code of ["name_required", "name_too_long", "not_permitted"])
     ok(`the refusal ${code} has a sentence`, new RegExp(`${code}: "[A-Z][^"]+\\.",`).test(src));
+  ok("a name another boy has is said and asked about (db/223)", /sameNameSaid\(e, next\)/.test(body) && /<SameName /.test(body));
   ok("nothing about the name goes to the console", !/console\./.test(body));
   const squad = readFileSync(new URL("../src/views/SquadView.jsx", import.meta.url), "utf8");
   ok("Squad re-reads the roster after a rename", /onRenamed=\{\(\)=>setRosterNonce\(x=>x\+1\)\}/.test(squad));

@@ -112,6 +112,10 @@ const WALKS = [
   // the fourth chases, the result by wickets; a follow-on innings win
   // refuses a fourth innings.
   "two-day",
+  // 24 Dec 2026 (db/218): the umpire's over (Law 17.5) and a side that isn't
+  // eleven (Law 13.4) on the real write path, the fold and SQL held to one
+  // answer on one whole match and six random ones; the door's refusals.
+  "umpires-over",
   // ── SCRBRD-114 phase 3c (db/72): knockout progression ──
   // A cup drawn by the planner and published; the semi-finals played; the
   // final made from their winners with a row for each side; a correction
@@ -263,6 +267,11 @@ const WALKS = [
   // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
   // once, wrong tries counted across requests, and the step turned on.
   "second-step-keys",
+  // Two boys of one name (db/223): the import, the rename, the reads, the notices and a match,
+  // each keeping the two apart; each boy's runs on his own record, each parent her own son's.
+  "names-apart",
+  // Staying signed in (db/220, auth/stay.mjs): a phone's own key over the wire, and what ends it.
+  "stay",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
   // db/109): the office's child_links read and who reads nothing; the revoke
   // route's refusals; a revocation with its kind and reason, the parent's
@@ -389,9 +398,13 @@ const WALKS = [
 // browser-innings-end scores an innings to its end, which nothing else does:
 // browser-sync taps four deliveries of twenty overs, so the review gate between
 // the last ball and a closed innings was never exercised end to end.
-const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
+const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-put-right", "browser-match-officials", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
   // SCRBRD-082 / SCRBRD-084: the Post-Match Report and the Season Awards tab.
   "browser-report", "browser-awards", "browser-grounds",
+  // The groundsman's word (GROUND_STAFF.md slice 1, db/221): said on his phone, read by everybody, decided by the director.
+  "browser-word",
+  // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
+  "browser-coach-day",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -485,6 +498,14 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // breaking a hat-trick, a wicket ball's ALL OUT queued behind it; every
   // ball stored as tapped.
   "browser-pad-moments",
+  // A first-time scorer's whole match, by taps, from signing in to a confirmed
+  // result: the umpire's five and seven-ball overs, one short, a double tap,
+  // a side of ten, "No more batters", a chase cut by rain and won off a wide;
+  // the pad, SQL, the Match Centre and the public page agree after each.
+  "browser-whole-match",
+  // Two boys of one name, on a phone (db/223): the office adds the second, the coach picks both, both bat and one bowls on
+  // the pad, each parent sees her own son, and a scorebook asks which.
+  "browser-names-apart",
   // SCRBRD-078/075/079: a scorer's day with poor signal — the pad loads and
   // reloads with none, says "sign in to send", retries its claim, sends the
   // toss first, matches the server id for id, and clears its outbox at the end.
@@ -742,6 +763,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // ways to sign in (add, refuse, remove), and the office's Claims list; 12px
   // and 44px, both themes.
   "browser-signup",
+  // db/215: the principal lets one listed parent in, the director of sport another, on a phone.
+  "browser-let-in",
   // The honesty model's Migration A (db/168): a boy under 18 says "I am a
   // pupil here"; §3.3's left column is on his screen and its right is not,
   // with the office and once it has recognised him; Raise a concern (Q8),
@@ -752,6 +775,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // name typed, sees the Board move, finds it under Now after a reload and a
   // sign-in, and at the result is offered the school, never during play.
   "browser-first-score",
+  // A scorer slips, and puts it right where he stands (25 Dec 2026): the
+  // likeliest slips in all three ways of scoring at 390, each with its way back on
+  // the screen, saying what it takes back, and the book as it was after one tap.
+  "browser-slips",
   // The first run, slice 3a (EXPERIENCE_PASS §2.2–§2.8; Q6, Q13): the home
   // page's first screen in each state of the public read (the live board and its
   // sentence first, one tap to the match; Today; a result; the film), its three
@@ -827,6 +854,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // confirmed on a call, touched, locked, lost; printed codes; the owner's secret
   // and turning it on. Leaves the step off and no key behind.
   "browser-second-step-phone",
+  // Staying signed in, on the screens: a refresh, four hours, no signal, two tabs, the owner's switch.
+  "browser-stay",
   // A sign-in that ends (lib/standing.js): a refresh is the sign-in page and never the demo; the time runs out over a
   // half-typed form, the same person carries on and anybody else never sees it; ended from another phone, the page
   // goes; no signal ends nothing; the pad scores through all of it; and Demo is Demo only when pressed.
@@ -915,6 +944,10 @@ const WEIGHTS = {
   // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
   "browser-matchday-kit": 420,
   "browser-field-tap": 400,
+  // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
+  "browser-whole-match": 220,
+  // Not yet measured on CI: locally, 25 Dec 2026.
+  "browser-names-apart": 120,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

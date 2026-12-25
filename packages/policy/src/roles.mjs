@@ -232,6 +232,8 @@ const BUNDLES = {
     // details tier.
     "player.performance.read", "medical.status.read", "medical.nature.read", "audit.read",
     "player.age.read", "player.roster.read", "guardian.link.manage",
+    // Lets a listed parent in (db/215); never one she linked, nor her own family.
+    "guardian.signin.confirm",
     "player.note.read", "scoring.amend.approve",
     // OFFICIAL_RESULT D3 (db/114): she confirms a friendly at her school, if
     // her hand is not on its log, and disputes a result within its window.
@@ -256,6 +258,8 @@ const BUNDLES = {
     // director of sport cannot appoint their own supervisor.
     "user.role.assign",
     ...READ_TEAM, "school.read", "user.read", "user.invite",
+    // Lets a listed parent in (db/215). He may not grant a parent's role.
+    "guardian.signin.confirm",
     // INVITE_LINKS Q1 (db/196): any side's link at his school.
     "team.invite",
     "team.manage", "team.training.run", "team.select", "fixture.create", "fixture.update", "fixture.cancel",
@@ -295,6 +299,7 @@ const BUNDLES = {
     "sponsorship.read", "sponsorship.manage",
     "player.profile.manage", "player.pii.read", "player.biometric.read",
     "player.age.read", "player.identity.read", "guardian.link.manage",
+    "guardian.signin.confirm",
     "player.roster.read", "player.emergency.read", "player.emergency.manage",
     "medical.status.read", "medical.nature.read",
     "discipline.read", "facility.read", "facility.manage",
@@ -361,6 +366,12 @@ const BUNDLES = {
     // SCRBRD-124: the side's boys arriving by lift, and "with us" (db/70, §1.6).
     "transport.lift.receive",
     "scoring.start", "scoring.edit", "scoring.finalise",
+    // db/225 (Kameel, 24 Dec 2026): a finished match he scored himself, and no
+    // other (scoring_amend_asks()); somebody else decides it.
+    "scoring.amend.request",
+    // db/225 (Kameel, 24 Dec 2026): his own side's friendly, on the day, until the
+    // toss, and nothing else (fixture_day_decide()); the calendar stays the office's.
+    "fixture.cancel",
     // SCRBRD-120: the lower side's match went into the paper book; he types
     // it in from the photos, and somebody else confirms it.
     "scoring.import.read", "scoring.import.write",

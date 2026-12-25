@@ -39,6 +39,7 @@ export const GUARDIAN_TERMS = Object.freeze({
   sections: Object.freeze([
     { heading: null,
       paragraphs: [
+        "You are his **parent or legal guardian**, and the Google account you are signed in with is your own.",
         "You agree for **one child, at one school**, on your own link to him. The school is responsible for his record; SCRBRD runs the app for it. His other parent agrees for herself.",
       ] },
     { heading: "What we keep about him",
@@ -47,11 +48,11 @@ export const GUARDIAN_TERMS = Object.freeze({
       ] },
     { heading: "Why",
       paragraphs: [
-        "To run the school's cricket: pick sides, score matches, keep him safe and well, and keep in touch with you. His own sign-in needs your separate yes.",
+        "To run the school's cricket: pick sides, score matches, keep him safe and well, and keep in touch with you. His own sign-in needs your separate yes. His house answers for you (his availability, receiving him from a bus or a lift, or that he is not coming back that night) only if you separately say so, and you can take that back at any time.",
       ] },
     { heading: "Who can see it, and who never can",
       paragraphs: [
-        "You, his other parent and the boy himself. His coaches: his side's details, his ratings, targets and their notes, whether he is fit and what is wrong, his bowling load. The office, director of sport and principal: his file. The physio: his health in full. The coach, team manager, physio and, on the day, a lift driver: the numbers to ring. Team-mates and their parents: his name on the sheet and scorecard, nothing more; his team-mates also see who was at training. The other school's coaches: his named squad and figures for five days before a fixture, logged. Scouts: only with your yes. Neither you nor he sees his coaches' notes, unless a coach shares one with you both. Otherwise you see what he sees: his skill scores and targets, his bowling load and his conduct record. SCRBRD's support staff read him only to help the school, as a school role, an hour at a time, logged.",
+        "You, his other parent and the boy himself. His coaches: his side's details, his ratings, targets and their notes, whether he is fit and what is wrong, his bowling load. The office, director of sport and principal: his file. The physio: his health in full. The coach, team manager, physio and, on the day, a lift driver: the numbers to ring. If he boards, the staff of his house may see where he is playing, when he leaves and is due back, how he is travelling, whether he is fit to play, and the numbers to ring; and, if he is hurt at a match, what his coach or the physio writes for the house. They never see his health record, ratings, notes or conduct. Team-mates and their parents: his name on the sheet and scorecard, nothing more; his team-mates also see who was at training. The other school's coaches: his named squad and figures for five days before a fixture, logged. Scouts: only with your yes. Neither you nor he sees his coaches' notes, unless a coach shares one with you both. Otherwise you see what he sees: his skill scores and targets, his bowling load and his conduct record. SCRBRD's support staff read him only to help the school, as a school role, an hour at a time, logged.",
       ] },
     { heading: "What is public, and what never is",
       paragraphs: [
@@ -288,6 +289,9 @@ export function guardianLinkWords(e, { child, guardian }) {
   const REFUSED = {
     second_step_needed: LOCKED_ACT,
     not_permitted: `You may not do this for ${child}. Only the people at his school who look after guardian links may. Nothing was changed.`,
+    guardian_link_yours: `You linked ${guardian} to ${child}, so somebody else checks it: the principal, or a colleague at the office, here on ${child}'s Edit Profile. Nothing was changed.`,
+    guardian_own_family: `You are family of ${child}, so somebody else at the school checks this link. Nothing was changed.`,
+    account_has_no_school: `${guardian}'s account isn't at any school yet, so it can't be linked by hand. Ask them to sign in and ask the school first. Nothing was changed.`,
     self_verified: "You cannot verify your own link. Ask a colleague at the office. Nothing was changed.",
     no_pending_link: `${guardian} has no link to ${child} waiting to be verified. It may already be verified, or ${guardian} was never linked to ${child}. Nothing was changed.`,
     no_verified_link: `${guardian}'s link to ${child} is not verified yet. Verify the link first, then record the agreement. Nothing was changed.`,

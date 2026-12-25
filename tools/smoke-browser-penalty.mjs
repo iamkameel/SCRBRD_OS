@@ -387,7 +387,7 @@ try {
   const fieldReasons = await shownReasons();
   ok(`the fielding side is offered exactly its own reasons (${fieldReasons.length})`,
      JSON.stringify(fieldReasons) === JSON.stringify([...FIELDING_REASONS].sort()), fieldReasons.join(","));
-  ok("...and short running as its own action", /Short run: the umpire gave five to the fielding side/.test(await said("penalty-short-run")));
+  ok("...and short running as its own action", /Deliberate short running: the umpire gave five to the fielding side/.test(await said("penalty-short-run")));
   ok("...saying where the runs go", /Michaelhouse start their innings on 5/.test(await said("penalty-where")));
   await tap("penalty-reason-pitch_damage");
   await shoot("reasons", async () => { await openSheet("pad-penalty"); await tap("penalty-side-fielding"); await tap("penalty-reason-pitch_damage"); });

@@ -71,6 +71,9 @@ export const KIND = /** @type {const} */ ({
   PLAY_RESUMED: "play_resumed",   // play resumed; the umpires' revision, if any, comes just before it
   // ── SECOND_SCORER: the drinks break (Kameel, 2 Dec 2026, 23:25; 11 Dec) ──
   DRINKS: "drinks",               // the drinks break, at the place the log has reached; changes no figure
+  // ── Law 17.5 and Law 13.4 (24 Dec 2026) ──
+  OVER_CALL: "over_call",         // the umpire's count of the over: "over" called early, or one more ball (Law 17.5)
+  BATTING_SIDE: "batting_side",   // how many the batting side has, who is absent, or that nobody is left to bat (Law 13.4)
 });
 /** @typedef {typeof KIND[keyof typeof KIND]} Kind */
 
@@ -731,16 +734,61 @@ export const RUNS_DISALLOWED = new Set([
 ]);
 
 /**
+ * What the umpire said of the over (Law 17.5: "if the umpire miscounts, the
+ * over as counted stands"). `over`: he called it before the sixth ball.
+ * `one_more`: he has another ball to come in the over the pad just closed.
+ */
+export const OVER_CALL = /** @type {const} */ ({ OVER: "over", ONE_MORE: "one_more" });
+/** @typedef {typeof OVER_CALL[keyof typeof OVER_CALL]} OverCall */
+
+/**
+ * The mark (`notInOver`) on the ball the umpire's count added to an over. It
+ * is not an offence and not one of the six: the batter faced it, it takes a
+ * wicket and spends a free hit like any ball, and the over ends on it.
+ */
+export const UMPIRES_COUNT = "umpires_count";
+
+/**
+ * Is this the ball the umpire's count added (UMPIRES_COUNT)? A wide or a
+ * no-ball never is: the over goes on after it.
+ * @param {{type?: string | null, notInOver?: unknown} | null | undefined} ev  a delivery
+ * @returns {boolean}
+ */
+export function isUmpiresBall(ev) {
+  return ev?.notInOver === UMPIRES_COUNT && isLegal(ev?.type ?? BALL_TYPE.RUN);
+}
+
+/**
+ * THE UMPIRE'S OVER, THE ONE RULE (Law 17.5): the places the count moves on
+ * when the umpire's word ends an over (`over` called, or the ball he added
+ * bowled). `balls` is a place in the innings, six to an over, so the count
+ * goes to the over's end: a five-ball over is one over, and a seven-ball over
+ * is one over. `placed` is the count at that moment. The fold adds it to the
+ * innings and to the bowler; over_places() (db/218) is its twin in SQL.
+ * @param {number} placed  @returns {number} 0 to 5
+ */
+export const toOverEnd = (placed) => (6 - (placed % 6)) % 6;
+
+/**
+ * A ball bowled fairly at the batter: one of the six, or the one the umpire's
+ * count added. What spends a free hit, and what a partnership counts.
+ * ball_is_fair() (db/218) asks it of a stored row.
+ * @param {{type?: string | null, notInOver?: unknown} | null | undefined} ev  a delivery
+ * @returns {boolean}
+ */
+export const isFairBall = (ev) => countsInOver(ev) || isUmpiresBall(ev);
+
+/**
  * Does this delivery count as one of the six balls of the over? A wide and a
  * no-ball do not (17.3.2.3, 17.3.2.4), nor does one marked `notInOver` with
- * a reason NOT_IN_OVER knows (17.3.2.5). The fold's over count, the bowler's
+ * a reason NOT_IN_OVER knows (17.3.2.5) or as the umpire's extra ball (17.5). The fold's over count, the bowler's
  * balls, the end of an over and a maiden all read this; SQL asks
  * ball_counts_in_over() (db/54) the same question of a stored row.
  * @param {{type?: string | null, notInOver?: unknown} | null | undefined} ev  a delivery
  * @returns {boolean}
  */
 export function countsInOver(ev) {
-  return isLegal(ev?.type ?? BALL_TYPE.RUN) && !NOT_IN_OVER.has(ev?.notInOver);
+  return isLegal(ev?.type ?? BALL_TYPE.RUN) && !NOT_IN_OVER.has(ev?.notInOver) && ev?.notInOver !== UMPIRES_COUNT;
 }
 
 /**
@@ -959,6 +1007,7 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  *   overs: number, target: number | null,
  *   captureProfile?: string,
  *   superOver?: number,
+ *   side?: SideList,
  * }} InningsStartEvent
  */
 /**
@@ -970,7 +1019,15 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  *   overs?: number, target?: number | null,
  *   captureProfile?: string | null,
  *   superOver?: number | null,
+ *   side?: SideList | null,
  * }} InningsStartInput
+ */
+/**
+ * What the squad on the innings_start is (Law 13.4; 24 Dec 2026): "named", the
+ * side its coach named, so its number ends the innings; or "listed", a roster
+ * or nothing, which says nothing about how many came. An innings_start from
+ * before the pad said carries neither, and is read as it always was.
+ * @typedef {"named" | "listed"} SideList
  */
 
 /** @typedef {EventBase & {kind: "batters", striker: string | null, nonStriker: string | null, captainConsent?: true}} BattersEvent */
@@ -1013,7 +1070,7 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  *   placementSource: string | null, placementNull: string | null,
  *   closePosition: string | null, captureProfile: string | null,
  *   nbRuns?: NbRuns, nbType?: NbType, outAt?: RunOutEnd,
- *   facesNext?: FacesNext, notInOver?: PenaltyReason, boundary?: false,
+ *   facesNext?: FacesNext, notInOver?: PenaltyReason | typeof UMPIRES_COUNT, boundary?: false,
  *   fielders?: string[],
  * }} BallEvent
  */
@@ -1088,6 +1145,21 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
 /** @typedef {BaseInput & {at?: number | null}} DrinksInput */
 
 /**
+ * The umpire's count of an over (Law 17.5). `bowler` is the bowler whose over
+ * it is: SQL reads his figures from the row's bowler_id.
+ * @typedef {EventBase & {kind: "over_call", call: OverCall, bowler: string | null}} OverCallEvent
+ */
+/** @typedef {BaseInput & {call?: unknown, bowler?: string | null}} OverCallInput */
+
+/**
+ * The batting side as it really is (Law 13.4). `size`: how many it has.
+ * `absent`: those on the list who are not there, never out; a `size` without it says nobody is. `last`: a wicket
+ * has fallen and nobody is left to come in, so the innings is over.
+ * @typedef {EventBase & {kind: "batting_side", size?: number, absent?: string[], last?: true}} BattingSideEvent
+ */
+/** @typedef {BaseInput & {size?: number | null, absent?: string[] | null, last?: boolean}} BattingSideInput */
+
+/**
  * The figures a seal was confirmed against. See sealRefusal() in replay.mjs.
  * @typedef {{runs: number | null, wickets: number | null, balls: number | null}} Confirmed
  */
@@ -1150,7 +1222,8 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  * Any event a constructor here can build.
  * @typedef {InningsStartEvent | BattersEvent | BowlerEvent | BallEvent | PenaltyEvent
  *   | RetireEvent | VoidEvent | RevisionEvent | InningsEndEvent | BowlerSuspendedEvent
- *   | InningsSummaryEvent | KeeperEvent | PlayStoppedEvent | PlayResumedEvent | DrinksEvent} ScoringEvent
+ *   | InningsSummaryEvent | KeeperEvent | PlayStoppedEvent | PlayResumedEvent | DrinksEvent
+ *   | OverCallEvent | BattingSideEvent} ScoringEvent
  */
 
 /**
@@ -1175,7 +1248,7 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
  *   | Loose<BallEvent> | Loose<PenaltyEvent> | Loose<RetireEvent> | Loose<VoidEvent>
  *   | Loose<RevisionEvent> | Loose<InningsEndEvent> | Loose<BowlerSuspendedEvent>
  *   | Loose<InningsSummaryEvent> | Loose<KeeperEvent> | Loose<PlayStoppedEvent> | Loose<PlayResumedEvent>
- *   | Loose<DrinksEvent>} LogEvent
+ *   | Loose<DrinksEvent> | Loose<OverCallEvent> | Loose<BattingSideEvent>} LogEvent
  */
 
 // ── Constructors ─────────────────────────────────────────
@@ -1280,6 +1353,8 @@ export const inningsStart = (o) => ({
   ...(o.captureProfile != null ? { captureProfile: checkedProfile(o.captureProfile) } : {}),
   // ── SCRBRD-114 phase 3b: the super over (design §3.1, D1) ──
   ...(o.superOver != null ? { superOver: checkedSuperOver(o.superOver) } : {}),
+  // Law 13.4: whether the squad is the side its coach named (SideList).
+  ...(o.side === "named" || o.side === "listed" ? { side: o.side } : {}),
 });
 
 /*
@@ -1619,12 +1694,14 @@ const checkedFacesNext = (f, wicket) => {
 
 /**
  * Reject a `notInOver` that is not one of NOT_IN_OVER, or one on a wicket:
- * nobody is out off a delivery that does not count (41.4.2, 41.5.4).
+ * nobody is out off a delivery that does not count (41.4.2, 41.5.4). The
+ * umpire's extra ball (UMPIRES_COUNT) is bowled like any other: he can be.
  * @param {string | null | undefined} r  @param {boolean} wicket
- * @returns {PenaltyReason | null}
+ * @returns {PenaltyReason | typeof UMPIRES_COUNT | null}
  */
 const checkedNotInOver = (r, wicket) => {
   if (r == null) return null;
+  if (r === UMPIRES_COUNT) return UMPIRES_COUNT;
   if (!NOT_IN_OVER.has(r) || wicket) {
     throw new TypeError(`notInOver ${JSON.stringify(r)} is one of ${[...NOT_IN_OVER].join(", ")}, never on a wicket`);
   }
@@ -1993,6 +2070,30 @@ export const playResumed = (o) => ({
 export const drinks = (o = {}) => ({
   ...base(KIND.DRINKS, o),
   ...(o.at != null ? { at: o.at } : {}),
+});
+
+/**
+ * The umpire called over early, or has one more ball to come (OVER_CALL).
+ * @param {OverCallInput} o
+ * @returns {OverCallEvent}
+ */
+export const overCall = (o) => {
+  if (o.call !== OVER_CALL.OVER && o.call !== OVER_CALL.ONE_MORE) {
+    throw new TypeError(`call ${JSON.stringify(o.call)} is one of ${Object.values(OVER_CALL).join(", ")}`);
+  }
+  return { ...base(KIND.OVER_CALL, o), call: o.call, bowler: o.bowler ?? null };
+};
+
+/**
+ * The batting side is not the list it was given (Law 13.4).
+ * @param {BattingSideInput} o
+ * @returns {BattingSideEvent}
+ */
+export const battingSide = (o) => ({
+  ...base(KIND.BATTING_SIDE, o),
+  ...(o.size != null ? { size: o.size } : {}),
+  ...(o.absent != null && o.absent.length > 0 ? { absent: [...o.absent] } : {}),
+  ...(o.last === true ? { last: /** @type {const} */ (true) } : {}),
 });
 
 /**

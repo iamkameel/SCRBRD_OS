@@ -610,7 +610,7 @@ function LiftPolicyForSchool({ school }) {
   const [nonce, setNonce] = useState(0);
   const [policy, setPolicy] = useState(undefined);
   const [text, setText] = useState(LIFT_POLICY_TEMPLATE);
-  const [clearance, setClearance] = useState(false);
+  const [clearance, setClearance] = useState(true);
   const [oneToOne, setOneToOne] = useState(true);
   const [meet, setMeet] = useState("");
   const [said, setSaid] = useState("");

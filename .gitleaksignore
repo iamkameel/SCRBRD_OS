@@ -33,3 +33,5 @@ a5e1c14c57a6da8d41aeb261e834ffb10748e034:tools/smoke-db-tls.mjs:generic-api-key:
 a5e1c14c57a6da8d41aeb261e834ffb10748e034:tools/smoke-db-tls.mjs:generic-api-key:177
 # The web-push documentation's sample PUBLIC key, which a walk's build is given; no private half of it is held here. Added 2026-12-23.
 6d1e5d82ae968a2afd9066eaeb864d2ed4cb5925:tools/smoke-browser-push.mjs:generic-api-key:56
+# The md5 of a database function body, checked by the proof (db/99 §187); no credential. Added 2026-12-25.
+6353dcd30ed1ed283faea4122e311e22938dfeb8:db/99_rls_verify.sql:generic-api-key:30169

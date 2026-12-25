@@ -155,13 +155,13 @@ BEGIN
     SELECT t.oid, 'pg_type'::regclass FROM pg_type t
       JOIN pg_namespace ns ON ns.oid = t.typnamespace WHERE ns.nspname = ANY (ours_schemas)
   ), dependent AS (
-    -- Each dependent, by what it hangs off: the relation a view's rule, a
-    -- constraint, a default, a trigger or a policy belongs to; the routine;
+    -- Each dependent, by what it hangs off: the relation an index, a view's rule,
+    -- a constraint, a default, a trigger or a policy belongs to; the routine;
     -- the type (a domain's constraint belongs to its domain).
     SELECT d.classid, d.objid, d.objsubid,
            CASE d.classid
              WHEN 'pg_rewrite'::regclass    THEN (SELECT ev_class FROM pg_rewrite WHERE oid = d.objid)
-             WHEN 'pg_class'::regclass      THEN d.objid
+             WHEN 'pg_class'::regclass      THEN coalesce((SELECT indrelid FROM pg_index WHERE indexrelid = d.objid), d.objid)
              WHEN 'pg_constraint'::regclass THEN (SELECT nullif(conrelid, 0) FROM pg_constraint WHERE oid = d.objid)
              WHEN 'pg_attrdef'::regclass    THEN (SELECT adrelid FROM pg_attrdef WHERE oid = d.objid)
              WHEN 'pg_trigger'::regclass    THEN (SELECT tgrelid FROM pg_trigger WHERE oid = d.objid)

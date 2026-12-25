@@ -181,7 +181,7 @@ export function StopSheet({ onConfirm, onClose }) {
  *   `onCallOff`, given only for a Pilot Match in its first innings (review S2): "Call the match off",
  *   no result, when play will not resume at all. A fixture's banner is unchanged.
  */
-export function RainBanner({ stopped, isChase, onResume, onEnd, onCallOff = null }) {
+export function RainBanner({ stopped, isChase, onResume, onEnd, onCallOff = null, undo = null }) {
   useTheme();
   return (
     <div role="status" aria-live="polite" data-testid="rain-banner"
@@ -204,6 +204,8 @@ export function RainBanner({ stopped, isChase, onResume, onEnd, onCallOff = null
           <button type="button" data-testid="rain-calloff" className="pressBtn os-state" style={secondary()} onClick={onCallOff}>Call the match off</button>
         )}
       </div>
+      {/* The pad's own Undo is off with its keys while play is stopped, and Resume leaves a stoppage in the book. */}
+      {undo && <div style={{ flex: "1 1 100%" }}>{undo}</div>}
     </div>
   );
 }

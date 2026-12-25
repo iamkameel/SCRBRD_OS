@@ -19,7 +19,7 @@ import {
   SCALE_MIN, SCALE_MAX,
   fromRow, deriveInnings, deriveMatchPhases, matchDay, NON_DELIVERY, NB_RUNS_VALUES,
 } from "@scrbrd/scoring";
-/** @import { Pool, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
+/** @import { Db, Pool, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
 
 /**
@@ -1780,6 +1780,12 @@ export const READ_QUERIES = {
     params: q => [q?.matchId || null],
   },
 
+  // db/222: what the reader himself is down for, as an umpire or a scorer, and whether a result waits on him.
+  my_match_duties: {
+    text: `select d.id, d.match_id, d.duty, d.home, d.opponent, d.starts_at, d.ground, d.status, d.can_confirm, d.confirmed_at
+             from my_match_duties() d`,
+  },
+
   /**
    * The office's record of suspended duties (SCRBRD-034, db/34): who paused
    * a duty, when and why, and who lifted it, when and why. duty_suspension is
@@ -2715,6 +2721,9 @@ export const READ_QUERIES = {
                   -- db/174: why the family list did not link it, for the office of its school only
                   -- (family_register_line() answers NULL to anybody else, the asker included).
                   family_register_line(r.id) as family_line,
+                  -- db/216: his parents are linked by the office only, and the last day a link to him
+                  -- ended, for whoever may decide it (guardian_link_request_note() answers nobody else).
+                  ln.office_only as link_office_only, ln.ended_on::text as link_ended_on,
                   -- db/196: the team link it came through, "via the U14A link, made 3 Dec 2026",
                   -- for whoever may decide it and its own asker (team_invite_via()).
                   r.invite_id, team_invite_via(r.id) as via_link,
@@ -2730,6 +2739,7 @@ export const READ_QUERIES = {
              -- the office's own RLS on app_user reads an account only at the
              -- office's school — a join here dropped exactly those requests.
              left join lateral (select q.name, q.email from role_requester(r.id) q) u on true
+             left join lateral guardian_link_request_note(r.id) ln on r.state = 'pending'
              -- The school's name from the public list: a stranger with no
              -- assignments may not read the school row and must still see
              -- which school his request is with.
@@ -2779,6 +2789,8 @@ export const READ_QUERIES = {
    * code as today. pending_claims() returns only claims on accounts the
    * caller may issue a code to (user.invite at the account's school), the
    * account as enrolled beside the address Google verified, never the uid.
+   * db/215: and, to the principal and the director of sport, a parent's alone;
+   * `parent` says it is one, `withheld` why this reader does not answer it.
    */
   /*
    * db/176: how many pupils' accounts wait for the office to open them (a
@@ -2791,10 +2803,20 @@ export const READ_QUERIES = {
     params: q => [q?.schoolId || null],
   },
 
+  // db/216: is a parent link of the last seven days unread, is it Friday, and may this reader sign. No name.
+  parent_links_waiting: {
+    text: `select may_sign, unread, friday, principal, waiting from guardian_links_waiting($1::uuid)`,
+    params: q => [q?.schoolId || null],
+  },
+
   sign_in_claims: {
-    text: `select id, user_id, account_name, account_email, account_active, school_id,
-                  presented_email, provider, requested_at, last_requested_at
-             from pending_claims()`,
+    text: `select c.id, c.user_id, c.account_name, c.account_email, c.account_active, c.school_id,
+                  c.presented_email, c.provider, c.requested_at, c.last_requested_at, a.parent, a.withheld,
+                  a.asking, a.listed_by, a.listed_on, a.google, a.removed_by, a.removed_on,
+                  -- Her boys, by name and side, as this reader's own policy on player lets him read them.
+                  (select coalesce(json_agg(json_build_object('name', p.full_name, 'side', p.team_code) order by p.full_name), '[]'::json)
+                     from player p where p.id = any (a.boys)) as boys
+             from pending_claims() c left join lateral pending_claim_about(c.user_id) a on true`,
   },
 
   /* The drill library: the platform's, and this reader's schools'. */
@@ -3404,8 +3426,9 @@ export const READ_QUERIES = {
                   bowl.bowling_style,
                   -- The balls of the over: not a wide or a no-ball, nor a
                   -- delivery that does not count (Law 17.3.2.5; db/54's
-                  -- ball_counts_in_over(), countsInOver() in packages/scoring).
-                  count(*) filter (where ball_counts_in_over(b.ball_type, b.payload))::int  as balls,
+                  -- ball_counts_in_over(), countsInOver() in packages/scoring) —
+                  -- and the ball the umpire's count added, which he faced (17.5; db/218).
+                  count(*) filter (where ball_is_fair(b.ball_type, b.payload))::int  as balls,
                   -- Runs off the bat. Byes and leg byes are not the batter's,
                   -- which is the same split runs_conceded makes on the bowling
                   -- side of the same delivery — nor are byes or leg byes off a
@@ -3420,7 +3443,7 @@ export const READ_QUERIES = {
                   -- give a phase breakdown and a matchup two different dot
                   -- counts for the same over. One definition, or neither means
                   -- anything.
-                  count(*) filter (where ball_counts_in_over(b.ball_type, b.payload)
+                  count(*) filter (where ball_is_fair(b.ball_type, b.payload)
                                      and coalesce(b.value,0) = 0)::int          as dots,
                   -- The batter's fours and sixes, as the fold and the phases
                   -- count them: off the bat. Counting every ball worth four
@@ -3595,6 +3618,24 @@ export const READ_QUERIES = {
              from ground_condition
             where ($1::uuid is null or ground_id = $1)`,
     params: q => [q?.groundId || null],
+  },
+
+  /**
+   * The groundsman's word (db/221): one sentence for each fixture of today and
+   * tomorrow the reader can read, never a child. The ids are chosen under
+   * his own policies on `match`; who said it comes back only to the ground's
+   * keepers and the director. No row for a fixture that has been tossed.
+   */
+  ground_words: {
+    text: `select match_id as "matchId", ground_id as "groundId", for_day::text as day, word_id as "wordId", word, sentence,
+                  said_at as "saidAt", next_at as "nextAt", lapsed, reason, said_by as "saidBy", stood_at as "stoodAt",
+                  stood_by as "stoodBy", decide, closure_id as "closureId"
+             from ground_word_now(array(
+                    select m.id from match m
+                     where m.status in ('scheduled', 'abandoned', 'postponed')
+                       and m.starts_at >= sa_today()::timestamp at time zone 'Africa/Johannesburg'
+                       and m.starts_at < (sa_today() + 2)::timestamp at time zone 'Africa/Johannesburg'))`,
+    params: () => [],
   },
 
   /**
@@ -4427,11 +4468,11 @@ function ratingsQuery() {
                           0),
                  ('out',  ${stoodOut}, 0, 0, 0),
                  ('out',  nullif(ball_retired_batter(b.kind, b.ball_type, b.dismissal, b.payload), ${stoodOut}), 0, 0, 0),
-                 ('bowl', case when b.kind = 'ball' then b.bowler_id end,
+                 ('bowl', case when b.kind in ('ball', 'over_call') then b.bowler_id end,
                           -- runsToBowler(): a no-ball's byes and leg byes are not his (Law 21.15, db/52)
                           ball_runs_to_bowler(b.ball_type, b.value, b.payload),
-                          -- the balls of the over, as db/54 counts them (17.3.2.5)
-                          case when ball_counts_in_over(b.ball_type, b.payload) then 1 else 0 end,
+                          -- the balls of the over, as db/54 and db/218 count them (17.3.2.5, 17.5)
+                          over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload),
                           case when dismissal_is_bowlers(b.dismissal)
                                 and s.stands then 1 else 0 end)
                ) as who(fam, player_id, runs, balls, wickets)
@@ -4988,8 +5029,43 @@ export async function readResource(pool, secret, bearer, resource, query = {}, o
           [resource, idsIn(theirs), [], school]);
       }
     }
+    if (!opts.file) await tellApart(client, resource, rows);
     return rows;
   });
+}
+
+/**
+ * Two boys of one name at a school, told apart in every read that names a boy
+ * (db/223 player_name_marks(): his side, then his squad number or age group).
+ * One door, so a new read cannot forget it. The roster itself keeps his name
+ * as it is recorded, beside `name_mark`, because that is the name the office
+ * edits; everywhere else `full_name` carries the mark. A file (exportResource)
+ * is not touched: a school sends its roster file back, and the name in it is
+ * matched. The no-break spaces keep the mark on the name's line.
+ * @param {Db} client @param {string} resource @param {any[]} rows
+ */
+async function tellApart(client, resource, rows) {
+  /** @type {(r: any) => [string, string][]}  [the boy's id, the column naming him] */
+  const boys = resource === "players" ? (r) => [[r.id, "full_name"]]
+    : resource === "matchups" ? (r) => [[r.batter_id, "batter_name"], [r.bowler_id, "bowler_name"]]
+    : (r) => [[r.player_id ?? r.bowler_id, "full_name"]];
+  const named = rows.flatMap((r) => boys(r).filter(([id, col]) => typeof id === "string" && typeof r[col] === "string").map(([id, col]) => ({ r, id, col })));
+  if (!named.length) return;
+  const { rows: marks } = await client.query(`select player_id, mark from player_name_marks($1::uuid[])`, [[...new Set(named.map((n) => n.id))]]);
+  if (!marks.length) return;
+  // A read that names nobody but the reader's own (her son, or himself) needs no
+  // mark, unless two of her own share the name.
+  const ids = [...new Set(named.map((n) => n.id))];
+  const bare = new Map(named.map((n) => [n.id, String(n.r[n.col]).trim().toLowerCase()]));
+  if (new Set(bare.values()).size === ids.length
+      && (await client.query(`select bool_and(is_family_of(x)) as own from unnest($1::uuid[]) x`, [ids])).rows[0].own) return;
+  const of = new Map(marks.map((/** @type {any} */ m) => [m.player_id, m.mark]));
+  for (const { r, id, col } of named) {
+    const mark = of.get(id);
+    if (!mark) continue;
+    if (resource === "players") r.name_mark = mark;
+    else r[col] = `${r[col]} (${mark})`.replace(/ \((.*)$/, (m) => m.replace(/ /g, "\u00a0"));
+  }
 }
 
 /** Which resources are wired for live reads (for the client's feature flags / a health check). */

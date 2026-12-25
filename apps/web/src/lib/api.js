@@ -24,14 +24,14 @@
  */
 
 import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
-import { carriedOn, endingOf, heard, signInEnded, signalNow, standAgain, unheard } from "./standing.js";
+import { carriedOn, endingOf, forgetKey, heard, ranOut, signInEnded, signalNow, standAgain, standOn, unheard } from "./standing.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
 // and only as a fallback behind the build-time variable — so a deployed build
 // with VITE_API_BASE set cannot be redirected by anything on the page.
 // `import.meta.env` is Vite's, and it is UNDEFINED under plain node — which
-// this module now reaches, because rbac/index.js imports signedIn() from here
+// this module now reaches, because rbac/demo.js imports signedIn() from here
 // to refuse client-side scoping in a live session. Optional chaining rather
 // than a bundler shim: the test runner is node, and a module the client and
 // the suites share has to load in both.
@@ -46,7 +46,10 @@ const BASE = import.meta.env?.VITE_API_BASE
 // credential. What survives a reload is the ball log, which is the part that
 // cannot be regenerated.
 //
-// The one exception is narrow and is not this token (SCRBRD-078): a live
+// What a reload may do is ask for another: a phone that is kept signed in holds
+// a key that this page can use and cannot read (deviceKey.js, db/220).
+//
+// The other exception is narrow and is not this token (SCRBRD-078): a live
 // pad's resume credential, padKey.js — one match, one device, five routes,
 // until midnight, held with a key the page can use but never read. A reload
 // keeps the pad scoring; it does not keep anybody signed in.
@@ -55,17 +58,38 @@ let _reachable = null;   // null = not yet asked
 
 // A new sign-in, or none, starts with nothing shared (readShared below): what
 // one person read is never another's answer.
-export function setToken(t) { const next = t || null; if (next !== _token) { forgetReads(); stepForget(); } if (next !== _token) _since = Date.now(); _token = next; standAgain(next != null); }
+// Nor is the phone's key: `sameKey` is for the token that key itself opened.
+export function setToken(t, { sameKey = false } = {}) {
+  const next = t || null;
+  if (next !== _token) { forgetReads(); stepForget(); _since = Date.now(); _line++; if (!sameKey) noKey(); }
+  _token = next; standAgain(next != null);
+}
+/** Counts the sign-ins this page has held. A renewed token is the same one. */
+let _line = 0;
+export const signInLine = () => _line;
+/** How this sign-in gets its next token. @type {{ renew: () => Promise<"renewed" | "over" | "ended">, idle: () => boolean } | null} */
+let _key = null;
+/** @param {typeof _key} key */
+export function renewBy(key) { _key = key; }
+const noKey = () => { _key = null; forgetKey(); };
+/** The next token of the sign-in held: the same person, so nothing is forgotten. False if that sign-in is over here. @param {string} t @param {number} line */
+export function renewToken(t, line) {
+  if (line !== _line || _token == null) return false;
+  _token = t; _since = Date.now(); standOn();
+  return true;
+}
 export function getToken() { return _token; }
 export function signedIn() { return _token != null; }
 
 /**
  * Has this token's own half hour gone by? By this phone's clock from when it
  * was given, so a wrong clock says nothing. Not an ending (only the server
- * names one): it is when App asks, so that a page left open is covered.
+ * names one): it is when App asks, so that a page left open is covered, or with a key renewed.
  */
-export const timeIsUp = () => _token != null && Date.now() - _since > TOKEN_MS;
+export const timeIsUp = () => _token != null && (_key ? _key.idle() || Date.now() - _since > RENEW_MS : Date.now() - _since > TOKEN_MS);
 const TOKEN_MS = 30 * 60 * 1000;
+/** From here on, a phone with a key gets its next token while the old one still works. */
+const RENEW_MS = 20 * 60 * 1000;
 let _since = 0;
 
 export class ApiError extends Error {
@@ -114,28 +138,69 @@ export const FINALISE_TIMEOUT_MS = 45000;
  *
  * `keepalive` lets the request outlive the page that sent it (a log written as
  * a tap hands the phone to its dialler or to WhatsApp). Off unless asked.
+ *
+ * `kept`: the caller holds this write on the phone and sends it again itself (lib/groundKept.js), so
+ * with no signal the page doesn't say "Not saved".
  */
-export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false } = {}) {
+export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false, kept = false } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
   // A write makes every shared read stale: the screen that wrote re-reads
   // (its nonce) and gets the server's answer, not one from before the write.
   // Forgotten before it is sent and again once it answers, so a read that
-  // set out while the write was on its way is not kept either.
-  const writes = method !== "GET";
+  // set out while the write was on its way is not kept either. The phone's
+  // key asking for its next token writes nothing that a screen reads.
+  const writes = method !== "GET" && !path.startsWith("/api/auth/stay/");
   if (writes) forgetReads();
+  const send = () => request(path, method, body, timeoutMs, authorize, keepalive, kept);
+  const line = _line;
   try {
-    return await request(path, method, body, timeoutMs, authorize, keepalive);
+    const wait = authorize ? null : due(path, writes);
+    if (wait && !(await wait)) throw lapsed(path);
+    return await send();
   } catch (/** @type {any} */ e) {
-    // Refused because the time ran out: it never ran. A read waits for the
-    // sign-in and is asked again, once (lib/standing.js); a write is refused.
+    // Refused because the time ran out: it never ran. The phone's key gets the next token, and it is sent again, once.
     if (e?.ending !== "ranOut") throw e;
+    if (_key && e.sent && line === _line && !ranOut() && (e.sent !== _token || await renewed(writes))) {
+      return await send().catch((x) => { if (x?.ending === "ranOut" && line === _line) signInEnded("ranOut"); throw x; });
+    }
+    // With no key, a read waits for the sign-in and is asked again, once
+    // (lib/standing.js); a write is refused.
     if (writes) { e.detail ??= NOT_SAVED; throw e; }
     if (!(await carriedOn())) throw e;
-    return await request(path, method, body, timeoutMs, authorize, keepalive);
+    return await send();
   } finally {
     if (writes) forgetReads();
   }
+}
+
+const lapsed = (/** @type {string} */ path) => Object.assign(new ApiError(401, "token_expired", path), { ending: "ranOut" });
+/** Asked whatever the time says: a sign-in being made, the last word of one, and whether there is a server. */
+const ANY_TIME = /^\/api\/(health$|auth\/(firebase|redeem|dev-login|sign-out)\b)/;
+let _tried = 0;
+/**
+ * What a request waits for before it is sent: nothing while the token is good. Late in its half hour the next one is
+ * asked for beside it, and only once it is over does anything wait. False: this sign-in is over.
+ * @param {string} path @param {boolean} save @returns {Promise<boolean> | null}
+ */
+function due(path, save) {
+  if (!_key || _token == null || ANY_TIME.test(path)) return null;
+  if (_key.idle()) signInEnded("ranOut");
+  if (ranOut()) return Promise.resolve(false);
+  const age = Date.now() - _since;
+  if (age > TOKEN_MS) return renewed(save);
+  if (age > RENEW_MS && Date.now() - _tried > 10_000) { _tried = Date.now(); _key.renew().catch(() => {}); }
+  return null;
+}
+/** The next token, now. Throws when there was no answer: that ends nothing. @param {boolean} save */
+async function renewed(save) {
+  const line = _line;
+  let how;
+  try { how = await /** @type {NonNullable<typeof _key>} */ (_key).renew(); }
+  catch (e) { if (!(e instanceof ApiError)) noAnswer(save); throw e; }
+  if (line !== _line) return false;
+  if (how !== "renewed") signInEnded(how === "ended" ? "ended" : "ranOut");
+  return how === "renewed";
 }
 
 /** A save refused because the time ran out, read once the person has signed in again. */
@@ -191,8 +256,8 @@ async function noAnswer(save) {
   listen();
 }
 
-/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
-async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
+/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] @param {boolean} [kept] */
+async function request(path, method, body, timeoutMs, authorize, keepalive = false, kept = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
@@ -209,7 +274,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       body: text,
       signal: ctl.signal,
       ...(keepalive ? { keepalive: true } : {}),
-    }).catch((e) => { if (sent) noAnswer(method !== "GET"); throw e; });
+    }).catch((e) => { if (sent) noAnswer(method !== "GET" && !kept); throw e; });
     if (sent) heard();
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).
@@ -227,8 +292,9 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       // token still held (a late answer to an older one ends nothing).
       const ending = sent && !(method !== "GET" && MAKES_A_SIGN_IN.test(path)) ? endingOf(err.status, err.code) : null;
       if (ending) {
-        /** @type {any} */ (err).ending = ending;
-        if (sent === _token) signInEnded(ending);
+        /** @type {any} */ (err).ending = ending; /** @type {any} */ (err).sent = sent;
+        // Not yet the end where the phone has a key: api() asks it first.
+        if (sent === _token && (ending === "ended" || !_key)) signInEnded(ending);
       }
       throw noteStep(err, step);
     }
@@ -261,7 +327,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
  * way is joined: a sheet a person opens a moment later, or a card drawn
  * again, reads afresh and sees what changed since.
  *
- *   - Keyed by the bearer and the path (query included): another sign-in,
+ *   - Keyed by the sign-in and the path (query included): another sign-in,
  *     another question, never the same answer.
  *   - Forgotten on every write that goes through api() (before it is sent and
  *     once it answers), on a change of sign-in (setToken, resetApi), and by
@@ -348,7 +414,7 @@ const copyOf = (data) => (data == null || typeof data !== "object" ? data
  */
 export function readShared(path, { timeoutMs, fresh = false } = {}) {
   if (_token == null) return api(path, { timeoutMs });
-  const key = `${_token}\n${path}`;
+  const key = `${_line}\n${path}`;
   const hit = _shared.get(key);
   if (hit && (hit.at == null || (!fresh && stillOpening(hit.at)))) return hit.promise.then(copyOf);
   /** @type {{at: number | null, promise: Promise<any>}} */
@@ -414,6 +480,6 @@ async function askHealth() {
 }
 
 /** For tests and for signing out on a shared device. */
-export function resetApi() { _token = null; standAgain(false); _reachable = null; _asking = null; forgetReads(); }
+export function resetApi() { _token = null; _line++; noKey(); standAgain(false); _reachable = null; _asking = null; forgetReads(); }
 
 export const apiBase = () => BASE;

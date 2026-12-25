@@ -13,7 +13,8 @@ import { readFileSync } from "node:fs";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { NAV_ALSO, NAV_CAPABILITY, ROLES, navForRoles } from "../src/design/roles.js";
 import { HOMES, homeParts } from "../src/design/homes.js";
-import { forgetSetup, learnSetup, setupKey, setupLearned, setupLines } from "../src/lib/setupList.js";
+import { forgetSetup, learnSetup, setupKey, setupLearned } from "../src/lib/setupLearned.js";
+import { setupLines } from "../src/lib/setupList.js";
 import { fixFor } from "../src/lib/fixNote.js";
 import { doorsFor } from "../src/views/queueDoors.js";
 import { officeTiles, tileSchools } from "../src/lib/officeTiles.js";
@@ -36,8 +37,8 @@ group("Settings, taken apart (§1.6): a person's own Settings is theirs");
   ok("...and reads nothing of anybody else's: no accounts, roster, staff or claims read in it",
      !/useRows\(|useLive\(/.test(own), own.slice(0, 200));
   ok("the parts are named, and each draws one thing", ["people", "roles", "record", "roadmap", "support", "dls"].every((p) => settings.includes(`part === "${p}"`)));
-  ok("People carries the claims (user.invite), the accounts, and Import with the register (their own gates)",
-     /function PeoplePart\(/.test(settings) && /canClaims\s*=\s*holdsCapability\(role,\s*"user\.invite"\)/.test(settings)
+  ok("People carries the claims (user.invite, or guardian.signin.confirm), the accounts, and Import with the register (their own gates)",
+     /function PeoplePart\(/.test(settings) && /canCode = holdsCapability\(role, "user\.invite"\), canClaims = canCode \|\| holdsCapability\(role, "guardian\.signin\.confirm"\)/.test(settings)
      && /\(canImport\(role\) \|\| canSeeRegister\(role\)\) && \(/.test(settings));
   ok("the support and DLS panels keep their own gates inside them", /function SupportAccessPanel\(/.test(src("../src/views/support.jsx")) && /holdsCapability/.test(src("../src/views/support.jsx")) && /cap|holdsCapability|platform\.reference\.manage/.test(src("../src/views/dlsTables.jsx")));
   ok("the no-account figure carries its denominator", /sub=\{`of \$\{players\.length\} cannot sign in yet`\}/.test(settings));
@@ -205,14 +206,14 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
     // Ticks last across a reload: a fresh module copy reads what the last one stored; blocked storage still works.
     const mem = new Map();
     globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
-    const first = await import("../src/lib/setupList.js?persist1");
+    const first = await import("../src/lib/setupLearned.js?persist1");
     first.learnSetup("staff", "A", "me");
-    const second = await import("../src/lib/setupList.js?persist2");
+    const second = await import("../src/lib/setupLearned.js?persist2");
     ok("what a screen said survives a reload, per account and school", eq([...second.setupLearned()], [setupKey("me", "A", "staff")]));
     second.forgetSetup();
     ok("...and signing out clears the store too", mem.size === 0);
     globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
-    const third = await import("../src/lib/setupList.js?persist3");
+    const third = await import("../src/lib/setupLearned.js?persist3");
     third.learnSetup("public", "A", "me");
     ok("blocked storage: the list still works from memory", eq([...third.setupLearned()], [setupKey("me", "A", "public")]));
     delete globalThis.localStorage;
@@ -220,7 +221,7 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
   const app = src("../src/App.jsx");
   ok("signing out forgets it", /const handleSignOut = [^}]*\} = \{\}\) => \{\s*signOut\(\);\s*leaveShell\(\);/.test(app)
     && /const leaveShell = [\s\S]{0,400}throwPageAway\(\);/.test(app) && /const throwPageAway = \(\) => \{\s*drop\(\); forgetSetup\(\);/.test(app));
-  const lib = src("../src/lib/setupList.js");
+  const lib = src("../src/lib/setupLearned.js") + src("../src/lib/setupList.js").replace('import { learnedNow, setupKey } from "./setupLearned.js";', "");
   ok("the set-up list makes no read of its own", !/^\s*import\s|api\(|useLive|useRows|fetch\(/m.test(lib.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
   ok("the register and the listing say so when they draw it", /learnSetup\("staff", school, profile\(\)\?\.user\?\.id\)/.test(src("../src/views/staffRegister.jsx")) && /learnSetup\("public", schoolId, profile\(\)\?\.user\?\.id\)/.test(src("../src/views/listing.jsx")));
   const needs = src("../src/views/needsyou.jsx");

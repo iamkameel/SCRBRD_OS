@@ -34,7 +34,7 @@
 import { fromRow, voidedIds, KIND } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { checkBatch, columnsFor, vocabularyRefusal, valueRefusal, FINGERPRINT_OF, EVENT_COLUMNS, matchFoldContext, heldColumns } from "./events-api.mjs";
-import { slotted, facts, ballLabel, nextLabel, deliveryWords } from "./second-account.mjs";
+import { slotted, facts, deliveryWords } from "./second-account.mjs";
 /** @import { Pool, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
 
 const BPO = 6;
@@ -123,8 +123,8 @@ export async function appendCheckEvents(pool, secret, bearer, matchId, events) {
 
 /**
  * One book's deliveries, over by over, innings by innings: each live delivery
- * at its place (legal ball k is "o.b" of over (k-1)/6; an extra bowled after
- * ball k belongs to the over of the ball it came before), and how many overs
+ * at its place, in the over the fold files it in (an over is as the umpire
+ * counted it, Law 17.5), and how many overs
  * of each innings the book has completed (every over of an innings the book
  * has closed).
  * @param {any[]} events @param {any} ctx
@@ -139,14 +139,14 @@ export function oversOf(events, ctx) {
       if (!overs.has(o)) overs.set(o, []);
       /** @type {any[]} */ (overs.get(o)).push(d);
     };
-    for (const [k, s] of [...inn.slots.entries()].sort((a, b) => a[0] - b[0])) {
-      s.live.forEach((ev, i) => {
-        if (k > 0 && i === 0) put(Math.floor((k - 1) / BPO), { ball: ballLabel(k), ev });
-        else put(Math.floor(k / BPO), { ball: nextLabel(k), ev });
-      });
+    for (const [, s] of [...inn.slots.entries()].sort((a, b) => a[0] - b[0])) {
+      for (const ev of s.live) {
+        const at = /** @type {{over: number, ball: string}} */ (inn.where.get(ev));
+        put(at.over, { ball: at.ball, ev });
+      }
     }
     const balls = inn.totals.balls;
-    const done = inn.complete ? Math.max(Math.ceil(balls / BPO), overs.size ? Math.max(...overs.keys()) + 1 : 0) : Math.floor(balls / BPO);
+    const done = inn.complete ? Math.max(Math.ceil(balls / BPO), overs.size ? Math.max(...overs.keys()) + 1 : 0) : Math.floor(balls / BPO) - (inn.open ? 1 : 0);
     out.set(inningsNo, { overs, done });
   }
   return out;

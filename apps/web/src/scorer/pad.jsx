@@ -10,7 +10,7 @@ import { useSideName } from "./sideNames.js";
 import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT, SHOT_CATS } from "./shots.js";
 import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
-import { isSecondTap } from "./tapGuard.js";
+import { isSecondTap, landedAt } from "./tapGuard.js";
 
 /**
  * THE PAD — step 2 of the redesign (DESIGN_DIRECTION §4).
@@ -544,7 +544,8 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
               className="pressBtn os-state" onClick={() => onRuns(n, nb, wicket)}
               style={{ ...keyBase("56px"), ...T.role.figure.md, fontSize: "24px",
                 ...(likely ? { background: T.content.primary, color: T.surface.canvas, border: `2px solid ${T.content.primary}` } : {}) }}>
-              {n}
+              {/* The wide is one already: a bare 1 reads as the wide itself. */}
+              {kind === "Wd" ? `+${n}` : n}
             </button>
           );
         })}
@@ -880,10 +881,11 @@ export function Pad({ inn, basic, onCommitDetailed, onWicketCtx, onWide, onNoBal
   // Basic Scoring never has a shot or an area: these are the one-tap pad's calls.
   // A second run key within a blink of a recorded ball is held, and said (tapGuard.js).
   const basicRun = (v, press = null) => {
-    if (isSecondTap(lastBallAt.current, performance.now(), press)) { setHeld(v); return; }
+    const at = landedAt(press);
+    if (isSecondTap(lastBallAt.current, at, press)) { setHeld(v); return; }
     setHeld(null); setExtra(null);
     if (guard && !guard()) return;
-    lastBallAt.current = performance.now();
+    lastBallAt.current = at;
     onCommitDetailed("run", v, null, null, null);
   };
 

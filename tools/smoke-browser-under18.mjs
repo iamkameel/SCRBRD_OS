@@ -429,7 +429,7 @@ try {
     await google(h, idToken(`walku18c-${RUN}`, "pillay@example.invalid"));
     const P = h.page;
     const claim = sentence(await tid(P, "google-claim-required").innerText().catch(() => ""));
-    ok("he is told the office is checking it is him, nothing about whose account it is", /Waiting for your school office/.test(claim) && !/pupil|child|player|parent|guardian/i.test(claim), claim);
+    ok("he is told the office is checking it is him, nothing about whose account it is", /Waiting for your school\b/.test(claim) && !/pupil|child|player|parent|guardian/i.test(claim), claim);
     ok("...and offered the public pages meanwhile", /public matches are open to you/.test(claim) && (await tid(P, "google-claim-public").getAttribute("href")) === "/");
     ok("...with no shell", (await tid(P, "os-main").count()) === 0 && (await tid(P, "pupil-basic").count()) === 0);
     const fl = await floors(P, '[data-testid="google-claim-required"]');

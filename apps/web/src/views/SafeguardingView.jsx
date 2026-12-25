@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { WeekLinksPanel } from "./parentLinks.jsx";
 import { T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
@@ -9,6 +10,7 @@ import { Icon } from "../ui/icons.jsx";
 import { pageName } from "../lib/backStack.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { UnionNumber } from "../ui/unionNumber.jsx";
+import { bareName } from "../lib/bareName.js";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).
@@ -325,6 +327,8 @@ function SafeguardingLive({ role }) {
         </section>
       )}
 
+      {isDso && <WeekLinksPanel capability="safeguarding.concern.read"/>}
+
       {(shares.rows.length > 0 || (isCovered(shares) && !isDso)) && (
         <section style={s.card} aria-labelledby="sg-shared-h" data-testid="sg-shared">
           <h2 id="sg-shared-h" style={s.h2}>Shared with you</h2>
@@ -468,7 +472,7 @@ export function RaiseFormView({ isDso, contacts, onSent, onCancel, players, demo
           <Field label="Which pupil? (optional)" htmlFor="sg-child" hint="Only pupils you can already see are listed.">
             <select id="sg-child" style={s.field} value={f.subjectPlayerId} onChange={(e) => set("subjectPlayerId")(e.target.value)}>
               <option value="">I would rather describe who</option>
-              {children.map((p) => <option key={p.id} value={p.id}>{p.name}{p.team ? ` (${p.team})` : ""}</option>)}
+              {children.map((p) => <option key={p.id} value={p.id}>{p.name}{p.team && bareName(p.name) === p.name ? ` (${p.team})` : ""}</option>)}
             </select>
           </Field>
         )}
@@ -598,7 +602,7 @@ function Concern({ id, role, onBack }) {
         </p>
         <dl style={{ display: "grid", gridTemplateColumns: "minmax(120px,max-content) 1fr", gap: `${T.space.xs} ${T.space.md}`, margin: 0 }}>
           <Term k="About" v={label(ABOUT, c.aboutKind)}/>
-          {c.subjectPlayer && <Term k="Child" v={`${c.subjectPlayer.name}${c.subjectPlayer.team ? ` (${c.subjectPlayer.team})` : ""}`}/>}
+          {c.subjectPlayer && <Term k="Child" v={`${c.subjectPlayer.name}${c.subjectPlayer.mark || c.subjectPlayer.team ? ` (${c.subjectPlayer.mark || c.subjectPlayer.team})` : ""}`}/>}
           {c.subjectPerson && <Term k="Adult named" v={c.subjectPerson.name}/>}
           {c.subjectText && <Term k="Described as" v={c.subjectText}/>}
           <Term k="Kind" v={(c.nature ?? []).map((n) => label(NATURE, n)).join(", ")}/>

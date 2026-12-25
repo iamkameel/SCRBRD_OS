@@ -28,6 +28,8 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { RateLimit, limitAddress } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
+
+const OFFICE_FINISHES = "The school office finishes this one. You do not need to do anything more.";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,7 +64,10 @@ export const INVITE_REFUSALS = {
   already_decided:      [409, "This request has already been decided."],
   own_request:          [403, "You cannot confirm your own request."],
   not_on_side:          [422, "Choose a boy who is on your side now."],
-  has_guardian:         [409, "This boy already has a parent linked, so the school office decides this request."],
+  // One sentence for every cause (db/216): it says who finishes it, and never why.
+  // `has_guardian` is db/196's own word for one of them, until db/216 is pasted.
+  office_finishes:      [409, OFFICE_FINISHES],
+  has_guardian:         [409, OFFICE_FINISHES],
   refused:              [422, "This one is for the office to decide."],
   player_is_an_adult:   [422, "This boy is 18 or older. A parent is not linked to an adult."],
   player_date_of_birth_required: [422, "This boy has no date of birth on the roster. The office links him by hand."],

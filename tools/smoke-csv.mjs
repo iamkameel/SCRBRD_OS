@@ -267,17 +267,17 @@ try {
     // capitals. His own sign-in follows, on record, and he is sent no notice.
     const [own] = await q(`insert into app_user (school_id, email, name, role, player_id)
        select school_id, 'newboy.two@example.invalid', full_name, 'player', id from player where full_name = 'New Boy Two' returning id`);
-    const caps = await importCsv("players", office, { csv: "full_name,team_code\nNEW Boy Two,U15A\n", schoolId: HIL, commit: true });
+    const caps = await importCsv("players", office, { csv: "full_name,team_code,different_boy\nNEW Boy Two,U15A,no\n", schoolId: HIL, commit: true });
     ok("a file that corrects a boy's capitals corrects his own sign-in's, on record", caps.body?.updated === 1
        && (await q(`select name from app_user where id = $1`, [own.id]))[0].name === "NEW Boy Two"
        && (await q(`select count(*)::int c from account_name_change where user_id = $1 and notice_id is null`, [own.id]))[0].c === 1, JSON.stringify(caps.body));
     ok("...and sends him no notice", (await q(`select count(*)::int c from notification where recipient_id = $1`, [own.id]))[0].c === 0);
-    await importCsv("players", office, { csv: "full_name,team_code\nNew Boy Two,U15A\n", schoolId: HIL, commit: true });
+    await importCsv("players", office, { csv: "full_name,team_code,different_boy\nNew Boy Two,U15A,no\n", schoolId: HIL, commit: true });
     await q(`delete from app_user where id = $1`, [own.id]);
 
     // A blank cell means "not in this file", never "delete this".
     await importCsv("players", office, {
-      csv: "full_name,team_code\nNew Boy One,\n", schoolId: HIL, commit: true });
+      csv: "full_name,team_code,different_boy\nNew Boy One,,no\n", schoolId: HIL, commit: true });
     ok("a blank cell does not erase what was there",
        (await q(`select team_code from player where full_name = 'New Boy One'`))[0].team_code === "U15A");
   }
@@ -302,7 +302,7 @@ try {
     ok("...joined his side on that day", (await membership("Dated Boy")) === `U15A:${ago}..`, await membership("Dated Boy"));
 
     const moved = await importCsv("players", office, {
-      csv: "full_name,team_code\nNew Boy Two,U16A\n", schoolId: HIL, commit: true });
+      csv: "full_name,team_code,different_boy\nNew Boy Two,U16A,no\n", schoolId: HIL, commit: true });
     ok("a boy on the books moved by the file with no date", moved.body?.committed === true && moved.body?.updated === 1);
     ok("...moves today, as before",
        (await membership("New Boy Two")) === `U15A:${season}..${today} U16A:${today}..`, await membership("New Boy Two"));
@@ -470,7 +470,13 @@ try {
     // already on the books. The update coalesces, so re-sending a team sheet
     // must not be refused for birthdays somebody typed in last term.
     const again = await importCsv("players", office, {
-      csv: "full_name,team_code\nFrom Id,1XI\n", schoolId: HIL, commit: true });
+      csv: "full_name,team_code,different_boy\nFrom Id,1XI,no\n", schoolId: HIL, commit: true });
+    const alone = await importCsv("players", office, {
+      csv: "full_name,team_code\nFrom Id,2XI\n", schoolId: HIL, commit: true });
+    ok("his name alone is held: the line names his side and asks for a date of birth or the same boy",
+       alone.body?.committed === false && /already at the school \(1XI\)/.test(alone.body?.errors?.[0]?.message ?? "")
+         && /put no in different_boy if it is the same boy/.test(alone.body?.errors?.[0]?.message ?? "")
+         && (await q(`select team_code from player where school_id = $1 and full_name = 'From Id'`, [HIL]))[0].team_code === "1XI", JSON.stringify(alone.body?.errors));
     ok("an existing boy is not re-asked for a birthday he already has",
        again.body?.committed === true && again.body?.updated === 1);
   }
@@ -506,7 +512,7 @@ try {
     // db/176: a date for a boy already on the roster, from anyone but the
     // office, is refused on its line before the database is asked, in one
     // sentence whatever is on his record.
-    const ONE = "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line.";
+    const ONE = "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line, and put no in different_boy.";
     const dry = await importCsv("players", director, {
       csv: `full_name,team_code,born\nK Dlamini,U16B,${to}\n`, schoolId: HIL });
     ok("the director of sport's file that changes his date is refused on its line, on a dry run too",
@@ -525,7 +531,7 @@ try {
        sameByDirector.body?.committed === true && (sameByDirector.body?.errors ?? []).length === 0, JSON.stringify(sameByDirector.body));
     ok("...and writes nothing to his date", (await bornOf("K Dlamini")) === was && (await changedOf("K Dlamini")).length === changedBefore);
     const namesOnly = await importCsv("players", director, {
-      csv: "full_name,team_code\nK Dlamini,U16B\n", schoolId: HIL, commit: true });
+      csv: "full_name,team_code,different_boy\nK Dlamini,U16B,no\n", schoolId: HIL, commit: true });
     ok("...while his file of names and sides goes in", namesOnly.body?.committed === true, JSON.stringify(namesOnly.body?.errors));
 
     // Kameel, 25 Nov 2026: a correction carries its reason, which a file
@@ -619,7 +625,7 @@ try {
     const shape = (b) => JSON.stringify({ ...b, adults: { ...b?.adults, lines: (b?.adults?.lines ?? []).map((l) => l.line) } });
     // db/176: a boy already on the roster, so the line is refused before the
     // database is asked, in the one sentence.
-    const ONE = "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line.";
+    const ONE = "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line, and put no in different_boy.";
     ok("the director's report is the same whether or not an ID number is on his record",
        shape(withId.body) === shape(noId.body) && withId.body?.errors?.length === 1 && withId.body.errors[0].message === ONE,
        `${shape(withId.body)} / ${shape(noId.body)}`);
@@ -715,14 +721,15 @@ try {
     ok("the export parses as an import", back.status === 200);
     ok("...and every row is recognised", back.body?.rows > 0);
     // THE CLAIM IS THAT NOTHING DUPLICATES. Not that every row updates: this
-    // walk deliberately created two boys called Twin Name above, and the
-    // import correctly refuses to guess between them — so a strict
-    // wouldUpdate === rows would fail on a fixture the walk built itself.
+    // walk deliberately created two boys called Twin Name above. The export
+    // carries each boy's own id, and it is the id that matches them: no line
+    // is matched on its name alone (Kameel, 24 Dec 2026).
     ok("...duplicating nobody", back.body?.wouldInsert === 0);
     ok("...and matching almost all of them",
        back.body?.wouldUpdate >= back.body?.rows - 2);
     ok("...with the only refusals being the twins it cannot tell apart",
        (back.body?.errors ?? []).every((e) => /cannot tell them apart/.test(e.message)));
+    ok("...and by his own id each twin is matched to himself", !(back.body?.errors ?? []).some((e) => /Twin Name/.test(e.message)));
   }
 
   group("Another school's boys do not leave as a file (GA-I24-I25 D9, A1)");

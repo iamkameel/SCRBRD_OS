@@ -222,6 +222,9 @@ try {
   ok("...which says none is signed", /No policy is signed/.test(await tid(head.page, "lift-policy-state").innerText()));
   ok("...and offers the template to start from",
      /arranged between families/.test(await tid(head.page, "lift-policy-body").inputValue()));
+  // db/216: a new policy asks for clearance to begin with. This school's principal says no, as his to say.
+  ok("...with clearance asked for to begin with", await tid(head.page, "lift-policy-clearance").isChecked());
+  await tid(head.page, "lift-policy-clearance").uncheck();
   await tid(head.page, "lift-policy-meet").fill("the Chapel car park");
   await tid(head.page, "lift-policy-sign").click();
   // The panel says "No policy is signed" until the sign answers AND its

@@ -4421,7 +4421,7 @@ the school and the side and opens sign-up with them filled in.
   for list-made links. The office can always end one; every other link keeps
   db/08's rule.
 - **Only for a boy with no guardian yet** (Kameel, 16 Dec 2026). The coach's
-  tap is refused `has_guardian` when the boy already has a verified, live
+  tap is refused `office_finishes` (`has_guardian` before db/216) when the boy already has a verified, live
   guardian link; the request waits for the office, which links by hand. A
   pending or ended link does not count.
 
@@ -5376,6 +5376,260 @@ To switch it on:
 To stop: take `POSTMARK_SERVER_TOKEN` away and restart. What was waiting is dropped, and
 switching on again sends nothing older.
 <!-- ── end db/214 ── -->
+
+<!-- ── db/215: the principal or the director of sport lets a listed parent in ── -->
+#### The principal or the director of sport lets a listed parent in (db/215)
+
+`db/215_school_lets_a_parent_in.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."
+
+- **Who.** The office, the principal and the director of sport each confirm or decline a
+  listed parent's Google sign-in. Whoever made or checked her link does neither, nor does
+  anybody who is family of the same boy, whatever role he holds. Still two people for every parent.
+- **What they judge by.** Each waiting row says whose parent she is, who listed her and on what
+  day, and whether Google has opened the account before.
+- **What for.** Her first sign-in only, on an account that is a parent's and nothing else,
+  whose every link is to a boy at that school. No code, account, link or role comes with it.
+- **Who hears.** The boy's other guardians, else the principal, else whoever listed her,
+  the office, the director of sport, the owner; never the person who confirmed. She is told herself,
+  and so is anybody whose sign-in the office removes. The third decline of one account's claims
+  tells the principal, or the director of sport where the principal declined it.
+- It is behind the second step, as the office's confirm is, and wants the passkey.
+- Its proof is db/99 §194.
+
+To paste: **after db/213, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+or the SQL Editor's single run), **before the API of the same PR**, which lists 215 in
+`services/api/expected-migrations.json`. It can be pasted again. An older API runs on it.
+<!-- ── end db/215 ── -->
+
+<!-- ── db/216: parent links and the office ── -->
+#### Parent links the office finishes, and the week's links read (db/216)
+
+`db/216_parent_links_office.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **The coach's Confirm** stands for a boy the office has listed nobody for and
+  whose parents' links have never changed. For every other boy the office finishes
+  the request, and the coach is told that and no more.
+- **"Parents are linked by the office only"** is a mark on a boy, set and ended in
+  Edit Profile by the office, the principal or the DSO. It keeps who and when, and
+  no reason. A family-list row for a parent of his then waits for the office. When
+  a parent is linked to a marked boy, and when a mark ends, the DSO and whoever set
+  it are each told, every time.
+- **Parent links to read** lists every link made or ended that nobody has read, by
+  name, oldest first and however old; any week can be looked back on. The office
+  reads it; the principal or the DSO signs, twenty-five at a time, with whole
+  addresses to check. A link is read by somebody other than the person who made or
+  ended it, and by no parent of that boy. On a Friday the principal's To do asks for
+  it while one is unread. A link unread for fourteen days tells the principal and the
+  owner, once a week, on the API's hourly sweep.
+- **A parent's request** is answered by nobody who is, or was, a parent of that boy.
+- **When a person ends a parent's link to a boy under eighteen** the principal is
+  told by name, every time, or the DSO where the principal ended it, or the owner
+  where there is neither.
+- **A new lift policy** asks drivers for clearance unless the principal says not. A
+  policy already signed keeps what was signed.
+
+Its proof is db/99 §196.
+
+To paste:
+
+- **After db/215, as the schema owner, as one run.** It does not need db/214. It
+  locks `family_register`, `guardian_link_ending`, `assignment_subject` and
+  `lift_policy` for a moment. It can be pasted again, and the second run changes nothing.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 216. The requests read of that API does not answer without it.
+- It changes no row.
+<!-- ── end db/216 ── -->
+
+<!-- ── db/218: the umpire's over, and a side that isn't eleven ── -->
+#### The umpire's over, and a side that isn't eleven (db/218)
+
+`db/218_umpires_over.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** SQL reads the pad's two new events as the pad does: an over the umpire
+  ended at five or seven balls is one over, and an innings ends when nobody is left to bat.
+  Results, the live score, bowling figures, careers and the public log agree with the pad.
+- **A match already on record does not move.** The paste reads every result, live score,
+  bowling figure, over and public log before and after, and stops if one differs.
+- Its proof is db/99 §198, and `tools/smoke-umpires-over.mjs`.
+
+To paste:
+
+- **After db/214, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It adds an index to `ball_event`, so not while a match
+  is being scored. It can be pasted again.
+- **Before the API and the app of the same PR**, whose `services/api/expected-migrations.json`
+  lists 218. An older app runs on it unchanged.
+<!-- ── end db/218 ── -->
+
+#### A fixture put right, and everybody who would come told (db/219)
+
+`db/219_fixture_put_right.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** The side, the opponent, the format and the overs of a
+  fixture can be corrected until the scorer's pad begins. Boys picked for a
+  side that changes come off the sheet, and answers from boys not of the new
+  side move to the history. Any change to a fixture still to be played, a new
+  time or ground included, is told to both sides that are on SCRBRD, whether
+  or not a family had answered, and to the officials by name. An official is
+  told when he is put on a match or taken off it.
+- **When.** After db/213, as the schema owner, as one run. Safe twice. It
+  locks `match`, `match_official` and `notification` for a moment to add its
+  triggers and one read policy: not during a match.
+- **Order with the code.** Paste it before the API that goes with it: without
+  it the new API would change a side and leave the wrong boys picked, and tell
+  nobody. An older API runs on it unchanged.
+- **Proof.** db/99 §199.
+
+<!-- ── end db/219 ── -->
+
+<!-- ── db/220: staying signed in ── -->
+#### Staying signed in (db/220)
+
+`db/220_staying_signed_in.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **Off when pasted, and off until you switch it on** (below). Off, everybody signs in
+  again after 30 minutes or a refresh, as today.
+- **What it does once on.** On a device somebody says is their own, SCRBRD opens as they
+  left it: a parent or pupil for 30 days after last opening it, a coach or scorer for 14,
+  and staff with private records for 12 hours, only where the second step is on (Kameel,
+  24 Dec: "all as recommended"). `docs/design/STAYING_SIGNED_IN.md` has the rules.
+- **A new code from the office signs the person out on every other device.** Her pad goes
+  on scoring its match.
+- Its proof is db/99 §200, `tools/smoke-stay.mjs` and `tools/smoke-browser-stay.mjs`.
+
+In this order:
+
+1. **Paste it after db/212, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It locks `auth_session` for a moment, so not
+   during a match. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 220. An older API runs
+   on the pasted schema unchanged.
+3. **The app** (the same deploy, where the API serves it). `/api/health` says `stay`: `off`.
+4. **The switch:** Platform page, "Staying signed in", Turn it on. If the second step is on
+   for the platform, touch your own phone first. `/api/health` then says `stay`: `on`.
+   Whoever is signed in signs in once more, and is kept from then on.
+
+**Pasting older files again.** db/198 refuses after this one (one function and one check
+are newer), and changes nothing by refusing. db/85 does not refuse: it takes one function
+back, so paste db/220 again after it.
+
+**To go back,** turn the switch off on the same page: every device is out within 30
+minutes, and no pad stops. Nothing needs unpasting. If the page can't be reached, as the
+schema owner: `delete from stay_switch;`
+<!-- ── end db/220 ── -->
+
+<!-- ── db/221: the groundsman's word ── -->
+#### The groundsman's word: Ready, Not yet, Can't play (db/221)
+
+`db/221_ground_word.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** The ground staff say, for a ground and for today or tomorrow, that it is
+  ready, not yet (and when they look again), or can't be played on (and why). Everybody on
+  the fixture reads one sentence, both sides' families included, and a published fixture's
+  public page says it too, with no name. The school calls the match off or lets it stand
+  from the top of Today. His word never changes the match (Kameel, 25 Dec).
+- **Who is told.** One `fixture` notice to each side: "In doubt" is pushed, "Ready" is not.
+  A later word, a toss, a call-off or a move takes the earlier one back.
+- **"Can't play" also closes the ground for that day**, and his next word opens it again. A
+  closure anybody else made is left alone.
+- Four new tables, all closed to the application; no new capability, role or policy.
+- Its proof is db/99 §201 and `tools/smoke-browser-word.mjs`.
+
+In this order:
+
+1. **Paste it after db/220, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It adds a trigger to `match` and to `match_toss`,
+   which locks each for a moment, so not during a match. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 221. An older API runs
+   on the pasted schema unchanged. The new API without the paste refuses the word and its
+   read, and a public match page: paste first.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The words stay, nobody reads them, and
+their notices lapse six hours after each match starts. To stop the notices too, as the
+schema owner: `drop trigger ground_word_on_match on match; drop trigger ground_word_on_toss
+on match_toss;`
+<!-- ── end db/221 ── -->
+
+<!-- ── db/222: umpires and a scorer on a match ── -->
+#### Umpires and a scorer on a match, and a school's own umpires (db/222)
+
+`db/222_school_umpires.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** A school's director of sport or sports administrator keeps
+  the school's own umpires (`school_official`: a name, and a phone or an email,
+  adults only) and puts one person at a time on a home match as umpire or
+  scorer, or takes one off, from "Umpires and scorer" in the match's details.
+  Nobody else reads the list. An umpire with an account can act for that duty on
+  that match at once. One without is linked when he first signs in with Google
+  as the address the school wrote down: no account is made for him before that.
+- **Who puts it right.** The same two people, on the same sheet: "Correct" for a
+  name, phone or email (a corrected email moves the matches still to come to the
+  right person), "Remove" to retire him, which deletes his phone and email.
+- **When.** After db/219, as the schema owner, as one run. Safe twice. It locks
+  `match_official` and `auth_identity` for a moment, to add a column and a
+  trigger: not during a match.
+- **Order with the code.** Paste it before the API that goes with it, which
+  lists 222 in `services/api/expected-migrations.json`. An older API runs on it.
+- **Needs.** Officials switched on for the school (Settings, Modules).
+- **Proof.** db/99 §202, and the walk `browser-match-officials`.
+
+<!-- ── end db/222 ── -->
+
+#### Two boys of one name (db/223)
+
+`db/223_two_boys_one_name.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** Two boys of one name at a school each keep their own record (Kameel,
+  24 Dec). The office may add, import or rename a boy to a name already in use when the
+  dates of birth differ. One name and one date of birth is one boy, and is refused.
+- **What people see.** Where two boys share a name, lists and notices say which: "Themba
+  Nkosi (U15A)", or by squad number on one side. Everybody else reads as before. Public
+  pages say nothing new.
+- It writes no row. It replaces twenty-seven functions that name a boy, each pinned to the version in
+  place, and stops with the function's name if one differs.
+- Its proof is `db/99` §203, `tools/smoke-names-apart.mjs` and `apps/web/test/name-apart.test.mjs`.
+
+In this order:
+
+1. **Paste it after db/220, as the schema owner, as one run.** It can be pasted again.
+2. **The API and the app** (one deploy). The new API needs the paste first; an older API
+   runs on the pasted schema unchanged.
+
+<!-- ── db/225: what a coach needs on the day ── -->
+#### What a coach needs on the day (db/225)
+
+`db/225_coach_on_the_day.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 24 Dec.
+
+- **A coach who scored a finished match may ask for a correction to it**, on the Match
+  Centre's Full time card. The director of sport or the principal decides it, as before,
+  and never whoever asked. A coach who didn't score it can't ask.
+- **A coach may postpone or call off his own side's friendly, on the day, until the toss.**
+  From his Home, where the ground staff said "Can't play" or "Not yet", or at the top of
+  the fixture's Match details. A league match, another day, or a match the umpires have is
+  refused, with why and whom to ring. Both sides' families hear once, as when the office
+  does it. He puts back on what he called off, that day, on the fixture; what the office
+  called off is the office's. A postponed match goes back on when the office gives it a new
+  date.
+- `coach` gains `scoring.amend.request` and `fixture.cancel`, each narrowed by one function.
+  One new table, closed to the application. Two of db/221's functions are edited in place,
+  each checked by md5 first.
+- Its proof is db/99 §205 and `tools/smoke-browser-coach-day.mjs`.
+
+In this order:
+
+1. **Paste it after db/221, as the schema owner, as one run.** It adds a trigger to `match`,
+   which locks it for a moment, so not during a match. It can be pasted again. db/24 can't
+   be pasted again after it: that file's own check names the two roles that could ask then.
+2. **The API**, whose `services/api/expected-migrations.json` lists 225. The new API without
+   the paste refuses a match's list of corrections: paste first.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back, and as the schema owner: `delete from
+role_capability where role = 'coach' and capability in ('scoring.amend.request',
+'fixture.cancel');`
+<!-- ── end db/225 ── -->
 
 ### 5 · Cloud Run, the first time
 

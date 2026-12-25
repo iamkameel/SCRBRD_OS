@@ -1,4 +1,4 @@
-import { ball as ballEvent, noPlacement, NO_CONTACT_SHOTS, PLACEMENT_NULL, PLACEMENT_SOURCE, CAPTURE_PROFILE } from "@scrbrd/scoring";
+import { ball as ballEvent, UMPIRES_COUNT, isLegal, noPlacement, NO_CONTACT_SHOTS, PLACEMENT_NULL, PLACEMENT_SOURCE, CAPTURE_PROFILE } from "@scrbrd/scoring";
 import { shortRunEvents } from "./penalty.js";
 import { disallowedEvents, notInOverEvents } from "./penalty.js";
 
@@ -47,11 +47,18 @@ export const crease = (i) => ({
 export function deliveryEvents({ curIn, before, freeHit, type, value, shot, seg, zone, approach, placement, shortRun = false, nbType = null,
   facesNext = null, disallowed = null, notInOver = null, notBoundary = false }) {
   const bowled = deliveryOf({ type, value, shot, approach, freeHit, crease: crease(before), seg, zone, placement, nbType, notBoundary });
-  const delivery = facesNext ? { ...bowled, facesNext } : bowled;
+  const delivery = { ...bowled, ...(facesNext ? { facesNext } : {}), ...(notInOver ? {} : umpiresMark(before, type)) };
   if (notInOver) return notInOverEvents(curIn, delivery, notInOver);
   if (disallowed) return disallowedEvents(curIn, delivery, disallowed);
   return shortRun ? shortRunEvents(curIn, delivery) : [ballEvent(delivery)];
 }
+
+/**
+ * The mark on the ball the umpire's count added (Law 17.5): his word opened
+ * the over again (inn.overReopened), and this fair ball ends it. A wide or a
+ * no-ball does not, and carries nothing; nor does any ball of the six.
+ */
+export const umpiresMark = (inn, type) => (inn?.overReopened && isLegal(type) ? { notInOver: UMPIRES_COUNT } : {});
 
 /**
  * A no-ball, as the no-ball question records it. `nbRuns` only when the

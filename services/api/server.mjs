@@ -83,12 +83,13 @@ import pg from "pg";
 import { setSecurityHeaders } from "./security-headers.mjs";
 import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from "./ai/ai-service.mjs";
 import { readerConfig } from "./ai/scorebook-reader.mjs";
-import { sessionProfile, runAsPrincipal, issueLoginCode, mintToken, afterCommit } from "./auth/auth-db.mjs";
+import { sessionProfile, runAsPrincipal, issueLoginCode, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
 import { AuthError, verifyToken } from "./auth/auth.mjs";
 import { stepAnswer, withStepHeaders } from "./auth/second-step.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
 import { secondStepRoutes } from "./auth/second-step-api.mjs";
+import { signInToken, stayRoutes } from "./auth/stay.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
@@ -115,6 +116,7 @@ import { rosterRoutes } from "./write/roster-api.mjs";
 import { dobCaptureRoutes } from "./write/dob-capture-api.mjs";
 import { supportAccessRoutes } from "./write/support-access-api.mjs";
 import { dutyAuthorityRoutes } from "./write/duty-authority-api.mjs";
+import { matchOfficialsRoutes } from "./write/match-officials-api.mjs";
 import { contactParentRoutes, contactRoutes } from "./write/contacts-api.mjs";
 import { clearanceRoutes } from "./write/clearance-api.mjs";
 import { safeguardingRoutes } from "./write/safeguarding-api.mjs";
@@ -159,6 +161,7 @@ import { pilotRoutes } from "./write/pilot-api.mjs";
 import { followRoutes } from "./write/follow-api.mjs";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168).
 import { pupilClaimRoutes } from "./write/pupil-claim-api.mjs";
+import { parentLinksRoutes } from "./write/parent-links-api.mjs";
 import { teamInviteRoutes, JOIN_HEADERS } from "./write/team-invite-api.mjs";
 // "Allow his own sign-in" (SCRBRD-140 honesty model, Migration B; db/169).
 import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
@@ -177,6 +180,7 @@ import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
+import { tellUnreadLinks } from "./notify/unread-links.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -639,6 +643,7 @@ const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
+const matchOfficials = matchOfficialsRoutes({ pool, secret: SECRET });
 // Who to ring for a child. Kept by the family and the office; the driver
 // reaches the manifest through the trip, see trip_contacts() in db/08.
 const contacts = contactRoutes({ pool, secret: SECRET });
@@ -655,6 +660,8 @@ const requests = requestRoutes({ pool, secret: SECRET });
 const staffRegister = registerRoutes({ pool, secret: SECRET });
 // The family list (db/174, SCRBRD-140 Migration C): the office's, read and written through db/174's functions.
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
+// Parent links the office finishes, and the week's links read by a second person (db/216).
+const parentLinks = parentLinksRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
 // Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
 // behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
@@ -677,6 +684,7 @@ const step = stepKeys.routes;
 // (signin-api.mjs); the pads' signed requests', per address
 // (auth/pad-resume.mjs); and the AI routes', per address and per account
 // (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
+const stay = stayRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
 const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
@@ -788,6 +796,8 @@ NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
+NO_STORE_ROUTES.add(parentLinks.note);
+NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
 // Digits, codes and challenges leave in one answer and are kept nowhere.
 for (const h of Object.values(step)) NO_STORE_ROUTES.add(h);
@@ -809,24 +819,25 @@ const weather = weatherRoutes({ secret: SECRET, ...weatherConfig(process.env),
  * The real path is requestMagicLink/redeemMagicLink in auth/auth-db.mjs, which
  * needs the login_code table before it can be turned on.
  * @param {any} body  the request body as sent
+ * @param {unknown} [agent]  what the browser says it is
  */
-async function devLogin(body) {
+async function devLogin(body, agent) {
   if (!DEV || process.env.ALLOW_DEV_LOGIN !== "1")
     throw Object.assign(new AuthError("dev_login_disabled"), { status: 403 });
-  const { email, deviceId } = body;
+  const { email, deviceId, stay } = body;
   if (!email || !deviceId) throw new AuthError("email_and_device_required");
   // Same narrow lookup the real login path uses — the application role cannot
   // read app_user without an identity, and this route is not an exception.
   const { rows } = await pool.query(`select auth_account_for_email($1) as id`, [email]);
   if (!rows[0]?.id) throw new AuthError("no_such_user");
-  return { token: await mintToken(pool, SECRET, { userId: rows[0].id, deviceId }) };
+  return signInToken(pool, SECRET, { userId: rows[0].id, deviceId, stay, agent });
 }
 
 // Exact paths, then one pattern for the per-match routes. Kept as a table so
 // the mounted surface is readable at a glance.
 /** @type {Record<string, ExactHandler>} */
 const EXACT = {
-  "POST /api/auth/dev-login": async (body) => devLogin(body),
+  "POST /api/auth/dev-login": async (body, req) => devLogin(body, req.headers?.["user-agent"]),
 
   // The owner's own way back in — see owner-recovery-api.mjs. Off by
   // default (501) until OWNER_RECOVERY_SECRET is set on this server.
@@ -848,6 +859,9 @@ const EXACT = {
   // Limited per address before the code is looked at, and per email once one
   // was wrong (429); a right code is never refused by the email's limit.
   "POST /api/auth/redeem": redeem,
+  // A phone's own key gets its next token (db/220, auth/stay.mjs).
+  "POST /api/auth/stay/challenge": stay.challenge,
+  "POST /api/auth/stay/renew": stay.renew,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -1021,6 +1035,9 @@ const MATCH_ROUTES = [
   // toss, for the shot and the field on every ball. match_capture_request()
   // decides who and when.
   [/^\/api\/fixtures\/([^/]+)\/capture-profile$/,  "POST", fixtures.captureProfile],
+  // db/225: the coach's call on his own side's friendly, on the day.
+  [/^\/api\/fixtures\/([^/]+)\/on-the-day$/,       "GET",  fixtures.onTheDay],
+  [/^\/api\/fixtures\/([^/]+)\/on-the-day$/,       "POST", fixtures.decideOnTheDay],
   // A side of the fixture on the public pages (SCRBRD-083). fixture_publish()
   // (db/47) decides who: broadcast.publish at THAT side's school and team.
   // Not module-gated, like the fixture itself: publishing is off by default
@@ -1122,6 +1139,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/duties\/([^/]+)\/link$/,              "POST", duties.link],
   [/^\/api\/duties\/([^/]+)\/suspend$/,           "POST", duties.suspend],
   [/^\/api\/duties\/([^/]+)\/lift$/,              "POST", duties.lift],
+  // db/222: umpires and a scorer on a match, one on or one off, and the school's own umpires.
+  [/^\/api\/matches\/([^/]+)\/officials\/sheet$/,  "GET",  matchOfficials.sheet],
+  [/^\/api\/matches\/([^/]+)\/officials\/add$/,    "POST", matchOfficials.add],
+  [/^\/api\/duties\/([^/]+)\/take-off$/,          "POST", matchOfficials.takeOff],
+  [/^\/api\/schools\/([^/]+)\/umpires$/,          "POST", matchOfficials.register],
+  [/^\/api\/school-umpires\/([^/]+)$/,            "POST", matchOfficials.correct],
+  [/^\/api\/school-umpires\/([^/]+)\/retire$/,    "POST", matchOfficials.retire],
   [/^\/api\/players\/([^/]+)\/emergency-contacts$/, "POST", contacts.add],
   [/^\/api\/emergency-contacts\/([^/]+)\/retire$/,   "POST", contacts.retire],
   [/^\/api\/clearances$/,                           "POST", clearances.record],
@@ -1167,6 +1191,8 @@ const PLAYER_ROUTES = [
   // The ways a person signs in (SCRBRD-140, db/81): their own, and the
   // office's claims list and revocations. Every decision is a db/81 function.
   [/^\/api\/auth\/sign-ins$/,                        "POST", signIn.link],
+  [/^\/api\/stay-signed-in$/,                       "GET",  signIn.stayState],
+  [/^\/api\/stay-signed-in$/,                       "POST", signIn.stayTurn],
   [/^\/api\/auth\/sign-ins\/([^/]+)\/revoke$/,       "POST", signIn.revokeOwn],
   [/^\/api\/auth\/users\/([^/]+)\/sign-ins$/,        "GET",  signIn.accountSignIns],
   [/^\/api\/auth\/office\/sign-ins\/([^/]+)\/revoke$/, "POST", signIn.revokeOffice],
@@ -1236,6 +1262,10 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})$/,           "GET",  invites.open],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/school$/,   "GET",  invites.join],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
+  [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
+  [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
+  [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.links],
+  [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "GET",  familyList.list],
   [/^\/api\/family-list\/rows\/([0-9a-f-]{36})\/withdraw$/, "POST", familyList.withdraw],
@@ -1343,6 +1373,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/grounds\/([^/]+)\/closures$/,                       "GET",  planner.closures],
   [/^\/api\/grounds\/([^/]+)\/closures$/,                       "POST", planner.closureAdd],
   [/^\/api\/ground-closures\/([^/]+)\/remove$/,                 "POST", planner.closureRemove],
+  [/^\/api\/grounds\/([^/]+)\/word$/,                           "POST", planner.wordSay],
+  [/^\/api\/matches\/([^/]+)\/ground-word\/wait$/,              "POST", planner.wordWait],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
@@ -1876,6 +1908,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
+  // db/222: the school's own umpires, with a phone and an email.
+  [matchOfficials.sheet,      { resource: "match_officials_sheet", subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
   // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.
@@ -1893,6 +1927,10 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
+  fixtures.onTheDay,
+  // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
+  signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state,
   // The check book's state (db/183): may I, is one open; no child.
@@ -1944,6 +1982,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
   invites.list, invites.requests, invites.open, invites.join,
+  // Parent links (db/216): the school's own office, principal and DSO, a platform
+  // key only inside a support session there (pupil_claim_office()). The week's
+  // page writes its own row; the note is a mark and a date, and names nobody's parent.
+  parentLinks.note, parentLinks.links,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The caller's own email switch and address (db/214); no child.
@@ -1998,9 +2040,17 @@ async function answer(req, res) {
       try { ballLogPinned = (await pool.query("select ball_log_pinned() as pinned")).rows[0]?.pinned === true; }
       catch { /* reported as null */ }
     }
+    // Is staying signed in on (db/220)? The sign-in page offers it only where it is.
+    // Asked of no session: "is this one a real sign-in?" is yes only while it is off.
+    let stayOn = false;
+    if (db === "ok") {
+      try { stayOn = (await pool.query("select stay_real_sign_in(null) as off")).rows[0]?.off === false; }
+      catch { /* a database without db/220: off */ }
+    }
     return json(res, 200, {
       ok: db === "ok",
       db,
+      stay: stayOn ? "on" : "off",
       // The newest connection to the database, read from its own socket:
       // "encrypted, certificate checked"; "encrypted, certificate NOT checked"
       // while DB_CERTIFICATE_CHECK=off; "not encrypted" on this machine only.
@@ -2245,8 +2295,9 @@ await assertSchemaCurrent();
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
 // The same hour tells the DSOs of a safeguarding concern nobody has opened in a
-// day, once (db/213, notify/waiting-concern.mjs).
-const lapseSweep = startLapseSweep(pool, { also: () => tellWaitingConcerns(pool) });
+// day, once (db/213, notify/waiting-concern.mjs), and a school's principal and the
+// owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
+const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); } });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
