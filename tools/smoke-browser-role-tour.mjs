@@ -105,12 +105,12 @@ const TOUR = {
  * @type {{ role: string, kind: string, what: RegExp, why: string }[]}
  */
 const EXPECTED = [
-  { role: "finance", kind: "never sees what it was given", what: /invoice/, why: "invoicing is not built; the role is not on a school's list until it is" },
+  { role: "finance", kind: "never sees what it was given", what: /invoice/, why: "invoicing is not built" },
   { role: "scout", kind: "never sees what it was given", what: /Pillay/, why: "scouting has its reads and no screen yet (tools/check-doors.mjs)" },
-  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorebook$/, why: "the fixture asks what this person may do with a paper scorebook, and draws nothing for who may do nothing" },
-  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorers$/, why: "the Scorers line is the fixture's staff's; the server decides who that is and the line is left out" },
-  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/check-book\/(sides|overs)$/, why: "a second scorer's book is switched off at the seeded school, and the pad reads the sides as it did before there was one" },
-  { role: "*", kind: "request failed", what: /^403 GET \/api\/(matches\/:id\/lifts|lifts\/standing)$/, why: "lifts are switched off at the seeded school, and the panel draws nothing" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorebook /, why: "the fixture asks what this person may do with a paper scorebook, and draws nothing for who may do nothing" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorers /, why: "the Scorers line is the fixture's staff's; the server decides who that is and the line is left out" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/check-book\/(sides|overs) /, why: "a second scorer's book is switched off at the seeded school, and the pad reads the sides as it did before there was one" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/(matches\/:id\/lifts|lifts\/standing) /, why: "lifts are switched off at the seeded school, and the panel draws nothing" },
 ];
 
 let pass = 0, fail = 0;
@@ -421,8 +421,8 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
   /** @type {any} */
   const s = { role, page, stops: [], pressed: new Set(), toured: new Set(), notes: [], missed: [], trail: [], entry: "sign in", writes: [], cut: false };
   s.at = () => [s.entry, ...s.trail.map((/** @type {any} */ c) => c.t || c.key)].join(" > ");
-  s.find = (/** @type {string} */ kind, /** @type {string} */ what) => {
-    if (!findings.some((f) => f.role === role && f.kind === kind && f.what === what)) findings.push({ role, at: s.at(), kind, what });
+  s.find = (/** @type {string} */ kind, /** @type {string} */ what, at = s.at()) => {
+    if (!findings.some((f) => f.role === role && f.kind === kind && f.what === what)) findings.push({ role, at, kind, what });
   };
   page.on("pageerror", (/** @type {Error} */ e) => s.find("page error", String(e.message).slice(0, 200)));
   page.on("console", (/** @type {any} */ m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) s.find("console error", m.text().slice(0, 200)); });
@@ -431,10 +431,10 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
     const u = r.url(), m = r.request().method(), at = s.at();
     if (!u.startsWith(`${BASE}/api/`) || m === "OPTIONS") return;
     const what = `${m} ${bare(u.slice(BASE.length).split("?")[0])}`, status = r.status();
-    if (m === "GET") { if (status >= 400) s.find("request failed", `${status} ${what}`); return; }
     const body = status >= 400 ? (await r.text().catch(() => "")).slice(0, 160) : "";
+    if (m === "GET") { if (status >= 400) s.find("request failed", `${status} ${what} ${body}`, at); return; }
     s.writes.push({ at, what, status, body });
-    if ([401, 403, 405].includes(status) || status >= 500 || (status === 404 && !body)) s.find("offered, and the server refuses it", `${status} ${what} ${body}`);
+    if ([401, 403, 405].includes(status) || status >= 500 || (status === 404 && !body)) s.find("offered, and the server refuses it", `${status} ${what} ${body}`, at);
   });
   try {
     if (!(await signIn(s))) { s.find("could not sign in", (await page.locator("body").innerText().catch(() => "")).slice(0, 200)); return s; }

@@ -86,7 +86,7 @@ function addresses(/** @type {string} */ src) {
   /** @type {{ parts: (string | { expr: string })[] }[]} */
   const out = [];
   // "…" + x + "…" is a template written another way.
-  const text = src.replace(/(["'])\s*\+\s*([\w.()\[\]]+)\s*\+\s*\1/g, "${$2}").replace(/(["'])\s*\+\s*([\w.()\[\]]+)(?=\s*[,);])/g, "${$2}$1");
+  const text = src.replace(/(["'])\s*\+\s*([\w.()[\]]+)\s*\+\s*\1/g, (_, _q, x) => "$" + `{${x}}`).replace(/(["'])\s*\+\s*([\w.()[\]]+)(?=\s*[,);])/g, (_, q, x) => "$" + `{${x}}${q}`);
   for (let i = text.indexOf("/api/"); i !== -1; i = text.indexOf("/api/", i + 5)) {
     /** @type {(string | { expr: string })[]} */
     const parts = [""];
@@ -136,7 +136,7 @@ walk(APP);
 walk(SYNC);
 const sources = files.map((f) => {
   const src = code(readFileSync(f, "utf8"));
-  return { file: relative(APP, f), src, at: ["matches", "pilot"].flatMap((on) => addresses(src.replaceAll("${this.base}/", `/api/${on}/\${id}/`))), words: new Set([...src.matchAll(/(["'`])([\w/-]{1,40})\1/g)].map((m) => m[2])) };
+  return { file: relative(APP, f), src, at: ["matches", "pilot"].flatMap((on) => addresses(src.replaceAll("$" + "{this.base}/", `/api/${on}/$` + "{id}/"))), words: new Set([...src.matchAll(/(["'`])([\w/-]{1,40})\1/g)].map((m) => m[2])) };
 });
 // A helper that is handed the last word of its address: the words are in the files that import it.
 for (const h of HELPERS) {
