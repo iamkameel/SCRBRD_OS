@@ -267,6 +267,9 @@ const WALKS = [
   // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
   // once, wrong tries counted across requests, and the step turned on.
   "second-step-keys",
+  // Two boys of one name (db/223): the import, the rename, the reads, the notices and a match,
+  // each keeping the two apart; each boy's runs on his own record, each parent her own son's.
+  "names-apart",
   // Staying signed in (db/220, auth/stay.mjs): a phone's own key over the wire, and what ends it.
   "stay",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
@@ -498,6 +501,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // a side of ten, "No more batters", a chase cut by rain and won off a wide;
   // the pad, SQL, the Match Centre and the public page agree after each.
   "browser-whole-match",
+  // Two boys of one name, on a phone (db/223): the office adds the second, the coach picks both, both bat and one bowls on
+  // the pad, each parent sees her own son, and a scorebook asks which.
+  "browser-names-apart",
   // SCRBRD-078/075/079: a scorer's day with poor signal — the pad loads and
   // reloads with none, says "sign in to send", retries its claim, sends the
   // toss first, matches the server id for id, and clears its outbox at the end.
@@ -934,6 +940,8 @@ const WEIGHTS = {
   "browser-field-tap": 400,
   // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
   "browser-whole-match": 220,
+  // Not yet measured on CI: locally, 25 Dec 2026.
+  "browser-names-apart": 120,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

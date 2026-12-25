@@ -175,6 +175,7 @@ const SUITES = [
   // The pad's half of the Laws audit (28 Oct 2026): the run out's end on every
   // run out, whose the runs were, obstruction, the free-hit note, runs not a
   // boundary, a Two-Day's four innings.
+  ["name-apart", "apps/web/test/name-apart.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["wicket-asks", "apps/web/test/wicket-asks.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["roadmap",  "apps/web/test/roadmap.test.mjs"],
   // Pure derivations behind the Post-Match Report and Season Awards screens

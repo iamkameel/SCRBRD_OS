@@ -204,7 +204,7 @@ try {
     ok("a name over 80 characters is refused", long.status === 400 && long.body?.error === "name_too_long");
     const [other] = await q(`select full_name from player where school_id = $1 and id <> $2 order by full_name limit 1`, [hilton, boy.id]);
     const twin = await rename(office, other.full_name.toUpperCase());
-    ok("a name another boy at the school has is refused by name", twin.status === 422 && twin.body?.error === "already_on_the_roster" && await nameNow() === "Walkroster Renamed");
+    ok("a name another boy at the school has is asked about, and not written", twin.status === 409 && twin.body?.error === "same_name" && twin.body.others?.length === 1 && await nameNow() === "Walkroster Renamed");
 
     ok("a spectator holds no player.profile.manage", !roleGrants("spectator", "player.profile.manage"));
     const byWatcher = await rename(watcher, "Walkroster Watcher");

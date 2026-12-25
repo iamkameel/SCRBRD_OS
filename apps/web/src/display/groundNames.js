@@ -191,6 +191,8 @@ export function forGround(events = [], named = new Map()) {
   const hidden = new Set();
   /** @type {Map<string, string>} a named boy's squad name → his id */
   const byName = new Map();
+  /** @type {Set<string>} */
+  const shared = new Set();
   for (const ev of events) {
     if (ev?.kind !== "innings_start") continue;
     for (const m of [...(ev.squad ?? []), ...(ev.bowlingSquad ?? [])]) {
@@ -198,10 +200,12 @@ export function forGround(events = [], named = new Map()) {
       const name = typeof m === "object" && m !== null ? m.name : m;
       if (!norm(name)) continue;
       if (byPosition(named, id)) hidden.add(norm(name));
+      // Two boys of one name: the name alone says neither.
+      else if (byName.has(norm(name)) && byName.get(norm(name)) !== id) shared.add(norm(name));
       else byName.set(norm(name), id);
     }
   }
-  for (const n of hidden) byName.delete(n);
+  for (const n of [...hidden, ...shared]) byName.delete(n);
   const member = (/** @type {any} */ m, /** @type {string} */ word) => {
     const id = m?.id ?? m;
     const name = byPosition(named, id) ? word : /** @type {string} */ (named.get(id));

@@ -210,5 +210,6 @@
   "219_fixture_put_right.sql",
   "220_staying_signed_in.sql",
   "221_ground_word.sql",
-  "222_school_umpires.sql"
+  "222_school_umpires.sql",
+  "223_two_boys_one_name.sql"
 ]

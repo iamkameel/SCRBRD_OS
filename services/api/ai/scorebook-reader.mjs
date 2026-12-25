@@ -493,11 +493,22 @@ export function cardFromRead(read, { battingSide, ours, roster, typed }) {
     if (c.note) hints[path] = { ...hints[path], note: c.note };
     return v ?? null;
   };
-  const typedKey = (/** @type {string} */ name) => {
+  // Who is already in each list: a boy bats once and has one line of bowling,
+  // so a second of his name there is another boy (Kameel, 24 Dec 2026).
+  /** @type {Record<string, Set<string>>} */
+  const listed = { bat: new Set(), bowl: new Set() };
+  const typedKey = (/** @type {string} */ path, /** @type {string} */ name) => {
+    const list = /^(batting\.\d+\.ref|didNotBat\.)/.test(path) ? listed.bat : /^bowling\./.test(path) ? listed.bowl : null;
+    const k = keyFor(path, name, list ?? new Set());
+    if (k) list?.add(k);
+    return k;
+  };
+  const keyFor = (/** @type {string} */ path, /** @type {string} */ name, /** @type {Set<string>} */ taken) => {
     const n = norm(name);
-    const all = Object.entries({ ...typed, ...newTyped });
-    const had = all.find(([, s]) => norm(s) === n);
-    if (had) return had[0];
+    const all = Object.entries({ ...typed, ...newTyped }).filter(([k]) => !taken.has(k));
+    const had = all.filter(([, s]) => norm(s) === n);
+    if (had.length > 1) { hints[path] = { ...hints[path], note: `two boys are called ${name}; choose which` }; return null; }
+    if (had.length) return had[0][0];
     // The same boy written shorter or longer ("Smit" beside a batter, "Smit J"
     // in the analysis): one key, the fuller spelling where it is this read's.
     const i = uniqueIndex(all.map(([, s]) => s), name);
@@ -520,7 +531,7 @@ export function cardFromRead(read, { battingSide, ours, roster, typed }) {
       if (!id) hints[path] = { ...hints[path], read: name };
       return put(path, c, id);
     }
-    return put(path, c, typedKey(name));
+    return put(path, c, typedKey(path, name));
   };
   const num = (/** @type {string} */ path, /** @type {Cell} */ c) => put(path, c, c.value);
 

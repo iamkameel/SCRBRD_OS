@@ -53,7 +53,7 @@ as it is, write dates as `YYYY-MM-DD`, and save as CSV (UTF-8).
 
 | File | One row per | Columns | Used by |
 |---|---|---|---|
-| `players.csv` | boy | The importer's own thirteen columns, in its order. Fill `full_name`, `team_code`, `born`. Fill `squad_no`, `playing_role` (batter, bowler, allrounder, keeper), `batting_style` (R/L), `bowling_arm` (R/L) and `bowling_style` (F/M/S) if known. Leave `id_number`, `email`, `phone` and `hometown` blank. `joined_on` (a date like 2026-01-15) is the day the boy joined his side: leave it blank and he is on it from the season's start, 1 January (db/117). | `POST /api/import/players`, step 6 |
+| `players.csv` | boy | The importer's own fourteen columns, in its order. A second boy of a name takes `yes` in `different_boy`; a line for a boy already loaded carries his date of birth, or `no`. Fill `full_name`, `team_code`, `born`. Fill `squad_no`, `playing_role` (batter, bowler, allrounder, keeper), `batting_style` (R/L), `bowling_arm` (R/L) and `bowling_style` (F/M/S) if known. Leave `id_number`, `email`, `phone` and `hometown` blank. `joined_on` (a date like 2026-01-15) is the day the boy joined his side: leave it blank and he is on it from the season's start, 1 January (db/117). | `POST /api/import/players`, step 6 |
 | `staff.csv` | role a person holds | `name, email, role, team_code, valid_until`. `team_code` is required for coach, assistantcoach and teammanager, and blank otherwise. `valid_until` (a date like 2026-12-31) is read only by the staff register (SCRBRD-140 phase 2) and may be left blank | Settings → People, steps 3 and 5 |
 
 Sides are `U9`–`U16` with an optional `A`–`F` (`U14A`), or `1XI`, `2XI`…. A boy's side
@@ -65,7 +65,8 @@ appoints the DSO in step 4.
 
 Parents are on no template. They are loaded through the **Family list** (step 9). The
 folder also holds `guardians.csv`, for the demo and rehearsals only: at a school whose
-family list links parents, the app refuses it and says where to go instead.
+family list links parents, the app refuses it and says where to go instead. Each of its
+lines gives the child's side or his date of birth beside his name: a name alone is held.
 
 **The checker** reads only these files and, with `--db`, the local database's
 `birth_age_group()`. It sends nothing anywhere. It flags:

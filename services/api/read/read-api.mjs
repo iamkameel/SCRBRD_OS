@@ -19,7 +19,7 @@ import {
   SCALE_MIN, SCALE_MAX,
   fromRow, deriveInnings, deriveMatchPhases, matchDay, NON_DELIVERY, NB_RUNS_VALUES,
 } from "@scrbrd/scoring";
-/** @import { Pool, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
+/** @import { Db, Pool, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
 
 /**
@@ -5029,8 +5029,43 @@ export async function readResource(pool, secret, bearer, resource, query = {}, o
           [resource, idsIn(theirs), [], school]);
       }
     }
+    if (!opts.file) await tellApart(client, resource, rows);
     return rows;
   });
+}
+
+/**
+ * Two boys of one name at a school, told apart in every read that names a boy
+ * (db/223 player_name_marks(): his side, then his squad number or age group).
+ * One door, so a new read cannot forget it. The roster itself keeps his name
+ * as it is recorded, beside `name_mark`, because that is the name the office
+ * edits; everywhere else `full_name` carries the mark. A file (exportResource)
+ * is not touched: a school sends its roster file back, and the name in it is
+ * matched. The no-break spaces keep the mark on the name's line.
+ * @param {Db} client @param {string} resource @param {any[]} rows
+ */
+async function tellApart(client, resource, rows) {
+  /** @type {(r: any) => [string, string][]}  [the boy's id, the column naming him] */
+  const boys = resource === "players" ? (r) => [[r.id, "full_name"]]
+    : resource === "matchups" ? (r) => [[r.batter_id, "batter_name"], [r.bowler_id, "bowler_name"]]
+    : (r) => [[r.player_id ?? r.bowler_id, "full_name"]];
+  const named = rows.flatMap((r) => boys(r).filter(([id, col]) => typeof id === "string" && typeof r[col] === "string").map(([id, col]) => ({ r, id, col })));
+  if (!named.length) return;
+  const { rows: marks } = await client.query(`select player_id, mark from player_name_marks($1::uuid[])`, [[...new Set(named.map((n) => n.id))]]);
+  if (!marks.length) return;
+  // A read that names nobody but the reader's own (her son, or himself) needs no
+  // mark, unless two of her own share the name.
+  const ids = [...new Set(named.map((n) => n.id))];
+  const bare = new Map(named.map((n) => [n.id, String(n.r[n.col]).trim().toLowerCase()]));
+  if (new Set(bare.values()).size === ids.length
+      && (await client.query(`select bool_and(is_family_of(x)) as own from unnest($1::uuid[]) x`, [ids])).rows[0].own) return;
+  const of = new Map(marks.map((/** @type {any} */ m) => [m.player_id, m.mark]));
+  for (const { r, id, col } of named) {
+    const mark = of.get(id);
+    if (!mark) continue;
+    if (resource === "players") r.name_mark = mark;
+    else r[col] = `${r[col]} (${mark})`.replace(/ \((.*)$/, (m) => m.replace(/ /g, "\u00a0"));
+  }
 }
 
 /** Which resources are wired for live reads (for the client's feature flags / a health check). */
