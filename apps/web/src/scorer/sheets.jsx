@@ -1512,7 +1512,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
           </Btn>}
         </div>
         <div style={{fontFamily:T.type.body,fontSize:"12px",color:T.content.tertiary,textAlign:"center",marginTop:"10px",lineHeight:1.4}}>
-          Once closed, changing this innings needs a correction the scorer cannot approve alone.
+          You can undo this until the next innings starts or the result is confirmed. After that it needs a correction somebody else approves.
         </div>
       </div>
     </Sheet>
