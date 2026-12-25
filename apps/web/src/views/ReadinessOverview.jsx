@@ -14,6 +14,7 @@ import { Card, EmptyState, ReadState, SectionHeader } from "../ui/primitives.jsx
 import { humanDate, humanDay } from "../lib/format.js";
 import { useQueue } from "./cockpit/useQueue.js";
 import { SLOTS } from "./duties.jsx";
+import { KeepOffLine } from "../ui/groundWordLine.jsx";   // the ground was sprayed (db/231)
 import { sidesLine } from "../lib/matchCentre.js";
 
 // ══════════════════════════════════════════════════════
@@ -108,6 +109,7 @@ function Group({ g, doorOf, retry }) {
             </h3>
             <span data-testid="queue-group-line" style={{ ...body, color: g.failed && !g.open ? D.roseText : D.textSecondary, fontWeight: 600 }}>{g.line}</span>
           </header>
+          {!g.calledOff && <KeepOffLine groundId={g.groundId} sx={{ margin: 0, padding: "0 16px 12px" }}/>}
           {g.loading ? <p style={{ ...small(true), padding: "0 16px 12px", margin: 0 }}>Reading the fixture…</p> : (
             <>
               {(g.rows.length > 0 || g.unread.length > 0) && (

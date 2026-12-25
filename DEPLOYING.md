@@ -5805,6 +5805,37 @@ pasted again. If db/229 or a later file edits one of those six functions, move t
 older app would offer it and be refused.
 <!-- ── end db/230 ── -->
 
+<!-- ── db/231: the ground staff's log ── -->
+#### The ground staff's log (db/231)
+
+`db/231_ground_log.sql` (branch claude/wip-groundlog-1225). Not pasted yet.
+
+- **What it does.** The ground staff record what they did to a ground, one tap each: watered,
+  rolled, mown, covers, marked, repaired, fed or sprayed, rain; and tick the match-day list.
+  The director of sport and the office read what was done, when and by whom, on the ground's
+  page, and the office can enter it for them, with both names on the row (Kameel, 25 Dec).
+  No place is taken, and nobody is shown what was not done.
+- **Undo and correct.** Whoever made an entry undoes it until midnight. After that anybody who
+  keeps the ground corrects it: both rows stay. A trigger refuses a delete, the owner's too.
+- **"Keep off until"** is read by the ground's own school on the ground's page, the fixture and
+  the coach's queue. A visiting school reads nothing from the log.
+- **Last rolled, the roller and last mown** on `ground_condition` now follow the log. The routes
+  for a ground's record and a pitch report keep a field that is not sent.
+- Two new tables, both closed to the application; no new capability, role or policy; no
+  existing function changes.
+- Its proof is db/99 §211, `tools/smoke-ground-log.mjs` and `tools/smoke-browser-ground-log.mjs`.
+
+In this order:
+
+1. **Paste it after db/230, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It locks nothing in use. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 231. An older API runs on
+   the pasted schema unchanged.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The log stays, and nobody reads it.
+<!-- ── end db/231 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

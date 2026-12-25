@@ -152,7 +152,7 @@ export function Note({ value, open, onOpen, onChange, reads, id, testid, label =
     <div style={{ marginBottom: "16px" }}>
       <label htmlFor={id} style={{ ...sayStyle({ fontWeight: 700, marginBottom: "6px" }), display: "block" }}>{label}</label>
       <textarea id={id} data-testid={testid} value={value ?? ""} onChange={(e) => onChange(e.target.value)} rows={3} maxLength={2000} aria-describedby={`${id}-reads`}
-        style={{ width: "100%", padding: "12px", background: D.surf2, border: `2px solid ${T.line.strong}`, borderRadius: D.md, color: D.textPrimary,
+        style={{ width: "100%", padding: "12px", background: D.surf2, border: `2px solid ${T.content.tertiary}`, borderRadius: D.md, color: D.textPrimary,
           fontFamily: D.body, fontSize: "16px", boxSizing: "border-box", resize: "vertical" }}/>
       <p id={`${id}-reads`} style={sayStyle({ margin: "6px 0 0" })}>{reads}</p>
     </div>

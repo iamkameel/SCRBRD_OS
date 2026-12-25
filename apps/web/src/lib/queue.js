@@ -465,7 +465,7 @@ function unreadRow(id, key, label, error = null, school) {
  */
 export function fixtureRows({ match, gate, reads, now, errors = {} }) {
   const id = String(match.id);
-  const base = { id, label: fixtureLabel(match, gate), start: startMs(match), team: gate.teamCode ?? null, school: gate.school ?? null, end: gate.end, mayStatus: !!gate.panels.status, calledOff: match.calledOff === true,
+  const base = { id, label: fixtureLabel(match, gate), start: startMs(match), team: gate.teamCode ?? null, school: gate.school ?? null, end: gate.end, mayStatus: !!gate.panels.status, calledOff: match.calledOff === true, groundId: match.groundId ?? null,
     // Which duties have somebody on record (the duties read, as the fixture's own roster counts them), or null if it was not read or did not answer.
     dutyKeys: /** @type {string[] | null} */ (reads?.duties ? [...new Set(reads.duties.map((/** @type {any} */ r) => String(r.duty)))] : null) };
   if (!reads) return { ...base, loading: true, rows: [], unread: [], open: 0, failed: 0, clear: false, line: "Reading…" };

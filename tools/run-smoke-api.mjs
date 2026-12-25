@@ -408,6 +408,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-report", "browser-awards", "browser-grounds",
   // The groundsman's word (GROUND_STAFF.md slice 1, db/221): said on his phone, read by everybody, decided by the director.
   "browser-word",
+  // The ground staff's log (GROUND_STAFF.md slice 2, db/231): ten things with no signal, undone, corrected, read by the director by name.
+  "browser-ground-log",
   // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
   "browser-coach-day",
   // Hurt, off the field (db/226): kept with no signal and sent, the manager, his mother, the physio, the director.

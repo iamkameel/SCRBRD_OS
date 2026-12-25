@@ -11,9 +11,9 @@ function Said({ match }) {
   const now = wordAt(w, Date.now());
   return <p data-testid="ground-word" data-word={now.word ?? "none"} style={line()}>{now.sentence}</p>;
 }
-/** "Sprayed Tue 15:00: keep off until Wed 15:00." (db/231), to the ground's own school. @param {{groundId: string}} p */
-export function KeepOffLine({ groundId }) {
-  return keepOffOn(useKeepOff(), groundId, Date.now()).map((k) => <p key={k.workId} data-testid="keep-off" style={line()}>{k.sentence}</p>);
+/** "Sprayed Tue 15:00: keep off until Wed 15:00." (db/231), to the ground's own school. @param {{groundId: string | null, sx?: any}} p */
+export function KeepOffLine({ groundId, sx }) {
+  return keepOffOn(useKeepOff(), groundId, Date.now()).map((k) => <p key={k.workId} data-testid="keep-off" style={{ ...line(), ...sx }}>{k.sentence}</p>);
 }
 /** @param {{match: any}} p */
 export const GroundWordLine = ({ match }) => (

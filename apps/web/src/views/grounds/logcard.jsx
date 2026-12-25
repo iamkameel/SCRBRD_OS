@@ -19,7 +19,7 @@ import { useKept } from "./kept.jsx";
 import { Entries, WorkLog, lineWords, useWorkLog } from "./worklog.jsx";
 import { BigButton, sayStyle } from "./big.jsx";
 
-const field = () => ({ width: "100%", minHeight: "64px", padding: "10px 12px", background: D.surf2, border: `2px solid ${T.line.strong}`, borderRadius: D.md, color: D.textPrimary,
+const field = () => ({ width: "100%", minHeight: "64px", padding: "10px 12px", background: D.surf2, border: `2px solid ${T.content.tertiary}`, borderRadius: D.md, color: D.textPrimary,
   fontFamily: D.body, fontSize: "16px", boxSizing: "border-box" });
 const H = () => ({ fontFamily: D.head, fontSize: "16px", fontWeight: 800, color: D.textPrimary, margin: "0 0 8px" });
 

@@ -342,6 +342,8 @@ try {
                                           "auth_device_key", "stay_challenge", "stay_switch",
                                           // db/221, the groundsman's words, who let a match stand, and the closures and notices they made;
                                           "ground_word", "ground_word_stand", "ground_word_closure", "ground_word_notice",
+                                          // db/231, the ground staff's log, and what it last wrote on the ground's own record;
+                                          "ground_work", "ground_work_put",
                                           // db/222, a school's own umpires; db/225, a coach's call on his friendly, on the day.
                                           "school_official", "fixture_day_call",
                                           // db/226: a boy who came off hurt, by its own four functions alone.

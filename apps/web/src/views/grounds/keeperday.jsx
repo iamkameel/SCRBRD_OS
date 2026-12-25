@@ -351,7 +351,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       {(!loading || MATCHES.length > 0) && !error && (
         <WeekStrip days={weekFrom(today)} day={day} load={(d) => dayLoad(GROUNDS, MATCHES, closuresOf, d)} onPick={(d) => { setPicked(d); setOpen(null); }}/>)}
       {!loading && !error && live && strays.length === 0 && busyGrounds.length === 0 && (
-        <EmptyState icon="ground" message={`No fixtures at your grounds ${day === today ? "today" : `on ${dayWords(day)}`}.`}/>
+        <p data-testid="gk-no-fixtures" style={sayStyle({ marginBottom: "16px" })}>No fixtures at your grounds {day === today ? "today" : `on ${dayWords(day)}`}.</p>
       )}
 
       {busyGrounds.map(({ g, fixtures }) => (
