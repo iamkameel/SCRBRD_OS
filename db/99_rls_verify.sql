@@ -22299,7 +22299,7 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- ┌── db/186 (section 162): career reads ask the free-hit question in the statement ──
 -- The thirteen views as they stood before db/186, rebuilt from db/186's own
--- views by undoing its two substitutions, and refused unless each comes out
+-- views by undoing its two substitutions (and db/218's), and refused unless each comes out
 -- exactly as the view db/186 replaced (the md5 of its normalised deparse,
 -- the hashes db/186's guard holds). Named _v186_old_<view>, security_invoker
 -- as the originals, SELECT for the application: the reference §162 holds
@@ -22323,6 +22323,11 @@ BEGIN
                          'ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)',
                          'ball_wicket_stands(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.dismissal)'),
                  'ball_event_career_free_hit', 'ball_event_career');
+    -- db/218 counts three of them by the umpire's over: undone too, so the reference stays db/186's.
+    t := replace(replace(replace(t, 'ball_is_fair(b.ball_type, b.payload)', 'ball_counts_in_over(b.ball_type, b.payload)'),
+                         'over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload) AS balls',
+                         'CASE WHEN ball_counts_in_over(b.ball_type, b.payload) THEN 1 ELSE 0 END AS balls'),
+                 '(b.kind = ANY (ARRAY[''ball''::text, ''over_call''::text]))', '(b.kind = ''ball''::text)');
     IF md5(ball_log_norm(t)) <> was->>v THEN
       RAISE EXCEPTION '§162 (setup): % undone is not the view db/186 replaced (md5 %)', v, md5(ball_log_norm(t));
     END IF;

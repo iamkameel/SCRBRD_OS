@@ -173,7 +173,7 @@ try {
   const sarah = await login("sarah@example.invalid", "umpires-desk");
   const said = asked.body?.id ? await api(`/api/amendments/${asked.body.id}/decide`, { method: "POST", token: sarah, body: { approve: true } }) : asked;
   const live = await q(`select count(*)::int n from ball_event where match_id = $1 and kind = 'void'`, [D]);
-  ok("his word is not taken back once other balls have followed it", live[0].n === 0 && said.status >= 400, { asked: asked.body, said: said.body, status: said.status });
+  ok("his word is not taken back once other balls have followed it", live[0].n === 0 && said.body?.reason === "moves_the_overs", { asked: asked.body, said: said.body, status: said.status });
 
   // ── E ──
   group("E. A match from before");

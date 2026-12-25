@@ -42,7 +42,8 @@
 -- TO PASTE: after db/214, as the schema owner, as one run (the SQL Editor's single
 -- run, or psql -1 -v ON_ERROR_STOP=1 -f), before the server and the pad that write
 -- the events. The index takes a short lock on ball_event: not while a match is being
--- scored. Safe to paste twice. SCHEMA FIRST: services/api/expected-migrations.json
+-- scored. Safe to paste twice. Pasting db/186 again
+-- afterwards undoes its part: paste this file after it. SCHEMA FIRST: services/api/expected-migrations.json
 -- lists 218. Its proof is db/99 §198.
 
 SET lock_timeout = '10s';
