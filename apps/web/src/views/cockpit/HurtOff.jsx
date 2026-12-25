@@ -1,0 +1,170 @@
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
+import { T, inkOn } from "../../design/tokens.js";
+import { useLive } from "../../lib/live.js";
+import { profile } from "../../lib/session.js";
+import { saClock } from "../../lib/saTime.js";
+import { hurtNow, hurtRefusal, todayAt, whenWords } from "../../lib/hurt.js";
+import { dropHurt, hurtKept, keepHurt, onHurtKept, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
+
+const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
+
+/**
+ * HURT, OFF THE FIELD (db/226; Kameel, 24 Dec 2026): the coach's or the team manager's word from the match. Who, and
+ * when; then "back on", or "that was a mistake". Never what is wrong with him: there is nowhere to write it.
+ *
+ * It is kept on the phone first and sent when there is signal (lib/hurtKept.js), and each line says which it is,
+ * because until it has gone his parents have not been told and he must ring them.
+ *
+ * Its own chunk: loaded by the Coach tab on the day of the match.
+ *
+ * @param {{ match: any, role: string, squad: {playerId: string, name: string}[] | null, today: boolean, onChanged?: () => void }} p
+ *   `squad`: our end of the sheet, the twelfth with them; null until it is read. `today`: may one still be recorded.
+ */
+export default function HurtOff({ match, role, squad: read0, today, onChanged }) {
+  // The sheet as last read stands: with no signal a later read of it fails, and that is when he needs it.
+  const sheet = useRef(read0);
+  if (read0) sheet.current = read0;
+  const squad = sheet.current ?? [];
+  const who = profile()?.user?.id ?? "";
+  const [kept, setKept] = useState(() => hurtKept(who));
+  const [nonce, setNonce] = useState(0);
+  const read = useLive("hurt_off", role, nonce, { matchId: match.id });
+  const [form, setForm] = useState(false);
+  const [boy, setBoy] = useState("");
+  const [time, setTime] = useState("");
+  const [bad, setBad] = useState("");
+  const [sure, setSure] = useState(/** @type {string | null} */ (null));
+  const [ringing, setRinging] = useState(/** @type {{id: string, name: string} | null} */ (null));
+  const [said, setSaid] = useState("");
+  const ids = { who: useId(), when: useId(), bad: useId() };
+  const opener = useRef(/** @type {HTMLButtonElement | null} */ (null));
+  const first = useRef(/** @type {HTMLSelectElement | null} */ (null));
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+
+  // Something kept has gone, or been refused: what the server holds is read again, and so is the side.
+  // One dropped before it was ever tried asks for nothing: there may be no signal to ask with.
+  const were = useRef(kept);
+  useEffect(() => onHurtKept(() => {
+    const now = hurtKept(who);
+    if (were.current.some((e) => e.tried && !now.some((x) => x.key === e.key))) { setNonce((n) => n + 1); changed.current?.(); }
+    were.current = now;
+    setKept(now);
+  }), [who]);
+  useEffect(() => { sendHurtSoon(); }, []);
+  useEffect(() => { if (form) first.current?.focus(); }, [form]);
+
+  const rows = hurtNow(read.rows, kept, match.id);
+  const nameOf = (/** @type {{playerId: string, name: string | null}} */ r) => r.name ?? squad.find((s) => s.playerId === r.playerId)?.name ?? "A boy on this side";
+  const out = new Set(rows.filter((r) => !r.refused).map((r) => r.playerId));
+  const choices = squad.filter((s) => !out.has(s.playerId));
+
+  const say = (/** @type {string} */ playerId, /** @type {"off" | "back_on" | "mistake"} */ word, at = Date.now()) => {
+    keepHurt(who, { matchId: match.id, playerId, word }, at);
+    setSure(null); setSaid("");
+    sendHurtSoon();
+  };
+  const save = (/** @type {{ preventDefault: () => void }} */ e) => {
+    e.preventDefault();
+    const at = todayAt(time, Date.now());
+    if (!boy) { setBad("Choose who it is."); first.current?.focus(); return; }
+    if (at == null) { setBad("Give the time it happened today. It can't be later than now."); return; }
+    say(boy, "off", at);
+    setSaid(`${squad.find((s) => s.playerId === boy)?.name ?? "He"} is recorded as hurt, off the field.`);
+    setForm(false); setBoy(""); setBad("");
+    requestAnimationFrame(() => opener.current?.focus());
+  };
+
+  if (!today && !rows.length) return null;
+  const p = { ...T.role.body, color: T.content.primary, margin: 0 };
+  const quiet = { ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 };
+  const btn = { minHeight: "44px", padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary, border: `1px solid ${T.line.strong}`,
+    borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 };
+  const main = { ...btn, border: "none", background: T.content.primary, color: inkOn(T.content.primary) };
+  const field = { minHeight: "48px", fontFamily: T.type.body, fontSize: "16px", color: T.content.primary, background: T.surface.base, border: `1px solid ${T.line.strong}`,
+    borderRadius: T.radius.md, padding: `0 ${T.space.md}`, width: "100%", boxSizing: /** @type {const} */ ("border-box") };
+  const label = { display: "grid", gap: T.space.xs, fontFamily: T.type.body, fontSize: "14px", color: T.content.secondary };
+  const row = { display: "flex", gap: T.space.sm, flexWrap: /** @type {const} */ ("wrap") };
+
+  return (
+    <section data-testid="hurt-off" aria-labelledby={`${ids.who}-h`} style={{ display: "grid", gap: T.space.md, background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: T.space.lg }}>
+      <h2 id={`${ids.who}-h`} style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Hurt, off the field</h2>
+      <p role="status" data-testid="hurt-said" style={{ ...p, display: said ? "block" : "none" }}>{said}</p>
+      {read.error && !read.loading && <p style={quiet}>Couldn&apos;t read what is already recorded. You can still record one.</p>}
+
+      {rows.length > 0 && (
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.md }}>
+          {rows.map((r) => {
+            const name = nameOf(r);
+            if (r.refused) {
+              const e = r.refused;
+              return (
+                <li key={e.key} data-testid={`hurt-${r.playerId}`} role="alert" style={{ display: "grid", gap: T.space.sm }}>
+                  <span style={{ ...p, fontWeight: 600 }}>{name}</span>
+                  <span style={{ ...p, color: T.semantic.criticalText }}>Not recorded. {hurtRefusal(e.refused)}</span>
+                  <div style={row}>
+                    <button type="button" className="os-state" style={btn} data-testid="hurt-retry" onClick={() => { unrefuseHurt(who, e.key); sendHurtSoon(); }}>Try again</button>
+                    <button type="button" className="os-state" style={btn} data-testid="hurt-drop" onClick={() => dropHurt(who, e.key)}>Leave it</button>
+                  </div>
+                </li>
+              );
+            }
+            const nobody = r.row && !r.row.medicalHere;
+            const mayUndo = r.row ? r.row.mayTakeBack : true;
+            return (
+              <li key={r.playerId} data-testid={`hurt-${r.playerId}`} data-state={r.backAt ? "back" : "off"} data-sent={!r.waiting} style={{ display: "grid", gap: T.space.sm }}>
+                <span style={{ ...p, fontWeight: 600, overflowWrap: "anywhere" }}>{name}</span>
+                <span data-testid="hurt-when" style={p}>{whenWords(r)}.</span>
+                {r.waiting
+                  ? <span role="status" data-testid="hurt-kept" style={{ ...p, fontWeight: 600 }}>Kept on this phone. It goes when there&apos;s signal. His parents haven&apos;t been told yet, so ring them if you can.</span>
+                  : <span data-testid="hurt-next" style={quiet}>{nobody
+                      ? `His parents have a message. Your school has no medical staff on SCRBRD, so ring them too. ${r.row.closes ? `${r.row.closes} closes this` : "The principal or the director of sport closes this"} once they've been spoken to. Until then he can't be picked.`
+                      : "His parents have a message. The school's medical staff have him on their list, and until they've looked he can't be picked."}</span>}
+                <div style={row}>
+                  {nobody && !r.waiting && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
+                  {today && (r.backAt
+                    ? <button type="button" className="os-state" style={btn} data-testid="hurt-off-again" onClick={() => say(r.playerId, "off")}>Off again</button>
+                    : <button type="button" className="os-state" style={btn} data-testid="hurt-back-on" onClick={() => say(r.playerId, "back_on")}>He&apos;s back on</button>)}
+                  {today && mayUndo && sure !== r.playerId && <button type="button" className="os-state" style={btn} data-testid="hurt-mistake" onClick={() => setSure(r.playerId)}>That was a mistake</button>}
+                </div>
+                {sure === r.playerId && (
+                  <div style={{ display: "grid", gap: T.space.sm }}>
+                    <p style={p}>{r.waiting && !r.tried && !r.row ? "Take it back? Nothing has been sent." : `Take it back? His parents will be told that ${name} wasn't hurt.`}</p>
+                    <div style={row}>
+                      <button type="button" className="os-state" style={main} data-testid="hurt-mistake-yes" onClick={() => { say(r.playerId, "mistake"); requestAnimationFrame(() => opener.current?.focus()); }}>He wasn&apos;t hurt</button>
+                      <button type="button" className="os-state" style={btn} onClick={() => setSure(null)}>Keep it</button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {today && !form && (squad.length
+        ? <div><button type="button" ref={opener} className="os-state" style={btn} data-testid="hurt-open" onClick={() => { setSaid(""); setTime(saClock(Date.now()) ?? ""); setForm(true); }}>{rows.length ? "Another boy is hurt" : "A boy is hurt"}</button></div>
+        : <p style={quiet}>{sheet.current ? "Publish the team sheet first, and you can record it here if one of them is hurt." : "Reading the team sheet…"}</p>)}
+      {form && (
+        <form onSubmit={save} noValidate data-testid="hurt-form" style={{ display: "grid", gap: T.space.md }}>
+          <label htmlFor={ids.who} style={label}>Who is hurt
+            <select id={ids.who} ref={first} value={boy} onChange={(e) => { setBoy(e.target.value); setBad(""); }} data-testid="hurt-who" aria-describedby={bad ? ids.bad : undefined} style={field}>
+              <option value="">Choose…</option>
+              {choices.map((c) => <option key={c.playerId} value={c.playerId}>{c.name}</option>)}
+            </select>
+          </label>
+          <label htmlFor={ids.when} style={label}>When he came off
+            <input id={ids.when} type="time" value={time} onChange={(e) => { setTime(e.target.value); setBad(""); }} data-testid="hurt-time" aria-describedby={bad ? ids.bad : undefined} style={field}/>
+          </label>
+          <p style={quiet}>His parents are told at once, and your school&apos;s medical staff. Don&apos;t wait for this to ring for help.</p>
+          {bad && <p id={ids.bad} role="alert" data-testid="hurt-bad" style={{ ...p, color: T.semantic.criticalText }}>{bad}</p>}
+          <div style={row}>
+            <button type="submit" className="os-state" style={main} data-testid="hurt-save">He&apos;s off the field</button>
+            <button type="button" className="os-state" style={btn} onClick={() => { setForm(false); setBad(""); requestAnimationFrame(() => opener.current?.focus()); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {ringing && <Suspense fallback={null}><ContactParentSheet matchId={match.id} boys={[ringing]} onClose={() => setRinging(null)}/></Suspense>}
+    </section>
+  );
+}

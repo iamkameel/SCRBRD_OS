@@ -1076,7 +1076,7 @@ function asReadiness(r) {
            declaredByName: r.declared_by_name,
            // Tri-state, as above: true restricted, false cleared, null not
            // asked or not this reader's to know.
-           clinicallyRestricted: r.clinically_restricted ?? null,
+           clinicallyRestricted: r.clinically_restricted ?? null, hurt: r.hurt === true,
            returnDate: r.rtw_date ? String(r.rtw_date).slice(0, 10) : null,
            selected: r.selected === true, side: r.selected_side, battingNo: r.batting_no,
            conflict: r.conflict, live: true };
@@ -1194,13 +1194,18 @@ function asInjury(r) {
 /**
  * One open injury as a Home says it (the `injury_status` read): whose, the
  * return date, and whether he has left the injury's school. The server sends
- * nothing else, so there is nothing clinical here to drop.
+ * nothing else, so there is nothing clinical here to drop. `hurt`: he came off
+ * hurt and has not been looked at (db/226); no injury is recorded by it.
  */
 function asInjuryStatus(r) {
-  return { player: r.player_id, school: r.school_id ?? null, open: true,
+  return { player: r.player_id, school: r.school_id ?? null, open: true, hurt: r.hurt === true,
            rtw: r.rtw_date ? String(r.rtw_date).slice(0, 10) : null,
            leftSchool: r.left_school === true ? true : null, live: true };
 }
+
+/** A boy who came off hurt, and what this reader may do about it (db/226 hurt_off_list()). */
+const asHurtOff = (r) => ({ id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
+  medicalHere: r.medical_here === true, mayLook: r.may_look === true, mayTakeBack: r.may_take_back === true, mayClose: r.may_close === true, closes: r.closes ?? null, live: true });
 
 /**
  * One review of an injury: a dated look, and the state it left him in
@@ -1569,6 +1574,7 @@ const ADAPT = {
   injury_status: asInjuryStatus,
   injury_reviews: asInjuryReview,
   injury_worklist: asWorkItem,
+  hurt_off: asHurtOff,
   my_children: asChild,
   child_sheets: asChildSheet,
   my_links: asLink,

@@ -9,6 +9,7 @@ import { Covered, CoveredField } from "../ui/covered.jsx";
 import { useLive } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { AVAILABILITY_ONLY, hasLeftSchool, injuryCounts, injuryMasked, injuryReach, injuryShown, isOpenInjury, phaseWord, reachLine, severityWord } from "../lib/injury.js";
+import { HurtToLook } from "./hurtlook.jsx";
 import { InjuryHistory, RecordInjuryForm, ReviewForm, ReviewsDue } from "./injuryreview.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -69,6 +70,8 @@ function InjuryView({ role }) {
   const nameOf = (id) => PLAYERS.find((p) => p.id === id)?.name ?? "Player";
 
   const [recording, setRecording] = useState(false);
+  // The boy who came off hurt that this injury is recorded from (db/226), or nobody.
+  const [from, setFrom] = useState(/** @type {any} */ (null));
   const [reviewing, setReviewing] = useState(false);
   const [saved, setSaved] = useState("");
   const recordBtn = useRef(/** @type {HTMLButtonElement | null} */ (null));
@@ -110,7 +113,7 @@ function InjuryView({ role }) {
       <SectionHeader title="Who's out" sub="Injuries only: who cannot play, and when each is back. Who has said no to a match is on Squad." color={D.rose}
         actions={physio && (
           <button type="button" ref={recordBtn} className="pressBtn" data-testid="record-injury-open" aria-expanded={recording}
-            onClick={() => { setSaved(""); setRecording((r) => !r); }}
+            onClick={() => { setSaved(""); setFrom(null); setRecording((r) => !r); }}
             style={{minHeight:"44px",padding:"0 18px",borderRadius:D.pill,border:`1px solid ${D.border}`,background:"transparent",color:D.textPrimary,cursor:"pointer",fontFamily:D.head,fontSize:"13px",fontWeight:700}}>
             Record an injury
           </button>
@@ -134,10 +137,16 @@ function InjuryView({ role }) {
 
       {physio && recording && (
         <div style={{marginBottom:"16px"}}>
-          <RecordInjuryForm players={PLAYERS}
+          <RecordInjuryForm key={from?.id ?? "new"} players={PLAYERS} from={from}
             onSaved={(words) => afterSave(words, recordBtn, () => setRecording(false))}
             onCancel={() => { setRecording(false); requestAnimationFrame(() => recordBtn.current?.focus()); }}/>
         </div>
+      )}
+
+      {/* Who came off hurt at a match and has not been looked at (db/226). */}
+      {signedIn() && (
+        <HurtToLook role={role} nonce={nonce} names={nameOf} onRecord={(r) => { setSaved(""); setFrom(r); setRecording(true); }}
+          onDone={(words) => { setSaved(words); reread(); }}/>
       )}
 
       {/* The physio's worklist: her list alone, with no count anywhere else (D5, D8). */}

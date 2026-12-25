@@ -620,6 +620,10 @@ export default function SCRBRD_OS() {
   // kept. It is the sign-in page, never made-up people.
   const nobody = appState !== "login" && !padUp && !signedIn() && !inDemo() && !opening;
   useEffect(() => { if (nobody) setAppState("login"); }, [nobody]);
+  // A boy recorded as hurt with no signal, and not sent (db/226): it goes from wherever he opens the app.
+  useEffect(() => {
+    try { if (localStorage.getItem(`scrbrd:hurt-unsent:${profile()?.user?.id}`)) import("./lib/hurtKept.js").then((m) => m.sendHurtSoon()).catch(() => {}); } catch { /* no store, nothing kept */ }
+  }, [appState, userName]);
   // An address is opened for whoever is in, never for the moment between a refresh and its sign-in page.
   const inApp = appState === "app" && !nobody && !opening;
 

@@ -25,6 +25,7 @@ import { InjuryHistory } from "../injuryreview.jsx";
 import { PublicNameSwitch } from "../publicname.jsx";
 import { GUARDIAN_TERMS_VERSION, agreedWords } from "../../lib/guardianLink.js";
 import { AgreeTerms } from "./terms.jsx";
+import { NOT_YET, lookWords } from "../../lib/hurt.js";
 import { HealthConsentPrompt, HealthConsentSection } from "../healthconsent.jsx";
 import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
@@ -398,15 +399,27 @@ function idSaid(/** @type {string} */ shown) {
 export function Health({ child, role, self = false }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error, disabled } = useLive("injuries", role, nonce);
+  const hurts = useLive("hurt_off", role, nonce);
   const mine = rows.filter((i) => i.player === child.id);
   const [open, setOpen] = useState(null);
   const [seen, setSeen] = useState(null);
   if (disabled) return <Line quiet>The {self ? "" : "school's "}injury records are not in use here.</Line>;
   if (loading && !rows.length) return <Line quiet>Reading the health record…</Line>;
   if (error) return <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/>;
-  if (!mine.length) return <Line testid="health-none">No injury is on record.</Line>;
+  const hurt = hurts.rows.filter((h) => h.playerId === child.id);
+  if (!mine.length && !hurt.length) return hurts.error ? <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/> : <Line testid="health-none">No injury is on record.</Line>;
   return (
     <div data-testid="health" style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}>
+      {/* He came off hurt and nobody has looked at him yet (db/226). */}
+      {hurt.map((h) => (
+        <div key={h.id} data-testid={`hurt-${h.id}`} style={{ border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
+          <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{NOT_YET}</span>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{lookWords(h)}</span>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{h.medicalHere
+            ? "The school's medical staff have been asked to look. This closes when they have."
+            : "The school will speak to you. This closes when it has. If nobody has, ring the school."}</span>
+        </div>
+      ))}
       {mine.map((i) => (
         <div key={i.id} data-testid={`injury-${i.id}`} style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
           <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{i.type ?? "An injury"}</span>
