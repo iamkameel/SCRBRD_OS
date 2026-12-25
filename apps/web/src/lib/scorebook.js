@@ -406,7 +406,7 @@ export function refCells(card) {
 }
 
 /** The cells that say who batted, or who bowled, on a card: a boy is in each list once. */
-const LISTS = [/^(batting\.\d+\.ref|didNotBat\.\d+)$/, /^bowling\.\d+\.ref$/];
+const LISTS = [new RegExp("^(batting\\.\\d+\\.ref|didNotBat\\.\\d+)$"), /^bowling\.\d+\.ref$/];
 
 /**
  * The typed names a name might be, from one cell: the keys that spell it the

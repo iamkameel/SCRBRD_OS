@@ -1215,8 +1215,9 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   const canBowl=(p)=>(!midOver||!!reason)&&!refusalOf(p.id,p.name);
   const[asked,setAsked]=useState("");
   const people=[...prevBowlers,...allBowlers];
-  // Named already: which of the name is asked, so his being refused this over stops nobody else of it.
-  const typable=(n)=>!!n&&(!midOver||!!reason)&&(calledIt(n,people).length>0||canBowl({name:n}));
+  const typable=(n)=>!!n&&canBowl({name:n});
+  // Named already: which of the name is asked. At once where he may not bowl this over, so that stops nobody else of his name.
+  const asking=(n)=>!!n&&(!midOver||!!reason)&&calledIt(n,people).length>0&&(asked===n||!typable(n));
   const bowlTyped=(n)=>{if(calledIt(n,people).length)setAsked(n);else onConfirm(n);};
   // One list, the likely bowler first (SCRBRD-100 item 2): the one who bowled
   // the over before last, if the Laws let him bowl this one; the rest of the
@@ -1334,7 +1335,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))bowlTyped(name.trim());}}/>
           <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&bowlTyped(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
-        {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} can={canBowl} onPick={onConfirm}/>}
+        {asking(name.trim())&&<WhichOfTheName name={name.trim()} people={people} can={canBowl} onPick={onConfirm}/>}
         </>;
         return typed?field:<OffSideEntry line={onlyNamed}>{field}</OffSideEntry>;})()}
       </div>

@@ -45,9 +45,9 @@ for (const c of ["born", "id_number", "email", "phone", "address", "guardian", "
  * @type {{ file: string, column: string, count: number, why: string }[]}
  */
 const ALLOWED = [
-  { file: "services/api/io/import-api.mjs", column: "born", count: 2,
-    why: "the players and guardians imports' `find`: the office matching a file's row to a boy by name, and " +
-         "whether his birthday is already on record decides insert or update. As the office, under RLS; the " +
+  { file: "services/api/io/import-api.mjs", column: "born", count: 1,
+    why: "the players import's `find`: the boys of a file row's name, whose date of birth says which of them it is " +
+         "(the guardians import reads it through player_masked). As the office, under RLS; the " +
          "value is compared, never returned to a client." },
   { file: "services/api/io/import-api.mjs", column: "id_number", count: 1,
     why: "the players import's `idOnFile` (db/172 review S1): asked only for the school office, whether the ID number " +
