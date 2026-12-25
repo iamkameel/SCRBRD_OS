@@ -256,6 +256,7 @@ try {
   await tid(O, "ground-retire-yes").click();
   await afterReads(O, 1200);
   ok("with that moved it is retired, and listed as retired alone", /Walk Field/.test(await inner(O, "retired-grounds")) && await O.locator("button", { hasText: /^Walk Field/ }).count() === 0);
+  ok("...and the page opens another ground, not a refusal", await tid(O, "address-refused").count() === 0);
   await fits(O, "the retired grounds", '[data-testid="retired-grounds"]');
   await tid(O, `ground-back-${G1}`).click();
   await afterReads(O, 1200);

@@ -26,7 +26,7 @@ export function PutGroundRight({ ground, onDone }) {
   const [said, setSaid] = useState("");
   const send = async (path, body, done) => {
     setBusy(true); setSaid("");
-    try { await api(`/api/grounds/${ground.id}/${path}`, { method: "POST", body }); setForm(null); setSaid(done); onDone(); }
+    try { await api(`/api/grounds/${ground.id}/${path}`, { method: "POST", body }); setForm(null); setSaid(done); onDone(body); }
     catch (e) { setSaid(words(e)); }
     finally { setBusy(false); }
   };
@@ -57,7 +57,7 @@ export function PutGroundRight({ ground, onDone }) {
           </div>
         </div>
       )}
-      <p role="status" data-testid="ground-said" style={{ ...say(), color: textOn(D.amber), ...(said ? {} : { margin: 0 }) }}>{said}</p>
+      <p role="status" data-testid="ground-said" style={{ ...say(), color: said === "Name corrected." ? D.textPrimary : textOn(D.amber), ...(said ? {} : { margin: 0 }) }}>{said}</p>
     </div>
   );
 }

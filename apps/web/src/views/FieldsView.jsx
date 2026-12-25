@@ -216,7 +216,8 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
                   {selGround.homeTo?.map(t=><Badge key={t} color={D.sky}>{t}</Badge>)}
                 </div>
                 {signedIn()&&selGround.live&&addSchools.some((x)=>x.id===selGround.school)&&(
-                  <PutGroundRight key={selGround.id} ground={selGround} onDone={()=>setGroundsNonce(n=>n+1)}/>)}
+                  <PutGroundRight key={selGround.id} ground={selGround}
+                    onDone={(sent)=>{ if (sent?.retired) setSelId(GROUNDS.find((g)=>g.id!==selGround.id)?.id); setGroundsNonce(n=>n+1); }}/>)}
                 {selGround.orientation&&<div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="compass"/> Orientation: {selGround.orientation}</div>}
                 {selGround.dimensions&&<div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="ruler"/> {selGround.dimensions.straight}m straight · {selGround.dimensions.squareLeg}m sq-leg · {selGround.dimensions.squareOff}m sq-off</div>}
               </div>

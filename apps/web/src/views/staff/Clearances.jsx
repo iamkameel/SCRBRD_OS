@@ -221,7 +221,7 @@ function OnePerson({ person, role, onDone }) {
         <p key={c.id} data-testid={`clearance-gone-${c.id}`} style={line}>{cap(c.kindLabel)}, dated {humanDay(c.issuedOn)}: taken off {humanDay(c.revokedAt)}. {c.revokedReason}</p>
       ))}
       {!taking && !fixing && form}
-      <p role="status" data-testid="clearance-said" style={{ ...T.role.body, color: T.semantic.warning, margin: said ? "8px 0 0" : 0 }}>{said}</p>
+      <p role="status" data-testid="clearance-said" style={{ ...T.role.body, color: /^(Recorded|Put right|Taken off)\.$/.test(said) ? T.content.primary : T.semantic.warning, margin: said ? "8px 0 0" : 0 }}>{said}</p>
     </div>
   );
 }
