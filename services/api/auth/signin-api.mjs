@@ -196,6 +196,7 @@ export const SIGN_IN_REFUSALS = {
   // db/215 (Kameel, 24 Dec 2026): the principal and the director of sport may, too.
   guardian_link_yours:    [403, "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office."],
   guardian_own_family:    [403, "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport."],
+  sign_in_removed_by_you: [403, "You removed a sign-in from this account, so somebody else confirms the next one: a colleague at the office or, for a parent, the principal or the director of sport."],
   guardian_has_sign_in:   [409, "This parent already signs in with a Google account. She can add another herself, on Me. If she has lost the first, the office removes it, and then somebody who did not list her confirms this one."],
   cannot_disable_yourself:[403, "You cannot disable or enable your own account. Ask a colleague at the office."],
   stale_sign_in:          [401, "For your security, sign in with Google again, then add it."],

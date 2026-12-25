@@ -30158,7 +30158,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'Whether the caller may read the never-public mark: asked held, so the ground screen names a side as it did. It returns what the public page has.',
      'ground_screen_names:f17caa9995ce178e7a56555fcbc9bceb'),
     ('named', 'What a waiting sign-in is judged by (db/215): no row unless guardian_signin_refusal() says yes, and that asks auth_office_refusal() and app_can(), both behind the step. §194 (step) sees it shut.',
-     'pending_claim_about:21a226f5deb0b2e4ace8662ce577ea46'),
+     'pending_claim_about:5f838da4be1368e78ba2cab37c751c4a'),
     ('named', 'What is shut to the caller, for the API to say: names of capabilities, from her appointments, and no record.',
      'second_step_kept:2702eb58f73069d0d5a552d4142f1a65'),
     ('named', 'What a safeguarding officer shared with one person by name: no capability guards it, so they ask second_step_passed().',
@@ -30882,10 +30882,26 @@ CREATE OR REPLACE FUNCTION _v215_link_notices(p_user uuid) RETURNS TABLE (who uu
   SELECT n.recipient_id, n.body FROM notification n JOIN assignment_subject l ON l.id = n.subject_id JOIN role_assignment a ON a.id = l.assignment_id
    WHERE a.person_id = p_user AND n.title = 'A parent or guardian was linked'
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
--- Who was told that an account's claims were declined three times: once each.
+-- Who was told that a parent's sign-in was removed.
+CREATE OR REPLACE FUNCTION _v215_removed(z jsonb, p_user uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(x.k, ' ' ORDER BY x.k), '') FROM (SELECT (SELECT min(k.key) FROM jsonb_each_text(z) k WHERE k.value = n.recipient_id::text) AS k
+    FROM notification n WHERE n.subject_id = p_user AND n.title = 'A parent''s sign-in was removed') x
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The office removes a coach's sign-in, then answers his next one: confirm, then decline.
+CREATE OR REPLACE FUNCTION _v215_removed_coach(z jsonb, p_who text) RETURNS text AS $$
+DECLARE i uuid; c uuid; v_u uuid := (z->>p_who)::uuid; got text;
+BEGIN
+  INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) VALUES (v_u, 'google.com', 'v215-staff-1', 'v215.staff@example.invalid', 'office_confirmed') RETURNING id INTO i;
+  PERFORM _as((z->>'office')::uuid);
+  PERFORM auth_identity_revoke(i);
+  INSERT INTO pending_claim (provider, provider_uid, email, user_id) VALUES ('google.com', 'v215-staff-2', 'v215.staff@example.invalid', v_u) RETURNING id INTO c;
+  got := p_who || ' ' || _v215_act(z, 'office', c, true) || ' ' || _v215_act(z, 'office', c, false);
+  RETURN got || ' told:' || _v215_removed(z, v_u);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Who was told that an account's claims keep being declined, and of how many.
 CREATE OR REPLACE FUNCTION _v215_declines(z jsonb, p_user uuid) RETURNS text AS $$
-  SELECT coalesce(string_agg((SELECT min(k.key) FROM jsonb_each_text(z) k WHERE k.value = n.recipient_id::text), ' '), '')
-    FROM notification n WHERE n.subject_id = p_user AND n.title = 'Google sign-ins were declined three times'
+  SELECT coalesce(string_agg((SELECT min(k.key) FROM jsonb_each_text(z) k WHERE k.value = n.recipient_id::text) || ' ' || split_part(n.body, ' ', 1), ' ' ORDER BY n.published_at, n.body), '')
+    FROM notification n WHERE n.subject_id = p_user AND n.title = 'Google sign-ins to one account keep being declined'
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/215 (section 194) helpers ──────────────────────────────────────
 
@@ -68333,7 +68349,7 @@ $m130$;
                     = 'enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,'
                       'login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,'
                       'login_code_redeem(text,text)=72ea97178384ccd8d41b6de2f7dfadf5,'
-                      'pending_claim_confirm(uuid)=0ba646dcfa81b7878838d99f42f00156,'
+                      'pending_claim_confirm(uuid)=b7ca749a4dbd9a6860bda25f391c6a04,'
                       'role_assignment_ends_code_sessions()=e65f57074f92fcdb4a8476193de1df51',
       '§177 (body): the five doors db/198 edits are not its bodies (the claim''s as db/215 left it)');
     PERFORM _assert(EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'role_assignment'::regclass AND t.tgname = 'role_assignment_guardian_no_code'
@@ -72127,6 +72143,26 @@ $m130$;
     PERFORM _as((z->>'office')::uuid);
     PERFORM _assert((SELECT a.google FROM pending_claim_about(u) a) = 'removed', '§194 (judge): an account whose sign-in was removed is not said to be');
 
+    PERFORM _assert((SELECT a.removed_by = 'V215 Office' AND a.removed_on = sa_today() FROM pending_claim_about(u) a), '§194 (removed): who removed it, and when, is not said');
+    PERFORM _assert(_v215_removed(z, u) = 'head', format('§194 (removed): the office removed a parent''s sign-in, and told: [%s]', _v215_removed(z, u)));
+    -- Whoever removed it neither lets the next one in nor turns it away; somebody else does. A coach's too, but his may be declined.
+    c := _v215_again(d, 'v215-removed-next');
+    PERFORM _assert(_v215_sees(z, 'office', c) LIKE '%sign_in_removed_by_you' OR _v215_sees(z, 'office', c) LIKE '%guardian_link_yours', format('§194 (removed): the office reads %s', _v215_sees(z, 'office', c)));
+    c := _v215_parent(z, 'removed', 'boymany', 'dos'); u := _v215_of(c);
+    PERFORM _assert(_v215_act(z, 'head', c, true) = 'ok', '§194 (removed): not let in');
+    FOREACH k IN ARRAY ARRAY['office2', 'owner'] LOOP
+      PERFORM _as((z->>k)::uuid);
+      SELECT coalesce(r.reason, 'ok') INTO got FROM account_sign_ins(u) i, LATERAL auth_identity_revoke(i.id) r WHERE i.revoked_at IS NULL;
+      c := _v215_again(c, 'v215-removed-' || k);
+      PERFORM _assert(got = 'ok' AND _v215_sees(z, k, c) = 'both parent sign_in_removed_by_you'
+                      AND _v215_act(z, k, c, true) || '/' || _v215_act(z, k, c, false) || '/' || _v215_state(c) = 'sign_in_removed_by_you/sign_in_removed_by_you/waiting 0',
+        format('§194 (removed): %s, who removed it (%s), reads %s', k, got, _v215_sees(z, k, c)));
+      PERFORM _assert(_v215_act(z, 'head', c, true) = 'ok', format('§194 (removed): nobody else could let her in after %s', k));
+    END LOOP;
+    PERFORM _assert(_v215_removed(z, u) = 'head head', format('§194 (removed): told: [%s]', _v215_removed(z, u)));
+    got := _v215_removed_coach(z, 'coach');
+    PERFORM _assert(got = 'coach sign_in_removed_by_you ok told:', format('§194 (removed): a coach''s, by whoever removed it: %s', got));
+
     -- (part) a link told of an account that made itself with Google.
     INSERT INTO _v215_words SELECT sign_in_part('naledi.long@gmail.com');
     PERFORM _assert((SELECT w0 FROM _v215_words) = 'n...@gmail.com', '§194 (part): the part of an address shown');
@@ -72147,10 +72183,12 @@ $m130$;
     -- (third)
     FOREACH k IN ARRAY ARRAY['office2', 'head'] LOOP
       d := _v215_parent(z, 'third' || k, 'boypart', 'office'); u := _v215_of(d);
-      FOR n IN 1..4 LOOP
+      FOR n IN 1..5 LOOP
+        -- The fifth on another day: another notice.
+        IF n = 5 THEN PERFORM _v215_do(format('UPDATE notification SET published_at = published_at - interval ''1 day'' WHERE subject_id = %L', u)); END IF;
         PERFORM _assert(_v215_act(z, k, CASE n WHEN 1 THEN d ELSE _v215_again(d, 'v215-third-' || k || n) END, false) = 'ok', '§194 (third): not declined');
         got := _v215_declines(z, u);
-        PERFORM _assert(got = CASE WHEN n < 3 THEN '' WHEN k = 'head' THEN 'dos' ELSE 'head' END, format('§194 (third): after %s declined by %s, told: [%s]', n, k, got));
+        PERFORM _assert(got = CASE WHEN n < 3 THEN '' ELSE replace(CASE n WHEN 3 THEN 'who 3' WHEN 4 THEN 'who 4' ELSE 'who 4 who 5' END, 'who', CASE k WHEN 'head' THEN 'dos' ELSE 'head' END) END, format('§194 (third): after %s declined by %s, told: [%s]', n, k, got));
       END LOOP;
     END LOOP;
 
@@ -72223,6 +72261,16 @@ $m130$;
       PERFORM set_config('app.second_step', '', true), set_config('app.step_open', '', true), set_config('app.step_by', '', true), set_config('app.step_covered', '', true);
     END LOOP;
     PERFORM _v209_switch((z->>'school')::uuid, false);
+
+    -- (removed): with no principal the DSO is told, and with no DSO either, the owner.
+    FOR k, got IN SELECT * FROM (VALUES ('head', 'dso'), ('dso', 'owner')) v LOOP
+      c := _v215_parent(z, 'last' || k, 'boytwo', 'office'); u := _v215_of(c);
+      PERFORM _assert(_v215_act(z, 'dos', c, true) = 'ok', '§194 (removed): not let in');
+      PERFORM _v215_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', z->>k));
+      PERFORM _as((z->>'office2')::uuid); PERFORM r.ok FROM account_sign_ins(u) i, LATERAL auth_identity_revoke(i.id) r WHERE i.revoked_at IS NULL;
+      PERFORM _assert(_v215_removed(z, u) ~ ('\m' || got || '\M') AND _v215_removed(z, u) !~ 'head' AND (got = 'owner') = (_v215_removed(z, u) !~ 'dso'),
+        format('§194 (removed): with no %s, told: [%s]', k, _v215_removed(z, u)));
+    END LOOP;
 
     -- (body)
     FOREACH k IN ARRAY ARRAY['guardian_signin_boys(uuid)', 'guardian_signin_refusal(uuid)', 'guardian_signin_withheld(uuid)', 'guardian_claim_notice(uuid)'] LOOP
@@ -72872,11 +72920,11 @@ $m130$;
     SELECT * INTO x FROM _v216_ask(z, 'coachask', TOK, NULL);
     PERFORM _assert(x.got = 'tagged', format('§196 (coach): the request was %s', x.got));
     -- No parent ever listed there, and the list's linking on: every boy is the office's. A pupil's row is no parent's.
-    PERFORM _v216_do(format('UPDATE family_register SET kind = ''pupil'' WHERE school_id = %L', SCH));
+    PERFORM _v216_do(format('UPDATE family_register SET kind = ''pupil'', relationship = NULL WHERE school_id = %L', SCH));
     PERFORM _as((z->>'coach')::uuid);
     SELECT c.reason INTO got FROM team_invite_confirm(x.request, (b->>'open')::uuid) c;
     PERFORM _assert(got = 'office_finishes', format('§196 (coach): before any list, for a boy nothing is said of, the coach is answered %s', got));
-    PERFORM _v216_do(format('UPDATE family_register SET kind = ''guardian'' WHERE school_id = %L', SCH));
+    PERFORM _v216_do(format('UPDATE family_register SET kind = ''guardian'', relationship = ''parent'' WHERE school_id = %L', SCH));
     FOREACH k IN ARRAY ARRAY['listed', 'ended', 'marked', 'kid'] LOOP
       PERFORM _as((z->>'coach')::uuid);
       SELECT c::text INTO got FROM team_invite_confirm(x.request, (b->>k)::uuid) c;
