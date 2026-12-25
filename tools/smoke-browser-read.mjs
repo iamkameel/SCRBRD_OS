@@ -296,6 +296,15 @@ try {
   ok("she removes it: retired in the database, gone from the screen",
      (await owner.query(`select active from emergency_contact where id = $1`, [changed[1]?.id])).rows[0]?.active === false
      && !/\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")));
+  // Remove sits beside Change: a number removed by mistake comes back in one tap, on the same card, not from memory.
+  await ptid("contact-put-back").click({ timeout: 4000 }).catch(() => {});
+  await afterReads(parent.page, 1500);
+  const back = (await owner.query(`select id, name, phone from emergency_contact where player_id = $1 and priority = 2 and active`, [PILLAY])).rows;
+  ok("...removed by mistake, one tap puts the same person and number back",
+     back.length === 1 && back[0].phone === "+27 31 000 0099" && /\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")), JSON.stringify(back));
+  ok("...and the offer goes once it is taken", (await ptid("contact-put-back").count()) === 0);
+  await ptid(`contact-retire-${back[0]?.id}`).click({ timeout: 4000 }).catch(() => {});
+  await afterReads(parent.page, 1500);
 
   // ── P7b: his record, the ID number's first six digits and never the rest ──
   await ptid(`family-open-record-${PILLAY}`).click({ timeout: 4000 }).catch(() => {});
