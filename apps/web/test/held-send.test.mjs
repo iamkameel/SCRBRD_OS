@@ -122,6 +122,7 @@ group("3. What he reads");
   saidOf("m9", null);
   ok("sent: nothing in the way", whyWaits("m9") === null);
   ok("a check book has its own answer", (saidOf("m9#check", "not_permitted"), whyOfItem({ matchId: "m9" }) === null && /no longer down/.test(whyOfItem({ matchId: "m9", checkBook: true }) ?? "")));
+  ok("another person's balls: his sign-in sends them, not this one's pad", /when that person signs in/.test(whyWords("theirs")) && !/Open the pad/.test(whyWords("theirs")));
   ok("a word nobody wrote still says where to go", /Open the pad/.test(whyWords("something_new")));
   saidOf("m9", "fork"); const p = padTakes("m9"); await p.ready; p.release(); await wait(5);
   ok("he has been in the pad: asked again", whyWaits("m9") === null);

@@ -73,7 +73,7 @@ export class CheckBookSync {
     this.engine = engine;
     // Begun by somebody else on this phone and not sent yet: it is that person's book, and waits for him.
     const by = engine.pending[0]?.scorerId;
-    if (by && this.userId && by !== this.userId) { this.reason = "not_yours"; this.halted = true; }
+    if (by && this.userId && by !== this.userId) { this.reason = "not_yours"; this.halted = true; engine.attached = false; }
     if (typeof window !== "undefined") {
       window.addEventListener("online", this.onOnline);
       window.addEventListener("offline", this.onOffline);
@@ -88,8 +88,6 @@ export class CheckBookSync {
 
   /** @param {string} id @param {any[]} batch */
   async send(id, batch) {
-    // A ball keyed is offered at once, whatever the timer does.
-    if (this.reason === "not_yours") throw new Error("not_yours");
     if (!signedIn()) { this.reason = "not_signed_in"; throw new Error("not_signed_in"); }
     try {
       const events = this.fromSeq == null ? batch : batch.map((ev) => ({ ...ev, fromSeq: this.fromSeq }));
