@@ -102,7 +102,7 @@ Tick: Director, steps 1, 2, 3, 7, 8, 11, 12, 13, 16 (and the away director, step
 
 `registrar.wes`, window L1. Use it after the director signs out.
 
-- *Step 6, parents.* Tap **Team**, then the 1XI, then a boy, then **Edit Profile**. Under **Guardian links** find the parent under **Parent or guardian**. See the link verified. If a link is not, tap **Verify the link**, then **Yes, verify**.
+- *Step 6, parents.* Tap **Team**, then the 1XI, then a boy, then **Edit Profile**. Under **Guardian links** find the parent under **Parent or guardian**. See the link verified. If a link is not, tap **Verify the link**, then **Yes, verify**. The person who made a link can't check it: `principal.wes` does.
 - *Step 6, the public name.* Still on **Edit Profile**, under **Public match pages**, see each guardian's answer. No family has said yes in the kit: the page shows boys by position.
 - *Step 7, transport.* Tap **Logistics**. See the minibus. Under **Book a bus** you can tap **Add a vehicle** and **Book a trip** to rehearse. A booked trip cannot be changed here yet.
 - *Step 11, spectating.* Tap **Matches**, the fixture's card, then **Match details**. Under **Public page** tap **Publish** beside Westville's side if it is not on. Tap **Withdraw** to take it down.

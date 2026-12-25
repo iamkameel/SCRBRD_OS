@@ -37,7 +37,7 @@ For a boy who must never be named: under **Never show this child publicly** type
 
 Tap **Team**, your side, the boy, then **Edit Profile**. Under **Guardian links**, choose the parent under **Parent or guardian**.
 
-- A link not yet checked: tap **Verify the link**, then **Yes, verify**.
+- A link somebody else made, unchecked: tap **Verify the link**, then **Yes, verify**.
 - The family signed the terms: tap **Record the agreement**, then **Yes, record it**. Verify first.
 
 The page answers in words.
