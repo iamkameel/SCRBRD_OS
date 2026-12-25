@@ -138,7 +138,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
 
   // WHAT THIS READER MAY DO, by the capability and never by a role's name. The
   // server decides again on every post; this decides what to offer.
-  const canAssign = holdsCapability(role, "user.role.assign"), canInvite = holdsCapability(role, "user.invite");
+  const canAssign = holdsCapability(role, "user.role.assign");
   const schools = schoolsWhere("user.role.assign");
   // The platform account and the owner's key assign from an assignment that
   // names no school, which reaches every school (lib/session.js). Counting only
@@ -338,7 +338,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
               <FormBtn variant="ghost" data-testid={`add-role-${p.id}`} aria-label={`Add a role for ${p.name}`}
                        onClick={() => { setNotice(null); setDialog({ kind: "role", person: p }); }}>Add role</FormBtn>
             )}
-            {mayIssueCode(p, { live, canInvite, self: me?.user?.id ?? null }) && (
+            {mayIssueCode(p, { live, me }) && (
               <FormBtn variant="ghost" data-testid={`issue-code-${p.id}`} aria-label={`Issue a sign-in code for ${p.name}`}
                        disabled={coding === p.id} onClick={() => { setNotice(null); issueCodeFor(p); }}>
                 {coding === p.id ? "Issuing…" : "Sign-in code"}
