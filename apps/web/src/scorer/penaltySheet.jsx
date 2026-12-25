@@ -241,7 +241,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
       </>
     );
     return (
-      <Sheet title={why === "short_running" ? "Short run" : "Runs disallowed"} onClose={onClose} foot={foot} clearBoard
+      <Sheet title={why === "short_running" ? "Deliberate short running" : "Runs disallowed"} onClose={onClose} foot={foot} clearBoard
         back={mode === "award" ? { label: "Penalty runs", name: "Back to penalty runs", testid: "penalty-back", onBack: () => setView("award") } : null}>
         <div data-testid="short-run-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
           <p style={body()}>
@@ -458,7 +458,7 @@ export function PenaltySheet({ mode = "award", innings, events, curIn, ctx, crea
               {side === false && (
                 <button type="button" data-testid="penalty-short-run" onClick={() => setView("shortRun")} className="pressBtn os-state"
                   style={{ ...choice(false), background: T.surface.base, border: `1px dashed ${T.line.strong}` }}>
-                  <span style={{ flex: 1 }}>Short run: the umpire gave five to the fielding side</span>
+                  <span style={{ flex: 1 }}>Deliberate short running: the umpire gave five to the fielding side</span>
                   <span aria-hidden="true" style={{ color: T.content.secondary }}>›</span>
                 </button>
               )}
