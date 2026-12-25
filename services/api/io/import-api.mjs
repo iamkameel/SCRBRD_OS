@@ -308,8 +308,8 @@ export const IMPORTS = {
     // The template a school is given. Exactly the columns above, in an order
     // that reads like a team sheet rather than like a table definition.
     template: ["full_name", "team_code", "squad_no", "playing_role",
-               "batting_style", "bowling_arm", "bowling_style", "born", "id_number", "id_kind", "id_country",
-               "email", "phone", "hometown", "joined_on", "different_boy"],
+               "batting_style", "bowling_arm", "bowling_style", "born", "id_number",
+               "email", "phone", "hometown", "joined_on", "different_boy", "id_kind", "id_country"],
     // One value per template column, each one the parser accepts. The route's
     // old fallback row had ten values for twelve columns and spelled the hand
     // "right", so a school that copied it got four errors on its first line.

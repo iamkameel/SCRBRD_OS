@@ -1956,6 +1956,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // The school office's numbers to check, and two of its records side by side (db/232): the office's question
+  // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
+  identityNumbers.school, identityNumbers.beside,
   // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
   fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.

@@ -49,9 +49,6 @@ const ALLOWED = [
     why: "the players import's `find`: the boys of a file row's name, whose date of birth says which of them it is " +
          "(the guardians import reads it through player_masked). As the office, under RLS; the " +
          "value is compared, never returned to a client." },
-  { file: "services/api/io/import-api.mjs", column: "id_number", count: 1,
-    why: "the players import's `idOnFile` (db/172 review S1): asked only for the school office, whether the ID number " +
-         "on a boy's record is another than the file's; one boolean, compared in SQL, never returned to a client." },
 ];
 
 /** @param {string} dir @returns {string[]} */
