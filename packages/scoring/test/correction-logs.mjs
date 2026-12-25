@@ -11,7 +11,7 @@ import * as S from "../src/index.mjs";
 /** @param {number} seed */
 export const dice = (seed) => { let s = seed >>> 0 || 1; return (/** @type {number} */ n) => { s = (s * 1664525 + 1013904223) >>> 0; return Math.floor((s / 4294967296) * n); }; };
 
-const BALLS = [["Run", 0], ["Run", 0], ["Run", 1], ["Run", 2], ["Run", 4], ["Run", 3], ["Wd", 0], ["Wd", 1], ["Nb", 0], ["Nb", 1], ["B", 1], ["Lb", 2]];
+const BALLS = [["run", 0], ["run", 0], ["run", 1], ["run", 2], ["run", 4], ["run", 3], ["Wd", 0], ["Wd", 1], ["Nb", 0], ["Nb", 1], ["B", 1], ["LB", 2]];
 /** @param {(n: number) => number} d */
 const any = (d) => { const [type, value] = BALLS[d(BALLS.length)]; return { type, value }; };
 const legal = (/** @type {any} */ b) => b.type !== "Wd" && b.type !== "Nb";
@@ -52,7 +52,7 @@ function innings({ i, overs, swap, target, squads, creases, n, t0, prefix, names
       const had = creases?.get(key);
       if (had && (now.striker !== had.striker || now.nonStriker !== had.nonStriker)) { add(S.batters(had)); now = inn(); }
       seen.set(key, { striker: now.striker, nonStriker: now.nonStriker });
-      add({ kind: "ball", ...ball, ...(now.overReopened && legal(ball) ? { notInOver: "umpires_count" } : {}) }, `${prefix}:${key}`);
+      add({ kind: "ball", striker: now.striker, nonStriker: now.nonStriker, bowler: now.bowler, ...ball, ...(now.overReopened && legal(ball) ? { notInOver: "umpires_count" } : {}) }, `${prefix}:${key}`);
       now = inn();
       const lastBall = o === overs.length - 1 && !marks.slice(b + 1).some((_, k) => !(swap?.key === `${i}:${o}:${b + 1 + k}` && swap.right == null));
       if (now.complete && (lastBall || now.endReason !== "overs_complete")) break outer;

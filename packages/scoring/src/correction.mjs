@@ -46,7 +46,7 @@ export const CORRECTION_TEXT = Object.freeze({
 /** What the hands and the eye recorded of a stroke: kept where the corrected ball still came off the bat. */
 const STROKE = ["shot", "contact", "trajectory", "seg", "zone", "theta", "radius", "placementSource", "placementNull", "closePosition"];
 /** What a correction may say of a ball. */
-const SAYS = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbKind", "boundary", "facesNext", "notInOver"];
+const SAYS = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver"];
 const STRUCK = new Set([BALL_TYPE.RUN, BALL_TYPE.WICKET, BALL_TYPE.NO_BALL]);
 
 /**

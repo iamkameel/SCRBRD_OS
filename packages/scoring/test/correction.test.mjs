@@ -113,7 +113,7 @@ group("C. A wicket put right");
   const r = approve(p.log, { target: wicket, replacement: says({ dismissed: "A1" }), facedNext: "A3" });
   const i = /** @type {any} */ (r.ok && S.deriveMatch(r.log).innings[0]);
   ok("A1 is out, A2 bats on, and the four is A3's", r.ok && i.batsmen.find((/** @type {any} */ b) => b.id === "A1").status === "out" && i.nonStriker === "A2" && i.batsmen.find((/** @type {any} */ b) => b.id === "A3").runs === 4, r);
-  const none = /** @type {any} */ (S.planCorrection(p.log, {}, { target: wicket, replacement: { type: "Run", value: 0 } }));
+  const none = /** @type {any} */ (S.planCorrection(p.log, {}, { target: wicket, replacement: { type: "run", value: 0 } }));
   ok("nobody was out, and yet a third boy batted: refused in words", none.ok === false && none.why === "does_not_fit" && none.text.includes("not out was replaced"), none);
   ok("a boy who was not in cannot be out", /** @type {any} */ (S.planCorrection(p.log, {}, { target: wicket, replacement: says({ dismissed: "A9" }) })).ok === false);
 }
@@ -177,7 +177,7 @@ group("E. Words");
   const start = c.log[0].id;
   ok("only a ball can be corrected", /** @type {any} */ (S.planCorrection(c.log, {}, { target: start, neverBowled: true })).why === "not_a_ball");
   const sent = (/** @type {any} */ more) => S.lawsRefusal(new S.MatchFold(c.log, {}).view(), { ...S.voidEvent({ target: c.target }), innings: Number(c.key[0]), ...more });
-  ok("a pad's undo cannot carry a ball, or a plan", sent({ replacement: { type: "Run", value: 6 } }) === "void_is_a_correction" && sent({ plan: { patch: {}, skip: [] } }) === "void_is_a_correction" && sent({}) !== "void_is_a_correction");
+  ok("a pad's undo cannot carry a ball, or a plan", sent({ replacement: { type: "run", value: 6 } }) === "void_is_a_correction" && sent({ plan: { patch: {}, skip: [] } }) === "void_is_a_correction" && sent({}) !== "void_is_a_correction");
   ok("a void with no plan reads as it always did", S.standing([...c.log, S.voidEvent({ target: c.target })]).length === c.log.length - 1);
 }
 

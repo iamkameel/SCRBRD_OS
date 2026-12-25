@@ -28,8 +28,9 @@ import { runAsPrincipal, who } from "../auth/auth-db.mjs";
 import { CLAIM_WAIT } from "./replay.mjs";
 import { toRow, fromRow, normaliseDismissal, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT,
          PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf, isFairBall } from "@scrbrd/scoring";
+import { planCorrection, replacementFor, correctionVoids, standing, BALL_TYPE, RUN_OUT_ENDS, NB_RUNS_VALUES, NB_TYPES } from "@scrbrd/scoring";
 import { safeErr } from "../log-safe.mjs";
-import { rejudgeAfterAmendment } from "./rejudge.mjs";
+import { standingRows } from "./rejudge.mjs";
 // A circle, by design: second-account.mjs reads this module's columns and
 // fold; the release route here asks it where a held ball would go. Neither
 // uses the other at import time.
@@ -905,30 +906,55 @@ function amendmentRefusal(match, voidEv) {
   return why === REFUSAL.VOID_NOT_LATEST ? null : why;
 }
 
+/** An older request says only that a ball was wrong. Taking it out alone is approved where nothing else moves. */
+const ASK_AGAIN = "Other figures would move with this ball, and the request does not say what it should have been. "
+  + "Decline it, and ask for the correction again from the Match Centre";
+
 /**
- * A removal the scorebook cannot carry yet. An amendment can only take a ball
- * out: nothing takes its place. Where the ball was one of the over's six and
- * others were bowled after it in its innings, every later over would move back
- * by a ball, and the bowlers', the batters' and the wicket's names with them;
- * the innings would no longer be the one that was confirmed. So it is not
- * approved until the ball as it should have been can go in its place
- * (GA-I36 A3): it is written down instead. A wide, a no-ball, a ball the
- * umpire did not count in the over, an event that is no ball (but his word on
- * the over's count, which moves them: Law 17.5), and the last
- * ball of the innings move no over, and go on as before.
- *
- * @param {import("@scrbrd/scoring").MatchView} match  the fold of the log before the void
- * @param {any} voidEv  the void, as stored
+ * What a correction says the ball was, checked (db/224): the whole ball
+ * (correction.mjs replacementFor()), "never bowled", or null where the request
+ * says neither. Throws what is wrong with it.
+ * @param {any} body  @param {any} was  the ball as it stands
+ * @returns {{replacement?: any, neverBowled?: true} | null}
  */
-export function movesTheOvers(match, voidEv) {
-  const log = /** @type {any[]} */ (match.events?.[voidEv.innings ?? 0] ?? []);
-  const undone = new Set(log.filter((e) => e.kind === KIND.VOID).map((e) => e.target));
-  const at = log.findIndex((e) => e.id === voidEv.target);
-  if (at < 0 || !(log[at].kind === KIND.OVER_CALL || (log[at].kind === KIND.BALL && isFairBall(log[at])))) return false;
-  return log.slice(at + 1).some((e) => e.kind === KIND.BALL && !undone.has(e.id));
+export function askedOf(body, was) {
+  if (body?.neverBowled === true) return { neverBowled: true };
+  const says = body?.ball;
+  if (says == null) return null;
+  const bad = (/** @type {string} */ code) => Object.assign(new Error(code), { status: 400 });
+  if (typeof says !== "object" || was?.kind !== KIND.BALL) throw bad("ball_unknown");
+  if (!/** @type {unknown[]} */ (Object.values(BALL_TYPE)).includes(says.type)) throw bad("ball_type_unknown");
+  if (!Number.isInteger(says.value) || says.value < 0 || says.value > 7) throw bad("ball_value_unknown");
+  const dismissal = says.dismissal == null ? null : normaliseDismissal(says.dismissal);
+  if ((says.type === BALL_TYPE.WICKET) !== (dismissal != null) && says.type !== BALL_TYPE.WIDE && says.type !== BALL_TYPE.NO_BALL) throw bad("dismissal_unknown");
+  const text = (/** @type {unknown} */ v) => (typeof v === "string" && v.trim() && v.length <= 120 ? v.trim() : null);
+  return { replacement: replacementFor(was, {
+    type: says.type, value: says.value, dismissal, dismissed: text(says.dismissed), fielder: text(says.fielder),
+    outAt: RUN_OUT_ENDS.has(says.outAt) ? says.outAt : null, nbRuns: NB_RUNS_VALUES.has(says.nbRuns) ? says.nbRuns : null,
+    nbType: NB_TYPES.has(says.nbType) ? says.nbType : null, boundary: says.boundary === false ? false : null,
+  }) };
 }
-const MOVES_THE_OVERS = "Other balls were bowled after this one, so taking it out would move every later over, "
-  + "and the bowlers' and batters' figures with it. Write the correction down and give it to the person who keeps the school's scorebook";
+
+/**
+ * What approving a correction writes, over the log as it is: the voids and the
+ * rows as they then stand, or why it cannot be, in words (correction.mjs).
+ * @param {any[]} rows  the match's log, in order  @param {import("@scrbrd/scoring").FoldContext} ctx
+ * @param {{target: string, asked: any, id?: string}} o
+ * @returns {{ok: true, voids: any[], rows: any[], head: number} | {ok: false, reason: string, law?: string, text: string, choices?: {id: string, name: string}[]}}
+ */
+export function correctionOf(rows, ctx, { target, asked, id = "ask" }) {
+  const events = rows.map(fromRow);
+  const law = amendmentRefusal(new MatchFold(events, ctx).view(), /** @type {any} */ ({ kind: KIND.VOID, target, innings: events.find((e) => e.id === target)?.innings ?? 0 }));
+  if (law) return { ok: false, reason: "laws_refused", law, text: REFUSAL_TEXT[law] ?? law };
+  const plan = planCorrection(events, ctx, { target, ...(asked ?? { neverBowled: true }) });
+  const plain = plan.ok && plan.voids.length === 1 && !Object.keys(plan.voids[0].plan.patch).length && !plan.voids[0].plan.skip.length;
+  if (asked == null && !plain) return { ok: false, reason: "moves_the_overs", text: ASK_AGAIN };
+  if (!plan.ok) {
+    const { law: why, choices } = /** @type {any} */ (plan);
+    return { ok: false, reason: why ? "laws_refused" : plan.why, ...(why ? { law: why } : {}), text: plan.text, ...(choices ? { choices } : {}) };
+  }
+  return { ok: true, voids: plan.voids, rows: standingRows(rows, ctx, correctionVoids(plan.voids, `amendment:${id}`, "amendment")), head: Number(rows[rows.length - 1].seq) };
+}
 
 /**
  * scoring_amendment_decide()'s row (db/38). `void_key` is the void it wrote,
@@ -937,7 +963,6 @@ const MOVES_THE_OVERS = "Other balls were bowled after this one, so taking it ou
  * @property {boolean} ok
  * @property {string | null} reason
  * @property {string | null} [void_key]
- * @property {number} [rejudged]  balls whose striker the fold re-judged (db/121)
  */
 
 /**
@@ -961,22 +986,38 @@ export function amendmentRoutes({ pool, secret, onChange }) {
     }
   };
   return {
-    // POST /matches/:id/amendments { targetKey, reason }
+    // POST /matches/:id/amendments { targetKey, reason, ball? | neverBowled?, facedNext? }
+    //   → { id, state } | { ok: false, reason, text, choices? }   (nothing asked: choices are who may have faced next)
     request: handle(async (req) => {
       const targetKey = (req.body?.targetKey || "").trim();
       const reason = (req.body?.reason || "").trim();
       if (!targetKey) throw err("target_required");
       if (!reason) throw err("reason_required");
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        // db/224: what the ball should have been, tried over the log as it is, so
+        // whoever asks hears at once what cannot be, and says who faced next
+        // where the change leaves that uncertain. Nothing is told to anybody.
+        /** @type {any} */ let asked = null;
+        if (req.body?.ball != null || req.body?.neverBowled === true) {
+          const { rows: log } = await client.query(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [req.params.id]);
+          const was = standing(log.map(fromRow)).find((s) => s.ev.id === targetKey)?.ev;
+          if (!was) return { ok: false, reason: "no_such_live_delivery", text: "That ball is not in the scorecard as it stands" };
+          asked = askedOf(req.body, was);
+          if (asked && typeof req.body?.facedNext === "string") asked.facedNext = req.body.facedNext;
+          const can = correctionOf(log, await matchFoldContext(client, req.params.id), { target: targetKey, asked });
+          if (!can.ok) return can;
+          // Only an answer that was needed is kept.
+          if (asked?.facedNext && correctionOf(log, await matchFoldContext(client, req.params.id), { target: targetKey, asked: { ...asked, facedNext: null } }).ok) delete asked.facedNext;
+        }
         // school_id comes from the MATCH, not the payload: the policy anchors
         // on it, and a request that names its own tenant is one that can be
         // filed against the wrong school.
         const { rows } = await client.query(
-          `insert into scoring_amendment (match_id, school_id, target_key, reason, requested_by)
-           select $1, m.school_id, $2, $3, app_user_id()
+          `insert into scoring_amendment (match_id, school_id, target_key, reason, requested_by, asked)
+           select $1, m.school_id, $2, $3, app_user_id(), $4::jsonb
              from match m where m.id = $1
            returning id, state`,
-          [req.params.id, targetKey, reason]);
+          [req.params.id, targetKey, reason, asked ? JSON.stringify(asked) : null]);
         if (!rows.length) throw err("not_permitted", 403);
         return { id: rows[0].id, state: rows[0].state };
       });
@@ -997,44 +1038,29 @@ export function amendmentRoutes({ pool, secret, onChange }) {
         const out = rows[0] ?? { ok: false, reason: "no_result" };
         if (!approve || !out.ok) { await client.query("release savepoint amendment_decide"); return out; }
 
-        // Written, under the per-match lock (db/38). Now the Laws, over the
-        // log the void landed on.
-        /** @type {{ rows: BallEventRow[] }} */
-        const { rows: log } = await client.query(
-          `select ${EVENT_COLUMNS} from ball_event
-            where match_id = (select match_id from ball_event where idempotency_key = $1)
-              and seq <= (select seq from ball_event where idempotency_key = $1)
-            order by seq`, [out.void_key]);
-        const written = log.find((r) => r.idempotency_key === out.void_key);
-        const { rows: owner } = await client.query(
-          `select match_id from ball_event where idempotency_key = $1`, [out.void_key]);
-        const ctx = await matchFoldContext(client, owner[0]?.match_id);
-        const before = written ? new MatchFold(log.filter((r) => r.seq < written.seq).map(fromRow), ctx).view() : null;
-        const why = written && before
-          ? amendmentRefusal(before, fromRow(written))
+        // His to approve. Taken back, and done again with what the correction
+        // writes worked out first (db/224): the ball as it should have been in
+        // the old one's place, and what keeps every other ball as it was bowled.
+        // scoring_amendment_plan() takes the match's lock and refuses a log that
+        // has moved since it was read, so it is read again.
+        for (let tries = 0; tries < 4; tries++) {
+          await client.query("rollback to savepoint amendment_decide");
+          const { rows: am } = await client.query(`select match_id, target_key, asked from scoring_amendment where id = $1`, [req.params.id]);
+          const matchId = am[0]?.match_id;
+          const { rows: log } = await client.query(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [matchId]);
           // The approver cannot read the log they would be amending. Nothing
           // can be judged, so nothing is written.
-          : "log_unreadable";
-        if (why) {
-          await client.query("rollback to savepoint amendment_decide");
-          return why === "log_unreadable"
-            ? { ok: false, reason: "not_permitted" }
-            : { ok: false, reason: "laws_refused", law: why, text: REFUSAL_TEXT[why] ?? why };
+          if (!log.length) return { ok: false, reason: "not_permitted" };
+          const can = correctionOf(log, await matchFoldContext(client, matchId), { target: am[0].target_key, asked: am[0].asked, id: req.params.id });
+          if (!can.ok) return can;
+          const { rows: planned } = await client.query(`select scoring_amendment_plan($1, $2, $3::jsonb, $4::jsonb) as ok`,
+            [req.params.id, can.head, JSON.stringify(can.voids), JSON.stringify(can.rows)]);
+          if (planned[0]?.ok !== true) continue;
+          const { rows: done } = await client.query(`select * from scoring_amendment_decide($1, true, $2)`, [req.params.id, req.body?.note ?? null]);
+          if (done[0]?.ok) { changed = matchId; await client.query("release savepoint amendment_decide"); }
+          return done[0] ?? { ok: false, reason: "no_result" };
         }
-        if (written && before && movesTheOvers(before, fromRow(written))) {
-          await client.query("rollback to savepoint amendment_decide");
-          return { ok: false, reason: "moves_the_overs", text: MOVES_THE_OVERS };
-        }
-        await client.query("release savepoint amendment_decide");
-        changed = owner[0]?.match_id ?? null;
-        // Who faced the balls after the corrected one, re-judged (Kameel,
-        // 28 Oct 2026, the Laws audit Q5, F4): the fold of the log with the
-        // void in it, handed to SQL in this same transaction (rejudge.mjs,
-        // db/121's scoring_amendment_rejudge()), so careers read the fold's
-        // striker and not the pad's stamp. Part of the approval: if it fails,
-        // nothing is written.
-        if (changed) out.rejudged = await rejudgeAfterAmendment(client, req.params.id, changed, EVENT_COLUMNS, ctx);
-        return out;
+        return { ok: false, reason: "log_moved", text: "The match is being scored while this is decided. Try again in a moment" };
       });
       // Committed (runAsPrincipal has returned): the public entry drops now.
       if (changed) onChange?.({ k: "match", id: String(changed).toLowerCase() });
