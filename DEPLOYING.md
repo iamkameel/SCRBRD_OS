@@ -5079,7 +5079,7 @@ To paste:
 <!-- ── db/209: the second sign-in step, its state ── -->
 #### The second sign-in step: its state and the shared gates (db/209)
 
-`db/209_second_step_state.sql` (branch claude/wip-second-step-1-1224). Not pasted yet.
+`db/209_second_step_state.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 Staff pass a passkey (fingerprint, face or PIN) before a child's sensitive record
 opens. It holds 15 minutes, for that session. It is never asked at sign-in, and
@@ -5130,7 +5130,7 @@ To take it back while the switch is empty: nothing is needed, it changes no answ
 <!-- ── db/210: notices of a new parent link and a sign-in code; a DSO's reads of the log ── -->
 #### Who is told of a new parent link and a sign-in code (db/210)
 
-`db/210_link_and_code_notices.sql` (branch claude/wip-notices-210-1224). Not pasted yet.
+`db/210_link_and_code_notices.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **A new verified parent link** sends one notice each to the child's other
   guardians whose links are live and to the principal: who was linked, to which
@@ -5176,7 +5176,7 @@ To take it back: drop the triggers `assignment_subject_link_told`,
 <!-- ── db/211: the second sign-in step, the other gates ── -->
 #### The second sign-in step: the gates that need their own word (db/211)
 
-`db/211_second_step_gates.sql` (branch claude/wip-second-step-2-1224). Not pasted yet.
+`db/211_second_step_gates.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 db/209 taught the shared gates to ask for the second sign-in step. This settles the
 places where the shared answer alone is not the right one. The step is still off
@@ -5222,7 +5222,7 @@ To take it back while the switch is empty: nothing is needed, it changes no answ
 <!-- ── db/212: the second sign-in step, keys and people ── -->
 #### The second sign-in step: keys, and who confirms them (db/212)
 
-`db/212_second_step_keys.sql` (branch claude/wip-second-step-5-1224). Not pasted yet.
+`db/212_second_step_keys.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 A passkey set up, confirmed on a call and passed; eight printed codes; a lost phone; and
 the function that turns the step on. **It is still off, and no answer changes on the
@@ -5298,7 +5298,7 @@ empty: nothing is needed, it changes no answer.
 <!-- ── db/213: a safeguarding concern never waits quietly ── -->
 #### A safeguarding concern never waits quietly (db/213)
 
-`db/213_concern_not_quietly.sql` (branch claude/wip-second-step-8-1224). Not pasted yet.
+`db/213_concern_not_quietly.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The union's number.** A union's row (or the federation's) can hold the number it
   publishes for safeguarding. The form that raises a concern then says "If this can't
