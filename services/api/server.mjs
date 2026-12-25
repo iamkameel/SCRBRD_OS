@@ -1210,6 +1210,8 @@ const PLAYER_ROUTES = [
   // db/203: the office corrects an adult's name (a pupil's is /api/players/:id/name).
   [/^\/api\/auth\/users\/([^/]+)\/name$/,           "GET",  signIn.namePreview],
   [/^\/api\/auth\/users\/([^/]+)\/name$/,           "POST", signIn.rename],
+  [/^\/api\/auth\/users\/([^/]+)\/email$/,          "GET",  signIn.emailPreview],
+  [/^\/api\/auth\/users\/([^/]+)\/email$/,          "POST", signIn.correctEmail],
   [/^\/api\/auth\/claims\/([^/]+)\/confirm$/,        "POST", signIn.confirmClaim],
   [/^\/api\/auth\/claims\/([^/]+)\/decline$/,        "POST", signIn.declineClaim],
   [/^\/api\/requests$/,                             "POST", requests.request],
@@ -1333,6 +1335,7 @@ const PLAYER_ROUTES = [
   // could still schedule — the half-working setting smoke-modules.mjs
   // describes, found by making that walk try every module's write.
   [/^\/api\/training$/,                              "POST", training.schedule, "training"],
+  [/^\/api\/training\/([^/]+)\/change$/,          "POST", training.change, "training"],
   // GA-I26a A2 (db/105): a session's plan, keyed to the drill library and
   // replaced whole, and its register (never `injured`). Both under
   // team.training.run through the session (the team manager holds it, and
@@ -1387,6 +1390,8 @@ const PLAYER_ROUTES = [
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
   [/^\/api\/grounds\/([^/]+)\/parent$/,                         "POST", planner.parent],
+  [/^\/api\/grounds\/([^/]+)\/name$/,                           "POST", planner.rename],
+  [/^\/api\/grounds\/([^/]+)\/retire$/,                         "POST", planner.retire],
   [/^\/api\/grounds\/([^/]+)\/ends$/,                           "POST", planner.ends],
   // Making a league (SCRBRD-123, db/67 §8a–8c): the competition, its
   // entrants invited by the organiser and answered by the school, and its
@@ -1914,6 +1919,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
+  [signIn.emailPreview,       { resource: "account_address",     subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   // db/222: the school's own umpires, with a phone and an email.

@@ -217,5 +217,6 @@
   "226_hurt_off_the_field.sql",
   "227_toss_taken_back.sql",
   "228_bowling_day_one_day.sql",
-  "229_where_and_who_drives.sql"
+  "229_where_and_who_drives.sql",
+  "230_put_right.sql"
 ]

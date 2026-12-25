@@ -45,8 +45,6 @@ const NO_SCREEN = {
   "POST /api/matches/:id/officials": "the older form; the fixture names an umpire or a scorer through officials/add",
   "POST /api/notifications/:id/push": "closed for good (410): a notice reaches phones by itself",
   "GET /api/schools/:id/date-of-birth/links": "the links a corrected date of birth dated: no screen yet",
-  "POST /api/clearances": "recording an adult's clearance has no screen yet",
-  "POST /api/clearances/:id/revoke": "goes with recording one",
   "POST /api/honours": "an honour other than Colours and Player of the Match has no screen yet",
   "POST /api/honours/:id/withdraw": "goes with giving one",
   "POST /api/honours/:id/public": "goes with giving one",

@@ -213,6 +213,7 @@ function asTraining(r) {
     drills: r.drills ?? [],
     notes: r.notes,
     cancelled: r.cancelled,
+    mayChange: r.may_change === true,
     // The register is a SEPARATE read behind player.profile.read, because it
     // is a list of named minors and this row is a noticeboard fact. Merging
     // them here would undo the split the schema exists to make: a parent could
@@ -1485,6 +1486,7 @@ const ADAPT = {
   // lib/familyLinks.js asChildLink(), which stays out of the entry chunk.
   child_links: (r) => r,
   grounds: asGround,
+  grounds_retired: (r) => ({ id: r.id, name: r.name, school: r.school_id }),
   training: asTraining,
   training_attendance: asAttendance,
   notifications: asNotification,

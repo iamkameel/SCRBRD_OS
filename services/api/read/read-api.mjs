@@ -1021,6 +1021,16 @@ export const READ_QUERIES = {
     // end_a_name/end_b_name: the strip's two named ends, both or neither.
     text: `select id, school_id, name, surface, parent_id, end_a_name, end_b_name
              from ground
+            where retired_at is null
+            order by name`,
+  },
+  // The ones a school stopped using (db/230), for whoever may bring one back: in no list anybody chooses from.
+  grounds_retired: {
+    text: `select id, school_id, name, retired_at
+             from ground
+            where retired_at is not null
+              and app_can('facility.manage', school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,
+                          '00000000-0000-0000-0000-000000000000'::uuid)
             order by name`,
   },
 
@@ -1032,7 +1042,10 @@ export const READ_QUERIES = {
   training: {
     text: `select t.id, t.school_id, t.team_code, t.title, t.starts_at,
                   t.duration_min, t.venue, t.session_type, t.drills, t.notes,
-                  t.cancelled, c.name as coach_name
+                  t.cancelled, c.name as coach_name,
+                  -- whether this reader may move or cancel it: the update policy's own question
+                  app_can('team.manage', t.school_id, t.team_code, '00000000-0000-0000-0000-000000000000'::uuid,
+                          '00000000-0000-0000-0000-000000000000'::uuid) as may_change
              from training_session t
              left join coach c on c.id = t.coach_id
             order by t.starts_at`,
@@ -1652,7 +1665,7 @@ export const READ_QUERIES = {
              (case when my_feature_enabled('training')
                    then (select count(*)::int from training_session
                           where starts_at >= date_trunc('week', now())
-                            and starts_at <  date_trunc('week', now()) + interval '7 days')
+                            and starts_at <  date_trunc('week', now()) + interval '7 days' and not cancelled)
               end)                                                        as sessions_this_week,
              (select count(*)::int from match where status = 'scheduled') as upcoming_matches,
              (select count(*)::int from match)                            as scope_matches,
@@ -4674,7 +4687,8 @@ function composeRatings(rows) {
 // "recognition" (db/142): the honours audit, joined into audit_log().
 // "dob" (db/172): every change to a boy's date of birth.
 // "name" (db/203): every correction of the name on an account, a pupil's by his initials.
-const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob", "name"]);
+// "address" (db/230): every email address put right before anybody signed in; a pupil's never said.
+const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob", "name", "address"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**

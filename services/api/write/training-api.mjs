@@ -80,6 +80,42 @@ export function trainingRoutes({ pool, secret }) {
       });
     }),
 
+    // POST /api/training/:id/change { startsAt?, venue?, cancelled? } → { id, startsAt, venue, cancelled }
+    //
+    // A session put right (db/230): another day, time or place; cancelled; or
+    // put back on. One of the three words at a time: cancelled goes alone. The
+    // table's own update policy decides who (team.manage at that side, as
+    // scheduling one is) and db/230's trigger refuses and tells the side.
+    // refusals: no_such_session (404), not_permitted (403), nothing_to_change,
+    // starts_at_invalid, venue_required (400), and 422 `refused` whose detail is
+    // register_marked, session_cancelled or starts_in_past
+    change: handle(async (req) => {
+      const id = String(req.params.id ?? "");
+      if (!UUID.test(id)) throw err("session_required");
+      const b = req.body || {};
+      const word = typeof b.cancelled === "boolean" ? b.cancelled : null;
+      const when = b.startsAt == null ? null : new Date(b.startsAt);
+      if (when && Number.isNaN(when.getTime())) throw err("starts_at_invalid");
+      const venue = b.venue == null ? null : clean(b.venue, 60);
+      if (b.venue != null && !venue) throw err("venue_required");
+      if ((word === null) === (when === null && venue === null)) throw err("nothing_to_change");
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const { rows: [t] } = await client.query(`select 1 from training_session where id = $1`, [id]);
+        if (!t) throw err("no_such_session", 404);
+        // A typed place takes the ground's with it: what is said is what stands.
+        const { rows: [s] } = await client.query(
+          `update training_session t
+              set cancelled = coalesce($2, t.cancelled), starts_at = coalesce($3, t.starts_at),
+                  venue = coalesce($4, t.venue),
+                  ground_id = case when $4::text is null or $4 = t.venue then t.ground_id end
+            where t.id = $1
+            returning t.id, t.starts_at, t.venue, t.cancelled`,
+          [id, word, when?.toISOString() ?? null, venue]);
+        if (!s) throw err("not_permitted", 403);
+        return { id: s.id, startsAt: s.starts_at, venue: s.venue, cancelled: s.cancelled };
+      });
+    }),
+
     // POST /api/training/:id/plan { drills: [{ drillId, minutes? }] }
     //
     // The side's plan, keyed to the drill library (GA-I26a §1.3, db/105),

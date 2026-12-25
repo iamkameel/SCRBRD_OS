@@ -5771,6 +5771,40 @@ In this order:
 **To go back,** put the older API and app back. The functions, the triggers and the policy can stay.
 <!-- ── end db/229 ── -->
 
+<!-- ── db/230: put right where the person stands ── -->
+#### Put right where the person stands (db/230)
+
+`db/230_put_right.sql` (branch claude/wip-putright-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **A training session** can be cancelled, put back on, or moved to another day, time or place, by
+  whoever may schedule one for that side. The side is told once for each change, old and new, in a
+  notice that repeats nothing the coach wrote. One whose register is marked can be corrected and not
+  cancelled. A cancelled one takes no register and no load.
+- **A ground's name** can be corrected, and **a ground retired** or brought back, by whoever may add
+  one. Past matches keep it. One with a match or session still to come is not retired, and the refusal
+  names what is in the way. `ground` gains `retired_at` and `retired_by`.
+- **A mistyped email address** can be corrected on an account nobody has signed in to, by whoever may
+  correct the name on it; a pupil's by the office alone. The old address stops working at once: its
+  codes, a sign-in waiting to be confirmed, and its open lines on that school's two lists. An address
+  somebody already has is refused. For a parent, whoever corrected it neither confirms her first
+  sign-in nor checks her link. A link already checked goes back to waiting until a third person checks
+  it (not whoever made it, nor whoever corrected the address), and whoever had checked or read it is
+  told once. New table
+  `account_address_change`; the audit log gains "Email addresses"; the application may no longer write
+  `app_user.email` straight, as db/203 closed the name.
+- **Clearances.** Nobody records, corrects or takes off their own. A parent who offers to drive is on
+  the register for the three checks the school's lift policy asks of drivers, where it asks, and only
+  for whoever may write the register. One restrictive policy is added, `adult_clearance_family`.
+- Section 5 edits six functions in place (`guardian_signin_withheld`, `guardian_link_verify`,
+  `guardian_links_shown`, `guardian_links_unread_told`, `audit_log`, `clearance_register`) and stops if any is not the body
+  it was written against.
+- Its proof is db/99 §210; its walk is `browser-put-right-here`.
+
+**Paste it after db/229, as the schema owner, as one run, before the app that asks for it.** It can be
+pasted again. If db/229 or a later file edits one of those six functions, move the hash first. **To go back,** put the older API and app back. Bring back any retired ground first: the
+older app would offer it and be refused.
+<!-- ── end db/230 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

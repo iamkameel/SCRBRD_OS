@@ -481,9 +481,9 @@ try {
   const folded = await tall();
   ok("on a phone the staff are folded away behind one button that counts them", await sq.page.locator('[data-testid="staff-card"]').count() === 0 && /\(\d+\)/.test(await tid(sq.page, "staff-everyone").innerText().catch(() => "")));
   const lines = await sq.page.locator('[data-testid^="clearance-row-"]').allInnerTexts();
-  ok("...the register opens on people with something to chase, six at most", lines.length > 0 && lines.length <= 6 && lines.every((t) => /\d+ to chase/.test(t)), lines.join(" | "));
-  await sq.page.locator('[data-testid^="clearance-open-"]').first().click({ timeout: 5000 });
-  ok("...one tap shows what is missing", await sq.page.locator('[data-testid^="clearance-check-"]').count() > 0);
+  ok("...the register opens on people with something to chase, six at most", lines.length > 0 && lines.length <= 6 && lines.every((t) => /missing|expired|taken off|runs out soon/.test(t)), lines.join(" | "));
+  await tid(sq.page, "clearance-everybody").click({ timeout: 5000 });
+  ok("...one tap shows everybody on it", await sq.page.locator('[data-testid^="clearance-row-"]').count() > lines.length);
   await tid(sq.page, "staff-find").fill("wyk");
   const foundNames = await sq.page.locator('[data-testid="staff-name"]').allInnerTexts();
   ok("...a search finds one person by name", foundNames.length === 1 && /van Wyk/.test(foundNames[0]), foundNames.join());

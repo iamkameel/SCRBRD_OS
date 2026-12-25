@@ -192,6 +192,14 @@ export const mayRename = (person, me) => (mayActOn(person, me) || principalMayRe
   && !(person.roles ?? []).some((r) => r.role === "player" || r.role === "selfaccess");
 
 /**
+ * Whether to offer "Correct the email" (db/230): to whoever may correct the name,
+ * and on a pupil's account to the office, who alone is given its address. An
+ * account that has signed in is offered it too, and the sheet says what to do
+ * instead. account_address_refusal() decides.
+ */
+export const mayCorrectEmail = (person, me) => !!person?.email && (mayRename(person, me) || mayActOn(person, me));
+
+/**
  * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one
  * list keeps it, 2 Dec 2026). Signed in, on the terms login_code_issue() asks
  * (mayActOn(): another person's account, user.invite at its school, and every

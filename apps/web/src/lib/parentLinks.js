@@ -24,7 +24,9 @@ export function linkRowWords(r) {
 export function linkReadWords(r) {
   if (r.readBy) return `Read by ${r.readBy}, ${dayMonthYear(r.readAt)}`;
   if (r.family) return "Not read yet. You are family of this boy, so somebody else reads it.";
-  return r.yours ? "Not read yet. You did this one, so somebody else reads it." : "Not read yet";
+  if (!r.yours) return "Not read yet";
+  return r.what === "ended" ? "Not read yet. You ended this one, so somebody else reads it."
+    : "Not read yet. You made this link or corrected the parent's email address, so somebody else reads it.";
 }
 
 /** What "I have read these" signs: the rows on the screen, not his own, not his family's and not read already. @param {any[]} rows */
@@ -44,7 +46,7 @@ export function waitingWords(waiting, shown) {
 /** The ones he may not read himself. @param {number} n */
 export function elsewhereWords(n) {
   if (!n) return null;
-  return `${n === 1 ? "One more waits" : `${n} more wait`} for somebody else to read: a link you made or ended yourself, or one to a child of yours.`;
+  return `${n === 1 ? "One more waits" : `${n} more wait`} for somebody else to read: a link you made or ended yourself, one whose parent's address you corrected, or one to a child of yours.`;
 }
 
 /** The day `n` days from an ISO day. @param {string} day @param {number} n */

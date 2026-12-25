@@ -71,7 +71,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const skillsRead = useSkills(role, nonce);
   const SKILLS_MATRIX = skillsRead.skills;
   const STAFF = useRows("staff", role);
-  const TRAINING_SESSIONS = useRows("training", role);
+  const TRAINING_SESSIONS = useRows("training", role).filter((s) => !s.cancelled);
   // How a boy is out, and how a bowler takes his wickets — one fetch, long
   // form, filtered per player where the career tab draws it. No mock
   // fallback exists for this resource (see up48): a signed-out session gets

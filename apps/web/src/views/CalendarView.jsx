@@ -80,7 +80,7 @@ function CalendarView({ role, onNav }) {
     if (!byDate[m.date]) byDate[m.date] = [];
     byDate[m.date].push({ kind:"match", ...m });
   });
-  TRAINING_SESSIONS.forEach(s => {
+  TRAINING_SESSIONS.filter(s => !s.cancelled).forEach(s => {
     if (!byDate[s.date]) byDate[s.date] = [];
     byDate[s.date].push({ kind:"session", ...s });
   });
