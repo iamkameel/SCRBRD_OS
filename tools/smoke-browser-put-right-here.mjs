@@ -8,6 +8,8 @@
  *      it can't be cancelled.
  *   2. THE OFFICE corrects a ground's name; is told what is in the way of retiring
  *      it; retires it once that is moved; and brings it back.
+ *   3. THE OFFICE records a coach's check from the register, puts a wrong date
+ *      right, and takes one off, saying why.
  *
  * Leaves the database as it found it.
  *
@@ -151,7 +153,9 @@ async function told(email, subject) {
 
 const S1 = "7a717000-0000-0000-0000-0000000230a1", S2 = "7a717000-0000-0000-0000-0000000230a2";
 const G1 = "ffffffff-0000-0000-0000-0000000230a1";
+const COACH = "coach2@example.invalid";
 async function cleanup() {
+  await q(`delete from adult_clearance where kind = 'sexual_offences_register' and person_id = (select id from app_user where email = $1)`, [COACH]);
   await q(`delete from notification where subject_id = any($1)`, [[S1, S2]]);
   await q(`delete from training_session where id = any($1)`, [[S1, S2]]);
   await q(`delete from ground where id = $1`, [G1]);
@@ -236,6 +240,47 @@ try {
   ok("she brings it back", await O.locator("button", { hasText: /^Walk Field/ }).count() === 1 && await tid(O, "retired-grounds").count() === 0);
   ok("no errors on the page", o.errors.length === 0, o.errors.join(" | "));
   await o.ctx.close();
+  // ── 3. The office, a clearance ──────────────────────────────────
+  group("3. The office records a check, puts a wrong date right, and takes one off");
+  const who = (await q(`select id from app_user where email = $1`, [COACH]))[0].id;
+  const day = (n) => new Date(Date.now() + 2 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const r = await open({ phone: true });
+  const R = r.page;
+  ok("the office signs in at 390", await signIn(R, "registrar@example.invalid"));
+  ok("People opens", await go(R, "staff"));
+  await fits(R, "the register", '[data-testid="clearance-register"]');
+  const chip = () => inner(R, `clearance-check-${who}-sexual_offences_register`);
+  ok("she reads the coach's gap on it", /Sexual Offences Register clearance\s+missing/.test(await chip()), await chip());
+  await tid(R, `clearance-open-${who}`).click();
+  await afterReads(R, 900);
+  await R.getByLabel("What was checked").selectOption("sexual_offences_register");
+  await R.getByLabel("The date on it").fill(day(-30));
+  await R.getByLabel("Runs out", { exact: true }).fill(day(2000));
+  await tid(R, "clearance-record").click();
+  await afterReads(R, 900);
+  ok("dates past CSA's limit are refused in words, with nothing recorded", /runs at most 731 days/.test(await inner(R, "clearance-said")) && /missing/.test(await chip()), await inner(R, "clearance-said"));
+  await R.getByLabel("Runs out", { exact: true }).fill(day(20));
+  await tid(R, "clearance-record").click();
+  await afterReads(R, 1200);
+  ok("recorded, the register says when it runs out", /runs out soon/.test(await chip()), await chip());
+  await fits(R, "the form", `[data-testid="clearance-form-${who}"]`);
+  const heldId = async () => (await q(`select id from adult_clearance where person_id = $1 and kind = 'sexual_offences_register' and revoked_at is null`, [who])).map((x) => x.id);
+  const first = (await heldId())[0];
+  await tid(R, `clearance-fix-${first}`).click();
+  ok("putting it right starts from what it says", await R.getByLabel("The date on it").inputValue() === day(-30));
+  await R.getByLabel("Runs out", { exact: true }).fill(day(600));
+  await tid(R, "clearance-record").click();
+  await afterReads(R, 1200);
+  const now = await heldId();
+  ok("the right one stands alone and reads current", now.length === 1 && now[0] !== first && /current/.test(await chip()), await chip());
+  ok("...and the wrong one stays on record as taken off", /taken off/.test(await inner(R, `clearance-gone-${first}`)));
+  await tid(R, `clearance-off-${now[0]}`).click();
+  await R.getByLabel("Why is it taken off?").fill("It was for another person");
+  await tid(R, "clearance-off-yes").click();
+  await afterReads(R, 1200);
+  ok("one taken off, with why, is a gap again", (await heldId()).length === 0 && /taken off/.test(await chip()) && /another person/.test(await inner(R, `clearance-gone-${now[0]}`)), await chip());
+  ok("no errors on the page", r.errors.length === 0, r.errors.join(" | "));
+  await r.ctx.close();
   // ── next ──
 } catch (e) {
   fail++; console.log("  ✗ the walk stopped:", e.message.slice(0, 600));
