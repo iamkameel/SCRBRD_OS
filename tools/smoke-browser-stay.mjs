@@ -4,7 +4,7 @@
  * the owner turns it on; a parent, a pupil, a coach and a principal sign in, refresh, and
  * are where they were with no sign-in page drawn on the way; a coach's four hours; no
  * signal; two tabs; signing out with no signal; a scorer mid-over, whose pad waits for
- * none of it; and off again. It leaves the switch off and the fixture as it found it.
+ * none of it; a scorer with no signal, back to his match from the opening page; and off again. It leaves the switch off and the fixture as it found it.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-stay.mjs
@@ -20,8 +20,10 @@ import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { retireMatches } from "./retire-match.mjs";
 
 refuseUnlessLocal("smoke-browser-stay");
+const HIL = "11111111-1111-1111-1111-111111111111", GROUND = "ffffffff-0000-0000-0000-000000000001";
 const WEB_PORT = port(4503), API_PORT = port(8963), API = `http://127.0.0.1:${API_PORT}`, WEB = `http://localhost:${WEB_PORT}/`;
 const SHOTS = process.env.BROWSER_STAY_SHOTS;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png", ".webmanifest": "application/manifest+json" };
@@ -107,6 +109,8 @@ const keys = (email) => q("select k.* from auth_device_key k join app_user u on 
 
 const PARENT = "parent@example.invalid", PUPIL = "pillay@example.invalid", COACH = "coach@example.invalid", PRINCIPAL = "principal@example.invalid", OWNER = "owner@example.invalid", SCORER = "scorer@example.invalid";
 let MATCH = null;
+/** The walk's own fixtures, taken back at the end. */
+const made = [];
 try {
   for (let i = 0; i < 120; i++) { try { if ((await (await fetch(`${API}/api/health`)).json()).db === "ok") break; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); }
   await q("delete from stay_switch"); await stepSwitch(false); await q("delete from auth_device_key");
@@ -279,6 +283,138 @@ try {
     await ctx.close();
   }
 
+  group("Staying signed in, no signal: back to the match he is scoring");
+  {
+    // A fixture of his side's own, today, as smoke-browser-scorer-home's group D takes it.
+    const match = (await q(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
+      values ($1, '1XI', 'Stay Walk No Signal XI', $2, now() + interval '2 hours', 'T20', 20, 'scheduled') returning id`, [HIL, GROUND]))[0].id;
+    made.push(match);
+    const ctx = await device();
+    let page = await tab(ctx);
+    await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 }).catch(() => {});
+    await refresh(page);
+    await signIn(page, SCORER);
+    const body = () => page.$eval("body", (el) => el.innerText).catch(() => "");
+    const attr = (id, a) => tid(page, id).first().getAttribute(a, { timeout: 1500 }).catch(() => null);
+    const tap = async (id, ms = 450) => { await tid(page, id).first().click({ timeout: 5000 }); await page.waitForTimeout(ms); };
+    const outbox = () => page.evaluate(() => new Promise((resolve) => {
+      const req = indexedDB.open("scrbrd-outbox", 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("queue")) req.result.createObjectStore("queue"); };
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => { const db = req.result, g = db.transaction("queue", "readonly").objectStore("queue").getAllKeys(); g.onsuccess = () => { db.close(); resolve(g.result); }; g.onerror = () => { db.close(); resolve(null); }; };
+    }));
+    const board = async () => {
+      const l = page.locator('[role="status"][aria-live="polite"]').filter({ hasText: / for \d+, / }).first();
+      return (await l.count()) ? ((await l.textContent({ timeout: 1000 }).catch(() => "")) || "").trim() : "";
+    };
+    let named = 0;
+    const onPad = async () => {
+      for (let i = 0; i < 12; i++) {
+        const t = await body();
+        if (/Available to Bat|Batting Order/i.test(t)) {
+          const f = page.locator('input[aria-label="Player name"]');
+          if (await f.count()) { named++; await f.fill(`Batter ${named}`).catch(() => {}); await f.press("Enter").catch(() => {}); await page.waitForTimeout(500); continue; }
+        }
+        if (/Opening Bowler|Over \d+ Complete/i.test(t)) {
+          const f = page.locator("input[placeholder*='name' i], input[placeholder*='Search bowler' i]").last();
+          if (await f.count()) { await f.fill("B Botha").catch(() => {}); await page.locator("button:not([disabled])", { hasText: /^Go$/ }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(600); continue; }
+        }
+        break;
+      }
+      if (!(await tid(page, "basic-pad").count())) { await tid(page, "pad-menu").click({ timeout: 2500 }).catch(() => {}); await tid(page, "pad-basic-scoring").click({ timeout: 2500 }).catch(() => {}); }
+      await page.waitForTimeout(300);
+      return /\bDOT\b/i.test(await body());
+    };
+    const score = async (face) => { const before = await board(); if (!(await click(page, new RegExp(`^${face}$`)))) return false; await page.waitForTimeout(600); return (await board()) !== before; };
+    const exitPad = async () => {
+      for (let i = 0; i < 3 && (await page.locator('[role="dialog"]').count()); i++) { await page.keyboard.press("Escape"); await page.waitForTimeout(400); }
+      await page.locator(".os-exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(1200);
+    };
+    const home = () => until(async () => (await tid(page, "scorer-home").count()) === 1, 10000);
+
+    ok("his home is up, with his match", await home() && await until(async () => (await tid(page, `fixture-${match}`).count()) === 1));
+    await tap(`fixture-${match}-open`, 800);
+    ok("the pad asks the toss", await until(async () => (await tid(page, "toss-sheet").count()) === 1, 10000), (await body()).slice(0, 200));
+    ok("and has the match", await until(async () => (await q(`select 1 from scoring_session where match_id = $1 and state = 'active'`, [match])).length === 1, 8000));
+    await ctx.setOffline(true);
+    await tap("toss-won-home"); await tap("toss-decision-bat"); await tap("toss-confirm", 800);
+    ok("on the pad", await onPad());
+    let tapped = 0;
+    for (const f of ["1", "4"]) if (await score(f)) tapped++;
+    ok("two balls with no signal", tapped === 2, tapped);
+    await afterReads(page, 800);
+    const boardWas = await board();
+    const phone = await page.evaluate(() => localStorage.getItem("scrbrd:device-id"));
+    const unsent = async () => ((await outbox()) ?? []).filter((k) => k.startsWith(`${match}:${phone}:evt:`)).length;
+    const queued = await unsent();
+    const sent = async () => (await q(`select count(*)::int as n, count(distinct id)::int as d from ball_event where match_id = $1`, [match]))[0];
+    ok("they wait on the phone, and none reached the server", queued >= 4 && (await sent()).n === 0, queued);
+    await exitPad();
+    ok("he leaves the pad for his home", await home());
+    const at = (await pageKept(page))?.page;
+
+    // The page is thrown away, and opened again with no signal.
+    await page.close();
+    page = await ctx.newPage();
+    watchReads(page);
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(WEB, { waitUntil: "domcontentloaded" });
+    ok("opened again: he reads that he is still signed in", await see(page, "opening-again") && /No signal\. You are still signed in\./.test(await tid(page, "opening").innerText()), await body());
+    ok("and never a sign-in page", !(await drawn(page)) && (await tid(page, "login-title").count()) === 0);
+    ok("his match is at the top, with what is still to send", await until(async () => Number(await attr(`held-${match}`, "data-pending")) === queued, 8000)
+      && (await tid(page, `held-${match}-pending`).innerText().catch(() => "")) === `No signal · ${queued} to send. They're safe on this phone.`
+      && await page.evaluate(() => document.querySelector('[data-testid="held-matches"]').getBoundingClientRect().top < document.querySelector('[data-testid="opening-again"]').getBoundingClientRect().top),
+      (await body()).slice(0, 300));
+    const label = (await attr(`held-${match}-board`, "aria-label")) ?? "";
+    ok("and its score", boardWas.startsWith("5 for 0") && /5 for 0/.test(label), `${label} v ${boardWas}`);
+    const me = (await q("select name from app_user where email = $1", [SCORER]))[0].name;
+    const shown = await tid(page, "opening").innerText();
+    ok("nobody is named: not him, not a batter, not the bowler", !shown.includes(me) && !/Batter \d|Botha/.test(shown + label), shown);
+    const fits = () => page.evaluate(() => {
+      const box = document.querySelector('[data-testid="opening"]');
+      return document.documentElement.scrollWidth <= window.innerWidth
+        && [...box.querySelectorAll("button")].every((b) => b.getBoundingClientRect().height >= 44)
+        && [...box.querySelectorAll("*")].every((n) => ![...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) || parseFloat(getComputedStyle(n).fontSize) >= 12);
+    });
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme }); await page.waitForTimeout(500);
+      ok(`at 390, ${scheme}: nothing under 12px, no button under 44px, nothing sideways`, await fits());
+      await shot(page, `kept-match-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: null });
+
+    await tap(`held-${match}-open`, 2500);
+    ok("one tap opens the pad on the same score", await until(async () => (await board()) === boardWas, 10000), `${await board()} v ${boardWas}`);
+    ok("with no toss", (await tid(page, "toss-sheet").count()) === 0);
+    ok("and every ball still waiting, none twice", (await unsent()) === queued && (await sent()).n === 0, await unsent());
+    await exitPad();
+    ok("he closes the pad and is back on the same page", await see(page, "opening-again", 8000) && (await tid(page, `held-${match}`).count()) === 1
+      && (await tid(page, "login-title").count()) === 0, (await body()).slice(0, 300));
+
+    await ctx.setOffline(false);
+    ok("the signal is back: he is signed in, with nothing typed", await see(page, "os-main", 25000) && await until(async () => (await pageKept(page))?.page === at), JSON.stringify([at, (await pageKept(page))?.page]));
+    // The pad is what sends: his home holds the match with what is still to send, and one tap resumes it.
+    ok("his home says what is still to send", await until(async () => (await tid(page, `p0-queue-${match}`).innerText().catch(() => "")).startsWith(`${queued} to send`), 15000), await body());
+    await tap(`p0-queue-${match}-open`, 2500);
+    ok("one tap, and the pad is up on the same score", await until(async () => (await board()) === boardWas, 10000), `${await board()} v ${boardWas}`);
+    ok(`all ${queued} are sent, each once`, await until(async () => { const s = await sent(); return s.n === queued && s.d === queued; }, 30000), JSON.stringify([await sent(), await unsent()]));
+    ok("and nothing is left to send", await until(async () => (await unsent()) === 0, 8000), await unsent());
+    await page.waitForTimeout(5000);   // past the pad's own retry (4 s): nothing goes again
+    ok("and none again after", (await sent()).n === queued && (await sent()).d === queued, JSON.stringify(await sent()));
+    await exitPad();
+    ok("he is back on his home", await home());
+
+    await ctx.setOffline(true);
+    await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    ok("with no signal again, the match is there again", await see(page, "opening-out") && await see(page, `held-${match}`));
+    await tid(page, "opening-out").click();
+    ok("he signs out with no signal: the card is gone", await see(page, "login-title") && (await page.waitForTimeout(1500), (await tid(page, "held-matches").count()) === 0));
+    await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    ok("and it does not come back", await see(page, "login-title") && (await page.waitForTimeout(1500), (await tid(page, "held-matches").count()) === 0));
+    await ctx.close();
+  }
+
   group("Off again, by the owner");
   await tid(owner, "stay-turn").click(); await tid(owner, "stay-sure").click();
   ok("it is off, and says when everybody is out", await until(async () => /30 minutes/.test(await tid(owner, "stay-done").innerText().catch(() => ""))) && (await q("select 1 from stay_switch")).length === 0);
@@ -289,6 +425,9 @@ try {
 finally {
   await q("delete from stay_switch").catch(() => {}); await stepSwitch(false).catch(() => {});
   if (MATCH) await q("delete from scoring_session where match_id = $1", [MATCH]).catch(() => {});
+  for (const id of made) await q("delete from scoring_session where match_id = $1", [id]).catch(() => {});
+  // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
+  for (const p of await retireMatches(q, made)) { fail++; console.log("  ✗ teardown:", p); }
   await browser.close(); web.close(); srv.kill(); await pool.end();
 }
 if (fail) console.log(said.slice(-1200));
