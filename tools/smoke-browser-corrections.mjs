@@ -256,6 +256,7 @@ try {
   ok("the requester, by role and by name (she may decide it)", row.includes(`Asked by the scorer (${REQUESTER})`), row.slice(0, 300));
   ok("the reason", row.includes(REASON));
   ok("what it should have been, in the commentary's words, and what moves", /Should be: .*(no run|dot)/i.test(row) && row.includes("What moves:"), row);
+  ok("...with the two boys' names, as the ball in the book has them", /Should be: .+ to .+Erasmus/.test(row) && !/the striker|the bowler/i.test(row), row);
   const eff = await tid(ds.page, `corr-effect-${asked}`).innerText().catch(() => "");
   ok("the effect, folded: the innings before → after, and the result", /\d+\/\d+ \(.+\) → \d+\/\d+/.test(eff) && /Result (unchanged|changes)/.test(eff), eff);
   ok("...the result first", /^Result (unchanged|changes)/.test(eff.trim()), eff);

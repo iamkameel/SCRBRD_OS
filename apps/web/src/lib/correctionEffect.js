@@ -14,7 +14,7 @@
  */
 import { correctionVoids, deriveMatch, planCorrection } from "@scrbrd/scoring";
 import { COMMENTARY_KIND, deriveCommentary } from "@scrbrd/scoring/commentary";
-import { oversOf, resultText, teamOf, withSides } from "./matchCentre.js";
+import { nameBook, oversOf, resultText, teamOf, withSides } from "./matchCentre.js";
 
 /** The log's head: the largest seq in it, 0 for none. @param {any[]} events */
 export const headOf = (events = []) => events.reduce((m, e) => Math.max(m, Number(e?.seq) || 0), 0);
@@ -91,7 +91,7 @@ export function correctionWords({ match, events, fold = {}, amendment }) {
       for (const n of now) if (!rows.some((r) => r.id === n.id)) words.push(`${n.name}: ${said(n)}, where there was nothing`);
     }
   }
-  const line = amendment.asked?.replacement ? deriveCommentary(c.events, { ctx: fold }).find((l) => l.key === `e:${amendment.targetKey}`) : null;
+  const line = amendment.asked?.replacement ? deriveCommentary(c.events, { ctx: fold, nameOf: nameBook(b.innings) }).find((l) => l.key === `e:${amendment.targetKey}`) : null;
   const faced = amendment.asked?.facedNext;
   return { ok: true, words, changes: result.changes, ball: line?.text ?? null, faced: faced ? inn?.batsmen?.find((z) => z.id === faced)?.name ?? null : null };
 }

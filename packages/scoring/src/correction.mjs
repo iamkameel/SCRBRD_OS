@@ -71,8 +71,13 @@ export function replacementFor(was, says) {
       if (out.outAt == null && was.outAt != null && out.dismissed === was.dismissed) out.outAt = was.outAt;
     }
   }
-  // The umpire's extra ball was his count, whatever was scored off it.
-  if (out.notInOver == null && was.notInOver === UMPIRES_COUNT && out.type !== BALL_TYPE.WIDE && out.type !== BALL_TYPE.NO_BALL) out.notInOver = was.notInOver;
+  // Whether the ball was one of the over's is the umpire's word, whatever was scored off it; and who faced next, where the
+  // batters chose. After an offence no wicket falls (the Laws refuse the two together), so a wicket says neither.
+  if (out.notInOver == null && was.notInOver != null && out.type !== BALL_TYPE.WIDE && out.type !== BALL_TYPE.NO_BALL
+      && (was.notInOver === UMPIRES_COUNT || out.type !== BALL_TYPE.WICKET)) {
+    out.notInOver = was.notInOver;
+    if (out.facesNext == null && was.facesNext != null) out.facesNext = was.facesNext;
+  }
   return out;
 }
 

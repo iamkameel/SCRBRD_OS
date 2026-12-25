@@ -118,6 +118,14 @@ group("C. A wicket put right");
   ok("a boy who was not in cannot be out", /** @type {any} */ (S.planCorrection(p.log, {}, { target: wicket, replacement: says({ dismissed: "A9" }) })).ok === false);
 }
 
+{
+  const was = { type: "run", value: 4, notInOver: [...S.NOT_IN_OVER][0], facesNext: "striker" };
+  const dot = S.replacementFor(was, { type: "run", value: 0 }), wide = S.replacementFor(was, { type: "Wd", value: 0 });
+  ok("a ball the umpire did not count is still not counted when its runs are put right", dot.notInOver === was.notInOver && dot.facesNext === was.facesNext, dot);
+  ok("...and made a wicket, the offence's mark goes", S.replacementFor(was, { type: "W", value: 0, dismissal: "run_out" }).notInOver == null);
+  ok("...a wide was never one of the over's", wide.notInOver == null && wide.facesNext == null, wide);
+}
+
 group("D. What a removal used to leave wrong: two overs a side, A 16, B 12, A won by 4 runs");
 {
   const match = () => {
