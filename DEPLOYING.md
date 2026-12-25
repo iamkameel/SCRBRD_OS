@@ -5522,7 +5522,7 @@ schema owner: `delete from stay_switch;`
 <!-- ── db/224: an older ball put right, in its own place ── -->
 #### An older ball put right, in its own place (db/224)
 
-`db/224_older_ball_in_place.sql` (branch claude/wip-fix-1225). Not pasted yet.
+`db/224_older_ball_in_place.sql` (#581). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** An approved correction puts the ball as it should have been in the
   old one's place. Every other ball stays as it was bowled, and a finished innings stays
@@ -5661,7 +5661,7 @@ role_capability where role = 'coach' and capability in ('scoring.amend.request',
 <!-- ── db/226: hurt, off the field ── -->
 #### Hurt, off the field (db/226)
 
-`db/226_hurt_off_the_field.sql` (branch claude/wip-hurt-1225). Not pasted yet. Kameel, 24 Dec.
+`db/226_hurt_off_the_field.sql` (#581). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 24 Dec.
 
 - **A boy's coach or team manager records that he came off hurt**, on the match's Coach tab,
   on the day: who, and when; then "He's back on" or "That was a mistake". No diagnosis and no
@@ -5692,7 +5692,7 @@ In this order:
 <!-- ── db/227: the toss, put right after the innings opened ── -->
 #### The toss, put right after the innings opened (db/227)
 
-`db/227_toss_taken_back.sql` (branch claude/wip-toss-1225). Not pasted yet. Kameel, 25 Dec.
+`db/227_toss_taken_back.sql` (#581). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
 
 - **A toss confirmed wrong is put right on the pad**, before a ball is bowled: the scorer takes
   the innings' opening back and answers the toss again. The second innings started too soon goes
@@ -5719,7 +5719,7 @@ In this order:
 <!-- ── db/228: the bowling watch reads one day ── -->
 #### The bowling watch reads one day (db/228)
 
-`db/228_bowling_day_one_day.sql` (branch claude/wip-selfsend-1225). Not pasted yet. Kameel, 25 Dec.
+`db/228_bowling_day_one_day.sql` (#581). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
 
 - **On every ball the database checks whether the bowler is past his overs for the day.** To count
   one day it read the log of every match ever scored. It now reads only that day's matches with a
