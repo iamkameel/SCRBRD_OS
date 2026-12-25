@@ -34,11 +34,12 @@
 --                                   notice says which of the two it means. Nothing
 --                                   else in them moves: each is taken from the
 --                                   version in place, pinned by md5.
---   ~ seven more, the same way      the family list's words for a child (and so the
+--   ~ eleven more, the same way     the family list's words for a child (and so the
 --                                   coach's link notice), which said an initial
 --                                   alone, for no roster row keeps a surname; a concern and a share of
---                                   one, and a parent's own alerts, marked only for
---                                   a reader of his row; and a coach's note, which
+--                                   one, and Player of the Match, marked only for a reader
+--                                   of his row; a parent's own alerts, only where
+--                                   two of her own share a name; and a coach's note, which
 --                                   may use the boy's own name where a team-mate
 --                                   has it too, and still may not name that team-mate.
 --
@@ -66,12 +67,13 @@ CREATE OR REPLACE FUNCTION player_name_mark(p_player uuid) RETURNS text AS $$
   beside AS (SELECT o.* FROM others o, me WHERE o.team_code IS NOT DISTINCT FROM me.team_code)
   SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM others) THEN NULL
-    ELSE coalesce(me.team_code, 'no side') || CASE
+    -- What separates the two comes first, where the eye lands.
+    ELSE CASE
       WHEN NOT EXISTS (SELECT 1 FROM beside) THEN ''
-      WHEN me.squad_no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM beside b WHERE b.squad_no = me.squad_no) THEN ', no. ' || me.squad_no
-      WHEN me.age IS NOT NULL AND NOT EXISTS (SELECT 1 FROM beside b WHERE b.age IS NULL OR b.age = me.age) THEN ', ' || me.age
-      ELSE ', ' || (1 + (SELECT count(*) FROM beside b WHERE (b.created_at, b.id) < (me.created_at, me.id)))
-                || ' of ' || (1 + (SELECT count(*) FROM beside)) END END
+      WHEN me.squad_no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM beside b WHERE b.squad_no = me.squad_no) THEN 'no. ' || me.squad_no || ', '
+      WHEN me.age IS NOT NULL AND NOT EXISTS (SELECT 1 FROM beside b WHERE b.age IS NULL OR b.age = me.age) THEN me.age || ', '
+      ELSE (1 + (SELECT count(*) FROM beside b WHERE (b.created_at, b.id) < (me.created_at, me.id)))
+                || ' of ' || (1 + (SELECT count(*) FROM beside)) || ', ' END || coalesce(me.team_code, 'no side') END
     FROM me
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 
@@ -220,13 +222,27 @@ BEGIN
      $w$coalesce(p.surname, regexp_replace(btrim(p.full_name), '^\S+\s*', ''))), ''), 'a pupil') || coalesce(' (' || player_name_mark(p.id) || ')', '')$w$),
     ('my_alert_choices', '94e339b669e6aa824a1f815b1f5c8ea3',
      $w$SELECT o.kind, o.player_id, p.full_name, $w$,
-     $w$SELECT o.kind, o.player_id, p.full_name || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), ''), $w$),
+     $w$SELECT o.kind, o.player_id, p.full_name || CASE WHEN EXISTS (SELECT 1 FROM children c2 JOIN player q ON q.id = c2.player_id
+                WHERE q.id <> p.id AND player_name_key(q.full_name) = player_name_key(p.full_name))
+              THEN coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), '') ELSE '' END, $w$),
     ('note_share', '006361c6af909f3f9ed14571ab0398d4',
      $w$note_share_other_name(n.player_id, n.school_id, n.body)$w$,
      $w$coalesce(note_share_other_name(n.player_id, n.school_id, normalize(n.body, NFC)), player_twin_words(n.player_id, n.body))$w$),
     ('note_share_other_name', '47f417614b711507cd02dddb8991f4fe',
      $w$lower(c.name) AS name$w$,
      $w$player_name_key(c.name) AS name$w$),
+    ('match_award_state', '5532a77936d8cf1452e91461d399b825',
+     $w$(SELECT p.full_name FROM player p$w$,
+     $w$(SELECT p.full_name || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), '') FROM player p$w$),
+    ('match_nomination_state', 'cffc6c15728cdd808141fa59ea66bd10',
+     $w$(SELECT p.full_name FROM player p$w$,
+     $w$(SELECT p.full_name || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), '') FROM player p$w$),
+    ('nominations_to_decide', '7367fe6916833b903cf59e739733eb99',
+     $w$match_award_short(p.full_name)$w$,
+     $w$match_award_short(p.full_name) || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), '')$w$),
+    ('recognition_reviews_open', 'ab38b554e6f023da889e4dabd5be3dec',
+     $w$match_award_short(p.full_name)$w$,
+     $w$match_award_short(p.full_name) || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), '')$w$),
     ('safeguarding_concern_open', 'cbbce2ec8029604bb006a81c30704751',
      $w$'name', p.full_name, 'team', p.team_code)$w$,
      $w$'name', p.full_name, 'team', p.team_code,

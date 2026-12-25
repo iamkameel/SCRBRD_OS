@@ -1,5 +1,6 @@
 /** Two boys of one name (db/223): what the screens and the pad do with the server's mark. */
 import { nameApart } from "../src/lib/nameApart.js";
+import { potmShortName } from "../src/lib/potm.js";
 import { bareName } from "../src/lib/bareName.js";
 import { sameNameSaid } from "../src/lib/sameName.js";
 import { calledIt, nextCalledIt } from "../src/scorer/calledIt.js";
@@ -46,6 +47,8 @@ const typedAt = [{ id: "A Alike", name: "A Alike" }, { id: "u1", name: "B Alike\
 ok("a name typed on the pad finds whoever has it, marked or not", calledIt("a alike ", typedAt).length === 1 && calledIt("B Alike", typedAt)[0]?.id === "u1" && calledIt("C Alike", typedAt).length === 0);
 const next = nextCalledIt("A Alike", typedAt);
 ok("a different boy of the name is another id, and a third another again", next === "A Alike\u00a0(2)" && nextCalledIt("A Alike", [...typedAt, { id: next, name: next }]) === "A Alike\u00a0(3)");
+
+ok("Player of the Match is told by the short name and the mark", potmShortName("Themba Nkosi\u00a0(no.\u00a091,\u00a01XI)") === "T Nkosi\u00a0(no.\u00a091,\u00a01XI)" && potmShortName("Themba P  Nkosi") === "T Nkosi");
 
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log("name-apart: all passed");

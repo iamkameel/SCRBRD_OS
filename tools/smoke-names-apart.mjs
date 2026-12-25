@@ -63,14 +63,14 @@ try {
     ok("...and nobody else on it", (await rows("/api/read/players", head)).filter((p) => p.name_mark).length === 2);
     await q(`update player set team_code = '1XI' where id = $1`, [younger.id]);
     const together = (await rows("/api/read/players", coach)).filter((p) => p.full_name === NAME).map((p) => p.name_mark).sort();
-    ok("on one side, the squad number tells them apart", together.join("|") === "1XI, no. 71|1XI, no. 73", JSON.stringify(together));
+    ok("on one side, the squad number tells them apart", together.join("|") === "no. 71, 1XI|no. 73, 1XI", JSON.stringify(together));
     const members = (await rows("/api/read/memberships", head)).filter((m) => [older.id, younger.id].includes(m.player_id)).map((m) => m.full_name);
-    ok("a read that only names a boy carries the mark in his name", members.length > 0 && members.every((n) => /^Lwazi Twinname\s\(1XI,\sno\.\s7[13]\)$/.test(n)), JSON.stringify(members));
+    ok("a read that only names a boy carries the mark in his name", members.length > 0 && members.every((n) => /^Lwazi Twinname\s\(no\.\s7[13],\s1XI\)$/.test(n)), JSON.stringify(members));
 
     group("A notice says which");
     await q(`insert into injury (player_id, school_id, injury_type, date_injured) values ($1, $2, 'Walk strain', current_date)`, [younger.id, HIL]);
     const [n] = await q(`select title || ' ' || body as t from notification where school_id = $1 and body like '%Walk strain%' order by published_at desc limit 1`, [HIL]);
-    ok("an injury notice names him with his mark, and no date of birth", /Lwazi Twinname \(1XI, no\. 73\)/.test(n?.t ?? "") && !/2011/.test(n?.t ?? ""), n?.t);
+    ok("an injury notice names him with his mark, and no date of birth", /Lwazi Twinname \(no\. 73, 1XI\)/.test(n?.t ?? "") && !/2011/.test(n?.t ?? ""), n?.t);
     await q(`delete from injury where player_id = $1`, [younger.id]);
   } finally { await clean().catch((e) => console.log("  (left behind:", e.message, ")")); }
 } catch (e) {

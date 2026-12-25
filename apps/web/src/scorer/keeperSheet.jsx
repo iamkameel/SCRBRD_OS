@@ -83,7 +83,7 @@ export function KeeperChoices({ keeper, choices, others = [], onPick }) {
           Keeps
         </button>
       </div>
-      {asked && asked === name && <WhichOfTheName name={name} people={people} onPick={onPick}/>}
+      {asked && asked === name && <WhichOfTheName name={name} people={people} side={choices} onPick={onPick}/>}
     </div>
   );
 }

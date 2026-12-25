@@ -73101,7 +73101,7 @@ $m130$;
   --   (ask)     who has the name: answered to the office, and to nobody else
   --   (twice)   one name and one date of birth at one school is refused, new or
   --             by a rename; another date, or another school, is not
-  --   (notice)  the notices, the family list's words and a parent's alerts say which
+  --   (notice)  the notices, the family list's words and a parent's alerts, where two of hers share it, say which
   --   (concern) the DSO reads which; one he shares it with reads the mark only
   --             where that person may read the boy
   --   (point)   a coaching point and (note) a shared note may use the boy's own
@@ -73120,7 +73120,7 @@ $m130$;
   --   safeguarding_concern_open() unmarked; a share marked for anybody    → (concern)
   --   player_named_in() not setting his own name aside, or always         → (point)
   --   coaching_point_write() without player_twin_words()                  → (point)
-  --   player_twin_words() counting his own mark, or a part they share     → (point)
+  --   player_twin_words() counting his own mark                              → (point)
   --   note_share() without it; note_share_other_name() as typed           → (note)
   DECLARE
     z jsonb; got text; w text; r record; k text;
@@ -73136,21 +73136,21 @@ $m130$;
 
     -- (mark)
     got := _v223_get(MARKS);
-    PERFORM _assert(got = '17XI, no. 71 | 17XI, no. 72 | - | - | - | 16XI', format('§203 (mark): the marks read %s', got));
+    PERFORM _assert(got = 'no. 71, 17XI | no. 72, 17XI | - | - | - | 16XI', format('§203 (mark): the marks read %s', got));
     PERFORM _v216_do(format('UPDATE player SET squad_no = NULL WHERE id IN (%L, %L)', ONE, TWO));
     got := _v223_get(format('SELECT player_name_mark(%L) || '' | '' || player_name_mark(%L)', ONE, TWO));
-    PERFORM _assert(got = _v223_get(format('SELECT ''17XI, '' || birth_age_group(%L::date) || '' | 17XI, '' || birth_age_group(%L::date)', make_date(Y - 16, 2, 3), make_date(Y - 15, 5, 6))),
+    PERFORM _assert(got = _v223_get(format('SELECT birth_age_group(%L::date) || '', 17XI | '' || birth_age_group(%L::date) || '', 17XI''', make_date(Y - 16, 2, 3), make_date(Y - 15, 5, 6))),
       format('§203 (mark): with no numbers the marks read %s', got));
     PERFORM _v216_do(format('UPDATE player SET born = %L WHERE id = %L', make_date(Y - 16, 2, 4), TWO));
     got := _v223_get(format('SELECT string_agg(player_name_mark(x), '' | '' ORDER BY player_name_mark(x)) FROM unnest(ARRAY[%L, %L]::uuid[]) x', ONE, TWO));
-    PERFORM _assert(got = '17XI, 1 of 2 | 17XI, 2 of 2', format('§203 (mark): with nothing to tell them apart the marks read %s', got));
+    PERFORM _assert(got = '1 of 2, 17XI | 2 of 2, 17XI', format('§203 (mark): with nothing to tell them apart the marks read %s', got));
     PERFORM _v216_do(format('UPDATE player SET squad_no = CASE id WHEN %L THEN 71 ELSE 72 END, born = CASE id WHEN %L THEN born ELSE %L END WHERE id IN (%L, %L)', ONE, ONE, make_date(Y - 15, 5, 6), ONE, TWO));
 
     -- (reader)
     FOREACH k IN ARRAY ARRAY['coach', 'office', 'mum', 'away'] LOOP
       PERFORM _as((z->>k)::uuid);
       SELECT string_agg(m.mark, ' | ' ORDER BY m.mark) INTO got FROM player_name_marks(ARRAY[ONE, TWO, FAR, LONE]) m;
-      PERFORM _assert(coalesce(got, 'none') = CASE k WHEN 'away' THEN 'none' WHEN 'mum' THEN '17XI, no. 71' ELSE '16XI | 17XI, no. 71 | 17XI, no. 72' END,
+      PERFORM _assert(coalesce(got, 'none') = CASE k WHEN 'away' THEN 'none' WHEN 'mum' THEN 'no. 71, 17XI' ELSE '16XI | no. 71, 17XI | no. 72, 17XI' END,
         format('§203 (reader): %s reads the marks %s', k, coalesce(got, 'none')));
     END LOOP;
     SELECT string_agg(f, ' ') INTO got FROM unnest(ARRAY['player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_same_boy_twice()', 'player_named_in(text,text,text)', 'player_twin_words(uuid,text)']) f
@@ -73178,12 +73178,16 @@ $m130$;
     -- (notice)
     PERFORM _v216_do(format('INSERT INTO injury (player_id, school_id, injury_type, date_injured) SELECT x, %L, ''Verify 203 strain'', sa_today() FROM unnest(ARRAY[%L, %L]::uuid[]) x', HIL, TWO, LONE));
     got := _v223_get('SELECT string_agg(split_part(n.body, '' has been'', 1), '' | '' ORDER BY n.body) FROM notification n WHERE n.body LIKE ''%Verify 203 strain%''');
-    PERFORM _assert(got = 'Verify Lone Named | Verify Twice Named (17XI, no. 72)', format('§203 (notice): the injury notices name %s', got));
+    PERFORM _assert(got = 'Verify Lone Named | Verify Twice Named (no. 72, 17XI)', format('§203 (notice): the injury notices name %s', got));
     got := _v223_get(format('SELECT family_register_child_words(%L) || '' | '' || family_register_child_words(%L)', ONE, LONE));
-    PERFORM _assert(got = 'V Twice Named (17XI, no. 71) | V Lone Named', format('§203 (notice): the office is told of %s', got));
+    PERFORM _assert(got = 'V Twice Named (no. 71, 17XI) | V Lone Named', format('§203 (notice): the office is told of %s', got));
     PERFORM _as((z->>'mum')::uuid);
     SELECT string_agg(DISTINCT c.player_name, ' | ') INTO got FROM my_alert_choices() c WHERE c.subject_player_id IS NOT NULL;
-    PERFORM _assert(got = 'Verify Twice Named (17XI, no. 71)', format('§203 (notice): her alerts name %s', got));
+    PERFORM _assert(got = 'Verify Twice Named', format('§203 (notice): her alerts name %s', got));
+    PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_by) '
+      || 'SELECT r.id, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), %L FROM role_assignment r WHERE r.person_id = %L', TWO, z->>'office', z->>'office', z->>'mum'));
+    SELECT string_agg(DISTINCT c.player_name, ' | ') INTO got FROM my_alert_choices() c WHERE c.subject_player_id IS NOT NULL;
+    PERFORM _assert(got = 'Verify Twice Named (no. 71, 17XI) | Verify Twice Named (no. 72, 17XI)', format('§203 (notice): with two of the name hers, her alerts name %s', got));
 
     -- (concern)
     PERFORM _as((z->>'coach')::uuid);
@@ -73192,22 +73196,22 @@ $m130$;
     w := _v223_get(format('SELECT c.id FROM safeguarding_concern c WHERE c.reference = %L', r.reference));
     PERFORM _as((z->>'dso')::uuid);
     got := safeguarding_concern_open(w::uuid)->'subjectPlayer'->>'mark';
-    PERFORM _assert(got = '17XI, no. 71', format('§203 (concern): the DSO reads the mark %s', got));
+    PERFORM _assert(got = 'no. 71, 17XI', format('§203 (concern): the DSO reads the mark %s', got));
     FOREACH k IN ARRAY ARRAY['coach', 'away'] LOOP
       PERFORM _as((z->>'dso')::uuid);
       SELECT * INTO r FROM safeguarding_share(w::uuid, (z->>k)::uuid, ARRAY['child'], now() + interval '2 days', 'V203: so that he knows which boy this is.');
       PERFORM _assert(r.ok, format('§203 (concern): sharing with %s answers %s', k, r.reason));
       PERFORM _as((z->>k)::uuid);
       got := safeguarding_share_open(r.share_id)->>'child';
-      PERFORM _assert(got = CASE k WHEN 'coach' THEN 'Verify Twice Named (17XI, no. 71)' ELSE 'Verify Twice Named' END, format('§203 (concern): %s reads %s', k, got));
+      PERFORM _assert(got = CASE k WHEN 'coach' THEN 'Verify Twice Named (no. 71, 17XI)' ELSE 'Verify Twice Named' END, format('§203 (concern): %s reads %s', k, got));
     END LOOP;
 
     -- (point) and (note)
     PERFORM _as((z->>'coach')::uuid);
     FOR r IN SELECT * FROM (VALUES
         (1, ONE,    'Verify Twice Named is late on the pull.',             'ok',                'ok'),
-        (2, ONE,    'Late, verify twice  named (17XI, no. 71), but still.', 'ok',               'ok'),
-        (3, ONE,    'Better than Verify Twice Named (17XI, no. 72).',      'names_another_boy', 'names_another_boy: Verify Twice Named (17XI, no. 72'),
+        (2, ONE,    'Late, verify twice  named (no. 71, 17XI), but still.', 'ok',               'ok'),
+        (3, ONE,    'Better than Verify Twice Named (no. 72, 17XI).',      'names_another_boy', 'names_another_boy: Verify Twice Named (no. 72, 17XI'),
         (4, ONE,    'Better than Verify Twice Named, no. 72.',             'names_another_boy', 'names_another_boy: Verify Twice Named, no. 72'),
         (5, ONE,    'Better than Verify Twice Named 16XI.',                'names_another_boy', 'names_another_boy: Verify Twice Named 16XI'),
         (6, ONE,    'Bat below Verify Lone Named.',                        'names_another_boy', 'names_another_boy: Verify Lone Named'),

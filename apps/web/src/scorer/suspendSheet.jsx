@@ -142,7 +142,7 @@ export function SuspendSheet({ view: startView = "reason", innings, events, curI
                 onClick={() => { if (name && !shared && !typedCode) onReplace(name, midOver); }} className="os-state"
                 style={{ ...commit(!!name && !shared && !typedCode), width: "auto", minHeight: "48px" }}>Bowls</button>
             </div>
-            {shared && <WhichOfTheName name={name} people={people} can={mayBowl} onPick={(id) => onReplace(id, midOver)}/>}
+            {shared && <WhichOfTheName name={name} people={people} side={bowlingCandidates({ bowlingSquad: inn?.bowlingSquad })} may={mayBowl} onPick={(id) => onReplace(id, midOver)}/>}
             <Refusal id={refusalId} words={typedCode}/>
           </section>
           {refused.length > 0 && (

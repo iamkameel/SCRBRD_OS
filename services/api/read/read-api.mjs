@@ -5029,6 +5029,12 @@ async function tellApart(client, resource, rows) {
   if (!named.length) return;
   const { rows: marks } = await client.query(`select player_id, mark from player_name_marks($1::uuid[])`, [[...new Set(named.map((n) => n.id))]]);
   if (!marks.length) return;
+  // A read that names nobody but the reader's own (her son, or himself) needs no
+  // mark, unless two of her own share the name.
+  const ids = [...new Set(named.map((n) => n.id))];
+  const bare = new Map(named.map((n) => [n.id, String(n.r[n.col]).trim().toLowerCase()]));
+  if (new Set(bare.values()).size === ids.length
+      && (await client.query(`select bool_and(is_family_of(x)) as own from unnest($1::uuid[]) x`, [ids])).rows[0].own) return;
   const of = new Map(marks.map((/** @type {any} */ m) => [m.player_id, m.mark]));
   for (const { r, id, col } of named) {
     const mark = of.get(id);

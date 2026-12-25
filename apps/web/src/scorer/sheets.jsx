@@ -830,8 +830,8 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
         )}
         <Sep sx={{marginBottom:"12px"}}/>
         {onNoMore&&<NoMoreBatters offer={noMore} onConfirm={onNoMore}/>}
-        {typed?<CustomBatEntry onSend={send} people={people} inAlready={batsmen}/>
-          :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send} people={people} inAlready={batsmen}/></OffSideEntry>}
+        {typed?<CustomBatEntry onSend={send} people={people} side={(squad||[]).map(entry)} inAlready={batsmen}/>
+          :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send} people={people} side={(squad||[]).map(entry)} inAlready={batsmen}/></OffSideEntry>}
         {footer&&<p data-testid="batting-footer" style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.4,color:T.content.secondary,margin:"12px 0 0"}}>{footer}</p>}
       </div>
     </Sheet>
@@ -870,7 +870,7 @@ function OffSideMark(){
   return <span data-testid="off-side-mark" style={{fontFamily:T.type.body,fontSize:"12px",fontWeight:600,color:T.semantic.warningText}}>{OFF_SIDE_MARK}</span>;
 }
 
-function CustomBatEntry({onSend:sendIn,people=[],inAlready=[]}){
+function CustomBatEntry({onSend:sendIn,people=[],side=[],inAlready=[]}){
   const[name,setName]=useState("");
   const[asked,setAsked]=useState("");
   const onSend=(n)=>{if(calledIt(n,people).length)setAsked(n);else sendIn(n);};
@@ -887,7 +887,7 @@ function CustomBatEntry({onSend:sendIn,people=[],inAlready=[]}){
             e.preventDefault();onSend(name.trim());}}}/>
         <Btn variant="live" disabled={!name.trim()} onClick={()=>name.trim()&&onSend(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
       </div>
-      {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} can={p=>!inAlready.some(b=>b.id===p.id)} onPick={sendIn}/>}
+      {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} side={side} may={p=>!inAlready.some(b=>b.id===p.id)} onPick={sendIn}/>}
     </div>
   );
 }
@@ -1319,7 +1319,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))bowlTyped(name.trim());}}/>
           <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&bowlTyped(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
-        {asking(name.trim())&&<WhichOfTheName name={name.trim()} people={people} can={canBowl} onPick={onConfirm}/>}
+        {asking(name.trim())&&<WhichOfTheName name={name.trim()} people={people} side={(bowlingSquad||[]).map(entry)} may={canBowl} onPick={onConfirm}/>}
         </>;
         return typed?field:<OffSideEntry line={onlyNamed}>{field}</OffSideEntry>;})()}
       </div>

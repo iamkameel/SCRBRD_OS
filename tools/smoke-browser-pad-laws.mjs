@@ -588,8 +588,8 @@ try {
   await tap("keeper-typed-set");
   ok("a typed name the side already has asks who he is, and names no keeper yet",
      await tid("keeper-sheet").count() === 1 && (await tid("the-same-boy").allInnerTexts()).map((s) => s.trim()).join() === `The same ${K1.name}`
-     && await tid("a-different-boy").count() === 1, (await tid("the-same-boy").allInnerTexts()).join());
-  const box = await tid("a-different-boy").boundingBox();
+     && await tid("a-different-boy").count() === 0 && await tid("somebody-else").count() === 1, (await tid("the-same-boy").allInnerTexts()).join());
+  const box = await tid("the-same-boy").first().boundingBox();
   ok("...each answer 44px to tap", (box?.height ?? 0) >= 44, JSON.stringify(box));
   await tid("keeper-typed").fill("");
   ok("...and the question goes with the name", await tid("which-of-the-name").count() === 0);

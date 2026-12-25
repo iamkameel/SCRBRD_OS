@@ -114,7 +114,7 @@ const fits = async (/** @type {any} */ page, /** @type {string} */ what) =>
   ok(`${what}: nothing wider than the phone`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 
 /** Both his row and the other's, as one string with the mark held by no-break spaces. */
-const marked = (/** @type {string} */ no) => new RegExp(`${NAME}\\s*\\(1XI,\\s*no\\.\\s*${no}\\)`);
+const marked = (/** @type {string} */ no) => new RegExp(`${NAME}\\s*\\(no\\.\\s*${no},\\s*1XI\\)`);
 
 try {
   ok("the server is up", await waitFor(async () => { try { return (/** @type {any} */ (await (await fetch(`${BASE}/api/health`)).json())).db === "ok"; } catch { return false; } }, 20000), apiErr.join("").slice(0, 300));
