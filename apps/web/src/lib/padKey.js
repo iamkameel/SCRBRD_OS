@@ -17,8 +17,9 @@
  * ends, the offset between this phone's clock and the server's, and the
  * PRIVATE KEY — as a CryptoKey made with extractable = false. IndexedDB keeps
  * a CryptoKey as a handle the browser will use to sign and will never hand
- * back as bytes: not to this page, not to an injected script, not to a copy
- * of the profile. The id alone signs nothing (services/api/auth/pad-resume.mjs
+ * back as bytes to a page: not to this one, not to an injected script. That
+ * is all it promises. Some browsers keep the key unencrypted on the disk, so
+ * whoever can copy the browser's own files may carry it away. The id alone signs nothing (services/api/auth/pad-resume.mjs
  * verifies every request against the public key it was given at issue).
  *
  * What an injected script CAN do, while the page is open, is ask the browser
@@ -39,42 +40,14 @@
  */
 import { api } from "./api.js";
 import { deviceId } from "./device.js";
+import { inStore } from "./padKeyStore.js";
 // The subpath, not the package: the package's index re-exports the whole
-// outbox (and through it the scoring engine), and session.js, which is in the
-// entry chunk, imports this file. The signing module stands alone.
+// outbox, and through it the scoring engine. The signing module stands alone.
 import { padCryptoAvailable, newPadKeyPair, padPublicJwk, padProof, padAuthorization } from "@scrbrd/sync/pad-proof";
-
-const DB = "scrbrd-pad";
-const STORE = "credentials";
 
 /** Can this page hold a credential at all: a secure context with WebCrypto, and IndexedDB. */
 export function padResumeSupported() {
   return typeof indexedDB !== "undefined" && padCryptoAvailable();
-}
-
-function open() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE); };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-/** One transaction on the store; resolves with the request's result. */
-async function inStore(mode, fn) {
-  const db = await open();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const req = fn(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(req?.result);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
 }
 
 /**
@@ -118,12 +91,6 @@ export async function mintPadCredential(matchId) {
 export async function forgetPadCredential(matchId) {
   if (typeof indexedDB === "undefined") return;
   try { await inStore("readwrite", (s) => s.delete(matchId)); } catch { /* nothing kept */ }
-}
-
-/** Forget every credential on this device (signing out). */
-export async function forgetAllPadCredentials() {
-  if (typeof indexedDB === "undefined") return;
-  try { await inStore("readwrite", (s) => s.clear()); } catch { /* nothing kept */ }
 }
 
 /**

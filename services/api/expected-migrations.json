@@ -204,5 +204,6 @@
   "212_second_step_keys.sql",
   "213_concern_not_quietly.sql",
   "214_email_outbox.sql",
-  "215_school_lets_a_parent_in.sql"
+  "215_school_lets_a_parent_in.sql",
+  "220_staying_signed_in.sql"
 ]

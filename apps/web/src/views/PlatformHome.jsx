@@ -47,6 +47,7 @@ import {
 const emptyWords = "Nobody is waiting for a school to be added.";
 
 // The owner's second sign-in step: turning it on, and his own phone's secret.
+const StaySwitch = lazy(() => import("./staySwitch.jsx").then((m) => ({ default: m.StaySwitch })));
 const OwnerStep = lazy(() => import("./ownerstep.jsx").then((m) => ({ default: m.OwnerStep })));
 
 const SUB = () => ({ fontFamily: D.body, fontSize: "12px", color: D.textMuted, lineHeight: 1.5 });
@@ -391,7 +392,7 @@ export function PlatformHome({ role, onNav }) {
     <div className="os-page" data-testid="platform-home">
       <SectionHeader title="Platform" sub="What SCRBRD holds and no school does, the most urgent first." color={D.indigo}/>
       <div style={{ display: "grid", gap: "10px" }}>{parts.map(body)}
-        {signedIn() && whoIsAsked().asked && <Suspense fallback={null}><OwnerStep/></Suspense>}
+        {signedIn() && whoIsAsked().asked && <Suspense fallback={null}><OwnerStep/><StaySwitch/></Suspense>}
       </div>
       {reach.includes("pitchdeck") && (
         <div style={{ marginTop: "16px" }} data-testid="platform-deck">

@@ -499,6 +499,7 @@ const SUITES = [
   ["second-step-screens", "apps/web/test/second-step.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Who is signed in, was, or chose the demo, and the one place a sign-in is seen to end.
   ["standing", "apps/web/test/standing.test.mjs"],
+  ["device-key", "apps/web/test/device-key.test.mjs"],
   // GA-I19 slice 0 (D7): the Injuries screen's phase and severity words are the
   // database's (the CHECKs read from db/00), and its counts follow phase.
   ["injuries", "apps/web/test/injuries.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -583,6 +584,7 @@ const SUITES = [
   // The pad's resume credential (SCRBRD-078): the device signs, the server
   // verifies, and a signed request reaches five routes and nothing else.
   ["pad-resume", "services/api/auth/pad-resume.test.mjs"],
+  ["stay", "services/api/auth/stay.test.mjs"],
   ["read",     "services/api/read/read.test.mjs"],
   // The signed-out read path (SCRBRD-083): the projection, the router, the shell.
   ["public-api", "services/api/public/public.test.mjs"],

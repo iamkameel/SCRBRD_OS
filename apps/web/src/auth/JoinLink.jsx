@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { T, clr } from "../design/tokens.js";
 import { api } from "../lib/api.js";
-import { signInWithToken } from "../lib/session.js";
+import { makeKey, signInWithToken, stayOf } from "../lib/session.js";
 import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { exchangeGoogle, EXCHANGE_WORDS } from "../lib/signin.js";
 import { primaryRole } from "../lib/primaryRole.js";
@@ -22,6 +22,7 @@ import { keepToken, tokenOf } from "../lib/invites.js";
 //  It is the server that says what a token means; this page only draws it.
 // ══════════════════════════════════════════════════════
 
+const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
 const FONT = { head: "'Syne',sans-serif", body: "'DM Sans',sans-serif" };
 
 /**
@@ -35,6 +36,7 @@ export function JoinLink({ onLogin, onLeave }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const googleOn = googleAvailable();
+  const [keep, setKeep] = useState(false);
 
   useEffect(() => {
     let off = false;
@@ -57,10 +59,11 @@ export function JoinLink({ onLogin, onLeave }) {
     setBusy(true); setProblem("");
     const g = await googleIdToken();
     if (!g.ok) { setProblem(GOOGLE_FAILURE_WORDS[g.failure] ?? GOOGLE_FAILURE_WORDS.google_failed); setBusy(false); return; }
-    const a = await exchangeGoogle(g.idToken);
+    const made = await makeKey(keep);
+    const a = await exchangeGoogle(g.idToken, { stay: stayOf(made) });
     if (a.state === "token") {
       try {
-        const p = await signInWithToken(a.token);
+        const p = await signInWithToken(a.token, a.stay, made);
         try { window.history.replaceState(window.history.state, "", "/app"); } catch { /* the address stays */ }
         onLogin(primaryRole(p), p?.user?.name || g.email || "User", p);
         return;
@@ -82,6 +85,7 @@ export function JoinLink({ onLogin, onLeave }) {
             <p style={{ margin: "0 0 4px", fontFamily: FONT.body, fontSize: "13px", color: T.content.tertiary }}>You are invited to follow a team</p>
             <h1 data-testid="join-link-school" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "24px", fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere" }}>{read.schoolName}</h1>
             <p data-testid="join-link-side" style={{ margin: "0 0 24px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 700, color: T.content.secondary }}>{read.teamCode}</p>
+            {googleOn && <Suspense fallback={null}><KeepMe keep={keep} onKeep={setKeep}/></Suspense>}
             {googleOn
               ? <button type="button" className="pressBtn" data-testid="join-link-google" disabled={busy} onClick={signIn} style={btn}>{busy ? "Opening Google…" : "Sign in with Google"}</button>
               : <button type="button" className="pressBtn" data-testid="join-link-signin" onClick={leave} style={btn}>Sign in</button>}

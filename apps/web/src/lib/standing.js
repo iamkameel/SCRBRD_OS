@@ -34,6 +34,17 @@ export const choseDemo = () => write("demo");
 /** Out of the demo, with nobody signed in. */
 export const leftDemo = () => { if (inDemo()) { used = null; try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } } };
 
+// ── The phone's own key (lib/deviceKey.js) ──
+/** Is one kept on this phone? Asked before that module is fetched, so it says no more than that. */
+const KEPT = "scrbrd:stay";
+export const keyKept = () => { try { return localStorage.getItem(KEPT) === "1"; } catch { return false; } };
+export const noteKey = () => { try { localStorage.setItem(KEPT, "1"); } catch { /* it asks for a sign-in after a refresh */ } };
+/** Gone from this phone, signal or none, and with nothing to fetch first. */
+export function forgetKey() {
+  try { localStorage.removeItem(KEPT); } catch { /* nothing kept */ }
+  try { indexedDB.deleteDatabase("scrbrd-stay"); } catch { /* nothing kept */ }
+}
+
 /** The refusals that say this sign-in's time is up, or that its token is one the server no longer reads. */
 const RAN_OUT = new Set(["token_expired", "bad_signature", "malformed_token", "bad_payload", "bad_issuer", "bad_audience", "incomplete_claims"]);
 
@@ -49,7 +60,7 @@ export function endingOf(status, code) {
 let over = false;
 export const ranOut = () => over;
 
-/** @typedef {"ranOut" | "ended" | "signal"} StandingNews */
+/** `again`: the phone's own key opened a sign-in whose time had run out, with nobody signing in. @typedef {"ranOut" | "ended" | "signal" | "again"} StandingNews */
 /** @type {Set<(news: StandingNews) => void>} */
 const hearing = new Set();
 /** @param {(news: StandingNews) => void} fn @returns {() => void} */
@@ -64,6 +75,9 @@ export function signInEnded(how) {
 
 /** A new token, or none (lib/api.js setToken, resetApi). @param {boolean} real  somebody signed in */
 export function standAgain(real) { over = false; if (real) write("real"); else drop(); }
+
+/** A renewed token (lib/api.js renewToken): the same person, still here. */
+export function standOn() { if (!over) return; over = false; tell("again"); }
 
 // ── Reads refused because the time ran out ──
 // Such a read never ran. While a page is being kept it waits, and is asked

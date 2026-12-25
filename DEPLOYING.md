@@ -5402,6 +5402,42 @@ or the SQL Editor's single run), **before the API of the same PR**, which lists 
 `services/api/expected-migrations.json`. It can be pasted again. An older API runs on it.
 <!-- ── end db/215 ── -->
 
+<!-- ── db/220: staying signed in ── -->
+#### Staying signed in (db/220)
+
+`db/220_staying_signed_in.sql` (branch claude/wip-stay-2-1225). Not pasted yet.
+
+- **Off when pasted, and off until you switch it on** (below). Off, everybody signs in
+  again after 30 minutes or a refresh, as today.
+- **What it does once on.** On a device somebody says is their own, SCRBRD opens as they
+  left it: a parent or pupil for 30 days after last opening it, a coach or scorer for 14,
+  and staff with private records for 12 hours, only where the second step is on (Kameel,
+  24 Dec: "all as recommended"). `docs/design/STAYING_SIGNED_IN.md` has the rules.
+- **A new code from the office signs the person out on every other device.** Her pad goes
+  on scoring its match.
+- Its proof is db/99 §200, `tools/smoke-stay.mjs` and `tools/smoke-browser-stay.mjs`.
+
+In this order:
+
+1. **Paste it after db/212, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It locks `auth_session` for a moment, so not
+   during a match. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 220. An older API runs
+   on the pasted schema unchanged.
+3. **The app** (the same deploy, where the API serves it). `/api/health` says `stay`: `off`.
+4. **The switch:** Platform page, "Staying signed in", Turn it on. If the second step is on
+   for the platform, touch your own phone first. `/api/health` then says `stay`: `on`.
+   Whoever is signed in signs in once more, and is kept from then on.
+
+**Pasting older files again.** db/198 refuses after this one (one function and one check
+are newer), and changes nothing by refusing. db/85 does not refuse: it takes one function
+back, so paste db/220 again after it.
+
+**To go back,** turn the switch off on the same page: every device is out within 30
+minutes, and no pad stops. Nothing needs unpasting. If the page can't be reached, as the
+schema owner: `delete from stay_switch;`
+<!-- ── end db/220 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

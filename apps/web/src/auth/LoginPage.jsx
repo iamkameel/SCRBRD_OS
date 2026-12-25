@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
 import { ROLES } from "../design/roles.js";
 import { T, clr } from "../design/tokens.js";
-import { mode as apiMode, signIn, signInWithCode, signInWithToken, devLoginAvailable } from "../lib/session.js";
+import { mode as apiMode, signIn, signInWithCode, signInWithToken, devLoginAvailable, makeKey, stayOf } from "../lib/session.js";
 import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { exchangeGoogle, CLAIM_MEANWHILE, CLAIM_STEPS, EXCHANGE_WORDS } from "../lib/signin.js";
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_TITLE } from "../lib/signinNotice.js";
@@ -27,6 +27,7 @@ import { Icon } from "../ui/icons.jsx";
 //    the real thing.
 // ══════════════════════════════════════════════════════
 
+const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
 // The pilot's seeded people, mirroring db/98_seed_pilot.sql. A development
 // convenience, shown only when the server has dev login switched on — there is
 // deliberately no endpoint that lists accounts, because that is an enumeration
@@ -84,6 +85,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   // Whether THIS SERVER accepts the development sign-in. Asked, not assumed.
   const [devLogin, setDevLogin] = useState(false);
   const [error,    setError]    = useState("");
+  const [keep, setKeep] = useState(false);
   const [loading,  setLoading]  = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [liveState, setLive]    = useState(null);   // null = still asking
@@ -147,9 +149,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
         // button that works on a laptop and errors in front of a school.
         const code = password.trim();
         const p = code
-          ? await signInWithCode(email.trim(), code)
+          ? await signInWithCode(email.trim(), code, keep)
           : dev
-            ? await signIn(email.trim())
+            ? await signIn(email.trim(), keep)
             : (() => { throw Object.assign(new Error("code_required"), { code: "code_required" }); })();
         onLogin(primaryRole(p), p?.user?.name || email, p);
       } catch (e) {
@@ -191,10 +193,11 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
       setGoogle({ phase: "idle", message: GOOGLE_FAILURE_WORDS[g.failure] ?? GOOGLE_FAILURE_WORDS.google_failed, email: null });
       return;
     }
-    const a = await exchangeGoogle(g.idToken);
+    const made = await makeKey(keep);
+    const a = await exchangeGoogle(g.idToken, { stay: stayOf(made) });
     if (a.state === "token") {
       try {
-        const p = await signInWithToken(a.token);
+        const p = await signInWithToken(a.token, a.stay, made);
         onLogin(primaryRole(p), p?.user?.name || g.email || "User", p);
         return;
       } catch {
@@ -298,6 +301,8 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
             <div style={{flex:1,height:"1px",background:T.fill.track}}/>
           </div>
           </>}
+
+          {live !== false && !waiting && <Suspense fallback={null}><KeepMe keep={keep} onKeep={setKeep}/></Suspense>}
 
           {/* Continue with Google (SCRBRD-140). Only against a live server in a
               build that has the project's web config (lib/google.js); the
