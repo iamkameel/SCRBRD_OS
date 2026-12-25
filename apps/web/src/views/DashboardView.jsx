@@ -381,7 +381,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
             )) : (
               <div style={{ display: "flex", flexDirection: "column", gap: T.space.sm }}>
                 {out.map((i) => (
-                  <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm }}>
+                  <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: T.space.sm }}>
                     <span style={{ ...T.role.body, color: T.content.primary }}>{i.name}</span>
                     <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
                   </div>

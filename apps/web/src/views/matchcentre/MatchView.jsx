@@ -9,7 +9,7 @@ import { GroundWordLine } from "../../ui/groundWordLine.jsx";
 import { boardInnings, checkBookAsked, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, offersCheckBook, playStartedUnder, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
-import { can, filterRecord } from "../../rbac/index.js";
+import { can, filterRecord } from "../../rbac/records.js";
 import { ShotWheel } from "../../scorer/charts.jsx";
 import { useIsMobile } from "../../shell/MobileNav.jsx";
 import { Icon } from "../../ui/icons.jsx";

@@ -32,7 +32,7 @@ import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
 import { asSideSeason } from "./sideSeasonRow.js";
-import { scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
+import { demoReady, scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
 
 /** DB fixture status → the vocabulary the views filter on. */
 // 'postponed' (db/133) keeps its own word: called off before play, to be
@@ -1787,6 +1787,8 @@ export function useLive(resource, role, nonce = 0, params = null) {
   // is serialised into the effect's dependencies so a new object with the
   // same keys does not refetch, and a changed value does.
   const query = readQuery(params);
+  // The demonstration's rows arrive in their own chunk (rbac/index.js loadDemo): App, mounted before it, reads again.
+  const rowsHere = demoReady();
   // A read that got no answer is asked again when the signal is back (standing.js); one that was answered is left.
   const [back, setBack] = useState(0);
   const [state, setState] = useState(() =>
@@ -1811,7 +1813,7 @@ export function useLive(resource, role, nonce = 0, params = null) {
     // A bumped nonce (a write, a Retry) asks the server again rather than take a shared answer.
     readOnce(resource, query, { fresh: nonce > 0 }).then((next) => { if (!cancelled) setState(next); });
     return () => { cancelled = true; };
-  }, [resource, role, nonce, query, back]);
+  }, [resource, role, nonce, query, back, rowsHere]);
   const unanswered = !!state.error && state.status == null && state.error !== "no_adapter";
   useEffect(() => (unanswered ? onStanding((news) => { if (news === "signal" && !signalNow().lost) setBack((n) => n + 1); }) : undefined), [unanswered]);
 

@@ -270,6 +270,7 @@ group("Disable and Enable, drawn and posted");
 
 group("Signed out: the seeded directory, and nothing that writes");
 {
+  await (await import("../src/rbac/index.js")).loadDemo();   // its people, fetched as the sign-in page does
   const out = renderToStaticMarkup(h(PeoplePanel, { role: "superadmin", players: [], onDirectoryChanged: () => {} }));
   const rows = (out.match(/data-testid="person-row-/g) ?? []).length;
   ok("the seeded people are listed", rows >= 10, rows);

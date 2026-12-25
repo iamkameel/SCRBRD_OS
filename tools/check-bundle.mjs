@@ -250,6 +250,10 @@ const OUTSIDE_ENTRY = [
   ["the join page (JoinLink.jsx)", "join-link-school"],
   // CRI-3.2: a boy's passport over the scorecard, fetched on the first tap.
   ["the passport sheet (passportSheet.jsx)", "passport-sheet-lines"],
+  // 25 Dec 2026, the lighter first download (497 KB → 428 KB): the demonstration's people, fetched when somebody
+  // presses Demo (rbac/index.js loadDemo), and the policy's table list behind the masks (rbac/records.js).
+  ["the demonstration's people (data/mock.js)", "Spin Bowling Workshop"],
+  ["the policy's table list (policy/tables)", "scorebook_import_revision"],
 ];
 const others = js.filter((f) => !entryGraph.includes(f)).map((f) => readFileSync(f, "utf8"));
 const entryKB = Math.round(entryGraph.reduce((n, f) => n + statSync(f).size, 0) / 1024);
@@ -336,6 +340,8 @@ const NOT_PUBLIC = [
   // CRI-3.2: "public nothing". The passport sheet is the signed-in Match Centre's.
   ["the passport sheet (passportSheet.jsx)", "passport-sheet-lines"],
 ];
+/** The Scorecard tab: outside the live page's first download (public/scorecardTab.jsx), and not lost. */
+const PUBLIC_CARD_MARKER = "mc-bat-row";
 const publicProblems = [];
 let publicKB = 0, publicWholeKB = 0;
 if (!existsSync(PUBLIC_ENTRY)) {
@@ -355,6 +361,8 @@ if (!existsSync(PUBLIC_ENTRY)) {
   }
   if (staticText.includes(DISPLAY_MARKER)) publicProblems.push(`the ground display is in the public entry's static graph ("${DISPLAY_MARKER}" found) — /live pays for it; import it lazily (public/main.jsx)`);
   else if (!text.includes(DISPLAY_MARKER)) publicProblems.push(`the ground display is in no chunk the public entry reaches ("${DISPLAY_MARKER}" not found) — the marker or the display went missing`);
+  if (staticText.includes(PUBLIC_CARD_MARKER)) publicProblems.push(`the Scorecard tab is in the public entry's static graph ("${PUBLIC_CARD_MARKER}" found) — reach it through public/scorecardTab.jsx`);
+  else if (!text.includes(PUBLIC_CARD_MARKER)) publicProblems.push(`the Scorecard tab is in no chunk the public entry reaches ("${PUBLIC_CARD_MARKER}" not found)`);
   if (publicKB > PUBLIC_LIMIT_KB) publicProblems.push(`the public entry's static graph is ${publicKB} KB; the ceiling is ${PUBLIC_LIMIT_KB} KB`);
 }
 if (publicProblems.length) {

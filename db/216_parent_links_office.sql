@@ -469,8 +469,8 @@ ALTER TABLE lift_policy ALTER COLUMN requires_clearance SET DEFAULT true;
 
 -- ── 6 · Small edits to functions that exist ────────────────────────
 -- Each found by its exact text and held by its hash before and after.
-CREATE TEMP TABLE IF NOT EXISTS _db216_edits (n int, fn text, a text, b text) ON COMMIT DROP;
-CREATE TEMP TABLE IF NOT EXISTS _db216_hash (fn text, was text, mine text) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS _db216_edits (n int, fn text, a text, b text);
+CREATE TEMP TABLE IF NOT EXISTS _db216_hash (fn text, was text, mine text);
 DELETE FROM _db216_edits; DELETE FROM _db216_hash;
 INSERT INTO _db216_hash VALUES
   ('team_invite_confirm(uuid,uuid)',                 '7f1b694c41e98b82146bb881062e6c23', 'bd12be08f28b2064ea1739bd001d3901'),

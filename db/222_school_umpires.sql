@@ -113,7 +113,7 @@ CREATE OR REPLACE FUNCTION match_officials_keeper(p_school uuid) RETURNS boolean
   SELECT p_school IS NOT NULL AND coalesce(app_can('officiating.assign', p_school, NULL, NULL, NULL), false) AND EXISTS (
     SELECT 1 FROM role_assignment a JOIN role_capability rc ON rc.role = a.role AND rc.capability = 'officiating.assign'
      WHERE a.person_id = app_user_id() AND a.school_id = p_school AND a.team_code IS NULL AND a.fixture_id IS NULL AND a.active
-       AND (a.valid_from IS NULL OR a.valid_from <= current_date) AND (a.valid_until IS NULL OR a.valid_until > current_date)
+       AND (a.valid_from IS NULL OR a.valid_from <= sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today())
        AND (a.expires_at IS NULL OR a.expires_at > now())
        AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -208,7 +208,7 @@ CREATE OR REPLACE FUNCTION match_scorers_to_ask(p_match uuid) RETURNS TABLE (id 
   SELECT DISTINCT u.id, u.name
     FROM match m JOIN role_assignment a ON a.school_id = m.school_id AND a.role = 'scorer' AND a.active AND a.fixture_id IS NULL
          AND (a.team_code IS NULL OR a.team_code = m.team_code)
-         AND (a.valid_from IS NULL OR a.valid_from <= current_date) AND (a.valid_until IS NULL OR a.valid_until > current_date)
+         AND (a.valid_from IS NULL OR a.valid_from <= sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today())
          AND (a.expires_at IS NULL OR a.expires_at > now())
          AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)
     JOIN app_user u ON u.id = a.person_id AND u.active

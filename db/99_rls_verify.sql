@@ -14341,6 +14341,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- user.role.assign and guardian.link.manage), two accounts with no school
 -- (the asker, and a second adult), and a pupil of Hilton with his own
 -- account. Every name invented, every email the case's own. Returns the ids.
+-- Each case's boy has a birthday of his own: one name and one date of birth is one boy (db/223).
 CREATE OR REPLACE FUNCTION _seed_161(p_tag text) RETURNS jsonb AS $$
 DECLARE
   HIL  uuid := '11111111-1111-1111-1111-111111111111';
@@ -14349,7 +14350,7 @@ DECLARE
   p    uuid; u uuid; a uuid; k text;
 BEGIN
   INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
-  VALUES (HIL, 'U14A', 'Childname Onesixtyone', 'Onesixtyone', 161, 'batter', (sa_today() - interval '13 years')::date)
+  VALUES (HIL, 'U14A', 'Childname Onesixtyone', 'Onesixtyone', 161, 'batter', (sa_today() - interval '13 years')::date - abs(hashtext(p_tag)) % 300)
   RETURNING id INTO p;
   ids := ids || jsonb_build_object('p', p);
   INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v161.' || p_tag || '.office@example.invalid', 'V161 Office', 'schooladmin')
@@ -14363,7 +14364,7 @@ BEGIN
   END LOOP;
   -- The pupil: his own player row, his account, his self link (person_is_pupil(), db/57).
   INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
-  VALUES (HIL, 'U16A', 'Pupil Onesixtyone', 'Onesixtyone', 162, 'bowler', (sa_today() - interval '16 years')::date)
+  VALUES (HIL, 'U16A', 'Pupil Onesixtyone', 'Onesixtyone', 162, 'bowler', (sa_today() - interval '16 years')::date - abs(hashtext(p_tag)) % 300)
   RETURNING id INTO p;
   INSERT INTO app_user (school_id, email, name, role, player_id)
   VALUES (HIL, 'v161.' || p_tag || '.pupil@example.invalid', 'V161 Pupil', 'player', p) RETURNING id INTO u;
@@ -17248,7 +17249,13 @@ BEGIN
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
          -- as a guardian and a boy who has an account as a pupil (db/99 §149 (pupil), (match)).
          || 'dso_contacts(uuid),emergency_contact_stamp(),equipment_issue_fits(),'
-         || 'family_register_claim(uuid,date),family_register_redact_due(uuid),family_register_rows(uuid,text),honour_nomination_id(uuid),'
+         -- db/216 (25 Dec): the office's page of parent links. family_register_line() asks pupil_claim_office(),
+         -- which asks app_can('guardian.link.manage'); the mark's two and the request's note ask
+         -- guardian_link_mark_keeper(), and the week's three guardian_links_reader(): each is that office
+         -- question or safeguarding_reader(), so the gate closes all seven. §196 (mark), (hidden), (unread) and (week) prove them.
+         || 'family_register_claim(uuid,date),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
+         || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
+         || 'honour_nomination_id(uuid),'
          || 'honour_stamp(),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
@@ -29672,7 +29679,8 @@ DECLARE
   HIL constant uuid := '11111111-1111-1111-1111-111111111111';
   WES constant uuid := '22222222-2222-2222-2222-222222222222';
   OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
-  U13 constant date := make_date(extract(year FROM sa_today())::int - 12, 1, 1);
+  -- A birthday of its own for each stage: one name and one date of birth is one boy (db/223).
+  U13 constant date := make_date(extract(year FROM sa_today())::int - 12, 1, 1 + abs(hashtext(p_tag)) % 28);
   z jsonb := '{}'; ids jsonb; k text; o uuid; a uuid; b uuid; c uuid; m uuid; t uuid; i int; x record;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
@@ -30169,7 +30177,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'What is shut to the caller, for the API to say: names of capabilities, from her appointments, and no record.',
      'second_step_kept:2702eb58f73069d0d5a552d4142f1a65'),
     ('named', 'What a safeguarding officer shared with one person by name: no capability guards it, so they ask second_step_passed().',
-     'my_safeguarding_shares:8168ec15c83a48f07b558dd6e35c2a34 safeguarding_share_open:b95d1d22dce7a5a79ee8a34ff4e238ca'),
+     'my_safeguarding_shares:8168ec15c83a48f07b558dd6e35c2a34 safeguarding_share_open:eed52645b829b143b90c6f3f20687e42'),
     ('named', 'What the step hides from the caller: yes or no. No title, name or id.',
      'second_step_hides_notice:9349c72c974d2bb905f3af2a85aae032'),
     ('named', 'Answers yes and no, and the initials rule, for the public pages, which nobody signs in to.',
@@ -30210,16 +30218,16 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'Ends a record of a boy who came off hurt (db/226): injury_write_refusal() asks app_can() for medical.write first, and the director''s way reads no guarded record.',
      'hurt_off_end:1a3fb24397c66145c8d2d49bb744f897'),
     ('trigger', 'Writes a notice, or counts serious injuries for one: the capability it names says who may read it.',
-     'notify_injury:6d12e83b4f3753609750bebc69a4eacb injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
+     'notify_injury:3c59819bd5edc75570fb669497239279 injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
     ('trigger', 'Tells a parent and the principal of a new link, or files an officer''s read of a log under its safeguarding name (db/210).',
-     'guardian_link_told:530cb10fe6365d6c47b617fb8f15f6c5 access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
+     'guardian_link_told:c06bf0a6fc25d68cb2b82fea72323976 access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
     ('trigger', 'A withdrawn note takes its shared copy back with it (db/208).',
      'note_share_follows_note:00216f962070878ae43a9821efd0c8cc'),
     ('trigger', 'Applies a review injury_review_record() has already asked for.',
      'injury_apply_review:22b83b13d76d9e1349aaf132691ffe4f'),
     ('trigger', 'Keeps links, seats, consents and answers in step with a write that asked for itself.',
-     'auth_identity_pupil_consent:47c2f6996886870b1477eee3dd4342ac availability_ask_again:810db467b607176774e448622f396aa9
-      born_confirm_followthrough:1b5eb4b854d7c0392685b60d0b6fa919 lift_link_changed:84a47cd9e3d31854b185fab6feae7a7b
+     'auth_identity_pupil_consent:47c2f6996886870b1477eee3dd4342ac availability_ask_again:6c136c686eb6b212c493200dfecb5af5
+      born_confirm_followthrough:4da473499105cf0471a9ff4a31d42d5e lift_link_changed:84a47cd9e3d31854b185fab6feae7a7b
       match_official_link_guard:5a8a9e7b171f77b707613340e94bcd38 role_assignment_ending_links:fc62d66ebd311f9f0b5c333aea04e973
       school_answered_on_ending:9fb893dc01a2aa888abb1eb1720a1ce0 role_request_is_grantable:ddc9e1000f2b1fe927d555a78d67e0b0'),
     ('internal', 'Asked by the server about somebody who is not signed in: whether her standing allowed it.',
@@ -30237,8 +30245,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_guardians_of:0bd25408af702d985100061e8b7b0181 match_award_guardian_of:9212183e5005ad2aa45aa2b8244742f6
       notification_life:8ffb661610bde52fd90300a4d01b1da9'),
     ('internal', 'Follows a corrected date of birth, or a boy''s leaving, through his links and consents.',
-     'born_after_change:1294cee655fcdec6515d56c7f99663ec born_change_followthrough:5b0536c6f35189dde2cc0c71d5d6259a
-      born_item_superseded:88aea1e9c6ff862f84161c9b308f9601 born_own_child_ever:f6a8abef865f083afd356de5625ac48c born_reread:54f3d07e2209cbee7bf95a8ada482e52
+     'born_after_change:1294cee655fcdec6515d56c7f99663ec born_change_followthrough:a44e65816da6b8b6ec0561cc4003f742
+      born_item_superseded:88aea1e9c6ff862f84161c9b308f9601 born_own_child_ever:f6a8abef865f083afd356de5625ac48c born_reread:1a7466658596fe4b5ce431a1552810cf
       born_yeses:6287c1ded7f8183f87411701b887e575 family_register_due_on:1d176256494f69a66373e305eb23585e
       guardian_links_close_on_leaving:d69c69b51f69b74fb0ed37d72537fcb2 guardian_links_reopen_at_school:e45c9586e53b4f1ba735a0c0be50c205
       player_leave_guardians:313f81839687f3dc83a666ac860df9d4 player_leave_other_child:80f2f11090660dae4cf9ca771ed65462'),
@@ -35796,10 +35804,6 @@ BEGIN
     -- caller read a match's result — the fixture's reader at either side, or
     -- the competition's; a credential reads its own match's result, which its
     -- log already says, and a result names sides, never a boy.
-    -- progression_check (db/72, SCRBRD-114 phase 3c): asks no capability;
-    -- 'fixture.read' is the capability its notices require of their reader.
-    -- Not the application's to call (only db/72's triggers call it), so no
-    -- credential reaches it.
     -- my_alert_choices (db/120, NOTIFICATIONS S4): app_holds('fixture.read')
     -- to offer the caller his own "fixtures moved" switch; answers nothing at
     -- all under a pad credential (`AND NOT app_pad_scoped()` before it asks),
@@ -35909,7 +35913,7 @@ BEGIN
     -- ground_word_tell (db/221): asks nothing. fixture.read is what its two notices
     -- require of a reader; the owner's alone, and no caller reaches it.
     PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
-                             || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
+                             || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_fixture_driver_only',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
@@ -41288,7 +41292,10 @@ $v49$;
     PERFORM _assert((_row_72(D, 'home')).resolved_result_hash = (SELECT result_hash FROM match_result(U1))
                     AND (_row_72(D, 'home')).resolved_school_id = WES AND (_row_72(D, 'home')).conflict_at IS NULL,
       'db/72 (reresolve): the row was not re-resolved to the new result');
-    PERFORM _assert(_notices_72(D) = 3, format('db/72 (reresolve): %s knockout notice(s), not three (both schools, the organiser)', _notices_72(D)));
+    -- The sides are told by match_change_told() (db/219), once each, and nobody of a day gone by, as this final's is;
+    -- tools/smoke-progression.mjs holds the final still to come: the side in, the side it meets, the side out, and why.
+    PERFORM _assert((SELECT (m.starts_at <= now()) = (_notices_72(D) = 1) FROM match m WHERE m.id = D),
+      format('db/72 (reresolve): %s knockout notice(s), not the organiser''s alone for a day gone by', _notices_72(D)));
     SELECT * INTO r FROM match_result_decision_withdraw(dec, 'entered against the wrong semi-final');
     PERFORM _assert(r.ok AND _sides_72(D) = 'HIL 1XI v WES 2XI', format('db/72 (decision): withdrawing the award left the final as %s', _sides_72(D)));
 
