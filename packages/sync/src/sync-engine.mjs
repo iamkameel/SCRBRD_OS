@@ -90,7 +90,11 @@ const kToss = "toss:pending";
  * @property {boolean} tossPending    a toss answered here waits to go out first (SCRBRD-075)
  *
  * A toss as the pad answers it: which side won it, and what they chose.
- * @typedef {{wonBy: "home"|"away", decision: "bat"|"bowl"}} PendingToss
+ * @typedef {{wonBy: "home"|"away", decision: "bat"|"bowl"}} TossSaid
+ * One waiting to go out. Where it was answered again after the innings' opening
+ * was taken back (db/227): `after`, the last undo of that opening, which must
+ * reach the server first; `replaces`, the answers it takes the place of.
+ * @typedef {TossSaid & {after?: string, replaces?: TossSaid[]}} PendingToss
  *
  * What the gate says before a flush (SCRBRD-078). `ok: false` sends nothing
  * and says why; `epoch` is a token generation the device has just taken back
@@ -306,14 +310,17 @@ export class SyncEngine {
   /**
    * A toss answered on this device (SCRBRD-075): durable before this
    * resolves, and the first thing the next flush sends. One toss per match;
-   * a second answer replaces an unsent first.
+   * a second answer replaces an unsent first. An answer given again after the
+   * innings' opening was taken back goes out behind that opening's undos, and
+   * before the new opening (PendingToss `after`).
    * @param {PendingToss} toss
    */
   async queueToss(toss) {
     // In memory first, so a flush that begins while the write is out still
     // sends it before anything; the caller waits for the write before it
     // records the innings the toss opens.
-    this.toss = { wonBy: toss.wonBy, decision: toss.decision };
+    this.toss = { wonBy: toss.wonBy, decision: toss.decision,
+      ...(toss.after ? { after: toss.after } : {}), ...(toss.replaces?.length ? { replaces: toss.replaces } : {}) };
     this._emit();
     await this.storage.put(kToss, JSON.stringify(this.toss));
     if (this.attached && this.isOnline()) this.sync().catch(() => {});
@@ -587,27 +594,27 @@ export class SyncEngine {
       //    an unsettled toss is this.
       // A check book sends no toss: the pen's is the match's (SECOND_SCORER §6.3).
       if (this.toss && this.check) { await this.storage.delete(kToss); this.toss = null; }
-      if (this.toss) {
-        const t = this.settleToss ? await this.settleToss(this.toss) : { settled: false, reason: "toss_unsent" };
+      // One answered again while this one was on its way is settled in its turn.
+      while (this.toss) {
+        const mine = this.toss;
+        // Answered again after its opening was taken back: the undos first, or
+        // the server still has that opening and refuses the new answer.
+        const k = mine.after ? this.pending.findIndex(ev => ev.idempotencyKey === mine.after) : -1;
+        if (k >= 0) {
+          flushed += await this._send(this.pending.slice(0, k + 1));
+          if (this.pending.some(ev => ev.idempotencyKey === mine.after)) return { flushed, remaining: this.pending.length };
+        }
+        const t = this.settleToss ? await this.settleToss(mine) : { settled: false, reason: "toss_unsent" };
+        if (this.toss !== mine) continue;
         if (!t.settled) {
           this.lastError = t.reason;
-          return { flushed: 0, remaining: this.pending.length, blocked: t.reason };
+          return { flushed, remaining: this.pending.length, blocked: t.reason };
         }
         await this.storage.delete(kToss);
         this.toss = null;
       }
-      if (this.pending.length === 0) { this.lastError = null; this.attempt = 0; return { flushed: 0, remaining: 0 }; }
-      const batch = this.pending.slice();          // ordered
-      // Sent is decided here, in the same tick the batch is taken: from this
-      // line on an undo of any of these is a void (isUnsent, withdraw). Then it is made
-      // durable, and only then does the request go out — a crash after the
-      // request left and before its marker was written would leave an event
-      // the server may hold looking as if it had never left.
-      const fresh = batch.filter(ev => !this.sent.has(ev.idempotencyKey));
-      for (const ev of fresh) this.sent.add(ev.idempotencyKey);
-      for (const ev of fresh) await this.storage.put(kSent(ev.idempotencyKey), "1");
-      const res = await this.transport(this.matchId, batch);
-      flushed = await this._settle(res);
+      if (this.pending.length === 0) { this.lastError = null; this.attempt = 0; return { flushed, remaining: 0 }; }
+      flushed += await this._send(this.pending.slice());          // ordered
       this.lastError = null; this.attempt = 0;
     } catch (e) {
       // `any`, not narrowed: a non-Error with a .message is reported by that
@@ -619,6 +626,23 @@ export class SyncEngine {
       this.syncing = false; this._emit();
     }
     return { flushed, remaining: this.pending.length, rejected: this.rejected.length, held: this.held.length };
+  }
+
+  /**
+   * One request: these queued events, in order, and what the server said of each.
+   * @param {OutboxEvent[]} batch
+   * @returns {Promise<number>} how many it took
+   */
+  async _send(batch) {
+    // Sent is decided here, in the same tick the batch is taken: from this
+    // line on an undo of any of these is a void (isUnsent, withdraw). Then it is made
+    // durable, and only then does the request go out — a crash after the
+    // request left and before its marker was written would leave an event
+    // the server may hold looking as if it had never left.
+    const fresh = batch.filter(ev => !this.sent.has(ev.idempotencyKey));
+    for (const ev of fresh) this.sent.add(ev.idempotencyKey);
+    for (const ev of fresh) await this.storage.put(kSent(ev.idempotencyKey), "1");
+    return this._settle(await this.transport(this.matchId, batch));
   }
 
   /**

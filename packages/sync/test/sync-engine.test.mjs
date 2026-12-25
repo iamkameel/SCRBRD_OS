@@ -382,6 +382,52 @@ group("J. The toss (SCRBRD-075): first, before any event, or nothing goes");
   await lone.sync();
   ok("a toss alone is sent, with nothing queued behind it", sent === 1 && lone.toss === null);
 
+  // Answered again with no signal, its opening taken back (25 Dec 2026): that
+  // opening's undos, then the toss, then the new opening, whatever the reload.
+  {
+    const st = memoryStorage(), sv = fakeServer(), went = [];
+    const make = () => {
+      const u = unattached(st, sv, { settleToss: async (t) => { went.push(`toss:${t.wonBy}/${t.replaces?.[0]?.wonBy ?? "-"}`); return { settled: true }; } });
+      u.engine.transport = async (m, batch) => { went.push(batch.map((e) => e.idempotencyKey).join("+")); return sv.transport(m, batch); };
+      return u;
+    };
+    const one = make();
+    await one.engine.init(); await one.engine.attach(1);
+    await one.engine.record(OPEN); await one.engine.sync();
+    one.net.online = false; went.length = 0;
+    const back = { kind: "void", target: OPEN.id, id: "back" }, open2 = { ...OPEN, id: "open2" };
+    await one.engine.record(back);
+    await one.engine.queueToss({ wonBy: "away", decision: "bat", after: "back", replaces: [{ wonBy: "home", decision: "bat" }] });
+    await one.engine.record(open2);
+    const two = make();
+    await two.engine.init(); await two.engine.attach(1);
+    const r2 = await two.engine.sync();
+    ok("the undos, the toss, then the new opening", went.join(" ") === "back toss:away/home open2", went);
+    ok("...all of it gone", r2.flushed === 2 && r2.remaining === 0 && two.engine.toss === null);
+    // The server cannot be reached for the undos: the toss waits behind them.
+    two.net.online = false; went.length = 0;
+    await two.engine.record({ kind: "void", target: "open2", id: "back2" });
+    await two.engine.queueToss({ wonBy: "home", decision: "bat", after: "back2" });
+    two.engine.transport = async () => { throw new Error("offline"); };
+    two.net.online = true;
+    await two.engine.sync();
+    ok("no answer to the undos: no toss goes", went.length === 0 && two.engine.toss != null && two.engine.pending.length === 1);
+  }
+
+  // Answered again while the first answer is on its way: both are settled, in turn.
+  {
+    const st = memoryStorage(), said = [];
+    /** @type {any} */ let let1;
+    const u = unattached(st, fakeServer(), { settleToss: (t) => { said.push(t.wonBy); return said.length === 1 ? new Promise((go) => { let1 = go; }) : Promise.resolve({ settled: true }); } });
+    await u.engine.init(); await u.engine.attach(1);
+    await u.engine.queueToss({ wonBy: "home", decision: "bat" });
+    const p = u.engine.sync();
+    while (!let1) await new Promise((go) => setTimeout(go, 1));
+    await u.engine.queueToss({ wonBy: "away", decision: "bat" });
+    let1({ settled: true }); await p;
+    ok("a second answer is not lost behind the first", said.join() === "home,away" && u.engine.toss === null, said);
+  }
+
   // Set aside at a handover: it belongs to the log the pad gave up.
   const s3 = memoryStorage();
   const aside = unattached(s3, fakeServer()).engine;
