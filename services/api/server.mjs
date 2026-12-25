@@ -1383,6 +1383,8 @@ const PLAYER_ROUTES = [
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
   [/^\/api\/grounds\/([^/]+)\/parent$/,                         "POST", planner.parent],
+  [/^\/api\/grounds\/([^/]+)\/name$/,                           "POST", planner.rename],
+  [/^\/api\/grounds\/([^/]+)\/retire$/,                         "POST", planner.retire],
   [/^\/api\/grounds\/([^/]+)\/ends$/,                           "POST", planner.ends],
   // Making a league (SCRBRD-123, db/67 §8a–8c): the competition, its
   // entrants invited by the organiser and answered by the school, and its

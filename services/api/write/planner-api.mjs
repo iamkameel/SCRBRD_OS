@@ -873,7 +873,8 @@ export function plannerRoutes({ pool, secret }) {
         // Read under the caller's own policy (facility.read), so the answer
         // says nothing about a school whose grounds they may not see.
         const { rows: same } = await client.query(
-          `select id from ground where school_id = $1 and lower(name) = lower($2) limit 1`, [school, name]);
+          `select id, retired_at is not null as retired from ground where school_id = $1 and lower(name) = lower($2) limit 1`, [school, name]);
+        if (same[0]?.retired) throw err("ground_exists_retired", 409, same[0].id);
         if (same.length) throw err("ground_exists", 409, same[0].id);
         try {
           const { rows } = await client.query(
@@ -883,6 +884,52 @@ export function plannerRoutes({ pool, secret }) {
           return { id: g.id, schoolId: g.school_id, name: g.name, surface: g.surface ?? null, parentId: g.parent_id ?? null };
         } catch (/** @type {any} */ e) {
           if (e.code === "23514" || e.code === "23503") throw err("parent_invalid", 422, e.code === "23514" ? e.message : "no such ground");
+          throw e;
+        }
+      });
+    }),
+
+    // POST /api/grounds/:id/name { name } → { id, name }
+    //   The name put right (db/230). Every match and session on it reads the
+    //   new one; nobody is told. facility.manage, the ground's own policy.
+    //   refusals: name_invalid, ground_exists and ground_exists_retired (409),
+    //   not_permitted (403)
+    rename: handle(async (req) => {
+      const id = idOf(req);
+      const raw = (req.body || {}).name;
+      const name = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+      if (name.length < 2 || name.length > 80) throw err("name_invalid", 400, "a name of 2 to 80 characters");
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: same } = await client.query(
+          `select x.retired_at is not null as retired from ground g join ground x on x.school_id = g.school_id and x.id <> g.id
+            where g.id = $1 and lower(x.name) = lower($2) limit 1`, [id, name]);
+        if (same[0]?.retired) throw err("ground_exists_retired", 409);
+        if (same.length) throw err("ground_exists", 409);
+        const { rows } = await client.query(`update ground set name = $2 where id = $1 returning id, name`, [id, name]);
+        if (!rows.length) throw err("not_permitted", 403);
+        return rows[0];
+      });
+    }),
+
+    // POST /api/grounds/:id/retire { retired: boolean } → { id, retired }
+    //   Taken out of use, or brought back (db/230). facility.manage. Its past
+    //   matches keep it; its offered times are withdrawn. refusals:
+    //   not_permitted (403), retired_required (400), ground_in_the_way (409;
+    //   `detail` names the matches and sessions still to come on it)
+    retire: handle(async (req) => {
+      const id = idOf(req);
+      const retired = (req.body || {}).retired;
+      if (typeof retired !== "boolean") throw err("retired_required");
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        try {
+          const { rows } = await client.query(
+            `update ground set retired_at = case when $2 then coalesce(retired_at, now()) end,
+                               retired_by = case when $2 then coalesce(retired_by, app_user_id()) end
+              where id = $1 returning id`, [id, retired]);
+          if (!rows.length) throw err("not_permitted", 403);
+          return { id, retired };
+        } catch (/** @type {any} */ e) {
+          if (e.constraint === "ground_in_the_way") throw err("ground_in_the_way", 409, e.message);
           throw e;
         }
       });

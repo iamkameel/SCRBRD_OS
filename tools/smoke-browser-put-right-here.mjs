@@ -6,6 +6,8 @@
  *   1. THE COACH moves a session, cancels it and puts it back on; the boy's
  *      parent is told each time, with the old and the new; a marked one says why
  *      it can't be cancelled.
+ *   2. THE OFFICE corrects a ground's name; is told what is in the way of retiring
+ *      it; retires it once that is moved; and brings it back.
  *
  * Leaves the database as it found it.
  *
@@ -148,9 +150,11 @@ async function told(email, subject) {
 }
 
 const S1 = "7a717000-0000-0000-0000-0000000230a1", S2 = "7a717000-0000-0000-0000-0000000230a2";
+const G1 = "ffffffff-0000-0000-0000-0000000230a1";
 async function cleanup() {
   await q(`delete from notification where subject_id = any($1)`, [[S1, S2]]);
   await q(`delete from training_session where id = any($1)`, [[S1, S2]]);
+  await q(`delete from ground where id = $1`, [G1]);
 }
 
 try {
@@ -200,6 +204,38 @@ try {
   ok("one with a marked register says it took place", /register is marked/.test(await inner(C, `session-said-${S2}`)), await inner(C, `session-said-${S2}`));
   ok("no errors on the page", c.errors.length === 0, c.errors.join(" | "));
   await c.ctx.close();
+  // ── 2. The office, a ground ─────────────────────────────────────
+  group("2. The office corrects a ground's name, retires it and brings it back");
+  await q(`insert into ground (id, school_id, name) values ($1, $2, 'Walk Feild')`, [G1, SCHOOL]);
+  await q(`update training_session set venue = 'Walk Feild' where id = $1`, [S1]);
+  const before = (await told("parent@example.invalid", S1)).length;
+  const o = await open({ phone: true });
+  const O = o.page;
+  ok("the office signs in at 390", await signIn(O, "registrar@example.invalid"));
+  ok("Fields opens", await go(O, "fields"));
+  await click(O, /Walk Feild/);
+  await tid(O, "ground-name-open").click();
+  await O.getByLabel("The ground's name").fill("Walk Field");
+  await fits(O, "the name form", '[data-testid="put-ground-right"]');
+  await tid(O, "ground-name-save").click();
+  await afterReads(O, 1200);
+  ok("the name reads right, on the ground and on its session", await O.getByText("Walk Field", { exact: true }).count() > 0
+     && (await q(`select venue from training_session where id = $1`, [S1]))[0].venue === "Walk Field");
+  ok("a spelling tells nobody", (await told("parent@example.invalid", S1)).length === before);
+  await tid(O, "ground-retire-open").click();
+  await tid(O, "ground-retire-yes").click();
+  await O.waitForTimeout(900);
+  ok("it is not retired, and the screen names what is in the way", /Not retired\. Still to come here: 1XI training, /.test(await inner(O, "ground-said")), await inner(O, "ground-said"));
+  await q(`update training_session set venue = 'Nets 1-3', ground_id = null where id = $1`, [S1]);
+  await tid(O, "ground-retire-yes").click();
+  await afterReads(O, 1200);
+  ok("with that moved it is retired, and listed as retired alone", /Walk Field/.test(await inner(O, "retired-grounds")) && await O.locator("button", { hasText: /^Walk Field/ }).count() === 0);
+  await fits(O, "the retired grounds", '[data-testid="retired-grounds"]');
+  await tid(O, `ground-back-${G1}`).click();
+  await afterReads(O, 1200);
+  ok("she brings it back", await O.locator("button", { hasText: /^Walk Field/ }).count() === 1 && await tid(O, "retired-grounds").count() === 0);
+  ok("no errors on the page", o.errors.length === 0, o.errors.join(" | "));
+  await o.ctx.close();
   // ── next ──
 } catch (e) {
   fail++; console.log("  ✗ the walk stopped:", e.message.slice(0, 600));

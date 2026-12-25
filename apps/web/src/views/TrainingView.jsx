@@ -30,6 +30,7 @@ function TrainingView({ role }) {
   // principal. Importing the raw constant here would bypass both.
   const [sessionNonce, setSessionNonce] = useState(0);
   const COACHES = useRows("coaches", role);
+  const GROUNDS = useRows("grounds", role);   // offered as a session's place; any words will do
   const { rows: PLAYERS } = useLive("players", role);
   const trainingRead = useLive("training", role, sessionNonce);
   const TRAINING_SESSIONS = trainingRead.rows;
@@ -99,6 +100,7 @@ function TrainingView({ role }) {
 
   return (
     <div className="os-page">
+      <datalist id="training-places">{[...new Set(GROUNDS.map(g=>g.name))].map(n=><option key={n} value={n}/>)}</datalist>
       <SectionHeader title="Training" sub="The schedule, the drills and who was there" color={D.emerald}
         actions={
           <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
@@ -236,7 +238,7 @@ function TrainingView({ role }) {
             <Input label="Date" value={ns.date} onChange={(v)=>setNs(x=>({...x,date:v}))} type="date"/>
             <Input label="Time" value={ns.time} onChange={(v)=>setNs(x=>({...x,time:v}))} type="time"/>
             <Input label="Duration (min)" value={ns.durationMin} onChange={(v)=>setNs(x=>({...x,durationMin:v}))} type="number" placeholder="90"/>
-            <Select label="Venue" value={ns.venue} onChange={(v)=>setNs(x=>({...x,venue:v}))} options={["Nets 1-3","Nets 4-5","Nets 6-7","Main Field","No.1 Ground"]}/>
+            <Input label="Place" value={ns.venue} maxLength={60} list="training-places" onChange={(v)=>setNs(x=>({...x,venue:v}))}/>
           </div>
           <Input label="Notes" value={ns.notes} onChange={(v)=>setNs(x=>({...x,notes:v}))} placeholder="Session objectives and focus areas..."/>
           {nsSaid&&<div role="alert" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{nsSaid}</div>}

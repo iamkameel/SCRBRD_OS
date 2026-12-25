@@ -1020,6 +1020,16 @@ export const READ_QUERIES = {
     // end_a_name/end_b_name: the strip's two named ends, both or neither.
     text: `select id, school_id, name, surface, parent_id, end_a_name, end_b_name
              from ground
+            where retired_at is null
+            order by name`,
+  },
+  // The ones a school stopped using (db/230), for whoever may bring one back: in no list anybody chooses from.
+  grounds_retired: {
+    text: `select id, school_id, name, retired_at
+             from ground
+            where retired_at is not null
+              and app_can('facility.manage', school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,
+                          '00000000-0000-0000-0000-000000000000'::uuid)
             order by name`,
   },
 

@@ -20,6 +20,7 @@ const SAID = {
   not_permitted: "You can't change this side's training. Its coach or the school office can.",
   no_such_session: "This session is no longer on the schedule.",
   venue_required: "Say where it is.",
+  ground_retired: "That ground has been retired. Change the place first.",
 };
 const refusal = (e) => SAID[e?.detail] ?? SAID[e?.code] ?? SAID[e?.message] ?? "Not saved. Check your signal and try again.";
 /** SA has one clock and no daylight saving, whatever the phone is set to. */

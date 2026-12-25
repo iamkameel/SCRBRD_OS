@@ -1481,6 +1481,7 @@ const ADAPT = {
   // lib/familyLinks.js asChildLink(), which stays out of the entry chunk.
   child_links: (r) => r,
   grounds: asGround,
+  grounds_retired: (r) => ({ id: r.id, name: r.name, school: r.school_id }),
   training: asTraining,
   training_attendance: asAttendance,
   notifications: asNotification,

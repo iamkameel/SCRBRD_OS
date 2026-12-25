@@ -74076,13 +74076,15 @@ $m130$;
   --   (off)       cancelled, and put back on; a resend tells nobody; a cancelled one takes no register and no load
   --   (marked)    one whose register is marked can be corrected and not cancelled, nor moved to a day to come
   --   (who)       a parent, a boy of the side, another side's coach and another school's office change nothing
+  --   (ground)    its name corrected reaches its session and tells nobody; one with a match or a session to come, on it or on
+  --               a pitch of it, is not retired and says what; retired, it takes neither, keeps its past matches, comes back
   DECLARE
     COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
     U14 constant uuid := '88888888-0000-0000-0000-00000000000b'; OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
     WES constant uuid := '88888888-0000-0000-0000-00000000000d'; BOY constant uuid := 'aaaaaaaa-0000-0000-0000-000000000005';
     BOYU constant uuid := '88888888-0000-0000-0000-000000000009';
     sch constant uuid := '11111111-1111-1111-1111-111111111111';
-    s1 uuid; s2 uuid; v text; n int; who uuid;
+    s1 uuid; s2 uuid; g1 uuid; g2 uuid; m1 uuid; m2 uuid; n0 int; v text; n int; who uuid;
     f_told constant text := 'SELECT count(*) FROM notification WHERE subject_kind = ''training'' AND subject_id = %L';
     f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY ctid DESC LIMIT 1';
   BEGIN
@@ -74154,6 +74156,52 @@ $m130$;
     UPDATE training_session SET venue = 'Nets 4-5', starts_at = starts_at - interval '1 hour' WHERE id = s2;
     PERFORM _assert(_v212_sql(format('SELECT venue FROM training_session WHERE id = %L', s2)) = 'Nets 4-5' AND _v212_sql(format(f_told, s2)) = '0',
       '§210 (marked): not corrected, or somebody told of a day gone');
+
+    -- (ground)
+    PERFORM _as(OFFICE);
+    INSERT INTO ground (school_id, name) VALUES (sch, 'V230 Feild') RETURNING id INTO g1;
+    INSERT INTO ground (school_id, name, parent_id) VALUES (sch, 'V230 Pitch', g1) RETURNING id INTO g2;
+    PERFORM _as(COACH);
+    UPDATE training_session SET venue = 'v230 feild' WHERE id = s1;
+    PERFORM _assert(_v212_sql(format('SELECT ground_id FROM training_session WHERE id = %L', s1)) = g1::text, '§210 (ground): a place typed as a ground is not that ground');
+    UPDATE ground SET name = 'V230 Hers' WHERE id = g1;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM _assert(n = 0, '§210 (ground): a coach renamed one');
+    PERFORM _as(WES);
+    UPDATE ground SET retired_at = now() WHERE id = g1;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM _assert(n = 0, '§210 (ground): another school''s office retired one');
+    n0 := _v212_sql('SELECT count(*) FROM notification')::int;
+    PERFORM _as(OFFICE);
+    UPDATE ground SET name = 'V230 Field' WHERE id = g1;
+    PERFORM _assert(_v212_sql(format('SELECT venue FROM training_session WHERE id = %L', s1)) = 'V230 Field'
+                    AND _v212_sql('SELECT count(*) FROM notification')::int = n0, '§210 (ground): the session kept the old spelling, or somebody was told');
+    INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status, ground_id)
+    VALUES (sch, '1XI', 'V230 Visitors', now() + interval '9 days', 'cricket', 'T20', 20, 'scheduled', g2) RETURNING id INTO m1;
+    INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status, ground_id)
+    VALUES (sch, '1XI', 'V230 Before', now() - interval '9 days', 'cricket', 'T20', 20, 'scheduled', g1) RETURNING id INTO m2;
+    BEGIN
+      UPDATE ground SET retired_at = now() WHERE id = g1;
+      RAISE EXCEPTION '§210 (ground): retired with something to come';
+    EXCEPTION WHEN check_violation THEN
+      PERFORM _assert(SQLERRM ~ '1XI training, ' AND SQLERRM ~ 'v V230 Visitors, ' AND SQLERRM !~ 'V230 Before', '§210 (ground): in the way: ' || SQLERRM); END;
+    UPDATE match SET ground_id = NULL WHERE id = m1;
+    PERFORM _as(COACH);
+    UPDATE training_session SET venue = 'Nets 1-3', ground_id = NULL WHERE id = s1;
+    PERFORM _as(OFFICE);
+    UPDATE ground SET retired_at = now() WHERE id = g1;
+    PERFORM _assert(_v212_sql(format('SELECT ground_id FROM match WHERE id = %L', m2)) = g1::text, '§210 (ground): a past match lost its ground');
+    FOREACH v IN ARRAY ARRAY[format('UPDATE match SET ground_id = %L WHERE id = %L', g1, m1), format('UPDATE match SET ground_id = %L WHERE id = %L', g2, m1),
+                             format('UPDATE training_session SET ground_id = %L WHERE id = %L', g1, s1),
+                             format('INSERT INTO ground_window (ground_id, starts_at, ends_at) VALUES (%L, now() + interval ''1 day'', now() + interval ''2 days'')', g1)] LOOP
+      BEGIN
+        EXECUTE v;
+        RAISE EXCEPTION '§210 (ground): a retired ground was chosen: %', v;
+      EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM ~ 'retired', '§210 (ground): ' || SQLERRM); END;
+    END LOOP;
+    UPDATE ground SET retired_at = NULL WHERE id = g1;
+    UPDATE match SET ground_id = g2 WHERE id = m1;
+    PERFORM _assert(_v212_sql(format('SELECT ground_id FROM match WHERE id = %L', m1)) = g2::text, '§210 (ground): brought back, and still refused');
   END;
   -- └── db/230 (section 210) ──────────────────────────────────┘
 

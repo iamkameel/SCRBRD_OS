@@ -20,6 +20,14 @@
 --     is named. One that is over changes quietly. A resend changes nothing and
 --     tells nobody.
 --
+-- 2 · A GROUND, by whoever may add one (facility.manage, the table's own update
+--     policy). Its name corrected: every match and session on it reads the new
+--     one and nobody is told. Or RETIRED: its past matches keep it, and nothing
+--     new is put on it, nor on a pitch of it. One with a match or a session still
+--     to come is not retired until that is moved, and the refusal names what is
+--     in the way (ground_in_the_way). Times it was offered for are withdrawn.
+--     It can be brought back.
+--
 -- No role, capability or policy changes.
 --
 -- TO PASTE: after db/229, as the schema owner, as one run, before the app that asks
@@ -30,7 +38,8 @@ SET lock_timeout = '10s';
 DO $guard$
 BEGIN
   IF to_regprocedure('sa_date(timestamptz)') IS NULL OR to_regclass('load_entry') IS NULL
-     OR to_regprocedure('notification_contract()') IS NULL OR to_regclass('hurt_off') IS NULL THEN
+     OR to_regprocedure('fixture_ends_at(timestamptz,text,text,integer)') IS NULL
+     OR to_regclass('ground_window') IS NULL OR to_regprocedure('notification_contract()') IS NULL OR to_regclass('hurt_off') IS NULL THEN
     RAISE EXCEPTION 'db/230 needs db/60, db/89, db/128 and db/226: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'training_session'::regclass), 'MEMBER') THEN
@@ -115,12 +124,105 @@ CREATE OR REPLACE TRIGGER training_attendance_is_on BEFORE INSERT OR UPDATE ON t
 CREATE OR REPLACE TRIGGER load_entry_session_is_on BEFORE INSERT ON load_entry
   FOR EACH ROW EXECUTE FUNCTION training_session_is_on();
 
+-- ── 2 · A ground's name, and a ground retired ──────────────────────
+ALTER TABLE ground ADD COLUMN IF NOT EXISTS retired_at timestamptz;
+ALTER TABLE ground ADD COLUMN IF NOT EXISTS retired_by uuid REFERENCES app_user(id) ON DELETE SET NULL;
+COMMENT ON COLUMN ground.retired_at IS 'db/230: when the school stopped using it. Its matches keep it; no match, session or offered time is put on it while this is set.';
+
+/** Retired, or a pitch on a field that is. Locks what it reads, so a retirement and a booking cannot both land. */
+CREATE OR REPLACE FUNCTION ground_is_retired(p_ground uuid) RETURNS boolean AS $$
+DECLARE g uuid := p_ground; v_at timestamptz; v_up uuid; i integer := 0;
+BEGIN
+  WHILE g IS NOT NULL AND i < 16 LOOP
+    SELECT x.retired_at, x.parent_id INTO v_at, v_up FROM ground x WHERE x.id = g FOR SHARE;
+    IF v_at IS NOT NULL THEN RETURN true; END IF;
+    g := v_up; i := i + 1;
+  END LOOP;
+  RETURN false;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** What is still to come on it, or on a pitch of it: the first five named, then how many more. NULL is nothing. */
+CREATE OR REPLACE FUNCTION ground_in_the_way(p_ground uuid) RETURNS text AS $$
+  WITH RECURSIVE t(id, n) AS (
+    SELECT p_ground, 0 UNION SELECT g.id, t.n + 1 FROM ground g JOIN t ON g.parent_id = t.id WHERE t.n < 16),
+  x AS (
+    SELECT m.starts_at AS at, coalesce(fixture_side_label(m.school_id, m.team_code), m.team_code, 'A side') || ' v ' || m.opponent
+           || CASE WHEN m.status = 'postponed' THEN ', postponed' ELSE ', ' || to_char(m.starts_at AT TIME ZONE 'Africa/Johannesburg', 'Dy FMDD Mon "at" HH24:MI') END AS said
+      FROM match m
+     WHERE m.ground_id IN (SELECT t.id FROM t)
+       AND (m.status = 'postponed' OR (m.status IN ('scheduled', 'live') AND fixture_ends_at(m.starts_at, m.sport, m.format, m.overs) > now()))
+    UNION ALL
+    SELECT s.starts_at, s.team_code || ' training, ' || to_char(s.starts_at AT TIME ZONE 'Africa/Johannesburg', 'Dy FMDD Mon "at" HH24:MI')
+      FROM training_session s
+     WHERE s.ground_id IN (SELECT t.id FROM t) AND NOT s.cancelled AND s.starts_at + make_interval(mins => s.duration_min) > now()),
+  y AS (SELECT x.*, row_number() OVER (ORDER BY x.at, x.said) AS k, count(*) OVER () AS n FROM x)
+  SELECT string_agg(y.said, '; ' ORDER BY y.k) FILTER (WHERE y.k <= 5) || CASE WHEN max(y.n) > 5 THEN '; and ' || (max(y.n) - 5) || ' more' ELSE '' END FROM y
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION ground_retire_rules() RETURNS trigger AS $$
+DECLARE v text;
+BEGIN
+  IF NEW.retired_at IS NOT NULL AND OLD.retired_at IS NULL THEN
+    v := ground_in_the_way(NEW.id);
+    IF v IS NOT NULL THEN
+      RAISE EXCEPTION '%', v USING ERRCODE = 'check_violation', SCHEMA = 'public', TABLE = 'ground', CONSTRAINT = 'ground_in_the_way';
+    END IF;
+    DELETE FROM ground_window w WHERE w.ground_id = NEW.id AND w.starts_at > now();   -- an offer of a ground nobody can use
+  END IF;
+  IF NEW.name IS DISTINCT FROM OLD.name THEN
+    -- A session says its place in words: the ones on this ground follow it, and nobody is told of a spelling.
+    UPDATE training_session t SET venue = NEW.name WHERE t.ground_id = NEW.id AND t.venue IS NOT DISTINCT FROM OLD.name AND NOT t.cancelled;
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER ground_retire_ruled AFTER UPDATE ON ground
+  FOR EACH ROW EXECUTE FUNCTION ground_retire_rules();
+
+/** A retired ground can't be chosen: not for a match put on it, moved on it or put back on, nor for an offered time. */
+CREATE OR REPLACE FUNCTION ground_still_used() RETURNS trigger AS $$
+BEGIN
+  IF ground_is_retired(NEW.ground_id) THEN
+    RAISE EXCEPTION 'That ground is retired. Choose another, or bring it back into use on Fields.'
+      USING ERRCODE = 'check_violation', SCHEMA = 'public', TABLE = TG_TABLE_NAME, CONSTRAINT = 'ground_retired';
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER match_ground_still_used_new BEFORE INSERT ON match
+  FOR EACH ROW WHEN (NEW.ground_id IS NOT NULL AND NEW.status IN ('scheduled', 'live', 'postponed')) EXECUTE FUNCTION ground_still_used();
+CREATE OR REPLACE TRIGGER match_ground_still_used BEFORE UPDATE ON match
+  FOR EACH ROW WHEN (NEW.ground_id IS NOT NULL AND NEW.status IN ('scheduled', 'postponed')
+                     AND (NEW.ground_id, NEW.starts_at, NEW.status) IS DISTINCT FROM (OLD.ground_id, OLD.starts_at, OLD.status))
+  EXECUTE FUNCTION ground_still_used();
+CREATE OR REPLACE TRIGGER ground_window_still_used BEFORE INSERT ON ground_window
+  FOR EACH ROW EXECUTE FUNCTION ground_still_used();
+
+/** A place typed as one of the school's grounds is that ground, so retiring it finds the session. */
+CREATE OR REPLACE FUNCTION training_session_place() RETURNS trigger AS $$
+DECLARE g ground%ROWTYPE;
+BEGIN
+  IF NEW.ground_id IS NULL AND NEW.venue IS NOT NULL AND NOT NEW.cancelled THEN
+    SELECT x.* INTO g FROM ground x
+     WHERE x.school_id = NEW.school_id AND x.retired_at IS NULL AND lower(x.name) = lower(btrim(NEW.venue)) LIMIT 1;
+    IF FOUND THEN NEW.ground_id := g.id; NEW.venue := g.name; END IF;
+  END IF;
+  IF NEW.ground_id IS NOT NULL AND NOT NEW.cancelled AND ground_is_retired(NEW.ground_id) THEN
+    RAISE EXCEPTION 'ground_retired' USING ERRCODE = 'check_violation', SCHEMA = 'public', TABLE = 'training_session', CONSTRAINT = 'ground_retired';
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER training_session_placed_new BEFORE INSERT ON training_session
+  FOR EACH ROW EXECUTE FUNCTION training_session_place();
+CREATE OR REPLACE TRIGGER training_session_placed BEFORE UPDATE ON training_session
+  FOR EACH ROW WHEN ((NEW.ground_id, NEW.venue, NEW.starts_at, NEW.cancelled) IS DISTINCT FROM (OLD.ground_id, OLD.venue, OLD.starts_at, OLD.cancelled))
+  EXECUTE FUNCTION training_session_place();
+
 -- ── Who may call what ─────────────────────────────────────────────
 DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY[]::text[];
-  own constant text[] := ARRAY['training_when(timestamptz,uuid,text)', 'training_session_rules()', 'training_session_is_on()', 'training_session_tell()'];
+  own constant text[] := ARRAY['training_when(timestamptz,uuid,text)', 'training_session_rules()', 'training_session_is_on()', 'training_session_tell()',
+    'ground_is_retired(uuid)', 'ground_in_the_way(uuid)', 'ground_retire_rules()', 'ground_still_used()', 'training_session_place()'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);

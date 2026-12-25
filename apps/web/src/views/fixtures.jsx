@@ -66,6 +66,8 @@ export function fixtureRefusal(e) {
       ? `Not booked: ${e.detail}. Choose another time or ground.`
       : "Not booked: another fixture is on that ground then. Choose another time or ground.";
   }
+  // db/230: the ground was retired since this form was drawn.
+  if (e?.code === "ground_retired") return "Not booked: that ground has been retired. Choose another.";
   // db/133: a move the status may not make, in the database's own sentence
   // ("A postponed fixture goes back on with a new date.").
   if (e?.code === "status_transition") {

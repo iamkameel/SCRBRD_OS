@@ -5743,11 +5743,14 @@ back,** nothing: the older API and app work with it.
   whoever may schedule one for that side. The side is told once for each change, old and new, in a
   notice that repeats nothing the coach wrote. One whose register is marked can be corrected and not
   cancelled. A cancelled one takes no register and no load.
+- **A ground's name** can be corrected, and **a ground retired** or brought back, by whoever may add
+  one. Past matches keep it. One with a match or session still to come is not retired, and the refusal
+  names what is in the way. `ground` gains `retired_at` and `retired_by`.
 - Its proof is db/99 §210; its walk is `browser-put-right-here`.
 
 **Paste it after db/229, as the schema owner, as one run, before the app that asks for it.** It can be
-pasted again. **To go back,** put the older API and app back: they never change these rows, so nothing
-fires.
+pasted again. **To go back,** put the older API and app back. Bring back any retired ground first: the
+older app would offer it and be refused.
 <!-- ── end db/230 ── -->
 
 ### 5 · Cloud Run, the first time
