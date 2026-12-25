@@ -138,6 +138,7 @@ function LogisticsView({ role, section = null, onNav }) {
                           {sidesLine(m)}
                         </div>
                         <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {humanDay(m.date)}{m.venue&&<> · <Icon name="map-pin"/> {m.venue}</>}</div>
+                        {trip?.pickup&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Picks up at {trip.pickup}</div>}
                       </div>
                       {/* Timing block */}
                       <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
