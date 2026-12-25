@@ -310,6 +310,7 @@ try {
   await tap("gk-now-submit"); await settle();
   ok(`the ground is saved in under eight taps (${taps})`, taps < 8 && await tid(k.page, "gk-now-saved").count() === 1);
   // What was rolled is the log's (db/231): held, for the heavy roller, and the record follows it.
+  await tid(k.page, "gk-log-roll").first().scrollIntoViewIfNeeded();
   const roll = await tid(k.page, "gk-log-roll").first().boundingBox();
   await k.page.mouse.move(roll.x + 20, roll.y + 20); await k.page.mouse.down(); await k.page.waitForTimeout(700); await k.page.mouse.up();
   await tap("gk-log-method-heavy"); await tap("gk-log-save"); await settle();

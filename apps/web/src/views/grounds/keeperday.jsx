@@ -7,16 +7,19 @@
  * its sides and its time.
  *
  * SEVEN WRITES: an entry in the log and its undo (db/231; worklog.jsx), his word (db/221), and four that stood before
- * them: a closure made and removed, the ground's standing record, the pitch report. facility.manage at the ground's school decides each, in Postgres; the buttons are left off where he does not
- * hold it, as a courtesy. What he taps is kept on the phone first and then sent (lib/groundKept.js), and what is sent
- * is the whole row as it stands with his taps over it, so nothing he left alone is blanked.
+ * them: a closure made and removed, the ground's standing record, the pitch report. facility.manage at the ground's
+ * school decides each, in Postgres; the buttons are left off where he does not hold it, as a courtesy. What he taps is
+ * kept on the phone first and then sent (kept.jsx, lib/groundKept.js). For the ground's record and the pitch report,
+ * what is sent is the whole row as it stands with his taps over it, so nothing he left alone is blanked.
  *
  * HIS WORD (slice 1): Ready, Not yet and when he looks again, Can't play and why, for a ground with a fixture today or
  * tomorrow that has not been tossed. It says who is told before it goes. It never calls a match off: the school does.
  * The screen says that the school sees what he records, with his name (Kameel, 25 Dec 2026).
  *
- * WHO UNDOES WHAT: an entry in the log, by him until midnight, and after it corrected, here or on the ground's page; a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open again" here or "Remove" on the ground's page (Fixture slots); the ground's
- * record and a pitch report, by saving again, here or, for the report, on the desk form (FieldsView).
+ * WHO UNDOES WHAT: an entry in the log, by him until midnight, and after it corrected, here or on the ground's
+ * page; a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open
+ * again" here or "Remove" on the ground's page (Fixture slots); the ground's record and a pitch report, by saving
+ * again, here or, for the report, on the desk form (FieldsView).
  */
 import { useEffect, useState } from "react";
 import { D, T, textOn } from "../../design/tokens.js";

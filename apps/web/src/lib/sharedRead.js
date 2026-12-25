@@ -20,8 +20,9 @@ export function sharedRead(resource) {
   let timer = /** @type {any} */ (null);
   let running = /** @type {Promise<void> | null} */ (null);
 
-  /** Read again now: after something was said or decided. */
+  /** Read again now: after something was said or decided. With nothing on the page showing it, the next that does reads it. @returns {Promise<void>} */
   function refresh() {
+    if (!listeners.size) { held = { ...held, at: 0 }; return Promise.resolve(); }
     running ??= (async () => {
       const me = who();
       if (!me) return;
