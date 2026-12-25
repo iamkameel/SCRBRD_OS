@@ -50,7 +50,7 @@ const GOLD = `${dbName()}_tour_gold`, SCRATCH = `${dbName()}_tour_copy`;
 const OUT = process.env.TOUR_OUT ?? "";
 const DEBUG = !!process.env.TOUR_DEBUG;
 /** The most controls pressed for one role. Reaching it is reported and fails: a tour cut short is not a tour. */
-const MOST = 400;
+const MOST = 600;
 /** How many presses from a menu entry it still looks for new controls. */
 const DEEP = Number(process.env.TOUR_DEEP ?? 5);
 
@@ -362,9 +362,15 @@ async function menuOf(/** @type {any} */ page) {
   return { dock, under, head };
 }
 
+/** Closes what is open. A page shown on the whole screen is left by its own button or the phone's back; a key sent to the page does not do it. */
+async function closeAll(/** @type {any} */ page, times = 1) {
+  await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : null)).catch(() => {});
+  for (let i = 0; i < times; i++) await page.keyboard.press("Escape").catch(() => {});
+}
+
 /** Opens a menu entry the way a thumb does. */
 async function openEntry(/** @type {any} */ page, /** @type {{ id: string }} */ e, /** @type {Record<string, string>} */ chooses = {}) {
-  await page.keyboard.press("Escape").catch(() => {});
+  await closeAll(page);
   const l = () => tid(page, e.id).first();
   if (!(await l().isVisible().catch(() => false))) {
     await tid(page, "header-account").first().click({ timeout: 4000 }).catch(() => {});
@@ -393,7 +399,7 @@ async function press(/** @type {any} */ s, /** @type {{ key: string }} */ c) {
 
 /** Back to the entry, along the path that led here. False when the way is gone. */
 async function back(/** @type {any} */ s, /** @type {any} */ entry, /** @type {{ key: string }[]} */ path) {
-  for (let i = 0; i < 3; i++) await s.page.keyboard.press("Escape").catch(() => {});
+  await closeAll(s.page, 3);
   if (!(await tid(s.page, "os-main").count())) {
     await tid(s.page, "exit-scorer").first().click({ timeout: 3000 }).catch(() => {});
     await afterReads(s.page, 600);
@@ -469,9 +475,13 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
     if (!u.startsWith(`${BASE}/api/`) || m === "OPTIONS") return;
     const what = `${m} ${bare(u.slice(BASE.length).split("?")[0])}`, status = r.status();
     const body = status >= 400 ? (await r.text().catch(() => "")).slice(0, 160) : "";
+    // A module this person has just switched off, on this tour, is refused from then on: that is the switch working.
+    const off = /"error":"module_disabled","module":"(\w+)"/.exec(body)?.[1];
+    if (off && s.writes.some((/** @type {any} */ w) => w.status < 400 && w.what === `POST /api/admin/modules/${off}/suppress`)) return;
     if (m === "GET") { if (status >= 400) s.find("request failed", `${status} ${what} ${body}`, at); return; }
     s.writes.push({ at, what, status, body });
-    if ([401, 403, 405].includes(status) || status >= 500 || (status === 404 && !body)) s.find("offered, and the server refuses it", `${status} ${what} ${body}`, at);
+    // The server's bare not_found is a route it does not have.
+    if ([401, 403, 405].includes(status) || status >= 500 || (status === 404 && (!body || body === '{"error":"not_found"}'))) s.find("offered, and the server refuses it", `${status} ${what} ${body}`, at);
   });
   try {
     if (!(await signIn(s))) { s.find("could not sign in", (await page.locator("body").innerText().catch(() => "")).slice(0, 200)); return s; }
