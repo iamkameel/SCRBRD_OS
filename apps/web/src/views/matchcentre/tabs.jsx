@@ -13,7 +13,7 @@ import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
 import { ChartTable } from "../../ui/ChartTable.jsx";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
 import { fullAnalysis } from "../../lib/matchAnalysis.js";
-import { InningsToggle } from "./scorecard.jsx";
+import { InningsToggle } from "./inningsToggle.jsx";
 import { scrollerOf } from "../../lib/toBall.js";
 import { Panel, Quiet } from "./bits.jsx";
 import { officialLines } from "../../lib/scorerDesk.js";

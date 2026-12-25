@@ -1,7 +1,8 @@
 import { ROLES } from "../design/roles.js";
 import { D, T, textOn } from "../design/tokens.js";
 import { mulberry32, strSeed } from "../lib/rng.js";
-import { can, holdsCapability } from "../rbac/index.js";
+import { holdsCapability } from "../rbac/index.js";
+import { can } from "../rbac/records.js";
 import { Modal, Pill } from "../ui/primitives.jsx";
 import { teamCodeIn } from "@scrbrd/policy/teams";
 import { Icon, isIcon } from "../ui/icons.jsx";

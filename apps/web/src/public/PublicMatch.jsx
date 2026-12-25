@@ -8,7 +8,8 @@ import { FollowOffer } from "./followOffer.jsx";
 import { humanDateTime } from "../lib/format.js";
 import { SummaryTab, CommentaryTab, PartnershipsTab } from "../views/matchcentre/tabs-core.jsx";
 import { SourcedLazy, ballsLine, shotsCaptured } from "../ui/sourcedLazy.jsx";
-import { InningsToggle, ScorecardTab } from "../views/matchcentre/scorecard.jsx";
+import { InningsToggle } from "../views/matchcentre/inningsToggle.jsx";
+import { ScorecardLater, loadScorecard } from "./scorecardTab.jsx";
 import { SuperOverScores, markedInnings } from "../views/matchcentre/scores.jsx";
 import { matchInningsOf } from "../lib/superOver.js";
 import { Panel, Quiet } from "../views/matchcentre/bits.jsx";
@@ -323,6 +324,9 @@ export function PublicMatch({ matchId, view }) {
   useEffect(() => { if (need && !fx) import("./corrections.jsx").then(setFx, () => {}); }, [need, fx]);
   const fixes = useMemo(() => (fx && story ? fx.publicFixes(data.events, story) : null), [fx, story, data.events]);
   const gaveUp = useGaveUp(data.loading);
+  // The Scorecard tab's chunk: at its own address at once, else when the match is on screen, and never early in Low data.
+  const early = tab === "scorecard" || (!!match && !low.on);
+  useEffect(() => { if (early) loadScorecard().catch(() => {}); }, [early]);
 
   // Redesign slice 14 (DESIGN_DIRECTION §2.4): a board-shaped skeleton while the first read is out, and a read that
   // takes too long becomes the error state. The state, in the body face, with the public header, a Retry, and "See
@@ -452,7 +456,7 @@ export function PublicMatch({ matchId, view }) {
         <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(TABS, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} style={{ outline: "none" }}>
           <ErrorBoundary key={tab} name={tab === "details" ? "match details" : tab}>
             {tab === "summary" ? <SummaryTab {...ctx}/>
-              : tab === "scorecard" ? <ScorecardTab {...ctx}/>
+              : tab === "scorecard" ? <ScorecardLater {...ctx}/>
               : tab === "commentary" ? <CommentaryTab {...ctx}/>
               : tab === "partnerships" ? <PartnershipsTab {...ctx}/>
               : tab === "analytics" ? <TeamAnalyticsTab {...ctx} sectors={sectors}/>

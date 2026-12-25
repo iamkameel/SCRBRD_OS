@@ -31,7 +31,7 @@ import { carriedOn, endingOf, forgetKey, heard, ranOut, signInEnded, signalNow, 
 // and only as a fallback behind the build-time variable — so a deployed build
 // with VITE_API_BASE set cannot be redirected by anything on the page.
 // `import.meta.env` is Vite's, and it is UNDEFINED under plain node — which
-// this module now reaches, because rbac/index.js imports signedIn() from here
+// this module now reaches, because rbac/demo.js imports signedIn() from here
 // to refuse client-side scoping in a live session. Optional chaining rather
 // than a bundler shim: the test runner is node, and a module the client and
 // the suites share has to load in both.
