@@ -456,6 +456,9 @@ const HAND_WRITTEN_SINCE_47 = {
   guardian_terms_record: {},
   // db/173: who wrote a boy's ID number, and when, is never public as a whole (N1).
   player_id_number_change: {},
+  // db/232: a child's number, sealed, and who used it. Nothing of either is public, that there is one included.
+  player_identity_number: {},
+  identity_number_use: {},
   // db/176: who tried to record a boy's date of birth and was refused, and when, is never public as a whole.
   player_born_refusal: {},
   // db/180: that a boy left the school, when, why and the office's note, is never public as a whole (N4).

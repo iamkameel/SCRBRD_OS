@@ -62,8 +62,11 @@ export const IDENTITY_MESSAGE = Object.freeze({
   id_country_required: "Choose the country that gave the document.",
   id_document_unreadable: "A passport or document number is 5 to 20 letters and digits.",
   numbers_not_kept_yet: "Numbers can't be kept yet. Leave the number out and give his date of birth. SCRBRD has a setting to finish first.",
+  key_wrong: "Numbers can't be kept just now: SCRBRD's setting doesn't match the numbers already on record. Nothing was saved.",
   number_on_file: "His record already has a different number. Correct it on his profile, under Identity number.",
   number_twice: "A boy with this number is already on the roster.",
+  number_in_doubt: "Check the number with the family first, then tick it as seen.",
+  no_number: "There is no number on his record to tick.",
   number_twice_in_file: "This number is on two lines. One number is one boy.",
   id_number_needs_the_office: "The school office must record this ID number.",
   id_number_disagrees_with_date_of_birth:

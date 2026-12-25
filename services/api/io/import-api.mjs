@@ -23,6 +23,9 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { createHash } from "node:crypto";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_REFUSED_BY_DB, isEighteenOn, majorityOn } from "@scrbrd/policy/date-of-birth";
 import { ageAtCutoff, parseTeam } from "@scrbrd/policy/teams";
+import { IDENTITY_KINDS, IDENTITY_MESSAGE, numberTwiceWords } from "@scrbrd/policy/identity-number";
+/** @import { IdentityKeeper, OtherBoy } from "../write/identity-number-api.mjs" */
+/** @import { IdentityNumber } from "@scrbrd/policy/identity-number" */
 import { EXCEL_SEP, parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, asPhone } from "./csv.mjs";
 /** @import { Pool, Db, Handler, ApiRequest, RawResponse, DressedError } from "../api-types.mjs" */
 /** @import { ColumnSpec, RowError } from "./csv.mjs" */
@@ -57,9 +60,8 @@ import { EXCEL_SEP, parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, 
  *                                 (`notOffice`: the words for a caller who is not the office).
  * @property {string} [office]     SQL answering one boolean `office` for the school ($1),
  *                                 asked once: is this caller the school office (db/172).
- * @property {string} [idOnFile]   SQL for a boy already on the books ($1 his id, $2 the file's
- *                                 ID number): `differs`, whether one on file is another number.
- *                                 Never returned to the caller.
+ * @property {boolean} [identity]  db/232: the kind carries an identity number, which is sealed
+ *                                 and matched by the keeper and never written by `insert` or `update`.
  * @property {string} [bornOnRecord] SQL for a boy already on the books ($1 his id): `born`, his
  *                                 date as the caller may read it (YYYY-MM-DD, or NULL), for a
  *                                 line that carries the same one (db/176, Kameel 26 Nov, Q2).
@@ -155,6 +157,12 @@ export function sideAgeWarning(born, team, today) {
 export const BORN_ON_ROSTER_IS_THE_OFFICE =
   "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line, and put no in different_boy.";
 
+/**
+ * A line's identity number (db/232): read and checked, or why not; and who at
+ * the school has it already, whatever his name there.
+ * @typedef {{ id?: IdentityNumber, refused?: string, has?: OtherBoy }} LineNumber
+ */
+
 /** The boys of one name, by side and squad number: "1XI, no. 7; U15A". @param {any[]} rows */
 const sidesOf = (rows) => rows.map((r) => [r.team_code ?? "no side", r.squad_no != null ? `no. ${r.squad_no}` : null].filter(Boolean).join(", ")).join("; ");
 
@@ -164,16 +172,33 @@ const sidesOf = (rows) => rows.map((r) => [r.team_code ?? "no side", r.squad_no 
  * empty for a new boy. A date of birth decides between two; the name never
  * does. A caller who is not the office is compared with the date only as he
  * may read it (`bornOnRecord`), so an answer tells him nothing new.
- * @param {Db} client @param {ImportDef} def @param {any[]} rows @param {Record<string, any>} v @param {boolean} office
- * @returns {Promise<{ rows: any[], refused?: undefined } | { rows?: undefined, refused: { column: string, message: string } }>}
+ *
+ * A NUMBER SAYS IT FIRST (db/232). The boy who has the line's number is him. A
+ * boy of the name whose own number is another is not, when their birthdays differ
+ * or the line says yes in different_boy; `apart` then says the two share both.
+ * @param {Db} client @param {ImportDef} def @param {any[]} rows @param {Record<string, any>} v @param {boolean} office @param {LineNumber} [n]
+ * @returns {Promise<{ rows: any[], apart?: boolean, refused?: undefined } | { rows?: undefined, refused: { column: string, message: string } }>}
  */
-async function whichBoy(client, def, rows, v, office) {
+async function whichBoy(client, def, rows, v, office, n) {
+  if (n?.has) {
+    const him = rows.filter((r) => r.id === n.has?.playerId);
+    return him.length ? { rows: him } : { refused: { column: "id_number", message: numberTwiceWords(n.has) } };
+  }
   if (!rows.length || !def.bornOnRecord) return { rows };
   const different = v.different_boy === "yes";
+  if (n?.id) {
+    const known = new Set((await client.query(`select identity_numbers_known($1::uuid[], $2, $3) as p`,
+      [rows.map((r) => r.id), n.id.kind, n.id.country])).rows.map((r) => r.p));
+    const born = n.id.carriesBorn ?? v.born ?? null;
+    const others = rows.filter((r) => known.has(r.id) && (different || (born && r.born && r.born !== String(born))));
+    const left = rows.filter((r) => !others.includes(r));
+    if (others.length && !left.length) return { rows: [], apart: others.some((r) => r.born === String(born)) };
+    rows = left;
+  }
   // SCRBRD's own id, from an exported roster sent back: the one certain match.
   const exact = v.id ? rows.filter((r) => r.id === v.id) : [];
   if (exact.length) return { rows: exact };
-  const dob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
+  const dob = resolveBirthDate({ born: v.born, idNumber: n?.id?.kind === "sa_id" ? n.id.number : null });
   // A date the line has wrong is its own refusal (`resolve`), not a question about him.
   if (rows.length === 1 && !different && !dob.ok && dob.reason !== "date_of_birth_required") return { rows };
   const his = dob.ok ? dob.born : null;
@@ -217,7 +242,7 @@ async function whichBoy(client, def, rows, v, office) {
  * drift, and the symptom is a support conversation about a column that is
  * spelled right.
  *
- * Note what is NOT here: id_number, address, guardian, height, weight. Those
+ * Note what is NOT here: address, guardian, height, weight. Those
  * are on the player table and importable in principle, and they are left out
  * of the first cut deliberately — a school's first bulk load should be the
  * roster, not every sensitive field about four hundred children in one
@@ -261,6 +286,9 @@ export const IMPORTS = {
       // is "one of these two", which a per-column `required` cannot say.
       born:          { parse: asDate },
       id_number:     { parse: asText(20) },
+      // db/232: what the number is from. Blank is a South African ID.
+      id_kind:       { parse: asOneOf(Object.keys(IDENTITY_KINDS)) },
+      id_country:    { parse: asText(2) },
       email:         { parse: asEmail },
       phone:         { parse: asPhone },
       hometown:      { parse: asText(80) },
@@ -280,13 +308,13 @@ export const IMPORTS = {
     // The template a school is given. Exactly the columns above, in an order
     // that reads like a team sheet rather than like a table definition.
     template: ["full_name", "team_code", "squad_no", "playing_role",
-               "batting_style", "bowling_arm", "bowling_style", "born", "id_number",
+               "batting_style", "bowling_arm", "bowling_style", "born", "id_number", "id_kind", "id_country",
                "email", "phone", "hometown", "joined_on", "different_boy"],
     // One value per template column, each one the parser accepts. The route's
     // old fallback row had ten values for twelve columns and spelled the hand
     // "right", so a school that copied it got four errors on its first line.
     // csv.test.mjs reads this row through the spec, so the two cannot drift.
-    example: "A Botha,1XI,7,batter,R,R,M,2011-04-07,,,,,,",
+    example: "A Botha,1XI,7,batter,R,R,M,2011-04-07,,,,,,,,",
     /**
      * One row, matched on the name — and refusing to guess when it cannot.
      *
@@ -314,9 +342,9 @@ export const IMPORTS = {
             where school_id = $1 and player_name_key(full_name) = player_name_key($2)
             order by team_code nulls last, squad_no nulls last, id`,
     insert: `insert into player (school_id, full_name, team_code, squad_no, playing_role,
-                                 batting_style, bowling_arm, bowling_style, born, id_number,
+                                 batting_style, bowling_arm, bowling_style, born,
                                  email, phone, hometown)
-             values ($1, btrim($2), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             values ($1, btrim($2), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
              returning id`,
     // coalesce on every column, so a file that carries only names and teams
     // does not blank the birthdays somebody typed in by hand last term. A
@@ -352,14 +380,12 @@ export const IMPORTS = {
                     bowling_arm = coalesce($7, bowling_arm),
                     bowling_style = coalesce($8, bowling_style),
                     born = coalesce($9, born),
-                    -- The number on file stands (db/172 review S1): a file's
-                    -- number fills one that is missing and never replaces one,
-                    -- so the number on his record goes on deciding his date.
-                    id_number = coalesce(id_number, $10),
-                    email = coalesce($11, email),
-                    phone = coalesce($12, phone),
-                    hometown = coalesce($13, hometown)
-              where id = $14 and school_id = $1 returning id`,
+                    -- No ID number: that is the keeper's to write (db/232). A
+                    -- file's fills one that is missing and never replaces one.
+                    email = coalesce($10, email),
+                    phone = coalesce($11, phone),
+                    hometown = coalesce($12, hometown)
+              where id = $13 and school_id = $1 returning id`,
     // Asked before each row's write, so the membership the row opens carries
     // the day the school gives, or the season's start for a new boy. Set for
     // every row: the setting lives for the whole file's transaction, and a
@@ -373,8 +399,7 @@ export const IMPORTS = {
     // to a reader of it, NULL to anyone else), for a line that carries the
     // same one (Kameel, 26 Nov 2026, Q2).
     bornOnRecord: `select to_char(m.born, 'YYYY-MM-DD') as born from player_masked m where m.id = $1`,
-    idOnFile: `select p.id_number is not null and p.id_number is distinct from $2 as differs
-                 from player p where p.id = $1`,
+    identity: true,
     refusals: {
       id_number_disagrees_with_date_of_birth: { column: "born",
         message: "The ID number on his record carries a different date of birth. One of them belongs to somebody else; " +
@@ -400,7 +425,7 @@ export const IMPORTS = {
     },
     adults: true,
     params: (school, v) => [school, v.full_name, v.team_code, v.squad_no, v.playing_role,
-                            v.batting_style, v.bowling_arm, v.bowling_style, v.born, v.id_number,
+                            v.batting_style, v.bowling_arm, v.bowling_style, v.born,
                             v.email, v.phone, v.hometown],
 
     /**
@@ -417,14 +442,13 @@ export const IMPORTS = {
      * carrying only names and teams is a legitimate thing to send.
      */
     resolve: (v, existing) => {
-      const dob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
+      const dob = resolveBirthDate({ born: v.born, idNumber: v.id_kind == null || v.id_kind === "sa_id" ? v.id_number : null });
       if (!dob.ok) {
         if (dob.reason === "date_of_birth_required" && existing?.born) return { ok: true };
         return { ok: false, column: dob.field,
                  message: BIRTH_DATE_MESSAGE[dob.reason] ?? dob.reason };
       }
       v.born = dob.born;
-      v.id_number = dob.idNumber;
       return { ok: true, warning: dob.warning };
     },
   },
@@ -602,6 +626,42 @@ export const IMPORTS = {
 
 
 /**
+ * The identity numbers a file carries, by its line.
+ * @param {Pool} pool @param {string} secret @param {string | undefined} bearer @param {string} school
+ * @param {{ line: number, values: Record<string, any> }[]} rows @param {IdentityKeeper} numbers
+ * @returns {Promise<Map<number, LineNumber>>}
+ */
+async function numbersOf(pool, secret, bearer, school, rows, numbers) {
+  /** @type {Map<number, LineNumber>} */ const out = new Map();
+  /** @type {Map<string, number>} */ const seen = new Map();
+  for (const { line, values: v } of rows) {
+    if (!v.id_number) continue;
+    try {
+      const id = numbers.read({ idNumber: v.id_number, idKind: v.id_kind, idCountry: v.id_country });
+      if (!id) continue;
+      const key = `${id.kind} ${id.country} ${id.number}`;
+      if (seen.has(key)) out.set(line, { refused: `${IDENTITY_MESSAGE.number_twice_in_file} It is on line ${seen.get(key)} too.` });
+      else { seen.set(key, line); out.set(line, { id }); }
+    } catch (/** @type {any} */ e) {
+      out.set(line, { refused: IDENTITY_MESSAGE[e.message] ?? BIRTH_DATE_MESSAGE[e.message] ?? "That ID number can't be read." });
+    }
+  }
+  const asked = [...out.values()].filter((n) => n.id);
+  if (!asked.length) return out;
+  try {
+    const has = await runAsPrincipal(pool, secret, bearer, (client) =>
+      numbers.who(client, school, asked.map((n) => /** @type {IdentityNumber} */ (n.id)), "import"));
+    asked.forEach((n, i) => { const him = has.get(i); if (him) n.has = him; });
+  } catch (/** @type {any} */ e) {
+    // Not the office: each line says so below. A key that doesn't match the
+    // numbers on record: none can be matched, so none is kept.
+    if (e?.message === "identity_key_wrong") asked.forEach((n) => { n.refused = IDENTITY_MESSAGE.key_wrong; });
+    else if (e?.code !== "42501") throw e;
+  }
+  return out;
+}
+
+/**
  * Read a file and say what would happen, or make it happen.
  *
  * Returns the same shape either way — counts, per-row errors, unknown columns —
@@ -611,8 +671,9 @@ export const IMPORTS = {
  * @param {string | undefined} kind
  * @param {{ csv?: unknown, schoolId?: string, commit?: unknown, adultsChecked?: unknown }} body  the request body as sent;
  *   `adultsChecked`: the office's tick, the hash of the lines it has checked (db/173)
+ * @param {IdentityKeeper} numbers
  */
-export async function runImport(pool, secret, bearer, kind, { csv, schoolId, commit, adultsChecked }) {
+export async function runImport(pool, secret, bearer, kind, { csv, schoolId, commit, adultsChecked }, numbers) {
   const def = Object.hasOwn(IMPORTS, /** @type {string} */ (kind)) ? IMPORTS[/** @type {string} */ (kind)] : undefined;   // an absent kind finds nothing, as "undefined"
   if (!def) { const e = /** @type {DressedError} */ (new Error("unknown_import")); e.status = 404; throw e; }
   if (def.needsSchool && !(typeof schoolId === "string" && UUID.test(schoolId))) {
@@ -624,6 +685,13 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
 
   const parsed = parseCsv(csv);
   const { rows, errors, unknown } = mapRows(parsed, def.spec);
+
+  // Every number in the file is read and matched once, before the file's own
+  // transaction and in one that commits: a dry run writes nothing, and that the
+  // numbers were compared stays in the use log. The office's; from anyone else
+  // the lines are refused below, unread.
+  /** @type {Map<number, LineNumber>} */
+  const lineNumber = def.identity ? await numbersOf(pool, secret, bearer, String(schoolId), rows, numbers) : new Map();
 
   // A FILE WITH ANY ERROR IS NEVER COMMITTED, even when asked. The caller
   // cannot opt into a partial load — that is the whole safety property, and
@@ -688,7 +756,8 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
         // order: the refusal comes from the policy, and this path never learns
         // whether the row it could not see exists.
         const called = (await client.query(def.find, [schoolId, values.full_name])).rows;
-        const which = await whichBoy(client, def, called, values, office);
+        const number = lineNumber.get(line);
+        const which = await whichBoy(client, def, called, values, office, office && !number?.refused ? number : undefined);
         if (which.refused) { refused.push({ line, ...which.refused }); continue; }
         const found = { rows: which.rows, rowCount: which.rows.length };
         // The per-row rule runs HERE rather than at parse time, because it
@@ -706,7 +775,7 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
         // A new boy's ID number is the office's too (db/173; Kameel, 25 Nov
         // 2026: an ID number, first or not, is the office's to write), in the
         // same words.
-        if (def.idOnFile && found.rowCount === 0 && values.id_number && !office) {
+        if (def.identity && found.rowCount === 0 && values.id_number && !office) {
           refused.push({ line, column: "id_number",
             message: "An ID number is the school office's to record. Leave id_number blank on this line." });
           continue;
@@ -730,19 +799,12 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
           }
           values.born = null;
         }
-        if (def.idOnFile && found.rowCount === 1 && values.id_number) {
-          if (!office) {
-            refused.push({ line, column: "id_number",
-              message: "An ID number for a boy already on the roster is the school office's to record. Leave id_number blank on this line." });
-            continue;
-          }
-          const differs = (await client.query(def.idOnFile, [found.rows[0].id, String(values.id_number).replace(/\s/g, "")])).rows[0]?.differs;
-          if (differs) {
-            refused.push({ line, column: "id_number",
-              message: "His record already carries a different ID number. A file does not replace it; check it against his documents." });
-            continue;
-          }
+        if (def.identity && found.rowCount === 1 && values.id_number && !office) {
+          refused.push({ line, column: "id_number",
+            message: "An ID number for a boy already on the roster is the school office's to record. Leave id_number blank on this line." });
+          continue;
         }
+        if (number?.refused) { refused.push({ line, column: "id_number", message: number.refused }); continue; }
         const checked = def.resolve ? def.resolve(values, found.rows[0] ?? null) : /** @type {{ ok: true, warning?: undefined }} */ ({ ok: true });
         if (!checked.ok) {
           refused.push({ line, column: checked.column, message: checked.message });
@@ -777,24 +839,34 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
         }
         const resolved = /** @type {NonNullable<ImportDef["params"]>} */ (def.params)(schoolId, values);
         if (def.joinedOn) await client.query(def.joinedOn, [found.rowCount === 1, values.joined_on ?? null]);
+        if (def.identity) await client.query(`select set_config('app.new_boy_number', $1, true)`,
+          [which.apart && number?.id ? `${number.id.kind} ${number.id.country}` : ""]);
         const r = found.rowCount === 1
           ? await client.query(/** @type {string} */ (def.update), [...resolved, found.rows[0].id])
           : await client.query(/** @type {string} */ (def.insert), resolved);
         if (!r.rowCount) {
           // No row and no error is the policy declining silently.
           refused.push({ line, column: null, message: "not permitted at this school" });
-        } else if (found.rowCount === 1) updated += 1;
-        else inserted += 1;
+        } else {
+          if (number?.id) await numbers.put(client, { playerId: r.rows[0].id, schoolId: String(schoolId), id: number.id, given: "import" });
+          if (found.rowCount === 1) updated += 1;
+          else inserted += 1;
+        }
       } catch (/** @type {any} */ e) {
         // 42501 is the policy; everything else is a constraint the CSV could
         // not know about. Both are reported against the line in their file.
         // A refusal the kind names (db/172's, on a birthday) is read first:
         // its own words, on its own column.
-        const named = BORN_REFUSED_BY_DB.includes(e.message) ? def.refusals?.[e.message] : undefined;
+        const named = BORN_REFUSED_BY_DB.includes(e.message) ? def.refusals?.[e.message]
+          // The keeper's own refusals (db/232), which carry a status and no SQLSTATE.
+          : e.message === "number_on_file" ? { column: "id_number", message: "His record already carries a different ID number. A file does not replace it; check it against his documents. "
+              + "If this is another boy of the same name, put yes in different_boy." }
+          : !e.code && typeof e.status === "number" ? { column: "id_number", message: e.other ? numberTwiceWords(e.other) : IDENTITY_MESSAGE[e.message] ?? BIRTH_DATE_MESSAGE[e.message] ?? "That ID number was not kept." }
+          : undefined;
         // Never a Postgres `detail`, which for a constraint can list the
         // failing row's columns: the message alone (a constraint's name, or
         // the database's own sentence for the line).
-        refused.push(named ? { line, column: named.column, message: (!office && named.notOffice) || named.message } : { line, column: null,
+        refused.push(named ? { line, column: named.column, message: (!office && "notOffice" in named && named.notOffice) || named.message } : { line, column: null,
           message: e.code === "42501" ? "not permitted at this school"
                  : (e.message || `refused by the database (${typeof e.code === "string" ? e.code : "error"})`) });
         // The savepoint has to be rolled back before the transaction will
@@ -843,16 +915,16 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
 }
 
 /**
- * @param {{ pool: Pool, secret: string }} deps
+ * @param {{ pool: Pool, secret: string, numbers: IdentityKeeper }} deps
  * @returns {{ run: Handler, template: (req: ApiRequest, res: RawResponse) => unknown }}
  */
-export function importRoutes({ pool, secret }) {
+export function importRoutes({ pool, secret, numbers }) {
   return {
     // POST /import/:kind { csv, schoolId, commit }
     run: async (req, res) => {
       try {
         const out = await runImport(pool, secret, req.headers?.authorization,
-                                    req.params.id, req.body || {});
+                                    req.params.id, req.body || {}, numbers);
         // 200 for a dry run as well as a commit: a report is a successful
         // answer to "what would this do", and a 4xx would make a client treat
         // a perfectly good validation pass as a failure.

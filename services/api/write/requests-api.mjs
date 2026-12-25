@@ -23,6 +23,8 @@ import { runAsPrincipal, issueLoginCode } from "../auth/auth-db.mjs";
 import { COOLDOWN_WORDS, PUPIL_WAITING_WORDS } from "./register-api.mjs";
 import { formOf, recordFormOnFile } from "./pupil-signin-api.mjs";
 import { bornOf, familyClaim } from "./family-register-api.mjs";
+import { readIdentityNumber } from "@scrbrd/policy/identity-number";
+/** @import { IdentityKeeper } from "./identity-number-api.mjs" */
 import { inviteTag } from "./team-invite-api.mjs";
 import { NO_CODE_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
@@ -108,8 +110,8 @@ export const SCHOOL_DECIDE_STATUS = {
 // 422 before the database is asked.
 export const SCHOOL_ASK_JOBS = Object.freeze(["coach", "teacher", "sport", "office", "head", "parent", "other"]);
 
-/** @param {RouteDeps} deps @returns {Record<string, Handler>} */
-export function requestRoutes({ pool, secret }) {
+/** @param {RouteDeps & { numbers: IdentityKeeper }} deps @returns {Record<string, Handler>} */
+export function requestRoutes({ pool, secret, numbers }) {
   /** @param {(req: ApiRequest) => Promise<unknown>} fn @returns {Handler} */
   const handle = (fn) => async (req, res) => {
     try { res.json(await fn(req)); }
@@ -152,7 +154,7 @@ export function requestRoutes({ pool, secret }) {
     // GET /api/schools — id and name, for choosing one.
     schools: handle(async () => ({ rows: (await pool.query(`select * from public_schools()`)).rows })),
 
-    // POST /api/requests { role, schoolId, teamCode?, playerId?, note?, born?, invite? } — a signed-in person asks for another role
+    // POST /api/requests { role, schoolId, teamCode?, playerId?, note?, born?, idNumber?, idKind?, idCountry?, invite? } — a signed-in person asks for another role
     //
     // A TEAM LINK (db/196, INVITE_LINKS §4): `invite`, the token of the link
     // the asker came through, tags the request before the family list is
@@ -176,13 +178,19 @@ export function requestRoutes({ pool, secret }) {
       const player = b.playerId == null ? null : String(b.playerId);
       if (player && !UUID.test(player)) throw err("player_invalid");
       const born = bornOf(b.born);
+      // db/232, the seventh condition: a parent may type the child's ID number.
+      // One that can't be a number is said at once, which tells her nothing of
+      // any child. What goes on is its fingerprint, compared and dropped.
+      const typed = f.role === "guardian" ? readIdentityNumber({ kind: b.idKind, country: b.idCountry, number: b.idNumber }) : null;
+      if (typed && !typed.ok) throw err(typed.reason, 422);
+      const number = typed?.ok ? { fingerprint: numbers.fingerprint(f.school, typed), keyId: numbers.fingerprintKeyId } : null;
       return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
         const { rows } = await client.query(
           `insert into role_request (person_id, role, school_id, team_code, player_id, note)
            values (app_user_id(), $1, $2, $3, $4, $5) returning id, state`, [f.role, f.school, f.team, player, f.note]);
         if (!rows.length) throw err("not_permitted", 403);
         const invite = await inviteTag(client, rows[0].id, b.invite);
-        const family = await familyClaim(client, rows[0].id, f.role, born);
+        const family = await familyClaim(client, rows[0].id, f.role, born, number);
         return { id: rows[0].id, state: family === "sent" ? rows[0].state : "granted", family, invite };
       });
     }),
