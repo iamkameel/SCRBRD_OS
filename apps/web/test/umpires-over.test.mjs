@@ -8,6 +8,7 @@
  */
 import * as S from "@scrbrd/scoring";
 import { Pad, squadOf } from "../../../packages/scoring/test/umpire-pad.mjs";
+import { undoWords } from "../src/scorer/prompts.js";
 import { absentWords, comingIn, noMoreBatters, notBeenIn, sideOf, umpireCalls, undoTogether } from "../src/scorer/umpiresOver.js";
 import { closeToTakeBack } from "../src/scorer/takeBack.js";
 import { landsTooSoon } from "../src/scorer/tapGuard.js";
@@ -138,6 +139,12 @@ console.log("\nOne tap, one Undo, and the number he said");
   ok("the absent boy turns up: his arrival and his batting are one Undo", undoTogether(p.log).count === 2 && undoTogether(p.log).shown?.striker === "A3" && p.inn.sideSize === 11);
   p.undo().undo();
   ok("...and undone he is absent again", p.inn.absent[0]?.id === "A3" && p.inn.sideSize === 10);
+  // A ball and the five runs it cost are one tap, so one Undo takes both; five awarded on their own are one event.
+  const five = { kind: "penalty", id: "pen", runs: 5, toBattingTeam: false, clientTs: now }, dot = { kind: "ball", id: "dot", type: "run", value: 0, clientTs: now };
+  ok("deliberate short running: the ball and its five go back together", undoTogether([dot, five]).count === 2 && undoTogether([dot, five]).shown?.withBall === true);
+  ok("...and the key says both", undoWords(undoTogether([dot, five]).shown, p.inn) === "the ball and 5 penalty runs");
+  ok("five awarded on their own, later: the runs only", undoTogether([{ ...dot, clientTs: now - 5000 }, five]).count === 1);
+  ok("a suspension taken back is named", undoWords({ kind: "bowler_suspended", bowler: null }, p.inn) === "the umpires suspending the bowler", undoWords({ kind: "bowler_suspended", bowler: null }, p.inn));
   const n = new Pad().out();
   ok("no number said: one event, and he is one more", comingIn(at(n), 0, "New Boy", bat("New Boy")).length === 1);
   const f = new Pad();

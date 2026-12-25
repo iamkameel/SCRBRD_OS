@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { BatsmanChart, BowlerChart, ManhattanChart, RunRateChart, WormChart } from "./charts.jsx";
 import { areaWords } from "./field.js";
@@ -268,6 +268,27 @@ function UndoKey({what,onUndo,testid,lead=null}){
   );
 }
 
+/**
+ * Full capture's three steps are different heights, and the keys tapped last
+ * (Skip shot, Bat Order) are at the foot of the tallest: the next step, and the
+ * Undo above it, were left off the top of a phone. So when the step changes or
+ * something goes in, they come back under the board, if they are not in view.
+ */
+function useStepInView(step,entry){
+  const ref=useRef(null),was=useRef(null);
+  useLayoutEffect(()=>{
+    const key=`${step}|${entry}`,first=was.current==null,same=was.current===key;
+    was.current=key;
+    const el=ref.current;
+    if(first||same||!el)return;
+    const box=sel=>{const n=document.querySelector(sel);return n&&getComputedStyle(n).position==="sticky"?n.getBoundingClientRect().bottom:0;};
+    const under=Math.max(box('[data-testid="pad-titlebar"]'),box(".pad-pin"),box(".pad-pin-board"));
+    const top=el.getBoundingClientRect().top;
+    if(top<under||top>window.innerHeight*0.7)window.scrollBy(0,top-under-8);
+  },[step,entry]);
+  return ref;
+}
+
 /* ═══════════════════════════════════════════════════════
    SCORING PANEL  (pro mode: batsmen, bowler, hub, commentary)
    The score itself is on the board above the pad (pad.jsx), drawn once;
@@ -279,6 +300,7 @@ function ScoringPanel({inn,innings,events,curIn,match,hubStage,hubShot,hubApproa
   const bat1=inn?.batsmen.find(b=>b.id===inn.striker);
   const bat2=inn?.batsmen.find(b=>b.id===inn.nonStriker);
   const bow=inn?.bowlers.find(b=>b.id===inn.bowler);
+  const stepRef=useStepInView(hubStage,undoWhat);
   return (
     <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
       <Card accent={D.emerald}>
@@ -332,7 +354,7 @@ function ScoringPanel({inn,innings,events,curIn,match,hubStage,hubShot,hubApproa
       {/* Undo, where the eye is when the wrong score has just gone in: above the
           next ball's keys, never under the commentary, and saying what it takes
           back as the pad's own Undo does (pad.jsx Strip). */}
-      <UndoKey what={undoWhat} onUndo={onUndo} testid="pro-undo"/>
+      <div ref={stepRef} style={{display:"grid"}}><UndoKey what={undoWhat} onUndo={onUndo} testid="pro-undo"/></div>
       <ScoringHub
         inn={inn} innings={innings} curIn={curIn} match={match}
         hubStage={hubStage} hubShot={hubShot} hubApproach={hubApproach}

@@ -327,7 +327,8 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
       // Only restore focus if it is still somewhere in this sheet; if the
       // caller has already moved it deliberately, leave it alone.
       if (panel.current?.contains(document.activeElement) || document.activeElement === document.body) {
-        returnTo.current?.focus?.();
+        // Without a scroll: the sheet moved nothing, and what it wrote (and its Undo) may be the thing to see.
+        returnTo.current?.focus?.({ preventScroll: true });
       }
     };
   }, []);

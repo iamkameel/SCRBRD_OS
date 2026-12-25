@@ -244,17 +244,22 @@ export function WhoToRing({ child, role }) {
   const mayManage = holds(role, "player.emergency.manage");
   const [form, setForm] = useState(null);
   const [said, setSaid] = useState("");
+  // The one just removed, until something else is done here: Remove sits beside Change, and a number a
+  // school rings in an emergency must come back in one tap, not from memory.
+  const [removed, setRemoved] = useState(null);
   const others = whoElseHolds("player.emergency.read");
-  const save = async () => {
+  const asForm = (c) => ({ priority: String(c.priority), name: c.name, relationship: c.relationship,
+    phone: c.phone, phoneAlt: c.phoneAlt ?? "", email: c.email ?? "", note: c.note ?? "" });
+  const save = async (f = form) => {
     setSaid("");
     try {
-      await api(`/api/players/${child.id}/emergency-contacts`, { method: "POST", body: { ...form, priority: Number(form.priority) } });
-      setForm(null); setNonce((n) => n + 1);
+      await api(`/api/players/${child.id}/emergency-contacts`, { method: "POST", body: { ...f, priority: Number(f.priority) } });
+      setForm(null); setRemoved(null); setNonce((n) => n + 1);
     } catch (e) { setSaid(SAY[e.code] ?? "Not saved. Check the number and try again."); }
   };
-  const retire = async (id) => {
-    setSaid("");
-    try { await api(`/api/emergency-contacts/${id}/retire`, { method: "POST" }); setNonce((n) => n + 1); }
+  const retire = async (c) => {
+    setSaid(""); setRemoved(null);
+    try { await api(`/api/emergency-contacts/${c.id}/retire`, { method: "POST" }); setRemoved(asForm(c)); setNonce((n) => n + 1); }
     catch { setSaid("Not removed. Try again."); }
   };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -272,14 +277,19 @@ export function WhoToRing({ child, role }) {
           {c.note && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{c.note}</span>}
           {mayManage && (
             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", marginTop: T.space.xs }}>
-              <Action testid={`contact-edit-${c.id}`} onClick={() => setForm({ priority: String(c.priority), name: c.name, relationship: c.relationship,
-                phone: c.phone, phoneAlt: c.phoneAlt ?? "", email: c.email ?? "", note: c.note ?? "" })}>Change</Action>
-              <Action testid={`contact-retire-${c.id}`} onClick={() => retire(c.id)}>Remove</Action>
+              <Action testid={`contact-edit-${c.id}`} onClick={() => setForm(asForm(c))}>Change</Action>
+              <Action testid={`contact-retire-${c.id}`} onClick={() => retire(c)}>Remove</Action>
             </div>
           )}
         </div>
       ))}
       {said && <p role="alert" style={{ ...T.role.body, color: T.semantic.criticalText, margin: 0 }}>{said}</p>}
+      {removed && !form && (
+        <div role="status" data-testid="contact-removed" style={{ display: "flex", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>
+          <span style={{ ...T.role.body, color: T.content.primary }}>{removed.name} is removed.</span>
+          <Action testid="contact-put-back" onClick={() => save(removed)}>Undo: put {removed.name} back</Action>
+        </div>
+      )}
       {mayManage && !form && (
         <div><Action testid="contact-add" onClick={() => setForm({ priority: String(free), name: "", relationship: "mother", phone: "", phoneAlt: "", email: "", note: "" })}>Add a number</Action></div>
       )}

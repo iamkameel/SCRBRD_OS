@@ -775,6 +775,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // name typed, sees the Board move, finds it under Now after a reload and a
   // sign-in, and at the result is offered the school, never during play.
   "browser-first-score",
+  // A scorer slips, and puts it right where he stands (25 Dec 2026): the
+  // likeliest slips in all three ways of scoring at 390, each with its way back on
+  // the screen, saying what it takes back, and the book as it was after one tap.
+  "browser-slips",
   // The first run, slice 3a (EXPERIENCE_PASS §2.2–§2.8; Q6, Q13): the home
   // page's first screen in each state of the public read (the live board and its
   // sentence first, one tap to the match; Today; a result; the film), its three
