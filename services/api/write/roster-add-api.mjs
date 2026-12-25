@@ -58,14 +58,14 @@ const oneOf = (/** @type {unknown} */ v, /** @type {string[]} */ allowed, /** @t
  */
 export async function sameName(client, { schoolId, name, born, except = null, different }) {
   const { rows } = await client.query(
-    `select player_id, team_code, squad_no, born_year, same_birth, no_birth, has_left
+    `select player_id, team_code, squad_no, born_year, same_birth, no_birth, has_left, his_no_birth
        from player_namesakes($1::uuid, $2, $3::date, $4::uuid)`, [schoolId, name, born, except]);
   if (!rows.length) return;
   const others = rows.map((/** @type {any} */ r) => ({ playerId: r.player_id, teamCode: r.team_code, squadNo: r.squad_no, bornYear: r.born_year, left: r.has_left }));
   const say = (/** @type {string} */ code, status = 422) => Object.assign(err(code, status), { others });
   if (rows.some((/** @type {any} */ r) => r.same_birth === true)) throw say("same_boy");
   if (!different) throw say("same_name", 409);
-  if (!born) throw say("this_boy_has_no_birth");
+  if (rows[0].his_no_birth) throw say("this_boy_has_no_birth");
   if (rows.some((/** @type {any} */ r) => r.no_birth)) throw say("other_boy_has_no_birth");
 }
 

@@ -200,12 +200,10 @@ export function rosterRoutes({ pool, secret, onChange }) {
         const c = cleanPlayerName((req.body || {}).fullName);
         if (!c.ok) throw err(c.reason);
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
-          // His own school and date, read as the owner of neither: the date
-          // goes only into the comparison, and never into the answer.
           const { rows: [him] } = await client.query(
-            `select school_id, to_char(born, 'YYYY-MM-DD') as born from player where id = $1`, [req.params.id]);
+            `select school_id from player where id = $1`, [req.params.id]);
           if (!him) throw err("not_permitted", 403);
-          await sameName(client, { schoolId: him.school_id, name: c.name, born: him.born, except: String(req.params.id),
+          await sameName(client, { schoolId: him.school_id, name: c.name, born: null, except: String(req.params.id),
                                    different: (req.body || {}).differentBoy === true });
           const { rows } = await client.query(
             `update player set full_name = $2 where id = $1

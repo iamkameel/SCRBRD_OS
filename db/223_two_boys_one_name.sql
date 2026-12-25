@@ -86,11 +86,14 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 -- born_year and same_birth only to one who may read his date (player_masked's
 -- own answer); no_birth says a date is missing, never what one is.
 CREATE OR REPLACE FUNCTION player_namesakes(p_school uuid, p_name text, p_born date, p_except uuid DEFAULT NULL)
-RETURNS TABLE (player_id uuid, team_code text, squad_no integer, born_year integer, same_birth boolean, no_birth boolean, has_left boolean) AS $$
+RETURNS TABLE (player_id uuid, team_code text, squad_no integer, born_year integer, same_birth boolean, no_birth boolean, has_left boolean, his_no_birth boolean) AS $$
   SELECT p.id, p.team_code, p.squad_no::integer, extract(year FROM m.born)::integer,
-         CASE WHEN m.born IS NOT NULL THEN m.born = p_born END, p.born IS NULL,
-         EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id) AND p.team_code IS NULL
+         CASE WHEN m.born IS NOT NULL THEN m.born = him.born END, p.born IS NULL,
+         EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id) AND p.team_code IS NULL,
+         him.born IS NULL
     FROM player p LEFT JOIN player_masked m ON m.id = p.id
+    -- On a rename the date is the boy's own, read here and never handed out.
+    CROSS JOIN (SELECT coalesce(p_born, (SELECT x.born FROM player x WHERE x.id = p_except AND x.school_id = p_school)) AS born) him
    WHERE p.school_id = p_school AND player_name_key(p.full_name) = player_name_key(p_name)
      AND p.id IS DISTINCT FROM p_except
      AND app_can('player.profile.manage', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
