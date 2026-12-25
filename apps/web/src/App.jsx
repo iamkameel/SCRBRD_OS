@@ -574,7 +574,8 @@ export default function SCRBRD_OS() {
   const closePad = () => {
     // Nobody signed in under it (a refresh, or the time ran out): the sign-in page, with the way back to scoring on
     // it, so that a pad with no signal is never closed for good.
-    if (!inDemo() && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
+    // Still signed in and only waiting for a signal: the page that says so (`opening`), which has the same way back.
+    if (!inDemo() && !opening && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
     // A pad reopened by the restore goes to the page its Back named: Home.
     if (padDirect && appState === "app") replacePage(homeFor(role));
     setPadDirect(false);
