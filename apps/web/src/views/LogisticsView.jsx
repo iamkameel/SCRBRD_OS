@@ -199,10 +199,15 @@ function LogisticsView({ role, section = null, onNav }) {
 
                     {/* Passenger manifest */}
                     {isManifest&&(()=>{
-                      const team = m.homeTeam.includes("1XI")?PLAYERS.filter(p=>p.team==="1XI"):m.homeTeam.includes("U15")?PLAYERS.filter(p=>p.team==="U15A"):PLAYERS.filter(p=>p.team==="U13A");
+                      // This fixture's own side, at the school whose bus it is; never another side's boys.
+                      const team = PLAYERS.filter(p=>p.team&&(p.team===m.homeTeam||m.homeTeam.endsWith(` ${p.team}`))&&(!p.school||!m.schoolId||p.school===m.schoolId));
                       const teamCoaches = COACHES.filter(c=>team.some(p=>c.team===p.team));
                       const allPassengers = [...team.map(p=>({name:p.name,type:"Player",team:p.team})), ...teamCoaches.map(c=>({name:c.name,type:"Coach",team:c.team}))];
                       const cap = vehicle?.capacity ?? null;
+                      // No name at all is a list this account is not shown, not an empty bus.
+                      if (!allPassengers.length) return (
+                        <p data-testid="trip-manifest-not-shown" style={{margin:"12px 0 0",fontFamily:D.body,fontSize:"14px",color:D.textSecondary}}>No name on this side is shown to this account. Its coach or team manager has the list.</p>
+                      );
                       return (
                         <div style={{marginTop:"12px",padding:"14px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.teal}22`}}>
                           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"12px"}}>
