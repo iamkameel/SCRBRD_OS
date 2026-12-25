@@ -12,6 +12,8 @@
  * What counts as a caller: the address as the source writes it, in quotes or
  * a template. A `${…}` in it stands for an id, or for a word that is written
  * in quotes in the same file (`/api/second-step/${what}` and "challenge").
+ * The named reads behind GET /api/read/:resource are held to the same, by name:
+ * a screen that asks for one writes its name in quotes, or in the address.
  * The pad's `${this.base}` is a match or a pilot match (lib/sync.js). A comment
  * is not a caller. This says that a screen asks, not who may, and it does not
  * tell a GET from a POST on one address.
@@ -23,6 +25,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mountedRoutes } from "./mounted-routes.mjs";
+import { READ_QUERIES } from "../services/api/read/read-api.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = join(ROOT, "apps", "web", "src");
@@ -39,7 +42,7 @@ const NO_SCREEN = {
   "POST /api/matches/:id/weather": "a match's weather has no screen yet",
   "POST /api/admin/reward-weights/:id": "the platform's own setting, set by hand",
   "POST /api/matches/:id/broadcast": "the broadcast overlay has no screen yet",
-  "POST /api/matches/:id/officials": "appointing an umpire or a scorer: its screen is being built",
+  "POST /api/matches/:id/officials": "the older form; the fixture names an umpire or a scorer through officials/add",
   "POST /api/notifications/:id/push": "closed for good (410): a notice reaches phones by itself",
   "GET /api/schools/:id/date-of-birth/links": "the links a corrected date of birth dated: no screen yet",
   "POST /api/clearances": "recording an adult's clearance has no screen yet",
@@ -77,6 +80,27 @@ const NO_SCREEN = {
 
 /** Files whose one address ends in a word their caller passes in. */
 const HELPERS = ["lib/phoneStep.js"];
+
+/** Named reads no screen asks for, each with why. @type {Record<string, string>} */
+const NO_READER = {
+  live_score: "the score is folded from the ball log on the phone",
+  shot_points: "the wagon wheel draws from the ball log; the stored points have no screen yet",
+  shot_point_coverage: "goes with the stored points",
+  competition_divisions: "a league in divisions has no screen yet",
+  competition_discipline: "a league organiser's view of conduct has no screen yet",
+  side_discipline: "a coach's view of his side's conduct has no screen yet",
+  scouting_candidates: "scouting has no screens yet",
+  broadcast_state: "the broadcast overlay has no screen yet",
+  availability_history: "the answers a new answer replaced: no screen yet",
+  roster_on: "the side as it stood on another day: no screen yet",
+  trip_contacts: "who to ring for each boy on a bus: no screen yet",
+  load_weeks: "a boy's weekly load as a chart: no screen yet",
+  bowling_breaches: "the over limits passed, as a list: no screen yet",
+  clearance_requirements: "the register already says which checks each person needs",
+  memberships: "which sides a boy has been in, by date: no screen yet",
+  band_changes: "who changes age group this year: no screen yet",
+  my_terms_due: "her Family page asks for the terms from the read of her children",
+};
 
 /** The source with its comments blanked, so a route named in one is not a caller. */
 const code = (/** @type {string} */ s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
@@ -154,11 +178,15 @@ for (const r of routes) seen.set(name(r), sources.filter((s) => s.at.some((a) =>
 if (process.argv.includes("--list")) for (const [r, by] of seen) console.log(`${r} => ${by.slice(0, 4).join(" ") || "NO SCREEN"}`);
 
 const shut = [...seen].filter(([, by]) => !by.length).map(([r]) => r);
+const asked = (/** @type {string} */ n) => sources.some((s) => new RegExp(`["'\`]${n}["'\`]|/api/read/${n}\\b`).test(s.src));
+const reads = Object.keys(READ_QUERIES), unread = reads.filter((n) => !asked(n));
 const problems = [
+  ...unread.filter((n) => !NO_READER[n]).map((n) => `no screen asks for the read ${n}: give it one, or say why not in tools/check-doors.mjs`),
+  ...Object.keys(NO_READER).filter((n) => !unread.includes(n)).map((n) => `the read ${n} is excused and ${reads.includes(n) ? "a screen asks for it" : "the server has none"}: take its line out`),
   ...shut.filter((r) => !NO_SCREEN[r]).map((r) => `no screen calls ${r}: give it one, or say why not in tools/check-doors.mjs`),
   ...Object.keys(NO_SCREEN).filter((r) => !seen.has(r)).map((r) => `${r} is excused and the server does not mount it: take its line out`),
   ...Object.keys(NO_SCREEN).filter((r) => seen.get(r)?.length).map((r) => `${r} is excused and ${seen.get(r)[0]} calls it: take its line out`),
 ];
 for (const p of problems) console.log(`  ✗ ${p}`);
-console.log(`\n${seen.size - problems.length} passed, ${problems.length} failed (${shut.length} of ${seen.size} routes have no screen, each with its reason)`);
+console.log(`\n${seen.size + reads.length - problems.length} passed, ${problems.length} failed (${shut.length} of ${seen.size} routes and ${unread.length} of ${reads.length} reads have no screen, each with its reason)`);
 process.exit(problems.length ? 1 : 0);
