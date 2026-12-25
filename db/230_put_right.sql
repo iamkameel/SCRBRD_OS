@@ -482,6 +482,9 @@ BEGIN
       RAISE EXCEPTION 'db/230: % is not a pinned definer for the application alone', f;
     END IF;
   END LOOP;
+  -- As db/203 closed the name: no route writes an address straight, and this was a way to change one with no row.
+  REVOKE UPDATE (email) ON app_user FROM scrbrd_app;
+  IF has_column_privilege('scrbrd_app', 'app_user', 'email', 'UPDATE') THEN RAISE EXCEPTION 'db/230: the application still writes app_user.email'; END IF;
   FOREACH r IN ARRAY ARRAY['public', 'scrbrd_app', 'anon', 'authenticated', 'service_role'] LOOP
     IF r = 'public' OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON account_address_change FROM %s', r); END IF;
   END LOOP;

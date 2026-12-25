@@ -50,14 +50,14 @@ group("The route");
     const log = [];
     const client = { query: async (/** @type {string} */ text, /** @type {any} */ params) => {
       log.push({ text, params });
-      return { rows: text.includes("account_rename") ? [row] : [] };
+      return { rows: /account_(rename|address)/.test(text) ? [row] : [] };
     }, release: () => {} };
     const pool = /** @type {any} */ ({ connect: async () => client, query: client.query });
     const routes = /** @type {any} */ (signInRoutes({ pool, secret: SECRET, verifier: /** @type {any} */ ({}) }));
     let status = 200, body = null;
     const res = { status: (/** @type {number} */ s) => { status = s; return res; }, json: (/** @type {any} */ b) => { body = b; return res; } };
     await routes[name]({ headers: { authorization: bearer }, params: { id: ID }, ...req }, res);
-    return { status, body: /** @type {any} */ (body), asked: log.find((l) => l.text.includes("account_rename")) };
+    return { status, body: /** @type {any} */ (body), asked: log.find((l) => /account_(rename|address)/.test(l.text)) };
   };
   const done = { ok: true, reason: null, name: "P Moodley", was: "P Moodly", sheets: 1, told: true };
   let r = await call("rename", done, { body: { name: " P  Moodley ", from: "P  Moodly ", reason: "Misspelt" } });
@@ -90,6 +90,18 @@ group("The route");
   ok("who may is said the same whoever it is about, and names no role that keeps children safe",
      [RENAME_REFUSALS.not_permitted, SIGN_IN_REFUSALS.cannot_rename_yourself[1]].every((s) => /the principal corrects senior staff's, and SCRBRD corrects a principal's\./.test(s))
      && !/safeguarding|DSO/i.test(JSON.stringify(RENAME_REFUSALS)));
+  // db/230: the address, on the same rule.
+  r = await call("correctEmail", { ok: true, reason: null, email: "a@example.invalid", was: "b@example.invalid", parent: true, lines: 1, unread: 1 },
+                 { body: { email: "A@example.invalid", from: "b@example.invalid" } });
+  ok("asks account_address_correct(id, email, from), and answers what is undone", r.status === 200 && r.asked?.text.includes("account_address_correct($1, $2, $3)")
+     && JSON.stringify(r.asked.params) === JSON.stringify([ID, "A@example.invalid", "b@example.invalid"]) && r.body?.unread === 1 && r.body?.parent === true, r.body);
+  for (const [code, status] of /** @type {[string, number][]} */ ([["not_permitted", 403], ["superadmin_only", 403], ["other_school", 403], ["office_only", 403],
+      ["cannot_correct_your_own", 403], ["has_signed_in", 409], ["email_invalid", 422], ["address_unchanged", 422], ["address_changed", 409], ["address_in_use", 409]])) {
+    for (const route of ["correctEmail", "emailPreview"]) {
+      r = await call(route, { ok: false, reason: code }, { body: { email: "a@example.invalid", from: "b@example.invalid" } });
+      ok(`${route}: ${code} is a ${status} in an address's own words`, r.status === status && r.body?.error === code && / address/.test(r.body?.detail) && !/disabled from here/.test(r.body?.detail), r.body);
+    }
+  }
   r = await call("namePreview", { ok: true, reason: null, name: "P Moodly", sheets: 2 });
   ok("the preview answers the name on record and the sheets", r.status === 200 && JSON.stringify(r.body) === JSON.stringify({ name: "P Moodly", sheets: 2 }), r.body);
 }

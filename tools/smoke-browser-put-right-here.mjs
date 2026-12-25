@@ -332,9 +332,13 @@ try {
   const heard = (await told("dso@example.invalid", SCHOOL)).filter((x) => x.startsWith(AGAIN));
   ok("whoever had read it is told once, and no child is named", heard.length === 1 && /corrected the address can't be the one to read it/.test(heard[0]), heard.join(" / "));
   await q(`insert into pending_claim (id, provider, provider_uid, email, user_id) values ($1, 'google.com', 'walk-uid', 'walk.mum@example.invalid', $2)`, [CLAIM, MUM]);
-  await E.reload({ waitUntil: "networkidle" });
-  await go(E, "staff");
-  ok("her first sign-in is not the same person's to confirm", await E.getByText("You corrected this parent's email address, so somebody else lets her in", { exact: false }).count() > 0);
+  const again = await open({ phone: true });
+  await signIn(again.page, "registrar@example.invalid");
+  await go(again.page, "staff");
+  const held = await again.page.locator(`[data-claim="${CLAIM}"]`).innerText({ timeout: 8000 }).catch(() => "");
+  ok("her first sign-in is not the same person's to confirm", /You corrected this parent's email address, so somebody else lets her in/.test(held) && !/Confirm it is them/.test(held), held);
+  await fits(again.page, "People", '[data-testid="settings-panel-users"]');
+  await again.ctx.close();
   const byToken = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, deviceId: "put-right-here" }) })).json()).token;
   const log = await (await fetch(`${API}/api/read/audit_log?kinds=address`, { headers: { authorization: `Bearer ${await byToken("registrar@example.invalid")}` } })).json();
   ok("the log says who, and from what to what", (log.rows ?? []).some((x) => x.action === "Corrected an email address: walk.mumm@example.invalid to walk.mum@example.invalid" && /Naicker/.test(x.actor)), JSON.stringify(log).slice(0, 200));
