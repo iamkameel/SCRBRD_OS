@@ -73790,6 +73790,11 @@ $m130$;
     PERFORM _as(_v212_id('phlad'));
     PERFORM _assert((SELECT x.body LIKE '%1XI v V226 Home%' FROM notification x WHERE x.subject_person_id = lad), '§206 (told): the visitors'' boy''s parent reads the wrong match');
     PERFORM _assert(_v226_end('hawaynurse', (_v226_row(lad)).id, 'nothing') = 'done' AND _v212_sql(format(f, lad)) LIKE '%Seen by the school''s medical staff medium%', '§206 (end): nothing to record');
+    -- (told) a parent who hasn't agreed the terms can't read it, so she isn't told, and the coach reads that nobody was.
+    PERFORM _v212_do(format('UPDATE assignment_subject SET consent_state = ''pending'', consent_version = NULL, consent_at = NULL WHERE player_id = %L', lad));
+    PERFORM _assert(_v226_say('haway', m, lad, 'off') = 'done' AND _v212_sql(format('SELECT count(*) FROM notification WHERE subject_person_id = %L AND title = ''Hurt, off the field''', lad)) = '1', '§206 (told): one who can''t read it');
+    PERFORM _as(_v212_id('haway'));
+    PERFORM _assert((SELECT NOT l.parents_told FROM hurt_off_list() l WHERE l.player_id = lad), '§206 (told): the coach thinks somebody was told');
     -- Injuries switched off at the school: nobody records one.
     PERFORM _v212_do(format('INSERT INTO feature_suppression (key, school_id) VALUES (''injuries'', %L)', sch));
     PERFORM _assert(_v226_say('hcoach', m, boy, 'off') = 'module_off', '§206 (say): the module is off');

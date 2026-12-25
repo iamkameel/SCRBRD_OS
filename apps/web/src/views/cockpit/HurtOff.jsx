@@ -117,11 +117,16 @@ export default function HurtOff({ match, role, squad: read0, today, onChanged })
                 <span data-testid="hurt-when" style={p}>{whenWords(r)}.</span>
                 {r.waiting
                   ? <span role="status" data-testid="hurt-kept" style={{ ...p, fontWeight: 600 }}>Kept on this phone. It goes when there&apos;s signal. His parents haven&apos;t been told yet, so ring them if you can.</span>
-                  : <span data-testid="hurt-next" style={quiet}>{nobody
-                      ? `His parents have a message. Your school has no medical staff on SCRBRD, so ring them too. ${r.row.closes ? `${r.row.closes} closes this` : "The principal or the director of sport closes this"} once they've been spoken to. Until then he can't be picked.`
-                      : "His parents have a message. The school's medical staff have him on their list, and until they've looked he can't be picked."}</span>}
+                  : (
+                    <>
+                      <span data-testid="hurt-told" style={r.row?.parentsTold ? p : { ...p, fontWeight: 600 }}>{r.row?.parentsTold ? "His parents have a message." : "Nobody at home has been told: no parent of his is linked on SCRBRD. Ring home."}</span>
+                      <span data-testid="hurt-next" style={quiet}>{nobody
+                        ? `Your school has no medical staff on SCRBRD, so ring his parents${r.row.parentsTold ? " too" : ""}. ${r.row.closes ? `${r.row.closes} closes this` : "The director of sport or the principal closes this"} once they've been spoken to. Until then he can't be picked.`
+                        : "The school's medical staff have him on their list. Until they've looked, he can't be picked."}</span>
+                    </>
+                  )}
                 <div style={row}>
-                  {nobody && !r.waiting && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
+                  {!r.waiting && r.row && (nobody || !r.row.parentsTold) && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
                   {today && (r.backAt
                     ? <button type="button" className="os-state" style={btn} data-testid="hurt-off-again" onClick={() => say(r.playerId, "off")}>Off again</button>
                     : <button type="button" className="os-state" style={btn} data-testid="hurt-back-on" onClick={() => say(r.playerId, "back_on")}>He&apos;s back on</button>)}
@@ -129,7 +134,7 @@ export default function HurtOff({ match, role, squad: read0, today, onChanged })
                 </div>
                 {sure === r.playerId && (
                   <div style={{ display: "grid", gap: T.space.sm }}>
-                    <p style={p}>{r.waiting && !r.tried && !r.row ? "Take it back? Nothing has been sent." : `Take it back? His parents will be told that ${name} wasn't hurt.`}</p>
+                    <p style={p}>{r.waiting && !r.tried && !r.row ? "Take it back? Nothing has been sent." : r.row && !r.row.parentsTold ? "Take it back?" : `Take it back? His parents will be told that ${name} wasn't hurt.`}</p>
                     <div style={row}>
                       <button type="button" className="os-state" style={main} data-testid="hurt-mistake-yes" onClick={() => { say(r.playerId, "mistake"); requestAnimationFrame(() => opener.current?.focus()); }}>He wasn&apos;t hurt</button>
                       <button type="button" className="os-state" style={btn} onClick={() => setSure(null)}>Keep it</button>
@@ -156,7 +161,7 @@ export default function HurtOff({ match, role, squad: read0, today, onChanged })
           <label htmlFor={ids.when} style={label}>When he came off
             <input id={ids.when} type="time" value={time} onChange={(e) => { setTime(e.target.value); setBad(""); }} data-testid="hurt-time" aria-describedby={bad ? ids.bad : undefined} style={field}/>
           </label>
-          <p style={quiet}>His parents are told at once, and your school&apos;s medical staff. Don&apos;t wait for this to ring for help.</p>
+          <p style={quiet}>His parents and your school&apos;s medical staff are told as soon as it&apos;s sent. Don&apos;t wait for this to ring for help.</p>
           {bad && <p id={ids.bad} role="alert" data-testid="hurt-bad" style={{ ...p, color: T.semantic.criticalText }}>{bad}</p>}
           <div style={row}>
             <button type="submit" className="os-state" style={main} data-testid="hurt-save">He&apos;s off the field</button>

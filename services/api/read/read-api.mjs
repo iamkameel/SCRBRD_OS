@@ -577,7 +577,7 @@ export const READ_QUERIES = {
    */
   hurt_off: {
     text: `select id, match_id, player_id, school_id, name, team_code, off_at, back_at,
-                  medical_here, may_look, may_take_back, may_close, closes
+                  medical_here, may_look, may_take_back, may_close, closes, parents_told
              from hurt_off_list($1::uuid)`,
     params: (q) => [uuidParam(q, "matchId", false)],
     noStore: true,

@@ -90,6 +90,19 @@ CREATE OR REPLACE FUNCTION hurt_off_heads(p_player uuid, p_school uuid) RETURNS 
                             hurt_off_carers(p_player, p_school, ARRAY['principal'])) END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+/**
+ * His parents who can read of it in the app: a live, verified link whose terms are agreed, as is_family_of() counts one.
+ * None, for a boy whose parents aren't on SCRBRD, or a boy past eighteen: then nobody has been told, and the coach is
+ * told that.
+ */
+CREATE OR REPLACE FUNCTION hurt_off_parents(p_player uuid) RETURNS uuid[] AS $$
+  SELECT coalesce(array_agg(DISTINCT a.person_id), '{}')
+    FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id AND a.role = 'guardian'
+   WHERE s.player_id = p_player AND a.person_id = ANY (player_leave_guardians(p_player))
+     AND s.verification_state = 'verified' AND s.valid_from <= sa_today() AND (s.valid_until IS NULL OR s.valid_until > sa_today())
+     AND (s.consent_state = 'granted' OR (s.consent_state = 'withdrawn' AND s.consent_at IS NOT NULL))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 /** Tell his parents, each in a notice of their own: about him, read as an injury's status is. */
 CREATE OR REPLACE FUNCTION hurt_off_tell(p_id uuid, p_what text) RETURNS integer AS $$
 DECLARE h hurt_off%ROWTYPE; v_name text; v_sides text; v_title text; v_body text; v_medical boolean; r uuid; n integer := 0;
@@ -114,7 +127,7 @@ BEGIN
       || ' was a mistake, and has been taken back. ' || v_sides || '.'
     WHEN 'nothing' THEN 'The school''s medical staff have looked at ' || v_name || ' after the match, and have nothing to record. ' || v_sides || '.'
     ELSE 'The school recorded that it has spoken to you about ' || v_name || ' being hurt, and has closed it. ' || v_sides || '. If nobody has spoken to you, ring the school.' END;
-  FOREACH r IN ARRAY player_leave_guardians(h.player_id) LOOP
+  FOREACH r IN ARRAY hurt_off_parents(h.player_id) LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (h.school_id, NULL, 'school', 'injury', CASE WHEN p_what IN ('off', 'mistake') THEN 'high' ELSE 'medium' END, v_title, v_body,
@@ -230,11 +243,12 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 /** What stands, to the four kinds of person who act on it or whose child it is, and what each may do. */
 CREATE OR REPLACE FUNCTION hurt_off_list(p_match uuid DEFAULT NULL)
 RETURNS TABLE (id uuid, match_id uuid, player_id uuid, school_id uuid, name text, team_code text, off_at timestamptz, back_at timestamptz,
-               medical_here boolean, may_look boolean, may_take_back boolean, may_close boolean, closes text) AS $$
+               medical_here boolean, may_look boolean, may_take_back boolean, may_close boolean, closes text, parents_told boolean) AS $$
   SELECT h.id, h.match_id, h.player_id, h.school_id, player_name_apart(h.player_id), h.team_code, h.off_at, h.back_at,
          w.medical, w.looks, h.recorded_by = app_user_id() AND sa_today() = sa_date(h.off_at), w.heads,
          -- Whom the coach asks to end it, where the school has nobody medical.
-         CASE WHEN w.picks AND NOT w.medical THEN (SELECT string_agg(u.name, ' or ' ORDER BY u.name) FROM app_user u WHERE u.id = ANY (w.who)) END
+         CASE WHEN w.picks AND NOT w.medical THEN (SELECT string_agg(u.name, ' or ' ORDER BY u.name) FROM app_user u WHERE u.id = ANY (w.who)) END,
+         cardinality(hurt_off_parents(h.player_id)) > 0
     FROM hurt_off h
     CROSS JOIN LATERAL (SELECT hurt_off_heads(h.player_id, h.school_id) AS who) q
     CROSS JOIN LATERAL (SELECT q.who,
@@ -255,7 +269,7 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['hurt_off_say(uuid,uuid,uuid,text,bigint)', 'hurt_off_end(uuid,text,uuid)', 'hurt_off_now()', 'hurt_off_list(uuid)'];
-  own constant text[] := ARRAY['hurt_off_carers(uuid,uuid,text[])', 'hurt_off_heads(uuid,uuid)', 'hurt_off_tell(uuid,text)'];
+  own constant text[] := ARRAY['hurt_off_carers(uuid,uuid,text[])', 'hurt_off_heads(uuid,uuid)', 'hurt_off_parents(uuid)', 'hurt_off_tell(uuid,text)'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);

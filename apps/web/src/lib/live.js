@@ -1205,7 +1205,7 @@ function asInjuryStatus(r) {
 
 /** A boy who came off hurt, and what this reader may do about it (db/226 hurt_off_list()). */
 const asHurtOff = (r) => ({ id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
-  medicalHere: r.medical_here === true, mayLook: r.may_look === true, mayTakeBack: r.may_take_back === true, mayClose: r.may_close === true, closes: r.closes ?? null, live: true });
+  medicalHere: r.medical_here === true, mayLook: r.may_look === true, mayTakeBack: r.may_take_back === true, mayClose: r.may_close === true, closes: r.closes ?? null, parentsTold: r.parents_told === true, live: true });
 
 /**
  * One review of an injury: a dated look, and the state it left him in

@@ -223,6 +223,8 @@ const WALKS = [
   // GA-I19 slice A (db/111): the physio records and reviews an injury, her
   // worklist, each reader's tier, the refusals in words, and SG-12.
   "injury",
+  // Hurt, off the field (db/226): the coach's word, who reads it, his parents, and how it ends.
+  "hurt",
   // SCRBRD-110 phase 0 (db/62): the guardian link past eighteen — open while
   // he is at school, ended when he leaves — and option C for the public name.
   "link18",
