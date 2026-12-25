@@ -3404,8 +3404,9 @@ export const READ_QUERIES = {
                   bowl.bowling_style,
                   -- The balls of the over: not a wide or a no-ball, nor a
                   -- delivery that does not count (Law 17.3.2.5; db/54's
-                  -- ball_counts_in_over(), countsInOver() in packages/scoring).
-                  count(*) filter (where ball_counts_in_over(b.ball_type, b.payload))::int  as balls,
+                  -- ball_counts_in_over(), countsInOver() in packages/scoring) —
+                  -- and the ball the umpire's count added, which he faced (17.5; db/218).
+                  count(*) filter (where ball_is_fair(b.ball_type, b.payload))::int  as balls,
                   -- Runs off the bat. Byes and leg byes are not the batter's,
                   -- which is the same split runs_conceded makes on the bowling
                   -- side of the same delivery — nor are byes or leg byes off a
@@ -3420,7 +3421,7 @@ export const READ_QUERIES = {
                   -- give a phase breakdown and a matchup two different dot
                   -- counts for the same over. One definition, or neither means
                   -- anything.
-                  count(*) filter (where ball_counts_in_over(b.ball_type, b.payload)
+                  count(*) filter (where ball_is_fair(b.ball_type, b.payload)
                                      and coalesce(b.value,0) = 0)::int          as dots,
                   -- The batter's fours and sixes, as the fold and the phases
                   -- count them: off the bat. Counting every ball worth four
@@ -4425,11 +4426,11 @@ function ratingsQuery() {
                           0),
                  ('out',  ${stoodOut}, 0, 0, 0),
                  ('out',  nullif(ball_retired_batter(b.kind, b.ball_type, b.dismissal, b.payload), ${stoodOut}), 0, 0, 0),
-                 ('bowl', case when b.kind = 'ball' then b.bowler_id end,
+                 ('bowl', case when b.kind in ('ball', 'over_call') then b.bowler_id end,
                           -- runsToBowler(): a no-ball's byes and leg byes are not his (Law 21.15, db/52)
                           ball_runs_to_bowler(b.ball_type, b.value, b.payload),
-                          -- the balls of the over, as db/54 counts them (17.3.2.5)
-                          case when ball_counts_in_over(b.ball_type, b.payload) then 1 else 0 end,
+                          -- the balls of the over, as db/54 and db/218 count them (17.3.2.5, 17.5)
+                          over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload),
                           case when dismissal_is_bowlers(b.dismissal)
                                 and s.stands then 1 else 0 end)
                ) as who(fam, player_id, runs, balls, wickets)

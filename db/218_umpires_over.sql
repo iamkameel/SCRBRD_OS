@@ -28,7 +28,8 @@
 --   ~ innings_result_state()     both events, and a boy typed in; so match_result()
 --   ~ match_live_score, innings_score_as_folded(), bowler_over, player_bowling_career,
 --     player_bowling_by_season, player_bowling_since(), match_award_figures(),
---     record_lines()             the balls of the over, by over_places()
+--     record_lines(), record_notice_holds(), opposition_squad(), quarantine_resolve()
+--                                the balls of the over, by over_places()
 --   ~ public_match_log()         the two kinds; never who was absent
 --   ~ pilot_closed(), pilot_kind_keys(), pilot_screen()   the same, for a Pilot Match
 --   + ball_event_bowler_over     an index, so a career finds a bowler's called overs
@@ -67,6 +68,9 @@ INSERT INTO _v218_bodies VALUES
   ('public_match_log(uuid,integer)', '46c006d26604f17ce014bb71fc970f08', '32f4bbb68b86f990ffa93186b362da57', 'db/121'),
   ('pilot_closed(text)', 'a8a260d10d77d00f6994ea0d1fbc5186', 'd0ed6dc8fa461c30158e7b923f48ba99', 'db/151'),
   ('pilot_kind_keys(text)', '70a272d466238cc7bd4c5102db3bd84f', '445114142f68f65d550c61c64105088f', 'db/151'),
+  ('opposition_squad(uuid)', '5d43c3813257e0b9386a1d0d413e7f47', '01c42d242d398e8d4ad321ee3030b302', 'db/87'),
+  ('record_notice_holds(uuid)', '3823b317b92f279558d2b53716de5449', '35d05df46d5fd7e8a7bda7a4070be39d', 'db/148'),
+  ('quarantine_resolve(bigint,boolean,jsonb,text,text)', '067d97986cfe9c77c9bf856b79d47eb9', 'feebf586850f873e3ade1c4a608d6d5d', 'db/136'),
   ('pilot_screen(uuid,jsonb)', '273855122b0e295be3fd1e978e5755e7', '7671434ef6046bb5cc399e8183131159', 'db/151');
 
 DO $guard$
@@ -360,7 +364,7 @@ SELECT x.match_id, x.innings, x.bowler_id, x.school_id, x.over_no::int AS over_n
  GROUP BY x.match_id, x.innings, x.bowler_id, x.school_id, x.over_no, m.starts_at
 HAVING count(*) FILTER (WHERE x.kind = 'ball') > 0;
 
--- One line or two each; everything else as db/63, db/87, db/143, db/148 and db/151 left it.
+-- One line or two each; everything else as db/63, db/87, db/136, db/143, db/148 and db/151 left it.
 DO $counts$
 DECLARE r record; v text;
 BEGIN
@@ -378,6 +382,17 @@ BEGIN
     ('record_lines(uuid,text)', 'count(*) FILTER (WHERE ball_counts_in_over(b.ball_type, b.payload))',
      'sum(over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload))'),
     ('record_lines(uuid,text)', 'AND b.kind = ''ball''), 0)', 'AND b.kind IN (''ball'', ''over_call'')), 0)'),
+    ('opposition_squad(uuid)', 'CASE WHEN ball_counts_in_over(b.ball_type, b.payload) AND coalesce(b.value,0) = 0', 'CASE WHEN ball_is_fair(b.ball_type, b.payload) AND coalesce(b.value,0) = 0'),
+    ('opposition_squad(uuid)', 'CASE WHEN ball_counts_in_over(b.ball_type, b.payload) THEN 1 ELSE 0 END AS balls', 'over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload) AS balls'),
+    ('opposition_squad(uuid)', 'JOIN squad q ON q.id = b.bowler_id
+         WHERE b.kind = ''ball''', 'JOIN squad q ON q.id = b.bowler_id
+         WHERE b.kind IN (''ball'', ''over_call'')'),
+    ('record_notice_holds(uuid)', 'count(*) FILTER (WHERE ball_counts_in_over(b.ball_type, b.payload))', 'sum(over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload))'),
+    ('record_notice_holds(uuid)', 'AND b.bowler_id = f.player_id AND b.kind = ''ball''), 0)', 'AND b.bowler_id = f.player_id AND b.kind IN (''ball'', ''over_call'')), 0)'),
+    -- the place a released ball is named by, "8.3"
+    ('quarantine_resolve(bigint,boolean,jsonb,text,text)', 'SELECT count(*)::int INTO v_n FROM ball_event_live l', 'SELECT coalesce(sum(over_places(l.match_id, l.innings, l.seq, l.kind, l.ball_type, l.payload)), 0)::int INTO v_n FROM ball_event_live l'),
+    ('quarantine_resolve(bigint,boolean,jsonb,text,text)', 'AND l.kind = ''ball'' AND ball_counts_in_over(l.ball_type, l.payload);', 'AND l.kind IN (''ball'', ''over_call'');'),
+    ('quarantine_resolve(bigint,boolean,jsonb,text,text)', 'v_at.kind = ''ball'' AND ball_counts_in_over(v_at.ball_type, v_at.payload)', 'v_at.kind = ''ball'' AND ball_is_fair(v_at.ball_type, v_at.payload)'),
     -- "nobody left to come in" is a yes or a no
     ('pilot_screen(uuid,jsonb)', '''captainConsent'', ''toBattingTeam'')', '''captainConsent'', ''toBattingTeam'', ''last'')')
     ) AS t(fn, was, now) LOOP

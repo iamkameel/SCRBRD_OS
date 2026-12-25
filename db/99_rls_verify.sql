@@ -35912,7 +35912,8 @@ BEGIN
       UNION ALL SELECT 'opposition_squad', prosrc FROM pg_proc WHERE oid = 'opposition_squad(uuid)'::regprocedure
       UNION ALL SELECT 'player_bowling_by_season', pg_get_viewdef('player_bowling_by_season'::regclass)
       UNION ALL SELECT 'player_bowling_career', pg_get_viewdef('player_bowling_career'::regclass)) d
-     WHERE d.src NOT LIKE '%ball_counts_in_over(%';
+     -- by db/218's over_places() or ball_is_fair(), which ask it (§198), or by itself
+     WHERE d.src !~ '(ball_counts_in_over|over_places|ball_is_fair)\(';
     PERFORM _assert(n = 0, format('db/54 (readers): %s do(es) not count the balls of the over through ball_counts_in_over(): %s', n, coalesce(detail, '')));
     PERFORM _assert((SELECT prosrc FROM pg_proc WHERE oid = 'ball_on_free_hit(uuid,smallint,integer)'::regprocedure) LIKE '%match_free_hits_apply(p_match)%',
       'db/54 (readers): ball_on_free_hit() does not ask the match''s format');
