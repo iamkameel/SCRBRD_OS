@@ -144,6 +144,19 @@ export function contactMessage({ sender, team, school, boyFirst, fixture }) {
   return `${hi} Is ${first} available for ${contactFixtureWords(fixture)}? Please answer in SCRBRD so the team sheet is right.`;
 }
 
+/** The sheet's first line for a boy who came off hurt (db/226). @param {string} name @param {Parameters<typeof contactFixtureWords>[0]} f */
+export const hurtLead = (name, f) => `${name} came off hurt, ${contactFixtureWords(f)}. Ring a parent:`;
+
+/**
+ * The message for his parent: ring me. It doesn't say he is hurt: that is for the call, and not for a screen somebody
+ * else may see. @param {Parameters<typeof contactMessage>[0]} o
+ */
+export function hurtMessage({ sender, team, school, boyFirst, fixture }) {
+  const where = [team, schoolShort(school)].filter(Boolean).join(", ");
+  const hi = sender ? `Hi, it's ${sender}${where ? ` (${where})` : ""}.` : `Hi${where ? `, from ${where}` : ""}.`;
+  return `${hi} Please ring me about ${String(boyFirst ?? "").trim() || "your son"} as soon as you can. We're at the match ${contactFixtureWords(fixture)}.`;
+}
+
 /** The server's refusals, as sentences. @type {Readonly<Record<string, string>>} */
 export const REFUSAL_WORDS = Object.freeze({
   second_step_needed: LOCKED_ACT,

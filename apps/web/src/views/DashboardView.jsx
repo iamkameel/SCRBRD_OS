@@ -200,7 +200,8 @@ function useWeekResults(ids) {
  *   weather      { icon, tempC, condition, rainChancePct } for the next fixture, or null
  *   dutyRows     the next fixture's duty rows ({ duty }), for the four ready chips
  *   weekMatches, weekTraining   this week's fixtures and sessions
- *   out          [{ id, name, rtw }]: who is out, resolved to a name
+ *   out          [{ id, name, rtw, hurt? }]: who is out, resolved to a name; `hurt`, he came off
+ *                hurt and has not been looked at (db/226)
  *   unread       the unread alerts
  *   reads        what each read behind a section said, from lib/readState.js:
  *                { matches, out, week, alerts, weather }, each { state, sentence,
@@ -382,9 +383,13 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                 {out.map((i) => (
                   <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm }}>
                     <span style={{ ...T.role.body, color: T.content.primary }}>{i.name}</span>
-                    <span style={{ ...T.role.body, color: T.content.secondary }}>{i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
+                    <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
                   </div>
                 ))}
+                {onNav && holds("medical.write") && out.some((i) => i.hurt) && (
+                  <button type="button" className="os-state" data-testid="out-look" onClick={() => onNav("injuries")} style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, justifySelf: "start", alignSelf: "flex-start",
+                    borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary, cursor: "pointer", ...T.role.control, fontWeight: 600 }}>Look at who came off hurt</button>
+                )}
               </div>
             )}
           </BentoCard>
@@ -537,6 +542,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const { rows: MATCHES, live: matchesAreLive } = matchesRead;
   const injuriesRead = useLive("injuries", role, nonce);
   const INJURIES = injuriesRead.rows;
+  // Whose injury is open, or who came off hurt and has not been looked at (db/226): only the second is drawn from it.
+  const hurtRead = useLive(signedIn() && holdsAsHeld(role, "medical.status.read") ? "injury_status" : null, role, nonce);
   // The notices' one store (lib/notifications.js): the same rows and read
   // state every badge reads, so a notice opened in Notices leaves this list too.
   const { list: notificationsRead, rows: NOTIFICATIONS } = useNotifications(role, nonce, { fresh: true });
@@ -579,8 +586,10 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   // ── who is out: the availability tier alone (packages/policy/src/tables.mjs
   // — injury.read is medical.status.read; injury_type/severity/phase sit
   // behind medical.nature.read and are never read here) ──
-  const out = INJURIES.filter((i) => i.restricted)
-    .map((i) => ({ id: i.id, name: PLAYERS.find((p) => p.id === i.player)?.name ?? "—", rtw: i.rtw }));
+  const nameIn = (id) => PLAYERS.find((p) => p.id === id)?.name ?? "—";
+  const hurt = [...new Set(hurtRead.rows.filter((i) => i.hurt).map((i) => i.player))];
+  const out = [...hurt.map((id) => ({ id: `hurt-${id}`, name: nameIn(id), rtw: null, hurt: true })), ...INJURIES.filter((i) => i.restricted && !hurt.includes(i.player))
+    .map((i) => ({ id: i.id, name: nameIn(i.player), rtw: i.rtw }))];
 
   // A safeguarding notice is never listed on Today (EXPERIENCE_PASS Q7, Slice 6): its title says a concern exists, on
   // a screen others glance at. The bell's one count carries it for the DSO, and the notice opens his inbox from there.

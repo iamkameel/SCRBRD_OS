@@ -148,7 +148,7 @@ export default function HurtOff({ match, role, squad: read0, today, onChanged })
       )}
 
       {today && !form && (squad.length
-        ? <div><button type="button" ref={opener} className="os-state" style={btn} data-testid="hurt-open" onClick={() => { setSaid(""); setTime(saClock(Date.now()) ?? ""); setForm(true); }}>{rows.length ? "Another boy is hurt" : "A boy is hurt"}</button></div>
+        ? <div style={rows.length ? { borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.md } : undefined}><button type="button" ref={opener} className="os-state" style={btn} data-testid="hurt-open" onClick={() => { setSaid(""); setTime(saClock(Date.now()) ?? ""); setForm(true); }}>{rows.length ? "Another boy is hurt" : "A boy is hurt"}</button></div>
         : <p style={quiet}>{sheet.current ? "Publish the team sheet first, and you can record it here if one of them is hurt." : "Reading the team sheet…"}</p>)}
       {form && (
         <form onSubmit={save} noValidate data-testid="hurt-form" style={{ display: "grid", gap: T.space.md }}>
@@ -169,7 +169,7 @@ export default function HurtOff({ match, role, squad: read0, today, onChanged })
           </div>
         </form>
       )}
-      {ringing && <Suspense fallback={null}><ContactParentSheet matchId={match.id} boys={[ringing]} onClose={() => setRinging(null)}/></Suspense>}
+      {ringing && <Suspense fallback={null}><ContactParentSheet matchId={match.id} boys={[ringing]} hurt onClose={() => setRinging(null)}/></Suspense>}
     </section>
   );
 }

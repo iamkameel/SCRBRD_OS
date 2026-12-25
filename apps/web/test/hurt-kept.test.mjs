@@ -98,3 +98,10 @@ test("while it stands he can't be picked yet: on the sheet, for his load, and on
   assert.equal(injuredAnswer([status[0]], { id: "p1" }, "2026-12-28"), null);
   assert.deepEqual(injuredAnswer(status, { id: "p1" }, "2026-12-28"), { status: "unavailable", back: "2026-12-30" });
 });
+test("his parents are rung about him, not chased for an answer; the message for them doesn't say he is hurt", async () => {
+  const { hurtLead, hurtMessage } = await import("../src/lib/contactParent.js");
+  const fixture = { opponent: "Kearsney College", startsAt: "2026-12-26T07:00:00Z" };
+  assert.equal(hurtLead("A Boy", fixture), "A Boy came off hurt, v Kearsney College, Sat 26 Dec. Ring a parent:");
+  const m = hurtMessage({ sender: "Sipho", team: "U15A", school: "Hilton College", boyFirst: "Adam", fixture });
+  assert.equal(m, "Hi, it's Sipho (U15A, Hilton). Please ring me about Adam as soon as you can. We're at the match v Kearsney College, Sat 26 Dec.");
+});

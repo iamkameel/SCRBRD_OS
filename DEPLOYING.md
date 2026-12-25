@@ -5631,6 +5631,37 @@ role_capability where role = 'coach' and capability in ('scoring.amend.request',
 'fixture.cancel');`
 <!-- ── end db/225 ── -->
 
+<!-- ── db/226: hurt, off the field ── -->
+#### Hurt, off the field (db/226)
+
+`db/226_hurt_off_the_field.sql` (branch claude/wip-hurt-1225). Not pasted yet. Kameel, 24 Dec.
+
+- **A boy's coach or team manager records that he came off hurt**, on the match's Coach tab,
+  on the day: who, and when; then "He's back on" or "That was a mistake". No diagnosis and no
+  words of his own. It works with no signal: it is kept on the phone and sent with the time it
+  happened. Anybody else who picks that side (the director of sport, the sports office) can too.
+- **While it stands he can't be picked yet.** Whoever reads that a boy is injured today reads
+  that and no more. No team-mate, no captain and no other family reads anything.
+- **His parents have a notice each time**, urgent when he comes off. A push carries no name.
+  Where no parent of his is linked, the coach is told that nobody at home knows.
+- **Medical staff find him at the top of Who's out**, and record the injury from there or say
+  there is nothing to record. Where the school has nobody medical on SCRBRD, the coach is told
+  to ring his parents, and the director of sport closes it once they've been spoken to (the
+  principal, where there is no director).
+- One new table, closed to the application. No new capability, and no existing function changes.
+- Its proof is db/99 §206, `tools/smoke-hurt.mjs` and `tools/smoke-browser-hurt.mjs`.
+
+In this order:
+
+1. **Paste it after db/225, as the schema owner, as one run.** It changes no existing table. It
+   can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 226. The new API without the
+   paste fails the availability, readiness and injury status reads: paste first.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The table can stay: nothing reads it.
+<!-- ── end db/226 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
