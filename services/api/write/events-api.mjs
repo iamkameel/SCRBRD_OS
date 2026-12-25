@@ -27,7 +27,7 @@
 import { runAsPrincipal, who } from "../auth/auth-db.mjs";
 import { CLAIM_WAIT } from "./replay.mjs";
 import { toRow, fromRow, normaliseDismissal, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT,
-         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf } from "@scrbrd/scoring";
+         PLACEMENT_SOURCE, PLACEMENT_NULL, CAPTURE_PROFILE, CONDITION, KIND, conditionsOf, isFairBall } from "@scrbrd/scoring";
 import { planCorrection, replacementFor, correctionVoids, standing, BALL_TYPE, RUN_OUT_ENDS, NB_RUNS_VALUES, NB_TYPES } from "@scrbrd/scoring";
 import { safeErr } from "../log-safe.mjs";
 import { standingRows } from "./rejudge.mjs";
@@ -907,7 +907,7 @@ function amendmentRefusal(match, voidEv) {
 }
 
 /** An older request says only that a ball was wrong. Taking it out alone is approved where nothing else moves. */
-const ASK_AGAIN = "Other figures would move with this ball, and the request does not say what it should have been. "
+const ASK_AGAIN = "Other balls or figures would move with this ball, and the request does not say what it should have been. "
   + "Decline it, and ask for the correction again from the Match Centre";
 
 /**
@@ -948,7 +948,10 @@ export function correctionOf(rows, ctx, { target, asked, id = "ask" }) {
   if (law) return { ok: false, reason: "laws_refused", law, text: REFUSAL_TEXT[law] ?? law };
   const plan = planCorrection(events, ctx, { target, ...(asked ?? { neverBowled: true }) });
   const plain = plan.ok && plan.voids.length === 1 && !Object.keys(plan.voids[0].plan.patch).length && !plan.voids[0].plan.skip.length;
-  if (asked == null && !plain) return { ok: false, reason: "moves_the_overs", text: ASK_AGAIN };
+  // A fair ball with others bowled after it: taking it out moves their places in the over, and it may only have been another ball.
+  const log = standing(events), at = log.findIndex((s) => s.ev.id === target), was = log[at]?.ev;
+  const fair = was?.kind === KIND.BALL && isFairBall(was) && log.slice(at + 1).some((s) => s.ev.kind === KIND.BALL && s.ev.innings === was.innings);
+  if (asked == null && (fair || !plain)) return { ok: false, reason: "moves_the_overs", text: ASK_AGAIN };
   if (!plan.ok) {
     const { law: why, choices } = /** @type {any} */ (plan);
     return { ok: false, reason: why ? "laws_refused" : plan.why, ...(why ? { law: why } : {}), text: plan.text, ...(choices ? { choices } : {}) };

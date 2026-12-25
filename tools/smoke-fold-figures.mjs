@@ -98,7 +98,7 @@ import {
   MatchFold, deriveInnings, deriveMatch, toRow, fromRow, isLegal, normaliseDismissal, chargedToBowler, runsOffBat,
   inningsStart, inningsEnd, inningsSummary, batters, bowler, ball, newEventId, retire, RETIRE_REASON, lawsRefusal,
 } from "@scrbrd/scoring";
-import { countsInOver, NOT_IN_OVER, keeperOf, isKeeperRef, isWicketBall, boundaryHit } from "@scrbrd/scoring";
+import { countsInOver, placesOf, NOT_IN_OVER, keeperOf, isKeeperRef, isWicketBall, boundaryHit } from "@scrbrd/scoring";
 import { resultFromRow } from "@scrbrd/scoring";   // SCRBRD-130 R1
 import { deriveFacts, FACT_KIND } from "@scrbrd/scoring";   // Recognition R1
 import { fieldingCredits } from "@scrbrd/scoring";   // Recognition R12
@@ -1437,7 +1437,7 @@ try {
         if (!isId(x.bowlerId)) continue;
         const k = `${x.bowlerId}|${n}|${x.over}`;
         const w = at(want, k, () => ({ legal: 0, deliveries: 0 }));
-        w.deliveries++; if (countsInOver(x)) w.legal++;
+        w.deliveries++; w.legal += placesOf(x);
       }
     }
     const got = new Map((await q(`select bowler_id, innings, over_no, legal_balls, deliveries from bowler_over where match_id = $1`, [MATCH]))

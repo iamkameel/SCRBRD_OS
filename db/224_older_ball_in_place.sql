@@ -45,7 +45,7 @@ SET lock_timeout = '10s';
 DROP TABLE IF EXISTS pg_temp._v224_bodies;
 CREATE TEMP TABLE _v224_bodies (fn text PRIMARY KEY, was text, mine text);
 INSERT INTO _v224_bodies VALUES
-  ('scoring_amendment_decide(uuid,boolean,text)', '7484e857a1be5cea1ccec2366725b004', '755553749fb20fc84dd6bd5853070a64'),
+  ('scoring_amendment_decide(uuid,boolean,text)', '7484e857a1be5cea1ccec2366725b004', '8a1bbc71b43618e94d7832ecc26a8445'),
   ('innings_result_state(uuid,smallint,jsonb,boolean)', '634015ac5a9644963a180a321ed530cd', 'aa4321965a24dab1285a5950e60c399c'),
   ('over_places(uuid,smallint,integer,text,text,jsonb)', '1100bc0fc6d4463bfd8de178f2594498', 'ee644dfcb120e973c9d11158298b1a9a'),
   ('match_seals_stand(uuid)', 'd8ff5511e14e9e40e1198738ca04fdab', 'c055b7c456cda65172c3c6d3a978d015'),
@@ -412,13 +412,15 @@ $now$     coalesce(a.planned->'voids'->0, '{}'::jsonb) - 'innings'
 $now$,
 $was$  -- ...and as it has it after the void: the audit line (db/69).
 $was$,
-$now$  -- db/224: everybody whose figures it could have moved, looked at again (db/121's rule, both innings).
+$now$  -- db/224: everybody whose figures it could have moved, looked at again (db/121's rule), in each innings it writes to.
   IF a.planned IS NOT NULL THEN
     PERFORM milestone_recheck(a.match_id, z.innings, z.who, true)
        FROM (SELECT b.innings, coalesce(array_agg(DISTINCT u.id) FILTER (WHERE u.id IS NOT NULL), '{}') AS who
                FROM ball_event b LEFT JOIN ball_event_rejudged r ON r.match_id = b.match_id AND r.seq = b.seq
                CROSS JOIN LATERAL unnest(ARRAY[b.striker_id, b.bowler_id, b.dismissed_id, r.striker_id, (r.standing->>'dismissed_id')::uuid]) AS u(id)
-              WHERE b.match_id = a.match_id AND b.kind = 'ball' GROUP BY b.innings) z;
+              WHERE b.match_id = a.match_id AND b.kind = 'ball'
+                AND b.innings IN (SELECT (x.v->>'innings')::smallint FROM jsonb_array_elements(a.planned->'voids') AS x(v))
+              GROUP BY b.innings) z;
     PERFORM recognition_correction_for(a.match_id);
   END IF;
 

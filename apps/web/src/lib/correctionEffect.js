@@ -13,7 +13,7 @@
  * Pure, so apps/web/test proves it under plain node.
  */
 import { correctionVoids, deriveMatch, planCorrection } from "@scrbrd/scoring";
-import { deriveCommentary } from "@scrbrd/scoring/commentary";
+import { COMMENTARY_KIND, deriveCommentary } from "@scrbrd/scoring/commentary";
 import { oversOf, resultText, teamOf, withSides } from "./matchCentre.js";
 
 /** The log's head: the largest seq in it, 0 for none. @param {any[]} events */
@@ -132,4 +132,24 @@ export function ballLine({ events, fold = {}, target, nameOf, teamName }) {
   const log = events.filter((e) => !(e?.kind === "void" && e.target === target)).map((e) => (e?.plan ? { ...e, plan: undefined } : e));
   const line = deriveCommentary(log, { ctx: fold, nameOf, teamName }).find((c) => c.key === `e:${target}`);
   return line ? { over: line.over, ball: line.ball, text: line.text, words: `${line.over}.${line.ball} · ${line.text}` } : null;
+}
+
+const K = COMMENTARY_KIND;
+/** The balls, and what else a scorer can have put in the book by mistake. Who came in, who bowled and how the innings opened are not his to take out alone. */
+const NAMED = new Set([K.BALL, K.FOUR, K.SIX, K.WICKET, K.PENALTY, K.SHORT_RUNNING, K.RETIRE]);
+
+/**
+ * What whoever scored one innings may name in a correction request (SCRBRD-100
+ * item 5): each commentary line that is an event of its own (its key is the
+ * event's id, `e:<id>`; a milestone told for the same ball carries `#n` and is
+ * not a second one to pick), oldest first, so a form reads the over as it was
+ * bowled. `targetKey` is what `POST /matches/:id/amendments` wants.
+ * @param {{innings: number, over: number, ball: number, kind: string, key: string, text: string}[]} commentary
+ * @param {number} inningsIndex
+ */
+export function deliveryOptions(commentary = [], inningsIndex) {
+  return commentary
+    .filter((c) => c.innings === inningsIndex && NAMED.has(/** @type {any} */ (c.kind)) && /^e:[^#]+$/.test(c.key))
+    .map((c) => ({ key: c.key, over: c.over, ball: c.ball, text: c.text, targetKey: c.key.slice(2) }))
+    .sort((a, b) => a.over - b.over || a.ball - b.ball);
 }

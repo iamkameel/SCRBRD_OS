@@ -3,7 +3,7 @@ import { BALL_TYPE, DISMISSAL_LABEL, NB_RUNS } from "@scrbrd/scoring";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { clockWords } from "../../lib/corrections.js";
-import { deliveryOptions } from "../../lib/matchCentre.js";
+import { deliveryOptions } from "../../lib/correctionEffect.js";
 import { Icon } from "../../ui/icons.jsx";
 import { Quiet } from "./bits.jsx";
 
@@ -61,11 +61,14 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
   const inn = innings[innIdx];
   const ball = inn?.ballLog?.find((b) => b.id === targetKey);
   const nameOf = (id) => inn?.batsmen?.find((b) => b.id === id)?.name ?? id;
+  // A penalty or a retirement put in by mistake: there is no ball to put in its place.
+  const kinds = !targetKey || ball ? KINDS : [[NEVER, "It did not happen"]];
   const wicket = kind === BALL_TYPE.WICKET;
   // The two who were in: whoever faced it, and the other of the pair the pad wrote.
   const pair = ball ? [ball.strikerId, [ball.striker, ball.nonStriker].find((x) => x != null && x !== ball.strikerId)].filter(Boolean) : [];
   // Anything changed asks the question of who faced next afresh.
   const change = (set) => (e) => { set(e?.target ? (e.target.type === "checkbox" ? e.target.checked : e.target.value) : e); setNext(null); setFaced(""); setSaid(null); };
+  const pick = (e) => { change(setTargetKey)(e); choose(""); };
   const choose = (k) => { change(setKind)(k); setRuns(RUNS[k]?.[0] ?? 0); setRan(false); setOffBat("bat"); };
   const ready = targetKey && kind && reason.trim() && (!wicket || how !== "run_out" || who) && (!next || faced);
 
@@ -86,7 +89,7 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
       setTargetKey(""); setKind(""); setReason(""); setNext(null); setFaced(""); setFielder(""); setWho("");
       onFiled?.();
     } catch (e) {
-      setSaid({ ok: false, text: REFUSED[e.code] ?? e.message ?? "Could not file the correction." });
+      setSaid({ ok: false, text: REFUSED[e.code] ?? "It could not be sent. Nothing was asked for: try again in a moment." });
     } finally { setBusy(false); }
   };
 
@@ -101,7 +104,7 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
       )}
       {options.length ? (
         <label style={label()}>The ball the book has wrong
-          <select data-testid="mc-confirm-delivery" value={targetKey} onChange={change(setTargetKey)} style={field()}>
+          <select data-testid="mc-confirm-delivery" value={targetKey} onChange={pick} style={field()}>
             <option value="">Which delivery?</option>
             {options.map((o) => <option key={o.key} value={o.targetKey}>{o.over}.{o.ball} — {o.text}</option>)}
           </select>
@@ -111,7 +114,7 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
         <label style={label()}>What it should have been
           <select data-testid="mc-confirm-kind" value={kind} onChange={(e) => choose(e.target.value)} style={field()}>
             <option value="">Choose</option>
-            {KINDS.map(([k, words]) => <option key={k} value={k}>{words}</option>)}
+            {kinds.map(([k, words]) => <option key={k} value={k}>{words}</option>)}
           </select>
         </label>
       )}

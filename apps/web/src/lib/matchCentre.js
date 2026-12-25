@@ -1040,25 +1040,6 @@ export function nextFixtureOf(matches = [], { label, excludeId = null, today = n
   return cands[0] ?? null;
 }
 
-// ── The amendment flow's delivery picker (SCRBRD-100 item 5) ──
-
-/**
- * The deliveries of one innings a coach or scorer could name in a correction
- * request — every commentary line that is a real delivery (its key is the
- * ball's own event id, `e:<id>`, unsuffixed: a milestone line pushed for the
- * same ball carries the same id with a `#n` suffix and is not a second
- * delivery to pick), oldest first, so a form reads the over as it was bowled.
- * `targetKey` is exactly what `POST /matches/:id/amendments` wants.
- * @param {{innings: number, over: number, ball: number, key: string, text: string}[]} commentary
- * @param {number} inningsIndex
- */
-export function deliveryOptions(commentary = [], inningsIndex) {
-  return commentary
-    .filter((c) => c.innings === inningsIndex && /^e:[^#]+$/.test(c.key))
-    .map((c) => ({ key: c.key, over: c.over, ball: c.ball, text: c.text, targetKey: c.key.slice(2) }))
-    .sort((a, b) => a.over - b.over || a.ball - b.ball);
-}
-
 // ── The commentary, grouped (the Commentary tab) ──
 
 /**
