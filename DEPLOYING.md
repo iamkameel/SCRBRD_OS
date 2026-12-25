@@ -5380,7 +5380,7 @@ switching on again sends nothing older.
 <!-- ── db/215: the principal or the director of sport lets a listed parent in ── -->
 #### The principal or the director of sport lets a listed parent in (db/215)
 
-`db/215_school_lets_a_parent_in.sql` (branch claude/wip-letin-1224). Not pasted yet.
+`db/215_school_lets_a_parent_in.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."
 
 - **Who.** The office, the principal and the director of sport each confirm or decline a
@@ -5405,7 +5405,7 @@ or the SQL Editor's single run), **before the API of the same PR**, which lists 
 <!-- ── db/216: parent links and the office ── -->
 #### Parent links the office finishes, and the week's links read (db/216)
 
-`db/216_parent_links_office.sql` (branch claude/wip-links-1224). Not pasted yet.
+`db/216_parent_links_office.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The coach's Confirm** stands for a boy the office has listed nobody for and
   whose parents' links have never changed. For every other boy the office finishes
@@ -5444,7 +5444,7 @@ To paste:
 <!-- ── db/218: the umpire's over, and a side that isn't eleven ── -->
 #### The umpire's over, and a side that isn't eleven (db/218)
 
-`db/218_umpires_over.sql` (branch claude/wip-pad2-1225). Not pasted yet.
+`db/218_umpires_over.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** SQL reads the pad's two new events as the pad does: an over the umpire
   ended at five or seven balls is one over, and an innings ends when nobody is left to bat.
@@ -5464,7 +5464,7 @@ To paste:
 
 #### A fixture put right, and everybody who would come told (db/219)
 
-`db/219_fixture_put_right.sql` (branch claude/wip-roles-1224). Not pasted yet.
+`db/219_fixture_put_right.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** The side, the opponent, the format and the overs of a
   fixture can be corrected until the scorer's pad begins. Boys picked for a
@@ -5486,7 +5486,7 @@ To paste:
 <!-- ── db/220: staying signed in ── -->
 #### Staying signed in (db/220)
 
-`db/220_staying_signed_in.sql` (branch claude/wip-stay-2-1225). Not pasted yet.
+`db/220_staying_signed_in.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **Off when pasted, and off until you switch it on** (below). Off, everybody signs in
   again after 30 minutes or a refresh, as today.
@@ -5522,7 +5522,7 @@ schema owner: `delete from stay_switch;`
 <!-- ── db/221: the groundsman's word ── -->
 #### The groundsman's word: Ready, Not yet, Can't play (db/221)
 
-`db/221_ground_word.sql` (branch claude/wip-word-1225). Not pasted yet.
+`db/221_ground_word.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** The ground staff say, for a ground and for today or tomorrow, that it is
   ready, not yet (and when they look again), or can't be played on (and why). Everybody on
@@ -5555,7 +5555,7 @@ on match_toss;`
 <!-- ── db/222: umpires and a scorer on a match ── -->
 #### Umpires and a scorer on a match, and a school's own umpires (db/222)
 
-`db/222_school_umpires.sql` (branch claude/wip-offic-1225). Not pasted yet.
+`db/222_school_umpires.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** A school's director of sport or sports administrator keeps
   the school's own umpires (`school_official`: a name, and a phone or an email,
@@ -5579,7 +5579,7 @@ on match_toss;`
 
 #### Two boys of one name (db/223)
 
-`db/223_two_boys_one_name.sql` (branch claude/wip-names-1225). Not pasted yet.
+`db/223_two_boys_one_name.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** Two boys of one name at a school each keep their own record (Kameel,
   24 Dec). The office may add, import or rename a boy to a name already in use when the
@@ -5600,7 +5600,7 @@ In this order:
 <!-- ── db/225: what a coach needs on the day ── -->
 #### What a coach needs on the day (db/225)
 
-`db/225_coach_on_the_day.sql` (branch claude/wip-day-1225). Not pasted yet. Kameel, 24 Dec.
+`db/225_coach_on_the_day.sql` (#580). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 24 Dec.
 
 - **A coach who scored a finished match may ask for a correction to it**, on the Match
   Centre's Full time card. The director of sport or the principal decides it, as before,
