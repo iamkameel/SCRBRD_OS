@@ -73589,12 +73589,12 @@ $m130$;
         (3, ONE,    'Better than Verify Twice Named (no. 72, 17XI).',      'names_another_boy', 'names_another_boy: Verify Twice Named (no. 72, 17XI'),
         (4, ONE,    'Better than Verify Twice Named, no. 72.',             'names_another_boy', 'names_another_boy: Verify Twice Named, no. 72'),
         (5, ONE,    'Better than Verify Twice Named 16XI.',                'names_another_boy', 'names_another_boy: Verify Twice Named 16XI'),
-        (6, ONE,    'Bat below Verify Lone Named.',                        'names_another_boy', 'names_another_boy: Verify Lone Named'),
-        (7, ONE,    'Bat below Verify Twice Namedson.',                    'names_another_boy', 'names_another_boy: Verify Twice Namedson'),
+        (6, ONE,    'Goes in below Verify Lone Named.',                       'names_another_boy', 'names_another_boy: Verify Lone Named'),
+        (7, ONE,    'Goes in below Verify Twice Namedson.',                   'names_another_boy', 'names_another_boy: Verify Twice Namedson'),
         (8, LONGER, 'Verify Twice Namedson plays late.',                   'ok',                'ok'),
         (9, LONGER, 'Verify Twice Namedson, then Verify Twice Named.',     'names_another_boy', 'names_another_boy: Verify Twice Named'),
         (10, FAR,   'Verify Twice Named plays late.',                      'not_permitted',     'no_such_note'),
-        (11, LONE,  'Bat above Verify Twice Named.',                       'names_another_boy', 'names_another_boy: Verify Twice Named'))
+        (11, LONE,  'Goes in above Verify Twice Named.',                      'names_another_boy', 'names_another_boy: Verify Twice Named'))
         v(n, boy, body, point, share) ORDER BY 1 LOOP
       got := _v223_point(r.boy, r.body);
       PERFORM _assert(got = r.point, format('§203 (point): "%s" answers %s, not %s', r.body, got, r.point));

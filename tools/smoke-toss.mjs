@@ -308,6 +308,8 @@ try {
                                           "ground_word", "ground_word_stand", "ground_word_closure", "ground_word_notice",
                                           // db/222, a school's own umpires; db/225, a coach's call on his friendly, on the day.
                                           "school_official", "fixture_day_call",
+                                          // db/226: a boy who came off hurt, by its own four functions alone.
+                                          "hurt_off",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,
                                           // nothing granted to scrbrd_app, read by app_session_begin() and the gates' guard.
                                           "second_step_switch", "second_step_key", "second_step_confirmation",
