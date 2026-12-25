@@ -202,6 +202,14 @@ export async function savedMatchLogs() {
 }
 
 /**
+ * Does this device hold any match's saved log at all: a fixture's, a Pilot Match's or a practice match's? The keys
+ * alone are asked, so the sign-in page fetches the card that reads them only where there is something to read.
+ */
+export async function holdsAnyMatch() {
+  try { return (await (await backend()).keys()).some((k) => /^(match|pilot:log|practice:log):/.test(String(k))); } catch { return false; }
+}
+
+/**
  * Does this device hold a fixture's saved log (redesign slice 10: is this phone
  * the one scoring it)? The key alone is asked, never the log, so nothing of
  * the log (its sides, its boys' names) leaves this module. False when the

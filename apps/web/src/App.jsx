@@ -31,7 +31,7 @@ import { navOff, personaOf, resetFeatures, resetSports, useFeatures, useNav } fr
 import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
-import { clearSession, loadSession, saveSession } from "./lib/persist.js";
+import { clearSession, holdsAnyMatch, loadSession, saveSession } from "./lib/persist.js";
 import { forgetPerson, profile, signOut, refreshProfile } from "./lib/session.js";
 import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
@@ -132,6 +132,14 @@ const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "No
 const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
+// The sign-in page's card for a match this phone holds: fetched where there is one, and beforehand for anybody who
+// can score (the prefetch below), since the moment it is for has no signal to fetch it with.
+const loadHeld = () => import("./auth/HeldMatches.jsx");
+function HeldSlot({ onOpen }) {
+  const [Held, setHeld] = useState(/** @type {any} */ (null));
+  useEffect(() => { holdsAnyMatch().then((any) => any && loadHeld().then((m) => setHeld(() => m.HeldMatches))).catch(() => {}); }, []);
+  return Held && <Held onOpen={onOpen}/>;
+}
 // The second sign-in step: mounted only for somebody whose role it is for.
 const StepHost   = view(() => import("./views/stepHost.jsx"), "StepHost");
 const StepNotice = view(() => import("./views/stepHost.jsx"), "StepNotice");
@@ -424,7 +432,7 @@ export default function SCRBRD_OS() {
   // `keepDoor`: "Sign in again" on a page restored after a reload is the same
   // person carrying on, so the home page's door (?door=parent) still applies.
   const handleSignOut = ({ keepDoor = false } = {}) => {
-    signOut();
+    signOut(); setEnded(false);
     leaveShell();
     if (!keepDoor) { setDoor(null); setFollowAsk(null); }
   };
@@ -534,6 +542,15 @@ export default function SCRBRD_OS() {
     setPadDirect(false);
     setScorerOpen(false); setScorerResume(null); setScorerEntry(null);
   };
+  // The sign-in page's way back to a match this phone holds, for a scorer with nobody signed in and perhaps no signal:
+  // the pad, reopened from the phone as a refresh on it reopens it, and nothing else. `role` is who was here before
+  // the refresh, so it is there for no one after a sign-out (leaveShell forgets it) or a sign-in ended on purpose.
+  // Not where the sign-in was opened from the pad, which has its own way back.
+  const carryOnScoring = (it) => {
+    setPadLeft(false); setLoginForPad(false); setAppState("app");
+    if (it.kind === "fixture") openScorer(it.match, role, { restored: true }); else { openPad({ resume: it.matchId }); setPadDirect(true); }
+  };
+  const held = canScore(role) && !ended && (!loginForPad || padLeft) && <HeldSlot onOpen={carryOnScoring}/>;
   // Where the pad's Back goes, by the menu's word for it: the page under the pad, or Home for one the restore reopened.
   const padBackTo = pageName(padDirect ? homeFor(role) : page) ?? pageName(homeFor(role)) ?? "Today";
 
@@ -579,6 +596,7 @@ export default function SCRBRD_OS() {
       if (s.appState) setAppState(s.appState === "landing" || s.appState === "onboarding" ? "login" : s.appState);
       if (s.role) setRole(s.role);
       if (s.userName) setUserName(s.userName);
+      if (s.ended) setEnded(true);
       // Restored, not moved to: nothing goes on the trail.
       if (s.page) replacePage(s.page);
       // Not for an account with no school: its pad is opened from its own home, by a person (openPadNoSchool).
@@ -640,7 +658,7 @@ export default function SCRBRD_OS() {
     const c = onPad && scorerResume?.cfg?.live ? scorerResume.cfg : null;
     // Signing in from the pad is a detour: a reload on the way comes back to
     // the pad, which asks again.
-    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
+    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, ended, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
@@ -648,7 +666,7 @@ export default function SCRBRD_OS() {
                        ...(c.homeCode ? { homeCode: c.homeCode } : {}), ...(c.awayCode ? { awayCode: c.awayCode } : {}),
                        ...(c.awayTeamCode ? { awayTeamCode: c.awayTeamCode } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
-  }, [appState, role, userName, page, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft]);
+  }, [appState, role, userName, page, ended, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft]);
 
   // CRI-1.3: the Match Centre's address (/app/matches, and a fixture's
   // /app/matches/:id/:tab, lib/matchTabs.js). Arriving on one, once the person
@@ -818,7 +836,7 @@ export default function SCRBRD_OS() {
   // at the top of this file. Fire-and-forget: a failure here is a slow
   // network, and the fetch on opening the pad will try again.
   useEffect(() => {
-    if (appState === "app" && canScore(role)) loadScorer().catch(() => {});
+    if (appState === "app" && canScore(role)) { loadScorer().catch(() => {}); loadHeld().catch(() => {}); }
   }, [appState, role]);
 
   // ── Auth screens ──
@@ -832,7 +850,7 @@ export default function SCRBRD_OS() {
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null}
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null} held={held}
         onBack={loginForPad ? () => { const back = loginForPad; setPadLeft(false); setLoginForPad(false); setAppState(back); } : undefined}/>
     </>
   );
@@ -1063,7 +1081,7 @@ export default function SCRBRD_OS() {
         {push}
         {stepAsked && <Suspense fallback={null}><StepHost role={role} covered={covered} onLocked={() => { forgetReads(); setLocks((n) => n + 1); }}/></Suspense>}
       </div>
-      {covered && signedIn() && <SignInCover onLogin={handleLogin}/>}
+      {covered && signedIn() && <SignInCover onLogin={handleLogin} held={held}/>}
     </>
   );
 }

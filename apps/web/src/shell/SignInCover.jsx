@@ -11,10 +11,10 @@ import { saClock } from "../lib/saTime.js";
  * what was typed, and can be neither read nor reached: everything else in the
  * document is hidden and inert, sheets and toasts drawn outside the shell
  * included. Static, not fetched on use: a phone with no signal must be covered
- * too. App decides who carries on (handleLogin).
- * @param {{ onLogin: (role: string, name: string, profile?: any) => void }} p
+ * too. App decides who carries on (handleLogin). `held`: a scorer's way back to his match with no signal.
+ * @param {{ onLogin: (role: string, name: string, profile?: any) => void, held?: any }} p
  */
-export function SignInCover({ onLogin }) {
+export function SignInCover({ onLogin, held = null }) {
   const box = useRef(/** @type {HTMLDivElement | null} */ (null));
   useEffect(() => {
     const from = /** @type {HTMLElement | null} */ (document.activeElement);
@@ -42,7 +42,7 @@ export function SignInCover({ onLogin }) {
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="login-title" aria-describedby="login-subtitle" data-testid="signin-cover"
       style={{ position: "fixed", inset: 0, zIndex: 2147483000, background: D.bg, overflowY: "auto", outline: "none" }}>
-      <LoginPage onLogin={onLogin} pageKept/>
+      <LoginPage onLogin={onLogin} pageKept held={held}/>
     </div>, document.body);
 }
 
