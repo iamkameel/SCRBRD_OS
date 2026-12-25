@@ -3,6 +3,7 @@
 **Status:** Approved 2026-11-05 (Kameel, Build Board: 'Text approved; all eight as recommended'). Written by Fable.
 **Corrected in place 24 Dec 2026** (Kameel: "All five as recommended", and his own two sentences on notes): six sentences, listed at trace rows 6, 10, 14, 17, 35 and 44. The reasons are in `SHARED_NOTE_AND_TERMS.md` Part B. The version stays `popia-2026-01` because no real family has agreed to it (production held only invented accounts on 24 Dec).
 **Added in place 25 Dec 2026** (Kameel's yes): two sentences and what follows them about the boarding house, trace rows 45 and 46. The version stays `popia-2026-01` for the same reason: no real family has agreed to it.
+**First sentence added in place 25 Dec 2026, waiting for Kameel's yes:** trace row 47. The version stays `popia-2026-01` while no real family has agreed to it.
 **Read, and nothing else:** `docs/design/GA-I20_parent_action_list.md`, `READERS_child_data.md`, `docs/policy/SIGNIN_PRIVACY_NOTICE.md`, `docs/policy/PUBLIC_DATA.md`, `ACCOUNT_LIFECYCLE.md`, `ACCESS_REQUESTS.md`, `SAFEGUARDING_DSO.md` (the family parts), `NOTIFICATIONS.md`, `STEP4_parent_pupil.md`, `SCRBRD-140_signup_and_school_linking.md`, `INCIDENTS_AND_BREACHES.md` §3.4–4.5, `apps/web/src/lib/guardianLink.js`, `db/08_schema_programme.sql` (`guardian_link_verify`, `guardian_consent_record`, `guardian_consent_withdraw`, `player_guardian_status`, `match_squad_is_registered`), `db/62` header. All at `origin/main` on 5 Nov.
 **The rule I wrote to:** every sentence promises something a design decided or the code does. A promise the system does not keep is a POPIA risk; so is leaving out something it does. §2 traces each sentence; §3 lists what only Kameel can settle. Three facts from the reading I could not make a safe sentence of are in §3, not in the text.
 
@@ -14,6 +15,8 @@
 
 > ### The school's terms for your child on SCRBRD
 > *Version popia-2026-01*
+>
+> You are his **parent or legal guardian**, and the Google account you are signed in with is your own.
 >
 > You agree for **one child, at one school**, on your own link to him. The school is responsible for his record; SCRBRD runs the app for it. His other parent agrees for herself.
 >
@@ -107,6 +110,7 @@
 | 44 | if he has his own sign-in, the same agreement covers his account | Kameel Q5; db/08 5949, 5955 (the `self` link at `popia-2026-01`); S140 §7.3 **Corrected 24 Dec 2026:** now "His own sign-in needs your separate yes." Since db/169 it needs one, or a signed form at the office. |
 | 45 | *Who can see it*: the staff of a boarder's house may see where he plays, his travel, whether he is fit, the numbers to ring, and what is written for the house if he is hurt; never his health record, ratings, notes or conduct | Kameel, 25 Dec 2026; `docs/design/BOARDING_HOUSE.md`. **Designed, not built:** the house has no screens yet, so "may". The house's staff always, not only those on duty (his choice) |
 | 46 | *Why*: his house answers for her only if she separately says so, and she can take it back | Kameel, 25 Dec 2026; `docs/design/BOARDING_HOUSE.md`. **Designed, not built:** until it is, the house answers nothing for anybody |
+| 47 | *First line*: she is his parent or legal guardian, and the Google account is her own | Added 25 Dec 2026. The agreeing screen said it above the text, where the version kept with her agreement did not cover it (`family/terms.jsx`); it is the text's first sentence now, so the version covers it. Its truth is hers to say: the school checks who she is (db/62, db/215) |
 
 **Left out as UNTRACED** (nothing on the list says it): any sentence on selling, advertising or analytics; the in-app "Who has seen his record" view (INCIDENTS D20, designed, not built — hence sentence 37 says "the office"); the in-app `compromise` notice (READERS X9: unbuilt — hence sentence 40 says email only); an in-app withdrawal switch for the terms (STEP4 §4.1 draws it read-only; no route on the list — hence "by telling the office"); a health-record retention period (SCRBRD-110 §7.5, not on the list).
 

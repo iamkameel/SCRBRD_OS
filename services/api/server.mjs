@@ -180,6 +180,7 @@ import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
+import { tellUnreadLinks } from "./notify/unread-links.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -796,7 +797,7 @@ NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
-NO_STORE_ROUTES.add(parentLinks.week);
+NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
 // Digits, codes and challenges leave in one answer and are kept nowhere.
 for (const h of Object.values(step)) NO_STORE_ROUTES.add(h);
@@ -1260,7 +1261,7 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
-  [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.week],
+  [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.links],
   [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "GET",  familyList.list],
@@ -1979,7 +1980,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.
-  parentLinks.note, parentLinks.week,
+  parentLinks.note, parentLinks.links,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The caller's own email switch and address (db/214); no child.
@@ -2289,8 +2290,9 @@ await assertSchemaCurrent();
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
 // The same hour tells the DSOs of a safeguarding concern nobody has opened in a
-// day, once (db/213, notify/waiting-concern.mjs).
-const lapseSweep = startLapseSweep(pool, { also: () => tellWaitingConcerns(pool) });
+// day, once (db/213, notify/waiting-concern.mjs), and a school's principal and the
+// owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
+const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); } });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes

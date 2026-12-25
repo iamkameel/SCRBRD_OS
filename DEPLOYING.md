@@ -5412,13 +5412,20 @@ or the SQL Editor's single run), **before the API of the same PR**, which lists 
   the request, and the coach is told that and no more.
 - **"Parents are linked by the office only"** is a mark on a boy, set and ended in
   Edit Profile by the office, the principal or the DSO. It keeps who and when, and
-  no reason. A family-list row for a parent of his then waits for the office.
-- **This week's parent links** lists every link made and ended in seven days, by
-  name. The office reads it; the principal or the DSO signs "I have read these". On
-  a Friday the principal's To do asks for it while one is unread. A link is read by
-  somebody other than the person who made or ended it.
+  no reason. A family-list row for a parent of his then waits for the office. When
+  a parent is linked to a marked boy, and when a mark ends, the DSO and whoever set
+  it are each told, every time.
+- **Parent links to read** lists every link made or ended that nobody has read, by
+  name, oldest first and however old; any week can be looked back on. The office
+  reads it; the principal or the DSO signs, twenty-five at a time, with whole
+  addresses to check. A link is read by somebody other than the person who made or
+  ended it, and by no parent of that boy. On a Friday the principal's To do asks for
+  it while one is unread. A link unread for fourteen days tells the principal and the
+  owner, once a week, on the API's hourly sweep.
+- **A parent's request** is answered by nobody who is, or was, a parent of that boy.
 - **When a person ends a parent's link to a boy under eighteen** the principal is
-  told by name, every time, or the DSO where the principal ended it.
+  told by name, every time, or the DSO where the principal ended it, or the owner
+  where there is neither.
 - **A new lift policy** asks drivers for clearance unless the principal says not. A
   policy already signed keeps what was signed.
 
@@ -5426,9 +5433,9 @@ Its proof is db/99 §196.
 
 To paste:
 
-- **After db/213, as the schema owner, as one run.** It needs neither db/214 nor
-  db/215. It locks `family_register`, `guardian_link_ending` and `lift_policy` for a
-  moment. It can be pasted again, and the second run changes nothing.
+- **After db/215, as the schema owner, as one run.** It does not need db/214. It
+  locks `family_register`, `guardian_link_ending`, `assignment_subject` and
+  `lift_policy` for a moment. It can be pasted again, and the second run changes nothing.
 - **Before the API of the same PR**, whose `services/api/expected-migrations.json`
   lists 216. The requests read of that API does not answer without it.
 - It changes no row.

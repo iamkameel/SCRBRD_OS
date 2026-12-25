@@ -2805,7 +2805,7 @@ export const READ_QUERIES = {
 
   // db/216: is a parent link of the last seven days unread, is it Friday, and may this reader sign. No name.
   parent_links_waiting: {
-    text: `select may_sign, unread, friday, principal from guardian_links_waiting($1::uuid)`,
+    text: `select may_sign, unread, friday, principal, waiting from guardian_links_waiting($1::uuid)`,
     params: q => [q?.schoolId || null],
   },
 

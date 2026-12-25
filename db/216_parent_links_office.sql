@@ -27,26 +27,37 @@
 --      parent at his school; never by anybody who is or was linked to him as a
 --      parent, whatever else they hold; never by a coach or the boy. The table
 --      is read through functions only, and setting or ending it is filed in the
---      log as safeguarding's, so the school's DSOs alone read that row.
---   3. THE WEEK'S PARENT LINKS: every link made and every link ended at a school
---      in the seven days to a date, by name, with who did it and by which door.
---      Read by the office, the principal and the DSO. "I have read these" is the
---      principal's or the DSO's, and is kept with who, when and which links. A
---      link counts as read when somebody other than the person who made or ended
---      it has read it.
+--      log as safeguarding's, so the school's DSOs alone read that row. When a
+--      parent is linked to a marked boy, and when a mark ends, the DSOs and whoever
+--      set the mark are each told, every time: never folded into a day's count, and
+--      never a parent of his, nor the person who did it.
+--   3. PARENT LINKS TO READ: every link made and every link ended at a school that
+--      nobody has read, however old, oldest first, by name, with who did it and by
+--      which door; and any week, to look back on. Read by the office, the principal
+--      and the DSO. "I have read these" is the principal's or the DSO's, for what the
+--      screen shows and twenty-five at the most, and is kept with who, when and which
+--      links. A link counts as read when somebody other than the person who made or
+--      ended it, and no parent of that boy, has read it. A reader who may already read
+--      an account's whole address sees it whole here. A parent of the boy, whatever
+--      else he holds, is not shown the other parent, the address or who did it. A
+--      school with a link unread for fourteen days tells its principal and the owner,
+--      each week, on the API's hourly sweep.
 --   4. ENDING A LINK TELLS THE PRINCIPAL, by name, when a person ends a
 --      guardian's link to a boy under eighteen; the DSO, where the principal
---      ended it or there is none. Each one is sent: db/210's daily count does
+--      ended it or there is none; the owner, where there is neither. Each one is sent: db/210's daily count does
 --      not fold these.
 --   5. A LINK MADE BY HAND (db/62, db/161): whoever made a waiting link never
 --      checks it, so it takes two people; and no link is made for an account that
 --      is at no school and holds no role at this one.
---   6. LIFT CLUBS: a new policy asks drivers for clearance unless the principal
+--      And nobody checks a link to a boy of whom he is, or was, a parent.
+--   6. A PARENT'S REQUEST is answered, yes or no, by nobody who is, or was, a parent
+--      of the boy it is for, whatever else he holds: guardian_own_family.
+--   7. LIFT CLUBS: a new policy asks drivers for clearance unless the principal
 --      says otherwise. A signed policy keeps what was signed.
 --
--- TO PASTE: after db/213, as the schema owner, as one run (the SQL Editor's
--- single run, or psql -1 -v ON_ERROR_STOP=1 -f). It needs neither db/214 nor
--- db/215. Safe to paste twice. Paste it before the API that reads it is
+-- TO PASTE: after db/215, as the schema owner, as one run (the SQL Editor's
+-- single run, or psql -1 -v ON_ERROR_STOP=1 -f). It does not need db/214.
+-- Safe to paste twice. Paste it before the API that reads it is
 -- deployed. services/api/expected-migrations.json lists 216. Its proof is
 -- db/99 §196.
 
@@ -57,8 +68,8 @@ DO $guard$
 BEGIN
   IF to_regprocedure('team_invite_confirm(uuid,uuid)') IS NULL OR to_regprocedure('guardian_link_told()') IS NULL
      OR to_regprocedure('family_link_ended_on(uuid,uuid)') IS NULL OR to_regclass('guardian_link_ending') IS NULL
-     OR to_regprocedure('safeguarding_reader(uuid)') IS NULL THEN
-    RAISE EXCEPTION 'db/216 needs db/57, db/109, db/174, db/196 and db/210: paste them first';
+     OR to_regprocedure('safeguarding_reader(uuid)') IS NULL OR to_regprocedure('principal_else_dso_else_owner(uuid,uuid,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'db/216 needs db/57, db/109, db/174, db/196, db/210 and db/215: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'assignment_subject'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/216: run this as the schema owner (current_user is %), not as the application', current_user;
@@ -115,11 +126,15 @@ CREATE OR REPLACE FUNCTION guardian_link_marked(p_player uuid) RETURNS boolean A
   SELECT EXISTS (SELECT 1 FROM guardian_link_mark m WHERE m.player_id = p_player AND m.ended_on IS NULL)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- Is, or was, the caller linked to him as a parent, or is he the boy himself?
-CREATE OR REPLACE FUNCTION guardian_link_mine_ever(p_player uuid) RETURNS boolean AS $$
+-- Is, or was, this person linked to him as a parent, or the boy himself?
+CREATE OR REPLACE FUNCTION guardian_link_family_ever(p_player uuid, p_person uuid) RETURNS boolean AS $$
   SELECT EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
-                  WHERE g.player_id = p_player AND a.person_id = app_user_id() AND a.role IN ('guardian', 'selfaccess', 'player'))
-      OR EXISTS (SELECT 1 FROM app_user u WHERE u.id = app_user_id() AND u.player_id = p_player)
+                  WHERE g.player_id = p_player AND a.person_id = p_person AND a.role IN ('guardian', 'selfaccess', 'player'))
+      OR EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_person AND u.player_id = p_player)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION guardian_link_mine_ever(p_player uuid) RETURNS boolean AS $$
+  SELECT guardian_link_family_ever(p_player, app_user_id())
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- May the caller set, end and read the mark: guardian.link.manage at his
@@ -151,6 +166,27 @@ CREATE OR REPLACE FUNCTION guardian_link_mark_log(p_player uuid, p_act text) RET
   VALUES (player_school(p_player), app_user_id(), 'safeguarding.parent_link_mark_' || p_act, ARRAY[p_player], 1, app_device_id())
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- One notice, each time, about a marked boy: to the school's DSOs and to whoever set
+-- the mark, while he may still keep one there. Never whoever did it, nor whom it is
+-- about, nor a parent of his. With none of them left, a head of the school, else the owner.
+CREATE OR REPLACE FUNCTION guardian_link_mark_told(p_player uuid, p_set_by uuid, p_about uuid, p_subject uuid, p_title text, p_body text) RETURNS void AS $$
+DECLARE v_school uuid := player_school(p_player); v_did uuid := app_user_id(); v_to uuid[];
+BEGIN
+  v_to := ARRAY(SELECT DISTINCT a.person_id FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
+                 WHERE a.school_id = v_school
+                   AND (person_live_at(a.person_id, v_school, ARRAY['dso'])
+                        OR (a.person_id = p_set_by AND person_live_at(a.person_id, v_school, ARRAY['schooladmin', 'principal'])))
+                   AND a.person_id IS DISTINCT FROM v_did AND a.person_id IS DISTINCT FROM p_about
+                   AND NOT guardian_link_family_ever(p_player, a.person_id));
+  IF cardinality(v_to) = 0 THEN
+    v_to := ARRAY(SELECT h FROM unnest(principal_else_dso_else_owner(v_school, v_did, p_about)) h WHERE NOT guardian_link_family_ever(p_player, h));
+  END IF;
+  IF cardinality(v_to) = 0 THEN v_to := principal_else_dso_else_owner(NULL, v_did, p_about); END IF;
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
+                            required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
+  SELECT v_school, NULL, 'school', 'system', 'medium', p_title, p_body, 'news.read', false, 'system', p_subject, r, p_player FROM unnest(v_to) r;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 /** Set the mark. (ok, reason): not_permitted (also for no such boy) · already_marked. */
 CREATE OR REPLACE FUNCTION guardian_link_mark_set(p_player uuid) RETURNS TABLE (ok boolean, reason text) AS $$
 BEGIN
@@ -164,24 +200,33 @@ END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, 
 
 /** End the mark. The row stays. (ok, reason): not_permitted · not_marked. */
 CREATE OR REPLACE FUNCTION guardian_link_mark_end(p_player uuid) RETURNS TABLE (ok boolean, reason text) AS $$
+DECLARE k guardian_link_mark%ROWTYPE;
 BEGIN
   IF NOT coalesce(guardian_link_mark_keeper(p_player), false) THEN RETURN QUERY SELECT false, 'not_permitted'::text; RETURN; END IF;
   UPDATE guardian_link_mark m SET ended_on = greatest(sa_today(), m.set_on), ended_by = app_user_id(), ended_at = now()
-   WHERE m.player_id = p_player AND m.ended_on IS NULL;
+   WHERE m.player_id = p_player AND m.ended_on IS NULL RETURNING * INTO k;
   IF NOT FOUND THEN RETURN QUERY SELECT false, 'not_marked'::text; RETURN; END IF;
   PERFORM guardian_link_mark_log(p_player, 'ended');
+  PERFORM guardian_link_mark_told(p_player, k.set_by, NULL, k.id, 'Parents linked by the office only: ended for a boy',
+    'His parents were linked by the office only: ' || (SELECT p.full_name FROM player p WHERE p.id = p_player) || '. That was ended on '
+      || to_char(sa_today(), 'FMDD FMMonth YYYY') || ', by ' || actor_words(app_user_id())
+      || '. A parent on the family list can now be linked to him at once. If the school did not expect this, set it again today, in Edit Profile, and ask them about it.');
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /**
  * What a keeper reads of him before linking a parent: the mark, who set it and
- * when, and the last day a guardian's link to him ended, never why. No row for
- * anybody else, which is also the answer for no such boy.
+ * when, and the last day a guardian's link to him ended, never why; and which boy
+ * it is, by his side, and by his year of birth where the keeper may read his age.
+ * No row for anybody else, which is also the answer for no such boy.
  */
-CREATE OR REPLACE FUNCTION guardian_link_note(p_player uuid)
-RETURNS TABLE (office_only boolean, set_on date, set_by_name text, ended_on date) AS $$
+DROP FUNCTION IF EXISTS guardian_link_note(uuid);
+CREATE FUNCTION guardian_link_note(p_player uuid)
+RETURNS TABLE (office_only boolean, set_on date, set_by_name text, ended_on date, team_code text, born_year integer) AS $$
   SELECT m.id IS NOT NULL, m.set_on, (SELECT u.name FROM app_user u WHERE u.id = m.set_by),
-         family_link_ended_on(p_player, NULL)
+         family_link_ended_on(p_player, NULL), player_team(p_player),
+         (SELECT extract(year FROM p.born)::int FROM player p
+           WHERE p.id = p_player AND app_can('player.age.read', p.school_id, '*'::text, p.id, NULL::uuid))
     FROM (SELECT 1) one LEFT JOIN guardian_link_mark m ON m.player_id = p_player AND m.ended_on IS NULL
    WHERE guardian_link_mark_keeper(p_player)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -240,15 +285,38 @@ RETURNS TABLE (what text, link_id uuid, happened_at timestamptz, player_id uuid,
    WHERE e.school_id = p_school AND sa_date(e.ended_at) BETWEEN p_from AND p_to
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/**
- * The page: the seven days to p_to (today when not given), newest first. The
- * boy, the parent and part of the address, who did it and by which door, and
- * who has read it. `yours`: the caller made or ended it, so somebody else reads
- * it. A boy who has moved school since is not named. Its read is logged.
- */
-CREATE OR REPLACE FUNCTION guardian_links_week(p_school uuid, p_to date DEFAULT NULL)
-RETURNS TABLE (what text, link_id uuid, happened_at timestamptz, player_id uuid, player_name text, team_code text,
-               parent_name text, address text, door text, by_name text, yours boolean, read_by_name text, read_at timestamptz) AS $$
+-- The same links as one reader sees them. `yours`: he made or ended it. `family`:
+-- he is, or was, a parent of that boy, and then neither the other parent, the
+-- address nor who did it is shown. Either way somebody else reads it. The whole
+-- address goes to a reader who may already read that account's (user.read, db/118);
+-- part of it to any other. A boy who has moved school since is not named.
+-- Internal: the two pages below ask who is reading.
+CREATE OR REPLACE FUNCTION guardian_links_shown(p_school uuid, p_from date, p_to date)
+RETURNS TABLE (what text, link_id uuid, happened_at timestamptz, player_id uuid, player_name text, team_code text, parent_name text, address text,
+               door text, by_name text, yours boolean, family boolean, read_by_name text, read_at timestamptz) AS $$
+  SELECT b.what, b.link_id, b.happened_at, p.id, p.full_name, p.team_code,
+         CASE WHEN NOT f.is THEN u.name END,
+         CASE WHEN NOT f.is THEN coalesce(CASE WHEN app_can('user.read', u.school_id, NULL::text, u.id, '00000000-0000-0000-0000-000000000000'::uuid)
+                                               THEN app_user_email_seen(u.id, p_school, m.address) END, address_part(m.address)) END,
+         b.door, CASE WHEN b.by_id IS NOT NULL AND NOT f.is THEN actor_words(b.by_id) END, coalesce(b.by_id = app_user_id(), false), f.is,
+         rd.name, rd.read_at
+    FROM guardian_links_between(p_school, p_from, p_to) b
+    CROSS JOIN LATERAL (SELECT guardian_link_mine_ever(b.player_id) AS is) f
+    LEFT JOIN player p ON p.id = b.player_id AND p.school_id = p_school
+    LEFT JOIN app_user u ON u.id = b.parent_id
+    LEFT JOIN LATERAL (SELECT coalesce((SELECT x.email_at_link FROM auth_identity x
+                                         WHERE x.user_id = u.id AND x.provider = 'google.com' AND x.revoked_at IS NULL
+                                         ORDER BY x.linked_at DESC, x.id LIMIT 1), u.email) AS address) m ON true
+    LEFT JOIN LATERAL (SELECT ru.name, r.read_at FROM guardian_link_reading r JOIN app_user ru ON ru.id = r.read_by
+                        WHERE r.school_id = p_school AND b.link_id = ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END)
+                        ORDER BY r.read_at, r.id LIMIT 1) rd ON true
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** One week, to look back on: the seven days to p_to (today when not given), newest first. Its read is logged. */
+DROP FUNCTION IF EXISTS guardian_links_week(uuid, date);
+CREATE FUNCTION guardian_links_week(p_school uuid, p_to date DEFAULT NULL)
+RETURNS TABLE (what text, link_id uuid, happened_at timestamptz, player_id uuid, player_name text, team_code text, parent_name text, address text,
+               door text, by_name text, yours boolean, family boolean, read_by_name text, read_at timestamptz) AS $$
 DECLARE v_to date := least(coalesce(p_to, sa_today()), sa_today());
 BEGIN
   IF NOT coalesce(guardian_links_reader(p_school), false) THEN RETURN; END IF;
@@ -256,54 +324,94 @@ BEGIN
   SELECT p_school, app_user_id(), 'guardian_link.week', coalesce(array_agg(DISTINCT b.player_id) FILTER (WHERE b.player_id IS NOT NULL), '{}'),
          count(DISTINCT b.player_id)::int, app_device_id()
     FROM guardian_links_between(p_school, v_to - 6, v_to) b;
-  RETURN QUERY
-  SELECT b.what, b.link_id, b.happened_at, p.id, p.full_name, p.team_code, u.name,
-         address_part(coalesce((SELECT x.email_at_link FROM auth_identity x
-                                 WHERE x.user_id = u.id AND x.provider = 'google.com' AND x.revoked_at IS NULL
-                                 ORDER BY x.linked_at DESC, x.id LIMIT 1), u.email)),
-         b.door, CASE WHEN b.by_id IS NOT NULL THEN actor_words(b.by_id) END, coalesce(b.by_id = app_user_id(), false),
-         rd.name, rd.read_at
-    FROM guardian_links_between(p_school, v_to - 6, v_to) b
-    LEFT JOIN player p ON p.id = b.player_id AND p.school_id = p_school
-    LEFT JOIN app_user u ON u.id = b.parent_id
-    LEFT JOIN LATERAL (SELECT ru.name, r.read_at FROM guardian_link_reading r JOIN app_user ru ON ru.id = r.read_by
-                        WHERE r.school_id = p_school AND b.link_id = ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END)
-                        ORDER BY r.read_at, r.id LIMIT 1) rd ON true
-   ORDER BY b.happened_at DESC, b.link_id, b.what;
+  RETURN QUERY SELECT * FROM guardian_links_shown(p_school, v_to - 6, v_to) w ORDER BY w.happened_at DESC, w.link_id, w.what;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /**
- * "I have read these": the links the screen showed, of that week, less the
- * reader's own. What was made after the page was drawn stays unread. (ok,
- * reason, links): not_permitted · nothing_to_read.
+ * What nobody has read, however old: the oldest twenty-five. One who may sign is
+ * shown what he may sign, so neither his own nor his family's; the office is shown
+ * them all. Its read is logged.
  */
-CREATE OR REPLACE FUNCTION guardian_links_read(p_school uuid, p_to date, p_made uuid[], p_ended uuid[])
+CREATE OR REPLACE FUNCTION guardian_links_unread(p_school uuid)
+RETURNS TABLE (what text, link_id uuid, happened_at timestamptz, player_id uuid, player_name text, team_code text, parent_name text, address text,
+               door text, by_name text, yours boolean, family boolean, read_by_name text, read_at timestamptz) AS $$
+DECLARE v_sign boolean := coalesce(guardian_links_signer(p_school), false); v_ids uuid[];
+BEGIN
+  IF NOT coalesce(guardian_links_reader(p_school), false) THEN RETURN; END IF;
+  RETURN QUERY SELECT * FROM guardian_links_shown(p_school, '-infinity', sa_today()) w
+                WHERE w.read_at IS NULL AND NOT (v_sign AND (w.yours OR w.family)) ORDER BY w.happened_at, w.link_id, w.what LIMIT 25;
+  SELECT coalesce(array_agg(DISTINCT q.player_id) FILTER (WHERE q.player_id IS NOT NULL), '{}') INTO v_ids
+    FROM (SELECT w.player_id FROM guardian_links_shown(p_school, '-infinity', sa_today()) w
+           WHERE w.read_at IS NULL AND NOT (v_sign AND (w.yours OR w.family)) ORDER BY w.happened_at, w.link_id, w.what LIMIT 25) q;
+  INSERT INTO access_log (school_id, person_id, resource, record_ids, record_count, device_id)
+  VALUES (p_school, app_user_id(), 'guardian_link.unread', v_ids, cardinality(v_ids), app_device_id());
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/**
+ * "I have read these": the links the screen showed him, twenty-five at the most,
+ * less any somebody has read, his own and his family's. (ok, reason, links):
+ * not_permitted · too_many · nothing_to_read.
+ */
+DROP FUNCTION IF EXISTS guardian_links_read(uuid, date, uuid[], uuid[]);
+CREATE OR REPLACE FUNCTION guardian_links_read(p_school uuid, p_made uuid[], p_ended uuid[])
 RETURNS TABLE (ok boolean, reason text, links integer) AS $$
-DECLARE v_to date := least(coalesce(p_to, sa_today()), sa_today()); v_made uuid[]; v_ended uuid[];
+DECLARE v_made uuid[]; v_ended uuid[]; v_from date; v_to date;
 BEGIN
   IF NOT coalesce(guardian_links_signer(p_school), false) THEN RETURN QUERY SELECT false, 'not_permitted'::text, 0; RETURN; END IF;
-  SELECT coalesce(array_agg(b.link_id) FILTER (WHERE b.what = 'made' AND b.link_id = ANY (coalesce(p_made, '{}'))), '{}'),
-         coalesce(array_agg(b.link_id) FILTER (WHERE b.what = 'ended' AND b.link_id = ANY (coalesce(p_ended, '{}'))), '{}')
-    INTO v_made, v_ended
-    FROM guardian_links_between(p_school, v_to - 6, v_to) b WHERE b.by_id IS DISTINCT FROM app_user_id();
+  IF cardinality(coalesce(p_made, '{}')) + cardinality(coalesce(p_ended, '{}')) > 25 THEN RETURN QUERY SELECT false, 'too_many'::text, 0; RETURN; END IF;
+  SELECT coalesce(array_agg(w.link_id) FILTER (WHERE w.what = 'made'), '{}'), coalesce(array_agg(w.link_id) FILTER (WHERE w.what = 'ended'), '{}'),
+         min(sa_date(w.happened_at)), max(sa_date(w.happened_at))
+    INTO v_made, v_ended, v_from, v_to
+    FROM guardian_links_shown(p_school, '-infinity', sa_today()) w
+   WHERE w.read_at IS NULL AND NOT w.yours AND NOT w.family AND w.link_id = ANY (coalesce(CASE w.what WHEN 'made' THEN p_made ELSE p_ended END, '{}'));
   IF cardinality(v_made) + cardinality(v_ended) = 0 THEN RETURN QUERY SELECT false, 'nothing_to_read'::text, 0; RETURN; END IF;
-  INSERT INTO guardian_link_reading (school_id, from_on, to_on, made, ended, read_by)
-  VALUES (p_school, v_to - 6, v_to, v_made, v_ended, app_user_id());
+  INSERT INTO guardian_link_reading (school_id, from_on, to_on, made, ended, read_by) VALUES (p_school, v_from, v_to, v_made, v_ended, app_user_id());
   RETURN QUERY SELECT true, NULL::text, cardinality(v_made) + cardinality(v_ended);
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** The signer's own standing: is a link of the last seven days unread, and is it Friday? No row for anybody else. */
-CREATE OR REPLACE FUNCTION guardian_links_waiting(p_school uuid)
-RETURNS TABLE (may_sign boolean, unread boolean, friday boolean, principal boolean) AS $$
-  SELECT guardian_links_signer(p_school),
-         EXISTS (SELECT 1 FROM guardian_links_between(p_school, sa_today() - 6, sa_today()) b
-                  WHERE b.by_id IS DISTINCT FROM app_user_id()
-                    AND NOT EXISTS (SELECT 1 FROM guardian_link_reading r
-                                     WHERE r.school_id = p_school AND b.link_id = ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END))),
-         extract(isodow FROM sa_today()) = 5,
-         person_live_at(app_user_id(), p_school, ARRAY['principal'])
+/**
+ * The reader's own standing: how many wait to be read, by him where he may sign;
+ * how many wait for somebody else, being his own or his family's; and is it
+ * Friday? No row for anybody else.
+ */
+DROP FUNCTION IF EXISTS guardian_links_waiting(uuid);
+CREATE FUNCTION guardian_links_waiting(p_school uuid)
+RETURNS TABLE (may_sign boolean, unread boolean, friday boolean, principal boolean, waiting integer, elsewhere integer) AS $$
+  SELECT s.may, n.mine > 0, extract(isodow FROM sa_today()) = 5, person_live_at(app_user_id(), p_school, ARRAY['principal']), n.mine, n.other
+    FROM (SELECT coalesce(guardian_links_signer(p_school), false) AS may) s
+    CROSS JOIN LATERAL (SELECT (count(*) FILTER (WHERE NOT (s.may AND (w.yours OR w.family))))::int AS mine, (count(*) FILTER (WHERE s.may AND (w.yours OR w.family)))::int AS other
+                          FROM guardian_links_shown(p_school, '-infinity', sa_today()) w WHERE w.read_at IS NULL) n
    WHERE guardian_links_reader(p_school)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/**
+ * The hourly sweep: a school with a link nobody has read in fourteen days tells
+ * whoever should read it (principal_else_dso_else_owner(), db/215) and the owner,
+ * and again each week while one is left. It says how many and since when, and
+ * names no child and no parent. Answers how many notices it wrote.
+ */
+CREATE OR REPLACE FUNCTION guardian_links_unread_told() RETURNS integer AS $$
+DECLARE c record; v_n int; v_old date; v_sent int; n integer := 0; v_title constant text := 'Parent links have waited two weeks to be read';
+BEGIN
+  IF NOT pg_try_advisory_xact_lock(216, 14) THEN RETURN 0; END IF;
+  FOR c IN SELECT s.id, s.name FROM school s
+            WHERE NOT EXISTS (SELECT 1 FROM notification x WHERE x.kind = 'system' AND x.subject_kind = 'system' AND x.subject_id = s.id
+                                 AND x.title = v_title AND x.published_at > now() - interval '7 days') ORDER BY s.id LOOP
+    SELECT count(*), min(sa_date(b.happened_at)) INTO v_n, v_old FROM guardian_links_between(c.id, '-infinity', sa_today() - 14) b
+     WHERE NOT EXISTS (SELECT 1 FROM guardian_link_reading r WHERE r.school_id = c.id AND b.link_id = ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END));
+    CONTINUE WHEN v_n = 0;
+    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id)
+    SELECT DISTINCT c.id, NULL::text, 'school', 'system', 'medium', v_title,
+           CASE v_n WHEN 1 THEN 'One parent link' ELSE v_n || ' parent links' END || ' at ' || c.name || ', made or ended fourteen days ago or more, '
+             || CASE v_n WHEN 1 THEN 'has' ELSE 'have' END || ' not been read. The oldest is from ' || to_char(v_old, 'FMDD FMMonth YYYY')
+             || '. The principal or the safeguarding officer reads them against the admissions register and signs. No one reads a link he made himself.',
+           'news.read', false, 'system', c.id, h
+      FROM unnest(principal_else_dso_else_owner(c.id, NULL, NULL) || principal_else_dso_else_owner(NULL, NULL, NULL)) h;
+    GET DIAGNOSTICS v_sent = ROW_COUNT;
+    n := n + v_sent;
+  END LOOP;
+  RETURN n;
+END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 
 -- ── 4 · A link a person ended is told ──────────────────────────────
@@ -318,16 +426,8 @@ BEGIN
   -- A boy whose age is not known is told of as a boy under eighteen.
   SELECT p.full_name INTO v_child FROM player p WHERE p.id = NEW.player_id AND (p.born IS NULL OR majority_on(p.born) > sa_today());
   IF v_child IS NULL THEN RETURN NULL; END IF;
-  SELECT array_agg(DISTINCT a.person_id) INTO v_heads FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
-   WHERE a.school_id = NEW.school_id AND a.role = 'principal' AND a.person_id NOT IN (NEW.ended_by, NEW.guardian_id)
-     AND person_live_at(a.person_id, NEW.school_id, ARRAY['principal'])
-     AND NOT person_live_at(NEW.ended_by, NEW.school_id, ARRAY['principal']);
-  IF v_heads IS NULL THEN
-    SELECT array_agg(DISTINCT a.person_id) INTO v_heads FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
-     WHERE a.school_id = NEW.school_id AND a.role = 'dso' AND a.person_id NOT IN (NEW.ended_by, NEW.guardian_id)
-       AND person_live_at(a.person_id, NEW.school_id, ARRAY['dso']);
-  END IF;
-  FOREACH r IN ARRAY coalesce(v_heads, '{}') LOOP
+  v_heads := principal_else_dso_else_owner(NEW.school_id, NEW.ended_by, NEW.guardian_id);
+  FOREACH r IN ARRAY v_heads LOOP
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                               required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
     VALUES (NEW.school_id, NULL, 'school', 'system', 'medium', 'A parent or guardian''s link was ended',
@@ -341,6 +441,26 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 CREATE OR REPLACE TRIGGER guardian_link_ending_told AFTER INSERT OR UPDATE OF ended_by ON guardian_link_ending
   FOR EACH ROW WHEN (NEW.ended_by IS NOT NULL) EXECUTE FUNCTION guardian_link_ending_told();
+
+
+-- A parent linked to a boy whose parents the office alone links: told by itself,
+-- beside whatever db/210 says to the principal and counts for the day.
+CREATE OR REPLACE FUNCTION guardian_link_marked_told() RETURNS trigger AS $$
+DECLARE k guardian_link_mark%ROWTYPE; v_who uuid;
+BEGIN
+  IF app_user_id() IS NULL OR (TG_OP = 'UPDATE' AND OLD.verification_state = 'verified') OR NEW.valid_until <= sa_today() THEN RETURN NULL; END IF;
+  SELECT m.* INTO k FROM guardian_link_mark m WHERE m.player_id = NEW.player_id AND m.ended_on IS NULL;
+  SELECT a.person_id INTO v_who FROM role_assignment a WHERE a.id = NEW.assignment_id AND a.role = 'guardian' AND a.active;
+  IF k.id IS NULL OR v_who IS NULL THEN RETURN NULL; END IF;
+  PERFORM guardian_link_mark_told(NEW.player_id, k.set_by, v_who, NEW.id, 'Parents linked by the office only: a parent was linked',
+    coalesce((SELECT u.name FROM app_user u WHERE u.id = v_who), 'An account') || ' was linked to ' || (SELECT p.full_name FROM player p WHERE p.id = NEW.player_id)
+      || ' as a parent or guardian on ' || to_char(sa_today(), 'FMDD FMMonth YYYY') || ', by ' || actor_words(coalesce(NEW.verified_by, NEW.created_by))
+      || '. His parents are linked by the office only. Check today, against the school''s own file, that this is somebody the school means to link.');
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE TRIGGER guardian_link_marked_told AFTER INSERT OR UPDATE OF verification_state ON assignment_subject
+  FOR EACH ROW WHEN (NEW.verification_state = 'verified') EXECUTE FUNCTION guardian_link_marked_told();
 
 
 -- ── 5 · Lift clubs: clearance is asked unless the principal says not ─
@@ -360,7 +480,8 @@ INSERT INTO _db216_hash VALUES
   ('family_register_upload(uuid,jsonb,boolean,uuid[])', 'cc96635c30d95e045968efb1fe846159', 'c241609404bcdd32a0648210a2710abb'),
   ('lift_policy_sign(uuid,text,boolean,boolean,text)', 'a25344f07a43b8a70a1bcaec30c58b90', '0bb05efa3f1f556e3a5e3199bb0460f8'),
   ('guardian_link_establish(uuid,uuid,text)',        '7b0331bc2118ae085d25f4343b066914', '1a11923de87f1af2b12c4c2db52136b8'),
-  ('guardian_link_verify(uuid,uuid,text,text)',      '7b26d44e2fa3f1a6ec32cc06cac9b3ea', 'c61d75e38526be4f8c343a063688136f');
+  ('guardian_link_verify(uuid,uuid,text,text)',      '7b26d44e2fa3f1a6ec32cc06cac9b3ea', 'f6a3485875d6ecf940f0bf072250e9d7'),
+  ('decide_role_request(uuid,boolean,text,uuid,text)', 'b4a0c6ec707c24a96e10de9f799982d3', '5725ccde83dc2964770915e940ded903');
 INSERT INTO _db216_edits VALUES
 (1, 'team_invite_confirm(uuid,uuid)',
 $e$     OR family_link_ended_on(p_player, r.person_id) IS NOT NULL
@@ -433,6 +554,20 @@ $e$'self_verified'; RETURN; END IF;
                 AND (g.valid_until IS NULL OR g.valid_until > sa_today())) THEN
     RETURN QUERY SELECT false, 'guardian_link_yours'; RETURN;
   END IF;
+  -- db/216: nor does a parent of the same boy, now or before.
+  IF guardian_link_mine_ever(p_player) THEN RETURN QUERY SELECT false, 'guardian_own_family'; RETURN; END IF;
+$e$),
+(10, 'decide_role_request(uuid,boolean,text,uuid,text)',
+$e$  IF NOT p_grant THEN
+$e$,
+$e$  -- db/216: a parent's request is answered by nobody who is, or was, a parent of the
+  -- boy: the one the decider names, the request does, or the list row it used does.
+  IF r.role = 'guardian' AND (guardian_link_mine_ever(p_player) OR guardian_link_mine_ever(r.player_id)
+      OR EXISTS (SELECT 1 FROM family_register f WHERE f.claimed_request = r.id AND f.kind = 'guardian'
+                    AND f.outcome_reason IS DISTINCT FROM 'details_disagree' AND guardian_link_mine_ever(f.player_id))) THEN
+    RETURN QUERY SELECT false, 'guardian_own_family', NULL::uuid; RETURN;
+  END IF;
+  IF NOT p_grant THEN
 $e$);
 
 DO $edits$
@@ -468,10 +603,12 @@ DO $grants$
 DECLARE
   f text; r text;
   v_app text[] := ARRAY['guardian_link_mark_set(uuid)', 'guardian_link_mark_end(uuid)', 'guardian_link_note(uuid)', 'guardian_link_request_note(uuid)',
-                        'guardian_links_week(uuid,date)', 'guardian_links_read(uuid,date,uuid[],uuid[])', 'guardian_links_waiting(uuid)'];
-  v_in  text[] := ARRAY['guardian_link_marked(uuid)', 'guardian_link_mine_ever(uuid)', 'guardian_link_mark_keeper(uuid)',
+                        'guardian_links_week(uuid,date)', 'guardian_links_unread(uuid)', 'guardian_links_read(uuid,uuid[],uuid[])', 'guardian_links_waiting(uuid)',
+                        'guardian_links_unread_told()'];
+  v_in  text[] := ARRAY['guardian_link_marked(uuid)', 'guardian_link_mine_ever(uuid)', 'guardian_link_mark_keeper(uuid)', 'guardian_link_family_ever(uuid,uuid)',
+                        'guardian_link_mark_told(uuid,uuid,uuid,uuid,text,text)', 'guardian_link_marked_told()',
                         'guardian_link_office_finishes(uuid)', 'guardian_link_mark_log(uuid,text)', 'address_part(text)', 'guardian_links_reader(uuid)',
-                        'guardian_links_signer(uuid)', 'guardian_links_between(uuid,date,date)', 'guardian_link_ending_told()'];
+                        'guardian_links_signer(uuid)', 'guardian_links_between(uuid,date,date)', 'guardian_links_shown(uuid,date,date)', 'guardian_link_ending_told()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

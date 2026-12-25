@@ -192,14 +192,23 @@ try {
   ok("his Confirm goes to the office, in the words any boy's does", officeStop.status === 409 && JSON.stringify(officeStop.body) === JSON.stringify(second.body), officeStop.body);
   const checkRow = await api(`/api/family-list/${HIL}`, { method: "POST", token: office, body: { rows: [{ playerId: M.id, email: `walk.aunt.${RUN}@example.invalid`, kind: "guardian", relationship: "parent" }] } });
   ok("the family list warns of him", checkRow.body?.rows?.[0]?.warning === "office_only" && /linked by the office only/.test(checkRow.body.rows[0].warningWords), checkRow.body);
-  const week = await api(`/api/parent-links/${HIL}`, { token: office });
+  const [{ today }] = await q(`select sa_today()::text as today`);
+  const week = await api(`/api/parent-links/${HIL}?to=${today}`, { token: office });
   ok("the office reads the week, and may not sign", week.status === 200 && week.body.maySign === false && week.body.rows.some((/** @type {any} */ x) => x.door === "coach"), week.body);
-  const all = (/** @type {any} */ w) => ({ to: w.to, made: w.rows.filter((/** @type {any} */ x) => x.what === "made").map((/** @type {any} */ x) => x.id), ended: w.rows.filter((/** @type {any} */ x) => x.what === "ended").map((/** @type {any} */ x) => x.id) });
+  const all = (/** @type {any} */ w) => ({ made: w.rows.filter((/** @type {any} */ x) => x.what === "made").map((/** @type {any} */ x) => x.id), ended: w.rows.filter((/** @type {any} */ x) => x.what === "ended").map((/** @type {any} */ x) => x.id) });
   ok("...nor through the route", (await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: office, body: all(week.body) })).status === 403);
-  ok("the coach reads no week", (await api(`/api/parent-links/${HIL}`, { token: coach.token })).status === 404);
+  ok("the coach reads no week", (await api(`/api/parent-links/${HIL}?to=${today}`, { token: coach.token })).status === 404 && (await api(`/api/parent-links/${HIL}`, { token: coach.token })).status === 404);
   const hers = await api(`/api/parent-links/${HIL}`, { token: head });
-  ok("the principal may sign, and does", hers.body?.maySign === true && (await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: head, body: all(hers.body) })).status === 200, hers.body);
-  ok("...and each link says who read it", (await api(`/api/parent-links/${HIL}`, { token: office })).body?.rows?.filter((/** @type {any} */ x) => x.door === "coach").every((/** @type {any} */ x) => !!x.readBy));
+  ok("the principal is shown what nobody has read, twenty-five at the most, with whole addresses", hers.body?.maySign === true && hers.body.rows.length === Math.min(25, hers.body.waiting) && hers.body.rows.length > 0
+     && hers.body.rows.every((/** @type {any} */ x) => !x.readBy && /^[^•]+@/.test(x.address)), hers.body);
+  ok("...signs no more than twenty-five at once", (await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: head, body: { made: Array.from({ length: 26 }, () => M.id), ended: [] } })).body?.error === "too_many");
+  let left = hers.body;
+  for (let i = 0; left?.rows?.length && i < 20; i++) {
+    if ((await api(`/api/parent-links/${HIL}/read`, { method: "POST", token: head, body: all(left) })).status !== 200) break;
+    left = (await api(`/api/parent-links/${HIL}`, { token: head })).body;
+  }
+  ok("...and signs them all, a page at a time", left?.waiting === 0 && left.rows.length === 0, left);
+  ok("...and each link says who read it", (await api(`/api/parent-links/${HIL}?to=${today}`, { token: office })).body?.rows?.filter((/** @type {any} */ x) => x.door === "coach").every((/** @type {any} */ x) => !!x.readBy));
   ok("the office answers her itself", (await api(`/api/requests/${aunt.body?.id}/decide`, { method: "POST", token: office, body: { grant: false } })).status === 200);
   await mark(office, false);
   ok("the office ends the mark", (await note(office)).body?.officeOnly === false);
