@@ -5545,6 +5545,40 @@ schema owner: `drop trigger ground_word_on_match on match; drop trigger ground_w
 on match_toss;`
 <!-- ── end db/221 ── -->
 
+<!-- ── db/225: what a coach needs on the day ── -->
+#### What a coach needs on the day (db/225)
+
+`db/225_coach_on_the_day.sql` (branch claude/wip-day-1225). Not pasted yet. Kameel, 24 Dec.
+
+- **A coach who scored a finished match may ask for a correction to it**, on the Match
+  Centre's Full time card. The director of sport or the principal decides it, as before,
+  and never whoever asked. A coach who didn't score it can't ask.
+- **A coach may postpone or call off his own side's friendly, on the day, until the toss.**
+  From his Home, where the ground staff said "Can't play" or "Not yet", or at the top of
+  the fixture's Match details. A league match, another day, or a match the umpires have is
+  refused, with why and whom to ring. Both sides' families hear once, as when the office
+  does it. He puts back on what he called off, that day, on the fixture; what the office
+  called off is the office's. A postponed match goes back on when the office gives it a new
+  date.
+- `coach` gains `scoring.amend.request` and `fixture.cancel`, each narrowed by one function.
+  One new table, closed to the application. Two of db/221's functions are edited in place,
+  each checked by md5 first.
+- Its proof is db/99 §205 and `tools/smoke-browser-coach-day.mjs`.
+
+In this order:
+
+1. **Paste it after db/221, as the schema owner, as one run.** It adds a trigger to `match`,
+   which locks it for a moment, so not during a match. It can be pasted again. db/24 can't
+   be pasted again after it: that file's own check names the two roles that could ask then.
+2. **The API**, whose `services/api/expected-migrations.json` lists 225. The new API without
+   the paste refuses a match's list of corrections: paste first.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back, and as the schema owner: `delete from
+role_capability where role = 'coach' and capability in ('scoring.amend.request',
+'fixture.cancel');`
+<!-- ── end db/225 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

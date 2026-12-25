@@ -21,7 +21,7 @@ const ASK = {
   scheduled: { q: "Put this match back on? Both sides' parents and pupils are told now.", yes: "Yes, put it back on" },
 };
 
-const said = { fontFamily: D.body, fontSize: "14px", lineHeight: 1.45, color: D.textSecondary, margin: "0 0 10px" };
+const said = (more = {}) => ({ fontFamily: D.body, fontSize: "14px", lineHeight: 1.45, color: D.textSecondary, margin: "0 0 10px", ...more });
 
 /** @param {{ match: any, onChanged: () => void }} p */
 export function DayCall({ match, onChanged }) {
@@ -55,11 +55,11 @@ export function DayCall({ match, onChanged }) {
   return (
     <Card sx={{ padding: "14px", marginBottom: "12px" }} data-testid="day-call" data-why={state.why ?? ""}>
       <h3 style={{ fontFamily: D.head, fontSize: "15px", fontWeight: 700, color: D.textPrimary, margin: "0 0 6px" }}>Is today's match on?</h3>
-      <p role="status" data-testid="day-call-words" style={said}>{words}</p>
-      {trouble && <p role="alert" data-testid="day-call-refused" style={{ ...said, color: textOn(D.rose) }}>{trouble}</p>}
+      <p role="status" data-testid="day-call-words" style={said()}>{words}</p>
+      {trouble && <p role="alert" data-testid="day-call-refused" style={said({ color: textOn(D.rose) })}>{trouble}</p>}
       {ask && asking ? (
         <div role="group" aria-label="Confirm">
-          <p style={{ ...said, color: D.textPrimary, fontWeight: 600 }}>{ask.q}</p>
+          <p style={said({ color: D.textPrimary, fontWeight: 600 })}>{ask.q}</p>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <Btn variant="ghost" disabled={busy} autoFocus onClick={() => setAsking(null)}>Leave it</Btn>
             <Btn variant={asking === "abandoned" ? "danger" : "primary"} disabled={busy} data-testid="day-call-sure" onClick={() => act(asking)}>{busy ? "Saving…" : ask.yes}</Btn>
