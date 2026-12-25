@@ -158,7 +158,7 @@ const click = async (re, ms = 3000) => {
   return true;
 };
 const tid = (id) => page.locator(`[data-testid="${id}"]`);
-const tap = async (id, ms = 4000) => { await tid(id).first().click({ timeout: ms }); await page.waitForTimeout(300); };
+const tap = async (id, ms = 4000) => { await tid(id).first().click({ timeout: ms }).catch((e) => { throw new Error(`${id}: ${String(e.message).replace(/\n/g, " ").slice(-900)}`); }); await page.waitForTimeout(300); };
 const has = async (id) => (await tid(id).count()) > 0;
 const attr = async (id, a) => tid(id).first().getAttribute(a).catch(() => null);
 
@@ -414,6 +414,32 @@ try {
   ok("undo took back the four it named", undone.inn.runs === four.inn.runs - 4 && undone.inn.balls === four.inn.balls - 1);
   ok(`...and now names the leg byes again ("${await attr("key-undo", "aria-label")}")`, (await attr("key-undo", "aria-label")) === "Undo: 3 leg byes");
 
+  // ── C2 ───────────────────────────────────────────────────────
+  group("C2. A double tap is one ball, and the batters can change ends");
+  // The thumb: two finger clicks on one key in the same instant, as a phone sends them.
+  const thumbTwice = () => tid("run-1").first().evaluate((el) => {
+    for (let k = 0; k < 2; k++) el.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerType: "touch", detail: 1 }));
+  });
+  await thumbTwice();
+  await page.waitForTimeout(300);
+  const single = await agree("a double tap");
+  ok("a thumb that lands twice on 1 records one single", single.inn.runs === undone.inn.runs + 1 && single.inn.balls === undone.inn.balls + 1, `${single.inn.runs}/${single.inn.balls}`);
+  ok("...and the pad says so", /One ball is recorded/.test(await tid("held-tap").innerText().catch(() => "")));
+  await tap("held-tap-count");
+  const both = await agree("the second ball said to be real");
+  ok("\"It was another ball\" adds it: nothing real is lost", both.inn.runs === undone.inn.runs + 2 && both.inn.balls === undone.inn.balls + 2 && !(await has("held-tap")));
+  // The second of them may be the sixth ball: the over's own sheet opens, and is closed to undo.
+  if (both.inn.balls % 6 === 0) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
+  await tap("key-undo"); await tap("key-undo");
+  await tap("pad-menu");
+  await tap("pad-changed-ends");
+  const swapped = await agree("the batters changed ends");
+  ok("Batters changed ends puts the other batter on strike, and moves no figure", swapped.inn.striker === undone.inn.nonStriker && swapped.inn.nonStriker === undone.inn.striker
+     && swapped.inn.runs === undone.inn.runs && swapped.inn.balls === undone.inn.balls);
+  ok("...and undo names it", (await attr("key-undo", "aria-label")) === "Undo: the change of ends", await attr("key-undo", "aria-label"));
+  await tap("key-undo");
+  ok("...and takes it back", (await agree("the change of ends undone")).inn.striker === undone.inn.striker);
+
   // ── E ────────────────────────────────────────────────────────
   group("E. A refusal says its likely cause");
   // Legal so far: 1, a dot, the bye, the leg byes. Two dots end the over.
@@ -439,7 +465,7 @@ try {
   await page.waitForTimeout(500);
   const cause = (await tid("scoring-blocked-cause").innerText().catch(() => "")).trim();
   ok(`the scorer who tried a seventh ball, thinking the over not done, is told what probably happened ("${cause}")`,
-     cause === `${delivered + 1} balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball?`);
+     cause === `${delivered + 1} balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice?`);
   ok("...under the reason, with no clause number", /Can't score yet/.test(await tid("scoring-blocked").innerText()) && !/\bLaw\b|\d+\.\d+\.\d/.test(cause));
   await tap("scoring-blocked-fix");
   await page.waitForTimeout(400);
@@ -519,15 +545,17 @@ try {
   const idsOf = (title) => menu.find((g) => g.title === title)?.ids.join() ?? "";
   ok("slice 22 @390: the menu's groups, by what happened", menu.map((g) => g.title).join() === "On the field,The innings,This match,This phone",
      menu.map((g) => `${g.title}: ${g.ids.join(" ")}`).join(" · "));
-  ok("...On the field: retired hurt, keeper, not a boundary, penalty, short run, suspended",
-     idsOf("On the field") === "pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
+  ok("...On the field: changed ends, retired hurt, keeper, not a boundary, penalty, short run, suspended",
+     idsOf("On the field") === "pad-changed-ends,pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
   ok("...The innings: play stopped, drinks, revise", idsOf("The innings") === "pad-play-stopped,pad-drinks,revise-innings", idsOf("The innings"));
   ok("...This match: the captains", idsOf("This match") === "pad-captains", idsOf("This match"));
-  ok("...This phone: Basic Scoring, Pro mode, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-display", idsOf("This phone"));
+  ok("...This phone: Basic Scoring, Pro mode, Say each ball, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-say,pad-display", idsOf("This phone"));
   ok("...every row 48 or more", menu.every((g) => g.short === 0), menu.map((g) => `${g.title}:${g.short}`).join());
   ok("...On the field is whole on screen without a scroll", await page.evaluate(() => {
     const p = document.querySelector('[data-testid="pad-menu-panel"]'), last = p?.querySelector('[data-testid="pad-suspend"]');
-    return !!last && p.scrollTop === 0 && last.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }));
+    return !!last && p.scrollTop === 0 && last.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }),
+     await page.evaluate(() => { const p = document.querySelector('[data-testid="pad-menu-panel"]');
+       return `panel ends ${Math.round(p?.getBoundingClientRect().bottom ?? 0)}; rows ${[...(p?.querySelectorAll("section")[0]?.querySelectorAll("button") ?? [])].map((b) => `${Math.round(b.getBoundingClientRect().height)}→${Math.round(b.getBoundingClientRect().bottom)}`).join(" ")}`; }));
   ok("...the theme, the colours and the buzz are no longer on the menu itself",
      await page.locator('[data-testid="pad-menu-panel"] [data-testid="pad-haptic"], [data-testid="pad-menu-panel"] [data-testid="pad-theme-choice"], [data-testid="pad-menu-panel"] [data-testid="pad-vision-choice"]').count() === 0);
   await tap("pad-display");

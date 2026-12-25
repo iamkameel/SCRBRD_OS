@@ -288,8 +288,8 @@ async function floors(page, within = '[data-testid="os-main"], [data-testid="sig
 async function backTo(page, email, id, drawer = true) {
   await page.reload({ waitUntil: "networkidle" });
   await afterReads(page, 1500);
-  // The reload drops the token: the app comes back as its demonstration, and the coach signs in again.
-  if ((await tid(page, "demo-banner").count()) > 0) { await click(page, /^Sign in$/i); await page.waitForTimeout(500); await signIn(page, email); }
+  // The reload drops the token: the app comes back at the sign-in page, and the coach signs in again.
+  if ((await page.locator("#login-email").count()) > 0) await signIn(page, email);
   const opened = await openMatch(page, id);
   await coachTab(page);
   if (!opened || (await tid(page, "coach-signals-open").count()) === 0) throw new Error(`could not come back to the Coach tab (opened=${opened}): ${(await text(page)).slice(0, 400).replace(/\s+/g, " ")}`);

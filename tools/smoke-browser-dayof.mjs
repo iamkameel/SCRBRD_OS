@@ -349,11 +349,12 @@ try {
   ok("...and one per fixture today", await tid(gk.page, "gk-fixture").count() === 2);
 
   group("4. The groundskeeper files a pitch report from the phone");
-  ok("the quick form opens", await click(gk.page, /File pitch report/, 4000));
+  ok("the quick form opens", await click(gk.page, /^Pitch report$/, 4000));
   await gk.page.waitForTimeout(400);
   ok("...offering the form", await tid(gk.page, "gk-pitch-form").count() === 1);
-  await gk.page.locator('[data-testid="gk-pitch-surface"]').selectOption("firm");
-  await gk.page.locator('[data-testid="gk-pitch-favours"]').selectOption("seam");
+  await gk.page.locator('[data-testid="gk-pitch-surface-firm"]').click();
+  await gk.page.locator('[data-testid="gk-pitch-favours-seam"]').click();
+  await gk.page.locator('[data-testid="gk-pitch-notes-open"]').click();
   await gk.page.locator('[data-testid="gk-pitch-notes"]').fill("Browser walk: dried out since Tuesday.");
   ok("she files it", await click(gk.page, /^File pitch report$/, 4000));
   await afterReads(gk.page, 1500);

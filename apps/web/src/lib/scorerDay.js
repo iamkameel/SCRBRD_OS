@@ -70,8 +70,8 @@ export function nowItems({ fixtures = [], pilots = [], practices = [], pending =
   const out = [];
   for (const r of fixtures ?? []) {
     if (!r?.matchId) continue;
-    out.push({ key: r.matchId, kind: /** @type {const} */ ("fixture"), matchId: r.matchId, title: r.title,
-      pending: r.pending === undefined ? count(pending, r.matchId) : r.pending, held: count(held, r.matchId),
+    out.push({ key: r.checkBook ? `check-${r.matchId}` : r.matchId, kind: /** @type {const} */ ("fixture"), matchId: r.matchId, title: r.title, checkBook: r.checkBook === true,
+      pending: r.pending === undefined ? count(pending, r.matchId) : r.pending, held: count(held, r.outboxId ?? r.matchId),
       savedAt: r.savedAt ?? null, openable: r.openable !== false, match: r.match ?? null,
       board: boardOfLog(r.events, { curIn: r.curIn, overs: r.overs ?? r.match?.overs ?? null }),
       // The same log as a fold, for the match card's state, sides and sentence (phoneCardMatch()).
@@ -197,7 +197,8 @@ export function p0Items(now, { fixtureStates = null, pilotSessions = null, devic
       queue.push({ kind: "queue", key: `queue-${it.key}`, matchId: it.matchId, title: it.title, label: P0_WORDS.queue(it.pending), note: P0_WORDS.queueNote, item: it });
     }
     let why = null;
-    if (it.kind === "fixture") {
+    // A check book is kept while another phone scores: nothing to take over.
+    if (it.kind === "fixture" && !it.checkBook) {
       const st = fixtureStates?.get?.(it.matchId) ?? null;
       if (st && HELD_ELSEWHERE.has(st)) why = st;
     } else if (it.kind === "pilot" && device && !it.finished) {

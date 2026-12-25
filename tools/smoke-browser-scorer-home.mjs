@@ -16,8 +16,9 @@
  *      the phone, none reaches the server. Back home, "Resume on this device"
  *      counts what is still to send — the outbox's own count.
  *   D. Reloaded with no signal (the token is gone with the reload): the
- *      home opens again, the Resume card is still there with the same count,
- *      and one tap reopens the pad on the same score.
+ *      sign-in page, and on it his match, with the same count and score; one
+ *      tap reopens the pad on it. Signal back, he signs in and all of it is
+ *      sent, once. Signed out, the sign-in page says nothing of it.
  *   E. A scorer with no fixture: Now says so; This week is not drawn.
  *   F. A coach, who also scores, keeps the day sheet.
  *   G. R0, a Pilot Match from the home (the switches on, the scorer granted):
@@ -369,17 +370,59 @@ try {
      await until(async () => (await attr("scorer-fixtures-read", "data-state")) === "failed")
      && /Couldn't load/.test(await tid("scorer-fixtures-read").innerText().catch(() => "")));
 
-  group("D. Reloaded with no signal: the Resume card is still there, and one tap reopens the pad");
+  group("D. Reloaded with no signal: the sign-in page holds the match, and one tap reopens the pad; signal back, all of it is sent once");
   await page.reload({ waitUntil: "domcontentloaded" });
   await afterReads(page, 2500);
-  ok("the home opens again", await home(), (await text()).slice(0, 200));
-  ok("Resume on this device: the same fixture, the same count", await until(async () => Number(await attr(`resume-${MINE}`, "data-pending")) === queued, 8000),
-     await attr(`resume-${MINE}`, "data-pending"));
-  await tap(`resume-${MINE}-open`, 2500);
+  ok("the sign-in page, and nobody's home drawn without a sign-in", await until(async () => (await tid("login-title").count()) === 1, 10000)
+     && (await tid("scorer-home").count()) === 0 && (await tid("os-main").count()) === 0, (await text()).slice(0, 200));
+  ok("...with his match on it, first: the same fixture, the same count", await until(async () => Number(await attr(`held-${MINE}`, "data-pending")) === queued, 8000)
+     && (await page.locator('[data-testid="held-matches"] [data-testid$="-open"]').count()) === 1
+     && await page.evaluate(() => document.querySelector('[data-testid="held-matches"]').getBoundingClientRect().top < document.querySelector('[data-testid="login-title"]').getBoundingClientRect().top),
+     (await text()).slice(0, 300));
+  ok("...said in words: the sides, no signal, how many to send", /Home Walk Resume XI/.test(await tid(`held-${MINE}`).innerText().catch(() => ""))
+     && (await tid(`held-${MINE}-pending`).innerText().catch(() => "")) === `No signal · ${queued} to send. They're safe on this phone.`, await tid(`held-${MINE}`).innerText().catch(() => ""));
+  ok("...on the one Board, the same score", /for 0/.test((await attr(`held-${MINE}-board`, "aria-label")) ?? "")
+     && boardC.startsWith("5 for 0") && /5 for 0/.test((await attr(`held-${MINE}-board`, "aria-label")) ?? ""), `${await attr(`held-${MINE}-board`, "aria-label")} v ${boardC}`);
+  ok("...one tap high enough, nothing under 12px, no sideways scroll", await page.evaluate(() => {
+    const box = document.querySelector('[data-testid="held-matches"]');
+    return document.documentElement.scrollWidth <= window.innerWidth + 1
+      && [...box.querySelectorAll("button")].every((b) => b.getBoundingClientRect().height >= 43.5)
+      && [...box.querySelectorAll("*")].every((n) => ![...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) || parseFloat(getComputedStyle(n).fontSize) >= 12);
+  }));
+  if (process.env.HELD_SHOTS) {
+    for (const scheme of ["light", "dark"]) { await page.emulateMedia({ colorScheme: scheme }); await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.HELD_SHOTS}/held-${scheme}.png` }); }
+    await page.emulateMedia({ colorScheme: null });
+  }
+  await tap(`held-${MINE}-open`, 2500);
   ok("one tap reopens the pad on the same score", await until(async () => (await board()) === boardC, 10000), `${await board()} v ${boardC}`);
   ok("...the toss is not asked again", (await tid("toss-sheet").count()) === 0);
   ok("...and still nothing sent", (await dbq(`select 1 from ball_event where match_id = $1`, [MINE])).length === 0);
+  const ids = ((await outbox()) ?? []).filter((k) => k.startsWith(`${MINE}:${device}:evt:`)).length;
+  ok("...and still every event queued, none twice", ids === queued, `${ids} v ${queued}`);
+
   await ctx.setOffline(false);
+  ok("signal back: the pad asks for a sign-in, to send", await until(async () => /Sign in/.test(await tid("sync-banner").innerText().catch(() => "")), 15000), await tid("sync-banner").innerText().catch(() => ""));
+  await tap("sync-signin", 1000);
+  ok("...the sign-in page, with the pad's own way back and no second card", await until(async () => (await tid("login-back-to-pad").count()) === 1) && (await tid("held-matches").count()) === 0);
+  await page.locator("#login-email").fill("scorer@example.invalid");
+  await until(async () => !(await page.locator("button", { hasText: /^Sign In$/ }).first().isDisabled().catch(() => true)), 5000);
+  await click(/^Sign In$/, 5000);
+  ok("signed in: back on the pad, on the same score", await until(async () => (await board()) === boardC, 10000), `${await board()} v ${boardC}`);
+  const sentRows = () => dbq(`select count(*)::int as n, count(distinct id)::int as d from ball_event where match_id = $1`, [MINE]);
+  ok(`all ${queued} are sent, each once`, await until(async () => (await sentRows())[0].n === queued, 20000), JSON.stringify(await sentRows()));
+  await page.waitForTimeout(5000);   // past the pad's own retry (4 s): nothing goes again
+  ok("...and none again after", (await sentRows())[0].n === queued && (await sentRows())[0].d === queued, JSON.stringify(await sentRows()));
+  ok("...and nothing is left to send", await until(async () => ((await outbox()) ?? []).filter((k) => k.startsWith(`${MINE}:${device}:evt:`)).length === 0, 8000));
+
+  group("D2. Signed out: the log is still on the phone, and the sign-in page says nothing of it");
+  await exitPad();
+  ok("home, signed in, with the match still to resume", await home() && await until(async () => (await tid(`resume-${MINE}`).count()) === 1, 8000));
+  await page.locator('[data-testid="header-account"]').first().click({ timeout: 5000 });
+  await tid("header-signout").click({ timeout: 5000 });
+  ok("signed out: the sign-in page, with no match on it", await until(async () => (await tid("login-title").count()) === 1) && (await page.waitForTimeout(1500), (await tid("held-matches").count()) === 0));
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(1500);
+  ok("...nor after a refresh", (await tid("login-title").count()) === 1 && (await tid("held-matches").count()) === 0);
   await ctx.close();
 
   group("E. A scorer with no fixture: each section says so in its own words");

@@ -468,6 +468,10 @@ const SUITES = [
   // event the pad always sent, byte for byte; the likely bowler and the next
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The talking pad (SCRBRD-043): the words for every kind of event, from the
+  // fold; undo and a corrected ball; no name, ever; and a voice that is this
+  // phone's own or none, and harmless when it is broken.
+  ["ball-talk", "apps/web/test/ball-talk.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The Shot step's Runs only (16 Dec 2026): two taps to the outcome, Basic
   // Scoring's ball byte for byte, no placement; and a live fixture's honest
   // opening ("Opening … v …", Try again) in place of the start screen.
@@ -493,6 +497,8 @@ const SUITES = [
   // re-runs the same read, and useSkills no longer throws its state away.
   ["readstate", "apps/web/test/readstate.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["second-step-screens", "apps/web/test/second-step.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Who is signed in, was, or chose the demo, and the one place a sign-in is seen to end.
+  ["standing", "apps/web/test/standing.test.mjs"],
   // GA-I19 slice 0 (D7): the Injuries screen's phase and severity words are the
   // database's (the CHECKs read from db/00), and its counts follow phase.
   ["injuries", "apps/web/test/injuries.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

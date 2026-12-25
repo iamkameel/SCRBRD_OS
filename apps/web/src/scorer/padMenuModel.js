@@ -8,7 +8,7 @@
  *   On the field  what the umpires or the players just did
  *   The innings   a stoppage, a break, the overs or the target, a declaration
  *   This match    the captains (a fixture), the weather and the file (a practice)
- *   This phone    how I score, and Display and feel
+ *   This phone    how I score, Say each ball, and Display and feel
  *
  * Each item's `id` is its data-testid. The menu records nothing: the pad maps
  * each id to the handler it already had (engine.jsx), so moving an item here
@@ -22,8 +22,11 @@
  *   fixture        a live fixture on the pen's pad (not the check book)
  *   bookFlagged    differences waived for the umpires are waiting
  *   keeper         the keeper's name, or null
+ *   offStrike      the not-out batter who is off strike, by name; null unless both ends are filled
  *   suspensions    how many suspensions this match has
  *   demo           the demo (/app/demo): nothing that is kept on the phone or filed
+ *   say            the talking pad (SCRBRD-043): `on`, and `voice`, whether this
+ *                  phone has an English voice of its own. Not in the demo
  *   basic, pro     the two ways of scoring, on or off; basicHint its words
  */
 export const PAD_MENU_GROUPS = ["On the field", "The innings", "This match", "This phone"];
@@ -32,12 +35,16 @@ export function padMenuGroups(s) {
   const inn = s.inn ?? null;
   const open = !!inn && !inn.complete;
   const field = [
+    // The pad's striker is the wrong boy, or the runs were not all run (Law
+    // 18.3.1, Q7 of the Laws audit): the runs are keyed, then the ends changed.
+    open && s.offStrike && { id: "pad-changed-ends", label: "Batters changed ends",
+      hint: `Puts ${s.offStrike} on strike. Also after one short.` },
     { id: "pad-retire-hurt", label: "Batter retired hurt", hint: "Not out, and not a wicket. He may come back later. Then choose who comes in." },
     inn && { id: "pad-keeper", label: "Change keeper",
       hint: s.keeper ? `${s.keeper} is keeping. The gloves can change hands at any time.` : "Who is keeping wicket? A stumping is his alone." },
     // The Laws audit, F7 (Kameel, 28 Oct 2026): a four or a six is a boundary.
     // Four all run, or runs with overthrows, are the runs and no boundary.
-    { id: "pad-not-boundary", label: "Runs, not a boundary", hint: "All run, or with overthrows: the runs count, but no four or six." },
+    { id: "pad-not-boundary", label: "Runs, not a boundary", hint: "All run, or with overthrows: 4 to 7." },
     { id: "pad-penalty", label: "Penalty runs", hint: "Five runs the umpires award to either side" },
     { id: "pad-short-run", label: "Short run", hint: "The umpire gave five to the fielding side. The ball counts, with no runs." },
     { id: "pad-suspend", label: "Umpire suspended the bowler", hint: "He may not bowl again. Another bowler finishes the over." },
@@ -69,6 +76,9 @@ export function padMenuGroups(s) {
   const phone = [
     { id: "pad-basic-scoring", label: "Basic Scoring", checked: !!s.basic, hint: s.basicHint },
     { id: "pad-pro-mode", label: "Pro mode — full capture", checked: !!s.pro, hint: "Approach, shot and the exact point, with the scorecards beside the pad." },
+    !s.demo && { id: "pad-say", label: "Say each ball", checked: !!s.say?.on, disabled: !s.say?.voice,
+      hint: s.say?.voice ? "Hear each ball and the score as it goes in the book. Never a name. Kept on this phone."
+        : "This phone has no English voice of its own, so it cannot say the balls." },
     !s.demo && { id: "pad-display", label: "Display and feel", hint: "Appearance, colours and the buzz on every ball. Kept on this phone." },
   ];
   return [["On the field", field], ["The innings", innings], ["This match", match], ["This phone", phone]]

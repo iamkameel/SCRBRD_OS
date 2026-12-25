@@ -120,6 +120,8 @@ async function openDemo(role) {
   const c = await open();
   await click(c.page, /Get Started|Log In/, 5000); await c.page.waitForTimeout(500);
   await c.page.evaluate((r) => new Promise((resolve, reject) => {
+    // Demo is a choice the device remembers (lib/standing.js), not a shell with no token.
+    localStorage.setItem("scrbrd:used", "demo");
     const req = indexedDB.open("scrbrd");
     req.onerror = () => reject(req.error);
     req.onsuccess = () => {

@@ -24,6 +24,7 @@
  */
 
 import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
+import { carriedOn, endingOf, heard, signInEnded, signalNow, standAgain, unheard } from "./standing.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
@@ -54,9 +55,18 @@ let _reachable = null;   // null = not yet asked
 
 // A new sign-in, or none, starts with nothing shared (readShared below): what
 // one person read is never another's answer.
-export function setToken(t) { const next = t || null; if (next !== _token) { forgetReads(); stepForget(); } _token = next; }
+export function setToken(t) { const next = t || null; if (next !== _token) { forgetReads(); stepForget(); } if (next !== _token) _since = Date.now(); _token = next; standAgain(next != null); }
 export function getToken() { return _token; }
 export function signedIn() { return _token != null; }
+
+/**
+ * Has this token's own half hour gone by? By this phone's clock from when it
+ * was given, so a wrong clock says nothing. Not an ending (only the server
+ * names one): it is when App asks, so that a page left open is covered.
+ */
+export const timeIsUp = () => _token != null && Date.now() - _since > TOKEN_MS;
+const TOKEN_MS = 30 * 60 * 1000;
+let _since = 0;
 
 export class ApiError extends Error {
   // `detail` carries a route's own words for a refusal it already named —
@@ -116,10 +126,23 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize, ke
   if (writes) forgetReads();
   try {
     return await request(path, method, body, timeoutMs, authorize, keepalive);
+  } catch (/** @type {any} */ e) {
+    // Refused because the time ran out: it never ran. A read waits for the
+    // sign-in and is asked again, once (lib/standing.js); a write is refused.
+    if (e?.ending !== "ranOut") throw e;
+    if (writes) { e.detail ??= NOT_SAVED; throw e; }
+    if (!(await carriedOn())) throw e;
+    return await request(path, method, body, timeoutMs, authorize, keepalive);
   } finally {
     if (writes) forgetReads();
   }
 }
+
+/** A save refused because the time ran out, read once the person has signed in again. */
+const NOT_SAVED = "Not saved: your sign-in had run out. What you typed is still here. Press it again.";
+
+/** The routes that answer about a sign-in being made, not the one held. */
+const MAKES_A_SIGN_IN = /^\/api\/auth\/(firebase|redeem|dev-login)\b|^\/api\/auth\/sign-ins$/;
 
 // The requests on their way, and who is waiting for them all to have answered.
 let _reading = 0, _asked = 0;
@@ -150,14 +173,33 @@ export function whenReadsSettle(fn) {
   return () => { off = true; _waiting.delete(look); };
 }
 
+/** Does the server answer at all? One question at a time, outside api(): it is about the signal, and nobody's screen. */
+let _hearing = /** @type {Promise<boolean> | null} */ (null);
+const answers = () => (_hearing ??= fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false).finally(() => { _hearing = null; }));
+/**
+ * A request got no answer. One read that failed among many that did not is that screen's to say; it is no signal
+ * when the phone says so or the server's health gets no answer either. Then it is asked again until it does.
+ * @param {boolean} save
+ */
+async function noAnswer(save) {
+  if (navigator.onLine !== false && await answers()) return;
+  const known = signalNow().lost;
+  unheard(save);
+  if (known) return;
+  const again = async () => { if (!signalNow().lost) return; if (await answers()) heard(); else listen(); };
+  const listen = () => { /** @type {any} */ (setTimeout(again, 10_000))?.unref?.(); };
+  listen();
+}
+
 /** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
 async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
   _reading++; _asked++;
+  const sent = authorize ? null : _token;
   try {
-    const authorization = authorize ? await authorize(text ?? "") : (_token ? `Bearer ${_token}` : null);
+    const authorization = authorize ? await authorize(text ?? "") : (sent ? `Bearer ${sent}` : null);
     const res = await fetch(`${BASE}${path}`, {
       method,
       headers: {
@@ -167,7 +209,8 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       body: text,
       signal: ctl.signal,
       ...(keepalive ? { keepalive: true } : {}),
-    });
+    }).catch((e) => { if (sent) noAnswer(method !== "GET"); throw e; });
+    if (sent) heard();
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).
     const step = stepFrom(res.headers);
@@ -180,6 +223,13 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       // clock, which the pad signs by from then on (padKey.js).
       if (typeof data?.serverTime === "number") err.serverTime = data.serverTime;
       if (err.code === NEEDED && method !== "GET") stepRefusedAct(step);
+      // The one place a sign-in is seen to end: the server named it, of the
+      // token still held (a late answer to an older one ends nothing).
+      const ending = sent && !(method !== "GET" && MAKES_A_SIGN_IN.test(path)) ? endingOf(err.status, err.code) : null;
+      if (ending) {
+        /** @type {any} */ (err).ending = ending;
+        if (sent === _token) signInEnded(ending);
+      }
       throw noteStep(err, step);
     }
     return noteStep(data, step);
@@ -364,6 +414,6 @@ async function askHealth() {
 }
 
 /** For tests and for signing out on a shared device. */
-export function resetApi() { _token = null; _reachable = null; _asking = null; forgetReads(); }
+export function resetApi() { _token = null; standAgain(false); _reachable = null; _asking = null; forgetReads(); }
 
 export const apiBase = () => BASE;
