@@ -8,6 +8,7 @@
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-roster-add.mjs
  */
+import { walkKeys } from "./walk-keys.mjs";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
@@ -18,7 +19,7 @@ const WES = "22222222-2222-2222-2222-222222222222";
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.log("  ✗", n); } };
 const group = (t) => console.log("\n" + t);
-const server = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-roster-add" }, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-roster-add", ...walkKeys() }, stdio: ["ignore", "pipe", "pipe"] });
 const serverErr = []; server.stderr.on("data", (d) => serverErr.push(d.toString()));
 const api = async (path, { method = "GET", token, body } = {}) => {
   const res = await fetch(BASE + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });

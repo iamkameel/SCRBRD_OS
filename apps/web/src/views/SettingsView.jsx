@@ -1,3 +1,5 @@
+import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
+import { NumberFields, NumbersPanel, useNumbers } from "./identitynumber.jsx";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +23,7 @@ import { ceilingWords } from "../lib/ceilingWords.js";
 import { AlertsHere } from "./alertsHere.jsx";
 import { EmailHere } from "./emailHere.jsx";
 import { AlertPrefsSection } from "./alertPrefs.jsx";
-import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
+import { BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { STATUS_LABEL, STATUS_TONE, UPGRADES } from "../data/roadmap.js";
 import { SupportAccessPanel } from "./support.jsx";
 import { DlsTablesPanel } from "./dlsTables.jsx";
@@ -325,13 +327,12 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   // ONE MODAL DOES BOTH STEPS: capture the birthday, then re-establish the
   // guardian link the read carried along, so the office does it once.
   const [captureFor, setCaptureFor] = useState(null);
-  const [captureValue, setCaptureValue] = useState({ born: "", idNumber: "" });
+  const [captureValue, setCaptureValue] = useState({ born: "", ...NO_NUMBER });
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState(null);
-  const captureCheck = (captureValue.born || captureValue.idNumber)
-    ? resolveBirthDate({ born: captureValue.born, idNumber: captureValue.idNumber })
-    : null;
-  const openCapture = (target) => { setCaptureFor(target); setCaptureValue({ born: "", idNumber: "" }); setCaptureError(null); };
+  const captureCheck = readTyped(captureValue);
+  const captureNumbers = useNumbers(captureFor ? PLAYERS.find((p) => p.id === captureFor.playerId)?.school : null);
+  const openCapture = (target) => { setCaptureFor(target); setCaptureValue({ born: "", ...NO_NUMBER }); setCaptureError(null); };
   const saveDob = async () => {
     if (!captureFor) return;
     setCaptureError(null);
@@ -339,7 +340,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
     try {
       await api(`/api/players/${captureFor.playerId}/date-of-birth`, { method: "POST", body: {
         born: captureValue.born || undefined,
-        idNumber: captureValue.idNumber || undefined,
+        ...numberBody(captureValue),
       } });
       if (captureFor.guardianId) {
         await api(`/api/players/${captureFor.playerId}/guardians`, { method: "POST", body: {
@@ -348,10 +349,10 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         } });
       }
       setCaptureFor(null);
-      setCaptureValue({ born: "", idNumber: "" });
+      setCaptureValue({ born: "", ...NO_NUMBER });
       setNonce((n) => n + 1);
     } catch (e) {
-      setCaptureError(e?.code || e?.message || "capture_failed");
+      setCaptureError(numberSaid(e)?.text || e?.code || e?.message || "capture_failed");
     } finally {
       setCapturing(false);
     }
@@ -417,6 +418,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <WeekLinksPanel capability="guardian.link.manage"/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
+        {signedIn() && mayCorrectBirthday(role) && <NumbersPanel/>}
         {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}
         {signedIn() && mayCorrectBirthday(role) && <AfterCorrectionPanel/>}
         <PeopleTab role={role} users={users} players={PLAYERS}
@@ -455,14 +457,13 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
           </div>
           <Input label="Date of birth" value={captureValue.born}
                  onChange={(v) => setCaptureValue((p) => ({ ...p, born: v }))} type="date"/>
-          <Input label="ID number (optional)" value={captureValue.idNumber}
-                 onChange={(v) => setCaptureValue((p) => ({ ...p, idNumber: v }))} placeholder="13 digits"/>
+          {captureNumbers.data && <NumberFields value={captureValue} onChange={setCaptureValue} kept={captureNumbers.data.kept === true} words="Identity number (optional)"/>}
           {captureCheck && captureCheck.ok === false && (
             <div data-testid="capture-dob-note" role="alert" style={{ marginTop: "8px", fontFamily: D.body, fontSize: "12px", color: D.roseText }}>
-              {BIRTH_DATE_MESSAGE[captureCheck.reason] || captureCheck.reason}
+              {captureCheck.words}
             </div>
           )}
-          {captureCheck && captureCheck.ok && captureCheck.source === "id_number" && (
+          {captureCheck && captureCheck.ok && captureCheck.fromNumber && (
             <div style={{ marginTop: "8px", fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
               Born <b style={{ color: D.textSecondary }}>{captureCheck.born}</b>, read from the ID number.
             </div>

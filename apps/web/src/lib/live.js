@@ -148,6 +148,9 @@ function asPlayer(r) {
     // per row like every column here — null means "not yours to read".
     address: r.address ?? null,
     idNumber: r.id_number ?? null,
+    // db/232: what the number is from, and who gave it. Never more of it than the line above.
+    idKind: r.id_kind ?? null, idCountry: r.id_country ?? null, idGivenBy: r.id_given_by ?? null,
+    idGivenAt: r.id_given_at ?? null, idSeenAt: r.id_seen_at ?? null, idDoubt: r.id_doubt ?? null,
     houseAtSchool: r.houseatschool,
     height: r.height,
     weight: r.weight,

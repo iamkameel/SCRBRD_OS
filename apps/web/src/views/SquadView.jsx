@@ -39,7 +39,8 @@ import { ColoursPanel } from "./colours.jsx";
 const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 // Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
-import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
+import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
+import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
 import { ageAtCutoff, compareTeams, isEligible, parseTeam, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 
 // U13 through U16 is an upper bound only — "a gifted twelve-year-old plays
@@ -211,7 +212,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const [act, setAct]             = useState(null);
   const [addModal, setAddModal]   = useState(false);
   const [np, setNp] = useState({ fullName:"", teamCode:"", playingRole:"batter",
-    battingStyle:"R", bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
+    battingStyle:"R", bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", ...NO_NUMBER });
+  const [npNumber, setNpNumber] = useState(/** @type {ReturnType<typeof numberSaid>} */ (null));
   const [npSaid, setNpSaid] = useState("");
   const [npSame, setNpSame] = useState(/** @type {ReturnType<typeof sameNameSaid>} */ (null));
   // The boy just added, while "Add his parent now?" is asked (Kameel, 17 Dec): only of someone who may write the
@@ -270,7 +272,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // administrator can never disagree with what team selection later enforces.
   // Resolved as the office types, so "that ID number carries a different
   // birthday" lands beside the field rather than as a refusal after saving.
-  const npDob = (np.born || np.idNumber) ? resolveBirthDate({ born: np.born, idNumber: np.idNumber }) : null;
+  const npDob = readTyped(np);
+  // An ID number is the office's to write (db/173), and kept only once the
+  // server can seal one (db/232): anyone else is shown no field for it.
+  const npNumbers = useNumbers(addModal ? np.schoolId || addSchools[0]?.id : null);
   // The band is read from whichever of the two actually supplied the date —
   // an ID number typed with no birthday still names the age band.
   const npBornEffective = npDob?.ok ? npDob.born : np.born;
@@ -502,7 +507,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   );
 
   const addPlayer = async (differentBoy=false)=>{
-    setNpSaid(""); setNpSame(null);
+    setNpSaid(""); setNpSame(null); setNpNumber(null);
     try {
       const his = await api("/api/players", { method:"POST", body:{
         schoolId: np.schoolId || addSchools[0]?.id,
@@ -511,17 +516,18 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         bowlingArm: showBowling ? (np.bowlingArm || null) : null,
         bowlingStyle: showBowling ? (np.bowlingStyle || null) : null,
         born: np.born || null,
-        idNumber: np.idNumber || null,
+        ...numberBody(np),
         ...(differentBoy ? { differentBoy } : {}),
       }});
       setAddModal(false);
       if (his?.id && listsFamiliesAt(his.schoolId)) setAdded({ id: his.id, name: his.fullName, team: his.teamCode ?? null, school: his.schoolId });
       setNp({ fullName:"", teamCode:"", playingRole:"batter", battingStyle:"R",
-        bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", idNumber:"" });
+        bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", ...NO_NUMBER });
       setRosterNonce(x=>x+1);
     } catch (e) {
       const same = sameNameSaid(e, np.fullName.trim());
-      if (same) setNpSame(same); else setNpSaid(e.message || "Refused.");
+      const number = same ? null : numberSaid(e);
+      if (same) setNpSame(same); else if (number) setNpNumber(number); else setNpSaid(e.message || "Refused.");
     }
   };
   return (
@@ -637,24 +643,20 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                   belongs to somebody else. resolveBirthDate() is the same
                   rule the server and the CSV import apply; this runs it as
                   the office types so the refusal arrives before the save. */}
-              <Input label="ID number (or use the date above)" value={np.idNumber}
-                     onChange={(v)=>setNp(n=>({...n,idNumber:v}))} placeholder="13 digits"/>
+              {npNumbers.data&&(
+                <NumberFields value={np} onChange={setNp} kept={npNumbers.data.kept===true}
+                              words="Identity number (an SA ID gives the date above)" testid="add-player-number"/>
+              )}
               {npDob&&npDob.ok===false&&(
                 <div data-testid="add-player-dob-note" role="alert" style={{fontFamily:D.body,fontSize:"12px",
                   color:textOn(D.rose),marginTop:"-8px",marginBottom:"12px"}}>
-                  {BIRTH_DATE_MESSAGE[npDob.reason] || npDob.reason}
+                  {npDob.words}
                 </div>
               )}
-              {npDob&&npDob.ok&&npDob.source==="id_number"&&(
+              {npDob&&npDob.ok&&npDob.fromNumber&&(
                 <div data-testid="add-player-dob-note" style={{fontFamily:D.body,fontSize:"12px",
                   color:D.textMuted,marginTop:"-8px",marginBottom:"12px"}}>
                   Born <b style={{color:D.textSecondary}}>{humanDob(npDob.born)}</b>, read from the ID number.
-                </div>
-              )}
-              {npDob&&npDob.ok&&npDob.warning&&(
-                <div data-testid="add-player-dob-warning" style={{fontFamily:D.body,fontSize:"12px",
-                  color:D.amber,marginTop:"-8px",marginBottom:"12px"}}>
-                  {BIRTH_DATE_MESSAGE[npDob.warning]}
                 </div>
               )}
             </div>
@@ -704,6 +706,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             </div>
           )}
 
+          <NumberSaid said={npNumber}/>
           {npSame&&<SameName said={npSame} onDifferent={()=>addPlayer(true)}/>}
           {npSaid&&<div role="alert" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{npSaid}</div>}
           <div style={{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"8px"}}>

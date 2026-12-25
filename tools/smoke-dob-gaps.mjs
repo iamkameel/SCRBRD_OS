@@ -32,6 +32,7 @@
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-dob-gaps.mjs
  */
+import { walkKeys } from "./walk-keys.mjs";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { bornFromSaId } from "@scrbrd/policy/sa-id";
@@ -54,7 +55,7 @@ const group = (t) => console.log("\n" + t);
 
 const server = spawn(process.execPath, ["services/api/server.mjs"], {
   env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development",
-         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-dob-gaps-secret" },
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-dob-gaps-secret", ...walkKeys() },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const serverErr = [];
