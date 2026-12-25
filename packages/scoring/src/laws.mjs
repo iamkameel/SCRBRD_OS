@@ -60,10 +60,10 @@ import { INNINGS_END_REASON } from "./events.mjs";   // SCRBRD-130 R1
 import { FACES_NEXT, FACES_NEXT_VALUES, NOT_IN_OVER, suspensionScope, normaliseDismissal } from "./events.mjs";
 import { dismissalsOffExtra, isWicketBall, fieldersFit } from "./events.mjs";
 import { lawsEdition, LAWS_EDITION } from "./edition.mjs";
-import { retirementDismissal, isMidOver, isKeeperRef, keeperOf, pairState, PAIR_STATE } from "./replay.mjs";
-import { superOverNumber } from "./events.mjs";
+import { retirementDismissal, isMidOver, overOf, isKeeperRef, keeperOf, pairState, PAIR_STATE } from "./replay.mjs";
+import { superOverNumber, OVER_CALL, UMPIRES_COUNT, isUmpiresBall, countsInOver } from "./events.mjs";
 import { scoringReadiness } from "./readiness.mjs";
-import { voidedIds, lastUndoableIndex } from "./undo.mjs";
+import { voidedIds, lastUndoableIndex, openingToTakeBack, standing } from "./undo.mjs";
 
 /** @import { LogEvent, Loose, BallEvent, BattersEvent, RetireEvent, VoidEvent, PenaltyEvent, BowlerSuspendedEvent } from "./events.mjs" */
 /** @import { Innings } from "./replay.mjs" */
@@ -126,8 +126,9 @@ export const REFUSAL = Object.freeze({
   VOID_UNKNOWN_TARGET:    "void_unknown_target",    // names nothing in this innings of this match
   VOID_WRONG_INNINGS:     "void_wrong_innings",
   VOID_ALREADY_VOIDED:    "void_already_voided",
+  NOT_AN_UNDO:            "not_an_undo",
   VOID_OF_VOID:           "void_of_void",
-  VOID_FOUNDATION:        "void_foundation",        // innings_start is never undone
+  VOID_FOUNDATION:        "void_foundation",        // an innings_start with play in the innings
   VOID_NOT_LATEST:        "void_not_latest",        // undo is last-in, first-out
   // An innings from a paper scorebook (SCRBRD-120 §2.3, D3): an innings is
   // scored live or imported, never both, and summarised once.
@@ -146,6 +147,14 @@ export const REFUSAL = Object.freeze({
   STOP_OUTSIDE_INNINGS:   "stop_outside_innings",   // a stop, a resumption or drinks in an innings not open
   REVISION_BELOW_BOWLED:  "revision_below_bowled",  // overs fewer than the whole overs the over in progress needs
   PAR_WITHOUT_TARGET:     "par_without_target",     // a par for an innings with no target
+  // The umpire's count of an over (Law 17.5).
+  NO_OVER_UNDER_WAY:      "no_over_under_way",      // "over" called with no legal ball in it
+  NO_OVER_JUST_CLOSED:    "no_over_just_closed",    // one more ball, with no over just closed to put it in
+  UMPIRES_BALL:           "umpires_ball",           // the umpire's extra ball without his word, or his word and a ball not marked
+  // The batting side as it is (Law 13.4).
+  SIDE_SIZE:              "side_size",              // fewer than have been in, or more than eleven
+  ABSENT_HAS_BATTED:      "absent_has_batted",      // absent, and he has been in
+  BOTH_BATTERS_IN:        "both_batters_in",        // no more batters, with nobody out to follow
   // ── end SCRBRD-130 R1 ──
 });
 /** @typedef {typeof REFUSAL[keyof typeof REFUSAL]} Refusal */
@@ -201,8 +210,9 @@ export const REFUSAL_TEXT = Object.freeze({
   void_unknown_target: "the undo named an event this innings does not have",
   void_wrong_innings: "the undo named an event in a different innings",
   void_already_voided: "that event was already undone",
+  not_an_undo: "an undo only takes back",
   void_of_void: "an undo cannot itself be undone — record the event again",
-  void_foundation: "the start of an innings cannot be undone",
+  void_foundation: "the start of an innings cannot be undone once play is in it",
   void_not_latest: "only the latest event can be undone; older ones need an amendment",
   live_innings: "this innings was scored live; a book cannot replace it",
   summarised_innings: "this innings was recorded from the scorebook; it cannot be scored on the pad as well",
@@ -222,6 +232,13 @@ export const REFUSAL_TEXT = Object.freeze({
   stop_outside_innings: "that innings was not in play — not started, or already over",
   revision_below_bowled: "the revised overs were fewer than the overs already bowled, counting the over in progress",
   par_without_target: "a par score is for a chase — this innings had no target",
+  // Law 17.5 and Law 13.4. No clause number in the words.
+  no_over_under_way: "the umpire can call over only once a legal ball of it has been bowled",
+  no_over_just_closed: "one more ball can be added only to the over that has just closed",
+  umpires_ball: "a ball past the sixth is taken only when the umpire has one more to come in the over",
+  side_size: "a side has at least the batters who have been in, and no more than eleven",
+  absent_has_batted: "a batter who has been in is not absent",
+  both_batters_in: "nobody is left to come in only once a wicket has fallen or a batter has retired",
   // The idempotency conflict is not a Law, but it is held the same way.
   idempotency_conflict: "a different event was already recorded under this event's id",
   // Nor are these: a value the record has no place for (SCRBRD-077,
@@ -252,12 +269,12 @@ export const REFUSAL_TEXT = Object.freeze({
 /** Events that happen at the crease and so need the innings to be in play.
  *  @type {ReadonlySet<unknown>}  asked of any event's kind, or of none */
 const PLAY = new Set([KIND.BALL, KIND.BATTERS, KIND.BOWLER, KIND.RETIRE, KIND.INNINGS_END, KIND.BOWLER_SUSPENDED,
-                      KIND.INNINGS_SUMMARY, KIND.KEEPER]);
+                      KIND.INNINGS_SUMMARY, KIND.KEEPER, KIND.OVER_CALL, KIND.BATTING_SIDE]);
 
 /** Play on the pad: the kinds an innings from a scorebook takes none of (SCRBRD-120).
  *  @type {ReadonlySet<unknown>} */
 const LIVE_PLAY = new Set([KIND.BALL, KIND.BATTERS, KIND.BOWLER, KIND.PENALTY, KIND.RETIRE, KIND.BOWLER_SUSPENDED,
-                           KIND.KEEPER]);
+                           KIND.KEEPER, KIND.OVER_CALL, KIND.BATTING_SIDE]);
 
 /**
  * Why this event may not be added to this match, or null when it may.
@@ -280,7 +297,11 @@ export function lawsRefusal(match, ev) {
   // event (edition.mjs). Read by the three rules that differ by Edition.
   const edition = lawsEdition(match);
 
-  if (ev?.kind === KIND.VOID) return voidRefusal(match, ev);
+  // What an approved correction writes (correction.mjs) is written by the approval alone.
+  if (ev?.kind === KIND.VOID) {
+    const { replacement, plan } = /** @type {any} */ (ev);
+    return replacement || plan ? REFUSAL.NOT_AN_UNDO : voidRefusal(match, ev);
+  }
 
   // An innings recorded from a paper scorebook takes nothing from the pad
   // (SCRBRD-120, D3): not a ball, a batter, a bowler, a penalty, a
@@ -381,11 +402,53 @@ export function lawsRefusal(match, ev) {
     // refused above, as for everything at the crease.
     case KIND.KEEPER:
       return inn?.battingTeam == null ? REFUSAL.NO_INNINGS : null;
+    case KIND.OVER_CALL:
+      return inn?.battingTeam == null ? REFUSAL.NO_INNINGS : overCallRefusal(inn, ev);
+    case KIND.BATTING_SIDE:
+      return inn?.battingTeam == null ? REFUSAL.NO_INNINGS : battingSideRefusal(inn, ev);
     case KIND.INNINGS_SUMMARY:
       return summaryLawRefusal(innings, inn, i, match?.events?.[i]);
     default:
       return null;
   }
+}
+
+/**
+ * The umpire's count of an over (Law 17.5). He may call it once it has a
+ * legal ball, or once he had one more to come and thought better of it; he
+ * may have one more ball only in the over just closed, before the next has a
+ * delivery in it. The overs being up does not stop him: the last over of an
+ * innings is as he counted it too.
+ * @param {Innings} inn  @param {Loose<import("./events.mjs").OverCallEvent>} ev
+ * @returns {Refusal | null}
+ */
+function overCallRefusal(inn, ev) {
+  if (inn.sealed) return REFUSAL.INNINGS_CLOSED;
+  if (inn.complete && !(ev.call === OVER_CALL.ONE_MORE && inn.endReason === INNINGS_END_REASON.OVERS)) return REFUSAL.INNINGS_OVER;
+  if (ev.call === OVER_CALL.OVER) {
+    return inn.overReopened || (isMidOver(inn) && inn.balls % 6 !== 0) ? null : REFUSAL.NO_OVER_UNDER_WAY;
+  }
+  const last = inn.ballLog?.[inn.ballLog.length - 1];
+  return ev.call === OVER_CALL.ONE_MORE && !inn.overReopened && inn.balls % 6 === 0 && last != null && last.over === inn.balls / 6 - 1
+    ? null : REFUSAL.NO_OVER_JUST_CLOSED;
+}
+
+/**
+ * The batting side as it is (Law 13.4), until the innings is confirmed: the
+ * review is where a side that ended too soon, or too late, is put right.
+ * @param {Innings} inn  @param {Loose<import("./events.mjs").BattingSideEvent>} ev
+ * @returns {Refusal | null}
+ */
+function battingSideRefusal(inn, ev) {
+  if (inn.sealed) return REFUSAL.INNINGS_CLOSED;
+  const been = inn.batsmen?.length ?? 0;
+  if (ev.size != null && !(Number.isInteger(ev.size) && ev.size >= Math.max(2, been) && ev.size <= 11)) return REFUSAL.SIDE_SIZE;
+  if (ev.absent != null && (!Array.isArray(ev.absent) || ev.absent.some((id) => inn.batsmen?.some((b) => b.id === id)))) return REFUSAL.ABSENT_HAS_BATTED;
+  if (ev.last === true) {
+    if (inn.complete) return REFUSAL.INNINGS_OVER;
+    if (been < 2 || (inn.striker != null && inn.nonStriker != null)) return REFUSAL.BOTH_BATTERS_IN;
+  }
+  return null;
 }
 
 /** @type {ReadonlySet<unknown>} */
@@ -394,7 +457,7 @@ const SUMMARISED_REFUSES = new Set([...LIVE_PLAY, KIND.INNINGS_START, KIND.REVIS
 // ── SCRBRD-130 R1: interruptions (design §2.4) ──
 /** Play an open stop refuses: a ball (a wicket with it), a retirement, a bowler, a penalty.
  *  @type {ReadonlySet<unknown>} */
-const STOPPED_REFUSES = new Set([KIND.BALL, KIND.RETIRE, KIND.BOWLER, KIND.PENALTY]);
+const STOPPED_REFUSES = new Set([KIND.BALL, KIND.RETIRE, KIND.BOWLER, KIND.PENALTY, KIND.OVER_CALL]);
 
 /**
  * A stop or a resumption. The innings must be open — started, and neither
@@ -685,10 +748,14 @@ function ballRefusal(innings, inn, i, ev, edition) {
   // one of the four offences that keep it out, and never a wicket — nobody
   // is out off one. The fold ignores a reason it does not know, and would
   // count the ball the scorer said did not.
-  if (ev.notInOver != null
+  // The umpire's extra ball (Law 17.5) is no offence, and a wicket falls off
+  // it like any other; it is bowled when he has one more to come, and only then.
+  if (isUmpiresBall(ev) || ev.notInOver === UMPIRES_COUNT) {
+    if (!isUmpiresBall(ev) || !inPlay.overReopened) return REFUSAL.UMPIRES_BALL;
+  } else if (ev.notInOver != null
       && (!NOT_IN_OVER.has(ev.notInOver) || wicket)) {
     return REFUSAL.NOT_IN_OVER_UNKNOWN;
-  }
+  } else if (inPlay.overReopened && countsInOver(ev)) return REFUSAL.UMPIRES_BALL;
   if (ev.facesNext != null) return facesNextRefusal(inPlay, ev, edition);
   return null;
 }
@@ -905,7 +972,7 @@ function battersRefusal(inn, ev) {
  */
 function bowledLastOver(inn, bowlerId) {
   if (bowlerId == null) return false;
-  const over = Math.floor((inn.balls ?? 0) / 6);   // the over the next delivery is in
+  const over = overOf(inn);   // the over the next delivery is in
   if (over === 0) return false;
   const log = inn.ballLog ?? [];
   for (let k = log.length - 1; k >= 0; k--) {
@@ -1069,7 +1136,14 @@ function voidRefusal(match, ev) {
   const target = /** @type {LogEvent} */ (log.find((e) => e.id === ev.target));
   if (target.kind === KIND.VOID) return REFUSAL.VOID_OF_VOID;
   if (voidedIds(log).has(ev.target)) return REFUSAL.VOID_ALREADY_VOIDED;
-  if (target.kind === KIND.INNINGS_START) return REFUSAL.VOID_FOUNDATION;
+  // An innings' opening goes while nothing but the choosing stands in it, and
+  // nothing at all in a later one. Its own reason, never VOID_NOT_LATEST,
+  // which an amendment is let past.
+  if (target.kind === KIND.INNINGS_START) {
+    const at = lastUndoableIndex(log, true);
+    const later = all.slice(i + 1).some((/** @type {LogEvent[]} */ l) => standing(l ?? []).length > 0);
+    return openingToTakeBack(log) > 0 && log[at]?.id === ev.target && !later ? null : REFUSAL.VOID_FOUNDATION;
+  }
 
   // The latest event that still counts in this innings, by the pad's rule...
   const k = lastUndoableIndex(log);

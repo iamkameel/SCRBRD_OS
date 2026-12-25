@@ -229,6 +229,7 @@ try {
   group("Set the stage: thirteen registered U14A boys, three fixtures, no ball bowled");
   await dbq(`insert into app_user (id, school_id, email, name, role) values ($1, $2, 'side.parent@example.invalid', 'A Side Parent', 'parent')`, [GUARDIAN, HIL]);
   const registrar = await login("registrar@example.invalid");
+  const principal = await login("principal@example.invalid"); // makes each link by hand; the office checks it (db/216)
   const num = (i) => String(i).padStart(2, "0");
   /** @type {Record<string, string>} */
   const boy = {};
@@ -237,7 +238,7 @@ try {
     const id = (await dbq(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', $2, $3, 'batter', current_date - interval '12 years 6 months') returning id`,
       [HIL, `Verify Side ${num(i)}`, 60 + i]))[0].id;
     boy[num(i)] = id;
-    await call(`/api/players/${id}/guardians`, { method: "POST", token: registrar, body: { guardianId: GUARDIAN, relationship: "parent" } });
+    await call(`/api/players/${id}/guardians`, { method: "POST", token: principal, body: { guardianId: GUARDIAN, relationship: "parent" } });
     await call(`/api/players/${id}/guardians/verify`, { method: "POST", token: registrar, body: { guardianId: GUARDIAN, consentVersion: "popia-2026-01" } });
   }
   const fixture = async (opponent) => (await dbq(

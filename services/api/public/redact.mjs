@@ -53,7 +53,7 @@ import { createHmac } from "node:crypto";
 import { publicName, POSITION_LABELS } from "@scrbrd/policy/public";
 import {
   BALL_TYPE, DISMISSALS, INNINGS_END_REASON, NB_RUNS_VALUES, NB_TYPES, RUN_OUT_ENDS,
-  FACES_NEXT_VALUES, NOT_IN_OVER, PENALTY_REASONS, RETIRE_REASON, CARD_END_REASON, CARD_HOW_OUT,
+  FACES_NEXT_VALUES, NOT_IN_OVER, UMPIRES_COUNT, OVER_CALL, PENALTY_REASONS, RETIRE_REASON, CARD_END_REASON, CARD_HOW_OUT,
   superOverNumber,
   STOP_REASONS,
   ballAreas, AREA_WORDS, SHOT_WORDS,
@@ -80,7 +80,9 @@ import {
 export const PUBLIC_EVENT_FIELDS = Object.freeze({
   // superOver: the nth super over (SCRBRD-114 phase 3b, db/71) — a number.
   innings_start: Object.freeze(["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "overs", "target",
-                                "superOver"]),
+                                "superOver",
+                                // Law 13.4 (db/218): whether the squad is the side its coach named
+                                "side"]),
   batters:       Object.freeze(["striker", "nonStriker", "captainConsent"]),
   bowler:        Object.freeze(["bowler"]),
   ball:          Object.freeze(["type", "value", "striker", "nonStriker", "bowler", "dismissal", "fielder", "dismissed",
@@ -95,7 +97,10 @@ export const PUBLIC_EVENT_FIELDS = Object.freeze({
   revision:      Object.freeze(["overs", "target", "reason", "par"]),
   // amendment: `true` on a void an approved amendment wrote (made here from its
   // key, "amendment:<id>"), so the page tells it from a scorer's undo. Never the id.
-  void:          Object.freeze(["target", "amendment"]),
+  // replacement, plan: the ball as it should have been, in the old one's place, and
+  // what keeps the rest as it was bowled (correction.mjs; db/224), rebuilt field by
+  // field below, every boy and every event by his and its pseudonym.
+  void:          Object.freeze(["target", "amendment", "replacement", "plan"]),
   // An innings from a paper scorebook (SCRBRD-120, db/63): its card, every
   // figure checked and every ref pseudonymised (publicCard()). The typed
   // names, who checked and who confirmed, and a reviewer's note never reach
@@ -105,6 +110,10 @@ export const PUBLIC_EVENT_FIELDS = Object.freeze({
   // and when; never the scorer's note, which db/73 does not select.
   play_stopped:  Object.freeze(["reason", "at"]),
   play_resumed:  Object.freeze(["at"]),
+  // The umpire's count of an over (Law 17.5), and how many bat (Law 13.4), db/218.
+  // Who was absent is not here: db/218 does not select it.
+  over_call:     Object.freeze(["call", "bowler"]),
+  batting_side:  Object.freeze(["size", "last"]),
 });
 
 /** The fields every public event carries. */
@@ -384,7 +393,8 @@ export function projectLog({ rows, people, secret, matchId, on, ctx = {}, initia
  * @param {{who: (ref: unknown) => string | null, squadOf: (s: unknown, position: string) => Record<string, string>[], secret: string, matchId: string}} ctx
  * @returns {any}
  */
-function keep(kind, f, src, { who, squadOf, secret, matchId }) {
+function keep(kind, f, src, ctx) {
+  const { who, squadOf, secret, matchId } = ctx;
   const v = src[f];
   if (Object.hasOwn(PLAYER_FIELDS, f)) return who(v) ?? undefined;
   switch (f) {
@@ -392,7 +402,7 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
     case "bowlingSquad":   return squadOf(v, POSITION_LABELS.bowler);
     case "battingTeam": case "bowlingTeam": case "teamKey": case "bowlingTeamKey":
       return team(v) ?? undefined;
-    case "overs": case "runs": case "value":
+    case "overs": case "runs": case "value": case "size":
       return int(v) ?? undefined;
     case "superOver":      return superOverNumber(v) ?? undefined;
     // SCRBRD-130 R1: the umpires' par; a stop's or resumption's time (epoch ms).
@@ -403,7 +413,7 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
     // Only ever false: runs that did not reach the rope (boundaryHit()).
     case "boundary":
       return v === false ? false : undefined;
-    case "captainConsent":
+    case "captainConsent": case "last":
       return v === true ? true : undefined;
     case "type":
       if (kind === "retire") return v === BALL_TYPE.WICKET ? v : undefined;
@@ -413,7 +423,9 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
     case "nbType":         return oneOf(v, NB_TYPES) ?? undefined;
     case "outAt":          return oneOf(v, RUN_OUT_ENDS) ?? undefined;
     case "facesNext":      return oneOf(v, FACES_NEXT_VALUES) ?? undefined;
-    case "notInOver":      return oneOf(v, NOT_IN_OVER) ?? undefined;
+    case "notInOver":      return v === UMPIRES_COUNT ? v : oneOf(v, NOT_IN_OVER) ?? undefined;
+    case "call":           return v === OVER_CALL.OVER || v === OVER_CALL.ONE_MORE ? v : undefined;
+    case "side":           return v === "named" || v === "listed" ? v : undefined;
     case "confirmed": {
       if (v == null || typeof v !== "object") return undefined;
       return { runs: int(v.runs), wickets: int(v.wickets), balls: int(v.balls) };
@@ -441,11 +453,34 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
       return kind === "ball" && typeof v === "string" && Object.hasOwn(SHOT_WORDS, v) ? v : undefined;
     case "amendment":
       return kind === "void" && v === true ? true : undefined;
+    case "replacement":
+      return kind === "void" && v != null && typeof v === "object" ? some("ball", REPLACED, v, ctx) : undefined;
+    case "plan": {
+      if (kind !== "void" || v == null || typeof v !== "object") return undefined;
+      const key = (/** @type {unknown} */ id) => eventPseudonym(secret, matchId, String(id));
+      return {
+        skip: (Array.isArray(v.skip) ? v.skip : []).map(key),
+        patch: Object.fromEntries(Object.entries(v.patch ?? {}).map(([id, p]) => [key(id), {
+          ...some("ball", ["notInOver"], p, ctx), ...some("innings_end", p.confirmed ? ["reason", "confirmed"] : [], p, ctx), ...some("innings_start", ["target"], p, ctx),
+          ...(p.pair ? { pair: some("batters", ["striker", "nonStriker"], p.pair, ctx) } : {}),
+          ...(p.overCall === OVER_CALL.OVER || p.overCall === OVER_CALL.ONE_MORE ? { overCall: p.overCall } : {}),
+        }])),
+      };
+    }
     case "area":
       return kind === "ball" && typeof v === "string" && AREA_WORDS.has(v) ? v : undefined;
     default:
       return undefined;                               // listed but unknown: never emitted
   }
+}
+
+/** What a correction may say of a ball that the public page may read. */
+const REPLACED = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver", "shot"];
+/** Some fields of an object, each checked as that kind of event's. @param {string} kind @param {readonly string[]} fields @param {any} src @param {any} ctx */
+function some(kind, fields, src, ctx) {
+  /** @type {Record<string, any>} */ const out = {};
+  for (const f of fields) { const v = keep(kind, f, src, ctx); if (v !== undefined) out[f] = v; }
+  return out;
 }
 
 /** "47.3" as a book writes overs, or null. @param {unknown} v */

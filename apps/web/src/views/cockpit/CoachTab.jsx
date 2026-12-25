@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
-import { useNav } from "../../lib/features.js";
+import { isOff, useFeatures, useNav } from "../../lib/features.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { handToSkills, pointerOfCard } from "../../lib/coachingPoint.js";
 import { batHandOf, bowlingLimit } from "@scrbrd/scoring";
@@ -28,8 +28,12 @@ import { OppositionDossier } from "../dossier.jsx";
 import { FeedDrawer } from "./FeedDrawer.jsx";
 import { PickSide } from "./PickSide.jsx";
 import { ThePlan } from "./ThePlan.jsx";
+import { saDate } from "../../lib/saTime.js";
 import { useBowlerDay, useCockpit, useFeed } from "./useCockpit.js";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
+
+// Hurt, off the field (db/226): its own chunk, on the day and for whoever picks the side.
+const HurtOff = lazy(() => import("./HurtOff.jsx"));
 
 /**
  * THE COACH TAB (SCRBRD-136 phase A; docs/design/SCRBRD-136-137_coach_cockpit_and_feed.md
@@ -110,6 +114,10 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
   // Naming the side (team.select, on a fixture still to be played); the reads are made again once it is saved.
   const [picking, setPicking] = useState(false);
   const picker = useRef(null);
+  const { features } = useFeatures();
+  const today = saDate(match.startsAt ?? match.date) === saDate(Date.now()) || match.status === "live";
+  // After the day it draws only what still stands, and nothing where nothing does.
+  const mayHurt = panels.select && !!match.live && (today || match.status === "complete") && !isOff(features, "injuries");
   const mayPick = panels.select && match.status === "upcoming";
 
   // Where a card's link goes (GA-I27 §5.2, C-D3): an existing screen, and only
@@ -161,6 +169,13 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
 
       {/* SCRBRD-138 phase B: the plan to the side, written here and read by the whole side on its fixture. */}
       <ThePlan match={match} role={role} gate={gate} sheet={sheet}/>
+
+      {/* Before the loading line, not behind it: a boy is hurt whether or not the day has been read. */}
+      {mayHurt && (
+        <Suspense fallback={null}>
+          <HurtOff match={match} role={role} today={today} squad={reads.squad?.filter((r) => r.side === gate.end) ?? null} onChanged={cockpit.reload}/>
+        </Suspense>
+      )}
 
       {loading && <Quiet testid="mc-coach-loading">Reading the day…</Quiet>}
 

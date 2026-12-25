@@ -9,15 +9,15 @@ import { Suspense, lazy, useState, useEffect, useReducer, useRef, useSyncExterna
 import { LoginPage } from "./auth/LoginPage.jsx";
 import { NAV_META, PERSONA_NAV, ROLES, navForRoles } from "./design/roles.js";
 import { FRAMED, homeOf, landingFor } from "./design/homes.js";
-import { forgetSetup } from "./lib/setupList.js";
+import { forgetSetup } from "./lib/setupLearned.js";
 import { HomeBar } from "./shell/HomeBar.jsx";
 import { useFix } from "./lib/fixNote.js";
 import { THING_PAGE, teamId, thingOf, thingPath } from "./lib/things.js";
 import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
-import { canScore, holdsCapability, scoped } from "./rbac/index.js";
+import { canScore, holdsCapability, loadDemo, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn, timeIsUp } from "./lib/api.js";
-import { carryOn, choseDemo, drop, inDemo, keepPage, onStanding, ranOut } from "./lib/standing.js";
+import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, ranOut } from "./lib/standing.js";
 import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useLive } from "./lib/live.js";
@@ -32,7 +32,7 @@ import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, holdsAnyMatch, loadSession, saveSession } from "./lib/persist.js";
-import { forgetPerson, profile, signOut, refreshProfile } from "./lib/session.js";
+import { forgetPerson, profile, signOut, refreshProfile, resumeHere } from "./lib/session.js";
 import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
@@ -130,6 +130,12 @@ const PupilMe           = view(() => import("./views/family/pupil.jsx"),      "P
 const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "NoSchool");
 // A team's invite link (/j/<token>, INVITE_LINKS.md): the signed-out page that names the school and the side.
 const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
+// What a phone kept signed in shows while nobody answers it; the words alone if that cannot be fetched.
+const Still = () => <main role="status" data-testid="opening" style={{padding:"24px",fontFamily:D.body,fontSize:"16px",color:D.textPrimary}}>You are still signed in.</main>;
+const Opening = lazy(() => import("./shell/Opening.jsx").then((m) => ({ default: m.Opening }), () => ({ default: Still })));
+// The demonstration's rows (rbac/demo.js), asked for at once where somebody chose the demo here: a refresh in it.
+// The sign-in page has fetched them before it lets anybody in (auth/LoginPage.jsx).
+if (inDemo()) void loadDemo();
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
 // The sign-in page's card for a match this phone holds: fetched where there is one, and beforehand for anybody who
@@ -326,6 +332,9 @@ export default function SCRBRD_OS() {
   const [ended, setEnded] = useState(false);
   const [sitting, setSitting] = useState(0);
   const coverFor = useRef(/** @type {string | null} */ (null));
+  // A phone kept signed in, opened again (lib/deviceKey.js): its key is asking for the person's screens. "asking", or
+  // why there is no answer yet. The pad is drawn over it and waits for none of it.
+  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "server"} */ (() => (keyKept() && !inDemo() ? "asking" : false)));
   // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
   const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
@@ -403,6 +412,35 @@ export default function SCRBRD_OS() {
     setAppState("app");
   };
 
+  // The same person, on a phone that was refreshed or thrown away: his own page again, if he still holds the role he
+  // had it in. Who he is and what he holds is the server's answer; the phone only remembers which page.
+  const wasOn = useRef(/** @type {any} */ (null));
+  const openAgain = useRef(async () => {});
+  openAgain.current = async () => {
+    /** @type {any} */ let r;
+    try { r = await resumeHere(); }
+    catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : "signal"); return; }
+    setOpening(false);
+    if (r.how === "ended") { onEnding.current("ended"); return; }
+    // Over: the sign-in page, or the pad as it stands.
+    if (!r.profile) return;
+    loginAgain.current(r.profile);
+  };
+  const loginAgain = useRef(/** @type {(p: any) => void} */ (() => {}));
+  loginAgain.current = (p) => {
+    const s = wasOn.current, held = (p.assignments ?? []).map((/** @type {any} */ a) => a.role);
+    const his = s?.who === p.user?.id && held.includes(s?.role);
+    handleLogin(his ? s.role : primaryRole(p), p.user?.name || "User", p);
+    if (his && s.page) replacePage(s.page);
+  };
+  useEffect(() => {
+    if (!opening || opening === "asking") return undefined;
+    const again = () => { if (document.visibilityState !== "hidden") openAgain.current(); };
+    const every = setInterval(again, 10_000);
+    window.addEventListener("online", again); document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(every); window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); };
+  }, [opening]);
+
   // The staff register granted a role while the person sat on the school-less
   // screen (POST /api/join/register-claim): ask who they are again and enter
   // the school. A profile with still nothing in it is not a way in.
@@ -441,7 +479,7 @@ export default function SCRBRD_OS() {
   };
   /** The shell as it is before anybody signs in: the saved session, and everything App holds of a person. */
   const leaveShell = () => {
-    clearSession();
+    clearSession(); setOpening(false); wasOn.current = null;
     coverFor.current = null; setCovered(false); setPadLeft(false); setLoginForPad(false); setLastIn(false);
     // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
     throwPageAway();
@@ -539,7 +577,8 @@ export default function SCRBRD_OS() {
   const closePad = () => {
     // Nobody signed in under it (a refresh, or the time ran out): the sign-in page, with the way back to scoring on
     // it, so that a pad with no signal is never closed for good.
-    if (!inDemo() && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
+    // Still signed in and only waiting for a signal: the page that says so (`opening`), which has the same way back.
+    if (!inDemo() && !opening && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
     // A pad reopened by the restore goes to the page its Back named: Home.
     if (padDirect && appState === "app") replacePage(homeFor(role));
     setPadDirect(false);
@@ -561,8 +600,10 @@ export default function SCRBRD_OS() {
   // The pad waits for none of it: it scores into the phone, sends by its own key, and asks for a sign-in in its own
   // banner. Its key and its log are not touched here, and it is never covered; the shell under it is, once it closes.
   const padUp = scorerOpen && (!!loginForPad || (scorerEntry?.homeOnly ? appState === "pending" : appState === "app" && canScore(role)));
-  const onEnding = useRef(/** @type {(news: "ranOut" | "ended") => void} */ (() => {}));
+  const onEnding = useRef(/** @type {(news: "ranOut" | "ended" | "again") => void} */ (() => {}));
   onEnding.current = (news) => {
+    // The phone's own key opened it again: the cover lifts from the same person's page.
+    if (news === "again") { if (covered) handleLogin(role, userName, profile()); return; }
     if (news === "ranOut") { coverFor.current = profile()?.user?.id ?? null; stepSignedOut(); setCovered(true); return; }
     // Ended on purpose: whoever holds this phone may not be its owner, so the page goes at once.
     forgetPerson(); setEnded(true); setLastIn(false);
@@ -580,10 +621,30 @@ export default function SCRBRD_OS() {
   }, []);
   // Nobody is signed in, and nobody chose the demo: a refresh, a pad closed after one, a session from before this was
   // kept. It is the sign-in page, never made-up people.
-  const nobody = appState !== "login" && !padUp && !signedIn() && !inDemo();
+  const nobody = appState !== "login" && !padUp && !signedIn() && !inDemo() && !opening;
   useEffect(() => { if (nobody) setAppState("login"); }, [nobody]);
+  // A boy recorded as hurt with no signal, and not sent (db/226): it goes from wherever he opens the app.
+  useEffect(() => {
+    try { if (localStorage.getItem(`scrbrd:hurt-unsent:${profile()?.user?.id}`)) import("./lib/hurtKept.js").then((m) => m.sendHurtSoon()).catch(() => {}); } catch { /* no store, nothing kept */ }
+  }, [appState, userName]);
   // An address is opened for whoever is in, never for the moment between a refresh and its sign-in page.
-  const inApp = appState === "app" && !nobody;
+  const inApp = appState === "app" && !nobody && !opening;
+  // Balls this phone still holds go by themselves while somebody is signed in (scorer/heldSend.js), on any screen.
+  // What sends is fetched only by a phone that holds a match, and asked for again if the first ask had no signal.
+  const maySend = !inDemo() && (inApp || (appState === "pending" && !nobody && !opening));
+  useEffect(() => {
+    if (!maySend) return undefined;
+    let gone = false, stop = /** @type {null | (() => void)} */ (null);
+    const start = async () => {
+      if (gone || stop || !(await holdsAnyMatch())) return;
+      const { sendWhileOpen } = await import("./scorer/heldSend.js");
+      if (!gone && !stop) stop = sendWhileOpen();
+    };
+    const ask = () => { start().catch(() => {}); };
+    ask();
+    window.addEventListener("online", ask); window.addEventListener("scrbrd:pad-closed", ask);
+    return () => { gone = true; stop?.(); window.removeEventListener("online", ask); window.removeEventListener("scrbrd:pad-closed", ask); };
+  }, [maySend]);
 
   // ── Session durability ──────────────────────────────────
   // A reload mid-over must not drop the scorer back to the login screen. The
@@ -593,12 +654,17 @@ export default function SCRBRD_OS() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const s = await loadSession();
-      if (cancelled || !s) { restoredRef.current = true; return; }
+      const s = wasOn.current = await loadSession();
+      if (inDemo()) await loadDemo();
+      if (cancelled) return;
+      // Beside the pad, never before it: what follows opens it from what this phone holds.
+      if (opening) openAgain.current();
+      if (!s) { restoredRef.current = true; return; }
       // A session saved before SCRBRD-142 may say "landing", a state that no
       // longer exists: it is the login screen now, never a blank page.
       // So may one saved inside the retired role-tile sign-up, "onboarding" (Q13).
-      if (s.appState) setAppState(s.appState === "landing" || s.appState === "onboarding" ? "login" : s.appState);
+      // While the phone's key is asking, only a pad is put back: his page waits for who he is.
+      if (s.appState && !(opening && !s.scorerMatchId && !s.scorerPractice)) setAppState(s.appState === "landing" || s.appState === "onboarding" ? "login" : s.appState);
       if (s.role) setRole(s.role);
       if (s.userName) setUserName(s.userName);
       // A session saved before this was kept: in the app then is in the app now.
@@ -656,7 +722,8 @@ export default function SCRBRD_OS() {
   }, []);
 
   useEffect(() => {
-    if (!restoredRef.current) return;
+    // Nor while his screens are being opened: where he was is what they open on.
+    if (!restoredRef.current || (opening && !scorerOpen)) return;
     // A live fixture's sides go with its id (SCRBRD-078) — a handful of
     // strings, not the resume payload — so the pad can reopen with no server
     // to look the fixture up on.
@@ -664,7 +731,7 @@ export default function SCRBRD_OS() {
     const c = onPad && scorerResume?.cfg?.live ? scorerResume.cfg : null;
     // Signing in from the pad is a detour: a reload on the way comes back to
     // the pad, which asks again.
-    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, lastIn, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
+    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, lastIn, who: profile()?.user?.id ?? wasOn.current?.who ?? null, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
@@ -672,7 +739,7 @@ export default function SCRBRD_OS() {
                        ...(c.homeCode ? { homeCode: c.homeCode } : {}), ...(c.awayCode ? { awayCode: c.awayCode } : {}),
                        ...(c.awayTeamCode ? { awayTeamCode: c.awayTeamCode } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
-  }, [appState, role, userName, page, lastIn, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft]);
+  }, [appState, role, userName, page, lastIn, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft, opening]);
 
   // CRI-1.3: the Match Centre's address (/app/matches, and a fixture's
   // /app/matches/:id/:tab, lib/matchTabs.js). Arriving on one, once the person
@@ -791,10 +858,11 @@ export default function SCRBRD_OS() {
   // under it when it closes.
   useEffect(() => {
     if (appState !== "app" || scorerOpen || !noticeInAddress()) return;
+    if (opening) return;
     if (!signedIn()) { setAppState("login"); return; }
     (noticeKey ? setPage : replacePage)(reach.includes("notices") ? "notices" : "notifications");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appState, role, reachKey, scorerOpen, noticeKey]);
+  }, [appState, role, reachKey, scorerOpen, noticeKey, opening]);
   /** The bar's Open, or a tap on a system notification with the app already open (shell/PushGate.jsx). */
   const openNotice = (/** @type {string} */ id) => {
     if (thing) setThing(null);
@@ -848,6 +916,13 @@ export default function SCRBRD_OS() {
   }, [appState, role]);
 
   // ── Auth screens ──
+  const backToPad = () => { const back = loginForPad; setPadLeft(false); setLoginForPad(false); if (back) setAppState(back); };
+  if (opening && !padUp) return (
+    <><style>{GLOBAL_CSS}</style>
+      {opening === "asking" ? <Loading what="your screens"/> : <Suspense fallback={<Still/>}><Opening waiting={opening} held={held} onAgain={() => openAgain.current()} onOut={() => handleSignOut()}
+        onBack={padLeft && loginForPad ? backToPad : undefined}/></Suspense>}
+    </>
+  );
   if ((appState === "login" || nobody) && onJoinLink) return (
     <><style>{GLOBAL_CSS}</style>
       <Suspense fallback={<Loading what="the link"/>}><JoinLink onLogin={handleLogin} onLeave={() => setOnJoinLink(false)}/></Suspense>
@@ -859,7 +934,7 @@ export default function SCRBRD_OS() {
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
       <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null} held={held}
-        onBack={loginForPad ? () => { const back = loginForPad; setPadLeft(false); setLoginForPad(false); setAppState(back); } : undefined}/>
+        onBack={loginForPad ? backToPad : undefined}/>
     </>
   );
   // The pad, full-screen, wherever it was opened from.

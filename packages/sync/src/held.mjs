@@ -143,8 +143,8 @@ export function withoutEvents(log, ids) {
  *   never sent and the server keeps the ball the pad took back.
  * @returns {{log: PadLog, action: "truncate"|"drop"|"void"|"none", target: any, discard: string|null, withdraw: string|null}}
  */
-export function undoOnPad(log, innings, outbox, mint) {
-  const r = undoLast(log[innings] ?? [], { outbox, voidId: mint?.() });
+export function undoOnPad(log, innings, outbox, mint, opening = false) {
+  const r = undoLast(log[innings] ?? [], { outbox, voidId: mint?.(), opening });
   if (r.action === "none") return { log, action: r.action, target: r.target, discard: null, withdraw: null };
   const next = [...log];
   next[innings] = r.events;
@@ -380,6 +380,8 @@ export function describeEvent(ev, inn, find) {
     case "play_stopped": return `Play stopped — ${String(ev.reason ?? "rain").replace(/_/g, " ")}`;
     case "play_resumed": return "Play resumed";
     case "drinks": return "Drinks";   // SECOND_SCORER
+    case "over_call": return ev.call === "one_more" ? "One more ball in the over, the umpire's count" : "The umpire called over";
+    case "batting_side": return ev.last === true ? "No more batters" : ev.size != null ? `${ev.size} in the batting side` : "Who is in the batting side";
     case "innings_end": return `End of the innings${ev.reason ? ` (${String(ev.reason).replace(/_/g, " ")})` : ""}`;
     case "innings_start": return `Start of the innings — ${ev.battingTeam ?? "?"} batting`;
     case "void": {

@@ -190,7 +190,7 @@ try {
   const IDS = {
     matches: await some("match", 4), schools: [HIL], competitions: await some("competition"), grounds: await some("ground", 1),
     players: (await q(`select distinct player_id as id from injury order by 1`)).map((r) => r.id),
-    users: [id["mate@example.invalid"], id[NOT_ASKED.guardian], id[NOT_ASKED.coach]], register: [HIL], "family-list": [HIL],
+    users: [id["mate@example.invalid"], id[NOT_ASKED.guardian], id[NOT_ASKED.coach]], register: [HIL], "family-list": [HIL], "parent-links": [HIL],
     concerns: [CONCERN], shares: [share.body?.id ?? NOBODY], "contact-parent": [PILLAY], pages: ["1"],
   };
   const resources = (await api("/api/health")).body?.read ?? [];

@@ -168,8 +168,11 @@ try {
   ok("the organiser awards the first semi-final to the other side", award.status === 200 && award.body?.ok === true, show(award));
   const w1b = await winnerOf(S1);
   ok("...and the final's home side is that side now", (await sides()) === `${w1b.w} v ${w2.w}` && w1b.w !== w1.w, await sides());
-  const notices = await q(`select count(*)::int n from notification where subject_kind = 'match' and subject_id = $1 and kind = 'fixture'`, [F]);
-  ok("...both schools told (the organiser has no school here)", notices[0].n === 2, JSON.stringify(notices));
+  const notices = await q(`select title, body from notification where subject_kind = 'match' and subject_id = $1 and kind = 'fixture' order by title`, [F]);
+  const told = (/** @type {RegExp} */ re) => notices.filter((/** @type {any} */ n) => re.test(n.title)).length;
+  ok("...each side told once: the one that comes in, the one it meets, and the one that no longer plays (the organiser has no school here)",
+     notices.length === 3 && told(/^Your match · /) === 1 && told(/^Changed · /) === 1 && told(/^Not your match · /) === 1, JSON.stringify(notices));
+  ok("...and each is told why", notices.every((/** @type {any} */ n) => /The result of .+ was corrected\./.test(n.body)), JSON.stringify(notices));
 
   // ── D ──────────────────────────────────────────────────────────
   group("D. After the final's first ball, a change is flagged, never rewritten");

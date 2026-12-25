@@ -4,6 +4,8 @@ import { T, inkOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { humanDate } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
+import { lookWords } from "../lib/hurt.js";
+import { saDate } from "../lib/saTime.js";
 import { readState } from "../lib/readState.js";
 import {
   NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, SEVERITY_WORDS, addDaysIso, day10, injurySay, phaseWord, reasonLine, saToday, seenWord,
@@ -165,13 +167,14 @@ function useFocusIn() {
  * `players` are the boys the Injuries screen's own read returned (name, team,
  * id). A boy with no side has left and cannot be recorded for; the server
  * would refuse him and the list does not offer him. `onSaved` is called after
- * the server has recorded it; `onCancel` closes the form.
+ * the server has recorded it; `onCancel` closes the form. `from`: the boy who
+ * came off hurt that it is recorded from (db/226), who is off that list by it.
  */
-export function RecordInjuryForm({ players, onSaved, onCancel }) {
+export function RecordInjuryForm({ players, from = null, onSaved, onCancel }) {
   const s = useStyles();
   const today = saToday();
   const first = useFocusIn();
-  const [f, setF] = useState({ playerId: "", injuryType: "", severity: "", dateInjured: today, restricted: true,
+  const [f, setF] = useState({ playerId: from?.playerId ?? "", injuryType: "", severity: "", dateInjured: saDate(from?.offAt) ?? today, restricted: true,
                                rtwDate: "", nextReviewOn: "", emergencyServices: false, notes: "" });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
@@ -199,7 +202,7 @@ export function RecordInjuryForm({ players, onSaved, onCancel }) {
       await api("/api/injuries", { method: "POST", body: {
         playerId: f.playerId, injuryType: f.injuryType.trim(), severity: f.severity, dateInjured: f.dateInjured || null,
         restricted: f.restricted, rtwDate: f.rtwDate || null, nextReviewOn: f.nextReviewOn,
-        emergencyServices: f.emergencyServices, notes: f.notes.trim() || null } });
+        emergencyServices: f.emergencyServices, notes: f.notes.trim() || null, ...(from && from.playerId === f.playerId ? { hurtId: from.id } : {}) } });
       onSaved("Injury recorded.");
     } catch (err) { setSaid(injurySay(/** @type {any} */ (err))); setBusy(false); }
   };
@@ -208,6 +211,7 @@ export function RecordInjuryForm({ players, onSaved, onCancel }) {
     <form onSubmit={submit} noValidate style={s.card} data-testid="record-injury-form" aria-labelledby="record-injury-title">
       <h2 id="record-injury-title" style={s.h2}>Record an injury</h2>
       <p style={s.meta}>This is the school&apos;s record, not a medical file.</p>
+      {from && from.playerId === f.playerId && <p style={s.small} data-testid="record-from">{lookWords(from)}</p>}
       <label htmlFor={ids.player} style={s.label}>Who
         <select id={ids.player} ref={(el) => { refs.playerId.current = /** @type {any} */ (el); first.current = el; }} value={f.playerId} onChange={set("playerId")}
                 aria-invalid={bad.playerId || undefined} aria-describedby={said ? ids.err : undefined} data-testid="record-player" style={s.field}>

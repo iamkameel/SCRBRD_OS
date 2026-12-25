@@ -216,6 +216,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // says a boy is hurt, and its phase, clock, note and author are the
   // clinical record. Whole, as the injury row is (GA-I19 D5).
   injury_review: "N2",
+  // N2. That a boy came off hurt, when, and how it ended (db/226): the same.
+  hurt_off: "N2",
   // N2. A family's statement about one Saturday — "unavailable, family" — is
   // "why a boy is not playing", and its status column is the bare word.
   match_availability: "N2",
@@ -372,6 +374,10 @@ export const NEVER_PUBLIC = Object.freeze({
   // the pupil's own, and what came of its claim: the office's and the
   // principal's alone (guardian.link.manage). Never on a page; the whole table.
   family_register: "N4",
+  // ── db/216: "parents are linked by the office only", and who read the week's parent links ──
+  // N4. Read by the office, the principal, the DSO and whoever decides a parent's request. Never on a page.
+  guardian_link_mark: "N4",
+  guardian_link_reading: "N4",
   // ── db/175, redesign slice 5b: the parent's terms gate ──
   // N4. Every agreement and withdrawal of a guardian's terms for a child: her
   // link, her name as it was, the version, the time, who recorded it. The

@@ -103,6 +103,12 @@ const SUITES = [
   ["rain",     "packages/scoring/test/rain.test.mjs"],
   // SECOND_SCORER: the drinks break — a marker the fold ignores, its Laws, undo.
   ["drinks",   "packages/scoring/test/drinks.test.mjs"],
+  // 24 Dec 2026: the umpire's over (Law 17.5) and a side that isn't eleven (Law 13.4).
+  ["umpires-over", "packages/scoring/test/umpires-over.test.mjs"],
+  ["correction", "packages/scoring/test/correction.test.mjs"],
+  ["batting-side", "packages/scoring/test/batting-side.test.mjs"],
+  ["umpires-over-pad", "apps/web/test/umpires-over.test.mjs"],
+  ["opening-back", "apps/web/test/opening-back.test.mjs"],
   // ── end SCRBRD-130 R1 ──
   // ── SCRBRD-130 R3 (db/74): venue par — the floor pinned with SQL, par at a point ──
   ["venue",    "packages/scoring/test/venue.test.mjs"],
@@ -171,6 +177,7 @@ const SUITES = [
   // The pad's half of the Laws audit (28 Oct 2026): the run out's end on every
   // run out, whose the runs were, obstruction, the free-hit note, runs not a
   // boundary, a Two-Day's four innings.
+  ["name-apart", "apps/web/test/name-apart.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["wicket-asks", "apps/web/test/wicket-asks.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["roadmap",  "apps/web/test/roadmap.test.mjs"],
   // Pure derivations behind the Post-Match Report and Season Awards screens
@@ -259,6 +266,10 @@ const SUITES = [
   // under a never-public mark by his position, fails closed before the
   // server answers, and leaves every other name as the log has it.
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
+  // The ground staff's phone: what it keeps with no signal, and the word's sentence as its time passes (db/221).
+  ["ground-kept",       "apps/web/test/ground-kept.test.mjs"],
+  ["hurt-kept",         "apps/web/test/hurt-kept.test.mjs"],
+  ["ground-word",       "apps/web/test/ground-word.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in
   // each state, the band's figures (CRR, RRR, par and its margin), before the
   // first ball, and CRI-1.8's par estimate only where par defines one.
@@ -291,6 +302,7 @@ const SUITES = [
   // the resume credential, an outbox that cannot open, a result declared with
   // balls still to send.
   ["pad-sync", "apps/web/test/pad-sync.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["held-send", "apps/web/test/held-send.test.mjs"],
   // Practice Match, phase 1: a pasted list read, the squad limits, the display
   // name, the cfg startMatch takes, a reload that loses nothing (score, wickets,
   // overs, batters, bowler, undo), no route to the sync path or to any normal
@@ -384,6 +396,7 @@ const SUITES = [
   // fourteen-day fold; "N to do" and "Couldn't load X", a failed read never
   // the same as nothing; no reason, no note, no "done".
   ["todo", "apps/web/test/todo.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["parent-links", "apps/web/test/parent-links.test.mjs"],
   ["home-lead", "apps/web/test/home-lead.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Pick the side (lib/pickSide.js, Stitch slice 29): the order is the list
   // (moved by drag or by Up and Down), captain and keeper from the XI, the
@@ -499,6 +512,7 @@ const SUITES = [
   ["second-step-screens", "apps/web/test/second-step.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Who is signed in, was, or chose the demo, and the one place a sign-in is seen to end.
   ["standing", "apps/web/test/standing.test.mjs"],
+  ["device-key", "apps/web/test/device-key.test.mjs"],
   // GA-I19 slice 0 (D7): the Injuries screen's phase and severity words are the
   // database's (the CHECKs read from db/00), and its counts follow phase.
   ["injuries", "apps/web/test/injuries.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -583,6 +597,7 @@ const SUITES = [
   // The pad's resume credential (SCRBRD-078): the device signs, the server
   // verifies, and a signed request reaches five routes and nothing else.
   ["pad-resume", "services/api/auth/pad-resume.test.mjs"],
+  ["stay", "services/api/auth/stay.test.mjs"],
   ["read",     "services/api/read/read.test.mjs"],
   // The signed-out read path (SCRBRD-083): the projection, the router, the shell.
   ["public-api", "services/api/public/public.test.mjs"],

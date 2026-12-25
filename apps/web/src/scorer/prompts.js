@@ -87,7 +87,10 @@ export function unavailableWords(code) {
  * on any name sends him in.
  * @returns {{id: string, name: string, pos: number, next: boolean}[]}
  */
-export function batterChoices({ squad = [], batsmen = [] }) {
+export function batterChoices({ squad = [], batsmen = [], absent = [] }) {
+  // Said to be absent (Law 13.4): last on the list and marked, never the next
+  // name. Still there to tap, for the boy who turns up late.
+  const away = new Set(absent.map((p) => p.id));
   const roster = squad.map(entry);
   return roster
     .map((p, i) => ({ ...p, pos: i + 1 }))
@@ -95,7 +98,9 @@ export function batterChoices({ squad = [], batsmen = [] }) {
       const played = batsmen.find((b) => b.id === p.id);
       return !played || played.status === "dnb";
     })
-    .map((p, i) => ({ ...p, next: i === 0 }));
+    .map((p) => ({ ...p, absent: away.has(p.id) }))
+    .sort((a, b) => Number(a.absent) - Number(b.absent))
+    .map((p, i) => ({ ...p, next: i === 0 && !p.absent }));
 }
 
 // ── Undo, in words ───────────────────────────────────────────────
@@ -154,7 +159,11 @@ export function undoWords(ev, inn) {
     case "bowler": return `${who(ev.bowler, "the bowler")} to bowl`;
     // SCRBRD-126: his name from the fold's own record of who kept, never an id.
     case "keeper": return `${foldName({ batsmen: inn?.keepers ?? [] }, ev.keeper, "the new keeper")} keeping wicket`;
-    case "penalty": return `${plural(Number(ev.runs ?? 5), "penalty run")}${ev.toBattingTeam === false ? " to the fielding side" : ""}`;
+    // A ball and the five runs it cost are one tap, and one Undo (undoTogether).
+    case "penalty":
+      if (ev.withBall) return `the ball and ${plural(Number(ev.runs ?? 5), "penalty run")}`;
+      return `${plural(Number(ev.runs ?? 5), "penalty run")}${ev.toBattingTeam === false ? " to the fielding side" : ""}`;
+    case "bowler_suspended": return `the umpires suspending ${who(ev.bowler, "the bowler")}`;
     case "retire": {
       const n = who(ev.batter, "the batter");
       if (ev.type === "W") return ev.dismissal === "timed_out" || ev.reason === "timed_out" ? `${n} timed out` : `${n} retired out`;
@@ -164,6 +173,8 @@ export function undoWords(ev, inn) {
     case "play_stopped": return "play stopped";      // SCRBRD-130 R1
     case "play_resumed": return "play resumed";      // SCRBRD-130 R1
     case "drinks": return "drinks";                  // SECOND_SCORER
+    case "over_call": return ev.call === "one_more" ? "the umpire's one more ball" : "the umpire calling over";
+    case "batting_side": return ev.last === true ? "no more batters" : "how many are batting";
     case "innings_end": return "closing the innings";
     default: return "the last entry";
   }

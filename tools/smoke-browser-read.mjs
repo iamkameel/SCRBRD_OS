@@ -296,6 +296,15 @@ try {
   ok("she removes it: retired in the database, gone from the screen",
      (await owner.query(`select active from emergency_contact where id = $1`, [changed[1]?.id])).rows[0]?.active === false
      && !/\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")));
+  // Remove sits beside Change: a number removed by mistake comes back in one tap, on the same card, not from memory.
+  await ptid("contact-put-back").click({ timeout: 4000 }).catch(() => {});
+  await afterReads(parent.page, 1500);
+  const back = (await owner.query(`select id, name, phone from emergency_contact where player_id = $1 and priority = 2 and active`, [PILLAY])).rows;
+  ok("...removed by mistake, one tap puts the same person and number back",
+     back.length === 1 && back[0].phone === "+27 31 000 0099" && /\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")), JSON.stringify(back));
+  ok("...and the offer goes once it is taken", (await ptid("contact-put-back").count()) === 0);
+  await ptid(`contact-retire-${back[0]?.id}`).click({ timeout: 4000 }).catch(() => {});
+  await afterReads(parent.page, 1500);
 
   // ── P7b: his record, the ID number's first six digits and never the rest ──
   await ptid(`family-open-record-${PILLAY}`).click({ timeout: 4000 }).catch(() => {});
@@ -1497,6 +1506,7 @@ try {
     await openSettingsPart(c.page, "users", 1400);   // School, People (Settings → People before Slice 6)
 
     const card = tid("people-without-accounts");
+    await card.waitFor({ timeout: 8000 }).catch(() => {});   // the People page makes one read more since db/216
     ok("the card naming the people who cannot sign in is there", await card.count() === 1);
     const before = await card.innerText();
     const m = before.match(/no account — (\d+) of/);
@@ -3895,6 +3905,9 @@ try {
         ok("...the whole text opens on the card, with the version and what is kept",
            /The school's terms for your child on SCRBRD/.test(await ct("family-terms-text").innerText().catch(() => ""))
            && /The Information Regulator of South Africa \(inforegulator\.org\.za\)\./.test(await ct("family-terms-text").innerText().catch(() => ""))
+           && /If he boards, the staff of his house may see where he is playing/.test(await ct("family-terms-text").innerText().catch(() => ""))
+           && /His house answers for you .* only if you separately say so/.test(await ct("family-terms-text").innerText().catch(() => ""))
+           && /^Version popia-2026-01\s+You are his parent or legal guardian, and the Google account you are signed in with is your own\./.test((await ct("family-terms-text").innerText().catch(() => "")).replace(/^[^\n]*\n+/, "").trim())
            && /Version popia-2026-01\. Your agreement, this version and the time are kept against your name\./.test(await ct("family-terms-kept").innerText().catch(() => "")));
         ok("...and its last line: tell the office, and the written request stays hers",
            (await ct("family-terms-office").innerText().catch(() => "")).trim()

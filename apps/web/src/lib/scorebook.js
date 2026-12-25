@@ -405,30 +405,72 @@ export function refCells(card) {
   return out;
 }
 
+/** The cells that say who batted, or who bowled, on a card: a boy is in each list once. */
+const LISTS = [new RegExp("^(batting\\.\\d+\\.ref|didNotBat\\.\\d+)$"), /^bowling\.\d+\.ref$/];
+
+/**
+ * The typed names a name might be, from one cell: the keys that spell it the
+ * same, whatever the case, less any already in this cell's own list on this
+ * card, for a boy bats once and has one line of bowling (Kameel, 24 Dec 2026:
+ * two boys of one name are two).
+ * @param {Record<string, string>} typed @param {unknown[]} cards @param {{name: string, path: string, card: number}} q
+ * @returns {string[]}
+ */
+export function typedAlike(typed, cards, q) {
+  const name = cleanName(q.name).toLowerCase();
+  const list = LISTS.find((l) => l.test(q.path));
+  const taken = new Set(list ? refCells(cards[q.card]).filter(([p]) => p !== q.path && list.test(p)).map(([, r]) => r) : []);
+  return Object.keys(typed).filter((k) => typed[k].toLowerCase() === name && !taken.has(k));
+}
+
 /**
  * Turn a name typed into an opposition cell into the ref the card keeps
  * (`t:<n>`) and the typed map that holds its spelling. A name already typed
- * on the import (the same words, whatever the case) is the same person and
- * keeps his key; a cell that alone uses its key renames it; otherwise the
- * name gets the next key. The empty name is no one.
+ * on the import is the same person and keeps his key, unless he is already in
+ * this cell's list (typedAlike()) or the person says "another boy"
+ * (`another`); a cell that alone uses its key renames it; otherwise the name
+ * gets the next key. The empty name is no one. Where two boys are called it,
+ * the screen asks which before it comes here.
  *
  * Typed names live in the import's `typed` map and nowhere else: they never
  * become a player.
  * @param {Record<string, string>} typed @param {unknown[]} cards
- * @param {{name: string, current: string | null, path: string, card: number}} q
+ * @param {{name: string, current: string | null, path: string, card: number, another?: boolean}} q
  * @returns {{ref: string | null, typed: Record<string, string>}}
  */
 export function settleTyped(typed, cards, q) {
   const name = cleanName(q.name);
   if (!name) return { ref: null, typed: { ...typed } };
-  const same = Object.entries(typed).find(([, v]) => v.toLowerCase() === name.toLowerCase());
-  if (same) return { ref: same[0], typed: { ...typed } };
+  const same = q.another ? undefined : typedAlike(typed, cards, q)[0];
+  if (same) return { ref: same, typed: { ...typed } };
   if (isTypedRef(q.current)) {
     const uses = cards.flatMap((c, n) => refCells(c).filter(([p, r]) => r === q.current && !(n === q.card && p === q.path)));
     if (uses.length === 0) return { ref: q.current, typed: { ...typed, [/** @type {string} */ (q.current)]: name } };
   }
   const n = Object.keys(typed).reduce((m, k) => Math.max(m, Number(k.slice(2))), 0) + 1;
   return { ref: `t:${n}`, typed: { ...typed, [`t:${n}`]: name } };
+}
+
+/**
+ * Where a typed name is on the cards, to tell him from another of his name:
+ * "batting no. 3", "bowler no. 2"; "" where he is only a fielder.
+ * @param {string} ref @param {unknown[]} cards
+ */
+export function typedPlace(ref, cards) {
+  for (const c of /** @type {any[]} */ (cards)) {
+    const cell = refCells(c).find(([p, r]) => r === ref && LISTS.some((l) => l.test(p)));
+    if (!cell) continue;
+    const [list, i] = cell[0].split(".");
+    return list === "didNotBat" ? "did not bat" : `${list === "batting" ? "batting" : "bowler"} no. ${Number(i) + 1}`;
+  }
+  return "";
+}
+
+/** A typed name, with his place where another on the import is called the same. @param {string} ref @param {Record<string, string>} typed @param {unknown[]} cards */
+export function typedApart(ref, typed, cards) {
+  const name = typed?.[ref] ?? "";
+  const alike = Object.keys(typed ?? {}).filter((k) => typed[k].toLowerCase() === name.toLowerCase());
+  return !name || alike.length < 2 ? name : `${name} (${typedPlace(ref, cards) || `${alike.indexOf(ref) + 1} of ${alike.length}`})`;
 }
 
 /**
@@ -444,10 +486,11 @@ export function pruneTyped(typed, cards) {
 /**
  * A ref, as a name: a player from the roster, a typed spelling, or "".
  * @param {string | null | undefined} ref @param {Record<string, string>} typed @param {Map<string, string>} roster
+ * @param {unknown[]} [cards] the import's cards, to tell two typed alike apart
  */
-export function nameOfRef(ref, typed, roster) {
+export function nameOfRef(ref, typed, roster, cards = []) {
   if (!ref) return "";
-  if (isTypedRef(ref)) return typed?.[ref] ?? "";
+  if (isTypedRef(ref)) return typedApart(ref, typed ?? {}, cards);
   return roster?.get(ref) ?? "";
 }
 

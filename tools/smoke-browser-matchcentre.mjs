@@ -1455,12 +1455,15 @@ try {
   ok("the scorer signs in", await signIn(sc.page, /scorer@example\.invalid|Scorer/));
   ok("the decided fixture opens", await openMatch(sc.page, fx.live));
   ok("the scorer is asked to confirm or correct it", await tid(sc.page, "mc-confirm-prompt").count() === 1);
-  ok("...and can open the amendment flow (scoring.amend.request)", await tid(sc.page, "mc-confirm-open").count() === 1);
+  // Offered on the server's answer (db/225), so once the corrections have been read.
+  ok("...and can open the amendment flow (scoring.amend.request)", await until(sc.page, () => !!document.querySelector('[data-testid="mc-confirm-open"]'), 6000));
   await tid(sc.page, "mc-confirm-open").click();
   await sc.page.waitForTimeout(300);
   const delivered = await tid(sc.page, "mc-confirm-delivery").locator("option").count();
   ok(`a delivery to name (${delivered - 1} on the log)`, delivered > 1);
   await tid(sc.page, "mc-confirm-delivery").selectOption({ index: 1 });
+  await tid(sc.page, "mc-confirm-kind").selectOption("run");
+  await tid(sc.page, "mc-confirm-runs").selectOption("0");
   await tid(sc.page, "mc-confirm-reason").fill("Smoke walk: this ball was never bowled the way the sheet has it.");
   await tid(sc.page, "mc-confirm-submit").click();
   ok("filed, and says so", await until(sc.page, () => /with the director of sport .*until it is approved/i.test(document.querySelector('[data-testid="mc-confirm-said"]')?.textContent ?? ""), 6000),
@@ -1480,8 +1483,8 @@ try {
   // Kameel, 12 Nov 2026, (a): the big screen is the host's staff's, offered where the server answers.
   ok("the host's coach is offered the big screen",
      await until(ch.page, () => !!document.querySelector('[data-testid="mc-bigscreen-open"]'), 6000));
-  ok("...but cannot open the amendment flow — only the scorer role holds scoring.amend.request",
-     await tid(ch.page, "mc-confirm-open").count() === 0 && /scorer/i.test(await tid(ch.page, "mc-confirm-prompt").innerText()));
+  ok("...but cannot open the amendment flow: he did not score this match (db/225)",
+     await tid(ch.page, "mc-confirm-open").count() === 0 && /whoever scored/i.test(await tid(ch.page, "mc-confirm-prompt").innerText()));
   // CRI-3.2 ("coach squad"): every row of his own side offers the boy's passport; no Westville row does.
   {
     await pickTab(ch.page, "scorecard").catch(() => {});

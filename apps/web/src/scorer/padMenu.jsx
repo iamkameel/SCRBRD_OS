@@ -119,8 +119,9 @@ export function PadMenu({ children }) {
           style={{ position: "fixed", top: at ? `${at.top}px` : "60px", left: at ? `${at.left}px` : `${GUTTER}px`, zIndex: 300,
             width: at ? `${at.width}px` : `min(${PANEL_WIDTH}px, calc(100vw - ${2 * GUTTER}px))`,
             maxHeight: at ? `${at.maxHeight}px` : "80vh", overflowY: "auto", overscrollBehavior: "contain",
-            padding: T.space.md, borderRadius: T.radius.lg, background: T.surface.overlay,
-            border: `1px solid ${T.line.normal}`, boxShadow: T.elevation.lg, display: "grid", gap: T.space.md }}>
+            // Tight enough that On the field and the umpire's word on the over are whole at 390 × 667 (browser-padfeel).
+            padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.lg, background: T.surface.overlay,
+            border: `1px solid ${T.line.normal}`, boxShadow: T.elevation.lg, display: "grid", gap: T.space.sm }}>
           {children?.(close)}
         </div>
       )}

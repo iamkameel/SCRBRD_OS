@@ -16,6 +16,8 @@ export const DECIDE_WORDS = {
   not_permitted: "You cannot answer this request.",
   // db/197: nobody grants himself a role at a school.
   own_request: "This is your own request. Somebody else at the school answers it.",
+  // db/216: nor answers a request to be a parent of a boy he is a parent of.
+  guardian_own_family: "You are family of this boy, so somebody else at the school answers this request.",
   team_required: "A coach belongs to a side. Choose which side, then grant it.",
   one_side_only: "Only a coach, an assistant or a team manager can be given several sides at once. Choose one.",
   player_required: "Choose which player this is for, then grant it.",

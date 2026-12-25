@@ -46,6 +46,7 @@
 import { readFileSync } from "node:fs";
 import { AuthError } from "./auth.mjs";
 import { runAsPrincipal, mintToken, redeemMagicLink } from "./auth-db.mjs";
+import { signInToken } from "./stay.mjs";
 import { firebaseVerifier, keysFromJwks, FIREBASE_PROJECT, FRESH_SEC } from "./firebase-verify.mjs";
 import { retirePush } from "../notify/push-sign-out.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
@@ -136,7 +137,7 @@ export function redeemRoute({ pool, secret, limit }) {
   return async (body, req) => {
     limit.byAddress(req);
     try {
-      return await redeemMagicLink(pool, secret, { email: body?.email, code: body?.code, deviceId: body?.deviceId });
+      return await redeemMagicLink(pool, secret, { email: body?.email, code: body?.code, deviceId: body?.deviceId, stay: body?.stay, agent: req.headers?.["user-agent"] });
     } catch (/** @type {any} */ e) {
       if (e instanceof AuthError && e.code === "invalid_or_expired_code") limit.wrongCode(body?.email);
       throw e;
@@ -192,9 +193,19 @@ export const SIGN_IN_REFUSALS = {
   office_only:            [403, "This is a pupil's account. The school office or the principal answers its sign-in requests."],
   // db/198 (Kameel, 17 Dec 2026): who made or checked a parent's link to a
   // child does not also confirm whose Google account opens hers.
-  guardian_link_yours:    [403, "You made or checked this parent's link to a child, so a colleague at the office confirms her sign-in."],
+  // db/215 (Kameel, 24 Dec 2026): the principal and the director of sport may, too.
+  guardian_link_yours:    [403, "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office."],
+  guardian_own_family:    [403, "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport."],
+  sign_in_removed_by_you: [403, "You removed a sign-in from this account, so somebody else confirms the next one: a colleague at the office or, for a parent, the principal or the director of sport."],
+  guardian_has_sign_in:   [409, "This parent already signs in with a Google account. She can add another herself, on Me. If she has lost the first, the office removes it, and then somebody who did not list her confirms this one."],
   cannot_disable_yourself:[403, "You cannot disable or enable your own account. Ask a colleague at the office."],
   stale_sign_in:          [401, "For your security, sign in with Google again, then add it."],
+  // Staying signed in (db/220).
+  sign_in_lately:         [403, "For your security, sign out, sign in again, and then add it."],
+  not_owner:              [403, "Only SCRBRD's owner can do that."],
+  second_step_needed:     [403, "Confirm it is you first, then turn it on."],
+  already_on:             [409, "It is already on."],
+  already_off:            [409, "It is already off."],
   // Account lifecycle slice 2 (db/90): disable and enable carry a reason; the
   // preview says, before the tap, the one refusal it can name.
   reason_required:        [422, "Say why, in at least ten characters. It goes on the school's record, not to the person."],
@@ -310,7 +321,7 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     const r = rows[0] ?? { outcome: "refused" };
     switch (r.outcome) {
       case "signed_in": case "new_account": case "linked":
-        return { token: await mintToken(pool, secret, { userId: r.user_id, deviceId }), outcome: r.outcome };
+        return { ...await signInToken(pool, secret, { userId: r.user_id, deviceId, stay: body?.stay, agent: req.headers?.["user-agent"] }), outcome: r.outcome };
       case "claim_required": throw err("claim_required", 409);
       case "revoked": throw err("identity_revoked", 401);
       case "account_inactive": throw err("account_inactive", 403);
@@ -321,9 +332,24 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
   return {
     exchange,
 
+    // GET /api/stay-signed-in · POST { on } — the owner's switch for staying
+    // signed in (db/220), on the Platform page. Nobody else reads it.
+    stayState: signedIn(async (_req, client) => {
+      const { rows: [r] } = await client.query(`select * from stay_state()`);
+      return r ? { ok: true, on: r.is_on, since: r.since, phones: r.phones } : { ok: false, reason: "not_owner" };
+    }),
+    stayTurn: signedIn(async (req, client) => {
+      if (typeof req.body?.on !== "boolean") return { ok: false, reason: "bad_arguments", detail: "Say on or off." };
+      const { rows: [r] } = await client.query(`select * from stay_turn($1)`, [req.body.on]);
+      return r?.ok ? { ok: true, on: req.body.on } : { ok: false, reason: r?.reason === "pass_first" ? "second_step_needed" : r?.reason };
+    }),
+
     // POST /api/auth/sign-ins { idToken } — add a way to sign in (§3.4). The
     // Google sign-in must be fresh: a stale browser session is not proof.
-    link: signedIn(async (req, client) => {
+    link: signedIn(async (req, client, principal) => {
+      // A phone kept signed in for days is not proof of who holds it now (db/220).
+      const { rows: [real] } = await client.query(`select stay_real_sign_in($1) as lately`, [principal.sessionId]);
+      if (real?.lately === false) return { ok: false, reason: "sign_in_lately" };
       /** @type {import("./firebase-verify.mjs").FirebaseIdentity} */
       let id;
       try { id = await verifier.verify(req.body?.idToken, { freshSec: FRESH_SEC }); }
@@ -349,8 +375,10 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     }),
 
     // GET /api/auth/users/:id/sign-ins — the office's view of one account.
+    // Part of each address, enough to know which it is (db/215 sign_in_part()).
     accountSignIns: signedIn(async (req, client) => {
-      const { rows } = await client.query(`select * from account_sign_ins($1)`, [idOf(req)]);
+      const { rows } = await client.query(
+        `select id, provider, sign_in_part(email_at_link) as email_at_link, linked_at, linked_how, last_sign_in_at, revoked_at from account_sign_ins($1)`, [idOf(req)]);
       return { ok: true, rows };
     }),
 

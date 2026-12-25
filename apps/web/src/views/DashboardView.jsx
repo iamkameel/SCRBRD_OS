@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { addDays, dateStr, humanDate, today } from "../lib/format.js";
@@ -35,10 +35,14 @@ import { scoresItHere } from "../lib/enterScoring.js";
 import { useDutyScorerHere, useLogOnThisPhone } from "../lib/scoringHere.js";
 import { LastMatch } from "./cockpit/RecentMatches.jsx";
 import { NeedsYou } from "./needsyou.jsx";
+import { GroundDecide } from "./grounds/worddecide.jsx";
 import { DsoCard } from "./family/dso.jsx";
 import { useFollowed } from "../lib/follow.js";
 import { useMatchCards } from "../lib/matchCards.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
+
+// What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
+const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
 //  THE DAY SHEET (DESIGN_DIRECTION §5) — replaces the KPI dashboard.
@@ -196,7 +200,8 @@ function useWeekResults(ids) {
  *   weather      { icon, tempC, condition, rainChancePct } for the next fixture, or null
  *   dutyRows     the next fixture's duty rows ({ duty }), for the four ready chips
  *   weekMatches, weekTraining   this week's fixtures and sessions
- *   out          [{ id, name, rtw }]: who is out, resolved to a name
+ *   out          [{ id, name, rtw, hurt? }]: who is out, resolved to a name; `hurt`, he came off
+ *                hurt and has not been looked at (db/226)
  *   unread       the unread alerts
  *   reads        what each read behind a section said, from lib/readState.js:
  *                { matches, out, week, alerts, weather }, each { state, sentence,
@@ -376,11 +381,15 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
             )) : (
               <div style={{ display: "flex", flexDirection: "column", gap: T.space.sm }}>
                 {out.map((i) => (
-                  <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm }}>
+                  <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: T.space.sm }}>
                     <span style={{ ...T.role.body, color: T.content.primary }}>{i.name}</span>
-                    <span style={{ ...T.role.body, color: T.content.secondary }}>{i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
+                    <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
                   </div>
                 ))}
+                {onNav && holds("medical.write") && out.some((i) => i.hurt) && (
+                  <button type="button" className="os-state" data-testid="out-look" onClick={() => onNav("injuries")} style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, justifySelf: "start", alignSelf: "flex-start",
+                    borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary, cursor: "pointer", ...T.role.control, fontWeight: 600 }}>Look at who came off hurt</button>
+                )}
               </div>
             )}
           </BentoCard>
@@ -533,6 +542,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const { rows: MATCHES, live: matchesAreLive } = matchesRead;
   const injuriesRead = useLive("injuries", role, nonce);
   const INJURIES = injuriesRead.rows;
+  // Whose injury is open, or who came off hurt and has not been looked at (db/226): only the second is drawn from it.
+  const hurtRead = useLive(signedIn() && holdsAsHeld(role, "medical.status.read") ? "injury_status" : null, role, nonce);
   // The notices' one store (lib/notifications.js): the same rows and read
   // state every badge reads, so a notice opened in Notices leaves this list too.
   const { list: notificationsRead, rows: NOTIFICATIONS } = useNotifications(role, nonce, { fresh: true });
@@ -575,8 +586,10 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   // ── who is out: the availability tier alone (packages/policy/src/tables.mjs
   // — injury.read is medical.status.read; injury_type/severity/phase sit
   // behind medical.nature.read and are never read here) ──
-  const out = INJURIES.filter((i) => i.restricted)
-    .map((i) => ({ id: i.id, name: PLAYERS.find((p) => p.id === i.player)?.name ?? "—", rtw: i.rtw }));
+  const nameIn = (id) => PLAYERS.find((p) => p.id === id)?.name ?? "—";
+  const hurt = [...new Set(hurtRead.rows.filter((i) => i.hurt).map((i) => i.player))];
+  const out = [...hurt.map((id) => ({ id: `hurt-${id}`, name: nameIn(id), rtw: null, hurt: true })), ...INJURIES.filter((i) => i.restricted && !hurt.includes(i.player))
+    .map((i) => ({ id: i.id, name: nameIn(i.player), rtw: i.rtw }))];
 
   // A safeguarding notice is never listed on Today (EXPERIENCE_PASS Q7, Slice 6): its title says a concern exists, on
   // a screen others glance at. The bell's one count carries it for the DSO, and the notice opens his inbox from there.
@@ -674,7 +687,10 @@ function DashboardView({ role, onNav, onOpenScorer }) {
     <DaySheet role={role} live={matchesAreLive || signedIn()} liveMatch={liveMatch} board={board} boardState={liveScore}
       liveInnings={liveInnings} liveResult={signedIn() ? liveScore.result : null} liveConditions={signedIn() ? liveScore.conditions : null} nowLine={nowLine} nowAction={nowAction} nowAlso={nowAlso} openMatch={openMatch} liveAt={liveScore.at}
       news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
-      lead={fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
+      lead={<>
+        {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
+        {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} onNav={onNav}/></div></Suspense>}
+      </>}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}
       reads={reads} off={off} onRetry={() => setNonce((n) => n + 1)}
@@ -684,8 +700,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
       // His side plays today and has not started: the match card leads, and Needs you sits under it (§3.3). A match
       // already live keeps its board above both.
       needsYouAfterNext={!!(signedIn() && next && isMatchDay(next, Date.now()) && cockpitGate(assignments, next))}
-      needsYou={signedIn() ? <NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
-        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/> : null}
+      needsYou={signedIn() ? <><GroundDecide matches={MATCHES} onOpen={openMatch}/><NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
+        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/></> : null}
       nextFold={signedIn() && next ? <MatchDayCard matches={MATCHES} onNav={onNav} only={next.id}/> : null}
       matchDay={signedIn() ? <MatchDayCard matches={MATCHES} onNav={onNav} skip={next?.id ?? null}/> : null}
       lastMatch={signedIn() ? <><LastMatch matches={MATCHES} role={role} onNav={onNav}/><RecentMatches matches={MATCHES} onNav={onNav}/></> : null}

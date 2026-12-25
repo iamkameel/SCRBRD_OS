@@ -191,8 +191,10 @@ group("§11.2  The scorer records, the umpire officiates, a third party approves
     ok(`${r} approves, recovers a session, and does not request`,
        caps(r).includes("scoring.amend.approve") && caps(r).includes("scoring.correct")
          && !caps(r).includes("scoring.amend.request"));
-  ok("the request is held by the scorer and nobody else who is not the owner",
-     others("scoring.amend.request").join() === "scorer");
+  // The coach since db/225 (Kameel, 24 Dec 2026): a finished match he scored,
+  // by the policy's own question; he approves nothing.
+  ok("the request is held by the scorer and the coach, and nobody else who is not the owner",
+     others("scoring.amend.request").sort().join() === "coach,scorer" && !caps("coach").includes("scoring.amend.approve"));
   ok("the scorer holds no officiating or disciplinary authority",
      reach("scorer", ["officiating.assign", "officiating.report", "officiating.registry.manage",
                       "discipline.read", "discipline.write"]).length === 0,

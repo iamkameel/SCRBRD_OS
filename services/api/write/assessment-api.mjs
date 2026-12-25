@@ -530,6 +530,8 @@ export function guardianLinkRoutes({ pool, secret }) {
     player_date_of_birth_required: 422,
     player_is_an_adult: 422,
     already_linked: 409,
+    account_has_no_school: 422,
+    guardian_own_family: 403,
   };
   /**
    * @param {string} sql

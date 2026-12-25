@@ -20,6 +20,8 @@
  * no DOM, no network.
  */
 
+import { nameApart } from "../lib/nameApart.js";
+
 /**
  * @typedef {{id: string, name: string, batHand: "L" | "R"}} SquadMember
  * @typedef {"named" | "roster" | "unread" | null} SideSource
@@ -71,7 +73,7 @@ export function twelfthOf(rows, end) {
 export function rosterOf(players, teamCode) {
   if (!Array.isArray(players)) return null;
   const team = players.filter((p) => !teamCode || p.team_code === teamCode);
-  return { squad: (team.length ? team : players).map((p) => ({ id: p.id, name: p.full_name, batHand: handOf(p) })), team: team.length > 0 };
+  return { squad: (team.length ? team : players).map((p) => ({ id: p.id, name: nameApart(p), batHand: handOf(p) })), team: team.length > 0 };
 }
 
 /**

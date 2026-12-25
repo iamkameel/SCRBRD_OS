@@ -99,8 +99,9 @@ group("injuredLine: his open injury in one line, no diagnosis, and nobody else's
     return line === "Injured" && dated === "Injured · back Fri 4 Dec";
   }), types.map((t) => L([inj({ type: t })])));
   ok("...nor the severity, the notes, the physio or the day he was hurt", !/moderate|notes|Physio|20 Nov/i.test(L([inj({})])));
+  // `hurt` (db/226): he came off hurt and nobody has looked; false for every injury.
   ok("what a Home keeps of a row: whose, open, the return date; never the injury's name or anything clinical",
-     homeInjuryRows([inj({})]).every((r) => Object.keys(r).sort().join() === "leftSchool,open,player,rtw" && !("type" in r) && !("notes" in r) && !("severity" in r)));
+     homeInjuryRows([inj({})]).every((r) => Object.keys(r).sort().join() === "hurt,leftSchool,open,player,rtw" && r.hurt === false && !("type" in r) && !("notes" in r) && !("severity" in r)));
   // The server's narrow read (`injury_status`, lib/live.js asInjuryStatus): only open rows, nothing clinical in them.
   const narrow = (o) => ({ player: ME.id, school: "s1", open: true, rtw: "2026-12-04", leftSchool: null, live: true, ...o });
   ok("from the narrow read: 'Injured · back Fri 4 Dec', and 'Injured' with no return date", L([narrow({})]) === "Injured · back Fri 4 Dec" && L([narrow({ rtw: null })]) === "Injured");

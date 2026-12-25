@@ -2,12 +2,12 @@ import { useState } from "react";
 import { T } from "../../design/tokens.js";
 import { api, FINALISE_TIMEOUT_MS } from "../../lib/api.js";
 import { humanDateTime } from "../../lib/format.js";
-import { clockWords } from "../../lib/corrections.js";
 import { holdsCapability } from "../../rbac/index.js";
-import { competitionOf, deliveryOptions, nextFixtureOf } from "../../lib/matchCentre.js";
+import { competitionOf, nextFixtureOf } from "../../lib/matchCentre.js";
 import { waitsOn } from "../../lib/official.js";
 import { Icon } from "../../ui/icons.jsx";
-import { CardHead, Panel, Quiet, SideName } from "./bits.jsx";
+import { AskCorrection } from "./askCorrection.jsx";
+import { CardHead, Panel, SideName } from "./bits.jsx";
 
 /**
  * The empty states and full-time screens SCRBRD-100 asks for, that are not
@@ -85,19 +85,9 @@ const isDismissed = (matchId) => { try { return localStorage.getItem(confirmKey(
 const dismiss = (matchId) => { try { localStorage.setItem(confirmKey(matchId), "1"); } catch { /* private window or storage blocked:
   the prompt simply shows again next time, which is the safe side to fail on — never worse than a repeated question. */ } };
 
-const fieldStyle = () => ({
-  width: "100%", minHeight: "44px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
-  border: `1px solid ${T.line.normal}`, background: T.surface.raised, color: T.content.primary,
-  fontFamily: T.type.body, fontSize: T.role.control.fontSize, boxSizing: "border-box",
-});
 /** Who makes it official, by lib/official.js waitsOn(). */
 const CONFIRMS = { organiser: "the organiser", home: "the home school’s director of sport or principal",
   either: "either school’s director of sport or principal", director: "the home school’s director of sport or principal" };
-const REQUEST_REFUSAL = {
-  target_required: "Choose a delivery first.",
-  reason_required: "Say what is wrong with it.",
-  not_permitted: "You do not hold the capability to request a correction on this match.",
-};
 
 /**
  * After full time, a scorer or a coach (by the SAME capability the rest of
@@ -114,37 +104,16 @@ const REQUEST_REFUSAL = {
  * "Confirm result" stands in its place, and opens the Official result sheet,
  * which writes. The other action is filing a correction through the
  * amendment flow (`POST /matches/:id/amendments`, `scoring.amend.request`,
- * the scorer's; somebody else decides it).
+ * the scorer's, and a coach's who scored it; somebody else decides it).
  */
-export function ConfirmScorecardPrompt({ match, role, commentary, innings, onFiled = null, official = null, onConfirm = null }) {
+export function ConfirmScorecardPrompt({ match, role, commentary, innings, mayAsk = false, onFiled = null, official = null, onConfirm = null }) {
   const canFinalise = holdsCapability(role, "scoring.finalise");
-  const canRequest = holdsCapability(role, "scoring.amend.request");
+  // The server's answer (db/225): the scorer, or a coach whose own hand is on this finished match's log.
+  const canRequest = mayAsk && holdsCapability(role, "scoring.amend.request");
   const [hidden, setHidden] = useState(() => isDismissed(match.id));
   const [open, setOpen] = useState(false);
-  const [innIdx, setInnIdx] = useState(Math.max(0, innings.length - 1));
-  const [targetKey, setTargetKey] = useState("");
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState(null);
 
   if (!canFinalise || hidden) return null;
-  const options = deliveryOptions(commentary ?? [], innIdx);
-
-  const submit = async () => {
-    if (!targetKey || !reason.trim()) return;
-    setBusy(true); setSaid(null);
-    try {
-      const res = await api(`/api/matches/${match.id}/amendments`, { method: "POST", body: { targetKey, reason: reason.trim() } });
-      // GA-I36 §5, the scorer's words: pending is not approved.
-      setSaid({ ok: true, text: res?.state === "pending" || !res?.state
-        ? `Your request is with the director of sport · asked ${clockWords(Date.now())} · this does not change the score until it is approved.`
-        : `Filed: ${res.state}.` });
-      setTargetKey(""); setReason("");
-      onFiled?.();
-    } catch (e) {
-      setSaid({ ok: false, text: REQUEST_REFUSAL[e.code] ?? e.message ?? "Could not file the correction." });
-    } finally { setBusy(false); }
-  };
 
   return (
     <Panel testid="mc-confirm-prompt">
@@ -177,35 +146,10 @@ export function ConfirmScorecardPrompt({ match, role, commentary, innings, onFil
         )}
         {!canRequest && (
           <p style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>
-            Only the scorer can file a correction; a director of sport or the principal then decides it.
+            Only whoever scored this match can ask for a correction; a director of sport or the principal then decides it.
           </p>
         )}
-        {open && canRequest && (
-          <div data-testid="mc-confirm-form" style={{ display: "grid", gap: T.space.sm, borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.sm }}>
-            {innings.length > 1 && (
-              <select data-testid="mc-confirm-innings" value={innIdx} onChange={(e) => { setInnIdx(Number(e.target.value)); setTargetKey(""); }} style={fieldStyle()}>
-                {innings.map((_, i) => <option key={i} value={i}>Innings {i + 1}</option>)}
-              </select>
-            )}
-            {options.length ? (
-              <select data-testid="mc-confirm-delivery" value={targetKey} onChange={(e) => setTargetKey(e.target.value)} style={fieldStyle()}>
-                <option value="">Which delivery?</option>
-                {options.map((o) => <option key={o.key} value={o.targetKey}>{o.over}.{o.ball} — {o.text}</option>)}
-              </select>
-            ) : <Quiet testid="mc-confirm-none">Nothing on the log for this innings to name.</Quiet>}
-            <textarea data-testid="mc-confirm-reason" value={reason} onChange={(e) => setReason(e.target.value)}
-              placeholder="What is wrong with it?" style={{ ...fieldStyle(), minHeight: "72px", resize: "vertical" }}/>
-            <button type="button" data-testid="mc-confirm-submit" disabled={busy || !targetKey || !reason.trim()} onClick={submit}
-              className="pressBtn os-state" style={{ ...linkStyle(), opacity: busy || !targetKey || !reason.trim() ? 0.5 : 1,
-                cursor: busy || !targetKey || !reason.trim() ? "not-allowed" : "pointer" }}>
-              Ask for a correction
-            </button>
-            {said && (
-              <p role="alert" data-testid="mc-confirm-said" style={{ ...T.role.body, fontSize: "13px", margin: 0,
-                color: said.ok ? T.semantic.positive : T.semantic.criticalText ?? T.semantic.critical }}>{said.text}</p>
-            )}
-          </div>
-        )}
+        {open && canRequest && <AskCorrection match={match} commentary={commentary} innings={innings} onFiled={onFiled} buttonStyle={linkStyle()}/>}
       </div>
     </Panel>
   );

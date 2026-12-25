@@ -23,6 +23,7 @@
  * it. The mock fallback IS scoped client-side (through rbac/), because mock
  * rows have no database behind them — that is a demo affordance, not security.
  */
+import { nameApart } from "./nameApart.js";
 import { useEffect, useMemo, useState } from "react";
 import { readShared, signedIn } from "./api.js";
 import { onStanding, signalNow } from "./standing.js";
@@ -31,7 +32,7 @@ import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
 import { asSideSeason } from "./sideSeasonRow.js";
-import { scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
+import { demoReady, scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
 
 /** DB fixture status → the vocabulary the views filter on. */
 // 'postponed' (db/133) keeps its own word: called off before play, to be
@@ -131,7 +132,7 @@ export function asMatch(r) {
 function asPlayer(r) {
   return {
     id: r.id,
-    name: r.full_name,
+    name: nameApart(r),
     team: r.team_code,
     school: r.school_id,
     schoolName: r.school_name ?? null,
@@ -948,6 +949,8 @@ function asRoleRequest(r) {
            mine: r.mine === true, decidable: r.decidable === true, askedUnverified: r.asked_unverified === true,
            // db/174: the office's line on a request the family list did not link (a code; never her typed date).
            familyLine: r.family_line ?? null,
+           asksForAChild: r.role === "guardian",
+           linkOfficeOnly: r.link_office_only === true, linkEndedOn: r.link_ended_on ?? null,
            // db/196: the team link it came through, in the server's words ("via the U14A link, made 3 Dec 2026"); null if none.
            inviteId: r.invite_id ?? null, viaLink: r.via_link ?? null, live: true };
 }
@@ -1073,7 +1076,7 @@ function asReadiness(r) {
            declaredByName: r.declared_by_name,
            // Tri-state, as above: true restricted, false cleared, null not
            // asked or not this reader's to know.
-           clinicallyRestricted: r.clinically_restricted ?? null,
+           clinicallyRestricted: r.clinically_restricted ?? null, hurt: r.hurt === true,
            returnDate: r.rtw_date ? String(r.rtw_date).slice(0, 10) : null,
            selected: r.selected === true, side: r.selected_side, battingNo: r.batting_no,
            conflict: r.conflict, live: true };
@@ -1191,13 +1194,18 @@ function asInjury(r) {
 /**
  * One open injury as a Home says it (the `injury_status` read): whose, the
  * return date, and whether he has left the injury's school. The server sends
- * nothing else, so there is nothing clinical here to drop.
+ * nothing else, so there is nothing clinical here to drop. `hurt`: he came off
+ * hurt and has not been looked at (db/226); no injury is recorded by it.
  */
 function asInjuryStatus(r) {
-  return { player: r.player_id, school: r.school_id ?? null, open: true,
+  return { player: r.player_id, school: r.school_id ?? null, open: true, hurt: r.hurt === true,
            rtw: r.rtw_date ? String(r.rtw_date).slice(0, 10) : null,
            leftSchool: r.left_school === true ? true : null, live: true };
 }
+
+/** A boy who came off hurt, and what this reader may do about it (db/226 hurt_off_list()). */
+const asHurtOff = (r) => ({ id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
+  medicalHere: r.medical_here === true, mayLook: r.may_look === true, mayTakeBack: r.may_take_back === true, mayClose: r.may_close === true, closes: r.closes ?? null, parentsTold: r.parents_told === true, live: true });
 
 /**
  * One review of an injury: a dated look, and the state it left him in
@@ -1485,6 +1493,7 @@ const ADAPT = {
   duty_suspensions: asDutySuspension,
   official_register: asRegisteredOfficial,
   ground_conditions: asGroundCondition,
+  ground_words: (/** @type {any} */ r) => r,
   assignments: asAssignment,
   access_log: asAccessLog,
   support_access: asSupportAccess,
@@ -1510,6 +1519,7 @@ const ADAPT = {
   // db/176: the office's count of pupil accounts waiting (a number, no name). Without an entry here readOnce's
   // rows.map(undefined) threw on a good answer and the queue said "Couldn't load the pupil claims (unreachable)".
   pupil_accounts_waiting: (r) => r,
+  parent_links_waiting: (r) => r,
   guardian_terms_count: (r) => r,
   guardian_terms_missing: (r) => r,
   drills: asDrill,
@@ -1564,9 +1574,11 @@ const ADAPT = {
   injury_status: asInjuryStatus,
   injury_reviews: asInjuryReview,
   injury_worklist: asWorkItem,
+  hurt_off: asHurtOff,
   my_children: asChild,
   child_sheets: asChildSheet,
   my_links: asLink,
+  my_match_duties: (r) => r,
   match_squad: asSquadLine,
   skills: asSkill,
   skills_history: asSkillPoint,
@@ -1775,6 +1787,8 @@ export function useLive(resource, role, nonce = 0, params = null) {
   // is serialised into the effect's dependencies so a new object with the
   // same keys does not refetch, and a changed value does.
   const query = readQuery(params);
+  // The demonstration's rows arrive in their own chunk (rbac/index.js loadDemo): App, mounted before it, reads again.
+  const rowsHere = demoReady();
   // A read that got no answer is asked again when the signal is back (standing.js); one that was answered is left.
   const [back, setBack] = useState(0);
   const [state, setState] = useState(() =>
@@ -1799,7 +1813,7 @@ export function useLive(resource, role, nonce = 0, params = null) {
     // A bumped nonce (a write, a Retry) asks the server again rather than take a shared answer.
     readOnce(resource, query, { fresh: nonce > 0 }).then((next) => { if (!cancelled) setState(next); });
     return () => { cancelled = true; };
-  }, [resource, role, nonce, query, back]);
+  }, [resource, role, nonce, query, back, rowsHere]);
   const unanswered = !!state.error && state.status == null && state.error !== "no_adapter";
   useEffect(() => (unanswered ? onStanding((news) => { if (news === "signal" && !signalNow().lost) setBack((n) => n + 1); }) : undefined), [unanswered]);
 

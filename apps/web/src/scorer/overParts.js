@@ -1,4 +1,4 @@
-import { KIND, countsInOver, foldSteps } from "@scrbrd/scoring";
+import { KIND, foldSteps, placesOf } from "@scrbrd/scoring";
 import { deliveryRuns } from "./chartData.js";
 
 /**
@@ -49,7 +49,7 @@ export function overParts(inn, events) {
     award(k);
     const over = Number.isInteger(b.over) ? b.over : Math.floor(x / 6);
     put(over, { id: b.id ?? null, runs: deliveryRuns(b) });
-    if (countsInOver(b)) x += 1;
+    x += placesOf(b);
     lastOver = over;
   });
   award(log.length);

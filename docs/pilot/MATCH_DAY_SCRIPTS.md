@@ -102,7 +102,7 @@ Tick: Director, steps 1, 2, 3, 7, 8, 11, 12, 13, 16 (and the away director, step
 
 `registrar.wes`, window L1. Use it after the director signs out.
 
-- *Step 6, parents.* Tap **Team**, then the 1XI, then a boy, then **Edit Profile**. Under **Guardian links** find the parent under **Parent or guardian**. See the link verified. If a link is not, tap **Verify the link**, then **Yes, verify**.
+- *Step 6, parents.* Tap **Team**, then the 1XI, then a boy, then **Edit Profile**. Under **Guardian links** find the parent under **Parent or guardian**. See the link verified. If a link is not, tap **Verify the link**, then **Yes, verify**. The person who made a link can't check it: `principal.wes` does.
 - *Step 6, the public name.* Still on **Edit Profile**, under **Public match pages**, see each guardian's answer. No family has said yes in the kit: the page shows boys by position.
 - *Step 7, transport.* Tap **Logistics**. See the minibus. Under **Book a bus** you can tap **Add a vehicle** and **Book a trip** to rehearse. A booked trip cannot be changed here yet.
 - *Step 11, spectating.* Tap **Matches**, the fixture's card, then **Match details**. Under **Public page** tap **Publish** beside Westville's side if it is not on. Tap **Withdraw** to take it down.
@@ -215,7 +215,7 @@ Tick: Driver, step 7.
 `official.wes`, window L4.
 
 - *Step 8, pre-match.* Tap **Matches**, the fixture, then **Match details**. See yourself named in the **Umpires** row. Find the duty roster's **Scoring session** to see who is scoring.
-- *Step 9 and 10, live scoring and play.* On the match page see **Scorers' books**. At an over's end, if the books differ, settle it: read the over, then tap **Pen stands**, or **The check book was right** (**The pen missed this ball**). See "Both accounts agree" when they match.
+- *Step 9 and 10, live scoring and play.* On the match page see **Scorers' books**. At an over's end, if the books differ, settle it: read the over, then tap **Pen stands**. **The check book was right** asks for a correction, which somebody else must approve. **The pen missed this ball** puts the ball in the over now being bowled, so use it only before the next over has started. In the pilot, use **Pen stands** and write the rest down. See "Both accounts agree" when they match.
 - *Step 12, results.* After the coach has confirmed the result (the match is finished; that act is the coach's, not yours), open the match. If the scorers' books hold anything, settle it first. Then tap **Confirm result**, then **Confirm the result**. See "Confirmed and published." The director of sport then acknowledges it. If something is wrong, the same screen offers **Dispute** and **Query**: do not use them in the rehearsal, only look.
 - *Step 13, past results.* Tap **Matches**, then **Complete**.
 - *Step 15, charts.* Open **Analytics**. See the manhattan, the wagon wheel and **Run rate**.
@@ -227,16 +227,20 @@ Tick: Umpire, steps 8, 9, 10, 12, 13, 15, 16.
 
 `scorer1.wes`, window P1. He holds the pen.
 
-- *Step 8, pre-match.* Tap **Matches**, the fixture. Tap **Enter scoring**. See the pad. At **The toss** tap the winner, then **Bat** or **Bowl**. Name the openers and the **Opening bowler**. If a bar says **Can't score yet**, tap its button.
-- *Step 9, live scoring.* Under **Shot**, **Area**, **Outcome**, tap the runs. Or open **Pad menu**, tap **Basic Scoring**, and score one tap a ball. Tap **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye** as the ball needs. For a **Wicket**, tap how out, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. **Undo** takes back the last ball. See the pill under the scoreboard read **Sent**.
+- *Step 8, pre-match.* With signal, close SCRBRD and open it again, so the phone has the newest one. If the pad ever says **Update SCRBRD**, tap it; nothing saved is lost. Tap **Matches**, the fixture. Tap **Enter scoring**. See the pad. At **The toss** tap the winner, then **Bat** or **Bowl**. Name the openers and the **Opening bowler**. If a bar says **Can't score yet**, tap its button.
+- *Step 9, live scoring.* Under **Shot**, **Area**, **Outcome**, tap the runs. Or open **Pad menu**, tap **Basic Scoring**, and score one tap a ball. Tap **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye** as the ball needs. For a **Wicket**, tap how out, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. **Undo** takes back the last thing you recorded, and the key says what: a ball, a bowler, the umpire's call. See the pill under the scoreboard read **Sent**.
 - *When something odd happens.*
-  - Tapped twice: in Basic Scoring one ball is recorded. If it really was two balls, tap **It was another ball**.
-  - The wrong batter is on strike, or the umpire signals one short: key the runs that count, then **Pad menu**, **Batters changed ends**.
-  - The umpire's over was five or seven balls: the pad can't record it yet. Write it on paper and tell the coach.
-  - Fewer or more than the named side turned up: put the named sides right before the first ball. The pad can't do it later.
+  - *Tapped twice:* in Basic Scoring one ball is recorded. If it really was two balls, tap **It was another ball**.
+  - *The wrong batter is on strike, or the umpire signals one short:* key the runs that count, then **Pad menu**, **Batters changed ends**.
+  - *You missed a ball:* key it now, before the next one, as what it was. Don't use **The umpire called over** to get past it.
+  - *The umpire called over after five balls:* **Pad menu**, **The umpire called over**. Read the question, then tap **Yes, he called over**.
+  - *He allows a seventh ball:* tap **One more ball in this over**, under the bowlers on the sheet that asks for the next one, then **Yes, one more ball**. If you have already picked the next bowler, it is in **Pad menu**. A line above the keys names who bowls it. Key the ball.
+  - *The last over of an innings:* wait for the umpire to call over before you tap **That is right — close the innings**. If he has another ball, tap **One more ball in this over** first. If you have closed it already, tap **Undo: closing the innings**; it is there until the next innings starts or the result is confirmed.
+  - *Fewer turned up than were named:* **Pad menu**, **Not eleven batting?**, tap who is not here. If your side has no list, set the number with minus and plus. When nobody is left to come in, tap **No more batters** on **Batting order**.
+  - *Somebody not on the list bats:* type his name on **Batting order**. If you have said how many are batting, he is one of them. If not, and your coach named the side, he is one more.
   - The phone restarts with no signal: open SCRBRD. If it asks you to sign in, tap **Carry on scoring** on your match. When the signal returns, tap **Sign in** on the pad and see **Sent**.
 - *Step 10, during play.* At each over's end see whether the books agree. If the pill reads **No signal**, keep scoring. See it fall to **Sent** when the signal returns.
-- *Step 12, results.* After the second innings tap **Match Complete**. Wait for **Sent**.
+- *Step 12, results.* After the last ball wait for the umpire to call over. Check the score, then tap **That is right — close the innings**. See **Match Complete**. Wait until it says every ball is sent.
 
 Tick: Home scorer, steps 8, 9, 10, 12.
 

@@ -42,10 +42,11 @@ import {
 } from "../src/lib/pupilClaim.js";
 import { PupilBasic } from "../src/auth/PupilBasic.jsx";
 import { PupilClaimRow } from "../src/views/pupilClaims.jsx";
-import { describeSignIn, describeClaim, isLastLive, ordered, signInWords, HOW_WORDS, CLAIM_DONE, CLAIM_WITHHELD } from "../src/lib/signins.js";
+import { describeSignIn, describeClaim, claimsToAnswer, isLastLive, ordered, signInWords, HOW_WORDS, CLAIM_DONE, CLAIM_WITHHELD } from "../src/lib/signins.js";
 import { JoinSchool } from "../src/auth/NoSchool.jsx";
 import { SignInRow } from "../src/views/signins.jsx";
-import { ClaimRow } from "../src/views/claims.jsx";
+import { ClaimRow, ClaimsPanel } from "../src/views/claims.jsx";
+import { SignInsSheet } from "../src/views/accountsignins.jsx";
 import { SIGN_IN_REFUSALS, OWN_PAGE_WAITING } from "../../../services/api/auth/signin-api.mjs";
 
 let pass = 0, fail = 0;
@@ -72,8 +73,8 @@ group("The exchange: each answer is one state");
 
   a = exchangeState({ ok: false, error: apiError(409, "claim_required") });
   ok("claim_required is its own state, with no token", a.state === "claim_required" && !("token" in a), a);
-  ok("...whose words say the office checks, and nothing of what the account holds",
-     /school office/.test(EXCHANGE_WORDS.claim_required) && !/parent|child|pupil|player|guardian|coach|account of|belongs to/i.test(EXCHANGE_WORDS.claim_required + CLAIM_STEPS.join(" ")), EXCHANGE_WORDS.claim_required);
+  ok("...whose words say who checks, and nothing of what the account holds",
+     /the office, the principal or the director of sport/.test(EXCHANGE_WORDS.claim_required) && !/parent|child|pupil|player|guardian|coach|account of|belongs to/i.test(EXCHANGE_WORDS.claim_required + CLAIM_STEPS.join(" ")), EXCHANGE_WORDS.claim_required);
   ok("...and offers the code as the other way", CLAIM_STEPS.some((s) => /code/.test(s)), CLAIM_STEPS);
 
   a = exchangeState({ ok: false, error: apiError(401, "identity_revoked") });
@@ -457,10 +458,46 @@ group("The office's Claims list");
      ["claim-confirm", "claim-code", "claim-decline"].every((t) => !html.includes(`data-testid="${t}"`)), html);
   ok("...and it says whose it is, in words", html.includes('data-testid="claim-withheld"') && html.includes(CLAIM_WITHHELD.replace(/'/g, "&#x27;")), html);
   ok("...and draws no 'same address' line", !/the same address|different address/.test(html), html);
+  // db/215 (Kameel, 24 Dec 2026): a listed parent's row.
+  const mum = { ...claim, account_name: "A Parent", parent: true, withheld: null };
+  html = renderToStaticMarkup(h(ClaimRow, { claim: mum, busy: false }));
+  ok("a parent's row: Confirm, Decline, phone her first, and never a code", html.includes("claim-confirm") && html.includes("claim-decline")
+     && !html.includes("claim-code") && /Phone her first, on the number the school already has\./.test(html), html);
+  for (const [why, held] of /** @type {[string, any][]} */ ([["guardian_link_yours", { ...mum, withheld: "guardian_link_yours" }],
+    ["guardian_own_family", { ...mum, withheld: "guardian_own_family", account_email: null, presented_email: null }]])) {
+    html = renderToStaticMarkup(h(ClaimRow, { claim: held, busy: false }));
+    ok(`${why}: a sentence in place of the answers, and not the pupil's`, html.includes("claim-held-back") && /somebody else lets her in|your own child/.test(html)
+       && !/claim-confirm|claim-decline|claim-code|claim-withheld|claim-phone-first/.test(html), html);
+  }
+  // What there is to judge by (Kameel's brief, 25 Dec 2026), on every reader's row.
+  const judged = { ...mum, boys: [{ name: "Test Boy", side: "U14A" }, { name: "Test Brother", side: null }], asking: false, listed_by: "Test Office", listed_on: "2026-12-03", google: "first" };
+  html = renderToStaticMarkup(h(ClaimRow, { claim: judged, busy: false }));
+  ok("a row says whose parent, who listed her and when, and that this is her first", html.includes("Linked to Test Boy (U14A) and Test Brother")
+     && html.includes("Listed by Test Office on 03 Dec 2026") && html.includes("This would be her first sign-in"), html);
+  ok("...one she has already, or one removed, is not called her first", !/first sign-in/.test(describeClaim({ ...judged, google: "has" }).facts.join()) && /removed/.test(describeClaim({ ...judged, google: "removed" }).facts.join()));
+  ok("...and a parent with no link yet only asks", describeClaim({ ...judged, asking: true, listed_by: null }).facts[0].startsWith("Asks to be linked to"));
+  const panel = (/** @type {any} */ p) => renderToStaticMarkup(h(ClaimsPanel, { rows: [], loading: false, ...p }));
+  ok("an empty list says so", panel({}).includes("Nothing is waiting"));
+  ok("a locked list never does, and nor does one that could not be read", panel({ locked: true, step: { state: "not_set_up", covered: ["user.invite"] } }).includes("claims-covered")
+     && !/Nothing is waiting/.test(panel({ locked: true, step: { state: "not_set_up", covered: ["user.invite"] } }) + panel({ error: "unreachable" })) && panel({ error: "unreachable" }).includes("claims-unread"));
+  ok("the People tab counts what this reader can answer", claimsToAnswer([mum, { ...mum, withheld: "guardian_link_yours" }]).length === 1);
   ok("the claims panel issues a code by the account, not an address",
      /onIssueCode\?\.\(\{ id: c\.user_id, name: c\.account_name \}\)/.test(src("../src/views/claims.jsx")));
   ok("...and so does Settings: the invite names the account by its id",
      /\/api\/auth\/invite", \{ method: "POST", body: \{ userId: u\.id \} \}/.test(src("../src/views/SettingsView.jsx")));
+}
+
+group("Somebody's sign-ins, on People");
+{
+  const row = { id: "i1", provider: "google.com", email_at_link: "n...@example.invalid", linked_at: "2026-12-03T08:00:00Z", linked_how: "office_confirmed", last_sign_in_at: null, revoked_at: null };
+  const sheet = (/** @type {any} */ p) => renderToStaticMarkup(h(SignInsSheet, { person: { id: "u1", name: "Test Parent" }, asking: null, busy: false, said: null, ...p }));
+  let html = sheet({ read: { rows: [row] } });
+  ok("it says the part of the address, since when, and offers to remove it", html.includes("n...@example.invalid") && html.includes("Since 03 Dec 2026") && html.includes("Remove this sign-in"), html);
+  html = sheet({ read: { rows: [row] }, asking: "i1", parent: true });
+  ok("before the tap: signed out everywhere, told, and a parent's way back is the family list, never a code", /signs Test Parent out everywhere/.test(html) && /they are told/.test(html) && /family list/.test(html) && !/sign-in code/.test(html), html);
+  ok("...a member of staff's is a code", /sign-in code/.test(sheet({ read: { rows: [row] }, asking: "i1" })));
+  ok("a removed one offers nothing to press", !/Remove this sign-in/.test(sheet({ read: { rows: [{ ...row, revoked_at: "2026-12-04T08:00:00Z" }] } })));
+  ok("locked never reads as none", !/No Google account/.test(sheet({ read: { step: { state: "not_set_up", covered: ["user.invite"] } } })) && /No Google account/.test(sheet({ read: { rows: [] } })));
 }
 
 group("Where it sits in the app");
@@ -469,8 +506,8 @@ group("Where it sits in the app");
   // Slice 24d: a staff Me is a list of rows; Ways to sign in is a row, drawn only when signed in for real.
   ok("Me carries the ways to sign in only when signed in for real",
      /live && \{ id: "sign-in", title: "Ways to sign in",[^}]*page: <Panel><WaysToSignIn\/><\/Panel> \}/.test(settings));
-  ok("People carries the Claims list only for those who may issue a code", /canClaims\s*=\s*holdsCapability\(role,\s*"user\.invite"\)/.test(settings) && /\{canClaims && signedIn\(\) && \(\s*<ClaimsPanel/.test(settings) && /function PeoplePart\(/.test(settings));  // Slice 6: People is School, People's part
-  ok("...and counts it on the People tab", /\(canClaims \? claims\.rows\.length : 0\)/.test(settings));
+  ok("People carries the Claims list only for those who may issue a code or let a listed parent in (db/215)", /canCode = holdsCapability\(role, "user\.invite"\), canClaims = canCode \|\| holdsCapability\(role, "guardian\.signin\.confirm"\)/.test(settings) && /\{canClaims && signedIn\(\) && \(\s*<ClaimsPanel/.test(settings) && /function PeoplePart\(/.test(settings));  // Slice 6: People is School, People's part
+  ok("...and counts it on the People tab", /\(canClaims \? claimsToAnswer\(claims\.rows\)\.length : 0\)/.test(settings));
   const app = src("../src/App.jsx");
   ok("a signed-in account with no assignment goes to the no-school screen", /assignments\.length === 0/.test(app) && /<NoSchool /.test(app) && !/PendingRequests/.test(app));
 }

@@ -134,7 +134,7 @@ try {
     const boy = (await q(`select p.id, p.full_name, p.team_code from player p
                            where p.school_id = $1 and p.team_code = 'U13A' limit 1`, [HIL]))[0];
     ok("there is a U13A boy for the office to move", !!boy);
-    const csv = `full_name,team_code\n"${boy.full_name}",1XI\n`;
+    const csv = `full_name,team_code,different_boy\n"${boy.full_name}",1XI,no\n`;
     const r = await api("/api/import/players", { method: "POST", token: await login("registrar@example.invalid"),
       body: { schoolId: HIL, csv, commit: true } });
     ok("the import ran and updated him", r.status === 200 && r.body?.updated === 1);

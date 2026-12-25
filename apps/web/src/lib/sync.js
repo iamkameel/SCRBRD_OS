@@ -100,9 +100,10 @@
  * A practice id is refused by both locks below before any of this is read.
  */
 import { SyncEngine, indexedDbStorage, tryAttach, tossDecision, padLogFrom, RETRY } from "@scrbrd/sync";
-import { fromRow, tossFromRow } from "@scrbrd/scoring";
+import { fromRow, tossFromRow, standing } from "@scrbrd/scoring";
 import { api, signedIn, PAD_TIMEOUT_MS } from "./api.js";
 import { deviceId } from "./device.js";
+import { padTakes } from "./oneSender.js";
 import { isPracticeId, isPilotId } from "./persist.js";
 import { pilotWire, pilotUnwire } from "./pilotWire.js";
 import { padResumeSupported, loadPadCredential, mintPadCredential, forgetPadCredential, padApi, padEnded } from "./padKey.js";
@@ -177,7 +178,7 @@ export class PadSync {
    * @param {object} args
    * @param {string} args.matchId
    * @param {string|undefined} args.userId
-   * @param {"open"|"restore"|"takeover"} args.intent
+   * @param {"open"|"restore"|"takeover"|"send"} args.intent
    * @param {{padLog: () => any[][], adopt: (log: any[][]) => boolean, restore: (orphans: any[]) => void,
    *          followToss: (toss: any) => void, onStatus: (s: any) => void,
    *          forked?: (reconcile: any) => void | Promise<void>}} args.hooks
@@ -229,6 +230,8 @@ export class PadSync {
     this.hbTimer = null;
     /** A heartbeat in flight. */
     this.beating = false;
+    /** This pad's turn to send (lib/oneSender.js), from open() to stop(). @type {ReturnType<typeof padTakes> | null} */
+    this.turn = null;
     /** This device put the pen down from the end screen (db/171, release()). */
     this.released = false;
     /** Taking the pen again after a release: restamp every queued event to the new generation. */
@@ -309,6 +312,10 @@ export class PadSync {
    */
   async open() {
     if (isPracticeId(this.matchId)) { this.stopped = true; return null; }
+    // The app may be sending this match (scorer/heldSend.js): it stops, and only then is the queue read.
+    this.turn = this.takeTurn();
+    if (this.turn) await this.turn.ready;
+    if (this.stopped) return null;
     const device = deviceId();
     const engine = new SyncEngine({
       matchId: this.matchId, deviceId: device, scorerId: this.userId ?? "", epoch: null, innings: 0,
@@ -338,6 +345,8 @@ export class PadSync {
     this.engine = engine;
     if (typeof window !== "undefined") {
       window.addEventListener("online", this.onOnline);
+      // The phone's own key signed her in under the pad (session.js resumeHere).
+      window.addEventListener("scrbrd:signed-in", this.onOnline);
       window.addEventListener("offline", this.onOffline);
     }
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisible);
@@ -349,6 +358,9 @@ export class PadSync {
     this.status();
     return engine;
   }
+
+  /** This pad sends its match, and nothing else does while it is open. */
+  takeTurn() { return padTakes(this.matchId); }
 
   /** The page came back into view: the screen lock and the lease, at once. */
   onVisible = () => {
@@ -771,7 +783,7 @@ export class PadSync {
   /**
    * A toss answered on this pad, settled against the server's before any
    * event goes out (SCRBRD-075). The rule is tossDecision's.
-   * @param {{wonBy: "home"|"away", decision: "bat"|"bowl"}} mine
+   * @param {{wonBy: "home"|"away", decision: "bat"|"bowl", after?: string, replaces?: {wonBy: "home"|"away", decision: "bat"|"bowl"}[]}} mine
    */
   async settleToss(mine) {
     // A Pilot Match's toss went with its create (§3.3 step 2): nothing to settle.
@@ -784,7 +796,7 @@ export class PadSync {
     const server = tossFromRow(row);
     let serverHasEvents = false;
     if (!server || server.wonBy !== mine.wonBy || server.decision !== mine.decision) {
-      try { serverHasEvents = (await this.serverLog()).length > 0; }
+      try { serverHasEvents = standing(await this.serverLog()).length > 0; }
       catch (e) { throw new Error(failureReason(e), { cause: e }); }
     }
     const d = tossDecision({ mine, server, serverHasEvents, log: this.hooks.padLog() });
@@ -953,6 +965,25 @@ export class PadSync {
     return true;
   }
 
+  /**
+   * The pen again, before anything is recorded (Undo of an innings' closing,
+   * from the result): the match may have been confirmed since this device put
+   * the pen down. True: this device holds it, and nobody can confirm under it.
+   * With no answer it stays as it was, the pen down.
+   * @returns {Promise<"held" | "finished" | "no_answer">}
+   */
+  async takeAgain() {
+    if (this.stopped || !this.engine) return "no_answer";
+    if (this.engine.attached) return "held";
+    const was = this.released, reason = this.reason;
+    if (was) { this.released = false; this.reason = null; this.rebaseAfterRelease = true; }
+    await this.attach("open");
+    if (this.engine?.attached) return "held";
+    if (this.reason === "match_complete" || this.reason === "match_abandoned") return "finished";
+    if (was) { clearTimeout(this.retryTimer); this.released = true; this.reason = reason; this.rebaseAfterRelease = false; this.status(); }
+    return "no_answer";
+  }
+
   /** This device handed the match over: it sends nothing more. */
   handedOver() {
     this.halted = true;
@@ -1038,9 +1069,12 @@ export class PadSync {
     clearTimeout(this.retryTimer);
     if (typeof window !== "undefined") {
       window.removeEventListener("online", this.onOnline);
+      window.removeEventListener("scrbrd:signed-in", this.onOnline);
       window.removeEventListener("offline", this.onOffline);
     }
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisible);
     this.releaseWake();
+    // What is under way settles first: then the app may send what is left.
+    this.turn?.release(Promise.allSettled([this.attaching, this.reviewing, this.engine?._inflight]));
   }
 }

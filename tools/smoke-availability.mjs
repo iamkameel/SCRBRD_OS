@@ -265,21 +265,28 @@ try {
     ok("the ones asked again sort after the silent and before the settled",
        (lastSilent === -1 || lastSilent < firstAsked) && (firstSettled === -1 || firstAsked < firstSettled));
 
-    const toParent = await notices(parent);
+    // db/219: the side is told the fixture has moved, once and about nobody;
+    // whoever answered is asked again beside it, by the notices checked below.
+    const side = (/** @type {any[]} */ all) => all.filter((n) => n.kind === "fixture" && n.subject_person_id == null && n.recipient_id == null);
+    const personal = (/** @type {any[]} */ all) => all.filter((n) => !side(all).includes(n));
+    const parentAll = await notices(parent);
+    ok("the side is told once what it is now and what it was, naming no child (db/219)",
+       side(parentAll).length === 1 && /^Changed · /.test(side(parentAll)[0].title) && /it is now on .* \(it was .*\)/.test(side(parentAll)[0].body) && !/Pillay/.test(side(parentAll)[0].body));
+    const toParent = personal(parentAll);
     // db/201 (PARENT_UNANSWERED Q6): the boy's own answer above told her once, in its own notice.
     const askedAgain = toParent.filter((n) => /please answer again/.test(n.title));
     ok("his guardian is asked to answer again, about him and nobody else",
        askedAgain.length === 1 && toParent.every((n) => n.subject_person_id === CHILD) && askedAgain[0].body.includes("R Pillay"));
     ok("...beside the one notice that he answered for himself (db/201), and nothing else",
        toParent.length === 2 && toParent.filter((n) => n.title === "Availability: answered for your child").length === 1);
-    const toBoy = await notices(boy);
+    const toBoy = personal(await notices(boy));
     ok("...and so is the boy, who answered for himself, as the system's own notice",
        toBoy.length === 1 && toBoy[0].kind === "system" && toBoy[0].subject_person_id === CHILD);
-    const toCoach = await notices(coach);
+    const toCoach = personal(await notices(coach));
     ok("the coach is asked about the boys whose answers he recorded, and not about R Pillay",
        toCoach.length > 0 && !toCoach.some((n) => n.subject_person_id === CHILD));
-    ok("a spectator and another side's coach are told nothing",
-       (await notices(watcher)).length === 0 && (await notices(coach2)).length === 0);
+    ok("a spectator is told nothing about any boy, and another side's coach nothing at all",
+       personal(await notices(watcher)).length === 0 && (await notices(coach2)).length === 0);
 
     ok("his guardian answers again",
        (await declare(m, parent, { playerId: CHILD, status: "available" })).status === 200);

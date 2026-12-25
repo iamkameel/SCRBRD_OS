@@ -14,7 +14,7 @@
  * anyone is hurt, and nothing at all about a bowler the umpires suspended.
  * Nothing here reads a name or an id into the words.
  */
-import { INNINGS_END_REASON, KIND, RUNS_DISALLOWED, isWicketBall } from "@scrbrd/scoring";
+import { INNINGS_END_REASON, KIND, OVER_CALL, RUNS_DISALLOWED, isUmpiresBall, isWicketBall, standing } from "@scrbrd/scoring";
 
 const ONES = ["nought", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
   "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
@@ -63,7 +63,8 @@ function deliveryTalk(ev, { saved, disallowed }) {
       else if (v === 4 || v === 6) out.push(ev.boundary === false ? `${numberWords(v)} runs, not a boundary` : numberWords(v));
       else out.push(some(v, "run"));
   }
-  if (ev.notInOver) out.push("not one of the over");
+  // The ball the umpire added (Law 17.5) ends the over: it is no offence, and nothing is said of it.
+  if (ev.notInOver && !isUmpiresBall(ev)) out.push("not one of the over");
   return out;
 }
 
@@ -78,7 +79,7 @@ export const SILENT_KINDS = new Set([KIND.INNINGS_START, KIND.BATTERS, KIND.BOWL
   KIND.INNINGS_SUMMARY, KIND.VOID]);
 
 /** What one event says, as a list of sentences; none for a silent kind. */
-function eventTalk(ev, after, events) {
+function eventTalk(ev, before, after, events) {
   switch (ev.kind) {
     case KIND.BALL: return deliveryTalk(ev, {
       saved: !!after.ballLog?.some((b) => b.id === ev.id && b.freeHitSaved),
@@ -95,6 +96,12 @@ function eventTalk(ev, after, events) {
     case KIND.PLAY_RESUMED: return ["play resumed"];
     case KIND.DRINKS: return ["drinks"];
     case KIND.INNINGS_END: return [ev.reason === INNINGS_END_REASON.DECLARED ? "innings declared" : "innings closed"];
+    case KIND.OVER_CALL: return [ev.call === OVER_CALL.ONE_MORE ? "one more ball in this over" : "the umpire called over"];
+    // How many are batting moves no score, so it is said only where it ends the
+    // innings or opens it again. Never who is absent, nor that anyone is.
+    case KIND.BATTING_SIDE:
+      if (ev.last === true) return ["no more batters"];
+      return before?.complete && !after.complete ? ["the innings goes on"] : [];
     default: return [];
   }
 }
@@ -107,22 +114,24 @@ function eventTalk(ev, after, events) {
  */
 export function ballTalk(before, after, events) {
   if (!after) return null;
-  const said = events.flatMap((ev) => eventTalk(ev, after, events));
+  const said = events.flatMap((ev) => eventTalk(ev, before, after, events));
   const moved = !!before && (before.runs !== after.runs || before.wickets !== after.wickets);
-  if (!said.length && !moved) return null;
+  const ended = after.complete && !before?.complete;
+  if (!said.length && !moved && !ended) return null;
   const sealing = events.some((ev) => ev.kind === KIND.INNINGS_END);
-  if (after.complete && !before?.complete && !sealing) said.push("end of innings");
-  else if (!after.complete && after.balls > (before?.balls ?? 0) && after.balls % 6 === 0) said.push("end of over");
+  // An over ends on its sixth ball, or on the one the umpire added, which moves
+  // no count. Where he called it, his word has already said so.
+  const overDone = events.some(isUmpiresBall)
+    || (after.balls > (before?.balls ?? 0) && after.balls % 6 === 0 && !events.some((ev) => ev.kind === KIND.OVER_CALL));
+  if (ended && !sealing) said.push("end of innings");
+  else if (!after.complete && overDone) said.push("end of over");
   // The next ball, from the fold: only where the match's conditions give one.
   if (after.freeHit && !after.complete && events.some((ev) => ev.kind === KIND.BALL)) said.push("free hit");
   return [...said, scoreWords(after)].map(asSentence).join(" ");
 }
 
 /** The events that count in one innings' log: no void, and nothing a void took back. */
-const counting = (log = []) => {
-  const gone = new Set(log.filter((e) => e.kind === KIND.VOID).map((e) => e.target));
-  return log.filter((e) => e.kind !== KIND.VOID && !gone.has(e.id));
-};
+const counting = (log = []) => standing(log).filter(({ ev }) => ev.id != null).map(({ ev }) => ev);
 
 /**
  * What to say when the scorer's own act took the pad from `was` to `now`

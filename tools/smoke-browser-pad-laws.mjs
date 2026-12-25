@@ -463,7 +463,13 @@ try {
   await tap("wicket-mode-bowled");
   await tap("wicket-confirm");
   await afterReads(page, 800);
-  ok("a fourth wicket ends the innings (a squad of five), and the review sheet opens", await tid("innings-review").count() === 1);
+  // Nobody named this side: its five are the roster, which is no count of who came (Law 13.4; db/218). All five
+  // have been in, so the pad asks, and the innings ends on the scorer's word.
+  ok("a fourth wicket, and everyone on the roster of five has been in: the pad asks if that was the last batter",
+     (await tid("last-batter-ask").count()) === 1 && (await tid("innings-review").count()) === 0);
+  await tap("no-more-batters");
+  await tap("no-more-confirm");
+  ok("no more batters ends the innings, and the review sheet opens", await tid("innings-review").count() === 1);
   await tid("review-confirm").click({ timeout: 4000 });
   await afterReads(page, 800);
   ok("the scorer starts the second innings from the break sheet", await click(/Start 2nd Innings/, 4000));
@@ -577,6 +583,16 @@ try {
      await tid("keeper-sheet").count() === 1 && (await tid("keeper-sheet-now").innerText()).startsWith(`${K1.name} is keeping wicket.`));
   ok("...the keeper now marked † among the squad",
      (await tid("keeper-choice").filter({ hasText: "†" }).allInnerTexts()).map((s) => s.trim()).join() === `${K1.name} †`);
+  // Two boys of one name are two (Kameel, 24 Dec 2026): a typed name the side has is asked about, not taken.
+  await tid("keeper-typed").fill(K1.name.toUpperCase());
+  await tap("keeper-typed-set");
+  ok("a typed name the side already has asks who he is, and names no keeper yet",
+     await tid("keeper-sheet").count() === 1 && (await tid("the-same-boy").allInnerTexts()).map((s) => s.trim()).join() === `The same ${K1.name}`
+     && await tid("a-different-boy").count() === 0 && await tid("somebody-else").count() === 1, (await tid("the-same-boy").allInnerTexts()).join());
+  const box = await tid("the-same-boy").first().boundingBox();
+  ok("...each answer 44px to tap", (box?.height ?? 0) >= 44, JSON.stringify(box));
+  await tid("keeper-typed").fill("");
+  ok("...and the question goes with the name", await tid("which-of-the-name").count() === 0);
   const pick2 = tid("keeper-choice").nth(3);
   keepers.push({ id: await pick2.getAttribute("data-id"), name: (await pick2.innerText()).trim() });
   const K2 = keepers[1];

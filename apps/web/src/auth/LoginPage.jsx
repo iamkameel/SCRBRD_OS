@@ -1,12 +1,13 @@
-import { useState, useEffect } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
 import { ROLES } from "../design/roles.js";
 import { T, clr } from "../design/tokens.js";
-import { mode as apiMode, signIn, signInWithCode, signInWithToken, devLoginAvailable } from "../lib/session.js";
+import { mode as apiMode, signIn, signInWithCode, signInWithToken, devLoginAvailable, makeKey, stayOf } from "../lib/session.js";
 import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { exchangeGoogle, CLAIM_MEANWHILE, CLAIM_STEPS, EXCHANGE_WORDS } from "../lib/signin.js";
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_TITLE } from "../lib/signinNotice.js";
 import { usedForReal } from "../lib/standing.js";
+import { loadDemo } from "../rbac/index.js";
 import { primaryRole } from "../lib/primaryRole.js";
 import { Icon } from "../ui/icons.jsx";
 
@@ -27,6 +28,7 @@ import { Icon } from "../ui/icons.jsx";
 //    the real thing.
 // ══════════════════════════════════════════════════════
 
+const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
 // The pilot's seeded people, mirroring db/98_seed_pilot.sql. A development
 // convenience, shown only when the server has dev login switched on — there is
 // deliberately no endpoint that lists accounts, because that is an enumeration
@@ -69,6 +71,9 @@ const PILOT_ACCOUNTS = [
   { email: "dso@example.invalid",       label: "Safeguarding Officer", role: "dso" },
 ];
 
+// The demonstration's people are fetched when somebody asks for them (rbac/index.js loadDemo).
+const DEMO_NEEDS_SIGNAL = "The demo needs a signal the first time it opens on a phone.";
+
 // `liveOnly`: opened from the pad of a live fixture to send what it has saved
 // (SCRBRD-078). There is a server behind that pad whatever the check below
 // says — the phone may have had no signal when it asked — so the demo is never
@@ -85,6 +90,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   // Whether THIS SERVER accepts the development sign-in. Asked, not assumed.
   const [devLogin, setDevLogin] = useState(false);
   const [error,    setError]    = useState("");
+  const [keep, setKeep] = useState(false);
   const [loading,  setLoading]  = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [liveState, setLive]    = useState(null);   // null = still asking
@@ -130,9 +136,11 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
     // be told "No account for that email. Try a demo account below." because
     // the first health check was late. A cached YES answers at once.
     let isLive = live, dev = devLogin;
-    if (isLive !== true) {
-      isLive = (await apiMode().catch(() => "demo")) === "live";
-      if (isLive) { dev = await devLoginAvailable().catch(() => false); setLive(true); setDevLogin(dev); }
+    // Nor does a "no" from before the signal came back stand: it is asked again.
+    if (isLive !== true || liveState === false) {
+      const found = (await apiMode().catch(() => "demo")) === "live";
+      if (found) { dev = await devLoginAvailable().catch(() => false); setLive(true); setDevLogin(dev); }
+      isLive = found || isLive === true;
     }
 
     // Live: the server decides. No fallback — see the header.
@@ -148,9 +156,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
         // button that works on a laptop and errors in front of a school.
         const code = password.trim();
         const p = code
-          ? await signInWithCode(email.trim(), code)
+          ? await signInWithCode(email.trim(), code, keep)
           : dev
-            ? await signIn(email.trim())
+            ? await signIn(email.trim(), keep)
             : (() => { throw Object.assign(new Error("code_required"), { code: "code_required" }); })();
         onLogin(primaryRole(p), p?.user?.name || email, p);
       } catch (e) {
@@ -172,7 +180,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
     await new Promise(r=>setTimeout(r,700));
     const user = MOCK_USERS[email.toLowerCase()];
     if (user && user.pw === password) {
-      onLogin(user.role, user.name);
+      if (await loadDemo()) onLogin(user.role, user.name); else setError(DEMO_NEEDS_SIGNAL);
     } else if (user) {
       setError("Wrong password. Try: " + user.pw);
     } else {
@@ -192,10 +200,11 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
       setGoogle({ phase: "idle", message: GOOGLE_FAILURE_WORDS[g.failure] ?? GOOGLE_FAILURE_WORDS.google_failed, email: null });
       return;
     }
-    const a = await exchangeGoogle(g.idToken);
+    const made = await makeKey(keep);
+    const a = await exchangeGoogle(g.idToken, { stay: stayOf(made) });
     if (a.state === "token") {
       try {
-        const p = await signInWithToken(a.token);
+        const p = await signInWithToken(a.token, a.stay, made);
         onLogin(primaryRole(p), p?.user?.name || g.email || "User", p);
         return;
       } catch {
@@ -227,9 +236,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   // nothing on screen was theirs or would be kept. So it renders only when
   // there is no server, and says what it does.
   const handleDemoEntry = async () => {
-    setOauthLoading(true);
-    await new Promise(r=>setTimeout(r,600));
-    onLogin("schooladmin","Demo School Admin");
+    setError(""); setOauthLoading(true);
+    const [here] = await Promise.all([loadDemo(), new Promise(r=>setTimeout(r,600))]);
+    if (here) onLogin("schooladmin","Demo School Admin"); else setError(DEMO_NEEDS_SIGNAL);
     setOauthLoading(false);
   };
 
@@ -301,6 +310,8 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           </div>
           </>}
 
+          {live !== false && !waiting && <Suspense fallback={null}><KeepMe keep={keep} onKeep={setKeep}/></Suspense>}
+
           {/* Continue with Google (SCRBRD-140). Only against a live server in a
               build that has the project's web config (lib/google.js); the
               privacy paragraph the information officer signed is on the
@@ -324,7 +335,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
 
               {google.phase === "claim" && (
                 <div role="status" data-testid="google-claim-required" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",lineHeight:1.5,color:T.content.secondary,marginTop:"12px",padding:"12px 14px",borderRadius:"10px",background:T.fill.field,border:`1px solid ${T.line.normal}`}}>
-                  <div style={{fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.content.primary,marginBottom:"6px"}}>Waiting for your school office</div>
+                  <div style={{fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.content.primary,marginBottom:"6px"}}>Waiting for your school</div>
                   <div style={{marginBottom:"8px"}}>{EXCHANGE_WORDS.claim_required}</div>
                   <ol style={{margin:0,paddingLeft:"20px"}}>
                     {CLAIM_STEPS.map((x) => <li key={x} style={{marginBottom:"4px"}}>{x}</li>)}

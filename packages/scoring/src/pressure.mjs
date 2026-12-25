@@ -36,8 +36,9 @@
  *
  * Pure: the log in, figures out. No clock, no I/O.
  */
-import { deriveMatch, revisedTargetMethod } from "./replay.mjs";
-import { countsInOver } from "./events.mjs";
+import { deriveMatch, overEnded, revisedTargetMethod } from "./replay.mjs";
+import { KIND, OVER_CALL } from "./events.mjs";
+import { voidedIds } from "./undo.mjs";
 import { parAt } from "./venue.mjs";
 import { dlsParAt, resourcesOf, DLS_STATUS } from "./dls.mjs";
 
@@ -83,16 +84,17 @@ export function rrrTrend(now, before) {
 }
 
 /** @param {any[]} events */
-const voidedOf = (events) => new Set(events.filter((e) => e?.kind === "void").map((e) => e.target));
+const voidedOf = (events) => /** @type {Set<unknown>} */ (voidedIds(events.filter(Boolean)));
 
 /**
- * The log folded to (and including) event `i`, as it now stands: a void, and
- * whatever any void in the whole log undoes, left out — so a ball voided
+ * The log folded to (and including) event `i`, as it now stands: whatever any
+ * void in the whole log undoes left out, and a corrected ball corrected — so a ball voided
  * later is not in an earlier over's figure, as it is not in the over itself.
- * @param {any[]} events  @param {number} i  @param {any} ctx  @param {Set<unknown>} voided
+ * @param {any[]} events  @param {number} i  @param {any} ctx
  */
-const foldTo = (events, i, ctx, voided) =>
-  deriveMatch(events.slice(0, i + 1).filter((e) => e?.kind !== "void" && !voided.has(e?.id)), ctx).innings;
+const foldTo = (events, i, ctx) =>
+  // Every void is kept, wherever it comes: the fold leaves out what it undoes, and reads a corrected ball as corrected.
+  deriveMatch(events.filter((e, k) => k <= i || e?.kind === KIND.VOID), ctx).innings;
 
 /**
  * Each completed over of innings `n` (its place in deriveMatch()'s list), and
@@ -113,10 +115,14 @@ export function inningsAtOverEnds(events, ctx, n, { only = null } = {}) {
   const out = [];
   for (const o of inn.overLog ?? []) {
     if (only && !only.includes(o.over + 1)) continue;
-    if (o.balls.filter(countsInOver).length < 6) continue;
-    const i = at.get(o.balls[o.balls.length - 1]?.id);
+    if (!overEnded(o)) continue;
+    let i = at.get(o.balls[o.balls.length - 1]?.id);
     if (i == null) continue;
-    out.push({ over: o.over + 1, innings: foldTo(evs, i, ctx, voided) });
+    // An over the umpire called ended on his word, which comes after its last ball.
+    for (let k = i + 1; o.called && k < evs.length && evs[k]?.kind !== KIND.BALL; k++) {
+      if (evs[k]?.kind === KIND.OVER_CALL && evs[k].call === OVER_CALL.OVER && (evs[k].innings ?? 0) === n && !voided.has(evs[k].id)) { i = k; break; }
+    }
+    out.push({ over: o.over + 1, innings: foldTo(evs, i, ctx) });
   }
   return out;
 }
@@ -128,9 +134,8 @@ export function inningsAtOverEnds(events, ctx, n, { only = null } = {}) {
  */
 export function inningsAtStart(events, ctx, n, inn) {
   const first = inn.ballLog?.[0]?.id;
-  const voided = voidedOf(events);
   const i = first == null ? events.length : events.findIndex((e) => e?.id === first);
-  return i <= 0 ? null : foldTo(events, i - 1, ctx, voided);
+  return i <= 0 ? null : foldTo(events, i - 1, ctx);
 }
 
 /**

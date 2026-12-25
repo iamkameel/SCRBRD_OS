@@ -673,6 +673,7 @@ try {
     const at =await tid(P, "mc-confirm-delivery").locator("option").evaluateAll((os, k) => os.findIndex((o) => o.value === k), wide?.idempotency_key);
     ok("the wide is a delivery he can name", at > 0, at);
     await tid(P, "mc-confirm-delivery").selectOption({ index: Math.max(at, 0) });
+    await tid(P, "mc-confirm-kind").selectOption("never");
     await tid(P, "mc-confirm-reason").fill(WIDE_REASON);
     await beat(P, 1000);
     await tap(P, "mc-confirm-submit");
@@ -706,8 +707,8 @@ try {
       await inner(ds.page, `corr-said-${amend.id}`));
     await beat(ds.page, 1200);
     await ds.page.keyboard.press("Escape");
-    const voided = await q(`select 1 from ball_event where match_id = $1 and kind = 'void'`, [MATCH]);
-    ok("the server appended a void of the wide (the undo's and this one)", voided.length === 2);
+    const voided = await q(`select payload->>'target' as target from ball_event where match_id = $1 and kind = 'void' order by seq`, [MATCH]);
+    ok("the server appended a void of the wide (the undo's and this one)", voided.filter((v) => v.target).length === 2 && voided.some((v) => v.target === wide.idempotency_key), voided);
   } else {
     ok("the pending amendment reaches the director's Corrections sheet", false, JSON.stringify(amend));
   }

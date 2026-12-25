@@ -338,7 +338,7 @@ group("The office list: who holds which row, and O1, O2, O3 (§2.3, §3.3)");
   const school = (role, team = null, o = {}) => officeReader([A(role, HIL, team, o)])[0]?.may ?? null;
   const caps = (c) => c ? Object.entries(c).filter(([, v]) => v).map(([k]) => k).join() : "none";
   ok("the director: requests, claims, the register; no lifts (he holds neither lift capability)", caps(school("directorofsport")) === "requests,claims,register", caps(school("directorofsport")));
-  ok("the principal: requests, the register and the pupils waiting; no claims (no user.invite)", caps(school("principal")) === "requests,register,pupils", caps(school("principal")));
+  ok("the principal: requests, the register and the pupils waiting; and a listed parent's sign-in (db/215)", caps(school("principal")) === "requests,claims,register,pupils", caps(school("principal")));
   ok("the school admin: all five, lifts and the pupils waiting included", caps(school("schooladmin")) === "requests,claims,register,lifts,pupils", caps(school("schooladmin")));
   ok("the sports admin: O3 and O6 and not O1 or O2 (no user.role.assign, no user.invite)", caps(school("sportsadmin")) === "register,lifts", caps(school("sportsadmin")));
   ok("the transport coordinator: the register and the lifts only", caps(school("transportcoordinator")) === "register,lifts", caps(school("transportcoordinator")));

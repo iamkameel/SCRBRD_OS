@@ -452,7 +452,7 @@ try {
     const h = await open({ viewport: PHONE });
     await toLogin(h);
     await google(h, idToken(PARENT_UID, "parent@example.invalid"), 2200);
-    ok("the enrolled parent's address answers: waiting for your school office", (await tid(h.page, "google-claim-required").count()) === 1 && /Waiting for your school office/.test(await tid(h.page, "google-claim-required").innerText()));
+    ok("the enrolled parent's address answers: waiting for your school office", (await tid(h.page, "google-claim-required").count()) === 1 && /Waiting for your school\b/.test(await tid(h.page, "google-claim-required").innerText()));
     ok("...no shell, no token", (await tid(h.page, "os-main").count()) === 0 && (await tid(h.page, "pending-requests").count()) === 0);
     ok("...and says nothing of what the account holds", !/child|pupil|Pillay|guardian|parent/i.test(await tid(h.page, "google-claim-required").innerText()), await tid(h.page, "google-claim-required").innerText());
     ok("...the address is put in the code form for her", (await h.page.locator("#login-email").inputValue()) === "parent@example.invalid");
@@ -480,13 +480,13 @@ try {
     ok("the Claims list: nothing under 12px, nothing under 44px", flc.small.length === 0 && flc.tiny.length === 0, [...flc.small, ...flc.tiny].join(" | "));
 
     // db/198 (Kameel, 17 Dec 2026): the registrar verified this parent's link
-    // to her boy, so one tap tells her a colleague confirms it, and the claim
+    // to her boy, so her row says somebody else confirms it, and the claim
     // stays on the list. The colleague (the owner's key, the seed's only other
     // person who may) confirms it.
-    await parentClaim.locator('[data-testid="claim-confirm"]').click();
-    await o.page.waitForSelector('[data-testid="claims-error"]', { timeout: 6000 }).catch(() => {});
-    ok("the office person who verified her link is told a colleague confirms it, in words",
-       /colleague at the office/.test(await tid(o.page, "claims-error").innerText().catch(() => "")));
+    // db/215: the row says so itself, in place of the answers.
+    ok("the office person who verified her link is told who lets her in, in words, and offered no answer",
+       /You listed this parent.*the principal, the director of sport or a colleague at the office/.test(await parentClaim.locator('[data-testid="claim-held-back"]').innerText().catch(() => ""))
+       && (await parentClaim.locator('[data-testid="claim-confirm"], [data-testid="claim-decline"], [data-testid="claim-code"]').count()) === 0);
     ok("...and the claim stays on the list", (await o.page.locator('[data-testid="claim"]', { hasText: "parent@example.invalid" }).count()) === 1);
     const colleague = await call("/api/auth/dev-login", { method: "POST", body: { email: "owner@example.invalid", deviceId: "device-signup-colleague" } }).then((x) => x.body?.token);
     const claimId = await parentClaim.getAttribute("data-claim");

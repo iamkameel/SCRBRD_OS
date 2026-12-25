@@ -153,7 +153,9 @@ async function boyAndFixture(client, playerId, matchId) {
             case when m.school_id = p.school_id and m.team_code is not distinct from p.team_code then m.opponent
                  else fixture_side_label(m.school_id, null) end as opponent,
             fixture_side_label(p.school_id, null) as school_name,
-            exists (select 1 from match_availability a where a.match_id = m.id and a.player_id = p.id) as answered
+            exists (select 1 from match_availability a where a.match_id = m.id and a.player_id = p.id) as answered,
+            -- He came off hurt in it and nobody has looked at him yet (db/226): the other reason to ring.
+            exists (select 1 from hurt_off_list(m.id) h where h.player_id = p.id) as hurt
        from player p
        left join match m on m.id = $2::uuid
       where p.id = $1::uuid`,
@@ -218,6 +220,9 @@ export function callName(knownAs, fullName) {
   return INITIAL.test(first) ? full : first;
 }
 
+/** Why the numbers were opened, on the access log. @param {any} r */
+const whyOf = (r) => (r.hurt === true ? "hurt_off_the_field" : CONTACT_WHY);
+
 /**
  * Refuse unless this caller may read this boy's numbers for this fixture.
  * Not his to read, or no such boy: 403 not_permitted, one answer for both, so
@@ -241,7 +246,8 @@ export async function contactParentOpen(client, playerId, matchId) {
   const r = await boyAndFixture(client, playerId, matchId);
   refuseUnlessMay(r);
   // He has answered since the row was drawn: the reason this door opens is gone.
-  if (r.answered === true) throw err("already_answered", 409);
+  // A boy who came off hurt is rung about whatever he answered (db/226).
+  if (r.answered === true && r.hurt !== true) throw err("already_answered", 409);
   // emergency_contact's own policy decides again: a row comes back only if it would on his file.
   const { rows: contacts } = await client.query(
     `select c.priority, c.name, c.relationship, c.phone, c.phone_alt
@@ -252,7 +258,7 @@ export async function contactParentOpen(client, playerId, matchId) {
   // What came back, by column: a contact's name and relationship, and each number that is stored.
   const disclosed = ["name", "relationship", "phone", "phone_alt"].filter((f) => contacts.some((c) => c[f] != null && c[f] !== ""));
   await client.query(`select log_restricted_read($1, $2::uuid[], $3::text[], $4::uuid)`,
-    ["contact_parent", [playerId, matchId], [...disclosed, CONTACT_WHY], r.school_id]);
+    ["contact_parent", [playerId, matchId], [...disclosed, whyOf(r)], r.school_id]);
   return {
     boy: { id: r.player_id, name: r.full_name, firstName: callName(r.known_as, r.full_name) },
     fixture: { id: r.match_id, startsAt: r.starts_at, opponent: r.opponent ?? null, team: r.team_code ?? null, school: r.school_name ?? null },
@@ -276,7 +282,7 @@ export async function contactParentTap(client, playerId, matchId, channel, which
   refuseUnlessMay(r);
   const field = which === "phone_alt" ? "phone_alt" : "phone";
   await client.query(`select log_restricted_read($1, $2::uuid[], $3::text[], $4::uuid)`,
-    [`contact_parent.${channel}`, [playerId, matchId], [field, CONTACT_WHY], r.school_id]);
+    [`contact_parent.${channel}`, [playerId, matchId], [field, whyOf(r)], r.school_id]);
   return { logged: true };
 }
 

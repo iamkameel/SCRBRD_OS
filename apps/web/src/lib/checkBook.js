@@ -19,6 +19,7 @@ import { SyncEngine, indexedDbStorage } from "@scrbrd/sync";
 import { api, signedIn } from "./api.js";
 import { failureReason } from "./sync.js";
 import { deviceId } from "./device.js";
+import { padTakes } from "./oneSender.js";
 import { booksLine } from "./scorers.js";
 
 const RETRY_MS = 4000;
@@ -44,11 +45,19 @@ export class CheckBookSync {
     this.reason = null;
     this.halted = false;
     this.timer = null;
+    /** @type {ReturnType<typeof padTakes> | null} */
+    this.turn = null;
     this.onOnline = () => { if (!this.stopped && !this.halted) this.engine?.sync().catch(() => {}); this.status(); };
     this.onOffline = () => this.status();
   }
 
+  /** This pad sends its book, and nothing else does while it is open (lib/oneSender.js). */
+  takeTurn() { return padTakes(`${this.matchId}#check`); }
+
   async open() {
+    this.turn = this.takeTurn();
+    if (this.turn) await this.turn.ready;
+    if (this.stopped) return null;
     const device = deviceId();
     const engine = new SyncEngine({
       matchId: this.matchId, deviceId: device, scorerId: this.userId ?? "", epoch: null, innings: 0, book: "check",
@@ -113,6 +122,7 @@ export class CheckBookSync {
       window.removeEventListener("online", this.onOnline);
       window.removeEventListener("offline", this.onOffline);
     }
+    this.turn?.release(this.engine?._inflight ?? undefined);
   }
 }
 
@@ -153,9 +163,9 @@ export function lateStart(events, derive, ctx = {}) {
   const last = Math.max(...evs.map((e) => Number(e.innings ?? 0)));
   const inn = derive(evs.filter((e) => Number(e.innings ?? 0) === last), ctx);
   const balls = inn?.balls ?? 0;
-  const waiting = !inn?.complete && balls % 6 !== 0;
+  const waiting = !inn?.complete && (balls % 6 !== 0 || inn?.overReopened === true);
   const fromSeq = Math.max(0, ...evs.map((e) => (Number.isInteger(e.seq) ? e.seq : 0)));
-  return { waiting, over: inn?.complete ? 1 : Math.floor(balls / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
+  return { waiting, over: inn?.complete ? 1 : Math.floor((balls - (inn?.overReopened ? 1 : 0)) / 6) + (waiting ? 2 : 1), innings: inn?.complete ? last + 1 : last, fromSeq };
 }
 
 /**

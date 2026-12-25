@@ -33,7 +33,7 @@
 import { stepOf } from "./secondStep.js";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, forgetReads, getToken, readShared, signedIn } from "./api.js";
-import { scoped } from "../rbac/index.js";
+import { demoReady, scoped } from "../rbac/index.js";
 import { asNoticeId } from "./pushLeave.js";
 
 /** D16's one sentence, the server's own words for "not available". */
@@ -174,9 +174,9 @@ function set(/** @type {Partial<State>} */ next) {
   for (const l of listeners) l();
 }
 
-/** Whose state this is: the role, and the session (the bearer itself). */
+/** Whose state this is: the role, and the session (the bearer itself). Nobody's, until the demonstration is here. */
 export function sessionKey(/** @type {string} */ role) {
-  return `${role ?? ""}|${signedIn() ? getToken() : "demo"}`;
+  return `${role ?? ""}|${signedIn() ? getToken() : demoReady() ? "demo" : "nobody"}`;
 }
 
 /** The demo: the mock notices through the client-side scope, read in memory. */

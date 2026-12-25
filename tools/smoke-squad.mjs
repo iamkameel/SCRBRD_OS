@@ -103,8 +103,9 @@ try {
   group("Register them, through the routes a registrar actually has");
   await q(`insert into app_user (id, school_id, email, name, role)
            values ($1,$2,'squad.parent@example.invalid','A Parent','parent')`, [GUARDIAN, HIL]);
+  const principal = await login("principal@example.invalid"); // makes each link; the office checks it (db/216)
   for (const p of u13) {
-    await api(`/api/players/${p.id}/guardians`, { method: "POST", token: reg,
+    await api(`/api/players/${p.id}/guardians`, { method: "POST", token: principal,
       body: { guardianId: GUARDIAN, relationship: "parent" } });
     await api(`/api/players/${p.id}/guardians/verify`, { method: "POST", token: reg,
       body: { guardianId: GUARDIAN, consentVersion: "popia-2026-01" } });

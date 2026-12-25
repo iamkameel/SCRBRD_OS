@@ -11,7 +11,7 @@
  */
 import {
   blankBatter, blankCard, cellWords, cleanName, countOf, differenceOf, dropCardChecked, footnoteWords, getPath, hadPages, livePages, oversOf,
-  pruneTyped, refusalWords, refusalsByCell, refusalsOf, rowPaths, setPath, settleTyped, shiftChecked, startedYet, tickProgress, workedOn,
+  pruneTyped, refusalWords, refusalsByCell, refusalsOf, rowPaths, setPath, settleTyped, shiftChecked, typedAlike, nameOfRef, startedYet, tickProgress, workedOn,
   readCellOf, READ_CHECK_BELOW, READER_WORDS,
 } from "../src/lib/scorebook.js";
 import { ApiError } from "../src/lib/api.js";
@@ -107,6 +107,18 @@ r = settleTyped({ "t:1": "Opp Bowler" }, [shared], { name: "Someone Else", curre
 ok("a key used elsewhere is not renamed under the other cell: the new name gets a new key", r.ref === "t:2" && r.typed["t:1"] === "Opp Bowler" && r.typed["t:2"] === "Someone Else");
 r = settleTyped({ "t:1": "Opp Bowler" }, [withNames()], { name: "  ", current: "t:1", path: "bowling.0.ref", card: 0 });
 ok("an emptied box is no one", r.ref === null);
+{
+  // Two boys of one name on the other side (Kameel, 24 Dec 2026).
+  const two = blankCard(0, "home"); two.batting = [{ ...blankBatter(1), ref: "t:1" }, blankBatter(2)];
+  const second = settleTyped({ "t:1": "A Alike" }, [two], { name: "a alike", current: null, path: "batting.1.ref", card: 0 });
+  ok("the same name twice in one batting order is two boys", second.ref === "t:2" && Object.keys(second.typed).length === 2);
+  two.batting[1].ref = "t:2";
+  const later = blankCard(1, "away");
+  ok("...and elsewhere the name might be either, so the screen asks", typedAlike(second.typed, [two, later], { name: "A Alike", path: "bowling.0.ref", card: 1 }).join() === "t:1,t:2");
+  ok("...each told apart by his place", nameOfRef("t:1", second.typed, new Map(), [two]) === "A Alike (batting no. 1)" && nameOfRef("t:2", second.typed, new Map(), [two]) === "a alike (batting no. 2)");
+  ok("a batter who bowls is one boy until the person says another", settleTyped({ "t:1": "A Alike" }, [two, later], { name: "A Alike", current: null, path: "bowling.0.ref", card: 1 }).ref === "t:1"
+    && settleTyped({ "t:1": "A Alike" }, [two, later], { name: "A Alike", current: null, path: "bowling.0.ref", card: 1, another: true }).ref === "t:2");
+}
 ok("a typed name nothing uses any more is dropped before a save", JSON.stringify(pruneTyped({ "t:1": "Kept", "t:2": "Orphan" }, [withNames()])) === JSON.stringify({ "t:1": "Kept" }));
 
 group("The reader's words (SCRBRD-120 phase 4): its record is shown only while the cell is still its");

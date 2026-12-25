@@ -25,6 +25,7 @@ import { InjuryHistory } from "../injuryreview.jsx";
 import { PublicNameSwitch } from "../publicname.jsx";
 import { GUARDIAN_TERMS_VERSION, agreedWords } from "../../lib/guardianLink.js";
 import { AgreeTerms } from "./terms.jsx";
+import { NOT_YET, lookWords } from "../../lib/hurt.js";
 import { HealthConsentPrompt, HealthConsentSection } from "../healthconsent.jsx";
 import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
@@ -244,17 +245,22 @@ export function WhoToRing({ child, role }) {
   const mayManage = holds(role, "player.emergency.manage");
   const [form, setForm] = useState(null);
   const [said, setSaid] = useState("");
+  // The one just removed, until something else is done here: Remove sits beside Change, and a number a
+  // school rings in an emergency must come back in one tap, not from memory.
+  const [removed, setRemoved] = useState(null);
   const others = whoElseHolds("player.emergency.read");
-  const save = async () => {
+  const asForm = (c) => ({ priority: String(c.priority), name: c.name, relationship: c.relationship,
+    phone: c.phone, phoneAlt: c.phoneAlt ?? "", email: c.email ?? "", note: c.note ?? "" });
+  const save = async (f = form) => {
     setSaid("");
     try {
-      await api(`/api/players/${child.id}/emergency-contacts`, { method: "POST", body: { ...form, priority: Number(form.priority) } });
-      setForm(null); setNonce((n) => n + 1);
+      await api(`/api/players/${child.id}/emergency-contacts`, { method: "POST", body: { ...f, priority: Number(f.priority) } });
+      setForm(null); setRemoved(null); setNonce((n) => n + 1);
     } catch (e) { setSaid(SAY[e.code] ?? "Not saved. Check the number and try again."); }
   };
-  const retire = async (id) => {
-    setSaid("");
-    try { await api(`/api/emergency-contacts/${id}/retire`, { method: "POST" }); setNonce((n) => n + 1); }
+  const retire = async (c) => {
+    setSaid(""); setRemoved(null);
+    try { await api(`/api/emergency-contacts/${c.id}/retire`, { method: "POST" }); setRemoved(asForm(c)); setNonce((n) => n + 1); }
     catch { setSaid("Not removed. Try again."); }
   };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -272,14 +278,19 @@ export function WhoToRing({ child, role }) {
           {c.note && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{c.note}</span>}
           {mayManage && (
             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", marginTop: T.space.xs }}>
-              <Action testid={`contact-edit-${c.id}`} onClick={() => setForm({ priority: String(c.priority), name: c.name, relationship: c.relationship,
-                phone: c.phone, phoneAlt: c.phoneAlt ?? "", email: c.email ?? "", note: c.note ?? "" })}>Change</Action>
-              <Action testid={`contact-retire-${c.id}`} onClick={() => retire(c.id)}>Remove</Action>
+              <Action testid={`contact-edit-${c.id}`} onClick={() => setForm(asForm(c))}>Change</Action>
+              <Action testid={`contact-retire-${c.id}`} onClick={() => retire(c)}>Remove</Action>
             </div>
           )}
         </div>
       ))}
       {said && <p role="alert" style={{ ...T.role.body, color: T.semantic.criticalText, margin: 0 }}>{said}</p>}
+      {removed && !form && (
+        <div role="status" data-testid="contact-removed" style={{ display: "flex", alignItems: "center", gap: T.space.sm, flexWrap: "wrap" }}>
+          <span style={{ ...T.role.body, color: T.content.primary }}>{removed.name} is removed.</span>
+          <Action testid="contact-put-back" onClick={() => save(removed)}>Undo: put {removed.name} back</Action>
+        </div>
+      )}
       {mayManage && !form && (
         <div><Action testid="contact-add" onClick={() => setForm({ priority: String(free), name: "", relationship: "mother", phone: "", phoneAlt: "", email: "", note: "" })}>Add a number</Action></div>
       )}
@@ -398,15 +409,27 @@ function idSaid(/** @type {string} */ shown) {
 export function Health({ child, role, self = false }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error, disabled } = useLive("injuries", role, nonce);
+  const hurts = useLive("hurt_off", role, nonce);
   const mine = rows.filter((i) => i.player === child.id);
   const [open, setOpen] = useState(null);
   const [seen, setSeen] = useState(null);
   if (disabled) return <Line quiet>The {self ? "" : "school's "}injury records are not in use here.</Line>;
   if (loading && !rows.length) return <Line quiet>Reading the health record…</Line>;
   if (error) return <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/>;
-  if (!mine.length) return <Line testid="health-none">No injury is on record.</Line>;
+  const hurt = hurts.rows.filter((h) => h.playerId === child.id);
+  if (!mine.length && !hurt.length) return hurts.error ? <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/> : <Line testid="health-none">No injury is on record.</Line>;
   return (
     <div data-testid="health" style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}>
+      {/* He came off hurt and nobody has looked at him yet (db/226). */}
+      {hurt.map((h) => (
+        <div key={h.id} data-testid={`hurt-${h.id}`} style={{ border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
+          <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{NOT_YET}</span>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{lookWords(h)}</span>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{h.medicalHere
+            ? "The school's medical staff have been asked to look. This closes when they have."
+            : "The school will speak to you. This closes when it has. If nobody has, ring the school."}</span>
+        </div>
+      ))}
       {mine.map((i) => (
         <div key={i.id} data-testid={`injury-${i.id}`} style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
           <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{i.type ?? "An injury"}</span>

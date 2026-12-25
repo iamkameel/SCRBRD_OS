@@ -98,13 +98,13 @@ import {
   MatchFold, deriveInnings, deriveMatch, toRow, fromRow, isLegal, normaliseDismissal, chargedToBowler, runsOffBat,
   inningsStart, inningsEnd, inningsSummary, batters, bowler, ball, newEventId, retire, RETIRE_REASON, lawsRefusal,
 } from "@scrbrd/scoring";
-import { countsInOver, NOT_IN_OVER, keeperOf, isKeeperRef, isWicketBall, boundaryHit } from "@scrbrd/scoring";
+import { countsInOver, placesOf, NOT_IN_OVER, keeperOf, isKeeperRef, isWicketBall, boundaryHit } from "@scrbrd/scoring";
 import { resultFromRow } from "@scrbrd/scoring";   // SCRBRD-130 R1
 import { deriveFacts, FACT_KIND } from "@scrbrd/scoring";   // Recognition R1
 import { fieldingCredits } from "@scrbrd/scoring";   // Recognition R12
 import { fixtureClass, COMP_TYPES } from "@scrbrd/scoring";   // Recognition R3
 import { matchFoldContext, EVENT_COLUMNS } from "../services/api/write/events-api.mjs";
-import { rejudgeAfterAmendment } from "../services/api/write/rejudge.mjs";   // the Laws audit F4, db/121
+import { correctionOf } from "../services/api/write/events-api.mjs";   // the Laws audit F4; db/224
 import { baseCard, TYPED as BOOK_TYPED } from "../packages/scoring/test/scorebook-cards.mjs";
 // SCRBRD-114 phase 3a: the logs a result is proved on (result.test.mjs folds the same).
 import { RESULT_LOGS, RESULT_SIDES, RESULT_NAMES, RESULT_STARTS_AT } from "../packages/scoring/test/result-logs.mjs";
@@ -1057,8 +1057,8 @@ async function writeLogs(logs, scorer, matchId = MATCH) {
 /**
  * An amendment voiding `targetKey`, as the route makes one (events-api.mjs
  * amendmentRoutes().decide): filed by the scorer, decided by the director of
- * sport inside one transaction, then rejudgeAfterAmendment() — db/121's
- * scoring_amendment_rejudge() — in that same transaction.
+ * sport inside one transaction, with scoring_amendment_plan() before it (db/224).
+ * Who faced next is said to be whom the corrected order gives.
  * @param {string} targetKey @param {string} requester
  */
 async function amendAndRejudge(targetKey, requester) {
@@ -1069,10 +1069,20 @@ async function amendAndRejudge(targetKey, requester) {
     const [a] = (await c.query(`insert into scoring_amendment (match_id, school_id, target_key, reason, requested_by)
                                 values ($1, $2, $3, 'The single was a dead ball', $4) returning id`,
                                [MATCH, HIL, targetKey, requester])).rows;
+    const ctx = await matchFoldContext(c, MATCH);
+    const log = (await c.query(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [MATCH])).rows;
+    const of = (/** @type {string | null} */ facedNext) => /** @type {any} */ (correctionOf(log, ctx, { target: targetKey, asked: { neverBowled: true, facedNext }, id: a.id }));
+    let can = of(null);
+    if (can.reason === "who_faced_next") {
+      const at = log.find((r) => r.idempotency_key === targetKey);
+      const plain = new MatchFold([...log.map(fromRow), /** @type {any} */ ({ kind: "void", innings: at.innings, target: targetKey })], ctx).view().innings[at.innings];
+      can = of(/** @type {any} */ (plain.ballLog.find((b) => /** @type {any} */ (b).seq > at.seq)).strikerId);
+    }
+    if (!can.ok) { await c.query("ROLLBACK"); return { ok: false, reason: can.text }; }
+    await c.query(`select scoring_amendment_plan($1, $2, $3::jsonb, $4::jsonb)`, [a.id, can.head, JSON.stringify(can.voids), JSON.stringify(can.rows)]);
     const [d] = (await c.query(`select * from scoring_amendment_decide($1, true, null)`, [a.id])).rows;
     if (!d?.ok) { await c.query("ROLLBACK"); return { ok: false, reason: d?.reason }; }
-    const ctx = await matchFoldContext(c, MATCH);
-    const rejudged = await rejudgeAfterAmendment(c, a.id, MATCH, EVENT_COLUMNS, ctx);
+    const rejudged = can.rows.length;
     await c.query("COMMIT");
     return { ok: true, rejudged };
   } catch (err) { await c.query("ROLLBACK").catch(() => {}); throw err; } finally { c.release(); }
@@ -1427,7 +1437,7 @@ try {
         if (!isId(x.bowlerId)) continue;
         const k = `${x.bowlerId}|${n}|${x.over}`;
         const w = at(want, k, () => ({ legal: 0, deliveries: 0 }));
-        w.deliveries++; if (countsInOver(x)) w.legal++;
+        w.deliveries++; w.legal += placesOf(x);
       }
     }
     const got = new Map((await q(`select bowler_id, innings, over_no, legal_balls, deliveries from bowler_over where match_id = $1`, [MATCH]))

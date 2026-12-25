@@ -35,7 +35,7 @@ import { generateKeyPairSync, createSign } from "node:crypto";
 import pg from "pg";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4396);
 const API_PORT = port(8996);
@@ -219,7 +219,9 @@ try {
     ok("the school's name and the side", /Hilton College/.test(await tid(s.page, "join-link-school").innerText()) && (await tid(s.page, "join-link-side").innerText()).trim() === SIDE, t);
     ok("Sign in with Google", /Sign in with Google/.test(await tid(s.page, "join-link-google").innerText()));
     ok("no boy, no coach, no count", !/Inviteui|Walk Coach|requests|waiting|follows/i.test(t), t);
-    ok("it asked the server for the link and nothing else", s.requests.length === 1 && s.requests[0] === `GET /api/join/${TOK}`, s.requests.join(" | "));
+    // Staying signed in asks whether it is on (/api/health): no person's session and no data.
+    ok("it asked the server for the link, whether staying signed in is on, and nothing else",
+       s.requests.filter((r) => r === `GET /api/join/${TOK}`).length === 1 && s.requests.every((r) => r === `GET /api/join/${TOK}` || r === "GET /api/health"), s.requests.join(" | "));
     const fl = await floors(s.page, '[data-testid="join-link"]');
     ok("12px and 44px", !fl.small.length && !fl.tiny.length && !fl.wide, [...fl.small, ...fl.tiny].join(" | "));
     await s.ctx.close();
@@ -416,6 +418,92 @@ try {
     ok("...and the join form has the school and the side", /Hilton College/.test(await tid(a.page, "join-invite").innerText().catch(() => "")) && /U16E/.test(await tid(a.page, "join-invite").innerText().catch(() => "")), await text(a.page));
     ok("no page errors", a.errors.length === 0, a.errors.join(" | "));
     await a.ctx.close();
+  }
+
+  // db/216. The same acts in each theme at 390: the office marks a boy, his list row waits, the coach's Confirm goes
+  // to the office, the decide screen says why to the office alone, and the principal reads and signs the week.
+  for (const [n, scheme] of ["light", "dark"].entries()) {
+    group(`9.${n + 1} Linked by the office only, at 390, ${scheme}`);
+    const M = await boy(`Marked ${scheme}`);
+    const at = { viewport: PHONE, scheme };
+    const o = await open("/", at);
+    ok("the office signs in", await devSignIn(o, OFFICE));
+    await go(o.page, "squad");
+    await tid(o.page, `squad-team-${SIDE}`).click({ timeout: 8000 }).catch(() => {});
+    await afterReads(o.page, 800);
+    await tid(o.page, `squad-open-${M.id}`).click({ timeout: 8000 }).catch(() => {});
+    await afterReads(o.page, 1200);
+    await boyAction(o.page, "edit-profile").first().click({ timeout: 8000 }).catch(() => {});
+    await tid(o.page, "office-only").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("his Family part says it is off, and what it does", /Off\./.test(await tid(o.page, "office-only").innerText().catch(() => "")) && /The office links each parent by hand/.test(await tid(o.page, "office-only").innerText().catch(() => "")));
+    await click(o.page, "office-only-ask");
+    ok("she is asked first, of which boy: his side and his year of birth", new RegExp(`${M.full_name}, U1\\d[A-Z], born 20\\d\\d\\?`).test(await tid(o.page, "office-only").innerText().catch(() => "")), await tid(o.page, "office-only").innerText().catch(() => ""));
+    if (process.env.WALK_SHOTS) await tid(o.page, "office-only").screenshot({ path: `${process.env.WALK_SHOTS}/mark-${scheme}.png` });
+    ok("she sets it", await click(o.page, "office-only-yes"));
+    await tid(o.page, "office-only-said").waitFor({ timeout: 8000 }).catch(() => {});
+    ok("it says who and when, and asks for no reason", (await tid(o.page, "office-only").getAttribute("data-on").catch(() => null)) === "yes" && /On since .*, set by /.test(await tid(o.page, "office-only-state").innerText().catch(() => ""))
+       && (await tid(o.page, "office-only").locator("textarea, input").count()) === 0);
+    let fl = await floors(o.page, '[data-testid="office-only"]');
+    ok("12px, 44px, no sideways scroll", !fl.small.length && !fl.tiny.length && !fl.wide, [...fl.small, ...fl.tiny].join(" | "));
+
+    // A parent on the family list, with his right date of birth: sent, not linked.
+    const her = `walk.invite.marked${n}.${RUN}@example.invalid`;
+    await q(`insert into family_register (school_id, player_id, email, kind, relationship, valid_until, uploaded_by, upload_id)
+             select $1, $2, $3, 'guardian', 'parent', sa_today() + 30, u.id, gen_random_uuid() from app_user u where u.email = $4`, [HIL, M.id, her, OFFICE]);
+    const p = await open(`/j/${TOK2}`, at);
+    p.next = idToken(`walk-invite-marked${n}-${RUN}`, her, "Walk Marked Mum");
+    await tid(p.page, "join-link-google").waitFor({ timeout: 8000 }).catch(() => {});
+    await click(p.page, "join-link-google");
+    await tid(p.page, "join-invite").waitFor({ timeout: 10000 }).catch(() => {});
+    await click(p.page, "join-kind-parent");
+    await tid(p.page, "join-child").fill(M.full_name);
+    await p.page.selectOption('[data-testid="join-relationship"]', "Mother");
+    await tid(p.page, "join-born").fill(M.born);
+    await click(p.page, "join-send");
+    await tid(p.page, "join-sent").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("the list links nobody, and she is told it was sent, and no more", (await tid(p.page, "join-sent").count()) === 1 && (await tid(p.page, "join-linked").count()) === 0 && !/office only/i.test(await text(p.page)));
+    const req = (await q(`select r.id from role_request r join app_user u on u.id = r.person_id where u.email = $1`, [her]))[0]?.id;
+    await p.ctx.close();
+
+    const c = await open("/", at);
+    await devSignIn(c, coachEmail);
+    await go(c.page, "squad");
+    await click(c.page, "squad-invite-open");
+    await tid(c.page, `invite-pick-${req}`).waitFor({ timeout: 8000 }).catch(() => {});
+    await c.page.selectOption(`[data-testid="invite-pick-${req}"]`, M.id).catch(() => {});
+    await click(c.page, `invite-confirm-${req}`);
+    await c.page.waitForTimeout(600);
+    const coachReads = await text(c.page);
+    ok("the coach reads that the office finishes this one, and not why", /The school office finishes this one\./.test(coachReads) && !/office only|on the family list/i.test(coachReads), coachReads.slice(-400));
+    ok("...and nobody is linked", (await q(`select 1 from assignment_subject g where g.player_id = $1`, [M.id])).length === 0);
+    await c.ctx.close();
+
+    ok("the office opens Management", await go(o.page, "management"));
+    await tid(o.page, `request-link-note-${req}`).waitFor({ timeout: 10000 }).catch(() => {});
+    ok("the request says he is linked by the office only", /^Linked by the office only\./.test(await tid(o.page, `request-link-note-${req}`).innerText().catch(() => "")));
+    ok("no page errors", o.errors.length === 0, o.errors.join(" | "));
+    await o.ctx.close();
+
+    await q(`delete from guardian_link_reading where school_id = $1`, [HIL]);   // the round before signed them
+    const h = await open("/", at);
+    ok("the principal signs in", await devSignIn(h, "principal@example.invalid"));
+    ok("he opens People", await go(h.page, "staff"));
+    await tid(h.page, "week-links-sign").waitFor({ timeout: 10000 }).catch(() => {});
+    const week = await tid(h.page, "week-links").innerText().catch(() => "");
+    ok("it names the parent, the whole address, the boy, the door and the coach", /Walk B Inviteui/.test(week) && /· walk\.invite\.\S+@example\.invalid/.test(week) && /by the coach's Confirm/.test(week), week.slice(0, 600));
+    fl = await floors(h.page, '[data-testid="week-links"]');
+    ok("12px, 44px, no sideways scroll", !fl.small.length && !fl.tiny.length && !fl.wide, [...fl.small, ...fl.tiny].join(" | "));
+    if (process.env.WALK_SHOTS) await tid(h.page, "week-links").screenshot({ path: `${process.env.WALK_SHOTS}/links-${scheme}.png` });
+    ok("he signs", await click(h.page, "week-links-sign"));
+    await tid(h.page, "week-links-said").waitFor({ timeout: 8000 }).catch(() => {});
+    ok("there is nothing left to read, or to sign", /Nothing to read\./.test(await tid(h.page, "week-links-count").innerText().catch(() => "")) && (await tid(h.page, "week-link").count()) === 0 && (await tid(h.page, "week-links-sign").count()) === 0, await tid(h.page, "week-links").innerText().catch(() => ""));
+    ok("he looks back at the week", await click(h.page, "week-links-look"));
+    await tid(h.page, "week-links-dates").waitFor({ timeout: 8000 }).catch(() => {});
+    ok("...and each link says who read it", (await tid(h.page, "week-link-back").count()) > 0 && (await tid(h.page, "week-links").locator('[data-read="no"]').count()) === 0, await tid(h.page, "week-links").innerText().catch(() => ""));
+    fl = await floors(h.page, '[data-testid="week-links"]');
+    ok("12px, 44px, no sideways scroll there either", !fl.small.length && !fl.tiny.length && !fl.wide, [...fl.small, ...fl.tiny].join(" | "));
+    ok("no page errors", h.errors.length === 0, h.errors.join(" | "));
+    await h.ctx.close();
   }
 } catch (e) {
   fail++; console.log("\n  ✗ the walk threw:", e.message, e.stack?.split("\n").slice(1, 3).join(" | "));

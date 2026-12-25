@@ -79,7 +79,7 @@ export const REFUSAL_CAUSE = Object.freeze({
   next_bowler: ({ inn }) => {
     const o = inn ? lastOver(inn) : null;
     if (!o) return null;
-    return `${o.deliveries + 1} balls in this over? Six legal balls are already recorded in over ${o.number}. Was one of them a wide or no-ball, or a ball keyed twice?`;
+    return `${o.deliveries + 1} balls in this over? Six legal balls are already recorded in over ${o.number}. Was one of them a wide or no-ball, or a ball keyed twice? If the umpire is allowing another, tap One more ball in this over.`;
   },
   next_batter: ({ inn }) => {
     const out = inn?.batsmen?.filter((b) => b.status === "out").at(-1);
@@ -123,8 +123,18 @@ export const REFUSAL_CAUSE = Object.freeze({
   stumped_not_keeper: () => "Only the wicket-keeper stumps a batter. Did the gloves change hands? Record the new keeper first.",
   // RECOGNITION R12 (P2). No name: a fielder is not one of the fold's batters or bowlers.
   fielders_invalid: () => "Name the catcher or the keeper once, or one or two fielders for a run out. Was a batter picked by mistake?",
+  no_over_under_way: () => "The over has no legal ball yet, or it is already closed. Was it called on the over before?",
+  no_over_just_closed: () => "One more ball goes to the over just closed, before the next one has a ball in it.",
+  umpires_ball: () => "Tap One more ball in this over first, then the ball.",
+  side_size: () => "The side has at least the batters who have been in, and no more than eleven.",
+  absent_has_batted: ({ inn, ev }) => {
+    const id = (Array.isArray(ev?.absent) ? ev.absent : []).find((/** @type {unknown} */ x) => inn?.batsmen?.some((b) => b.id === x));
+    return id == null ? null : `${foldName(inn, id, "That batter")} has batted, so he is here.`;
+  },
+  both_batters_in: () => "Two batters are in. Record the wicket or the retirement first.",
   void_not_latest: () => "Something was recorded after it. Undo that first, or ask for an amendment.",
   void_already_voided: () => "It was already undone, perhaps on another device.",
+  not_an_undo: () => "Ask for the ball to be put right in the Match Centre; somebody else approves it.",
   short_run_unmatched: () => "The five for short running go straight after that delivery, recorded with no runs.",
   penalty_reason_withdrawn: () => "An older copy of the pad offered that reason; the Laws do not give it. Award the runs again with another reason.",
 });

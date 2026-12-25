@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { T } from "../design/tokens.js";
 import { deviceMatches } from "../lib/deviceMatches.js";
+import { onHeldSent, sendsAlone, whyOfItem } from "../lib/oneSender.js";
 import { practiceHomeRows } from "../lib/practice.js";
 import { pilotHomeRows, pilotStatus } from "../lib/pilot.js";
 import { lastRecord, nowItems, scoreLine, startWords } from "../lib/scorerDay.js";
@@ -55,6 +56,8 @@ function Act({ children, onClick, testId, tone = "primary", label }) {
 
 /** This phone's Practice and Pilot Matches (their boards, titles and counts, never a log) and its outbox's counts. */
 function usePhoneMatches() {
+  const [sends, setSends] = useState(0);
+  useEffect(() => onHeldSent(() => setSends((n) => n + 1)), []);
   const [s, setS] = useState({ loading: true, ok: true, practices: [], pilots: [], pending: null, held: null });
   useEffect(() => {
     let off = false;
@@ -67,7 +70,7 @@ function usePhoneMatches() {
                        pending: d?.outbox?.pending ?? null, held: d?.outbox?.held ?? null });
     });
     return () => { off = true; };
-  }, []);
+  }, [sends]);
   return s;
 }
 
@@ -130,7 +133,7 @@ export function ScoringBlock({ onOpenPad, onJoin = null }) {
                 : it.board
                 ? <Board {...it.board} size="card" compact testid={`now-${it.matchId}-board`}/>
                 : <p style={line()}>No ball on the board yet.</p>}
-              <p style={line()} data-testid={`now-${it.matchId}-pending`}>{it.kind === "practice" ? "Kept on this phone only: nothing is sent" : pendingWords(it.pending)}</p>
+              <p style={line()} data-testid={`now-${it.matchId}-pending`}>{it.kind === "practice" ? "Kept on this phone only: nothing is sent" : pendingWords(it.pending, undefined, { alone: sendsAlone(), why: whyOfItem(it) })}</p>
               <Act testId={`now-${it.matchId}-open`} label={`Resume scoring: ${it.title}`} onClick={() => onOpenPad({ resume: it.matchId })}>Resume scoring</Act>
             </div>
           ))}

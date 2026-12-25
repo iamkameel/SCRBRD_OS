@@ -37,7 +37,7 @@ group("The groups, in the design's order");
 group("First innings of a fixture");
 {
   ok("the field first, the innings, the captains, then this phone",
-     listOf(base) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings · This match: pad-captains · ${PHONE}`, listOf(base));
+     listOf(base) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings pad-side · This match: pad-captains · ${PHONE}`, listOf(base));
   ok("...the keeper by name", itemOf(base, "pad-keeper").hint === "S Naidoo is keeping. The gloves can change hands at any time.");
   ok("...with none named, the question", itemOf({ ...base, keeper: null }, "pad-keeper").hint === "Who is keeping wicket? A stumping is his alone.");
   ok("...the two ways of scoring are switches, Basic on", itemOf(base, "pad-basic-scoring").checked === true && itemOf(base, "pad-pro-mode").checked === false);
@@ -61,6 +61,20 @@ group("Batters changed ends");
      && undoWords({ kind: "batters", striker: "b", nonStriker: "a" }, { ballLog: [], batsmen: [{ id: "a", name: "A One" }, { id: "b", name: "B Two" }] }) === "B Two and A One in");
 }
 
+group("The umpire's over, and a side that isn't eleven");
+{
+  ok("neither of his words is on the menu until the Laws would take it", !itemOf(base, "pad-umpire-over") && !itemOf(base, "pad-one-more"));
+  ok("The umpire called over, mid-over", itemOf({ ...base, overCall: true }, "pad-umpire-over")?.label === "The umpire called over");
+  ok("...first in The innings: On the field stays whole on a small phone", padMenuGroups({ ...base, overCall: true })[1].items[0].id === "pad-umpire-over"
+     && padMenuGroups({ ...base, overCall: true })[0].items.length === padMenuGroups(base)[0].items.length);
+  ok("One more ball in this over, once it has closed", itemOf({ ...base, oneMoreBall: true }, "pad-one-more")?.label === "One more ball in this over");
+  ok("the side says how many it is, until the innings is confirmed", itemOf({ ...base, inn: inn({ sideSize: 10 }) }, "pad-side")?.hint === "10 are batting. Say how many, and who is absent."
+     && !!itemOf({ ...base, inn: inn({ complete: true }) }, "pad-side") && !itemOf({ ...base, inn: inn({ complete: true, sealed: true }) }, "pad-side"));
+  ok("undo says what each was", undoWords({ kind: "over_call", call: "over" }, {}) === "the umpire calling over"
+     && undoWords({ kind: "over_call", call: "one_more" }, {}) === "the umpire's one more ball"
+     && undoWords({ kind: "batting_side", last: true }, {}) === "no more batters" && undoWords({ kind: "batting_side", size: 10 }, {}) === "how many are batting");
+}
+
 group("The chase");
 {
   // The pad's chase is an ordinary innings to the menu: the same items, Revise asks the target in its sheet.
@@ -82,14 +96,14 @@ group("Play stopped");
 {
   const s = { ...base, stopped: true };
   ok("Resume play in place of Play stopped, and no drinks",
-     listOf(s) === `${FIELD} · The innings: pad-play-resume revise-innings · This match: pad-captains · ${PHONE}`, listOf(s));
+     listOf(s) === `${FIELD} · The innings: pad-play-resume revise-innings pad-side · This match: pad-captains · ${PHONE}`, listOf(s));
 }
 
 group("A declaration format (no free hits)");
 {
   const s = { ...base, inn: inn({ freeHits: false }) };
   ok("Declare the innings, last in The innings",
-     listOf(s) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings pad-declare · This match: pad-captains · ${PHONE}`, listOf(s));
+     listOf(s) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings pad-side pad-declare · This match: pad-captains · ${PHONE}`, listOf(s));
   ok("...at the score now", itemOf(s, "pad-declare").hint === "The captain closes the innings at 87 for 3.");
   ok("...not once the innings is over", !itemOf({ ...s, inn: inn({ freeHits: false, complete: true }) }, "pad-declare"));
 }
@@ -98,7 +112,7 @@ group("A Practice match");
 {
   const s = { ...base, fixture: false, practice: true };
   ok("Weather and Save the scorecard under This match, no captains",
-     listOf(s) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings · This match: pad-practice-weather pad-practice-save · ${PHONE}`, listOf(s));
+     listOf(s) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings pad-side · This match: pad-practice-weather pad-practice-save · ${PHONE}`, listOf(s));
   const p = { ...s, pilot: true };
   ok("...a Pilot Match has no drinks", !itemOf(p, "pad-drinks") && !!itemOf(p, "pad-play-stopped"));
 }
@@ -106,7 +120,7 @@ group("A Practice match");
 group("The check book, and nothing set up yet");
 {
   const s = { ...base, fixture: false };
-  ok("the check book's pad has no This match", listOf(s) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings · ${PHONE}`, listOf(s));
+  ok("the check book's pad has no This match", listOf(s) === `${FIELD} · The innings: pad-play-stopped pad-drinks revise-innings pad-side · ${PHONE}`, listOf(s));
   const none = { ...base, inn: null, keeper: null };
   ok("before an innings: no keeper, no stoppage; Revise and the field's acts stay",
      listOf(none) === "On the field: pad-retire-hurt pad-not-boundary pad-penalty pad-short-run pad-suspend · The innings: revise-innings · This match: pad-captains · " + PHONE, listOf(none));
@@ -126,9 +140,9 @@ group("Labels and hints are the ones the menu always had");
   const words = Object.fromEntries(all.map((i) => [i.id, i.label]));
   ok("each label, word for word", JSON.stringify(words) === JSON.stringify({
     "pad-changed-ends": "Batters changed ends", "pad-retire-hurt": "Batter retired hurt", "pad-keeper": "Change keeper", "pad-not-boundary": "Runs, not a boundary",
-    "pad-penalty": "Penalty runs", "pad-short-run": "Short run", "pad-suspend": "Umpire suspended the bowler",
+    "pad-penalty": "Penalty runs", "pad-short-run": "Deliberate short running", "pad-suspend": "Umpire suspended the bowler",
     "pad-suspend-report": "Umpires' report", "pad-play-stopped": "Play stopped", "pad-drinks": "Drinks",
-    "revise-innings": "Revise overs or target", "pad-declare": "Declare the innings", "pad-captains": "Captains today",
+    "revise-innings": "Revise overs or target", "pad-side": "Not eleven batting?", "pad-declare": "Declare the innings", "pad-captains": "Captains today",
     "pad-basic-scoring": "Basic Scoring", "pad-pro-mode": "Pro mode — full capture", "pad-say": "Say each ball", "pad-display": "Display and feel",
     "pad-play-resume": "Resume play", "pad-practice-weather": "Weather", "pad-practice-save": "Save the scorecard",
   }), words);
@@ -154,6 +168,9 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-penalty": '{close();setModal("penalty");}',
     "pad-short-run": '{close();setModal("shortRun");}',
     "pad-changed-ends": "{close();changeEnds();}",
+    "pad-umpire-over": "{close();umpireAsk(calls.over);}",
+    "pad-one-more": "{close();umpireAsk(calls.oneMore);}",
+    "pad-side": '{close();setModal("side");}',
     "pad-not-boundary": '{close();if(guardReady())setModal("notBoundary");}',
     "pad-suspend": '{close();setModal("suspend");}',
     "pad-retire-hurt": '{close();setModal("retire");}',

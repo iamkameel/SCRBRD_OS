@@ -211,6 +211,14 @@ group("K. The toss against the server's (SCRBRD-075)");
   ok("a different toss with play recorded on the pad: stop — no rule is invented for which is true",
      tossDecision({ mine, server: theirs, serverHasEvents: false, log: [[OPEN, PAIR], []] }).reason === "toss_conflict");
   ok("playRecorded: the start alone is not play; batters are", !playRecorded(onlyStart) && playRecorded([[OPEN, PAIR], []]));
+  // Answered again, its first opening taken back (25 Dec 2026, db/227).
+  const again = { ...theirs, replaces: [mine] };
+  const off = (/** @type {any} */ e) => ({ kind: "void", target: e.id, id: `off-${e.id}` });
+  const back = [OPEN, PAIR, off(PAIR), off(OPEN)];
+  ok("an answer given in place of the server's own is sent", tossDecision({ mine: again, server: mine, serverHasEvents: false, log: [[...back, { ...OPEN, id: "o2" }, { ...PAIR, id: "p2" }], []] }).action === "send");
+  ok("...never while anything stands there", tossDecision({ mine: again, server: mine, serverHasEvents: true, log: [back, []] }).reason === "toss_conflict");
+  ok("...nor over an answer it was not given in place of", tossDecision({ mine: again, server: { wonBy: "home", decision: "bowl" }, serverHasEvents: false, log: [[...back, { ...OPEN, id: "o2" }, { ...PAIR, id: "p2" }], []] }).reason === "toss_conflict");
+  ok("playRecorded: what was taken back is not play", !playRecorded([back, []]) && playRecorded([[...back, { ...PAIR, id: "p2" }], []]));
   ok("tossLine says it in words", /Away won the toss and chose to bat \(Away bat first\)/.test(tossLine(theirs, "Home", "Away")), tossLine(theirs, "Home", "Away"));
 }
 

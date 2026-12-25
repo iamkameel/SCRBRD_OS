@@ -283,7 +283,7 @@ try {
              values ($1, $2, $3, 1, 5, $4, 'device-amend', $5, $3, now(), $6, $7, $8, $9, $10)`,
             [MATCH, HIL, seq, U_SCORER, `f4-${seq}`, kind, type, value, st, ns]);
   }
-  const f4 = await ask(MATCH, scorer, { targetKey: "f4-9201", reason: "The wide was a dead ball." });
+  const f4 = await ask(MATCH, scorer, { targetKey: "f4-9201", neverBowled: true, facedNext: P_BAT, reason: "The wide was a dead ball." });
   const f4d = await decide(f4.body?.id, head, { approve: true });
   ok("the amendment is approved, and says it re-judged three balls", f4d.body?.ok === true && f4d.body?.rejudged === 3, JSON.stringify(f4d.body));
   const live = await q(`select seq, striker_id from ball_event_live where match_id = $1 and innings = 5 and kind = 'ball' order by seq`, [MATCH]);
@@ -302,8 +302,8 @@ try {
   const n0 = (await q(`select count(*)::int n from ball_event where match_id = $1`, [MATCH]))[0].n;
   const mv = await ask(MATCH, scorer, { targetKey: "f4-9202", reason: "The four was a dot." });
   const mvd = await decide(mv.body?.id, head, { approve: true });
-  ok("the approval is refused, saying to write the correction down", mvd.body?.ok === false && mvd.body?.reason === "moves_the_overs"
-     && /Write the correction down/.test(mvd.body?.text ?? ""), JSON.stringify(mvd.body));
+  ok("asked with no word of what it was, the approval is refused and says so", mvd.body?.ok === false && mvd.body?.reason === "moves_the_overs"
+     && /Decline it, and ask/.test(mvd.body?.text ?? ""), JSON.stringify(mvd.body));
   ok("...nothing was written", (await q(`select count(*)::int n from ball_event where match_id = $1`, [MATCH]))[0].n === n0);
   ok("...the four still counts", (await q(`select 1 from ball_event_live where match_id = $1 and idempotency_key = 'f4-9202'`, [MATCH])).length === 1);
   ok("...and the request still waits, for a person to decline", (await q(`select state from scoring_amendment where id = $1`, [mv.body?.id]))[0]?.state === "pending");

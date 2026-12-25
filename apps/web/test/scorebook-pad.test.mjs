@@ -221,12 +221,13 @@ group("B. engine.jsx still builds what A builds inline");
   has("confirmWicket: an extra's wicket through extraWicketEvent()",
     /const ev=offExtra\?extraWicketEvent\(\{inn,extra:offExtra,freeHit,approach:hubApproach, wicket:\{dismissal:mode,fielder,\.\.\.\(extra\.fielders\?\{fielders:extra\.fielders\}:\{\}\),dismissed:extra\.dismissed\?\?null,outAt:extra\.outAt\?\?null\}\}\)/);
   has("confirmWicket: the wicket ball, field by field",
-    /:ballEvent\(\{type:"W",value:extra\.runs\?\?0,shot:modalCtx\?\.shot\|\|null, \.\.\.\(modalCtx\?\.placement\?\?\{seg:modalCtx\?\.seg\?\?null,zone:modalCtx\?\.zone\?\?null\}\), dismissal:mode,fielder:fielder\|\|null,freeHit, \.\.\.\(extra\.fielders\?\{fielders:extra\.fielders\}:\{\}\), \.\.\.crease\(inn\), \.\.\.\(extra\.dismissed\?\{dismissed:extra\.dismissed\}:\{\}\), \.\.\.\(extra\.outAt\?\{outAt:extra\.outAt\}:\{\}\), \.\.\.\(extra\.nbRuns\?\{nbRuns:extra\.nbRuns\}:\{\}\), \.\.\.\(extra\.facesNext\?\{facesNext:extra\.facesNext\}:\{\}\)\}\);/);
+    /:ballEvent\(\{type:"W",value:extra\.runs\?\?0,shot:modalCtx\?\.shot\|\|null, \.\.\.\(modalCtx\?\.placement\?\?\{seg:modalCtx\?\.seg\?\?null,zone:modalCtx\?\.zone\?\?null\}\), dismissal:mode,fielder:fielder\|\|null,freeHit, \.\.\.\(extra\.fielders\?\{fielders:extra\.fielders\}:\{\}\), \.\.\.crease\(inn\),\.\.\.umpiresMark\(inn,"W"\), \.\.\.\(extra\.dismissed\?\{dismissed:extra\.dismissed\}:\{\}\), \.\.\.\(extra\.outAt\?\{outAt:extra\.outAt\}:\{\}\), \.\.\.\(extra\.nbRuns\?\{nbRuns:extra\.nbRuns\}:\{\}\), \.\.\.\(extra\.facesNext\?\{facesNext:extra\.facesNext\}:\{\}\)\}\);/);
   has("confirmWicket: retired out is a retirement of the batter named, else the striker",
     /if\(mode===DISMISSAL\.RETIRED_OUT\)\{ recordNonBallWicket\(retireEvent\(\{batter:extra\.dismissed\?\?inn\.striker,reason:RETIRE_REASON\.OUT\}\)\);/);
   has("timed out is a retirement", /const recordTimedOut=id=>recordNonBallWicket\(retireEvent\(\{batter:id,reason:RETIRE_REASON\.TIMED_OUT\}\),\{keepModal:true\}\);/);
+  // comingIn() adds the side said again, and only for a boy said to be absent (umpires-over.test.mjs); none is here.
   has("addBatsman: the striker's end when it is empty",
-    /const addBatsman=\(name,isStriker,opts=\{\}\)=>\{ const asStriker=isStriker\|\|!inn\?\.striker; emit\(battersEvent\(\{\.\.\.\(asStriker\?\{striker:name\}:\{nonStriker:name\}\)/);
+    /const addBatsman=\(name,isStriker,opts=\{\}\)=>\{ const asStriker=isStriker\|\|!inn\?\.striker; emit\(\.\.\.comingIn\(\{innings,events\},curIn,name,battersEvent\(\{\.\.\.\(asStriker\?\{striker:name\}:\{nonStriker:name\}\)/);
   has("addBowler: the bowler, and a reason only mid-over", /const addBowler=\(name,reason\)=>emit\(bowlerEvent\(\{bowler:name,\.\.\.\(reason\?\{reason\}:\{\}\)\}\)\);/);
   has("commitBall builds every delivery through deliveryEvents()",
     /const evs=deliveryEvents\(\{curIn,before,freeHit,type,value,shot,seg,zone,approach,placement,shortRun,nbType,facesNext,disallowed,notInOver,notBoundary\}\);/);

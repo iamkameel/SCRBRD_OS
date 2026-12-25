@@ -78,8 +78,9 @@
  *                    moment is said each time a fresh three completes.
  */
 
-import { KIND, isWicketBall, countsInOver, chargedToBowler, normaliseDismissal, isPlayerId, FIELDED_DISMISSALS } from "./events.mjs";
+import { KIND, isWicketBall, isFairBall, chargedToBowler, normaliseDismissal, isPlayerId, FIELDED_DISMISSALS } from "./events.mjs";
 import { deriveMatch, foldSteps, penaltyCredits, fieldingCredits } from "./replay.mjs";
+import { byInningsOf } from "./undo.mjs";
 
 /** @import { LogEvent } from "./events.mjs" */
 /** @import { Innings, FoldContext } from "./replay.mjs" */
@@ -216,29 +217,6 @@ function linkedBy(roster) {
 }
 
 /**
- * The log, one list per innings, in innings order, from either shape a caller
- * holds: a match's flat log (each event's `innings` says which) or the pad's
- * list of logs by innings. The same split as the commentary's, so an event's
- * position here is its position there.
- * @param {LogEvent[] | LogEvent[][]} events
- * @returns {Map<number, LogEvent[]>}
- */
-function byInningsOf(events) {
-  /** @type {Map<number, LogEvent[]>} */
-  const out = new Map();
-  if (events.some((e) => Array.isArray(e))) {
-    /** @type {LogEvent[][]} */ (events).forEach((evs, i) => { if (evs?.length) out.set(i, evs); });
-  } else {
-    for (const ev of /** @type {LogEvent[]} */ (events)) {
-      const i = ev.innings ?? 0;
-      const list = out.get(i);
-      if (list) list.push(ev); else out.set(i, [ev]);
-    }
-  }
-  return new Map([...out].sort((a, b) => a[0] - b[0]));
-}
-
-/**
  * The facts of a match.
  *
  * @param {LogEvent[] | LogEvent[][]} [events]  the match's log (flat, or by innings), voids and all
@@ -322,7 +300,7 @@ export function deriveFacts(events = [], roster = null, options = {}) {
           }
           // Q8: the balls of the over alone. A wide or a no-ball, a wicket
           // on one included, is not one of them: it neither makes nor breaks.
-          if (countsInOver(ev)) {
+          if (isFairBall(ev)) {
             const mine = isWicketBall(ev) && !entry.freeHitSaved && chargedToBowler(normaliseDismissal(ev.dismissal));
             const seq = run.get(bowlerId) ?? [];
             seq.push(mine);

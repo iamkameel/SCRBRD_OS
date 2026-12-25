@@ -86,7 +86,9 @@ group("A. PII/clinical resources read the MASKED views (not base tables)");
   const selected = home.slice(home.indexOf("select") + 6, home.indexOf("from injury_masked"));
   ok("injury_status reads injury_masked under the caller's own row security", /from injury_masked/.test(home) && READ_QUERIES.injury_status.masked === true);
   ok("...and selects only whose, the return date and whether he left",
-     selected.replace(/\s+/g, " ").trim() === "player_id, school_id, rtw_date, (injury_left_on(player_id, school_id) is not null) as left_school");
+     selected.replace(/\s+/g, " ").trim() === "player_id, school_id, rtw_date, (injury_left_on(player_id, school_id) is not null) as left_school, false as hurt");
+  // db/226: a boy who came off hurt is one more row of the same shape: whose, and `hurt`. Not when, nor by whom.
+  ok("...and of one who came off hurt, whose and that it stands", home.replace(/\s+/g, " ").includes("union all select h.player_id, h.school_id, null, false, true from hurt_off_now() h order by"));
   ok("...never a watched column of `injuries`", RESTRICTED_FIELDS.injuries.every((c) => !new RegExp(`\\b${c}\\b`).test(selected)));
   ok("...so nothing it returns is logged as a clinical read", !Object.hasOwn(RESTRICTED_FIELDS, "injury_status"));
 }
@@ -557,7 +559,7 @@ group("A. The physio's half is null, not false, for a reader without medical.sta
      /\(case when my_feature_enabled\('injuries'\) and k\.may then coalesce\(c\.restricted, false\) end\) as clinically_restricted/.test(r));
   ok("readiness: no other coalesce of the clinical half", (r.match(/coalesce\(c\.restricted/g) ?? []).length === 1);
   ok("availability: exists() only where the tier fills it",
-     a.includes(`(case when my_feature_enabled('injuries') and ${gate} then exists (select 1 from injury_masked i where i.player_id = p.id and i.restricted) end) as clinically_restricted`));
+     a.includes(`(case when my_feature_enabled('injuries') and ${gate} then exists (select 1 from injury_masked i where i.player_id = p.id and i.restricted) or p.id in (select h.player_id from hurt_off_now() h) end) as clinically_restricted`));
 }
 
 group("An answer's reason and note are its writer's and the staff's (Kameel, 25 Nov)");

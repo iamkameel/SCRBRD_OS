@@ -244,6 +244,7 @@ group("The bar, drawn");
 
 group("The screens carry the bar, with the same test ids as before");
 {
+  await (await import("../src/rbac/index.js")).loadDemo();   // the demonstration's competitions, fetched as the sign-in page does
   const draw = (c, props) => renderToStaticMarkup(h(c, props));
   const bar = h(HomeBar, { home: "competitions", role: "coach", section: "competitions", onSection: () => {} });
   ok("Competitions carries the bar under its header, and keeps its testids",

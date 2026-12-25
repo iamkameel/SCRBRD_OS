@@ -54,7 +54,7 @@ export const BASE_KEYS = ["kind", "innings", "clientTs", "id", "seq"];
 /** The keys each kind of event may carry on the wire (db/151 pilot_kind_keys). */
 export const KIND_KEYS = Object.freeze({
   innings_start: ["battingTeam", "bowlingTeam", "teamKey", "bowlingTeamKey", "squad", "bowlingSquad", "twelfthMan", "overs", "target",
-    "captureProfile", "superOver"],
+    "captureProfile", "superOver", "side"],
   batters: ["striker", "nonStriker", "captainConsent"],
   bowler: ["bowler", "reason"],
   keeper: ["keeper"],
@@ -69,6 +69,9 @@ export const KIND_KEYS = Object.freeze({
   void: ["target", "reason"],
   play_stopped: ["reason", "at"],
   play_resumed: ["at"],
+  // db/218: the umpire's count of an over, and how many bat. Who was absent stays on the phone.
+  over_call: ["call", "bowler"],
+  batting_side: ["size", "last"],
 });
 
 /** The closed vocabularies (db/151 pilot_closed): a value here is a code, never a name. */
@@ -89,7 +92,9 @@ export const CLOSED = Object.freeze({
   facesNext: ["striker", "non_striker", "incoming"],
   scope: ["innings", "match"],
   bowlerApproach: ["over", "around"],
-  notInOver: ["fielder_returning", "illegal_fielding", "distracting_striker", "obstructing_batter"],
+  notInOver: ["fielder_returning", "illegal_fielding", "distracting_striker", "obstructing_batter", "umpires_count"],
+  call: ["over", "one_more"],
+  side: ["named", "listed"],
 });
 
 /** The pad writes the approach in words; it travels as a code, and comes back as the words. */
@@ -98,7 +103,7 @@ const APPROACH_IN = Object.freeze({ over: "Over the wicket", around: "Around the
 
 export const CODE = /^[a-z][a-z0-9_]{0,40}$/;
 export const EVENT_ID = /^[A-Za-z0-9_.+-]{1,80}(:[A-Za-z0-9_.+-]{1,80}){1,6}$/;
-export const BOOLEAN_KEYS = new Set(["boundary", "freeHit", "captainConsent", "toBattingTeam"]);
+export const BOOLEAN_KEYS = new Set(["boundary", "freeHit", "captainConsent", "toBattingTeam", "last"]);
 export const CODE_KEYS = new Set(["reason", "shot"]);
 
 /**

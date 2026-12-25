@@ -17,6 +17,7 @@ import {
   newMagicCode, magicHash, AuthError, CODE_TTL_SEC, TOKEN,
 } from "./auth.mjs";
 import { noteStep } from "./second-step.mjs";
+import { signInToken } from "./stay.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { Db, Pool } from "../api-types.mjs" */
 /** @import { Principal } from "./auth.mjs" */
@@ -27,8 +28,8 @@ import { safeErr } from "../log-safe.mjs";
 // and answers the account's current epoch, or nothing for an account that is
 // not active; the token names both, and app_session_begin() checks them on
 // every request. A redeemed code, the Google exchange and the development
-// sign-in call it with no identity (`db` is the pool); a signed-in person
-// may call it for himself inside his own transaction (the fresh token a
+// sign-in go through signInToken() (stay.mjs, db/220); a signed-in person
+// may call this for himself inside his own transaction (the fresh token a
 // removed sign-in is answered with), and the function refuses anybody else.
 /**
  * @param {Db} db
@@ -129,16 +130,16 @@ export async function requestMagicLink(db, secret, sendEmail, { email }) {
 /**
  * @param {Db} db
  * @param {string} secret
- * @param {{ email?: string, code?: string, deviceId?: string }} args
+ * @param {{ email?: string, code?: string, deviceId?: string, stay?: any, agent?: unknown }} args
  */
-export async function redeemMagicLink(db, secret, { email, code, deviceId }) {
+export async function redeemMagicLink(db, secret, { email, code, deviceId, stay, agent }) {
   if (!deviceId) throw new AuthError("missing_device");
   if (!email || !code) throw new AuthError("invalid_or_expired_code");
   const { rows } = await db.query(
     `select login_code_redeem($1, $2) as user_id`, [email, magicHash(code, secret)]);
   const userId = rows[0]?.user_id || null;
   if (!userId) throw new AuthError("invalid_or_expired_code");
-  return { token: await mintToken(db, secret, { userId, deviceId }) };
+  return signInToken(db, secret, { userId, deviceId, byCode: true, stay, agent });
 }
 
 /**

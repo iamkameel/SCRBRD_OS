@@ -26,7 +26,8 @@
  * Pure, so it is proved under plain node (apps/web/test/pick-side.test.mjs):
  * no DOM, no network, no clock.
  */
-import { STATE_WORDS, stateOf } from "./cockpit.js";
+import { bareName } from "./bareName.js";
+import { stateOf, stateWords } from "./cockpit.js";
 
 /** The side's size. The route allows batting numbers 1 to 11, and one twelfth man. */
 export const SIDE_SIZE = 11;
@@ -95,7 +96,7 @@ export function candidates(players, readiness, squad, { school, teamCode, end, m
     const p = known.get(r.id);
     const team = p && atSchool(p) ? p.team ?? null : null;
     return { ...r, team, from: team && teamCode && team !== teamCode ? team : null,
-      state, words: state ? STATE_WORDS[state] ?? state : null, back: state === "restricted" ? (a.returnDate ?? null) : null,
+      state, words: state ? stateWords(a, state) : null, back: state === "restricted" && !a.hurt ? (a.returnDate ?? null) : null,
       role: p?.role ?? null, bowl: p?.bowlStyle ?? null };
   });
 }
@@ -328,9 +329,16 @@ const sentence = (s) => { const t = s.trim(); return t ? `${t.charAt(0).toUpperC
  */
 export function boyNamed(detail, boys) {
   const text = String(detail ?? "");
-  let best = null;
-  for (const b of boys) if (b.name && text.includes(b.name) && (!best || b.name.length > best.name.length)) best = b;
-  return best?.id ?? null;
+  // The database writes his name as recorded. Two of these boys may share it:
+  // then the sentence names neither, and stands on its own.
+  let best = "", ids = /** @type {string[]} */ ([]);
+  for (const b of boys) {
+    const name = bareName(b.name);
+    if (!name || !text.includes(name) || name.length < best.length) continue;
+    ids = name === best ? [...ids, b.id] : [b.id];
+    best = name;
+  }
+  return ids.length === 1 ? ids[0] : null;
 }
 
 /**

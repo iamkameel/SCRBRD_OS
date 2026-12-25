@@ -597,6 +597,8 @@ export const ADDED_SINCE_01 = {
   "recognition.colours.nominate": "146_colours.sql",
   // ── INVITE_LINKS Q1 (db/196): a side's join link, and Q2's confirm ──
   "team.invite":                 "196_team_invite.sql",
+  // ── The principal or the director of sport lets a listed parent in (db/215) ──
+  "guardian.signin.confirm":     "215_school_lets_a_parent_in.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 
@@ -609,9 +611,15 @@ const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
  *
  * guardian (db/207, Kameel 24 Dec 2026: "Parents must be able to see what a
  * child can see"): the three reads `selfaccess` holds of the boy's own record.
+ * coach (db/225): calling off his own side's friendly on the day; and asking for a correction, a capability db/24 brought and a
+ * later file grants him; rls.test.mjs holds db/24 to the holders it named.
  * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
  */
 export const GRANTED_SINCE_01 = Object.freeze({
+  coach: Object.freeze({
+    "scoring.amend.request":   "225_coach_on_the_day.sql",
+    "fixture.cancel":          "225_coach_on_the_day.sql",
+  }),
   guardian: Object.freeze({
     "player.development.read": "207_parent_sees_child.sql",
     "player.workload.read":    "207_parent_sees_child.sql",
@@ -640,7 +648,7 @@ ${open.map((c) => `      ${q(c)}`).join(",\n")});`;
 
 /** The two role and act lists db/209's functions name, and what it checks is asked for. */
 export const secondStepExempt = () => SECOND_STEP_EXEMPT.map(q).join(", ");
-export const secondStepActs = () => SECOND_STEP_ACTS.map(q).join(", ");
+export const secondStepActs = () => SECOND_STEP_ACTS.filter((c) => !afterSecondStep(c)).map(q).join(", ");
 export const secondStepList = () => SECOND_STEP.filter((c) => !afterSecondStep(c)).map(q).join(", ");
 
 function capabilityRows() {

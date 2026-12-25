@@ -13,12 +13,12 @@
  *
  * This is the fold's half: rejudgedStrikers() says, for the balls after the
  * amendment's target in its innings, which striker the fold now gives where
- * it is not the stamp. The amendment route hands that to
- * scoring_amendment_rejudge() (db/121), in the transaction that approved it,
- * and ball_event_live reads the result. tools/smoke-fold-figures.mjs holds
+ * it is not the stamp. standingRows() adds each row the correction itself
+ * changes. The amendment route hands them to scoring_amendment_plan() (db/224),
+ * in the transaction that approves it, and ball_event_live reads the result. tools/smoke-fold-figures.mjs holds
  * every career reader to the fold after such a void.
  */
-import { MatchFold, fromRow, isPlayerId } from "@scrbrd/scoring";
+import { MatchFold, fromRow, toRow, isPlayerId, standing } from "@scrbrd/scoring";
 
 /**
  * The balls after `afterSeq` in `innings` whose striker, as the fold gives it
@@ -55,26 +55,47 @@ export function rejudgedStrikers(rows, ctx, { innings, afterSeq }) {
 }
 
 /**
- * After an approval wrote its void (the amendment route, under the per-match
- * lock): fold the match's whole log and re-judge the balls after the
- * amendment's target. Inside the caller's transaction, as the approver.
- * Returns the rows written.
+ * The rows of the match as they stand once these voids are in its log
+ * (db/224's scoring_amendment_plan()): each corrected or patched event whole,
+ * each that counts for nobody `{gone: true}`, and who faced each ball after the
+ * corrected one in its innings, where it is not the pad's stamp.
+ * ball_event_live reads them; toRow() is the one mapping of an event to a row.
  *
- * @param {{query: (text: string, params?: unknown[]) => Promise<{rows: any[]}>}} client
- * @param {string} amendmentId
- * @param {string} matchId
- * @param {string} columns  the event columns the route reads (EVENT_COLUMNS)
+ * @param {Record<string, any>[]} rows  the match's log, in seq order
  * @param {import("@scrbrd/scoring").FoldContext} ctx
- * @returns {Promise<number>}
+ * @param {any[]} voids  correctionVoids(), the target's first
+ * @returns {{seq: number, striker_id: string | null, standing?: any}[]}
  */
-export async function rejudgeAfterAmendment(client, amendmentId, matchId, columns, ctx) {
-  const { rows: am } = await client.query(`select target_key from scoring_amendment where id = $1`, [amendmentId]);
-  const targetKey = am[0]?.target_key;
-  if (!targetKey) return 0;
-  const { rows } = await client.query(`select ${columns} from ball_event where match_id = $1 order by seq`, [matchId]);
-  const target = rows.find((r) => r.idempotency_key === targetKey);
-  if (!target) return 0;
-  const changed = rejudgedStrikers(rows, ctx, { innings: target.innings, afterSeq: target.seq });
-  const { rows: out } = await client.query(`select scoring_amendment_rejudge($1, $2::jsonb) as n`, [amendmentId, JSON.stringify(changed)]);
-  return Number(out[0]?.n ?? 0);
+export function standingRows(rows, ctx, voids) {
+  const head = Number(rows[rows.length - 1].seq);
+  const after = [...rows, ...voids.map(({ kind, innings, id, ...payload }, k) => ({ kind, innings, seq: head + 1 + k, idempotency_key: id, payload }))];
+  const events = after.map(fromRow);
+  /** @type {Map<number, any>} who faced, as the fold has it */
+  const faced = new Map();
+  for (const inn of new MatchFold(events, ctx).view().innings) for (const b of inn?.ballLog ?? []) faced.set(Number(/** @type {any} */ (b).seq), b.strikerId);
+  const uuid = (/** @type {any} */ v) => (isPlayerId(v) ? String(v).toLowerCase() : null);
+  /** @type {Map<number, any>} */ const plans = new Map();
+  /** @type {Set<string>} */ const replaced = new Set();
+  for (const e of /** @type {any[]} */ (events)) if (e.kind === "void") {
+    if (e.plan != null) plans.set(e.innings, e.plan);
+    if (e.replacement != null) replaced.add(e.target);
+  }
+  const patch = Object.assign({}, ...[...plans.values()].map((p) => p.patch));
+  const skip = new Set([...plans.values()].flatMap((p) => p.skip));
+  const byKey = new Map(rows.map((r) => [r.idempotency_key, r]));
+  /** @type {Map<number, any>} */ const out = new Map();
+  for (const key of skip) { const r = byKey.get(key); out.set(Number(r?.seq), { seq: Number(r?.seq), striker_id: r?.striker_id ?? null, standing: { gone: true } }); }
+  for (const { ev } of standing(events)) {
+    const e = /** @type {any} */ (ev);
+    if (e.id == null || !(replaced.has(e.id) || patch[e.id] != null)) continue;
+    const row = byKey.get(e.id), seq = Number(row?.seq);
+    const on = faced.get(seq) ?? null;
+    const { kind: _k, innings: _i, client_ts: _t, striker_id: _s, non_striker_id: _n, bowler_id: _b, ...cols } = toRow(e);
+    if (patch[e.id]?.overCall) cols.payload.overCall = patch[e.id].overCall;
+    if (on != null) { if (uuid(on)) delete cols.payload.striker; else cols.payload.striker = on; }
+    out.set(seq, { seq, striker_id: on == null ? row?.striker_id ?? null : uuid(on), standing: cols });
+  }
+  const target = byKey.get(voids[0].target);
+  for (const x of rejudgedStrikers(after, ctx, { innings: target?.innings, afterSeq: Number(target?.seq) })) if (!out.has(x.seq)) out.set(x.seq, x);
+  return [...out.values()].sort((a, b) => a.seq - b.seq);
 }

@@ -450,6 +450,8 @@ const HAND_WRITTEN_SINCE_47 = {
   player_born_change: {},
   // db/174: the family list (which address the office listed for which child) is never public as a whole (N4).
   family_register: {},
+  // db/216: the office-only mark on a boy is never public as a whole (N4).
+  guardian_link_mark: {},
   // db/175: which guardian agreed or withdrew which terms for which boy is never public as a whole (N4).
   guardian_terms_record: {},
   // db/173: who wrote a boy's ID number, and when, is never public as a whole (N1).
@@ -464,6 +466,8 @@ const HAND_WRITTEN_SINCE_47 = {
   player_born_notice: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
+  // db/226: that a boy came off hurt in a match, when, and how it ended, is never public as a whole (N2).
+  hurt_off: {},
   // db/201: which guardian was reminded about which boy's unanswered fixture is never public as a whole (N4).
   availability_reminder: {},
   // db/201: which guardian was told the boy's answer given by someone else, and the answer, is never public as a whole (N2).

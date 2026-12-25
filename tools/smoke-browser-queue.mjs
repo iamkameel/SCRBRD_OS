@@ -263,13 +263,15 @@ try {
   ok("a stranger's request and a signed-in person's are made", r1.status === 200 && (r2.status === 200 || r2.status === 201), [r1.status, r2.status]);
   const CELE = (await q(`select id from app_user where email = 'parent.cele@example.invalid'`))[0].id;
   await q(`insert into pending_claim (provider, provider_uid, email, user_id) values ('google.com', 'qa-queue-claim-1', 'cele.parent@gmail.invalid', $1)`, [CELE]);
+  // db/215: the registrar listed Mrs Cele, so hers is the principal's to answer; a coach's is the registrar's.
+  await q(`insert into pending_claim (provider, provider_uid, email, user_id) select 'google.com', 'qa-queue-claim-2', email, id from app_user where email = 'coach2@example.invalid'`);
   const NDLOVU = (await q(`select id from app_user where email = 'e.ndlovu@example.invalid'`))[0].id;
   await q(`delete from adult_clearance where person_id = $1 and kind = 'police_clearance'`, [NDLOVU]);
   await q(`insert into adult_clearance (person_id, school_id, kind, issued_on, expires_on) values ($1, $2, 'police_clearance', current_date - 180, current_date - 10)`, [NDLOVU, HIL]);
   // A late lift for A, so the office has an exception to be shown on a tap.
   const head = await login("principal@example.invalid"), driver = await login("parent.whitfield@example.invalid"), mum = await login("parent.bekker@example.invalid");
   await q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'browser-queue: ' || clock_timestamp()::text) on conflict (key, school_id) do update set granted = true, note = excluded.note`, [HIL]);
-  await call("/api/lifts/policy", { method: "POST", token: head, body: { schoolId: HIL, body: "Lifts are arranged between families; the school facilitates and does not operate them. A driver undertakes that she holds a licence, that the car is insured and roadworthy, and that every boy wears a belt." } });
+  await call("/api/lifts/policy", { method: "POST", token: head, body: { schoolId: HIL, requiresClearance: false, body: "Lifts are arranged between families; the school facilitates and does not operate them. A driver undertakes that she holds a licence, that the car is insured and roadworthy, and that every boy wears a belt." } });
   const card = (await q(`select id from emergency_contact where player_id = $1 and active order by priority limit 1`, [WHITFIELD]))[0];
   await call("/api/lifts/declaration", { method: "POST", token: driver, body: { schoolId: HIL, vehicle: "silver Toyota Fortuner", registration: "nd 123-456", seats: 3,
     licenceHeld: true, insured: true, roadworthy: true, belts: true, codeAcknowledged: true, contactId: card?.id } });
@@ -422,7 +424,7 @@ try {
   const regTok = await login("registrar@example.invalid");
   const reqs = (await rows(regTok, "role_requests")).filter((r) => r.state === "pending" && r.decidable === true && r.school_id === HIL);
   const unv = reqs.filter((r) => r.asked_unverified === true).length;
-  const claims = (await rows(regTok, "sign_in_claims")).filter((c) => c.school_id === HIL);
+  const claims = (await rows(regTok, "sign_in_claims")).filter((c) => c.school_id === HIL && !c.withheld);
   const reg = (await rows(regTok, `clearance_register?schoolId=${HIL}`)).filter((r) => ["missing", "expired", "revoked", "expiring"].includes(r.status));
   const RANK = ["missing", "expired", "revoked", "expiring"];
   const worstBy = new Map();
@@ -692,9 +694,12 @@ try {
     await queue(p.page);
     const prA = await rowsOf(p.page, A);
     ok("the principal's fixture rows are the duties and the conditions only: no answers, no selection, no bus", prA.length >= 1 && prA.every((r) => ["O4", "S10", "S9"].includes(r.rule)), prA.map((r) => r.rule).join());
-    ok("...and the office list: requests and the register, not the sign-ins (no user.invite)", await p.page.locator('[data-testid="queue-office"] [data-rule="O1"]').count() === 1 && await p.page.locator('[data-testid="queue-office"] [data-rule="O3"]').count() === 1 && await p.page.locator('[data-testid="queue-office"] [data-rule="O2"]').count() === 0);
+    ok("...and the office list: requests, the register, and the one sign-in that is a listed parent's (db/215)", await p.page.locator('[data-testid="queue-office"] [data-rule="O1"]').count() === 1 && await p.page.locator('[data-testid="queue-office"] [data-rule="O3"]').count() === 1 && /1 Google sign-in matches/.test(await p.page.locator('[data-testid="queue-office"] [data-rule="O2"]').innerText().catch(() => "")));
     ok("...no lift button (no transport.lift.oversee)", await tid(p.page, "queue-lifts-check").count() === 0);
     ok("...a principal reaches the fixture, not a Coach tab he has no gate for", (await p.page.locator(`[data-testid="queue-group"][data-match="${A}"] [data-rule="O4"] [data-testid="queue-door"]`).first().innerText()).includes("Open the duties"));
+    await tid(p.page, `queue-open-office:${HIL}:O2`).click({ timeout: 4000 });
+    await tid(p.page, "claim").first().waitFor({ timeout: 10000 }).catch(() => {});
+    ok("...and it opens her claim, to confirm, with no code to issue", await tid(p.page, "claim").count() === 1 && await tid(p.page, "claim-confirm").count() === 1 && await tid(p.page, "claim-code").count() === 0);
     await p.ctx.close();
     const sa = await open({ viewport: DESK });
     await signIn(sa.page, "qa.sports@example.invalid");

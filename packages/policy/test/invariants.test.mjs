@@ -86,8 +86,9 @@ const APPROVALS = {
 group("The inventory");
 ok(`db/ holds ${TRIGGERS.length} trigger functions`, TRIGGERS.length >= 30, `${TRIGGERS.length}`);
 ok(`${refusing.length} of them refuse something`, refusing.length >= 25, `${refusing.length}`);
-ok("...which is most of them, or this suite is reading the wrong thing",
-   refusing.length >= TRIGGERS.length / 2);
+// A floor, not a share: a trigger that only keeps two rows in step is as good a trigger.
+ok("...and at least 120 of them do, or this suite is reading the wrong thing",
+   refusing.length >= 120);
 
 group("A state rule no role can be granted past");
 {

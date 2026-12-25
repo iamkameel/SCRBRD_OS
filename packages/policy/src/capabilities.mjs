@@ -280,6 +280,15 @@ export const CAPABILITIES = {
   // grant and nothing else.
   "guardian.link.manage":        "Record, verify and end a child's guardian links",
 
+  // Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."
+  // A listed parent signs in with Google, and a second person looks before that
+  // account opens hers (db/198). This is that look and nothing else, and only on
+  // an account whose every role is a parent's, with a boy at the holder's school
+  // (guardian_signin_refusal(), db/215). Not user.invite, which issues codes and
+  // makes accounts, and not guardian.link.manage above, which makes the link:
+  // whoever made or checked a parent's link never confirms her.
+  "guardian.signin.confirm":     "Let a listed parent in, or turn her away: confirm or decline her Google sign-in",
+
   // ── A child who must never appear in public (PUBLIC_DATA.md C5) ──
   // A mark that keeps a child off every public page whatever the consent,
   // and the reason for it — a court order, a custody dispute, a protection
@@ -610,6 +619,7 @@ export const LEVEL = Object.freeze({
   "player.identity.read": 4,
 
   "guardian.link.manage": 2,
+  "guardian.signin.confirm": 1,
   // The reason is a safeguarding matter: candid, and about a child's home.
   "player.public.withhold": 3,
 
@@ -696,21 +706,22 @@ export const SENSITIVE = Object.freeze(ALL_CAPABILITIES.filter((c) => LEVEL[c] >
  * The second sign-in step (db/209): the capabilities staff pass a passkey for
  * before one opens anything. Off until the owner turns it on, school by school.
  *
- * Derived, as SENSITIVE is: everything at level 3 or more, and three acts that
+ * Derived, as SENSITIVE is: everything at level 3 or more, and four acts that
  * decide who may reach a record at all. role_capability.second_step carries it
  * in the database, where a capability nobody classified counts as asked.
  */
 export const SECOND_STEP = Object.freeze(ALL_CAPABILITIES.filter((c) => LEVEL[c] >= 3
-  || ["user.role.assign", "user.invite", "guardian.link.manage"].includes(c)));
+  || ["user.role.assign", "user.invite", "guardian.link.manage", "guardian.signin.confirm"].includes(c)));
 
 /**
  * The guarded capabilities that are acts rather than records: a printed code
- * opens none of them, only the passkey does. second_step_open() (db/209) names
- * the same six. A seventh act has no capability of its own: a code reads the mark
- * player.public.withhold guards, and changing it asks for the phone (db/211).
+ * opens none of them, only the passkey does. second_step_open() (db/209, and
+ * db/215 for letting a parent in) names the same seven. An eighth act has no
+ * capability of its own: a code reads the mark player.public.withhold guards,
+ * and changing it asks for the phone (db/211).
  */
 export const SECOND_STEP_ACTS = Object.freeze([
-  "user.role.assign", "user.invite", "guardian.link.manage",
+  "user.role.assign", "user.invite", "guardian.signin.confirm", "guardian.link.manage",
   "safeguarding.concern.manage", "safeguarding.suspend", "platform.support.impersonate",
 ]);
 

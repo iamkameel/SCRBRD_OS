@@ -69,7 +69,7 @@ group("Penalty runs");
   shape("the award", award, { primary: "penalty-award", title: "Penalty runs", missing: "Choose who gets the five runs." });
   ok("...its sides are choices 64 tall", /penalty-side-batting[^>]*min-height:64px/.test(award));
   const short = renderToStaticMarkup(h(PenaltySheet, { ...props, mode: "shortRun" }));
-  shape("a short run, from the menu", short, { primary: "short-run-confirm", title: "Short run" });
+  shape("a short run, from the menu", short, { primary: "short-run-confirm", title: "Deliberate short running" });
   ok("...ready on a ready pad: the read-back says what is recorded, above the button",
      /data-testid="sheet-readback"[^>]*>A fair ball with no runs off the bat, then 5 to Michaelhouse\. Michaelhouse start their innings on 5\.</.test(footOf(short)), footOf(short).slice(0, 400));
   ok("...the choices are 56 tall", /short-run-type-run[^>]*min-height:56px/.test(short));

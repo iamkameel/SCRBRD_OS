@@ -136,6 +136,8 @@ export function fixFor(kind, { matchId = null, competitionId = null, requestId =
     case "pupils":
       // db/176: the pupil claims list, where the waiting account's row has Open his account.
       return { page: "staff", find: ['[data-testid="pupil-claim-open"]'], fallback: ['[data-testid="pupil-claims"]'] };
+    case "parentlinks":
+      return { page: "staff", find: ['[data-testid="week-links"]'] };
     case "terms":
       // The boys whose guardian has not agreed to the terms: the tap opens that school's list (it is read, and logged, then).
       return school ? { page: "staff", find: [`[data-testid="terms-missing-open"][data-school="${school}"]`], click: true } : null;

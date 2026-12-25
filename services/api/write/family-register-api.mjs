@@ -174,7 +174,9 @@ export function familyRegisterRoutes({ pool, secret }) {
         line: r.line, ok: r.ok, problem: r.problem, detail: r.detail,
         words: r.problem ? `Row ${r.line}: ${(FAMILY_PROBLEM_WORDS[r.problem] ?? (() => r.problem))(r.detail)}` : null,
         warning: r.warning,
-        warningWords: r.warning === "link_ended" ? `A guardian link to this child ended on ${dayWords(r.ended_on)}. List this row anyway?` : null,
+        warningWords: r.warning === "office_only"
+          ? `His parents are linked by the office only${r.ended_on ? `, and a guardian link to him ended on ${dayWords(r.ended_on)}` : ""}. This row will link nobody by itself: it waits for the office. List it anyway?`
+          : r.warning === "link_ended" ? `A guardian link to this child ended on ${dayWords(r.ended_on)}. List this row anyway?` : null,
         endedOn: r.ended_on, ack: r.ack, rowId: r.row_id,
       }));
       const uploadId = out.find((/** @type {any} */ r) => r.upload_id)?.upload_id ?? null;

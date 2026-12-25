@@ -18,6 +18,7 @@ export const FAMILY_LINE_WORDS = Object.freeze({
   details_disagree: "On the family list. The details did not agree.",
   uploader_lapsed: "On the family list. The person who listed it can no longer make this link.",
   details_agree: "On the family list. The details agree. Linking at once is not switched on for your school.",
+  office_only: "On the family list. His parents are linked by the office only, so nothing was linked.",
   has_account: "On the family list. This pupil already has an account, so nothing was merged.",
   refused: "On the family list. It could not be linked from the list; decide it here.",
   // db/174 §8b (Kameel, 25 Nov 2026): the office ended a link the list made; the family is back here.
@@ -33,7 +34,7 @@ export const FAMILY_INTRO = "List a parent's or guardian's email address against
 /** The switch (Q1), said as it stands for this school. @param {boolean} on */
 export const switchWords = (on) => (on
   ? "A full match links at once. You are told of each link, with End link beside it."
-  : "A match does not link by itself here: it waits in Requests, marked. Linking at once is switched on for a school only after the school has said yes.");
+  : "Automatic linking is off here: a parent who asks is told her request was sent, and it waits in Requests until somebody at the office grants it. It is switched on only after the school has said yes.");
 
 export const KIND_WORDS = Object.freeze({ guardian: "Parent or guardian", pupil: "The pupil's own" });
 export const RELATIONSHIP_CHOICES = Object.freeze([

@@ -299,23 +299,37 @@ every amendment. In practice the one the Laws add is that the start of an
 innings is never voided (`void_foundation`): the SQL function already answers
 a missing, voided or void target as `no_such_live_delivery`. A refusal writes
 nothing, leaves the request pending, and answers
-`{ ok: false, reason: "laws_refused", law, text }`. **The balls bowled after an
-amended delivery are re-judged for who faced** (Kameel, 28 October 2026, the
-Laws audit Q5, F4): the fold already replays them, and in the approval's own
-transaction the route hands SQL the striker the fold now gives each ball after
-the target in its innings, where it is not the pad's stamp
-(`services/api/write/rejudge.mjs`, db/121's `scoring_amendment_rejudge()`).
-`ball_event_live` reads that striker, so every career agrees with the
-scorecard. Nothing re-judges the batters event that followed a voided wicket.
+`{ ok: false, reason: "laws_refused", law, text }`. 
 
-**A counted ball with others bowled after it is not taken out.** Until an
-amendment can carry the ball as it should have been (GA-I36 A3), removing one
-would move every later over by a ball, and the bowlers', the batters' and the
-wicket's names with it. The approval answers `{ ok: false, reason:
-"moves_the_overs", text }`, writes nothing and leaves the request pending: the
-correction is written down. A wide, a no-ball, a ball the umpire did not count,
-and the innings' last ball may still be taken out (`movesTheOvers()`,
-`services/api/write/events-api.mjs`).
+**The ball as it should have been goes in the old one's place, and every other
+ball stays as it was bowled** (GA-I36 A3; db/224;
+`packages/scoring/src/correction.mjs`). The scorer says what the ball was, or
+that it was never bowled, which is the only way to take one out. The approval's
+`void` carries `replacement`, the whole ball, and `plan`, what keeps the rest:
+
+- **The over the umpire bowled stands** (Law 17.5). A wide that was a dot makes a
+  seven-ball over, a dot that was a wide a five-ball one, said as the pad says it
+  (`one_more`, `over`). No later over, bowler or batter moves.
+- **Who faced next.** Where the change makes that uncertain, whoever asks says so by
+  name, and the approver reads it. Otherwise the fold's order stands (Kameel, 28
+  October 2026, the Laws audit Q5).
+- **A closed innings stays closed** on the corrected figures; those the scorer
+  confirmed are kept beside them (`confirmedWas`).
+- **The chase's target follows the first innings**, unless it was typed. A chase won
+  earlier than the book had it ends there, and what was bowled after counts for
+  nobody (Law 16.6).
+- **An impossible match is refused, in words**: a boy batting who had been out, an
+  innings that would not have ended when it did, two batters nobody can name. The
+  umpire's own word on an over is not taken out.
+
+One reading: `standing()` (`packages/scoring/src/undo.mjs`) is the log as it counts,
+and every fold is of it. The server hands SQL the rows as the fold reads them, under
+the match's lock (`scoring_amendment_plan()`), and `ball_event_live` reads them; the
+row in `ball_event` never changes. A pad's undo may carry neither
+(`not_an_undo`). A request from before db/224 says only that a ball was wrong:
+it is approved where nothing else moves, and otherwise answered `moves_the_overs`.
+The start and the close of an innings are not taken out. An event recorded with no
+id is folded as it stands; a correction that would have to change one is refused.
 
 ### A value the record cannot hold is refused per event
 
@@ -910,20 +924,35 @@ mode's one-tap WIDE takes no runs and no wicket, as before. `replay.test.mjs` gr
 - **The free-hit banner** is the fold's `freeHit`, never a copy, so undo and a reload move it.
 - **A wide or a no-ball that wins it** offers no runs and no wicket (Law 16.5.1, `winsOnCall()`). The pad stops
   offering them; the fold still counts a log that carries them.
-- **Not built:** a side that is not the named eleven (Law 13.4), and the umpire's over (Law 17.5), whose rule is next.
 
-### The umpire's over: the proposed rule (not built; no code reads it yet)
+### The umpire's over (Law 17.5; db/218)
 
-- **An over is an over.** If the umpire miscounts, the over as he counted it stands (Law 17.5). A five-ball or a
-  seven-ball over is one over to the innings and one to the bowler: 1.0, never 0.5 or 1.1. The batter keeps the balls
-  he faced, five or seven, and so does the partnership.
+- **An over is an over.** If the umpire miscounts, the over as he counted it stands. A five-ball or a seven-ball over
+  is one over to the innings and one to the bowler: 1.0, never 0.5 or 1.1. The batter keeps the balls he faced, five or
+  seven, and so does the partnership. Five dots called over are a maiden.
 - **`balls` is a place in the innings** (overs x 6 + the ball of the over), not a tally of deliveries, so everything
   that divides by six stays right. The ball log is the tally.
-- **The umpire's call is its own event, at its place in the log.** "Over called" moves the count to the over's end.
-  "One more ball" reopens the over just closed, for the same bowler and striker, and the next legal ball closes it.
-- **For a corrected ball put back in its place:** as the fold stands today, an over closes on its sixth ball that
-  counts, wherever a correction moves that. A wide that was a legal ball, or the reverse, therefore moves every later
-  over's end by one. Only an umpire's call in the log would hold an over where it was really closed.
+- **The one rule is `toOverEnd()`:** when the umpire's word ends an over, the count goes to the over's end, for the
+  innings and for the bowler. `placesOf()` reads what one logged ball moved it; in SQL, `over_places()`.
+- **His word is one event, `over_call`, at its place in the log.** `call: "over"` ends the over early. `call:
+  "one_more"` opens the over just closed again: the same bowler, the ends as they were, until the next fair ball ends
+  it. That ball is marked `notInOver: "umpires_count"`: faced, it can take a wicket and it spends a free hit, but it is
+  not one of the six. A wide or a no-ball leaves the over open. Undo takes each back.
+- **At the door:** a seventh ball without his word is refused (`umpires_ball`, `next_bowler`), and an approved
+  amendment does not take his word back once other balls have followed it.
+- **For a corrected ball put back in its place:** an over with his word in it is held where he closed it, whatever the
+  balls before it become. An over that closed on its sixth ball still closes on its sixth, so a correction there can
+  still move every later over.
+
+### A side that isn't eleven (Law 13.4; db/218)
+
+- **`innings_start.side`** says what the list is: `named`, the side its coach named or the scorer listed at set-up, or
+  `listed`, a roster or nothing, which counts as eleven until the scorer says. An innings_start without it is read as it
+  always was. `inn.sideSize` is the number; `wicketsToEnd()` and "won by N wickets" read it.
+- **A boy typed in counts** on a named side: one more in it.
+- **`batting_side`** is the scorer's word: `size`, `absent` (never out; "Absent" on the card), or `last: true`, nobody
+  left to come in with an end empty, which is all out. Until the innings is confirmed.
+- **The public page never says who was absent.** db/218 does not select it.
 
 ## Who fielded the wicket, and a no-ball's four all run (RECOGNITION R12, db/150)
 

@@ -53,7 +53,7 @@
  * Every refusal is an answer, not a failure: the pad says it in words and
  * does not ask again on a timer (RETRY below is the short list that does).
  */
-import { deriveInnings, battingFirst, KIND } from "@scrbrd/scoring";
+import { deriveInnings, battingFirst, KIND, standing } from "@scrbrd/scoring";
 
 /** @import { PadLog } from "./held.mjs" */
 /** @import { OutboxEvent, PendingToss, SyncEngine } from "./sync-engine.mjs" */
@@ -112,7 +112,7 @@ export function padLogFrom(server) {
 }
 
 /**
- * The innings a log is in: the last one with anything in it — or, when that
+ * The innings a log is in: the last one with anything standing in it — or, when that
  * is the first and a scorer has closed it, the second, whose start is the
  * next thing the pad asks for.
  * @param {PadLog} log
@@ -120,7 +120,7 @@ export function padLogFrom(server) {
  */
 export function inningsInPlay(log) {
   let i = 0;
-  for (let k = 0; k < log.length; k++) if ((log[k] ?? []).length) i = k;
+  for (let k = 0; k < log.length; k++) if (standing(log[k] ?? []).length) i = k;
   const evs = log[i] ?? [];
   if (i === 0 && evs.length && deriveInnings(evs).sealed) return 1;
   return i;
@@ -204,7 +204,7 @@ export const RETRY = new Set(["unreachable", "server_error", "busy"]);
  * @param {() => PadLog} args.padLog         the pad's log as it is now
  * @param {(log: PadLog) => boolean | void | Promise<boolean | void>} args.adopt
  * @param {(orphans: OutboxEvent[]) => void | Promise<void>} [args.restore]
- * @param {"open"|"restore"|"takeover"} [args.intent]   "open": a person opened the pad or asked to score
+ * @param {"open"|"restore"|"takeover"|"send"} [args.intent]   "send": the app, for a pad that is closed; "open": a person opened the pad or asked to score
  *        here; "takeover": a person read the server's last ball and pressed Take over (db/126)
  * @param {number|null} [args.takeoverEpoch]  the generation that person was shown (held_elsewhere's)
  * @returns {Promise<AttachResult>}
@@ -223,6 +223,16 @@ export async function tryAttach({ engine, server, padLog, adopt, restore, intent
   // A called-off match likewise (db/132).
   if (probe.reason === "match_complete" || probe.reason === "match_abandoned") return { ok: false, reason: probe.reason, reconcile: r };
   if (r.state === "fork") return { ok: false, reason: "fork", reconcile: r };
+  // Sent with nobody at the pad ("send"): anything but this device's own
+  // continuation of the server's log, under the token it last held, waits for
+  // the pad. The office may also have taken the token off it (idle, moved on).
+  if (intent === "send") {
+    const heldBefore = engine.heldEpoch != null;
+    if (!probe.ok && probe.epoch != null && probe.epoch !== engine.heldEpoch && (heldBefore || probe.state === "active")) {
+      return { ok: false, reason: "moved_on", reconcile: r };
+    }
+    if (r.state === "behind" || r.orphans.length) return { ok: false, reason: "behind", reconcile: r };
+  }
 
   // What the server has is sent, as far as this device is concerned: marked
   // before the pad can show it, so it is never queued (SCRBRD-075) — and for
@@ -254,19 +264,21 @@ export async function tryAttach({ engine, server, padLog, adopt, restore, intent
 
 /**
  * Has the pad recorded play in the first innings — anything after the
- * innings_start that names a player or a ball? Once it has, which side bats
- * is not the pad's to change: the scorer watched them bat.
+ * innings_start that names a player or a ball, and still stands? Once it has,
+ * which side bats is not the pad's to change: the scorer watched them bat.
  * @param {PadLog} log
  */
 export function playRecorded(log) {
-  return (log[0] ?? []).some((e) => e && e.kind !== KIND.INNINGS_START && e.kind !== KIND.VOID)
-    || (log[1] ?? []).length > 0;
+  return standing(log[0] ?? []).some(({ ev }) => ev.kind !== KIND.INNINGS_START)
+    || standing(log[1] ?? []).length > 0;
 }
 
 /**
  * How a toss answered on this pad settles against the server (SCRBRD-075).
  *
- *   send     the server has no toss and no event: record this one.
+ *   send     the server has no toss and nothing standing: record this one. Or
+ *            it has the answer this one was given in place of, when the scorer
+ *            took the innings' opening back (`mine.replaces`, db/227).
  *   settled  the server has this toss already.
  *   follow   the server has a different toss, and nothing has reached it yet
  *            and nothing on the pad depends on the answer: the pad takes the
@@ -280,13 +292,14 @@ export function playRecorded(log) {
  * @param {object} args
  * @param {PendingToss} args.mine
  * @param {PendingToss|null} args.server
- * @param {boolean} args.serverHasEvents   the match has an event on the server (the toss is frozen)
+ * @param {boolean} args.serverHasEvents   an event of the match stands on the server (the toss is frozen)
  * @param {PadLog} args.log
  * @returns {{action: "send"|"settled"|"follow", reason?: undefined} | {action: "stop", reason: "toss_conflict"|"toss_locked"}}
  */
 export function tossDecision({ mine, server, serverHasEvents, log }) {
   if (!server) return serverHasEvents ? { action: "stop", reason: "toss_locked" } : { action: "send" };
   if (server.wonBy === mine.wonBy && server.decision === mine.decision) return { action: "settled" };
+  if (!serverHasEvents && mine.replaces?.some((t) => t.wonBy === server.wonBy && t.decision === server.decision)) return { action: "send" };
   if (serverHasEvents || playRecorded(log)) return { action: "stop", reason: "toss_conflict" };
   return { action: "follow" };
 }

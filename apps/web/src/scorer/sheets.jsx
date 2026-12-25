@@ -10,6 +10,10 @@ import { Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { batterChoices, bowlerChoices, unavailableWords } from "./prompts.js";
 import { KeeperRow } from "./keeperSheet.jsx";
+import { NoMoreBatters, UmpireCalls } from "./battingSide.jsx";
+import { absentWords } from "./umpiresOver.js";
+import { calledIt } from "./calledIt.js";
+import { WhichOfTheName } from "./whichName.jsx";
 import { OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, offSide } from "./side.js";
 import { Proposal, useProposal } from "./rainSheet.jsx";
 import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
@@ -247,7 +251,7 @@ function WideSheet({onConfirm,onClose,edition=3,wins=false}){
                 border:`1px solid ${runs===r?D.orange+"77":D.border}`,
                 background:runs===r?`${D.orange}1a`:D.surf2,
                 color:runs===r?D.orange:D.textMuted,transition:"background-color .2s, border-color .2s, color .2s, transform 150ms ease-out",
-              }}>{r}</button>
+              }}>{`+${r}`}</button>
             ))}
           </div>
           <div style={{marginTop:"6px",color:D.textMuted,fontSize:"12px",fontFamily:D.body}}>
@@ -644,7 +648,7 @@ const entry = (p) => (typeof p === "string" ? { id: p, name: p } : { id: p?.id ?
 // to his record, so the checks the side passed would not follow him. There
 // `onlyNamed` is said, the typed field waits behind OffSideEntry, and a boy
 // typed in is marked where his figures are shown.
-function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false}){
+function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false,noMore=null,onNoMore=null,absent=[]}){
   const[timedOut,setTimedOut]=useState(false);
   const[consentFor,setConsentFor]=useState(/** @type {string|null} */(null));
   const send=timedOut&&onTimedOut?(id)=>{setTimedOut(false);onTimedOut(id);}:onSend;
@@ -652,12 +656,13 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
   // The batting order's next name first, marked Next (SCRBRD-100 item 2):
   // the squad's order is the batting order. A suggestion — one tap on any
   // name sends him in (prompts.js batterChoices).
-  const available=batterChoices({squad:squad||[],batsmen});
+  const available=batterChoices({squad:squad||[],batsmen,absent});
   const getRoleInfo=(name)=>{
     if(!teamInfo)return null;
     return teamInfo.players.find(p=>p.name===name)||null;
   };
   const dismissed=batsmen.filter(b=>b.status==="out");
+  const people=[...batsmen,...(squad||[]).map(entry)];
   const typedIn=typed?()=>false:offSide(squad);
   const atCrease=batsmen.filter(b=>b.status==="batting");
   // Retired hurt — "retired, not out" — may come back, on the same line:
@@ -783,6 +788,7 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
                 </span>
                 {ri&&<Badge color={ROLE_COLORS[ri.role]} sx={{fontSize:"12px"}}>{ri.role}</Badge>}
                 {first&&<Badge color={D.emerald} sx={{fontSize:"12px",marginLeft:"2px"}}>Next</Badge>}
+                {p.absent&&<span data-testid="batter-absent" style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,color:T.content.secondary}}>Absent</span>}
               </button>
             );
           })}
@@ -823,8 +829,9 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
           </details>
         )}
         <Sep sx={{marginBottom:"12px"}}/>
-        {typed?<CustomBatEntry onSend={send}/>
-          :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send}/></OffSideEntry>}
+        {onNoMore&&<NoMoreBatters offer={noMore} onConfirm={onNoMore}/>}
+        {typed?<CustomBatEntry onSend={send} people={people} side={(squad||[]).map(entry)} inAlready={batsmen}/>
+          :<OffSideEntry line={onlyNamed}><CustomBatEntry onSend={send} people={people} side={(squad||[]).map(entry)} inAlready={batsmen}/></OffSideEntry>}
         {footer&&<p data-testid="batting-footer" style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.4,color:T.content.secondary,margin:"12px 0 0"}}>{footer}</p>}
       </div>
     </Sheet>
@@ -863,8 +870,10 @@ function OffSideMark(){
   return <span data-testid="off-side-mark" style={{fontFamily:T.type.body,fontSize:"12px",fontWeight:600,color:T.semantic.warningText}}>{OFF_SIDE_MARK}</span>;
 }
 
-function CustomBatEntry({onSend}){
+function CustomBatEntry({onSend:sendIn,people=[],side=[],inAlready=[]}){
   const[name,setName]=useState("");
+  const[asked,setAsked]=useState("");
+  const onSend=(n)=>{if(calledIt(n,people).length)setAsked(n);else sendIn(n);};
   return (
     <div>
       <Lbl sx={{marginBottom:"7px",color:D.textMuted}}>Or Enter Unlisted Player</Lbl>
@@ -878,6 +887,7 @@ function CustomBatEntry({onSend}){
             e.preventDefault();onSend(name.trim());}}}/>
         <Btn variant="live" disabled={!name.trim()} onClick={()=>name.trim()&&onSend(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
       </div>
+      {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} side={side} may={p=>!inAlready.some(b=>b.id===p.id)} onPick={sendIn}/>}
     </div>
   );
 }
@@ -1165,7 +1175,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
  * anyone, and passes it on: onConfirm(id, reason).
  */
 function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,lastBowlerName,refuses,why=null,onSuspended=null,onClose,onConfirm:confirm,midOver=false,capWordsFor=null,
-  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null}){
+  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null,calls=null,onCall=null}){
   const[name,setName]=useState("");
   const[filter,setFilter]=useState("");
   const[reason,setReason]=useState(null);
@@ -1187,6 +1197,12 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   // Mid-over, nobody is offered until the reason is chosen.
   const refusalOf=(id,nm)=>refuses?refuses(id??nm):(nm===lastBowlerName?"consecutive_overs":null);
   const canBowl=(p)=>(!midOver||!!reason)&&!refusalOf(p.id,p.name);
+  const[asked,setAsked]=useState("");
+  const people=[...prevBowlers,...allBowlers,...(keeper?[keeper]:[])];
+  const typable=(n)=>!!n&&canBowl({name:n});
+  // Named already: which of the name is asked. At once where he may not bowl this over, so that stops nobody else of his name.
+  const asking=(n)=>!!n&&(!midOver||!!reason)&&calledIt(n,people).length>0&&(asked===n||!typable(n));
+  const bowlTyped=(n)=>{if(calledIt(n,people).length)setAsked(n);else onConfirm(n);};
   // One list, the likely bowler first (SCRBRD-100 item 2): the one who bowled
   // the over before last, if the Laws let him bowl this one; the rest of the
   // rotation in the order they first bowled; then those who have not bowled.
@@ -1206,7 +1222,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
         {/* Who is keeping (SCRBRD-126): asked with the opening bowler and at
             each over's start, never in the way of the bowler. A change
             mid-over is the pad menu's "Change keeper". */}
-        {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} onKeeper={onKeeper}/>}
+        {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} others={prevBowlers} onKeeper={onKeeper}/>}
         {midOver&&(
           <div data-testid="bowler-change-reason" style={{marginBottom:"14px"}}>
             <Lbl sx={{marginBottom:"7px",color:D.amber}}>Injury or suspended?</Lbl>
@@ -1287,6 +1303,8 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             </div>
           )}
         </div>
+        {/* Under the bowlers, never first: the next bowler is what this sheet is for. */}
+        {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
         {footer&&<p data-testid="bowling-footer" style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.4,color:T.content.secondary,margin:"0 0 12px"}}>{footer}</p>}
         {/* Manual entry fallback. On an end whose coach named the side
             (scorer/side.js mayType) it waits behind the deliberate way out:
@@ -1299,9 +1317,10 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             style={{flex:1,minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
               color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,fontWeight:500,padding:"10px 14px"}}
             onFocus={e=>e.target.style.borderColor=D.amber+"66"} onBlur={e=>e.target.style.borderColor=D.border}
-            onKeyDown={e=>{if(e.key==="Enter"&&name.trim()&&canBowl({name:name.trim()}))onConfirm(name.trim());}}/>
-          <Btn variant="amber" disabled={!name.trim()||!canBowl({name:name.trim()})} onClick={()=>name.trim()&&canBowl({name:name.trim()})&&onConfirm(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
+            onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))bowlTyped(name.trim());}}/>
+          <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&bowlTyped(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
+        {asking(name.trim())&&<WhichOfTheName name={name.trim()} people={people} side={(bowlingSquad||[]).map(entry)} may={canBowl} onPick={onConfirm}/>}
         </>;
         return typed?field:<OffSideEntry line={onlyNamed}>{field}</OffSideEntry>;})()}
       </div>
@@ -1319,7 +1338,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
  * and from nothing when nothing was, so a scorer who presses Start without
  * touching it changes nothing about how the match reads.
  */
-function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=null,rain=false,propose=null,why="offline",onClose,onStart,title="Innings break",startLabel="Start 2nd Innings →",lead=null}){
+function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=null,rain=false,propose=null,why="offline",onClose,onStart,title="Innings break",startLabel="Start 2nd Innings →",lead=null,undo=null}){
   const[profile,setProfile]=useState(declared);
   // ── SCRBRD-130 R1: the umpires' figures for the chase (design §1, §2.2) ──
   // After rain cut the first innings, or when the interval was lost, the
@@ -1389,6 +1408,7 @@ function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=nu
         </div>
         <Btn variant="primary" size="lg" disabled={!figuresOk} sx={{borderRadius:D.md,minWidth:"220px"}} data-testid="innings2-start"
           onClick={()=>figuresOk&&onStart(profile,umpires?{overs:ovN,target:tgN}:null)}>{startLabel}</Btn>
+        {undo}
       </div>
     </Sheet>
   );
@@ -1431,7 +1451,7 @@ const END_REASON_TEXT = Object.freeze({
   [INNINGS_END_REASON.ABANDONED]: "Abandoned",
 });
 
-function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,onClose}){
+function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onSide=null,onNotLast=null,fixWhat=null,onConfirm,onFixLastBall,onClose}){
   const notOut=(inn?.batsmen||[]).filter(b=>b.status==="batting");
   // Only bowlers who actually bowled. A name with no balls against it is a
   // squad entry, not a spell, and reading one back as "0-0 off 0" invites the
@@ -1457,7 +1477,9 @@ function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,on
           <div style={{marginTop:"10px"}}>
             <Badge color={D.amber} data-testid="review-reason">{reason}</Badge>
           </div>
+          {absentWords(inn)&&<div data-testid="review-absent" style={{fontFamily:T.type.body,fontSize:"14px",color:T.content.secondary,marginTop:"8px"}}>{absentWords(inn)}</div>}
         </div>
+        {onCall&&<UmpireCalls calls={calls} onCall={onCall} last={inn?.endReason===INNINGS_END_REASON.OVERS}/>}
 
         <Lbl sx={{marginBottom:"4px"}}>At the crease</Lbl>
         {notOut.length===0
@@ -1492,11 +1514,18 @@ function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,on
           </Btn>
           <Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}}
             onClick={onFixLastBall} data-testid="review-fix">
-            Take back the last ball
+            {/* What it takes back, where the last thing in the book is no ball: the umpire's word, "no more batters". */}
+            {fixWhat?`Take back: ${fixWhat}`:"Take back the last ball"}
           </Btn>
+          {onNotLast&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onNotLast} data-testid="review-not-last">
+            There is another batter to come
+          </Btn>}
+          {onSide&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onSide} data-testid="review-side">
+            {inn?.lastIn?`${inn.batsmen.length} batted. Not right?`:`${inn?.sideSize??11} are batting. Not right?`}
+          </Btn>}
         </div>
         <div style={{fontFamily:T.type.body,fontSize:"12px",color:T.content.tertiary,textAlign:"center",marginTop:"10px",lineHeight:1.4}}>
-          Once closed, changing this innings needs a correction the scorer cannot approve alone.
+          You can undo this until the next innings starts or the result is confirmed. After that it needs a correction somebody else approves.
         </div>
       </div>
     </Sheet>
@@ -1513,7 +1542,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,onConfirm,onFixLastBall,on
  * follow-on (Law 14; offered only when the side that batted first leads).
  * `plan(followOn)` is twoInnings.js nextInningsPlan() for this innings.
  */
-function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,declared=null,onClose,onStart}){
+function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,declared=null,undo=null,onClose,onStart}){
   const[profile,setProfile]=useState(declared);
   const[followOn,setFollowOn]=useState(false);
   const p=plan(followOn);
@@ -1544,6 +1573,7 @@ function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,d
         </div>
         <Btn variant="primary" size="lg" disabled={!p} sx={{borderRadius:D.md,minWidth:"220px"}} data-testid="next-innings-start"
           onClick={()=>p&&onStart(profile,followOn)}>{`Start innings ${inningsNo} →`}</Btn>
+        {undo}
       </div>
     </Sheet>
   );

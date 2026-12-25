@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { landedAt, landsTooSoon } from "./tapGuard.js";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { isOut } from "./format.js";
 
@@ -326,13 +327,22 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
       // Only restore focus if it is still somewhere in this sheet; if the
       // caller has already moved it deliberately, leave it alone.
       if (panel.current?.contains(document.activeElement) || document.activeElement === document.body) {
-        returnTo.current?.focus?.();
+        // Without a scroll: the sheet moved nothing, and what it wrote (and its Undo) may be the thing to see.
+        returnTo.current?.focus?.({ preventScroll: true });
       }
     };
   }, []);
 
+  // A sheet slides up under a thumb that may still be coming down for the
+  // last ball: a touch within TAP_GAP_MS of its opening is not an answer to it.
+  const [openedAt] = useState(() => performance.now());
+  const early = (e) => {
+    if (!landsTooSoon(openedAt, landedAt(e.nativeEvent), e.nativeEvent)) return;
+    e.preventDefault(); e.stopPropagation();
+  };
+
   return (
-  <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",flexDirection:"column",justifyContent:"flex-end"}}>
+  <div onClickCapture={early} style={{position:"fixed",inset:0,zIndex:200,display:"flex",flexDirection:"column",justifyContent:"flex-end"}}>
     {/* The scrim is decorative and is not a control: a keyboard user closes
         with Escape, and giving this a tab stop would just add a mystery one. */}
     <div onClick={onClose} aria-hidden="true" style={{position:"absolute",inset:0,background:T.glass.scrim,
