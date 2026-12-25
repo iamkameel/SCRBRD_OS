@@ -5412,7 +5412,9 @@ or the SQL Editor's single run), **before the API of the same PR**, which lists 
   the request, and the coach is told that and no more.
 - **"Parents are linked by the office only"** is a mark on a boy, set and ended in
   Edit Profile by the office, the principal or the DSO. It keeps who and when, and
-  no reason. A family-list row for a parent of his then waits for the office.
+  no reason. A family-list row for a parent of his then waits for the office. When
+  a parent is linked to a marked boy, and when a mark ends, the DSO and whoever set
+  it are each told, every time.
 - **This week's parent links** lists every link made and ended in seven days, by
   name. The office reads it; the principal or the DSO signs "I have read these". On
   a Friday the principal's To do asks for it while one is unread. A link is read by
@@ -5426,9 +5428,9 @@ Its proof is db/99 §196.
 
 To paste:
 
-- **After db/213, as the schema owner, as one run.** It needs neither db/214 nor
-  db/215. It locks `family_register`, `guardian_link_ending` and `lift_policy` for a
-  moment. It can be pasted again, and the second run changes nothing.
+- **After db/215, as the schema owner, as one run.** It does not need db/214. It
+  locks `family_register`, `guardian_link_ending`, `assignment_subject` and
+  `lift_policy` for a moment. It can be pasted again, and the second run changes nothing.
 - **Before the API of the same PR**, whose `services/api/expected-migrations.json`
   lists 216. The requests read of that API does not answer without it.
 - It changes no row.

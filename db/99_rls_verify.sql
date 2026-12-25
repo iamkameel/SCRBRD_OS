@@ -30242,8 +30242,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'safeguarding_waiting_told_at:4aeb730ac67b9797bb1ac67332ba482c'),
     ('internal', 'Whether the office finishes a parent''s request for a boy, yes or no; and the week''s links, asked by three functions that ask who may read them first (db/216).',
      'guardian_link_office_finishes:d62f4f894ab93c90cc8ffd9a17fb164c guardian_links_between:745a0ac6bee5c523b8f529e92e0fb02a'),
-    ('internal', 'Whether the signed-in person is or was the boy''s parent, or is the boy: it only narrows who keeps the office-only mark (db/216).',
-     'guardian_link_mine_ever:5fbd370d5fc2fe1bf41d19b742789301'),
+    ('internal', 'Whether a person is or was the boy''s parent, or is the boy: it only narrows who keeps, hears of or decides (db/216).',
+     'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -72845,6 +72845,9 @@ $m130$;
   --            school links from its list and no parent was ever on one
   --   (mark)   the office, the principal and the DSO set and end it; the row
   --            stays; nobody else is answered anything, and a clerk who is his mother is nobody
+  --   (told)   a mark that ends, and a parent linked to a marked boy: the DSO and
+  --            whoever set the mark, each time, past the day's count too; never the
+  --            person who did it or a parent of his; with neither, the principal
   --   (hidden) a coach, a parent and the boy are answered the same, word for
   --            word, for a marked boy and one who is not
   --   (list)   a row for a marked boy links nobody, says "sent" as every other
@@ -72861,6 +72864,8 @@ $m130$;
   DECLARE
     z jsonb; b jsonb; r record; x record; k text; got text; want text; TOK text; SCH uuid; q uuid; n int;
     ENDED_T constant text := 'A parent or guardian''s link was ended';
+    MARK_E constant text := 'Parents linked by the office only: ended for a boy';
+    MARK_L constant text := 'Parents linked by the office only: a parent was linked';
   BEGIN
     PERFORM set_config('app.scope', '', true);
     z := _v216_stage(); b := z->'boys'; z := z - 'boys'; SCH := (z->>'school')::uuid;
@@ -72881,6 +72886,19 @@ $m130$;
       END IF;
     END LOOP;
     PERFORM _assert(_v216_mark_rows((b->>'marked')::uuid) = 'false:true false:true true:false', format('§196 (mark): the record is %s', _v216_mark_rows((b->>'marked')::uuid)));
+
+    -- (told), when it ends.
+    PERFORM _assert(_v210_sent(z, MARK_E, '%Verify Sixteen Marked%') = 'dso dso', format('§196 (told): ended twice by whoever set it, sent to "%s"', _v210_sent(z, MARK_E, '%Verify Sixteen Marked%')));
+    PERFORM _as((z->>'head')::uuid); PERFORM guardian_link_mark_set((b->>'byhand')::uuid);
+    PERFORM _as((z->>'office')::uuid); PERFORM guardian_link_mark_end((b->>'byhand')::uuid);
+    PERFORM _assert(_v210_sent(z, MARK_E, '%Verify Sixteen Byhand%') = 'dso head' AND _v210_read(z, MARK_E, '%Verify Sixteen Byhand%') = 'dso head',
+      format('§196 (told): the principal set it and the office ended it: sent to "%s", read by "%s"', _v210_sent(z, MARK_E, '%Verify Sixteen Byhand%'), _v210_read(z, MARK_E, '%Verify Sixteen Byhand%')));
+    PERFORM _as((z->>'dso')::uuid); PERFORM guardian_link_mark_set((b->>'ended')::uuid); PERFORM guardian_link_mark_end((b->>'ended')::uuid);
+    PERFORM _assert(_v210_sent(z, MARK_E, '%Verify Sixteen Ended%') = 'head', format('§196 (told): the DSO set it and ended it: sent to "%s"', _v210_sent(z, MARK_E, '%Verify Sixteen Ended%')));
+    PERFORM _v216_do(format('INSERT INTO guardian_link_mark (player_id, set_on, set_by) VALUES (%L, sa_today(), %L)', b->>'kid', z->>'clerkmum'));
+    PERFORM _as((z->>'head')::uuid); PERFORM guardian_link_mark_end((b->>'kid')::uuid);
+    PERFORM _assert(_v210_sent(z, MARK_E, '%Verify Sixteen Kid%') = 'dso', format('§196 (told): set by a clerk who is his mother: sent to "%s"', _v210_sent(z, MARK_E, '%Verify Sixteen Kid%')));
+
     PERFORM _as((z->>'office')::uuid);
     SELECT nt.office_only || ':' || nt.ended_on INTO got FROM guardian_link_note((b->>'ended')::uuid) nt;
     PERFORM _assert(got = 'false:' || (sa_today() - 20), format('§196 (mark): of a boy whose link ended, the office reads %s', got));
@@ -72954,6 +72972,8 @@ $m130$;
     PERFORM _as((z->>'office')::uuid);
     PERFORM _assert(family_register_line(x.request) = 'office_only', format('§196 (list): the office''s line is %s', family_register_line(x.request)));
     PERFORM _assert((SELECT d.ok FROM decide_role_request(x.request, true, NULL, (b->>'marked')::uuid, NULL) d), '§196 (list): the office could not link him by hand');
+    PERFORM _assert(_v210_sent(z, MARK_L, '%Verify Sixteen Marked%') = 'dso' AND _v210_read(z, MARK_L, '%') = 'dso',
+      format('§196 (told): a parent linked to a marked boy: sent to "%s", read by "%s"', _v210_sent(z, MARK_L, '%'), _v210_read(z, MARK_L, '%')));
     SELECT * INTO x FROM _v216_ask(z, 'b', NULL, make_date(extract(year FROM sa_today())::int - 12, 1, 1));
     PERFORM _assert(x.got = 'linked', format('§196 (list): a boy who is not marked was answered %s', x.got));
 
@@ -73020,6 +73040,8 @@ $m130$;
     PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, created_by) '
       || 'SELECT a.id, p.id, ''parent'', ''verified'', %L, now(), %L FROM role_assignment a, player p WHERE a.person_id = %L AND a.role = ''guardian'' '
       || 'AND p.id IN (%L, %L, %L, %L)', z->>'office', z->>'office', z->>'clerkmum', b->>'open', b->>'listed', b->>'ended', b->>'marked'));
+    -- Past the day's three, the marked boy's is still told by itself (the DSO, who set it, is the one signed in).
+    PERFORM _assert(_v210_sent(z, MARK_L, '%') = 'dso head', format('§196 (told): past three in a day, sent to "%s"', _v210_sent(z, MARK_L, '%')));
     PERFORM _v216_do(format('UPDATE player SET born = make_date(extract(year FROM sa_today())::int - 19, 1, 1) WHERE id = %L', b->>'ended'));
     FOREACH k IN ARRAY ARRAY['open', 'marked', 'ended', 'kid'] LOOP
       PERFORM _v216_do(format('INSERT INTO guardian_link_ending (link_id, assignment_id, player_id, school_id, guardian_id, kind, reason, ended_by, ends_on) '
