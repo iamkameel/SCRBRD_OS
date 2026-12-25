@@ -1497,6 +1497,7 @@ try {
     await openSettingsPart(c.page, "users", 1400);   // School, People (Settings → People before Slice 6)
 
     const card = tid("people-without-accounts");
+    await card.waitFor({ timeout: 8000 }).catch(() => {});   // the People page makes one read more since db/216
     ok("the card naming the people who cannot sign in is there", await card.count() === 1);
     const before = await card.innerText();
     const m = before.match(/no account — (\d+) of/);
