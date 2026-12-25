@@ -111,6 +111,15 @@ export function readsScoutingOf(player, assignments = profile()?.assignments ?? 
 }
 
 /**
+ * Is it this person's family that decides where the boy's record travels and
+ * whether scouts see him (passport_consent's policies, scouting_consent_set())?
+ * Nobody on the staff does. In the demo, every boy on the screen.
+ * @param {string} playerId
+ * @param {any[]} [assignments]
+ */
+export const decidesFor = (playerId, assignments = profile()?.assignments ?? []) => !assignments.length || familyOf(assignments).has(playerId);
+
+/**
  * Whose passport consents does this person read? passport_consent_read
  * (db/115): a boy's family reads the schools it has named ("family"); the
  * office of a school named (guardian.link.manage there) reads the consents

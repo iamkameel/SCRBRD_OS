@@ -14,7 +14,7 @@ import { personaOf, sportsOn, useSports } from "../lib/features.js";
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
 import { holdsCapability } from "../rbac/index.js";
-import { ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/held.js";
+import { decidesFor, ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/held.js";
 import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
 import { ceilingWords } from "../lib/ceilingWords.js";
@@ -1083,8 +1083,9 @@ const SCOUTING_REFUSAL = {
   he_is_of_age: HE_IS_OF_AGE,
   not_a_consented_guardian: "Only his parent or guardian decides this, or the boy himself once he is eighteen. The school cannot decide it for a family.",
 };
-// `hisToSay` false: the reader is the boy, not yet eighteen. His standing is shown and no button he would be refused on.
-function ScoutingConsentSection({ role, players: offered, hisToSay = true }) {
+// `hisToSay` false: the reader is the boy, not yet eighteen, or one of the school's staff (`staff`). The standing is
+// shown with whose decision it is, and no button they would be refused on.
+function ScoutingConsentSection({ role, players: offered, hisToSay = true, staff = false }) {
   const [nudge, setNudge] = useState(0);
   const [said, setSaid] = useState("");
   const players = offered.filter((p) => readsScoutingOf(p));
@@ -1128,7 +1129,7 @@ function ScoutingConsentSection({ role, players: offered, hisToSay = true }) {
             );
           })}
       {!hisToSay && players.length > 0 && (
-        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{SCOUTING_REFUSAL.not_yet_eighteen}</div>
+        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{staff ? SCOUTING_REFUSAL.not_a_consented_guardian : SCOUTING_REFUSAL.not_yet_eighteen}</div>
       )}
     </Panel>
   );
@@ -1177,7 +1178,8 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
   const [playerId, setPlayerId] = useState(self ? only?.[0]?.id ?? "" : "");
   const [schoolId, setSchoolId] = useState("");
   const [said, setSaid] = useState("");
-  const hisToSay = !self || ofAge;
+  const staff = !!only && !only.some((c) => decidesFor(c.id));
+  const hisToSay = !staff && (!self || ofAge);
   const { rows: allPlayers } = useLive("players", role);
   const onlyIds = only ? new Set(only.map((c) => c.id)) : null;
   const players = onlyIds ? allPlayers.filter((p) => onlyIds.has(p.id)) : allPlayers;
@@ -1266,7 +1268,7 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
             {r.lapsed && <span data-testid={`passport-lapsed-${r.id}`} style={{ fontFamily: D.mono, fontSize: "12px", textTransform: "uppercase", color: D.textMuted }}>lapsed</span>}
             {r.withdrawnAt
               ? <span style={{ fontFamily: D.mono, fontSize: "12px", textTransform: "uppercase", color: D.textMuted }}>withdrawn</span>
-              : <Btn variant="ghost" onClick={() => withdraw(r.id)}>Withdraw</Btn>}
+              : decidesFor(r.playerId) && <Btn variant="ghost" onClick={() => withdraw(r.id)}>Withdraw</Btn>}
           </div>
         ))}
       {forFamily && (
@@ -1283,7 +1285,7 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
         </div>
       )}
       </Panel>
-      <ScoutingConsentSection role={role} players={players} hisToSay={hisToSay}/>
+      <ScoutingConsentSection role={role} players={players} hisToSay={hisToSay} staff={staff}/>
     </>
   );
 }
@@ -1674,4 +1676,4 @@ function RoadmapTab() {
 
 // PassportTab (with ScoutingConsentSection inside it) is reached from the
 // family app's Consents (step 4 P7d) as well as from here.
-export { PassportTab, SettingsView };
+export { OwnPassport, PassportTab, SettingsView };
