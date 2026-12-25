@@ -28,6 +28,7 @@ import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { useRows } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
+import { officeHolds } from "../lib/session.js";
 import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 import { BACK_DAYS, LEAVE_KINDS, LEAVE_SAY, NOTE_MAX, dayWords, daysBefore, kindWords, leaveRefusal, leavingSays, returnSays, roleEndWords, schoolToday } from "../lib/playerLeave.js";
 
@@ -40,8 +41,8 @@ const pill = (main) => ({ minHeight: "44px", padding: "8px 16px", marginTop: "8p
   background: main ? D.sky : "transparent", border: main ? "1px solid transparent" : `1px solid ${D.border}`,
   color: main ? inkOn(D.sky) : D.textPrimary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 });
 
-/** May this person record a leaving or a return? */
-export const mayRecordLeaving = (role) => holdsCapability(role, "player.profile.manage");
+/** May this person record a leaving or a return? The school's own staff (player_departure_office()), and not SCRBRD's. */
+export const mayRecordLeaving = (role) => holdsCapability(role, "player.profile.manage") && officeHolds("player.profile.manage");
 
 /**
  * "Record that he has left", closed until pressed.
@@ -87,6 +88,7 @@ export function RecordLeaving({ role, player, onLeft }) {
     } catch (e) { setSaid({ text: leaveRefusal(e), bad: true }); }
     finally { setBusy(false); }
   };
+  if (!mayRecordLeaving(role)) return null;
   return (
     <div data-testid="edit-leave">
       <p style={heading()}>Leaving the school</p>
