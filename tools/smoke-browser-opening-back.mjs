@@ -2,7 +2,8 @@
  * A scorer who confirmed the toss wrong, or started the next innings too soon,
  * puts it right where he stands (Kameel, 25 Dec 2026; db/227), at 390 wide, on a
  * real fixture attached to the server: from the openers' sheet, after a reload,
- * and with the phone in flight mode.
+ * and with the phone in flight mode; and the toss again in the three-step pad
+ * and in full capture.
  */
 import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
@@ -34,7 +35,8 @@ const group = (t) => console.log("\n" + t);
 const api = spawn(process.execPath, ["services/api/server.mjs"], {
   env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development",
          ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "walk-not-a-key",
-         WEB_ORIGIN: `http://localhost:${WEB_PORT}` },
+         WEB_ORIGIN: `http://localhost:${WEB_PORT}`, PUBLIC_PAGES: "on",
+         PUBLIC_PSEUDONYM_SECRET: "walk-not-a-key-walk-not-a-key-walk-not-a-key", PUBLIC_TRUST_PROXY_HOPS: "1" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const apiErr = [];
@@ -129,6 +131,14 @@ async function exitScorer() {
   await page.waitForTimeout(800);
 }
 
+async function signIn() {
+  await click(/Get Started|Log In|Sign in to SCRBRD|^Sign in$/i, 5000);
+  await page.waitForTimeout(600);
+  await click(/Scorer/, 4000);
+  await click(/^Sign In$/, 5000);
+  await afterReads(page, 2200);
+}
+
 const M = MICHAELHOUSE;
 const says = (id) => tid(id).first().innerText().catch(() => "");
 const checked = async (id) => (await tid(id).first().getAttribute("aria-checked").catch(() => null)) === "true";
@@ -152,12 +162,18 @@ try {
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
 
+  const login = await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "registrar@example.invalid", deviceId: "opening-back-office" }) })).json();
+  /** A fixture of the home side's for today, made by the office through its route. */
+  const fixture = async (opponent) => {
+    await fetch(`${API}/api/fixtures`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.token}` },
+      body: JSON.stringify({ schoolId: HIL, teamCode: "1XI", opponent, startsAt: new Date(Date.now() + 5 * 60e3).toISOString(), overs: 1, format: "T20" }) });
+    return (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opponent]))[0].id;
+  };
+  await fixture("Harrowdene College"); await fixture("Stillwater High"); await fixture("Amberfield College");
+
   group("Signing in");
-  await click(/Get Started|Log In/, 5000);
-  await page.waitForTimeout(600);
-  await click(/Scorer/, 4000);
-  await click(/^Sign In$/, 5000);
-  await afterReads(page, 2200);
+  await signIn();
   ok("a seeded scorer gets in", (await page.locator('[data-testid="os-main"]').count()) > 0);
   ok("neither fixture has a toss or a ball yet",
      (await dbq(`select 1 from match_toss where match_id = any($1)`, [[MICHAELHOUSE, KEARSNEY]])).length === 0
@@ -224,6 +240,28 @@ try {
   await choose("Seven"); await choose("Eight"); await choose("Nine");
   await page.locator('[data-testid="run-1"]').first().click({ timeout: 6000 }); await settle();
   ok("and the chase is scored", JSON.stringify(await dbq(`select innings, runs::int from match_live_score where match_id = $1 order by 1`, [M])) === '[{"innings":0,"runs":4},{"innings":1,"runs":1}]');
+
+  group("E. The same two take-backs in the three-step pad and in full capture");
+  await exitScorer();
+  // The reload in B left him signed out behind the open pad: he signs in again, as he would.
+  await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+  await signIn();
+  const menu = async (id) => { await tap("pad-menu"); await tap(id); if (await tid("pad-menu-panel").count()) await tap("pad-menu"); };
+  for (const [mode, opp, drawn] of [["three", "Harrowdene College", () => tid("phase-shot").count()],
+                                    ["full", "Stillwater High", () => page.locator(".pro-score-grid").count()]]) {
+    ok(`${mode}: the fixture opens on the toss`, await openFixture(opp) && await tid("toss-sheet").count() > 0, await text());
+    await page.waitForTimeout(500); await answer("home", "bat");
+    await choose("One"); await choose("Two"); await choose("Three"); await settle();
+    await menu(mode === "three" ? "pad-basic-scoring" : "pad-pro-mode"); await settle();
+    ok(`${mode}: the pad is drawn in that mode, with the key`, await drawn() > 0 && /Undo: the toss/.test(await says("opening-back")), await text());
+    await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+    ok(`${mode}: the toss is asked again, his answer in it`, await tid("toss-sheet").count() > 0 && await checked("toss-won-home") && await checked("toss-decision-bat"), `${await text()} · ${errors.join(" | ")}`);
+    if (!(await tid("toss-sheet").count())) break;   // the pad is gone: nothing further to walk
+    await answer("away", "bowl"); await choose("Four"); await choose("Five"); await choose("Six"); await settle();
+    ok(`${mode}: the new answer stands, the pad still in that mode`, await drawn() > 0 && (await dbq(`select t.won_by || ' ' || t.decision as t from match_toss t join match m on m.id = t.match_id where m.opponent = $1`, [opp]))[0]?.t === "away bowl");
+    await exitScorer();
+  }
+
   ok("no errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok(`the browser walk threw: ${e.message?.slice(0, 160)}`, false);
