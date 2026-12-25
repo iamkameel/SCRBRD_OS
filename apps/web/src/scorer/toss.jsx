@@ -103,7 +103,7 @@ export function KnownStep({ n, children, testid }) {
  * lines to read, the match and the sides, so the scorer is asked two steps
  * only, this one and the openers.
  */
-export function TossSheet({ home, away, known = null, onConfirm, onClose, scorers = null }) {
+export function TossSheet({ home, away, known = null, onConfirm, onClose, scorers = null, early = false }) {
   const [wonBy, setWonBy] = useState(null);      // "home" | "away"
   const [decision, setDecision] = useState(null); // "bat" | "bowl"
 
@@ -117,6 +117,12 @@ export function TossSheet({ home, away, known = null, onConfirm, onClose, scorer
             <div data-testid="setup-step-line" style={{ fontFamily: T.type.body, fontSize: "13px", fontWeight: 600, color: T.content.secondary }}>{stepLine(2)}</div>
             <KnownStep n={0} testid="setup-known-match">{known.match}</KnownStep>
             <KnownStep n={1} testid="setup-known-sides">{known.sides}</KnownStep>
+          </div>
+        )}
+        {early && (
+          <div role="note" data-testid="toss-early" style={{ fontFamily: T.type.body, fontSize: "14px", color: T.content.primary, lineHeight: 1.5 }}>
+            This match is not today. What you score here is the real match: families see it, and it counts. To try the
+            pad first, close this and use Start practice match on Today.
           </div>
         )}
         <div style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary, lineHeight: 1.5 }}>

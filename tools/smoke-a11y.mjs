@@ -574,7 +574,9 @@ const FILLED_DEFAULT = 1;
 /** ISO dates drawn as text, per screen: none. */
 const ISO_CEILING = 0;
 /** The importer's own error says the format a file must use ("a date like 2011-04-07"): an example, not a date shown. */
-const ISO_EXEMPT = { importproblems: 1 };
+// The import's own hint shows the date to type ("like 2011-04-07"), on each of
+// its three screens: the file is read year first, so the words must say it so.
+const ISO_EXEMPT = { importidle: 1, importclean: 1, importproblems: 2 };
 
 /** Every visible piece of text on the page: its element, size, and whether it reads. */
 const survey = (page, root = null) => page.evaluate((root) => {

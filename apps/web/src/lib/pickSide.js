@@ -322,6 +322,9 @@ export function boyNamed(detail, boys) {
 export function refusalWords(e, boys) {
   const code = e?.code;
   if (code === "not_eligible") {
+    // Who can put it right, in a coach's words: the trigger's own sentence names a state of the record (db/08).
+    const waits = /^cannot select (.+): not registered to play/.exec(String(e?.detail ?? ""));
+    if (waits) return { words: `${waits[1]} can't be picked yet: no parent or guardian has agreed to the school's terms for him. A parent agrees in SCRBRD, or the office records a signed form. Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
     return { words: `${words} Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
   }

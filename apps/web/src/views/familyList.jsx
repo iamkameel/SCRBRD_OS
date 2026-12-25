@@ -1,3 +1,5 @@
+import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -95,7 +97,7 @@ function Draft({ school, players, onListed, listFor }) {
       setReport(out);
       setNote({ tone: out.ok ? "ok" : "error", text: uploadWords(out) });
       if (out.committed) { setRows([blank()]); setQ([""]); setAcks([]); setReport(null); onListed(); }
-    } catch (e) { setNote({ tone: "error", text: familyListError(e) }); }
+    } catch (e) { setNote({ tone: "error", text: actWords(e, familyListError(e)) }); }
     setBusy(false);
   };
   const answer = (i) => report?.rows?.find((x) => x.line === i + 1) ?? null;
@@ -162,14 +164,15 @@ function Draft({ school, players, onListed, listFor }) {
 function SchoolFamilyList({ school, players, listFor }) {
   const [data, setData] = useState(/** @type {{ linksAtOnce: boolean, rows: any[] } | null} */ (null));
   const [due, setDue] = useState(0);
+  const [kept, setKept] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(/** @type {string | null} */ (null));
   const [note, setNote] = useState(/** @type {{ tone: "ok" | "error", text: string } | null} */ (null));
   useEffect(() => {
     let off = false;
     api(`/api/family-list/${encodeURIComponent(school.id)}`)
-      .then((r) => { if (!off) setData({ linksAtOnce: r?.linksAtOnce === true, rows: r?.rows ?? [] }); })
-      .catch((e) => { if (!off) { setData({ linksAtOnce: false, rows: [] }); setNote({ tone: "error", text: familyListError(e) }); } });
+      .then((r) => { if (!off) { setData({ linksAtOnce: r?.linksAtOnce === true, rows: r?.rows ?? [] }); setKept(isCovered(r) ? stepOf(r) : null); } })
+      .catch((e) => { if (!off && stepNeeded(e)) { setData({ linksAtOnce: false, rows: [] }); setKept(stepNeeded(e)); } else if (!off) { setData({ linksAtOnce: false, rows: [] }); setNote({ tone: "error", text: actWords(e, familyListError(e)) }); } });
     api(`/api/family-list/${encodeURIComponent(school.id)}/redact`)
       .then((r) => { if (!off) setDue(Number(r?.count ?? 0)); })
       .catch(() => { if (!off) setDue(0); });
@@ -180,7 +183,7 @@ function SchoolFamilyList({ school, players, listFor }) {
     try {
       await api(`/api/family-list/rows/${encodeURIComponent(r.id)}/withdraw`, { method: "POST", body: {} });
       setNote({ tone: "ok", text: "Withdrawn. That row can no longer be claimed." });
-    } catch (e) { setNote({ tone: "error", text: familyListError(e) }); }
+    } catch (e) { setNote({ tone: "error", text: actWords(e, familyListError(e)) }); }
     setBusy(null); setNonce((n) => n + 1);
   };
   const clear = async () => {
@@ -189,7 +192,7 @@ function SchoolFamilyList({ school, players, listFor }) {
       const r = await api(`/api/family-list/${encodeURIComponent(school.id)}/redact`, { method: "POST", body: {} });
       const n = Number(r?.cleared ?? 0);
       setNote({ tone: "ok", text: n === 1 ? "Cleared 1 row's address." : `Cleared ${n} rows' addresses.` });
-    } catch (e) { setNote({ tone: "error", text: familyListError(e) }); }
+    } catch (e) { setNote({ tone: "error", text: actWords(e, familyListError(e)) }); }
     setBusy(null); setNonce((n) => n + 1);
   };
   const rows = data?.rows ?? [];
@@ -198,7 +201,8 @@ function SchoolFamilyList({ school, players, listFor }) {
       {data && <div data-testid="family-list-switch" data-on={data.linksAtOnce ? "yes" : "no"} style={sub()}>{switchWords(data.linksAtOnce)}</div>}
       <Draft school={school} players={players} listFor={listFor} onListed={() => setNonce((n) => n + 1)}/>
       {data === null && <div style={sub()}>Reading the list…</div>}
-      {data !== null && rows.length === 0 && <div data-testid="family-list-none" style={{ ...sub(), marginTop: "10px" }}>Nothing is listed yet.</div>}
+      {kept && <Covered step={kept} compact onRetry={() => setNonce((n) => n + 1)} testId="family-list-covered"/>}
+      {data !== null && !kept && rows.length === 0 && <div data-testid="family-list-none" style={{ ...sub(), marginTop: "10px" }}>Nothing is listed yet.</div>}
       {rows.length > 0 && (
         <ul style={{ margin: "12px 0 0", padding: 0, display: "grid", gap: "8px" }}>
           {rows.map((r) => (

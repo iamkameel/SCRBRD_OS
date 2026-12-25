@@ -6,6 +6,7 @@
  * player_return()); the server decides again. Pure, so the words are tested
  * alone (apps/web/test/player-leave.test.mjs).
  */
+import { LOCKED_ACT } from "./secondStep.js";
 
 /** The kinds of departure (db/180's CHECK), each as the office reads it. */
 export const LEAVE_KINDS = Object.freeze([
@@ -28,6 +29,7 @@ export const kindWords = (/** @type {string} */ k) => (LEAVE_KINDS.find(([c]) =>
 /** Every refusal either door gives, in plain words. */
 export const LEAVE_SAY = Object.freeze({
   not_signed_in: "Your session has ended. Sign in again; nothing was changed.",
+  second_step_needed: LOCKED_ACT,
   not_permitted: "Only the school office may record that a pupil has left or come back.",
   public_name_not_permitted: "Only the office member who manages parents' links may take his name off public pages.",
   already_left: "He is already recorded as having left.",

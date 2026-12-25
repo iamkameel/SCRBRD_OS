@@ -23,6 +23,8 @@
  * The server decides everything: who reads as a union, which boys, and the
  * record. This screen only draws its answer.
  */
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { pageName } from "../lib/backStack.js";
@@ -50,7 +52,7 @@ const button = (primary) => ({
 });
 
 /** One read, no store: the answer's rows, or the refusal. */
-const read = (path) => api(path).then((r) => ({ ok: true, rows: r?.rows ?? [] }), (e) => ({ ok: false, error: e }));
+const read = (path) => api(path).then((r) => ({ ok: true, rows: r?.rows ?? [], step: stepOf(r) }), (e) => ({ ok: false, error: e, step: stepNeeded(e) }));
 
 function SelectionView() {
   const [orgs, setOrgs] = useState({ state: "loading", rows: [] });
@@ -278,6 +280,8 @@ function SelectionPassport({ boy, institution, onBack }) {
     Promise.all([read(`/api/read/passport_name?playerId=${id}`), read(`/api/read/passport?playerId=${id}`)])
       .then(([n, p]) => {
         if (off) return;
+        const kept = [n, p].find((x) => !x.rows?.length && (stepNeeded(x.error) || isCovered(x)));
+        if (kept) { setState({ state: "covered", name: null, lines: [], step: kept.step }); return; }
         if (!n.ok || !p.ok) { setState({ state: "error", name: null, lines: [] }); return; }
         const name = n.rows[0]?.name ?? null;
         setState(name ? { state: "ok", name, lines: p.rows.map(asLine) } : { state: "closed", name: null, lines: [] });
@@ -294,6 +298,7 @@ function SelectionPassport({ boy, institution, onBack }) {
         ‹ {pageName("selection")}
       </button>
       {state.state === "loading" && <EmptyState loading/>}
+      {state.state === "covered" && <Covered step={state.step} onRetry={() => setNonce((n) => n + 1)} testId="selection-covered"/>}
       {state.state === "error" && <EmptyState error onRetry={() => setNonce((n) => n + 1)}/>}
       {state.state === "closed" && (
         <div ref={head} tabIndex={-1} role="status" data-testid="selection-closed"

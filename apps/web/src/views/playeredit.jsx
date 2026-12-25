@@ -45,7 +45,9 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
-import { useRows } from "../lib/live.js";
+import { useLive } from "../lib/live.js";
+import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_SEEN, CORRECT_OWN_CHILD, previewWords, seenAsked } from "@scrbrd/policy/date-of-birth";
 import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
@@ -81,7 +83,7 @@ const SAY = {
   name_too_long: "That name is too long. Keep it to 80 characters.",
   already_on_the_roster: "Another player at the school already has that name.",
 };
-const words = (e) => e?.detail || SAY[e?.code] || BIRTH_DATE_MESSAGE[e?.code] || "The change was refused.";
+const words = (e) => actWords(e, e?.detail || SAY[e?.code] || BIRTH_DATE_MESSAGE[e?.code] || "The change was refused.");
 
 const heading = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 6px" });
 const field = () => ({ width: "100%", minHeight: "44px", padding: "9px 12px", background: D.surf2, boxSizing: "border-box",
@@ -205,7 +207,8 @@ function MoveSide({ player, teams, onMoved }) {
  */
 function CaptureBirthday({ role, player }) {
   const [nonce, setNonce] = useState(0);
-  const gaps = useRows("dob_gaps", role, nonce);
+  const gapsRead = useLive("dob_gaps", role, nonce);
+  const gaps = gapsRead.rows;
   const [v, setV] = useState({ born: "", idNumber: "" });
   const [said, setSaid] = useState({ text: "", bad: false });
   const [busy, setBusy] = useState(false);
@@ -214,6 +217,9 @@ function CaptureBirthday({ role, player }) {
   // An ID number, first or not, is the office's to write (db/173): the field
   // is the office's alone, and the server refuses it from anyone else.
   const office = mayCorrectBirthday(role);
+  if (!missing && isCovered(gapsRead)) return (
+    <div data-testid="edit-dob"><p style={heading()}>Date of birth</p><Covered step={gapsRead.step} compact onRetry={() => setNonce((n) => n + 1)} testId="edit-dob-covered"/></div>
+  );
   if (!missing) return null;
   const check = (v.born || v.idNumber) ? resolveBirthDate({ born: v.born, idNumber: v.idNumber }) : null;
   const save = async () => {
@@ -293,6 +299,7 @@ function CorrectBirthday({ player }) {
   // the database itself (player_born_correct_preview(): the correction made
   // and rolled back), for the date typed. null: nothing asked yet.
   const [preview, setPreview] = useState(/** @type {{ born: string, p: any } | null} */ (null));
+  const [shut, setShut] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   // An office person who is his own guardian corrects nothing of his (Q8):
   // asked once, of the date on record, before anything is typed.
   const [ownChild, setOwnChild] = useState(false);
@@ -300,8 +307,8 @@ function CorrectBirthday({ player }) {
   useEffect(() => {
     let live = true;
     api(`/api/players/${player.id}/date-of-birth/changes`)
-      .then((r) => { if (live) setState({ born: r?.born ?? null, changes: Array.isArray(r?.changes) ? r.changes : [] }); })
-      .catch(() => { if (live) setState(null); });
+      .then((r) => { if (live) { setState({ born: r?.born ?? null, changes: Array.isArray(r?.changes) ? r.changes : [] }); setShut(isCovered(r) ? stepOf(r) : null); } })
+      .catch((e) => { if (live) { setState(null); setShut(stepNeeded(e)); } });
     return () => { live = false; };
   }, [player.id, nonce]);
   useEffect(() => {
@@ -325,6 +332,9 @@ function CorrectBirthday({ player }) {
     }, 350);
     return () => { live = false; clearTimeout(t); };
   }, [player.id, typed, ownChild, state?.born]);
+  if (shut && !state?.born) return (
+    <div data-testid="edit-dob-shut"><p style={heading()}>Date of birth</p><Covered step={shut} compact onRetry={() => setNonce((n) => n + 1)}/></div>
+  );
   if (!state || !state.born) return null;
   const reason = /[\p{L}\p{N}]/u.test(why) ? why.trim() : "";
   const asked = !!check?.ok && (seenRequired || seenAsked(state.born, check.born, todayIso()) || (preview?.born === typed && preview?.p?.seenAsked === true));

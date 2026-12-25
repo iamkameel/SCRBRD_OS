@@ -1,3 +1,5 @@
+import { isCovered } from "../lib/secondStep.js";
+import { CoveredWhere } from "../ui/covered.jsx";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
@@ -576,7 +578,7 @@ function AccessSlide() {
 
 const SCHOOL_LEDE = "The dashboard counts nothing in the browser. These figures come from one server-side read scoped to the person asking, so a coach sees their squads and a director of sport sees the school.";
 function SchoolSlide({ role }) {
-  const { summary, live, loading, error } = useSummary(role);
+  const { summary, live, loading, error, step } = useSummary(role);
   // A figure whose module is switched off is not drawn, not drawn as a dash
   // (Kameel, 13 Nov 2026). The summary read already answers it null.
   const { features } = useFeatures();
@@ -600,13 +602,14 @@ function SchoolSlide({ role }) {
             <Stat i={0} n={summary?.activePlayers ?? "—"} cap="Active players" sub={summary?.scopePlayers ? `of ${summary.scopePlayers} in scope` : undefined}/>
             <Stat i={1} n={summary?.upcomingMatches ?? "—"} cap="Upcoming fixtures" sub={summary?.nextMatchAt ? `next ${new Date(summary.nextMatchAt).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}` : undefined}/>
             {!isOff(features, "training") && <Stat i={2} n={summary?.sessionsThisWeek ?? "—"} cap="Sessions this week"/>}
-            {!isOff(features, "injuries") && <Stat i={3} n={summary?.injuriesActive ?? "—"} cap="Injuries open" tone={summary?.injuriesActive ? T.semantic.warning : undefined}/>}
+            {!isOff(features, "injuries") && <Stat i={3} n={isCovered(step, "medical.nature.read") && !summary?.injuriesActive ? "—" : summary?.injuriesActive ?? "—"} cap="Injuries open" tone={summary?.injuriesActive ? T.semantic.warning : undefined}/>}
             <Stat i={4} n={pct(summary?.winRatePct)} cap="Win rate" sub={summary?.scopeMatches ? `${summary.scopeMatches} matches in scope` : undefined}/>
-            <Stat i={5} n={unread ?? "—"} cap="Unread notices"/>
+            <Stat i={5} n={isCovered(step) ? "—" : unread ?? "—"} cap="Unread notices"/>
           </>
         )}
       </div>
       <div className="deck-sub" style={{ marginTop: "12px" }} data-testid="deck-summary-source">{src}</div>
+      <CoveredWhere from={step} compact testId="deck-covered"/>
     </div>
   );
 }

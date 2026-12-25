@@ -23,6 +23,8 @@
  * network down; sync is what needs it.
  */
 
+import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
+
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
 // and only as a fallback behind the build-time variable — so a deployed build
@@ -52,7 +54,7 @@ let _reachable = null;   // null = not yet asked
 
 // A new sign-in, or none, starts with nothing shared (readShared below): what
 // one person read is never another's answer.
-export function setToken(t) { const next = t || null; if (next !== _token) forgetReads(); _token = next; }
+export function setToken(t) { const next = t || null; if (next !== _token) { forgetReads(); stepForget(); } _token = next; }
 export function getToken() { return _token; }
 export function signedIn() { return _token != null; }
 
@@ -167,6 +169,8 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       ...(keepalive ? { keepalive: true } : {}),
     });
     const data = await res.json().catch(() => null);
+    // What the second sign-in step kept shut, kept beside the answer (secondStep.js).
+    const step = stepFrom(res.headers);
     if (!res.ok) {
       const err = new ApiError(res.status, data?.error, path, data?.detail);
       // The refusal's own body (a plan's refused words, a second plan's
@@ -175,9 +179,10 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       // A resume credential's stale proof is answered with the server's
       // clock, which the pad signs by from then on (padKey.js).
       if (typeof data?.serverTime === "number") err.serverTime = data.serverTime;
-      throw err;
+      if (err.code === NEEDED && method !== "GET") stepRefusedAct(step);
+      throw noteStep(err, step);
     }
-    return data;
+    return noteStep(data, step);
   } finally {
     clearTimeout(timer);
     if (--_reading === 0) for (const f of [..._waiting]) { _waiting.delete(f); f(); }
@@ -282,9 +287,9 @@ export function forgetReads() { _opening = true; _shared.clear(); for (const f o
  */
 export function onForgetReads(f) { _forgetting.add(f); return () => { _forgetting.delete(f); }; }
 
-/** @param {any} data */
+/** Its own copy, with the same step beside it. @param {any} data */
 const copyOf = (data) => (data == null || typeof data !== "object" ? data
-  : typeof structuredClone === "function" ? structuredClone(data) : JSON.parse(JSON.stringify(data)));
+  : noteStep(typeof structuredClone === "function" ? structuredClone(data) : JSON.parse(JSON.stringify(data)), stepOf(data)));
 
 /**
  * A GET, shared by every part of the screen that asks the same question.

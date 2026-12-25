@@ -4,6 +4,7 @@ import { initials } from "../lib/format.js";
 import { radarGeometry, radarSummary } from "../lib/radar.js";
 import { readState } from "../lib/readState.js";
 import { Icon, isIcon } from "./icons.jsx";
+import { Covered } from "./covered.jsx";
 
 // ══════════════════════════════════════════════════════
 //  PRIMITIVE COMPONENTS
@@ -340,6 +341,7 @@ const READ_ICON = { loading: "hourglass", failed: "triangle-alert", partial: "tr
 
 const ReadState = ({ read, onRetry, icon, compact = false, onBoard = false, testId = "read-state" }) => {
   const { state, sentence, retry } = read;
+  if (state === "covered") return <Covered step={read.step} onRetry={onRetry} compact={compact} onBoard={onBoard} testId={testId}/>;
   if (state === "ok" || !sentence) return null;
   const bad = state === "failed" || state === "partial";
   // ON THE BOARD (T.board), which is black in both themes, the page's muted
@@ -419,8 +421,8 @@ const Skeleton = ({ rows = 3, onBoard = false, lead = false }) => (
  * list is a real answer rather than a hidden failure — which is precisely why
  * it has to be possible to tell an empty answer from an absent one.
  */
-const EmptyState = ({ loading, error, status, disabled, message = "Nothing here yet", icon: _icon, what, onRetry }) => {
-  const read = readState({ rows: [], loading, error, status, disabled, live: true }, { what });
+const EmptyState = ({ loading, error, status, disabled, step, message = "Nothing here yet", icon: _icon, what, onRetry }) => {
+  const read = readState({ rows: [], loading, error, status, disabled, step, live: true }, { what });
   if (read.state !== "empty") return <ReadState read={read} onRetry={onRetry}/>;
   // Empty: one sentence, what is not here yet and what to do. One style, no
   // centred icon (redesign slice 7). `icon` is kept for callers and not drawn.

@@ -159,6 +159,20 @@ try {
   const honesty = await tid(parent.page, "sg-honesty").innerText().catch(() => "");
   ok("the form says, in words, that it is confidential and not anonymous",
      /confidential, not anonymous/i.test(honesty) && /DSO will know it came from you/i.test(honesty), honesty);
+  // The union's number (db/213): no line until there is one, then a number to tap. Contacts are read with the page.
+  ok("with no number published, the form shows no line for one", (await tid(parent.page, "sg-union-phone").count()) === 0);
+  await pool.query(`insert into school (code, name, kind, province, safeguarding_phone) values ('SGBUN', 'Safeguarding Browser Union', 'union', 'KwaZulu-Natal', '031 555 0199')`);
+  await click(parent.page, /^Cancel$/);
+  await afterReads(parent.page, 1200);
+  await parent.page.locator('[data-testid="os-main"] button:not([disabled])', { hasText: /^Raise a concern$/ }).first().click({ timeout: 4000 });
+  await parent.page.waitForTimeout(300);
+  const line = tid(parent.page, "sg-union-phone");
+  ok("once the union publishes one, the form says so", (await line.innerText().catch(() => "")).trim() === "If this can't wait, ring Safeguarding Browser Union on 031 555 0199",
+     await line.innerText().catch(() => "no line"));
+  ok("...and the number rings", (await line.locator("a").getAttribute("href").catch(() => null)) === "tel:+27315550199");
+  await parent.page.setViewportSize({ width: 390, height: 844 });
+  ok("...on a phone too, with nothing off the side", await parent.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await line.locator("a").isVisible());
+  await parent.page.setViewportSize({ width: 1280, height: 900 });
   const ff = await floors(parent.page, "sg-form");
   ok("the form has no type under 12px", ff.small.length === 0, ff.small.slice(0, 4).join(" · "));
   ok("...and no control under 44px", ff.tiny.length === 0, ff.tiny.slice(0, 4).join(" · "));

@@ -20,6 +20,8 @@
  * Nothing here names any child but the one the screen is about. Type is 12px
  * at the smallest and every control 44px tall.
  */
+import { Covered } from "../ui/covered.jsx";
+import { isCovered, lockedAct, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T, D, inkOn, textOn } from "../design/tokens.js";
@@ -31,6 +33,7 @@ export const PUBLIC_NAME_VERSION = "public-names-2026-10";
 
 const REFUSAL = {
   not_signed_in: "Your session has ended. Sign in again; nothing was changed.",
+  get second_step_needed() { return lockedAct(); },
   not_permitted: "You cannot answer for this child.",
   adult_consents_for_himself: "This child is eighteen, so this is their own decision now.",
   player_is_an_adult: "This child is eighteen, so this is their own decision now.",
@@ -62,8 +65,8 @@ function usePublicName(playerId) {
     if (!signedIn()) return undefined;
     let gone = false;
     api(`/api/players/${playerId}/public-name`)
-      .then((data) => { if (!gone) setSt({ loading: false, data, error: false }); })
-      .catch((e) => { if (!gone) setSt({ loading: false, data: null, error: e?.status !== 404 }); });
+      .then((data) => { if (!gone) setSt({ loading: false, data, error: false, step: stepOf(data) }); })
+      .catch((e) => { if (!gone) setSt({ loading: false, data: null, error: e?.status !== 404 && !stepNeeded(e), step: stepNeeded(e) }); });
     return () => { gone = true; };
   }, [playerId, nonce]);
   return { ...st, reload: () => setNonce((n) => n + 1) };
@@ -157,8 +160,18 @@ export function DBtn({ children, onClick, disabled, testid, quiet = false, type 
  * returned; for a reader it returned neither, nothing at all.
  */
 export function PublicNameStaff({ player }) {
-  const { loading, data, error, reload } = usePublicName(player.id);
+  const { loading, data, error, reload, step } = usePublicName(player.id);
   if (!signedIn() || loading) return null;
+  // Who answered, and whether he is marked "never", are kept shut by the
+  // second sign-in step: a missing mark must not read as "may be public".
+  if (step && (!data || isCovered(step)) && !(data?.guardians && data?.mark)) return (
+    <div data-testid="edit-public-name" style={{ display: "grid", gap: "12px" }}>
+      <p style={dHead()}>Public match pages</p>
+      <Covered step={step} compact onRetry={reload} testId="public-name-covered"/>
+      {data?.guardians && <GuardianAnswers player={player} guardians={data.guardians} onChanged={reload}/>}
+      {data?.mark && <NeverPublic player={player} mark={data.mark} onChanged={reload}/>}
+    </div>
+  );
   if (error) return <p style={dNote(true)}>The public-name record could not be read just now.</p>;
   if (!data || (!data.guardians && !data.mark)) return null;
   return (

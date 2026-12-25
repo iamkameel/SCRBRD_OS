@@ -1,3 +1,5 @@
+import { NEEDED, isCovered, lockedAct, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -109,11 +111,12 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
   const [busy, setBusy] = useState(/** @type {string | null} */ (null));
   const [said, setSaid] = useState(/** @type {{ bad: boolean, text: string } | null} */ (null));
   const path = `/api/schools/${encodeURIComponent(schoolId)}/date-of-birth/followups${playerId ? `?player=${encodeURIComponent(playerId)}` : ""}`;
-  const read = () => api(path).then((r) => r?.rows ?? []);
+  const [kept, setKept] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
+  const read = () => api(path).then((r) => { setKept(isCovered(r) ? stepOf(r) : null); return r?.rows ?? []; });
   useEffect(() => {
     if (given) { setRows(given); return undefined; }
     let off = false;
-    read().then((rs) => { if (!off) setRows(rs); }).catch(() => { if (!off) setRows("refused"); });
+    read().then((rs) => { if (!off) setRows(rs); }).catch((e) => { if (!off) { setKept(stepNeeded(e)); setRows("refused"); } });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, given]);
@@ -137,7 +140,7 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
       }
     } catch (e) {
       const code = /** @type {any} */ (e)?.code;
-      note = { bad: true, text: FOLLOWUP_MESSAGE[code] ?? "That could not be done. Try again." };
+      note = { bad: true, text: code === NEEDED ? lockedAct() : FOLLOWUP_MESSAGE[code] ?? "That could not be done. Try again." };
     }
     // The list is read again before anything is said, so the words and the
     // list agree.
@@ -147,6 +150,7 @@ export function AfterCorrectionRows({ schoolId, playerId = null, rows: given = n
   };
   const n = Array.isArray(rows) ? rows.length : 0;
   useEffect(() => { onCount?.(n); }, [n, onCount]);
+  if (kept && !n) return <Covered step={kept} compact onRetry={() => { read().then(setRows, () => {}); }} testId="after-correction-covered"/>;
   if (rows === "refused") return null;
   const list = rows ?? [];
   return (

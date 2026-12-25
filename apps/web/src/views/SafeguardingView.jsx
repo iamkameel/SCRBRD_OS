@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
-import { useRows } from "../lib/live.js";
+import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered, CoveredWhere } from "../ui/covered.jsx";
+import { useLive } from "../lib/live.js";
 import { Icon } from "../ui/icons.jsx";
 import { pageName } from "../lib/backStack.js";
 import { roleGrants } from "@scrbrd/policy/roles";
+import { UnionNumber } from "../ui/unionNumber.jsx";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).
@@ -109,8 +112,8 @@ const REFUSAL = {
   position_of_trust_required: "Say whether this concerns somebody in a position of trust.",
   no_such_share: "That share has ended.",
 };
-const say = (e) => REFUSAL[e?.code]
-  ?? (e?.status ? `Not done. The server said ${e.code || `HTTP ${e.status}`}.` : "Could not reach the server. Nothing was sent.");
+const say = (e) => actWords(e, REFUSAL[e?.code]
+  ?? (e?.status ? `Not done. The server said ${e.code || `HTTP ${e.status}`}.` : "Could not reach the server. Nothing was sent."));
 const when = (t) => (t ? new Date(t).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 const day = (t) => (t ? new Date(t).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -231,8 +234,8 @@ function SafeguardingLive({ role }) {
   const [screen, setScreen] = useState({ at: "home" });
   const [contacts, setContacts] = useState({ rows: [], guardianAppUrl: null, loading: true, error: null });
   const [receipts, setReceipts] = useState([]);
-  const [shares, setShares] = useState([]);
-  const [inbox, setInbox] = useState({ rows: [], loaded: false });
+  const [shares, setShares] = useState({ rows: [], step: null });
+  const [inbox, setInbox] = useState({ rows: [], loaded: false, step: null });
 
   useEffect(() => {
     let off = false;
@@ -240,8 +243,10 @@ function SafeguardingLive({ role }) {
       .then((r) => { if (!off) setContacts({ rows: r?.rows ?? [], guardianAppUrl: r?.guardianAppUrl ?? null, loading: false, error: null }); })
       .catch((e) => { if (!off) setContacts({ rows: [], guardianAppUrl: null, loading: false, error: say(e) }); });
     api("/api/safeguarding/receipts").then((r) => { if (!off) setReceipts(r?.rows ?? []); }).catch(() => {});
-    api("/api/safeguarding/shares").then((r) => { if (!off) setShares(r?.rows ?? []); }).catch(() => {});
-    api("/api/safeguarding/inbox").then((r) => { if (!off) setInbox({ rows: r?.rows ?? [], loaded: true }); }).catch(() => {});
+    api("/api/safeguarding/shares").then((r) => { if (!off) setShares({ rows: r?.rows ?? [], step: stepOf(r) }); })
+      .catch((e) => { if (!off && stepNeeded(e)) setShares({ rows: [], step: stepNeeded(e) }); });
+    api("/api/safeguarding/inbox").then((r) => { if (!off) setInbox({ rows: r?.rows ?? [], loaded: true, step: stepOf(r) }); })
+      .catch((e) => { if (!off && stepNeeded(e)) setInbox({ rows: [], loaded: true, step: stepNeeded(e) }); });
     return () => { off = true; };
   }, [nonce]);
 
@@ -302,7 +307,8 @@ function SafeguardingLive({ role }) {
         <section style={s.card} aria-labelledby="sg-inbox-h" data-testid="sg-inbox">
           <h2 id="sg-inbox-h" style={s.h2}>Inbox</h2>
           <p style={s.meta}>Only you and the other DSOs who hold these can see them. Every opening is on the record.</p>
-          {inbox.loaded && !inbox.rows.length && <p style={s.small}>Nothing has been raised.</p>}
+          <CoveredWhere from={inbox} only={["safeguarding.concern.read"]} onRetry={again} testId="sg-inbox-covered"/>
+          {inbox.loaded && !inbox.rows.length && !isCovered(inbox) && <p style={s.small}>Nothing has been raised.</p>}
           {inbox.rows.map((c) => (
             <button key={c.id} type="button" style={s.listItem} data-testid="sg-inbox-row" data-reference={c.reference}
                     onClick={() => setScreen({ at: "concern", id: c.id })}>
@@ -319,11 +325,12 @@ function SafeguardingLive({ role }) {
         </section>
       )}
 
-      {shares.length > 0 && (
+      {(shares.rows.length > 0 || (isCovered(shares) && !isDso)) && (
         <section style={s.card} aria-labelledby="sg-shared-h" data-testid="sg-shared">
           <h2 id="sg-shared-h" style={s.h2}>Shared with you</h2>
           <p style={s.meta}>A DSO has shared part of a concern with you, because you need to know. Keep it to yourself.</p>
-          {shares.map((sh) => (
+          <CoveredWhere from={shares} onRetry={again} testId="sg-shared-covered"/>
+          {shares.rows.map((sh) => (
             <button key={sh.id} type="button" style={s.listItem} data-testid="sg-shared-row"
                     onClick={() => setScreen({ at: "share", id: sh.id })}>
               <span>Shared {when(sh.sharedAt)}</span>
@@ -378,7 +385,7 @@ function Clock({ c }) {
 // ══════════════════════════════════════════════════════
 
 function RaiseForm({ role, ...rest }) {
-  const players = useRows("players", role);
+  const { rows: players } = useLive("players", role);
   return <RaiseFormView {...rest} players={players}/>;
 }
 
@@ -405,6 +412,7 @@ export function RaiseFormView({ isDso, contacts, onSent, onCancel, players, demo
   const [said, setSaid] = useState("");
   const children = players.filter((p) => p.school === f.schoolId);
   const dsos = contacts.rows.filter((c) => c.schoolId === f.schoolId && c.heldAt === "school");
+  const union = contacts.rows.find((c) => c.schoolId === f.schoolId && c.unionPhone);
 
   const send = async () => {
     // `demo`: the pitch deck's copy of this form. It sends nothing, whoever or
@@ -441,6 +449,7 @@ export function RaiseFormView({ isDso, contacts, onSent, onCancel, players, demo
         <p style={s.small}>
           To report anonymously, use The Guardian's app instead. If a child is in danger now, phone SAPS on 10111.
         </p>
+        {union && <UnionNumber name={union.unionName} phone={union.unionPhone}/>}
         <div><GuardianLink url={contacts.guardianAppUrl}/></div>
       </div>
 
@@ -549,14 +558,22 @@ function Concern({ id, role, onBack }) {
   const again = () => setNonce((n) => n + 1);
   const [c, setC] = useState(null);
   const [error, setError] = useState("");
+  const [shut, setShut] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   useEffect(() => {
     let off = false;
     api(`/api/safeguarding/concerns/${id}`)
-      .then((r) => { if (!off) { setC(r); setError(""); } })
-      .catch((e) => { if (!off) setError(say(e)); });
+      .then((r) => { if (!off) { setC(r); setError(""); setShut(null); } })
+      .catch((e) => { if (!off) { setShut(stepNeeded(e)); setError(stepNeeded(e) ? "" : say(e)); } });
     return () => { off = true; };
   }, [id, nonce]);
 
+  // The step lapsed while the list was open: the concern itself is kept shut.
+  if (shut) return (
+    <div className="os-page" style={s.page} data-testid="sg-concern-shut">
+      <div><button type="button" style={s.secondary} onClick={onBack}><Icon name="chevron-left"/> {pageName("safeguarding")}</button></div>
+      <div style={s.card}><Covered step={shut} onRetry={again}/></div>
+    </div>
+  );
   if (error) return (
     <div className="os-page" style={s.page}><Refused said={error}/>
       <div><button type="button" style={s.secondary} onClick={onBack}><Icon name="chevron-left"/> {pageName("safeguarding")}</button></div></div>
@@ -598,6 +615,8 @@ function Concern({ id, role, onBack }) {
         {!open && <p style={s.small}>Closed {when(c.closedAt)} by {c.closedBy} · {label(OUTCOME, c.outcome)} · kept until {day(c.retainUntil)}.</p>}
       </div>
 
+      {/* A printed code reads a concern. Notes, sharing and closing are the phone's. */}
+      {open && <CoveredWhere from={c} only={["safeguarding.concern.manage"]} onRetry={again} testId="sg-act-covered"/>}
       {open && c.canManage && <Assign c={c} onDone={again}/>}
       {open && c.subjectPlayer && <Family id={c.id}/>}
       <Notes c={c} onDone={again}/>
@@ -641,9 +660,11 @@ function Family({ id }) {
   const s = useStyles();
   const [fam, setFam] = useState(null);
   const [said, setSaid] = useState("");
+  const [shut, setShut] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   const load = async () => {
-    setSaid("");
-    try { setFam(await api(`/api/safeguarding/concerns/${id}/family`)); } catch (e) { setSaid(say(e)); }
+    setSaid(""); setShut(null);
+    try { setFam(await api(`/api/safeguarding/concerns/${id}/family`)); }
+    catch (e) { const step = stepNeeded(e); setShut(step); if (!step) setSaid(say(e)); }
   };
   return (
     <div style={s.card}>
@@ -653,6 +674,7 @@ function Family({ id }) {
         <div><button type="button" style={s.secondary} onClick={load} data-testid="sg-family">Show the parents and contacts</button></div>
       </>}
       <Refused said={said}/>
+      {shut && <Covered step={shut} onRetry={load}/>}
       {fam && <>
         {(fam.guardians ?? []).map((g) => <p key={g.linkId} style={s.body}>{g.name} ({g.relationship}) · {g.email}</p>)}
         {!(fam.guardians ?? []).length && <p style={s.small}>No verified parent is on record.</p>}
@@ -701,7 +723,7 @@ function Notes({ c, onDone }) {
 
 function Shares({ c, role, onDone }) {
   const s = useStyles();
-  const users = useRows("users", role);
+  const { rows: users } = useLive("users", role);
   const people = users.filter((u) => u.school === c.schoolId && !u.player && u.id !== c.subjectPerson?.id && u.status === "active");
   const soon = () => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const [f, setF] = useState({ withPersonId: "", what: ["summary"], until: soon(), reason: "" });
@@ -805,15 +827,19 @@ function SharedWithMe({ id, onBack }) {
   const s = useStyles();
   const [sh, setSh] = useState(null);
   const [error, setError] = useState("");
+  const [shut, setShut] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let off = false;
-    api(`/api/safeguarding/shares/${id}`).then((r) => { if (!off) setSh(r); }).catch((e) => { if (!off) setError(say(e)); });
+    api(`/api/safeguarding/shares/${id}`).then((r) => { if (!off) { setSh(r); setShut(null); } })
+      .catch((e) => { if (!off) { const step = stepNeeded(e); setShut(step); if (!step) setError(say(e)); } });
     return () => { off = true; };
-  }, [id]);
+  }, [id, nonce]);
   return (
     <div className="os-page" style={s.page} data-testid="sg-share-open">
       <div><button type="button" className="pressBtn" style={s.secondary} onClick={onBack}><Icon name="chevron-left"/> {pageName("safeguarding")}</button></div>
       <Refused said={error}/>
+      {shut && <div style={s.card}><Covered step={shut} onRetry={() => setNonce((n) => n + 1)}/></div>}
       {sh && (
         <div style={s.card}>
           <h1 style={s.h2}>Shared with you by {sh.sharedBy}</h1>

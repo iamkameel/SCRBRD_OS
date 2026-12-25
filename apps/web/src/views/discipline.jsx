@@ -3,6 +3,8 @@ import { humanDay } from "../lib/format.js";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
+import { NEEDED, actWords, isCovered } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { filesConduct } from "../rbac/conduct.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
@@ -44,11 +46,11 @@ const REFUSAL = {
   body_too_long: "The account is longer than 4,000 characters.",
   nothing_to_change: "Nothing to change.",
 };
-const refusal = (e) =>
+const refusal = (e) => actWords(e,
   REFUSAL[e?.code]
   ?? (e?.status === 401 ? "Your session has ended — sign in again. Nothing was recorded."
     : e?.status ? `Not recorded — the server said ${e.code || `HTTP ${e.status}`}.`
-    : "Could not reach the server. Nothing was recorded.");
+    : "Could not reach the server. Nothing was recorded."));
 
 const STATE_TONE = themed(() => ({ open: D.amber, concluded: D.emerald, withdrawn: D.textMuted }));
 
@@ -191,7 +193,7 @@ function RecordMatter({ playerId, onFiled }) {
 function ConductTab({ player, role }) {
   const [nonce, setNonce] = useState(0);
   const live = signedIn();
-  const { rows, loading, error } = useLive("disciplinary_records", role, nonce, { playerId: player.id });
+  const { rows, loading, error, step } = useLive("disciplinary_records", role, nonce, { playerId: player.id });
   const { rows: matches } = useLive("matches", role);
   const canWrite = filesConduct(role);
 
@@ -209,12 +211,14 @@ function ConductTab({ player, role }) {
   // Narrowed by the server already; filtered again because the list is about
   // this boy and nothing else should ever render under his name.
   const mine = rows.filter((m) => m.playerId === player.id);
+  // Kept shut by the second sign-in step: not "none", and not a count of 0.
+  const shut = mine.length === 0 && (error === NEEDED || isCovered({ step })) ? step : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }} data-testid="conduct-tab">
       <Card sx={{ padding: "14px" }} data-testid="conduct-list">
         <div style={{ display: "flex", alignItems: "baseline", gap: "10px", marginBottom: "4px" }}>
           <div style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textPrimary }}>Disciplinary record</div>
-          {!loading && !error && (
+          {!loading && !error && !shut && (
             <div style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }} data-testid="conduct-count">
               {mine.length} {mine.length === 1 ? "matter" : "matters"}
             </div>
@@ -225,6 +229,8 @@ function ConductTab({ player, role }) {
         </div>
         {loading ? (
           <EmptyState loading what="the record"/>
+        ) : shut ? (
+          <Covered step={shut} compact onRetry={() => setNonce((n) => n + 1)} testId="conduct-covered"/>
         ) : error ? (
           <EmptyState error={error} what="the record" onRetry={() => setNonce((n) => n + 1)}/>
         ) : mine.length === 0 ? (

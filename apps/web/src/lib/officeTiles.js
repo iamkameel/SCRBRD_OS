@@ -32,7 +32,7 @@
  * Pure, so it is proved under plain node (apps/web/test/office.test.mjs).
  */
 import { OFFICE, SOURCE } from "./queue.js";
-import { couldNotRead } from "./readState.js";
+import { keptWords, couldNotRead } from "./readState.js";
 
 /**
  * @typedef {import("./queue.js").Row} Row
@@ -73,7 +73,7 @@ const officeWhen = (r) => (r?.age ? `no deadline · ${r.age}` : "no deadline");
 function termsTile(terms, base) {
   const { school } = base;
   if ("reading" in terms) return { ...base, state: "reading", count: null, fact: "Reading…", when: null, action: null };
-  if ("error" in terms) return { ...base, state: "could_not_read", count: null, fact: `${couldNotRead("the guardians' agreements")} (${terms.error})`, when: null,
+  if ("error" in terms) return { ...base, state: "could_not_read", count: null, fact: keptWords("the guardians' agreements", terms.error) ?? `${couldNotRead("the guardians' agreements")} (${terms.error})`, when: null,
     action: { kind: "retry", label: "Try again", school } };
   const { boys, agreed } = terms;
   if (boys === 0) return { ...base, state: "empty", count: null, fact: "No boys under 18 at the school yet", when: null, action: null };

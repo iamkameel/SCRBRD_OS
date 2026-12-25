@@ -139,6 +139,10 @@ console.log("\nG. A refusal in the route's own words");
 const boys = [{ id: "p1", name: "T Bekker" }, { id: "p2", name: "T Bekkers" }, { id: "p3", name: "B Khumalo" }];
 const age = "B Khumalo is 14 on 1 January and cannot play U13A: the limit is 13";
 ok("the age trigger names him", boyNamed(age, boys) === "p3");
+{
+  const said = refusalWords({ status: 400, code: "not_eligible", detail: "cannot select B Khumalo: not registered to play (pending_consent). A minor needs a verified guardian link and consent before he is selected" }, boys);
+  ok("a boy whose family has not agreed: the coach is told why and who can put it right, with no code word", said.boyId === "p3" && /^B Khumalo can't be picked yet: no parent or guardian has agreed/.test(said.words) && /Nothing was saved\.$/.test(said.words) && !/pending_consent/.test(said.words));
+}
 ok("the registration trigger names him", boyNamed("cannot select B Khumalo: not registered to play (unlinked). A minor needs a verified guardian link and consent before he is selected", boys) === "p3");
 ok("the dob trigger names him", boyNamed("cannot select B Khumalo for a U13A match: no date of birth on record, so eligibility cannot be checked", boys) === "p3");
 ok("the longest name wins", boyNamed("T Bekkers is 15 on 1 January", boys) === "p2");

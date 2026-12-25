@@ -23,6 +23,7 @@
  * the screen says so rather than inventing one.
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
+import { PHONE } from "./contacts-api.mjs";
 /** @import { RouteDeps, ApiResponse, Handler, CaughtError } from "../api-types.mjs" */
 
 const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
@@ -81,14 +82,34 @@ export function safeguardingRoutes({ pool, secret }) {
 
   return {
     // GET /api/safeguarding/contacts — the DSO card: who the DSOs are at my
-    // institutions (or, with none, above them), and the anonymous link.
+    // institutions (or, with none, above them), and the anonymous link. Each
+    // row also carries the number that school's union publishes for
+    // safeguarding (db/213), or nulls.
     contacts: handle(async (client) => {
-      const { rows } = await client.query(`select * from dso_contacts(null)`);
+      const { rows } = await client.query(
+        `select c.*, u.union_name, u.phone as union_phone
+           from dso_contacts(null) with ordinality as c(school_id, school_name, person_id, name, held_at, ord)
+           left join safeguarding_union_phone(null) u on u.school_id = c.school_id
+          order by c.ord`);
       return {
         rows: rows.map((/** @type {any} */ r) => ({ schoolId: r.school_id, schoolName: r.school_name, personId: r.person_id,
-                                 name: r.name, heldAt: r.held_at })),
+                                 name: r.name, heldAt: r.held_at, unionName: r.union_name ?? null, unionPhone: r.union_phone ?? null })),
         guardianAppUrl: guardianAppUrl(),
       };
+    }),
+
+    // POST /api/schools/:id/safeguarding-phone { phone } — the number a union
+    // publishes for safeguarding; blank takes it down. Whoever may change that
+    // union's details may set it: the policy on `school` decides, and an id
+    // that is no union's answers as one that is not the caller's to change.
+    setPhone: handle(async (client, req) => {
+      const phone = text(req.body?.phone)?.trim() ?? null;
+      if (phone && !PHONE.test(phone)) throw err("phone_invalid");
+      const { rows: [r] } = await client.query(
+        `update school set safeguarding_phone = $2 where id = $1 and kind in ('union', 'federation')
+         returning id, name, safeguarding_phone`, [req.params.id, phone]);
+      if (!r) throw err("not_permitted", 403);
+      return { schoolId: r.id, name: r.name, phone: r.safeguarding_phone };
     }),
 
     // POST /api/safeguarding/concerns — anybody signed in. The answer is a

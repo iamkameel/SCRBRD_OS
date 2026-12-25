@@ -21,6 +21,8 @@
  * to nobody else). Floors: nothing read under 12px, nothing pressed under
  * 44px.
  */
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -52,6 +54,7 @@ export function RecordLeaving({ role, player, onLeft }) {
   const [v, setV] = useState({ leftOn: today, kind: "", toSchoolId: "", note: "", publicNameOff: false, officeTells: false });
   // What the server says the leaving will do (GET …/leave-preview).
   const [pre, setPre] = useState(/** @type {any} */ (null));
+  const [nonce, setNonce] = useState(0);
   const [schools, setSchools] = useState(/** @type {{ id: string, name: string }[]} */ ([]));
   const [said, setSaid] = useState({ text: "", bad: false });
   const [busy, setBusy] = useState(false);
@@ -61,9 +64,9 @@ export function RecordLeaving({ role, player, onLeft }) {
     if (!open) return undefined;
     let live = true;
     setPre(null);
-    api(`/api/players/${player.id}/leave-preview`).then((r) => { if (live) setPre(r ?? null); }).catch(() => { if (live) setPre({ failed: true }); });
+    api(`/api/players/${player.id}/leave-preview`).then((r) => { if (live) setPre(r ? { ...r, kept: isCovered(r, "guardian.link.manage") ? stepOf(r) : null } : null); }).catch((e) => { if (live) setPre({ failed: true, step: stepNeeded(e) }); });
     return () => { live = false; };
-  }, [open, player.id]);
+  }, [open, player.id, nonce]);
   useEffect(() => {
     if (!open || v.kind !== "transferred" || schools.length) return undefined;
     let live = true;
@@ -120,6 +123,13 @@ export function RecordLeaving({ role, player, onLeft }) {
             <span>Take his name off public pages now</span>
           </label>
         )}
+        {/* The tick is kept shut by the second sign-in step: said, not left out. */}
+        {!mayTick && pre?.kept && holdsCapability(role, "guardian.link.manage") && (
+          <div data-testid="edit-leave-public-shut">
+            <span style={label()}>Take his name off public pages now</span>
+            <Covered step={pre.kept} compact onRetry={() => setNonce((n) => n + 1)} testId="edit-leave-public-covered"/>
+          </div>
+        )}
         <label htmlFor={ids.quiet} style={{ ...label(), display: "flex", gap: "10px", alignItems: "center", minHeight: "44px", cursor: "pointer" }}>
           <input id={ids.quiet} type="checkbox" checked={v.officeTells} data-testid="edit-leave-quiet"
             onChange={(e) => setV((x) => ({ ...x, officeTells: e.target.checked }))} style={{ width: "22px", height: "22px" }}/>
@@ -131,7 +141,8 @@ export function RecordLeaving({ role, player, onLeft }) {
             {leavingSays(player.name, { tellParents: !v.officeTells, signinYesEnds: pre?.signinYesEnds === true }).map((s) => <li key={s} style={note(false)}>{s}</li>)}
           </ul>
           {!pre && <p style={note(false)} data-testid="edit-leave-roles">Checking his roles at the school…</p>}
-          {pre?.failed && <p role="alert" style={note(true)} data-testid="edit-leave-roles">His roles could not be checked, so nothing can be recorded yet. Try again.</p>}
+          {pre?.step && <Covered step={pre.step} compact onRetry={() => setNonce((n) => n + 1)} testId="edit-leave-covered"/>}
+          {pre?.failed && !pre.step && <p role="alert" style={note(true)} data-testid="edit-leave-roles">His roles could not be checked, so nothing can be recorded yet. Try again.</p>}
           {pre && !pre.failed && (
             <p style={note(false)} data-testid="edit-leave-roles">
               {pre.roles?.length

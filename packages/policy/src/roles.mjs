@@ -69,6 +69,19 @@ export const SUBJECT_SCOPED_ROLES = Object.freeze(["guardian", "selfaccess", "en
  */
 export const NO_CODE_ROLES = Object.freeze(["guardian"]);
 
+/**
+ * The roles the second sign-in step (SECOND_STEP, db/209) never asks: coaches
+ * and side staff at the ground, families and pupils, and an umpire, who holds
+ * discipline.write only to file his report. Any other role holding a guarded
+ * capability is asked, a role added later included. Borrowed for a support
+ * hour, none of them is exempt. second_step_exempt() (db/209) names the same
+ * list.
+ */
+export const SECOND_STEP_EXEMPT = Object.freeze([
+  "coach", "assistantcoach", "teammanager", "fitness", "official",
+  "player", "selfaccess", "enquiry", "guardian",
+]);
+
 // The floor for anyone attached to a team. facility.read is here because
 // knowing WHERE a fixture is played is not sensitive — it is on the team
 // sheet — and withholding it left coaches, managers and assistants unable to

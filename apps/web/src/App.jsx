@@ -18,7 +18,7 @@ import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn } from "./lib/api.js";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
-import { useRows } from "./lib/live.js";
+import { useLive } from "./lib/live.js";
 import { SIGN_IN_TO_READ, dropNoticeFromAddress, noticeInAddress, useNotifications } from "./lib/notifications.js";
 import { useWaitingInvitations } from "./lib/invitations.js";
 import { Dock } from "./shell/Dock.jsx";
@@ -31,6 +31,7 @@ import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, loadSession, saveSession } from "./lib/persist.js";
 import { signOut, refreshProfile } from "./lib/session.js";
+import { openPhoneNext, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
 import { BackContext, openedInside, pageName, startTrail, trailStep } from "./lib/backStack.js";
@@ -129,6 +130,9 @@ const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "No
 const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
+// The second sign-in step: mounted only for somebody whose role it is for.
+const StepHost   = view(() => import("./views/stepHost.jsx"), "StepHost");
+const StepNotice = view(() => import("./views/stepHost.jsx"), "StepNotice");
 
 // What the main area shows for the moment between choosing a screen and its
 // chunk arriving. Kept inside <main> so the shell around it does not move.
@@ -248,6 +252,8 @@ export default function SCRBRD_OS() {
   /** A move nobody made (a session restored, an address arrived on, a page switched off): nothing goes on the trail. */
   const replacePage = (k, section = null) => moveTo({ type: "replace", key: k, section });
   const [collapsed, setCollapsed] = useState(false);
+  // Bumped by a lock: the page is drawn afresh, so what it had open is asked for again and kept shut.
+  const [locks, setLocks] = useState(0);
   // Lifted users state so ManagementView + SettingsView share the same source
   // of truth. Seeded from the read path rather than from the mock module: this
   // used to be `useState(USERS_INITIAL)`, which handed every screen the whole
@@ -257,7 +263,7 @@ export default function SCRBRD_OS() {
   // Bumped when a screen writes to the directory server-side, so the lifted
   // copy re-reads instead of showing the roster as it was before the write.
   const [userNonce, setUserNonce] = useState(0);
-  const directory = useRows("users", role, userNonce);
+  const { rows: directory } = useLive("users", role, userNonce);
   const [users,     setUsers]     = useState([]);
   const [userEdits, setUserEdits] = useState(false);
   // Local edits win once they exist, so a re-fetch does not discard what
@@ -938,6 +944,7 @@ export default function SCRBRD_OS() {
   // The phone's dock (slice 31; lib/dock.js): for everyone in the shell, the demonstration's spectator too. The
   // signed-out spectator never reaches the shell: his are the public pages, which draw none.
   const dock = isMobile;
+  const stepAsked = signedIn() && whoIsAsked().asked;
 
   return (
     <>
@@ -958,7 +965,7 @@ export default function SCRBRD_OS() {
               everything, for as long as there is no token. */}
           {!signedIn() && (
             <div role="status" data-testid="demo-banner" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:"12px",padding:"6px 16px",background:clr(D.amber,0.14),borderBottom:`1px solid ${D.amber}`,fontFamily:D.body,fontSize:"12px",color:D.textPrimary}}>
-              <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"0 8px"}}><StateLabel kind="demo" compact/><span>Nothing on these screens is a school's, and nothing is saved.</span></div>
+              <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"0 8px"}}><StateLabel kind="demo" compact/><span>You are not signed in. Nothing on these screens is a school's, and nothing is saved.</span></div>
               <button onClick={()=>setAppState("login")} className="pressBtn" data-testid="demo-banner-signin" style={{padding:"3px 10px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.amber}`,background:"transparent",color:D.textPrimary,fontFamily:D.head,fontSize:"12px",fontWeight:700,cursor:"pointer"}}>Sign in</button>
             </div>
           )}
@@ -972,7 +979,7 @@ export default function SCRBRD_OS() {
                 says which view has loaded and moves focus here (above). */}
             <Suspense fallback={<Loading what="this page"/>}>
               <ViewChange page={shown} title={NAV_META[shown]?.label ?? page}/>
-              <ErrorBoundary key={page} name={NAV_META[page]?.label ?? "page"}>
+              <ErrorBoundary key={`${page} ${locks}`} name={NAV_META[page]?.label ?? "page"}>
                 {/* Today, Matches, Team, School and Platform (EXPERIENCE_PASS §1.3): the home's sections over the screen, each section the
                     destination it came from, drawn only where this reader reaches it (design/homes.js). */}
                 {FRAMED.includes(homeOf(shown)) && !(shown === "matches" && onFixture) && (
@@ -980,6 +987,7 @@ export default function SCRBRD_OS() {
                     <HomeBar home={homeOf(shown)} role={role} section={shown} onSection={(k) => { if (thing) { setThing(null); toApp(); } navTo(k); }} onNav={navTo} scroll invites={invitesWaiting}/>
                   </div>
                 )}
+                {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
                 <BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider>
               </ErrorBoundary>
             </Suspense>
@@ -989,6 +997,7 @@ export default function SCRBRD_OS() {
             pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
         {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
         {push}
+        {stepAsked && <Suspense fallback={null}><StepHost role={role} onLocked={() => { forgetReads(); setLocks((n) => n + 1); }}/></Suspense>}
       </div>
     </>
   );

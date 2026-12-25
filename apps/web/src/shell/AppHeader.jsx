@@ -1,9 +1,11 @@
+import { isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NAV_META, ROLES, ROLE_FAMILIES, canonicalRole } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
 import { useDock, useMenuItems } from "../lib/homeNav.js";
 import { useNotifications } from "../lib/notifications.js";
 import { Icon } from "../ui/icons.jsx";
+import { LockNow } from "../ui/lockNow.jsx";
 
 // Opened by a tap, so it is not in the first download (the entry chunk is held to a ceiling, tools/check-bundle.mjs).
 const GlobalSearch = lazy(() => import("./GlobalSearch.jsx").then((m) => ({ default: m.GlobalSearch })));
@@ -36,8 +38,10 @@ const GlobalSearch = lazy(() => import("./GlobalSearch.jsx").then((m) => ({ defa
 function AppHeader({ role, persona = null, wide = false, demo = false, home, onNav, onRoleChange = () => {}, userName = null, active = null, onSignOut = null, onOpen = null }) {
   // The unread badge is the SERVER's count of the notices it agreed to send this person (my_notifications, db/89),
   // from the one store every badge reads. Null while uncounted: no badge rather than a number nobody counted.
-  const { unread: counted } = useNotifications(role);
+  const { unread: counted, list: notices } = useNotifications(role);
   const unread = counted ?? 0;
+  // Notices the second sign-in step keeps back: said, never counted here.
+  const kept = isCovered(notices) ? ". Some are locked" : "";
   const [searchOpen, setSearchOpen] = useState(false);
   const searchBtn = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const staff = !persona;
@@ -110,9 +114,10 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
 
         {/* 2. The bell, with the server's one count. */}
         <button type="button" onClick={() => onNav(bellTo)} className="pressBtn os-state" data-testid="topbar-alerts"
-          aria-label={unread > 0 ? `${bellWord}, ${unread} unread` : bellWord} aria-current={active === bellTo ? "page" : undefined}
+          aria-label={(unread > 0 ? `${bellWord}, ${unread} unread` : bellWord) + kept} aria-current={active === bellTo ? "page" : undefined}
           style={{ ...quiet(active === bellTo), position: "relative", fontSize: "18px" }}>
           <Icon name="bell"/>
+          {kept && <span data-testid="topbar-alerts-locked" aria-hidden="true" style={{ position: "absolute", bottom: "4px", right: "4px", display: "inline-flex", fontSize: "12px", color: T.content.primary }}><Icon name="lock" size="12px"/></span>}
           {unread > 0 && <span data-testid="topbar-alerts-badge" aria-hidden="true" style={{ position: "absolute", top: "2px", right: 0, background: T.semantic.critical, color: T.surface.canvas, borderRadius: D.pill, padding: "0 4px", fontFamily: D.mono, fontSize: "12px", lineHeight: 1.25, fontWeight: 700, minWidth: "16px", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{unread}</span>}
         </button>
 
@@ -255,6 +260,7 @@ function AccountMenu({ name, demo, role, active, onNav, onSignOut, onRoleChange,
               <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name={e.icon}/></span>{e.word}
             </button>
           ))}
+          <LockNow menu style={itemStyle()} onDone={() => { setOpen(false); btn.current?.focus(); }}/>
           {onSignOut && (
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => go(onSignOut)} className="pressBtn os-state" data-testid="header-signout" style={itemStyle()}>
               <span aria-hidden="true" style={{ display: "flex", color: T.content.secondary }}><Icon name="log-out"/></span>Sign out

@@ -254,6 +254,14 @@ const WALKS = [
   // enabled, he signs in again; the principal and the DSO refused; nobody
   // acts on their own account.
   "accounts",
+  // The second sign-in step on the wire (db/209): every GET route as every role
+  // it is asked of, with the step off, not passed and passed, against the list of
+  // what it keeps shut (tools/second-step-covered.json).
+  "second-step",
+  // Its keys over the wire (db/212, auth/second-step-api.mjs), signed as a phone signs:
+  // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
+  // once, wrong tries counted across requests, and the step turned on.
+  "second-step-keys",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
   // db/109): the office's child_links read and who reads nothing; the revoke
   // route's refusals; a revocation with its kind and reason, the parent's
@@ -804,6 +812,15 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // the design's never-words, the hairline still under reduced motion, a
   // director refused by the server in words, four register states and no fifth.
   "browser-skills-history",
+  // The second sign-in step on the screens (db/209 to db/212): on, with nobody
+  // passed, each screen it keeps something shut on says so and never says
+  // there is nothing; passed, each opens; a coach, a parent and a pupil see
+  // none of it. Turns the step off at the end.
+  "browser-second-step",
+  // ...and passed: each person's phone (Chromium's virtual authenticator) set up,
+  // confirmed on a call, touched, locked, lost; printed codes; the owner's secret
+  // and turning it on. Leaves the step off and no key behind.
+  "browser-second-step-phone",
   // GA-I27 slice 2 (C4): coaching points from a browser — "Make a coaching
   // point of this" from S5 in the drawer and from a dot on the strip, the
   // field refusing a never-word and another boy's name, S13 in the drawer,

@@ -492,6 +492,7 @@ const SUITES = [
   // disabled, failed, stale and partial each say something different, retry
   // re-runs the same read, and useSkills no longer throws its state away.
   ["readstate", "apps/web/test/readstate.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["second-step-screens", "apps/web/test/second-step.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // GA-I19 slice 0 (D7): the Injuries screen's phase and severity words are the
   // database's (the CHECKs read from db/00), and its counts follow phase.
   ["injuries", "apps/web/test/injuries.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -569,6 +570,8 @@ const SUITES = [
   // The exchange's rate limits, sized for a school behind one address, and
   // the walk's signing key never the default.
   ["signin-api", "services/api/auth/signin-api.test.mjs"],
+  // The second sign-in step's passkeys: real signatures, good and bad, and its routes.
+  ["second-step-api", "services/api/auth/second-step-api.test.mjs"],
   // The pad's resume credential (SCRBRD-078): the device signs, the server
   // verifies, and a signed request reaches five routes and nothing else.
   ["pad-resume", "services/api/auth/pad-resume.test.mjs"],

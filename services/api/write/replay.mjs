@@ -35,6 +35,7 @@
  */
 import { createHash } from "node:crypto";
 import { runAsUnit } from "../auth/auth-db.mjs";
+import { isRefusal, stepWanted } from "../auth/second-step.mjs";
 /** @import { Pool } from "../api-types.mjs" */
 
 /** How long a second copy of a request waits for the first to finish. */
@@ -135,6 +136,10 @@ export async function keyedWrite({ pool, secret, bearer, key, route, fp, run }) 
     //    does a refusal in UNKEPT, whose body names what must not be kept.
     const body = /** @type {{ error?: unknown } | null} */ (answer?.body ?? null);
     if (!answer || answer.status >= 500 || UNKEPT.includes(String(body?.error ?? ""))) return { commit: false, value: /** @type {Outcome} */ ({ kind: "ran", answer, committed: false }) };
+    //    Nor does a refusal given while the second sign-in step waits to be
+    //    passed (db/209): the same post, sent again after it, must be asked
+    //    afresh, not answered "no" from here. What the handler wrote stands.
+    if (isRefusal(answer.status, body) && stepWanted(principal.step)) return { commit: true, value: /** @type {Outcome} */ ({ kind: "ran", answer, committed: true }) };
     await c.query(`insert into request_replay (person_id, key, route, status, body)
                    values (app_user_id(), $1, $2, $3, $4)`,
                   [key, `${route} sha256:${fp}`, answer.status, JSON.stringify(answer.body ?? null)]);

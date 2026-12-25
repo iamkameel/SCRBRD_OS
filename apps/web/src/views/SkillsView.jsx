@@ -1,4 +1,6 @@
 
+import { isCovered } from "../lib/secondStep.js";
+import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
@@ -322,7 +324,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                 }}>
                   <Avatar name={p.name} size={32} color={selPlayer.id===p.id?D.violet:D.textMuted}/>
                   <div style={{flex:1,textAlign:"left"}}>
-                    <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:selPlayer.id===p.id?600:400,color:selPlayer.id===p.id?D.textPrimary:D.textSecondary}}>{p.name.split(" ").pop()}</div>
+                    <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:selPlayer.id===p.id?600:400,color:selPlayer.id===p.id?D.textPrimary:D.textSecondary}}>{p.name}</div>
                     <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{p.team}</div>
                     {!s&&<div data-testid={`unassessed-${p.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Not assessed yet</div>}
                   </div>
@@ -371,7 +373,7 @@ function SkillsView({ role, child = null, onNav = null }) {
               Both halves are always shown. A single adjusted number cannot
               answer the question a coach asks first, in front of a parent,
               which is what moved it. */}
-          {readState(ratingsRead,{what:"the rating"}).state==="failed"&&(
+          {["failed","covered"].includes(readState(ratingsRead,{what:"the rating"}).state)&&(
             <Card sx={{marginBottom:"14px"}}><ReadState compact testId="rating-read-state" read={readState(ratingsRead,{what:"the rating"})} onRetry={retry}/></Card>
           )}
           {rating&&(BATTING_OR_BOWLING.some(d=>rating[d]?.value!=null))&&(
@@ -433,7 +435,8 @@ function SkillsView({ role, child = null, onNav = null }) {
               Narrower than everything above it: the pupil reads his own
               attribute scores and never this. Shown only to a reader whose
               capability returned rows at all. */}
-          {readState(notesRead,{what:"the development notes"}).state==="failed"&&(
+          {(notes.length>0||!isCovered(notesRead))&&<CoveredWhere from={notesRead.rows.length||isCovered(notesRead)?notesRead:ratingsRead.rows.length?ratingsRead:null} only={["player.note.read"]} compact onRetry={retry} testId="skills-covered"/>}
+          {["failed","covered"].includes(readState(notesRead,{what:"the development notes"}).state)&&(
             <Card sx={{marginBottom:"14px"}}><ReadState compact testId="notes-read-state" read={readState(notesRead,{what:"the development notes"})} onRetry={retry}/></Card>
           )}
           {(notes.length>0||canEdit)&&(
@@ -510,18 +513,18 @@ function SkillsView({ role, child = null, onNav = null }) {
                   much — and the form says that out loud rather than letting a
                   coach assume the words did it. */}
               <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,margin:"12px 0 6px",lineHeight:1.5}}>
-                Optional. Nothing reads the text — if this note should move a rating, say which and by how much.
+                Most notes stop here. If this one should also change a rating, choose which, and by how much.
               </div>
               <div style={{display:"flex",gap:"8px",alignItems:"center"}}>
                 <select value={noteDisc} onChange={(e)=>setNoteDisc(e.target.value)} aria-label="Discipline"
-                  style={{padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
+                  style={{minHeight:"44px",padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
                           color:D.textPrimary,fontFamily:D.body,fontSize:T.role.control.fontSize}}>
                   <option value="">No effect on a rating</option>
                   {Object.keys(DISCIPLINES).map(d=><option key={d} value={d}>{d}</option>)}
                 </select>
                 <select value={noteAdj} onChange={(e)=>setNoteAdj(e.target.value)} aria-label="Adjustment"
                   disabled={!noteDisc}
-                  style={{padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
+                  style={{minHeight:"44px",minWidth:"72px",padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
                           color:D.textPrimary,fontFamily:D.body,fontSize:T.role.control.fontSize}}>
                   <option value="">—</option>
                   {Array.from({length:NOTE_ADJUSTMENT_LIMIT*2+1},(_,i)=>i-NOTE_ADJUSTMENT_LIMIT)
@@ -541,7 +544,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                   finally { setBusy(false); }
                 }}>{busy?"Saving…":"Save note"}</Btn>
                 <button onClick={()=>{setNoting(false);setNoteText("");}} className="pressBtn"
-                  style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Cancel</button>
+                  style={{minHeight:"44px",padding:"0 12px",background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Cancel</button>
               </div>
             </Modal>
           )}

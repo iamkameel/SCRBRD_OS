@@ -1,3 +1,4 @@
+import { lockedAct } from "../lib/secondStep.js";
 import { useMemo, useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { D, T, px, themed } from "../design/tokens.js";
@@ -66,6 +67,7 @@ const DUTY = themed(() => ({
 // (restoring authority also asks whether you may appoint that role), and a
 // refusal comes back here as a sentence.
 const DUTY_REFUSAL = {
+  get second_step_needed() { return lockedAct(); },
   not_permitted:       "Only the school office can do that for this duty.",
   reason_required:     "Say why — the reason is kept with the record.",
   reason_too_long:     "Keep the reason under 2,000 characters.",

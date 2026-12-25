@@ -428,6 +428,8 @@ try {
   group("Edit name, for the principal: his senior staff, and nobody else");
   const hd = await open();
   ok("the principal signs in and opens Users", await signIn(hd.page, PRINCIPAL) && await toUsers(hd.page));
+  ok("...and is offered no Sign-in code on any row: he may give roles, and the server issues him no code",
+     (await hd.page.locator('[data-testid^="add-role-"]').count()) > 0 && (await hd.page.locator('[data-testid^="issue-code-"]').count()) === 0);
   for (const [who, email, n] of [["the DSO", DSO, 1], ["the office", OFFICE, 1], ["the coach", COACH, 0], ["a parent", PARENT, 0], ["a pupil", PUPIL, 0], ["himself", PRINCIPAL, 0]]) {
     ok(`Edit name is ${n ? "" : "not "}offered beside ${who}`, await tid(hd.page, `account-name-${await idOf(hd.page, email)}`).count() === n);
   }

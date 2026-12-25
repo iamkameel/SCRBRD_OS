@@ -1,3 +1,5 @@
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { compareTeams, teamsForLevel } from "@scrbrd/policy/teams";
 import { ROLES } from "../design/roles.js";
@@ -305,6 +307,7 @@ function RegisterList({ school, mayWrite, nonce, onChanged }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
   const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(/** @type {string | null} */ (null));
+  const [kept, setKept] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
 
@@ -313,8 +316,8 @@ function RegisterList({ school, mayWrite, nonce, onChanged }) {
     setRows(null); setProblem("");
     api(`/api/register/${encodeURIComponent(school)}?state=${encodeURIComponent(state)}`)
       // A listed row tells Today's set-up list that "List your staff" is done (lib/setupList.js, Slice 6).
-      .then((r) => { if (!off) { setRows(r?.rows ?? []); if (state === "open" && (r?.rows?.length ?? 0) > 0) learnSetup("staff", school, profile()?.user?.id); } })
-      .catch((e) => { if (!off) { setRows([]); setProblem(registerErrorWords(e)); } });
+      .then((r) => { if (!off) { setRows(r?.rows ?? []); setKept(isCovered(r) ? stepOf(r) : null); if (state === "open" && (r?.rows?.length ?? 0) > 0) learnSetup("staff", school, profile()?.user?.id); } })
+      .catch((e) => { if (!off) { setRows([]); setKept(stepNeeded(e)); if (!stepNeeded(e)) setProblem(registerErrorWords(e)); } });
     return () => { off = true; };
   }, [school, state, nonce]);
 
@@ -341,7 +344,8 @@ function RegisterList({ school, mayWrite, nonce, onChanged }) {
       {problem && <div role="alert" data-testid="register-list-problem" style={{ ...SUB(), color: textOn(D.rose), marginBottom: "8px" }}>{problem}</div>}
       {done && <div role="status" data-testid="register-withdrawn" style={{ ...SUB(), color: textOn(D.emerald), fontWeight: 600, marginBottom: "8px" }}>{done}</div>}
       {rows === null && <div style={SUB()}>Loading…</div>}
-      {rows && rows.length === 0 && !problem && (
+      {kept && <Covered step={kept} compact testId="register-covered"/>}
+      {rows && rows.length === 0 && !problem && !kept && (
         <EmptyState icon="users" message={`Nobody is ${label} on this register.`}/>
       )}
       {rows && rows.length > 0 && (

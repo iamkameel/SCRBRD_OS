@@ -20,6 +20,7 @@
  * in the app, and a message is the coach's own, typed into his own phone's app
  * to the boy's own parent, with the boy's first name only.
  */
+import { LOCKED_ACT } from "./secondStep.js";
 import { roleGrants, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 import { unanswered } from "./cockpit.js";
 import { dayWords } from "./queue.js";
@@ -145,6 +146,7 @@ export function contactMessage({ sender, team, school, boyFirst, fixture }) {
 
 /** The server's refusals, as sentences. @type {Readonly<Record<string, string>>} */
 export const REFUSAL_WORDS = Object.freeze({
+  second_step_needed: LOCKED_ACT,
   not_permitted: "You can't open this boy's contacts. The office keeps them.",
   not_his_fixture: "This fixture isn't his side's, so there is nothing to chase here.",
   already_answered: "He has answered since this list was drawn. Nothing to chase.",
