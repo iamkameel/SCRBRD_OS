@@ -56,6 +56,9 @@ const SUITES = [
   ["squad-answers","apps/web/test/squad-answers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
+  // db/232: identity numbers sealed. The checks before sealing, and the key ring.
+  ["identity-number", "packages/policy/test/identity-number.test.mjs"],
+  ["key-ring", "services/api/crypto/key-ring.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],
   // db/172: the century in SQL held to sa-id.mjs, on db/99 §147's one list.
   ["sa-id-sql-pin", "packages/policy/test/sa-id-sql-pin.test.mjs"],
