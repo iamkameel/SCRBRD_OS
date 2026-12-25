@@ -16,8 +16,8 @@ import { sidesLine } from "../../lib/matchCentre.js";
 import { Card } from "../../ui/primitives.jsx";
 import { BigButton, sayStyle } from "./big.jsx";
 
-/** @param {{ matches: any[], onNav: (to: string, section?: string | null) => void, onChanged?: () => void }} p */
-export function GroundDecide({ matches, onNav }) {
+/** @param {{ matches: any[], onOpen: (match: any) => void }} p */
+export function GroundDecide({ matches, onOpen }) {
   const rows = toDecide(useGroundWords(), Date.now());
   const [asking, setAsking] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(false);
@@ -50,7 +50,7 @@ export function GroundDecide({ matches, onNav }) {
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: w.word === "cant" && !w.stoodAt ? "1fr 1fr 1fr" : "1fr 1fr", gap: "8px" }}>
             <BigButton kind="stop" disabled={busy} data-testid="ground-decide-off" onClick={() => setAsking(w.matchId)}>Call off</BigButton>
-            <BigButton disabled={busy} data-testid="ground-decide-move" onClick={() => onNav("matches")}>Move</BigButton>
+            <BigButton disabled={busy} data-testid="ground-decide-move" onClick={() => onOpen(m)}>Move</BigButton>
             {w.word === "cant" && !w.stoodAt && <BigButton disabled={busy} data-testid="ground-decide-wait" onClick={() => act(w.matchId, `/api/matches/${w.matchId}/ground-word/wait`, { wordId: w.wordId })}>Wait</BigButton>}
           </div>
         )}

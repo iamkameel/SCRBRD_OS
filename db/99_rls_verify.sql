@@ -72470,7 +72470,7 @@ $m130$;
   BEGIN
     PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V221 Home', 'v212-g'), (gen_random_uuid(), 'V221 Away', 'v212-gg'), (gen_random_uuid(), 'V221 Third', 'v212-ggg')$q$);
     sch := _v212_school('g'); oth := _v212_school('gg');
-    PERFORM _v212_role('gman', 'facilities', sch); PERFORM _v212_role('gdir', 'dos', sch); PERFORM _v212_role('gcoach', 'coach', sch);
+    PERFORM _v212_role('gman', 'facilities', sch); PERFORM _v212_role('gdir', 'directorofsport', sch); PERFORM _v212_role('gcoach', 'coach', sch);
     PERFORM _v212_role('gaway', 'coach', oth); PERFORM _v212_role('gman2', 'facilities', oth); PERFORM _v212_role('gthird', 'coach', _v212_school('ggg'));
     PERFORM _v212_do(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V221 Oval'')', sch));
     g := _v212_sql('SELECT id FROM ground WHERE name = ''V221 Oval''')::uuid;
@@ -72511,9 +72511,9 @@ $m130$;
     PERFORM _assert(_v221_say('gman', 'ready', p_held => '1 minute') = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
 
     -- (late) the time passes: silence, neither ready nor off.
+    PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready''');
     PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''2 hours'', next_at = now() - interval ''1 minute'' WHERE word = ''not_yet''');
     PERFORM _assert(_v221_reads('gcoach', m) LIKE 'not_yet|No word yet from the ground. It was due at %', '§201 (late): what a missed time says');
-    PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready''');
 
     -- (can't) in doubt, closed for that day, the earlier notices gone, and the match as it was.
     PERFORM _assert(_v221_say('gman', 'cant') = 'done/true' AND _v221_reads('gaway', m) LIKE 'cant|In doubt: the ground can''t be played on. The school is deciding.|-|%', '§201 (can''t): the sentence');
@@ -72540,7 +72540,7 @@ $m130$;
     PERFORM _assert(_v212_sql('SELECT count(*) FROM ground_word') = '4', '§201 (ready): a word went missing');
 
     -- (toss) from the toss the ground is the umpires': no sentence of his, and his notices go.
-    PERFORM _v212_do(format('INSERT INTO match_toss (match_id, won_by, decision) VALUES (%L, ''home'', ''bat'')', m));
+    PERFORM _v212_do(format('INSERT INTO match_toss (match_id, school_id, won_by, decision) VALUES (%L, %L, ''home'', ''bat'')', m, sch));
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM ground_word_now(ARRAY[m])) AND _v221_told(m) = '0/8', '§201 (toss): he still speaks for it');
     PERFORM _assert(public_ground_word(m) IS NULL, '§201 (public): a fixture nobody published');
   END;
