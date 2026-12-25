@@ -279,12 +279,18 @@ try {
        const g = r?.closest("section"); return !!s && !!r && g?.getAttribute("aria-label") === "On the field" && g.contains(s)
          && [...g.querySelectorAll("button[data-testid]")].slice(0, 2).map((b) => b.dataset.testid).join() === "pad-changed-ends,pad-retire-hurt"; }),
      item);
-  ok("...seen as the menu opens: nobody scrolls for a hurt batter", await page.evaluate(() => {
+  await closeSheet();
+  // On a phone, as it is used: seen whole as the menu opens.
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+  await tap("pad-menu");
+  ok("...seen as the menu opens at 390: nobody scrolls for a hurt batter", await page.evaluate(() => {
     const r = document.querySelector('[data-testid="pad-retire-hurt"]'), b = r.getBoundingClientRect();
     const at = document.elementFromPoint(b.left + b.width / 2, b.bottom - 4);
     return b.top >= 0 && b.bottom <= window.innerHeight && !!at && (r === at || r.contains(at));
   }));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/menu-as-opened-390.png` });
   await closeSheet();
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(400);
   await shoot("1-menu", async () => { await tap("pad-menu"); await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded(); },
     async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(300); });
   // Shot (RETIRE_SHOTS only) before the walk opens it: opened, chosen, closed unrecorded.
