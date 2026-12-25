@@ -171,7 +171,7 @@ try {
   ok("...and the next fixture here, after today", /Next here:.*10:00/.test(await tid(gk.page, "gk-next").innerText()) && /2XI|Grounds Walk Next XI/.test(await tid(gk.page, "gk-next").innerText()),
      await tid(gk.page, "gk-next").innerText());
   const kids = (await dbq(`select full_name from player where school_id = $1`, [HIL])).map((r) => r.full_name);
-  ok("he is told, on the screen, who hears his word, and that the rest is a record", /goes to the school and both sides/.test(await tid(k.page, "gk-who-is-told").innerText()));
+  ok("he is told, on the screen, who hears his word, and that the rest is a record", /Your word on a ground goes to the school and both sides\./.test(day));
   ok("...and who sees what he records", /The school sees what you record here, with your name\./.test(day));
   ok("no child is named on it", !kids.some((n) => day.includes(n)));
   await floors(gk.page, "Today's grounds @390");
