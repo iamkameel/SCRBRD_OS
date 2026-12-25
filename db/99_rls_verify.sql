@@ -74017,6 +74017,93 @@ $m130$;
   PERFORM set_config('app.scope', '', true);
   -- └── db/224 (section 204) ─────────────────────────────────────────
 
+  -- ┌── db/229 (section 209) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§209 Where he is going, who drives, who is on the bus (db/229)');
+  --   (ground)  the name to exactly those who read the fixture, less a pupil and a parent; never a row of `ground`
+  --   (driver)  the driver's name to exactly those who read the trip; the list of drivers to whoever books there
+  --   (list)    why the list is or isn't there, in step with trip_contacts(), and never a name
+  DECLARE
+    sch uuid; oth uuid; g uuid; m uuid; m2 uuid; t uuid; t2 uuid; boy uuid; mate uuid; lad uuid; v text; r record; n int; seen int := 0;
+    roles constant text[] := ARRAY['principal', 'directorofsport', 'schooladmin', 'sportsadmin', 'coach', 'assistantcoach', 'teammanager', 'medical', 'fitness', 'dso',
+                                   'official', 'scorer', 'media', 'analyst', 'scout', 'spectator', 'finance', 'sponsorship', 'facilities', 'transportcoordinator', 'driver'];
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V229 Home', 'v212-wh'), (gen_random_uuid(), 'V229 Away', 'v212-wa')$q$);
+    sch := _v212_school('wh'); oth := _v212_school('wa');
+    PERFORM _v212_role('fdos', 'directorofsport', oth);
+    FOREACH v IN ARRAY roles LOOP
+      PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, %L, %L, ''none'', true)', sch, 'v212.w' || v || '@example.invalid', 'V212 ' || initcap('w' || v)));
+      PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, %L, %L, %L, sa_today() - 30)', _v212_id('w' || v), v, sch,
+                              CASE WHEN v IN ('coach', 'assistantcoach', 'teammanager') THEN '1XI' END));
+    END LOOP;
+    PERFORM _v212_role('waway', 'coach', oth); PERFORM _v212_role('wother', 'driver', sch); PERFORM _v212_role('wgone', 'driver', sch);
+    PERFORM _v212_role('wfar', 'driver', oth); PERFORM _v212_role('wended', 'driver', sch);
+    PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('wgone')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L', _v212_id('wended')));
+    boy := _v219_boy('wboy', sch, '1XI'); mate := _v219_boy('wmate', sch, '1XI'); lad := _v219_boy('wlad', oth, '1XI');
+    g := _v212_sql(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V229 Oval'') RETURNING id', sch));
+    m := _v212_sql(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, ground_id) VALUES
+      (%L, ''1XI'', %L, ''1XI'', ''V229 Away'', now(), ''cricket'', ''T20'', 20, ''scheduled'', %L) RETURNING id', sch, oth, g));
+    m2 := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status, ground_id) VALUES
+      (%L, ''1XI'', ''V229 Later'', now() + interval ''9 days'', ''cricket'', ''T20'', 20, ''scheduled'', %L) RETURNING id', sch, g));
+    t  := _v212_sql(format('INSERT INTO trip (match_id, school_id, driver_id, depart_at) VALUES (%L, %L, %L, now()) RETURNING id', m, sch, _v212_id('wdriver')));
+    t2 := _v212_sql(format('INSERT INTO trip (match_id, school_id, driver_id, depart_at) VALUES (%L, %L, %L, now() + interval ''9 days'') RETURNING id', m2, sch, _v212_id('wdriver')));
+
+    -- (ground), (driver): each reader against the policies themselves.
+    FOR v IN SELECT unnest(roles || ARRAY['away', 'other', 'far', 'pwboy', 'pwlad']) LOOP
+      PERFORM _as(_v212_id(CASE WHEN v LIKE 'pw%' THEN v ELSE 'w' || v END));
+      SELECT EXISTS (SELECT 1 FROM match x WHERE x.id = m) AS fixture, fixture_ground_name(m) AS ground, EXISTS (SELECT 1 FROM trip x WHERE x.id = t) AS trip, trip_driver_name(t) AS who INTO r;
+      PERFORM _assert(r.ground IS NOT DISTINCT FROM CASE WHEN r.fixture AND v NOT LIKE 'pw%' THEN 'V229 Oval' END, format('§209 (ground): %s reads the fixture: %s, the ground: %s', v, r.fixture, r.ground));
+      PERFORM _assert(r.who IS NOT DISTINCT FROM CASE WHEN r.trip THEN 'V212 Wdriver' END, format('§209 (driver): %s reads the trip: %s, the driver: %s', v, r.trip, r.who));
+      seen := seen + r.fixture::int + 100 * r.trip::int;
+    END LOOP;
+    PERFORM _assert(seen % 100 >= 18 AND seen / 100 >= 9, format('§209: too few readers to prove anything: %s', seen));
+    PERFORM _as(_v212_id('wofficial'));
+    PERFORM _assert(fixture_ground_name(m) = 'V229 Oval' AND (SELECT count(*) FROM ground x WHERE x.id = g) = 0, '§209 (ground): the umpire has no ground, or has its row');
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert(fixture_ground_name(m) = 'V229 Oval' AND (SELECT count(*) FROM ground x WHERE x.id = g) = 0, '§209 (ground): the driver has no ground, or has its row');
+    PERFORM _as(_v212_id('pwboy'));
+    PERFORM _assert((SELECT x.name FROM ground x WHERE x.id = g) = 'V229 Oval', '§209 (ground): a parent lost the name he had');
+
+    -- (driver) the list
+    FOREACH v IN ARRAY ARRAY['wtransportcoordinator', 'wschooladmin', 'wsportsadmin'] LOOP
+      PERFORM _as(_v212_id(v));
+      PERFORM _assert((SELECT string_agg(d.name, ', ' ORDER BY d.name) FROM school_drivers() d) = 'V212 Wdriver, V212 Wother', format('§209 (driver): %s is offered %s', v, (SELECT string_agg(d.name, ', ' ORDER BY d.name) FROM school_drivers() d)));
+    END LOOP;
+    FOREACH v IN ARRAY ARRAY['wcoach', 'wteammanager', 'wdriver', 'waway', 'wmedical', 'pwboy'] LOOP
+      PERFORM _as(_v212_id(v));
+      PERFORM _assert((SELECT count(*) FROM school_drivers()) = 0, format('§209 (driver): %s is given the drivers', v));
+    END LOOP;
+
+    -- (list) nobody on the sheet, then two boys, one with nobody to ring, and a visitor who is not on this bus
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert((SELECT concat_ws(' ', s.state, s.on_sheet) FROM trip_manifest_state(t) s) = 'no_sheet 0', '§209 (list): a bus with no sheet');
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home''), (%L, %L, ''home''), (%L, %L, ''away''), (%L, %L, ''home'')', m, boy, m, mate, m, lad, m2, boy));
+    PERFORM _v212_do(format('INSERT INTO emergency_contact (player_id, school_id, priority, name, relationship, phone) SELECT p.id, p.school_id, 1, ''V229 Aunt'', ''other'', ''0000000000'' FROM player p WHERE p.id IN (%L, %L)', boy, lad));
+    FOR v IN SELECT unnest(ARRAY['wdriver', 'wtransportcoordinator', 'wcoach', 'wteammanager', 'wschooladmin']) LOOP
+      PERFORM _as(_v212_id(v));
+      SELECT s.*, (SELECT count(DISTINCT c.player_id) FROM trip_contacts(t) c) AS rows INTO r FROM trip_manifest_state(t) s;
+      PERFORM _assert(r.on_sheet = 2 AND r.nobody_to_ring = 1 AND (r.state = 'open') = (r.rows = 1), format('§209 (list): %s is told %s, and is given %s', v, r.state, r.rows));
+      IF v IN ('wdriver', 'wtransportcoordinator') THEN PERFORM _assert(r.state = 'open', format('§209 (list): %s has no list on the day', v)); END IF;
+    END LOOP;
+    FOREACH v IN ARRAY ARRAY['wdriver', 'wtransportcoordinator'] LOOP
+      PERFORM _as(_v212_id(v));
+      SELECT s.*, (SELECT count(*) FROM trip_contacts(t2)) AS rows INTO r FROM trip_manifest_state(t2) s;
+      PERFORM _assert(r.state = 'not_yet' AND r.rows = 0 AND r.opens_on = sa_today() + CASE WHEN v = 'wdriver' THEN 8 ELSE 9 END, format('§209 (list): %s, nine days early: %s %s %s', v, r.state, r.opens_on, r.rows));
+    END LOOP;
+    FOREACH v IN ARRAY ARRAY['pwboy', 'wother', 'wfar', 'wofficial', 'wspectator', 'wfinance'] LOOP
+      PERFORM _as(_v212_id(v));
+      SELECT count(*) INTO n FROM trip_manifest_state(t);
+      PERFORM _assert(n = 0, format('§209 (list): %s is told of the bus', v));
+    END LOOP;
+    PERFORM _v212_do(format('UPDATE trip SET cancelled_at = now() WHERE id = %L', t));
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert(fixture_ground_name(m) IS NULL AND (SELECT s.state FROM trip_manifest_state(t) s) = 'cancelled', '§209 (ground): the driver of a trip called off still reads where');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/229 (section 209) ─────────────────────────────────────────
+
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
