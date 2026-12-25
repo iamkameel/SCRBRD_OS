@@ -25,7 +25,7 @@
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-role-tour.mjs            every role
- *   node tools/smoke-browser-role-tour.mjs 1/3                      a third of them (CI's shards)
+ *   node tools/smoke-browser-role-tour.mjs 1/14                     its share of them (CI's shards)
  *   node tools/smoke-browser-role-tour.mjs coach,driver             these
  *   TOUR_OUT=<dir>   write what each role saw there (JSON), and its screens (PNG)
  *   TOUR_DEBUG=1     print each stop
@@ -118,6 +118,31 @@ const EXPECTED = [
   { role: "*", kind: "request failed", what: /^403 GET \/api\/(matches\/:id\/lifts|lifts\/standing) /, why: "lifts are switched off at the seeded school, and the panel draws nothing" },
 ];
 
+/**
+ * What each role's tour takes, in seconds (25 Dec 2026, on a busy machine).
+ * A part's length is the sum, so the split has to know the long ones; a role
+ * not named here costs the middle of them. A wrong figure costs balance only.
+ * @type {Record<string, number>}
+ */
+const SECONDS = {
+  directorofsport: 470, principal: 440, superadmin: 350, coach: 350, schooladmin: 340, sportsadmin: 320, teammanager: 310,
+  assistantcoach: 290, fitness: 250, analyst: 210, medical: 200, dso: 190, scorer: 170, media: 170, platformadmin: 140,
+  facilities: 130, guardian: 120, competitionadmin: 120, transportcoordinator: 120, scout: 120, player: 110, spectator: 110,
+  official: 100, selfaccess: 80, sponsorship: 70, finance: 60, enquiry: 60, driver: 50, unionselector: 30,
+};
+/** Part i of n: the longest first, each to the shortest part so far, so every role is in exactly one. */
+function share(/** @type {number} */ i, /** @type {number} */ n) {
+  const cost = (/** @type {string} */ r) => SECONDS[r] ?? 150, load = new Array(n).fill(0);
+  /** @type {string[]} */
+  const mine = [];
+  for (const r of [...ROLES].sort((a, b) => cost(b) - cost(a) || ROLES.indexOf(a) - ROLES.indexOf(b))) {
+    const k = load.indexOf(Math.min(...load));
+    load[k] += cost(r);
+    if (k === i - 1) mine.push(r);
+  }
+  return mine;
+}
+
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 600)}` : ""); } };
 
@@ -125,7 +150,7 @@ const ok = (/** @type {string} */ n, /** @type {unknown} */ c, d = "") => { if (
 const arg = process.argv[2] ?? process.env.TOUR_ROLES ?? "";
 const part = /^(\d+)\/(\d+)$/.exec(arg);
 /** @type {string[]} */
-const roles = part ? ROLES.filter((_, i) => i % Number(part[2]) === Number(part[1]) - 1)
+const roles = part ? share(Number(part[1]), Number(part[2]))
   : arg ? arg.split(",").map((r) => r.trim()).filter(Boolean) : [...ROLES];
 ok("every role in the policy is on the tour", ROLES.every((r) => TOUR[r]), ROLES.filter((r) => !TOUR[r]).join(", "));
 ok("the tour knows no role the policy does not", Object.keys(TOUR).every((r) => ROLES.includes(r)));
