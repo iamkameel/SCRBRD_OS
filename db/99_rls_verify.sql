@@ -30166,7 +30166,9 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'Its user.role.assign half reads the staff list; its guardian.link.manage half still asks app_can().',
      'assignment_subject.assignment_subject_read:95508578573a69b72c6335ff935f169a'),
     ('named', 'A listing of who holds which role: held. audit_log()''s safeguarding rows are not in it for anybody.',
-     'assignment_suspended:47dc99eb781121713612f94e1dc90dca official_conflict:75e910f4a80b3d8a35d9a2946e087806 audit_log:749e09ed54f03422146da22e4e5ebf1d'),
+     'assignment_suspended:47dc99eb781121713612f94e1dc90dca official_conflict:75e910f4a80b3d8a35d9a2946e087806 audit_log:7585847354e16aac75aebfafd9871d69'),
+    ('named', 'An address put right (db/230): it asks account_address_refusal() before it reads anything, and again once the row is its own; that asks app_can(''user.invite'').',
+     'account_address_correct:5f5968530e777ce506b91fa76d9d852e'),
     ('named', 'Recording a new injury never waits for the step: a refusal, then an id. injury_review_record() asks for itself.',
      'injury_write_refusal:1b62a11cbf4975ac6c113f8fef1c1186 injury_record:d460c5ed8f1d07c8713cb4429e478866'),
     ('named', 'Raising a concern never waits for the step: it answers a reference, and opens nothing.',
@@ -30268,7 +30270,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
-      guardian_signin_boys:629d2766869edcb9e3b7f172adc667ac guardian_signin_withheld:efd60639146c3212b9210400d42bb579
+      guardian_signin_boys:629d2766869edcb9e3b7f172adc667ac guardian_signin_withheld:df0338e514b9989853afbe90ff1e7831
       guardian_link_stands_besides:e5545e926cc7c080860c725e23457b4f lift_acting_for:8c957dc2527684a5554915180875b045
       lift_family_at:41161d3c7a314b9e7ecb6bd202914269 lift_is_pupil:795fd066099a5a026191726b3033b2d7 lift_link_is_live:158de643ab4fab1160d4fa6df6c845a3
       lift_live_link:a56a07876fbcf0f1388513186b608ae8 lift_self_accounts:5cb09cd35828cfb8c2dd4da72e66e4e4
@@ -74078,6 +74080,11 @@ $m130$;
   --   (who)       a parent, a boy of the side, another side's coach and another school's office change nothing
   --   (ground)    its name corrected reaches its session and tells nobody; one with a match or a session to come, on it or on
   --               a pitch of it, is not retired and says what; retired, it takes neither, keeps its past matches, comes back
+  --   (address)   an address on an account nobody signed in to, put right by the office: not by a parent, a coach, another
+  --               school's office or on a signed-in account, nor to an address somebody has; the old one opens nothing
+  --               more, and the school's lists lose its open lines; the log has it, a pupil's without the addresses
+  --   (two)       whoever put a parent's right neither confirms her first sign-in, nor verifies her link, nor signs for it;
+  --               one read before is unread, its reader told once, and somebody else reads it again
   DECLARE
     COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
     U14 constant uuid := '88888888-0000-0000-0000-00000000000b'; OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
@@ -74203,9 +74210,95 @@ $m130$;
     UPDATE match SET ground_id = g2 WHERE id = m1;
     PERFORM _assert(_v212_sql(format('SELECT ground_id FROM match WHERE id = %L', m1)) = g2::text, '§210 (ground): brought back, and still refused');
   END;
+  DECLARE
+    OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c'; WES constant uuid := '88888888-0000-0000-0000-00000000000d';
+    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    BOY constant uuid := 'aaaaaaaa-0000-0000-0000-000000000005'; sch constant uuid := '11111111-1111-1111-1111-111111111111';
+    HEAD uuid := (SELECT id FROM app_user WHERE email = 'principal@example.invalid'); DSO uuid := (SELECT id FROM app_user WHERE email = 'dso@example.invalid');
+    mum uuid := gen_random_uuid(); staff uuid := gen_random_uuid(); lad uuid := gen_random_uuid(); a uuid; lk uuid; cl uuid; c2 uuid; r record; who uuid; v text; n int;
+    f_told constant text := 'SELECT count(*) FROM notification WHERE title = ''A parent link you read is to be read again'' AND recipient_id = %L';
+  BEGIN
+    PERFORM _as(HEAD);   -- who made them
+    PERFORM _v212_do(format('INSERT INTO app_user (id, school_id, email, name, role) VALUES (%L, %L, ''v230.mumm@example.invalid'', ''V230 Mum'', ''guardian''),
+      (%L, %L, ''v230.staf@example.invalid'', ''V230 Staff'', ''scorer''), (%L, %L, ''v230.ladd@example.invalid'', ''V230 Lad'', ''player'')', mum, sch, staff, sch, lad, sch));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, created_by) VALUES (%L, ''scorer'', %L, NULL, %L), (%L, ''player'', %L, ''1XI'', %L)', staff, sch, OFFICE, lad, sch, OFFICE));
+    a := gen_random_uuid(); lk := gen_random_uuid();
+    PERFORM _v212_do(format('INSERT INTO role_assignment (id, person_id, role, school_id, created_by) VALUES (%L, %L, ''guardian'', %L, %L)', a, mum, sch, HEAD));
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (id, assignment_id, player_id, relationship, verification_state, verified_by, verified_at, created_by)
+      VALUES (%L, %L, %L, ''parent'', ''verified'', %L, now(), %L)', lk, a, BOY, HEAD, HEAD));
+
+    -- (address): who may not
+    FOREACH who IN ARRAY ARRAY[COACH, PARENT, WES] LOOP
+      PERFORM _as(who);
+      SELECT * INTO r FROM account_address_correct(staff, 'v230.staff@example.invalid', 'v230.staf@example.invalid');
+      PERFORM _assert(NOT r.ok AND r.reason IN ('not_permitted', 'cannot_correct_your_own'), format('§210 (address): %s: %s', who, r.reason));
+      SELECT * INTO r FROM account_address_preview(staff);
+      PERFORM _assert(NOT r.ok AND r.email IS NULL, format('§210 (address): %s was shown it', who));
+    END LOOP;
+    PERFORM _as(OFFICE);
+    PERFORM _assert((SELECT p.reason FROM account_address_preview(OFFICE) p) = 'cannot_correct_your_own', '§210 (address): her own');
+    PERFORM _v212_do(format('UPDATE app_user SET last_seen_at = now() WHERE id = %L', staff));
+    PERFORM _assert((SELECT p.reason FROM account_address_correct(staff, 'v230.staff@example.invalid', 'v230.staf@example.invalid') p) = 'has_signed_in', '§210 (address): one that had signed in');
+    PERFORM _v212_do(format('UPDATE app_user SET last_seen_at = NULL WHERE id = %L', staff));
+    FOR r IN SELECT * FROM (VALUES ('COACH2@example.invalid', 'v230.staf@example.invalid', 'address_in_use'), ('v230.staf@example.invalid ', 'v230.staf@example.invalid', 'address_unchanged'),
+        ('v230 staff@example', 'v230.staf@example.invalid', 'email_invalid'), ('v230.staff@example.invalid', 'v230.other@example.invalid', 'address_changed')) x(new, old, why) LOOP
+      PERFORM _assert((SELECT p.reason FROM account_address_correct(staff, r.new, r.old) p) = r.why, '§210 (address): not refused as ' || r.why);
+    END LOOP;
+    -- what the old one opened
+    SELECT * INTO r FROM login_code_issue('v230.staf@example.invalid', 'v230-code-hash', 900);
+    PERFORM _assert(r.ok, '§210 (address): no code to test with: ' || coalesce(r.reason, ''));
+    PERFORM _v212_do(format('INSERT INTO school_register (school_id, email, name, role, valid_until, uploaded_by, upload_id) VALUES (%L, ''v230.staf@example.invalid'', ''V230 Staff'', ''scorer'', sa_today() + 9, %L, gen_random_uuid()),
+      (%L, ''v230.staf@example.invalid'', ''V230 Staff'', ''scorer'', sa_today() + 9, %L, gen_random_uuid())', sch, OFFICE, '22222222-2222-2222-2222-222222222222', WES));
+    cl := gen_random_uuid();
+    PERFORM _v212_do(format('INSERT INTO pending_claim (id, provider, provider_uid, email, user_id) VALUES (%L, ''google.com'', ''v230-uid-1'', ''v230.staf@example.invalid'', %L)', cl, staff));
+    SELECT * INTO r FROM account_address_correct(staff, ' V230.Staff@example.invalid ', 'v230.staf@example.invalid');
+    PERFORM _assert(r.ok AND r.email = 'v230.staff@example.invalid' AND r.lines = 1 AND r.unread = 0 AND NOT r.parent, '§210 (address): the office could not: ' || to_jsonb(r)::text);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM login_code WHERE user_id = %L AND used_at IS NULL', staff)) = '0'
+      AND _v212_sql(format('SELECT resolved_how FROM pending_claim WHERE id = %L', cl)) = 'superseded'
+      AND _v212_sql('SELECT count(*) FROM school_register WHERE email = ''v230.staf@example.invalid'' AND withdrawn_at IS NULL') = '1'
+      AND _v212_sql('SELECT auth_account_for_email(''v230.staf@example.invalid'')') IS NULL
+      AND _v212_sql('SELECT auth_account_for_email(''v230.staff@example.invalid'')') = staff::text, '§210 (address): the old address still opens something');
+    -- the log
+    PERFORM _assert(EXISTS (SELECT 1 FROM audit_log(sch, ARRAY['address'], NULL, NULL, NULL, 50) l WHERE l.action = 'Corrected an email address: v230.staf@example.invalid to v230.staff@example.invalid'),
+      '§210 (address): the office can''t read it in the log');
+    SELECT * INTO r FROM account_address_correct(lad, 'v230.lad@example.invalid', 'v230.ladd@example.invalid');
+    PERFORM _assert(r.ok, '§210 (address): the office and a pupil''s: ' || coalesce(r.reason, ''));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM audit_log(sch, ARRAY['address'], NULL, NULL, NULL, 50) l WHERE (l.action || l.detail::text) ~ 'v230\.ladd?@'), '§210 (address): the log says a pupil''s');
+    FOREACH v IN ARRAY ARRAY['UPDATE account_address_change SET became = ''x''', 'DELETE FROM account_address_change', 'TRUNCATE account_address_change'] LOOP
+      PERFORM _assert(_v203_owner_try(v) = '23514', '§210 (address): the record can be changed: ' || v);
+    END LOOP;
+    PERFORM _assert(_v85_try('SELECT count(*) FROM account_address_change') = '42501', '§210 (address): the table is read without its door');
+    PERFORM _v212_do(format('UPDATE app_user SET name = ''Removed account'', email = ''removed+%s@removed.invalid'' WHERE id = %L', staff, staff));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM account_address_change WHERE user_id = %L AND was IS NULL AND became IS NULL', staff)) = '1', '§210 (address): kept when the account went');
+
+    -- (two)
+    PERFORM _as(DSO);
+    SELECT * INTO r FROM guardian_links_read(sch, ARRAY[lk], '{}');
+    PERFORM _assert(r.ok AND r.links = 1, '§210 (two): the DSO could not read it first: ' || coalesce(r.reason, ''));
+    PERFORM _as(OFFICE);
+    PERFORM _assert((SELECT s.read_by_name FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made') IS NOT NULL, '§210 (two): not read');
+    SELECT * INTO r FROM account_address_correct(mum, 'v230.mum@example.invalid', 'v230.mumm@example.invalid');
+    PERFORM _assert(r.ok AND r.parent AND r.unread = 1, '§210 (two): ' || to_jsonb(r)::text);
+    PERFORM _assert(_v212_sql(format(f_told, DSO)) = '1' AND _v212_sql(format(f_told, OFFICE)) = '0' AND _v212_sql(format('SELECT count(*) FROM notification WHERE recipient_id = %L', mum)) = '0',
+      '§210 (two): the reader not told once, or somebody else was');
+    PERFORM _assert((SELECT s.read_by_name IS NULL AND s.yours FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made'), '§210 (two): the check stands');
+    c2 := gen_random_uuid();
+    PERFORM _v212_do(format('INSERT INTO pending_claim (id, provider, provider_uid, email, user_id) VALUES (%L, ''google.com'', ''v230-uid-2'', ''v230.mum@example.invalid'', %L)', c2, mum));
+    v := (SELECT p.reason FROM pending_claim_confirm(c2) p);
+    PERFORM _assert(coalesce(v = 'guardian_address_yours', false), '§210 (two): she confirmed the sign-in at the address she chose: ' || coalesce(v, 'done'));
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''pending'', verified_by = NULL, verified_at = NULL WHERE id = %L', lk));
+    PERFORM _assert((SELECT g.reason FROM guardian_link_verify(mum, BOY, NULL, NULL) g) = 'guardian_address_yours', '§210 (two): she checked the link');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''verified'', verified_by = %L, verified_at = now() WHERE id = %L', HEAD, lk));
+    -- put right again: the check was undone already, and nobody hears twice
+    SELECT * INTO r FROM account_address_correct(mum, 'v230.mum2@example.invalid', 'v230.mum@example.invalid');
+    PERFORM _assert(r.ok AND r.unread = 0 AND _v212_sql(format(f_told, DSO)) = '1' AND _v212_sql(format('SELECT resolved_how FROM pending_claim WHERE id = %L', c2)) = 'superseded', '§210 (two): twice: ' || to_jsonb(r)::text);
+    PERFORM _as(DSO);
+    SELECT * INTO r FROM guardian_links_read(sch, ARRAY[lk], '{}');
+    PERFORM _assert(r.ok, '§210 (two): the DSO can''t read it again: ' || coalesce(r.reason, ''));
+    PERFORM _v212_do(format('UPDATE guardian_link_reading SET read_at = clock_timestamp() WHERE %L = ANY (made) AND read_by = %L', lk, DSO));
+    PERFORM _assert((SELECT s.read_by_name FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made') IS NOT NULL, '§210 (two): read again, and still unread');
+  END;
   -- └── db/230 (section 210) ──────────────────────────────────┘
-
-
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;

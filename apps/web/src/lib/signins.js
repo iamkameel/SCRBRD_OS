@@ -141,9 +141,10 @@ export function describeClaim(c) {
 /** Said on a claim this reader may read but not answer (db/122 §1d). */
 export const CLAIM_WITHHELD = "This is a pupil's account. Its addresses are shown to the school office and the principal, and they answer this request.";
 
-/** Said on a parent's claim to somebody who may answer the school's others (db/215): the server's own two sentences. @type {Record<string, string>} */
+/** Said on a parent's claim to somebody who may answer the school's others (db/215): the server's own sentences. @type {Record<string, string>} */
 export const CLAIM_HELD_BACK = Object.freeze({
   guardian_link_yours: "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office.",
+  guardian_address_yours: "You corrected this parent's email address, so somebody else lets her in: the principal, the director of sport or a colleague at the office.",
   sign_in_removed_by_you: "You removed a sign-in from this account, so somebody else confirms the next one: a colleague at the office or, for a parent, the principal or the director of sport.",
   guardian_own_family: "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport.",
 });

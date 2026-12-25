@@ -10,6 +10,9 @@
  *      it; retires it once that is moved; and brings it back.
  *   3. THE OFFICE records a coach's check from the register, puts a wrong date
  *      right, and takes one off, saying why.
+ *   4. THE OFFICE corrects a mistyped address before anybody signs in; the old one
+ *      opens nothing; a signed-in account says what to do instead; and a parent's
+ *      goes to a second person again.
  *
  * Leaves the database as it found it.
  *
@@ -153,8 +156,14 @@ async function told(email, subject) {
 
 const S1 = "7a717000-0000-0000-0000-0000000230a1", S2 = "7a717000-0000-0000-0000-0000000230a2";
 const G1 = "ffffffff-0000-0000-0000-0000000230a1";
+const STAFF = "7a717000-0000-0000-0000-0000000230b1", MUM = "7a717000-0000-0000-0000-0000000230b2";
+const ROLE = "7a717000-0000-0000-0000-0000000230c2", LINK = "7a717000-0000-0000-0000-0000000230d2", CLAIM = "7a717000-0000-0000-0000-0000000230e2";
+const AGAIN = "A parent link you read is to be read again";
 const COACH = "coach2@example.invalid";
 async function cleanup() {
+  await q(`delete from notification where title = $1`, [AGAIN]);
+  await q(`delete from guardian_link_reading where $1 = any(made)`, [LINK]);
+  await q(`delete from app_user where id = any($1)`, [[STAFF, MUM]]);
   await q(`delete from adult_clearance where kind = 'sexual_offences_register' and person_id = (select id from app_user where email = $1)`, [COACH]);
   await q(`delete from notification where subject_id = any($1)`, [[S1, S2]]);
   await q(`delete from training_session where id = any($1)`, [[S1, S2]]);
@@ -281,6 +290,56 @@ try {
   ok("one taken off, with why, is a gap again", (await heldId()).length === 0 && /taken off/.test(await chip()) && /another person/.test(await inner(R, `clearance-gone-${now[0]}`)), await chip());
   ok("no errors on the page", r.errors.length === 0, r.errors.join(" | "));
   await r.ctx.close();
+  // ── 4. The office, an address ───────────────────────────────────
+  group("4. The office corrects a mistyped address before anybody signs in");
+  const idOf = async (email) => (await q(`select id from app_user where email = $1`, [email]))[0].id;
+  const head = await idOf("principal@example.invalid"), dso = await idOf("dso@example.invalid");
+  await q(`insert into app_user (id, school_id, email, name, role) values ($1, $3, 'walk.staf@example.invalid', 'Walk Scorer', 'scorer'), ($2, $3, 'walk.mumm@example.invalid', 'Walk Mother', 'guardian')`, [STAFF, MUM, SCHOOL]);
+  await q(`insert into role_assignment (person_id, role, school_id, created_by) values ($1, 'scorer', $2, $3)`, [STAFF, SCHOOL, head]);
+  await q(`insert into role_assignment (id, person_id, role, school_id, created_by) values ($1, $2, 'guardian', $3, $4)`, [ROLE, MUM, SCHOOL, head]);
+  await q(`insert into assignment_subject (id, assignment_id, player_id, relationship, verification_state, verified_by, verified_at, created_by) values ($1, $2, $3, 'parent', 'verified', $4, now(), $4)`, [LINK, ROLE, BOY, head]);
+  await q(`insert into guardian_link_reading (school_id, from_on, to_on, made, ended, read_by) values ($1, sa_today(), sa_today(), array[$2]::uuid[], '{}', $3)`, [SCHOOL, LINK, dso]);
+  await q(`insert into login_code (user_id, code_hash, expires_at, issued_by) values ($1, 'walk-not-a-key', now() + interval '1 hour', $2)`, [STAFF, head]);
+  const e4 = await open({ phone: true });
+  const E = e4.page;
+  ok("the office signs in at 390", await signIn(E, "registrar@example.invalid") && await go(E, "staff"));
+  const coachId = await idOf(COACH);
+  await q(`update app_user set last_seen_at = now() where id = $1`, [coachId]);
+  await tid(E, `account-email-${coachId}`).click();
+  await afterReads(E, 700);
+  ok("one that has signed in is not changed, and she is told what to do instead", /has signed in.*Ways to sign in on Me/.test(await inner(E, "account-email-refused")) && await tid(E, "account-email-input").count() === 0, await inner(E, "account-email-refused"));
+  await tid(E, "account-email-cancel").click();
+  await tid(E, `account-email-${STAFF}`).click();
+  await afterReads(E, 700);
+  await tid(E, "account-email-input").fill(COACH);
+  await tid(E, "account-email-save").click();
+  await afterReads(E, 700);
+  ok("an address somebody has is refused, and not whose", /already on another account/.test(await inner(E, "account-email-refused")) && !/Moodley/.test(await inner(E, "account-email-form")), await inner(E, "account-email-refused"));
+  await tid(E, "account-email-input").fill("walk.staff@example.invalid");
+  await fits(E, "the form", '[data-testid="account-email-form"]');
+  await tid(E, "account-email-save").click();
+  await afterReads(E, 1500);
+  ok("corrected, his row reads the new one and she is told what comes next", /walk\.staff@example\.invalid/.test(await inner(E, `person-row-${STAFF}`))
+     && await E.getByText("walk.staf@example.invalid no longer works. A sign-in code given before this no longer works", { exact: false }).count() > 0);
+  ok("the code given for the old one is spent", (await q(`select count(*)::int c from login_code where user_id = $1 and used_at is null`, [STAFF]))[0].c === 0);
+  await tid(E, `account-email-${MUM}`).click();
+  await afterReads(E, 700);
+  await tid(E, "account-email-input").fill("walk.mum@example.invalid");
+  ok("a parent's says before it is saved that somebody else confirms her", /Somebody else confirms their first sign-in/.test(await inner(E, "account-email-changes")));
+  await tid(E, "account-email-save").click();
+  await afterReads(E, 1500);
+  ok("...and after, that the check of her link is undone", await E.getByText("The check of this parent's link no longer stands", { exact: false }).count() > 0);
+  const heard = (await told("dso@example.invalid", SCHOOL)).filter((x) => x.startsWith(AGAIN));
+  ok("whoever had read it is told once, and no child is named", heard.length === 1 && /corrected the address can't be the one to read it/.test(heard[0]), heard.join(" / "));
+  await q(`insert into pending_claim (id, provider, provider_uid, email, user_id) values ($1, 'google.com', 'walk-uid', 'walk.mum@example.invalid', $2)`, [CLAIM, MUM]);
+  await E.reload({ waitUntil: "networkidle" });
+  await go(E, "staff");
+  ok("her first sign-in is not the same person's to confirm", await E.getByText("You corrected this parent's email address, so somebody else lets her in", { exact: false }).count() > 0);
+  const byToken = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, deviceId: "put-right-here" }) })).json()).token;
+  const log = await (await fetch(`${API}/api/read/audit_log?kinds=address`, { headers: { authorization: `Bearer ${await byToken("registrar@example.invalid")}` } })).json();
+  ok("the log says who, and from what to what", (log.rows ?? []).some((x) => x.action === "Corrected an email address: walk.mumm@example.invalid to walk.mum@example.invalid" && /Naicker/.test(x.actor)), JSON.stringify(log).slice(0, 200));
+  ok("no errors on the page", e4.errors.length === 0, e4.errors.join(" | "));
+  await e4.ctx.close();
   // ── next ──
 } catch (e) {
   fail++; console.log("  ✗ the walk stopped:", e.message.slice(0, 600));

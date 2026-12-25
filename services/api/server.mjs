@@ -1206,6 +1206,8 @@ const PLAYER_ROUTES = [
   // db/203: the office corrects an adult's name (a pupil's is /api/players/:id/name).
   [/^\/api\/auth\/users\/([^/]+)\/name$/,           "GET",  signIn.namePreview],
   [/^\/api\/auth\/users\/([^/]+)\/name$/,           "POST", signIn.rename],
+  [/^\/api\/auth\/users\/([^/]+)\/email$/,          "GET",  signIn.emailPreview],
+  [/^\/api\/auth\/users\/([^/]+)\/email$/,          "POST", signIn.correctEmail],
   [/^\/api\/auth\/claims\/([^/]+)\/confirm$/,        "POST", signIn.confirmClaim],
   [/^\/api\/auth\/claims\/([^/]+)\/decline$/,        "POST", signIn.declineClaim],
   [/^\/api\/requests$/,                             "POST", requests.request],
@@ -1912,6 +1914,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
+  [signIn.emailPreview,       { resource: "account_address",     subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   // db/222: the school's own umpires, with a phone and an email.

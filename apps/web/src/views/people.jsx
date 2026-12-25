@@ -8,7 +8,7 @@ import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDay } from "../lib/format.js";
-import { accountAction, disableIsOneWay, isParent, liveRoles, matchesPerson, mayActOn, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
+import { accountAction, disableIsOneWay, isParent, liveRoles, matchesPerson, mayActOn, mayCorrectEmail, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
 import { Avatar } from "../ui/primitives.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { Icon } from "../ui/icons.jsx";
@@ -20,6 +20,7 @@ import { AccountButton } from "./accountactive.jsx";
 // db/203: correcting an adult's name, decided by the server.
 import { SignInsButton } from "./accountsignins.jsx";
 import { RenameButton, renamedWords } from "./accountname.jsx";
+import { CorrectEmailButton, correctedWords } from "./accountemail.jsx";
 
 // ══════════════════════════════════════════════════════
 //  PEOPLE — Management's user list, on the real directory
@@ -346,6 +347,8 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
             )}
             {live && mayActOn(p, me) && <SignInsButton person={p} parent={isParent(p)}/>}
             {live && mayRename(p, me) && <RenameButton person={p} onRenamed={renamed}/>}
+            {live && mayCorrectEmail(p, me) && <CorrectEmailButton person={p} onCorrected={(out) => {
+              setNotice(correctedWords(p.name, out)); setNonce((n) => n + 1); onDirectoryChanged?.(); }}/>}
             <AccountButton person={p} action={live ? accountAction(p, me) : null} oneWay={live && disableIsOneWay(p, me)}
                            onChanged={(active) => accountChanged(p, active)}/>
           </li>

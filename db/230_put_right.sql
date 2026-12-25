@@ -3,7 +3,7 @@
 -- ══════════════════════════════════════════════════════════════════
 --
 -- HAND-WRITTEN. Kameel's call of 25 Dec 2026: a slip is put right where the
--- person stands. Three things nobody could correct once they were written.
+-- person stands. Things nobody could correct once they were written.
 --
 -- 1 · A TRAINING SESSION cancelled, put back on, or moved to another day, time
 --     or place. By whoever may arrange one: db/09's own update policy asks
@@ -28,6 +28,24 @@
 --     in the way (ground_in_the_way). Times it was offered for are withdrawn.
 --     It can be brought back.
 --
+-- 3 · AN EMAIL ADDRESS typed wrong, on an account nobody has signed in to yet, by
+--     whoever may correct the name on it (account_rename_refusal(), db/203); a
+--     child's by the office alone. One that has signed in is refused: its person
+--     adds another way in on Me, or the office removes one and confirms the next.
+--       * The new address is nobody's already, here or anywhere. The refusal does
+--         not say whose.
+--       * The old one stops working at once: unused codes, a sign-in waiting to be
+--         confirmed, and its open lines on that school's two lists (withdrawn, not
+--         corrected: the line is its uploader's word). Another school's list is its
+--         own. The officials' book follows the account.
+--       * TWO PEOPLE for a parent (db/198, db/215, db/216): whoever changed her
+--         address neither confirms her first sign-in, nor checks her link, nor signs
+--         for it among the parent links to read. One read before the change is
+--         unread again, and whoever read it is told, once. The link stands: with
+--         nobody signed in it opens nothing.
+--       * The person is not told: the address was wrong. Who, when, and from what to
+--         what is in account_address_change and the school's audit log.
+--
 -- No role, capability or policy changes.
 --
 -- TO PASTE: after db/229, as the schema owner, as one run, before the app that asks
@@ -39,8 +57,9 @@ DO $guard$
 BEGIN
   IF to_regprocedure('sa_date(timestamptz)') IS NULL OR to_regclass('load_entry') IS NULL
      OR to_regprocedure('fixture_ends_at(timestamptz,text,text,integer)') IS NULL
-     OR to_regclass('ground_window') IS NULL OR to_regprocedure('notification_contract()') IS NULL OR to_regclass('hurt_off') IS NULL THEN
-    RAISE EXCEPTION 'db/230 needs db/60, db/89, db/128 and db/226: paste them first';
+     OR to_regclass('ground_window') IS NULL OR to_regprocedure('notification_contract()') IS NULL OR to_regclass('hurt_off') IS NULL
+     OR to_regprocedure('account_rename_refusal(uuid)') IS NULL OR to_regclass('guardian_link_reading') IS NULL OR to_regclass('school_official') IS NULL THEN
+    RAISE EXCEPTION 'db/230 needs db/60, db/89, db/128, db/203, db/216, db/222 and db/226: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'training_session'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/230: run this as the schema owner (current_user is %), not as the application', current_user;
@@ -216,13 +235,239 @@ CREATE OR REPLACE TRIGGER training_session_placed BEFORE UPDATE ON training_sess
   FOR EACH ROW WHEN ((NEW.ground_id, NEW.venue, NEW.starts_at, NEW.cancelled) IS DISTINCT FROM (OLD.ground_id, OLD.venue, OLD.starts_at, OLD.cancelled))
   EXECUTE FUNCTION training_session_place();
 
+-- ── 3 · An address put right before anybody signs in ───────────────
+CREATE TABLE IF NOT EXISTS account_address_change (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL,
+  school_id   uuid,
+  -- Both NULL once the account has gone (account_gone(), db/203).
+  was         text,
+  became      text,
+  changed_by  uuid NOT NULL,
+  -- The moment itself, not the transaction's start: a reading made before it does not count.
+  changed_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT account_address_change_both CHECK ((was IS NULL) = (became IS NULL))
+);
+COMMENT ON TABLE account_address_change IS
+  'db/230: every correction of the email address on an account nobody had signed in to, append-only, by account_address_correct() alone. The addresses are emptied when the account goes. No foreign keys, on purpose, as account_name_change.';
+CREATE INDEX IF NOT EXISTS account_address_change_user ON account_address_change (user_id, changed_at DESC);
+CREATE INDEX IF NOT EXISTS account_address_change_school ON account_address_change (school_id, changed_at DESC);
+ALTER TABLE account_address_change ENABLE ROW LEVEL SECURITY;   -- read through functions alone
+
+CREATE OR REPLACE FUNCTION account_address_change_append_only() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.was IS NULL AND NEW.became IS NULL AND account_gone(OLD.user_id)
+       AND to_jsonb(NEW) - ARRAY['was', 'became'] = to_jsonb(OLD) - ARRAY['was', 'became'] THEN RETURN NEW; END IF;
+  END IF;
+  RAISE EXCEPTION 'account_address_change is append-only: a row is never %d (db/230)', lower(TG_OP) USING ERRCODE = 'check_violation';
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER account_address_change_kept BEFORE UPDATE OR DELETE ON account_address_change
+  FOR EACH ROW EXECUTE FUNCTION account_address_change_append_only();
+CREATE OR REPLACE TRIGGER account_address_change_whole BEFORE TRUNCATE ON account_address_change
+  FOR EACH STATEMENT EXECUTE FUNCTION account_address_change_append_only();
+ALTER TABLE account_address_change ENABLE ALWAYS TRIGGER account_address_change_kept;
+ALTER TABLE account_address_change ENABLE ALWAYS TRIGGER account_address_change_whole;
+
+CREATE OR REPLACE FUNCTION account_address_change_empty() RETURNS trigger AS $$
+BEGIN
+  IF account_gone(OLD.id) THEN
+    UPDATE account_address_change c SET was = NULL, became = NULL WHERE c.user_id = OLD.id AND c.was IS NOT NULL;
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER account_addresses_emptied AFTER DELETE OR UPDATE OF name, email ON app_user
+  FOR EACH ROW EXECUTE FUNCTION account_address_change_empty();
+ALTER TABLE app_user ENABLE ALWAYS TRIGGER account_addresses_emptied;
+
+/** Whether this person ever put this account's address right. */
+CREATE OR REPLACE FUNCTION account_address_by(p_user uuid, p_by uuid) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM account_address_change c WHERE c.user_id = p_user AND c.changed_by = p_by)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** When it was last put right; before everything, if never. */
+CREATE OR REPLACE FUNCTION account_address_since(p_user uuid) RETURNS timestamptz AS $$
+  SELECT coalesce(max(c.changed_at), '-infinity') FROM account_address_change c WHERE c.user_id = p_user
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** Why this reader may not put this account's address right. NULL: she may. Authority first, so a stranger learns nothing. */
+CREATE OR REPLACE FUNCTION account_address_refusal(p_user uuid) RETURNS text AS $$
+DECLARE v_no text := account_rename_refusal(p_user);
+BEGIN
+  -- A child's name is his record's; his address is not, and is the office's (app_user_email_seen(), db/122).
+  IF v_no IS NOT NULL AND v_no <> 'pupils_name' THEN RETURN CASE v_no WHEN 'cannot_rename_yourself' THEN 'cannot_correct_your_own' ELSE v_no END; END IF;
+  IF app_user_email_seen(p_user, (SELECT u.school_id FROM app_user u WHERE u.id = p_user), '@') IS NULL THEN RETURN 'office_only'; END IF;
+  -- Ever: a sign-in since removed is one. A code is no sign: a used one opens a session, and one replaced by another reads as used.
+  IF EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = p_user) OR EXISTS (SELECT 1 FROM auth_session s WHERE s.user_id = p_user)
+     OR EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_user AND u.last_seen_at IS NOT NULL) THEN
+    RETURN 'has_signed_in';
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** The address on record, for the form, and whether this is a parent's account. */
+CREATE OR REPLACE FUNCTION account_address_preview(p_user uuid) RETURNS TABLE (ok boolean, reason text, email text, parent boolean) AS $$
+DECLARE v_no text := account_address_refusal(p_user);
+BEGIN
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::boolean; RETURN; END IF;
+  RETURN QUERY SELECT true, NULL::text, u.email, auth_guardian_account(u.id) FROM app_user u WHERE u.id = p_user;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/**
+ * The address put right. `p_from` is the one the form was opened on. Answers how
+ * many open list lines for the old address were withdrawn, whether the account is
+ * a parent's, and how many people's check of her link is undone.
+ */
+CREATE OR REPLACE FUNCTION account_address_correct(p_user uuid, p_email text, p_from text)
+RETURNS TABLE (ok boolean, reason text, email text, was text, parent boolean, lines integer, unread integer) AS $$
+#variable_conflict use_column
+DECLARE
+  v_me uuid := app_user_id(); v_new text := lower(btrim(coalesce(p_email, ''))); v_old text; v_was text;
+  v_no text; v_school uuid; v_since timestamptz; v_ids uuid[]; v_lines int; v_unread int; k text;
+BEGIN
+  v_no := coalesce(account_address_refusal(p_user),
+                   CASE WHEN length(v_new) > 200 OR v_new !~ '^[^@\s<>",;:]+@[^@\s<>",;:]+\.[^@\s<>",;:.]+$' THEN 'email_invalid' END);
+  IF v_no IS NULL THEN
+    v_old := lower(btrim((SELECT u.email FROM app_user u WHERE u.id = p_user)));
+    -- As a first sign-in takes them (auth_identity_sign_in(), db/81): neither address opens an account meanwhile.
+    FOR k IN SELECT DISTINCT x FROM unnest(ARRAY[v_old, v_new]) x ORDER BY x LOOP
+      PERFORM pg_advisory_xact_lock(hashtextextended('auth_email:' || k, 81));
+    END LOOP;
+    SELECT u.email, u.school_id INTO v_was, v_school FROM app_user u WHERE u.id = p_user FOR UPDATE;
+    v_no := coalesce(account_address_refusal(p_user),
+      CASE WHEN v_was IS DISTINCT FROM p_from OR lower(btrim(v_was)) <> v_old THEN 'address_changed'
+           WHEN v_old = v_new THEN 'address_unchanged'
+           WHEN EXISTS (SELECT 1 FROM app_user u WHERE lower(btrim(u.email)) = v_new AND u.id <> p_user)
+             OR EXISTS (SELECT 1 FROM auth_identity i WHERE lower(btrim(i.email_at_link)) = v_new)
+             OR EXISTS (SELECT 1 FROM school_official o WHERE o.email = v_new AND o.retired_at IS NULL AND o.person_id IS DISTINCT FROM p_user) THEN 'address_in_use' END);
+  END IF;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::text, NULL::boolean, NULL::int, NULL::int; RETURN; END IF;
+
+  -- The old address, everywhere at once.
+  UPDATE login_code c SET used_at = now() WHERE c.user_id = p_user AND c.used_at IS NULL;
+  UPDATE pending_claim c SET resolved_at = now(), resolved_how = 'superseded', resolved_by = v_me WHERE c.user_id = p_user AND c.resolved_at IS NULL;
+  DELETE FROM email_link l WHERE l.person_id = p_user;
+  WITH w AS (UPDATE family_register r SET withdrawn_at = now(), withdrawn_by = v_me
+              WHERE r.school_id = v_school AND r.email = v_old AND r.claimed_at IS NULL AND r.withdrawn_at IS NULL AND r.redacted_at IS NULL RETURNING r.id)
+  SELECT array_agg(w.id) INTO v_ids FROM w;
+  v_lines := coalesce(cardinality(v_ids), 0);
+  IF v_lines > 0 THEN PERFORM family_register_log('family_register.withdraw', v_school, v_ids); END IF;
+  WITH w AS (UPDATE school_register r SET withdrawn_at = now(), withdrawn_by = v_me
+              WHERE r.school_id = v_school AND r.email = v_old AND r.claimed_at IS NULL AND r.withdrawn_at IS NULL AND r.redacted_at IS NULL RETURNING r.id)
+  SELECT array_agg(w.id) INTO v_ids FROM w;
+  IF cardinality(v_ids) > 0 THEN PERFORM register_log('register.withdraw', v_school, v_ids); v_lines := v_lines + cardinality(v_ids); END IF;
+  UPDATE school_official o SET email = v_new, person_id = p_user, updated_by = v_me, updated_at = now()
+   WHERE o.email = v_old AND o.retired_at IS NULL AND (o.person_id = p_user OR (o.person_id IS NULL AND o.school_id = v_school
+           AND NOT EXISTS (SELECT 1 FROM school_official y WHERE y.school_id = o.school_id AND y.person_id = p_user AND y.retired_at IS NULL)));
+
+  v_since := account_address_since(p_user);
+  UPDATE app_user u SET email = v_new WHERE u.id = p_user;
+  INSERT INTO account_address_change (user_id, school_id, was, became, changed_by) VALUES (p_user, v_school, v_was, v_new, v_me);
+
+  -- Whoever had read her link among the parent links, since the last change: told once, each.
+  WITH x AS (
+    SELECT DISTINCT ON (r.read_by) r.read_by, r.school_id FROM guardian_link_reading r
+     WHERE r.read_at > v_since
+       AND EXISTS (SELECT 1 FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
+                    WHERE a.person_id = p_user AND a.role = 'guardian' AND l.id = ANY (r.made))
+     ORDER BY r.read_by, r.read_at DESC),
+  t AS (
+    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id)
+    SELECT x.school_id, NULL, 'school', 'system', 'medium', 'A parent link you read is to be read again',
+           'The email address on a parent''s account was corrected on ' || to_char(sa_today(), 'FMDD FMMonth YYYY')
+             || ', after you had read the link. It is unread again under Parent links. Whoever corrected the address can''t be the one to read it.',
+           'news.read', false, 'system', x.school_id, x.read_by
+      FROM x WHERE x.read_by <> v_me)
+  SELECT count(*) INTO v_unread FROM x;
+  RETURN QUERY SELECT true, NULL::text, v_new, v_was, auth_guardian_account(p_user), v_lines, v_unread;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- ── 4 · The functions that ask who may confirm, check and read ─────
+CREATE TEMP TABLE _db230_edits (fn text, n int, a text, b text);
+CREATE TEMP TABLE _db230_hash (fn text, was text, mine text);
+INSERT INTO _db230_hash VALUES
+('guardian_signin_withheld(uuid)', 'bddc68091ada9462d6e6a1dc84e466cb', '7233eeabbf841b847d646f6a1c074baf'),
+('guardian_link_verify(uuid,uuid,text,text)', 'f6a3485875d6ecf940f0bf072250e9d7', '3c3a09c43c0956ccc0e04219448cecf3'),
+('guardian_links_shown(uuid,date,date)', 'da85b8fe86185fc6c035d987679369b9', '34beea59be5b4e68bac05182caf83582'),
+('guardian_links_unread_told()', 'ba639e20f7a9d9f7f3340ca27a8d2871', 'efe66c48db43ccc0f5e2376466d63ae2'),
+('audit_log(uuid,text[],timestamptz,timestamptz,text,integer)', '3fe48123ac5db3029ee04afebb99264f', 'a48d5ce3d7cadbade10fc3c6b2acaad0');
+INSERT INTO _db230_edits VALUES
+('guardian_signin_withheld(uuid)', 1,
+$e$THEN 'guardian_link_yours' END$e$,
+$e$THEN 'guardian_link_yours'
+    -- db/230: nor whoever put her address right: he would be saying where it goes and who answers there.
+    WHEN account_address_by(p_user, app_user_id()) THEN 'guardian_address_yours' END$e$),
+('guardian_link_verify(uuid,uuid,text,text)', 1,
+$e$  -- db/216: nor does a parent of the same boy, now or before.
+$e$,
+$e$  -- db/230: nor does whoever put her address right.
+  IF account_address_by(p_guardian, app_user_id()) THEN RETURN QUERY SELECT false, 'guardian_address_yours'; RETURN; END IF;
+  -- db/216: nor does a parent of the same boy, now or before.
+$e$),
+('guardian_links_shown(uuid,date,date)', 1,
+$e$coalesce(b.by_id = app_user_id(), false), f.is,$e$,
+$e$coalesce(b.by_id = app_user_id(), false) OR (b.what = 'made' AND account_address_by(b.parent_id, app_user_id())), f.is,$e$),
+('guardian_links_shown(uuid,date,date)', 2,
+$e$ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END)$e$,
+$e$ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END)
+                          AND (b.what = 'ended' OR r.read_at > account_address_since(b.parent_id))   -- db/230$e$),
+('guardian_links_unread_told()', 1,
+$e$ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END)$e$,
+$e$ANY (CASE b.what WHEN 'made' THEN r.made ELSE r.ended END)
+                          AND (b.what = 'ended' OR r.read_at > account_address_since(b.parent_id))   -- db/230
+$e$),
+('audit_log(uuid,text[],timestamptz,timestamptz,text,integer)', 1,
+$e$'dob', 'name']$e$, $e$'dob', 'name', 'address']$e$),
+('audit_log(uuid,text[],timestamptz,timestamptz,text,integer)', 2,
+$e$         WHERE 'name' = ANY (v_kinds) AND nc.school_id = p_school
+$e$,
+$e$         WHERE 'name' = ANY (v_kinds) AND nc.school_id = p_school
+        UNION ALL
+        -- account_address_change (db/230): the address on an account corrected before anybody signed in to it.
+        -- Never said where it is a pupil's, or the account is one's today, or gone (and then empty).
+        SELECT ac.changed_at, 'address', 'Corrected an email address' || coalesce(': ' || an.was || ' to ' || an.became, ''),
+               ac.changed_by, NULL, ac.user_id, NULL, NULL, NULL, NULL, ac.school_id,
+               jsonb_strip_nulls(jsonb_build_object('was', an.was, 'became', an.became)), 'address:' || ac.id::text
+          FROM account_address_change ac
+         CROSS JOIN LATERAL (SELECT audit_names_pupil(ac.user_id) OR account_gone(ac.user_id) AS hide OFFSET 0) ah
+         CROSS JOIN LATERAL (SELECT CASE WHEN NOT ah.hide THEN ac.was END AS was, CASE WHEN NOT ah.hide THEN ac.became END AS became) an
+         WHERE 'address' = ANY (v_kinds) AND ac.school_id = p_school
+$e$);
+
+DO $edits$
+DECLARE h record; e record; v_src text; v_def text; v_cfg text; v_acl text; v_oid oid;
+BEGIN
+  FOR h IN SELECT * FROM _db230_hash LOOP
+    v_oid := h.fn::regprocedure;
+    SELECT p.prosrc, array_to_string(p.proconfig, ','), p.proacl::text INTO v_src, v_cfg, v_acl FROM pg_proc p WHERE p.oid = v_oid;
+    CONTINUE WHEN md5(v_src) = h.mine;   -- a second paste
+    IF md5(v_src) IS DISTINCT FROM h.was THEN
+      RAISE EXCEPTION 'db/230: % is neither the version this file was written against nor this file''s (md5 %); factor the version now in place and move its hash', h.fn, md5(v_src);
+    END IF;
+    v_def := pg_get_functiondef(v_oid);
+    FOR e IN SELECT * FROM _db230_edits x WHERE x.fn = h.fn ORDER BY x.n LOOP
+      IF (length(v_def) - length(replace(v_def, e.a, ''))) / length(e.a) <> 1 THEN
+        RAISE EXCEPTION 'db/230: % does not hold anchor % once', h.fn, e.n;
+      END IF;
+      v_def := replace(v_def, e.a, e.b);
+    END LOOP;
+    EXECUTE v_def;
+    IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = v_oid AND md5(p.prosrc) = h.mine AND p.prosecdef
+                      AND array_to_string(p.proconfig, ',') IS NOT DISTINCT FROM v_cfg AND p.proacl::text IS NOT DISTINCT FROM v_acl) THEN
+      RAISE EXCEPTION 'db/230: % is not this file''s body (md5 %), or lost its settings, rights or definer', h.fn, md5((SELECT prosrc FROM pg_proc WHERE oid = v_oid));
+    END IF;
+  END LOOP;
+END $edits$;
+DROP TABLE _db230_edits; DROP TABLE _db230_hash;
+
 -- ── Who may call what ─────────────────────────────────────────────
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY[]::text[];
+  app constant text[] := ARRAY['account_address_preview(uuid)', 'account_address_correct(uuid,text,text)'];
   own constant text[] := ARRAY['training_when(timestamptz,uuid,text)', 'training_session_rules()', 'training_session_is_on()', 'training_session_tell()',
-    'ground_is_retired(uuid)', 'ground_in_the_way(uuid)', 'ground_retire_rules()', 'ground_still_used()', 'training_session_place()'];
+    'ground_is_retired(uuid)', 'ground_in_the_way(uuid)', 'ground_retire_rules()', 'ground_still_used()', 'training_session_place()',
+    'account_address_change_append_only()', 'account_address_change_empty()', 'account_address_by(uuid,uuid)', 'account_address_since(uuid)', 'account_address_refusal(uuid)'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);
@@ -237,6 +482,12 @@ BEGIN
       RAISE EXCEPTION 'db/230: % is not a pinned definer for the application alone', f;
     END IF;
   END LOOP;
+  FOREACH r IN ARRAY ARRAY['public', 'scrbrd_app', 'anon', 'authenticated', 'service_role'] LOOP
+    IF r = 'public' OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON account_address_change FROM %s', r); END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = 'account_address_change'::regclass AND a.grantee <> c.relowner) THEN
+    RAISE EXCEPTION 'db/230: somebody else may read or write account_address_change';
+  END IF;
 END $grants$;
 
 RESET lock_timeout;
