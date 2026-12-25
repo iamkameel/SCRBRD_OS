@@ -39,6 +39,7 @@ export const GUARDIAN_TERMS = Object.freeze({
   sections: Object.freeze([
     { heading: null,
       paragraphs: [
+        "You are his **parent or legal guardian**, and the Google account you are signed in with is your own.",
         "You agree for **one child, at one school**, on your own link to him. The school is responsible for his record; SCRBRD runs the app for it. His other parent agrees for herself.",
       ] },
     { heading: "What we keep about him",
