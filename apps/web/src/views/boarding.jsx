@@ -83,19 +83,19 @@ function AddSheet({ school, players, houses, onClose, onDone }) {
 }
 
 const CHANGES = Object.freeze({
-  move: "He moves house, or changes between full and weekly", end: "He stops boarding",
+  moves: "He moves house, or changes between full and weekly", end: "He stops boarding",
   right: "It was written down wrong", never: "He never boarded there: the wrong boy",
 });
 
 function ChangeSheet({ b, houses, onClose, onDone }) {
   const ended = b.state === "ended";
-  const [what, setWhat] = useState(ended ? "right" : "move"), [houseId, setHouse] = useState(b.houseId), [kind, setKind] = useState(b.kind);
+  const [what, setWhat] = useState(ended ? "right" : "moves"), [houseId, setHouse] = useState(b.houseId), [kind, setKind] = useState(b.kind);
   const [from, setFrom] = useState(saToday()), [until, setUntil] = useState(b.until ?? "");
   const [note, setNote] = useState(null), [busy, setBusy] = useState(false);
   const pick = (w) => { setWhat(w); setNote(null); setHouse(b.houseId); setKind(b.kind); setFrom(w === "right" ? b.from : saToday()); setUntil(b.until ?? ""); };
   const save = async () => {
     setBusy(true); setNote(null);
-    const [path, body, words] = what === "move" ? ["/api/boarding/boarders", { playerId: b.playerId, houseId, kind, from }, `Saved from ${longDate(from)}. Where he was before is kept.`]
+    const [path, body, words] = what === "moves" ? ["/api/boarding/boarders", { playerId: b.playerId, houseId, kind, from }, `Saved from ${longDate(from)}. Where he was before is kept.`]
       : what === "end" ? [`/api/boarding/boarders/${b.id}/end`, { on: from }, `He stops boarding on ${longDate(from)}.`]
       : what === "right" ? [`/api/boarding/boarders/${b.id}/put-right`, { houseId, kind, from, until: until || null }, "It is put right."]
       : [`/api/boarding/boarders/${b.id}/never`, {}, `${b.name} is taken off ${b.house}.`];
@@ -108,7 +108,7 @@ function ChangeSheet({ b, houses, onClose, onDone }) {
       <p style={{ ...line(), marginBottom: "12px" }}>{b.house} · {placeWords(b)}</p>
       <Select label="What changed?" value={what} onChange={pick} data-testid="change-what"
         options={Object.entries(CHANGES).filter(([k]) => !ended || k === "right" || k === "never").map(([value, label]) => ({ value, label }))}/>
-      {(what === "move" || what === "right") && <>
+      {(what === "moves" || what === "right") && <>
         <Select label="His house" value={houseId} onChange={setHouse} data-testid="change-house"
           options={[...(closed ? [{ value: b.houseId, label: `${b.house} (closed)` }] : []), ...houses.map((h) => ({ value: h.id, label: h.name }))]}/>
         <Select label="How he boards" value={kind} onChange={setKind} data-testid="change-kind" options={KINDS}/>

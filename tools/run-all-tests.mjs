@@ -456,6 +456,7 @@ const SUITES = [
   // vehicle and a trip, and signing out everywhere. Who is offered, what is
   // asked, the order of the sign-out, and a refusal in words for every code.
   ["guardian-link-screen", "apps/web/test/guardian-link.test.mjs"],
+  ["boarding-list", "apps/web/test/boarding.test.mjs"],
   // A child's family links for the office (account lifecycle slice 3, db/109):
   // the standing line, each kind in words, Revoke offered only where it can
   // work, D14 said before the tap, every refusal held to db/109.
