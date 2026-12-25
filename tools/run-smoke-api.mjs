@@ -499,6 +499,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // a side of ten, "No more batters", a chase cut by rain and won off a wide;
   // the pad, SQL, the Match Centre and the public page agree after each.
   "browser-whole-match",
+  // Two boys of one name, on a phone (db/223): the office adds the second, the coach picks both, both bat and one bowls on
+  // the pad, each parent sees her own son, and a scorebook asks which.
+  "browser-names-apart",
   // SCRBRD-078/075/079: a scorer's day with poor signal — the pad loads and
   // reloads with none, says "sign in to send", retries its claim, sends the
   // toss first, matches the server id for id, and clears its outbox at the end.
@@ -935,6 +938,8 @@ const WEIGHTS = {
   "browser-field-tap": 400,
   // Not yet measured on CI: about 162 s locally with its reset (25 Dec 2026).
   "browser-whole-match": 170,
+  // Not yet measured on CI: locally, 25 Dec 2026.
+  "browser-names-apart": 120,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
