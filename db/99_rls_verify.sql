@@ -17256,7 +17256,9 @@ BEGIN
          || 'family_register_claim(uuid,date),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
-         || 'honour_stamp(),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
+         -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
+         -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
+         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
          || 'lift_contacts(uuid),lift_seat_decline(uuid),lift_seat_withdraw(uuid),match_award(uuid,uuid,jsonb),'
@@ -25339,7 +25341,7 @@ END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- Hilton 1XI coach; 'ds' Hilton's director of sport; 'ump' an official
 -- appointed M1's umpire; 'third' a scorer at a third school; 'spect' a
 -- Westville spectator; 'pupil' a Westville boy with his own account.
-CREATE OR REPLACE FUNCTION _v195_stage() RETURNS jsonb AS $$
+CREATE OR REPLACE FUNCTION _v195_stage(p_tag text DEFAULT '') RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
@@ -25347,12 +25349,12 @@ DECLARE
   v_third uuid; v_boy uuid;
   ids jsonb; m1 uuid; m2 uuid; m3 uuid; m5 uuid; m6 uuid;
 BEGIN
-  INSERT INTO school (code, name, kind, province) VALUES ('V95', 'Verify OneNinetyFive School', 'school', 'KwaZulu-Natal')
+  INSERT INTO school (code, name, kind, province) VALUES ('V95' || p_tag, 'Verify OneNinetyFive School' || p_tag, 'school', 'KwaZulu-Natal')
   RETURNING id INTO v_third;
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (WES, '1XI', 'Verify OneNinetyFive Boy', 95, 'batter', make_date(extract(year FROM sa_today())::int - 16, 3, 1))
+  VALUES (WES, '1XI', 'Verify OneNinetyFive Boy' || p_tag, 95, 'batter', make_date(extract(year FROM sa_today())::int - 16, 3, 1))
   RETURNING id INTO v_boy;
-  ids := _v71_people('v195', ARRAY[
+  ids := _v71_people('v195' || p_tag, ARRAY[
     ARRAY['away',  'scorer',          WES::text,     '1XI', ''],
     ARRAY['away2', 'scorer',          WES::text,     '1XI', ''],
     ARRAY['pen',   'scorer',          HIL::text,     '',    ''],
@@ -73913,7 +73915,7 @@ $m130$;
     PERFORM _assert(v = 'locked', '§207 (second): the toss changed with an innings played');
 
     -- (away)
-    y := _v195_stage(); PERFORM _v195_switch(true); m2 := (y->>'M1')::uuid; aw := (y->>'away')::uuid;
+    y := _v195_stage('B'); PERFORM _v195_switch(true); m2 := (y->>'M1')::uuid; aw := (y->>'away')::uuid;
     PERFORM _as(aw); PERFORM set_config('app.device_id', 'v227-away', true);
     PERFORM _v195_host_toss(m2, (y->>'hc')::uuid);
     SELECT * INTO r FROM scoring_claim(m2, 'v227-away');
