@@ -158,33 +158,26 @@ function ClearanceRegister({ rows }) {
       {open&&(
         <>
           <p data-testid="clearance-rule" style={{...T.role.body,color:T.content.secondary,margin:`0 0 ${T.space.md}`,maxWidth:"72ch"}}>{CSA_RULE}</p>
-          <div style={{overflowX:"auto"}}>
-            <table style={{width:"100%",borderCollapse:"collapse"}}>
-              <thead><tr style={{color:T.content.secondary,textAlign:"left"}}>
-                <th style={{...cell,...T.role.label}}>Adult</th><th style={{...cell,...T.role.label}}>Role</th><th style={{...cell,...T.role.label}}>Checks</th>
-              </tr></thead>
-              <tbody>
-                {Object.entries(byPerson).map(([id,p])=>(
-                  <tr key={id} data-testid={`clearance-row-${id}`} style={{borderTop:`1px solid ${T.line.normal}`,verticalAlign:"top"}}>
-                    <td style={{...cell,color:T.content.primary,fontWeight:600,whiteSpace:"nowrap"}}>{p.name}</td>
-                    <td style={{...cell,color:T.content.secondary}}>{ROLES[p.role]?.label ?? p.role}</td>
-                    <td style={cell}>
-                      <div style={{display:"flex",gap:T.space.xs,flexWrap:"wrap"}}>
-                        {p.checks.map(c=>(
-                          <span key={c.kind} data-testid={`clearance-check-${id}-${c.kind}`} title={c.expiresOn?`${c.status} · lapses ${c.expiresOn}`:c.status}
-                            style={{display:"inline-flex",gap:T.space.xs,alignItems:"baseline",padding:`${T.space.xs} ${T.space.sm}`,borderRadius:T.radius.pill,
-                                    border:`1px solid ${STATUS_TONE[c.status]}`,color:T.content.primary,fontSize:`${T.floor.read}px`,lineHeight:1.4}}>
-                            {c.kindLabel}
-                            <span style={{color:STATUS_TONE[c.status],fontWeight:700,textTransform:"uppercase",letterSpacing:"0.04em"}}>{c.status}</span>
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* A person a block, his checks beside him at a desk and under him on a phone: as a table, the checks were off the
+              side of a phone and each row was as tall as they were. */}
+          <ul style={{listStyle:"none",margin:0,padding:0}}>
+            {Object.entries(byPerson).map(([id,p])=>(
+              <li key={id} data-testid={`clearance-row-${id}`} style={{display:"flex",flexWrap:"wrap",alignItems:"baseline",borderTop:`1px solid ${T.line.normal}`}}>
+                <span style={{...cell,flex:"1 0 9rem",color:T.content.primary,fontWeight:600}}>{p.name}</span>
+                <span style={{...cell,flex:"1 0 9rem",color:T.content.secondary}}>{ROLES[p.role]?.label ?? p.role}</span>
+                <div style={{...cell,flex:"4 1 18rem",minWidth:0,display:"flex",gap:T.space.xs,flexWrap:"wrap"}}>
+                  {p.checks.map(c=>(
+                    <span key={c.kind} data-testid={`clearance-check-${id}-${c.kind}`} title={c.expiresOn?`${c.status} · lapses ${c.expiresOn}`:c.status}
+                      style={{display:"inline-flex",gap:T.space.xs,alignItems:"baseline",padding:`${T.space.xs} ${T.space.sm}`,borderRadius:T.radius.pill,
+                              border:`1px solid ${STATUS_TONE[c.status]}`,color:T.content.primary,fontSize:`${T.floor.read}px`,lineHeight:1.4}}>
+                      {c.kindLabel}
+                      <span style={{color:STATUS_TONE[c.status],fontWeight:700,textTransform:"uppercase",letterSpacing:"0.04em"}}>{c.status}</span>
+                    </span>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </Card>
