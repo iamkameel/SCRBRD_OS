@@ -177,7 +177,7 @@ group("E. Words");
   const start = c.log[0].id;
   ok("only a ball can be corrected", /** @type {any} */ (S.planCorrection(c.log, {}, { target: start, neverBowled: true })).why === "not_a_ball");
   const sent = (/** @type {any} */ more) => S.lawsRefusal(new S.MatchFold(c.log, {}).view(), { ...S.voidEvent({ target: c.target }), innings: Number(c.key[0]), ...more });
-  ok("a pad's undo cannot carry a ball, or a plan", sent({ replacement: { type: "run", value: 6 } }) === "void_is_a_correction" && sent({ plan: { patch: {}, skip: [] } }) === "void_is_a_correction" && sent({}) !== "void_is_a_correction");
+  ok("a pad's undo cannot carry a ball, or a plan", sent({ replacement: { type: "run", value: 6 } }) === "not_an_undo" && sent({ plan: { patch: {}, skip: [] } }) === "not_an_undo" && sent({}) !== "not_an_undo");
   ok("a void with no plan reads as it always did", S.standing([...c.log, S.voidEvent({ target: c.target })]).length === c.log.length - 1);
 }
 

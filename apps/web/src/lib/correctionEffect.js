@@ -44,7 +44,7 @@ export function applied(events, change) {
  * @param {any[]} events @param {any} fold @param {{targetKey: string, asked?: any}} a
  * @returns {{ok: true, events: any[], voids: any[], wonEarlier: boolean} | {ok: false, text: string}}
  */
-export function corrected(events, fold, a) {
+export function correctedLog(events, fold, a) {
   const plan = planCorrection(events, fold ?? {}, { target: a.targetKey, ...(a.asked ?? { neverBowled: true }) });
   if (!plan.ok) return { ok: false, text: plan.text };
   const seq = headOf(events) + 1;
@@ -63,7 +63,7 @@ const bowl = (/** @type {any} */ b) => `${oversOf(b.balls)}-${b.maidens ?? 0}-${
  * @returns {{ok: boolean, words: string[], ball: string | null, faced: string | null}}
  */
 export function correctionWords({ match, events, fold = {}, amendment }) {
-  const c = corrected(events, fold, amendment);
+  const c = correctedLog(events, fold, amendment);
   if (!c.ok) return { ok: false, words: [c.text], ball: null, faced: null };
   const words = [...effectOf({ match, events, fold, after: c.events }).words];
   const a = deriveMatch(events, fold), b = deriveMatch(c.events, fold);

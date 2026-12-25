@@ -1401,13 +1401,13 @@ export function* foldSteps(events, { carried = 0, ctx = {} } = {}) {
   const { inn, apply } = inningsFolder(withEdition(ctx, events), carried);
   inn.voided = voidedIds(events).size;
   const steps = standing(events);
+  // What a correction's plan adds beside a ball is the ball's, not an event of its own.
+  /** @type {any} */ let own = null;
   for (let k = 0; k < steps.length; k++) {
     const { ev, index } = steps[k];
     apply(ev);
-    // What a correction's plan adds beside a ball is the ball's, not an event of its own.
-    if (steps[k + 1]?.index === index && ev.kind !== KIND.BALL) continue;
-    if (steps[k + 1]?.index === index) { apply(steps[k + 1].ev); k++; }
-    yield { ev, index, inn };
+    if (ev.id != null || !own) own = ev;
+    if (steps[k + 1]?.index !== index) { yield { ev: own, index, inn }; own = null; }
   }
   settleInnings(inn);
   return inn;

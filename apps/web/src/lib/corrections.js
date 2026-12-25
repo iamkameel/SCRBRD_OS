@@ -43,7 +43,7 @@ export function correctionsOf(events = [], recovered = null) {
   for (const e of events) {
     if (!e) continue;
     if (e.kind === "void") {
-      if (e.amendment != null && counted.has(e.target)) out.push({ seq: e.seq, at: e.clientTs ?? null, kind: "void", innings: e.innings ?? 0, target: e.target, ...(e.replacement != null ? { replaced: true } : {}) });
+      if (e.amendment != null && counted.has(e.target)) out.push({ seq: e.seq, at: e.clientTs ?? null, kind: "void", innings: e.innings ?? 0, target: e.target });
     } else if (recovered?.has(e.seq)) {
       out.push({ seq: e.seq, at: recovered.get(e.seq) ?? null, kind: "recovered", innings: e.innings ?? 0 });
     }

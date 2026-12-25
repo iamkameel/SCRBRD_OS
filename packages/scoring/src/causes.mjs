@@ -134,7 +134,7 @@ export const REFUSAL_CAUSE = Object.freeze({
   both_batters_in: () => "Two batters are in. Record the wicket or the retirement first.",
   void_not_latest: () => "Something was recorded after it. Undo that first, or ask for an amendment.",
   void_already_voided: () => "It was already undone, perhaps on another device.",
-  void_is_a_correction: () => "Ask for the ball to be put right in the Match Centre; somebody else approves it.",
+  not_an_undo: () => "Ask for the ball to be put right in the Match Centre; somebody else approves it.",
   short_run_unmatched: () => "The five for short running go straight after that delivery, recorded with no runs.",
   penalty_reason_withdrawn: () => "An older copy of the pad offered that reason; the Laws do not give it. Award the runs again with another reason.",
 });

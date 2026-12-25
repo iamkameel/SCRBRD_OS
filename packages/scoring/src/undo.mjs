@@ -96,16 +96,16 @@ export function boundaryOf(outbox) {
  *  @param {LogEvent[]} events */
 function corrections(events) {
   /** @type {Map<string, any>} */ const last = new Map();
-  /** @type {Map<number, any>} */ const plans = new Map();   // each innings' last
-  for (const ev of /** @type {any[]} */ (events)) {
-    if (ev?.kind !== KIND.VOID) continue;
-    if (ev.target != null) last.set(ev.target, ev.replacement ?? null);
-    if (ev.plan != null) plans.set(ev.innings ?? 0, ev.plan);
+  /** @type {any[]} */ const plans = [];   // each innings' last
+  for (const { kind, target, innings = 0, replacement, plan } of /** @type {any[]} */ (events)) {
+    if (kind !== KIND.VOID) continue;
+    if (target != null) last.set(target, replacement);
+    if (plan) plans[innings] = plan;
   }
-  const all = [...plans.values()];
-  /** @type {{patch: Record<string, any>, skip: string[]}} */
-  const plan = { patch: Object.assign({}, ...all.map((p) => p.patch)), skip: all.flatMap((p) => p.skip ?? []) };
-  return { last, plan };
+  /** @type {Record<string, any>} */ const patch = Object.assign({}, ...plans.map((p) => p.patch));
+  /** @type {Set<string>} */ const gone = new Set(plans.flatMap((p) => p.skip));
+  for (const [id, r] of last) if (r) gone.delete(id); else gone.add(id);
+  return { last, patch, gone };
 }
 
 /**
@@ -114,16 +114,10 @@ function corrections(events) {
  * @param {LogEvent[]} [events]
  * @returns {Set<string>}
  */
-export function voidedIds(events = []) {
-  const { last, plan } = corrections(events);
-  /** @type {Set<string>} */
-  const out = new Set(plan.skip);
-  for (const [id, r] of last) if (r == null) out.add(id); else out.delete(id);
-  return out;
-}
+export const voidedIds = (events = []) => corrections(events).gone;
 
 /** What a ball keeps when a correction replaces it: where and when it was bowled, and by whom. */
-const PLACE = ["id", "seq", "innings", "kind", "clientTs", "striker", "nonStriker", "bowler", "captureProfile"];
+const PLACE = "id seq innings kind clientTs striker nonStriker bowler".split(" ");
 
 /**
  * THE LOG AS IT COUNTS: one innings' events (or a match's) in order, with the
@@ -148,24 +142,23 @@ const PLACE = ["id", "seq", "innings", "kind", "clientTs", "striker", "nonStrike
  * @returns {{ev: LogEvent, index: number}[]}
  */
 export function standing(events) {
-  const gone = voidedIds(events);
-  const { last, plan } = corrections(events);
+  const { last, patch, gone } = corrections(events);
   /** @type {{ev: any, index: number}[]} */
   const out = [];
-  for (let index = 0; index < events.length; index++) {
-    /** @type {any} */ let ev = events[index];
-    if (ev.kind === KIND.VOID || (ev.id != null && gone.has(ev.id))) continue;
-    const r = ev.id == null ? null : last.get(ev.id);
-    if (r != null) {
-      ev = { ...Object.fromEntries(PLACE.filter((k) => ev[k] !== undefined).map((k) => [k, ev[k]])), ...r, corrected: true };
+  events.forEach((/** @type {any} */ ev, index) => {
+    const { id, innings } = ev;
+    if (ev.kind === KIND.VOID || gone.has(id)) return;
+    const r = last.get(id);
+    if (r) {
+      /** @type {any} */ const was = ev;
+      ev = { ...r };
+      for (const k of PLACE) if (was[k] != null) ev[k] = was[k];
     }
-    const p = ev.id == null ? null : plan.patch[ev.id];
-    const { pair, overCall: call, ...rest } = p ?? {};
-    if (p != null) ev = { ...ev, ...rest };
-    if (pair != null) out.push({ ev: { kind: KIND.BATTERS, innings: ev.innings, ...pair }, index });
-    out.push({ ev, index });
-    if (call != null) out.push({ ev: { kind: KIND.OVER_CALL, innings: ev.innings, call }, index });
-  }
+    const { pair, overCall: call, ...rest } = patch[id] ?? {};
+    if (pair) out.push({ ev: { kind: KIND.BATTERS, innings, ...pair }, index });
+    out.push({ ev: patch[id] ? { ...ev, ...rest } : ev, index });
+    if (call) out.push({ ev: { kind: KIND.OVER_CALL, innings, call }, index });
+  });
   return out;
 }
 

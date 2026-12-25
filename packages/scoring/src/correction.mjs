@@ -33,7 +33,7 @@ import { standing } from "./undo.mjs";
  */
 
 /** Why a correction cannot stand, in words. */
-export const CORRECTION_TEXT = Object.freeze({
+export const CORRECTION_TEXT = /* @__PURE__ */ Object.freeze({
   not_a_ball: "Only a ball that stands in the scorecard can be put right this way",
   the_umpires_over: "The umpire's count of the over stands, so his word on it is not taken out",
   who_faced_next: "Say who faced the next ball",
@@ -47,7 +47,7 @@ export const CORRECTION_TEXT = Object.freeze({
 const STROKE = ["shot", "contact", "trajectory", "seg", "zone", "theta", "radius", "placementSource", "placementNull", "closePosition"];
 /** What a correction may say of a ball. */
 const SAYS = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver"];
-const STRUCK = new Set([BALL_TYPE.RUN, BALL_TYPE.WICKET, BALL_TYPE.NO_BALL]);
+const STRUCK = /* @__PURE__ */ new Set([BALL_TYPE.RUN, BALL_TYPE.WICKET, BALL_TYPE.NO_BALL]);
 
 /**
  * The whole ball a correction writes, from the one in the book and what is said of it.

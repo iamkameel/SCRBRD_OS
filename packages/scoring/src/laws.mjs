@@ -126,7 +126,7 @@ export const REFUSAL = Object.freeze({
   VOID_UNKNOWN_TARGET:    "void_unknown_target",    // names nothing in this innings of this match
   VOID_WRONG_INNINGS:     "void_wrong_innings",
   VOID_ALREADY_VOIDED:    "void_already_voided",
-  VOID_IS_A_CORRECTION:   "void_is_a_correction",
+  NOT_AN_UNDO:            "not_an_undo",
   VOID_OF_VOID:           "void_of_void",
   VOID_FOUNDATION:        "void_foundation",        // innings_start is never undone
   VOID_NOT_LATEST:        "void_not_latest",        // undo is last-in, first-out
@@ -210,7 +210,7 @@ export const REFUSAL_TEXT = Object.freeze({
   void_unknown_target: "the undo named an event this innings does not have",
   void_wrong_innings: "the undo named an event in a different innings",
   void_already_voided: "that event was already undone",
-  void_is_a_correction: "a ball is put right by a correction somebody else approves, not by an undo",
+  not_an_undo: "an undo changes no ball: ask for a correction",
   void_of_void: "an undo cannot itself be undone — record the event again",
   void_foundation: "the start of an innings cannot be undone",
   void_not_latest: "only the latest event can be undone; older ones need an amendment",
@@ -298,8 +298,10 @@ export function lawsRefusal(match, ev) {
   const edition = lawsEdition(match);
 
   // What an approved correction writes (correction.mjs) is written by the approval alone.
-  if (ev?.kind === KIND.VOID && ["replacement", "plan", "neverBowled"].some((k) => /** @type {any} */ (ev)[k] != null)) return REFUSAL.VOID_IS_A_CORRECTION;
-  if (ev?.kind === KIND.VOID) return voidRefusal(match, ev);
+  if (ev?.kind === KIND.VOID) {
+    const { replacement, plan } = /** @type {any} */ (ev);
+    return replacement || plan ? REFUSAL.NOT_AN_UNDO : voidRefusal(match, ev);
+  }
 
   // An innings recorded from a paper scorebook takes nothing from the pad
   // (SCRBRD-120, D3): not a ball, a batter, a bowler, a penalty, a
