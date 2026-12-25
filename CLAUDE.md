@@ -34,6 +34,23 @@ do the thing, the tests passed, and no screen had the button.
 - **A gap a document records in somebody's day** goes on the Build Board the same
   day, in front of Kameel.
 
+- **A slip is put right where the person stands.** Kameel, 2026-12-25, scoring on
+  his own phone: "I picked the wrong score on the full mode scoring tool and I'm
+  unable to undo it and fix it here". The Undo was there, below everything, and no
+  test had asked. So a walk also makes the likely mistake on purpose, and puts it
+  right from the screen it happened on, in every way of scoring.
+
+## Finish what is started, and ship what is ready
+
+Kameel, 2026-12-25: "Remember to always finish what you've started first", and
+"If we have capabilities to finish things before the pilot send them to
+production".
+
+- Open work is finished, joined and in its checks before new work begins.
+- A gap we can close before the pilot is closed before the pilot, not kept for
+  the second match. Going early never means going unchecked: every check still
+  passes first.
+
 ## Subagent routing
 
 When building out this project, use subagents, each on the tier its task needs.
@@ -91,6 +108,8 @@ hand".
   - 17 Dec: identity numbers
   - 24 Dec ("Fable is free for all sorts of work"): Find a game, the ground
     staff, the boarding house
+  - 25 Dec ("yes, we do need this feature, no doubt"): a player's own training
+    from his own matches, and what of it may be paid for
 - **The output is a design document** for Kameel's review. Opus builds from it.
   Fable does not build, run tests, write screens or search.
 - **One Fable agent at a time,** early in a usage window, with nothing else heavy
