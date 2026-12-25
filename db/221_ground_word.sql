@@ -171,6 +171,10 @@ CREATE OR REPLACE FUNCTION ground_word_on_match() RETURNS trigger AS $$
 BEGIN
   PERFORM ground_word_tell((to_jsonb(NEW) ->> TG_ARGV[0])::uuid);
   RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+  -- A toss, a start or a call-off is never lost for want of a notice.
+  RAISE WARNING 'ground word: a match was saved without its ground notice (%)', SQLSTATE;
+  RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 DROP TRIGGER IF EXISTS ground_word_on_match ON match;
 CREATE TRIGGER ground_word_on_match AFTER UPDATE OF status, starts_at, ground_id ON match FOR EACH ROW
