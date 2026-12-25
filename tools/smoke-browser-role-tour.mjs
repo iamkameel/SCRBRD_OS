@@ -77,24 +77,24 @@ const TOUR = {
   teammanager:          { at: "team", sees: /Tour Day XI/ },
   // A pupil's account is always the two together (enrol gives both).
   player:               { at: "team", also: ["selfaccess"], subject: [PILLAY], sees: /Tour Day XI/ },
-  guardian:             { subject: [PILLAY], sees: /Pillay/ },
+  guardian:             { subject: [PILLAY], sees: /R Pillay/ },
   spectator:            { sees: /Tour Day XI/ },
-  selfaccess:           { subject: [PILLAY], sees: /Pillay/ },
-  enquiry:              { subject: [PILLAY], sees: /Pillay/ },
+  selfaccess:           { subject: [PILLAY], sees: /R Pillay/ },
+  enquiry:              { subject: [PILLAY], sees: /R Pillay/ },
   scorer:               { sees: /Tour Day XI/ },
-  official:             { at: "match", sees: /Tour Day XI/ },
+  official:             { at: "match", sees: /You are the umpire/ },
   analyst:              { sees: /Tour Day XI/ },
-  scout:                { sees: /Pillay/ },
-  medical:              { sees: /Pillay/ },
-  fitness:              { sees: /Pillay/ },
-  transportcoordinator: { sees: /Tour Day XI/ },
+  scout:                { sees: /R Pillay/ },
+  medical:              { sees: /R Pillay/ },
+  fitness:              { sees: /R Pillay/ },
+  transportcoordinator: { sees: /Tour gate/ },
   driver:               { sees: /Tour gate/ },
   facilities:           { sees: /Gordon Sherwood Oval/ },
-  finance:              { sees: /./ },
+  finance:              { sees: /invoice/i },
   sponsorship:          { sees: /Tour Outfitters/ },
   media:                { sees: /Tour Day XI/ },
   competitionadmin:     { at: "none", sees: /KZN Schools T20 League/ },
-  unionselector:        { at: "union", sees: /Pillay/ },
+  unionselector:        { at: "union", sees: /R Pillay/ },
   dso:                  { sees: /SG-TOUR-0001/ },
 };
 
@@ -105,6 +105,8 @@ const TOUR = {
  * @type {{ role: string, kind: string, what: RegExp, why: string }[]}
  */
 const EXPECTED = [
+  { role: "finance", kind: "never sees what it was given", what: /invoice/, why: "invoicing is not built; the role is not on a school's list until it is" },
+  { role: "scout", kind: "never sees what it was given", what: /Pillay/, why: "scouting has its reads and no screen yet (tools/check-doors.mjs)" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorebook$/, why: "the fixture asks what this person may do with a paper scorebook, and draws nothing for who may do nothing" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorers$/, why: "the Scorers line is the fixture's staff's; the server decides who that is and the line is left out" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/check-book\/(sides|overs)$/, why: "a second scorer's book is switched off at the seeded school, and the pad reads the sides as it did before there was one" },
@@ -348,6 +350,8 @@ async function press(/** @type {any} */ s, /** @type {{ key: string }} */ c) {
   await controls(s.page);
   const l = s.page.locator(`[data-tour="${c.key.replace(/["\\]/g, "\\$&")}"]`).first();
   if (!(await l.isVisible().catch(() => false))) return false;
+  // To the middle of the screen first, as a thumb scrolls it: the dock floats over the last inch.
+  await l.evaluate((/** @type {Element} */ e) => e.scrollIntoView({ block: "center" })).catch(() => {});
   const did = await l.click({ timeout: 2500 }).then(() => true, () => false);
   await afterReads(s.page, 200);
   return did;
@@ -387,7 +391,13 @@ async function explore(/** @type {any} */ s, /** @type {any} */ entry, /** @type
     s.trail = [...path, c];
     let did = await press(s, c);
     if (!did) { s.trail = path; if (await back(s, entry, path)) { s.trail = [...path, c]; did = await press(s, c); } }
-    if (!did) continue;
+    // Never passed over in silence: what is there and cannot be pressed is a fault, what has gone is counted.
+    if (!did) {
+      s.missed.push(s.at());
+      if (await s.page.locator(`[data-tour="${c.key.replace(/["\\]/g, "\\$&")}"]`).first().isVisible().catch(() => false)) s.find("a button that cannot be pressed", c.t || c.key);
+      s.trail = path;
+      continue;
+    }
     const got = await look(s);
     // A row that opens another screen's page (Today's fixture, in Matches) is looked at here, and toured from its own entry.
     const elsewhere = got.page !== page && !BAR.test(c.key) && s.toured.has(got.page);
@@ -409,7 +419,7 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(BASE)};`);
   watchReads(page);
   /** @type {any} */
-  const s = { role, page, stops: [], pressed: new Set(), toured: new Set(), notes: [], trail: [], entry: "sign in", writes: [], cut: false };
+  const s = { role, page, stops: [], pressed: new Set(), toured: new Set(), notes: [], missed: [], trail: [], entry: "sign in", writes: [], cut: false };
   s.at = () => [s.entry, ...s.trail.map((/** @type {any} */ c) => c.t || c.key)].join(" > ");
   s.find = (/** @type {string} */ kind, /** @type {string} */ what) => {
     if (!findings.some((f) => f.role === role && f.kind === kind && f.what === what)) findings.push({ role, at: s.at(), kind, what });
@@ -471,10 +481,10 @@ try {
     const mine = findings.filter((f) => f.role === role);
     const bad = mine.filter((f) => !EXPECTED.some((x) => (x.role === "*" || x.role === role) && x.kind === f.kind && x.what.test(f.what)));
     if (s) {
-      saw[role] = { menu: s.menu, stops: s.stops, pressed: [...s.pressed], writes: s.writes, notes: s.notes, findings: mine };
+      saw[role] = { menu: s.menu, stops: s.stops, pressed: [...s.pressed], writes: s.writes, notes: s.notes, missed: s.missed, findings: mine };
       if (OUT) writeFileSync(join(OUT, `${role}.json`), JSON.stringify(saw[role], null, 1));
     }
-    console.log(`${bad.length ? "✗" : "✓"} ${role}: ${(s?.menu ? [...s.menu.dock, ...s.menu.under] : []).map((/** @type {any} */ e) => e.word).join(" · ")} (${s?.stops.length ?? 0} screens, ${s?.pressed.size ?? 0} pressed, ${Math.round((Date.now() - t0) / 1000)} s)`);
+    console.log(`${bad.length ? "✗" : "✓"} ${role}: ${(s?.menu ? [...s.menu.dock, ...s.menu.under] : []).map((/** @type {any} */ e) => e.word).join(" · ")} (${s?.stops.length ?? 0} screens, ${s?.pressed.size ?? 0} pressed, ${s?.missed.length ?? 0} gone before they could be, ${Math.round((Date.now() - t0) / 1000)} s)`);
     if (!bad.length) pass++;
     for (const f of bad) ok(`${role} at ${f.at}: ${f.kind}`, false, f.what);
   }
