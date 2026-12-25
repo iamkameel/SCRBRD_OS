@@ -5716,6 +5716,32 @@ In this order:
 **To go back,** put the older API and app back. The functions can stay.
 <!-- ── end db/227 ── -->
 
+<!-- ── db/229: where he is going, who drives, who is on the bus ── -->
+#### Where he is going, who drives, who is on the bus (db/229)
+
+`db/229_where_and_who_drives.sql` (branch claude/wip-thin-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **The ground's name, and nothing else of it,** to staff, officials and followers who may read
+  the fixture, and to the driver of a live trip to it. What a pupil or a parent sees doesn't change.
+- **Whoever books a school's buses** is given its live drivers, by id and name, and names or
+  changes one on a booked trip until the bus has left. Whoever may read a trip, a parent
+  included, reads its driver's name.
+- **Who is on the bus** is `trip_contacts()`, unchanged: the same readers, the same days, the same
+  log. A new function says why there is no list: a word, two counts and a day, never a name.
+- Four new functions, all pinned, for the application alone. No table, policy, capability or
+  existing function changes. Its proof is db/99 §209.
+
+In this order:
+
+1. **Paste it after db/227 (and db/228 where that is ready), as the schema owner, as one run.**
+   It needs nothing of db/228. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 229. It reads fixtures and trips
+   through the new functions, so it can't go before the paste.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The functions can stay.
+<!-- ── end db/229 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

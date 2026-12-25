@@ -495,7 +495,7 @@ try {
   // A trip. The coordinator cannot read the school's accounts, so no driver can be named.
   await tid(co.page, `trip-open-${M2}`).click();
   ok("the trip form opens for that fixture", await wait(co.page, `trip-form-${M2}`));
-  ok("the coordinator reads no driver accounts, and is told the trip goes without one", await tid(co.page, "trip-driver").count() === 0 && /no driver/i.test(await inner(co.page, "trip-no-drivers")), await inner(co.page, `trip-form-${M2}`));
+  ok("the coordinator is offered the school's drivers by name, and may leave it for later (db/229)", /No driver named yet/.test(await inner(co.page, "trip-driver")) && await tid(co.page, "trip-driver").locator("option").count() > 1 && await tid(co.page, "trip-no-drivers").count() === 0, await inner(co.page, `trip-form-${M2}`));
   const opts2 = await tid(co.page, "trip-vehicle").evaluate((el) => [...el.options].map((o) => o.textContent));
   ok("the vehicles offered are this school's own, with their seats and cover", opts2.some((t) => /SOLO WALK 1.* 16 seats · cover current/.test(t)) && opts2.some((t) => /SOLO WALK 2.*cover lapsed/.test(t)) && opts2.some((t) => /KZN 482 GP/.test(t)), JSON.stringify(opts2));
   await tid(co.page, "trip-book").click();
@@ -553,6 +553,26 @@ try {
   ok("...and its trip is on the page, from the server's re-read", /SOLO WALK 1/.test(await inner(co.page, "os-main")), (await inner(co.page, "os-main")).slice(0, 400));
   const dupe = await call(`/api/matches/${M2}/trip`, { method: "POST", token: await login(COORD_EMAIL, "device-solo-coord"), body: { vehicleId: v1.id, departAt: new Date().toISOString() } });
   ok("...forced, it is a 409 vehicle_already_on_this_fixture", dupe.status === 409 && dupe.body?.error === "vehicle_already_on_this_fixture", JSON.stringify(dupe));
+  // Named afterwards, on the trip itself, then taken off again.
+  const card = co.page.locator(`[data-testid="trip-card-${M2}"]`);
+  await card.locator('[data-testid="trip-driver-open"]').click();
+  ok("the driver is named on the trip afterwards", await wait(co.page, "trip-driver-pick"));
+  const [{ id: DRV, name: DRVNAME }] = await q(`select u.id, u.name from app_user u join role_assignment a on a.person_id = u.id where a.role = 'driver' and a.school_id = $1 and u.active and a.active order by u.name limit 1`, [HIL]);
+  await card.locator('[data-testid="trip-driver-pick"]').selectOption(DRV);
+  await card.locator('[data-testid="trip-driver-save"]').click();
+  ok("...it says who is driving", await wait(co.page, "driver-ok") && (await inner(co.page, "driver-ok")).includes(DRVNAME), await card.innerText());
+  await card.getByText(DRVNAME).first().waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...it is written, and the coordinator reads his name on the trip", (await q(`select driver_id from trip where match_id = $1`, [M2]))[0].driver_id === DRV && (await card.innerText()).includes(DRVNAME) && !/isn't shown to this account/.test(await card.innerText()));
+  const coordTok = await login(COORD_EMAIL, "device-solo-coord"), [{ id: TRIP }] = await q(`select id from trip where match_id = $1`, [M2]);
+  const notHim = await call(`/api/trips/${TRIP}/driver`, { method: "POST", token: coordTok, body: { driverId: COORD } });
+  ok("...somebody who is not a driver there is refused", notHim.status === 403 && notHim.body?.error === "driver_not_offered", JSON.stringify(notHim));
+  await card.locator('[data-testid="bus-who"]').click();
+  ok("...who is on it: no sheet yet, and who makes one", await wait(co.page, "bus-list-why") && /coach or team manager picks the team/.test(await inner(co.page, "bus-list-why")), await card.innerText());
+  await card.locator('[data-testid="trip-driver-open"]').click();
+  await card.locator('[data-testid="trip-driver-pick"]').selectOption("");
+  await card.locator('[data-testid="trip-driver-save"]').click();
+  await co.page.waitForTimeout(1200);
+  ok("...and he can be taken off again", (await q(`select driver_id from trip where match_id = $1`, [M2]))[0].driver_id === null);
   ok("Logistics keeps the floors at desktop", (await floors(co.page, "transport-book")).small.length === 0);
 
   // The registrar holds the capability too, and can read the drivers.

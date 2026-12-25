@@ -900,7 +900,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
   // outcome and its effect where the next role reads it, the public page and
   // every view agreeing on the result, and matchday-check ready at the end.
-  "browser-matchday-kit",
+  "browser-matchday-kit"];
+/** THE TOUR, a set of its own (`--tour`): CI runs it at night and by hand, never on a pull request, where its fourteen
+ *  parts added about twenty minutes to each browser group. tools/check-doors.mjs still runs on every one. */
+const TOUR_WALKS = [
   // Every role in packages/policy/src/roles.mjs, signed in at 390 and walked
   // through every screen, tab and first row its menu gives it, with something
   // to do; what it presses is answered by a copy of the database. "walk:i/n"
@@ -926,7 +929,7 @@ const BY_HAND = ["demo-cast", "browser-panel-sweep"];
 const onDisk = readdirSync("tools")
   .filter((f) => /^smoke.*\.mjs$/.test(f))
   .map((f) => f.replace(/^smoke-?/, "").replace(/\.mjs$/, ""));
-const known = new Set([...WALKS, ...BROWSER_WALKS.map(fileOf), ...NO_DB, ...BY_HAND]);
+const known = new Set([...WALKS, ...BROWSER_WALKS, ...TOUR_WALKS.map(fileOf), ...NO_DB, ...BY_HAND]);
 const unlisted = onDisk.filter((n) => !known.has(n));
 if (unlisted.length) {
   console.error(`\n✗ smoke walks exist that nothing runs: ${unlisted.map((n) => `smoke-${n}`).join(", ")}`);
@@ -1000,11 +1003,11 @@ const API_WEIGHTS = {
   "rating": 22, "summary": 22, "workload": 22,
 };
 /** @type {(pool: string[]) => (w: string) => number} */
-const weightIn = (pool) => (pool === BROWSER_WALKS
+const weightIn = (pool) => (pool !== WALKS
   ? (w) => /** @type {Record<string, number>} */ (WEIGHTS)[w] ?? DEFAULT_COST
   : (w) => API_WEIGHTS[w] ?? API_DEFAULT_COST);
 /** @type {[string, Record<string, number>, string[]][]} */
-const weightTables = [["WEIGHTS", WEIGHTS, BROWSER_WALKS], ["API_WEIGHTS", API_WEIGHTS, WALKS]];
+const weightTables = [["WEIGHTS", WEIGHTS, [...BROWSER_WALKS, ...TOUR_WALKS]], ["API_WEIGHTS", API_WEIGHTS, WALKS]];
 for (const [name, table, set] of weightTables) {
   const stale = Object.keys(table).filter((w) => !set.includes(w));
   if (stale.length) {
@@ -1038,6 +1041,7 @@ function shardOf(walks, i, n, weightOf) {
 // the separator; npm eats it). It is noise from the caller, not a walk name.
 let args = process.argv.slice(2).filter((a) => a !== "--");
 const wantBrowser = args.includes("--browser");
+const wantTour = args.includes("--tour");
 const listOnly = args.includes("--list");
 const noVerify = args.includes("--no-rls-verify");
 let shard = null;
@@ -1056,8 +1060,8 @@ let shard = null;
     args = args.filter((_, k) => k !== at && !(spaced && k === at + 1));
   }
 }
-const only = args.filter((a) => a !== "--browser" && a !== "--list" && a !== "--no-rls-verify");
-const pool = wantBrowser ? BROWSER_WALKS : WALKS;
+const only = args.filter((a) => a !== "--browser" && a !== "--tour" && a !== "--list" && a !== "--no-rls-verify");
+const pool = wantTour ? TOUR_WALKS : wantBrowser ? BROWSER_WALKS : WALKS;
 const weightOf = weightIn(pool);
 const named = (/** @type {string} */ o) => pool.some((w) => w === o || fileOf(w) === o);
 if (only.some((o) => !named(o))) {

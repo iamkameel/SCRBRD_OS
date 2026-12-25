@@ -33,16 +33,16 @@ const onDisk = readdirSync(join(ROOT, "tools"))
   .map((f) => f.replace(/^smoke-?/, "").replace(/\.mjs$/, ""));
 // The walks the runner accounts for but never runs: NO_DB ("" is smoke.mjs)
 // and BY_HAND in tools/run-smoke-api.mjs. Anything else on disk must be in
-// exactly one of the two sets below.
+// exactly one of the three sets below.
 const NOT_HERE = ["", "scorer", "persist", "a11y", "demo-cast", "browser-panel-sweep"];
 
 /** The files a set runs: a walk split in parts ("walk:1/4") is one file. @param {string[]} walks */
 const files = (walks) => [...new Set(walks.map((w) => w.split(":")[0]))];
 
-/** @type {{ api: string[], browser: string[] }} */
-const sets = { api: [], browser: [] };
-/** @type {["api" | "browser", string[]][]} */
-const setFlags = [["api", []], ["browser", ["--browser"]]];
+/** @type {{ api: string[], browser: string[], tour: string[] }} */
+const sets = { api: [], browser: [], tour: [] };
+/** @type {["api" | "browser" | "tour", string[]][]} */
+const setFlags = [["api", []], ["browser", ["--browser"]], ["tour", ["--tour"]]];
 for (const [label, base] of setFlags) {
   console.log(`\n${label} walks`);
   /** @param {string[]} flags */
@@ -95,22 +95,32 @@ for (const [label, base] of setFlags) {
   }
 }
 
-// The two sets together are every walk on disk the runner is meant to run:
-// nothing in both, nothing in neither.
-console.log("\nboth sets");
-const both = [...sets.api, ...sets.browser];
-check("no walk is in both sets", new Set(both).size === both.length);
-check("every browser walk on disk is in the browser set",
-  JSON.stringify(onDisk.filter((w) => w.startsWith("browser-") && !NOT_HERE.includes(w)).sort()) === JSON.stringify(files(sets.browser).sort()));
+// The three sets together are every walk on disk the runner is meant to run:
+// nothing in two, nothing in none.
+console.log("\nall three sets");
+const both = [...sets.api, ...sets.browser, ...sets.tour];
+check("no walk is in two sets", new Set(both).size === both.length);
+check("every browser walk on disk is in the browser set or the tour's",
+  JSON.stringify(onDisk.filter((w) => w.startsWith("browser-") && !NOT_HERE.includes(w)).sort()) === JSON.stringify(files([...sets.browser, ...sets.tour]).sort()));
 // "walk:1/4" is a file run in four parts: every part is there, or some of its work is nobody's.
 {
   const parts = new Map();
-  for (const w of sets.browser) { const m = /^(.+):(\d+)\/(\d+)$/.exec(w); if (m) parts.set(m[1], [...(parts.get(m[1]) ?? []), [Number(m[2]), Number(m[3])]]); }
-  for (const [w, ps] of parts) check(`${w} is run in all its parts`, ps.every(([, n]) => n === ps.length) && new Set(ps.map(([i]) => i)).size === ps.length && !sets.browser.includes(w), JSON.stringify(ps));
+  for (const w of [...sets.browser, ...sets.tour]) { const m = /^(.+):(\d+)\/(\d+)$/.exec(w); if (m) parts.set(m[1], [...(parts.get(m[1]) ?? []), [Number(m[2]), Number(m[3])]]); }
+  for (const [w, ps] of parts) check(`${w} is run in all its parts`, ps.every(([, n]) => n === ps.length) && new Set(ps.map(([i]) => i)).size === ps.length && !both.includes(w), JSON.stringify(ps));
 }
 const expected = onDisk.filter((w) => !NOT_HERE.includes(w)).sort();
-check("the API set and the browser set are every runnable walk on disk", JSON.stringify(files(both).sort()) === JSON.stringify(expected),
+check("the API set, the browser set and the tour are every runnable walk on disk", JSON.stringify(files(both).sort()) === JSON.stringify(expected),
   `on disk but in neither: ${expected.filter((w) => !files(both).includes(w)).join(",") || "none"}; in a set but not on disk: ${files(both).filter((w) => !expected.includes(w)).join(",") || "none"}`);
+
+// The tour is nobody's pull request: its own set, and one CI job that runs at night and by hand.
+check("the role tour is not in the browser set", files(sets.tour).join() === "browser-role-tour" && !files(sets.browser).includes("browser-role-tour"));
+{
+  const ci = readFileSync(join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
+  const job = ci.split(/\n(?=  [a-z-]+:\n)/).filter((j) => j.includes("run-smoke-api.mjs --tour"));
+  const n = Number(/--tour --shard \$\{\{ matrix\.shard \}\}\/(\d+)/.exec(job[0] ?? "")?.[1]);
+  check("one CI job runs the tour, in every shard it is cut into", job.length === 1 && n > 0 && (job[0] ?? "").includes(`shard: [${Array.from({ length: n }, (_, i) => i + 1).join(", ")}]`), `${job.length} jobs, n=${n}`);
+  check("...on the nightly schedule and by hand, and at no other time", /\n    if: \$\{\{ github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch' \}\}\n/.test(job[0] ?? ""));
+}
 
 // db/165 (18 Nov 2026): the walk that proves a fixture goes live from the pad
 // writes no status and no fixture in SQL. Every walk before it wrote 'live'

@@ -35912,10 +35912,13 @@ BEGIN
     -- hour past the start), the same for every reader, nothing about anyone.
     -- ground_word_tell (db/221): asks nothing. fixture.read is what its two notices
     -- require of a reader; the owner's alone, and no caller reaches it.
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
+    -- fixture_ground_name, trip_driver_name, trip_manifest_state (db/229): each refused outright
+    -- under pad scope before it asks (NOT app_pad_scoped()); one name, one name, a word and two
+    -- counts, and no write. §209 (ground), (driver), (list) and (pad).
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,fixture_ground_name,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
                              || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
-                             || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_fixture_driver_only',
+                             || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_driver_name,trip_fixture_driver_only,trip_manifest_state',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 
     -- ── Issued to the phone that holds the token, and only then ──
@@ -74022,6 +74025,7 @@ $m130$;
   --   (ground)  the name to exactly those who read the fixture, less a pupil and a parent; never a row of `ground`
   --   (driver)  the driver's name to exactly those who read the trip; the list of drivers to whoever books there
   --   (list)    why the list is or isn't there, in step with trip_contacts(), and never a name
+  --   (pad)     a phone lent for one match's scoring is answered by none of the four
   DECLARE
     sch uuid; oth uuid; g uuid; m uuid; m2 uuid; t uuid; t2 uuid; boy uuid; mate uuid; lad uuid; v text; r record; n int; seen int := 0;
     roles constant text[] := ARRAY['principal', 'directorofsport', 'schooladmin', 'sportsadmin', 'coach', 'assistantcoach', 'teammanager', 'medical', 'fitness', 'dso',
@@ -74096,6 +74100,13 @@ $m130$;
       SELECT count(*) INTO n FROM trip_manifest_state(t);
       PERFORM _assert(n = 0, format('§209 (list): %s is told of the bus', v));
     END LOOP;
+    -- (pad)
+    PERFORM _as(_v212_id('wtransportcoordinator'));
+    PERFORM set_config('app.scope', 'pad', true);
+    PERFORM _assert(app_pad_scoped() AND fixture_ground_name(m) IS NULL AND trip_driver_name(t) IS NULL AND (SELECT count(*) FROM school_drivers()) = 0
+      AND (SELECT count(*) FROM trip_manifest_state(t)) = 0, '§209 (pad): a pad credential is answered');
+    PERFORM set_config('app.scope', '', true);
+
     PERFORM _v212_do(format('UPDATE trip SET cancelled_at = now() WHERE id = %L', t));
     PERFORM _as(_v212_id('wdriver'));
     PERFORM _assert(fixture_ground_name(m) IS NULL AND (SELECT s.state FROM trip_manifest_state(t) s) = 'cancelled', '§209 (ground): the driver of a trip called off still reads where');

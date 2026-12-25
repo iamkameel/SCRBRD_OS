@@ -377,9 +377,11 @@ try {
 
   // ── 4b. Whoever else reads the fixture reads the ground's name ──────
   group("4b. The umpire, the physio, the scorer and the driver at 390 wide: where");
-  const [umpire] = await dbq(`select id from app_user where email = 'e.ndlovu@example.invalid'`);
-  await dbq(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'umpire', 'E Ndlovu', $3)`, [matchId, HIL, umpire.id]);
-  for (const [who4, mail, where] of [["the umpire", "e.ndlovu@example.invalid", /Gordon Sherwood Oval/], ["the physio", "medical@example.invalid", /Gordon Sherwood Oval/],
+  const umpMail = `dayof-umpire-${stamp}@example.invalid`;
+  const [umpire] = await dbq(`insert into app_user (school_id, email, name, role) values ($1, $2, 'T Walk Umpire', 'none') returning id`, [HIL, umpMail]);
+  const [duty] = await dbq(`insert into role_assignment (person_id, role, school_id, fixture_id) values ($1, 'official', $2, $3) returning id`, [umpire.id, HIL, matchId]);
+  await dbq(`insert into match_official (match_id, school_id, duty, person_name, person_id, assignment_id) values ($1, $2, 'umpire', 'T Walk Umpire', $3, $4)`, [matchId, HIL, umpire.id, duty.id]);
+  for (const [who4, mail, where] of [["the umpire", umpMail, /Gordon Sherwood Oval/], ["the physio", "medical@example.invalid", /Gordon Sherwood Oval/],
     ["the scorer", "scorer@example.invalid", /Gordon Sherwood Oval/], ["the driver", "driver@example.invalid", /To Gordon Sherwood Oval/]]) {
     const p = await open(390);
     ok(`${who4} signs in`, await signIn(p.page, mail));
