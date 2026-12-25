@@ -376,7 +376,7 @@ try {
   ok("...all out", /all\s*out/i.test(await said("review-reason")), await said("review-reason"));
   ok("...and it is said as that", (await lastSaid()) === "No more batters. End of innings. Nineteen all out.", await lastSaid());
   ok("...the two who did not come named as absent, for him alone", (await said("review-absent")) === `Absent: ${SIDE[3]}, ${SIDE[10]}`, await said("review-absent"));
-  ok("...the way back says what it takes back", (await said("review-fix")) === "Take back no more batters" && (await said("review-side")) === "9 batted. Not right?", `${await said("review-fix")} | ${await said("review-side")}`);
+  ok("...the way back says what it takes back", (await said("review-fix")) === "Take back: no more batters" && (await said("review-side")) === "9 batted. Not right?", `${await said("review-fix")} | ${await said("review-side")}`);
   await shot("review");
   await fits("the innings' review", '[role="dialog"]');
   await agree("no more batters", 0, 19, 8, 26);

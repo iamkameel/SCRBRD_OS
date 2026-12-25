@@ -1500,7 +1500,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
           <Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}}
             onClick={onFixLastBall} data-testid="review-fix">
             {/* What it takes back, where the last thing in the book is no ball: the umpire's word, "no more batters". */}
-            {`Take back ${fixWhat??"the last ball"}`}
+            {fixWhat?`Take back: ${fixWhat}`:"Take back the last ball"}
           </Btn>
           {onNotLast&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onNotLast} data-testid="review-not-last">
             There is another batter to come

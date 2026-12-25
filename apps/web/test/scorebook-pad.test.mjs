@@ -225,8 +225,9 @@ group("B. engine.jsx still builds what A builds inline");
   has("confirmWicket: retired out is a retirement of the batter named, else the striker",
     /if\(mode===DISMISSAL\.RETIRED_OUT\)\{ recordNonBallWicket\(retireEvent\(\{batter:extra\.dismissed\?\?inn\.striker,reason:RETIRE_REASON\.OUT\}\)\);/);
   has("timed out is a retirement", /const recordTimedOut=id=>recordNonBallWicket\(retireEvent\(\{batter:id,reason:RETIRE_REASON\.TIMED_OUT\}\),\{keepModal:true\}\);/);
+  // comingIn() adds the side said again, and only for a boy said to be absent (umpires-over.test.mjs); none is here.
   has("addBatsman: the striker's end when it is empty",
-    /const addBatsman=\(name,isStriker,opts=\{\}\)=>\{ const asStriker=isStriker\|\|!inn\?\.striker; emit\(battersEvent\(\{\.\.\.\(asStriker\?\{striker:name\}:\{nonStriker:name\}\)/);
+    /const addBatsman=\(name,isStriker,opts=\{\}\)=>\{ const asStriker=isStriker\|\|!inn\?\.striker; emit\(\.\.\.comingIn\(\{innings,events\},curIn,name,battersEvent\(\{\.\.\.\(asStriker\?\{striker:name\}:\{nonStriker:name\}\)/);
   has("addBowler: the bowler, and a reason only mid-over", /const addBowler=\(name,reason\)=>emit\(bowlerEvent\(\{bowler:name,\.\.\.\(reason\?\{reason\}:\{\}\)\}\)\);/);
   has("commitBall builds every delivery through deliveryEvents()",
     /const evs=deliveryEvents\(\{curIn,before,freeHit,type,value,shot,seg,zone,approach,placement,shortRun,nbType,facesNext,disallowed,notInOver,notBoundary\}\);/);
