@@ -12,7 +12,7 @@
  *   node --import ./tools/register-jsx.mjs apps/web/test/ball-talk.test.mjs
  */
 import {
-  KIND, ball, batters, bowler, bowlerSuspended, drinks, inningsStart, keeper, notInOverDelivery, penalty,
+  KIND, OVER_CALL, UMPIRES_COUNT, ball, batters, battingSide, bowler, bowlerSuspended, drinks, inningsStart, keeper, notInOverDelivery, overCall, penalty,
   playResumed, playStopped, retire, revision, shortRunning, voidEvent, sealInnings,
 } from "@scrbrd/scoring";
 import { withoutEvents } from "@scrbrd/sync";
@@ -26,7 +26,7 @@ const group = (t) => console.log("\n" + t);
 const is = (n, got, want) => ok(`${n}: ${want}`, got === want, got);
 
 const NAMES = ["Quagga Alpha", "Quagga Bravo", "Quagga Charlie", "Quagga Delta", "Quagga Echo"];
-const [A, B, C, D, BOWLER] = NAMES;
+const [A, B, C, D, BOWLER] = NAMES, E = BOWLER;
 let n = 0;
 const stamp = (evs) => evs.flat().map((e) => ({ ...e, innings: e.innings ?? 0, id: e.id ?? `e${++n}` }));
 const open = (over = {}) => stamp([inningsStart({ battingTeam: "Side One", bowlingTeam: "Side Two", teamKey: "one", bowlingTeamKey: "two",
@@ -97,6 +97,9 @@ group("1. Every kind of event the pad records");
     ["the keeper", keeper({ keeper: C }), null],
     ["a bowler suspended", bowlerSuspended({ bowler: BOWLER, reason: "deliberate_no_ball" }), null],
     ["a bowler", bowler({ bowler: D, reason: "injury" }), null],
+    ["the umpire calls over early, and not \"end of over\" too", overCall({ call: OVER_CALL.OVER, bowler: BOWLER }), "The umpire called over. Fifty-eight for two."],
+    ["how many are batting", battingSide({ size: 10 }), null],
+    ["...and who is absent is never said", battingSide({ size: 10, absent: [E] }), null],
     ["an innings opened", inningsStart({ battingTeam: "x", bowlingTeam: "y" }), null],
   ];
   const seen = new Set();
@@ -130,6 +133,36 @@ group("1. Every kind of event the pad records");
   const chase = open({ target: 5 });
   is("a chase won off a no-ball: no free hit to come", after([...chase, ...stamp([run(4)])], noBall()), "No-ball. End of innings. Five for nought.");
   ok("nothing recorded, nothing said", ballTalk(pad(mid).innings[0], pad(mid).innings[0], []) === null);
+}
+
+group("The umpire's over (Law 17.5), and nobody left to bat (Law 13.4)");
+{
+  const oneMore = overCall({ call: OVER_CALL.ONE_MORE, bowler: BOWLER });
+  const seventh = (value = 0, o = {}) => run(value, { notInOver: UMPIRES_COUNT, ...o });
+  const six = [...mid, ...stamp([run(0), run(0), run(0), run(0), run(0)])];
+  is("one more ball is to come", after(six, oneMore), "One more ball in this over. Fifty-eight for two.");
+  const open7 = [...six, ...stamp([oneMore])];
+  is("the seventh ball ends the over, and is no offence", after(open7, seventh(4)), "Four. End of over. Sixty-two for two.");
+  is("...a wicket off it", after(open7, wicket({ striker: D, notInOver: UMPIRES_COUNT })), "Wicket. End of over. Fifty-eight for three.");
+  is("...a wide leaves it to come", after(open7, ball({ type: "Wd", value: 0, striker: A, nonStriker: B, bowler: BOWLER })), "Wide. Fifty-nine for two.");
+  is("...or he thinks better of it", after(open7, overCall({ call: OVER_CALL.OVER, bowler: BOWLER })), "The umpire called over. Fifty-eight for two.");
+  is("his word undone", logTalk(pad(open7), pad(six)), "Undone. Fifty-eight for two.");
+  // The next over after a five-ball one still ends on its sixth ball.
+  const called = [...mid, ...stamp([overCall({ call: OVER_CALL.OVER, bowler: BOWLER }), bowler({ bowler: D }), run(0), run(0), run(0), run(0), run(0)])];
+  is("the over after a short one ends on its sixth", after(called, run(1)), "One run. End of over. Fifty-nine for two.");
+
+  const last = open({ overs: 1 });
+  const fiveOfOne = [...last, ...stamp([run(1), run(0), run(0), run(0), run(0)])];
+  is("the last over, called early", after(fiveOfOne, overCall({ call: OVER_CALL.OVER, bowler: BOWLER })), "The umpire called over. End of innings. One for nought.");
+  const sixOfOne = [...fiveOfOne, ...stamp([run(0)])];
+  is("one more ball in the last over", after(sixOfOne, oneMore), "One more ball in this over. One for nought.");
+  is("...and the innings ends on it", after([...sixOfOne, ...stamp([oneMore])], seventh(2)), "Two runs. End of innings. Three for nought.");
+
+  const down = [...mid, ...stamp([wicket({ striker: D })])];
+  is("nobody left to come in", after(down, battingSide({ last: true, absent: [E] })), "No more batters. End of innings. Fifty-eight all out.");
+  is("fewer batting than it took: that ends it", after(down, battingSide({ size: 4 })), "End of innings. Fifty-eight all out.");
+  const out = [...down, ...stamp([battingSide({ size: 4 })])];
+  is("...and another batter to come opens it again", after(out, battingSide({ size: 5 })), "The innings goes on. Fifty-eight for three.");
 }
 
 group("All out is said as all out");
@@ -181,14 +214,15 @@ group("3. No name, ever");
   const heard = [];
   const acts = [run(1), run(4), wicket({ striker: D, fielder: C, dismissal: "caught" }), wicket({ dismissal: "run_out", dismissed: B, fielder: C }),
     retire({ batter: A, reason: "hurt" }), retire({ batter: A, reason: "out" }), keeper({ keeper: C }), bowler({ bowler: C, reason: "injury" }),
-    bowlerSuspended({ bowler: BOWLER, reason: "deliberate_no_ball" }), playStopped({ reason: "other", note: `${A} was hurt` })];
+    bowlerSuspended({ bowler: BOWLER, reason: "deliberate_no_ball" }), playStopped({ reason: "other", note: `${A} was hurt` }),
+    battingSide({ size: 4, absent: [E] }), overCall({ call: OVER_CALL.OVER, bowler: BOWLER })];
   for (const a of acts) {
     const next = [...mid, ...stamp([a])];
     heard.push(logTalk(pad(mid), pad(next)), logTalk(pad(next), pad(mid)), logTalk(pad(mid), pad(next), "back"));
   }
   const words = heard.filter(Boolean).join(" ");
   ok("not a batter, a bowler, a fielder, a side or a note", !/quagga|side one|side two|alpha|bravo|charlie|delta|echo/i.test(words), words);
-  ok("...nor how he got out, nor that anyone is hurt or suspended", !/hurt|injur|caught|bowled|run out|timed|suspend|stump/i.test(words), words);
+  ok("...nor how he got out, nor that anyone is hurt or suspended", !/hurt|injur|caught|bowled|run out|timed|suspend|stump|absent/i.test(words), words);
 }
 
 group("4. The voice: this phone's own, or none");

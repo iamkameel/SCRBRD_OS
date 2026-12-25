@@ -646,7 +646,7 @@ const entry = (p) => (typeof p === "string" ? { id: p, name: p } : { id: p?.id ?
 // to his record, so the checks the side passed would not follow him. There
 // `onlyNamed` is said, the typed field waits behind OffSideEntry, and a boy
 // typed in is marked where his figures are shown.
-function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false,noMore=null,onNoMore=null}){
+function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,header=null,onTimedOut=null,resumable=[],resumableWithConsent=[],noteFor=null,footer=null,typed=true,onlyNamed=null,opening=false,noMore=null,onNoMore=null,absent=[]}){
   const[timedOut,setTimedOut]=useState(false);
   const[consentFor,setConsentFor]=useState(/** @type {string|null} */(null));
   const send=timedOut&&onTimedOut?(id)=>{setTimedOut(false);onTimedOut(id);}:onSend;
@@ -654,7 +654,7 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
   // The batting order's next name first, marked Next (SCRBRD-100 item 2):
   // the squad's order is the batting order. A suggestion — one tap on any
   // name sends him in (prompts.js batterChoices).
-  const available=batterChoices({squad:squad||[],batsmen});
+  const available=batterChoices({squad:squad||[],batsmen,absent});
   const getRoleInfo=(name)=>{
     if(!teamInfo)return null;
     return teamInfo.players.find(p=>p.name===name)||null;
@@ -785,6 +785,7 @@ function BattingOrderSheet({squad,batsmen,teamKey,twelfthMan,onSend,onClose,head
                 </span>
                 {ri&&<Badge color={ROLE_COLORS[ri.role]} sx={{fontSize:"12px"}}>{ri.role}</Badge>}
                 {first&&<Badge color={D.emerald} sx={{fontSize:"12px",marginLeft:"2px"}}>Next</Badge>}
+                {p.absent&&<span data-testid="batter-absent" style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,color:T.content.secondary}}>Absent</span>}
               </button>
             );
           })}
@@ -1435,7 +1436,7 @@ const END_REASON_TEXT = Object.freeze({
   [INNINGS_END_REASON.ABANDONED]: "Abandoned",
 });
 
-function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onSide=null,onNotLast=null,onConfirm,onFixLastBall,onClose}){
+function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onSide=null,onNotLast=null,fixWhat=null,onConfirm,onFixLastBall,onClose}){
   const notOut=(inn?.batsmen||[]).filter(b=>b.status==="batting");
   // Only bowlers who actually bowled. A name with no balls against it is a
   // squad entry, not a spell, and reading one back as "0-0 off 0" invites the
@@ -1498,13 +1499,14 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
           </Btn>
           <Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}}
             onClick={onFixLastBall} data-testid="review-fix">
-            Take back the last ball
+            {/* What it takes back, where the last thing in the book is no ball: the umpire's word, "no more batters". */}
+            {fixWhat?`Take back: ${fixWhat}`:"Take back the last ball"}
           </Btn>
           {onNotLast&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onNotLast} data-testid="review-not-last">
             There is another batter to come
           </Btn>}
           {onSide&&<Btn variant="ghost" size="md" sx={{borderRadius:D.md,minHeight:"44px"}} onClick={onSide} data-testid="review-side">
-            {`${inn?.sideSize??11} are batting. Not right?`}
+            {inn?.lastIn?`${inn.batsmen.length} batted. Not right?`:`${inn?.sideSize??11} are batting. Not right?`}
           </Btn>}
         </div>
         <div style={{fontFamily:T.type.body,fontSize:"12px",color:T.content.tertiary,textAlign:"center",marginTop:"10px",lineHeight:1.4}}>

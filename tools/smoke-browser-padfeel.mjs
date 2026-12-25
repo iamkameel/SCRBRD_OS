@@ -557,6 +557,12 @@ try {
     return !!last && p.scrollTop === 0 && last.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }),
      await page.evaluate(() => { const p = document.querySelector('[data-testid="pad-menu-panel"]');
        return `panel ends ${Math.round(p?.getBoundingClientRect().bottom ?? 0)}; rows ${[...(p?.querySelectorAll("section")[0]?.querySelectorAll("button") ?? [])].map((b) => `${Math.round(b.getBoundingClientRect().height)}→${Math.round(b.getBoundingClientRect().bottom)}`).join(" ")}`; }));
+  // 25 Dec 2026: an over called early is said while the next bowler walks in, so its key is in sight as the menu opens.
+  ok("...and The umpire called over is whole on screen under it", await page.evaluate(() => {
+    const p = document.querySelector('[data-testid="pad-menu-panel"]'), row = p?.querySelector('[data-testid="pad-umpire-over"]');
+    return !!row && p.scrollTop === 0 && row.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom; }),
+     await page.evaluate(() => { const p = document.querySelector('[data-testid="pad-menu-panel"]');
+       return `panel ends ${Math.round(p?.getBoundingClientRect().bottom ?? 0)}, the key ${Math.round(p?.querySelector('[data-testid="pad-umpire-over"]')?.getBoundingClientRect().bottom ?? 0)}`; }));
   ok("...the theme, the colours and the buzz are no longer on the menu itself",
      await page.locator('[data-testid="pad-menu-panel"] [data-testid="pad-haptic"], [data-testid="pad-menu-panel"] [data-testid="pad-theme-choice"], [data-testid="pad-menu-panel"] [data-testid="pad-vision-choice"]').count() === 0);
   await tap("pad-display");

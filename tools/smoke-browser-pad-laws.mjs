@@ -463,7 +463,13 @@ try {
   await tap("wicket-mode-bowled");
   await tap("wicket-confirm");
   await afterReads(page, 800);
-  ok("a fourth wicket ends the innings (a squad of five), and the review sheet opens", await tid("innings-review").count() === 1);
+  // Nobody named this side: its five are the roster, which is no count of who came (Law 13.4; db/218). All five
+  // have been in, so the pad asks, and the innings ends on the scorer's word.
+  ok("a fourth wicket, and everyone on the roster of five has been in: the pad asks if that was the last batter",
+     (await tid("last-batter-ask").count()) === 1 && (await tid("innings-review").count()) === 0);
+  await tap("no-more-batters");
+  await tap("no-more-confirm");
+  ok("no more batters ends the innings, and the review sheet opens", await tid("innings-review").count() === 1);
   await tid("review-confirm").click({ timeout: 4000 });
   await afterReads(page, 800);
   ok("the scorer starts the second innings from the break sheet", await click(/Start 2nd Innings/, 4000));

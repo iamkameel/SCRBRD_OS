@@ -1023,8 +1023,9 @@ function inningsFolder(ctx = {}, carried = 0) {
       // that nobody is left to come in. An absent batter is never out.
       case KIND.BATTING_SIDE: {
         if (typeof ev.size === "number" && Number.isInteger(ev.size) && ev.size >= 2) { inn.sideSize = ev.size; sideSaid = true; }
-        if (Array.isArray(ev.absent)) {
-          inn.absent = ev.absent.filter((id) => typeof id === "string" && id !== "").map((id) => ({ id, name: nameOf(id) ?? id }));
+        // A size is the side said whole: with nobody named absent, nobody is.
+        if (Array.isArray(ev.absent) || ev.size != null) {
+          inn.absent = (Array.isArray(ev.absent) ? ev.absent : []).filter((id) => typeof id === "string" && id !== "").map((id) => ({ id, name: nameOf(id) ?? id }));
         }
         inn.lastIn = ev.last === true && (inn.striker == null || inn.nonStriker == null);
         break;

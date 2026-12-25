@@ -87,7 +87,10 @@ export function unavailableWords(code) {
  * on any name sends him in.
  * @returns {{id: string, name: string, pos: number, next: boolean}[]}
  */
-export function batterChoices({ squad = [], batsmen = [] }) {
+export function batterChoices({ squad = [], batsmen = [], absent = [] }) {
+  // Said to be absent (Law 13.4): last on the list and marked, never the next
+  // name. Still there to tap, for the boy who turns up late.
+  const away = new Set(absent.map((p) => p.id));
   const roster = squad.map(entry);
   return roster
     .map((p, i) => ({ ...p, pos: i + 1 }))
@@ -95,7 +98,9 @@ export function batterChoices({ squad = [], batsmen = [] }) {
       const played = batsmen.find((b) => b.id === p.id);
       return !played || played.status === "dnb";
     })
-    .map((p, i) => ({ ...p, next: i === 0 }));
+    .map((p) => ({ ...p, absent: away.has(p.id) }))
+    .sort((a, b) => Number(a.absent) - Number(b.absent))
+    .map((p, i) => ({ ...p, next: i === 0 && !p.absent }));
 }
 
 // ── Undo, in words ───────────────────────────────────────────────

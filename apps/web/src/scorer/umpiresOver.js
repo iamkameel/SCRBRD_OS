@@ -60,5 +60,20 @@ export function sideOf(match, curIn, { size, absent = [] }) {
   return lawsRefusal(match, ev) == null ? ev : null;
 }
 
+/**
+ * What sends a batter in. A boy said to be absent who turns up is one more in
+ * the side (Law 13.4), so the side is said again before he is; otherwise the
+ * innings would end a wicket early, with two still in.
+ * @param {{innings: any[], events: any[]}} match @param {number} curIn
+ * @param {any} id  who is coming in  @param {any} batters  the event that sends him
+ * @returns {any[]}
+ */
+export function comingIn(match, curIn, id, batters) {
+  const inn = match.innings[curIn];
+  if (!inn?.absent?.some((/** @type {any} */ p) => p.id === id)) return [batters];
+  const side = sideOf(match, curIn, { size: inn.sideSize + 1, absent: inn.absent.map((/** @type {any} */ p) => p.id).filter((/** @type {any} */ x) => x !== id) });
+  return side ? [side, batters] : [batters];
+}
+
 /** "Absent: A Boy, B Boy", or null. @param {any} inn */
 export const absentWords = (inn) => (inn?.absent?.length ? `Absent: ${inn.absent.map((/** @type {any} */ p) => p.name).join(", ")}` : null);

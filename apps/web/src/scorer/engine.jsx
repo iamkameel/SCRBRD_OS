@@ -92,7 +92,7 @@ import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
 import { CaptainSheet } from "./captainSheet.jsx";
 import { chaseOvers, openingEvents } from "./opening.js";
-import { noMoreBatters, sideOf, umpireCalls } from "./umpiresOver.js";
+import { comingIn, noMoreBatters, sideOf, umpireCalls } from "./umpiresOver.js";
 import { BattingSideSheet } from "./battingSide.jsx";
 import { winsOnCall } from "./extras.js";
 
@@ -2452,7 +2452,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // confirm, offered only when the Laws take it (retire.js consentChoices).
   const addBatsman=(name,isStriker,opts={})=>{
     const asStriker=isStriker||!inn?.striker;
-    emit(battersEvent({...(asStriker?{striker:name}:{nonStriker:name}),...(opts.captainConsent===true?{captainConsent:true}:{})}));
+    emit(...comingIn({innings,events},curIn,name,battersEvent({...(asStriker?{striker:name}:{nonStriker:name}),...(opts.captainConsent===true?{captainConsent:true}:{})})));
   };
 
   // `reason` only for a change during an over (SCRBRD-080): the sheet asks
@@ -2926,7 +2926,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       <BattingOrderSheet
         opening
         squad={getSquad()}
-        batsmen={inn?.batsmen||[]}
+        batsmen={inn?.batsmen||[]} absent={inn?.absent}
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
@@ -2992,7 +2992,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         <BattingOrderSheet
           noMore={noMore} onNoMore={isSuperOver(inn)?null:sideSays}
           squad={getSquad()}
-          batsmen={inn?.batsmen||[]}
+          batsmen={inn?.batsmen||[]} absent={inn?.absent}
           teamKey={inn?.teamKey}
           twelfthMan={inn?.twelfthMan}
           typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
@@ -3069,7 +3069,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       <InningsReviewSheet
         inn={inn} inningsNo={curIn+1}
         label={isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:null}
-        calls={calls} onCall={umpireSays}
+        calls={calls} onCall={umpireSays} fixWhat={undoAt>=0&&undoLog[undoAt]?.kind!==KIND.BALL?undoWhat:null}
         onNotLast={!isSuperOver(inn)&&inn?.endReason===INNINGS_END_REASON.ALL_OUT&&!inn.lastIn&&(inn.sideSize??11)<11
           ?()=>sideSays(sideOf({innings,events},curIn,{size:inn.sideSize+1,absent:inn.absent.map(p=>p.id)})):null}
         onSide={!isSuperOver(inn)&&inn?.endReason!==INNINGS_END_REASON.OVERS?()=>setModal("side"):null}
@@ -3193,7 +3193,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="editOrder")return (
       <BattingOrderSheet
         squad={getSquad()}
-        batsmen={inn?.batsmen||[]}
+        batsmen={inn?.batsmen||[]} absent={inn?.absent}
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
