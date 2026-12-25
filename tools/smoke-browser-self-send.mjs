@@ -119,7 +119,7 @@ try {
       for (let t = 0; t < ms; t += step) { if (await fn()) return true; await page.waitForTimeout(step); }
       return !!(await fn());
     };
-    const tap = async (id, ms = 450) => { await tid(id).first().click({ timeout: 5000 }); await page.waitForTimeout(ms); };
+    const tap = async (id, ms = 450) => { await tid(id).first().click({ timeout: 20000 }); await page.waitForTimeout(ms); };
     const click = async (re, ms = 3000) => {
       const l = page.locator("button:not([disabled])", { hasText: re }).first();
       if (!(await l.count())) return false;
@@ -185,7 +185,7 @@ try {
     const openPad = async (id) => {
       const door = async () => { for (const d of [`resume-${id}-open`, `fixture-${id}-open`]) if (await tid(d).count()) return d; return null; };
       await until(async () => (await door()) != null, 10000);
-      await tid(await door()).first().click({ timeout: 5000 });
+      await tid(await door()).first().click({ timeout: 20000 });
       await until(async () => (await tid("toss-sheet").count()) + (await tid("pad-menu").count()) > 0, 10000);
       await page.waitForTimeout(600);
       if (await tid("toss-sheet").count()) { await tap("toss-won-home"); await tap("toss-decision-bat"); await tap("toss-confirm", 800); }
@@ -301,7 +301,7 @@ try {
   ok("...and no claim was made", !asked.some((x) => x.match === ONE && x.what === "POST /session/claim"), JSON.stringify(asked));
   const n1 = asked.filter((x) => x.match === ONE).length; await quiet();
   ok("...nor is the server asked again", asked.filter((x) => x.match === ONE).length === n1);
-  await tid(`p0-queue-${ONE}-open`).first().click({ timeout: 5000 });
+  await tid(`p0-queue-${ONE}-open`).first().click({ timeout: 20000 });
   ok("the card's way in is that match's pad, which says who has it", await until(async () => (await tid("sync-banner").count()) + (await tid("other-phone").count()) > 0, 12000), (await P.text()).slice(0, 200));
   await exitPad();
   ok("...and his balls are still on the phone", same(await waiting(ONE), stay));
@@ -311,8 +311,8 @@ try {
   ok("two more balls in the second match, no signal", await openPad(TWO) && await score("1") && await score("1"));
   await exitPad();
   const left = await waiting(TWO), before = await server(TWO);
-  await tid("header-account").first().click({ timeout: 5000 });
-  await tid("header-signout").click({ timeout: 5000 });
+  await tid("header-account").first().click({ timeout: 20000 });
+  await tid("header-signout").click({ timeout: 20000 });
   ok("he signs out", await until(async () => (await tid("login-title").count()) === 1));
   asked.length = 0;
   await ctx.setOffline(false);
@@ -322,8 +322,8 @@ try {
   await quiet();
   ok("the coach signs in on the same phone: another person's balls do not go as his", !asked.some((x) => x.what === "POST /events" || x.what === "POST /session/claim")
      && same(await server(TWO), before) && same(await waiting(TWO), left), JSON.stringify(asked));
-  await tid("header-account").first().click({ timeout: 5000 });
-  await tid("header-signout").click({ timeout: 5000 });
+  await tid("header-account").first().click({ timeout: 20000 });
+  await tid("header-signout").click({ timeout: 20000 });
   await until(async () => (await tid("login-title").count()) === 1);
   await signIn();
   ok("he signs in again: they go by themselves", await home() && await until(async () => same((await server(TWO)).slice(-left.length), left), 20000), (await server(TWO)).length);

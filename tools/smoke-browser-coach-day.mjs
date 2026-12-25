@@ -138,7 +138,10 @@ try {
   ok("he is offered the asking", await until(async () => (await tid(c.page, "mc-confirm-open").count()) === 1));
   await tid(c.page, "mc-confirm-open").click();
   await tid(c.page, "mc-confirm-delivery").selectOption({ index: 1 });
-  await tid(c.page, "mc-confirm-reason").fill("That ball was four byes, not a boundary.");
+  // What it should have been, as well as why (db/224).
+  await tid(c.page, "mc-confirm-kind").selectOption("run");
+  await tid(c.page, "mc-confirm-runs").selectOption("0");
+  await tid(c.page, "mc-confirm-reason").fill("He played and missed: that ball was a dot.");
   await tid(c.page, "mc-confirm-submit").scrollIntoViewIfNeeded(); await shot(c, "1-asks"); await floors(c.page, "the asking");
   await tid(c.page, "mc-confirm-submit").click();
   ok("it is asked, and he is told it waits", await until(async () => /does not change the score until it is approved/.test(await text(c.page))));
