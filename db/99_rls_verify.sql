@@ -30168,7 +30168,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'A listing of who holds which role: held. audit_log()''s safeguarding rows are not in it for anybody.',
      'assignment_suspended:47dc99eb781121713612f94e1dc90dca official_conflict:75e910f4a80b3d8a35d9a2946e087806 audit_log:7585847354e16aac75aebfafd9871d69'),
     ('named', 'An address put right (db/230): it asks account_address_refusal() before it reads anything, and again once the row is its own; that asks app_can(''user.invite'').',
-     'account_address_correct:5f5968530e777ce506b91fa76d9d852e'),
+     'account_address_correct:70675741c9c4b2c720a3c8dc3c844fde'),
     ('named', 'Recording a new injury never waits for the step: a refusal, then an id. injury_review_record() asks for itself.',
      'injury_write_refusal:1b62a11cbf4975ac6c113f8fef1c1186 injury_record:d460c5ed8f1d07c8713cb4429e478866'),
     ('named', 'Raising a concern never waits for the step: it answers a reference, and opens nothing.',
@@ -74268,6 +74268,7 @@ $m130$;
       PERFORM _assert(_v203_owner_try(v) = '23514', '§210 (address): the record can be changed: ' || v);
     END LOOP;
     PERFORM _assert(_v85_try('SELECT count(*) FROM account_address_change') = '42501', '§210 (address): the table is read without its door');
+    PERFORM _assert(_v85_try(format('UPDATE app_user SET email = ''v230.straight@example.invalid'' WHERE id = %L', mum)) = '42501', '§210 (address): the office writes one straight');
     PERFORM _v212_do(format('UPDATE app_user SET name = ''Removed account'', email = ''removed+%s@removed.invalid'' WHERE id = %L', staff, staff));
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM account_address_change WHERE user_id = %L AND was IS NULL AND became IS NULL', staff)) = '1', '§210 (address): kept when the account went');
 

@@ -339,7 +339,9 @@ BEGIN
            WHEN v_old = v_new THEN 'address_unchanged'
            WHEN EXISTS (SELECT 1 FROM app_user u WHERE lower(btrim(u.email)) = v_new AND u.id <> p_user)
              OR EXISTS (SELECT 1 FROM auth_identity i WHERE lower(btrim(i.email_at_link)) = v_new)
-             OR EXISTS (SELECT 1 FROM school_official o WHERE o.email = v_new AND o.retired_at IS NULL AND o.person_id IS DISTINCT FROM p_user) THEN 'address_in_use' END);
+             -- Two lines in one officials' book, one for each address: they can't both become this one.
+             OR EXISTS (SELECT 1 FROM school_official o JOIN school_official y ON y.school_id = o.school_id AND y.email = v_old AND y.retired_at IS NULL
+                         WHERE o.email = v_new AND o.retired_at IS NULL) THEN 'address_in_use' END);
   END IF;
   IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::text, NULL::boolean, NULL::int, NULL::int; RETURN; END IF;
 
