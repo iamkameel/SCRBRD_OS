@@ -212,7 +212,7 @@ function OwnSettings({ role, onSignOut, onNav }) {
       )}
       <div {...(tabs.length > 1 ? { role: "tabpanel", "aria-labelledby": `settings-tab-${shown}` } : {})} id={`settings-panel-${shown}`}>
         {shown === "me" && <MeTab role={role} onSignOut={onSignOut} onNav={onNav}/>}
-        {shown === "passport" && <PassportTab role={role}/>}
+        {shown === "passport" && <OwnPassport role={role}/>}
       </div>
     </div>
   );
@@ -1154,6 +1154,15 @@ const PASSPORT_REFUSED_ROW = " · no longer opens his record: only a school, his
 const UNION_READS_NONE = "No union has opened his passport.";
 // The withdraw route answers 403 when nothing was withdrawn (db/122 §1d).
 export const PASSPORT_WITHDRAW_REFUSED = "That name was not taken back. Only his family, on a link the school has verified and that is still open, can take a school's name back, and it may already have been taken back.";
+
+// Settings → Passport is offered only to somebody whose own record it is (a boy outside the pupil's app, one who has
+// left): as his Me draws it, so under eighteen he reads it and is offered nothing the server would refuse him.
+function OwnPassport({ role }) {
+  const mine = [...ownRecordsOf()];
+  const { rows: consents } = useLive("consents", role);
+  return <PassportTab role={role} only={mine.map((id) => ({ id }))} self
+    ofAge={consents.some((c) => mine.includes(c.playerId) && c.relation === "self" && c.adult === true)}/>;
+}
 
 // `only` (step 4 P7d): the family app opens this on ONE child's Family card,
 // and narrows the players offered and the grants listed to that child. The

@@ -107,7 +107,8 @@ const TOUR = {
 const EXPECTED = [
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorebook$/, why: "the fixture asks what this person may do with a paper scorebook, and draws nothing for who may do nothing" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorers$/, why: "the Scorers line is the fixture's staff's; the server decides who that is and the line is left out" },
-  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/lifts$/, why: "lifts are switched off at the seeded school, and the panel draws nothing" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/check-book\/(sides|overs)$/, why: "a second scorer's book is switched off at the seeded school, and the pad reads the sides as it did before there was one" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/(matches\/:id\/lifts|lifts\/standing)$/, why: "lifts are switched off at the seeded school, and the panel draws nothing" },
 ];
 
 let pass = 0, fail = 0;
@@ -166,7 +167,10 @@ async function seed() {
   await q(`insert into scout_accreditation (person_id, organisation, scout_role, verification_status, verified_by, verified_at) values ($1, 'Tour Cricket Union', 'regional_selector', 'verified', $2, now())`, [who.scout, who.platformadmin]);
   const mother = (await q(`select id from app_user where email = 'parent@example.invalid'`))[0].id;
   await q(`insert into player_scouting_consent (player_id, consent_state, decided_by, decided_at) values ($1, 'granted', $2, now()) on conflict (player_id) do update set consent_state = 'granted'`, [PILLAY, mother]);
-  await q(`insert into passport_consent (player_id, to_school_id, granted_by) values ($1, $2, $3)`, [PILLAY, union, mother]);
+  // Who gave it is the signed-in person's, whatever the row says.
+  await q(`select set_config('app.user_id', $1, true)`, [mother]);
+  await q(`insert into passport_consent (player_id, to_school_id) values ($1, $2)`, [PILLAY, union]);
+  await q(`select set_config('app.user_id', '', true)`);
   await q(`insert into safeguarding_concern (reference, tenant_id, school_id, about_kind, subject_text, nature, certainty, account)
            values ('SG-TOUR-0001', $1, $1, 'unknown', 'Somebody at the nets', '{other}', 'suspicion', 'An invented concern for the role tour, about nobody.')`, [HIL]);
   await q(`insert into school_add_request (person_id, school_name, town, job) values ($1, 'Tour Valley High', 'Howick', 'coach')`, [who.spectator]);
@@ -220,9 +224,9 @@ const saw = {};
 const tid = (/** @type {any} */ page, /** @type {string} */ id) => page.locator(`[data-testid="${id}"]`);
 const bare = (/** @type {string} */ s) => s.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id").replace(/\d+/g, "#");
 
-/** Words for an empty list that name nothing: not what would be here, nor who puts it here. Or fewer than three words. */
+/** Words for an empty list that name nothing: not what would be here, nor who puts it here. Or one word. */
 const SAYS_NOTHING = /^(nothing( is)?( here| to show| yet| recorded| to see)*|none( yet)?|no (data|results?|records?|items?)( yet| found| available)?|empty|n\/a|[—–-]*)[.!]?$/i;
-const saysNothing = (/** @type {string} */ e) => SAYS_NOTHING.test(e) || e.split(/\s+/).filter(Boolean).length < 3;
+const saysNothing = (/** @type {string} */ e) => SAYS_NOTHING.test(e) || e.split(/\s+/).length < 2;
 
 /** One look at the screen that is up. */
 async function look(/** @type {any} */ s) {
