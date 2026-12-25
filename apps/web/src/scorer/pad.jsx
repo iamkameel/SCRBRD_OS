@@ -544,7 +544,8 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
               className="pressBtn os-state" onClick={() => onRuns(n, nb, wicket)}
               style={{ ...keyBase("56px"), ...T.role.figure.md, fontSize: "24px",
                 ...(likely ? { background: T.content.primary, color: T.surface.canvas, border: `2px solid ${T.content.primary}` } : {}) }}>
-              {n}
+              {/* The wide is one already: a bare 1 reads as the wide itself. */}
+              {kind === "Wd" ? `+${n}` : n}
             </button>
           );
         })}

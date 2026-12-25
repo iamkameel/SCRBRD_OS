@@ -125,12 +125,13 @@ export function FinishGate({ offer, onSignIn = null, online = true, balls = 0, p
 const ballsWords = (n) => `${n} ${n === 1 ? "event is" : "events are"} still on this phone`;
 
 /**
- * @param {{ matchId: string, engine: () => any, left?: number, sending?: boolean, attached?: boolean, reason?: string|null }} props
+ * @param {{ matchId: string, engine: () => any, left?: number, sending?: boolean, attached?: boolean, reason?: string|null, onDone?: (() => void)|null }} props
+ *   onDone: the result is confirmed
  *   engine: the pad's outbox (PadSync's engine), or null; left: how many events
  *   the outbox still holds (PadSync's status); sending: a send is under way;
  *   attached, reason: where the pad stands with the server (PadSync's status)
  */
-export function FinishMatch({ matchId, engine, left = 0, sending = false, attached = true, reason = null }) {
+export function FinishMatch({ matchId, engine, left = 0, sending = false, attached = true, reason = null, onDone = null }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(/** @type {{ok: boolean, text: string} | null} */ (null));
   const done = said?.ok === true;
@@ -163,6 +164,7 @@ export function FinishMatch({ matchId, engine, left = 0, sending = false, attach
       }
       const r = await api(`/api/matches/${matchId}/finalise`, { method: "POST", timeoutMs: FINALISE_TIMEOUT_MS });
       setSaid({ ok: true, text: FINISH_WORDS[/** @type {keyof typeof FINISH_WORDS} */ (r?.state)] ?? FINISH_WORDS.finished });
+      onDone?.();
     } catch (/** @type {any} */ e) {
       setSaid({ ok: false, text: FINISH_WORDS[/** @type {keyof typeof FINISH_WORDS} */ (e?.code)] ?? e?.detail
         ?? "Could not reach the server; the result is not confirmed. Try again." });

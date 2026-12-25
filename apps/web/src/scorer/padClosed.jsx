@@ -13,6 +13,7 @@
  * off, Undo is gone, the reason is said beside them, a ball the server set
  * aside is said in words, and there is one way out.
  */
+import { KIND } from "@scrbrd/scoring";
 import { T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 
@@ -59,6 +60,41 @@ export function PadKeys({ off, children }) {
       style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: off ? 0.45 : 1 }}>
       {children}
     </fieldset>
+  );
+}
+
+const KINDS = new Set(Object.values(KIND));
+
+/**
+ * Is there an event in this log of a kind this pad was not built to read? A
+ * newer phone wrote it. Folding past it would show a wrong score, and stamp
+ * the wrong batter on the next ball, so the pad does not score.
+ * @param {any[][]} events
+ */
+export const hasUnknownKind = (events) => (events ?? []).some((log) => (log ?? []).some((e) => e?.kind != null && !KINDS.has(e.kind)));
+
+/** The newest page, then open it: nothing here touches what is saved on the phone. */
+async function update() {
+  try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* the reload asks the network first */ }
+  window.location.reload();
+}
+
+/** In place of the pad where hasUnknownKind(). */
+export function PadUpdate() {
+  useTheme();
+  const text = { margin: 0, fontFamily: T.type.body, fontSize: "16px", lineHeight: 1.45, color: T.content.secondary };
+  return (
+    <main data-testid="pad-update" style={{ minHeight: "100vh", display: "grid", alignContent: "center", justifyItems: "center", gap: T.space.md, padding: "72px 16px 24px",
+      textAlign: "center", background: T.surface.canvas }}>
+      <h1 style={{ ...text, fontSize: "24px", fontWeight: 600, color: T.content.primary }}>Update SCRBRD</h1>
+      <p style={{ ...text, maxWidth: "360px" }}>This match was scored on a newer SCRBRD than this phone has, so this phone can&apos;t score it yet.</p>
+      <p style={{ ...text, maxWidth: "360px" }}>Update with signal, then open the match again. Every ball saved on this phone stays.</p>
+      <button type="button" data-testid="pad-update-now" className="pressBtn os-state" onClick={update}
+        style={{ minHeight: "52px", minWidth: "220px", padding: `0 ${T.space.md}`, borderRadius: T.radius.md, cursor: "pointer", border: "none",
+          background: T.content.primary, color: T.surface.base, fontFamily: T.type.body, fontSize: "17px", fontWeight: 600 }}>
+        Update SCRBRD
+      </button>
+    </main>
   );
 }
 

@@ -27,3 +27,17 @@ export function isSecondTap(lastAt, now, press = null) {
   if (press?.pointerType === "mouse") return (press.detail ?? 1) > 1;
   return true;
 }
+
+/**
+ * A tap that lands on a sheet as it opens was meant for the keys it covered:
+ * the second half of a double tap on the over's last ball would name a bowler.
+ * Ignored for TAP_GAP_MS. A finger is timed, as above; a keyboard's press
+ * (`detail` 0) and a mouse's own click are answers.
+ * @param {number} openedAt @param {number} now
+ * @param {{pointerType?: string, detail?: number} | null} [press]
+ * @returns {boolean} true: ignore it
+ */
+export function landsTooSoon(openedAt, now, press = null) {
+  if (press?.detail === 0 && !press.pointerType) return false;
+  return isSecondTap(openedAt, now, press);
+}
