@@ -195,7 +195,7 @@ try {
     const s = await send(M, p.log);
     const last = p.log[p.log.length - 1].id;
     const r = await s.post([{ kind: "void", target: last, replacement: { type: "run", value: 6 }, innings: 0, id: `${M}:${DEVICE}:v`, clientTs: T0 + 9e5 }]);
-    ok("a pad's undo that carries a ball is refused", JSON.stringify(r.body?.refused ?? "").includes("void_is_a_correction"), r.body);
+    ok("a pad's undo that carries a ball is refused", JSON.stringify(r.body?.refused ?? "").includes("not_an_undo"), r.body);
     const first = p.log.filter((e) => e.kind === "ball")[0].id;
     const a = await ask(M, { right: { type: "run", value: 3 }, seen: [], key: "0:0:0", log: [] }, first);
     ok("a single that was three moves nobody: asked for at once", !!a.body?.id, a.body);

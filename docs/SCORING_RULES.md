@@ -326,7 +326,7 @@ One reading: `standing()` (`packages/scoring/src/undo.mjs`) is the log as it cou
 and every fold is of it. The server hands SQL the rows as the fold reads them, under
 the match's lock (`scoring_amendment_plan()`), and `ball_event_live` reads them; the
 row in `ball_event` never changes. A pad's undo may carry neither
-(`void_is_a_correction`). A request from before db/224 says only that a ball was wrong:
+(`not_an_undo`). A request from before db/224 says only that a ball was wrong:
 it is approved where nothing else moves, and otherwise answered `moves_the_overs`.
 
 ### A value the record cannot hold is refused per event
