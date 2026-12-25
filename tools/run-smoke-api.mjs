@@ -983,6 +983,8 @@ const WEIGHTS = {
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,
   "browser-innings-end": 40, "browser-toss": 40, "browser-dayof": 40,
+  // Not yet measured on CI: 209 s locally, with the Pilot Match and the check book (25 Dec 2026).
+  "browser-self-send": 260,
   // 250 on a fixture, and 160 s locally for the Pilot Match and the demonstrations (25 Dec 2026).
   "browser-opening-back": 420,
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
