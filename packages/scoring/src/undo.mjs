@@ -152,7 +152,7 @@ export function standing(events) {
     if (r) {
       /** @type {any} */ const was = ev;
       ev = { ...r };
-      for (const k of PLACE) if (was[k] != null) ev[k] = was[k];
+      for (const k of PLACE) ev[k] = was[k];
     }
     const { pair, overCall: call, ...rest } = patch[id] ?? {};
     if (pair) out.push({ ev: { kind: KIND.BATTERS, innings, ...pair }, index });

@@ -210,7 +210,7 @@ export const REFUSAL_TEXT = Object.freeze({
   void_unknown_target: "the undo named an event this innings does not have",
   void_wrong_innings: "the undo named an event in a different innings",
   void_already_voided: "that event was already undone",
-  not_an_undo: "an undo changes no ball: ask for a correction",
+  not_an_undo: "an undo only takes back",
   void_of_void: "an undo cannot itself be undone — record the event again",
   void_foundation: "the start of an innings cannot be undone",
   void_not_latest: "only the latest event can be undone; older ones need an amendment",

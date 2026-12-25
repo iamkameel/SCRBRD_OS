@@ -90,11 +90,11 @@ const voidedOf = (events) => /** @type {Set<unknown>} */ (voidedIds(events.filte
  * The log folded to (and including) event `i`, as it now stands: whatever any
  * void in the whole log undoes left out, and a corrected ball corrected — so a ball voided
  * later is not in an earlier over's figure, as it is not in the over itself.
- * @param {any[]} events  @param {number} i  @param {any} ctx  @param {Set<unknown>} voided
+ * @param {any[]} events  @param {number} i  @param {any} ctx
  */
-const foldTo = (events, i, ctx, voided) =>
-  // The voids are kept, wherever they come: a corrected ball reads as corrected here too.
-  deriveMatch(events.filter((e, k) => (k <= i ? !voided.has(e?.id) : e?.kind === KIND.VOID)), ctx).innings;
+const foldTo = (events, i, ctx) =>
+  // Every void is kept, wherever it comes: the fold leaves out what it undoes, and reads a corrected ball as corrected.
+  deriveMatch(events.filter((e, k) => k <= i || e?.kind === KIND.VOID), ctx).innings;
 
 /**
  * Each completed over of innings `n` (its place in deriveMatch()'s list), and
@@ -122,7 +122,7 @@ export function inningsAtOverEnds(events, ctx, n, { only = null } = {}) {
     for (let k = i + 1; o.called && k < evs.length && evs[k]?.kind !== KIND.BALL; k++) {
       if (evs[k]?.kind === KIND.OVER_CALL && evs[k].call === OVER_CALL.OVER && (evs[k].innings ?? 0) === n && !voided.has(evs[k].id)) { i = k; break; }
     }
-    out.push({ over: o.over + 1, innings: foldTo(evs, i, ctx, voided) });
+    out.push({ over: o.over + 1, innings: foldTo(evs, i, ctx) });
   }
   return out;
 }
@@ -134,9 +134,8 @@ export function inningsAtOverEnds(events, ctx, n, { only = null } = {}) {
  */
 export function inningsAtStart(events, ctx, n, inn) {
   const first = inn.ballLog?.[0]?.id;
-  const voided = voidedOf(events);
   const i = first == null ? events.length : events.findIndex((e) => e?.id === first);
-  return i <= 0 ? null : foldTo(events, i - 1, ctx, voided);
+  return i <= 0 ? null : foldTo(events, i - 1, ctx);
 }
 
 /**
