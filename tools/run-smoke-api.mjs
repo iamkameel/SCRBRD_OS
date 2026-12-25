@@ -955,7 +955,7 @@ const WEIGHTS = {
   "browser-field-tap": 400,
   // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
   "browser-whole-match": 220,
-  // Not yet measured on CI: 5,470 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
+  // Not yet measured on CI: 5,670 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
   ...Object.fromEntries(ROLE_TOUR.map((w) => [w, 400])),
   // Not yet measured on CI: locally, 25 Dec 2026.
   "browser-names-apart": 120,

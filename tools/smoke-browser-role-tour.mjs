@@ -125,10 +125,10 @@ const EXPECTED = [
  * @type {Record<string, number>}
  */
 const SECONDS = {
-  directorofsport: 470, principal: 440, superadmin: 350, coach: 350, schooladmin: 340, sportsadmin: 320, teammanager: 310,
-  assistantcoach: 290, fitness: 250, analyst: 210, medical: 200, dso: 190, scorer: 170, media: 170, platformadmin: 140,
-  facilities: 130, guardian: 120, competitionadmin: 120, transportcoordinator: 120, scout: 120, player: 110, spectator: 110,
-  official: 100, selfaccess: 80, sponsorship: 70, finance: 60, enquiry: 60, driver: 50, unionselector: 30,
+  directorofsport: 570, superadmin: 500, schooladmin: 430, coach: 430, sportsadmin: 370, principal: 340, assistantcoach: 310,
+  teammanager: 290, dso: 190, fitness: 190, analyst: 180, medical: 170, scorer: 160, platformadmin: 150, media: 150,
+  guardian: 140, facilities: 140, competitionadmin: 120, transportcoordinator: 120, player: 100, spectator: 100, official: 100,
+  scout: 100, selfaccess: 70, sponsorship: 70, finance: 50, enquiry: 50, driver: 50, unionselector: 30,
 };
 /** Part i of n: the longest first, each to the shortest part so far, so every role is in exactly one. */
 function share(/** @type {number} */ i, /** @type {number} */ n) {
@@ -392,7 +392,9 @@ async function press(/** @type {any} */ s, /** @type {{ key: string }} */ c) {
   if (!(await l.isVisible().catch(() => false))) return false;
   // To the middle of the screen first, as a thumb scrolls it: the dock floats over the last inch.
   await l.evaluate((/** @type {Element} */ e) => e.scrollIntoView({ block: "center" })).catch(() => {});
-  const did = await l.click({ timeout: 2500 }).then(() => true, () => false);
+  const tap = () => l.click({ timeout: 2500 }).then(() => true, () => false);
+  // An open menu lies over what is under it until it is closed, as it does for a thumb.
+  const did = await tap() || (await closeAll(s.page), await tap());
   await afterReads(s.page, 200);
   return did;
 }
