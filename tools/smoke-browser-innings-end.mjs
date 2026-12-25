@@ -252,6 +252,15 @@ try {
   let taken = 0, reviewOpen = false;
   for (let i = 0; i < 11 && !reviewOpen; i++) {
     if (await takeWicket(i + 1)) taken++;
+    // Nobody named this side: its list is the roster, which is no count of who
+    // came. Once everyone on it has been in, the pad asks (Law 13.4; db/218).
+    if (await page.locator('[data-testid="last-batter-ask"]').count()) {
+      ok("everyone on the roster has been in: the pad asks if that was the last batter, and calls nothing itself",
+         (await page.locator('[data-testid="innings-review"]').count()) === 0);
+      await page.locator('[data-testid="no-more-batters"]').click({ timeout: 4000 });
+      await page.locator('[data-testid="no-more-confirm"]').click({ timeout: 4000 });
+      await page.waitForTimeout(600);
+    }
     // The final dismissal ends the innings — the review sheet opens over the
     // pad rather than another new-batsman prompt, so clearBlockers() (which
     // does not recognise it) correctly leaves it alone.

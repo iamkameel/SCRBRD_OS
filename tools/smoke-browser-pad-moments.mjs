@@ -6,8 +6,8 @@
  * The pad's moments on the board used to come from its own counter beside the
  * fold (detectMilestone()), which showed only the first milestone a ball
  * earned. They are now deriveFacts()'s moments, read after the event is
- * emitted (apps/web/src/scorer/milestones.js). The seeded 1XI is a side of
- * five, so four wickets are all out (the fold's wicketsToEnd). Through the
+ * emitted (apps/web/src/scorer/milestones.js). The seeded 1XI is named as a side
+ * of five, so four wickets are all out (the fold's wicketsToEnd). Through the
  * pad's own keys and wicket sheet:
  *
  *   over 1   six sixes to the opener: SIX! each, his 36
@@ -244,6 +244,12 @@ try {
   await dbq(`insert into match_toss (match_id, school_id, won_by, decision)
              select id, school_id, 'home', 'bat' from match where id = $1
              on conflict (match_id) do nothing`, [MATCH]);
+
+  // The coach named five: a named side's number ends the innings (Law 13.4; db/218), a roster's does not.
+  await dbq(`insert into match_squad (match_id, player_id, side, batting_no)
+             select $1, p.id, 'home', row_number() over (order by p.id) from player p
+              where p.school_id = (select school_id from match where id = $1) and p.team_code = '1XI'
+             on conflict do nothing`, [MATCH]);
 
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });

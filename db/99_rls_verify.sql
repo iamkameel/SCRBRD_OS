@@ -71981,10 +71981,10 @@ $m130$;
       format('§198 (side): named, listed, unsaid, unsaid and typed, named and typed, said to be two: %s', v));
 
     -- (before)
-    PERFORM _assert(_v212_sql($q$SELECT count(*) FROM ball_event_live b JOIN match x ON x.id = b.match_id AND x.opponent NOT LIKE 'V218%'
-      WHERE over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload)
+    PERFORM _assert(_v212_sql($q$SELECT count(*) FROM ball_event_live b WHERE b.kind <> 'over_call' AND coalesce(b.payload->>'notInOver', '') <> 'umpires_count'
+        AND over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload)
          <> CASE WHEN b.kind = 'ball' AND b.ball_type NOT IN ('Wd', 'Nb') AND coalesce(b.payload->>'notInOver', '') = '' THEN 1 ELSE 0 END$q$) = '0',
-      '§198 (before): a row of a match already on record moves the count by other than it did');
+      '§198 (before): a row with none of it moves the count by other than it did');
 
     -- (reads) a stranger learns nothing from the count, and the public log is silent about an absent boy.
     PERFORM _as('00000000-0000-0000-0000-000000000000');
