@@ -218,12 +218,12 @@ try {
     await afterReads(c.page, 1500);
 
     ok("a match's address, loaded, asks for the sign-in, and he signs in there", await goSignedIn(c.page, `/app/matches/${MATCH}?since=${MATCH}`, "coach@example.invalid"));
-    ok("...and it opens the Match Centre", await pageNow(c.page) === "matches" && new URL(c.page.url()).pathname.startsWith("/app/matches"), c.page.url());
+    ok("...and it opens the Match Centre, at its address", await pageNow(c.page) === "matches" && new URL(c.page.url()).pathname === `/app/matches/${MATCH}`, `${await pageNow(c.page)} at ${c.page.url()}`);
 
     ok("a team's address, loaded, asks for the sign-in, and he signs in there", await goSignedIn(c.page, `/app/teams/${HIL}.1XI`, "coach@example.invalid"));
     await tid(c.page, "team-page").first().waitFor({ timeout: 12000 }).catch(() => {});
     await afterReads(c.page, 2000);
-    ok("...and it opens its page", await pageNow(c.page) === "squad", `${await pageNow(c.page)} at ${c.page.url()}`);
+    ok("...and it opens its page, at its address", await pageNow(c.page) === "squad" && await tid(c.page, "team-page").count() > 0 && new URL(c.page.url()).pathname === `/app/teams/${HIL}.1XI`, `${await pageNow(c.page)} at ${c.page.url()}`);
 
     // Moving inside the app: an address with a query, a hash, and Back. The app's own navigate() is pushState and
     // its event (lib/route.js); views push and replace on their own too.

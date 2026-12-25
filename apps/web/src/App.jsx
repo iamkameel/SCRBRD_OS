@@ -582,6 +582,8 @@ export default function SCRBRD_OS() {
   // kept. It is the sign-in page, never made-up people.
   const nobody = appState !== "login" && !padUp && !signedIn() && !inDemo();
   useEffect(() => { if (nobody) setAppState("login"); }, [nobody]);
+  // An address is opened for whoever is in, never for the moment between a refresh and its sign-in page.
+  const inApp = appState === "app" && !nobody;
 
   // ── Session durability ──────────────────────────────────
   // A reload mid-over must not drop the scorer back to the login screen. The
@@ -691,7 +693,7 @@ export default function SCRBRD_OS() {
   const atMatches = () => /^\/app\/matches(\/|$)/.test(window.location.pathname);
   const toApp = () => window.history.replaceState(window.history.state, "", "/app" + window.location.search);
   useEffect(() => {
-    if (appState !== "app") return undefined;
+    if (!inApp) return undefined;
     // Arriving on the address is no move of his (a link names the fixed parent, slice 12b); the back button is.
     const go = (/** @type {boolean} */ arrive) => { if (atMatches()) reaches("matches") ? (arrive ? replacePage : setPage)("matches") : toApp(); };
     const popped = () => go(false);
@@ -699,7 +701,7 @@ export default function SCRBRD_OS() {
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appState, role, reachKey]);
+  }, [inApp, role, reachKey]);
   // The menu's own Match Centre, tapped while a match is open in it, goes back
   // to the list: the open match is the address (/app/matches/<id>), and the page
   // was already "matches", so the tap changed nothing and the coach stayed in
@@ -716,18 +718,20 @@ export default function SCRBRD_OS() {
   // has Back and its tools in one row, so the Matches bar's links do not sit above it. Its address, kept current
   // through the back button and the route's own event, written out for the ceiling above.
   const onFixture = useSyncExternalStore(onAddress, onFixtureAddress, () => false);
-  const lastPage = useRef(page);
+  // Signing in is no leaving of it: a match refreshed, or a link to one, is still the address he signs in at.
+  const wasAt = useRef({ page, inApp });
   useEffect(() => {
-    if (lastPage.current === "matches" && page !== "matches" && atMatches()) toApp();
-    lastPage.current = page;
-  }, [page]);
+    const was = wasAt.current;
+    wasAt.current = { page, inApp };
+    if (was.page === "matches" && page !== "matches" && !(inApp && !was.inApp) && atMatches()) toApp();
+  }, [page, inApp]);
 
   // Q11: a player's, a team's and a ground's address (lib/things.js), by id only. Arriving on one, once the person
   // is in, opens the screen that shows it (Team, Players; Team, the side; Fields) on that thing, for a reader whose
   // menu reaches that screen; anyone else is left at /app. The screen asks its own read, which refuses the rest.
   // Leaving the screen leaves the address, and the back button onto one is that thing again.
   useEffect(() => {
-    if (appState !== "app") return undefined;
+    if (!inApp) return undefined;
     const go = (/** @type {boolean} */ arrive) => {
       const t = thingOf(window.location.pathname);
       if (!t) { setThing(null); return; }
@@ -741,7 +745,7 @@ export default function SCRBRD_OS() {
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appState, role, reachKey]);
+  }, [inApp, role, reachKey]);
   useEffect(() => {
     if (thing && page !== THING_PAGE[thing.kind]) { setThing(null); if (thingOf(window.location.pathname)) toApp(); }
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -810,14 +814,14 @@ export default function SCRBRD_OS() {
   // is open the address says so (written in place, never over another page's own address), and leaving it leaves
   // the address. The back button onto it is the home again.
   useEffect(() => {
-    if (appState !== "app") return undefined;
+    if (!inApp) return undefined;
     const go = (/** @type {boolean} */ arrive) => { if (onPlatformAddress()) reaches("platform") ? (arrive ? replacePage : setPage)("platform") : toApp(); };
     const popped = () => go(false);
     go(true);
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appState, role, reachKey]);
+  }, [inApp, role, reachKey]);
   useEffect(() => {
     if (appState !== "app") return;
     if (page === "platform" && window.location.pathname === "/app") window.history.replaceState(window.history.state, "", "/app/platform" + window.location.search);

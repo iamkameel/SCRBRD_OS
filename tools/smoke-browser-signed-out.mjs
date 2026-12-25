@@ -316,6 +316,23 @@ try {
   await signIn(SCORER); await until(async () => (await events()) >= balls, 20000);
   ok("signed in again, the server has every ball", (await events()) === balls || (await serverBalls()) >= balls, `${await events()} / ${await serverBalls()} of ${balls}`);
 
+  // A scorer on his own Today whose time runs out, and then no signal to sign in with: the cover has his match on it,
+  // and it opens the pad and nothing else. Ended on purpose, or signed out, no sign-in page says a word of it.
+  await tap("exit-scorer"); ok("home, signed in", await see("scorer-home"));
+  await timeUp(); await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  ok("the time runs out on Today: the cover, with his match on it", await see("signin-cover") && await see(`held-${MATCH}`), (await text()).slice(0, 200));
+  await ctx.setOffline(true); await tap(`held-${MATCH}-open`);
+  ok("no signal: Carry on scoring is the pad, on the same score", await until(async () => (await board()) === line, 8000) && !(await tid("signin-cover").count()), `${await board()} v ${line}`);
+  await tap("exit-scorer"); await page.waitForTimeout(600);
+  ok("...and closed, it is the sign-in page, not his home", await onSignIn(), (await text()).slice(0, 200));
+  await ctx.setOffline(false); await page.reload({ waitUntil: "networkidle" });
+  ok("a refresh there keeps the way back", await onSignIn() && await see(`held-${MATCH}`));
+  await signIn(SCORER); ok("signed in: his home", await see("scorer-home"));
+  await everywhere(SCORER); await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  ok("ended from another phone: the sign-in page, and no match on it", await see("login-ended") && (await page.waitForTimeout(1500), !(await tid("held-matches").count())));
+  await page.reload({ waitUntil: "networkidle" }); await page.waitForTimeout(1500);
+  ok("...nor after a refresh", await onSignIn() && !(await tid("held-matches").count()));
+
   group("F. Demo, only when it is pressed");
   await ctx.close(); ctx = null;
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }); await offline(ctx);
