@@ -116,6 +116,7 @@ import { rosterRoutes } from "./write/roster-api.mjs";
 import { dobCaptureRoutes } from "./write/dob-capture-api.mjs";
 import { supportAccessRoutes } from "./write/support-access-api.mjs";
 import { dutyAuthorityRoutes } from "./write/duty-authority-api.mjs";
+import { matchOfficialsRoutes } from "./write/match-officials-api.mjs";
 import { contactParentRoutes, contactRoutes } from "./write/contacts-api.mjs";
 import { clearanceRoutes } from "./write/clearance-api.mjs";
 import { safeguardingRoutes } from "./write/safeguarding-api.mjs";
@@ -640,6 +641,7 @@ const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
+const matchOfficials = matchOfficialsRoutes({ pool, secret: SECRET });
 // Who to ring for a child. Kept by the family and the office; the driver
 // reaches the manifest through the trip, see trip_contacts() in db/08.
 const contacts = contactRoutes({ pool, secret: SECRET });
@@ -1128,6 +1130,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/duties\/([^/]+)\/link$/,              "POST", duties.link],
   [/^\/api\/duties\/([^/]+)\/suspend$/,           "POST", duties.suspend],
   [/^\/api\/duties\/([^/]+)\/lift$/,              "POST", duties.lift],
+  // db/222: umpires and a scorer on a match, one on or one off, and the school's own umpires.
+  [/^\/api\/matches\/([^/]+)\/officials\/sheet$/,  "GET",  matchOfficials.sheet],
+  [/^\/api\/matches\/([^/]+)\/officials\/add$/,    "POST", matchOfficials.add],
+  [/^\/api\/duties\/([^/]+)\/take-off$/,          "POST", matchOfficials.takeOff],
+  [/^\/api\/schools\/([^/]+)\/umpires$/,          "POST", matchOfficials.register],
+  [/^\/api\/school-umpires\/([^/]+)$/,            "POST", matchOfficials.correct],
+  [/^\/api\/school-umpires\/([^/]+)\/retire$/,    "POST", matchOfficials.retire],
   [/^\/api\/players\/([^/]+)\/emergency-contacts$/, "POST", contacts.add],
   [/^\/api\/emergency-contacts\/([^/]+)\/retire$/,   "POST", contacts.retire],
   [/^\/api\/clearances$/,                           "POST", clearances.record],
@@ -1884,6 +1893,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
+  // db/222: the school's own umpires, with a phone and an email.
+  [matchOfficials.sheet,      { resource: "match_officials_sheet", subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
   // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.

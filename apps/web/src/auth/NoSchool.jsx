@@ -431,18 +431,19 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
  * (slice 3b, Q8) leads while one of its schools is live, and sits after Now
  * otherwise. An empty section says in one line what will appear there.
  */
-/** db/161's title (school_answered_words()): the one notice this block draws. */
+/** db/161's title (school_answered_words()): with an umpire's own (db/219), the notices this block draws. */
 export const ANSWERED_TITLE = "The school has answered your request";
 
 /**
  * The office's answer to her request (Q15, db/161): "The school has answered
  * your request", the same words for a yes and a no. Her requests list above
- * says which. That notice alone, unread; any other notice of hers is the
+ * says which. That notice, unread, and an umpire's own; any other notice of hers is the
  * Notices screen's. "Mark as read" marks the ones shown, and nothing else.
  */
 function AnsweredNotices() {
   const { rows, open } = useNotifications("spectator");
-  const unread = rows.filter((n) => n.type === "system" && n.title === ANSWERED_TITLE && !n.read);
+  // And, by name, that he is taken off a match he was to umpire (db/219): with that duty may go his last role.
+  const unread = rows.filter((n) => n.type === "system" && (n.title === ANSWERED_TITLE || n.subjectKind === "match") && !n.read);
   if (!unread.length) return null;
   const markAll = async () => { for (const n of unread) await open(n.id); };
   return (

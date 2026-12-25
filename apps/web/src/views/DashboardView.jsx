@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { addDays, dateStr, humanDate, today } from "../lib/format.js";
@@ -39,6 +39,9 @@ import { DsoCard } from "./family/dso.jsx";
 import { useFollowed } from "../lib/follow.js";
 import { useMatchCards } from "../lib/matchCards.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
+
+// What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
+const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
 //  THE DAY SHEET (DESIGN_DIRECTION §5) — replaces the KPI dashboard.
@@ -674,7 +677,10 @@ function DashboardView({ role, onNav, onOpenScorer }) {
     <DaySheet role={role} live={matchesAreLive || signedIn()} liveMatch={liveMatch} board={board} boardState={liveScore}
       liveInnings={liveInnings} liveResult={signedIn() ? liveScore.result : null} liveConditions={signedIn() ? liveScore.conditions : null} nowLine={nowLine} nowAction={nowAction} nowAlso={nowAlso} openMatch={openMatch} liveAt={liveScore.at}
       news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
-      lead={fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
+      lead={<>
+        {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
+        {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><DownFor role={role} onNav={onNav}/></Suspense>}
+      </>}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}
       reads={reads} off={off} onRetry={() => setNonce((n) => n + 1)}
