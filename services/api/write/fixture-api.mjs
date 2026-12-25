@@ -281,6 +281,33 @@ export function fixtureRoutes({ pool, secret }) {
       });
     }),
 
+    // GET /api/fixtures/:id/on-the-day
+    //   → { may, why: league | not_today | umpires | finished | null, backOn, ring: [{ name, role }] }
+    //   For whoever may call off a friendly on the day (db/225: fixture.cancel at
+    //   its host side, the coach). Anybody else, and an unknown fixture: 404.
+    onTheDay: handle(async (req) => {
+      if (!UUID.test(String(req.params.id ?? ""))) throw err("not_found", 404);
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const r = (await client.query(`select * from fixture_day_state($1)`, [req.params.id])).rows[0];
+        if (!r) throw err("not_found", 404);
+        return { may: r.may, why: r.why ?? null, backOn: r.back_on, ring: r.ring };
+      });
+    }),
+
+    // POST /api/fixtures/:id/on-the-day { act: "postponed" | "abandoned" | "scheduled" } → { id, state: done | already }
+    //   refusals: not_permitted (403); league, not_today, umpires, finished,
+    //   office_decided, back_on_needs_date (409); the fixture's own, as amend's.
+    decideOnTheDay: handle(async (req) => {
+      const act = req.body?.act;
+      if (!["postponed", "abandoned", "scheduled"].includes(act)) throw err("act_invalid");
+      if (!UUID.test(String(req.params.id ?? ""))) throw err("not_permitted", 403);
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const code = (await client.query(`select fixture_day_decide($1, $2) as code`, [req.params.id, act])).rows[0].code;
+        if (code !== "done" && code !== "already") throw err(code, code === "not_permitted" ? 403 : 409);
+        return { id: req.params.id, state: code };
+      });
+    }),
+
     // POST /api/fixtures/:id/capture-profile { captureProfile: "full" | null }
     //   (anything else, or a body that is not an object: 400)
     //   → { id, captureProfile, state: set | unchanged }

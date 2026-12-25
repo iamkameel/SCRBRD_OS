@@ -268,6 +268,9 @@ const WALKS = [
   // set up, confirmed by digits, passed, locked, printed codes, lost, the owner's secret
   // once, wrong tries counted across requests, and the step turned on.
   "second-step-keys",
+  // Two boys of one name (db/223): the import, the rename, the reads, the notices and a match,
+  // each keeping the two apart; each boy's runs on his own record, each parent her own son's.
+  "names-apart",
   // Staying signed in (db/220, auth/stay.mjs): a phone's own key over the wire, and what ends it.
   "stay",
   // A child's links, and the reason for an ending (account lifecycle slice 3,
@@ -396,9 +399,13 @@ const WALKS = [
 // browser-innings-end scores an innings to its end, which nothing else does:
 // browser-sync taps four deliveries of twenty overs, so the review gate between
 // the last ball and a closed innings was never exercised end to end.
-const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-put-right", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
+const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-put-right", "browser-match-officials", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
   // SCRBRD-082 / SCRBRD-084: the Post-Match Report and the Season Awards tab.
   "browser-report", "browser-awards", "browser-grounds",
+  // The groundsman's word (GROUND_STAFF.md slice 1, db/221): said on his phone, read by everybody, decided by the director.
+  "browser-word",
+  // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
+  "browser-coach-day",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -497,6 +504,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // a side of ten, "No more batters", a chase cut by rain and won off a wide;
   // the pad, SQL, the Match Centre and the public page agree after each.
   "browser-whole-match",
+  // Two boys of one name, on a phone (db/223): the office adds the second, the coach picks both, both bat and one bowls on
+  // the pad, each parent sees her own son, and a scorebook asks which.
+  "browser-names-apart",
   // SCRBRD-078/075/079: a scorer's day with poor signal — the pad loads and
   // reloads with none, says "sign in to send", retries its claim, sends the
   // toss first, matches the server id for id, and clears its outbox at the end.
@@ -931,8 +941,10 @@ const WEIGHTS = {
   // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
   "browser-matchday-kit": 420,
   "browser-field-tap": 400,
-  // Not yet measured on CI: about 162 s locally with its reset (25 Dec 2026).
-  "browser-whole-match": 170,
+  // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
+  "browser-whole-match": 220,
+  // Not yet measured on CI: locally, 25 Dec 2026.
+  "browser-names-apart": 120,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

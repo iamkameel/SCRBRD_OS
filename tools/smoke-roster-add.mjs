@@ -109,7 +109,19 @@ try {
     ok("Westville's admin cannot add him at Hilton", [403, 401].includes((await add(wesHead, { schoolId: HIL, fullName: "Fourth Boy", teamCode: "U15A", born: "2011-03-14" })).status));
 
     const dupe = await add(head, { schoolId: HIL, fullName: "themba nkosi", teamCode: "U16A", born: "2011-03-14" });
-    ok("the same name at the same school is refused, not silently doubled", dupe.status === 422 && dupe.body?.error === "already_on_the_roster");
+    ok("the same name at the same school is refused, not silently doubled", dupe.status === 422 && dupe.body?.error === "same_boy");
+    // Two boys of one name (Kameel, 24 Dec 2026; db/223): asked about, shown who has it, and each his own record.
+    const other = { schoolId: HIL, fullName: "Themba  NKOSI", teamCode: "U16A", born: "2010-09-02" };
+    const asked = await add(office, other);
+    ok("the same name with another date of birth is a question, showing the other boy's side and year",
+       asked.status === 409 && asked.body?.error === "same_name" && asked.body.others?.length === 1
+       && asked.body.others[0].teamCode === "U15A" && asked.body.others[0].bornYear === 2011, JSON.stringify(asked.body));
+    ok("...and never his date of birth", !/2011-|03-14/.test(JSON.stringify(asked.body)));
+    const twin = await add(office, { ...other, fullName: "Themba Nkosi", differentBoy: true });
+    ok("\"A different boy\" gives him his own record", twin.status === 200 && twin.body?.id && twin.body.id !== asked.body.others[0].playerId, JSON.stringify(twin.body));
+    ok("...and saying it of the same date of birth is still refused",
+       (await add(office, { ...other, differentBoy: true })).body?.error === "same_boy");
+    await q(`delete from player where id = $1`, [twin.body.id]);
     ok("...and there is still only one of him", Number((await q(`select count(*)::int c from player where school_id = $1 and lower(full_name) = 'themba nkosi'`, [HIL]))[0].c) === 1);
 
     ok("a name too short is refused", (await add(head, { schoolId: HIL, fullName: "T", teamCode: "U15A" })).status === 400);

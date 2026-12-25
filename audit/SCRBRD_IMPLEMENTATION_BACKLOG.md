@@ -93,6 +93,10 @@ Decisions (Kameel, 20 Nov 2026, on the board): (1) Migration B, a disable: "Drop
 
 Decided 24 Dec 2026 (Kameel): "The coach's notes remain the coach's notes. Parents and kids do not see those notes unless the coach marks that this is a note that should be seen by the parent and the kid. Otherwise, all other notes will be confidential and just be used for algorithmic purposes." Nothing built yet. Also decided 24 Dec 2026 (Kameel): a Mac mini for backups within three months.
 
+24 Dec 2026, later: four more merges recorded, from the PR bodies. #562 (merge 1acf39c9, db/205): a second scorer's check book with no ball in it no longer holds up a result, and the settling screen leaves an empty book off. #568 (merge bd6b35f1, db/206): when the office corrects a boy's date of birth his consents are read again (`docs/design/REDATING.md` slice 4); every consent door asks `adult_on()`, and nothing on record is rewritten or deleted. #573 (merge 0464e643): slice 4's screens, a parent's yes or no to the lift seat her son took himself and the office's "After a correction" list in full words. #571 (merge 5f3f133b): the match-day backup in one command, `node tools/pilot/matchday-backup.mjs`, with `docs/pilot/MATCH_DAY_BACKUP.md`, and `app.scrbrd.co.za` in the guides, the production sheet and the uptime check; backups are kept encrypted "until the next one is checked, 30 days at the most (Kameel, 24 Dec 2026)"; not tried on macOS itself, FileVault or Postgres 17. #570 (merge 389c10cd) is the earlier records pass. Entries: none in this file is closed by these merges, so none is struck through.
+
+25 Dec 2026: four merges recorded, from the PR bodies. #574 (merge 8051e2c3, 24 Dec, db/207 and db/208): a parent reads her child's skill scores and targets, bowling load and conduct record on her own live link, and a coach may share one note with a boy and his parents, every other note staying the coaches' own (`docs/design/SHARED_NOTE_AND_TERMS.md`); this supersedes "Nothing built yet" above on the coach's notes. #575 (merge 7d42d38e, db/209 to db/213): a second sign-in step with the phone's own lock for staff who open a child's private records, switched off until the owner turns it on; a new parent link and a sign-in code issued for somebody are now told to the people who should know; a safeguarding concern nobody has opened in a day is raised with the other officers, naming nobody, and a union may publish a safeguarding number. A real iPhone and a school office's computer are still to be tried before it is turned on (`docs/pilot/VISIT_RUNBOOK.md`). #576 (merge dbc445e2, db/214): a school's first evening put right (imports read what a South African Excel saves, picking a side marks who can't be picked yet, and words that were not true for the person reading them), notices by email switched off, and a correction that would move every later over is refused until the ball as it should have been can go in its place. #577 (merge 6010dd85, no migration): after a real sign-in a refresh returns to the sign-in page, and a page whose sign-in has run out is covered until the same person signs in again; the pad's Basic Scoring double tap, "Batters changed ends", five byes and leg byes and a cut chase; the talking pad (SCRBRD-043); and the ground staff's screen (SCRBRD-085, part). DEPLOYING.md records db/207 to db/214 as pasted on the demo and production and recorded in `db/SHIPPED.sha256`. Not tried: real mail, and a real phone's voice. Entries: SCRBRD-043 closed; SCRBRD-085 and CRI-3.1 partly done.
+
 
 ## Rules
 
@@ -894,6 +898,8 @@ CRI-3.4 StatsMagic (the Analytics Explorer, renamed by Kameel 2026-10-28; SCRBRD
 **Partly done 2026-10-29:** CRI-3.1 notifications S4, db/120 (#205 via #211, commit 0da75d4): a person may switch off the alerts that reach his phone, and a parent may do so for his child; welfare, safeguarding, account, injury and breach notices stay on; a pupil's phone alerts wait from 21:00 to 06:00. S3, the push, is not built.
 
 **Partly done 2026-12-23:** CRI-3.1 notifications S3, the push: both halves merged (#546, commit 1094acbe, db/202; #556, commit 42e44816), switched off. A trial on a real phone is still to do. This supersedes "S3, the push, is not built" above. S5 and the follow and pin parts are not recorded here as built.
+
+**Partly done 2026-12-25:** CRI-3.1 notifications, email as a second way to be told (#576, commit dbc445e2, db/214), switched off until a mail account is set. Real mail delivery has not been tried. S5 and the follow and pin parts are unchanged.
 
 **Partly done 2026-10-29:** CRI-3.4 StatsMagic design, Fable's pass with Kameel's 29 Oct answers, all ten questions as recommended (#207, commit beed8b3). Design only; the build is open.
 
@@ -1857,7 +1863,7 @@ already-correct. Risk LOW. Migration UNKNOWN until the audit.
   no external assets, ~100 lines, no dependency. `audio|speech` returns **zero hits** here. For a scorer
   watching the field rather than the tablet, hearing what was just recorded is both an accuracy and an
   accessibility gain. Risk LOW.~~ **Built 24 Dec 2026** as the talking pad (Kameel, 24 Dec: "Talking pad is a
-  great idea. I really like that."), on `claude/wip-talkpad-1224`; the PR number goes here when it merges.
+  great idea. I really like that."), merged 25 Dec 2026 (#577, commit 6010dd85).
   "Say each ball" in the pad's menu, off until switched on, kept on the phone; **Mute** under the scoreboard.
   It says what the folded log holds after the event is in it ("Four. Sixty-two for two."), never a name, in
   the phone's own voice or not at all; no sounds, no recordings, no dependency. `scorer/ballTalk.js` (the
@@ -3570,7 +3576,9 @@ keys: after the upgrade a re-offered, already-acknowledged ball reads as unsent 
   and honours reads (2), AI commentary (3), the overlay and `broadcast_state()` (4), turning 18 (5); the
   transcribed-match refusal waits on SCRBRD-099's provenance column.
 - **SCRBRD-084 — Season awards and MVP.** Season roll-up of figures and ratings already computed.
-- **SCRBRD-085 — Phone day-of views for drivers and groundskeepers.**
+- **SCRBRD-085 — Phone day-of views for drivers and groundskeepers.** **Partly done 2026-12-25:** the ground staff's
+  screen, slice 0 of `docs/design/GROUND_STAFF.md` (#577, commit 6010dd85). Its slices 1 to 7 are not built. The
+  driver's day view was not changed by that merge.
 
 ### ~~SCRBRD-086~~ — CLOSED · Season awards need a season-scoped career read
 **Closed 2026-09-25** in `105e467` (#37): db/44 and the Awards season selector, as the build note below records. db/49 (`2534bda`, #38) later made the lifetime views one pass as well.

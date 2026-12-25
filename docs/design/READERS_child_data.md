@@ -325,7 +325,7 @@ Agreed everywhere. The one undecided case: a concern about a child of the **othe
 
 **"Parents are linked by the office only" (db/216).** A mark on a boy, with who set it and when, and no reason.
 
-| reader | the mark | the week's parent links, by name |
+| reader | the mark | the parent links to read, by name |
 |---|---|---|
 | office | sets, ends, reads; on a parent's request too, with the day a link to the boy last ended and never why | reads; does not sign |
 | principal | sets, ends, reads | reads and signs |

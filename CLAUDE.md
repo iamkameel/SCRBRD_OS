@@ -15,6 +15,25 @@ wastage". So **"done" is checked at its source** (the merged PR, the live
 database, the running service) before it is said or put on the Build Board, and
 a brief quotes Kameel's words rather than a memory of them.
 
+## Done means a person can do it
+
+Kameel, 2026-12-24: "Yes, that is a great rule to add. Certainly, we should add
+that rule." **Nothing is done until the person it is for can do it on their own
+phone.** The groundsman, the umpire and the scorer showed why: the server could
+do the thing, the tests passed, and no screen had the button.
+
+- **A brief names the person** (a role, on a Saturday or in the week). The work
+  ends with a walk of that person doing it, from signing in, at 390 wide in both
+  themes. A passing API walk alone is not done.
+- **A server route with no screen is a gap** until somebody writes down why it
+  has none (a script, a watch, the owner's way back in).
+- **What can be made can be put right:** the same work says who corrects it, who
+  ends or undoes it, and on which screen.
+- **Until then the roadmap, the backlog and the Build Board say "built
+  underneath",** never "done" or "live".
+- **A gap a document records in somebody's day** goes on the Build Board the same
+  day, in front of Kameel.
+
 ## Subagent routing
 
 When building out this project, use subagents, each on the tier its task needs.
@@ -70,6 +89,8 @@ hand".
     (sections 1 and 2), the pilot-role design direction, a pupil's photo on a
     public profile (counsel reads it), what re-dating a boy changes
   - 17 Dec: identity numbers
+  - 24 Dec ("Fable is free for all sorts of work"): Find a game, the ground
+    staff, the boarding house
 - **The output is a design document** for Kameel's review. Opus builds from it.
   Fable does not build, run tests, write screens or search.
 - **One Fable agent at a time,** early in a usage window, with nothing else heavy

@@ -134,7 +134,8 @@ group("B2. Capabilities added after db/01 shipped");
     // A role added after db/01 is granted its WHOLE bundle by its own file
     // (group B3), so a capability that file's role holds is checked there,
     // not in the file that introduced the capability.
-    const holders = ROLES.filter((r) => roleGrants(r, cap)
+    // ...and one a later file still granted it to (GRANTED_SINCE_01) is group B2b's.
+    const holders = ROLES.filter((r) => roleGrants(r, cap) && !(cap in (GRANTED_SINCE_01[r] ?? {}))
       && (!(r in ROLES_ADDED_SINCE_01) || /** @type {Record<string, string>} */ (ROLES_ADDED_SINCE_01)[r] === file));
     // A ledger file may align its rows; the emitted db/01 never does.
     const grants = (/** @type {string} */ r) => new RegExp(`\\('${r}',\\s+'${cap.replaceAll(".", "\\.")}'\\)`).test(ledger);
@@ -159,8 +160,9 @@ group("B2b. Grants made after db/01 shipped");
   ok("the list is in use, so this group is testing something", grants.length > 0);
   for (const { role, cap, file } of grants) {
     ok(`${role} holds ${cap} in the model`, roleGrants(role, cap));
-    ok(`...a capability db/01 shipped, to a role db/01 shipped`,
-       !(cap in ADDED_SINCE_01) && !(role in ROLES_ADDED_SINCE_01) && shipped.includes(`  ('${cap}')`));
+    const came = /** @type {Record<string, string>} */ (ADDED_SINCE_01)[cap];
+    ok(`...a capability db/01 shipped, or an earlier file than ${file} did, to a role db/01 shipped`,
+       !(role in ROLES_ADDED_SINCE_01) && (came ? parseInt(came, 10) < parseInt(file, 10) : shipped.includes(`  ('${cap}')`)));
     ok(`...and the emitted db/01 does not grant it`, !shipped.includes(`('${role}', '${cap}')`));
     const path = join(DB, file);
     const rows = existsSync(path) ? [...readFileSync(path, "utf8").matchAll(/^\s*\('([a-z]+)',\s+'([a-z.]+)'\)/gm)].map((m) => `${m[1]} ${m[2]}`) : [];

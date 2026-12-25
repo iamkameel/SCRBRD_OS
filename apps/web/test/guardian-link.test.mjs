@@ -119,7 +119,8 @@ group("N6: the terms' text is the version's, the approved text, and renders whol
   // Changed 24 Dec 2026: six sentences corrected in place (Kameel; GUARDIAN_TERMS.md
   // says which and why). No real family had agreed to this version.
   // Changed 25 Dec 2026: the boarding house's sentences added in place (Kameel; trace rows 45 and 46), for the same reason.
-  const APPROVED = { "popia-2026-01": "8dce14ff4b2c8f74df9f9be494e584606bd64bc5ff51f10103e4cd065f674b64" };
+  // And its first sentence, which the screen used to say above the text, outside the version kept (trace row 47).
+  const APPROVED = { "popia-2026-01": "31155f83501efb1c8bb9bad4dd96e307b0948635d1c88ec3b4844b4cc7722e25" };
   const hash = createHash("sha256").update(JSON.stringify({ title: GUARDIAN_TERMS.title, sections: GUARDIAN_TERMS.sections })).digest("hex");
   ok("the text's hash is the one approved for its version", GUARDIAN_TERMS.version === GUARDIAN_TERMS_VERSION
      && APPROVED[GUARDIAN_TERMS.version] === hash, hash);

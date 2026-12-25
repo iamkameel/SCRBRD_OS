@@ -209,5 +209,9 @@
   "218_umpires_over.sql",
   "219_fixture_put_right.sql",
   "220_staying_signed_in.sql",
-  "224_older_ball_in_place.sql"
+  "221_ground_word.sql",
+  "222_school_umpires.sql",
+  "223_two_boys_one_name.sql",
+  "224_older_ball_in_place.sql",
+  "225_coach_on_the_day.sql"
 ]

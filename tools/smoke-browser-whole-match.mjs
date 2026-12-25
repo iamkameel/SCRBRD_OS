@@ -20,7 +20,9 @@
  *            are batting. Later nobody is left to come in: "No more batters",
  *            said, read back, called off, then said again. Eight down, all out
  *   chase    ten batting for a side with no list. Rain cuts it to three
- *            overs and a target of the umpires'. Won off a wide
+ *            overs and a target of the umpires'. Won off a wide, which the
+ *            umpire takes back; level after three overs and closed as a tie;
+ *            and the umpire bowls one more ball, which wins it
  *
  * After each of those, five readers say the same score: the pad's board, the
  * fold of the server's log, match_live_score (SQL), the coach's Match Centre
@@ -139,11 +141,12 @@ try {
   group("Before the day: the office arranges it, the coach names eleven, the director publishes the home side");
   await q(`insert into app_user (id, school_id, email, name, role) values ($1, $2, 'whole.parent@example.invalid', 'A Whole Parent', 'parent')`, [GUARDIAN, HIL]);
   const office = await tokenFor("registrar@example.invalid"), coachToken = await tokenFor("coach@example.invalid");
+  const principal = await tokenFor("principal@example.invalid");   // makes each link by hand; the office checks it (db/216)
   const boys = /** @type {string[]} */ ([]);
   for (const [i, name] of SIDE.entries()) {
     const [{ id }] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, '1XI', $2, $3, 'batter', current_date - interval '16 years 6 months') returning id`, [HIL, name, 70 + i]);
     boys.push(id);
-    await call(`/api/players/${id}/guardians`, office, { guardianId: GUARDIAN, relationship: "parent" });
+    await call(`/api/players/${id}/guardians`, principal, { guardianId: GUARDIAN, relationship: "parent" });
     await call(`/api/players/${id}/guardians/verify`, office, { guardianId: GUARDIAN, consentVersion: "popia-2026-01" });
   }
   // On today's date in South Africa whatever the hour: Today lists a fixture on its own day.
@@ -248,7 +251,12 @@ try {
     const b = await tid(id).first().boundingBox();
     if (!b) throw new Error(`no ${id} to tap twice`);
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
-    await P.touchscreen.tap(x, y); await P.waitForTimeout(90); await P.touchscreen.tap(x, y);
+    // Both touches sent at once with the times they landed, 90ms apart, as a phone does: a busy page answers the second
+    // late, and must still know when the thumb came down.
+    const cdp = await P.context().newCDPSession(P), t = Date.now() / 1000;
+    const at = (/** @type {string} */ type, /** @type {number} */ ms) => cdp.send("Input.dispatchTouchEvent", /** @type {any} */ ({ type, touchPoints: type === "touchStart" ? [{ x, y }] : [], timestamp: t + ms / 1000 }));
+    await Promise.all([at("touchStart", 0), at("touchEnd", 20), at("touchStart", 90), at("touchEnd", 110)]);
+    await cdp.detach();
     await P.waitForTimeout(400);
   };
   const bowled = async () => { await touch("key-wicket"); await touch("wicket-mode-bowled"); await touch("wicket-confirm"); };
@@ -293,6 +301,12 @@ try {
   ok(`"The umpire called over" is on the menu as it opens, not below the fold (${Math.round(seen.bottom)} of ${seen.vh})`, seen.on && seen.bottom <= seen.vh, JSON.stringify(seen));
   await fits("the pad's menu", '[data-testid="pad-menu-panel"]');
   await touch("pad-umpire-over");
+  ok("it is read back first: five balls, and a missed one is keyed", (await said("umpire-ask-words")) === "This over has 5 balls. Did the umpire call it early? If you missed a ball, key it first.", await said("umpire-ask-words"));
+  await shot("called-over-read-back");
+  await fits("the read-back", '[role="dialog"]');
+  await touch("umpire-ask-no");
+  ok("...no: nothing is recorded", (await P.locator('[role="dialog"]').count()) === 0 && (await fold(0)).balls === 5);
+  await menu("pad-umpire-over"); await touch("umpire-ask-yes");
   ok("the pad asks who bowls the next over", /Over 1 Complete/i.test(await bodyOf(P)), (await bodyOf(P)).slice(0, 300));
   ok("...and says so aloud", (await lastSaid()) === "The umpire called over. Seven for nought.", await lastSaid());
   await shot("new-over-after-five");
@@ -319,12 +333,23 @@ try {
   ok('the over closes on its sixth, and "One more ball in this over" is there to tap', await has("one-more-ball"), (await bodyOf(P)).slice(0, 300));
   await shot("new-over-one-more");
   await fits("the new-over sheet", '[role="dialog"]');
+  const first = await P.evaluate(() => {
+    const y = (/** @type {string} */ id) => document.querySelector(`[role="dialog"] [data-testid="${id}"], [role="dialog"] input[aria-label="${id}"]`)?.getBoundingClientRect().top ?? 0;
+    return y("one-more-ball") > y("Search bowlers") && y("Search bowlers") > 0;
+  });
+  ok("...under the bowlers, not the first thing under his thumb", first);
   await touch("one-more-ball");
+  ok("it is read back, naming who bowls it", (await said("umpire-ask-words")) === `Is the umpire having one more ball in over 3? ${BOWLERS[2]} bowls it. Tap this only if he is.`, await said("umpire-ask-words"));
+  await touch("umpire-ask-no");
+  ok("...no: the sheet asks for the next bowler again", await has("one-more-ball"));
+  await touch("one-more-ball"); await touch("umpire-ask-yes");
+  ok("one line over the keys while the over is open again", (await said("extra-ball-line")) === `The umpire's extra ball. ${BOWLERS[2]} bowls it. Undo if not.`, await said("extra-ball-line"));
   ok("he is back on the pad, with nobody to name", (await P.locator('[role="dialog"]').count()) === 0 && !(await has("scoring-blocked")), (await bodyOf(P)).slice(0, 300));
   ok("...and it is said aloud", (await lastSaid()) === "One more ball in this over. Fifteen for nought.", await lastSaid());
   await shot("one-more-to-come");
   await agree("one more ball to come", 0, 15, 0, 18);
   await bowled();
+  ok("...and the line is gone with it", !(await has("extra-ball-line")));
   ok("the seventh ball's wicket is said, and the over with it", (await lastSaid()) === "Wicket. End of over. Fifteen for one.", await lastSaid());
   await next();
   await bowlerIs(BOWLERS[3]);
@@ -360,8 +385,8 @@ try {
   await P.waitForTimeout(500);
   ok("the absent boy turns up and bats: eleven, nobody absent", await waitFor(async () => { const f = await fold(0); return f.sideSize === 11 && f.absent.length === 0 && [f.striker, f.nonStriker].includes(boys[3]); }, 8000));
   ok("...undo names him", new RegExp(`${SIDE[3]} in`).test(await said("key-undo-what")), await said("key-undo-what"));
-  await touch("key-undo"); await touch("key-undo");
-  ok("...and undone, there are ten again and he is absent", await waitFor(async () => { const f = await fold(0); return f.sideSize === 10 && f.absent[0]?.id === boys[3] && f.wickets === 8; }, 8000));
+  await touch("key-undo");
+  ok("...and undone, in one tap, there are ten again and he is absent", await waitFor(async () => { const f = await fold(0); return f.sideSize === 10 && f.absent[0]?.id === boys[3] && f.wickets === 8; }, 8000));
   if (!(await has("no-more-batters"))) await touch("scoring-blocked-fix");
   await fits("the batting order", '[role="dialog"]');
   await touch("no-more-batters");
@@ -380,6 +405,12 @@ try {
   await shot("review");
   await fits("the innings' review", '[role="dialog"]');
   await agree("no more batters", 0, 19, 8, 26);
+  await touch("review-confirm");
+  ok("closed, and the break offers the way back", await waitFor(() => has("take-back-close")), (await bodyOf(P)).slice(0, 300));
+  await shot("break-with-undo");
+  await fits("the innings break", '[role="dialog"]');
+  await touch("take-back-close");
+  ok("...one tap, and he is at the review again, the innings open on the server", (await has("innings-review")) && await waitFor(async () => { const f = await fold(0); return f.complete && !f.sealed; }, 8000));
   await touch("review-confirm");
 
   group("The chase: ten batting, rain, three overs, thirteen to win");
@@ -426,6 +457,37 @@ try {
   const done = await bodyOf(P);
   ok("his end screen says Whole Match College won by 9 wickets: ten batted, none was out", new RegExp(`${OPPONENT}[\\s\\S]*won by 9 wickets`, "i").test(done), done.slice(0, 400));
   ok("...and his part is done", await waitFor(async () => (await tid("pad-finish-panel").first().getAttribute("data-released")) === "true", 20000));
+  const won = async () => (await q(`select margin_kind, margin, winner_side from match_result_compute($1)`, [MATCH]))[0];
+
+  group("He closed it too soon: the closing comes back, from the result, twice");
+  ok("the result offers the way back", await has("take-back-close"));
+  await touch("take-back-close");
+  ok("he is at the review, the pen his again", await waitFor(() => has("innings-review"), 15000), (await bodyOf(P)).slice(0, 300));
+  await touch("review-fix");                                   // the wide was no wide
+  await agree("the wide taken back", 1, 12, 0, 9);
+  await keys(0, 0, 0); await bowlerIs(null);
+  await keys(0, 0, 0, 0, 0);
+  await twice("key-dot");
+  ok("the last ball, tapped twice: the review is up, and the second tap did nothing to it", (await has("innings-review")) && !(await has("umpire-ask")) && !(await fold(1)).sealed);
+  ok("...it asks whether the umpire has called over", (await said("review-over-ask")) === "Has the umpire called over? If he bowls another ball, tap One more ball before you close.", await said("review-over-ask"));
+  await shot("review-on-overs");
+  await fits("the review on overs", '[role="dialog"]');
+  await agree("three overs, scores level", 1, 12, 0, 18);
+  await touch("review-confirm");
+  ok("confirmed too soon: a tie", await waitFor(async () => /tied/i.test(await said("pad-result"))), await said("pad-result"));
+  ok("...in SQL too", await waitFor(async () => (await won())?.winner_side == null, 8000), JSON.stringify(await won()));
+  await shot("result-tied");
+  await fits("the result", "body");
+  await touch("take-back-close");
+  await waitFor(() => has("one-more-ball"), 15000);
+  await touch("one-more-ball"); await touch("umpire-ask-yes");
+  await run(1);
+  ok("the umpire's extra ball is in, and wins it", await waitFor(() => has("innings-review")), (await bodyOf(P)).slice(0, 300));
+  await agree("won off the umpire's extra ball", 1, 13, 0, 18);
+  await touch("review-confirm");
+  await waitFor(() => has("pad-finish-panel"));
+  ok("...by 9 wickets, and his part is done again", /won by 9 wickets/i.test(await said("pad-result")) && await waitFor(async () => (await tid("pad-finish-panel").first().getAttribute("data-released")) === "true", 20000), await said("pad-result"));
+
   const [r] = await q(`select outcome, margin_kind, margin, winner_side from match_result_compute($1)`, [MATCH]);
   ok("SQL (match_result_compute(), what match_result() keeps): the away side, by 9 wickets", r?.margin === 9 && /wicket/.test(r.margin_kind ?? "") && r.winner_side === "away", JSON.stringify(r));
   const [pr] = await q(`select play_outcome, play_margin, play_winner_side from public_match_result($1)`, [MATCH]).catch((e) => [{ error: e.message }]);
@@ -442,6 +504,11 @@ try {
     ok(`${who} says Result`, await waitFor(async () => ((await at(s.page, "mc-status").first().textContent().catch(() => "")) ?? "").trim() === "Result", REFRESH_MS * 2), await wordsOf(s.page, "mc-status"));
     ok(`...still by 9 wickets`, /won by 9 wickets/i.test(await wordsOf(s.page, "mc-result")), await wordsOf(s.page, "mc-result"));
   }
+
+  await touch("take-back-close");
+  ok("the scorer's Undo now says it is confirmed, and changes nothing", await waitFor(async () => /The result is confirmed\. A correction changes it now\./.test(await said("take-back-said")), 15000)
+    && /won by 9 wickets/i.test(await said("pad-result")) && (await fold(1)).sealed === true, await said("take-back-said"));
+  await shot("result-confirmed");
 
   group("The card: an over is an over, and who was absent");
   /** The first innings' scorecard on one page. */

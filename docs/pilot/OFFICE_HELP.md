@@ -4,11 +4,11 @@ Saturday 5 December 2026. Westville Boys' High School v [opponent].
 
 ## The order of the load
 
-The order is in `docs/pilot/PILOT_LOAD.md`, in "On 6 October: the order". Follow that table. This sheet only names the screens.
+The order is in `docs/pilot/PILOT_LOAD.md`, in "The load: the order". Follow that table. This sheet only names the screens.
 
-## Import players and guardians
+## Import players
 
-Tap **School**, then **People**, and scroll to **Import from a spreadsheet**. Under **What are you importing** choose **Players** or **Guardians**. Players go first, so that each guardian's child is on the roster.
+Tap **School**, then **People**, and scroll to **Import from a spreadsheet**. Under **What are you importing** choose **Players**. Parents are never imported here: they go on the **Family list**.
 
 Tap **Download the template**, fill it in, and save it as CSV. Under **CSV file** choose your file. Tap **Check**. It writes nothing and lists every line to fix. Fix the file and **Check** again. **Import** works only after a clean **Check** of that same file. Rows already at the school are updated, not duplicated.
 

@@ -201,6 +201,8 @@ Notice rows and doors (Opus); the list; the sheet and preview; the parent's and 
 
 **Scope.** The three things the audit found do not follow on their own, the stamp, and the public cache; then the consent doors onto `adult_on()`.
 
+**Merged 24 Dec 2026:** #568 (merge bd6b35f1, db/206, pasted on the demo and production that day) and #573 (merge 0464e643, the parent's, driver's and office's screens).
+
 ### 6.1 The database
 
 - **The lift seat he took himself** (`consent_by = 'self'`, a coming fixture, he is now under 18): the after-step sets it waiting and writes `seat_waits`. `lift_seat_guardian_yes(seat)`: a live verified guardian, one tap; the seat then names her link. Unanswered at the meeting time, it is void by db/70's void path. If seating a child would break the one-adult-one-child rule on that offer, her yes is refused with that reason in words and the seat goes. Built (24 Dec): a waiting seat is never the second child, so the boy beside it is unseated and his family and the driver told when the wait begins; where another child asks for a seat there, or waits too, her yes is kept and the driver accepts the two together.
@@ -224,6 +226,8 @@ Stamp; seat; health; cache; `adult_on()` into the doors; db/99. Opus.
 ## 7 · Slice 5: records
 
 **Scope.** What answers for a correction afterwards.
+
+**24 Dec 2026:** the records of slices 2 to 4 (backlog, this document) are up to date, and DEPLOYING carries the paste notes for db/206. The access-request pack's section, the audit log's event names and this slice's db/99 proofs are not built.
 
 - **Access-request pack:** a section "Corrections to his date of birth": when, both dates, the reason as written, what was seen, what followed. The information officer's hold-back applies per line. The office person's name is not in the pack.
 - **Audit log:** names the new events ("Reopened a link after a correction", "Left a link ended", "Withdrew from a team sheet after a correction"), under §3.5's readers. Never the reason.

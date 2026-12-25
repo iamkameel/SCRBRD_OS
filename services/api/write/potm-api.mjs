@@ -114,7 +114,9 @@ export function potmRoutes({ pool, secret }) {
     const { rows: evs } = await client.query(`select ${EVENT_COLUMNS_SEEN} from ball_event where match_id = $1 order by seq`, [id]);
     const ctx = await matchFoldContext(client, id);
     const { rows: sheet } = await client.query(
-      `select s.side, s.player_id, s.batting_no, p.full_name
+      `select s.side, s.player_id, s.batting_no,
+              -- Two boys of one name are told apart (db/223), for a reader of their rows.
+              p.full_name || coalesce((select E'\\u00a0(' || replace(k.mark, ' ', E'\\u00a0') || ')' from player_name_marks(array[p.id]) k), '') as full_name
          from match_squad s join player p on p.id = s.player_id
         where s.match_id = $1 and not s.withdrawn
         order by s.side, s.batting_no nulls last, p.full_name`, [id]);

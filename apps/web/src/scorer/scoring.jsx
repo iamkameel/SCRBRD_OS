@@ -128,7 +128,7 @@ function ScoringHub({inn,innings,curIn,match,hubStage,hubShot,hubApproach,selSeg
               </div>
             </div>
           ))}
-          {hubApproach&&<button onClick={onShotSkip} className="pressBtn" style={{
+          {hubApproach&&<button data-testid="pro-shot-skip" onClick={onShotSkip} className="pressBtn" style={{
             width:"100%",minHeight:"44px",padding:"8px",borderRadius:D.md,border:"1px solid "+D.border,
             background:"transparent",cursor:"pointer",color:D.textMuted,
             fontFamily:D.body,fontSize:"12px",marginTop:"4px"}}>Skip shot →</button>}
@@ -202,7 +202,7 @@ function ScoringHub({inn,innings,curIn,match,hubStage,hubShot,hubApproach,selSeg
           <Lbl sx={{marginBottom:"8px"}}>Runs Scored</Lbl>
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:"5px",marginBottom:"9px"}}>
             {[0,1,2,3,4,5,6].map(r=>(
-              <button key={r} onClick={()=>onRun(r)} className="pressBtn" style={{
+              <button key={r} data-testid={`pro-run-${r}`} onClick={()=>onRun(r)} className="pressBtn" style={{
                 padding:"15px 0",borderRadius:D.md,cursor:"pointer",
                 fontFamily:D.mono,fontSize:r===6?"20px":"16px",fontWeight:500,
                 border:"1px solid "+(r===4?D.indigo+"55":r===6?D.amber+"55":D.border),
@@ -245,6 +245,29 @@ function ScoringHub({inn,innings,curIn,match,hubStage,hubShot,hubApproach,selSeg
   );
 }
 
+/**
+ * Undo, saying what it takes back, as the pad's own Undo does (pad.jsx Strip).
+ * Drawn wherever the wrong score has just gone in and something else has the
+ * screen: above full capture's keys, and on the sheets that ask for the next
+ * bowler or batter over the pad the moment a ball ends an over or a stand.
+ */
+function UndoKey({what,onUndo,testid,lead=null}){
+  if(!what||!onUndo)return null;
+  return (
+    <button type="button" data-testid={testid} onClick={onUndo} className="pressBtn os-state" style={{
+      display:"flex",alignItems:"center",justifyContent:"center",gap:"10px",
+      width:"100%",minHeight:"52px",padding:"8px 14px",borderRadius:T.radius.md,cursor:"pointer",
+      border:`1px solid ${T.line.strong}`,background:T.surface.raised,
+      color:T.content.primary,fontFamily:T.type.body,fontSize:"16px",fontWeight:600}}>
+      <Icon name="undo-2"/>
+      <span style={{minWidth:0,overflowWrap:"anywhere"}}>
+        {lead&&<span style={{display:"block",fontSize:"13px",fontWeight:400,color:T.content.secondary}}>{lead}</span>}
+        Undo: {what}
+      </span>
+    </button>
+  );
+}
+
 /* ═══════════════════════════════════════════════════════
    SCORING PANEL  (pro mode: batsmen, bowler, hub, commentary)
    The score itself is on the board above the pad (pad.jsx), drawn once;
@@ -252,7 +275,7 @@ function ScoringHub({inn,innings,curIn,match,hubStage,hubShot,hubApproach,selSeg
 ═══════════════════════════════════════════════════════ */
 function ScoringPanel({inn,innings,events,curIn,match,hubStage,hubShot,hubApproach,selSeg,
   fieldView,setFieldView,hidden,toggleLine,setModal,
-  onApproach,onShot,onShotSkip,onFieldSel,onRun,onBye,onLegBye,onWicket,onWide,onNoBall,onReset,onBack,onUndo}){
+  onApproach,onShot,onShotSkip,onFieldSel,onRun,onBye,onLegBye,onWicket,onWide,onNoBall,onReset,onBack,onUndo,undoWhat=null}){
   const bat1=inn?.batsmen.find(b=>b.id===inn.striker);
   const bat2=inn?.batsmen.find(b=>b.id===inn.nonStriker);
   const bow=inn?.bowlers.find(b=>b.id===inn.bowler);
@@ -306,6 +329,10 @@ function ScoringPanel({inn,innings,events,curIn,match,hubStage,hubShot,hubApproa
           </div>
         </Card>
       )}
+      {/* Undo, where the eye is when the wrong score has just gone in: above the
+          next ball's keys, never under the commentary, and saying what it takes
+          back as the pad's own Undo does (pad.jsx Strip). */}
+      <UndoKey what={undoWhat} onUndo={onUndo} testid="pro-undo"/>
       <ScoringHub
         inn={inn} innings={innings} curIn={curIn} match={match}
         hubStage={hubStage} hubShot={hubShot} hubApproach={hubApproach}
@@ -318,23 +345,6 @@ function ScoringPanel({inn,innings,events,curIn,match,hubStage,hubShot,hubApproa
         onWicket={onWicket} onWide={onWide} onNoBall={onNoBall} onReset={onReset}
         onBack={onBack}/>
       <CommentaryCard inn={inn} innings={innings} events={events}/>
-      {/* Undo last ball */}
-      {inn?.ballLog?.length>0&&onUndo&&(
-        <button onClick={onUndo} className="pressBtn" style={{
-          display:"flex",alignItems:"center",justifyContent:"center",gap:"7px",
-          width:"100%",minHeight:"44px",padding:"10px",borderRadius:D.md,cursor:"pointer",
-          border:"1px solid "+D.border,background:"transparent",
-          color:D.textMuted,fontFamily:D.body,fontSize:"12px",
-          animation:"undoPop .3s cubic-bezier(.22,1,.36,1)",
-          transition:"background-color .15s, border-color .15s, color .15s, transform 150ms ease-out",
-        }}>
-          <span style={{fontSize:"14px"}}><Icon name="undo-2"/></span>
-          <span>Undo last ball</span>
-          <span style={{fontFamily:D.mono,fontSize:"12px",opacity:.5,marginLeft:"auto"}}>
-            {inn.ballLog.length} ball{inn.ballLog.length!==1?"s":""}
-          </span>
-        </button>
-      )}
     </div>
   );
 }
@@ -391,4 +401,4 @@ function ScoringBlocked({readiness,onFix,cause=null}){
   );
 }
 
-export { ScoringBlocked, ScoringHub, ScoringPanel };
+export { ScoringBlocked, ScoringHub, ScoringPanel, UndoKey };

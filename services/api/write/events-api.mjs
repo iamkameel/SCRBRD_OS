@@ -1285,7 +1285,7 @@ export function quarantineRoutes({ pool, secret, onChange }) {
  * resolve functions check their own authority, and refuse the requester or
  * the submitting scorer whatever this says.
  *
- *   GET /api/matches/:id/corrections → {amendments: [...], held: [...]}
+ *   GET /api/matches/:id/corrections → {mayAsk, amendments: [...], held: [...]}
  *   GET /api/corrections             → {matches: [{matchId, amendments, held, oldest}]}
  *       every match with something open that the reader's policies show
  *       him: the To-resolve screen's O7 row (counts only, never a reason or
@@ -1323,7 +1323,9 @@ export function correctionRoutes({ pool, secret }) {
                from ball_event_quarantine q
               where q.match_id = $1 and q.resolved_at is null and q.kind <> 'check'
               order by q.quarantined_at, q.id`, [req.params.id]);
+          const may = (await client.query(`select scoring_amend_asks($1) as asks`, [req.params.id])).rows[0];
           return {
+            mayAsk: may?.asks === true,   // db/225: the scorer, and a coach who scored it
             amendments: a.map((r) => ({
               id: r.id, targetKey: r.target_key, reason: r.reason, asked: r.asked ?? null, state: r.state,
               requestedAt: r.requested_at, decidedAt: r.decided_at, decidedNote: r.decided_note, appliedKey: r.applied_key,

@@ -38,6 +38,9 @@
  *                                     unless I_UNDERSTAND_THIS_ERASES_EVERY_SCRBRD_RECORD=1
  *   node tools/migrate.mjs --seed     apply, then load 98_seed_pilot.sql
  *   node tools/migrate.mjs --verify   apply, then run 99_rls_verify.sql
+ *   node tools/migrate.mjs --verify --part 3/6
+ *                                     the same with one part of its sections
+ *                                     (tools/verify-parts.mjs), as CI runs it
  *
  * 98_ and 99_ are not migrations and are never recorded: one is fixture data,
  * the other is the live verifier.
@@ -54,7 +57,19 @@ import { migrationFiles } from "../services/api/migration-names.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DB_DIR = join(ROOT, "db");
 const URL = ownerUrl();
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2), args = new Set(argv);
+
+// --part k/n: one part of db/99, cut before anything touches the database so a
+// wrong one stops here. Asked for and not understood must never run nothing.
+let part = null;
+if (argv.some((a) => a.startsWith("--part"))) {
+  const { cutPart, partNumber } = await import("./verify-parts.mjs");
+  const spec = argv[argv.indexOf("--part") + 1];
+  try {
+    if (!args.has("--part") || !args.has("--verify")) throw new Error("--part goes with --verify, as `--verify --part k/n`");
+    part = { name: ` part ${spec}`, sql: cutPart(readFileSync(join(DB_DIR, "99_rls_verify.sql"), "utf8"), partNumber(spec)) };
+  } catch (e) { console.error(`✗ ${e instanceof Error ? e.message : e}`); process.exit(2); }
+}
 
 const run = (sqlArgs) => {
   const r = spawnSync("psql", [URL, "-v", "ON_ERROR_STOP=1", "-q", "-X", ...sqlArgs], { encoding: "utf8" });
@@ -258,9 +273,10 @@ if (args.has("--verify")) {
   // hours printed nothing until it ended, and on CI nothing at all if the job
   // was cancelled first. A failure still prints psql's own error, then ✗.
   const t0 = Date.now();
-  const v = spawnSync("psql", [URL, "-v", "ON_ERROR_STOP=1", "-q", "-X", "-c", "SET jit = off", "-f", join(DB_DIR, "99_rls_verify.sql")],
-    { stdio: ["ignore", "inherit", "inherit"] });
+  const name = `99_rls_verify.sql${part?.name ?? ""}`;
+  const v = spawnSync("psql", [URL, "-v", "ON_ERROR_STOP=1", "-q", "-X", "-c", "SET jit = off", "-f", part ? "-" : join(DB_DIR, "99_rls_verify.sql")],
+    part ? { input: part.sql, stdio: ["pipe", "inherit", "inherit"] } : { stdio: ["ignore", "inherit", "inherit"] });
   const took = `${Math.round((Date.now() - t0) / 1000)} s`;
-  if (v.status !== 0) { console.error(`✗ 99_rls_verify.sql (after ${took})`); process.exit(1); }
-  console.log(`✓ 99_rls_verify.sql (${took})`);
+  if (v.status !== 0) { console.error(`✗ ${name} (after ${took})`); process.exit(1); }
+  console.log(`✓ ${name} (${took})`);
 }

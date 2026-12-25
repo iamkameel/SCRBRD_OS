@@ -23,34 +23,10 @@
  * derived from rows Today already reads (pupils, teams, the first fixture, parents
  * waiting) and are never stored.
  *
- * Pure apart from the small note below, so it is proved under plain node.
+ * Pure apart from that note (setupLearned.js), so it is proved under plain node.
  */
 
-/** What the screens a line opens have said this session, as setupKey()s: "staff" (a register row), "public" (a listing choice). */
-const learned = new Set();
-const STORE = "scrbrd.setup.learned";
-let hydrated = false;
-/** Read what an earlier load said; a blocked or corrupt store is ignored. */
-function hydrate() {
-  if (hydrated) return; hydrated = true;
-  try { const a = JSON.parse(globalThis.localStorage?.getItem(STORE) ?? "[]"); if (Array.isArray(a)) for (const k of a) if (typeof k === "string") learned.add(k); } catch { /* storage blocked or corrupt */ }
-}
-function persist() { try { globalThis.localStorage?.setItem(STORE, JSON.stringify([...learned])); } catch { /* storage blocked */ } }
-
-/** One account's word about one school. @param {string | null | undefined} account @param {string | null | undefined} school @param {"staff" | "public"} kind */
-export const setupKey = (account, school, kind) => `${account ?? "-"}|${school ?? "-"}|${kind}`;
-
-/**
- * A screen says a line is true for this account at this school (staffRegister.jsx: a row is listed there;
- * listing.jsx: that school has chosen). Nothing is kept without both.
- * @param {"staff" | "public"} kind @param {string | null | undefined} school @param {string | null | undefined} account
- */
-export function learnSetup(kind, school, account) { if (school && account) { hydrate(); learned.add(setupKey(account, school, kind)); persist(); } }
-
-/** For a test: what has been said. */
-export const setupLearned = () => { hydrate(); return new Set(learned); };
-/** Forget everything the screens said: on signing out (App.jsx), and in a test. */
-export const forgetSetup = () => { hydrated = true; learned.clear(); try { globalThis.localStorage?.removeItem(STORE); } catch { /* storage blocked */ } };
+import { learnedNow, setupKey } from "./setupLearned.js";
 
 /**
  * @typedef {{ key: string, fact: string, owner: string, door: { label: string, page: string, section?: string | null, fix?: string | null } }} SetupLine
@@ -76,7 +52,7 @@ const OFFICE = "The office";
  * @returns {SetupLine[] | null}
  */
 export function setupLines({ reach, mayDo, matches, players, parentsWaiting, claimsWaiting, account = null, schools = [], known }) {
-  if (!known) { hydrate(); known = learned; }
+  known ??= learnedNow();
   if (!matches.answered || matches.count > 0) return null;
   // Said for this account, at every school it sets up: never another account's word, nor another school's.
   const said = (/** @type {"staff" | "public"} */ kind) => !!account && schools.length > 0 && schools.every((s) => known.has(setupKey(account, s, kind)));

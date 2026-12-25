@@ -116,6 +116,7 @@ import { rosterRoutes } from "./write/roster-api.mjs";
 import { dobCaptureRoutes } from "./write/dob-capture-api.mjs";
 import { supportAccessRoutes } from "./write/support-access-api.mjs";
 import { dutyAuthorityRoutes } from "./write/duty-authority-api.mjs";
+import { matchOfficialsRoutes } from "./write/match-officials-api.mjs";
 import { contactParentRoutes, contactRoutes } from "./write/contacts-api.mjs";
 import { clearanceRoutes } from "./write/clearance-api.mjs";
 import { safeguardingRoutes } from "./write/safeguarding-api.mjs";
@@ -179,6 +180,7 @@ import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
 import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
+import { tellUnreadLinks } from "./notify/unread-links.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -641,6 +643,7 @@ const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
+const matchOfficials = matchOfficialsRoutes({ pool, secret: SECRET });
 // Who to ring for a child. Kept by the family and the office; the driver
 // reaches the manifest through the trip, see trip_contacts() in db/08.
 const contacts = contactRoutes({ pool, secret: SECRET });
@@ -794,7 +797,7 @@ NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
-NO_STORE_ROUTES.add(parentLinks.week);
+NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
 // Digits, codes and challenges leave in one answer and are kept nowhere.
 for (const h of Object.values(step)) NO_STORE_ROUTES.add(h);
@@ -1032,6 +1035,9 @@ const MATCH_ROUTES = [
   // toss, for the shot and the field on every ball. match_capture_request()
   // decides who and when.
   [/^\/api\/fixtures\/([^/]+)\/capture-profile$/,  "POST", fixtures.captureProfile],
+  // db/225: the coach's call on his own side's friendly, on the day.
+  [/^\/api\/fixtures\/([^/]+)\/on-the-day$/,       "GET",  fixtures.onTheDay],
+  [/^\/api\/fixtures\/([^/]+)\/on-the-day$/,       "POST", fixtures.decideOnTheDay],
   // A side of the fixture on the public pages (SCRBRD-083). fixture_publish()
   // (db/47) decides who: broadcast.publish at THAT side's school and team.
   // Not module-gated, like the fixture itself: publishing is off by default
@@ -1133,6 +1139,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/duties\/([^/]+)\/link$/,              "POST", duties.link],
   [/^\/api\/duties\/([^/]+)\/suspend$/,           "POST", duties.suspend],
   [/^\/api\/duties\/([^/]+)\/lift$/,              "POST", duties.lift],
+  // db/222: umpires and a scorer on a match, one on or one off, and the school's own umpires.
+  [/^\/api\/matches\/([^/]+)\/officials\/sheet$/,  "GET",  matchOfficials.sheet],
+  [/^\/api\/matches\/([^/]+)\/officials\/add$/,    "POST", matchOfficials.add],
+  [/^\/api\/duties\/([^/]+)\/take-off$/,          "POST", matchOfficials.takeOff],
+  [/^\/api\/schools\/([^/]+)\/umpires$/,          "POST", matchOfficials.register],
+  [/^\/api\/school-umpires\/([^/]+)$/,            "POST", matchOfficials.correct],
+  [/^\/api\/school-umpires\/([^/]+)\/retire$/,    "POST", matchOfficials.retire],
   [/^\/api\/players\/([^/]+)\/emergency-contacts$/, "POST", contacts.add],
   [/^\/api\/emergency-contacts\/([^/]+)\/retire$/,   "POST", contacts.retire],
   [/^\/api\/clearances$/,                           "POST", clearances.record],
@@ -1251,7 +1264,7 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
-  [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.week],
+  [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.links],
   [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "GET",  familyList.list],
@@ -1360,6 +1373,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/grounds\/([^/]+)\/closures$/,                       "GET",  planner.closures],
   [/^\/api\/grounds\/([^/]+)\/closures$/,                       "POST", planner.closureAdd],
   [/^\/api\/ground-closures\/([^/]+)\/remove$/,                 "POST", planner.closureRemove],
+  [/^\/api\/grounds\/([^/]+)\/word$/,                           "POST", planner.wordSay],
+  [/^\/api\/matches\/([^/]+)\/ground-word\/wait$/,              "POST", planner.wordWait],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
@@ -1893,6 +1908,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
+  // db/222: the school's own umpires, with a phone and an email.
+  [matchOfficials.sheet,      { resource: "match_officials_sheet", subject: "match" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
   // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.
@@ -1910,6 +1927,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
+  fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
@@ -1966,7 +1985,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.
-  parentLinks.note, parentLinks.week,
+  parentLinks.note, parentLinks.links,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The caller's own email switch and address (db/214); no child.
@@ -2276,8 +2295,9 @@ await assertSchemaCurrent();
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
 // The same hour tells the DSOs of a safeguarding concern nobody has opened in a
-// day, once (db/213, notify/waiting-concern.mjs).
-const lapseSweep = startLapseSweep(pool, { also: () => tellWaitingConcerns(pool) });
+// day, once (db/213, notify/waiting-concern.mjs), and a school's principal and the
+// owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
+const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); } });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes

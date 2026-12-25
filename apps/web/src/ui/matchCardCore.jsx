@@ -125,6 +125,7 @@ function SideRow({ side, size, testid, mark = null }) {
  *   action?: any, also?: any, board?: import("react").ReactNode, children?: import("react").ReactNode,
  *   onOpen?: (() => void) | null, openLabel?: string, openTestid?: string, expanded?: boolean, controls?: string, actionPrimary?: boolean | null,
  *   loading?: boolean, error?: boolean, onRetry?: (() => void) | null,
+ *   ground?: import("react").ReactNode,
  *   testid?: string, statusTestid?: string, sideTestid?: string, last?: boolean, aside?: import("react").ReactNode,
  *   stateTestid?: string, scoresTestid?: string, mark?: {end: "home" | "away", node: import("react").ReactNode} | null,
  *   model?: ReturnType<typeof cardModel> | null,
@@ -141,7 +142,7 @@ function SideRow({ side, size, testid, mark = null }) {
 export function MatchCardCore({ size = "card", match, fold = null, innings = null, resultSaid = null, scores = null, ownEnd = null, official = null, now,
                             updated = null, line = null, lineTestid, action = null, also = null, board = null, children = null,
                             onOpen = null, openLabel, openTestid, expanded, controls, actionPrimary = null,
-                            testid, statusTestid, sideTestid, last = false, aside = null, stateTestid, scoresTestid, mark = null, model = null }) {
+                            testid, statusTestid, sideTestid, last = false, aside = null, stateTestid, scoresTestid, mark = null, model = null, ground = null }) {
   const s = SIZE[size];
   const row = size === "row";
   const frame = cardFrame(size, last);
@@ -168,6 +169,7 @@ export function MatchCardCore({ size = "card", match, fold = null, innings = nul
         style={{ ...s.sentence(), color: m.state.kind === "live" ? T.brand.accentText : T.content.primary, margin: 0, overflowWrap: "anywhere" }}>
         {m.sentence.text}
       </p>
+      {ground}
       {line && <p data-testid={lineTestid} style={{ ...T.role.body, fontSize: row ? "14px" : undefined, color: T.content.secondary, margin: 0, overflowWrap: "anywhere" }}>{line}</p>}
       {children}
       {(action || also) && (

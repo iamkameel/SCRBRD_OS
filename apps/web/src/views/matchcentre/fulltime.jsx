@@ -104,11 +104,12 @@ const CONFIRMS = { organiser: "the organiser", home: "the home school’s direct
  * "Confirm result" stands in its place, and opens the Official result sheet,
  * which writes. The other action is filing a correction through the
  * amendment flow (`POST /matches/:id/amendments`, `scoring.amend.request`,
- * the scorer's; somebody else decides it).
+ * the scorer's, and a coach's who scored it; somebody else decides it).
  */
-export function ConfirmScorecardPrompt({ match, role, commentary, innings, onFiled = null, official = null, onConfirm = null }) {
+export function ConfirmScorecardPrompt({ match, role, commentary, innings, mayAsk = false, onFiled = null, official = null, onConfirm = null }) {
   const canFinalise = holdsCapability(role, "scoring.finalise");
-  const canRequest = holdsCapability(role, "scoring.amend.request");
+  // The server's answer (db/225): the scorer, or a coach whose own hand is on this finished match's log.
+  const canRequest = mayAsk && holdsCapability(role, "scoring.amend.request");
   const [hidden, setHidden] = useState(() => isDismissed(match.id));
   const [open, setOpen] = useState(false);
 
@@ -145,7 +146,7 @@ export function ConfirmScorecardPrompt({ match, role, commentary, innings, onFil
         )}
         {!canRequest && (
           <p style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>
-            Only the scorer can file a correction; a director of sport or the principal then decides it.
+            Only whoever scored this match can ask for a correction; a director of sport or the principal then decides it.
           </p>
         )}
         {open && canRequest && <AskCorrection match={match} commentary={commentary} innings={innings} onFiled={onFiled} buttonStyle={linkStyle()}/>}

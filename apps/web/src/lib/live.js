@@ -23,6 +23,7 @@
  * it. The mock fallback IS scoped client-side (through rbac/), because mock
  * rows have no database behind them — that is a demo affordance, not security.
  */
+import { nameApart } from "./nameApart.js";
 import { useEffect, useMemo, useState } from "react";
 import { readShared, signedIn } from "./api.js";
 import { onStanding, signalNow } from "./standing.js";
@@ -131,7 +132,7 @@ export function asMatch(r) {
 function asPlayer(r) {
   return {
     id: r.id,
-    name: r.full_name,
+    name: nameApart(r),
     team: r.team_code,
     school: r.school_id,
     schoolName: r.school_name ?? null,
@@ -1487,6 +1488,7 @@ const ADAPT = {
   duty_suspensions: asDutySuspension,
   official_register: asRegisteredOfficial,
   ground_conditions: asGroundCondition,
+  ground_words: (/** @type {any} */ r) => r,
   assignments: asAssignment,
   access_log: asAccessLog,
   support_access: asSupportAccess,
@@ -1570,6 +1572,7 @@ const ADAPT = {
   my_children: asChild,
   child_sheets: asChildSheet,
   my_links: asLink,
+  my_match_duties: (r) => r,
   match_squad: asSquadLine,
   skills: asSkill,
   skills_history: asSkillPoint,

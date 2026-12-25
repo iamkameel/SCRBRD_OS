@@ -762,6 +762,8 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
     // SCORER_MISSING D5 (db/195): an hour after the start, no ball and no pen held:
     // "No live score for this match". The one boolean; never why.
     const { rows: nl } = await asNobody((c) => c.query(`select match_no_live_score($1) as x`, [id]));
+    // What the ground staff said of the ground (db/221): the one sentence, no name. Null once it is tossed, or unsaid.
+    const { rows: gw } = await asNobody((c) => c.query(`select public_ground_word($1) as x`, [id]));
     return {
       conditions: pc[0]?.play ?? null, conditionsHash: pc[0]?.doc_hash ?? null,
       id,
@@ -776,7 +778,7 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
         innings: Number(s.innings), runs: s.runs == null ? null : Number(s.runs),
         wickets: Number(s.wickets ?? 0), balls: Number(s.balls ?? 0) })),
       servedOn: r.served_on,
-      noLiveScore: nl[0]?.x === true,
+      noLiveScore: nl[0]?.x === true, groundWord: gw[0]?.x ?? null,
       result: publicResult(pr[0], { home: r.home_label ?? r.home_team ?? "Home", away: r.away_label ?? "Away" }),
     };
   }).then(async (h) => {
