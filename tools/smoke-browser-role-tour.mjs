@@ -13,6 +13,7 @@
  *   - a request a screen made that was refused or fell over (4xx, 5xx)
  *   - an error in the page's console, an uncaught one, or a panel that fell over
  *   - a screen with no heading, or still loading once its reads are done
+ *   - a section of a home with nothing under its bar
  *   - an empty list whose words say neither what will be there nor who fills it
  *   - a button the server refuses to the person it is offered to (401, 403)
  *   - a menu entry that leads somewhere else, or back to /app
@@ -50,6 +51,8 @@ const OUT = process.env.TOUR_OUT ?? "";
 const DEBUG = !!process.env.TOUR_DEBUG;
 /** The most controls pressed for one role. Reaching it is reported and fails: a tour cut short is not a tour. */
 const MOST = 400;
+/** How many presses from a menu entry it still looks for new controls. */
+const DEEP = Number(process.env.TOUR_DEEP ?? 5);
 
 const HIL = "11111111-1111-1111-1111-111111111111";
 const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
@@ -62,8 +65,9 @@ const SCORED = "77777777-0000-0000-0000-000000000004"; // 1XI v Maritzburg Colle
  *   at      which assignment: "school" (the default), "team" (1XI), "none" (no school), "match", "union"
  *   also    roles held with it, where one alone is nobody's account
  *   subject the boys it names
+ *   chooses a list box the screen asks for before it shows anybody, by its test id, and the words of the choice
  *   sees    words from the seed that must be on one of its screens
- * @type {Record<string, { at?: string, also?: string[], subject?: string[], sees: RegExp }>}
+ * @type {Record<string, { at?: string, also?: string[], subject?: string[], chooses?: Record<string, string>, sees: RegExp }>}
  */
 const TOUR = {
   superadmin:           { at: "none", sees: /Hilton College/ },
@@ -94,7 +98,8 @@ const TOUR = {
   sponsorship:          { sees: /Tour Outfitters/ },
   media:                { sees: /Tour Day XI/ },
   competitionadmin:     { at: "none", sees: /KZN Schools T20 League/ },
-  unionselector:        { at: "union", sees: /R Pillay/ },
+  // Every boy listed to a selector is a read his family is shown, so the list waits for a school and his tap.
+  unionselector:        { at: "union", chooses: { "selection-school": "Hilton College" }, sees: /R Pillay/ },
   dso:                  { sees: /SG-TOUR-0001/ },
 };
 
@@ -264,7 +269,7 @@ async function look(/** @type {any} */ s) {
   // "Your role may not read …" is an honest panel and not a fault; it is kept, since a screen of them is no use to him.
   for (const f of got.forbidden) if (!s.notes.includes(f)) s.notes.push(f);
   for (const e of got.empties) if (saysNothing(e)) s.find("empty, and does not say what will be here or who fills it", e || "(no words)");
-  s.stops.push({ at: s.at(), url: got.url, page: got.page, heading: got.heading, text: got.text.slice(0, 1500), empties: got.empties });
+  s.stops.push({ at: s.at(), section: BAR.test(s.trail.at(-1)?.key ?? ""), url: got.url, page: got.page, heading: got.heading, text: got.text.slice(0, 1500), empties: got.empties });
   if (DEBUG) console.log(`    · ${s.role} ${s.at()} (${got.page ?? "no shell"}) ${got.heading[0] ?? ""}`);
   return got;
 }
@@ -333,7 +338,7 @@ async function menuOf(/** @type {any} */ page) {
 }
 
 /** Opens a menu entry the way a thumb does. */
-async function openEntry(/** @type {any} */ page, /** @type {{ id: string }} */ e) {
+async function openEntry(/** @type {any} */ page, /** @type {{ id: string }} */ e, /** @type {Record<string, string>} */ chooses = {}) {
   await page.keyboard.press("Escape").catch(() => {});
   const l = () => tid(page, e.id).first();
   if (!(await l().isVisible().catch(() => false))) {
@@ -342,6 +347,10 @@ async function openEntry(/** @type {any} */ page, /** @type {{ id: string }} */ 
   }
   const did = await l().click({ timeout: 6000 }).then(() => true, () => false);
   await afterReads(page, 500);
+  for (const [id, label] of Object.entries(chooses)) if (await tid(page, id).count()) {
+    await tid(page, id).selectOption({ label }, { timeout: 4000 }).catch(() => {});
+    await afterReads(page, 200);
+  }
   return did;
 }
 
@@ -368,7 +377,7 @@ async function back(/** @type {any} */ s, /** @type {any} */ entry, /** @type {{
   // By way of another screen, so this one opens as it does from the menu and not where it was left.
   if (s.away && s.away.id !== entry.id) await openEntry(s.page, s.away);
   else if (s.other) await openEntry(s.page, s.other);
-  if (!(await openEntry(s.page, entry))) return false;
+  if (!(await openEntry(s.page, entry, TOUR[s.role].chooses))) return false;
   for (const c of path) if (!(await press(s, c))) return false;
   return true;
 }
@@ -404,7 +413,7 @@ async function explore(/** @type {any} */ s, /** @type {any} */ entry, /** @type
     const got = await look(s);
     // A row that opens another screen's page (Today's fixture, in Matches) is looked at here, and toured from its own entry.
     const elsewhere = got.page !== page && !BAR.test(c.key) && s.toured.has(got.page);
-    if (path.length < 3 && !elsewhere) {
+    if (path.length < DEEP && !elsewhere) {
       const after = (await controls(s.page)).filter((/** @type {any} */ x) => !s.pressed.has(at(x)) && !here.some((/** @type {any} */ h) => h.key === x.key));
       if (after.length) await explore(s, entry, [...path, c]);
     }
@@ -455,7 +464,7 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
       s.entry = e.word.split(/ \d/)[0] || e.id; s.trail = [];
       if (!(await tid(page, "os-main").count()) && !(await signIn(s))) break;
       const t0 = Date.now();
-      if (!(await openEntry(page, e))) { s.find("a menu entry that does not open", e.id); continue; }
+      if (!(await openEntry(page, e, TOUR[role].chooses))) { s.find("a menu entry that does not open", e.id); continue; }
       const got = await look(s);
       const key = e.id.replace(/^(mnav|nav)-/, "");
       if (/^(mnav|nav)-/.test(e.id) && !["dashboard", "children", "myhome"].includes(key) && ["dashboard", "children", "myhome", null].includes(got.page)) s.find("a menu entry that leads back to /app", `${e.id} is at ${got.url} (${got.page})`);
@@ -463,6 +472,9 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
       await explore(s, e, []);
       if (DEBUG) console.log(`  ${role} ${s.entry}: ${Math.round((Date.now() - t0) / 1000)} s, ${s.pressed.size} pressed`);
     }
+    // A section that draws the bar and stops: another section of the same page has all of its words, and more.
+    for (const x of s.stops.filter((/** @type {any} */ y) => y.section && y.text.length < 300))
+      if (s.stops.some((/** @type {any} */ y) => y.page === x.page && y.text.startsWith(`${x.text}\n`))) s.find("a section with nothing under it", x.heading[0] ?? "", x.at);
     const all = s.stops.map((/** @type {any} */ x) => x.text).join("\n");
     if (!TOUR[role].sees.test(all)) s.find("never sees what it was given", String(TOUR[role].sees));
     return s;
