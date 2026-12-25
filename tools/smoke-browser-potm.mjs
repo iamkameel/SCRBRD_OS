@@ -43,7 +43,7 @@
  *      voids his first six. The award stands. The coach's To-resolve list
  *      carries "Player of the Match to review · J Whitfield · the scorecard
  *      was corrected"; its door opens the fixture, where the sheet reads
- *      "The figures this award cited have changed: 16* (6) → 10* (5).
+ *      "The figures this award cited have changed: 16* (6) → 10* (6), and so has the result.
  *      Withdraw, or let it stand." He lets it stand, in one tap of 44px:
  *      the review is gone and the award still stands; the floors hold; no
  *      console error.
@@ -463,7 +463,7 @@ try {
     await q(`update match set status = 'complete' where id = $1`, [M3]);
     const hs3 = (await call(`/api/matches/${M3}/player-of-match`, { token: coachTok })).body?.sides?.[0]?.headSeq;
     const a3 = await call(`/api/matches/${M3}/player-of-match`, { method: "POST", token: coachTok, body: { playerId: WHITFIELD, headSeq: hs3 } });
-    const asked = await call(`/api/matches/${M3}/amendments`, { method: "POST", token: scorerTok, body: { targetKey: `bpotm10-${M3}-9`, reason: "The last six was a dot ball." } });
+    const asked = await call(`/api/matches/${M3}/amendments`, { method: "POST", token: scorerTok, body: { targetKey: `bpotm10-${M3}-9`, ball: { type: "run", value: 0 }, reason: "The last six was a dot ball." } });
     const ap = await call(`/api/amendments/${asked.body?.id}/decide`, { method: "POST", token: headTok, body: { approve: true } });
     ok("a third fixture scored, the coach's award, then an amendment voids the awardee's last six",
        claim3.body?.ok === true && refused3.length === 0 && a3.status === 200 && ap.body?.ok === true, JSON.stringify([refused3, a3.body, ap.body]).slice(0, 400));
@@ -493,7 +493,7 @@ try {
     ok("the coach arrives on the fixture", await arrive(cs.page, M3, /coach@example\.invalid|Head Coach/));
     ok("the sheet says the figures moved, in §7's words", await until(cs.page,
        () => (document.querySelector('[data-testid="mc-potm-review-words"]')?.textContent ?? "").trim()
-             === "The figures this award cited have changed: 16* (6) → 10* (5). Withdraw, or let it stand.", 12000),
+             === "The figures this award cited have changed: 16* (6) → 10* (6), and so has the result. Withdraw, or let it stand.", 12000),
        await tid(cs.page, "mc-potm-review-words").innerText().catch(() => "∅"));
     ok("...beside the award, which stands", /Player of the Match: James Whitfield/.test(await tid(cs.page, "mc-potm-standing").innerText().catch(() => "")));
     const standH = (await tid(cs.page, "mc-potm-stand").boundingBox())?.height ?? 0;

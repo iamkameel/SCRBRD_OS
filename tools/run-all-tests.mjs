@@ -105,6 +105,7 @@ const SUITES = [
   ["drinks",   "packages/scoring/test/drinks.test.mjs"],
   // 24 Dec 2026: the umpire's over (Law 17.5) and a side that isn't eleven (Law 13.4).
   ["umpires-over", "packages/scoring/test/umpires-over.test.mjs"],
+  ["correction", "packages/scoring/test/correction.test.mjs"],
   ["batting-side", "packages/scoring/test/batting-side.test.mjs"],
   ["umpires-over-pad", "apps/web/test/umpires-over.test.mjs"],
   // ── end SCRBRD-130 R1 ──

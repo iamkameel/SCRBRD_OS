@@ -116,6 +116,7 @@ const WALKS = [
   // eleven (Law 13.4) on the real write path, the fold and SQL held to one
   // answer on one whole match and six random ones; the door's refusals.
   "umpires-over",
+  "older-ball",   // db/224: an older ball put right, in its own place
   // ── SCRBRD-114 phase 3c (db/72): knockout progression ──
   // A cup drawn by the planner and published; the semi-finals played; the
   // final made from their winners with a row for each side; a correction

@@ -12,11 +12,12 @@ import {
 import {
   nameCode, sideName, sidesOf, sideOfTeam, teamOf, inningsPhase, ageGroupOf, matchLine, nameBook, fowLines,
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
-  resultText, revisionNotice, upcomingAndRecent, listSections, UNPLAYED_NOTE, nextFixtureOf, deliveryOptions, keepersOfSide,
+  resultText, revisionNotice, upcomingAndRecent, listSections, UNPLAYED_NOTE, nextFixtureOf, keepersOfSide,
   inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
   figureBand, replayAgrees, logStamp, otherLiveGames, playStartedUnder, checkBookAsked, offersCheckBook,
 } from "../src/lib/matchCentre.js";
 import { scoresOf } from "../src/lib/matchCard.js";
+import { deliveryOptions } from "../src/lib/correctionEffect.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -147,6 +148,7 @@ group("SCRBRD-100: the amendment flow's delivery picker");
 const commentary100 = deriveCommentary(evs, { nameOf: nameBook(deriveMatch(evs).innings) });
 const opts = deliveryOptions(commentary100, 0);
 ok("every real delivery, oldest first", opts.length > 0 && opts.every((o, i) => i === 0 || opts[i - 1].over < o.over || (opts[i - 1].over === o.over && opts[i - 1].ball <= o.ball)));
+ok("...the balls and nothing that opened the innings or named a boy", opts.length === deriveMatch(evs).innings[0].ballLog.length && opts.every((o) => evs.find((e) => e.id === o.targetKey).kind === "ball"));
 ok("no milestone or over-end line among them", opts.every((o) => !/#/.test(o.key)));
 ok("the target key is the raw event id, with no e: prefix", opts[0].targetKey === opts[0].key.slice(2));
 ok("a wicket's dismissal is not among the deliveries of an innings never played", deliveryOptions(commentary100, 9).length === 0);

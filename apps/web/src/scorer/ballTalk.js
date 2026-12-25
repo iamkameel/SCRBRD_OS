@@ -14,7 +14,7 @@
  * anyone is hurt, and nothing at all about a bowler the umpires suspended.
  * Nothing here reads a name or an id into the words.
  */
-import { INNINGS_END_REASON, KIND, OVER_CALL, RUNS_DISALLOWED, isUmpiresBall, isWicketBall } from "@scrbrd/scoring";
+import { INNINGS_END_REASON, KIND, OVER_CALL, RUNS_DISALLOWED, isUmpiresBall, isWicketBall, standing } from "@scrbrd/scoring";
 
 const ONES = ["nought", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
   "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
@@ -131,10 +131,7 @@ export function ballTalk(before, after, events) {
 }
 
 /** The events that count in one innings' log: no void, and nothing a void took back. */
-const counting = (log = []) => {
-  const gone = new Set(log.filter((e) => e.kind === KIND.VOID).map((e) => e.target));
-  return log.filter((e) => e.kind !== KIND.VOID && !gone.has(e.id));
-};
+const counting = (log = []) => standing(log).filter(({ ev }) => ev.id != null).map(({ ev }) => ev);
 
 /**
  * What to say when the scorer's own act took the pad from `was` to `now`

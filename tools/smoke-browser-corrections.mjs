@@ -158,8 +158,25 @@ try {
   const four = (await q(`select idempotency_key from ball_event where match_id = $1 and kind = 'ball' and value = 4`, [pub2]))[0].idempotency_key;
   const one = (await q(`select idempotency_key from ball_event where match_id = $1 and kind = 'ball' and value = 1`, [pub2]))[0].idempotency_key;
 
+  /** At 390, both themes: nothing under 12px, nothing tapped under 44px, nothing sideways. */
+  const fits = async (page, box, name) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const theme of ["dark", "light"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.waitForTimeout(400);
+      const m = await tid(page, box).evaluate((el) => {
+        const small = [...el.querySelectorAll("*")].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(n).fontSize) < 12).length;
+        const low = [...el.querySelectorAll("button, select, textarea, input:not([type=radio]):not([type=checkbox]), label:has(input[type=radio]), label:has(input[type=checkbox])")]
+          .filter((n) => n.getBoundingClientRect().height < 43.9).map((n) => n.dataset.testid ?? n.textContent);
+        return { small, low, wide: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      ok(`at 390, ${theme}: ${name} fits, nothing small`, m.small === 0 && m.low.length === 0 && m.wide <= 0, m);
+      if (process.env.SHOTS) { await tid(page, box).evaluate((el) => el.scrollIntoView({ block: "start" })); await page.screenshot({ path: `${process.env.SHOTS}/${name}-${theme}.png` }); }
+    }
+    await page.emulateMedia({ colorScheme: null });
+  };
   group("1. The scorer asks, in the request sheet's words");
-  const sc = await open();
+  const sc = await open("/app", { width: 390 });   // on a phone, from signing in
   ok("the scorer signs in", await signIn(sc.page, "scorer@example.invalid"));
   ok("the finished fixture opens", await openMatch(sc.page, pub2));
   await tid(sc.page, "mc-confirm-open").click({ timeout: 4000 });
@@ -167,7 +184,25 @@ try {
   const optIndex = await tid(sc.page, "mc-confirm-delivery").locator("option").evaluateAll((os, key) => os.findIndex((o) => o.value === key), four);
   ok("the four is a delivery he can name", optIndex > 0, optIndex);
   await tid(sc.page, "mc-confirm-delivery").selectOption({ index: optIndex });
+  ok("nothing can be asked until he says what it was", await tid(sc.page, "mc-confirm-submit").isDisabled());
+  const kinds = await tid(sc.page, "mc-confirm-kind").locator("option").allInnerTexts();
+  ok("one of the choices is that it was never bowled", kinds.includes("It was never bowled"), kinds);
+  await tid(sc.page, "mc-confirm-kind").selectOption("run");
   await tid(sc.page, "mc-confirm-reason").fill(REASON);
+  ok("the runs are his to say: not a dot because nobody looked", await tid(sc.page, "mc-confirm-submit").isDisabled());
+  // A three turns the strike round: the server says so, and he is asked who faced next, by name.
+  await tid(sc.page, "mc-confirm-runs").selectOption("3");
+  await tid(sc.page, "mc-confirm-submit").click();
+  ok("as a three: who faced the next ball is asked, by two names", await until(sc.page, () => document.querySelectorAll('[data-testid="mc-confirm-faced"] input').length === 2, 8000)
+     && !/[0-9a-f]{8}-/.test(await tid(sc.page, "mc-confirm-faced").innerText()), await tid(sc.page, "mc-confirm-faced").innerText().catch(() => "∅"));
+  ok("...nothing is asked for until he answers", await tid(sc.page, "mc-confirm-submit").isDisabled()
+     && (await q(`select count(*)::int n from scoring_amendment where match_id = $1`, [pub2]))[0].n === 0);
+  await fits(sc.page, "mc-confirm-form", "ask");
+  // It was a dot: nobody's strike turns, so nobody is asked.
+  await tid(sc.page, "mc-confirm-runs").selectOption("0");
+  ok("it is read back before he sends it: the ball in the book, and a dot", /In the book: 0\.1 · .*four.*You are asking for: a dot/is.test(await tid(sc.page, "mc-confirm-readback").innerText().catch(() => "")),
+    await tid(sc.page, "mc-confirm-readback").innerText().catch(() => "∅"));
+  ok("changed to a dot, the question goes", await tid(sc.page, "mc-confirm-faced").count() === 0);
   await tid(sc.page, "mc-confirm-submit").click();
   ok("filed: 'with the director of sport … does not change the score until it is approved'",
     await until(sc.page, () => /with the director of sport · asked \d\d:\d\d · this does not change the score until it is approved/.test(document.querySelector('[data-testid="mc-confirm-said"]')?.textContent ?? ""), 6000),
@@ -200,7 +235,7 @@ try {
   const runsOf = (s) => Number((/(\d+)\/\d+/.exec(s) ?? [])[1]);
 
   group("3. The director finds it on To resolve, and approves it from the sheet");
-  const ds = await open();
+  const ds = await open("/app", { width: 390 });   // on a phone, from signing in
   ok("the director of sport signs in", await signIn(ds.page, "sarah@example.invalid"));
   // Her own request, planted past the policy (she cannot file one): her sheet must draw no Approve on it.
   const [{ id: OWN }] = await q(`insert into scoring_amendment (match_id, school_id, target_key, reason, requested_by)
@@ -220,15 +255,19 @@ try {
   ok("the ball as recorded, in the commentary's words", /^0\.1 · .*four/i.test(row), row.slice(0, 200));
   ok("the requester, by role and by name (she may decide it)", row.includes(`Asked by the scorer (${REQUESTER})`), row.slice(0, 300));
   ok("the reason", row.includes(REASON));
-  ok("'Approving removes this ball; nothing replaces it.'", row.includes("Approving removes this ball; nothing replaces it."));
+  ok("what it should have been, in the commentary's words, and what moves", /Should be: .*(no run|dot)/i.test(row) && row.includes("What moves:"), row);
+  ok("...with the two boys' names, as the ball in the book has them", /Should be: .+ to .+Erasmus/.test(row) && !/the striker|the bowler/i.test(row), row);
   const eff = await tid(ds.page, `corr-effect-${asked}`).innerText().catch(() => "");
   ok("the effect, folded: the innings before → after, and the result", /\d+\/\d+ \(.+\) → \d+\/\d+/.test(eff) && /Result (unchanged|changes)/.test(eff), eff);
+  ok("...the result first", /^Result (unchanged|changes)/.test(eff.trim()), eff);
+  ok("...and whose figures: the batter's and the bowler's, by name", /\S+: \d+ \(\d+\).* → \d+ \(\d+\)/.test(eff) && /\S+: [\d.]+-\d+-\d+-\d+ → [\d.]+-\d+-\d+-\d+/.test(eff), eff);
+  await fits(ds.page, "corrections-sheet", "approve");
   ok("no Approve on her own request", await tid(ds.page, `corr-approve-${OWN}`).count() === 0 && await tid(ds.page, `corr-mine-${OWN}`).count() === 1);
   const ap = await measure(ds.page, `corr-approve-${asked}`);
   ok("Approve is a 44px target on the 12px floor", ap.h >= 43.99 && ap.fs >= 12, JSON.stringify(ap));
   await tid(ds.page, `corr-approve-${asked}`).click();
   ok("approved, with the server's result words before and after",
-    await until(ds.page, (k) => /Approved: the ball is removed\. Result as the server reads it: .+ → .+\./.test(document.querySelector(`[data-testid="corr-said-${k}"]`)?.textContent ?? ""), 8000, asked),
+    await until(ds.page, (k) => /Approved: the ball is put right, in its own place\. Result as the server reads it: .+ → .+\./.test(document.querySelector(`[data-testid="corr-said-${k}"]`)?.textContent ?? ""), 8000, asked),
     await tid(ds.page, `corr-said-${asked}`).innerText().catch(() => "∅"));
   // The approval sets her screen re-reading the log, the list and the result.
   // What she types next is kept in the open sheet, so let those answer first.
@@ -282,7 +321,7 @@ try {
   group("5. What each says of it");
   await tid(co.page, "mc-corrected").click();
   const coLines = await tid(co.page, "mc-corrected-lines").innerText().catch(() => "");
-  ok("the coach: when, by role, and the ball in the fold's words", /^\d\d:\d\d · asked by the scorer and approved · removed: 0\.1 · /.test(coLines.trim()), coLines);
+  ok("the coach: when, by role, and the ball in the fold's words", /^\d\d:\d\d · asked by the scorer and approved · put right: 0\.1 · .* Now: /.test(coLines.trim()), coLines);
   ok("...and no reason (the policy does not show him one)", !coLines.includes(REASON) && !(await text(co.page)).includes(REASON));
   await tid(pu.page, "mc-corrected").click();
   const puLines = await tid(pu.page, "mc-corrected-lines").innerText().catch(() => "");

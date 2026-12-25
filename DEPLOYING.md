@@ -5519,6 +5519,33 @@ minutes, and no pad stops. Nothing needs unpasting. If the page can't be reached
 schema owner: `delete from stay_switch;`
 <!-- ── end db/220 ── -->
 
+<!-- ── db/224: an older ball put right, in its own place ── -->
+#### An older ball put right, in its own place (db/224)
+
+`db/224_older_ball_in_place.sql` (branch claude/wip-fix-1225). Not pasted yet.
+
+- **What it does.** An approved correction puts the ball as it should have been in the
+  old one's place. Every other ball stays as it was bowled, and a finished innings stays
+  finished on the corrected figures. The scorer says what the ball was, in the Match
+  Centre; the director of sport reads what moves before approving. The ball as it was
+  first written stays in the log. An innings' state also counts how many ends are empty,
+  so "nobody left to come in" ends it when one of two was filled.
+- **A match already on record does not move.** The paste reads every log, result, over and
+  public log before and after, and stops if one differs.
+- Its proof is db/99 §204, and `tools/smoke-older-ball.mjs`.
+
+To paste:
+
+- **After db/218, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It replaces the view every score is read from, so not
+  while a match is being scored. It can be pasted again. Pasting db/152 or db/218 again
+  afterwards stops with an error and changes nothing.
+- **Before the API and the app of the same PR**, whose `services/api/expected-migrations.json`
+  lists 224. An older API runs on it, and takes a ball out as it did.
+- **Requests already waiting** say only that a ball was wrong. One that would move other
+  figures is refused in words: decline it, and the scorer asks again.
+<!-- ── end db/224 ── -->
+
 <!-- ── db/221: the groundsman's word ── -->
 #### The groundsman's word: Ready, Not yet, Can't play (db/221)
 
