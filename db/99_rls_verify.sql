@@ -7761,17 +7761,24 @@ CREATE OR REPLACE FUNCTION _v117_people(z jsonb) RETURNS uuid[] AS $$
   ) x
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- Fresh planner statistics at §94's start, after its stage. The verify is one transaction,
--- so the tables hold every earlier section's rows (5,000 balls, 190 fixtures,
--- 430 people) on statistics last gathered at the seed; the loops' plans,
--- built on those, cost about five times what the same loops cost on the same
--- rows analysed (measured 28 Oct 2026). ANALYZE counts this transaction's
--- own rows, and its statistics roll back with everything else at the end.
--- It changes no answer, only the plans. The owner's: scrbrd_app may not.
+-- Fresh planner statistics. The verify is one transaction, so the tables hold
+-- every earlier section's rows (5,000 balls, 190 fixtures, 430 people by §94)
+-- on statistics last gathered at the seed, and autovacuum cannot see them to
+-- gather more; plans built on those cost five times and more what the same
+-- reads cost on the same rows analysed (measured at §94 on 28 Oct 2026, and at
+-- §142 on 24 Dec: over seven minutes, 90 seconds analysed). Every section's
+-- marker calls this (_v_section(), "Section timing"), and a section that
+-- builds a stage of its own calls it again after its stage. ANALYZE counts
+-- this transaction's own rows, takes a tenth of a second for every table, and
+-- its statistics roll back with everything else at the end. It changes no
+-- answer, only the plans. The owner's: scrbrd_app may not.
 CREATE OR REPLACE FUNCTION _v117_fresh_stats() RETURNS void AS $$
+DECLARE t regclass;
 BEGIN
-  ANALYZE match, match_squad, player, team_membership, role_assignment, assignment_subject, app_user,
-          ball_event, trip, training_session, news_post, lift_offer, lift_seat;
+  FOR t IN SELECT c.oid FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+              AND c.relowner = (SELECT r.oid FROM pg_roles r WHERE r.rolname = current_user) LOOP
+    EXECUTE format('ANALYZE %s', t);
+  END LOOP;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- How many of _v117_people()'s come by (c) from outside the stage: the
@@ -31203,6 +31210,8 @@ END $$ LANGUAGE plpgsql;
 -- is dropped; the application role calls them through pg_temp's USAGE, which
 -- every session has on its own temporary schema. The first section's
 -- "previous" is everything before it: this file's helpers and fixtures.
+-- And each marker gathers fresh planner statistics (_v117_fresh_stats()), so
+-- no section, a new one included, runs on plans made for the seed.
 -- `node tools/verify-until.mjs --through §N` runs this file from its start
 -- through section N and rolls back, to time or check one section without
 -- the rest (it cuts where the next section's marker stands).
@@ -31226,6 +31235,7 @@ BEGIN
     coalesce(pg_catalog.current_setting('scrbrd_verify.done', true), '') || v_took || E'\t' || v_name || E'\n', true);
   PERFORM pg_catalog.set_config('scrbrd_verify.section',
     CASE WHEN p_label IS NULL THEN '' ELSE v_now || E'\t' || p_label END, true);
+  IF p_label IS NOT NULL THEN PERFORM public._v117_fresh_stats(); END IF;
   RETURN pg_catalog.format('[verify %s:%s:%s] %s  (the section before: %s s)',
     pg_catalog.lpad(pg_catalog.div(v_all, 3600)::text, 2, '0'),
     pg_catalog.lpad(pg_catalog.div(pg_catalog.mod(v_all, 3600), 60)::text, 2, '0'),
