@@ -784,6 +784,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // likeliest slips in all three ways of scoring at 390, each with its way back on
   // the screen, saying what it takes back, and the book as it was after one tap.
   "browser-slips",
+  // The toss confirmed wrong, and the 2nd innings started too soon (25 Dec 2026).
+  "browser-opening-back",
   // The first run, slice 3a (EXPERIENCE_PASS §2.2–§2.8; Q6, Q13): the home
   // page's first screen in each state of the public read (the live board and its
   // sentence first, one tap to the match; Today; a result; the film), its three

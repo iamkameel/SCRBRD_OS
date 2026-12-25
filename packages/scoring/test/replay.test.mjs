@@ -15,7 +15,7 @@ import {
   deriveInnings, deriveMatch, fmtOvers, confirmationState, sealInnings, SEAL_REFUSAL,
   inningsStart, batters, bowler, ball, penalty, retire, inningsEnd,
   BALL_TYPE, KIND, toRow, fromRow, isLegal,
-  voidEvent, undoLast, lastUndoableIndex, newEventId, boundaryOf, LOCAL_ONLY,
+  voidEvent, undoLast, lastUndoableIndex, openingToTakeBack, standing, newEventId, boundaryOf, LOCAL_ONLY,
   placementFromTap, noPlacement, screenAngle, thetaFromScreen,
   zoneFromRadius, closePositionFor, hasPoint, heatMapEligible, batHandOf,
   thetaFromClock, clockFromTheta, fieldingCircle, depthBand, positionName,
@@ -668,6 +668,27 @@ group("F. Undo before and after the server has it");
   ok("undo stops at the innings opening", undoLast(strip).action === "none");
   ok("...and leaves the log untouched", undoLast(strip).events.length === 1);
   ok("lastUndoableIndex agrees", lastUndoableIndex(strip) === -1);
+
+  // The whole opening taken back at once (25 Dec 2026): as many steps as it
+  // says, each an ordinary undo, and nothing left standing.
+  /** @param {LogEvent[]} log @param {boolean} sent */
+  const allBack = (log, sent) => {
+    let l = log;
+    for (let n = openingToTakeBack(log), k = 0; k < n; k++) l = undoLast(l, { opening: true, isSynced: () => sent, voidId: `tb${k}` }).events;
+    return l;
+  };
+  const chosen = withIds(open());
+  ok("an opening is its start and the choosing after it", openingToTakeBack(chosen) === chosen.length && chosen.length > 1);
+  ok("on this phone only, it is cut", allBack(chosen, false).length === 0);
+  const sentBack = allBack(chosen, true);
+  ok("on the server, each entry is a void and none is lost", sentBack.length === chosen.length * 2 && standing(sentBack).length === 0);
+  ok("...and there is nothing more to take back", openingToTakeBack(sentBack) === 0);
+  ok("the opening opened again after it stands alone", standing([...sentBack, ...withIds(open()).map((e) => ({ ...e, id: `again-${e.id}` }))]).length === chosen.length);
+  const played = [...chosen, { ...ball({ value: 1 }), id: "one" }];
+  ok("with a ball in it, it is not offered", openingToTakeBack(played) === 0);
+  ok("...and Undo with the opening named still stops short of it",
+    lastUndoableIndex([played[0], played[played.length - 1]], true) === 1 && undoLast(played, { opening: true }).target?.id === "one");
+  ok("...a ball undone does not stand", openingToTakeBack([...played, voidEvent({ target: "one" })]) === chosen.length);
 
   // An event with no id cannot be named by a void, so it cannot be undone once
   // it has synced. Reported, never silently skipped.

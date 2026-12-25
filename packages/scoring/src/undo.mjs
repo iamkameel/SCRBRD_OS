@@ -51,9 +51,14 @@ import { voidEvent } from "./events.mjs";
 
 /** @import { LogEvent } from "./events.mjs" */
 
-/** Events that must never be undone away — the innings would lose its squads.
+/** Events Undo does not walk past one at a time: the innings would lose its
+ *  squads. An innings' opening goes only as a whole (openingToTakeBack).
  *  @type {ReadonlySet<string>} */
 const FOUNDATION = new Set([KIND.INNINGS_START]);
+
+/** What an innings is chosen with, before a ball: the openers, the opening bowler, the keeper.
+ *  @type {ReadonlySet<string>} */
+const CHOOSING = new Set([KIND.BATTERS, KIND.BOWLER, KIND.KEEPER]);
 
 /**
  * What a device's outbox knows about an event, by id: the two facts undo
@@ -163,6 +168,22 @@ export function standing(events) {
 }
 
 /**
+ * How many entries taking this innings' opening back takes with it (Kameel,
+ * 25 Dec 2026: a slip is put right where the person stands). The opening is
+ * the innings_start, or each of them where the capture was declared again, and
+ * the choosing after it. 0 where it may not be taken back: nothing is open, or
+ * a ball, a penalty, a wicket or anything else but the choosing stands. Then
+ * it is a correction. An entry already undone does not stand.
+ * @param {LogEvent[]} [events]  the innings' log
+ * @returns {number}
+ */
+export function openingToTakeBack(events = []) {
+  const left = standing(events).map(({ ev }) => ev.kind);
+  if (!left.some((k) => FOUNDATION.has(k))) return 0;
+  return left.every((k) => FOUNDATION.has(k) || CHOOSING.has(k)) ? left.length : 0;
+}
+
+/**
  * The index of the last event that still counts — the one undo should target.
  *
  * Skips voids and anything they have already undone, so pressing undo three
@@ -170,15 +191,17 @@ export function standing(events) {
  * Returns -1 when there is nothing left that may be undone.
  *
  * @param {LogEvent[]} [events]
+ * @param {boolean} [opening]  the innings' opening is being taken back, so its
+ *   innings_start may be the answer, where openingToTakeBack() lets it go
  * @returns {number}
  */
-export function lastUndoableIndex(events = []) {
+export function lastUndoableIndex(events = [], opening = false) {
   const voided = voidedIds(events);
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i];
     if (ev.kind === KIND.VOID) continue;
     if (ev.id != null && voided.has(ev.id)) continue;
-    if (FOUNDATION.has(ev.kind)) return -1;
+    if (FOUNDATION.has(ev.kind)) return opening && openingToTakeBack(events) > 0 ? i : -1;
     return i;
   }
   return -1;
@@ -203,6 +226,8 @@ export function lastUndoableIndex(events = []) {
  *   event to the two rules above. Yes is only for an event the server has
  *   already refused or conflicted on — not one still waiting to be sent, which
  *   the outbox will still deliver.
+ * @param {boolean} [opts.opening]  one step of taking the innings' opening
+ *   back: asked openingToTakeBack() times, last entry first, as every undo is
  * @param {string} [opts.reason]  carried on the void
  * @param {string} [opts.voidId]  the id the void is recorded under, minted by
  *   the caller (newEventId). A void with no id cannot be sent: the outbox
@@ -216,7 +241,7 @@ export function undoLast(events = [], opts = {}) {
   const { reason = "scorer_undo", voidId } = opts;
   const { isSynced = () => true, isHeld = () => false } =
     opts.outbox !== undefined ? boundaryOf(opts.outbox) : opts;
-  const i = lastUndoableIndex(events);
+  const i = lastUndoableIndex(events, opts.opening === true);
   if (i < 0) return { events, action: "none", target: null };
   const target = events[i];
 

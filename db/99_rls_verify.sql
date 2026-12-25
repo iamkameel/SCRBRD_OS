@@ -73816,6 +73816,123 @@ $m130$;
 
 
 
+  -- ┌── db/227 (section 207) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§207 The toss, put right after the innings opened (db/227)');
+  --   (locked)  with anything of the match standing, for everybody, as before
+  --   (back)    every entry undone: whoever holds the pen, on the phone that holds it, and nobody else
+  --   (told)    the match stays live, and no family and no coach has another notice
+  --   (reads)   no innings in the live score, the result or the innings in play, and one toss
+  --   (second)  a second innings started too soon and taken back: the first reads as it did
+  --   (away)    an away scorer holding the pen replaces a taken back toss, the host's too
+  --   (closed)  the rule is called by its two readers alone
+  -- FALSIFIED (this section seen red under each, 25 Dec 2026):
+  --   frozen by any row, as before; the host's toss kept from the away pen     → (back), (away)
+  --   anybody who may record a toss; any phone of his; the pen put down        → (back)
+  --   a corrected start, or anything standing, counted as undone               → (locked)
+  --   the application may call the rule                                        → (closed)
+  DECLARE
+    SCORES constant uuid := '88888888-0000-0000-0000-000000000006';
+    sch constant uuid := '11111111-1111-1111-1111-111111111111';
+    m uuid; m2 uuid; r record; v text; n int; k text; w text; y jsonb; aw uuid;
+    f_toss constant text := 'INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by) VALUES (%L, match_school(%L), %L, %L, app_user_id())
+      ON CONFLICT (match_id) DO UPDATE SET won_by = excluded.won_by, decision = excluded.decision, called_by = excluded.called_by, called_at = now()';
+    f_row constant text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, payload)
+      SELECT %L, match_school(%L), n, 1, %s, %L, ''v227'', ''v227-'' || %L || ''-'' || n, n, now(), %L, %L, %s, %L::jsonb FROM (SELECT coalesce(max(seq), 0) + 1 AS n FROM ball_event WHERE match_id = %L) q';
+    f_void constant text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, payload)
+      SELECT b.match_id, b.school_id, q.n, 1, b.innings, b.scorer_user_id, ''v227'', ''v227-'' || b.match_id || ''-'' || q.n, q.n, now(), ''void'', jsonb_build_object(''target'', b.idempotency_key) || %L::jsonb
+        FROM ball_event b, LATERAL (SELECT max(x.seq) + 1 AS n FROM ball_event x WHERE x.match_id = b.match_id) q WHERE b.match_id = %L AND b.seq = %s';
+    f_says constant text := 'SELECT won_by || '' '' || decision || '' '' || (SELECT count(*) FROM match_toss t WHERE t.match_id = x.match_id) FROM match_toss x WHERE match_id = %L';
+    START0 constant text := '{"battingTeam": "1XI", "bowlingTeam": "V227", "overs": 3, "squad": [{"id": "P1"}, {"id": "P2"}, {"id": "P3"}]}';
+    START1 constant text := '{"battingTeam": "V227", "bowlingTeam": "1XI", "overs": 3, "target": 1, "squad": [{"id": "Q1"}, {"id": "Q2"}, {"id": "Q3"}]}';
+    f_res constant text := 'SELECT c.innings::text FROM match_result_compute(%L) c';
+    f_notices constant text := 'SELECT count(*) FROM notification WHERE subject_id = %L';
+  BEGIN
+    PERFORM _as(SCORES); PERFORM set_config('app.device_id', 'v227', true);
+    m := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (%L, ''1XI'', ''V227'', now(), ''cricket'', ''T20'', 3, ''scheduled'') RETURNING id', sch));
+    SELECT * INTO r FROM scoring_claim(m, 'v227');
+    PERFORM _assert(r.ok, format('§207: the scorer has no pen: %s', r.reason));
+    EXECUTE format(f_toss, m, m, 'home', 'bat');
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'innings_start', NULL, 'NULL', START0, m));
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'batters', NULL, 'NULL', '{"striker": "P1", "nonStriker": "P2"}', m));
+    -- A ball bowled and undone: it is what makes a match live.
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'ball', 'run', '4', '{}', m));
+    PERFORM _v212_do(format(f_void, '{}', m, 3));
+
+    -- (locked)
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): the toss changed with an innings open');
+    PERFORM _v212_do(format(f_void, '{}', m, 2));
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): the toss changed with the start still standing');
+    w := _v212_sql(format(f_notices, m));
+
+    -- (back) A void that puts another ball in its place undoes nothing.
+    PERFORM _v212_do(format(f_void, '{"replacement": {}}', m, 1));
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): a corrected start counted as undone');
+    PERFORM _v212_do(format(f_void, '{}', m, 1));
+    PERFORM set_config('app.device_id', 'v227-other', true);
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (back): his other phone, which has no pen, changed the toss');
+    PERFORM set_config('app.device_id', 'v227', true);
+    PERFORM _v212_do(format('UPDATE scoring_session SET state = ''idle'' WHERE match_id = %L', m));
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (back): the toss changed with the pen put down');
+    PERFORM _v212_do(format('UPDATE scoring_session SET state = ''active'' WHERE match_id = %L', m));
+    PERFORM _assert(_v212_sql(format(f_says, m)) = 'home bat 1', format('§207 (locked): a refusal changed it: %s', _v212_sql(format(f_says, m))));
+
+    -- (reads) nothing open, and the old answer until the new one is given.
+    PERFORM _assert((SELECT count(*) FROM match_live_score l WHERE l.match_id = m) = 0 AND (SELECT count(*) FROM ball_event_live b WHERE b.match_id = m) = 0, '§207 (reads): an innings taken back is in the live score');
+    PERFORM _assert(match_current_innings(m) = 0, '§207 (reads): the innings in play');
+    PERFORM _assert(coalesce(_v212_sql(format(f_res, m)), '[]') = '[]', format('§207 (reads): the result has an innings: %s', _v212_sql(format(f_res, m))));
+
+    EXECUTE format(f_toss, m, m, 'away', 'bat');
+    PERFORM _assert(_v212_sql(format(f_says, m)) = 'away bat 1', format('§207 (back): the scorer could not put the toss right: %s', _v212_sql(format(f_says, m))));
+    PERFORM _assert(_v212_sql(format('SELECT payload->>''battingTeam'' FROM ball_event WHERE match_id = %L AND seq = 1', m)) = '1XI', '§207 (back): the first answer is gone from the log');
+
+    -- (told)
+    PERFORM _assert(_v212_sql(format('SELECT status FROM match WHERE id = %L', m)) = 'live', '§207 (told): the match is not live');
+    PERFORM _assert(_v212_sql(format(f_notices, m)) = w, '§207 (told): somebody was told again');
+
+    -- (locked) again, once the innings opens on the new one.
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'innings_start', NULL, 'NULL', START0, m));
+    BEGIN EXECUTE format(f_toss, m, m, 'home', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): the toss changed with the innings opened again');
+
+    -- (second)
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'ball', 'run', '4', '{}', m));
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'innings_end', NULL, 'NULL', '{"reason": "declared", "confirmed": {"runs": 4, "wickets": 0, "balls": 1}}', m));
+    k := (SELECT string_agg(l::text, '|' ORDER BY l.innings) FROM match_live_score l WHERE l.match_id = m) || _v212_sql(format(f_res, m));
+    n := _v212_sql(format('SELECT max(seq) FROM ball_event WHERE match_id = %L', m))::int;
+    PERFORM _v212_do(format(f_row, m, m, 1, SCORES, m, 'innings_start', NULL, 'NULL', START1, m));
+    PERFORM _assert(match_current_innings(m) = 1, '§207 (second): the second innings did not open');
+    PERFORM _v212_do(format(f_void, '{}', m, n + 1));
+    PERFORM _assert(k = (SELECT string_agg(l::text, '|' ORDER BY l.innings) FROM match_live_score l WHERE l.match_id = m) || _v212_sql(format(f_res, m))
+      AND match_current_innings(m) = 0, '§207 (second): the first innings does not read as it did at the break');
+    BEGIN EXECUTE format(f_toss, m, m, 'home', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (second): the toss changed with an innings played');
+
+    -- (away)
+    y := _v195_stage(); PERFORM _v195_switch(true); m2 := (y->>'M1')::uuid; aw := (y->>'away')::uuid;
+    PERFORM _as(aw); PERFORM set_config('app.device_id', 'v227-away', true);
+    PERFORM _v195_host_toss(m2, (y->>'hc')::uuid);
+    SELECT * INTO r FROM scoring_claim(m2, 'v227-away');
+    PERFORM _assert(r.ok, format('§207 (away): the away scorer has no pen: %s', r.reason));
+    PERFORM _v212_do(format(f_row, m2, m2, 0, aw, m2, 'innings_start', NULL, 'NULL', START0, m2));
+    BEGIN PERFORM * FROM scoring_away_pen_toss(m2, 'away', 'bowl'); v := 'taken'; EXCEPTION WHEN check_violation OR insufficient_privilege THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (away): he changed the toss with the innings open');
+    PERFORM _v212_do(format(f_void, '{}', m2, 1));
+    PERFORM * FROM scoring_away_pen_toss(m2, 'away', 'bowl');
+    PERFORM _assert(_v212_sql(format(f_says, m2)) = 'away bowl 1', '§207 (away): he could not put the host''s toss right');
+
+    -- (closed)
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'toss_taken_back(uuid)', 'EXECUTE'), '§207 (closed): the application asks the rule itself');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.device_id', '', true);
+  -- └── db/227 (section 207) ─────────────────────────────────────────
+
+
   RAISE NOTICE '%', pg_temp._v_section('§204 An older ball put right, in its own place (db/224)');
   -- ┌── db/224 (section 204) ─────────────────────────────────────────
   -- 204. A CORRECTED BALL STANDS IN THE OLD ONE'S PLACE (db/224).

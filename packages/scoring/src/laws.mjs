@@ -63,7 +63,7 @@ import { lawsEdition, LAWS_EDITION } from "./edition.mjs";
 import { retirementDismissal, isMidOver, overOf, isKeeperRef, keeperOf, pairState, PAIR_STATE } from "./replay.mjs";
 import { superOverNumber, OVER_CALL, UMPIRES_COUNT, isUmpiresBall, countsInOver } from "./events.mjs";
 import { scoringReadiness } from "./readiness.mjs";
-import { voidedIds, lastUndoableIndex } from "./undo.mjs";
+import { voidedIds, lastUndoableIndex, openingToTakeBack, standing } from "./undo.mjs";
 
 /** @import { LogEvent, Loose, BallEvent, BattersEvent, RetireEvent, VoidEvent, PenaltyEvent, BowlerSuspendedEvent } from "./events.mjs" */
 /** @import { Innings } from "./replay.mjs" */
@@ -128,7 +128,7 @@ export const REFUSAL = Object.freeze({
   VOID_ALREADY_VOIDED:    "void_already_voided",
   NOT_AN_UNDO:            "not_an_undo",
   VOID_OF_VOID:           "void_of_void",
-  VOID_FOUNDATION:        "void_foundation",        // innings_start is never undone
+  VOID_FOUNDATION:        "void_foundation",        // an innings_start with play in the innings
   VOID_NOT_LATEST:        "void_not_latest",        // undo is last-in, first-out
   // An innings from a paper scorebook (SCRBRD-120 §2.3, D3): an innings is
   // scored live or imported, never both, and summarised once.
@@ -212,7 +212,7 @@ export const REFUSAL_TEXT = Object.freeze({
   void_already_voided: "that event was already undone",
   not_an_undo: "an undo only takes back",
   void_of_void: "an undo cannot itself be undone — record the event again",
-  void_foundation: "the start of an innings cannot be undone",
+  void_foundation: "the start of an innings cannot be undone once play is in it",
   void_not_latest: "only the latest event can be undone; older ones need an amendment",
   live_innings: "this innings was scored live; a book cannot replace it",
   summarised_innings: "this innings was recorded from the scorebook; it cannot be scored on the pad as well",
@@ -1136,7 +1136,14 @@ function voidRefusal(match, ev) {
   const target = /** @type {LogEvent} */ (log.find((e) => e.id === ev.target));
   if (target.kind === KIND.VOID) return REFUSAL.VOID_OF_VOID;
   if (voidedIds(log).has(ev.target)) return REFUSAL.VOID_ALREADY_VOIDED;
-  if (target.kind === KIND.INNINGS_START) return REFUSAL.VOID_FOUNDATION;
+  // An innings' opening goes while nothing but the choosing stands in it, and
+  // nothing at all in a later one. Its own reason, never VOID_NOT_LATEST,
+  // which an amendment is let past.
+  if (target.kind === KIND.INNINGS_START) {
+    const at = lastUndoableIndex(log, true);
+    const later = all.slice(i + 1).some((/** @type {LogEvent[]} */ l) => standing(l ?? []).length > 0);
+    return openingToTakeBack(log) > 0 && log[at]?.id === ev.target && !later ? null : REFUSAL.VOID_FOUNDATION;
+  }
 
   // The latest event that still counts in this innings, by the pad's rule...
   const k = lastUndoableIndex(log);

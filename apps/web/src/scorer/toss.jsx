@@ -12,7 +12,7 @@ import { ScorersLine } from "../ui/scorersLine.jsx";
  * (scorer/matchSetup.jsx), and this sheet over the pad for a school fixture.
  *
  * Nothing is preselected (Q12): the answer decides which side
- * `innings_start` names as batting, the one event undo will not walk past,
+ * `innings_start` names as batting,
  * so the innings does not open until both halves are chosen. Who bats
  * follows from the answer by the rule the server uses (battingFirst,
  * bats_first() in SQL) and is read back on the button before it is pressed:
@@ -103,9 +103,9 @@ export function KnownStep({ n, children, testid }) {
  * lines to read, the match and the sides, so the scorer is asked two steps
  * only, this one and the openers.
  */
-export function TossSheet({ home, away, known = null, onConfirm, onClose, scorers = null, early = false }) {
-  const [wonBy, setWonBy] = useState(null);      // "home" | "away"
-  const [decision, setDecision] = useState(null); // "bat" | "bowl"
+export function TossSheet({ home, away, known = null, onConfirm, onClose, scorers = null, early = false, answered = null }) {
+  const [wonBy, setWonBy] = useState(answered?.wonBy ?? null);      // "home" | "away"
+  const [decision, setDecision] = useState(answered?.decision ?? null); // "bat" | "bowl"
 
   return (
     <Sheet title="The toss" accent={D.emerald} onClose={onClose}>
@@ -126,8 +126,9 @@ export function TossSheet({ home, away, known = null, onConfirm, onClose, scorer
           </div>
         )}
         <div style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary, lineHeight: 1.5 }}>
-          No toss is recorded for this match. Who won it, and what did they choose? The side batting
-          first opens the innings, and that cannot be undone on the pad.
+          {answered
+            ? "This is what was answered. Change it, or confirm it again: the openers are asked again after it."
+            : "No toss is recorded for this match. Who won it, and what did they choose? The side batting first opens the innings. It can be undone until a ball is bowled."}
         </div>
         <TossChoice home={home} away={away} wonBy={wonBy} decision={decision} onWonBy={setWonBy} onDecision={setDecision}/>
         <TossConfirm home={home} away={away} wonBy={wonBy} decision={decision} onConfirm={onConfirm}/>

@@ -100,7 +100,7 @@
  * A practice id is refused by both locks below before any of this is read.
  */
 import { SyncEngine, indexedDbStorage, tryAttach, tossDecision, padLogFrom, RETRY } from "@scrbrd/sync";
-import { fromRow, tossFromRow } from "@scrbrd/scoring";
+import { fromRow, tossFromRow, standing } from "@scrbrd/scoring";
 import { api, signedIn, PAD_TIMEOUT_MS } from "./api.js";
 import { deviceId } from "./device.js";
 import { isPracticeId, isPilotId } from "./persist.js";
@@ -773,7 +773,7 @@ export class PadSync {
   /**
    * A toss answered on this pad, settled against the server's before any
    * event goes out (SCRBRD-075). The rule is tossDecision's.
-   * @param {{wonBy: "home"|"away", decision: "bat"|"bowl"}} mine
+   * @param {{wonBy: "home"|"away", decision: "bat"|"bowl", after?: string, replaces?: {wonBy: "home"|"away", decision: "bat"|"bowl"}[]}} mine
    */
   async settleToss(mine) {
     // A Pilot Match's toss went with its create (§3.3 step 2): nothing to settle.
@@ -786,7 +786,7 @@ export class PadSync {
     const server = tossFromRow(row);
     let serverHasEvents = false;
     if (!server || server.wonBy !== mine.wonBy || server.decision !== mine.decision) {
-      try { serverHasEvents = (await this.serverLog()).length > 0; }
+      try { serverHasEvents = standing(await this.serverLog()).length > 0; }
       catch (e) { throw new Error(failureReason(e), { cause: e }); }
     }
     const d = tossDecision({ mine, server, serverHasEvents, log: this.hooks.padLog() });

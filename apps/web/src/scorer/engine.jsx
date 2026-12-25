@@ -6,7 +6,7 @@ import {
   newEventId, KIND, battingFirst, tossFromRow, firstInningsSides, fromRow,
   CAPTURE_PROFILE, batHandOf,
   DISMISSAL, DISMISSAL_LABEL, RETIRE_REASON, BOWLER_CHANGE_REASON, isMidOver, scoringReadiness, SCORING_BLOCK, lawsRefusal, REFUSAL_TEXT, LOCAL_ONLY,
-  lastUndoableIndex, likelyCause, keeper as keeperEvent, keeperOf,
+  lastUndoableIndex, standing, likelyCause, keeper as keeperEvent, keeperOf,
 } from "@scrbrd/scoring";
 import { voidedIds, lawsEdition, conditionsOf, describeResult, isWicketBall, boundaryHit } from "@scrbrd/scoring";
 import {
@@ -93,8 +93,9 @@ import { KeeperSheet } from "./keeperSheet.jsx";
 import { CaptainSheet } from "./captainSheet.jsx";
 import { chaseOvers, openingEvents } from "./opening.js";
 import { comingIn, noMoreBatters, sideOf, umpireCalls, undoTogether } from "./umpiresOver.js";
-import { BattingSideSheet, ExtraBallLine, FacesFirst, TakeBackClose, UmpireAskSheet } from "./battingSide.jsx";
+import { BattingSideSheet, ExtraBallLine, FacesFirst, OpeningBackKey, OpeningBackSheet, TakeBackClose, UmpireAskSheet } from "./battingSide.jsx";
 import { TAKE_BACK_WORDS, closeToTakeBack } from "./takeBack.js";
+import { answeredAgain, openingAgain, openingName, openingSteps, mirrorOf, practiceToss, swapOpenings } from "./openingBack.js";
 import { winsOnCall } from "./extras.js";
 
 /** " — WICKET: Stumped" after a wide or a no-ball that carries a wicket (Law 22.9, 21.17), else nothing; a free hit's save says so. */
@@ -225,7 +226,7 @@ const sideSourceOf = (sides) => ({ home: sides.home.source, away: sides.away.sou
  * and a second read of the same row would be a second policy to keep in step.
  *
  * No toss in the row (or no row) is not "the home side": the pad then asks
- * (TossSheet), because the innings it opens cannot be undone.
+ * (TossSheet): the innings it opens can be undone only until a ball is bowled.
  *
  * The same row carries what its coach asked the pad to declare (db/170's
  * capture_profile; Pro mode is "full"). Null when there is no session, no
@@ -662,6 +663,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // step, read and not asked (redesign slice 21): drawn, so state, not a ref.
   const [sideCounts, setSideCounts] = useState(null);
   const tossRef = useRef(null);
+  // The answers taken back with the first innings' opening (25 Dec 2026): the
+  // one the sheet opens on, and those the new one is given in place of.
+  const tossBackRef = useRef([]);
   // Where each end's squad came from (scorer/side.js), for the one line the
   // openers' and opening bowler's sheets say it in, and for whether a name
   // may be typed in at that end (mayType); with each named side's twelfth
@@ -1137,6 +1141,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         else if (fixtureLive && !checkBook) learnSides(resume.cfg, () => cancelled);
         setEvents(saved.events);
         setCurIn(saved.curIn ?? 0);
+        if (saved.toss) tossRef.current = saved.toss;
+        await askTossAgain(saved.events, resume.cfg);
         setSaveState({ kind: await storageKind(), restored: true, savedAt: saved.savedAt ?? null });
       } else if (resume.events || resume.innings) {
         setEvents((resume.events ?? (resume.innings || []).map(i => (i ? eventsFromInnings(i) : []))));
@@ -1207,6 +1213,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           eventsRef.current = log;
           setEvents(log);
           setCurIn(resumeAt(log, scoringCtxRef.current));
+          await askTossAgain(log, resume.cfg);
           setSaveState({ kind: await storageKind(), restored: false, savedAt: null });
         } else {
           // A fixture nobody has scored yet (or none this pad can ask about,
@@ -1286,6 +1293,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
    */
   // The fork whose log was last written aside (hooks.forked), by its ids.
   const forkAsideRef = useRef(null);
+  // A log whose first innings was taken back, opened again (a reload, another
+  // phone): the toss is the question, with the answer taken back still in it.
+  const askTossAgain = async (log, cfg) => {
+    if (!fixtureLive || !log?.[0]?.length || log.some((l) => standing(l ?? []).length)) return;
+    const said = tossRef.current ?? tossFromRow(await liveFixtureRow(cfg, 2500));
+    if (said) tossBackRef.current = [...tossBackRef.current, { wonBy: said.wonBy, decision: said.decision }];
+    tossRef.current = null;
+    setModal("toss");
+  };
   const adoptLog = (log, compared) => {
     const ids = new Set(compared.flatMap((evs) => (evs ?? []).map((e) => e?.id)));
     let took = false;
@@ -1420,7 +1436,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const gate = Promise.all([...withdrawalsRef.current]);
     (async () => {
       if (!(await gate).every(Boolean)) return;
-      const snapshot = { events, curIn, cfg: match,
+      const snapshot = { events, curIn, cfg: match, ...(tossRef.current ? { toss: tossRef.current } : {}),
         ...(serverHasRef.current ? { serverHas: serverHasRef.current } : {}),
         // A late check book's start (D3): where it joined, and how much of the log is the server's.
         ...(checkBook && checkFromRef.current ? { checkFrom: checkFromRef.current } : {}),
@@ -1516,7 +1532,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // an id, when the chase begins.
     const sent=!!cfg.pilot&&isPilotId(cfg.matchId);
     if(sent)matchIdRef.current=cfg.matchId;
-    const stamp=(e)=>sent?{...e,id:newEventId(deviceIdRef.current,cfg.matchId)}:e;
+    // Every opening event has an id, sent or not: one without cannot be undone.
+    const stamp=(e)=>({...e,id:newEventId(deviceIdRef.current,sent?cfg.matchId:"local")});
     // Opening an innings is an event, not an object: both innings, and the
     // openers and the opening bowler, from the config (scorer/opening.js).
     const [open1,open2]=openingEvents(cfg,{intTeams:INT_TEAMS,stamp});
@@ -1738,7 +1755,11 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // render saw it: the toss's answer waits for a disk write before it opens
     // the innings, and a second tap in that time must find it already open —
     // two first-innings starts would be two different sides in.
-    const open={...inningsStart({
+    // Opened again after it was taken back: as it was, or the other way round.
+    const was=takenBackRef.current??(eventsRef.current[0]??[]).filter(e=>e.kind===KIND.INNINGS_START).at(-1);
+    if(practiceMode){reopenPractice(batsFirst,was);return;}
+    const homeKey=match.teamKey1??match.team1;
+    const open={...(was?openingAgain(was,{fixture:match,batsFirst,homeIn:(was.teamKey??was.battingTeam)===homeKey,side:listOfEnd(batsFirst)}):inningsStart({
       ...firstInningsSides({batsFirst,fixture:match,homeSquad:homeSquadRef.current,awaySquad:awaySquadRef.current}),
       side:listOfEnd(batsFirst),
       overs:match.overs??20,
@@ -1746,9 +1767,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       // fixture that asks nothing declares quick, runs first, as the opening
       // on hydration does (above). Never a second innings_start.
       captureProfile:askedRef.current??CAPTURE_PROFILE.QUICK,
-    }),innings:0,id:newEventId(deviceIdRef.current,matchIdRef.current??"local")};
+    })),innings:0,id:newEventId(deviceIdRef.current,matchIdRef.current??"local")};
     setEvents(prev=>{
-      if((prev[0]??[]).some(e=>e.kind===KIND.INNINGS_START))return prev;
+      if(standing(prev[0]??[]).some(({ev})=>ev.kind===KIND.INNINGS_START))return prev;
       mintedRef.current.add(open.id);
       const cp=[...prev];
       cp[0]=[...(prev[0]??[]),open];
@@ -1761,6 +1782,21 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // (SCRBRD-075): on disk BEFORE the innings it opens exists, so no flush can
   // carry the innings_start without it, and the outbox sends it first. With
   // no signal it waits there, not in a request that failed and was dropped.
+  // A Practice Match set up on this phone: its two openings change places, and
+  // its record says the toss as it now stands.
+  const takenBackRef=useRef(null);
+  const reopenPractice=(batsFirst,was)=>{
+    const note=eventsRef.current[1]?.[0];
+    if(!note)return;
+    was??=mirrorOf(note);   // opened again since: the other innings says the sides
+    const same=(was.battingTeam===match.team1)===(batsFirst==="home");
+    const [open,next]=same?[was,note]:swapOpenings(was,note);
+    const first={...open,id:newEventId(deviceIdRef.current,"local")};
+    setEvents(prev=>standing(prev[0]??[]).length?prev:[[...(prev[0]??[]),first],[next]]);
+    if(!same)setMatch(m=>({...m,squad1:m.squad2,squad2:m.squad1,twelfth1:m.twelfth2,twelfth2:m.twelfth1,teamKey1:m.teamKey2,teamKey2:m.teamKey1}));
+    const {wonBy,decision}=tossRef.current;
+    if(practice)updatePractice(practice.id,{match:{...practice.match,toss:{won_by:wonBy,decision}}}).then(r=>{if(r)setPractice(r);});
+  };
   const answeringTossRef=useRef(false);
   // Whether this phone asked the toss (the set-up's third step was drawn
   // here), or the toss was already known to the server when the pad opened.
@@ -1774,7 +1810,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       tossRef.current={wonBy:toss.wonBy,decision:toss.decision,batsFirst};
       if(live){
         const engine=syncRef.current?.engine;
-        const answer={wonBy:toss.wonBy,decision:toss.decision};
+        const answer=answeredAgain(toss,eventsRef.current[0],tossBackRef.current);
         if(engine) await engine.queueToss(answer).catch(()=>{ pendingTossRef.current=answer; });
         else pendingTossRef.current=answer;
       }
@@ -1805,7 +1841,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     tossRef.current={wonBy:server.wonBy,decision:server.decision,batsFirst};
     setEvents(prev=>{
       const inn0=prev[0]??[];
-      if(!inn0.some(e=>e.kind===KIND.INNINGS_START))return prev;   // nothing open yet: it opens from tossRef
+      if(!standing(inn0).some(({ev})=>ev.kind===KIND.INNINGS_START))return prev;   // nothing open yet: it opens from tossRef
       const cur=deriveInnings(inn0);
       const homeKey=fixture.teamKey1??fixture.team1;
       const homeIn=(cur.teamKey??cur.battingTeam)===homeKey;
@@ -1849,7 +1885,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         if(chaseSlot){setModal("superOverChase");return;}
         if(curIn===1||(twoInn&&curIn>1&&curIn<4&&!isSuperOver(innings[curIn-1]))){setModal(breakFor(curIn));return;}
         if(!match?.team1)return;
-        if(!tossRef.current){setModal("toss");return;}
+        if(!tossRef.current||tossBackRef.current.length){setModal("toss");return;}
         openFirstInnings(tossRef.current.batsFirst);
         setModal("opener");return;
       case SCORING_BLOCK.INNINGS_OVER: setModal("inningsReview");return;
@@ -2136,7 +2172,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // flight has marked it sent, which makes it a void instead. The shorter log
   // is saved only once the withdrawal is on disk (withdrawalsRef, the
   // persist effect below). Which outbox: see the start of undoLastBall.
-  const undoAtInnings=(at)=>{
+  const undoAtInnings=(at,opening=0)=>{
     if(padLock||closedRef.current||mustUpdateRef.current)return;
     const engine=syncRef.current?.engine??null;
     // Which outbox undo asks. Attached: the engine, whose markers say what
@@ -2154,9 +2190,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // log-watching effect offers the outbox only events with ids, and a void
     // without one was never sent — the server kept every ball undone by one.
     let log=events, acted=false;
-    for(let n=undoTogether(events[at]).count;n>0;n--){
+    for(let n=opening||undoTogether(events[at]).count;n>0;n--){
     const undone=undoOnPad(log,at,outbox,
-      ()=>{const id=newEventId(deviceIdRef.current,matchIdRef.current??"local");mintedRef.current.add(id);return id;});
+      ()=>{const id=newEventId(deviceIdRef.current,matchIdRef.current??"local");mintedRef.current.add(id);return id;},opening>0);
     if(undone.withdraw&&engine){
       const outbox=engine;
       const target=undone.target, inn=at, was=log[at].length-1;
@@ -2213,7 +2249,31 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // A declaration taken back is an innings going on; any other is over still, at its review.
     setModal(events[closeTaken][lastUndoableIndex(events[closeTaken])]?.reason===INNINGS_END_REASON.DECLARED?null:"inningsReview");
   };
-  const undoLastBall=()=>closeTaken!=null?takeBackClose():undoAtInnings(curIn);
+  // An innings' opening, taken back as a whole while only the choosing stands in it
+  // (openingBack.js): the toss is asked again, or the break is, with its own Undo on it.
+  // A Pilot Match's toss went with its making, so its first innings has no such key.
+  const openingBack=finished||mustUpdate||padLock||closeTaken!=null||(curIn===0&&(pilotMode||!(fixtureLive||practiceMode)))?0:openingSteps(events,curIn);
+  const openingWhat=openingName(curIn,{superOver:isSuperOver(inn)});
+  const askOpeningBack=()=>{setModalCtx(p=>({...p,openingFrom:modal}));setModal("openingBack");};
+  const openingKey=openingBack>0?<OpeningBackKey what={openingWhat} onAsk={askOpeningBack}/>:null;
+  const takeOpeningBack=()=>{
+    if(!openingBack)return;
+    const first=isSuperOver(inn)&&pairPlace(innings,curIn)==="first", chase=isSuperOver(inn)&&!first;
+    if(curIn===0){
+      const said=tossRef.current??practiceToss(practice);
+      takenBackRef.current=standing(events[0]).map(({ev})=>ev).filter(e=>e.kind===KIND.INNINGS_START).at(-1)??null;
+      // A toss still waiting on this phone goes no further: it is being answered again.
+      const engine=syncRef.current?.engine;
+      if(engine?.toss)engine.setTossAside().catch(()=>{});
+      pendingTossRef.current=null;
+      if(said)tossBackRef.current=[...tossBackRef.current,{wonBy:said.wonBy,decision:said.decision}];
+      tossAskedRef.current=true;
+    }
+    undoAtInnings(curIn,openingBack);
+    if(first){setCurIn(curIn-1);setScreen("result");return;}
+    setModal(curIn===0?"toss":chase?"superOverChase":breakFor(curIn));
+  };
+  const undoLastBall=()=>closeTaken!=null?takeBackClose():undoAt<0&&openingBack>0?askOpeningBack():undoAtInnings(curIn);
   const takeBackKey=(closeTaken!=null||takeBackSaid)&&<TakeBackClose onTakeBack={closeTaken!=null?takeBackClose:null} busy={takingBack} said={takeBackSaid}/>;
 
   // What undo will take back, in words, for its key (SCRBRD-100 item 5): the
@@ -2221,7 +2281,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // counts (undo.mjs lastUndoableIndex, the rule undo itself follows).
   const undoLog=events[curIn]??[];
   const undoAt=lastUndoableIndex(undoLog);
-  const undoWhat=closeTaken!=null?undoWords({kind:KIND.INNINGS_END},inn):undoAt>=0?undoWords(undoTogether(undoLog).shown??undoLog[undoAt],inn):null;
+  const undoWhat=closeTaken!=null?undoWords({kind:KIND.INNINGS_END},inn):undoAt>=0?undoWords(undoTogether(undoLog).shown??undoLog[undoAt],inn):openingBack>0?openingWhat:null;
 
   // The same key on the sheets that take the screen as a ball ends an over or a
   // stand: that ball is the likeliest to be the wrong one.
@@ -2850,6 +2910,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             when:match?.startsAt?humanWhen(match.startsAt,match?.time??null):null}),
           sides:fixtureSidesWords({home:nameSide(match?.team1),away:nameSide(match?.team2),homeCount:sideCounts?.home??null,awayCount:sideCounts?.away??null}),
         }:null}
+        answered={tossBackRef.current.at(-1)??null}
         onConfirm={answerToss}
         onClose={()=>setModal(null)}/>
     );
@@ -2976,6 +3037,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onClose={()=>setModal(null)}/>
     );
 
+    if(modal==="openingBack")return openingBack>0?(
+      <OpeningBackSheet what={openingWhat}
+        goes={standing(undoLog).map(({ev})=>ev).filter(e=>e.kind!==KIND.INNINGS_START).map(e=>undoWords(e,inn)).filter(Boolean)}
+        then={curIn===0?"The toss is asked again, with your answer in it.":isSuperOver(inn)?null:"You go back to the break."}
+        onConfirm={takeOpeningBack} onClose={()=>setModal(modalCtx?.openingFrom??null)}/>
+    ):null;
+
     if(modal==="opener")return (
       <BattingOrderSheet
         opening
@@ -2984,7 +3052,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
-        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup||undoOpener?<>{undoOpener}{fixtureSetup&&setupKnown}{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
+        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup||undoOpener||openingKey?<>{undoOpener}{openingKey}{fixtureSetup&&setupKnown}{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
         onTimedOut={canTimeOut?recordTimedOut:null}
         resumable={resumeChoices({innings,events},curIn)}
         noteFor={soNotes?id=>soNotes.batters.get(id)??null:null} footer={isSuperOver(inn)?(soNoteWords??NOT_RECORDED_WORDS):null}
@@ -3004,7 +3072,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         <NewOverSheet
           ovNum={0} inn={inn} header={<>{fixtureSetup&&setupStepFour}{sideLine("bowling")}
             <FacesFirst striker={inn?.striker?foldName(inn,inn.striker,null):null} other={inn?.nonStriker?foldName(inn,inn.nonStriker,null):null} onSwap={changeEnds}/>
-            {undoOpener&&<div style={{marginBottom:"14px"}}>{undoOpener}</div>}</>}
+            {undoOpener&&<div style={{marginBottom:"14px"}}>{undoOpener}</div>}{openingKey}</>}
           prevBowlers={inn?.bowlers||[]}
           bowlingSquad={inn?.bowlingSquad||[]}
           bowlingTeamKey={inn?.bowlingTeamKey}
@@ -3633,6 +3701,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               undo={undoKey("Tapped by mistake?")}
               onResume={()=>setModal("resume")} onEnd={()=>setModal("rainEnd")}
               onCallOff={pilotMode&&matchChaseOf(innings,curIn)==null&&!isSuperOver(inn)?callOffMatch:null}/>}
+            {activeTab==="score"&&!modal&&openingKey}
             {activeTab==="score"&&!modal&&!closed&&!stopped&&<ScoringBlocked readiness={readiness} onFix={fixBlock}
               cause={readiness.ready||(readiness.blocked[0]?.code==="next_bowler"&&pastOverAt!==`${curIn}:${inn?.balls??0}`)?null:likelyCause(readiness.blocked[0]?.code,{inn})}/>}
             {/* After the match, a suspension's report is offered here — never

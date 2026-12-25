@@ -143,8 +143,8 @@ export function withoutEvents(log, ids) {
  *   never sent and the server keeps the ball the pad took back.
  * @returns {{log: PadLog, action: "truncate"|"drop"|"void"|"none", target: any, discard: string|null, withdraw: string|null}}
  */
-export function undoOnPad(log, innings, outbox, mint) {
-  const r = undoLast(log[innings] ?? [], { outbox, voidId: mint?.() });
+export function undoOnPad(log, innings, outbox, mint, opening = false) {
+  const r = undoLast(log[innings] ?? [], { outbox, voidId: mint?.(), opening });
   if (r.action === "none") return { log, action: r.action, target: r.target, discard: null, withdraw: null };
   const next = [...log];
   next[innings] = r.events;

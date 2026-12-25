@@ -126,6 +126,42 @@ try {
   const after = await q(`select won_by, decision from match_toss where match_id = $1`, [m]);
   ok("the stored toss is untouched", after[0].won_by === "away" && after[0].decision === "bowl");
 
+  group("A toss confirmed wrong is put right, before a ball is bowled (25 Dec 2026, db/227)");
+  const tb = await newMatch();
+  await callToss(tb, scorer, "home", "bat");
+  const pen = await api(`/api/matches/${tb}/session/claim`, { method: "POST", token: scorer, body: { device: "device-toss" } });
+  let cs = 0;
+  const push = async (/** @type {any[]} */ payloads) => {
+    const events = payloads.map((payload) => ({ epoch: pen.body?.epoch, innings: 0, clientSeq: ++cs, idempotencyKey: `tb-${tb}-${cs}`, clientTs: Date.now(), deviceId: "device-toss", payload }));
+    const r = await api(`/api/matches/${tb}/events`, { method: "POST", token: scorer, body: { events } });
+    return { took: r.body?.accepted?.length === events.length, keys: events.map((e) => e.idempotencyKey), why: (r.body?.refused ?? []).map((x) => x.reason).join() };
+  };
+  const off = (/** @type {string[]} */ keys, innings = 0) => keys.map((target) => ({ kind: "void", target, innings }));
+  const sq = (/** @type {string} */ p) => [1, 2, 3].map((n) => ({ id: `${p}${n}`, name: `${p}${n}` }));
+  const starts = (/** @type {string} */ team, /** @type {string} */ p, /** @type {string} */ o) => ({ kind: "innings_start", battingTeam: team, squad: sq(p), bowlingSquad: sq(o), overs: 1 });
+  const open1 = await push([starts("1XI", "h", "a"), { kind: "batters", striker: "h1", nonStriker: "h2" }]);
+  ok("the innings opens on the wrong answer", open1.took);
+  ok("the toss is locked while it stands", (await callToss(tb, scorer, "away", "bat")).body?.error === "toss_locked");
+  ok("the start is not taken from under the openers", (await push(off([open1.keys[0]]))).why === "void_foundation");
+  ok("the opening goes back, last entry first", (await push(off([...open1.keys].reverse()))).took);
+  const spare = (await api("/api/auth/dev-login", { method: "POST", body: { email: "scorer@example.invalid", deviceId: "device-toss-2" } })).body?.token;
+  ok("not for a phone that doesn't hold the pen", (await callToss(tb, spare, "away", "bat")).body?.error === "toss_locked");
+  const again = await callToss(tb, scorer, "away", "bat");
+  ok("whoever holds the pen answers it again", again.status === 200 && again.body?.batsFirst === "away");
+  ok("one toss, and the first answer still in the log", (await q(`select 1 from match_toss where match_id = $1`, [tb])).length === 1
+    && (await q(`select payload->>'battingTeam' as t from ball_event where match_id = $1 and seq = 1`, [tb]))[0].t === "1XI");
+  ok("no innings in the live score meanwhile", (await q(`select 1 from match_live_score where match_id = $1`, [tb])).length === 0);
+  const open2 = await push([starts("Michaelhouse", "a", "h"), { kind: "batters", striker: "a1", nonStriker: "a2" }, { kind: "bowler", bowler: "h1" }, { kind: "ball", type: "run", value: 1 }]);
+  ok("the innings opens on the right one, and is scored", open2.took);
+  ok("then the toss is locked again", (await callToss(tb, scorer, "home", "bat")).body?.error === "toss_locked");
+  ok("and with a ball in it, the opening stays", (await push(off([open2.keys[0]]))).why === "void_foundation");
+  const end1 = await push([{ kind: "innings_end", reason: "declared", confirmed: { runs: 1, wickets: 0, balls: 1 } }]);
+  const open3 = await push([{ ...starts("1XI", "h", "a"), target: 2, innings: 1 }]);
+  ok("a second innings started too soon", end1.took && open3.took);
+  ok("...goes back to the break", (await push(off(open3.keys, 1))).took && (await q(`select match_current_innings($1) as i`, [tb]))[0].i === 0);
+  ok("...and the first is opened again, and scored on", (await push(off(end1.keys))).took && (await push([{ kind: "ball", type: "run", value: 2 }])).took);
+  ok("...and reads as one innings", JSON.stringify(await q(`select innings, runs::int from match_live_score where match_id = $1`, [tb])) === '[{"innings":0,"runs":3}]');
+
   group("Calling the toss is authorised like everything else");
   const m2 = await newMatch();
   ok("a spectator cannot", (await callToss(m2, spectator, "home", "bat")).status === 403);

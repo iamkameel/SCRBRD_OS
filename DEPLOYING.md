@@ -5689,6 +5689,33 @@ In this order:
 **To go back,** put the older API and app back. The table can stay: nothing reads it.
 <!-- ── end db/226 ── -->
 
+<!-- ── db/227: the toss, put right after the innings opened ── -->
+#### The toss, put right after the innings opened (db/227)
+
+`db/227_toss_taken_back.sql` (branch claude/wip-toss-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **A toss confirmed wrong is put right on the pad**, before a ball is bowled: the scorer takes
+  the innings' opening back and answers the toss again. The second innings started too soon goes
+  back the same way, to the break. Nothing is deleted: each entry is undone in the log.
+- **Only whoever holds the pen, on the phone that holds it,** and only while nothing of the match
+  stands. Once anything stands again the toss is locked as it was.
+- An away side's scorer who holds the pen may put it right too, the host's toss included.
+- The match's status does not change, and nobody is told anything again.
+- No table, policy or capability changes. One new function, closed to the application; two
+  existing ones ask it.
+- Its proof is db/99 §207.
+
+In this order:
+
+1. **Paste it after db/226, as the schema owner, as one run.** It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 227 and whose laws check
+   takes an opening back.
+3. **The app** (the same deploy). An app that takes an opening back before the paste is told the
+   toss is locked, and sends nothing more: paste first.
+
+**To go back,** put the older API and app back. The functions can stay.
+<!-- ── end db/227 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
