@@ -5522,9 +5522,9 @@ schema owner: `delete from stay_switch;`
 - **What people see.** Where two boys share a name, lists and notices say which: "Themba
   Nkosi (U15A)", or by squad number on one side. Everybody else reads as before. Public
   pages say nothing new.
-- It writes no row. It replaces sixteen notice functions, each pinned to the version in
+- It writes no row. It replaces twenty-three functions that name a boy, each pinned to the version in
   place, and stops with the function's name if one differs.
-- Its proof is `tools/smoke-names-apart.mjs` and `apps/web/test/name-apart.test.mjs`.
+- Its proof is `db/99` §203, `tools/smoke-names-apart.mjs` and `apps/web/test/name-apart.test.mjs`.
 
 In this order:
 

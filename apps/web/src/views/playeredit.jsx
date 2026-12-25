@@ -42,7 +42,7 @@
  *
  * Floors: nothing read under 12px, nothing pressed under 44px.
  */
-import { sameNameSaid } from "../lib/nameApart.js";
+import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
 import { useEffect, useId, useMemo, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";

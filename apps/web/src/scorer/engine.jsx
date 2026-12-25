@@ -2910,7 +2910,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={endInningsRain} onClose={()=>setModal(null)}/>
     );
     if(modal==="keeper")return (
-      <KeeperSheet keeper={keeperNow} choices={fieldingChoices()}
+      <KeeperSheet keeper={keeperNow} choices={fieldingChoices()} others={inn?.bowlers??[]}
         onKeeper={id=>{addKeeper(id);setModal(null);}}
         onClose={()=>setModal(null)}/>
     );

@@ -12,7 +12,8 @@ import { batterChoices, bowlerChoices, unavailableWords } from "./prompts.js";
 import { KeeperRow } from "./keeperSheet.jsx";
 import { NoMoreBatters, UmpireCalls } from "./battingSide.jsx";
 import { absentWords } from "./umpiresOver.js";
-import { calledIt, nextCalledIt } from "../lib/nameApart.js";
+import { calledIt } from "./calledIt.js";
+import { WhichOfTheName } from "./whichName.jsx";
 import { OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, offSide } from "./side.js";
 import { Proposal, useProposal } from "./rainSheet.jsx";
 import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
@@ -869,23 +870,6 @@ function OffSideMark(){
   return <span data-testid="off-side-mark" style={{fontFamily:T.type.body,fontSize:"12px",fontWeight:600,color:T.semantic.warningText}}>{OFF_SIDE_MARK}</span>;
 }
 
-/**
- * A name typed that somebody in the innings already has (Kameel, 24 Dec 2026:
- * two boys of one name are two). The scorer says which: one of them, or a
- * different boy, who is then "A Botha (2)" with figures of his own.
- */
-function WhichOfTheName({name,people,can,onPick}){
-  const pick={minHeight:"44px",padding:"8px 14px",borderRadius:D.md,cursor:"pointer",textAlign:"left",border:`1px solid ${T.line.normal}`,
-    background:T.surface.interactive,color:T.content.primary,fontFamily:T.type.body,fontSize:"14px",fontWeight:600};
-  return (
-    <div role="alert" data-testid="which-of-the-name" style={{display:"grid",gap:"8px",marginTop:"10px"}}>
-      <p style={{fontFamily:T.type.body,fontSize:"14px",lineHeight:1.4,color:T.content.primary,margin:0}}>{name} is already in this innings. Who is this?</p>
-      {calledIt(name,people).filter(can).map(p=><button key={p.id} type="button" className="pressBtn" data-testid="the-same-boy" onClick={()=>onPick(p.id)} style={pick}>The same {p.name}</button>)}
-      <button type="button" className="pressBtn" data-testid="a-different-boy" onClick={()=>onPick(nextCalledIt(name,people))} style={pick}>A different boy</button>
-    </div>
-  );
-}
-
 function CustomBatEntry({onSend:sendIn,people=[],inAlready=[]}){
   const[name,setName]=useState("");
   const[asked,setAsked]=useState("");
@@ -1214,7 +1198,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   const refusalOf=(id,nm)=>refuses?refuses(id??nm):(nm===lastBowlerName?"consecutive_overs":null);
   const canBowl=(p)=>(!midOver||!!reason)&&!refusalOf(p.id,p.name);
   const[asked,setAsked]=useState("");
-  const people=[...prevBowlers,...allBowlers];
+  const people=[...prevBowlers,...allBowlers,...(keeper?[keeper]:[])];
   const typable=(n)=>!!n&&canBowl({name:n});
   // Named already: which of the name is asked. At once where he may not bowl this over, so that stops nobody else of his name.
   const asking=(n)=>!!n&&(!midOver||!!reason)&&calledIt(n,people).length>0&&(asked===n||!typable(n));
@@ -1239,7 +1223,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             each over's start, never in the way of the bowler. A change
             mid-over is the pad menu's "Change keeper". */}
         {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
-        {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} onKeeper={onKeeper}/>}
+        {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} others={prevBowlers} onKeeper={onKeeper}/>}
         {midOver&&(
           <div data-testid="bowler-change-reason" style={{marginBottom:"14px"}}>
             <Lbl sx={{marginBottom:"7px",color:D.amber}}>Injury or suspended?</Lbl>

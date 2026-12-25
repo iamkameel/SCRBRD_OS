@@ -23,6 +23,10 @@
 --   + player_namesakes(…)           the office's question before a boy is added or
 --                                   renamed: who here has that name already, and
 --                                   is one of them the same boy.
+--   + player_named_in(his, other, text)  is another boy named in these words, his
+--                                   own name aside. The owner's to call.
+--   + player_twin_words(player, text)    words that name a boy of his own name, by
+--                                   that boy's mark. The owner's to call.
 --   + player_same_boy_twice         a trigger: one name and one date of birth at
 --                                   one school is one boy, and is not entered twice.
 --   + player_name_at_school         an index for the above.
@@ -30,6 +34,13 @@
 --                                   notice says which of the two it means. Nothing
 --                                   else in them moves: each is taken from the
 --                                   version in place, pinned by md5.
+--   ~ seven more, the same way      the family list's words for a child (and so the
+--                                   coach's link notice), which said an initial
+--                                   alone, for no roster row keeps a surname; a concern and a share of
+--                                   one, and a parent's own alerts, marked only for
+--                                   a reader of his row; and a coach's note, which
+--                                   may use the boy's own name where a team-mate
+--                                   has it too, and still may not name that team-mate.
 --
 -- A SCHOOL WITH NO TWO BOYS OF ONE NAME READS EXACTLY AS IT DID.
 
@@ -81,6 +92,32 @@ CREATE OR REPLACE FUNCTION player_name_marks(p_players uuid[]) RETURNS TABLE (pl
    WHERE x.mark IS NOT NULL
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 
+-- Is another boy named in these words? His own name is not another's: where the
+-- other has the same name, or one that sits inside his, his own is set aside
+-- first. A name with a space in it, never a lone word.
+CREATE OR REPLACE FUNCTION player_named_in(p_his text, p_other text, p_text text) RETURNS boolean AS $$
+  SELECT length(k.other) >= 3 AND k.other ~ '\s'
+         AND position(k.other IN CASE WHEN position(k.other IN k.his) > 0 THEN replace(k.said, k.his, '·') ELSE k.said END) > 0
+    FROM (SELECT player_name_key(p_his) AS his, player_name_key(p_other) AS other, player_name_key(p_text) AS said) k
+$$ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp;
+
+-- The words that name a boy of his own name, told by that boy's mark: "A Botha
+-- (2XI)", "A Botha, no. 9". What is handed back is what the writer wrote.
+CREATE OR REPLACE FUNCTION player_twin_words(p_player uuid, p_text text) RETURNS text AS $$
+  WITH alike AS (
+    SELECT o.id = me.id AS his, player_name_key(o.full_name) AS name, lower(player_name_mark(o.id)) AS mark
+      FROM player me JOIN player o ON o.school_id = me.school_id AND player_name_key(o.full_name) = player_name_key(me.full_name)
+     WHERE me.id = p_player),
+  told AS (
+    SELECT a.his, a.name, w.word FROM alike a
+      CROSS JOIN LATERAL (VALUES (a.mark), (split_part(a.mark, ',', 1)), (btrim(substr(a.mark, strpos(a.mark, ',') + 1)))) w(word))
+  SELECT h.m[1]
+    FROM (SELECT regexp_match(normalize(p_text, NFC), '(?:^|[^[:alnum:]])('
+                   || regexp_replace(t.name || ' ' || t.word, '[^[:alnum:]]+', '[^[:alnum:]]+', 'g') || ')(?:$|[^[:alnum:]])', 'i') AS m
+            FROM told t WHERE NOT t.his AND NOT EXISTS (SELECT 1 FROM told o WHERE o.his AND o.word = t.word)) h
+   WHERE h.m IS NOT NULL ORDER BY length(h.m[1]) DESC, h.m[1] LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
 -- Who at the school has this name already. Asked by whoever may keep a boy's
 -- record there (player.profile.manage), and nobody else: an empty answer.
 -- born_year and same_birth only to one who may read his date (player_masked's
@@ -126,7 +163,8 @@ DO $grants$
 DECLARE f text; r text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['player_name_key(text)', 'player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_name_marks(uuid[])',
-                           'player_namesakes(uuid,text,date,uuid)', 'player_same_boy_twice()'] LOOP
+                           'player_namesakes(uuid,text,date,uuid)', 'player_same_boy_twice()',
+                           'player_named_in(text,text,text)', 'player_twin_words(uuid,text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
@@ -137,9 +175,10 @@ BEGIN
   GRANT EXECUTE ON FUNCTION player_namesakes(uuid,text,date,uuid) TO scrbrd_app;
 END $grants$;
 
--- ── The notices ────────────────────────────────────────────────────
+-- ── The writers, and the words about a boy ────────────────────────────────────────────────────
 -- Each writer as it stands (its md5), with the words that name the boy put
--- through player_name_apart(). A second paste finds the new words and leaves
+-- through player_name_apart(), or, where the reader may not be one who reads his
+-- row, through player_name_marks(), which asks. A second paste finds the new words and leaves
 -- them; anything else in place stops the file.
 DO $notices$
 DECLARE h record; v_oid oid; v_src text; v_def text;
@@ -160,7 +199,41 @@ BEGIN
     ('milestone_notify_as',        '3a5d113f205905cfeb6a1652f3fef190', 'p.full_name', 'player_name_apart(p.id)'),
     ('notify_injury',              '2c017c1d44da8f2f650939ee6ad6fb4a', 'v_body  := p.full_name', 'v_body  := player_name_apart(p.id)'),
     ('player_leave',               'b032f24ad78e7a28594c3039de460864', '''The school office recorded that '' || p.full_name', '''The school office recorded that '' || p.full_name || CASE WHEN player_name_mark(p.id) IS NULL THEN '''' ELSE coalesce('' ('' || p.team_code || '')'', '''') END'),
-    ('recognition_review_tell',    '26a7ee85d85f8edeec8a0db72b52318e', 'SELECT match_award_short(p.full_name) INTO v_boy', 'SELECT match_award_short(p.full_name) || coalesce('' ('' || player_name_mark(p.id) || '')'', '''') INTO v_boy')
+    ('recognition_review_tell',    '26a7ee85d85f8edeec8a0db72b52318e', 'SELECT match_award_short(p.full_name) INTO v_boy', 'SELECT match_award_short(p.full_name) || coalesce('' ('' || player_name_mark(p.id) || '')'', '''') INTO v_boy'),
+    ('coaching_point_write', '3deece8aa511f827378874a443501f80',
+     $w$  IF EXISTS (SELECT 1 FROM match_squad s JOIN player o ON o.id = s.player_id
+              WHERE s.match_id = p_match AND o.id <> p.id
+                AND length(btrim(o.full_name)) >= 3 AND btrim(o.full_name) ~ '\s'
+                AND position(lower(btrim(o.full_name)) IN lower(v_body)) > 0)
+     OR EXISTS (SELECT 1 FROM player o
+                 WHERE o.school_id = p.school_id AND o.team_code = p.team_code AND o.id <> p.id
+                   AND length(btrim(o.full_name)) >= 3 AND btrim(o.full_name) ~ '\s'
+                   AND position(lower(btrim(o.full_name)) IN lower(v_body)) > 0) THEN$w$,
+     $w$  IF EXISTS (SELECT 1 FROM match_squad s JOIN player o ON o.id = s.player_id
+              WHERE s.match_id = p_match AND o.id <> p.id AND player_named_in(p.full_name, o.full_name, v_body))
+     OR EXISTS (SELECT 1 FROM player o
+                 WHERE o.school_id = p.school_id AND o.team_code = p.team_code AND o.id <> p.id
+                   AND player_named_in(p.full_name, o.full_name, v_body))
+     OR player_twin_words(p.id, v_body) IS NOT NULL THEN$w$),
+    ('family_register_child_words', '273817d764a50237f3c17bf1594f5b60',
+     $w$coalesce(p.surname, '')), ''), 'a pupil')$w$,
+     $w$coalesce(p.surname, regexp_replace(btrim(p.full_name), '^\S+\s*', ''))), ''), 'a pupil') || coalesce(' (' || player_name_mark(p.id) || ')', '')$w$),
+    ('my_alert_choices', '94e339b669e6aa824a1f815b1f5c8ea3',
+     $w$SELECT o.kind, o.player_id, p.full_name, $w$,
+     $w$SELECT o.kind, o.player_id, p.full_name || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), ''), $w$),
+    ('note_share', '006361c6af909f3f9ed14571ab0398d4',
+     $w$note_share_other_name(n.player_id, n.school_id, n.body)$w$,
+     $w$coalesce(note_share_other_name(n.player_id, n.school_id, normalize(n.body, NFC)), player_twin_words(n.player_id, n.body))$w$),
+    ('note_share_other_name', '47f417614b711507cd02dddb8991f4fe',
+     $w$lower(c.name) AS name$w$,
+     $w$player_name_key(c.name) AS name$w$),
+    ('safeguarding_concern_open', 'cbbce2ec8029604bb006a81c30704751',
+     $w$'name', p.full_name, 'team', p.team_code)$w$,
+     $w$'name', p.full_name, 'team', p.team_code,
+                                                'mark', (SELECT k.mark FROM player_name_marks(ARRAY[p.id]) k))$w$),
+    ('safeguarding_share_open', 'f6504a47b8fda907aaba65caaf48e734',
+     $w$(SELECT p.full_name FROM player p$w$,
+     $w$(SELECT p.full_name || coalesce((SELECT ' (' || k.mark || ')' FROM player_name_marks(ARRAY[p.id]) k), '') FROM player p$w$)
   ) v(fn, was, old, new) LOOP
     SELECT p.oid, p.prosrc INTO STRICT v_oid, v_src FROM pg_proc p WHERE p.proname = h.fn AND p.pronamespace = 'public'::regnamespace;
     CONTINUE WHEN md5(replace(v_src, h.new, h.old)) = h.was AND position(h.new IN v_src) > 0;   -- a second paste
@@ -178,7 +251,8 @@ END $notices$;
 -- ── What this file promised, checked in the same paste ─────────────
 DO $check$
 BEGIN
-  IF EXISTS (SELECT 1 FROM unnest(ARRAY['player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_same_boy_twice()']) f(fn)
+  IF EXISTS (SELECT 1 FROM unnest(ARRAY['player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_same_boy_twice()',
+                                       'player_named_in(text,text,text)', 'player_twin_words(uuid,text)']) f(fn)
               WHERE has_function_privilege('scrbrd_app', f.fn, 'EXECUTE')) THEN
     RAISE EXCEPTION 'db/223: a function of the owner''s can be called by the app';
   END IF;

@@ -23,6 +23,7 @@
  *
  * Pure: no DOM, no clock of its own, no read (apps/web/test/coachingPoint.test.mjs).
  */
+import { bareName } from "./nameApart.js";
 import { NEVER_ON_THE_COCKPIT } from "./cockpitNever.js";
 import { matchupFigures, matchupLine, matchupTypes } from "./captain.js";
 import { clockWords } from "./corrections.js";
@@ -79,17 +80,23 @@ export function pointerWords(p, now) {
  * Why a sentence will not be saved, or null. A cockpit never-word, or another
  * boy named in full (an initial and a surname: a name with a space in it), as
  * coaching_point_write() refuses them. `others` is the names the screen holds:
- * the side's players beside him.
- * @param {string} body  @param {string[]} others
+ * the side's players beside him. `his` is his own: a team-mate of the same
+ * name stops nobody writing it, but that team-mate's mark does
+ * (lib/nameApart.js).
+ * @param {string} body  @param {string[]} others  @param {string} [his]
  * @returns {null | "body_required" | "body_length" | "forbidden_word" | "names_another_boy"}
  */
-export function pointProblem(body, others = []) {
+export function pointProblem(body, others = [], his = "") {
   const t = String(body ?? "").trim();
   if (!t) return "body_required";
   if (t.length > POINT_MAX) return "body_length";
   if (NEVER_ON_THE_COCKPIT.test(t)) return "forbidden_word";
-  const low = t.toLowerCase();
-  if (others.some((n) => { const s = String(n ?? "").trim(); return s.length >= 3 && /\s/.test(s) && low.includes(s.toLowerCase()); })) return "names_another_boy";
+  const key = (/** @type {unknown} */ n) => String(n ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  const low = key(t), own = key(bareName(his));
+  if (others.some((n) => {
+    const s = key(bareName(n));
+    return s.length >= 3 && s.includes(" ") && ((key(n) !== s && low.includes(key(n))) || (own.includes(s) ? low.replaceAll(own, "·") : low).includes(s));
+  })) return "names_another_boy";
   return null;
 }
 
