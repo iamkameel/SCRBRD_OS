@@ -365,6 +365,9 @@ async function back(/** @type {any} */ s, /** @type {any} */ entry, /** @type {{
     await afterReads(s.page, 600);
     if (!(await tid(s.page, "os-main").count()) && !(await signIn(s))) return false;
   }
+  // By way of another screen, so this one opens as it does from the menu and not where it was left.
+  if (s.away && s.away.id !== entry.id) await openEntry(s.page, s.away);
+  else if (s.other) await openEntry(s.page, s.other);
   if (!(await openEntry(s.page, entry))) return false;
   for (const c of path) if (!(await press(s, c))) return false;
   return true;
@@ -446,6 +449,7 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
     const entries = [...menu.dock, ...menu.under, ...menu.head].filter((e, i, all) => all.findIndex((x) => x.id === e.id) === i);
     // What the menu reaches by itself: each entry, and the sections folded under it.
     for (const e of entries) { const k = e.id.replace(/^(mnav|nav)-/, ""); for (const x of [k, ...(HOMES[k]?.absorbs ?? []), ...Object.entries(UNDER).filter(([, up]) => up === k).map(([d]) => d)]) s.toured.add(x); }
+    [s.away, s.other] = menu.dock;
     if (!menu.dock.length) s.find("no menu", home.text.slice(0, 80));
     for (const e of entries) {
       s.entry = e.word.split(/ \d/)[0] || e.id; s.trail = [];
