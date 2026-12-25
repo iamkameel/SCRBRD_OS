@@ -18,11 +18,12 @@ const UNREAD = "The address on record could not be read just now. Close this and
 const UNSAVED = "The server did not answer. Read the list again before trying: the address may or may not have changed.";
 
 /** What the list says afterwards, and what comes next. */
-export function correctedWords(name, { email, was, parent, lines, unread }) {
+export function correctedWords(name, { email, was, parent, lines, unchecked, unread }) {
   return [`${name}'s email address is now ${email}. ${was} no longer works.`,
     parent ? "They sign in with Google at the new address, and somebody other than you confirms that first sign-in."
       : "A sign-in code given before this no longer works: give a new one, or they sign in with Google at the new address.",
-    unread > 0 ? "The check of this parent's link no longer stands: somebody other than you reads it again, under Parent links." : "",
+    unchecked > 0 ? "The check of this parent's link no longer stands: it waits, on the child's Edit Profile, for somebody who neither made the link nor corrected the address."
+      : unread > 0 ? "This parent's link is unread again: somebody other than you reads it, under Parent links." : "",
     lines > 0 ? `${lines === 1 ? "One line" : `${lines} lines`} with the old address came off the school's lists. Add ${lines === 1 ? "it" : "them"} again with the right one if it is still needed.` : "",
   ].filter(Boolean).join(" ");
 }
@@ -30,7 +31,7 @@ export function correctedWords(name, { email, was, parent, lines, unread }) {
 /** The button for one account, and its form. @param {{ person: { id: string, name: string }, onCorrected?: (out: any) => void }} p */
 export function CorrectEmailButton({ person, onCorrected }) {
   const [open, setOpen] = useState(false);
-  const [record, setRecord] = useState(null);   // { loading } | { email, parent } | { words } | { step }
+  const [record, setRecord] = useState(null);   // { loading } | { email, parent, checked } | { words } | { step }
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState("");
@@ -84,7 +85,8 @@ export function CorrectEmailButton({ person, onCorrected }) {
           {ready && (
             <ul data-testid="account-email-changes" aria-label="What will change" style={{ ...say, color: D.textPrimary, paddingLeft: "18px", display: "grid", gap: "4px" }}>
               <li>The old address stops working at once, with any code given for this account.</li>
-              {record.parent && <li>Somebody else confirms their first sign-in, and reads their link again if it was read.</li>}
+              {record.parent && <li>Somebody else confirms their first sign-in.</li>}
+              {record.checked > 0 && <li>The check of their link to a child is undone. It waits until somebody checks it again: not you, and not whoever made the link.</li>}
               <li>They are not told, because the address was wrong. Tell them yourself. The change goes on the school's audit log.</li>
             </ul>
           )}

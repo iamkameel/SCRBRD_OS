@@ -467,7 +467,7 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
     emailPreview: signedIn(async (req, client) => {
       const { rows: [r] } = await client.query(`select * from account_address_preview($1)`, [idOf(req)]);
       if (!r?.ok) return { ok: false, reason: r?.reason, detail: ADDRESS_REFUSALS[r?.reason] };
-      return { ok: true, email: r.email, parent: r.parent };
+      return { ok: true, email: r.email, parent: r.parent, checked: r.checked };
     }),
 
     // POST /api/auth/users/:id/email { email, from } — a mistyped address on an
@@ -479,7 +479,7 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
                                                [idOf(req), typeof req.body?.email === "string" ? req.body.email : null,
                                                 typeof req.body?.from === "string" ? req.body.from : null]);
       if (!r?.ok) return { ok: false, reason: r?.reason, detail: ADDRESS_REFUSALS[r?.reason] };
-      return { ok: true, email: r.email, was: r.was, parent: r.parent, lines: r.lines, unread: r.unread };
+      return { ok: true, email: r.email, was: r.was, parent: r.parent, lines: r.lines, unchecked: r.unchecked, unread: r.unread };
     }),
 
     // POST /api/auth/users/:id/name { name, from, reason? } — `from` is the

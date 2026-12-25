@@ -5750,16 +5750,21 @@ back,** nothing: the older API and app work with it.
   correct the name on it; a pupil's by the office alone. The old address stops working at once: its
   codes, a sign-in waiting to be confirmed, and its open lines on that school's two lists. An address
   somebody already has is refused. For a parent, whoever corrected it neither confirms her first
-  sign-in nor checks her link, and a check already made is undone and its reader told. New table
+  sign-in nor checks her link. A link already checked goes back to waiting until a third person checks
+  it (not whoever made it, nor whoever corrected the address), and whoever had checked or read it is
+  told once. New table
   `account_address_change`; the audit log gains "Email addresses"; the application may no longer write
   `app_user.email` straight, as db/203 closed the name.
-- Section 4 edits five functions in place (`guardian_signin_withheld`, `guardian_link_verify`,
-  `guardian_links_shown`, `guardian_links_unread_told`, `audit_log`) and stops if any is not the body
+- **Clearances.** Nobody records, corrects or takes off their own. A parent who offers to drive is on
+  the register for the three checks the school's lift policy asks of drivers, where it asks, and only
+  for whoever may write the register. One restrictive policy is added, `adult_clearance_family`.
+- Section 5 edits six functions in place (`guardian_signin_withheld`, `guardian_link_verify`,
+  `guardian_links_shown`, `guardian_links_unread_told`, `audit_log`, `clearance_register`) and stops if any is not the body
   it was written against.
 - Its proof is db/99 §210; its walk is `browser-put-right-here`.
 
 **Paste it after db/229, as the schema owner, as one run, before the app that asks for it.** It can be
-pasted again. If db/229 or a later file edits one of those five functions, move the hash first. **To go back,** put the older API and app back. Bring back any retired ground first: the
+pasted again. If db/229 or a later file edits one of those six functions, move the hash first. **To go back,** put the older API and app back. Bring back any retired ground first: the
 older app would offer it and be refused.
 <!-- ── end db/230 ── -->
 

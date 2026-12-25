@@ -74084,7 +74084,11 @@ $m130$;
   --               school's office or on a signed-in account, nor to an address somebody has; the old one opens nothing
   --               more, and the school's lists lose its open lines; the log has it, a pupil's without the addresses
   --   (two)       whoever put a parent's right neither confirms her first sign-in, nor verifies her link, nor signs for it;
-  --               one read before is unread, its reader told once, and somebody else reads it again
+  --               a check made before is undone, its checker told once, and neither he who made the link nor she checks it
+  --               again; one read before is unread, its reader told once, and somebody else reads it again
+  --   (own)       nobody records, corrects or takes off their own clearance; somebody else does
+  --   (driver)    a parent who offers to drive is on the register for the three checks the school's lift policy asks, where
+  --               it asks, for whoever may write it; a role that reads it learns neither that she drives nor her checks
   DECLARE
     COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
     U14 constant uuid := '88888888-0000-0000-0000-00000000000b'; OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
@@ -74215,7 +74219,8 @@ $m130$;
     COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
     BOY constant uuid := 'aaaaaaaa-0000-0000-0000-000000000005'; sch constant uuid := '11111111-1111-1111-1111-111111111111';
     HEAD uuid := (SELECT id FROM app_user WHERE email = 'principal@example.invalid'); DSO uuid := (SELECT id FROM app_user WHERE email = 'dso@example.invalid');
-    mum uuid := gen_random_uuid(); staff uuid := gen_random_uuid(); lad uuid := gen_random_uuid(); a uuid; lk uuid; cl uuid; c2 uuid; r record; who uuid; v text; n int;
+    mum uuid := gen_random_uuid(); staff uuid := gen_random_uuid(); lad uuid := gen_random_uuid(); third uuid := gen_random_uuid(); a uuid; lk uuid; cl uuid; c2 uuid; r record; who uuid; v text; n int;
+    f_chk constant text := 'SELECT count(*) FROM notification WHERE title = ''A parent link you checked is to be checked again'' AND recipient_id = %L';
     f_told constant text := 'SELECT count(*) FROM notification WHERE title = ''A parent link you read is to be read again'' AND recipient_id = %L';
   BEGIN
     PERFORM _as(HEAD);   -- who made them
@@ -74279,25 +74284,90 @@ $m130$;
     PERFORM _as(OFFICE);
     PERFORM _assert((SELECT s.read_by_name FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made') IS NOT NULL, '§210 (two): not read');
     SELECT * INTO r FROM account_address_correct(mum, 'v230.mum@example.invalid', 'v230.mumm@example.invalid');
-    PERFORM _assert(r.ok AND r.parent AND r.unread = 1, '§210 (two): ' || to_jsonb(r)::text);
+    PERFORM _assert(r.ok AND r.parent AND r.unread = 1 AND r.unchecked = 1, '§210 (two): ' || to_jsonb(r)::text);
     PERFORM _assert(_v212_sql(format(f_told, DSO)) = '1' AND _v212_sql(format(f_told, OFFICE)) = '0' AND _v212_sql(format('SELECT count(*) FROM notification WHERE recipient_id = %L', mum)) = '0',
       '§210 (two): the reader not told once, or somebody else was');
-    PERFORM _assert((SELECT s.read_by_name IS NULL AND s.yours FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made'), '§210 (two): the check stands');
+    -- the check is undone, the checker told once, and the log says whose it was
+    PERFORM _assert(_v212_sql(format('SELECT verification_state || coalesce(verified_by::text, '''') || coalesce(verified_at::text, '''') FROM assignment_subject WHERE id = %L', lk)) = 'pending', '§210 (two): the check stands');
+    PERFORM _assert(_v212_sql(format(f_chk, HEAD)) = '1' AND _v212_sql(format(f_chk, OFFICE)) = '0' AND _v212_sql(format(f_chk, DSO)) = '0', '§210 (two): whoever had checked it not told once, or somebody else was');
+    PERFORM _assert(EXISTS (SELECT 1 FROM audit_log(sch, ARRAY['address'], NULL, NULL, NULL, 50) l WHERE l.action LIKE '%v230.mum@example.invalid. The parent link checked by % went back to be checked again'), '§210 (two): the log does not say whose check');
     c2 := gen_random_uuid();
     PERFORM _v212_do(format('INSERT INTO pending_claim (id, provider, provider_uid, email, user_id) VALUES (%L, ''google.com'', ''v230-uid-2'', ''v230.mum@example.invalid'', %L)', c2, mum));
     v := (SELECT p.reason FROM pending_claim_confirm(c2) p);
     PERFORM _assert(coalesce(v = 'guardian_address_yours', false), '§210 (two): she confirmed the sign-in at the address she chose: ' || coalesce(v, 'done'));
-    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''pending'', verified_by = NULL, verified_at = NULL WHERE id = %L', lk));
     PERFORM _assert((SELECT g.reason FROM guardian_link_verify(mum, BOY, NULL, NULL) g) = 'guardian_address_yours', '§210 (two): she checked the link');
-    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''verified'', verified_by = %L, verified_at = now() WHERE id = %L', HEAD, lk));
+    PERFORM _as(HEAD);
+    PERFORM _assert((SELECT g.reason FROM guardian_link_verify(mum, BOY, NULL, NULL) g) = 'guardian_link_yours', '§210 (two): whoever made it checked it');
+    PERFORM _as(OFFICE);
     -- put right again: the check was undone already, and nobody hears twice
     SELECT * INTO r FROM account_address_correct(mum, 'v230.mum2@example.invalid', 'v230.mum@example.invalid');
-    PERFORM _assert(r.ok AND r.unread = 0 AND _v212_sql(format(f_told, DSO)) = '1' AND _v212_sql(format('SELECT resolved_how FROM pending_claim WHERE id = %L', c2)) = 'superseded', '§210 (two): twice: ' || to_jsonb(r)::text);
+    PERFORM _assert(r.ok AND r.unread = 0 AND r.unchecked = 0 AND _v212_sql(format(f_told, DSO)) = '1' AND _v212_sql(format(f_chk, HEAD)) = '1' AND _v212_sql(format('SELECT resolved_how FROM pending_claim WHERE id = %L', c2)) = 'superseded', '§210 (two): twice: ' || to_jsonb(r)::text);
+    -- a third person checks it, and it is among the parent links again, unread
+    PERFORM _v212_do(format('INSERT INTO app_user (id, school_id, email, name, role) VALUES (%L, %L, ''v230.third@example.invalid'', ''V230 Third'', ''schooladmin'')', third, sch));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, created_by) VALUES (%L, ''schooladmin'', %L, %L)', third, sch, HEAD));
+    PERFORM _as(third);
+    PERFORM _assert((SELECT g.ok FROM guardian_link_verify(mum, BOY, NULL, NULL) g), '§210 (two): a third person can''t check it');
+    PERFORM _as(OFFICE);
+    PERFORM _assert((SELECT s.read_by_name IS NULL AND s.yours FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made'), '§210 (two): the old reading stands, or she may read it');
     PERFORM _as(DSO);
     SELECT * INTO r FROM guardian_links_read(sch, ARRAY[lk], '{}');
     PERFORM _assert(r.ok, '§210 (two): the DSO can''t read it again: ' || coalesce(r.reason, ''));
     PERFORM _v212_do(format('UPDATE guardian_link_reading SET read_at = clock_timestamp() WHERE %L = ANY (made) AND read_by = %L', lk, DSO));
     PERFORM _assert((SELECT s.read_by_name FROM guardian_links_week(sch, sa_today()) s WHERE s.link_id = lk AND s.what = 'made') IS NOT NULL, '§210 (two): read again, and still unread');
+  END;
+  DECLARE
+    OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c'; WES constant uuid := '88888888-0000-0000-0000-00000000000d';
+    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    sch constant uuid := '11111111-1111-1111-1111-111111111111'; HEAD uuid := (SELECT id FROM app_user WHERE email = 'principal@example.invalid');
+    bus uuid := gen_random_uuid(); k text; r record; n int; c uuid;
+    f_rec constant text := 'INSERT INTO adult_clearance (person_id, school_id, kind, issued_on, expires_on) VALUES (%L, ''11111111-1111-1111-1111-111111111111'', %L, sa_today() - 3, sa_today() + 300)';
+  BEGIN
+    -- (own)
+    PERFORM _as(OFFICE);
+    PERFORM _assert(_v85_try(format(f_rec, OFFICE, 'good_standing_declaration')) = '42501', '§210 (own): she recorded her own');
+    PERFORM _assert(_v85_try(format(f_rec, COACH, 'good_standing_declaration')) IS NOT DISTINCT FROM _v85_try('SELECT 1'), '§210 (own): she can''t record somebody else''s');
+    PERFORM _as(HEAD);
+    INSERT INTO adult_clearance (person_id, school_id, kind, issued_on, expires_on) VALUES (OFFICE, sch, 'good_standing_declaration', sa_today() - 3, sa_today() + 300) RETURNING id INTO c;
+    PERFORM _as(OFFICE);
+    PERFORM _assert(_v85_try(format('UPDATE adult_clearance SET revoked_at = now(), revoked_reason = ''mine'' WHERE id = %L', c)) = '42501', '§210 (own): she took off her own');
+    PERFORM _as(HEAD);
+    UPDATE adult_clearance SET revoked_at = now(), revoked_reason = 'put right' WHERE id = c;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM _assert(n = 1, '§210 (own): nobody else can take it off');
+
+    -- (driver)
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''lift_club'', %L, true, ''verify db/230'') ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note', sch));
+    PERFORM _v212_do(format('INSERT INTO app_user (id, school_id, email, name, role) VALUES (%L, %L, ''v230.bus@example.invalid'', ''V230 Bus'', ''transportcoordinator'')', bus, sch));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, created_by) VALUES (%L, ''transportcoordinator'', %L, %L)', bus, sch, HEAD));
+    PERFORM _v212_do(format('UPDATE assignment_subject g SET consent_state = ''granted'', consent_version = ''v230'', consent_at = now() FROM role_assignment a WHERE a.id = g.assignment_id AND a.person_id = %L AND a.role = ''guardian''', PARENT));
+    SELECT * INTO r FROM lift_policy_sign(sch, repeat('Families arrange lifts between them. ', 8), false, true, NULL);
+    PERFORM _assert(r.ok, '§210 (driver): no policy to test with: ' || coalesce(r.reason, ''));
+    PERFORM _v212_do(format('DELETE FROM lift_offer WHERE driver_id = %L', PARENT));
+    PERFORM _v212_do(format('DELETE FROM lift_driver_declaration WHERE person_id = %L', PARENT));
+    PERFORM _as(OFFICE);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM clearance_register(sch) x WHERE x.person_id = PARENT), '§210 (driver): a parent who has not offered is on it');
+    PERFORM _v212_do(format('INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
+      VALUES (%L, %L, ''White hatchback'', ''ND 230'', 3, true, true, true, true, true, 1, sa_today() + 300)', PARENT, sch));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM clearance_register(sch) x WHERE x.person_id = PARENT), '§210 (driver): asked for checks the school''s policy does not ask');
+    PERFORM _as(HEAD);
+    PERFORM lift_policy_sign(sch, repeat('Families arrange lifts between them. ', 8), true, true, NULL);
+    PERFORM _assert(_v212_sql(format('SELECT lift_driver_standing(%L, %L)', PARENT, sch)) = 'clearance_required', '§210 (driver): she drives unchecked');
+    PERFORM _as(OFFICE);
+    PERFORM _assert((SELECT count(*) = 3 AND bool_and(x.role = 'guardian' AND x.status = 'missing') FROM clearance_register(sch) x WHERE x.person_id = PARENT), '§210 (driver): the office does not see what is missing');
+    FOREACH k IN ARRAY ARRAY['police_clearance', 'child_protection', 'sexual_offences_register'] LOOP
+      EXECUTE format(f_rec, PARENT, k);
+    END LOOP;
+    PERFORM _assert((SELECT count(*) = 3 AND bool_and(x.status = 'current') FROM clearance_register(sch) x WHERE x.person_id = PARENT)
+      AND (SELECT count(*) FROM adult_clearance x WHERE x.person_id = PARENT) = 3, '§210 (driver): recorded, and not read back');
+    PERFORM _assert(_v212_sql(format('SELECT lift_driver_standing(%L, %L)', PARENT, sch)) IS NULL, '§210 (driver): all three recorded, and she still may not offer');
+    PERFORM _as(bus);
+    PERFORM _assert((SELECT count(*) FROM clearance_register(sch)) > 0 AND (SELECT count(*) FROM adult_clearance x WHERE x.person_id = COACH) > 0, '§210 (driver): transport lost the register');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM clearance_register(sch) x WHERE x.person_id = PARENT) AND NOT EXISTS (SELECT 1 FROM adult_clearance x WHERE x.person_id = PARENT),
+      '§210 (driver): a role that only reads the register learnt who she is');
+    PERFORM _as(WES);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM clearance_register(sch)) AND NOT EXISTS (SELECT 1 FROM adult_clearance x WHERE x.person_id = PARENT), '§210 (driver): another school');
+    PERFORM _as(PARENT);
+    PERFORM _assert((SELECT count(*) FROM adult_clearance x WHERE x.person_id = PARENT) = 3 AND NOT EXISTS (SELECT 1 FROM clearance_register(sch)), '§210 (driver): her own');
   END;
   -- └── db/230 (section 210) ──────────────────────────────────┘
   RAISE NOTICE '%', pg_temp._v_section_summary();

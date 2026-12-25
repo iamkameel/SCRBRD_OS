@@ -40,13 +40,23 @@
 --         own. The officials' book follows the account.
 --       * TWO PEOPLE for a parent (db/198, db/215, db/216): whoever changed her
 --         address neither confirms her first sign-in, nor checks her link, nor signs
---         for it among the parent links to read. One read before the change is
---         unread again, and whoever read it is told, once. The link stands: with
---         nobody signed in it opens nothing.
+--         for it among the parent links to read. A link checked before the change
+--         goes back to waiting, and somebody who neither made it nor changed the
+--         address checks it again; one read before it is unread again. Whoever had
+--         checked it, or read it, is told once.
 --       * The person is not told: the address was wrong. Who, when, and from what to
 --         what is in account_address_change and the school's audit log.
 --
--- No role, capability or policy changes.
+-- 4 · A CLEARANCE is another person's word. Nobody records, corrects or takes off
+--     their own (adult_clearance_not_own()): somebody else who keeps the register does.
+--     A PARENT WHO OFFERS TO DRIVE (db/70) is on it for the three checks the school's
+--     own lift policy asks of drivers, where it asks: the office had no way to record
+--     them, and she can't offer a lift until it has. Only for whoever may write the
+--     register (clearance.manage): a role that only reads it learns neither that she
+--     drives nor what is recorded of her.
+--
+-- No role or capability changes. One policy is added (adult_clearance_family), which
+-- only narrows.
 --
 -- TO PASTE: after db/229, as the schema owner, as one run, before the app that asks
 -- for it. Safe to paste twice. Its proof is db/99 §210.
@@ -58,8 +68,9 @@ BEGIN
   IF to_regprocedure('sa_date(timestamptz)') IS NULL OR to_regclass('load_entry') IS NULL
      OR to_regprocedure('fixture_ends_at(timestamptz,text,text,integer)') IS NULL
      OR to_regclass('ground_window') IS NULL OR to_regprocedure('notification_contract()') IS NULL OR to_regclass('hurt_off') IS NULL
-     OR to_regprocedure('account_rename_refusal(uuid)') IS NULL OR to_regclass('guardian_link_reading') IS NULL OR to_regclass('school_official') IS NULL THEN
-    RAISE EXCEPTION 'db/230 needs db/60, db/89, db/128, db/203, db/216, db/222 and db/226: paste them first';
+     OR to_regprocedure('account_rename_refusal(uuid)') IS NULL OR to_regclass('guardian_link_reading') IS NULL OR to_regclass('school_official') IS NULL
+     OR to_regprocedure('lift_driver_standing(uuid,uuid)') IS NULL OR to_regprocedure('clearance_register(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'db/230 needs db/56, db/60, db/70, db/89, db/128, db/203, db/216, db/222 and db/226: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'training_session'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/230: run this as the schema owner (current_user is %), not as the application', current_user;
@@ -244,6 +255,9 @@ CREATE TABLE IF NOT EXISTS account_address_change (
   was         text,
   became      text,
   changed_by  uuid NOT NULL,
+  -- The links whose check this undid, and whose checks they were.
+  unchecked   uuid[] NOT NULL DEFAULT '{}',
+  checked_by  uuid[] NOT NULL DEFAULT '{}',
   -- The moment itself, not the transaction's start: a reading made before it does not count.
   changed_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT account_address_change_both CHECK ((was IS NULL) = (became IS NULL))
@@ -290,6 +304,13 @@ CREATE OR REPLACE FUNCTION account_address_since(p_user uuid) RETURNS timestampt
   SELECT coalesce(max(c.changed_at), '-infinity') FROM account_address_change c WHERE c.user_id = p_user
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+/** The live parent links of this account that somebody has checked, and who. */
+CREATE OR REPLACE FUNCTION account_address_checks(p_user uuid) RETURNS TABLE (link_id uuid, by_id uuid, school_id uuid) AS $$
+  SELECT l.id, l.verified_by, player_school(l.player_id) FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
+   WHERE a.person_id = p_user AND a.role = 'guardian' AND l.verification_state = 'verified'
+     AND (l.valid_until IS NULL OR l.valid_until > sa_today())
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 /** Why this reader may not put this account's address right. NULL: she may. Authority first, so a stranger learns nothing. */
 CREATE OR REPLACE FUNCTION account_address_refusal(p_user uuid) RETURNS text AS $$
 DECLARE v_no text := account_rename_refusal(p_user);
@@ -305,25 +326,26 @@ BEGIN
   RETURN NULL;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** The address on record, for the form, and whether this is a parent's account. */
-CREATE OR REPLACE FUNCTION account_address_preview(p_user uuid) RETURNS TABLE (ok boolean, reason text, email text, parent boolean) AS $$
+/** The address on record, for the form, whether this is a parent's account, and how many links of hers have been checked. */
+CREATE OR REPLACE FUNCTION account_address_preview(p_user uuid) RETURNS TABLE (ok boolean, reason text, email text, parent boolean, checked integer) AS $$
 DECLARE v_no text := account_address_refusal(p_user);
 BEGIN
-  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::boolean; RETURN; END IF;
-  RETURN QUERY SELECT true, NULL::text, u.email, auth_guardian_account(u.id) FROM app_user u WHERE u.id = p_user;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::boolean, NULL::int; RETURN; END IF;
+  RETURN QUERY SELECT true, NULL::text, u.email, auth_guardian_account(u.id), (SELECT count(*)::int FROM account_address_checks(u.id)) FROM app_user u WHERE u.id = p_user;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /**
  * The address put right. `p_from` is the one the form was opened on. Answers how
  * many open list lines for the old address were withdrawn, whether the account is
- * a parent's, and how many people's check of her link is undone.
+ * a parent's, how many of her links wait to be checked again, and how many
+ * people had read one.
  */
 CREATE OR REPLACE FUNCTION account_address_correct(p_user uuid, p_email text, p_from text)
-RETURNS TABLE (ok boolean, reason text, email text, was text, parent boolean, lines integer, unread integer) AS $$
+RETURNS TABLE (ok boolean, reason text, email text, was text, parent boolean, lines integer, unchecked integer, unread integer) AS $$
 #variable_conflict use_column
 DECLARE
   v_me uuid := app_user_id(); v_new text := lower(btrim(coalesce(p_email, ''))); v_old text; v_was text;
-  v_no text; v_school uuid; v_since timestamptz; v_ids uuid[]; v_lines int; v_unread int; k text;
+  v_no text; v_school uuid; v_since timestamptz; v_ids uuid[]; v_lines int; v_unread int; k text; v_links uuid[]; v_by uuid[];
 BEGIN
   v_no := coalesce(account_address_refusal(p_user),
                    CASE WHEN length(v_new) > 200 OR v_new !~ '^[^@\s<>",;:]+@[^@\s<>",;:]+\.[^@\s<>",;:.]+$' THEN 'email_invalid' END);
@@ -343,7 +365,7 @@ BEGIN
              OR EXISTS (SELECT 1 FROM school_official o JOIN school_official y ON y.school_id = o.school_id AND y.email = v_old AND y.retired_at IS NULL
                          WHERE o.email = v_new AND o.retired_at IS NULL) THEN 'address_in_use' END);
   END IF;
-  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::text, NULL::boolean, NULL::int, NULL::int; RETURN; END IF;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::text, NULL::text, NULL::boolean, NULL::int, NULL::int, NULL::int; RETURN; END IF;
 
   -- The old address, everywhere at once.
   UPDATE login_code c SET used_at = now() WHERE c.user_id = p_user AND c.used_at IS NULL;
@@ -364,36 +386,91 @@ BEGIN
 
   v_since := account_address_since(p_user);
   UPDATE app_user u SET email = v_new WHERE u.id = p_user;
-  INSERT INTO account_address_change (user_id, school_id, was, became, changed_by) VALUES (p_user, v_school, v_was, v_new, v_me);
+  -- Her links, held first: a check made at this moment is waited for, and undone with the rest.
+  PERFORM 1 FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id WHERE a.person_id = p_user AND a.role = 'guardian' FOR UPDATE OF l;
+  SELECT coalesce(array_agg(x.link_id), '{}'), coalesce(array_agg(DISTINCT x.by_id) FILTER (WHERE x.by_id IS NOT NULL), '{}') INTO v_links, v_by
+    FROM account_address_checks(p_user) x;
+  INSERT INTO account_address_change (user_id, school_id, was, became, changed_by, unchecked, checked_by) VALUES (p_user, v_school, v_was, v_new, v_me, v_links, v_by);
 
-  -- Whoever had read her link among the parent links, since the last change: told once, each.
+  -- Whoever had checked a link of hers, or read one among the parent links since the last change: told once, each.
   WITH x AS (
-    SELECT DISTINCT ON (r.read_by) r.read_by, r.school_id FROM guardian_link_reading r
-     WHERE r.read_at > v_since
-       AND EXISTS (SELECT 1 FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
-                    WHERE a.person_id = p_user AND a.role = 'guardian' AND l.id = ANY (r.made))
-     ORDER BY r.read_by, r.read_at DESC),
+    SELECT DISTINCT ON (y.who) y.who, y.school_id, y.how FROM (
+      SELECT c.by_id AS who, c.school_id, 'checked' AS how FROM account_address_checks(p_user) c
+      UNION ALL
+      SELECT r.read_by, r.school_id, 'read' FROM guardian_link_reading r
+       WHERE r.read_at > v_since
+         AND EXISTS (SELECT 1 FROM assignment_subject l JOIN role_assignment a ON a.id = l.assignment_id
+                      WHERE a.person_id = p_user AND a.role = 'guardian' AND l.id = ANY (r.made))) y
+     WHERE y.who <> v_me
+     ORDER BY y.who, y.how),
   t AS (
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id)
-    SELECT x.school_id, NULL, 'school', 'system', 'medium', 'A parent link you read is to be read again',
-           'The email address on a parent''s account was corrected on ' || to_char(sa_today(), 'FMDD FMMonth YYYY')
-             || ', after you had read the link. It is unread again under Parent links. Whoever corrected the address can''t be the one to read it.',
-           'news.read', false, 'system', x.school_id, x.read_by
-      FROM x WHERE x.read_by <> v_me)
-  SELECT count(*) INTO v_unread FROM x;
-  RETURN QUERY SELECT true, NULL::text, v_new, v_was, auth_guardian_account(p_user), v_lines, v_unread;
+    SELECT x.school_id, NULL, 'school', 'system', 'medium', 'A parent link you ' || x.how || ' is to be ' || x.how || ' again',
+           'The email address on a parent''s account was corrected on ' || to_char(sa_today(), 'FMDD FMMonth YYYY') || ', after you had ' || x.how || ' the link. '
+             || CASE x.how WHEN 'checked' THEN 'It waits to be checked again, on the child''s Edit Profile, by somebody who neither made the link nor corrected the address.'
+                ELSE 'Once somebody has checked it again it is unread under Parent links. Whoever corrected the address can''t be the one to read it.' END,
+           'news.read', false, 'system', x.school_id, x.who
+      FROM x)
+  SELECT count(*) FILTER (WHERE x.how = 'read') INTO v_unread FROM x;
+  UPDATE assignment_subject l SET verification_state = 'pending', verified_by = NULL, verified_at = NULL, verified_note = NULL WHERE l.id = ANY (v_links);
+  RETURN QUERY SELECT true, NULL::text, v_new, v_was, auth_guardian_account(p_user), v_lines, cardinality(v_links), v_unread;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
--- ── 4 · The functions that ask who may confirm, check and read ─────
+-- ── 4 · A clearance is somebody else's word ────────────────────────
+CREATE OR REPLACE FUNCTION adult_clearance_not_own() RETURNS trigger AS $$
+BEGIN
+  IF NEW.person_id = app_user_id() OR (TG_OP = 'UPDATE' AND OLD.person_id = app_user_id()) THEN
+    RAISE EXCEPTION 'nobody records, corrects or takes off their own clearance: somebody else who keeps the register does'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'adult_clearance_not_own';
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE TRIGGER adult_clearance_not_own BEFORE INSERT OR UPDATE ON adult_clearance
+  FOR EACH ROW EXECUTE FUNCTION adult_clearance_not_own();
+
+/** Whether what is recorded of this person is recorded of her as a parent who drives: she never held a role there that is asked for a check. */
+CREATE OR REPLACE FUNCTION clearance_of_family(p_person uuid, p_school uuid) RETURNS boolean AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM role_assignment a JOIN clearance_requirement q ON q.role = a.role WHERE a.person_id = p_person AND a.school_id = p_school)
+     AND EXISTS (SELECT 1 FROM lift_driver_declaration d WHERE d.person_id = p_person AND d.school_id = p_school)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- db/08's read policy is clearance.read's; a parent's rows are for whoever may write them, and for herself.
+DROP POLICY IF EXISTS adult_clearance_family ON adult_clearance;
+CREATE POLICY adult_clearance_family ON adult_clearance AS RESTRICTIVE FOR SELECT
+  USING (person_id = app_user_id()
+         OR app_can('clearance.manage'::text, school_id, '*'::text, '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+         OR NOT clearance_of_family(person_id, school_id));
+
+-- ── 5 · The functions that ask who may confirm, check and read, and the register ──
 CREATE TEMP TABLE _db230_edits (fn text, n int, a text, b text);
 CREATE TEMP TABLE _db230_hash (fn text, was text, mine text);
 INSERT INTO _db230_hash VALUES
+('clearance_register(uuid)', 'd19d2d293d49a680de6198de6893b5a5', 'b03f094ccf85c80544f291656f5538fc'),
 ('guardian_signin_withheld(uuid)', 'bddc68091ada9462d6e6a1dc84e466cb', '7233eeabbf841b847d646f6a1c074baf'),
 ('guardian_link_verify(uuid,uuid,text,text)', 'f6a3485875d6ecf940f0bf072250e9d7', '3c3a09c43c0956ccc0e04219448cecf3'),
 ('guardian_links_shown(uuid,date,date)', 'da85b8fe86185fc6c035d987679369b9', '34beea59be5b4e68bac05182caf83582'),
 ('guardian_links_unread_told()', 'ba639e20f7a9d9f7f3340ca27a8d2871', 'efe66c48db43ccc0f5e2376466d63ae2'),
-('audit_log(uuid,text[],timestamptz,timestamptz,text,integer)', '3fe48123ac5db3029ee04afebb99264f', 'a48d5ce3d7cadbade10fc3c6b2acaad0');
+('audit_log(uuid,text[],timestamptz,timestamptz,text,integer)', '3fe48123ac5db3029ee04afebb99264f', 'e39627653506a6549e0857cef4ad7c95');
 INSERT INTO _db230_edits VALUES
+('clearance_register(uuid)', 1,
+$e$     ORDER BY u.id, ra.role, cr.kind;
+$e$,
+$e$     ORDER BY u.id, ra.role, cr.kind;
+  -- db/230: and the parents who offer to drive, for the three checks this school's lift policy asks of
+  -- them (lift_driver_standing(), db/70), for whoever may write the register alone.
+  IF lift_cuts_ok(p_school) AND (SELECT l.requires_clearance FROM lift_policy_live(p_school) l)
+     AND app_can('clearance.manage', p_school, '*', '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid) THEN
+    RETURN QUERY
+      SELECT u.id, u.name, 'guardian'::text, k.kind, cs.status, cs.expires_on, cs.clearance_id, cs.reference, p_school
+        FROM lift_driver_declaration d
+        JOIN app_user u ON u.id = d.person_id AND u.active
+        CROSS JOIN unnest(ARRAY['police_clearance', 'child_protection', 'sexual_offences_register']) k(kind)
+        CROSS JOIN LATERAL clearance_status(u.id, p_school, k.kind) cs
+       WHERE d.school_id = p_school AND d.withdrawn_at IS NULL
+         AND coalesce(lift_driver_standing(u.id, p_school), 'clearance_required') = 'clearance_required'
+       ORDER BY u.id, k.kind;
+  END IF;
+$e$),
 ('guardian_signin_withheld(uuid)', 1,
 $e$THEN 'guardian_link_yours' END$e$,
 $e$THEN 'guardian_link_yours'
@@ -427,7 +504,8 @@ $e$         WHERE 'name' = ANY (v_kinds) AND nc.school_id = p_school
         UNION ALL
         -- account_address_change (db/230): the address on an account corrected before anybody signed in to it.
         -- Never said where it is a pupil's, or the account is one's today, or gone (and then empty).
-        SELECT ac.changed_at, 'address', 'Corrected an email address' || coalesce(': ' || an.was || ' to ' || an.became, ''),
+        SELECT ac.changed_at, 'address', 'Corrected an email address' || coalesce(': ' || an.was || ' to ' || an.became, '')
+                 || CASE WHEN ac.unchecked <> '{}' THEN '. The parent link checked by ' || coalesce((SELECT string_agg(actor_words(b), ' and ') FROM unnest(ac.checked_by) b), 'somebody') || ' went back to be checked again' ELSE '' END,
                ac.changed_by, NULL, ac.user_id, NULL, NULL, NULL, NULL, ac.school_id,
                jsonb_strip_nulls(jsonb_build_object('was', an.was, 'became', an.became)), 'address:' || ac.id::text
           FROM account_address_change ac
@@ -466,10 +544,12 @@ DROP TABLE _db230_edits; DROP TABLE _db230_hash;
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['account_address_preview(uuid)', 'account_address_correct(uuid,text,text)'];
+  app constant text[] := ARRAY['account_address_preview(uuid)', 'account_address_correct(uuid,text,text)',
+    'clearance_of_family(uuid,uuid)'];   -- asked by adult_clearance_family, as the reader
   own constant text[] := ARRAY['training_when(timestamptz,uuid,text)', 'training_session_rules()', 'training_session_is_on()', 'training_session_tell()',
     'ground_is_retired(uuid)', 'ground_in_the_way(uuid)', 'ground_retire_rules()', 'ground_still_used()', 'training_session_place()',
-    'account_address_change_append_only()', 'account_address_change_empty()', 'account_address_by(uuid,uuid)', 'account_address_since(uuid)', 'account_address_refusal(uuid)'];
+    'account_address_change_append_only()', 'account_address_change_empty()', 'account_address_by(uuid,uuid)', 'account_address_since(uuid)', 'account_address_refusal(uuid)',
+    'account_address_checks(uuid)', 'adult_clearance_not_own()'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);

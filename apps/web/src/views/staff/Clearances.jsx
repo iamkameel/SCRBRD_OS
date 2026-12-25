@@ -3,8 +3,8 @@
  * Dec 2026: a slip is put right where the person stands), on People.
  *
  * Who is on it and each word are the server's (clearance_register()). Recording
- * is offered where this person holds clearance.manage at the school; the table's
- * own policy decides again. What is recorded is that somebody saw the document,
+ * is offered where this person holds clearance.manage at the school, and never on
+ * their own row; the table's own policy and trigger decide again. What is recorded is that somebody saw the document,
  * with its dates and number: never the document, and never a picture of it.
  *
  * A recorded check is never edited. Putting one right records the right one
@@ -18,7 +18,7 @@ import { api } from "../../lib/api.js";
 import { humanDay } from "../../lib/format.js";
 import { useLive } from "../../lib/live.js";
 import { saDate } from "../../lib/saTime.js";
-import { schoolsWhere } from "../../lib/session.js";
+import { profile, schoolsWhere } from "../../lib/session.js";
 import { Badge, Btn, Card, EmptyState, Input, Select } from "../../ui/primitives.jsx";
 
 // One word per check, the server's word, in the server's order: the gaps
@@ -35,12 +35,16 @@ const CSA_RULE = "CSA's Safeguarding Policy: a police clearance, the Children's 
   + "(a first police clearance no older than six months); the Safeguarding Awareness Certificate every "
   + "year; and the signed acknowledgement. A check recorded before these rules stays current until its own date.";
 
+const OWN = "Somebody else records yours: the principal, the director of sport, the safeguarding officer or a colleague at the office.";
+// A parent who offers to drive (db/230): on it only for whoever may write it.
+const roleWords = (r) => (r === "guardian" ? "Parent who offers lifts" : ROLES[r]?.label ?? r);
 const row = { display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" };
 const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w);
 const refusal = (e) => {
   if (e?.code === "invalid_clearance") return /^new row/.test(e.detail ?? "") ? "Those dates can't be right. A check runs five years at most." : `Not recorded: ${e.detail}.`;
   if (e?.code === "reference_invalid") return "The number on it is 3 to 60 characters. Leave it empty if there is none.";
   if (e?.code === "gone") return "It wasn't taken off. Close this and open it again to see what is on record.";
+  if (e?.code === "own_clearance") return e.detail || OWN;
   if (e?.code === "not_permitted") return "You can't record checks at this school.";
   return "Not saved. Check your signal and try again.";
 };
@@ -57,6 +61,7 @@ export function ClearanceRegister({ rows, role, onDone }) {
   }
   const people = [...byPerson.values()];
   const gaps = people.reduce((n, p) => n + p.checks.filter((c) => c.status !== "current").length, 0);
+  const me = profile()?.user?.id;
   const may = new Set(schoolsWhere("clearance.manage").map((s) => s.id));
   return (
     <Card sx={{ padding: T.space.lg, marginBottom: T.space.xl }} data-testid="clearance-register">
@@ -76,13 +81,16 @@ export function ClearanceRegister({ rows, role, onDone }) {
                 <div style={{ display: "flex", gap: T.space.md, flexWrap: "wrap", alignItems: "center", marginBottom: T.space.sm }}>
                   <span style={{ flex: "1 1 180px", minWidth: 0, overflowWrap: "anywhere" }}>
                     <span style={{ ...T.role.body, color: T.content.primary, fontWeight: 600 }}>{p.name}</span>
-                    <span style={{ ...T.role.body, color: T.content.secondary }}> · {p.roles.map((r) => ROLES[r]?.label ?? r).join(", ")}</span>
+                    <span style={{ ...T.role.body, color: T.content.secondary }}> · {p.roles.map(roleWords).join(", ")}</span>
                   </span>
-                  {may.has(p.school) && (
+                  {may.has(p.school) && p.id !== me && (
                     <Btn variant="ghost" data-testid={`clearance-open-${p.id}`} aria-expanded={who === p.id}
                          onClick={() => setWho(who === p.id ? null : p.id)}>{who === p.id ? "Close" : "Record or correct"}</Btn>
                   )}
                 </div>
+                {may.has(p.school) && p.id === me && (
+                  <p data-testid="clearance-own" style={{ ...T.role.body, color: T.content.secondary, margin: `0 0 ${T.space.sm}` }}>{OWN}</p>
+                )}
                 <div style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap" }}>
                   {p.checks.map((c) => (
                     <span key={c.kind} data-testid={`clearance-check-${p.id}-${c.kind}`}

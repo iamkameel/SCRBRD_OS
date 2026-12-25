@@ -12,7 +12,11 @@
  *      right, and takes one off, saying why.
  *   4. THE OFFICE corrects a mistyped address before anybody signs in; the old one
  *      opens nothing; a signed-in account says what to do instead; and a parent's
- *      goes to a second person again.
+ *      goes to a second person again, her link waiting to be checked.
+ *   5. THE PRINCIPAL checks that link again on the boy's Edit Profile, records a
+ *      coach's check, not her own, and corrects a senior colleague's address.
+ *   6. THE SAFEGUARDING OFFICER records the three checks of a parent who offers
+ *      lifts, who may then offer one.
  *
  * Leaves the database as it found it.
  *
@@ -157,13 +161,22 @@ async function told(email, subject) {
 const S1 = "7a717000-0000-0000-0000-0000000230a1", S2 = "7a717000-0000-0000-0000-0000000230a2";
 const G1 = "ffffffff-0000-0000-0000-0000000230a1";
 const STAFF = "7a717000-0000-0000-0000-0000000230b1", MUM = "7a717000-0000-0000-0000-0000000230b2";
+const HEADS = "7a717000-0000-0000-0000-0000000230b3", DRIVER = "parent.whitfield@example.invalid";
 const ROLE = "7a717000-0000-0000-0000-0000000230c2", LINK = "7a717000-0000-0000-0000-0000000230d2", CLAIM = "7a717000-0000-0000-0000-0000000230e2";
 const AGAIN = "A parent link you read is to be read again";
+const AGAIN2 = "A parent link you checked is to be checked again";
 const COACH = "coach2@example.invalid";
 async function cleanup() {
-  await q(`delete from notification where title = $1`, [AGAIN]);
+  await q(`delete from notification where title = any($1)`, [[AGAIN, AGAIN2]]);
   await q(`delete from guardian_link_reading where $1 = any(made)`, [LINK]);
-  await q(`delete from app_user where id = any($1)`, [[STAFF, MUM]]);
+  await q(`delete from app_user where id = any($1)`, [[STAFF, MUM, HEADS]]);
+  await q(`delete from adult_clearance where person_id = (select id from app_user where email = $1)`, [DRIVER]);
+  await q(`delete from lift_driver_declaration where person_id = (select id from app_user where email = $1)`, [DRIVER]);
+  // The lift club as it was: this walk's policy and switch go, and the one it withdrew stands again.
+  if ((await q(`delete from lift_policy where body like 'Families arrange lifts between them. %' returning id`)).length) {
+    await q(`update lift_policy set withdrawn_at = null, withdrawn_by = null where id = (select id from lift_policy where school_id = $1 order by version desc limit 1)`, [SCHOOL]);
+  }
+  await q(`delete from feature_grant where key = 'lift_club' and note like 'put-right-here%'`);
   await q(`delete from adult_clearance where kind = 'sexual_offences_register' and person_id = (select id from app_user where email = $1)`, [COACH]);
   await q(`delete from notification where subject_id = any($1)`, [[S1, S2]]);
   await q(`delete from training_session where id = any($1)`, [[S1, S2]]);
@@ -297,7 +310,7 @@ try {
   await q(`insert into app_user (id, school_id, email, name, role) values ($1, $3, 'walk.staf@example.invalid', 'Walk Scorer', 'scorer'), ($2, $3, 'walk.mumm@example.invalid', 'Walk Mother', 'guardian')`, [STAFF, MUM, SCHOOL]);
   await q(`insert into role_assignment (person_id, role, school_id, created_by) values ($1, 'scorer', $2, $3)`, [STAFF, SCHOOL, head]);
   await q(`insert into role_assignment (id, person_id, role, school_id, created_by) values ($1, $2, 'guardian', $3, $4)`, [ROLE, MUM, SCHOOL, head]);
-  await q(`insert into assignment_subject (id, assignment_id, player_id, relationship, verification_state, verified_by, verified_at, created_by) values ($1, $2, $3, 'parent', 'verified', $4, now(), $4)`, [LINK, ROLE, BOY, head]);
+  await q(`insert into assignment_subject (id, assignment_id, player_id, relationship, verification_state, verified_by, verified_at, created_by) values ($1, $2, $3, 'parent', 'verified', $4, now(), $5)`, [LINK, ROLE, BOY, head, await idOf("sarah@example.invalid")]);
   await q(`insert into guardian_link_reading (school_id, from_on, to_on, made, ended, read_by) values ($1, sa_today(), sa_today(), array[$2]::uuid[], '{}', $3)`, [SCHOOL, LINK, dso]);
   await q(`insert into login_code (user_id, code_hash, expires_at, issued_by) values ($1, 'walk-not-a-key', now() + interval '1 hour', $2)`, [STAFF, head]);
   const e4 = await open({ phone: true });
@@ -326,8 +339,14 @@ try {
   await afterReads(E, 700);
   await tid(E, "account-email-input").fill("walk.mum@example.invalid");
   ok("a parent's says before it is saved that somebody else confirms her", /Somebody else confirms their first sign-in/.test(await inner(E, "account-email-changes")));
+  ok("...and that the check of her link is undone", /The check of their link to a child is undone\. It waits until somebody checks it again: not you/.test(await inner(E, "account-email-changes")), await inner(E, "account-email-changes"));
+  await fits(E, "the form, with what will change", '[data-testid="account-email-form"]');
   await tid(E, "account-email-save").click();
   await afterReads(E, 1500);
+  const linkNow = async () => (await q(`select verification_state || ':' || coalesce((select email from app_user where id = verified_by), '') as s from assignment_subject where id = $1`, [LINK]))[0].s;
+  ok("the link waits to be checked again", await linkNow() === "pending:", await linkNow());
+  const checker = (await told("principal@example.invalid", SCHOOL)).filter((x) => x.startsWith(AGAIN2));
+  ok("whoever had checked it is told once, and no child is named", checker.length === 1 && /neither made the link nor corrected the address/.test(checker[0]) && !/Pillay/.test(checker[0]), checker.join(" / "));
   ok("...and after, that the check of her link is undone", await E.getByText("The check of this parent's link no longer stands", { exact: false }).count() > 0);
   const heard = (await told("dso@example.invalid", SCHOOL)).filter((x) => x.startsWith(AGAIN));
   ok("whoever had read it is told once, and no child is named", heard.length === 1 && /corrected the address can't be the one to read it/.test(heard[0]), heard.join(" / "));
@@ -341,9 +360,87 @@ try {
   await again.ctx.close();
   const byToken = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, deviceId: "put-right-here" }) })).json()).token;
   const log = await (await fetch(`${API}/api/read/audit_log?kinds=address`, { headers: { authorization: `Bearer ${await byToken("registrar@example.invalid")}` } })).json();
-  ok("the log says who, and from what to what", (log.rows ?? []).some((x) => x.action === "Corrected an email address: walk.mumm@example.invalid to walk.mum@example.invalid" && /Naicker/.test(x.actor)), JSON.stringify(log).slice(0, 200));
+  ok("the log says who, and from what to what", (log.rows ?? []).some((x) => x.action.startsWith("Corrected an email address: walk.mumm@example.invalid to walk.mum@example.invalid. The parent link checked by ") && /Naicker/.test(x.actor)), JSON.stringify(log).slice(0, 200));
   ok("no errors on the page", e4.errors.length === 0, e4.errors.join(" | "));
   await e4.ctx.close();
+  // ── 5. The principal ────────────────────────────────────────────
+  group("5. The principal checks her link again, records a check, and corrects a senior colleague's address");
+  await q(`insert into app_user (id, school_id, email, name, role) values ($1, $2, 'walk.sportt@example.invalid', 'Walk Sport', 'directorofsport')`, [HEADS, SCHOOL]);
+  await q(`insert into role_assignment (person_id, role, school_id, created_by) values ($1, 'directorofsport', $2, $3)`, [HEADS, SCHOOL, head]);
+  /** One check recorded on the register by whoever has it open. */
+  const records = async (page, person, kind) => {
+    await tid(page, `clearance-open-${person}`).click();
+    await afterReads(page, 900);
+    await page.getByLabel("What was checked").selectOption(kind);
+    await page.getByLabel("The date on it").fill(day(-30));
+    await page.getByLabel("Runs out", { exact: true }).fill(day(300));
+    await tid(page, "clearance-record").click();
+    await afterReads(page, 1200);
+    await fits(page, "the form", `[data-testid="clearance-form-${person}"]`);
+    const c = await inner(page, `clearance-check-${person}-${kind}`);
+    return [/current/.test(c) && /Recorded\./.test(await inner(page, "clearance-said")), `${c} ${await inner(page, "clearance-said")}`];
+  };
+  const p5 = await open({ phone: true });
+  const P = p5.page;
+  ok("the principal signs in at 390, and People opens", await signIn(P, "principal@example.invalid") && await go(P, "staff"));
+  await tid(P, `clearance-row-${head}`).waitFor({ timeout: 8000 }).catch(() => {});
+  ok("on her own row she records nothing, and is told who does", /Somebody else records yours: the principal, the director of sport/.test(await tid(P, `clearance-row-${head}`).innerText().catch(() => ""))
+     && await tid(P, `clearance-open-${head}`).count() === 0);
+  const hTok = await byToken("principal@example.invalid");
+  const own = await fetch(`${API}/api/clearances`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${hTok}` },
+    body: JSON.stringify({ personId: head, schoolId: SCHOOL, kind: "good_standing_declaration", issuedOn: day(-3), expiresOn: day(300) }) });
+  ok("...and the server refuses it in words", own.status === 403 && /The principal, the director of sport, the safeguarding officer or a colleague at the office does it/.test((await own.json()).detail ?? ""));
+  const [did, saw] = await records(P, who, "sexual_offences_register");
+  ok("she records a coach's check", did, saw);
+  await fits(P, "the register", '[data-testid="clearance-register"]');
+  await tid(P, `account-email-${HEADS}`).click();
+  await afterReads(P, 700);
+  await tid(P, "account-email-input").fill("walk.sport@example.invalid");
+  ok("a colleague's says nothing of a child's link", !/link/.test(await inner(P, "account-email-changes")), await inner(P, "account-email-changes"));
+  await tid(P, "account-email-save").click();
+  await afterReads(P, 1500);
+  ok("she corrects a senior colleague's address", /walk\.sport@example\.invalid/.test(await inner(P, `person-row-${HEADS}`)), await inner(P, `person-row-${HEADS}`));
+  ok("a parent's address is the office's to correct, not hers", await tid(P, `account-email-${MUM}`).count() === 0);
+  await go(P, "squad");
+  await tid(P, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+  await afterReads(P, 1200);
+  await tid(P, `squad-open-${BOY}`).click({ timeout: 5000 }).catch(() => {});
+  await afterReads(P, 900);
+  await P.locator('[data-testid="player-edit-profile"], [data-testid="player-page-edit-profile"]').first().click({ timeout: 5000 }).catch(() => {});
+  await tid(P, "guardian-links-pick").waitFor({ timeout: 8000 }).catch(() => {});
+  await tid(P, "guardian-links-pick").selectOption(MUM).catch(() => {});
+  await tid(P, "guardian-links-verify").click({ timeout: 5000 }).catch(() => {});
+  await tid(P, "guardian-links-yes").click({ timeout: 5000 }).catch(() => {});
+  await afterReads(P, 1500);
+  ok("she checks the parent's link again, on the boy's Edit Profile", await linkNow() === "verified:principal@example.invalid", `${await linkNow()} ${await inner(P, "guardian-links")}`);
+  ok("no errors on the page", p5.errors.length === 0, p5.errors.join(" | "));
+  await p5.ctx.close();
+  // ── 6. The safeguarding officer, and a parent who drives ────────
+  group("6. The safeguarding officer records the checks of a parent who offers lifts");
+  const driver = await idOf(DRIVER);
+  await q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'put-right-here: ' || clock_timestamp()::text)
+           on conflict (key, school_id) do update set granted = true, note = excluded.note`, [SCHOOL]);
+  const signed = await fetch(`${API}/api/lifts/policy`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${hTok}` },
+    body: JSON.stringify({ schoolId: SCHOOL, body: "Families arrange lifts between them. ".repeat(8), requiresClearance: true, allowOneToOne: true }) });
+  await q(`insert into lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
+           values ($1, $2, 'White hatchback', 'ND 230', 3, true, true, true, true, true, 1, sa_today() + 300)`, [driver, SCHOOL]);
+  const d6 = await open({ phone: true });
+  const S = d6.page;
+  ok("the school's policy asks for the three checks", signed.status === 200);
+  ok("the safeguarding officer signs in at 390, and People opens", await signIn(S, "dso@example.invalid") && await go(S, "staff"));
+  await tid(S, `clearance-row-${driver}`).waitFor({ timeout: 8000 }).catch(() => {});
+  const line = await inner(S, `clearance-row-${driver}`);
+  ok("the parent is on the register for the three, and as what", /Parent who offers lifts/.test(line) && (line.match(/missing/g) ?? []).length === 3, line);
+  for (const kind of ["police_clearance", "child_protection", "sexual_offences_register"]) {
+    const [done, said] = await records(S, driver, kind);
+    ok(`she records ${kind}`, done, said);
+    await tid(S, `clearance-open-${driver}`).click();
+  }
+  const mine = await (await fetch(`${API}/api/lifts/standing?schoolId=${SCHOOL}`, { headers: { authorization: `Bearer ${await byToken(DRIVER)}` } })).json();
+  ok("the parent may now offer a lift", mine.mayDrive === true, JSON.stringify(mine).slice(0, 200));
+  ok("an address isn't hers to correct, and isn't offered", await tid(S, `account-email-${HEADS}`).count() === 0 && await tid(S, `account-email-${MUM}`).count() === 0);
+  ok("no errors on the page", d6.errors.length === 0, d6.errors.join(" | "));
+  await d6.ctx.close();
   // ── next ──
 } catch (e) {
   fail++; console.log("  ✗ the walk stopped:", e.message.slice(0, 600));
