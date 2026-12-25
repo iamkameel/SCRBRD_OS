@@ -26,7 +26,7 @@
  * Pure, so it is proved under plain node (apps/web/test/pick-side.test.mjs):
  * no DOM, no network, no clock.
  */
-import { bareName } from "./nameApart.js";
+import { bareName } from "./bareName.js";
 import { STATE_WORDS, stateOf } from "./cockpit.js";
 
 /** The side's size. The route allows batting numbers 1 to 11, and one twelfth man. */

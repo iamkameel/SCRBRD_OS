@@ -1,5 +1,6 @@
 /** Two boys of one name (db/223): what the screens and the pad do with the server's mark. */
-import { nameApart, bareName } from "../src/lib/nameApart.js";
+import { nameApart } from "../src/lib/nameApart.js";
+import { bareName } from "../src/lib/bareName.js";
 import { sameNameSaid } from "../src/lib/sameName.js";
 import { calledIt, nextCalledIt } from "../src/scorer/calledIt.js";
 import { monogramOf } from "../src/lib/playerPage.js";

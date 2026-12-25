@@ -583,6 +583,16 @@ try {
      await tid("keeper-sheet").count() === 1 && (await tid("keeper-sheet-now").innerText()).startsWith(`${K1.name} is keeping wicket.`));
   ok("...the keeper now marked † among the squad",
      (await tid("keeper-choice").filter({ hasText: "†" }).allInnerTexts()).map((s) => s.trim()).join() === `${K1.name} †`);
+  // Two boys of one name are two (Kameel, 24 Dec 2026): a typed name the side has is asked about, not taken.
+  await tid("keeper-typed").fill(K1.name.toUpperCase());
+  await tap("keeper-typed-set");
+  ok("a typed name the side already has asks who he is, and names no keeper yet",
+     await tid("keeper-sheet").count() === 1 && (await tid("the-same-boy").allInnerTexts()).map((s) => s.trim()).join() === `The same ${K1.name}`
+     && await tid("a-different-boy").count() === 1, (await tid("the-same-boy").allInnerTexts()).join());
+  const box = await tid("a-different-boy").boundingBox();
+  ok("...each answer 44px to tap", (box?.height ?? 0) >= 44, JSON.stringify(box));
+  await tid("keeper-typed").fill("");
+  ok("...and the question goes with the name", await tid("which-of-the-name").count() === 0);
   const pick2 = tid("keeper-choice").nth(3);
   keepers.push({ id: await pick2.getAttribute("data-id"), name: (await pick2.innerText()).trim() });
   const K2 = keepers[1];

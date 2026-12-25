@@ -133,8 +133,6 @@ function asPlayer(r) {
   return {
     id: r.id,
     name: nameApart(r),
-    // As recorded: what the office edits (lib/nameApart.js).
-    recordedName: r.full_name,
     team: r.team_code,
     school: r.school_id,
     schoolName: r.school_name ?? null,

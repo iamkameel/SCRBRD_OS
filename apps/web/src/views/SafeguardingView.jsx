@@ -10,7 +10,7 @@ import { Icon } from "../ui/icons.jsx";
 import { pageName } from "../lib/backStack.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { UnionNumber } from "../ui/unionNumber.jsx";
-import { bareName } from "../lib/nameApart.js";
+import { bareName } from "../lib/bareName.js";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).

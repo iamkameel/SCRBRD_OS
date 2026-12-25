@@ -12,7 +12,7 @@
  *
  * Pure: proved under plain node (apps/web/test/player-page.test.mjs).
  */
-import { bareName } from "./nameApart.js";
+import { bareName } from "./bareName.js";
 import { battingFigure, rateWords, seasonLine } from "./figureWords.js";
 import { roleWords } from "./squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";

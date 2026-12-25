@@ -42,6 +42,7 @@
  *
  * Floors: nothing read under 12px, nothing pressed under 44px.
  */
+import { bareName } from "../lib/bareName.js";
 import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -135,7 +136,7 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
  */
 function EditName({ player, onRenamed }) {
   const id = useId();
-  const recorded = player.recordedName ?? player.name;
+  const recorded = bareName(player.name);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(recorded ?? "");
   const [said, setSaid] = useState({ text: "", bad: false });

@@ -16,7 +16,7 @@
  * the mark alone.
  */
 
-import { bareName } from "./nameApart.js";
+import { bareName } from "./bareName.js";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

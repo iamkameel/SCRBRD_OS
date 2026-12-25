@@ -3,7 +3,7 @@
  * (Kameel, 24 Dec 2026: two boys of one name are two). Pure, and fetched with
  * the pad (whichName.jsx asks).
  */
-import { bareName } from "../lib/nameApart.js";
+import { bareName } from "../lib/bareName.js";
 
 /** The people in a list a typed name might be: the name alone, whatever the case. @template {{id: string, name: string}} P @param {string} name @param {P[]} people @returns {P[]} */
 export const calledIt = (name, people) => {

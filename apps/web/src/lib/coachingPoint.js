@@ -23,7 +23,7 @@
  *
  * Pure: no DOM, no clock of its own, no read (apps/web/test/coachingPoint.test.mjs).
  */
-import { bareName } from "./nameApart.js";
+import { bareName } from "./bareName.js";
 import { NEVER_ON_THE_COCKPIT } from "./cockpitNever.js";
 import { matchupFigures, matchupLine, matchupTypes } from "./captain.js";
 import { clockWords } from "./corrections.js";
