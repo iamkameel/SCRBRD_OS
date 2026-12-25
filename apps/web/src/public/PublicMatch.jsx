@@ -409,6 +409,8 @@ export function PublicMatch({ matchId, view }) {
           <MatchCardCore size="board" match={match} model={card} testid="mc-card" stateTestid="mc-status" scoresTestid="mc-scores"
             statusTestid={decided ? "mc-result" : "mc-status-line"} sideTestid="mc-side" mark={mark}
             updated={playing && data.okAt != null ? <UpdatedAgo at={data.okAt} testid="mc-updated"/> : null}>
+            {/* What the ground staff said of the ground (db/221), before the toss: the server's sentence, no name. */}
+            {data.header?.groundWord && <p data-testid="ground-word" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{data.header.groundWord}</p>}
             {/* Each super over apart and labelled (SCRBRD-114 3b), under the match's own two sides. */}
             <SuperOverScores match={match} played={played} mark={chip} markAt={markInn?.superOver ? markInn : null}/>
             {pace && <p data-testid="mc-pace" style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary, margin: 0 }}>{pace}</p>}

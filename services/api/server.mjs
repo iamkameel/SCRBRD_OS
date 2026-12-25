@@ -1360,6 +1360,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/grounds\/([^/]+)\/closures$/,                       "GET",  planner.closures],
   [/^\/api\/grounds\/([^/]+)\/closures$/,                       "POST", planner.closureAdd],
   [/^\/api\/ground-closures\/([^/]+)\/remove$/,                 "POST", planner.closureRemove],
+  [/^\/api\/grounds\/([^/]+)\/word$/,                           "POST", planner.wordSay],
+  [/^\/api\/matches\/([^/]+)\/ground-word\/wait$/,              "POST", planner.wordWait],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],

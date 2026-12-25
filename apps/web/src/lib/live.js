@@ -1487,6 +1487,7 @@ const ADAPT = {
   duty_suspensions: asDutySuspension,
   official_register: asRegisteredOfficial,
   ground_conditions: asGroundCondition,
+  ground_words: (/** @type {any} */ r) => r,
   assignments: asAssignment,
   access_log: asAccessLog,
   support_access: asSupportAccess,

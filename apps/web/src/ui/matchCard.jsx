@@ -1,5 +1,6 @@
 import { ReadState } from "./primitives.jsx";
 import { readState } from "../lib/readState.js";
+import { GroundWordLine } from "./groundWordLine.jsx";
 import { MatchCardCore, UpdatedAgo, cardFrame } from "./matchCardCore.jsx";
 
 export { UpdatedAgo };
@@ -24,5 +25,5 @@ export function MatchCard({ loading = false, error = false, onRetry = null, ...c
       </div>
     );
   }
-  return <MatchCardCore {...card}/>;
+  return <MatchCardCore ground={<GroundWordLine match={card.match}/>} {...card}/>;
 }
