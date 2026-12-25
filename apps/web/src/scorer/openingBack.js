@@ -16,7 +16,9 @@ const isNote = (e) => e?.kind === KIND.INNINGS_START && e.id == null;
  */
 export function openingSteps(events, at) {
   for (let j = at + 1; j < events.length; j++) if (standing(events[j] ?? []).some(({ ev }) => !isNote(ev))) return 0;
-  return openingToTakeBack(at > 0 ? (events[at] ?? []).filter((e) => !isNote(e)) : events[at] ?? []);
+  const log = at > 0 ? (events[at] ?? []).filter((e) => !isNote(e)) : events[at] ?? [];
+  // One with no id (a match started on this phone before they had them) cannot be undone.
+  return standing(log).every(({ ev }) => ev.id != null) ? openingToTakeBack(log) : 0;
 }
 
 /** What its key names. @param {number} at @param {{superOver?: boolean}} [o] */

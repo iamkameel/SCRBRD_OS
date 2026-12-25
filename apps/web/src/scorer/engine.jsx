@@ -1532,7 +1532,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // an id, when the chase begins.
     const sent=!!cfg.pilot&&isPilotId(cfg.matchId);
     if(sent)matchIdRef.current=cfg.matchId;
-    const stamp=(e)=>sent?{...e,id:newEventId(deviceIdRef.current,cfg.matchId)}:e;
+    // Every opening event has an id, sent or not: one without cannot be undone.
+    const stamp=(e)=>({...e,id:newEventId(deviceIdRef.current,sent?cfg.matchId:"local")});
     // Opening an innings is an event, not an object: both innings, and the
     // openers and the opening bowler, from the config (scorer/opening.js).
     const [open1,open2]=openingEvents(cfg,{intTeams:INT_TEAMS,stamp});
@@ -1789,7 +1790,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(!note)return;
     was??=mirrorOf(note);   // opened again since: the other innings says the sides
     const same=(was.battingTeam===match.team1)===(batsFirst==="home");
-    const [first,next]=same?[{...was,id:undefined},note]:swapOpenings(was,note);
+    const [open,next]=same?[was,note]:swapOpenings(was,note);
+    const first={...open,id:newEventId(deviceIdRef.current,"local")};
     setEvents(prev=>standing(prev[0]??[]).length?prev:[[...(prev[0]??[]),first],[next]]);
     if(!same)setMatch(m=>({...m,squad1:m.squad2,squad2:m.squad1,twelfth1:m.twelfth2,twelfth2:m.twelfth1,teamKey1:m.teamKey2,teamKey2:m.teamKey1}));
     const {wonBy,decision}=tossRef.current;
