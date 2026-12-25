@@ -419,6 +419,9 @@ export const NEVER_PUBLIC = Object.freeze({
   account_name_change: "N4",
   // db/230: an address put right on an account nobody had signed in to, before and after.
   account_address_change: "N4",
+  // db/233: which house a boy boards in, and from when. The office's and his
+  // family's, by functions alone; never public as a whole.
+  boarder: "N4",
 });
 
 /**

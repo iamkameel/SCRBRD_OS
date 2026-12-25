@@ -171,6 +171,16 @@ export const MODULES = {
     reads: [],
   },
   // ── end SCRBRD-124 ──
+  // BOARDING_HOUSE.md slice 1 (db/233): which boys board, and where. OFF until
+  // the platform grants it to a school that boards; a school may hide it again.
+  // No destination: the office's screen is a tab of Management, and a family
+  // reads a line on their own child. Owns no read resource: the db/233
+  // functions are the only doors, and each asks for the switch itself.
+  boarding: {
+    kind: "module", label: "Boarding",
+    capability: "boarding.house.manage",
+    reads: [],
+  },
 };
 
 /**

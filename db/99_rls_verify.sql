@@ -30959,6 +30959,35 @@ CREATE OR REPLACE FUNCTION _v219_wipe(p_match uuid) RETURNS void AS $$
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/219 (section 199) helpers ──────────────────────────────────────
 
+-- ── §213 (db/233): a boy of a side with one parent (tag p<tag>), her link checked and agreed. ──
+CREATE OR REPLACE FUNCTION _v233_boy(p_tag text, p_school uuid, p_team text) RETURNS uuid AS $$
+DECLARE v_p uuid; v_a uuid;
+BEGIN
+  INSERT INTO player (school_id, full_name, team_code, born) VALUES (p_school, 'V233 ' || initcap(p_tag), p_team, sa_today() - 13 * 365) RETURNING id INTO v_p;
+  v_a := _v212_role('p' || p_tag, 'guardian', p_school);
+  INSERT INTO assignment_subject (assignment_id, player_id, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from)
+    VALUES (v_a, v_p, 'verified', _v212_id('b_off'), now(), 'granted', 'popia-2026-01', now(), sa_today() - 30);
+  RETURN v_p;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v233_switch(p_school uuid, p_on boolean) RETURNS void AS $$
+  INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('boarding', p_school, p_on, 'Verify 233: ' || p_on)
+  ON CONFLICT (key, school_id) DO UPDATE SET granted = p_on, note = 'Verify 233: ' || p_on || clock_timestamp()
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the person signed in learns of a boy's house, by every door there is: '' is nothing.
+CREATE OR REPLACE FUNCTION _v233_sees(p_school uuid) RETURNS text AS $$
+DECLARE t text; v text := '';
+BEGIN
+  IF boarding_list(p_school) IS NOT NULL THEN v := v || ' list'; END IF;
+  IF EXISTS (SELECT 1 FROM boarders_on(p_school, sa_today())) THEN v := v || ' day'; END IF;
+  IF EXISTS (SELECT 1 FROM boarding_sheet(p_school, sa_today())) THEN v := v || ' sheet'; END IF;
+  IF EXISTS (SELECT 1 FROM my_boarding()) THEN v := v || ' mine'; END IF;
+  FOREACH t IN ARRAY ARRAY['boarder', 'boarding_house'] LOOP
+    BEGIN EXECUTE format('SELECT 1 FROM %I', t); v := v || ' table';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END LOOP;
+  RETURN btrim(v);
+END $$ LANGUAGE plpgsql;
+
 -- ┌── db/226 (section 206) helpers ──────────────────────────────────────
 -- Hurt, off the field. Its people are §190's kind (every tag here starts h), its boys §199's.
 -- What a person's word at the match, or his ending of one, comes back as.
@@ -74644,6 +74673,144 @@ $m130$;
     PERFORM _assert((SELECT count(*) FROM adult_clearance x WHERE x.person_id = PARENT) = 3 AND NOT EXISTS (SELECT 1 FROM clearance_register(sch)), '§210 (driver): her own');
   END;
   -- └── db/230 (section 210) ──────────────────────────────────┘
+  RAISE NOTICE '%', pg_temp._v_section('§213 The boarding house: which boys board (db/233)');
+  --   (off)       off by default: the office itself reads and writes nothing, and a school may hide it again
+  --   (who)       the office alone writes and reads the list: not a coach, a manager, a parent, a boy, the principal, the
+  --               director, the sports administrator, another school's office, the platform, the owner's key, a support
+  --               session or the pad; and nobody reads either table
+  --   (one)       one open place a boy; a move closes the first on the day the second starts, and both rows stay
+  --   (right)     a wrong row is withdrawn and written again; the wrong boy's is withdrawn; an end is a day after the start
+  --   (house)     one name a school; a house with boys in it is not closed; a boy of another school goes in none
+  --   (upload)    all or nothing; who is there already is left as he is
+  --   (family)    his own parent reads his house and dates; another boy's reads nothing of him, nor she before she agrees
+  --   (sheet)     the day sheet is the reader's own reads: his match and bus, not a house where nobody plays
+  --   (leaves)    his place stops on the day he leaves the school, one not begun is withdrawn, and his parent reads none
+  --   (log)       the office's read is in the access log
+  DECLARE
+    HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES uuid; OWN constant uuid := '88888888-0000-0000-0000-000000000022';
+    PLAT constant uuid := '88888888-0000-0000-0000-000000000014'; U14 constant uuid := '88888888-0000-0000-0000-00000000000b';
+    b1 uuid; b2 uuid; b3 uuid; bw uuid; h1 uuid; h2 uuid; r1 uuid; r2 uuid; ms uuid; j jsonb; r text; v text; w text; n int; t date := sa_today(); s uuid; o boolean;
+  BEGIN
+    WES := _v212_sql(format('SELECT id FROM school WHERE kind = ''school'' AND id <> %L ORDER BY code LIMIT 1', HIL))::uuid;
+    PERFORM _v212_role('b_off', 'schooladmin', HIL), _v212_role('b_offw', 'schooladmin', WES), _v212_role('b_coach', 'coach', HIL),
+            _v212_role('b_tm', 'spectator', HIL), _v212_role('b_head', 'principal', HIL), _v212_role('b_dos', 'directorofsport', HIL),
+            _v212_role('b_sport', 'sportsadmin', HIL), _v212_role('b_spec', 'spectator', HIL), _v212_role('b_med', 'medical', HIL);
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''teammanager'', %L, ''1XI'')', _v212_id('b_tm'), HIL));
+    b1 := _v233_boy('one', HIL, '1XI'); b2 := _v233_boy('two', HIL, '1XI'); b3 := _v233_boy('three', HIL, '1XI'); bw := _v233_boy('west', WES, '1XI');
+
+    -- (off)
+    PERFORM _assert(_v212_sql('SELECT enabled FROM feature_flag WHERE key = ''boarding''') = 'false', '§213 (off): boarding is on by default');
+    PERFORM _as(_v212_id('b_off'));
+    SELECT x.reason INTO r FROM boarding_house_save(NULL, HIL, 'Verify House', '06:45', '18:00') x;
+    PERFORM _assert(r = 'not_permitted' AND _v233_sees(HIL) = '', format('§213 (off): the office wrote %s and sees %s', r, _v233_sees(HIL)));
+    PERFORM _v233_switch(HIL, true), _v233_switch(WES, true);
+
+    -- (house)
+    SELECT x.ok, x.id INTO o, h1 FROM boarding_house_save(NULL, HIL, ' Verify  House ', '06:45', '18:00') x;
+    PERFORM _assert(o, '§213 (house): the office could not add one');
+    SELECT x.id INTO h2 FROM boarding_house_save(NULL, HIL, 'Verify Other', NULL, NULL) x;
+    PERFORM _assert((SELECT x.reason FROM boarding_house_save(NULL, HIL, 'VERIFY HOUSE', NULL, NULL) x) = 'already_a_house'
+      AND (SELECT x.reason FROM boarding_house_save(h2, NULL, 'verify house', NULL, NULL) x) = 'already_a_house'
+      AND (SELECT x.reason FROM boarding_house_save(h1, NULL, 'Verify House', '18:00', '06:45') x) = 'supper_before_breakfast', '§213 (house): two of one name, or supper first');
+    PERFORM _assert((SELECT x.reason FROM boarder_set(bw, h1, 'full', t) x) = 'player_unknown', '§213 (house): another school''s boy was put in it');
+
+    -- (one)
+    SELECT x.ok, x.id INTO o, r1 FROM boarder_set(b1, h1, 'full', t - 20) x;
+    PERFORM _assert(o, '§213 (one): the office could not put him down');
+    PERFORM _assert((SELECT x.reason FROM boarder_set(b1, h1, 'full', t) x) = 'already_there' AND (SELECT x.reason FROM boarder_set(b1, h2, 'full', t - 30) x) = 'overlaps',
+      '§213 (one): a second place over the first');
+    BEGIN PERFORM _v212_do(format('INSERT INTO boarder (player_id, school_id, house_id, kind, valid_from) VALUES (%L, %L, %L, ''full'', %L)', b1, HIL, h2, t)); o := true;
+    EXCEPTION WHEN unique_violation THEN o := false; END;
+    PERFORM _assert(NOT o, '§213 (one): two open rows for one boy');
+    SELECT x.id INTO r2 FROM boarder_set(b1, h2, 'weekly', t - 5) x;
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(kind || '' '' || (%L::date - valid_from) || '' '' || coalesce((%L::date - valid_until)::text, ''open''), '', '' ORDER BY valid_from) FROM boarder WHERE player_id = %L AND withdrawn_at IS NULL', t, t, b1))
+      = 'full 20 5, weekly 5 open', '§213 (one): a move did not close the first on the day the second starts');
+
+    -- (right)
+    PERFORM _assert((SELECT x.reason FROM boarder_end(r2, t - 5) x) = 'stops_before_he_starts' AND (SELECT x.reason FROM boarder_put_right(r2, h1, 'weekly', t - 10, NULL) x) = 'overlaps',
+      '§213 (right): an end before its start, or a correction over another place');
+    SELECT x.id INTO s FROM boarder_put_right(r2, h1, 'full', t - 5, NULL) x;
+    PERFORM _assert(_v212_sql(format('SELECT withdrawn_why FROM boarder WHERE id = %L', r2)) = 'put_right' AND _v212_sql(format('SELECT corrects FROM boarder WHERE id = %L', s)) = r2::text,
+      '§213 (right): the wrong row is not kept beside the right one');
+    PERFORM _assert((SELECT x.ok FROM boarder_set(b2, h1, 'full', t) x), '§213 (right): the second boy');
+    r2 := _v212_sql(format('SELECT id FROM boarder WHERE player_id = %L', b2))::uuid;
+    PERFORM _assert((SELECT x.ok FROM boarder_withdraw(r2) x) AND boarding_list(HIL)::text NOT LIKE '%' || b2 || '%', '§213 (right): the wrong boy is still down');
+    PERFORM _assert((SELECT x.reason FROM boarding_house_close(h1) x) = 'boys_in_house' AND (SELECT x.ok FROM boarding_house_close(h2) x), '§213 (house): a house closed on its boys');
+
+    -- (sheet)
+    ms := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) VALUES (%L, ''1XI'', ''Verify Visitors'', %L, ''50'', 50, ''scheduled'') RETURNING id',
+      HIL, (t::text || ' 10:00 Africa/Johannesburg')::timestamptz))::uuid;
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (%L, %L, ''home'', 1), (%L, %L, ''home'', 2)', ms, b1, ms, b3));
+    PERFORM _v212_do(format('INSERT INTO trip (match_id, school_id, depart_at, return_at) VALUES (%L, %L, %L, %L)', ms, HIL,
+      (t::text || ' 06:15 Africa/Johannesburg')::timestamptz, (t::text || ' 18:30 Africa/Johannesburg')::timestamptz));
+    SELECT string_agg(concat_ws('|', x.player_id = b1, x.house, x.side, x.opponent, x.bus, to_char(x.leaves_at AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI'), x.early_breakfast, x.late_supper), ';') INTO v
+      FROM boarding_sheet(HIL, t) x;
+    PERFORM _assert(v = 't|Verify House|1XI|Verify Visitors|t|06:15|t|t', format('§213 (sheet): %s', v));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM boarding_sheet(HIL, t + 1)), '§213 (sheet): a day nobody plays');
+
+    -- (log)
+    n := _v212_sql(format('SELECT count(*) FROM access_log WHERE person_id = %L AND school_id = %L AND %L = ANY (record_ids) AND resource LIKE ''boarding.%%''', _v212_id('b_off'), HIL, b1))::int;
+    PERFORM _assert(n >= 2, format('§213 (log): the office''s reads wrote %s rows', n));
+
+    -- (who)
+    r1 := _v212_sql(format('SELECT id FROM boarder WHERE player_id = %L AND valid_until IS NULL AND withdrawn_at IS NULL', b1))::uuid;
+    PERFORM _assert(_v233_sees(HIL) = 'list day sheet', format('§213 (who): the office sees %s', _v233_sees(HIL)));
+    FOREACH w IN ARRAY ARRAY['b_offw', 'b_coach', 'b_tm', 'b_head', 'b_dos', 'b_sport', 'b_spec', 'b_med', 'ptwo', OWN::text, PLAT::text, U14::text, 'support', 'pad'] LOOP
+      s := NULL;
+      IF w = 'support' THEN PERFORM _as(PLAT); SELECT x.id INTO s FROM support_access_begin(HIL, 'schooladmin', 'Verify 233, the office asked for a look', NULL, 60) x; PERFORM _assert(s IS NOT NULL, '§213 (who): no support session');
+      ELSIF w = 'pad' THEN PERFORM _as(_v212_id('b_off')); PERFORM set_config('app.scope', 'pad', true);
+      ELSE PERFORM _as(CASE WHEN w LIKE '88888888%' THEN w::uuid ELSE _v212_id(w) END); END IF;
+      v := _v233_sees(HIL);
+      r := concat_ws(' ', (SELECT x.reason FROM boarding_house_save(NULL, HIL, 'Verify Third', NULL, NULL) x), (SELECT x.reason FROM boarding_house_save(h1, NULL, 'Verify Third', NULL, NULL) x),
+        (SELECT x.reason FROM boarding_house_close(h1) x), (SELECT x.reason FROM boarder_set(b3, h1, 'full', t) x), (SELECT x.reason FROM boarder_end(r1, t) x),
+        (SELECT x.reason FROM boarder_put_right(r1, h1, 'weekly', t - 5, NULL) x), (SELECT x.reason FROM boarder_withdraw(r1) x),
+        (SELECT x.problem FROM boarder_upload(HIL, '[{"kind":"full"}]', true) x));
+      IF s IS NOT NULL THEN PERFORM support_access_end(s); END IF;
+      PERFORM set_config('app.scope', '', true);
+      PERFORM _assert(v = '' AND r = btrim(repeat('not_permitted ', 8)), format('§213 (who): %s sees [%s] and may [%s]', w, v, r));
+    END LOOP;
+
+    -- (family)
+    PERFORM _as(_v212_id('pone'));
+    PERFORM _assert((SELECT count(*) = 1 AND bool_and(x.player_id = b1 AND x.house = 'Verify House' AND x.kind = 'full' AND x.valid_from = t - 5 AND NOT x.self) FROM my_boarding() x) AND boarding_list(HIL) IS NULL,
+      '§213 (family): his mother does not read his house, or reads the list');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET consent_state = ''pending'' WHERE player_id = %L', b1));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_boarding()), '§213 (family): she reads it before she agrees to the terms');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET consent_state = ''granted'' WHERE player_id = %L', b1));
+
+    -- (off), again: hidden, it is gone for the family and the office, and nothing is lost
+    PERFORM _v233_switch(HIL, false);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_boarding()), '§213 (off): switched off, his family still reads it');
+    PERFORM _as(_v212_id('b_off'));
+    PERFORM _assert(_v233_sees(HIL) = '' AND (SELECT x.reason FROM boarder_set(b3, h1, 'full', t) x) = 'not_permitted', '§213 (off): switched off, the office still reads or writes it');
+    PERFORM _v233_switch(HIL, true);
+
+    -- (upload)
+    j := jsonb_build_array(jsonb_build_object('line', 1, 'player_id', b1, 'house', 'verify house', 'kind', 'full', 'from', t),
+                           jsonb_build_object('line', 2, 'player_id', b2, 'house', 'Verify House', 'kind', 'weekly', 'from', t));
+    SELECT string_agg(coalesce(x.problem, x.note, 'ok'), ' ' ORDER BY x.line) INTO v
+      FROM boarder_upload(HIL, j || jsonb_build_array(jsonb_build_object('line', 3, 'player_id', b3, 'house', 'No Such House', 'kind', 'full', 'from', t),
+        jsonb_build_object('line', 4, 'player_id', b2, 'house', 'Verify House', 'kind', 'full', 'from', t), jsonb_build_object('line', 5, 'player_id', bw, 'house', 'Verify House', 'kind', 'full', 'from', t)), true) x;
+    PERFORM _assert(v = 'already_there ok no_such_house twice_in_list player_unknown' AND _v212_sql(format('SELECT count(*) FROM boarder WHERE player_id = %L AND withdrawn_at IS NULL', b2)) = '0',
+      format('§213 (upload): %s, or a list with a wrong line was part saved', v));
+    PERFORM boarder_upload(HIL, j, false);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM boarder WHERE player_id = %L AND withdrawn_at IS NULL', b2)) = '0', '§213 (upload): a check saved it');
+    PERFORM boarder_upload(HIL, j, true);
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(kind, '' '' ORDER BY kind) FROM boarder WHERE player_id IN (%L, %L) AND withdrawn_at IS NULL AND valid_until IS NULL', b1, b2)) = 'full weekly'
+      AND _v212_sql(format('SELECT count(*) FROM boarder WHERE player_id = %L AND withdrawn_at IS NULL', b1)) = '2', '§213 (upload): the list did not go in as it was checked');
+
+    -- (leaves)
+    PERFORM _assert((SELECT x.ok FROM boarder_set(b3, h1, 'full', t) x), '§213 (leaves): the third boy');
+    PERFORM _v212_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, %L, ''moved'', %L), (%L, %L, %L, ''moved'', %L)',
+      b1, HIL, t - 1, _v212_id('b_off'), b3, HIL, t - 1, _v212_id('b_off')));
+    PERFORM _assert(_v212_sql(format('SELECT (%L::date - valid_until)::text FROM boarder WHERE id = %L', t, r1)) = '1' AND _v212_sql(format('SELECT withdrawn_why FROM boarder WHERE player_id = %L', b3)) = 'left_school',
+      '§213 (leaves): his place goes on after he has left');
+    PERFORM _assert(boarding_list(HIL)::text NOT LIKE '%' || b1 || '%' AND (SELECT x.reason FROM boarder_set(b1, h1, 'full', t) x) = 'has_left', '§213 (leaves): the office still lists him, or may add him');
+    PERFORM _as(_v212_id('pone'));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_boarding()), '§213 (leaves): his mother still reads a house');
+  END;
+  -- └── db/233 (section 213) ──────────────────────────────────────────
+
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;

@@ -23,6 +23,9 @@ select x.* from ask, lateral (
   union all select 'team sheet', m.starts_at::date, concat_ws(', ', 'v ' || m.opponent, 'batting ' || q.batting_no, case when q.captain then 'captain' end, case when q.withdrawn then 'withdrawn' end)
     from match_squad q join match m on m.id = q.match_id where q.player_id = boy
   union all select 'contact', null::date, concat_ws(', ', p.address, p.houseatschool, p.email, p.phone) from player p where p.id = boy
+  union all select 'boarding', b.valid_from, concat_ws(', ', h.name, b.kind || ' boarder', 'until ' || b.valid_until, case b.withdrawn_why when 'put_right' then 'taken off: put right'
+      when 'never_there' then 'taken off: written down by mistake' when 'left_school' then 'taken off: he left first' end)
+    from boarder b join boarding_house h on h.id = b.house_id where b.player_id = boy
   union all select 'training', z.starts_at::date, z.title || ', ' || a.status from training_attendance a join training_session z on z.id = a.session_id where a.player_id = boy
   union all select 'nominated', n.created_at::date, n.kind from recognition_nomination n where n.nominee_player_id = boy
   union all select 'side', t.joined_on, t.team_code || coalesce(' until ' || t.left_on, '') from team_membership t where t.player_id = boy
