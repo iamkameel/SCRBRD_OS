@@ -11,9 +11,11 @@
 --
 -- WHAT THIS CHANGES
 --   ~ bowling_breach_watch()   the day's count asks only for the matches of that
---                              day with a ball of his in the log. The rest of its
---                              body is not touched: the spell, the words, who is
---                              told, and a breach taken back.
+--                              day with a ball of his in the log. The spell, the
+--                              words and a breach taken back are not touched.
+--                              And a boy on no side who passes his limit: a side's
+--                              notice can't be written with no side on it, so his
+--                              ball was refused. It goes to the side he bowls for.
 -- The answer is the same: an over is his only through a ball that names him, so
 -- a match with none can add none. §2 checks that on the database it is pasted into.
 -- No table, index, policy, trigger, role or capability changes, and no row is written.
@@ -47,6 +49,17 @@ DECLARE
                   = (SELECT (m.starts_at AT TIME ZONE 'Africa/Johannesburg')::date FROM match m WHERE m.id = NEW.match_id)
             GROUP BY b.match_id))
    GROUP BY o.bowled_on;$now$;
+  -- Whose notice it is, and to whom.
+  c_him CONSTANT text := $was$  IF NOT FOUND THEN RETURN NEW; END IF;
+$was$;
+  c_side CONSTANT text := $now$  IF NOT FOUND THEN RETURN NEW; END IF;
+  -- db/228: his side; for a boy on none, the side he is bowling for, whose coach can take him off. A notice with
+  -- no side at all is the school's: it never refuses the ball.
+  v_side := coalesce(p.team_code, (SELECT CASE WHEN m.school_id = p.school_id THEN m.team_code ELSE m.away_team_code END FROM match m WHERE m.id = NEW.match_id));
+$now$;
+  c_to CONSTANT text := $was$VALUES (p.school_id, p.team_code, 'team', 'welfare', 'high',$was$;
+  c_told CONSTANT text := $now$VALUES (p.school_id, v_side, CASE WHEN v_side IS NULL THEN 'school' ELSE 'team' END, 'welfare', 'high',$now$;
+  c_vars CONSTANT text := 'v_id uuid; v_words text;';
 BEGIN
   IF to_regprocedure('toss_taken_back(uuid)') IS NULL THEN
     RAISE EXCEPTION 'db/228 needs db/227: paste it first';
@@ -54,21 +67,25 @@ BEGIN
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'ball_event'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/228: run this as the schema owner (current_user is %), not as the application', current_user;
   END IF;
-  IF h = '9f5ead04c6e0e28a638ff701f840d310' THEN RETURN; END IF;
+  IF h = 'b5800416aa5b70c83732aeb6a772ad90' THEN RETURN; END IF;
   IF h IS DISTINCT FROM '568818646550ecacb9b19251d75a0b94' THEN
     RAISE EXCEPTION 'db/228: bowling_breach_watch() is neither db/223''s nor this file''s (%); read what changed it before pasting', h;
   END IF;
   v_def := replace(pg_get_functiondef('bowling_breach_watch()'::regprocedure), E'\r', '');
   v_n := (length(v_def) - length(replace(v_def, c_was, ''))) / length(c_was);
   IF v_n <> 1 THEN RAISE EXCEPTION 'db/228: the day''s count is in bowling_breach_watch() % times, not once', v_n; END IF;
-  EXECUTE replace(v_def, c_was, c_now);
+  IF (length(v_def) - length(replace(v_def, c_him, ''))) <> length(c_him) OR (length(v_def) - length(replace(v_def, c_to, ''))) <> 2 * length(c_to)
+     OR (length(v_def) - length(replace(v_def, c_vars, ''))) <> length(c_vars) THEN
+    RAISE EXCEPTION 'db/228: whom bowling_breach_watch() tells is not where db/223 left it';
+  END IF;
+  EXECUTE replace(replace(replace(replace(v_def, c_was, c_now), c_him, c_side), c_to, c_told), c_vars, c_vars || ' v_side text;');
 END $body$;
 
 -- ── 2 · What this file promised, checked in the same paste ─────────
 DO $check$
 DECLARE v_n integer;
 BEGIN
-  IF pg_temp._v228_fold() IS DISTINCT FROM '9f5ead04c6e0e28a638ff701f840d310' THEN
+  IF pg_temp._v228_fold() IS DISTINCT FROM 'b5800416aa5b70c83732aeb6a772ad90' THEN
     RAISE EXCEPTION 'db/228: bowling_breach_watch() is not this file''s body after the paste (%)', pg_temp._v228_fold();
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = 'bowling_breach_watch()'::regprocedure AND p.prosecdef

@@ -74022,6 +74022,7 @@ $m130$;
   --   (day)   his overs in two matches of one day are counted together; those of another day are not
   --   (his)   no over in any log belongs to a bowler no ball of that match names, so the count misses none
   --   (one)   the watch asks for that day's matches alone, and is closed as it was
+  --   (side)  a boy on no side past his limit: his ball is taken, and the coach of the side he bowls for is told
   -- MUTATIONS (the live function, each red at its named line): only this match's log
   -- counted → (day) the second match; db/223's body again → (one).
   DECLARE
@@ -74057,6 +74058,12 @@ $m130$;
     PERFORM _assert((SELECT p.prosecdef AND p.prosrc ~ 'o\.match_id = ANY \(ARRAY\(' FROM pg_proc p WHERE p.oid = 'bowling_breach_watch()'::regprocedure),
       '§208 (one): the watch reads every match there is');
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'bowling_breach_watch()', 'EXECUTE'), '§208 (one): the application may call it');
+
+    -- (side)
+    boy := _v212_sql(format('INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born) SELECT p.school_id, NULL, ''Verify TwoTwoEight Boy'', 228, ''bowler'', p.born + 1 FROM player p WHERE p.id = %L RETURNING id', boy));
+    PERFORM _v212_do(format(f_over, m[1], 100, boy, 6 * (lim + 1)));
+    w := _v212_sql(format('SELECT string_agg(n.team_code || '' '' || n.scope_level, '','') FROM notification n WHERE n.subject_person_id = %L AND n.kind = ''welfare''', boy));
+    PERFORM _assert(w ~ '^1XI team(,1XI team)*$', format('§208 (side): a boy on no side past his limit: told %s', w));
   END;
   -- └── db/228 (section 208) ─────────────────────────────────────────
 
