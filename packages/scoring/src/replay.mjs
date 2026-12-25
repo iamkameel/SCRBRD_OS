@@ -38,6 +38,7 @@ import { KIND, BALL_TYPE, isLegal, normaliseDismissal, chargedToBowler, standsOn
 import { NB_RUNS, runsToBowler, boundaryHit, givesFreeHit } from "./events.mjs";
 import { countsInOver, FACES_NEXT, isWicketBall, fieldersFit } from "./events.mjs";
 import { OVER_CALL, isFairBall, isUmpiresBall, toOverEnd } from "./events.mjs";
+import { standing, voidedIds } from "./undo.mjs";
 import { lawsEdition, LAWS_EDITION } from "./edition.mjs";
 import { conditionsOf, freeHit, oversPerInnings } from "./conditions.mjs";
 import { CAPTURE_PROFILE } from "./placement.mjs";
@@ -1368,13 +1369,11 @@ function foldLog(events, ctx, carried) {
   // Voiding a void does nothing on purpose. Undoing an undo means appending
   // the original event again; the log records what the scorer did, in order,
   // and is not a stack.
-  const voided = voidedTargets(events);
-  inn.voided = voided.size;
-  for (const ev of events) {
-    if (ev.kind === KIND.VOID) continue;
-    if (ev.id != null && voided.has(ev.id)) continue;
-    apply(ev);
-  }
+  //
+  // An approved correction's void carries the ball as it should have been,
+  // and that stands in the old one's place: standing() (undo.mjs).
+  inn.voided = voidedIds(events).size;
+  for (const { ev } of standing(events)) apply(ev);
   settleInnings(inn);
   return inn;
 }
@@ -1400,28 +1399,18 @@ function foldLog(events, ctx, carried) {
  */
 export function* foldSteps(events, { carried = 0, ctx = {} } = {}) {
   const { inn, apply } = inningsFolder(withEdition(ctx, events), carried);
-  const voided = voidedTargets(events);
-  inn.voided = voided.size;
-  for (let index = 0; index < events.length; index++) {
-    const ev = events[index];
-    if (ev.kind === KIND.VOID) continue;
-    if (ev.id != null && voided.has(ev.id)) continue;
+  inn.voided = voidedIds(events).size;
+  const steps = standing(events);
+  for (let k = 0; k < steps.length; k++) {
+    const { ev, index } = steps[k];
     apply(ev);
+    // What a correction's plan adds beside a ball is the ball's, not an event of its own.
+    if (steps[k + 1]?.index === index && ev.kind !== KIND.BALL) continue;
+    if (steps[k + 1]?.index === index) { apply(steps[k + 1].ev); k++; }
     yield { ev, index, inn };
   }
   settleInnings(inn);
   return inn;
-}
-
-/**
- * The targets of every void in this log.
- * @param {LogEvent[]} events
- */
-function voidedTargets(events) {
-  /** @type {Set<string>} */
-  const voided = new Set();
-  for (const ev of events) if (ev.kind === KIND.VOID && ev.target != null) voided.add(ev.target);
-  return voided;
 }
 
 /** What the fold settles once the events are in. Idempotent.
@@ -1942,13 +1931,9 @@ export class MatchFold {
   _refold(b) {
     const { inn, apply } = inningsFolder(this.ctx, b.carried);
     b.inn = inn; b.apply = apply;
-    b.voided = voidedTargets(b.events);
+    b.voided = voidedIds(b.events);
     inn.voided = b.voided.size;
-    for (const ev of b.events) {
-      if (ev.kind === KIND.VOID) continue;
-      if (ev.id != null && b.voided.has(ev.id)) continue;
-      apply(ev);
-    }
+    for (const { ev } of standing(b.events)) apply(ev);
   }
 
   /** Extend the fold with an event the log has just accepted.

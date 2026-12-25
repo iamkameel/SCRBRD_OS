@@ -8,7 +8,7 @@ import {
   DISMISSAL, DISMISSAL_LABEL, RETIRE_REASON, BOWLER_CHANGE_REASON, isMidOver, scoringReadiness, SCORING_BLOCK, lawsRefusal, REFUSAL_TEXT, LOCAL_ONLY,
   lastUndoableIndex, likelyCause, keeper as keeperEvent, keeperOf,
 } from "@scrbrd/scoring";
-import { lawsEdition, conditionsOf, describeResult, isWicketBall, boundaryHit } from "@scrbrd/scoring";
+import { voidedIds, lawsEdition, conditionsOf, describeResult, isWicketBall, boundaryHit } from "@scrbrd/scoring";
 import {
   chaseOf, eligibilityNotes, matchChaseOf, isSuperOver, pairPlace, superOverChaseStart, superOverFirstStart, superOverInPlay,
   superOverOffer, superOversOf, superOverTitle, NOT_RECORDED_WORDS, UMPIRES_DECIDE_WORDS,
@@ -3229,7 +3229,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const finishAs=fixtureEnd?finishOffer(match?.schoolId,match?.teamCode):null;
     const gateBack=finishAs&&finishAs!=="finish"&&onExit?onExit:null;
     // The balls that stand on this pad's log (a ball taken back by undo is voided, not counted).
-    const voided=new Set(events.flat().filter(e=>e?.kind==="void").map(e=>e.target));
+    const voided=voidedIds(events.flat().filter(Boolean));
     const ballsHere=events.flat().filter(e=>e?.kind==="ball"&&!voided.has(e.id)).length;
     return (<SideNameContext.Provider value={nameSide}>
       <div style={{minHeight:"100vh",background:D.base,padding:"24px",display:"flex",flexDirection:"column",alignItems:"center"}}>

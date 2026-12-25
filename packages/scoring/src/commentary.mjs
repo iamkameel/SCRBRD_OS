@@ -63,6 +63,7 @@ import { KIND, BALL_TYPE, ILLEGAL, NB_RUNS, RUN_OUT_END, DISMISSAL, INNINGS_END_
 import { deriveMatch, foldSteps, penaltyCredits, retirementDismissal, isMaiden, fmtOvers, isKeeperRef, keeperOf } from "./replay.mjs";
 import { countsInOver, isFairBall, isUmpiresBall, OVER_CALL, isWicketBall, boundaryHit } from "./events.mjs";
 import { deriveFacts, MOMENT_KIND } from "./facts.mjs";   // Recognition R1: the milestones are the facts'
+import { standing } from "./undo.mjs";
 import { positionName, sectorOf, batHandOf, SECTORS } from "./placement.mjs";
 import { SHOT_WORDS, NO_STROKE, SECTOR_WORDS } from "./words.mjs";
 import { revisedTargetSuffix } from "./result.mjs";   // SCRBRD-130 R1
@@ -961,17 +962,8 @@ const REVISION_REASON_WORDS = Object.freeze({
  * @returns {(index: number) => LogEvent | null}
  */
 function countedAfter(evs) {
-  /** @type {Set<string>} */
-  const voided = new Set();
-  for (const e of evs) if (e.kind === KIND.VOID && e.target != null) voided.add(e.target);
-  return (index) => {
-    for (let i = index + 1; i < evs.length; i++) {
-      const e = evs[i];
-      if (e.kind === KIND.VOID || e.kind === KIND.DRINKS || (e.id != null && voided.has(e.id))) continue;
-      return e;
-    }
-    return null;
-  };
+  const steps = standing(evs);
+  return (index) => steps.find((s) => s.index > index && s.ev.kind !== KIND.DRINKS)?.ev ?? null;
 }
 
 /**

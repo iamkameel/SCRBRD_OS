@@ -38,6 +38,7 @@
  */
 import { deriveMatch, overEnded, revisedTargetMethod } from "./replay.mjs";
 import { KIND, OVER_CALL } from "./events.mjs";
+import { voidedIds } from "./undo.mjs";
 import { parAt } from "./venue.mjs";
 import { dlsParAt, resourcesOf, DLS_STATUS } from "./dls.mjs";
 
@@ -83,16 +84,17 @@ export function rrrTrend(now, before) {
 }
 
 /** @param {any[]} events */
-const voidedOf = (events) => new Set(events.filter((e) => e?.kind === "void").map((e) => e.target));
+const voidedOf = (events) => /** @type {Set<unknown>} */ (voidedIds(events.filter(Boolean)));
 
 /**
- * The log folded to (and including) event `i`, as it now stands: a void, and
- * whatever any void in the whole log undoes, left out — so a ball voided
+ * The log folded to (and including) event `i`, as it now stands: whatever any
+ * void in the whole log undoes left out, and a corrected ball corrected — so a ball voided
  * later is not in an earlier over's figure, as it is not in the over itself.
  * @param {any[]} events  @param {number} i  @param {any} ctx  @param {Set<unknown>} voided
  */
 const foldTo = (events, i, ctx, voided) =>
-  deriveMatch(events.slice(0, i + 1).filter((e) => e?.kind !== "void" && !voided.has(e?.id)), ctx).innings;
+  // The voids are kept, wherever they come: a corrected ball reads as corrected here too.
+  deriveMatch(events.filter((e, k) => (k <= i ? !voided.has(e?.id) : e?.kind === KIND.VOID)), ctx).innings;
 
 /**
  * Each completed over of innings `n` (its place in deriveMatch()'s list), and

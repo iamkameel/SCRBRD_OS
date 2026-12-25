@@ -92,15 +92,80 @@ export function boundaryOf(outbox) {
   };
 }
 
+/** What a correction says instead of the ball, and what it leaves as it was: read off the log's voids.
+ *  @param {LogEvent[]} events */
+function corrections(events) {
+  /** @type {Map<string, any>} */ const last = new Map();
+  /** @type {Map<number, any>} */ const plans = new Map();   // each innings' last
+  for (const ev of /** @type {any[]} */ (events)) {
+    if (ev?.kind !== KIND.VOID) continue;
+    if (ev.target != null) last.set(ev.target, ev.replacement ?? null);
+    if (ev.plan != null) plans.set(ev.innings ?? 0, ev.plan);
+  }
+  const all = [...plans.values()];
+  /** @type {{patch: Record<string, any>, skip: string[]}} */
+  const plan = { patch: Object.assign({}, ...all.map((p) => p.patch)), skip: all.flatMap((p) => p.skip ?? []) };
+  return { last, plan };
+}
+
 /**
- * Ids this log has already undone.
+ * Ids this log has already undone. A ball an approved correction replaced
+ * still counts, in its own place; one bowled after the chase was won does not.
  * @param {LogEvent[]} [events]
  * @returns {Set<string>}
  */
 export function voidedIds(events = []) {
+  const { last, plan } = corrections(events);
   /** @type {Set<string>} */
-  const out = new Set();
-  for (const ev of events) if (ev.kind === KIND.VOID && ev.target != null) out.add(ev.target);
+  const out = new Set(plan.skip);
+  for (const [id, r] of last) if (r == null) out.add(id); else out.delete(id);
+  return out;
+}
+
+/** What a ball keeps when a correction replaces it: where and when it was bowled, and by whom. */
+const PLACE = ["id", "seq", "innings", "kind", "clientTs", "striker", "nonStriker", "bowler", "captureProfile"];
+
+/**
+ * THE LOG AS IT COUNTS: one innings' events (or a match's) in order, with the
+ * voids applied. The one reading of a void: every fold is of this list.
+ *
+ * An undo's void takes its event out. An approved correction's void carries
+ *   replacement  the ball as it should have been. It stands in the old one's
+ *                place, under its id; the last approved word on a ball stands.
+ *   plan         what keeps every other ball as it was bowled (correction.mjs
+ *                works it out). The innings' last plan is the whole of it:
+ *     patch[id]    fields one event reads with: a seal's corrected figures, a
+ *                  chase's target, the mark on a ball the umpire's count added
+ *                  (Law 17.5), and
+ *                    pair      who was at each end for this ball: said, by name
+ *                    overCall  the umpire's word on the over straight after it
+ *     skip[]       events that count for nobody: balls bowled after a chase
+ *                  was already won (Law 16.6)
+ * `pair` and `overCall` become the events the pad writes for the same facts, so
+ * the fold has no second rule. Those carry no id, and `index` is their ball's.
+ *
+ * @param {LogEvent[]} events
+ * @returns {{ev: LogEvent, index: number}[]}
+ */
+export function standing(events) {
+  const gone = voidedIds(events);
+  const { last, plan } = corrections(events);
+  /** @type {{ev: any, index: number}[]} */
+  const out = [];
+  for (let index = 0; index < events.length; index++) {
+    /** @type {any} */ let ev = events[index];
+    if (ev.kind === KIND.VOID || (ev.id != null && gone.has(ev.id))) continue;
+    const r = ev.id == null ? null : last.get(ev.id);
+    if (r != null) {
+      ev = { ...Object.fromEntries(PLACE.filter((k) => ev[k] !== undefined).map((k) => [k, ev[k]])), ...r, corrected: true };
+    }
+    const p = ev.id == null ? null : plan.patch[ev.id];
+    const { pair, overCall: call, ...rest } = p ?? {};
+    if (p != null) ev = { ...ev, ...rest };
+    if (pair != null) out.push({ ev: { kind: KIND.BATTERS, innings: ev.innings, ...pair }, index });
+    out.push({ ev, index });
+    if (call != null) out.push({ ev: { kind: KIND.OVER_CALL, innings: ev.innings, call }, index });
+  }
   return out;
 }
 
