@@ -3706,6 +3706,16 @@ export const READ_QUERIES = {
   },
 
   /**
+   * Where children keep off, and until when (db/231): one sentence for each
+   * feed or spray that still stands, under facility.read at the ground's own
+   * school. No name and no product. The log itself is GET /api/ground-work.
+   */
+  ground_keep_off: {
+    text: `select ground_id as "groundId", work_id as "workId", until, sentence from ground_keep_off()`,
+    params: () => [],
+  },
+
+  /**
    * Career figures, derived from the ball log and never stored.
    *
    * The scope is the point, not a caveat. These read ball_event_live, which is

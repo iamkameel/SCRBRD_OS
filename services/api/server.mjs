@@ -1386,6 +1386,11 @@ const PLAYER_ROUTES = [
   [/^\/api\/ground-closures\/([^/]+)\/remove$/,                 "POST", planner.closureRemove],
   [/^\/api\/grounds\/([^/]+)\/word$/,                           "POST", planner.wordSay],
   [/^\/api\/matches\/([^/]+)\/ground-word\/wait$/,              "POST", planner.wordWait],
+  // The ground staff's log (db/231): what was done, when, and by whom.
+  [/^\/api\/ground-work$/,                                    "GET",  planner.workList],
+  [/^\/api\/ground-work\/([^/]+)\/undo$/,                    "POST", planner.workUndo],
+  [/^\/api\/grounds\/([^/]+)\/work$/,                        "POST", planner.workRecord],
+  [/^\/api\/grounds\/([^/]+)\/ground-staff$/,                "GET",  planner.workStaff],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
@@ -1941,6 +1946,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // The ground staff's log and the staff to enter it for (db/231): grounds, work and staff names; no child.
+  planner.workList, planner.workStaff,
   // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
   fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.

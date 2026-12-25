@@ -74,7 +74,7 @@ const WALKS = [
   "owner-recovery",
   // Pre-match: who can play, naming the side, calling the toss, and the
   // conditions both sides play in.
-  "availability", "squad", "toss", "conditions",
+  "availability", "squad", "toss", "conditions", "ground-log",
   // A parent who hasn't answered (PARENT_UNANSWERED step 2, db/201): the 72-
   // and 24-hour reminders to verified, agreed guardians and never the boy, an
   // answer stopping them, a move re-arming them, a fixture called off sending

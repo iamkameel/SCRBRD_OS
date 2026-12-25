@@ -47,6 +47,12 @@ import { safeErr } from "../log-safe.mjs";
 
 /** The word's refusals (db/221), by status; anything else is a 422. @type {Record<string, number>} */
 const WORD_STATUS = { not_permitted: 403, no_such_ground: 404, word_moved: 409 };
+/** The log's (db/231), the same. @type {Record<string, number>} */
+const WORK_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_entry: 404 };
+/** What an entry may say (db/231 decides what fits which kind), and nothing else it is sent. */
+const WORK_WORDS = ["kind", "part", "method", "answer", "note", "byId", "byName", "corrects"];
+const WORK_NUMBERS = ["minutes", "mm", "weightKg", "heightMm", "agoMs"];
+const WORK_INSTANTS = ["keepOffUntil", "rainFrom", "rainTo"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // An instant must say which zone it is in, as the engine requires.
@@ -818,6 +824,67 @@ export function plannerRoutes({ pool, secret }) {
         const { rows: [r] } = await client.query(`select ground_word_wait($1, $2) as code`, [id, word]);
         if (r.code !== "done" && r.code !== "already") throw err(r.code, WORD_STATUS[r.code] ?? 422);
         return { ok: true };
+      });
+    }),
+
+    // GET /api/ground-work[?groundId=&days=] → { entries: [...] }
+    //   The ground staff's log (db/231), newest first, for facility.manage at the ground's school: the last `days`
+    //   (14, at most 400), and the few older entries his screen starts from. Undone and corrected ones say so.
+    //   Anybody else is refused: not_permitted. No location is held, and nothing here counts what was not done.
+    workList: handle(async (req) => {
+      const ground = req.query?.groundId ? uuid(req.query.groundId) : null;
+      const days = Number(req.query?.days ?? 14);
+      if (!Number.isInteger(days) || days < 1 || days > 400) throw err("days_invalid", 400);
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(`select * from ground_work_list($1, $2)`, [ground, days]);
+        return { entries: rows.map((r) => ({ id: r.id, groundId: r.ground_id, kind: r.kind, part: r.part, method: r.method, minutes: r.minutes,
+          mm: r.mm == null ? null : Number(r.mm), weightKg: r.weight_kg, heightMm: r.height_mm, wet: r.wet, answer: r.answer, note: r.note,
+          keepOffUntil: r.keep_off_until, rainFrom: r.rain_from, rainTo: r.rain_to, doneAt: r.done_at, saidAt: r.said_at, doneBy: r.done_by,
+          enteredBy: r.entered_by, mine: r.mine, own: r.own, corrects: r.corrects, correctedBy: r.corrected_by, undoneAt: r.undone_at })) };
+      });
+    }),
+
+    // POST /api/grounds/:id/work { key, kind, …, heldMs, agoMs?, corrects?, byId? | byName? } → { id, doneAt }
+    //   One thing done (db/231). `key` is made on the phone and is the entry's id, so a resend is one row; `heldMs` is
+    //   how long the phone kept it, `agoMs` how long before he tapped it was done.
+    //   refusals: not_permitted, no_such_ground, no_such_entry, entry_invalid, who_invalid, too_old, already_corrected, already_undone
+    workRecord: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      /** @type {Record<string, any>} */ const entry = {};
+      for (const k of WORK_WORDS) if (b[k] != null) { if (typeof b[k] !== "string" || b[k].length > 500) throw err("entry_invalid", 400); entry[k] = b[k]; }
+      for (const k of WORK_NUMBERS) if (b[k] != null) { if (!Number.isFinite(b[k])) throw err("entry_invalid", 400); entry[k] = k === "mm" ? Math.round(b[k] * 10) / 10 : Math.round(b[k]); }
+      for (const k of WORK_INSTANTS) if (b[k] != null) entry[k] = instantOf(b[k], "entry_invalid");
+      for (const k of ["wet", "safeNow"]) if (b[k] != null) { if (typeof b[k] !== "boolean") throw err("entry_invalid", 400); entry[k] = b[k]; }
+      if (!UUID.test(String(b.key ?? "")) || [entry.byId, entry.corrects].some((x) => x != null && !UUID.test(x))) throw err("entry_invalid", 400);
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select code, done_at from ground_work_record($1, $2, $3, $4)`, [b.key, id, JSON.stringify(entry), held]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, WORK_STATUS[r.code] ?? 422);
+        return { id: b.key, doneAt: r.done_at };
+      });
+    }),
+
+    // POST /api/ground-work/:id/undo { heldMs } → { ok }
+    //   His own, until midnight of the day he made it; kept, and struck through.
+    //   refusals: not_permitted, no_such_entry, day_over, already_corrected
+    workUndo: handle(async (req) => {
+      const id = idOf(req);
+      const held = Number.isFinite(req.body?.heldMs) ? Math.max(0, Math.round(req.body.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select ground_work_undo($1, $2) as code`, [id, held]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, WORK_STATUS[r.code] ?? 422);
+        return { ok: true };
+      });
+    }),
+
+    // GET /api/grounds/:id/ground-staff → { staff: [{ id, name }] }
+    //   Who the office may enter it for: the ground staff at that school, to facility.manage there; to anybody else, none.
+    workStaff: handle(async (req) => {
+      const id = idOf(req);
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(`select id, name from ground_work_staff($1)`, [id]);
+        return { staff: rows };
       });
     }),
 
