@@ -17256,7 +17256,9 @@ BEGIN
          || 'family_register_claim(uuid,date),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
-         || 'honour_stamp(),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
+         -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
+         -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
+         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
          || 'lift_contacts(uuid),lift_seat_decline(uuid),lift_seat_withdraw(uuid),match_award(uuid,uuid,jsonb),'
@@ -25339,7 +25341,7 @@ END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- Hilton 1XI coach; 'ds' Hilton's director of sport; 'ump' an official
 -- appointed M1's umpire; 'third' a scorer at a third school; 'spect' a
 -- Westville spectator; 'pupil' a Westville boy with his own account.
-CREATE OR REPLACE FUNCTION _v195_stage() RETURNS jsonb AS $$
+CREATE OR REPLACE FUNCTION _v195_stage(p_tag text DEFAULT '') RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
@@ -25347,12 +25349,12 @@ DECLARE
   v_third uuid; v_boy uuid;
   ids jsonb; m1 uuid; m2 uuid; m3 uuid; m5 uuid; m6 uuid;
 BEGIN
-  INSERT INTO school (code, name, kind, province) VALUES ('V95', 'Verify OneNinetyFive School', 'school', 'KwaZulu-Natal')
+  INSERT INTO school (code, name, kind, province) VALUES ('V95' || p_tag, 'Verify OneNinetyFive School' || p_tag, 'school', 'KwaZulu-Natal')
   RETURNING id INTO v_third;
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (WES, '1XI', 'Verify OneNinetyFive Boy', 95, 'batter', make_date(extract(year FROM sa_today())::int - 16, 3, 1))
+  VALUES (WES, '1XI', 'Verify OneNinetyFive Boy' || p_tag, 95, 'batter', make_date(extract(year FROM sa_today())::int - 16, 3, 1))
   RETURNING id INTO v_boy;
-  ids := _v71_people('v195', ARRAY[
+  ids := _v71_people('v195' || p_tag, ARRAY[
     ARRAY['away',  'scorer',          WES::text,     '1XI', ''],
     ARRAY['away2', 'scorer',          WES::text,     '1XI', ''],
     ARRAY['pen',   'scorer',          HIL::text,     '',    ''],
@@ -73916,7 +73918,7 @@ $m130$;
     PERFORM _assert(v = 'locked', '§207 (second): the toss changed with an innings played');
 
     -- (away)
-    y := _v195_stage(); PERFORM _v195_switch(true); m2 := (y->>'M1')::uuid; aw := (y->>'away')::uuid;
+    y := _v195_stage('B'); PERFORM _v195_switch(true); m2 := (y->>'M1')::uuid; aw := (y->>'away')::uuid;
     PERFORM _as(aw); PERFORM set_config('app.device_id', 'v227-away', true);
     PERFORM _v195_host_toss(m2, (y->>'hc')::uuid);
     SELECT * INTO r FROM scoring_claim(m2, 'v227-away');
@@ -74019,6 +74021,56 @@ $m130$;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.scope', '', true);
   -- └── db/224 (section 204) ─────────────────────────────────────────
+
+  -- ┌── db/228 (section 208) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§208 The bowling watch reads one day (db/228)');
+  --   (day)   his overs in two matches of one day are counted together; those of another day are not
+  --   (his)   no over in any log belongs to a bowler no ball of that match names, so the count misses none
+  --   (one)   the watch asks for that day's matches alone, and is closed as it was
+  --   (side)  a boy on no side past his limit: his ball is taken, and the coach of the side he bowls for is told
+  -- MUTATIONS (the live function, each red at its named line): only this match's log
+  -- counted → (day) the second match; db/223's body again → (one).
+  DECLARE
+    boy uuid; lim integer; m uuid[] := '{}'; v uuid; t timestamptz; w text;
+    f_over text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, bowler_id, payload)
+      SELECT %1$L, ''11111111-1111-1111-1111-111111111111'', %2$s * 6 + g, 1, 0, (SELECT u.id FROM app_user u WHERE u.email = ''scorer@example.invalid''), ''v228'', ''v228-'' || %1$L || ''-'' || (%2$s * 6 + g), %2$s * 6 + g, now(), ''ball'', ''run'', 0, %3$L, ''{}''
+        FROM generate_series(1, %4$s) g';
+    f_day text := 'SELECT string_agg(b.overs || '' of '' || b.allowed || '' on '' || b.bowled_on, '', '') FROM bowling_breach b WHERE b.bowler_id = %L AND b.kind = ''day'' AND b.bowled_on = ''2026-03-07''';
+  BEGIN
+    boy := _v212_sql('SELECT p.id FROM player p, LATERAL bowling_directive_for(p.id, date ''2026-03-07'') d
+      WHERE p.school_id = ''11111111-1111-1111-1111-111111111111'' AND p.team_code IS NOT NULL AND d.max_overs_per_day IS NOT NULL ORDER BY d.max_overs_per_day, p.id LIMIT 1');
+    PERFORM _assert(boy IS NOT NULL, '§208: no boy in the seed has a limit for the day');
+    lim := _v212_sql(format('SELECT d.max_overs_per_day FROM bowling_directive_for(%L, date ''2026-03-07'') d', boy));
+    -- A morning and an afternoon match on one day, and one the day before.
+    FOREACH t IN ARRAY ARRAY['2026-03-07 08:00+02', '2026-03-07 14:00+02', '2026-03-06 14:00+02']::timestamptz[] LOOP
+      v := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (''11111111-1111-1111-1111-111111111111'', ''1XI'', ''V228'', %L, ''cricket'', ''T20'', 50, ''scheduled'') RETURNING id', t));
+      m := m || v;
+    END LOOP;
+
+    -- (day)
+    PERFORM _v212_do(format(f_over, m[3], 0, boy, 6));
+    FOR i IN 0 .. lim - 1 LOOP PERFORM _v212_do(format(f_over, m[1], i, boy, 6)); END LOOP;
+    PERFORM _assert(_v212_sql(format(f_day, boy)) IS NULL, format('§208 (day): at his limit of %s, with one the day before, he is over it: %s', lim, _v212_sql(format(f_day, boy))));
+    PERFORM _v212_do(format(f_over, m[2], 0, boy, 1));
+    w := _v212_sql(format(f_day, boy));
+    PERFORM _assert(w IS NOT DISTINCT FROM format('%s of %s on 2026-03-07', lim + 1, lim), format('§208 (day): the second match of the day: %s', w));
+
+    -- (his)
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM bowler_over o WHERE NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.bowler_id = o.bowler_id AND b.match_id = o.match_id AND b.kind IN (''ball'', ''over_call''))') = '0',
+      '§208 (his): an over belongs to a bowler no ball of that match names');
+
+    -- (one)
+    PERFORM _assert((SELECT p.prosecdef AND p.prosrc ~ 'o\.match_id = ANY \(ARRAY\(' FROM pg_proc p WHERE p.oid = 'bowling_breach_watch()'::regprocedure),
+      '§208 (one): the watch reads every match there is');
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'bowling_breach_watch()', 'EXECUTE'), '§208 (one): the application may call it');
+
+    -- (side)
+    boy := _v212_sql(format('INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born) SELECT p.school_id, NULL, ''Verify TwoTwoEight Boy'', 228, ''bowler'', p.born + 1 FROM player p WHERE p.id = %L RETURNING id', boy));
+    PERFORM _v212_do(format(f_over, m[1], 100, boy, 6 * (lim + 1)));
+    w := _v212_sql(format('SELECT string_agg(n.team_code || '' '' || n.scope_level, '','') FROM notification n WHERE n.subject_person_id = %L AND n.kind = ''welfare''', boy));
+    PERFORM _assert(w ~ '^1XI team(,1XI team)*$', format('§208 (side): a boy on no side past his limit: told %s', w));
+  END;
+  -- └── db/228 (section 208) ─────────────────────────────────────────
 
   -- ┌── db/229 (section 209) ─────────────────────────────────────────
   RAISE NOTICE '%', pg_temp._v_section('§209 Where he is going, who drives, who is on the bus (db/229)');

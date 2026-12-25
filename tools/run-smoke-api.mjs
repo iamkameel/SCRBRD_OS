@@ -530,6 +530,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // holds, a match resumed after a reload with its unsent events counted,
   // the empty state, and a coach kept on the day sheet.
   "browser-scorer-home",
+  // Balls send themselves: keyed with no signal, the pad closed, sent from
+  // Today when it returns; two matches, a moved pen, a signed-out phone, two tabs.
+  "browser-self-send",
   // Kameel's Today and Matches of 17 Dec: Start scoring opens the fixture, Needs an outcome, To confirm, one of
   // each on Today, Unfinished on this phone with a Discard that asks, the DSO card's links; demo and signed in.
   "browser-scorer-today",

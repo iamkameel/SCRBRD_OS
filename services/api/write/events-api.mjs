@@ -949,6 +949,12 @@ export function correctionOf(rows, ctx, { target, asked, id = "ask" }) {
   const events = rows.map(fromRow);
   const law = amendmentRefusal(new MatchFold(events, ctx).view(), /** @type {any} */ ({ kind: KIND.VOID, target, innings: events.find((e) => e.id === target)?.innings ?? 0 }));
   if (law) return { ok: false, reason: "laws_refused", law, text: REFUSAL_TEXT[law] ?? law };
+  const sent = standing(events).find((s) => s.ev.id === target)?.ev;
+  // A scorebook's summary is the whole of its innings: taken out so the book can be read again, it moves no ball.
+  if (asked == null && sent?.kind === KIND.INNINGS_SUMMARY) {
+    const voids = [{ innings: sent.innings ?? 0, target, neverBowled: true }];
+    return { ok: true, voids, rows: standingRows(rows, ctx, correctionVoids(/** @type {any} */ (voids), `amendment:${id}`, "amendment")), head: Number(rows[rows.length - 1].seq) };
+  }
   const plan = planCorrection(events, ctx, { target, ...(asked ?? { neverBowled: true }) });
   // Nothing else moves: each innings' plan is the one an earlier correction already left.
   const left = (/** @type {number} */ i) => /** @type {any} */ (events.filter((e) => /** @type {any} */ (e).plan != null && (e.innings ?? 0) === i).pop())?.plan ?? { patch: {}, skip: [] };

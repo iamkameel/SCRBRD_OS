@@ -18,8 +18,8 @@
  *      in points), by the league only; withdrawn with a note.
  *   E. A re-fix: M1's table figures from version 2 (a win worth 5), with a
  *      reason; the row says the conditions were adjusted.
- *   F. A correction: the scorer asks for the chase's last ball to be voided,
- *      the director of sport approves; M1 becomes no result and the table
+ *   F. A correction: a request that doesn't say what the ball was is declined; the
+ *      scorer asks for the six it was, the director of sport approves; M1 is tied and the table
  *      follows on the next read; the audit line names both results.
  *   G. Signed out: the published competition's table and the served
  *      fixture's result — sides, never a boy, never a reason.
@@ -244,17 +244,22 @@ try {
   // ── F ──────────────────────────────────────────────────────────
   group("F. A correction flips a result, and the table follows");
   const target = s1.keys[s1.keys.length - 2];   // the chase's last ball, before its seal
-  const reqd = await api(`/api/matches/${M1.id}/amendments`, { method: "POST", token: scorer, body: { targetKey: target, reason: "the last ball was a dead ball" } });
+  // A request that says only that the ball was wrong: taken out alone it would move the over, so it is refused in words and nothing moves (db/224).
+  const bare = await api(`/api/matches/${M1.id}/amendments`, { method: "POST", token: scorer, body: { targetKey: target, reason: "the last ball was wrong" } });
+  const not = await api(`/api/amendments/${bare.body?.id}/decide`, { method: "POST", token: sarah, body: { approve: true } });
+  ok("a request that doesn't say what the ball was: not approved, and told to ask again", bare.status === 200 && not.body?.ok === false && not.body.reason === "moves_the_overs" && /ask for the correction again/.test(not.body.text), show(not));
+  ok("...it is declined", (await api(`/api/amendments/${bare.body?.id}/decide`, { method: "POST", token: sarah, body: { approve: false, note: "say what it was" } })).body?.ok === true);
+  const reqd = await api(`/api/matches/${M1.id}/amendments`, { method: "POST", token: scorer, body: { targetKey: target, reason: "the last ball went for six; the book has a dot", ball: { type: BALL_TYPE.RUN, value: 6 } } });
   const dec = await api(`/api/amendments/${reqd.body?.id}/decide`, { method: "POST", token: sarah, body: { approve: true, note: "agreed with both umpires" } });
   ok("the scorer asks, the director of sport approves", reqd.status === 200 && dec.body?.ok === true, `${show(reqd)} ${show(dec)}`);
   const after = await api(`/api/matches/${M1.id}/result`, { token: sarah });
-  ok("M1 is now no result: the chase was never completed", after.body?.result?.outcome === "no_result" && after.body.result.text === "No result", show(after));
+  ok("M1 is now tied: six off the last ball", after.body?.result?.outcome === "tie" && after.body.result.text === "Match tied", show(after));
   const b5 = await st();
   ok("the table follows on the next read: Westville top",
-     line(b5.body) === "Westville 1st XI=3,1,0,1,1,8,1 Hilton 1st XI=2,0,0,1,1,4,2 Hilton 2nd XI=1,0,1,0,0,0,3", line(b5.body));
+     line(b5.body) === "Westville 1st XI=3,1,0,2,0,8,1 Hilton 1st XI=2,0,0,2,0,4,2 Hilton 2nd XI=1,0,1,0,0,0,3", line(b5.body));
   const [audit] = await q(`select detail from scoring_audit where match_id = $1 and event = 'amendment_approved'`, [M1.id]);
   ok("the audit line names the result before and after",
-     audit?.detail?.outcome_before === "home_win" && audit.detail.outcome_after === "no_result" && audit.detail.result_changed === true
+     audit?.detail?.outcome_before === "home_win" && audit.detail.outcome_after === "tie" && audit.detail.result_changed === true
      && audit.detail.result_hash_after === after.body.result.resultHash && audit.detail.result_hash_before !== audit.detail.result_hash_after,
      JSON.stringify(audit?.detail));
 
