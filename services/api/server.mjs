@@ -1035,6 +1035,9 @@ const MATCH_ROUTES = [
   // toss, for the shot and the field on every ball. match_capture_request()
   // decides who and when.
   [/^\/api\/fixtures\/([^/]+)\/capture-profile$/,  "POST", fixtures.captureProfile],
+  // db/225: the coach's call on his own side's friendly, on the day.
+  [/^\/api\/fixtures\/([^/]+)\/on-the-day$/,       "GET",  fixtures.onTheDay],
+  [/^\/api\/fixtures\/([^/]+)\/on-the-day$/,       "POST", fixtures.decideOnTheDay],
   // A side of the fixture on the public pages (SCRBRD-083). fixture_publish()
   // (db/47) decides who: broadcast.publish at THAT side's school and team.
   // Not module-gated, like the fixture itself: publishing is off by default
@@ -1924,6 +1927,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
+  fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.

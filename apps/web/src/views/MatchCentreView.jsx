@@ -4,6 +4,7 @@ import { useTheme } from "../design/theme.js";
 import { humanDate } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
 import { canScore, holdsCapability } from "../rbac/index.js";
+import { DayCall } from "./dayCall.jsx";
 import { couldAskProMode, profile, schoolsWhere } from "../lib/session.js";
 import { ENTERABLE, mayEnterScoring } from "../lib/enterScoring.js";
 import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
@@ -275,7 +276,9 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     // The list rework (16 Dec 2026): the fixture's inspector, which a tap on its card opened beside the list, is
     // its page's Match details tab now, with the fixture's tools that followed it, unchanged. It draws no header and
     // no "Open match": the page is the match (inspector/Inspector.jsx).
-    const details = (
+    const details = (<>
+      {/* His own side's friendly, on the day (db/225): first, for a morning with rain in it. Nothing for anybody else. */}
+      {fresh.live&&<DayCall key={`day-${fresh.id}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>}
       <Inspector match={fresh} role={role} nonce={matchesNonce} scores={enters} decided={decidedOn(fresh, fold)}
         onArrange={()=>setScheduleOpen(true)} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
         {/* Rescheduling and calling off — fixture.update, at the HOST's
@@ -322,7 +325,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             only when the API lists the fixture's imports (module on,
             this person's to see); see views/scorebook.jsx. */}
         <ErrorBoundary name="scorebook"><ScorebookPanel match={fresh} onOpen={(id)=>setSbOpen({ id, match: fresh })}/></ErrorBoundary>
-      </Inspector>
+      </Inspector></>
     );
     return (
       <>

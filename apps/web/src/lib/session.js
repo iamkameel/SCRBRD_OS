@@ -283,6 +283,18 @@ export function couldAskProMode(schoolId, teamCode) {
 }
 
 /**
+ * Is this fixture his to call off on the day alone (db/225): fixture.cancel at
+ * its home side, and not the calendar's fixture.update, whose holder has the
+ * whole control? What to OFFER; fixture_day_decide() decides.
+ * @param {string} schoolId @param {string} teamCode
+ */
+export function couldDecideToday(schoolId, teamCode) {
+  const has = (/** @type {string} */ cap) => (_profile?.assignments ?? []).some((a) => roleGrants(a.role, cap)
+    && (a.school == null || a.school === schoolId) && (a.team == null || a.team === teamCode));
+  return has("fixture.cancel") && !has("fixture.update");
+}
+
+/**
  * May this person confirm the result of this fixture (redesign slice 4;
  * DESIGN_DIRECTION Q2, Kameel, 20 Nov 2026: "the coach confirms the result")?
  * Confirming is db/130's finish: scoring.finalise at the home side. The coach,

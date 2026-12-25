@@ -374,7 +374,7 @@ function useCorrections(match, on, seen) {
     if (!on) { setList(null); return undefined; }
     let cancelled = false;
     api(`/api/matches/${match.id}/corrections`)
-      .then((d) => { if (!cancelled) setList({ amendments: d?.amendments ?? [], held: d?.held ?? [] }); })
+      .then((d) => { if (!cancelled) setList({ mayAsk: d?.mayAsk === true, amendments: d?.amendments ?? [], held: d?.held ?? [] }); })
       .catch(() => { if (!cancelled) setList(null); });
     return () => { cancelled = true; };
   }, [match.id, on, seen, n]);
@@ -868,7 +868,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               </ErrorBoundary>
               <OfficialPanel official={official} step={officialStep} setStep={setOfficialStep} result={result}/>
               <PotmPanel potm={potm}/>
-              <ConfirmScorecardPrompt match={match} role={role} commentary={commentary} innings={played} onFiled={corrections.reload}
+              <ConfirmScorecardPrompt match={match} role={role} commentary={commentary} innings={played} mayAsk={corrections.list?.mayAsk} onFiled={corrections.reload}
                 official={official.data} onConfirm={() => setOfficialStep("confirm")}/>
             </>
           )}
