@@ -947,7 +947,10 @@ export function correctionOf(rows, ctx, { target, asked, id = "ask" }) {
   const law = amendmentRefusal(new MatchFold(events, ctx).view(), /** @type {any} */ ({ kind: KIND.VOID, target, innings: events.find((e) => e.id === target)?.innings ?? 0 }));
   if (law) return { ok: false, reason: "laws_refused", law, text: REFUSAL_TEXT[law] ?? law };
   const plan = planCorrection(events, ctx, { target, ...(asked ?? { neverBowled: true }) });
-  const plain = plan.ok && plan.voids.length === 1 && !Object.keys(plan.voids[0].plan.patch).length && !plan.voids[0].plan.skip.length;
+  // Nothing else moves: each innings' plan is the one an earlier correction already left.
+  const left = (/** @type {number} */ i) => /** @type {any} */ (events.filter((e) => /** @type {any} */ (e).plan != null && (e.innings ?? 0) === i).pop())?.plan ?? { patch: {}, skip: [] };
+  const same = (/** @type {any} */ p) => JSON.stringify([Object.entries(p.patch).filter(([k]) => k !== target), p.skip]);
+  const plain = plan.ok && plan.voids.every((v) => same(v.plan) === same(left(v.innings)));
   // A fair ball with others bowled after it: taking it out moves their places in the over, and it may only have been another ball.
   const log = standing(events), at = log.findIndex((s) => s.ev.id === target), was = log[at]?.ev;
   const fair = was?.kind === KIND.BALL && isFairBall(was) && log.slice(at + 1).some((s) => s.ev.kind === KIND.BALL && s.ev.innings === was.innings);
