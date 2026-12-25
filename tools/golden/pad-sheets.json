@@ -9,6 +9,7 @@
   "innings": 0,
   "kind": "innings_start",
   "overs": 20,
+  "side": "listed",
   "squad": [
    {
     "batHand": "R",

@@ -60,7 +60,7 @@ Before match 1:
 - [ ] The export read by the office and the DSO against the school's court orders and family instructions, before it is uploaded (`PILOT_LOAD.md`, "Linking parents")
 - [ ] Staff, boys and parents loaded (`PILOT_LOAD.md`), read back by the office and the DSO
 - [ ] Every listed parent who has signed in with Google is let in by somebody who did not list her: the principal, the director of sport or a colleague at the office, on People, after phoning her
-- [ ] Each Friday, the principal or the DSO has read the week's parent links
+- [ ] Each Friday, the principal or the DSO has read the parent links nobody has read yet (**Parent links to read**)
 - [ ] Every boy playing has a parent's agreement
 - [ ] Two scorers have each scored a practice match and done one handover
 - [ ] Two people who can confirm a result, named

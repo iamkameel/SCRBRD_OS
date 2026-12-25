@@ -3,11 +3,14 @@
  *
  *   GET  /api/players/:id/parent-links-note    what a person linking a parent
  *        reads first: whether his parents are linked by the office only, who
- *        set that and when, and the last day a link to him ended. Never why.
+ *        set that and when, and the last day a link to him ended, never why; his
+ *        side, and his year of birth where the reader may read his age.
  *   POST /api/players/:id/parent-links-mark { on }   set or end the mark.
+ *   GET  /api/parent-links/:school                   what nobody has read, the
+ *        oldest twenty-five, and how many there are.
  *   GET  /api/parent-links/:school?to=YYYY-MM-DD     the seven days to a date.
- *   POST /api/parent-links/:school/read { to, made, ended }
- *        "I have read these": the ids the screen showed.
+ *   POST /api/parent-links/:school/read { made, ended }
+ *        "I have read these": the ids the screen showed, twenty-five at the most.
  *
  * Every decision is a db/216 function's, under the caller's identity. A caller
  * who may not know of the mark is answered as for a boy who is not there: the
@@ -30,7 +33,8 @@ const REFUSALS = {
   already_marked:  [409, "He is already marked. Nothing was changed."],
   not_marked:      [409, "He is not marked now. Nothing was changed."],
   not_permitted:   [403, "The principal or the safeguarding officer reads these. The office can see them, not sign them."],
-  nothing_to_read: [409, "There is nothing here for you to sign. A link you made or ended yourself is read by somebody else."],
+  nothing_to_read: [409, "There is nothing here for you to sign. A link you made or ended yourself, or one to a child of yours, is read by somebody else."],
+  too_many:        [422, "Twenty-five at a time. Nothing was recorded: read the page again."],
 };
 const refuse = (/** @type {string} */ code) => { const [status, words] = REFUSALS[code] ?? [422, "That could not be done."]; return err(code, status, words); };
 
@@ -56,9 +60,9 @@ export function parentLinksRoutes({ pool, secret }) {
   return {
     note: handle(async (client, req) => {
       const { rows: [n] } = await client.query(
-        `select office_only, set_on::text as set_on, set_by_name, ended_on::text as ended_on from guardian_link_note($1)`, [idOf(req)]);
+        `select office_only, set_on::text as set_on, set_by_name, ended_on::text as ended_on, team_code, born_year from guardian_link_note($1)`, [idOf(req)]);
       if (!n) throw notFound();
-      return { officeOnly: n.office_only, setOn: n.set_on, setBy: n.set_by_name, endedOn: n.ended_on };
+      return { officeOnly: n.office_only, setOn: n.set_on, setBy: n.set_by_name, endedOn: n.ended_on, team: n.team_code, bornYear: n.born_year };
     }),
 
     mark: handle(async (client, req) => {
@@ -69,25 +73,28 @@ export function parentLinksRoutes({ pool, secret }) {
       return { ok: true, officeOnly: req.body.on };
     }),
 
-    week: handle(async (client, req) => {
+    // Without a day: what nobody has read, oldest first. With one: that week, to look back on.
+    links: handle(async (client, req) => {
       const school = idOf(req), to = dayOf(req.query?.to);
       const { rows: [w] } = await client.query(
-        `select w.may_sign, least(coalesce($2::date, sa_today()), sa_today())::text as to_on,
+        `select w.may_sign, w.waiting, w.elsewhere, sa_today()::text as today, least(coalesce($2::date, sa_today()), sa_today())::text as to_on,
                 (least(coalesce($2::date, sa_today()), sa_today()) - 6)::text as from_on
            from guardian_links_waiting($1) w`, [school, to]);
       if (!w) throw notFound();
-      const { rows } = await client.query(
-        `select what, link_id, happened_at, player_name, team_code, parent_name, address, door, by_name, yours, read_by_name, read_at
-           from guardian_links_week($1, $2::date)`, [school, to]);
-      return { from: w.from_on, to: w.to_on, maySign: w.may_sign === true, rows: rows.map((/** @type {any} */ r) => ({
-        what: r.what, id: r.link_id, at: r.happened_at, player: r.player_name, team: r.team_code, parent: r.parent_name, address: r.address,
-        door: r.door, by: r.by_name, yours: r.yours, readBy: r.read_by_name, readAt: r.read_at })) };
+      const cols = "what, link_id, happened_at, player_name, team_code, parent_name, address, door, by_name, yours, family, read_by_name, read_at";
+      const { rows } = to
+        ? await client.query(`select ${cols} from guardian_links_week($1, $2::date)`, [school, to])
+        : await client.query(`select ${cols} from guardian_links_unread($1)`, [school]);
+      return { ...(to ? { from: w.from_on, to: w.to_on } : { today: w.today }), maySign: w.may_sign === true, waiting: w.waiting, elsewhere: w.elsewhere,
+        rows: rows.map((/** @type {any} */ r) => ({
+          what: r.what, id: r.link_id, at: r.happened_at, player: r.player_name, team: r.team_code, parent: r.parent_name, address: r.address,
+          door: r.door, by: r.by_name, yours: r.yours, family: r.family, readBy: r.read_by_name, readAt: r.read_at })) };
     }),
 
     read: handle(async (client, req) => {
       const b = req.body || {};
-      const { rows: [r] } = await client.query(`select ok, reason from guardian_links_read($1, $2::date, $3::uuid[], $4::uuid[])`,
-        [idOf(req), dayOf(b.to), idsOf(b.made), idsOf(b.ended)]);
+      const { rows: [r] } = await client.query(`select ok, reason from guardian_links_read($1, $2::uuid[], $3::uuid[])`,
+        [idOf(req), idsOf(b.made), idsOf(b.ended)]);
       if (!r?.ok) throw refuse(r?.reason ?? "not_permitted");
       return { ok: true };
     }),

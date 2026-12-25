@@ -7,7 +7,7 @@
     {"route":"/api/export/players","covered":["player.biometric.read","player.identity.read"],"roles":["schooladmin","superadmin"],"component":"none: no screen asks for it"},
     {"route":"/api/family-list/:id","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/familyList.jsx#SchoolFamilyList"},
     {"route":"/api/family-list/:id/redact","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/familyList.jsx#SchoolFamilyList"},
-    {"route":"/api/parent-links/:id","covered":["guardian.link.manage","safeguarding.concern.read"],"roles":["dso","principal","schooladmin"],"component":"apps/web/src/views/parentLinks.jsx#SchoolWeek"},
+    {"route":"/api/parent-links/:id","covered":["guardian.link.manage","safeguarding.concern.read"],"roles":["dso","principal","schooladmin"],"component":"apps/web/src/views/parentLinks.jsx#useLinks"},
     {"route":"/api/players/:id/date-of-birth/changes","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/playeredit.jsx#CorrectBirthday"},
     {"route":"/api/players/:id/leave-preview","covered":["guardian.link.manage"],"roles":["schooladmin"],"component":"apps/web/src/views/playerleave.jsx#RecordLeaving"},
     {"route":"/api/players/:id/own-signin","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/ownsignin.jsx#OfficeOwnSignIn"},

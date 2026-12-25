@@ -11,7 +11,7 @@ const shelf = new Map();
 globalThis.localStorage = /** @type {any} */ ({
   getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); },
 });
-const { GROUND_KEYS, PITCH_KEYS, dropKept, forgetInHand, keepChanges, keepClosure, keptFor, laidOver, sendKept, tapped, unrefuse, stillToSend, wholeRow } =
+const { GROUND_KEYS, PITCH_KEYS, dropKept, forgetInHand, keepChanges, keepClosure, keepWord, keptFor, laidOver, sendKept, tapped, unrefuse, stillToSend, wholeRow } =
   await import("../src/lib/groundKept.js");
 
 const T0 = Date.parse("2026-12-19T06:00:00Z");
@@ -175,10 +175,35 @@ test("opened again while its closure was on its way, the ground is open", async 
   assert.equal(s.closures.length, 0);
 });
 
-test("the ground staff's screen makes its five reads and no other", () => {
+test("the ground staff's screen makes its six reads and no other", () => {
   const src = readFileSync(new URL("../src/views/grounds/keeperday.jsx", import.meta.url), "utf8");
   const live = [...src.matchAll(/\b(?:useLive|useRows|readLive|readOnce|row)\("([a-z_]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(live)].sort(), ["ground_conditions", "grounds", "matches", "pitch_report"]);
+  assert.match(src, /useGroundWords\(\)/, "the sixth, through the page's one read of it (lib/groundWord.js)");
   const paths = [...src.matchAll(/`(\/api\/[^`]+)`/g)].map((m) => m[1].replace(/\$\{[^}]+\}/g, ":id"));
   assert.deepEqual(paths.sort(), ["/api/ground-closures/:id/remove", "/api/grounds/:id/closures"]);
+});
+
+test("two words said with no signal both go, in the order said, each with how long it waited", async () => {
+  const s = server();
+  /** @type {any[]} */ const sent = [];
+  s.wire.post = async (path, body) => { sent.push({ path, ...body }); return { wordId: "w", stands: true }; };
+  const now = Date.now();
+  keepWord("p1", { groundId: "g1", day: "2026-12-19", word: "not_yet", nextAt: "2026-12-19T05:30:00.000Z" }, now - 600000);
+  keepWord("p1", { groundId: "g1", day: "2026-12-19", word: "ready" }, now - 60000);
+  assert.equal(stillToSend(keptFor("p1")), true);
+  await sendKept("p1", s.wire);
+  assert.deepEqual(sent.map((x) => x.word), ["not_yet", "ready"]);
+  assert.ok(sent[0].heldMs >= 600000 && sent[0].heldMs < 660000 && sent[1].heldMs < 120000, "the time he said it, not the time it went");
+  assert.notEqual(sent[0].key, sent[1].key);
+  assert.equal(stillToSend(keptFor("p1")), false);
+});
+
+test("a word whose answer was lost is sent again under the same key", async () => {
+  const s = server();
+  /** @type {string[]} */ const keys = [];
+  s.wire.post = async (_path, body) => { keys.push(body.key); if (keys.length === 1) throw new Error("lost"); return { wordId: "w" }; };
+  keepWord("p1", { groundId: "g1", day: "2026-12-19", word: "ready" }, Date.now());
+  await sendKept("p1", s.wire); await sendKept("p1", s.wire);
+  assert.equal(keys.length, 2); assert.equal(keys[0], keys[1]);
 });

@@ -175,6 +175,16 @@ const practiceIds = () => page.evaluate(async () => {
   return keys.map(String).filter((k) => k.startsWith("practice:meta:")).map((k) => k.slice("practice:meta:".length));
 });
 
+/** The phone as he sees it, in both themes, where FIRST_SCORE_SHOTS names a folder. */
+const shotBoth = async (/** @type {string} */ name) => {
+  const dir = process.env.FIRST_SCORE_SHOTS;
+  if (!dir) return;
+  for (const colorScheme of /** @type {const} */ (["dark", "light"])) {
+    await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250);
+    await page.screenshot({ path: `${dir}/first-${name}-${colorScheme}.png` });
+  }
+};
+
 const UID = `walk-first-${RUN}`, EMAIL = `walk.first.${RUN}@example.invalid`;
 try {
   for (let i = 0; i < 60; i++) {
@@ -285,7 +295,37 @@ try {
   ok("...no batter or bowler on the home's Board", !/No\. \d/.test(await tid(`now-${id}-board`).innerText()));
   const f4 = await floors('[data-testid="pending-requests"]');
   ok("the home with a match on it: nothing under 12px, nothing under 44px", floorsOk(f4), [...f4.small, ...f4.tiny].join(" | "));
+  // A newer SCRBRD wrote something in this log that this phone cannot read.
   phase = "pad";
+  const later = (/** @type {boolean} */ put) => page.evaluate(async ({ id, put }) => {
+    const db = await new Promise((res, rej) => { const q = indexedDB.open("scrbrd"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    const kv = () => db.transaction("kv", "readwrite").objectStore("kv");
+    const all = (/** @type {any} */ q) => new Promise((res) => { q.onsuccess = () => res(q.result); });
+    let n = 0;
+    for (const k of await all(kv().getAllKeys())) {
+      if (!String(k).includes(id)) continue;
+      const v = /** @type {any} */ (await all(kv().get(k)));
+      if (!Array.isArray(v?.events?.[0])) continue;
+      v.events[0] = v.events[0].filter((/** @type {any} */ e) => e.kind !== "from_a_later_scrbrd");
+      n = v.events[0].length;
+      if (put) v.events[0].push({ kind: "from_a_later_scrbrd", innings: 0, id: "later-1", clientTs: Date.now() });
+      await all(kv().put(v, k));
+    }
+    db.close();
+    return n;
+  }, { id, put });
+  const kept = await later(true);
+  await tap(`now-${id}-open`);
+  ok("a log this phone cannot read all of: Update SCRBRD, and no score and no keys", kept > 0 && await until(() => has("pad-update"))
+     && !(await has("pad-keys")) && !(await has("pad-board")) && /Every ball saved on this phone stays\./.test(await tid("pad-update").innerText()), (await text()).slice(0, 300));
+  const f4b = await floors("body");
+  ok("...nothing under 12px, nothing under 44px, no sideways scroll", floorsOk(f4b) && await noSideways(), [...f4b.small, ...f4b.tiny].join(" | "));
+  await shotBoth("update");
+  await tap("pad-update-now");
+  await page.waitForTimeout(2500);
+  ok("...its button opens SCRBRD afresh, with every event still on the phone", !(await has("pad-update")) && (await later(false)) === kept);
+  if (await until(() => has("login-title"), 5000)) await google(idToken(UID, EMAIL));
+  ok("the match is still under Now", await until(() => has(`now-${id}`)), (await text()).slice(0, 300));
   await tap(`now-${id}-open`);
   await until(() => has("pad-titlebar"));
   await ensureBasic();
@@ -300,8 +340,18 @@ try {
   await click(/Start 2nd Innings/); await page.waitForTimeout(700);
   await posButton("Away No. 1").click({ timeout: 3000 }); await page.waitForTimeout(400);
   await posButton("Away No. 2").click({ timeout: 3000 }); await page.waitForTimeout(400);
+  const faces = async () => (await tid("faces-first").innerText().catch(() => "")).replace(/\s+/g, " ").trim();
+  ok("before ball one, who faces is read back", (await faces()) === "Away No. 1 faces the first ball. Right? No, Away No. 2 does", await faces());
+  await shotBoth("faces-first");
+  await tap("faces-first-swap");
+  ok("...and put right in one tap", (await faces()) === "Away No. 2 faces the first ball. Right? No, Away No. 1 does", await faces());
+  await tap("faces-first-swap");
   await posButton("Home No. 1").click({ timeout: 3000 }); await page.waitForTimeout(600);
   await ensureBasic();
+  await tap("key-wide");
+  ok("on a wide the keys say what they add: +0 first", (await tid("extra-run-0").innerText()).trim() === "+0" && (await tid("extra-run-1").innerText()).trim() === "+1");
+  await shotBoth("wide-keys");
+  await tap("key-undo");
   ok("the chase is on: need 15 off 6", /Need 15 off 6/.test(await text()), (await text()).slice(0, 300));
   ok("...and Join it is not offered during it", !(await has("pad-join-school")));
   for (const k of ["run-6", "run-6", "run-4"]) await tap(k);

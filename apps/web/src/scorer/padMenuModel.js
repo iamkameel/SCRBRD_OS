@@ -47,7 +47,7 @@ export function padMenuGroups(s) {
     // Four all run, or runs with overthrows, are the runs and no boundary.
     { id: "pad-not-boundary", label: "Runs, not a boundary", hint: "All run, or with overthrows: 4 to 7." },
     { id: "pad-penalty", label: "Penalty runs", hint: "Five runs the umpires award to either side" },
-    { id: "pad-short-run", label: "Short run", hint: "Five to the fielding side. The ball counts." },
+    { id: "pad-short-run", label: "Deliberate short running", hint: "Five to the fielding side. The ball counts." },
     { id: "pad-suspend", label: "Umpire suspended the bowler", hint: "Another bowler finishes the over." },
     s.suspensions > 0 && !s.demo && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
   ];

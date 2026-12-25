@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { addDays, dateStr, humanDate, today } from "../lib/format.js";
@@ -35,10 +35,14 @@ import { scoresItHere } from "../lib/enterScoring.js";
 import { useDutyScorerHere, useLogOnThisPhone } from "../lib/scoringHere.js";
 import { LastMatch } from "./cockpit/RecentMatches.jsx";
 import { NeedsYou } from "./needsyou.jsx";
+import { GroundDecide } from "./grounds/worddecide.jsx";
 import { DsoCard } from "./family/dso.jsx";
 import { useFollowed } from "../lib/follow.js";
 import { useMatchCards } from "../lib/matchCards.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
+
+// What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
+const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
 //  THE DAY SHEET (DESIGN_DIRECTION §5) — replaces the KPI dashboard.
@@ -376,7 +380,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
             )) : (
               <div style={{ display: "flex", flexDirection: "column", gap: T.space.sm }}>
                 {out.map((i) => (
-                  <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm }}>
+                  <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: T.space.sm }}>
                     <span style={{ ...T.role.body, color: T.content.primary }}>{i.name}</span>
                     <span style={{ ...T.role.body, color: T.content.secondary }}>{i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
                   </div>
@@ -674,7 +678,10 @@ function DashboardView({ role, onNav, onOpenScorer }) {
     <DaySheet role={role} live={matchesAreLive || signedIn()} liveMatch={liveMatch} board={board} boardState={liveScore}
       liveInnings={liveInnings} liveResult={signedIn() ? liveScore.result : null} liveConditions={signedIn() ? liveScore.conditions : null} nowLine={nowLine} nowAction={nowAction} nowAlso={nowAlso} openMatch={openMatch} liveAt={liveScore.at}
       news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
-      lead={fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
+      lead={<>
+        {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
+        {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} onNav={onNav}/></div></Suspense>}
+      </>}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}
       reads={reads} off={off} onRetry={() => setNonce((n) => n + 1)}
@@ -684,8 +691,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
       // His side plays today and has not started: the match card leads, and Needs you sits under it (§3.3). A match
       // already live keeps its board above both.
       needsYouAfterNext={!!(signedIn() && next && isMatchDay(next, Date.now()) && cockpitGate(assignments, next))}
-      needsYou={signedIn() ? <NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
-        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/> : null}
+      needsYou={signedIn() ? <><GroundDecide matches={MATCHES} onOpen={openMatch}/><NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
+        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/></> : null}
       nextFold={signedIn() && next ? <MatchDayCard matches={MATCHES} onNav={onNav} only={next.id}/> : null}
       matchDay={signedIn() ? <MatchDayCard matches={MATCHES} onNav={onNav} skip={next?.id ?? null}/> : null}
       lastMatch={signedIn() ? <><LastMatch matches={MATCHES} role={role} onNav={onNav}/><RecentMatches matches={MATCHES} onNav={onNav}/></> : null}

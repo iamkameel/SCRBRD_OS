@@ -39,6 +39,7 @@ export const GUARDIAN_TERMS = Object.freeze({
   sections: Object.freeze([
     { heading: null,
       paragraphs: [
+        "You are his **parent or legal guardian**, and the Google account you are signed in with is your own.",
         "You agree for **one child, at one school**, on your own link to him. The school is responsible for his record; SCRBRD runs the app for it. His other parent agrees for herself.",
       ] },
     { heading: "What we keep about him",
@@ -289,6 +290,7 @@ export function guardianLinkWords(e, { child, guardian }) {
     second_step_needed: LOCKED_ACT,
     not_permitted: `You may not do this for ${child}. Only the people at his school who look after guardian links may. Nothing was changed.`,
     guardian_link_yours: `You linked ${guardian} to ${child}, so somebody else checks it: the principal, or a colleague at the office, here on ${child}'s Edit Profile. Nothing was changed.`,
+    guardian_own_family: `You are family of ${child}, so somebody else at the school checks this link. Nothing was changed.`,
     account_has_no_school: `${guardian}'s account isn't at any school yet, so it can't be linked by hand. Ask them to sign in and ask the school first. Nothing was changed.`,
     self_verified: "You cannot verify your own link. Ask a colleague at the office. Nothing was changed.",
     no_pending_link: `${guardian} has no link to ${child} waiting to be verified. It may already be verified, or ${guardian} was never linked to ${child}. Nothing was changed.`,

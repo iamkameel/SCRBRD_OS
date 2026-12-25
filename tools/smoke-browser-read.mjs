@@ -296,6 +296,15 @@ try {
   ok("she removes it: retired in the database, gone from the screen",
      (await owner.query(`select active from emergency_contact where id = $1`, [changed[1]?.id])).rows[0]?.active === false
      && !/\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")));
+  // Remove sits beside Change: a number removed by mistake comes back in one tap, on the same card, not from memory.
+  await ptid("contact-put-back").click({ timeout: 4000 }).catch(() => {});
+  await afterReads(parent.page, 1500);
+  const back = (await owner.query(`select id, name, phone from emergency_contact where player_id = $1 and priority = 2 and active`, [PILLAY])).rows;
+  ok("...removed by mistake, one tap puts the same person and number back",
+     back.length === 1 && back[0].phone === "+27 31 000 0099" && /\+27 31 000 0099/.test(await ptid("who-to-ring").innerText().catch(() => "")), JSON.stringify(back));
+  ok("...and the offer goes once it is taken", (await ptid("contact-put-back").count()) === 0);
+  await ptid(`contact-retire-${back[0]?.id}`).click({ timeout: 4000 }).catch(() => {});
+  await afterReads(parent.page, 1500);
 
   // ── P7b: his record, the ID number's first six digits and never the rest ──
   await ptid(`family-open-record-${PILLAY}`).click({ timeout: 4000 }).catch(() => {});
@@ -3898,7 +3907,7 @@ try {
            && /The Information Regulator of South Africa \(inforegulator\.org\.za\)\./.test(await ct("family-terms-text").innerText().catch(() => ""))
            && /If he boards, the staff of his house may see where he is playing/.test(await ct("family-terms-text").innerText().catch(() => ""))
            && /His house answers for you .* only if you separately say so/.test(await ct("family-terms-text").innerText().catch(() => ""))
-           && /^I am .*'s parent or legal guardian, and this is my own Google account\.$/.test((await ct("family-terms-declare").innerText().catch(() => "")).trim())
+           && /^Version popia-2026-01\s+You are his parent or legal guardian, and the Google account you are signed in with is your own\./.test((await ct("family-terms-text").innerText().catch(() => "")).replace(/^[^\n]*\n+/, "").trim())
            && /Version popia-2026-01\. Your agreement, this version and the time are kept against your name\./.test(await ct("family-terms-kept").innerText().catch(() => "")));
         ok("...and its last line: tell the office, and the written request stays hers",
            (await ct("family-terms-office").innerText().catch(() => "")).trim()

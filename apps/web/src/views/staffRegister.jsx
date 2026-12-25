@@ -8,7 +8,7 @@ import { Card, EmptyState } from "../ui/primitives.jsx";
 import { api, signedIn } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { grantableFor, useAssignableSchools } from "./enrol.jsx";
-import { learnSetup } from "../lib/setupList.js";
+import { learnSetup } from "../lib/setupLearned.js";
 import { profile } from "../lib/session.js";
 import {
   ADULTS_ONLY, MAX_FILE_BYTES, STAFF_TEMPLATE_CSV, STATES, checkWords, clearAsk, clearLabel, clearedWords, dayWords,

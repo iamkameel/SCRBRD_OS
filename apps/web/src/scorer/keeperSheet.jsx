@@ -3,6 +3,8 @@ import { T, px } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { Icon } from "../ui/icons.jsx";
 import { Sheet } from "./ui.jsx";
+import { calledIt } from "./calledIt.js";
+import { WhichOfTheName } from "./whichName.jsx";
 
 /**
  * THE WICKET-KEEPER — the pad's picker (SCRBRD-126).
@@ -45,12 +47,16 @@ const small = () => ({
 
 /**
  * The fielding squad to choose from, the keeper now marked †, and a field for
- * a typed name.
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], onPick: (id: string) => void}} p
+ * a typed name. A name somebody in the innings already has is asked about:
+ * `others` are those who are not among the choices (a bowler typed in).
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onPick: (id: string) => void}} p
  */
-export function KeeperChoices({ keeper, choices, onPick }) {
+export function KeeperChoices({ keeper, choices, others = [], onPick }) {
   const [typed, setTyped] = useState("");
+  const [asked, setAsked] = useState("");
   const name = typed.trim();
+  const people = [...choices, ...others, ...(keeper ? [keeper] : [])];
+  const keeps = () => { if (!name) return; if (calledIt(name, people).length) setAsked(name); else onPick(name); };
   return (
     <div data-testid="keeper-choices" style={{ display: "grid", gap: T.space.xs }}>
       <div role="radiogroup" aria-label="Who is keeping wicket?" style={{ display: "grid", gap: T.space.xs, maxHeight: "240px", overflowY: "auto", overscrollBehavior: "contain" }}>
@@ -68,15 +74,16 @@ export function KeeperChoices({ keeper, choices, onPick }) {
       <div style={{ display: "flex", gap: T.space.xs }}>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Keeper not in the squad…"
           aria-label="Keeper not in the squad" data-testid="keeper-typed"
-          onKeyDown={(e) => { if (e.key === "Enter" && name) onPick(name); }}
+          onKeyDown={(e) => { if (e.key === "Enter") keeps(); }}
           style={{ flex: 1, minWidth: 0, minHeight: px(T.floor.target), boxSizing: "border-box", padding: `0 ${T.space.md}`, borderRadius: T.radius.md,
             border: `1px solid ${T.line.normal}`, background: T.surface.interactive, color: T.content.primary,
             fontFamily: T.type.body, fontSize:T.role.control.fontSize }}/>
-        <button type="button" data-testid="keeper-typed-set" disabled={!name} onClick={() => name && onPick(name)}
+        <button type="button" data-testid="keeper-typed-set" disabled={!name} onClick={keeps}
           className="pressBtn os-state" style={{ ...small(), opacity: name ? 1 : 0.6, cursor: name ? "pointer" : "not-allowed" }}>
           Keeps
         </button>
       </div>
+      {asked && asked === name && <WhichOfTheName name={name} people={people} side={choices} onPick={onPick}/>}
     </div>
   );
 }
@@ -84,9 +91,9 @@ export function KeeperChoices({ keeper, choices, onPick }) {
 /**
  * Inside the bowler sheet (SCRBRD-126): who is keeping, and a way to say.
  * Closed until asked; never in the way of the bowler.
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], onKeeper: ((id: string) => void) | null}} p
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onKeeper: ((id: string) => void) | null}} p
  */
-export function KeeperRow({ keeper, choices, onKeeper }) {
+export function KeeperRow({ keeper, choices, others, onKeeper }) {
   useTheme();
   const [open, setOpen] = useState(false);
   if (!onKeeper) return null;
@@ -106,7 +113,7 @@ export function KeeperRow({ keeper, choices, onKeeper }) {
           {open ? "Close" : keeper ? "Change" : "Choose"}
         </button>
       </div>
-      {open && <KeeperChoices keeper={keeper} choices={choices} onPick={(id) => { onKeeper(id); setOpen(false); }}/>}
+      {open && <KeeperChoices keeper={keeper} choices={choices} others={others} onPick={(id) => { onKeeper(id); setOpen(false); }}/>}
     </section>
   );
 }
@@ -114,9 +121,9 @@ export function KeeperRow({ keeper, choices, onKeeper }) {
 /**
  * "Change keeper", from the pad's menu: the gloves change hands from the next
  * ball, at any point of an over.
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], onKeeper: (id: string) => void, onClose: () => void}} p
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onKeeper: (id: string) => void, onClose: () => void}} p
  */
-export function KeeperSheet({ keeper, choices, onKeeper, onClose }) {
+export function KeeperSheet({ keeper, choices, others, onKeeper, onClose }) {
   useTheme();
   return (
     <Sheet title="Wicket-keeper" onClose={onClose}>
@@ -124,7 +131,7 @@ export function KeeperSheet({ keeper, choices, onKeeper, onClose }) {
         <p data-testid="keeper-sheet-now" style={body()}>
           {keeper ? `${keeper.name} is keeping wicket.` : "Nobody has been named as keeping wicket."} The keeper you choose keeps from the next ball. A stumping is the wicket-keeper's alone.
         </p>
-        <KeeperChoices keeper={keeper} choices={choices} onPick={onKeeper}/>
+        <KeeperChoices keeper={keeper} choices={choices} others={others} onPick={onKeeper}/>
       </div>
     </Sheet>
   );

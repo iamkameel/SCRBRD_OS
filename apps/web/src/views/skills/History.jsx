@@ -379,7 +379,7 @@ export function PointModal({ pointer, player, others, now, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const save = async () => {
-    const problem = pointProblem(body, others);
+    const problem = pointProblem(body, others, player?.name);
     if (problem) { setSaid(POINT_WORDS[problem]); return; }
     setBusy(true); setSaid("");
     try { await writeCoachingPoint(player.id, { body, evidence: pointer.evidence, matchId: pointer.matchId }); onDone(); }

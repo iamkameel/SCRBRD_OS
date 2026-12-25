@@ -25,7 +25,7 @@ import { api, signedIn } from "../lib/api.js";
 import { LISTING_HELD, LISTING_PLATFORM_WHY, LISTING_READ_ONLY_WHY, LISTING_WORDS, listingRefusal } from "../lib/listing.js";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { dHead, dNote } from "./publicname.jsx";
-import { learnSetup } from "../lib/setupList.js";
+import { learnSetup } from "../lib/setupLearned.js";
 import { profile } from "../lib/session.js";
 
 /**

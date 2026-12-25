@@ -114,6 +114,14 @@ console.log("\nThe field's refusals, before it sends");
   ok("a never-word", pointProblem("a hamstring niggle late on", side) === "forbidden_word");
   ok("another boy in full", pointProblem("Bat him above K Naidoo", side) === "names_another_boy" && pointProblem("bat him above k naidoo", side) === "names_another_boy");
   ok("...but not a lone short word that might sit inside another", pointProblem("Bowled well", side) === null);
+  // Two boys of one name (db/223): his own is his to be written about.
+  const [his, twin] = ["Themba Nkosi\u00a0(1XI,\u00a0no.\u00a07)", "Themba Nkosi\u00a0(1XI,\u00a0no.\u00a09)"];
+  ok("his own name is written though a team-mate shares it", pointProblem("Themba Nkosi is late on the pull", [twin], his) === null);
+  ok("...but not with that team-mate's mark", pointProblem("Bat below Themba Nkosi (1XI, no. 9)", [twin], his) === "names_another_boy");
+  ok("...and two others of one name are still others", pointProblem("Bat above Themba Nkosi", [his, twin], "K Naidoo") === "names_another_boy");
+  ok("a longer name of his is not the shorter one inside it", pointProblem("Jan Smith drives well", ["Jan Smit"], "Jan Smith") === null
+     && pointProblem("Jan Smith sits behind Jan Smit", ["Jan Smit"], "Jan Smith") === "names_another_boy"
+     && pointProblem("Jan Smith drives well", ["Jan Smith"], "Jan Smit") === "names_another_boy");
 }
 
 console.log("\nStood on, and now (C-D5): both kept, 'corrected' only where nothing else explains it");

@@ -160,6 +160,8 @@ DECLARE
   v_oldlen text := concat_ws(', ', OLD.format, OLD.overs || ' overs');
   v_life timestamptz := greatest(NEW.starts_at, now()) + interval '7 days';
   v_full text := coalesce(fixture_side_label(NEW.school_id, NEW.team_code), 'A side') || ' v ' || NEW.opponent;
+  -- Why, where the database knows: a knockout's result was corrected (progression_check(), below).
+  v_why text := coalesce(nullif(current_setting('scrbrd.match_change_why', true), '') || ' ', '');
   v_facts text;
   v_other text;
   v_oldother text;
@@ -190,7 +192,7 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM (VALUES (NEW.school_id, NEW.team_code), (NEW.away_school_id, NEW.away_team_code)) s(school, team)
                                WHERE s.school = x.school AND s.team = x.team) LOOP
     PERFORM match_side_tell(NEW.id, t.school, t.team, 'Not your match · ' || t.team || ' v ' || t.versus,
-            t.team || ' v ' || t.versus || ' on ' || v_day || ' was put down for the wrong side. '
+            t.team || ' v ' || t.versus || ' on ' || v_day || CASE WHEN v_why = '' THEN ' was put down for the wrong side. ' ELSE '. ' || v_why END
               || CASE WHEN t.now_school = t.school AND t.now_team IS NOT NULL THEN t.now_team || ' play it, not ' || t.team || '.'
                       ELSE t.team || ' do not play it.' END, v_life);
   END LOOP;
@@ -217,7 +219,7 @@ BEGIN
       END IF;
       PERFORM match_side_tell(NEW.id, t.school, t.team,
               CASE WHEN v_new THEN 'Your match · ' ELSE 'Changed · ' END || t.team || ' v ' || v_other,
-              v_body, v_life);
+              v_why || v_body, v_life);
     END LOOP;
     v_body := concat_ws('; ', CASE WHEN (NEW.school_id, NEW.team_code, NEW.opponent) IS DISTINCT FROM (OLD.school_id, OLD.team_code, OLD.opponent)
                                    THEN 'it is now ' || v_full END, nullif(v_facts, ''));
@@ -278,6 +280,36 @@ CREATE TRIGGER match_official_told_on AFTER INSERT ON match_official
 DROP TRIGGER IF EXISTS match_official_told_off ON match_official;
 CREATE TRIGGER match_official_told_off AFTER UPDATE OF withdrawn ON match_official
   FOR EACH ROW WHEN (NEW.withdrawn AND NOT OLD.withdrawn) EXECUTE FUNCTION match_official_told();
+
+-- A knockout fixture whose side follows a corrected result was told to its two
+-- sides by progression_check() (db/72). match_change_told() tells them now, and
+-- the side that no longer plays, so that nobody is told twice: progression_check()
+-- hands it the reason instead. Edited in place, its md5 checked first.
+DO $progression$
+DECLARE v_src text; v_def text; v_acl text; i int; j int;
+  V_ASK constant text := $q$        IF x.side = 'home' THEN
+          UPDATE match SET school_id = w.school_id$q$;
+  V_FROM constant text := $q$        -- Both schools are told: the side that comes in and the side it meets.$q$;
+  V_TO constant text := $q$        -- ...and the organiser, where the competition has a school.$q$;
+BEGIN
+  SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = 'progression_check(uuid)'::regprocedure;
+  IF position('scrbrd.match_change_why' IN v_src) > 0 THEN RETURN; END IF;       -- a second paste
+  IF md5(v_src) <> '9926c27b3a10e2bfa9f73f8a2da9d5d0' THEN
+    RAISE EXCEPTION 'db/219: progression_check() is not db/72''s (md5 %); read what changed it, then move its hash', md5(v_src);
+  END IF;
+  v_def := pg_get_functiondef('progression_check(uuid)'::regprocedure);
+  i := position(V_FROM IN v_def); j := position(V_TO IN v_def);
+  IF i = 0 OR j < i OR (length(v_def) - length(replace(v_def, V_ASK, ''))) <> length(V_ASK) THEN RAISE EXCEPTION 'db/219: progression_check() does not hold its anchors'; END IF;
+  v_def := left(v_def, i - 1) || $q$        PERFORM set_config('scrbrd.match_change_why', '', true);   -- db/219: the sides are told by match_change_told()
+$q$ || substr(v_def, j);
+  v_def := replace(v_def, V_ASK, $q$        PERFORM set_config('scrbrd.match_change_why', 'The result of ' || v_from || ' was corrected.', true);
+$q$ || V_ASK);
+  EXECUTE v_def;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = 'progression_check(uuid)'::regprocedure AND p.prosecdef AND p.proacl::text IS NOT DISTINCT FROM v_acl
+                    AND position('A knockout fixture''''s side has changed' IN p.prosrc) = 0 AND position('A knockout fixture was re-resolved' IN p.prosrc) > 0) THEN
+    RAISE EXCEPTION 'db/219: progression_check() is not as this file leaves it, or lost its rights';
+  END IF;
+END $progression$;
 
 DO $grants$
 DECLARE f text; r text;

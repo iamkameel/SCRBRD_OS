@@ -159,7 +159,11 @@ export function undoWords(ev, inn) {
     case "bowler": return `${who(ev.bowler, "the bowler")} to bowl`;
     // SCRBRD-126: his name from the fold's own record of who kept, never an id.
     case "keeper": return `${foldName({ batsmen: inn?.keepers ?? [] }, ev.keeper, "the new keeper")} keeping wicket`;
-    case "penalty": return `${plural(Number(ev.runs ?? 5), "penalty run")}${ev.toBattingTeam === false ? " to the fielding side" : ""}`;
+    // A ball and the five runs it cost are one tap, and one Undo (undoTogether).
+    case "penalty":
+      if (ev.withBall) return `the ball and ${plural(Number(ev.runs ?? 5), "penalty run")}`;
+      return `${plural(Number(ev.runs ?? 5), "penalty run")}${ev.toBattingTeam === false ? " to the fielding side" : ""}`;
+    case "bowler_suspended": return `the umpires suspending ${who(ev.bowler, "the bowler")}`;
     case "retire": {
       const n = who(ev.batter, "the batter");
       if (ev.type === "W") return ev.dismissal === "timed_out" || ev.reason === "timed_out" ? `${n} timed out` : `${n} retired out`;

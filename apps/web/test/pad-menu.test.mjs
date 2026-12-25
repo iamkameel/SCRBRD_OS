@@ -140,7 +140,7 @@ group("Labels and hints are the ones the menu always had");
   const words = Object.fromEntries(all.map((i) => [i.id, i.label]));
   ok("each label, word for word", JSON.stringify(words) === JSON.stringify({
     "pad-changed-ends": "Batters changed ends", "pad-retire-hurt": "Batter retired hurt", "pad-keeper": "Change keeper", "pad-not-boundary": "Runs, not a boundary",
-    "pad-penalty": "Penalty runs", "pad-short-run": "Short run", "pad-suspend": "Umpire suspended the bowler",
+    "pad-penalty": "Penalty runs", "pad-short-run": "Deliberate short running", "pad-suspend": "Umpire suspended the bowler",
     "pad-suspend-report": "Umpires' report", "pad-play-stopped": "Play stopped", "pad-drinks": "Drinks",
     "revise-innings": "Revise overs or target", "pad-side": "Not eleven batting?", "pad-declare": "Declare the innings", "pad-captains": "Captains today",
     "pad-basic-scoring": "Basic Scoring", "pad-pro-mode": "Pro mode — full capture", "pad-say": "Say each ball", "pad-display": "Display and feel",
@@ -168,8 +168,8 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-penalty": '{close();setModal("penalty");}',
     "pad-short-run": '{close();setModal("shortRun");}',
     "pad-changed-ends": "{close();changeEnds();}",
-    "pad-umpire-over": "{close();umpireSays(calls.over);}",
-    "pad-one-more": "{close();umpireSays(calls.oneMore);}",
+    "pad-umpire-over": "{close();umpireAsk(calls.over);}",
+    "pad-one-more": "{close();umpireAsk(calls.oneMore);}",
     "pad-side": '{close();setModal("side");}',
     "pad-not-boundary": '{close();if(guardReady())setModal("notBoundary");}',
     "pad-suspend": '{close();setModal("suspend");}',

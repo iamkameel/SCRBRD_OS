@@ -153,7 +153,60 @@ export function sideAgeWarning(born, team, today) {
  * from anyone but the school office: one sentence whatever is on his record.
  */
 export const BORN_ON_ROSTER_IS_THE_OFFICE =
-  "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line.";
+  "A date of birth for a boy already on the roster is the school office's to record. Leave born blank on this line, and put no in different_boy.";
+
+/** The boys of one name, by side and squad number: "1XI, no. 7; U15A". @param {any[]} rows */
+const sidesOf = (rows) => rows.map((r) => [r.team_code ?? "no side", r.squad_no != null ? `no. ${r.squad_no}` : null].filter(Boolean).join(", ")).join("; ");
+
+/**
+ * Which boy of this name a line means (Kameel, 24 Dec 2026: two boys of one
+ * name never have one joint record). `rows` comes back with the one he is, or
+ * empty for a new boy. A date of birth decides between two; the name never
+ * does. A caller who is not the office is compared with the date only as he
+ * may read it (`bornOnRecord`), so an answer tells him nothing new.
+ * @param {Db} client @param {ImportDef} def @param {any[]} rows @param {Record<string, any>} v @param {boolean} office
+ * @returns {Promise<{ rows: any[], refused?: undefined } | { rows?: undefined, refused: { column: string, message: string } }>}
+ */
+async function whichBoy(client, def, rows, v, office) {
+  if (!rows.length || !def.bornOnRecord) return { rows };
+  const different = v.different_boy === "yes";
+  // SCRBRD's own id, from an exported roster sent back: the one certain match.
+  const exact = v.id ? rows.filter((r) => r.id === v.id) : [];
+  if (exact.length) return { rows: exact };
+  const dob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
+  // A date the line has wrong is its own refusal (`resolve`), not a question about him.
+  if (rows.length === 1 && !different && !dob.ok && dob.reason !== "date_of_birth_required") return { rows };
+  const his = dob.ok ? dob.born : null;
+  if (rows.length === 1 && !different) {
+    // One boy of the name, and the name alone never says it is him: a date of
+    // birth does, or "no" in different_boy, the office's word that it is the
+    // same boy. A date that is not his is refused further on, by its own rule.
+    if (v.different_boy === "no" || (his && (!office || rows[0].born))) return { rows };
+    return { refused: { column: his ? "different_boy" : "born",
+      message: `${v.full_name} is already at the school (${sidesOf(rows)})` + (his ? ", with no date of birth on record. " : ". The name alone does not say this line is him. ")
+        + (his ? "If this is the same boy, put no in different_boy. If it is another boy of the same name, record the first boy's date of birth before adding him."
+               : "Put his date of birth on this line, or put no in different_boy if it is the same boy. For another boy of the same name, put his own date of birth and yes in different_boy.") } };
+  }
+  const same = [];
+  for (const r of rows) {
+    const known = office ? r.born : (await client.query(def.bornOnRecord, [r.id])).rows[0]?.born ?? null;
+    if (his && known === his) same.push(r);
+  }
+  if (same.length === 1) return { rows: same };
+  const sides = sidesOf(rows);
+  if (same.length || !different) {
+    return { refused: { column: his ? "full_name" : "born",
+      message: `more than one player at this school is called ${v.full_name} (${sides}). ` + (same.length
+        ? "Two of them have this date of birth, so change him on his own page."
+        : "By name alone the import cannot tell them apart. Put the date of birth of the one you mean on this line. For a new boy of the same name, also put yes in different_boy.") } };
+  }
+  if (!his) return { refused: { column: "born", message: `A different boy called ${v.full_name} needs his own date of birth on this line.` } };
+  if (rows.some((r) => !r.born)) {
+    return { refused: { column: "full_name",
+      message: `The ${v.full_name} already here (${sides}) has no date of birth on record. Record his first, so the two can be told apart.` } };
+  }
+  return { rows: [] };
+}
 
 /**
  * What may be imported, and how each column is read.
@@ -217,17 +270,23 @@ export const IMPORTS = {
       // boy already on the books moved by the file is dated today, as before
       // (Kameel, 22 October 2026; db/117's import_joined_on()).
       joined_on:     { parse: asDate },
+      // For a line whose name is already somebody's here (Kameel, 24 Dec
+      // 2026): "yes" says "A different boy", "no" says the same boy.
+      different_boy: { parse: asOneOf(["yes", "no"]) },
+      // SCRBRD's own id, as an exported roster carries it; not on the template.
+      // Anything else in a column called id is the school's, and is not read.
+      id:            { parse: (s) => (UUID.test(s) ? s.toLowerCase() : null) },
     },
     // The template a school is given. Exactly the columns above, in an order
     // that reads like a team sheet rather than like a table definition.
     template: ["full_name", "team_code", "squad_no", "playing_role",
                "batting_style", "bowling_arm", "bowling_style", "born", "id_number",
-               "email", "phone", "hometown", "joined_on"],
+               "email", "phone", "hometown", "joined_on", "different_boy"],
     // One value per template column, each one the parser accepts. The route's
     // old fallback row had ten values for twelve columns and spelled the hand
     // "right", so a school that copied it got four errors on its first line.
     // csv.test.mjs reads this row through the spec, so the two cannot drift.
-    example: "A Botha,1XI,7,batter,R,R,M,2011-04-07,,,,,",
+    example: "A Botha,1XI,7,batter,R,R,M,2011-04-07,,,,,,",
     /**
      * One row, matched on the name — and refusing to guess when it cannot.
      *
@@ -242,15 +301,18 @@ export const IMPORTS = {
      * route — a bulk-import convenience deciding who may exist.
      *
      * Instead the match is explicit and ambiguity is an ERROR ON THAT ROW.
-     * Nought found is an insert, one found is an update, two found is a
-     * refusal naming the problem: the import cannot tell them apart and
-     * neither could a person reading the file.
+     * Nought found is an insert. One found is him only if the line's date of
+     * birth is his, or the line says "no" in different_boy; the name alone is
+     * held. Two or more, and the date of birth says which; without one the row
+     * is refused, naming the sides they play for. `different_boy` = yes on a line whose date of
+     * birth is nobody's here is a new boy of the same name (whichBoy()).
      */
     // `born` comes back too, because the birth-date rule differs between an
     // insert and an update: a file that carries only names and teams must not
     // be refused for a boy whose birthday was typed in by hand last term.
-    find: `select id, born from player
-            where school_id = $1 and lower(btrim(full_name)) = lower(btrim($2))`,
+    find: `select id, to_char(born, 'YYYY-MM-DD') as born, team_code, squad_no from player
+            where school_id = $1 and player_name_key(full_name) = player_name_key($2)
+            order by team_code nulls last, squad_no nulls last, id`,
     insert: `insert into player (school_id, full_name, team_code, squad_no, playing_role,
                                  batting_style, bowling_arm, bowling_style, born, id_number,
                                  email, phone, hometown)
@@ -324,7 +386,9 @@ export const IMPORTS = {
       // A recorded date is corrected from Edit Profile, with its reason (Kameel,
       // 25 Nov 2026; db/172 review B S1): a file fills a missing date only.
       born_correction_needs_a_reason: { column: "born",
-        message: "A date of birth already on record is corrected from Edit Profile, with a reason. Leave born blank on this line." },
+        message: "A date of birth already on record is corrected from Edit Profile, with a reason. Leave born blank on this line, and put no in different_boy. " +
+                 "If this is another boy of the same name, put yes in different_boy." },
+      same_name_same_birth: { column: "full_name", message: "A boy of this name and this date of birth is already on the roster. That is the same boy." },
       id_number_change_is_the_office: { column: "id_number",
         message: `${BIRTH_DATE_MESSAGE.id_number_change_is_the_office} Leave id_number blank on this line.` },
       // db/173. Both are decided on the line before the database is asked
@@ -383,8 +447,8 @@ export const IMPORTS = {
    * file carrying a `role` column has it reported as a column not read.
    *
    * What the import adds to the one-at-a-time path is only what a file needs
-   * and a screen does not: the child found by name (the players import's own
-   * rule, and two boys of one name refused rather than guessed), the same
+   * and a screen does not: the child found by name with his side or his date
+   * of birth (a name alone is held, and two who fit are refused), the same
    * line twice refused, one email under two names refused, an email that is
    * already somebody else's account (another name, or a pupil's own) refused,
    * and a link already in place left alone, so the file can be sent again.
@@ -404,6 +468,10 @@ export const IMPORTS = {
     shut: "select links_at_once as shut from family_register_status($1)",
     spec: {
       player_full_name: { required: true, parse: asText(120) },
+      // Which boy of that name: one of the two (Kameel, 24 Dec 2026: a boy is
+      // never known by his name alone, and this line opens his record to her).
+      player_team_code: { parse: asText(8) },
+      player_born:      { parse: asDate },
       guardian_name:    { required: true, parse: asText(120) },
       guardian_email:   { required: true, parse: asEmail },
       // Required, so the office says what it is vouching for rather than the
@@ -413,11 +481,15 @@ export const IMPORTS = {
       // and refused on its line rather than recorded as something it is not.
       relationship:     { required: true, parse: asOneOf(GUARDIAN_RELATIONSHIPS) },
     },
-    template: ["player_full_name", "guardian_name", "guardian_email", "relationship"],
-    example: "A Botha,B Botha,b.botha@example.invalid,parent",
+    template: ["player_full_name", "player_team_code", "player_born", "guardian_name", "guardian_email", "relationship"],
+    example: "A Botha,1XI,2011-04-07,B Botha,b.botha@example.invalid,parent",
     // The players import's own match on the name.
-    find: `select id, born from player
-            where school_id = $1 and lower(btrim(full_name)) = lower(btrim($2))`,
+    // `born` as this caller may read it (player_masked), so an answer about a
+    // date tells him nothing new.
+    find: `select p.id, p.team_code, p.squad_no, to_char(m.born, 'YYYY-MM-DD') as born
+             from player p left join player_masked m on m.id = p.id
+            where p.school_id = $1 and player_name_key(p.full_name) = player_name_key($2)
+            order by p.team_code nulls last, p.squad_no nulls last, p.id`,
     // enrol_person()'s own first check, asked once for the file: a coach, or
     // another school's office, is told no once rather than on every line.
     // enrol_person() asks it again on every row and remains the authority.
@@ -442,7 +514,7 @@ export const IMPORTS = {
       const name = norm(v.guardian_name);
 
       // Within the file: the same line twice, and one email under two names.
-      const pair = `${email}|${norm(v.player_full_name)}`;
+      const pair = [email, norm(v.player_full_name), norm(v.player_team_code), v.player_born].filter(Boolean).join("|");
       if (file.has(pair)) {
         return { ok: false, column: null, message: `the same guardian and child is on line ${file.get(pair)}` };
       }
@@ -461,12 +533,20 @@ export const IMPORTS = {
           message: `no player at this school is called ${v.player_full_name}; ` +
                    "the name has to match his row in Squad, letter for letter" };
       }
-      if (/** @type {number} */ (found.rowCount) > 1) {
-        return { ok: false, column: "player_full_name",
-          message: `more than one player at this school is called ${v.player_full_name}; ` +
-                   "the import cannot tell them apart. Link this one on Settings → People" };
+      // His side or his date of birth says which boy; the name alone never does.
+      const fits = v.player_team_code || v.player_born
+        ? found.rows.filter((/** @type {any} */ r) => (!v.player_team_code || norm(r.team_code) === norm(v.player_team_code)) && (!v.player_born || r.born === v.player_born)) : [];
+      if (fits.length !== 1) {
+        const here = `${v.player_full_name} at this school: ${sidesOf(found.rows)}. `;
+        return { ok: false, column: v.player_born ? "player_born" : "player_team_code",
+          message: here + (fits.length ? "More than one is on that side. Put his date of birth in player_born, or link this one on Settings → People."
+            : v.player_team_code || v.player_born ? "None of them fits the side and date of birth on this line, as you may read them."
+            : "The name alone does not say which boy this guardian belongs to. Put his side in player_team_code or his date of birth in player_born.") };
       }
-      const child = found.rows[0].id;
+      const child = fits[0].id;
+      const twice = file.get(`child:${email}|${child}`);
+      if (twice) return { ok: false, column: null, message: `the same guardian and child is on line ${twice}` };
+      file.set(`child:${email}|${child}`, line);
 
       // The account this email already opens, if the importer may see it
       // (People shows the same). One at another school is enrolment's own
@@ -607,14 +687,10 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
         // an insert — which the INSERT policy then refuses. That is the right
         // order: the refusal comes from the policy, and this path never learns
         // whether the row it could not see exists.
-        const found = await client.query(def.find, [schoolId, values.full_name]);
-        // A SELECT's command tag always carries a count.
-        if (/** @type {number} */ (found.rowCount) > 1) {
-          refused.push({ line, column: "full_name",
-            message: `more than one player at this school is called ${values.full_name}; ` +
-                     "the import cannot tell them apart" });
-          continue;
-        }
+        const called = (await client.query(def.find, [schoolId, values.full_name])).rows;
+        const which = await whichBoy(client, def, called, values, office);
+        if (which.refused) { refused.push({ line, ...which.refused }); continue; }
+        const found = { rows: which.rows, rowCount: which.rows.length };
         // The per-row rule runs HERE rather than at parse time, because it
         // needs to know whether this boy is already on the books: an update
         // coalesces, so a file carrying only names must not be refused for a

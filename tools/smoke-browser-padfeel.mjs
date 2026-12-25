@@ -510,11 +510,30 @@ try {
   const rows4 = await page.locator('[data-testid="bowler-choice"]').evaluateAll((els) => els.map((e) => ({ text: e.innerText.split("\n")[0].trim(), likely: e.dataset.likely === "true", disabled: e.disabled })));
   ok(`the next over: B Zulu first, A Nel unavailable (${rows4.map((r) => `${r.text}${r.likely ? "*" : ""}${r.disabled ? "!" : ""}`).join(", ")})`,
      rows4[0]?.text === "B Zulu" && rows4[0].likely && rows4.some((r) => r.text === "A Nel" && r.disabled));
+  // The wrong score is often the over's last ball, and this sheet is over the pad the moment it goes in (Kameel, 25 Dec 2026).
+  const sameBook = (/** @type {any} */ x, /** @type {any} */ y) => x.inn.runs === y.inn.runs && x.inn.balls === y.inn.balls && x.inn.wickets === y.inn.wickets && x.inn.striker === y.inn.striker;
+  /** On this screen without scrolling, 44 or more tall, and not under anything. */
+  const inReach = async (/** @type {string} */ id) => tid(id).first().evaluate((e) => { const b = e.getBoundingClientRect(); const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    return b.height >= 44 && b.y >= 0 && b.bottom <= window.innerHeight && !!top && (e === top || e.contains(top)); }).catch(() => false);
+  const over4 = await serverLog(0);
+  ok(`the sheet that asks for the next bowler takes a wrong last ball back ("${(await tid("sheet-undo").innerText().catch(() => "")).replace(/\s+/g, " ")}")`, (await inReach("sheet-undo")) && /Wrong score\?.*Undo:/s.test(await tid("sheet-undo").innerText()));
+  await tap("sheet-undo");
+  const short4 = await agree("the over's last ball taken back from the sheet");
+  ok("...the sheet is gone and the over has five balls", short4.inn.balls === over4.inn.balls - 1 && !(await page.locator('[role="dialog"]').count()) && !(await has("scoring-blocked")));
+  await tap("key-dot"); await page.waitForTimeout(500);
+  ok("...scored again, the over ends as it did", sameBook(await agree("the over's last ball again"), over4) && (await has("sheet-undo")));
   await page.locator('[data-testid="bowler-choice"]').first().click({ timeout: 3000 });
   await page.waitForTimeout(500);
 
   group("D. The new-batter prompt: the batting order's next name first");
   await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
+  const noWicket = await serverLog(0);
+  await click(/Wicket/, 2500);
+  await tap("wicket-confirm");
+  await afterReads(page, 700);
+  ok("the sheet that asks for the next batter takes a wicket keyed by mistake back", (await inReach("sheet-undo")) && /Undo: wicket/i.test(await tid("sheet-undo").innerText()));
+  await tap("sheet-undo");
+  ok("...he is in again, on strike, and the pad is ready", sameBook(await agree("the wicket taken back from the sheet"), noWicket) && !(await page.locator('[role="dialog"]').count()) && !(await has("scoring-blocked")));
   await click(/Wicket/, 2500);
   await tap("wicket-confirm");
   await afterReads(page, 700);
@@ -528,6 +547,33 @@ try {
   const nb = await agree("the new batter in");
   const arrived = nb.evs.at(-1);
   ok("one tap sends him in", arrived?.kind === "batters" && (arrived.striker ?? arrived.nonStriker) === (due?.id ?? due));
+
+  // ── D2 ───────────────────────────────────────────────────────
+  group("D2. A wrong score taken back, in each way of scoring");
+  const right = await serverLog(0);
+  await tap("run-6");
+  ok("Basic Scoring: Undo is in reach, and names the six", (await inReach("key-undo")) && /^Undo: 6 to /.test(await attr("key-undo", "aria-label") ?? ""));
+  await tap("key-undo");
+  ok("...and takes it back", sameBook(await agree("Basic Scoring: the wrong six gone"), right));
+  await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
+  await tap("shot-drive"); await tap("area-none"); await tap("run-6");
+  ok("three steps: Undo is in reach, and names the six", (await inReach("key-undo")) && /^Undo: 6 to /.test(await attr("key-undo", "aria-label") ?? ""));
+  await tap("key-undo");
+  ok("...and takes it back", sameBook(await agree("three steps: the wrong six gone"), right));
+  await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(500);
+  await page.locator("button", { hasText: /^Over the wicket$/i }).first().click({ timeout: 4000 });
+  await tap("pro-shot-skip");
+  const wheel = await tid("wagon-field").first().boundingBox();
+  await tid("wagon-field").first().click({ position: { x: wheel.width * 0.7, y: wheel.height * 0.4 }, timeout: 4000 });
+  await page.waitForTimeout(500);
+  await tap("pro-run-6");
+  ok(`full capture: Undo is in reach without scrolling, and names the six ("${(await tid("pro-undo").innerText().catch(() => "")).trim()}")`, (await inReach("pro-undo")) && /Undo: 6 to /.test(await tid("pro-undo").innerText()));
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "pro-undo.png") });
+  await tap("pro-undo");
+  ok("...and takes it back", sameBook(await agree("full capture: the wrong six gone"), right));
+  await page.locator("button", { hasText: /^Over the wicket$/i }).first().click({ timeout: 4000 });   // kept from ball to ball: put back as it was
+  await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(400);
+  await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
 
   // ── F ────────────────────────────────────────────────────────
   group("F. The haptic tick: never under reduced motion, and a switch on the pad's menu");
@@ -980,6 +1026,7 @@ try {
   ok("no console errors on the pad", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
   ok(`the walk threw: ${e.message?.slice(0, 200)}`, false);
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "threw.png") }).catch(() => {});
   console.log(e.stack?.split("\n").slice(0, 6).join("\n"));
   if (DEBUG) console.log("[debug] body:\n" + (await text().catch(() => "")).slice(0, 1500));
 } finally {

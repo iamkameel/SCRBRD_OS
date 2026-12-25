@@ -20,6 +20,7 @@
  */
 import { readFileSync } from "node:fs";
 import { setToken, resetApi } from "../src/lib/api.js";
+import { loadDemo } from "../src/rbac/index.js";
 import {
   GONE, asNotification, asOpened, markAll, open, refresh, resetNotifications, sessionKey, snapshot, withdrawnWords,
   answersAvailability, AVAILABILITY_ASK_TITLE, AVAILABILITY_TOLD_TITLE,
@@ -197,6 +198,7 @@ group("A cached notice is not permission");
 
 group("Signed out: the demo, read in memory, nothing sent");
 {
+  await loadDemo();
   resetApi(); resetNotifications(); calls.length = 0;
   server = () => { throw new Error("the demo fetched"); };
   await refresh("directorofsport");

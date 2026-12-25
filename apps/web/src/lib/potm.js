@@ -10,9 +10,11 @@ import { whenWords } from "./official.js";
 
 /** "R Pillay" from "Rohan Pillay": the initial and the surname, as db/142's match_award_short(). */
 export function potmShortName(name) {
-  const s = String(name ?? "").trim().replace(/\s+/g, " ");
+  // What tells him from another of his name (db/223) stays after the short name.
+  const [, whole, mark] = /** @type {RegExpExecArray} */ (/^(.*?)(\s\([^()]*\))?$/s.exec(String(name ?? "").trim()));
+  const s = whole.replace(/\s+/g, " ");
   const m = /^(\S)\S*\s+(?:.*\s)?(\S+)$/.exec(s);
-  return m ? `${m[1]} ${m[2]}` : s;
+  return (m ? `${m[1]} ${m[2]}` : s) + (mark ?? "");
 }
 
 /** The confirm sheet's one sentence (§7). */

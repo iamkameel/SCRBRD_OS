@@ -1,5 +1,5 @@
 /**
- * A side that isn't eleven (Law 13.4; the red-team of 24 Dec 2026, finding 6).
+ * A side that isn't eleven (Law 13.4).
  * An innings ends when nobody is left to come in: an absent boy is absent,
  * never out, and a roster or no list at all ends nothing by itself.
  */

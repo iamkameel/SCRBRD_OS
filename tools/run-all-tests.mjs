@@ -175,6 +175,7 @@ const SUITES = [
   // The pad's half of the Laws audit (28 Oct 2026): the run out's end on every
   // run out, whose the runs were, obstruction, the free-hit note, runs not a
   // boundary, a Two-Day's four innings.
+  ["name-apart", "apps/web/test/name-apart.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["wicket-asks", "apps/web/test/wicket-asks.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["roadmap",  "apps/web/test/roadmap.test.mjs"],
   // Pure derivations behind the Post-Match Report and Season Awards screens
@@ -263,6 +264,9 @@ const SUITES = [
   // under a never-public mark by his position, fails closed before the
   // server answers, and leaves every other name as the log has it.
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
+  // The ground staff's phone: what it keeps with no signal, and the word's sentence as its time passes (db/221).
+  ["ground-kept",       "apps/web/test/ground-kept.test.mjs"],
+  ["ground-word",       "apps/web/test/ground-word.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in
   // each state, the band's figures (CRR, RRR, par and its margin), before the
   // first ball, and CRI-1.8's par estimate only where par defines one.
@@ -675,6 +679,7 @@ const SUITES = [
   // db/99 run through one section and rolled back: where the cut falls, and
   // that every section marker stands where a cut compiles.
   ["verify-until", "tools/verify-until.test.mjs"],
+  ["verify-parts", "tools/verify-parts.test.mjs"],
   // No file under tools/, services/ or packages/ hard-codes the database
   // address outside tools/db-url.mjs, which is what lets a worktree run
   // verification against its own database.

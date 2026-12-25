@@ -23,6 +23,7 @@
 -- WHAT THIS CHANGES
 --   + to_over_end(balls), ball_is_fair(type, payload), innings_over_said(…)
 --   + over_places(match, innings, seq, kind, type, payload), as its caller
+--   + over_end_places(match, innings, seq), the count to an over's end, as its caller
 --   ~ ball_counts_in_over()      the umpire's extra ball is not one of the six
 --   ~ ball_on_free_hit(), ball_event_career_free_hit, bowler_hat_trick   a fair ball
 --   ~ innings_result_state()     both events, and a boy typed in; so match_result()
@@ -130,12 +131,12 @@ $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 -- over's end for the umpire's word that ended it, counted from the last such word;
 -- nothing for anything else. The sum over an innings is the fold's inn.balls, and
 -- over a bowler's rows his. As its caller, over the log he may read.
-CREATE OR REPLACE FUNCTION over_places(p_match uuid, p_innings smallint, p_seq integer, p_kind text, p_ball_type text, p_payload jsonb)
-RETURNS integer AS $$
-  SELECT CASE
-    WHEN p_kind = 'ball' AND ball_counts_in_over(p_ball_type, p_payload) THEN 1
-    WHEN (p_kind = 'over_call' AND p_payload->>'call' = 'over') OR (p_kind = 'ball' AND ball_is_fair(p_ball_type, p_payload)) THEN
-      to_over_end((SELECT count(*)::integer FROM ball_event_live b
+--   The count to an over's end is its own function, asked only of the rare row that
+-- needs it: with that read in it, over_places() could not be folded into the query
+-- around it, and every ball of a log paid for a question one in a hundred asks
+-- (a thousand-ball log: 121 ms, and 9 ms so).
+CREATE OR REPLACE FUNCTION over_end_places(p_match uuid, p_innings smallint, p_seq integer) RETURNS integer AS $$
+  SELECT to_over_end((SELECT count(*)::integer FROM ball_event_live b
                     WHERE b.match_id = p_match AND b.innings = p_innings AND b.seq < p_seq
                       AND b.kind = 'ball' AND ball_counts_in_over(b.ball_type, b.payload)
                       AND b.seq > coalesce((SELECT max(c.seq) FROM ball_event_live c
@@ -143,6 +144,13 @@ RETURNS integer AS $$
                                                AND ((c.kind = 'over_call' AND c.payload->>'call' = 'over')
                                                     OR (c.kind = 'ball' AND NOT ball_counts_in_over(c.ball_type, c.payload)
                                                         AND ball_is_fair(c.ball_type, c.payload)))), -1)))
+$$ LANGUAGE sql STABLE PARALLEL SAFE;
+CREATE OR REPLACE FUNCTION over_places(p_match uuid, p_innings smallint, p_seq integer, p_kind text, p_ball_type text, p_payload jsonb)
+RETURNS integer AS $$
+  SELECT CASE
+    WHEN p_kind = 'ball' AND ball_counts_in_over(p_ball_type, p_payload) THEN 1
+    WHEN (p_kind = 'over_call' AND p_payload->>'call' = 'over') OR (p_kind = 'ball' AND ball_is_fair(p_ball_type, p_payload)) THEN
+      over_end_places(p_match, p_innings, p_seq)
     ELSE 0 END
 $$ LANGUAGE sql STABLE PARALLEL SAFE;
 COMMENT ON FUNCTION over_places(uuid, smallint, integer, text, text, jsonb) IS
@@ -692,7 +700,7 @@ $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 DO $grants$
 DECLARE f text; r text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['to_over_end(integer)', 'ball_is_fair(text,jsonb)', 'over_places(uuid,smallint,integer,text,text,jsonb)',
+  FOREACH f IN ARRAY ARRAY['to_over_end(integer)', 'ball_is_fair(text,jsonb)', 'over_places(uuid,smallint,integer,text,text,jsonb)', 'over_end_places(uuid,smallint,integer)',
                            'innings_over_said(integer,integer,integer,integer,integer,integer,boolean,boolean)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -723,7 +731,7 @@ BEGIN
       RAISE EXCEPTION 'db/218: % is no longer security_invoker', v;
     END IF;
   END LOOP;
-  IF (SELECT bool_or(p.prosecdef) FROM pg_proc p WHERE p.oid IN ('over_places(uuid,smallint,integer,text,text,jsonb)'::regprocedure,
+  IF (SELECT bool_or(p.prosecdef) FROM pg_proc p WHERE p.oid IN ('over_places(uuid,smallint,integer,text,text,jsonb)'::regprocedure, 'over_end_places(uuid,smallint,integer)'::regprocedure,
         'innings_result_state(uuid,smallint,jsonb,boolean)'::regprocedure, 'ball_on_free_hit(uuid,smallint,integer)'::regprocedure)) THEN
     RAISE EXCEPTION 'db/218: a reader of the log runs as somebody other than its caller';
   END IF;

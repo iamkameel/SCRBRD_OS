@@ -7,6 +7,7 @@ import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/goo
 import { exchangeGoogle, CLAIM_MEANWHILE, CLAIM_STEPS, EXCHANGE_WORDS } from "../lib/signin.js";
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_TITLE } from "../lib/signinNotice.js";
 import { usedForReal } from "../lib/standing.js";
+import { loadDemo } from "../rbac/index.js";
 import { primaryRole } from "../lib/primaryRole.js";
 import { Icon } from "../ui/icons.jsx";
 
@@ -69,6 +70,9 @@ const PILOT_ACCOUNTS = [
   // reads a safeguarding concern, so the only one that can show the inbox.
   { email: "dso@example.invalid",       label: "Safeguarding Officer", role: "dso" },
 ];
+
+// The demonstration's people are fetched when somebody asks for them (rbac/index.js loadDemo).
+const DEMO_NEEDS_SIGNAL = "The demo needs a signal the first time it opens on a phone.";
 
 // `liveOnly`: opened from the pad of a live fixture to send what it has saved
 // (SCRBRD-078). There is a server behind that pad whatever the check below
@@ -174,7 +178,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
     await new Promise(r=>setTimeout(r,700));
     const user = MOCK_USERS[email.toLowerCase()];
     if (user && user.pw === password) {
-      onLogin(user.role, user.name);
+      if (await loadDemo()) onLogin(user.role, user.name); else setError(DEMO_NEEDS_SIGNAL);
     } else if (user) {
       setError("Wrong password. Try: " + user.pw);
     } else {
@@ -230,9 +234,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   // nothing on screen was theirs or would be kept. So it renders only when
   // there is no server, and says what it does.
   const handleDemoEntry = async () => {
-    setOauthLoading(true);
-    await new Promise(r=>setTimeout(r,600));
-    onLogin("schooladmin","Demo School Admin");
+    setError(""); setOauthLoading(true);
+    const [here] = await Promise.all([loadDemo(), new Promise(r=>setTimeout(r,600))]);
+    if (here) onLogin("schooladmin","Demo School Admin"); else setError(DEMO_NEEDS_SIGNAL);
     setOauthLoading(false);
   };
 

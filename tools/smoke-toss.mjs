@@ -299,6 +299,15 @@ try {
                                           "notification_push_job", "push_delivery_switch",
                                           // db/214: the email outbox, its switch, and who has stopped, bounced or confirmed: its functions alone.
                                           "email_delivery_switch", "notification_email_job", "email_person", "email_outbox", "email_bad_address", "email_link", "email_confirmed",
+                                          // RLS on, nothing granted to scrbrd_app, each read and written by its own migration's definers alone:
+                                          // db/216, a boy whose parents the office alone links, and who has read the links;
+                                          "guardian_link_mark", "guardian_link_reading",
+                                          // db/220, a phone's own key for staying signed in, its challenges and its switch;
+                                          "auth_device_key", "stay_challenge", "stay_switch",
+                                          // db/221, the groundsman's words, who let a match stand, and the closures and notices they made;
+                                          "ground_word", "ground_word_stand", "ground_word_closure", "ground_word_notice",
+                                          // db/222, a school's own umpires; db/225, a coach's call on his friendly, on the day.
+                                          "school_official", "fixture_day_call",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,
                                           // nothing granted to scrbrd_app, read by app_session_begin() and the gates' guard.
                                           "second_step_switch", "second_step_key", "second_step_confirmation",

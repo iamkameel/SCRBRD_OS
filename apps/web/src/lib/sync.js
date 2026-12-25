@@ -955,6 +955,25 @@ export class PadSync {
     return true;
   }
 
+  /**
+   * The pen again, before anything is recorded (Undo of an innings' closing,
+   * from the result): the match may have been confirmed since this device put
+   * the pen down. True: this device holds it, and nobody can confirm under it.
+   * With no answer it stays as it was, the pen down.
+   * @returns {Promise<"held" | "finished" | "no_answer">}
+   */
+  async takeAgain() {
+    if (this.stopped || !this.engine) return "no_answer";
+    if (this.engine.attached) return "held";
+    const was = this.released, reason = this.reason;
+    if (was) { this.released = false; this.reason = null; this.rebaseAfterRelease = true; }
+    await this.attach("open");
+    if (this.engine?.attached) return "held";
+    if (this.reason === "match_complete" || this.reason === "match_abandoned") return "finished";
+    if (was) { clearTimeout(this.retryTimer); this.released = true; this.reason = reason; this.rebaseAfterRelease = false; this.status(); }
+    return "no_answer";
+  }
+
   /** This device handed the match over: it sends nothing more. */
   handedOver() {
     this.halted = true;

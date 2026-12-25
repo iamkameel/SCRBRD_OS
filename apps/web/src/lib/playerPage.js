@@ -12,6 +12,7 @@
  *
  * Pure: proved under plain node (apps/web/test/player-page.test.mjs).
  */
+import { bareName } from "./bareName.js";
 import { battingFigure, rateWords, seasonLine } from "./figureWords.js";
 import { roleWords } from "./squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -33,7 +34,7 @@ export function sideWords(p) {
 export function monogramOf(p) {
   const n = p?.squadNo;
   if (n != null && String(n).trim() !== "" && /^\d{1,3}$/.test(String(n).trim())) return { text: String(n).trim(), number: true };
-  const words = String(p?.name ?? "").trim().split(/\s+/).filter(Boolean);
+  const words = bareName(p?.name).trim().split(/\s+/).filter(Boolean);
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
   return { text: pick.map((w) => Array.from(w)[0]).join("").toUpperCase() || "?", number: false };
 }

@@ -396,7 +396,7 @@ export function requestRoutes({ pool, secret }) {
                                             [req.params.id, b.grant, clean(b.note, 300), player, teams[0] ?? null]);
         const r = rows[0] ?? { ok: false, reason: "no_result" };
         if (r.ok === false) throw err(r.reason || "refused",
-          r.reason === "no_such_request" ? 404 : r.reason === "not_permitted" || r.reason === "own_request" ? 403 : 422);
+          r.reason === "no_such_request" ? 404 : ["not_permitted", "own_request", "guardian_own_family"].includes(r.reason) ? 403 : 422);
         for (const t of more) {
           const { rows: [e] } = await client.query(`select * from enrol_person($1, $2, $3, $4, $5, null, $6)`,
                                                    [asked?.email, asked?.name, asked?.role, asked?.school_id, t, clean(b.note, 300)]);

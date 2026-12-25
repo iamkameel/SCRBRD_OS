@@ -31,7 +31,7 @@ import { carriedOn, endingOf, forgetKey, heard, ranOut, signInEnded, signalNow, 
 // and only as a fallback behind the build-time variable — so a deployed build
 // with VITE_API_BASE set cannot be redirected by anything on the page.
 // `import.meta.env` is Vite's, and it is UNDEFINED under plain node — which
-// this module now reaches, because rbac/index.js imports signedIn() from here
+// this module now reaches, because rbac/demo.js imports signedIn() from here
 // to refuse client-side scoping in a live session. Optional chaining rather
 // than a bundler shim: the test runner is node, and a module the client and
 // the suites share has to load in both.
@@ -138,8 +138,11 @@ export const FINALISE_TIMEOUT_MS = 45000;
  *
  * `keepalive` lets the request outlive the page that sent it (a log written as
  * a tap hands the phone to its dialler or to WhatsApp). Off unless asked.
+ *
+ * `kept`: the caller holds this write on the phone and sends it again itself (lib/groundKept.js), so
+ * with no signal the page doesn't say "Not saved".
  */
-export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false } = {}) {
+export async function api(path, { method = "GET", body, timeoutMs, authorize, keepalive = false, kept = false } = {}) {
   // A pad's signed request (padKey.js) keeps the ten seconds it always had.
   if (timeoutMs == null) timeoutMs = method === "GET" && !authorize ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
   // A write makes every shared read stale: the screen that wrote re-reads
@@ -149,7 +152,7 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize, ke
   // key asking for its next token writes nothing that a screen reads.
   const writes = method !== "GET" && !path.startsWith("/api/auth/stay/");
   if (writes) forgetReads();
-  const send = () => request(path, method, body, timeoutMs, authorize, keepalive);
+  const send = () => request(path, method, body, timeoutMs, authorize, keepalive, kept);
   const line = _line;
   try {
     const wait = authorize ? null : due(path, writes);
@@ -253,8 +256,8 @@ async function noAnswer(save) {
   listen();
 }
 
-/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
-async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
+/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] @param {boolean} [kept] */
+async function request(path, method, body, timeoutMs, authorize, keepalive = false, kept = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
@@ -271,7 +274,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       body: text,
       signal: ctl.signal,
       ...(keepalive ? { keepalive: true } : {}),
-    }).catch((e) => { if (sent) noAnswer(method !== "GET"); throw e; });
+    }).catch((e) => { if (sent) noAnswer(method !== "GET" && !kept); throw e; });
     if (sent) heard();
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).

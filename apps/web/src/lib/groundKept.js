@@ -60,11 +60,11 @@ export function laidOver(keys, fresh, entry) {
 // ── The store ─────────────────────────────────────────────────────
 
 /** @typedef {{ v: number, at: number, changes?: Record<string, any>, base?: Record<string, any>, prior?: Record<string, any>[], from?: string, to?: string, reason?: string, refused?: string, tried?: boolean }} Entry */
-/** @typedef {{ pitch: Record<string, Entry>, ground: Record<string, Entry>, closure: Record<string, Entry> }} Kept */
-/** @typedef {"pitch" | "ground" | "closure"} Kind */
+/** @typedef {{ pitch: Record<string, Entry>, ground: Record<string, Entry>, closure: Record<string, Entry>, word: Record<string, Entry> }} Kept */
+/** @typedef {"pitch" | "ground" | "closure" | "word"} Kind */
 
 const KEY = (/** @type {string} */ who) => `scrbrd:ground-unsent:${who}`;
-const none = () => /** @type {Kept} */ ({ pitch: {}, ground: {}, closure: {} });
+const none = () => /** @type {Kept} */ ({ pitch: {}, ground: {}, closure: {}, word: {} });
 /** @type {Map<string, Kept>} */
 const inHand = new Map();
 /** @type {Set<() => void>} */
@@ -80,7 +80,7 @@ export function keptFor(who) {
     const r = JSON.parse(localStorage.getItem(KEY(who)) ?? "null");
     if (r && typeof r === "object") k = { ...k, ...r };
   } catch { /* no store, or not ours: nothing is kept */ }
-  for (const kind of /** @type {Kind[]} */ (["pitch", "ground", "closure"])) for (const e of Object.values(k[kind])) seq = Math.max(seq, e.v ?? 0);
+  for (const kind of /** @type {Kind[]} */ (["pitch", "ground", "closure", "word"])) for (const e of Object.values(k[kind])) seq = Math.max(seq, e.v ?? 0);
   inHand.set(who, k);
   return k;
 }
@@ -93,7 +93,7 @@ function put(who, kind, id, entry) {
   const next = { ...now, [kind]: part };
   inHand.set(who, next);
   try {
-    if (Object.keys({ ...next.pitch, ...next.ground, ...next.closure }).length) localStorage.setItem(KEY(who), JSON.stringify(next));
+    if (Object.keys({ ...next.pitch, ...next.ground, ...next.closure, ...next.word }).length) localStorage.setItem(KEY(who), JSON.stringify(next));
     else localStorage.removeItem(KEY(who));
   } catch { /* the page still has it; it is lost if the page closes */ }
   for (const f of [...listeners]) f();
@@ -120,6 +120,10 @@ export function keepChanges(who, kind, id, changes, held, at) {
 /** Keep a closure to make. @param {string} who @param {string} groundId @param {{ from: string, to: string, reason: string }} c @param {number} at */
 export function keepClosure(who, groundId, c, at) { put(who, "closure", groundId, { v: ++seq, at, ...c }); }
 
+/** A word (db/221), each kept as its own entry under the key it is sent with: a later one never replaces it, and a resend is one word.
+ * @param {string} who @param {{groundId: string, day: string, word: string, nextAt?: string | null, reason?: string | null}} w @param {number} at */
+export function keepWord(who, w, at) { put(who, "word", crypto.randomUUID(), { v: ++seq, at, ...w }); }
+
 /** Let an entry go, unsent. @param {string} who @param {Kind} kind @param {string} id */
 export function dropKept(who, kind, id) { put(who, kind, id, null); }
 
@@ -130,7 +134,7 @@ export function unrefuse(who, kind, id) {
 }
 
 /** Anything still to be sent that nobody has refused? @param {Kept} k */
-export const stillToSend = (k) => [k.pitch, k.ground, k.closure].some((part) => Object.values(part).some((e) => !e.refused));
+export const stillToSend = (k) => [k.pitch, k.ground, k.closure, k.word].some((part) => Object.values(part).some((e) => !e.refused));
 
 // ── Sending ───────────────────────────────────────────────────────
 
@@ -152,6 +156,11 @@ const PATH = { pitch: (/** @type {string} */ id) => `/api/matches/${id}/pitch`, 
 
 /** One entry. @param {Kind} kind @param {string} id @param {Entry} e @param {Wire} wire @returns {Promise<Sent>} */
 async function sendOne(kind, id, e, wire) {
+  // Sent with how long it waited here, not with this phone's clock: the server works out when he said it.
+  if (kind === "word") {
+    const row = await wire.post(`/api/grounds/${e.groundId}/word`, { key: id, day: e.day, word: e.word, nextAt: e.nextAt ?? null, reason: e.reason ?? null, heldMs: Math.max(0, Date.now() - e.at) });
+    return { kind, id, row, stood: [] };
+  }
   if (kind === "closure") {
     const there = (await wire.closures(id)).find((c) => c.reason === e.reason && Date.parse(c.from) === Date.parse(e.from ?? ""));
     const row = there ?? await wire.post(PATH.closure(id), { from: e.from, to: e.to, reason: e.reason });
@@ -165,7 +174,7 @@ async function sendOne(kind, id, e, wire) {
 /** @param {string} who @param {Wire} wire @returns {Promise<Sent[]>} */
 async function sendAll(who, wire) {
   /** @type {Sent[]} */ const out = [];
-  for (const kind of /** @type {Kind[]} */ (["closure", "ground", "pitch"])) {
+  for (const kind of /** @type {Kind[]} */ (["word", "closure", "ground", "pitch"])) {
     for (const id of Object.keys(keptFor(who)[kind])) {
       const e = keptFor(who)[kind][id];
       if (!e || e.refused) continue;

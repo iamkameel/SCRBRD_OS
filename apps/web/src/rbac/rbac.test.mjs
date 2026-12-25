@@ -6,7 +6,8 @@
  * The point of testing both is that they are generated from one policy. If
  * these two ever disagree, the policy has been forked somewhere.
  */
-import { can, canScore, getData, filterRecord, grantedBy, principalForRole, assignmentsForRole } from "./index.js";
+import { canScore, demoReady, loadDemo, principalForRole, assignmentsForRole, scoped, scopedSkills, demoSummary } from "./index.js";
+import { can, filterRecord, grantedBy } from "./records.js";
 // This suite is the one place outside rbac/ that may read the raw constants:
 // it needs the unscoped totals to prove that scoped reads are smaller.
 import { PLAYERS, INJURIES } from "../data/mock.js";
@@ -19,6 +20,19 @@ const ok = (n, c) => { if (c) pass++; else { fail++; console.log("  ✗", n); } 
 const group = (t) => console.log("\n" + t);
 
 const P = (role) => principalForRole(role);
+
+// ── The demonstration is a chunk of its own ──────────────
+group("The demonstration's people are fetched, never carried");
+{
+  ok("before it is asked for there are none",
+     !demoReady() && scoped("players", "coach").length === 0 && Object.keys(scopedSkills("coach")).length === 0 && demoSummary("coach") === null);
+  ok("asked for, they are here", await loadDemo() && demoReady() && scoped("players", "coach").length > 0);
+  // A static import anywhere else would put them back in every visitor's first download.
+  const index = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  ok("rbac/index.js reaches them, and the mask tables, only by import()",
+     !/^import .*(demo\.js|records\.js|data\/mock\.js|policy\/tables)"/m.test(index) && index.includes('import("./demo.js")'));
+}
+const { getData } = await import("./demo.js");
 
 // ── A. Row scoping ───────────────────────────────────────
 group("A. Row scoping");
@@ -253,7 +267,7 @@ group("H. A live session does not scope in the browser");
          getData(resource, principalForRole("superadmin")).length === 0);
     }
 
-    const { scopedSkills, scopedWeather } = await import("./index.js");
+    const { scopedWeather } = await import("./index.js");
     // These two read the mock constants directly rather than through the choke
     // point, so the guard on getData() does not cover them and they each need
     // their own. Missing one is how a screen keeps showing demo data in a live
