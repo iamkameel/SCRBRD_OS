@@ -61,7 +61,8 @@
 --        + sign_in_part(address)     n...@gmail.com
 --        + sign_in_shown(user, own)  the same, of the account's newest Google sign-in
 --        ~ guardian_link_told()      a name Google gave (the account made itself) is
---          said with part of its address; so is every name in the notice above
+--          said to staff with part of its address, and so is the name in the notice
+--          above. The copy to the boy's other parents has the name alone.
 --   5. THE SECOND STEP (db/209). The office's confirm is an act behind it
 --      (user.invite), so this is too: asked for, and a printed code does not open it.
 --        ~ second_step_open()   the act is on its list
@@ -133,7 +134,7 @@ INSERT INTO _v215_edits VALUES
     ''The school removed a Google sign-in ('' || sign_in_part(i.email_at_link) || '') from your SCRBRD account on '' || to_char(sa_today(), ''FMDD FMMonth YYYY'')
       || '', and every device was signed out. If you did not expect this, ask the school office.'');'),
   ('guardian_link_told()', 'a2e83cedc58c27b10dd680d0f8c823dd',
-   '''An account'') || '' was linked to ''', '''An account'') || sign_in_shown(v_who, true) || '' was linked to '''),
+   'v_said || ''If that is wrong, ring the school office.''', 'replace(v_said, '' was linked to '', sign_in_shown(v_who, true) || '' was linked to '') || ''If that is wrong, ring the school office.'''),
   ('second_step_open(uuid,text,uuid,timestamptz,text)', '75a4b0d82a778e569cbc9e5c006f6156',
    'ARRAY[''user.role.assign'', ''user.invite'', ''guardian.link.manage'',', 'ARRAY[''user.role.assign'', ''user.invite'', ''guardian.signin.confirm'', ''guardian.link.manage'',');
 
@@ -320,7 +321,7 @@ BEGIN
       INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body,
                                 required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
       VALUES (b.school_id, NULL, 'school', 'system', 'medium', 'A sign-in added to a parent''s account',
-              v_who || sign_in_shown(p_user, false) || ', linked to ' || b.full_name || ' at ' || b.school || ' as a parent or guardian, can now sign in'
+              v_who || CASE WHEN v_family THEN '' ELSE sign_in_shown(p_user, false) END || ', linked to ' || b.full_name || ' at ' || b.school || ' as a parent or guardian, can now sign in'
                 || ' with a Google account the school confirmed on ' || v_day || '. '
                 || CASE WHEN v_family THEN 'If you do not know of this, tell the school office.'
                         ELSE 'He has no other guardian on record to tell. If the school did not expect this, the office removes the sign-in on People.' END,

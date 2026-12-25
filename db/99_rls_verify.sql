@@ -30203,7 +30203,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('trigger', 'Writes a notice, or counts serious injuries for one: the capability it names says who may read it.',
      'notify_injury:6d12e83b4f3753609750bebc69a4eacb injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
     ('trigger', 'Tells a parent and the principal of a new link, or files an officer''s read of a log under its safeguarding name (db/210).',
-     'guardian_link_told:11c9afe912142675f94a149f2e2b6229 access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
+     'guardian_link_told:530cb10fe6365d6c47b617fb8f15f6c5 access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
     ('trigger', 'A withdrawn note takes its shared copy back with it (db/208).',
      'note_share_follows_note:00216f962070878ae43a9821efd0c8cc'),
     ('trigger', 'Applies a review injury_review_record() has already asked for.',
@@ -30876,6 +30876,10 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v215_link_told(p_user uuid) RETURNS text AS $$
   SELECT min(n.body) FROM notification n JOIN assignment_subject l ON l.id = n.subject_id JOIN role_assignment a ON a.id = l.assignment_id
+   WHERE a.person_id = p_user AND n.title = 'A parent or guardian was linked'
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v215_link_notices(p_user uuid) RETURNS TABLE (who uuid, body text) AS $$
+  SELECT n.recipient_id, n.body FROM notification n JOIN assignment_subject l ON l.id = n.subject_id JOIN role_assignment a ON a.id = l.assignment_id
    WHERE a.person_id = p_user AND n.title = 'A parent or guardian was linked'
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- Who was told that an account's claims were declined three times: once each.
@@ -72113,7 +72117,7 @@ $m130$;
       d := _v215_parent(z, 'many' || n, 'boymany' , 'office');
       PERFORM _v215_act(z, 'head', d, true);
       PERFORM _assert(_v215_hers(_v215_of(d)) LIKE 'A Google sign-in was added to your account 1 %'
-                      AND (SELECT count(*) > 0 AND bool_and(m.body LIKE 'V215 many' || n || ' (v...@example.invalid), linked to %') FROM _v215_notices(_v215_of(d)) m), format('§194 (told): number %s of the day', n));
+                      AND (SELECT count(*) > 0 AND bool_and(m.body LIKE 'V215 many' || n || CASE n WHEN 1 THEN ' (v...@example.invalid)' ELSE '' END || ', linked to %') FROM _v215_notices(_v215_of(d)) m), format('§194 (told): number %s of the day', n));
     END LOOP;
 
     -- (removed)
@@ -72130,7 +72134,13 @@ $m130$;
     PERFORM _v215_parent(z, 'partmum', 'boypart', 'office');
     u := _v215_self(z, 'self');
     PERFORM _v215_link(z, u, 'boypart', 'office');
-    PERFORM _assert(_v215_link_told(u) LIKE 'V215 self (v...@example.invalid) was linked to %', format('§194 (part): %s', _v215_link_told(u)));
+    PERFORM _assert(_v215_link_told(u) LIKE 'V215 self was linked to %' AND _v215_link_told(u) !~ '@', format('§194 (part): his other parent is told: %s', _v215_link_told(u)));
+    -- The principal, on a day with fewer than three, is told by name and by part of the address; the parent of the same boy by name.
+    PERFORM _v215_do(format('UPDATE assignment_subject SET verified_at = now() - interval ''3 days'' WHERE player_id IN (SELECT id FROM player WHERE school_id = %L)', z->>'school'));
+    u := _v215_self(z, 'selftwo');
+    PERFORM _v215_link(z, u, 'boypart', 'office');
+    PERFORM _assert((SELECT string_agg(DISTINCT CASE WHEN x.who::text = z->>'head' THEN 'head' ELSE 'parent' END || ':' || (x.body ~ '\(v\.\.\.@example\.invalid\)')::text || ':' || (x.body ~ '@')::text, ' ')
+                       FROM _v215_link_notices(u) x) = 'head:true:true parent:false:false', '§194 (part): who is told part of an address');
     d := _v215_parent(z, 'enrolled', 'boypart', 'office'); u := _v215_of(d);
     PERFORM _assert(_v215_link_told(u) LIKE 'V215 enrolled was linked to %', format('§194 (part): a name the school gave: %s', _v215_link_told(u)));
 
