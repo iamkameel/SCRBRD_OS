@@ -45,7 +45,9 @@ import { saClock, saDate } from "../lib/saTime.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { returnOpen } from "../lib/transportBook.js";
 import { WhoIsOnTheBus } from "./onthebus.jsx";
+import { ReturnTime } from "./tripreturn.jsx";
 import { GroundskeeperDayView } from "./grounds/keeperday.jsx";   // the ground staff's, slice 0 of docs/design/GROUND_STAFF.md
 
 // HH:MM and the day of an instant on the SA clock (lib/saTime.js), or an em
@@ -129,6 +131,7 @@ function TripCard({ trip, fixture, role, onMarked }) {
           </Btn>
         )}
       </div>
+      <ReturnTime trip={trip} onChanged={onMarked}/>
     </Card>
   );
 }
@@ -140,9 +143,13 @@ function DriverDayView({ role }) {
   const { rows: fixtures } = useLive("matches", role);
   const fixtureOf = (t) => fixtures.find((m) => m.id === t.matchId) ?? null;
   const myId = profile()?.user?.id;
-  const mine = rawTrips.filter((t) => t.driverId === myId && t.state !== "cancelled" && t.departAt);
+  const his = rawTrips.filter((t) => t.driverId === myId && t.departAt);
+  const mine = his.filter((t) => t.state !== "cancelled");
   const todayStr = dateStr(today);
-  const todays = mine.filter((t) => dayOf(t.departAt) === todayStr)
+  // Called off since he was named: said, so a trip he knew of doesn't just go. Its match isn't his to read now.
+  const off = his.filter((t) => t.state === "cancelled" && dayOf(t.departAt) >= todayStr);
+  // Today's, and one still out from the day before: its return time is his to put right.
+  const todays = mine.filter((t) => dayOf(t.departAt) === todayStr || (dayOf(t.departAt) < todayStr && returnOpen(t, Date.now())))
     .sort((a, b) => (a.departAt < b.departAt ? -1 : 1));
   const upcoming = mine.filter((t) => dayOf(t.departAt) > todayStr)
     .sort((a, b) => (a.departAt < b.departAt ? -1 : 1)).slice(0, 5);
@@ -160,9 +167,20 @@ function DriverDayView({ role }) {
 
       {loading && <EmptyState loading what="your trips"/>}
       {!loading && error && <EmptyState error={error} what="your trips" onRetry={() => setNonce((n) => n + 1)}/>}
-      {!loading && !error && live && mine.length === 0 && (
+      {!loading && !error && live && mine.length === 0 && off.length === 0 && (
         <EmptyState icon="bus" message="No trips are arranged for you."/>
       )}
+
+      {off.map((t) => (
+        <Card key={t.id} data-testid="driver-trip-off" sx={{ padding: "12px 14px", marginBottom: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+            <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
+              {humanWhen(t.departAt)}{t.pickup ? `, from ${t.pickup}` : ""}
+            </div>
+            <Badge color={D.rose}>Called off</Badge>
+          </div>
+        </Card>
+      ))}
 
       {todays.length > 0 && (
         <>

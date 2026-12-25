@@ -15,7 +15,7 @@
  * one plain sentence. The vehicles offered are the host school's own.
  *
  * A booked trip's driver, times and vehicle are changed on its own card below,
- * until the bus has left. It can't be called off from here yet.
+ * and it is called off or put back on there, until the bus has left.
  *
  * Each write says "added" or "booked" only after the server has answered OK. A
  * refusal (the server said no, and why) and a failure (it did not answer) are
@@ -29,7 +29,7 @@ import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { schoolsWhere } from "../lib/session.js";
 import {
-  VEHICLE_CONDITIONS, VEHICLE_KINDS, boxTime, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripProblem,
+  VEHICLE_CONDITIONS, VEHICLE_KINDS, boxTime, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripOffWords, tripProblem,
   unbookedFixtures, vehicleBody, vehicleLabel, vehicleProblem, vehiclesFor, driversFor,
 } from "../lib/transportBook.js";
 import { DBtn, dField, dHead, dNote } from "./publicname.jsx";
@@ -327,6 +327,40 @@ export function ChangeTrip({ trip, vehicles, onChanged }) {
           </>
         )}
       {said(outcome, "change")}
+    </div>
+  );
+}
+
+/** A booked bus called off, or put back on, until it has left. Asked once: who is told is said first. */
+export function CallOffTrip({ trip, onChanged }) {
+  const off = trip.state !== "cancelled";
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setOutcome(null);
+    try {
+      const r = await api(`/api/trips/${trip.id}/off`, { method: "POST", body: { off } });
+      setOutcome({ kind: "ok", text: off ? "The bus is called off." : `The bus is on again.${trip.driverId && !r?.driver_id ? " Its driver may not drive for this school now, so none is named. Name one." : ""}` });
+      onChanged();
+    } catch (e) { setOutcome(transportWords(e)); }
+    finally { setBusy(false); setAsking(false); }
+  };
+  return (
+    <div data-testid={`trip-off-${trip.id}`} style={{ marginTop: "10px" }}>
+      {!asking
+        ? <DBtn quiet onClick={() => { setAsking(true); setOutcome(null); }} testid="trip-off-open">{off ? "Call this bus off" : "Put this bus back on"}</DBtn>
+        : (
+          <div role="group" aria-label={off ? "Call this bus off?" : "Put this bus back on?"} data-testid="trip-off-confirm">
+            <p style={{ ...dNote(), color: D.textPrimary }}>{tripOffWords(off, trip)}</p>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <DBtn onClick={save} disabled={busy} testid="trip-off-yes">{busy ? "Saving…" : off ? "Yes, call it off" : "Yes, put it back on"}</DBtn>
+              <DBtn quiet onClick={() => setAsking(false)} disabled={busy} testid="trip-off-back">Back</DBtn>
+            </div>
+          </div>
+        )}
+      {said(outcome, "off")}
     </div>
   );
 }

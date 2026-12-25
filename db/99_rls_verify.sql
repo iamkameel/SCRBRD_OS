@@ -74078,7 +74078,9 @@ $m130$;
   --   (driver)  the driver's name to exactly those who read the trip; the list of drivers to whoever books there
   --   (list)    why the list is or isn't there, in step with trip_contacts(), and never a name
   --   (changed) a booked trip's new time, told once to each who reads the trip, old and new; a new vehicle, to its driver alone
-  --   (pad)     a phone lent for one match's scoring is answered by none of the four
+  --   (off)     called off, and put back on, told once each way to each who reads the trip; whoever books it alone
+  --   (back)    the return time alone, once it has left, by its driver or whoever books it, told once to each other reader
+  --   (pad)     a phone lent for one match's scoring is answered by none of the five
   DECLARE
     v1 uuid; v2 uuid; d0 timestamptz;
     sch uuid; oth uuid; g uuid; m uuid; m2 uuid; t uuid; t2 uuid; boy uuid; mate uuid; lad uuid; v text; r record; n int; seen int := 0;
@@ -74211,11 +74213,86 @@ $m130$;
     PERFORM _as(_v212_id('wdriver'));
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.subject_id = m), '§209 (changed): a trip put straight afterwards tells the driver');
 
+    -- (off): called off by whoever books it though its vehicle has left the register, and put back on once it is back
+    PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m2));
+    PERFORM _v212_do(format('UPDATE vehicle SET active = false WHERE id = %L', v2));
+    PERFORM _as(_v212_id('wcoach'));
+    UPDATE trip SET cancelled_at = now() WHERE id = t2; GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM _assert(n = 0, '§209 (off): a coach called the bus off');
+    PERFORM _as(_v212_id('wtransportcoordinator'));
+    UPDATE trip SET cancelled_at = now() WHERE id = t2 AND cancelled_at IS NULL; GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM _assert(n = 1, '§209 (off): the coordinator can''t call the bus off');
+    UPDATE trip SET cancelled_at = now() + interval '1 second' WHERE id = t2;
+    BEGIN
+      UPDATE trip SET cancelled_at = NULL WHERE id = t2;
+      PERFORM _assert(false, '§209 (off): a bus out of service is put back on');
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM LIKE '%V229 TWO is not in service%', '§209 (off): refused with ' || SQLERRM);
+    END;
+    FOR i IN 1 .. 2 LOOP
+      FOR v IN SELECT unnest(roles || ARRAY['away', 'other', 'far', 'pwboy', 'pwlad', 'sboy', 'slad']) LOOP
+        PERFORM _as(_v212_id(CASE WHEN v ~ '^(pw|s(boy|lad)$)' THEN v ELSE 'w' || v END));
+        SELECT EXISTS (SELECT 1 FROM trip x WHERE x.id = t2) AS trip, count(*) AS told, count(*) FILTER (WHERE x.title ~ 'is called off|called off ·') AS off,
+               max(x.body) FILTER (WHERE x.title ~ 'on again') AS body, max(x.body) FILTER (WHERE x.title ~ 'called off') AS was INTO r
+          FROM notification x WHERE x.subject_id = m2;
+        PERFORM _assert(r.told = i * r.trip::int AND r.off = r.trip::int, format('§209 (off): %s reads the trip: %s, and is told %s times, %s of them off', v, r.trip, r.told, r.off));
+        PERFORM _assert(NOT r.trip OR (r.was ~ '^The bus for 1XI v V229 Later is called off\. It was to leave on .* at 07:30\.$'
+                          AND (i = 1 OR r.body ~ ('^The bus for 1XI v V229 Later is on again\. It leaves on .* at 07:30\. It is back on .* at 16:00\.' || CASE WHEN v = 'driver' THEN ' You drive V229 TWO, New bus\.$' ELSE '$' END))),
+                        format('§209 (off): %s reads "%s" and "%s"', v, r.was, r.body));
+      END LOOP;
+      EXIT WHEN i = 2;
+      PERFORM _v212_do(format('UPDATE vehicle SET active = true WHERE id = %L', v2));
+      PERFORM _as(_v212_id('wtransportcoordinator'));
+      UPDATE trip SET cancelled_at = NULL WHERE id = t2; GET DIAGNOSTICS n = ROW_COUNT;
+      PERFORM _assert(n = 1 AND (SELECT x.driver_id FROM trip x WHERE x.id = t2) = _v212_id('wdriver'), '§209 (off): put back on, the trip isn''t as it was');
+    END LOOP;
+    -- a driver who has left since is not on it again
+    PERFORM _as(_v212_id('wtransportcoordinator'));
+    UPDATE trip SET cancelled_at = now() WHERE id = t2;
+    PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('wdriver')));
+    PERFORM _as(_v212_id('wtransportcoordinator'));
+    UPDATE trip SET cancelled_at = NULL WHERE id = t2;
+    PERFORM _assert((SELECT x.driver_id IS NULL AND x.vehicle_id = v2 FROM trip x WHERE x.id = t2), '§209 (off): a driver who has left is named on the bus again');
+    PERFORM _v212_do(format('UPDATE app_user SET active = true WHERE id = %L', _v212_id('wdriver')));
+
+    -- (back): the return time alone, once it has left, by its driver or whoever books it, and after the match too
+    PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m));
+    PERFORM _v212_do(format('UPDATE trip SET return_at = now() - interval ''5 minutes'' WHERE id = %L', t));
+    PERFORM _v212_do(format('UPDATE vehicle SET active = false WHERE id = %L', v1));
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert((SELECT x.reason FROM trip_return_set(t, now() + interval '30 minutes') x) = 'not_departed', '§209 (back): moved before the bus has left');
+    PERFORM _v212_do(format('ALTER TABLE trip DISABLE TRIGGER trip_vehicle_check; UPDATE trip SET vehicle_id = %L, departed_at = depart_at WHERE id = %L; ALTER TABLE trip ENABLE TRIGGER trip_vehicle_check', v1, t));
+    PERFORM _v212_do(format('UPDATE match SET status = ''complete'' WHERE id = %L', m));
+    PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m));
+    FOREACH v IN ARRAY ARRAY['wcoach', 'wother', 'wfar', 'waway', 'pwboy', 'sboy', 'wprincipal'] LOOP
+      PERFORM _as(_v212_id(v));
+      PERFORM _assert((SELECT x.reason FROM trip_return_set(t, now() + interval '30 minutes') x) = 'not_this_driver', format('§209 (back): %s moved the return', v));
+    END LOOP;
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert((SELECT string_agg(x.reason, ' ' ORDER BY k) FROM unnest(ARRAY[now() - interval '1 minute', now() + interval '2 days', now() - interval '5 minutes', NULL]) WITH ORDINALITY a(at, k), LATERAL trip_return_set(t, a.at) x)
+                    = 'return_has_passed return_too_far nothing_to_change time_invalid', '§209 (back): a time that can''t be is taken');
+    PERFORM _assert((SELECT x.ok FROM trip_return_set(t, now() + interval '30 minutes') x), '§209 (back): the driver can''t say when he is back');
+    FOR v IN SELECT unnest(roles || ARRAY['away', 'other', 'far', 'pwboy', 'pwlad', 'sboy', 'slad']) LOOP
+      PERFORM _as(_v212_id(CASE WHEN v ~ '^(pw|s(boy|lad)$)' THEN v ELSE 'w' || v END));
+      SELECT EXISTS (SELECT 1 FROM trip x WHERE x.id = t) AS trip, count(*) AS told, max(x.title) AS title, max(x.body) AS body INTO r FROM notification x WHERE x.subject_id = m AND x.title ~ 'Bus|trip';
+      PERFORM _assert(r.told = CASE WHEN v = 'driver' THEN 0 ELSE r.trip::int END, format('§209 (back): %s reads the trip: %s, and is told %s times', v, r.trip, r.told));
+      PERFORM _assert(r.told = 0 OR (r.title ~ '^Bus back (at [0-9:]{5}|on .*) · 1XI v V229 Away 1XI$' AND r.body ~ '^The bus for 1XI v V229 Away 1XI is now back (at [0-9:]{5}, it was [0-9:]{5}|on .* \(it was .*\))\.$'), format('§209 (back): %s reads "%s": %s', v, r.title, r.body));
+    END LOOP;
+    PERFORM _as(_v212_id('pwboy'));
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.subject_id = m AND x.title ~ '^Bus back') = 1, '§209 (back): the family was not told');
+    PERFORM _as(_v212_id('wtransportcoordinator'));
+    PERFORM _assert((SELECT x.ok FROM trip_return_set(t, now() + interval '50 minutes') x), '§209 (back): the coordinator can''t say when it is back');
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert((SELECT count(*) FROM notification x WHERE x.subject_id = m AND x.title ~ '^Your trip has changed') = 1, '§209 (back): the driver isn''t told of the coordinator''s time');
+    PERFORM _v212_do(format('UPDATE vehicle SET active = true WHERE id = %L', v1));
+    PERFORM _v212_do(format('UPDATE trip SET depart_at = now() - interval ''10 hours'', departed_at = now() - interval ''10 hours'', return_at = now() - interval ''7 hours'' WHERE id = %L', t));
+    PERFORM _as(_v212_id('wdriver'));
+    PERFORM _assert((SELECT x.reason FROM trip_return_set(t, now() + interval '30 minutes') x) = 'already_back', '§209 (back): a trip long over is moved');
+
     -- (pad)
     PERFORM _as(_v212_id('wtransportcoordinator'));
     PERFORM set_config('app.scope', 'pad', true);
     PERFORM _assert(app_pad_scoped() AND fixture_ground_name(m) IS NULL AND trip_driver_name(t) IS NULL AND (SELECT count(*) FROM school_drivers()) = 0
-      AND (SELECT count(*) FROM trip_manifest_state(t)) = 0, '§209 (pad): a pad credential is answered');
+      AND (SELECT count(*) FROM trip_manifest_state(t)) = 0 AND (SELECT x.reason FROM trip_return_set(t, now()) x) = 'no_such_trip', '§209 (pad): a pad credential is answered');
     PERFORM set_config('app.scope', '', true);
 
     PERFORM _v212_do(format('UPDATE trip SET cancelled_at = now() WHERE id = %L', t));

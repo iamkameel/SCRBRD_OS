@@ -11,7 +11,8 @@ import { api, signedIn } from "../lib/api.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { schoolsWhere } from "../lib/session.js";
 import { holdsCapability } from "../rbac/index.js";
-import { BookBus, ChangeTrip, NameDriver } from "./transportbook.jsx";
+import { BookBus, CallOffTrip, ChangeTrip, NameDriver } from "./transportbook.jsx";
+import { ReturnTime } from "./tripreturn.jsx";
 import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { textOn } from "../design/tokens.js";
 import { Icon } from "../ui/icons.jsx";
@@ -71,7 +72,8 @@ function LogisticsView({ role, section = null, onNav }) {
 
   // Fixtures with a trip arranged, joined on the fixture rather than read off
   // a field the match never had.
-  const tripFor = (id) => TRIPS.find(t=>t.matchId===id) ?? null;
+  // a bus that is on before one that was called off.
+  const tripFor = (id) => TRIPS.find(t=>t.matchId===id&&t.state!=="cancelled") ?? TRIPS.find(t=>t.matchId===id) ?? null;
   const upcomingTransport = MATCHES.filter(m=>tripFor(m.id));
 
   return (
@@ -168,7 +170,7 @@ function LogisticsView({ role, section = null, onNav }) {
                         {/* Where the bus is, in the server's own word. */}
                         {trip.state!=="scheduled"&&(
                           <Badge color={trip.state==="arrived"?D.emerald:trip.state==="under_way"?D.sky:D.textMuted}>
-                            {trip.state==="under_way"?"On the road":trip.state==="arrived"?"Arrived":"Cancelled"}
+                            {trip.state==="under_way"?"On the road":trip.state==="arrived"?"Arrived":"Called off"}
                           </Badge>
                         )}
                         {vehicle&&(
@@ -183,10 +185,12 @@ function LogisticsView({ role, section = null, onNav }) {
                       </div>
                     )}
 
-                    {trip&&mayBook&&trip.state==="scheduled"&&schoolsWhere("transport.manage").some(x=>x.id===trip.school)&&(
+                    {trip&&mayBook&&schoolsWhere("transport.manage").some(x=>x.id===trip.school)&&(
                       <>
-                        <NameDriver trip={trip} role={role} onChanged={()=>setNonce(n=>n+1)}/>
-                        <ChangeTrip trip={trip} vehicles={VEHICLES} onChanged={()=>setNonce(n=>n+1)}/>
+                        {trip.state==="scheduled"&&<NameDriver trip={trip} role={role} onChanged={()=>setNonce(n=>n+1)}/>}
+                        {trip.state==="scheduled"&&<ChangeTrip trip={trip} vehicles={VEHICLES} onChanged={()=>setNonce(n=>n+1)}/>}
+                        {["scheduled","cancelled"].includes(trip.state)&&<CallOffTrip trip={trip} onChanged={()=>setNonce(n=>n+1)}/>}
+                        <ReturnTime trip={trip} onChanged={()=>setNonce(n=>n+1)}/>
                       </>
                     )}
 

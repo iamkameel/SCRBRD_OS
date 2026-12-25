@@ -561,11 +561,11 @@ export function useTrip(match, role) {
 export function BusLine({ match, role }) {
   const trip = useTrip(match, role);
   if (!trip) return null;
-  const st = BUS_STATE[trip.state];
   return (
     <Line testid="bus-line">
-      <Icon name="bus"/> {trip.state === "cancelled" ? "The bus is cancelled"
-        : `Bus leaves ${hhmm(trip.departAt) ?? "—"}${trip.pickup ? ` · ${trip.pickup}` : ""}${st ? ` · ${st}` : ""}`}
+      <Icon name="bus"/> {trip.state === "cancelled" ? "The bus is called off"
+        : trip.state !== "scheduled" ? `The bus has ${trip.state === "arrived" ? "arrived" : "left"}${trip.returnAt ? ` · back about ${hhmm(trip.returnAt)}` : ""}`
+        : `Bus leaves ${hhmm(trip.departAt) ?? "—"}${trip.pickup ? ` · ${trip.pickup}` : ""}`}
     </Line>
   );
 }
@@ -576,7 +576,7 @@ export function BusCard({ match, role }) {
   const st = BUS_STATE[trip.state];
   return (
     <Card label="Bus" testid="bus-card">
-      {trip.state === "cancelled" ? <Line strong>The bus is cancelled.</Line> : (
+      {trip.state === "cancelled" ? <Line strong>The bus is called off.</Line> : (
         <>
           <Line strong>Leaves {hhmm(trip.departAt) ?? "—"}{trip.pickup ? ` · ${trip.pickup}` : ""}</Line>
           {(trip.returnAt || trip.driverName) && (

@@ -622,6 +622,84 @@ try {
     }
     await p.ctx.close();
   }
+  // Called off and put back on, then the time it is back once it has left (db/229).
+  await q(`delete from notification where subject_id = $1`, [M2]);
+  const DRV_MAIL = (await q(`select email from app_user where id = $1`, [DRV]))[0].email;
+  const cardSays = (re) => co.page.waitForFunction(([id, src]) => new RegExp(src, "i").test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? ""), [M2, re.source], { timeout: 8000 }).then(() => true, () => false);
+  const asPhone = async (who, mail, then) => {
+    const p = await open({ width: 390, height: 800 }); all.push(p);
+    ok(`${who} signs in at 390`, await signIn(p.page, mail));
+    await then(p.page);
+    ok(`...with nothing running off the side`, await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.ctx.close();
+  };
+  const busOf = async (page) => { await go(page, "fixtures"); await tid(page, `fixture-row-${M2}`).first().click(); await wait(page, "bus-card"); return inner(page, "bus-card"); };
+  const noticesOf = async (page) => {
+    await go(page, "notifications");
+    const rows = page.locator('[data-testid="notice-row"], [data-testid="notice"]').filter({ hasText: /Solo Walk/ });
+    await rows.first().waitFor({ timeout: 8000 }).catch(() => {});
+    let list = "";
+    for (const row of await rows.all()) {
+      await row.locator('[data-testid="notice-open"]').click();
+      await row.locator('[data-testid="notice-body"], [data-testid="notice-sentence"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+      list += `${await row.innerText()}\n`;
+    }
+    return list;
+  };
+  await tid(co.page, `trip-off-${TRIP}`).locator('[data-testid="trip-off-open"]').click();
+  const offAsk = await inner(co.page, "trip-off-confirm");
+  ok("calling the bus off is asked once: when it was to leave, and who is told", /Call this bus off\? It was to leave .*09:30/.test(offAsk) && /families/.test(offAsk) && /so is the driver/.test(offAsk), offAsk);
+  await keepsFloors("Calling a bus off at 390", co.page, `trip-off-${TRIP}`);
+  ok("...and nothing is written yet", (await q(`select cancelled_at from trip where id = $1`, [TRIP]))[0].cancelled_at === null);
+  await tid(co.page, "trip-off-yes").click();
+  ok("the bus is called off, and its card says so", await wait(co.page, "off-ok") && await cardSays(/Called off/), (await card.innerText()).replace(/\n/g, " | "));
+  ok("...its times can't be changed while it is off", await card.locator('[data-testid="trip-change-open"]').count() === 0);
+  const twice = await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } });
+  const his = await call(`/api/trips/${TRIP}/off`, { method: "POST", token: driverTok, body: { off: false } });
+  ok("called off twice is refused, and the driver may not put it back on", twice.status === 409 && his.status === 403, JSON.stringify([twice, his]));
+  await asPhone("a parent of the side", "parent.bekker@example.invalid", async (page) => {
+    const bus = await busOf(page); ok("she reads that the bus is called off", /The bus is called off/.test(bus), bus);
+    const told = await noticesOf(page); ok("...and is told, once", (told.match(/is called off\. It was to leave on .* at 09:30/g) ?? []).length === 1, told.slice(0, 600));
+  });
+  await asPhone("the driver", DRV_MAIL, async (page) => {
+    await wait(page, "dayof-driver", 8000);
+    ok("his day says the trip is called off", await wait(page, "driver-trip-off", 8000) && /called off/i.test(await inner(page, "driver-trip-off")), await inner(page, "os-main"));
+  });
+  await card.locator('[data-testid="trip-off-open"]').click();
+  await tid(co.page, "trip-off-yes").click();
+  ok("put back on, it is booked as it was", await co.page.waitForFunction((id) => !/called off/i.test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? "called off"), M2, { timeout: 8000 }).then(() => true, () => false)
+     && (await q(`select driver_id, cancelled_at from trip where id = $1`, [TRIP]))[0].driver_id === DRV);
+  // Its day: brought to today, so that he can leave.
+  await q(`update trip set depart_at = now() - interval '1 hour', return_at = now() + interval '20 minutes' where id = $1`, [TRIP]);
+  await q(`delete from notification where subject_id = $1`, [M2]);
+  const saBox = (ms) => new Date(Date.now() + 2 * 3600e3 + ms).toISOString().slice(0, 16);
+  const later = saBox(65 * 60e3), clock = later.slice(11);
+  await asPhone("the driver", DRV_MAIL, async (page) => {
+    await wait(page, "dayof-driver", 8000);
+    const trip = page.locator(`[data-testid="driver-trip"][data-trip-id="${TRIP}"]`);
+    await trip.waitFor({ timeout: 8000 }).catch(() => {});
+    ok("before he leaves he is offered no return time", await trip.locator('[data-testid="trip-return-open"]').count() === 0);
+    await trip.locator('[data-testid="driver-trip-departed"]').click();
+    await trip.locator('[data-testid="trip-return-open"]').click({ timeout: 8000 });
+    await tid(page, "trip-return-at").fill(later);
+    await tid(page, "trip-return-save").click();
+    const asked = await inner(page, "trip-return-ask");
+    ok("on the road he moves the time it is back, asked with the time it was", asked.includes(clock) && /it was /.test(asked) && /families/.test(asked), asked);
+    await keepsFloors("The return time at 390", page, `trip-return-${TRIP}`);
+    await tid(page, "trip-return-yes").click();
+    ok("...and is told it is saved", await wait(page, "return-ok"), await trip.innerText());
+  });
+  await asPhone("a parent of the side", "parent.bekker@example.invalid", async (page) => {
+    const bus = await busOf(page); ok("she reads when the bus is back", bus.includes(`Back about ${clock}`), bus);
+    const told = await noticesOf(page); ok("...and is told once, the new time and the old", (told.match(/is now back/g) ?? []).length === 1 && told.includes(clock) && /it was /.test(told), told.slice(0, 600));
+  });
+  await go(co.page, "notifications"); await go(co.page, "logistics");
+  ok("Logistics opens again for the coordinator, with the bus on the road", await wait(co.page, `trip-return-${TRIP}`, 8000), await inner(co.page, "os-main"));
+  await tid(co.page, "trip-return-open").click({ timeout: 5000 });
+  await tid(co.page, "trip-return-at").fill(saBox(95 * 60e3));
+  await tid(co.page, "trip-return-save").click(); await tid(co.page, "trip-return-yes").click();
+  ok("the coordinator moves it too, and can't call off a bus on the road", await wait(co.page, "return-ok") && await tid(co.page, `trip-off-${TRIP}`).count() === 0
+     && (await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } })).status === 409);
   await co.page.setViewportSize({ width: 1280, height: 900 });
   ok("Logistics keeps the floors at desktop", (await floors(co.page, "transport-book")).small.length === 0);
 

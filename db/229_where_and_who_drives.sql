@@ -17,13 +17,22 @@
 --   trip_change_told()          a booked trip's time changed: that side's families, boys and
 --       staff who read the trip are told once, with the old and the new time. Its driver is
 --       told by name, of a new time or another vehicle, or both in one. Nobody else hears of
---       a vehicle, and a trip put straight after its day tells nobody.
+--       a vehicle, and a trip put straight after its day tells nobody. A bus called off, and
+--       one put back on, is told the same people once each way.
+--   trip_back_on()              a bus put back on comes back without a driver who has left, or
+--       whose clearance has lapsed, since it was called off.
+--   trip_return_set(trip, at)   the return time and nothing else, once the bus has left, by its
+--       named driver or whoever books it, until six hours after the time it was due back.
 --
 -- fixture_ground_name() and trip_driver_name() repeat the read policies of `match` and
 -- `trip`, because a definer is not held by them; db/99 §209 holds them to the policies,
 -- reader by reader. One restrictive policy, notification_bus_change, keeps a bus's notice
 -- from the school's other drivers, who hold transport.read and read no trip but their own.
--- No table, capability or existing body changes.
+--
+-- One existing body changes, trip_vehicle_fits() (db/08): a vehicle taken off the register no
+-- longer stops its trip being called off, or the return time of a bus already on the road
+-- being put right; and one put back on is checked for cover as at the booking. No capability
+-- changes.
 --
 -- TO PASTE: after db/227, as the schema owner, as one run. Safe to paste twice.
 
@@ -34,12 +43,16 @@ BEGIN
   IF to_regprocedure('trip_contacts(uuid)') IS NULL OR to_regprocedure('trip_driven_matches()') IS NULL
      OR to_regprocedure('trip_fixture_driver_only(uuid)') IS NULL OR to_regprocedure('my_fixture_ends(text)') IS NULL
      OR to_regprocedure('person_live_at(uuid,uuid,text[])') IS NULL OR to_regprocedure('pupil_side_on(text,uuid,text,uuid,uuid)') IS NULL
-     OR to_regprocedure('app_pad_scoped()') IS NULL
+     OR to_regprocedure('app_pad_scoped()') IS NULL OR to_regprocedure('clearance_status(uuid,uuid,text)') IS NULL
      OR to_regprocedure('fixture_reach(text,uuid)') IS NULL OR to_regclass('notification') IS NULL THEN
     RAISE EXCEPTION 'db/229 needs db/41, db/106, db/116, db/129 and db/180: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'trip'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/229: run this as the schema owner (current_user is %), not as the application', current_user;
+  END IF;
+  IF coalesce((SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) FROM pg_proc p WHERE p.oid = to_regprocedure('trip_vehicle_fits()')), '')
+     <> ALL (ARRAY['fd3e2ca1d74ea3d705bfcb6d9172623f', '8e21a0c9017c1aeed184ed725c103737']) THEN
+    RAISE EXCEPTION 'db/229: trip_vehicle_fits is neither the earlier file''s body nor this file''s own; read what changed it before pasting';
   END IF;
 END $guard$;
 
@@ -128,51 +141,174 @@ BEGIN
                       v_on, v_none, CASE WHEN v_driver OR v_coord THEN v_from END;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+/** A trip's vehicle: its school's own, in service, big enough, and in cover when the trip is arranged (db/08, db/128). */
+CREATE OR REPLACE FUNCTION trip_vehicle_fits() RETURNS trigger AS $$
+DECLARE v record;
+BEGIN
+  IF NEW.vehicle_id IS NULL THEN RETURN NEW; END IF;
+  -- Called off, or already on the road, with the same vehicle, seats and departure (db/229):
+  -- a vehicle that has since left the register doesn't stop the record of what happened.
+  IF TG_OP = 'UPDATE' AND (NEW.cancelled_at IS NOT NULL OR OLD.departed_at IS NOT NULL)
+     AND (NEW.school_id, NEW.vehicle_id, NEW.seats_taken, NEW.depart_at) IS NOT DISTINCT FROM (OLD.school_id, OLD.vehicle_id, OLD.seats_taken, OLD.depart_at) THEN
+    RETURN NEW;
+  END IF;
+  SELECT school_id, capacity, active, registration,
+         insurance_expires_on, roadworthy_expires_on
+    INTO v FROM vehicle WHERE id = NEW.vehicle_id;
+  IF v.school_id IS DISTINCT FROM NEW.school_id THEN
+    RAISE EXCEPTION 'that vehicle belongs to another school'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT v.active THEN
+    RAISE EXCEPTION 'vehicle % is not in service', v.registration
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.seats_taken IS NOT NULL AND NEW.seats_taken > v.capacity THEN
+    RAISE EXCEPTION 'vehicle % seats %, and this trip names % passengers',
+                    v.registration, v.capacity, NEW.seats_taken
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- COVER. Checked when a trip is arranged or re-arranged — the vehicle or the
+  -- departure changes — and NOT when a driver marks it departed or arrived:
+  -- a refusal at "we have left" is too late to be useful and would only stop
+  -- the record of what happened. A known lapsed date refuses; an unrecorded
+  -- one does not, because the absence of a date is a gap in the office's
+  -- records, not a fact about the vehicle, and the vehicles read says
+  -- "unknown" where that is the case.
+  IF TG_OP = 'INSERT'
+     OR NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id
+     OR NEW.depart_at  IS DISTINCT FROM OLD.depart_at
+     OR (OLD.cancelled_at IS NOT NULL AND NEW.cancelled_at IS NULL) THEN
+    IF v.insurance_expires_on IS NOT NULL
+       AND v.insurance_expires_on < coalesce(sa_date(NEW.depart_at), sa_today()) THEN
+      RAISE EXCEPTION 'vehicle %: insurance expired on %. Renew it, or record the renewal, before it carries a side',
+                      v.registration, v.insurance_expires_on
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF v.roadworthy_expires_on IS NOT NULL
+       AND v.roadworthy_expires_on < coalesce(sa_date(NEW.depart_at), sa_today()) THEN
+      RAISE EXCEPTION 'vehicle %: roadworthy certificate expired on %',
+                      v.registration, v.roadworthy_expires_on
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** A bus put back on: a driver who has left the school, or whose clearance has lapsed, is not named on it again. */
+CREATE OR REPLACE FUNCTION trip_back_on() RETURNS trigger AS $$
+BEGIN
+  IF NEW.driver_id IS NOT NULL
+     AND (NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = NEW.driver_id AND u.active)
+          OR NOT person_live_at(NEW.driver_id, NEW.school_id, ARRAY['driver'])
+          OR EXISTS (SELECT 1 FROM clearance_requirement q CROSS JOIN LATERAL clearance_status(NEW.driver_id, NEW.school_id, q.kind) c
+                      WHERE q.role = 'driver' AND c.status IN ('expired', 'revoked'))) THEN
+    NEW.driver_id := NULL;
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+DROP TRIGGER IF EXISTS trip_back_on ON trip;
+CREATE TRIGGER trip_back_on BEFORE UPDATE OF cancelled_at ON trip
+  FOR EACH ROW WHEN (OLD.cancelled_at IS NOT NULL AND NEW.cancelled_at IS NULL) EXECUTE FUNCTION trip_back_on();
+
 /**
- * A booked trip put right. The words say what it was as well as what it is; a match put off
- * or called off has its own notice, so its bus tells the driver alone.
+ * When a bus already on the road is back: the return time and nothing else, because a driver
+ * holds no write on a trip (trip_mark(), db/41). By its named driver or whoever books it, until
+ * six hours after the time it was due (nobody marks a bus back), or twelve and six where no
+ * time was given. trip_change_told() tells the side.
+ */
+CREATE OR REPLACE FUNCTION trip_return_set(p_trip uuid, p_return timestamptz) RETURNS TABLE (ok boolean, reason text) AS $$
+DECLARE t trip%ROWTYPE; v_team text; v_no text;
+BEGIN
+  SELECT * INTO t FROM trip x WHERE x.id = p_trip FOR UPDATE;
+  IF t.id IS NULL OR app_user_id() IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'no_such_trip'; RETURN; END IF;
+  v_team := match_team(t.match_id);
+  IF NOT ((coalesce(t.driver_id = app_user_id(), false) AND app_can('transport.drive', t.school_id, v_team, NULL, t.match_id))
+          OR app_can('transport.manage', t.school_id, v_team, NULL, t.match_id)) THEN
+    RETURN QUERY SELECT false, 'not_this_driver'; RETURN;
+  END IF;
+  v_no := CASE
+    WHEN t.cancelled_at IS NOT NULL THEN 'trip_cancelled'
+    WHEN t.departed_at IS NULL THEN 'not_departed'
+    WHEN now() > greatest(t.departed_at, coalesce(t.return_at, t.departed_at + interval '12 hours')) + interval '6 hours' THEN 'already_back'
+    WHEN p_return IS NULL THEN 'time_invalid'
+    WHEN p_return = t.return_at THEN 'nothing_to_change'
+    WHEN p_return <= now() THEN 'return_has_passed'
+    WHEN p_return < t.depart_at THEN 'return_before_leaving'
+    WHEN p_return > greatest(now(), t.return_at) + interval '1 day' THEN 'return_too_far' END;
+  IF v_no IS NULL THEN UPDATE trip x SET return_at = p_return WHERE x.id = t.id; END IF;
+  RETURN QUERY SELECT v_no IS NULL, v_no;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/**
+ * A booked trip put right, called off or put back on. The words say what it was as well as what
+ * it is; a match put off or called off has its own notice, so until the bus has left it tells
+ * the driver alone. Whoever moves it himself is not told of it.
  */
 CREATE OR REPLACE FUNCTION trip_change_told() RETURNS trigger AS $$
 DECLARE
-  m match%ROWTYPE; v_sides text; v_times text; v_vehicle text; v_life timestamptz;
+  m match%ROWTYPE; v_sides text; v_vehicle text; v_said text; v_title text; v_yours text; v_life timestamptz;
+  v_flip boolean := (NEW.cancelled_at IS NULL) <> (OLD.cancelled_at IS NULL); v_left boolean := OLD.departed_at IS NOT NULL;
   z constant text := 'Africa/Johannesburg'; f constant text := '"on" Dy FMDD Mon "at" HH24:MI';
 BEGIN
-  IF NEW.cancelled_at IS NOT NULL OR greatest(NEW.depart_at, NEW.return_at, OLD.depart_at, OLD.return_at) <= now() THEN RETURN NULL; END IF;
   SELECT * INTO m FROM match x WHERE x.id = NEW.match_id;
+  IF v_flip THEN
+    -- A side still waiting at the gate hears of it: its day, not its minute, has to have gone.
+    IF sa_date(greatest(NEW.return_at, coalesce(NEW.depart_at, m.starts_at))) < sa_today() THEN RETURN NULL; END IF;
+  ELSIF NEW.cancelled_at IS NOT NULL OR greatest(NEW.depart_at, NEW.return_at, OLD.depart_at, OLD.return_at) <= now() THEN RETURN NULL;
+  END IF;
   v_sides := concat_ws(' v ', m.team_code, m.opponent);
   v_life  := greatest(coalesce(NEW.return_at, NEW.depart_at, m.starts_at), now()) + interval '1 day';
-  v_times := nullif(concat_ws(', and ',
-    CASE WHEN NEW.depart_at IS DISTINCT FROM OLD.depart_at THEN
-      coalesce('now leaves ' || to_char(NEW.depart_at AT TIME ZONE z, f), 'has no time to leave yet')
-        || coalesce(' (it was ' || to_char(OLD.depart_at AT TIME ZONE z, CASE WHEN sa_date(OLD.depart_at) = sa_date(NEW.depart_at) THEN 'HH24:MI' ELSE f END) || ')', '') END,
-    CASE WHEN NEW.return_at IS DISTINCT FROM OLD.return_at THEN
-      coalesce('is now back ' || to_char(NEW.return_at AT TIME ZONE z, f), 'has no time to be back yet')
-        || coalesce(' (it was ' || to_char(OLD.return_at AT TIME ZONE z, CASE WHEN sa_date(OLD.return_at) = sa_date(NEW.return_at) THEN 'HH24:MI' ELSE f END) || ')', '') END), '');
+  IF v_flip AND NEW.cancelled_at IS NOT NULL THEN
+    v_said := 'is called off.' || coalesce(' It was to leave ' || to_char(NEW.depart_at AT TIME ZONE z, f) || '.', '');
+    v_title := 'Bus called off'; v_yours := 'Your trip is called off';
+  ELSIF v_flip THEN
+    v_said := 'is on again.' || coalesce(' It leaves ' || to_char(NEW.depart_at AT TIME ZONE z, f) || '.', '') || coalesce(' It is back ' || to_char(NEW.return_at AT TIME ZONE z, f) || '.', '');
+    v_title := 'The bus is on again'; v_yours := 'Your trip is on again';
+    v_vehicle := 'You drive ' || (SELECT concat_ws(', ', v.registration, v.description) FROM vehicle v WHERE v.id = NEW.vehicle_id) || '.';
+  ELSE
+    v_said := nullif(concat_ws(', and ',
+      CASE WHEN NEW.depart_at IS DISTINCT FROM OLD.depart_at THEN
+        coalesce('now leaves ' || to_char(NEW.depart_at AT TIME ZONE z, f), 'has no time to leave yet')
+          || coalesce(' (it was ' || to_char(OLD.depart_at AT TIME ZONE z, CASE WHEN sa_date(OLD.depart_at) = sa_date(NEW.depart_at) THEN 'HH24:MI' ELSE f END) || ')', '') END,
+      CASE WHEN NEW.return_at IS NOT DISTINCT FROM OLD.return_at THEN NULL
+           WHEN v_left AND sa_date(NEW.return_at) = sa_today() AND coalesce(sa_date(OLD.return_at), sa_today()) = sa_today() THEN
+        'is now back at ' || to_char(NEW.return_at AT TIME ZONE z, 'HH24:MI') || coalesce(', it was ' || to_char(OLD.return_at AT TIME ZONE z, 'HH24:MI'), '')
+           ELSE
+        coalesce('is now back ' || to_char(NEW.return_at AT TIME ZONE z, f), 'has no time to be back yet')
+          || coalesce(' (it was ' || to_char(OLD.return_at AT TIME ZONE z, CASE WHEN sa_date(OLD.return_at) = sa_date(NEW.return_at) THEN 'HH24:MI' ELSE f END) || ')', '') END), '') || '.';
+    v_title := CASE WHEN v_left THEN coalesce('Bus back ' || to_char(NEW.return_at AT TIME ZONE z, CASE WHEN sa_date(NEW.return_at) = sa_today() THEN '"at" HH24:MI' ELSE f END), 'Bus time changed')
+                    ELSE 'Bus time changed' END;
+    v_yours := 'Your trip has changed';
+    IF NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id THEN
+      v_vehicle := coalesce('You now drive ' || (SELECT concat_ws(', ', v.registration, v.description) FROM vehicle v WHERE v.id = NEW.vehicle_id), 'No vehicle is named now')
+                   || coalesce(' (it was ' || (SELECT v.registration FROM vehicle v WHERE v.id = OLD.vehicle_id) || ')', '') || '.';
+    END IF;
+  END IF;
 
-  IF v_times IS NOT NULL AND m.status IN ('scheduled', 'live')
+  IF v_said IS NOT NULL AND (m.status IN ('scheduled', 'live') OR v_left)
      AND m.team_code ~ '^(U(9|10|11|12|13|14|15|16|17|18|19)[A-F]?|([1-9]|1[0-9]|20)XI)$' THEN
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, expires_at)
-    VALUES (NEW.school_id, m.team_code, 'team', 'fixture', 'medium', 'Bus time changed · ' || v_sides, 'The bus for ' || v_sides || ' ' || v_times || '.',
+    VALUES (NEW.school_id, m.team_code, 'team', 'fixture', 'medium', v_title || ' · ' || v_sides, 'The bus for ' || v_sides || ' ' || v_said,
             'transport.read', false, 'match', m.id, v_life);
   END IF;
 
-  IF NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id THEN
-    v_vehicle := coalesce('You now drive ' || (SELECT concat_ws(', ', v.registration, v.description) FROM vehicle v WHERE v.id = NEW.vehicle_id), 'No vehicle is named now')
-                 || coalesce(' (it was ' || (SELECT v.registration FROM vehicle v WHERE v.id = OLD.vehicle_id) || ')', '') || '.';
-  END IF;
   -- A driver named in the same change hears of the trip as it is now, on his own day.
-  IF NEW.driver_id IS NOT NULL AND NEW.driver_id = OLD.driver_id AND coalesce(v_times, v_vehicle) IS NOT NULL THEN
+  IF NEW.driver_id IS NOT NULL AND NEW.driver_id = OLD.driver_id AND NEW.driver_id IS DISTINCT FROM app_user_id() AND coalesce(v_said, v_vehicle) IS NOT NULL THEN
     INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
-    VALUES (NEW.school_id, 'school', 'system', 'medium', 'Your trip has changed · ' || v_sides,
-            concat_ws(' ', 'The bus for ' || v_sides || ' ' || v_times || '.', CASE WHEN v_times IS NULL THEN v_sides || ', ' || to_char(coalesce(NEW.depart_at, m.starts_at) AT TIME ZONE z, 'Dy FMDD Mon') || '.' END, v_vehicle),
+    VALUES (NEW.school_id, 'school', 'system', 'medium', v_yours || ' · ' || v_sides,
+            concat_ws(' ', 'The bus for ' || v_sides || ' ' || v_said, CASE WHEN v_said IS NULL THEN v_sides || ', ' || to_char(coalesce(NEW.depart_at, m.starts_at) AT TIME ZONE z, 'Dy FMDD Mon') || '.' END, v_vehicle),
             'transport.read', false, 'match', m.id, NEW.driver_id, v_life);
   END IF;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 DROP TRIGGER IF EXISTS trip_change_told ON trip;
-CREATE TRIGGER trip_change_told AFTER UPDATE OF depart_at, return_at, vehicle_id ON trip
-  FOR EACH ROW WHEN ((OLD.depart_at, OLD.return_at, OLD.vehicle_id) IS DISTINCT FROM (NEW.depart_at, NEW.return_at, NEW.vehicle_id))
+CREATE TRIGGER trip_change_told AFTER UPDATE OF depart_at, return_at, vehicle_id, cancelled_at ON trip
+  FOR EACH ROW WHEN ((OLD.depart_at, OLD.return_at, OLD.vehicle_id, OLD.cancelled_at IS NULL) IS DISTINCT FROM (NEW.depart_at, NEW.return_at, NEW.vehicle_id, NEW.cancelled_at IS NULL))
   EXECUTE FUNCTION trip_change_told();
 
 DROP POLICY IF EXISTS notification_bus_change ON notification;
@@ -184,8 +320,8 @@ CREATE POLICY notification_bus_change ON notification AS RESTRICTIVE FOR SELECT
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['fixture_ground_name(uuid)', 'school_drivers()', 'trip_driver_name(uuid)', 'trip_manifest_state(uuid)'];
-  own constant text[] := ARRAY['trip_change_told()'];
+  app constant text[] := ARRAY['fixture_ground_name(uuid)', 'school_drivers()', 'trip_driver_name(uuid)', 'trip_manifest_state(uuid)', 'trip_return_set(uuid,timestamptz)'];
+  own constant text[] := ARRAY['trip_change_told()', 'trip_back_on()', 'trip_vehicle_fits()'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, scrbrd_app', f);

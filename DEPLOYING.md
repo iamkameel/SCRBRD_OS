@@ -5748,9 +5748,14 @@ back,** nothing: the older API and app work with it.
   log. A new function says why there is no list: a word, two counts and a day, never a name.
 - **A booked trip put right** tells that side's families, boys and staff once of a new time, with
   the old one beside it, and its driver by name of a new time or vehicle.
-- Four new functions for the application, one trigger on `trip`, all pinned; one restrictive policy
-  on `notification`, so a bus's notice doesn't reach the school's other drivers. No table, capability
-  or existing function changes. Its proof is db/99 §209.
+- **A bus called off, and put back on,** by whoever books it, until it has left: the same people
+  are told once each way. Put back on, a driver who has left or whose clearance has lapsed is not on it.
+- **The return time after the bus has left,** by its driver or whoever books it, until six hours after
+  it was due back. The side is told once a change: "is now back at 18:30, it was 17:45".
+- Five new functions for the application, two triggers on `trip`, all pinned; one restrictive policy
+  on `notification`, so a bus's notice doesn't reach the school's other drivers. One existing function
+  changes, `trip_vehicle_fits()`: a vehicle taken off the register no longer stops its trip being
+  called off. The file refuses to run over a body it doesn't know. Its proof is db/99 §209.
 
 In this order:
 
@@ -5760,7 +5765,7 @@ In this order:
    through the new functions, so it can't go before the paste.
 3. **The app** (the same deploy).
 
-**To go back,** put the older API and app back. The functions, the trigger and the policy can stay.
+**To go back,** put the older API and app back. The functions, the triggers and the policy can stay.
 <!-- ── end db/229 ── -->
 
 ### 5 · Cloud Run, the first time

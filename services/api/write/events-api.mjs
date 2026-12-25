@@ -2077,6 +2077,43 @@ export function transportRoutes({ pool, secret }) {
       });
     }),
 
+    // POST /trips/:id/off { off: true | false }
+    //
+    // The bus called off, or put back on, until it has left. The trip's own update
+    // policy (transport.manage) decides the row. Put back on, its vehicle's cover is
+    // checked as at the booking, and a driver who may no longer drive is not on it
+    // (trip_back_on(), db/229): the answer says who is. trip_change_told() tells the side.
+    off: handle(async (req) => {
+      const off = req.body?.off;
+      if (typeof off !== "boolean") throw err("off_invalid");
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const t = (await client.query(`select departed_at, cancelled_at from trip where id = $1`, [req.params.id])).rows[0];
+        if (!t) throw err("no_such_trip", 404);
+        if (t.departed_at) throw err("already_departed", 409);
+        if (off === Boolean(t.cancelled_at)) throw err(off ? "trip_cancelled" : "trip_is_on", 409);
+        const r = await client.query(
+          `update trip set cancelled_at = case when $2 then now() end
+            where id = $1 and departed_at is null and (cancelled_at is null) = $2 returning id, driver_id, cancelled_at`,
+          [req.params.id, off]);
+        if (!r.rowCount) throw err("not_permitted", 403);
+        return r.rows[0];
+      });
+    }),
+
+    // POST /trips/:id/return { returnAt }
+    //
+    // When a bus already on the road is back, by its driver or whoever books it:
+    // trip_return_set() (db/229) decides who, how long after, and which times.
+    returns: handle(async (req) => {
+      const at = new Date(typeof req.body?.returnAt === "string" ? req.body.returnAt : NaN);
+      if (Number.isNaN(at.getTime())) throw err("time_invalid");
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const { rows: [r] } = await client.query(`select * from trip_return_set($1, $2)`, [req.params.id, at.toISOString()]);
+        if (!r?.ok) throw err(r?.reason || "refused", r?.reason === "no_such_trip" ? 404 : r?.reason === "not_this_driver" ? 403 : 409);
+        return { tripId: req.params.id, returnAt: at.toISOString() };
+      });
+    }),
+
     // POST /trips/:id/mark { event: "departed" | "arrived" }
     mark: handle(async (req) => {
       const event = req.body?.event;

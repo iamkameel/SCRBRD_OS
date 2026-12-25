@@ -949,10 +949,12 @@ const MATCH_ROUTES = [
   // record data"). Logistics holds no child's own data, so a trip and the
   // driver's marks are stored while the module is off; the shell hides the
   // module and every read of it (apps/web/src/lib/features.js). Nothing here is
-  // sent to anybody but one notice when a booked trip is put right (db/229).
+  // sent to anybody but one notice when a booked trip is put right or called off (db/229).
   [/^\/api\/matches\/([^/]+)\/trip$/,             "POST", trips.trip],
   [/^\/api\/trips\/([^/]+)\/mark$/,               "POST", trips.mark],
   [/^\/api\/trips\/([^/]+)\/driver$/,             "POST", trips.driver],
+  [/^\/api\/trips\/([^/]+)\/off$/,                "POST", trips.off],
+  [/^\/api\/trips\/([^/]+)\/return$/,             "POST", trips.returns],
   [/^\/api\/trips\/([^/]+)$/,                     "POST", trips.change],
   // The toss. Frozen by the database once a delivery exists.
   [/^\/api\/matches\/([^/]+)\/toss$/,              "POST", toss.record],

@@ -16,7 +16,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, boxTime, tripProblem,
+  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripOffWords, returnAsk, returnInstant, returnOpen, boxTime, tripProblem,
   driversFor, unbookedFixtures, vehicleBody, vehicleLabel, vehicleProblem, vehiclesFor,
 } from "../src/lib/transportBook.js";
 
@@ -124,6 +124,20 @@ group("A booked trip put right");
   ok("...or nobody, where no driver is named", /nobody is told/.test(tripChangeWords(van, { ...trip, driverId: null }, "NEW 2")));
   const open = tripChange({ ...f, returnAt: "" }, trip);
   ok("a return time taken off is sent as none", open.returnAt === null && /no time to be back yet \(it was/.test(tripChangeWords(open, trip, null)));
+}
+
+group("A bus called off, and the time it is back");
+{
+  const trip = { departAt: "2026-03-07T06:00:00Z", returnAt: "2026-03-07T15:45:00Z", departedAt: "2026-03-07T06:05:00Z", driverId: "d1", state: "under_way" };
+  const at = (iso) => new Date(iso).getTime();
+  ok("calling off says when it was to leave, and who is told", /^Call this bus off\? It was to leave .*08:00\. The side's families, its boys and its staff are told once, and so is the driver\./.test(tripOffWords(true, trip)), tripOffWords(true, trip));
+  ok("putting it back on says when it leaves", /^Put this bus back on\? It leaves .*08:00\. .*told once\.$/.test(tripOffWords(false, { ...trip, driverId: null })), tripOffWords(false, { ...trip, driverId: null }));
+  const ask = returnAsk("2026-03-07T18:30", trip, at("2026-03-07T15:50:00Z"));
+  ok("the time it is back is asked with the time it was", /back .*18:30, it was .*17:45\?/.test(ask.text ?? ""), JSON.stringify(ask));
+  ok("...on the school's clock", returnInstant("2026-03-07T18:30") === "2026-03-07T16:30:00.000Z");
+  ok("the same time, a time gone by and no time are said so", ["2026-03-07T17:45", "2026-03-07T17:00", ""].every((v) => returnAsk(v, trip, at("2026-03-07T15:50:00Z")).problem));
+  ok("it moves from the bus leaving to six hours after it was due", returnOpen(trip, at("2026-03-07T21:45:00Z")) && !returnOpen(trip, at("2026-03-07T21:46:00Z")) && !returnOpen({ ...trip, departedAt: null }, at("2026-03-07T15:00:00Z")) && !returnOpen({ ...trip, state: "cancelled" }, at("2026-03-07T15:00:00Z")));
+  ok("...or eighteen after it left, where no time was given", returnOpen({ ...trip, returnAt: null }, at("2026-03-08T00:05:00Z")) && !returnOpen({ ...trip, returnAt: null }, at("2026-03-08T00:06:00Z")));
 }
 
 group("Every refusal has words");

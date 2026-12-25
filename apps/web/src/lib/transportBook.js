@@ -156,6 +156,46 @@ export function tripChangeWords(b, trip, reg) {
 }
 
 /**
+ * What calling a bus off, or putting it back on, will do and whom it tells.
+ * @param {boolean} off
+ * @param {{ departAt?: string | null, driverId?: string | null }} trip
+ */
+export function tripOffWords(off, trip) {
+  const when = trip.departAt ? ` ${off ? "It was to leave" : "It leaves"} ${humanWhen(trip.departAt).replace(/^To/, "to")}.` : "";
+  const told = `The side's families, its boys and its staff are told once${trip.driverId ? ", and so is the driver" : ""}.`;
+  return off ? `Call this bus off?${when} ${told} It can be put back on.` : `Put this bus back on?${when} ${told}`;
+}
+
+/** What was typed as the time a bus is back, as an instant. @param {string} box */
+export const returnInstant = (box) => instant(box);
+
+/**
+ * May the return time still be moved: the bus has left, and it is not yet six hours
+ * after it was due (twelve and six from leaving, where no time was given). The
+ * server decides (trip_return_set(), db/229).
+ * @param {{ departedAt?: string | null, returnAt?: string | null, state?: string }} trip @param {number} now
+ */
+export function returnOpen(trip, now) {
+  if (!trip.departedAt || trip.state === "cancelled") return false;
+  const left = new Date(trip.departedAt).getTime();
+  return now <= Math.max(left, trip.returnAt ? new Date(trip.returnAt).getTime() : left + 12 * 3600e3) + 6 * 3600e3;
+}
+
+/**
+ * The question asked before a new return time is sent, or what is wrong with it.
+ * @param {string} box @param {{ returnAt?: string | null }} trip @param {number} now
+ * @returns {{ problem?: string, text?: string }}
+ */
+export function returnAsk(box, trip, now) {
+  const at = box ? new Date(`${box}:00+02:00`).getTime() : NaN;
+  if (Number.isNaN(at)) return { problem: "Say when the bus is back." };
+  if (box === boxTime(trip.returnAt)) return { problem: "That is the time it has now." };
+  if (at <= now) return { problem: "That time has passed. Give a time still to come." };
+  const when = (/** @type {string} */ v) => humanWhen(v).replace(/^To/, "to");
+  return { text: `The bus is back ${when(new Date(at).toISOString())}${trip.returnAt ? `, it was ${when(trip.returnAt)}` : ""}? The side's families, its boys and its staff are told once.` };
+}
+
+/**
  * A fixture, in a line: the sides and the day. Sides, never a person.
  * @param {{ homeLabel?: string | null, homeTeam?: string | null, awayLabel?: string | null, awayTeam?: string | null, date?: string | null, time?: string | null }} m
  */
@@ -237,7 +277,7 @@ export function transportWords(e) {
   }
   const REFUSED = {
     not_permitted: "You may not do this. A trip belongs to the school hosting the fixture, so only that school's transport office books it, and only people who plan transport may. Nothing was changed.",
-    vehicle_already_on_this_fixture: "That vehicle is already booked for this fixture. Choose another vehicle. Nothing was changed.",
+    vehicle_already_on_this_fixture: "That vehicle is already booked for this fixture. If its trip was called off, put it back on below, or choose another vehicle. Nothing was changed.",
     no_such_match_or_vehicle: "The fixture or the vehicle could not be found. Reload the page and try again. Nothing was changed.",
     school_required: "No school was named for the vehicle. Reload the page and try again. Nothing was changed.",
     registration_required: "Give the registration. Nothing was changed.",
@@ -251,6 +291,14 @@ export function transportWords(e) {
     nothing_to_change: "Nothing is different from what is booked. Nothing was changed.",
     vehicle_required: "Choose the vehicle. Nothing was changed.",
     trip_cancelled: "That trip was called off. Nothing was changed.",
+    trip_is_on: "That bus is on already. Nothing was changed.",
+    off_invalid: "Say whether the bus is off or on. Nothing was changed.",
+    not_departed: "The bus hasn't left yet, so its times are changed on the booking. Nothing was changed.",
+    already_back: "That trip is over, so its return time stays as it is. Nothing was changed.",
+    not_this_driver: "Only that bus's driver, or whoever books it, may do this. Nothing was changed.",
+    return_has_passed: "That time has passed. Give a time still to come. Nothing was changed.",
+    return_before_leaving: "The return time is before the departure. Nothing was changed.",
+    return_too_far: "That is more than a day later. Check the day. Nothing was changed.",
     no_such_trip: "That trip could not be found. Reload the page and try again. Nothing was changed.",
     seats_invalid: "Seats taken must be a whole number, 0 or more. Nothing was changed.",
     date_must_be_yyyy_mm_dd: "A date must be a real date. Nothing was changed.",
