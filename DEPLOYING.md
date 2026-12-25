@@ -5721,15 +5721,18 @@ In this order:
 
 `db/229_where_and_who_drives.sql` (branch claude/wip-thin-1225). Not pasted yet. Kameel, 25 Dec.
 
-- **The ground's name, and nothing else of it,** to staff, officials and followers who may read
-  the fixture, and to the driver of a live trip to it. What a pupil or a parent sees doesn't change.
+- **The ground's name, and nothing else of it,** to whoever may read the fixture, a visiting boy
+  and his family included, and to the driver of a live trip to it.
 - **Whoever books a school's buses** is given its live drivers, by id and name, and names or
   changes one on a booked trip until the bus has left. Whoever may read a trip, a parent
   included, reads its driver's name.
 - **Who is on the bus** is `trip_contacts()`, unchanged: the same readers, the same days, the same
   log. A new function says why there is no list: a word, two counts and a day, never a name.
-- Four new functions, all pinned, for the application alone. No table, policy, capability or
-  existing function changes. Its proof is db/99 §209.
+- **A booked trip put right** tells that side's families, boys and staff once of a new time, with
+  the old one beside it, and its driver by name of a new time or vehicle.
+- Four new functions for the application, one trigger on `trip`, all pinned; one restrictive policy
+  on `notification`, so a bus's notice doesn't reach the school's other drivers. No table, capability
+  or existing function changes. Its proof is db/99 §209.
 
 In this order:
 
@@ -5739,7 +5742,7 @@ In this order:
    through the new functions, so it can't go before the paste.
 3. **The app** (the same deploy).
 
-**To go back,** put the older API and app back. The functions can stay.
+**To go back,** put the older API and app back. The functions, the trigger and the policy can stay.
 <!-- ── end db/229 ── -->
 
 ### 5 · Cloud Run, the first time

@@ -16,7 +16,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripProblem,
+  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, boxTime, tripProblem,
   driversFor, unbookedFixtures, vehicleBody, vehicleLabel, vehicleProblem, vehiclesFor,
 } from "../src/lib/transportBook.js";
 
@@ -67,7 +67,7 @@ group("The trip form");
   ok("seats against the bus are the database's to refuse", tripProblem({ ...good, seatsTaken: "400" }) === null);
   const b = tripBody({ vehicleId: "v1", driverId: "", departAt: "2026-10-12T13:00", returnAt: "", pickup: "  ", seatsTaken: "" });
   ok("the body carries the vehicle and the departure as an instant", b.vehicleId === "v1" && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(b.departAt), JSON.stringify(b));
-  ok("the departure round-trips to the minute typed", new Date(b.departAt).getTime() === new Date("2026-10-12T13:00").getTime());
+  ok("the departure is the minute typed on the school's clock", new Date(b.departAt).getTime() === new Date("2026-10-12T13:00:00+02:00").getTime());
   ok("no driver, no return, no pick-up and no seats are left out, never sent as zero or empty", !("driverId" in b) && !("returnAt" in b) && !("pickup" in b) && !("seatsTaken" in b), JSON.stringify(b));
   const f = tripBody({ ...good, driverId: "d1", pickup: " Main gate " });
   ok("everything typed is sent", f.driverId === "d1" && f.pickup === "Main gate" && f.seatsTaken === 14 && typeof f.returnAt === "string");
@@ -107,6 +107,23 @@ group("Which fixtures are offered, and which vehicles");
   ok("a vehicle's line says its seats and its cover", vehicleLabel({ reg: "KZN 482 GP", description: "Quantum", capacity: 22, coverState: "current" }) === "KZN 482 GP, Quantum · 22 seats · cover current");
   ok("a lapse is said before the booking", /lapsed/.test(vehicleLabel({ reg: "X", capacity: 5, coverState: "expired" })));
   ok("...and an unrecorded date is not called current", /not recorded/.test(vehicleLabel({ reg: "X", capacity: 5, coverState: "unknown" })));
+}
+
+group("A booked trip put right");
+{
+  const trip = { vehicleId: "v1", reg: "OLD 1", departAt: "2099-01-05T06:00:00.000Z", returnAt: "2099-01-05T15:00:00.000Z", driverId: "d1" };
+  const f = { vehicleId: "v1", departAt: boxTime(trip.departAt), returnAt: boxTime(trip.returnAt) };
+  ok("an instant is in the box on the school's clock, whatever the phone's", f.departAt === "2099-01-05T08:00", f.departAt);
+  ok("nothing different sends nothing", Object.keys(tripChange(f, trip)).length === 0);
+  const early = tripChange({ ...f, departAt: "2099-01-05T07:30" }, trip);
+  ok("a new time sends that time alone", JSON.stringify(early) === JSON.stringify({ departAt: "2099-01-05T05:30:00.000Z" }), JSON.stringify(early));
+  const words = tripChangeWords(early, trip, null);
+  ok("...and says the new, the old and who is told", /It leaves .*07:30 \(it was .*08:00\)/.test(words) && /families, its boys and its staff are told once/.test(words) && /so is the driver/.test(words), words);
+  const van = tripChange({ ...f, vehicleId: "v2" }, trip);
+  ok("a new vehicle sends the vehicle alone, and only the driver is told", JSON.stringify(van) === '{"vehicleId":"v2"}' && /The vehicle is NEW 2 \(it was OLD 1\)\. Only the driver is told\.$/.test(tripChangeWords(van, trip, "NEW 2")), tripChangeWords(van, trip, "NEW 2"));
+  ok("...or nobody, where no driver is named", /nobody is told/.test(tripChangeWords(van, { ...trip, driverId: null }, "NEW 2")));
+  const open = tripChange({ ...f, returnAt: "" }, trip);
+  ok("a return time taken off is sent as none", open.returnAt === null && /no time to be back yet \(it was/.test(tripChangeWords(open, trip, null)));
 }
 
 group("Every refusal has words");

@@ -2036,6 +2036,41 @@ export function transportRoutes({ pool, secret }) {
       });
     }),
 
+    // POST /trips/:id { departAt?, returnAt? (null: not said), vehicleId? }
+    //
+    // A booked trip put right, until the bus has left: only what is sent changes,
+    // so two people at it don't undo each other. The trip's own update policy
+    // (transport.manage) decides the row; the vehicle's seats, cover and school are
+    // checked as at the booking; trip_change_told() (db/229) tells whoever reads it.
+    change: handle(async (req) => {
+      const b = req.body || {};
+      const has = (/** @type {string} */ k) => Object.hasOwn(b, k);
+      const at = (/** @type {string} */ k) => {
+        if (!has(k) || (k === "returnAt" && b[k] === null)) return null;
+        const d = new Date(typeof b[k] === "string" ? b[k] : NaN);
+        if (Number.isNaN(d.getTime())) throw err("time_invalid");
+        return d.toISOString();
+      };
+      const departAt = at("departAt"), returnAt = at("returnAt");
+      if (has("vehicleId") && !b.vehicleId) throw err("vehicle_required");
+      if (!has("departAt") && !has("returnAt") && !has("vehicleId")) throw err("nothing_to_change");
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const t = (await client.query(`select departed_at, cancelled_at from trip where id = $1`, [req.params.id])).rows[0];
+        if (!t) throw err("no_such_trip", 404);
+        if (t.cancelled_at) throw err("trip_cancelled", 409);
+        if (t.departed_at) throw err("already_departed", 409);
+        const r = await client.query(
+          `update trip set depart_at = case when $2 then $3::timestamptz else depart_at end,
+                           return_at = case when $4 then $5::timestamptz else return_at end,
+                           vehicle_id = case when $6 then $7::uuid else vehicle_id end
+            where id = $1 and departed_at is null and cancelled_at is null
+        returning id, vehicle_id, depart_at, return_at`,
+          [req.params.id, has("departAt"), departAt, has("returnAt"), returnAt, has("vehicleId"), b.vehicleId ?? null]);
+        if (!r.rowCount) throw err("not_permitted", 403);
+        return r.rows[0];
+      });
+    }),
+
     // POST /trips/:id/mark { event: "departed" | "arrived" }
     mark: handle(async (req) => {
       const event = req.body?.event;

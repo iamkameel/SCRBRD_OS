@@ -475,12 +475,12 @@ export const READ_QUERIES = {
                   bats_first(t.won_by, t.decision) as bats_first,
                   t.called_at as toss_at,
                   -- The ground's row is read under facility.read. Whoever reads the
-                  -- fixture without it (an umpire, a scorer, a driver on his own trip)
-                  -- gets the name alone (db/229).
+                  -- fixture without it (an umpire, a scorer, a visiting family, a driver on
+                  -- his own trip) gets the name alone (db/229).
                   coalesce(g.name, case when m.ground_id is not null then fixture_ground_name(m.id) end) as ground,
                   m.ground_id as ground_id,
                   -- WHETHER a ground is set, apart from its name: a name not given
-                  -- (a parent at the other school) must not read as "no ground".
+                  -- must not read as "no ground".
                   (m.ground_id is not null) as has_ground,
                   -- SCORER_MISSING D5 (db/195): an hour after the start, no ball
                   -- and no pen: "No live score for this match". Never why.

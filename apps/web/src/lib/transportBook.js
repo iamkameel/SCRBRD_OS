@@ -9,6 +9,8 @@
  *                                  insuranceExpiresOn?, roadworthyExpiresOn? }
  *   POST /api/matches/:id/trip   { vehicleId, driverId?, departAt, returnAt?,
  *                                  pickup?, seatsTaken? }
+ *   POST /api/trips/:id          { departAt?, returnAt?, vehicleId? }  a booked trip
+ *                                  put right, until the bus has left; what is sent changes
  *
  * What this decides: what to offer (a fixture the caller's school hosts, with
  * no bus yet, and that school's own vehicles) and what to say. What it does
@@ -96,19 +98,61 @@ export function tripProblem(f) {
 }
 
 /**
- * The body POST /api/matches/:id/trip takes. A local date and time from the
- * form becomes an instant; the driver, the pick-up and the seats are left out
+ * The body POST /api/matches/:id/trip takes. A date and time from the form, on
+ * the school's clock, becomes an instant; the driver, the pick-up and the seats are left out
  * when empty.
  * @param {Record<string, string>} f
  */
 export function tripBody(f) {
   /** @type {Record<string, unknown>} */
-  const b = { vehicleId: f.vehicleId, departAt: new Date(f.departAt).toISOString() };
+  const b = { vehicleId: f.vehicleId, departAt: instant(f.departAt) };
   if (f.driverId) b.driverId = f.driverId;
-  if (f.returnAt) b.returnAt = new Date(f.returnAt).toISOString();
+  if (f.returnAt) b.returnAt = instant(f.returnAt);
   if (f.pickup && f.pickup.trim()) b.pickup = f.pickup.trim();
   if (String(f.seatsTaken ?? "").trim() !== "") b.seatsTaken = Number(f.seatsTaken);
   return b;
+}
+
+/** An instant as a date-and-time box holds it, on the school's clock (no summer time there). @param {string | null | undefined} iso */
+export const boxTime = (iso) => (iso ? new Date(new Date(iso).getTime() + 2 * 3600e3).toISOString().slice(0, 16) : "");
+/** @param {string} box */
+const instant = (box) => (box ? new Date(`${box}:00+02:00`).toISOString() : null);
+
+/**
+ * What a change to a booked trip sends: only what is different, so a box left
+ * alone can't undo somebody else's change. Empty when nothing is.
+ * @param {{ vehicleId: string, departAt: string, returnAt: string }} f
+ * @param {{ vehicleId?: string | null, departAt?: string | null, returnAt?: string | null }} trip
+ */
+export function tripChange(f, trip) {
+  /** @type {{ vehicleId?: string, departAt?: string | null, returnAt?: string | null }} */
+  const b = {};
+  if (f.vehicleId !== (trip.vehicleId ?? "")) b.vehicleId = f.vehicleId;
+  if (f.departAt !== boxTime(trip.departAt)) b.departAt = instant(f.departAt);
+  if (f.returnAt !== boxTime(trip.returnAt)) b.returnAt = instant(f.returnAt);
+  return b;
+}
+
+/**
+ * What a change will say and to whom, before it is made: who hears is
+ * trip_change_told()'s rule (db/229), said here in the asker's words.
+ * @param {ReturnType<typeof tripChange>} b
+ * @param {{ departAt?: string | null, returnAt?: string | null, reg?: string | null, driverId?: string | null }} trip
+ * @param {string | null | undefined} reg  the vehicle chosen
+ */
+export function tripChangeWords(b, trip, reg) {
+  const when = (/** @type {string} */ v) => humanWhen(v).replace(/^To/, "to");
+  const was = (/** @type {string | null | undefined} */ v) => (v ? ` (it was ${when(v)})` : "");
+  const now = [
+    b.departAt && `It leaves ${when(b.departAt)}${was(trip.departAt)}.`,
+    b.returnAt !== undefined && `${b.returnAt ? `It is back ${when(b.returnAt)}` : "It has no time to be back yet"}${was(trip.returnAt)}.`,
+    b.vehicleId !== undefined && `The vehicle is ${reg ?? "another one"}${trip.reg ? ` (it was ${trip.reg})` : ""}.`,
+  ].filter(Boolean).join(" ");
+  const timed = b.departAt !== undefined || b.returnAt !== undefined;
+  const told = timed
+    ? `The side's families, its boys and its staff are told once of the new time${trip.driverId ? ", and so is the driver" : ""}.`
+    : trip.driverId ? "Only the driver is told." : "No driver is named, so nobody is told.";
+  return `${now} ${told}`;
 }
 
 /**
@@ -202,7 +246,10 @@ export function transportWords(e) {
     kind_invalid: "Choose bus, minibus, van or car. Nothing was changed.",
     condition_invalid: "Choose one of the conditions on the list. Nothing was changed.",
     driver_not_offered: "He is not one of this school's drivers now. Reload the page and choose again. Nothing was changed.",
-    already_departed: "The bus has left, so its driver can't be changed here. Nothing was changed.",
+    already_departed: "The bus has left, so this trip can't be changed. Nothing was changed.",
+    time_invalid: "That is not a time. Nothing was changed.",
+    nothing_to_change: "Nothing is different from what is booked. Nothing was changed.",
+    vehicle_required: "Choose the vehicle. Nothing was changed.",
     trip_cancelled: "That trip was called off. Nothing was changed.",
     no_such_trip: "That trip could not be found. Reload the page and try again. Nothing was changed.",
     seats_invalid: "Seats taken must be a whole number, 0 or more. Nothing was changed.",

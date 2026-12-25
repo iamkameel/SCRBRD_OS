@@ -3,6 +3,7 @@ import { Suspense, lazy, useState } from "react";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { D } from "../design/tokens.js";
 import { dateStr, today, humanDay } from "../lib/format.js";
+import { saClock } from "../lib/saTime.js";
 import { Avatar, Badge, Btn, Card, EmptyState, KPICard, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useRows, useWeather } from "../lib/live.js";
@@ -10,7 +11,7 @@ import { api, signedIn } from "../lib/api.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { schoolsWhere } from "../lib/session.js";
 import { holdsCapability } from "../rbac/index.js";
-import { BookBus, NameDriver } from "./transportbook.jsx";
+import { BookBus, ChangeTrip, NameDriver } from "./transportbook.jsx";
 import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { textOn } from "../design/tokens.js";
 import { Icon } from "../ui/icons.jsx";
@@ -21,16 +22,9 @@ import { sidesLine } from "../lib/matchCentre.js";
 // school's Record for the office. Fetched only for a holder, so Transport reads and loads nothing of it for anyone else.
 const LiftPurgePanel = lazy(() => import("./lifts.jsx").then((m) => ({ default: m.LiftPurgePanel })));
 
-// A timestamp as a departure time. Absent renders as an em dash, never as a
-// time: a trip with no departure recorded has none, and "00:00" would be a
-// claim that the bus leaves at midnight.
-const clock = (ts) => {
-  if (!ts) return "—";
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime())
-    ? "—"
-    : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+// A timestamp as a departure time, on the school's clock. Absent renders as an em
+// dash, never as a time: "00:00" would be a claim that the bus leaves at midnight.
+const clock = (ts) => saClock(ts) ?? "—";
 
 // ══════════════════════════════════════════════════════
 //  LOGISTICS VIEW  — full overhaul
@@ -190,7 +184,10 @@ function LogisticsView({ role, section = null, onNav }) {
                     )}
 
                     {trip&&mayBook&&trip.state==="scheduled"&&schoolsWhere("transport.manage").some(x=>x.id===trip.school)&&(
-                      <NameDriver trip={trip} role={role} onChanged={()=>setNonce(n=>n+1)}/>
+                      <>
+                        <NameDriver trip={trip} role={role} onChanged={()=>setNonce(n=>n+1)}/>
+                        <ChangeTrip trip={trip} vehicles={VEHICLES} onChanged={()=>setNonce(n=>n+1)}/>
+                      </>
                     )}
 
                     {/* Who is on it, as trip_contacts() answers this reader. */}
