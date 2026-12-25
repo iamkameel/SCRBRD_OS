@@ -105,7 +105,6 @@ const shot = async (page, name, id) => {
   }
 };
 const { match: M, whitfield: JAMES, pillay: PILLAY, bekker: BEKKER } = HURT;
-const NAME = "James Whitfield";
 /** On the Coach tab of today's match. */
 async function coachTab(email) {
   const p = await open(`/app/matches/${M}`);
