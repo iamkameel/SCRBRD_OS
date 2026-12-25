@@ -63,7 +63,7 @@ import { KIND, BALL_TYPE, ILLEGAL, NB_RUNS, RUN_OUT_END, DISMISSAL, INNINGS_END_
 import { deriveMatch, foldSteps, penaltyCredits, retirementDismissal, isMaiden, fmtOvers, isKeeperRef, keeperOf } from "./replay.mjs";
 import { countsInOver, isFairBall, isUmpiresBall, OVER_CALL, isWicketBall, boundaryHit } from "./events.mjs";
 import { deriveFacts, MOMENT_KIND } from "./facts.mjs";   // Recognition R1: the milestones are the facts'
-import { standing } from "./undo.mjs";
+import { byInningsOf, standing } from "./undo.mjs";
 import { positionName, sectorOf, batHandOf, SECTORS } from "./placement.mjs";
 import { SHOT_WORDS, NO_STROKE, SECTOR_WORDS } from "./words.mjs";
 import { revisedTargetSuffix } from "./result.mjs";   // SCRBRD-130 R1
@@ -418,28 +418,6 @@ const openingSnap = (carried) => ({
   target: null, overs: 20, bat: new Map(), bowl: new Map(), cp: { runs: 0, balls: 0, bat1: null, bat2: null }, changes: 0,
   keeper: null,
 });
-
-/**
- * The log, one list per innings, in innings order. Takes either shape a
- * caller holds: a match's flat log (each event's `innings` says which), or
- * the pad's list of logs by innings.
- * @param {LogEvent[] | LogEvent[][]} events
- * @returns {Map<number, LogEvent[]>}
- */
-function byInningsOf(events) {
-  /** @type {Map<number, LogEvent[]>} */
-  const out = new Map();
-  if (events.some((e) => Array.isArray(e))) {
-    /** @type {LogEvent[][]} */ (events).forEach((evs, i) => { if (evs?.length) out.set(i, evs); });
-  } else {
-    for (const ev of /** @type {LogEvent[]} */ (events)) {
-      const i = ev.innings ?? 0;
-      const list = out.get(i);
-      if (list) list.push(ev); else out.set(i, [ev]);
-    }
-  }
-  return new Map([...out].sort((a, b) => a[0] - b[0]));
-}
 
 /**
  * The context each innings is walked with: the caller's, with the Edition the

@@ -269,3 +269,26 @@ export function undoLast(events = [], opts = {}) {
     target,
   };
 }
+
+/**
+ * The log, one list per innings, in innings order, from either shape a caller
+ * holds: a match's flat log (each event's `innings` says which) or the pad's
+ * list of logs by innings. An innings whose opening was taken back is no
+ * innings yet, as deriveMatch() has it: nothing in it stands, so it is left out.
+ * @param {LogEvent[] | LogEvent[][]} events
+ * @returns {Map<number, LogEvent[]>}
+ */
+export function byInningsOf(events) {
+  /** @type {Map<number, LogEvent[]>} */
+  const out = new Map();
+  if (events.some((e) => Array.isArray(e))) {
+    /** @type {LogEvent[][]} */ (events).forEach((evs, i) => { if (evs?.length) out.set(i, evs); });
+  } else {
+    for (const ev of /** @type {LogEvent[]} */ (events)) {
+      const i = ev.innings ?? 0;
+      const list = out.get(i);
+      if (list) list.push(ev); else out.set(i, [ev]);
+    }
+  }
+  return new Map([...out].filter(([, evs]) => standing(evs).length).sort((a, b) => a[0] - b[0]));
+}

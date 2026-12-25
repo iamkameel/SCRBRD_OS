@@ -25,7 +25,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  deriveCommentary, COMMENTARY_KIND as K, ROLE_WORDS, SHOT_WORDS, SECTOR_WORDS,
+  deriveCommentary, deriveFacts, COMMENTARY_KIND as K, ROLE_WORDS, SHOT_WORDS, SECTOR_WORDS,
   inningsStart, batters, bowler, ball, penalty, retire, inningsEnd, revision, voidEvent, shortRunning,
   sealInnings, deriveInnings, foldSteps, placementFromTap, BALL_TYPE, PENALTY_REASON_TEXT,
   ANGULAR_FAMILIES, angularFamily, ballAreas, AREA_WORDS,
@@ -793,6 +793,25 @@ group("M. The chips keep exactly what the scorecard counts (CRI-2.1)");
      kept.map((x) => x.key).join());
   ok("...and commentaryMatches agrees with a Set", out.filter((x) => commentaryMatches(x, { ids: new Set([id]) })).length === 1);
   ok("an unknown chip keeps nothing", filterCommentary(out, "dots").length === 0);
+}
+
+{
+  // An opening taken back is no innings yet, whoever reads the log and in whichever shape (Kameel, 25 Dec 2026).
+  const squad = (/** @type {string} */ k) => [1, 2, 3].map((n) => ({ id: `${k}${n}`, name: `${k.toUpperCase()} Boy ${n}` }));
+  /** @param {number} i @param {string} id */
+  const start = (i, id) => /** @type {any} */ ({ kind: "innings_start", id, innings: i, battingTeam: i ? "B" : "A", bowlingTeam: i ? "A" : "B",
+    teamKey: i ? "B" : "A", bowlingTeamKey: i ? "A" : "B", squad: squad(i ? "b" : "a"), bowlingSquad: squad(i ? "a" : "b"), overs: 2, target: null });
+  const undo = (/** @type {number} */ i, /** @type {string} */ target) => /** @type {any} */ ({ kind: "void", id: `v-${target}`, innings: i, target, reason: "scorer_undo" });
+  const openers = /** @type {any} */ ({ kind: "batters", id: "in", innings: 0, striker: "a1", nonStriker: "a2" });
+  for (const [what, log, innings] of /** @type {[string, any[], number][]} */ ([
+    ["the toss taken back", [start(0, "s"), openers, undo(0, "in"), undo(0, "s")], 0],
+    ["the toss answered again", [start(0, "s"), undo(0, "s"), start(0, "s2"), { ...openers, id: "in2" }], 1],
+    ["the 2nd innings taken back", [start(0, "s"), openers, { kind: "innings_end", id: "e", innings: 0, reason: "declared" }, start(1, "t"), undo(1, "t")], 1],
+  ])) for (const [shape, events] of /** @type {[string, any][]} */ ([["flat", log], ["by innings", [0, 1].map((i) => log.filter((e) => e.innings === i))]])) {
+    const said = deriveCommentary(events, { nameOf }), facts = deriveFacts(events), balls = ballAreas(events);
+    ok(`${what} (${shape}): the commentary, the facts and the ball areas read ${innings || "no"} innings`,
+       said.filter((x) => x.kind === K.INNINGS_START).length === innings && Array.isArray(facts.moments) && balls != null, said.map((x) => x.text).join(" | "));
+  }
 }
 
 console.log(`\n${"─".repeat(52)}\nCOMMENTARY SUITE: ${pass} passed, ${fail} failed`);
