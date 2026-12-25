@@ -177,7 +177,7 @@ export function restrictedWords(back, dayWords, said = "Restricted") {
 }
 
 /**
- * @typedef {{restricted: true, back: string | null, said: "Restricted" | "Injured"} | {restricted: false, chip: ReturnType<typeof loadChipOfRow>}} LoadMark
+ * @typedef {{restricted: true, back: string | null, said: "Restricted" | "Injured" | "Can't be picked yet"} | {restricted: false, chip: ReturnType<typeof loadChipOfRow>}} LoadMark
  * @typedef {{rows: any[], live?: boolean, loading?: boolean, error?: any, disabled?: any}} StatusRead  the `injury_status` read (lib/live.js useLive)
  */
 
@@ -220,6 +220,8 @@ export function loadMarks(workload, status, mayKnow, readiness = null) {
     const open = status.rows.filter((i) => i.player === w.playerId && i.open);
     // Back when the last of them ends; an injury with no return date leaves it unsaid.
     const back = open.every((i) => i.rtw) ? open.map((i) => i.rtw).sort().at(-1) ?? null : null;
+    // He came off hurt and has not been looked at (db/226): no date is known, and none is said.
+    if (open.some((i) => i.hurt)) { out.set(w.playerId, { restricted: true, back: null, said: "Can't be picked yet" }); continue; }
     out.set(w.playerId, a?.clinicallyRestricted === true ? { restricted: true, back: a.returnDate ?? null, said: "Restricted" }
       : open.length ? { restricted: true, back, said: "Injured" } : { restricted: false, chip: loadChipOfRow(w) });
   }

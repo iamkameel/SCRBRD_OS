@@ -105,8 +105,10 @@ const SUITES = [
   ["drinks",   "packages/scoring/test/drinks.test.mjs"],
   // 24 Dec 2026: the umpire's over (Law 17.5) and a side that isn't eleven (Law 13.4).
   ["umpires-over", "packages/scoring/test/umpires-over.test.mjs"],
+  ["correction", "packages/scoring/test/correction.test.mjs"],
   ["batting-side", "packages/scoring/test/batting-side.test.mjs"],
   ["umpires-over-pad", "apps/web/test/umpires-over.test.mjs"],
+  ["opening-back", "apps/web/test/opening-back.test.mjs"],
   // ── end SCRBRD-130 R1 ──
   // ── SCRBRD-130 R3 (db/74): venue par — the floor pinned with SQL, par at a point ──
   ["venue",    "packages/scoring/test/venue.test.mjs"],
@@ -266,6 +268,7 @@ const SUITES = [
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
   // The ground staff's phone: what it keeps with no signal, and the word's sentence as its time passes (db/221).
   ["ground-kept",       "apps/web/test/ground-kept.test.mjs"],
+  ["hurt-kept",         "apps/web/test/hurt-kept.test.mjs"],
   ["ground-word",       "apps/web/test/ground-word.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in
   // each state, the band's figures (CRR, RRR, par and its margin), before the
@@ -299,6 +302,7 @@ const SUITES = [
   // the resume credential, an outbox that cannot open, a result declared with
   // balls still to send.
   ["pad-sync", "apps/web/test/pad-sync.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["held-send", "apps/web/test/held-send.test.mjs"],
   // Practice Match, phase 1: a pasted list read, the squad limits, the display
   // name, the cfg startMatch takes, a reload that loses nothing (score, wickets,
   // overs, batters, bowler, undo), no route to the sync path or to any normal

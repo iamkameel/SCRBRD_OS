@@ -109,20 +109,20 @@ export function phoneWords(state) {
  * `pending`, events not yet sent; `held`, events SCRBRD refused or that conflict with another phone's log, waiting
  * on a person). Null when there is nothing to say: this phone holds no log of it and nothing waits.
  *   - Never "All sent" while anything is held, or while the outbox could not be read.
- *   - What waits is said in the scorer's home's own words (lib/scorerHome.js pendingWords): "open the pad to send
- *     them", or "No signal" offline. Only the phone that holds the scoring sends, so while another phone holds it
+ *   - What waits is said in the scorer's home's own words (lib/scorerHome.js pendingWords): that
+ *     they go by themselves, what stopped them, or "No signal" offline; `send` is its third argument). Only the phone that holds the scoring sends, so while another phone holds it
  *     the words say so, and never that the pad sends them.
- * @param {{ pending: number | null, held?: number | null, onPhone: boolean, online?: boolean, elsewhere?: boolean }} o
+ * @param {{ pending: number | null, held?: number | null, onPhone: boolean, online?: boolean, elsewhere?: boolean, send?: {alone?: boolean, why?: string|null} }} o
  * @returns {{ words: string, waiting: boolean } | null}
  */
-export function sentWords({ pending, held = 0, onPhone, online = true, elsewhere = false }) {
+export function sentWords({ pending, held = 0, onPhone, online = true, elsewhere = false, send = undefined }) {
   if (pending == null) return onPhone ? { words: "Could not count what is still to send", waiting: true } : null;
   const h = held ?? 0;
   const parts = [];
   if (pending > 0) {
     parts.push(elsewhere
       ? `${pending} not sent from this phone. Another phone holds the scoring now, and only it sends: open the pad to hand over or take over.`
-      : pendingWords(pending, online));
+      : pendingWords(pending, online, send));
   }
   if (h > 0) parts.push(`${h} held for you to check. SCRBRD did not take ${h === 1 ? "it" : "them"}: open the pad to correct or discard each one.`);
   if (parts.length) return { words: parts.join(" "), waiting: true };

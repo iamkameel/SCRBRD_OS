@@ -116,6 +116,7 @@ const WALKS = [
   // eleven (Law 13.4) on the real write path, the fold and SQL held to one
   // answer on one whole match and six random ones; the door's refusals.
   "umpires-over",
+  "older-ball",   // db/224: an older ball put right, in its own place
   // ── SCRBRD-114 phase 3c (db/72): knockout progression ──
   // A cup drawn by the planner and published; the semi-finals played; the
   // final made from their winners with a row for each side; a correction
@@ -223,6 +224,8 @@ const WALKS = [
   // GA-I19 slice A (db/111): the physio records and reviews an injury, her
   // worklist, each reader's tier, the refusals in words, and SG-12.
   "injury",
+  // Hurt, off the field (db/226): the coach's word, who reads it, his parents, and how it ends.
+  "hurt",
   // SCRBRD-110 phase 0 (db/62): the guardian link past eighteen — open while
   // he is at school, ended when he leaves — and option C for the public name.
   "link18",
@@ -405,6 +408,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-word",
   // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
   "browser-coach-day",
+  // Hurt, off the field (db/226): kept with no signal and sent, the manager, his mother, the physio, the director.
+  "browser-hurt",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -523,6 +528,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // holds, a match resumed after a reload with its unsent events counted,
   // the empty state, and a coach kept on the day sheet.
   "browser-scorer-home",
+  // Balls send themselves: keyed with no signal, the pad closed, sent from
+  // Today when it returns; two matches, a moved pen, a signed-out phone, two tabs.
+  "browser-self-send",
   // Kameel's Today and Matches of 17 Dec: Start scoring opens the fixture, Needs an outcome, To confirm, one of
   // each on Today, Unfinished on this phone with a Discard that asks, the DSO card's links; demo and signed in.
   "browser-scorer-today",
@@ -779,6 +787,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // likeliest slips in all three ways of scoring at 390, each with its way back on
   // the screen, saying what it takes back, and the book as it was after one tap.
   "browser-slips",
+  // The toss confirmed wrong, and the 2nd innings started too soon (25 Dec 2026).
+  "browser-opening-back",
   // The first run, slice 3a (EXPERIENCE_PASS §2.2–§2.8; Q6, Q13): the home
   // page's first screen in each state of the public read (the live board and its
   // sentence first, one tap to the match; Today; a result; the film), its three
@@ -956,6 +966,7 @@ const WEIGHTS = {
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,
   "browser-innings-end": 40, "browser-toss": 40, "browser-dayof": 40,
+  "browser-opening-back": 250,
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,

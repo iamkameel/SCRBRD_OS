@@ -274,7 +274,21 @@ group("H. A live void names the latest event that still counts");
   ok("...that this match has", judge(L, at(0, voidEvent({ target: "nope" }))[0]) === REFUSAL.VOID_UNKNOWN_TARGET);
   ok("...in the innings the void is filed under", judge(L, at(1, voidEvent({ target: b6.id }))[0]) === REFUSAL.VOID_WRONG_INNINGS);
   const onlyStart = at(0, inningsStart({ battingTeam: "A", squad: SQ_A }));
-  ok("innings_start is never undone", judge(onlyStart, at(0, voidEvent({ target: onlyStart[0].id }))[0]) === REFUSAL.VOID_FOUNDATION);
+  // An opening goes back while only the choosing stands in the innings (25 Dec 2026).
+  const start = (/** @type {LogEvent[]} */ log) => judge(log, at(0, voidEvent({ target: onlyStart[0].id }))[0]);
+  const off = (/** @type {LogEvent} */ e) => at(0, voidEvent({ target: must(e.id) }))[0];
+  ok("an opening alone may be taken back", start(onlyStart) === null);
+  const [pair] = at(0, batters({ striker: "p1", nonStriker: "p2" })), [opens] = at(0, bowler({ bowler: "b1" })), [dot] = at(0, ball({ value: 0 }));
+  ok("...not from under the openers", start([...onlyStart, pair]) === REFUSAL.VOID_FOUNDATION);
+  ok("...the choosing goes first, last entry first", judge([...onlyStart, pair, opens], off(pair)) === REFUSAL.VOID_NOT_LATEST
+    && judge([...onlyStart, pair, opens], off(opens)) === null && start([...onlyStart, pair, opens, off(opens), off(pair)]) === null);
+  ok("...never with a ball in it", start([...onlyStart, pair, opens, dot]) === REFUSAL.VOID_FOUNDATION);
+  ok("...but once that ball is undone it may go", start([...onlyStart, pair, opens, dot, off(dot), off(opens), off(pair)]) === null);
+  ok("...and only once", start([...onlyStart, off(onlyStart[0])]) === REFUSAL.VOID_ALREADY_VOIDED);
+  const [next] = at(1, onlyStart[0]);
+  ok("...never with a later innings open", start([...onlyStart, next]) === REFUSAL.VOID_FOUNDATION);
+  ok("...a later one taken back too is no bar", start([...onlyStart, next, at(1, voidEvent({ target: next.id }))[0]]) === null);
+  ok("with it gone, nothing is batting", judge([...onlyStart, off(onlyStart[0])], pair) === REFUSAL.NO_INNINGS);
 
   const second = [...L, ...at(0, inningsEnd({ reason: "declared", confirmed: { runs: 11, wickets: 0, balls: 3 } })), ...open(1), ...runs(1, 2)];
   ok("the last event of the first innings cannot be undone once the second has play",

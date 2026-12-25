@@ -17256,7 +17256,9 @@ BEGIN
          || 'family_register_claim(uuid,date),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
-         || 'honour_stamp(),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
+         -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
+         -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
+         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
          || 'lift_contacts(uuid),lift_seat_decline(uuid),lift_seat_withdraw(uuid),match_award(uuid,uuid,jsonb),'
@@ -25339,7 +25341,7 @@ END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- Hilton 1XI coach; 'ds' Hilton's director of sport; 'ump' an official
 -- appointed M1's umpire; 'third' a scorer at a third school; 'spect' a
 -- Westville spectator; 'pupil' a Westville boy with his own account.
-CREATE OR REPLACE FUNCTION _v195_stage() RETURNS jsonb AS $$
+CREATE OR REPLACE FUNCTION _v195_stage(p_tag text DEFAULT '') RETURNS jsonb AS $$
 DECLARE
   HIL uuid := '11111111-1111-1111-1111-111111111111';
   WES uuid := '22222222-2222-2222-2222-222222222222';
@@ -25347,12 +25349,12 @@ DECLARE
   v_third uuid; v_boy uuid;
   ids jsonb; m1 uuid; m2 uuid; m3 uuid; m5 uuid; m6 uuid;
 BEGIN
-  INSERT INTO school (code, name, kind, province) VALUES ('V95', 'Verify OneNinetyFive School', 'school', 'KwaZulu-Natal')
+  INSERT INTO school (code, name, kind, province) VALUES ('V95' || p_tag, 'Verify OneNinetyFive School' || p_tag, 'school', 'KwaZulu-Natal')
   RETURNING id INTO v_third;
   INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
-  VALUES (WES, '1XI', 'Verify OneNinetyFive Boy', 95, 'batter', make_date(extract(year FROM sa_today())::int - 16, 3, 1))
+  VALUES (WES, '1XI', 'Verify OneNinetyFive Boy' || p_tag, 95, 'batter', make_date(extract(year FROM sa_today())::int - 16, 3, 1))
   RETURNING id INTO v_boy;
-  ids := _v71_people('v195', ARRAY[
+  ids := _v71_people('v195' || p_tag, ARRAY[
     ARRAY['away',  'scorer',          WES::text,     '1XI', ''],
     ARRAY['away2', 'scorer',          WES::text,     '1XI', ''],
     ARRAY['pen',   'scorer',          HIL::text,     '',    ''],
@@ -30215,6 +30217,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'my_concern_receipts:16ac20924cbd9dc25d4b91cbe8e3e4a2 my_health_consents:409607558c78f5863459a15912441a14
       scouting_consent_set:a353a663e67bb5d393aaebee4f0745ea family_register_claim:fae6df35f55e368c3358c46e4c8a1998
       born_corrected_on:3ae3c6053c0ff719b2da7e289f1681aa'),
+    ('named', 'Ends a record of a boy who came off hurt (db/226): injury_write_refusal() asks app_can() for medical.write first, and the director''s way reads no guarded record.',
+     'hurt_off_end:1a3fb24397c66145c8d2d49bb744f897'),
     ('trigger', 'Writes a notice, or counts serious injuries for one: the capability it names says who may read it.',
      'notify_injury:3c59819bd5edc75570fb669497239279 injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
     ('trigger', 'Tells a parent and the principal of a new link, or files an officer''s read of a log under its safeguarding name (db/210).',
@@ -30259,6 +30263,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'guardian_link_office_finishes:d62f4f894ab93c90cc8ffd9a17fb164c guardian_links_between:745a0ac6bee5c523b8f529e92e0fb02a'),
     ('internal', 'Whether a person is or was the boy''s parent, or is the boy: it only narrows who keeps, hears of or decides (db/216).',
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
+    ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
+     'hurt_off_carers:bbc33d3c920229db2c6f602042d01ed5 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -30948,6 +30954,31 @@ CREATE OR REPLACE FUNCTION _v219_wipe(p_match uuid) RETURNS void AS $$
   DELETE FROM notification WHERE subject_id = p_match
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/219 (section 199) helpers ──────────────────────────────────────
+
+-- ┌── db/226 (section 206) helpers ──────────────────────────────────────
+-- Hurt, off the field. Its people are §190's kind (every tag here starts h), its boys §199's.
+-- What a person's word at the match, or his ending of one, comes back as.
+CREATE OR REPLACE FUNCTION _v226_say(p_tag text, p_match uuid, p_boy uuid, p_word text, p_ago interval DEFAULT '0', p_key uuid DEFAULT gen_random_uuid()) RETURNS text AS $$
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  RETURN (SELECT r.code || CASE WHEN r.medical_here IS FALSE THEN ' nobody' ELSE '' END
+            FROM hurt_off_say(p_key, p_match, p_boy, p_word, (extract(epoch FROM p_ago) * 1000)::bigint) r);
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v226_end(p_tag text, p_id uuid, p_how text, p_injury uuid DEFAULT NULL) RETURNS text AS $$
+BEGIN PERFORM _as(_v212_id(p_tag)); RETURN hurt_off_end(p_id, p_how, p_injury); END $$ LANGUAGE plpgsql;
+-- What a person reads of it: "status" that it stands, "list" when, and what he may do; and how many notices.
+CREATE OR REPLACE FUNCTION _v226_sees(p_tag text) RETURNS text AS $$
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  RETURN concat_ws(' ', CASE WHEN EXISTS (SELECT 1 FROM hurt_off_now()) THEN 'status' END,
+    (SELECT string_agg(concat_ws('+', 'list', CASE WHEN l.may_look THEN 'look' END, CASE WHEN l.may_take_back THEN 'back' END, CASE WHEN l.may_close THEN 'close' END, 'asks ' || l.closes), ' ') FROM hurt_off_list() l),
+    (SELECT nullif(count(*), 0) FROM notification n WHERE n.subject_kind = 'injury' AND n.title <> 'Injury recorded'));
+END $$ LANGUAGE plpgsql;
+-- The one record of a boy, as the owner reads it.
+CREATE OR REPLACE FUNCTION _v226_row(p_boy uuid) RETURNS hurt_off AS $$
+  SELECT h FROM hurt_off h WHERE h.player_id = p_boy ORDER BY h.received_at DESC, h.id LIMIT 1
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/226 (section 206) helpers ──────────────────────────────────────
 
 -- ┌── db/220 (section 200) helpers ──────────────────────────────────────
 -- Staying signed in. Its people are §190's kind (_v212_role(), every tag here starting
@@ -73654,6 +73685,389 @@ $m130$;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/225 (section 205) ─────────────────────────────────────────
 
+  -- ┌── db/226 (section 206) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§206 Hurt, off the field (db/226)');
+  --   (say)     that end's coach or team manager, of a boy on its sheet, on the day, and nobody else
+  --   (time)    when it happened by the phone that kept it; a resend is one record
+  --   (reads)   who sees that it stands, who sees when, and who sees nothing
+  --   (told)    his own parents each time, and nobody else; nothing says what is wrong with him
+  --   (clears)  "back on" clears nobody, and nothing here touches his fitness or his injuries
+  --   (mistake) whoever recorded it, the same day
+  --   (end)     medical staff; the director where there are none, the principal where there is neither
+  -- FALSIFIED (this section seen red under each, 25 Dec 2026):
+  --   team.read at the door; the module or the day unasked; any boy of the school    → (say)
+  --   the time it was kept ignored                                                   → (say)
+  --   the status without its tier, or by the school alone; the list to every reader
+  --     of the status, or not to his family; a notice addressed to nobody            → (reads)
+  --   his name in a title; no notice of a mistake; not at once; the wrong match      → (told), (mistake)
+  --   back on ending it                                                              → (clears)
+  --   the manager taking back the coach's; any day; kept for days                    → (mistake)
+  --   the medical door unasked; the director while there is a nurse; his mother
+  --     counted as the nurse; any injury ending it                                   → (end), (reads)
+  DECLARE
+    sch uuid; oth uuid; m uuid; boy uuid; mate uuid; lad uuid; h uuid; i uuid; k uuid := gen_random_uuid(); r text; n int; t timestamptz; v text;
+    f constant text := 'SELECT string_agg(n.title || '' '' || n.urgency || '' '' || coalesce(n.recipient_id::text, ''-''), '' | '' ORDER BY n.title, n.id) FROM notification n WHERE n.subject_person_id = %L';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V226 Home', 'v212-hh'), (gen_random_uuid(), 'V226 Away', 'v212-ha')$q$);
+    sch := _v212_school('hh'); oth := _v212_school('ha');
+    PERFORM _v212_role('fdos', 'directorofsport', oth);                     -- who verified the links
+    PERFORM _v212_role('hcoach', 'coach', sch); PERFORM _v212_role('hdos', 'directorofsport', sch); PERFORM _v212_role('hhead', 'principal', sch);
+    PERFORM _v212_role('hnurse', 'medical', sch); PERFORM _v212_role('hscorer', 'scorer', sch); PERFORM _v212_role('haway', 'coach', oth); PERFORM _v212_role('hawaynurse', 'medical', oth);
+    PERFORM _v212_role('hkeeper', 'facilities', sch); PERFORM _v212_role('hoffice', 'schooladmin', sch);
+    FOREACH v IN ARRAY ARRAY['hman teammanager 1XI', 'hasst assistantcoach 1XI', 'hcoachb coach 2XI', 'hmate player 1XI'] LOOP
+      PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, %L, %L, ''none'', true)', sch, 'v212.' || split_part(v, ' ', 1) || '@example.invalid', 'V212 ' || initcap(split_part(v, ' ', 1))));
+      PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, %L, %L, %L, sa_today() - 30)', _v212_id(split_part(v, ' ', 1)), split_part(v, ' ', 2), sch, split_part(v, ' ', 3)));
+    END LOOP;
+    boy := _v219_boy('hboy', sch, '1XI'); mate := _v219_boy('hmatey', sch, '1XI'); lad := _v219_boy('hlad', oth, '1XI');
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
+      (%L, ''1XI'', %L, ''1XI'', ''V226 Away'', sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled'')', sch, oth));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch))::uuid;
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home''), (%L, %L, ''away'')', m, boy, m, lad));
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'hurt_off', 'SELECT, INSERT, UPDATE, DELETE'), '§206 (say): the table is open');
+
+    -- (say) not anybody else, not a boy who is not on the sheet, not the other side's.
+    FOREACH v IN ARRAY ARRAY['hasst', 'hcoachb', 'hmate', 'hscorer', 'hnurse', 'hhead', 'hoffice', 'haway', 'phboy', 'phmatey'] LOOP
+      r := _v226_say(v, m, boy, 'off');
+      PERFORM _assert(r = 'not_permitted', format('§206 (say): %s recorded it: %s', v, r));
+    END LOOP;
+    PERFORM _assert(_v226_say('hcoach', m, mate, 'off') = 'not_in_side' AND _v226_say('hcoach', m, lad, 'off') = 'not_permitted' AND _v226_say('hcoach', m, boy, 'dizzy') = 'word_invalid'
+      AND _v226_say('hcoach', m, boy, 'back_on') = 'nothing_standing' AND _v226_say('hcoach', m, boy, 'off', '26 hours') = 'not_that_day', '§206 (say): what the coach may not say');
+    PERFORM _assert((_v226_row(boy)).id IS NULL AND _v212_sql(format(f, boy)) IS NULL, '§206 (say): a refusal left something behind');
+
+    -- (time) kept on his phone since it happened, and sent twice; the manager's own of the same is no second record.
+    t := now() - (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2;
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'off', now() - t, k) = 'done' AND _v226_say('hcoach', m, boy, 'off', '0', k) = 'already' AND _v226_say('hman', m, boy, 'off') = 'already', '§206 (time): said twice');
+    h := (_v226_row(boy)).id;
+    PERFORM _assert(h = k AND abs(extract(epoch FROM (_v226_row(boy)).off_at - t)) < 1 AND (_v226_row(boy)).team_code = '1XI' AND _v212_sql(format('SELECT count(*) FROM hurt_off WHERE player_id = %L', boy)) = '1', '§206 (time): not one record, at the time he came off');
+
+    -- (reads) that it stands: whoever reads an injury's status. When: whoever acts on it, and his family.
+    PERFORM _assert(_v226_sees('hcoach') = 'status list+back' AND _v226_sees('hman') = 'status list' AND _v226_sees('hdos') = 'status list' AND _v226_sees('hnurse') = 'status list+look'
+      AND _v226_sees('hhead') = 'status' AND _v226_sees('hasst') = 'status' AND _v226_sees('hoffice') = 'status' AND _v226_sees('phboy') = 'status list 1',
+      format('§206 (reads): coach %s, manager %s, director %s, nurse %s, principal %s, assistant %s, office %s, parent %s', _v226_sees('hcoach'), _v226_sees('hman'), _v226_sees('hdos'), _v226_sees('hnurse'), _v226_sees('hhead'), _v226_sees('hasst'), _v226_sees('hoffice'), _v226_sees('phboy')));
+    FOREACH v IN ARRAY ARRAY['hmate', 'phmatey', 'hcoachb', 'hscorer', 'hkeeper', 'haway', 'hawaynurse', 'phlad'] LOOP
+      PERFORM _assert(_v226_sees(v) = '', format('§206 (reads): %s sees %s', v, _v226_sees(v)));
+    END LOOP;
+    -- (told) his parent, at once, by name in the app and with no word of what is wrong.
+    PERFORM _assert(_v212_sql(format(f, boy)) = 'Hurt, off the field high ' || _v212_id('phboy'), format('§206 (told): %s', _v212_sql(format(f, boy))));
+    PERFORM _as(_v212_id('phboy'));
+    PERFORM _assert((SELECT x.body LIKE 'V219 Hboy was hurt and came off the field at ' || to_char(t AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') || '. 1XI v V226 Away%medical staff have been asked%can''t be picked%'
+                       AND x.title NOT LIKE '%Hboy%' FROM notification x WHERE x.subject_id = h), '§206 (told): the words');
+
+    -- (clears) back on, off again: he is told of, and still can't be picked.
+    PERFORM _assert(_v226_say('hman', m, boy, 'back_on') = 'done' AND _v226_say('hman', m, boy, 'back_on') = 'already', '§206 (clears): back on');
+    PERFORM _assert((_v226_row(boy)).back_at IS NOT NULL AND (_v226_row(boy)).ended_at IS NULL AND _v226_sees('hhead') = 'status'
+      AND _v212_sql(format('SELECT fitness FROM player WHERE id = %L', boy)) = 'fit' AND _v212_sql(format('SELECT count(*) FROM injury WHERE player_id = %L', boy)) = '0', '§206 (clears): back on cleared him, or wrote an injury');
+    PERFORM _v212_do(format('UPDATE hurt_off SET back_at = off_at WHERE id = %L', h));
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'off') = 'done' AND (_v226_row(boy)).back_at IS NULL AND (_v226_row(boy)).id = h, '§206 (clears): off again is not the same record');
+
+    -- (mistake) not the manager's to take back, nor tomorrow; the coach's, and his parent is told.
+    PERFORM _assert(_v226_say('hman', m, boy, 'mistake') = 'not_yours', '§206 (mistake): somebody else took it back');
+    PERFORM _v212_do(format('UPDATE hurt_off SET off_at = off_at - interval ''1 day'' WHERE id = %L', h));
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'mistake') = 'too_late' AND _v226_sees('hcoach') = 'status list', '§206 (mistake): the next day');
+    -- Kept on his phone for a day it still counts, and for longer it doesn't.
+    PERFORM _v212_do(format('UPDATE hurt_off SET off_at = off_at - interval ''1 day'' WHERE id = %L', h));
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'mistake', '2 days') = 'too_late', '§206 (mistake): kept two days');
+    PERFORM _v212_do(format('UPDATE hurt_off SET off_at = off_at + interval ''2 days'' WHERE id = %L', h));
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'mistake') = 'done' AND _v226_say('hcoach', m, boy, 'mistake') = 'already' AND _v226_sees('hnurse') = '' AND _v226_sees('hhead') = '', '§206 (mistake): taken back');
+    PERFORM _assert(_v212_sql(format(f, boy)) = format('Back on the field medium %1$s | Hurt, off the field high %1$s | Hurt, off the field high %1$s | Not hurt: recorded by mistake high %1$s', _v212_id('phboy')) AND _v226_sees('phboy') = '4', format('§206 (mistake): his parent: %s', _v212_sql(format(f, boy))));
+
+    -- (end) medical staff at his school alone, and not one who is his family.
+    PERFORM _assert(_v226_say('hman', m, boy, 'off') = 'done', '§206 (end): a second time that day'); h := (SELECT x.id FROM _v226_row(boy) x WHERE x.ended_at IS NULL);
+    FOREACH v IN ARRAY ARRAY['hcoach', 'hman', 'hasst', 'hhead', 'hdos', 'hoffice', 'hawaynurse', 'phboy', 'hmate'] LOOP
+      r := _v226_end(v, h, 'nothing');
+      PERFORM _assert(r = 'not_permitted', format('§206 (end): %s ended it: %s', v, r));
+    END LOOP;
+    PERFORM _assert(_v226_end('hdos', h, 'parents_spoken') = 'medical_ends_it' AND _v226_end('hcoach', h, 'parents_spoken') = 'not_permitted' AND _v226_end('hnurse', h, 'mistake') = 'how_invalid', '§206 (end): the director went round the nurse');
+    PERFORM _v212_role('phnurse2', 'medical', sch);
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (%L, ''guardian'', %L, sa_today())', _v212_id('phnurse2'), sch));
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id) SELECT id, %L FROM role_assignment WHERE person_id = %L AND role = ''guardian''', boy, _v212_id('phnurse2')));
+    PERFORM _assert(_v226_end('phnurse2', h, 'nothing') = 'family_cannot_record', '§206 (end): his mother closed it');
+    PERFORM _as(_v212_id('hnurse'));
+    i := (SELECT x.injury_id FROM injury_record(mate, 'Invented knock', 'minor', sa_today(), true, NULL, sa_today() + 2, false, NULL) x);
+    PERFORM _assert(_v226_end('hnurse', h, 'injury', i) = 'no_such_injury' AND _v226_end('hnurse', h, 'injury') = 'no_such_injury', '§206 (end): another boy''s injury');
+    i := (SELECT x.injury_id FROM injury_record(boy, 'Invented knock', 'minor', sa_today(), true, NULL, sa_today() + 2, false, NULL) x);
+    PERFORM _assert(_v226_end('hnurse', h, 'injury', i) = 'done' AND _v226_end('hnurse', h, 'nothing') = 'already' AND (_v226_row(boy)).injury_id = i AND _v226_sees('hhead') = '', '§206 (end): recorded as an injury');
+
+    -- (end) nobody medical at the school but his mother: the coach reads whom to ask, and the director closes it.
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('hnurse')));
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'off') = 'done nobody', '§206 (end): the coach is not told there is nobody'); h := (SELECT x.id FROM _v226_row(boy) x WHERE x.ended_at IS NULL);
+    PERFORM _assert(_v226_sees('hcoach') = 'status list+back+asks V212 Hdos' AND _v226_sees('hdos') = 'status list+close+asks V212 Hdos' AND _v226_sees('hhead') = 'status', format('§206 (end): coach %s, director %s, principal %s', _v226_sees('hcoach'), _v226_sees('hdos'), _v226_sees('hhead')));
+    PERFORM _assert(_v226_end('hhead', h, 'parents_spoken') = 'not_permitted' AND _v226_end('hdos', h, 'nothing') = 'not_permitted', '§206 (end): who closes it');
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('hdos')));
+    PERFORM _assert(_v226_sees('hhead') = 'status list+close', '§206 (end): no director, and the principal can''t');
+    PERFORM _v212_role('hdosb', 'directorofsport', sch);
+    PERFORM _assert(_v226_end('hhead', h, 'parents_spoken') = 'not_permitted' AND _v226_end('hdosb', h, 'parents_spoken') = 'done' AND _v212_sql(format(f, boy)) LIKE '%The school has closed this medium ' || _v212_id('phboy') || '%', '§206 (end): the director closed it');
+    -- The visitors' boy, by his own coach: his school's nurse, and nobody at the host's.
+    PERFORM _assert(_v226_say('haway', m, lad, 'off') = 'done' AND _v226_sees('hawaynurse') = 'status list+look' AND _v226_sees('hcoach') = '' AND _v226_sees('hdos') = '' AND _v226_sees('phlad') = 'status list 1', '§206 (reads): the visitors'' boy');
+    PERFORM _as(_v212_id('phlad'));
+    PERFORM _assert((SELECT x.body LIKE '%1XI v V226 Home%' FROM notification x WHERE x.subject_person_id = lad), '§206 (told): the visitors'' boy''s parent reads the wrong match');
+    PERFORM _assert(_v226_end('hawaynurse', (_v226_row(lad)).id, 'nothing') = 'done' AND _v212_sql(format(f, lad)) LIKE '%Seen by the school''s medical staff medium%', '§206 (end): nothing to record');
+    -- (told) a parent who hasn't agreed the terms can't read it, so she isn't told, and the coach reads that nobody was.
+    PERFORM _v212_do(format('UPDATE assignment_subject SET consent_state = ''pending'', consent_version = NULL, consent_at = NULL WHERE player_id = %L', lad));
+    PERFORM _assert(_v226_say('haway', m, lad, 'off') = 'done' AND _v212_sql(format('SELECT count(*) FROM notification WHERE subject_person_id = %L AND title = ''Hurt, off the field''', lad)) = '1', '§206 (told): one who can''t read it');
+    PERFORM _as(_v212_id('haway'));
+    PERFORM _assert((SELECT NOT l.parents_told FROM hurt_off_list() l WHERE l.player_id = lad), '§206 (told): the coach thinks somebody was told');
+    -- Injuries switched off at the school: nobody records one.
+    PERFORM _v212_do(format('INSERT INTO feature_suppression (key, school_id) VALUES (''injuries'', %L)', sch));
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'off') = 'module_off', '§206 (say): the module is off');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/226 (section 206) ─────────────────────────────────────────
+
+
+
+
+  -- ┌── db/227 (section 207) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§207 The toss, put right after the innings opened (db/227)');
+  --   (locked)  with anything of the match standing, for everybody, as before
+  --   (back)    every entry undone: whoever holds the pen, on the phone that holds it, and nobody else
+  --   (told)    the match stays live, and no family and no coach has another notice
+  --   (reads)   no innings in the live score, the result or the innings in play, and one toss
+  --   (second)  a second innings started too soon and taken back: the first reads as it did
+  --   (away)    an away scorer holding the pen replaces a taken back toss, the host's too
+  --   (closed)  the rule is called by its two readers alone
+  -- FALSIFIED (this section seen red under each, 25 Dec 2026):
+  --   frozen by any row, as before; the host's toss kept from the away pen     → (back), (away)
+  --   anybody who may record a toss; any phone of his; the pen put down        → (back)
+  --   a corrected start, or anything standing, counted as undone               → (locked)
+  --   the application may call the rule                                        → (closed)
+  DECLARE
+    SCORES constant uuid := '88888888-0000-0000-0000-000000000006';
+    sch constant uuid := '11111111-1111-1111-1111-111111111111';
+    m uuid; m2 uuid; r record; v text; n int; k text; w text; y jsonb; aw uuid;
+    f_toss constant text := 'INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by) VALUES (%L, match_school(%L), %L, %L, app_user_id())
+      ON CONFLICT (match_id) DO UPDATE SET won_by = excluded.won_by, decision = excluded.decision, called_by = excluded.called_by, called_at = now()';
+    f_row constant text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, payload)
+      SELECT %L, match_school(%L), n, 1, %s, %L, ''v227'', ''v227-'' || %L || ''-'' || n, n, now(), %L, %L, %s, %L::jsonb FROM (SELECT coalesce(max(seq), 0) + 1 AS n FROM ball_event WHERE match_id = %L) q';
+    f_void constant text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, payload)
+      SELECT b.match_id, b.school_id, q.n, 1, b.innings, b.scorer_user_id, ''v227'', ''v227-'' || b.match_id || ''-'' || q.n, q.n, now(), ''void'', jsonb_build_object(''target'', b.idempotency_key) || %L::jsonb
+        FROM ball_event b, LATERAL (SELECT max(x.seq) + 1 AS n FROM ball_event x WHERE x.match_id = b.match_id) q WHERE b.match_id = %L AND b.seq = %s';
+    f_says constant text := 'SELECT won_by || '' '' || decision || '' '' || (SELECT count(*) FROM match_toss t WHERE t.match_id = x.match_id) FROM match_toss x WHERE match_id = %L';
+    START0 constant text := '{"battingTeam": "1XI", "bowlingTeam": "V227", "overs": 3, "squad": [{"id": "P1"}, {"id": "P2"}, {"id": "P3"}]}';
+    START1 constant text := '{"battingTeam": "V227", "bowlingTeam": "1XI", "overs": 3, "target": 1, "squad": [{"id": "Q1"}, {"id": "Q2"}, {"id": "Q3"}]}';
+    f_res constant text := 'SELECT c.innings::text FROM match_result_compute(%L) c';
+    f_notices constant text := 'SELECT count(*) FROM notification WHERE subject_id = %L';
+  BEGIN
+    PERFORM _as(SCORES); PERFORM set_config('app.device_id', 'v227', true);
+    m := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (%L, ''1XI'', ''V227'', now(), ''cricket'', ''T20'', 3, ''scheduled'') RETURNING id', sch));
+    SELECT * INTO r FROM scoring_claim(m, 'v227');
+    PERFORM _assert(r.ok, format('§207: the scorer has no pen: %s', r.reason));
+    EXECUTE format(f_toss, m, m, 'home', 'bat');
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'innings_start', NULL, 'NULL', START0, m));
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'batters', NULL, 'NULL', '{"striker": "P1", "nonStriker": "P2"}', m));
+    -- A ball bowled and undone: it is what makes a match live.
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'ball', 'run', '4', '{}', m));
+    PERFORM _v212_do(format(f_void, '{}', m, 3));
+
+    -- (locked)
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): the toss changed with an innings open');
+    PERFORM _v212_do(format(f_void, '{}', m, 2));
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): the toss changed with the start still standing');
+    w := _v212_sql(format(f_notices, m));
+
+    -- (back) A void that puts another ball in its place undoes nothing.
+    PERFORM _v212_do(format(f_void, '{"replacement": {}}', m, 1));
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): a corrected start counted as undone');
+    PERFORM _v212_do(format(f_void, '{}', m, 1));
+    PERFORM set_config('app.device_id', 'v227-other', true);
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (back): his other phone, which has no pen, changed the toss');
+    PERFORM set_config('app.device_id', 'v227', true);
+    PERFORM _v212_do(format('UPDATE scoring_session SET state = ''idle'' WHERE match_id = %L', m));
+    BEGIN EXECUTE format(f_toss, m, m, 'away', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (back): the toss changed with the pen put down');
+    PERFORM _v212_do(format('UPDATE scoring_session SET state = ''active'' WHERE match_id = %L', m));
+    PERFORM _assert(_v212_sql(format(f_says, m)) = 'home bat 1', format('§207 (locked): a refusal changed it: %s', _v212_sql(format(f_says, m))));
+
+    -- (reads) nothing open, and the old answer until the new one is given.
+    PERFORM _assert((SELECT count(*) FROM match_live_score l WHERE l.match_id = m) = 0 AND (SELECT count(*) FROM ball_event_live b WHERE b.match_id = m) = 0, '§207 (reads): an innings taken back is in the live score');
+    PERFORM _assert(match_current_innings(m) = 0, '§207 (reads): the innings in play');
+    PERFORM _assert(coalesce(_v212_sql(format(f_res, m)), '[]') = '[]', format('§207 (reads): the result has an innings: %s', _v212_sql(format(f_res, m))));
+
+    EXECUTE format(f_toss, m, m, 'away', 'bat');
+    PERFORM _assert(_v212_sql(format(f_says, m)) = 'away bat 1', format('§207 (back): the scorer could not put the toss right: %s', _v212_sql(format(f_says, m))));
+    PERFORM _assert(_v212_sql(format('SELECT payload->>''battingTeam'' FROM ball_event WHERE match_id = %L AND seq = 1', m)) = '1XI', '§207 (back): the first answer is gone from the log');
+
+    -- (told)
+    PERFORM _assert(_v212_sql(format('SELECT status FROM match WHERE id = %L', m)) = 'live', '§207 (told): the match is not live');
+    PERFORM _assert(_v212_sql(format(f_notices, m)) = w, '§207 (told): somebody was told again');
+
+    -- (locked) again, once the innings opens on the new one.
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'innings_start', NULL, 'NULL', START0, m));
+    BEGIN EXECUTE format(f_toss, m, m, 'home', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (locked): the toss changed with the innings opened again');
+
+    -- (second)
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'ball', 'run', '4', '{}', m));
+    PERFORM _v212_do(format(f_row, m, m, 0, SCORES, m, 'innings_end', NULL, 'NULL', '{"reason": "declared", "confirmed": {"runs": 4, "wickets": 0, "balls": 1}}', m));
+    k := (SELECT string_agg(l::text, '|' ORDER BY l.innings) FROM match_live_score l WHERE l.match_id = m) || _v212_sql(format(f_res, m));
+    n := _v212_sql(format('SELECT max(seq) FROM ball_event WHERE match_id = %L', m))::int;
+    PERFORM _v212_do(format(f_row, m, m, 1, SCORES, m, 'innings_start', NULL, 'NULL', START1, m));
+    PERFORM _assert(match_current_innings(m) = 1, '§207 (second): the second innings did not open');
+    PERFORM _v212_do(format(f_void, '{}', m, n + 1));
+    PERFORM _assert(k = (SELECT string_agg(l::text, '|' ORDER BY l.innings) FROM match_live_score l WHERE l.match_id = m) || _v212_sql(format(f_res, m))
+      AND match_current_innings(m) = 0, '§207 (second): the first innings does not read as it did at the break');
+    BEGIN EXECUTE format(f_toss, m, m, 'home', 'bat'); v := 'taken'; EXCEPTION WHEN check_violation THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (second): the toss changed with an innings played');
+
+    -- (away)
+    y := _v195_stage('B'); PERFORM _v195_switch(true); m2 := (y->>'M1')::uuid; aw := (y->>'away')::uuid;
+    PERFORM _as(aw); PERFORM set_config('app.device_id', 'v227-away', true);
+    PERFORM _v195_host_toss(m2, (y->>'hc')::uuid);
+    SELECT * INTO r FROM scoring_claim(m2, 'v227-away');
+    PERFORM _assert(r.ok, format('§207 (away): the away scorer has no pen: %s', r.reason));
+    PERFORM _v212_do(format(f_row, m2, m2, 0, aw, m2, 'innings_start', NULL, 'NULL', START0, m2));
+    BEGIN PERFORM * FROM scoring_away_pen_toss(m2, 'away', 'bowl'); v := 'taken'; EXCEPTION WHEN check_violation OR insufficient_privilege THEN v := 'locked'; END;
+    PERFORM _assert(v = 'locked', '§207 (away): he changed the toss with the innings open');
+    PERFORM _v212_do(format(f_void, '{}', m2, 1));
+    PERFORM * FROM scoring_away_pen_toss(m2, 'away', 'bowl');
+    PERFORM _assert(_v212_sql(format(f_says, m2)) = 'away bowl 1', '§207 (away): he could not put the host''s toss right');
+
+    -- (closed)
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'toss_taken_back(uuid)', 'EXECUTE'), '§207 (closed): the application asks the rule itself');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.device_id', '', true);
+  -- └── db/227 (section 207) ─────────────────────────────────────────
+
+
+  RAISE NOTICE '%', pg_temp._v_section('§204 An older ball put right, in its own place (db/224)');
+  -- ┌── db/224 (section 204) ─────────────────────────────────────────
+  -- 204. A CORRECTED BALL STANDS IN THE OLD ONE'S PLACE (db/224).
+  --
+  --   (plan)    only who may approve it records one, never who asked, never over a log that
+  --             has moved, and never for another ball
+  --   (stands)  a wide that was a dot: the over is seven balls and one over, the next bowler's
+  --             is his own, and the row in the log is as it was written
+  --   (nobody)  a plan somebody else left, or left earlier, is no plan
+  --   (ends)    two ends empty and one filled: nobody left to come in is all out
+  --   (closed)  the rows are written by the approval alone
+  --
+  -- The whole of the fold against SQL, over random matches, is tools/smoke-older-ball.mjs.
+  DECLARE
+    SARAH uuid; SCORES uuid;
+    m1 uuid; k text; a1 uuid; a2 uuid; v text; r record;
+    VOIDS jsonb; STAND jsonb;
+  BEGIN
+    v := _v212_sql($q$SELECT string_agg(id::text, ' ' ORDER BY email) FROM app_user WHERE email IN ('sarah@example.invalid', 'scorer@example.invalid')$q$);
+    SARAH := split_part(v, ' ', 1)::uuid; SCORES := split_part(v, ' ', 2)::uuid;
+    m1 := _v218_match('V224 Longer', 11, 'named', _v218_balls(1, 1) || '[{"k": "ball", "t": "Wd", "v": 0, "b": 1}]'::jsonb || _v218_balls(5, 1) || _v218_balls(6, 2));
+    PERFORM _assert(_v218_says(m1) = '1/0 12 open of 11 · 12 12' AND _v218_overs(m1) = '0:1 6/7 1:2 6/6', format('§204: the match as scored: %s, %s', _v218_says(m1), _v218_overs(m1)));
+    k := 'v218-' || m1 || '-';
+    VOIDS := jsonb_build_array(jsonb_build_object('innings', 0, 'target', k || '3', 'replacement', '{"type": "run", "value": 0}'::jsonb,
+      'plan', jsonb_build_object('skip', '[]'::jsonb, 'patch', jsonb_build_object(k || '7', '{"overCall": "one_more"}'::jsonb, k || '8', '{"notInOver": "umpires_count"}'::jsonb))));
+    STAND := '[{"seq": 3, "striker_id": null, "standing": {"ball_type": "run", "value": 0, "payload": {"corrected": true}}},
+               {"seq": 7, "striker_id": null, "standing": {"ball_type": "run", "value": 0, "payload": {"overCall": "one_more"}}},
+               {"seq": 8, "striker_id": null, "standing": {"ball_type": "run", "value": 0, "payload": {"notInOver": "umpires_count"}}}]';
+
+    -- (plan)
+    PERFORM _as(SCORES);
+    INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by, asked)
+    VALUES (m1, '11111111-1111-1111-1111-111111111111', k || '3', 'It was no wide.', SCORES, '{"replacement": {"type": "run", "value": 0}}') RETURNING id INTO a1;
+    PERFORM _assert(NOT scoring_amendment_plan(a1, 14, VOIDS, STAND), '§204 (plan): whoever asked planned it');
+    PERFORM _as(SARAH);
+    PERFORM _assert(NOT scoring_amendment_plan(a1, 13, VOIDS, STAND), '§204 (plan): over a log that has moved');
+    BEGIN
+      PERFORM scoring_amendment_plan(a1, 14, jsonb_set(VOIDS, '{0,target}', to_jsonb(k || '4')), STAND);
+      RAISE EXCEPTION '§204 (plan): for another ball';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM scoring_amendment_plan(a1, 14, VOIDS, jsonb_set(STAND, '{0,striker_id}', '"00000000-0000-0000-0000-000000000009"'));
+      RAISE EXCEPTION '§204 (plan): a batter of no innings of it';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+
+
+    PERFORM _assert(scoring_amendment_plan(a1, 14, VOIDS, STAND), '§204 (plan): the approver could not');
+
+    -- (stands)
+    SELECT * INTO r FROM scoring_amendment_decide(a1, true, 'Checked with the umpire.');
+    PERFORM _assert(r.ok, format('§204 (stands): not approved: %s', r.reason));
+    PERFORM _assert(_v218_says(m1) = '0/0 12 open of 11 · 12 12', format('§204 (stands): %s', _v218_says(m1)));
+    PERFORM _assert(_v218_overs(m1) = '0:1 6/7 1:2 6/6', format('§204 (stands): whose overs: %s', _v218_overs(m1)));
+    PERFORM _assert(_v212_sql(format('SELECT ball_type FROM ball_event WHERE idempotency_key = %L', k || '3')) = 'Wd', '§204 (stands): the ball as it was written has changed');
+    PERFORM _assert((SELECT b.ball_type FROM ball_event_live b WHERE b.idempotency_key = k || '3') = 'run', '§204 (stands): the approver reads the old ball');
+    PERFORM _assert(_v212_sql(format('SELECT payload->''plan''->''patch'' ? %L AND payload ? ''replacement'' AND payload->>''approved_by'' = %L FROM ball_event WHERE match_id = %L AND kind = ''void''', k || '7', SARAH, m1)) = 'true',
+      '§204 (stands): the void does not carry the ball and the plan');
+
+    -- (nobody)
+    PERFORM _as(SCORES);
+    INSERT INTO scoring_amendment (match_id, school_id, target_key, reason, requested_by, planned)
+    VALUES (m1, '11111111-1111-1111-1111-111111111111', k || '14', 'Six, I say.', SCORES,
+            jsonb_build_object('head', 15, 'by', SCORES, 'at', now(), 'rows', '[]'::jsonb, 'voids', jsonb_build_array(jsonb_build_object('innings', 0, 'target', k || '14', 'replacement', '{"type": "run", "value": 6}'::jsonb)))) RETURNING id INTO a2;
+    PERFORM _as(SARAH);
+    SELECT * INTO r FROM scoring_amendment_decide(a2, true, NULL);
+    PERFORM _assert(r.ok AND _v212_sql(format('SELECT payload ? ''replacement'' FROM ball_event WHERE idempotency_key = %L', r.void_key)) = 'false' AND _v218_says(m1) = '0/0 11 open of 11 · 11 11',
+      format('§204 (nobody): the asker''s own plan was written: %s', _v218_says(m1)));
+
+    -- (ends)
+    v := _v218_says(_v218_match('V224 Ends', 11, 'named', '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}}, {"k": "ball", "t": "W", "v": 0, "d": "bowled", "b": 1},
+      {"k": "retire", "p": {"batter": "P2", "reason": "hurt"}}, {"k": "batters", "p": {"striker": "P3"}}, {"k": "batting_side", "p": {"last": true}}]'));
+    PERFORM _assert(v = '0/1 1 all_out of 11 · 1 1', format('§204 (ends): one still empty: %s', v));
+    v := _v218_says(_v218_match('V224 Ends filled', 11, 'named', '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}}, {"k": "ball", "t": "W", "v": 0, "d": "bowled", "b": 1},
+      {"k": "retire", "p": {"batter": "P2", "reason": "hurt"}}, {"k": "batters", "p": {"striker": "P3"}}, {"k": "batters", "p": {"nonStriker": "P4"}}, {"k": "batting_side", "p": {"last": true}}]'));
+    PERFORM _assert(v = '0/1 1 open of 11 · 1 1', format('§204 (ends): both filled: %s', v));
+
+    -- (closed)
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'scoring_amendment_stand(uuid)', 'EXECUTE'), '§204 (closed): the application writes the rows itself');
+    PERFORM _assert(ball_log_pinned(), '§204 (closed): ball_event_live is not pinned');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/224 (section 204) ─────────────────────────────────────────
+
+  -- ┌── db/228 (section 208) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§208 The bowling watch reads one day (db/228)');
+  --   (day)   his overs in two matches of one day are counted together; those of another day are not
+  --   (his)   no over in any log belongs to a bowler no ball of that match names, so the count misses none
+  --   (one)   the watch asks for that day's matches alone, and is closed as it was
+  --   (side)  a boy on no side past his limit: his ball is taken, and the coach of the side he bowls for is told
+  -- MUTATIONS (the live function, each red at its named line): only this match's log
+  -- counted → (day) the second match; db/223's body again → (one).
+  DECLARE
+    boy uuid; lim integer; m uuid[] := '{}'; v uuid; t timestamptz; w text;
+    f_over text := 'INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, bowler_id, payload)
+      SELECT %1$L, ''11111111-1111-1111-1111-111111111111'', %2$s * 6 + g, 1, 0, (SELECT u.id FROM app_user u WHERE u.email = ''scorer@example.invalid''), ''v228'', ''v228-'' || %1$L || ''-'' || (%2$s * 6 + g), %2$s * 6 + g, now(), ''ball'', ''run'', 0, %3$L, ''{}''
+        FROM generate_series(1, %4$s) g';
+    f_day text := 'SELECT string_agg(b.overs || '' of '' || b.allowed || '' on '' || b.bowled_on, '', '') FROM bowling_breach b WHERE b.bowler_id = %L AND b.kind = ''day'' AND b.bowled_on = ''2026-03-07''';
+  BEGIN
+    boy := _v212_sql('SELECT p.id FROM player p, LATERAL bowling_directive_for(p.id, date ''2026-03-07'') d
+      WHERE p.school_id = ''11111111-1111-1111-1111-111111111111'' AND p.team_code IS NOT NULL AND d.max_overs_per_day IS NOT NULL ORDER BY d.max_overs_per_day, p.id LIMIT 1');
+    PERFORM _assert(boy IS NOT NULL, '§208: no boy in the seed has a limit for the day');
+    lim := _v212_sql(format('SELECT d.max_overs_per_day FROM bowling_directive_for(%L, date ''2026-03-07'') d', boy));
+    -- A morning and an afternoon match on one day, and one the day before.
+    FOREACH t IN ARRAY ARRAY['2026-03-07 08:00+02', '2026-03-07 14:00+02', '2026-03-06 14:00+02']::timestamptz[] LOOP
+      v := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (''11111111-1111-1111-1111-111111111111'', ''1XI'', ''V228'', %L, ''cricket'', ''T20'', 50, ''scheduled'') RETURNING id', t));
+      m := m || v;
+    END LOOP;
+
+    -- (day)
+    PERFORM _v212_do(format(f_over, m[3], 0, boy, 6));
+    FOR i IN 0 .. lim - 1 LOOP PERFORM _v212_do(format(f_over, m[1], i, boy, 6)); END LOOP;
+    PERFORM _assert(_v212_sql(format(f_day, boy)) IS NULL, format('§208 (day): at his limit of %s, with one the day before, he is over it: %s', lim, _v212_sql(format(f_day, boy))));
+    PERFORM _v212_do(format(f_over, m[2], 0, boy, 1));
+    w := _v212_sql(format(f_day, boy));
+    PERFORM _assert(w IS NOT DISTINCT FROM format('%s of %s on 2026-03-07', lim + 1, lim), format('§208 (day): the second match of the day: %s', w));
+
+    -- (his)
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM bowler_over o WHERE NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.bowler_id = o.bowler_id AND b.match_id = o.match_id AND b.kind IN (''ball'', ''over_call''))') = '0',
+      '§208 (his): an over belongs to a bowler no ball of that match names');
+
+    -- (one)
+    PERFORM _assert((SELECT p.prosecdef AND p.prosrc ~ 'o\.match_id = ANY \(ARRAY\(' FROM pg_proc p WHERE p.oid = 'bowling_breach_watch()'::regprocedure),
+      '§208 (one): the watch reads every match there is');
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'bowling_breach_watch()', 'EXECUTE'), '§208 (one): the application may call it');
+
+    -- (side)
+    boy := _v212_sql(format('INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born) SELECT p.school_id, NULL, ''Verify TwoTwoEight Boy'', 228, ''bowler'', p.born + 1 FROM player p WHERE p.id = %L RETURNING id', boy));
+    PERFORM _v212_do(format(f_over, m[1], 100, boy, 6 * (lim + 1)));
+    w := _v212_sql(format('SELECT string_agg(n.team_code || '' '' || n.scope_level, '','') FROM notification n WHERE n.subject_person_id = %L AND n.kind = ''welfare''', boy));
+    PERFORM _assert(w ~ '^1XI team(,1XI team)*$', format('§208 (side): a boy on no side past his limit: told %s', w));
+  END;
+  -- └── db/228 (section 208) ─────────────────────────────────────────
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();

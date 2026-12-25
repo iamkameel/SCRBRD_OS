@@ -21,6 +21,7 @@
     {"route":"/api/read/disciplinary_records","covered":["discipline.read"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/discipline.jsx#ConductTab"},
     {"route":"/api/read/guardian_terms_count","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/lib/officeTiles.js#termsTile"},
     {"route":"/api/read/guardian_terms_missing","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/termsMissing.jsx#SchoolMissing"},
+    {"route":"/api/read/hurt_off","covered":["medical.write"],"roles":["medical","superadmin"],"component":"apps/web/src/views/hurtlook.jsx#HurtToLook"},
     {"route":"/api/read/injuries","covered":["medical.details.read","medical.nature.read"],"roles":["directorofsport","medical","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/InjuryView.jsx#InjuryView"},
     {"route":"/api/read/injury_reviews","covered":["medical.details.read","medical.nature.read"],"roles":["directorofsport","medical","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/injuryreview.jsx#InjuryHistory"},
     {"route":"/api/read/injury_status","covered":["medical.nature.read"],"roles":["directorofsport","medical","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/TrainingView.jsx#LoadPanel"},

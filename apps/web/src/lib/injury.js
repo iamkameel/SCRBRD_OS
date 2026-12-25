@@ -187,11 +187,12 @@ const hasLeftSchool = (injury) => injury?.leftSchool === true;
  * carries nothing more and only open rows; a full `injuries` row is cut to the
  * same four, open judged by isOpenInjury.
  * @param {any[]} rows
- * @returns {{player: any, open: boolean, rtw: any, leftSchool: any}[]}
+ * `hurt`: he came off hurt and has not been looked at (db/226).
+ * @returns {{player: any, open: boolean, rtw: any, leftSchool: any, hurt: boolean}[]}
  */
 function homeInjuryRows(rows) {
   return (rows ?? []).filter(Boolean).map((i) => ({ player: i.player, open: typeof i.open === "boolean" ? i.open : isOpenInjury(i),
-    rtw: i.rtw ?? null, leftSchool: i.leftSchool ?? null }));
+    rtw: i.rtw ?? null, leftSchool: i.leftSchool ?? null, hurt: i.hurt === true }));
 }
 
 /**
@@ -213,6 +214,8 @@ function injuredLine(rows, child, fmt) {
     .sort((a, b) => String(b.rtw ?? "9999").localeCompare(String(a.rtw ?? "9999")));
   const i = open[0];
   if (!i) return null;
+  // Whatever else is recorded, nobody has looked at this yet.
+  if (open.some((x) => x.hurt)) return "Can't be picked yet";
   const rtw = day10(i.rtw);
   return rtw ? `Injured · back ${fmt(rtw)}` : "Injured";
 }
@@ -243,7 +246,7 @@ function injuredLine(rows, child, fmt) {
 function injuredAnswer(rows, child, fixtureDay) {
   const day = day10(fixtureDay);
   if (!day) return null;
-  const open = homeInjuryRows(rows).filter((i) => i.player === child.id && i.open && !hasLeftSchool(i));
+  const open = homeInjuryRows(rows).filter((i) => i.player === child.id && i.open && !i.hurt && !hasLeftSchool(i));
   if (!open.length || open.some((i) => !day10(i.rtw))) return null;
   const back = open.map((i) => /** @type {string} */ (day10(i.rtw))).sort().at(-1);
   return back && day < back ? { status: "unavailable", back } : null;

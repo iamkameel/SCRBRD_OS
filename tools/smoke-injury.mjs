@@ -215,7 +215,7 @@ try {
   // he has left. His family reads the clinical words in `injuries`; none of
   // them comes back here, for them or anybody.
   group("4b. The Home's read carries no clinical word");
-  const HOME_KEYS = "left_school,player_id,rtw_date,school_id";
+  const HOME_KEYS = "hurt,left_school,player_id,rtw_date,school_id";
   const words = new Set((await q(`select injury_type, notes, physio, severity, phase from injury`))
     .flatMap((r) => [r.injury_type, r.notes, r.physio, r.severity, r.phase]).filter(Boolean).map(String));
   for (const [who, token, self] of [["his parent", parent, true], ["the boy himself", pillay, true], ["the physio", physio, false],
@@ -226,7 +226,7 @@ try {
     if (self) ok(`${who} reads the injury's name in his Health history`, Boolean(clinical?.injury_type), JSON.stringify(clinical));
     ok(`${who}: the Home's read has his open injury, with its return date`,
        his.length >= 1 && his.some((r) => String(r.rtw_date).slice(0, 10) === String(clinical?.rtw_date).slice(0, 10)), JSON.stringify(his));
-    ok(`...and every row is whose, the return date and whether he left, nothing else`,
+    ok(`...and every row is whose, the return date, whether he left and whether he came off hurt (db/226), nothing else`,
        home.length > 0 && home.every((r) => Object.keys(r).sort().join() === HOME_KEYS), JSON.stringify(home[0]));
     ok(`...and no value in it is a clinical word`, home.every((r) => Object.values(r).every((v) => !words.has(String(v)))));
   }

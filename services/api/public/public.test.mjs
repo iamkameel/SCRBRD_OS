@@ -32,6 +32,8 @@ import {
 import { publicationRoutes } from "../write/publication-api.mjs";
 import { groundAnswer } from "../read/ground-names-api.mjs";
 import { signToken } from "../auth/auth.mjs";
+import { planCorrection, replacementFor, correctionVoids } from "@scrbrd/scoring";
+import { randomCorrection } from "../../../packages/scoring/test/correction-logs.mjs";
 import { migrationFiles } from "../migration-names.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -133,7 +135,9 @@ const LOG_FILE = migrationFiles(join(ROOT, "db"))
   .filter((f) => readFileSync(join(ROOT, "db", f), "utf8").includes("CREATE OR REPLACE FUNCTION public_match_log")).pop() ?? "";
 const SQL = readFileSync(join(ROOT, "db", LOG_FILE), "utf8");
 const logBody = SQL.slice(SQL.indexOf("CREATE OR REPLACE FUNCTION public_match_log"), SQL.indexOf("REVOKE ALL ON FUNCTION public_match_log"));
+// db/224 adds two keys to it in place.
 const DETAIL_KEYS = [
+  ...(readFileSync(join(ROOT, "db", "224_older_ball_in_place.sql"), "utf8").match(/'(replacement|plan)', +CASE WHEN b\.kind = 'void'/g) ?? []).map((s) => s.slice(1, s.indexOf("'", 1))),
   ...[...logBody.matchAll(/'(\w+)',\s+b\.payload -> '(\w+)'/g)].map((m) => { if (m[1] !== m[2]) throw new Error(`${LOG_FILE} renames ${m[2]}`); return m[1]; }),
   // A key served for one kind only: 'card', CASE WHEN b.kind = '…' THEN (b.payload -> 'card') …
   ...[...logBody.matchAll(/'(\w+)',\s+CASE WHEN b\.kind = '\w+' THEN \(b\.payload -> '(\w+)'\)/g)]
@@ -185,7 +189,8 @@ ok("PUBLIC_EVENT_FIELDS is exactly the reviewed list", JSON.stringify(PUBLIC_EVE
   retire: ["batter", "reason", "type", "dismissal"],
   innings_end: ["reason", "confirmed"],
   revision: ["overs", "target", "reason", "par"],
-  void: ["target", "amendment"],
+  // db/224: an approved correction's ball, and what keeps the rest as it was bowled; each id swapped (tested at the end).
+  void: ["target", "amendment", "replacement", "plan"],
   innings_summary: ["card"],
   // SCRBRD-130 R1 (db/73): rain — the reason code and the time, never the note.
   play_stopped: ["reason", "at"],
@@ -1223,6 +1228,33 @@ console.log("\n── The shell ──");
      && /data-testid="public-shell-score"[^>]*>52\/1</.test(root) && /Live score · loading…/.test(root), root);
   ok("...in words the title already says", (live.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").startsWith("Hilton College 1XI v Michaelhouse 1XI · 52/1"));
   ok("...and no score line before a ball", !/public-shell-score/.test(shellHtml({ view: "live", matchId: M1, header: { homeLabel: "H", awayLabel: "A", scores: [] } })));
+}
+
+{
+  // An approved correction's void, as the page folds it (db/224): the same card, and no id or name in it.
+  const squads = ["A", "B"].map((s, k) => Array.from({ length: 11 }, (_, i) => ({ id: `${k + 1}${String(i).padStart(7, "0")}-0000-4000-8000-000000000000`, name: `Correction ${s}${i}` })));
+  let differ = 0, leaked = 0, planned = 0;
+  for (let s = 1; s <= 120; s++) {
+    const c = /** @type {any} */ (randomCorrection(s * 7919, { squads, never: s % 5 === 0 }));
+    const said = { target: c.target, ...(c.right ? { replacement: replacementFor(c.was, c.right) } : { neverBowled: true }) };
+    let r = /** @type {any} */ (planCorrection(c.log, {}, said));
+    if (r.choices) r = planCorrection(c.log, {}, { ...said, facedNext: r.choices[0].id });
+    if (!r.ok) continue;
+    const log = [...c.log, ...correctionVoids(r.voids, "amendment:00000000-0000-4000-8000-000000000001", "amendment")];
+    const rows = log.map((ev, k) => {
+      const { id, ...e } = ev, row = toRow(e);
+      return { ...row, seq: k + 1, event_key: id, client_ts: new Date(Date.parse("2026-12-25T08:00:00Z") + k * 1000), detail: { ...row.payload, ...(ev.kind === "void" ? { replacement: ev.replacement, plan: ev.plan } : {}) } };
+    });
+    const out = projectLog({ rows: /** @type {any} */ (rows), people: [], secret: "correction-not-a-key", matchId: "m", on: "2026-12-25" });
+    const a = deriveMatch(log), b = deriveMatch(/** @type {any} */ (out.events));
+    const card = (/** @type {any} */ m) => JSON.stringify([m.result?.outcome, m.result?.margin, m.innings.map((/** @type {any} */ i) => [i.runs, i.wickets, i.balls, i.sealed, i.target, i.batsmen.map((/** @type {any} */ x) => [x.runs, x.balls, x.status]), i.bowlers.map((/** @type {any} */ x) => [x.runs, x.balls, x.wickets, x.maidens])])]);
+    if (card(a) !== card(b)) differ++;
+    const text = JSON.stringify(out.events);
+    if (/-0000-4000-8000-/.test(text) || text.includes(c.target) || text.includes("confirmedWas")) leaked++;
+    if (r.voids.some((/** @type {any} */ v) => Object.keys(v.plan.patch).length)) planned++;
+  }
+  ok("a corrected match is the same card on the public page", differ === 0 && planned > 50, { differ, planned });
+  ok("...with no boy's id, no ball's key and none of the figures it replaced", leaked === 0, leaked);
 }
 
 console.log(`\nPUBLIC: ${passes} passed, ${fails} failed`);

@@ -41,6 +41,7 @@ export const GUARDED = {
   "/api/read/injury_reviews": { covers: ["medical.details.read", "medical.nature.read"] },
   "/api/read/injury_status": { covers: ["medical.nature.read"] },
   "/api/read/injury_worklist": { covers: ["medical.write"] },
+  "/api/read/hurt_off": { covers: ["medical.write"] },
   "/api/read/notes": { covers: ["player.note.read"] },
   "/api/read/notifications": { covers: ["medical.nature.read", "safeguarding.concern.read"] },
   "/api/read/passport": { covers: ["guardian.link.manage"] },

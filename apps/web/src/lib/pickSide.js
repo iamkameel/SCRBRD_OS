@@ -27,7 +27,7 @@
  * no DOM, no network, no clock.
  */
 import { bareName } from "./bareName.js";
-import { STATE_WORDS, stateOf } from "./cockpit.js";
+import { stateOf, stateWords } from "./cockpit.js";
 
 /** The side's size. The route allows batting numbers 1 to 11, and one twelfth man. */
 export const SIDE_SIZE = 11;
@@ -96,7 +96,7 @@ export function candidates(players, readiness, squad, { school, teamCode, end, m
     const p = known.get(r.id);
     const team = p && atSchool(p) ? p.team ?? null : null;
     return { ...r, team, from: team && teamCode && team !== teamCode ? team : null,
-      state, words: state ? STATE_WORDS[state] ?? state : null, back: state === "restricted" ? (a.returnDate ?? null) : null,
+      state, words: state ? stateWords(a, state) : null, back: state === "restricted" && !a.hurt ? (a.returnDate ?? null) : null,
       role: p?.role ?? null, bowl: p?.bowlStyle ?? null };
   });
 }

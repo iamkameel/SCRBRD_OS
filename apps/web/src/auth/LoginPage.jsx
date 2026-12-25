@@ -136,9 +136,11 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
     // be told "No account for that email. Try a demo account below." because
     // the first health check was late. A cached YES answers at once.
     let isLive = live, dev = devLogin;
-    if (isLive !== true) {
-      isLive = (await apiMode().catch(() => "demo")) === "live";
-      if (isLive) { dev = await devLoginAvailable().catch(() => false); setLive(true); setDevLogin(dev); }
+    // Nor does a "no" from before the signal came back stand: it is asked again.
+    if (isLive !== true || liveState === false) {
+      const found = (await apiMode().catch(() => "demo")) === "live";
+      if (found) { dev = await devLoginAvailable().catch(() => false); setLive(true); setDevLogin(dev); }
+      isLive = found || isLive === true;
     }
 
     // Live: the server decides. No fallback — see the header.

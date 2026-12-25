@@ -623,8 +623,28 @@ export default function SCRBRD_OS() {
   // kept. It is the sign-in page, never made-up people.
   const nobody = appState !== "login" && !padUp && !signedIn() && !inDemo() && !opening;
   useEffect(() => { if (nobody) setAppState("login"); }, [nobody]);
+  // A boy recorded as hurt with no signal, and not sent (db/226): it goes from wherever he opens the app.
+  useEffect(() => {
+    try { if (localStorage.getItem(`scrbrd:hurt-unsent:${profile()?.user?.id}`)) import("./lib/hurtKept.js").then((m) => m.sendHurtSoon()).catch(() => {}); } catch { /* no store, nothing kept */ }
+  }, [appState, userName]);
   // An address is opened for whoever is in, never for the moment between a refresh and its sign-in page.
   const inApp = appState === "app" && !nobody && !opening;
+  // Balls this phone still holds go by themselves while somebody is signed in (scorer/heldSend.js), on any screen.
+  // What sends is fetched only by a phone that holds a match, and asked for again if the first ask had no signal.
+  const maySend = !inDemo() && (inApp || (appState === "pending" && !nobody && !opening));
+  useEffect(() => {
+    if (!maySend) return undefined;
+    let gone = false, stop = /** @type {null | (() => void)} */ (null);
+    const start = async () => {
+      if (gone || stop || !(await holdsAnyMatch())) return;
+      const { sendWhileOpen } = await import("./scorer/heldSend.js");
+      if (!gone && !stop) stop = sendWhileOpen();
+    };
+    const ask = () => { start().catch(() => {}); };
+    ask();
+    window.addEventListener("online", ask); window.addEventListener("scrbrd:pad-closed", ask);
+    return () => { gone = true; stop?.(); window.removeEventListener("online", ask); window.removeEventListener("scrbrd:pad-closed", ask); };
+  }, [maySend]);
 
   // ── Session durability ──────────────────────────────────
   // A reload mid-over must not drop the scorer back to the login screen. The
