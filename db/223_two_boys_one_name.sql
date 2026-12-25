@@ -12,6 +12,7 @@
 -- this file reads or keeps a number.
 --
 -- WHAT THIS ADDS
+--   + player_name_key(name)         a name as it is compared. The app's to call.
 --   + player_name_mark(player)      what tells him from a boy of his name at his
 --                                   school: his side; on the same side his squad
 --                                   number, else his age group, else which of them
@@ -34,16 +35,23 @@
 
 SET lock_timeout = '5s';
 
-CREATE INDEX IF NOT EXISTS player_name_at_school ON player (school_id, person_name_fold(full_name));
+-- A name as it is compared: case, spaces and how an accent is typed aside. The
+-- app's to call, because the index asks it on every row the app writes
+-- (db/203's person_name_fold() is the owner's alone).
+CREATE OR REPLACE FUNCTION player_name_key(p_name text) RETURNS text AS $$
+  SELECT lower(btrim(regexp_replace(normalize(p_name, NFC), '\s+', ' ', 'g')))
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
+CREATE INDEX IF NOT EXISTS player_name_at_school ON player (school_id, player_name_key(full_name));
 
 CREATE OR REPLACE FUNCTION player_name_mark(p_player uuid) RETURNS text AS $$
   WITH me AS (
     SELECT p.id, p.school_id, p.team_code, p.squad_no, birth_age_group(p.born) AS age, p.created_at,
-           person_name_fold(p.full_name) AS name
+           player_name_key(p.full_name) AS name
       FROM player p WHERE p.id = p_player),
   others AS (
     SELECT o.id, o.team_code, o.squad_no, birth_age_group(o.born) AS age, o.created_at
-      FROM me JOIN player o ON o.school_id = me.school_id AND person_name_fold(o.full_name) = me.name AND o.id <> me.id),
+      FROM me JOIN player o ON o.school_id = me.school_id AND player_name_key(o.full_name) = me.name AND o.id <> me.id),
   beside AS (SELECT o.* FROM others o, me WHERE o.team_code IS NOT DISTINCT FROM me.team_code)
   SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM others) THEN NULL
@@ -83,7 +91,7 @@ RETURNS TABLE (player_id uuid, team_code text, squad_no integer, born_year integ
          CASE WHEN m.born IS NOT NULL THEN m.born = p_born END, p.born IS NULL,
          EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id) AND p.team_code IS NULL
     FROM player p LEFT JOIN player_masked m ON m.id = p.id
-   WHERE p.school_id = p_school AND person_name_fold(p.full_name) = person_name_fold(p_name)
+   WHERE p.school_id = p_school AND player_name_key(p.full_name) = player_name_key(p_name)
      AND p.id IS DISTINCT FROM p_except
      AND app_can('player.profile.manage', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
    ORDER BY p.team_code NULLS LAST, p.squad_no NULLS LAST, p.id
@@ -94,13 +102,13 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 -- where a boy was entered twice before this file.
 CREATE OR REPLACE FUNCTION player_same_boy_twice() RETURNS trigger AS $$
 BEGIN
-  IF NEW.born IS NULL OR (TG_OP = 'UPDATE' AND person_name_fold(NEW.full_name) = person_name_fold(OLD.full_name)) THEN
+  IF NEW.born IS NULL OR (TG_OP = 'UPDATE' AND player_name_key(NEW.full_name) = player_name_key(OLD.full_name)) THEN
     RETURN NEW;
   END IF;
   -- Two people adding him at once: the second waits, then sees the first.
-  PERFORM pg_advisory_xact_lock(hashtextextended('player-name|' || NEW.school_id::text || '|' || person_name_fold(NEW.full_name), 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('player-name|' || NEW.school_id::text || '|' || player_name_key(NEW.full_name), 0));
   IF EXISTS (SELECT 1 FROM player o WHERE o.school_id = NEW.school_id AND o.id <> NEW.id
-                AND person_name_fold(o.full_name) = person_name_fold(NEW.full_name) AND o.born = NEW.born) THEN
+                AND player_name_key(o.full_name) = player_name_key(NEW.full_name) AND o.born = NEW.born) THEN
     RAISE EXCEPTION 'same_name_same_birth' USING ERRCODE = 'check_violation',
       SCHEMA = 'public', TABLE = 'player', CONSTRAINT = 'player_same_boy_twice';
   END IF;
@@ -114,13 +122,14 @@ CREATE TRIGGER player_same_boy_twice BEFORE INSERT OR UPDATE OF full_name ON pla
 DO $grants$
 DECLARE f text; r text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_name_marks(uuid[])',
+  FOREACH f IN ARRAY ARRAY['player_name_key(text)', 'player_name_mark(uuid)', 'player_name_apart(uuid)', 'player_name_marks(uuid[])',
                            'player_namesakes(uuid,text,date,uuid)', 'player_same_boy_twice()'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END IF;
     END LOOP;
   END LOOP;
+  GRANT EXECUTE ON FUNCTION player_name_key(text) TO scrbrd_app;
   GRANT EXECUTE ON FUNCTION player_name_marks(uuid[]) TO scrbrd_app;
   GRANT EXECUTE ON FUNCTION player_namesakes(uuid,text,date,uuid) TO scrbrd_app;
 END $grants$;
@@ -172,7 +181,7 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM player p WHERE player_name_mark(p.id) IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM player o WHERE o.school_id = p.school_id AND o.id <> p.id
-                                   AND person_name_fold(o.full_name) = person_name_fold(p.full_name))) THEN
+                                   AND player_name_key(o.full_name) = player_name_key(p.full_name))) THEN
     RAISE EXCEPTION 'db/223: a boy nobody shares a name with is marked';
   END IF;
 END $check$;

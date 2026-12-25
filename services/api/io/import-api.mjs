@@ -290,7 +290,7 @@ export const IMPORTS = {
     // insert and an update: a file that carries only names and teams must not
     // be refused for a boy whose birthday was typed in by hand last term.
     find: `select id, to_char(born, 'YYYY-MM-DD') as born, team_code, squad_no from player
-            where school_id = $1 and person_name_fold(full_name) = person_name_fold($2)
+            where school_id = $1 and player_name_key(full_name) = player_name_key($2)
             order by team_code nulls last, squad_no nulls last, id`,
     insert: `insert into player (school_id, full_name, team_code, squad_no, playing_role,
                                  batting_style, bowling_arm, bowling_style, born, id_number,
@@ -460,7 +460,7 @@ export const IMPORTS = {
     example: "A Botha,B Botha,b.botha@example.invalid,parent",
     // The players import's own match on the name.
     find: `select id, born from player
-            where school_id = $1 and person_name_fold(full_name) = person_name_fold($2)`,
+            where school_id = $1 and player_name_key(full_name) = player_name_key($2)`,
     // enrol_person()'s own first check, asked once for the file: a coach, or
     // another school's office, is told no once rather than on every line.
     // enrol_person() asks it again on every row and remains the authority.

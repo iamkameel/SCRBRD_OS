@@ -5512,6 +5512,26 @@ minutes, and no pad stops. Nothing needs unpasting. If the page can't be reached
 schema owner: `delete from stay_switch;`
 <!-- ── end db/220 ── -->
 
+#### Two boys of one name (db/223)
+
+`db/223_two_boys_one_name.sql` (branch claude/wip-names-1225). Not pasted yet.
+
+- **What it does.** Two boys of one name at a school each keep their own record (Kameel,
+  24 Dec). The office may add, import or rename a boy to a name already in use when the
+  dates of birth differ. One name and one date of birth is one boy, and is refused.
+- **What people see.** Where two boys share a name, lists and notices say which: "Themba
+  Nkosi (U15A)", or by squad number on one side. Everybody else reads as before. Public
+  pages say nothing new.
+- It writes no row. It replaces sixteen notice functions, each pinned to the version in
+  place, and stops with the function's name if one differs.
+- Its proof is `tools/smoke-names-apart.mjs` and `apps/web/test/name-apart.test.mjs`.
+
+In this order:
+
+1. **Paste it after db/220, as the schema owner, as one run.** It can be pasted again.
+2. **The API and the app** (one deploy). The new API needs the paste first; an older API
+   runs on the pasted schema unchanged.
+
 ### 5 · Cloud Run, the first time
 
 ```sh
