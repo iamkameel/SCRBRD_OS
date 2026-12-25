@@ -228,9 +228,9 @@ const PIN = new Map([
   ["Issue a code instead", { in: ["views/claims.jsx"] }],
   ["Decline", { in: ["views/claims.jsx"] }],
   ["Everyone", { in: ["views/StaffView.jsx"] }],
-  ["Clearance register", { in: ["views/StaffView.jsx"] }],
-  ["Hide", { in: ["views/StaffView.jsx"] }],
-  ["Show", { in: ["views/StaffView.jsx"] }],
+  ["Clearance register", { in: ["views/staff/Clearances.jsx"] }],
+  ["Hide", { in: ["views/staff/Clearances.jsx"] }],
+  ["Show", { in: ["views/staff/Clearances.jsx"] }],
   ["Edit Profile", { in: ["views/SquadView.jsx"] }],          // a boy's card on the Squad screen
   ["Public match pages", { in: ["views/publicname.jsx"] }],
   ["Record a no, on the family's word", { in: ["views/publicname.jsx"] }],
