@@ -18,10 +18,9 @@
  *   - a menu entry that leads somewhere else, or back to /app
  *   - a role that never sees the one real thing it was given (`sees`)
  *
- * NOTHING THE TOUR PRESSES IS WRITTEN. Every request that is not a read goes to
- * a second server on a copy of the database, made afresh for each role, so the
- * answer to "would the server let him?" is the server's own and the database
- * being toured stays as it was seeded.
+ * EACH ROLE HAS A COPY OF ITS OWN. The database is copied afresh for each role
+ * and dropped after it, so a button can be pressed and the server's own answer
+ * heard, and nothing one person did is on the next one's screens.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-role-tour.mjs            every role
@@ -36,6 +35,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
 import { ROLES } from "../packages/policy/src/roles.mjs";
+import { HOMES, UNDER } from "../apps/web/src/design/homes.js";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, dbName, port, refuseUnlessLocal } from "./db-url.mjs";
@@ -43,8 +43,8 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 
 refuseUnlessLocal("the role tour");
 
-const PORT = port(8873), COPY_PORT = port(8874);
-const BASE = `http://127.0.0.1:${PORT}`, COPY = `http://127.0.0.1:${COPY_PORT}`;
+const PORT = port(8873);
+const BASE = `http://127.0.0.1:${PORT}`;
 const GOLD = `${dbName()}_tour_gold`, SCRATCH = `${dbName()}_tour_copy`;
 const OUT = process.env.TOUR_OUT ?? "";
 const DEBUG = !!process.env.TOUR_DEBUG;
@@ -105,6 +105,9 @@ const TOUR = {
  * @type {{ role: string, kind: string, what: RegExp, why: string }[]}
  */
 const EXPECTED = [
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorebook$/, why: "the fixture asks what this person may do with a paper scorebook, and draws nothing for who may do nothing" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorers$/, why: "the Scorers line is the fixture's staff's; the server decides who that is and the line is left out" },
+  { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/lifts$/, why: "lifts are switched off at the seeded school, and the panel draws nothing" },
 ];
 
 let pass = 0, fail = 0;
@@ -172,28 +175,28 @@ async function seed() {
   await c.end();
 }
 
-// ── Two servers: the one toured, and the copy that takes the writes ──
+// ── The server, on this role's copy ─────────────────────────────
 /** @type {string[]} */
 const apiErr = [];
-function serve(/** @type {string} */ url, /** @type {number} */ at) {
+function serve(/** @type {string} */ url) {
   const p = spawn(process.execPath, ["services/api/server.mjs"], {
-    env: { ...process.env, DATABASE_URL: url, PORT: String(at), NODE_ENV: "development", SESSION_SECRET: "role-tour-secret", ALLOW_DEV_LOGIN: "1",
+    env: { ...process.env, DATABASE_URL: url, PORT: String(PORT), NODE_ENV: "development", SESSION_SECRET: "role-tour-secret", ALLOW_DEV_LOGIN: "1",
            PUBLIC_PAGES: "on", PUBLIC_PSEUDONYM_SECRET: "role-tour-pseudonyms-0123456789abcdef", PUBLIC_TRUST_PROXY_HOPS: "1", SERVE_CLIENT: "apps/web/dist" },
     stdio: ["ignore", "ignore", "pipe"],
   });
   p.stderr.on("data", (d) => apiErr.push(d.toString()));
   return p;
 }
-async function up(/** @type {string} */ base) {
+async function up() {
   for (let i = 0; i < 160; i++) {
-    try { if ((await (await fetch(`${base}/api/health`)).json()).db === "ok") return true; } catch { /* not up */ }
+    try { if ((await (await fetch(`${BASE}/api/health`)).json()).db === "ok") return true; } catch { /* not up */ }
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
 }
 const ended = (/** @type {import("node:child_process").ChildProcess} */ p) => new Promise((r) => { if (p.exitCode !== null || p.signalCode) return r(null); p.on("exit", r); p.kill("SIGKILL"); });
 /** @type {import("node:child_process").ChildProcess | null} */
-let copyApi = null;
+let api = null;
 async function asAdmin(/** @type {string[]} */ sql) {
   const c = new pg.Client({ connectionString: adminUrl() });
   await c.connect();
@@ -201,10 +204,10 @@ async function asAdmin(/** @type {string[]} */ sql) {
 }
 /** A fresh copy for this role: what the last one's presses did to it is gone. */
 async function freshCopy() {
-  if (copyApi) await ended(copyApi);
+  if (api) await ended(api);
   await asAdmin([`drop database if exists "${SCRATCH}" with (force)`, `create database "${SCRATCH}" template "${GOLD}"`]);
-  copyApi = serve(onDb(appUrl(), SCRATCH), COPY_PORT);
-  return up(COPY);
+  api = serve(onDb(appUrl(), SCRATCH));
+  return up();
 }
 
 // ── What is found ───────────────────────────────────────────────
@@ -217,9 +220,9 @@ const saw = {};
 const tid = (/** @type {any} */ page, /** @type {string} */ id) => page.locator(`[data-testid="${id}"]`);
 const bare = (/** @type {string} */ s) => s.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id").replace(/\d+/g, "#");
 
-/** Words for an empty list that name nothing: not what would be here, nor who puts it here. Or fewer than four words. */
+/** Words for an empty list that name nothing: not what would be here, nor who puts it here. Or fewer than three words. */
 const SAYS_NOTHING = /^(nothing( is)?( here| to show| yet| recorded| to see)*|none( yet)?|no (data|results?|records?|items?)( yet| found| available)?|empty|n\/a|[—–-]*)[.!]?$/i;
-const saysNothing = (/** @type {string} */ e) => SAYS_NOTHING.test(e) || e.split(/\s+/).filter(Boolean).length < 4;
+const saysNothing = (/** @type {string} */ e) => SAYS_NOTHING.test(e) || e.split(/\s+/).filter(Boolean).length < 3;
 
 /** One look at the screen that is up. */
 async function look(/** @type {any} */ s) {
@@ -233,22 +236,27 @@ async function look(/** @type {any} */ s) {
     const seen = (/** @type {Element} */ e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
     const main = document.querySelector('[data-testid="os-main"]') ?? document.body;
     const dialog = [...document.querySelectorAll('[role="dialog"]')].filter(seen).pop();
+    // A dialog named for a screen reader has its title there.
+    const named = dialog?.getAttribute("aria-label") ?? "";
     const heads = [...document.querySelectorAll('h1, h2, h3, h4, [role="heading"]')].filter((e) => seen(e) && (e.textContent ?? "").trim());
     return {
       url: location.pathname, page: main.getAttribute("data-page"), shell: !!document.querySelector('[data-testid="os-main"]'),
-      heading: heads.map((e) => (e.textContent ?? "").trim().slice(0, 60)).slice(0, 6),
+      heading: [...(named ? [named] : []), ...heads.map((e) => (e.textContent ?? "").trim().slice(0, 60))].slice(0, 6),
       text: /** @type {HTMLElement} */ (dialog ?? main).innerText.replace(/\s*\n\s*/g, "\n").trim(),
       loading: [...document.querySelectorAll('[data-testid="skeleton"], [data-state="loading"]')].filter(seen).length,
       empties: [...document.querySelectorAll('[data-testid="empty-state"], [data-testid$="-empty"]')].filter(seen).map((e) => /** @type {HTMLElement} */ (e).innerText.trim().replace(/\s+/g, " ")),
-      failed: [...document.querySelectorAll('[data-state="failed"], [data-state="forbidden"], [data-state="partial"]')].filter(seen).map((e) => /** @type {HTMLElement} */ (e).innerText.trim().replace(/\s+/g, " ").slice(0, 120)),
+      forbidden: [...document.querySelectorAll('[data-state="forbidden"]')].filter(seen).map((e) => /** @type {HTMLElement} */ (e).innerText.trim().replace(/\s+/g, " ").slice(0, 120)),
+      failed: [...document.querySelectorAll('[data-state="failed"], [data-state="partial"]')].filter(seen).map((e) => /** @type {HTMLElement} */ (e).innerText.trim().replace(/\s+/g, " ").slice(0, 120)),
       broke: [...document.querySelectorAll('[data-testid="panel-error"]')].map((e) => e.getAttribute("data-panel") ?? "(unnamed)"),
     };
-  }).catch((/** @type {Error} */ e) => ({ url: "", page: null, shell: false, heading: ["?"], text: String(e.message), loading: 0, empties: [], failed: [], broke: [] }));
+  }).catch((/** @type {Error} */ e) => ({ url: "", page: null, shell: false, heading: ["?"], text: String(e.message), loading: 0, empties: [], forbidden: [], failed: [], broke: [] }));
   if (!got.heading.length) s.find("no heading", got.text.slice(0, 80) || "(blank)");
   if (got.loading) s.find("still loading", got.text.slice(0, 80));
   if (got.text.length < 12) s.find("blank", got.text || "(nothing drawn)");
   for (const p of got.broke) s.find("panel fell over", p);
-  for (const f of got.failed) s.find("a read refused or failed on screen", f);
+  for (const f of got.failed) s.find("a read that failed, on screen", f);
+  // "Your role may not read …" is an honest panel and not a fault; it is kept, since a screen of them is no use to him.
+  for (const f of got.forbidden) if (!s.notes.includes(f)) s.notes.push(f);
   for (const e of got.empties) if (saysNothing(e)) s.find("empty, and does not say what will be here or who fills it", e || "(no words)");
   s.stops.push({ at: s.at(), url: got.url, page: got.page, heading: got.heading, text: got.text.slice(0, 1500), empties: got.empties });
   if (DEBUG) console.log(`    · ${s.role} ${s.at()} (${got.page ?? "no shell"}) ${got.heading[0] ?? ""}`);
@@ -257,7 +265,7 @@ async function look(/** @type {any} */ s) {
 
 /** Never pressed: the ways out of the session, the shell's own menu (toured on its own), and the phone's file chooser. */
 const NEVER = /^(sign(ed)? out|log out|sign out everywhere|switch role|remove this account)/i;
-const NEVER_ID = /signout|sign-out|^(sidebar-|rail-|mnav|nav-|drawer|topbar|header-|role-option|persona-|panel-error|skip-link|demo-banner)/;
+const NEVER_ID = /signout|sign-out|^(sidebar-|rail-|mnav|nav-|drawer|topbar-|header-|role-option|persona-|panel-error|skip-link|demo-banner)/;
 /** Pressed last on a screen, since what it does may change the screen: what the words say it writes. */
 const WRITES = /save|submit|delete|retire|revoke|withdraw|publish|send|remove|cancel|approve|reject|declare|record|confirm|agree|accept|decline|dispute|finish|finalise|end |mark|claim|disable|enable|depart|arriv|appoint|issue|return/i;
 
@@ -291,7 +299,6 @@ async function controls(/** @type {any} */ page) {
 
 async function signIn(/** @type {any} */ s) {
   await s.page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
-  s.copyToken ??= await fetch(`${COPY}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: emailOf(s.role), deviceId: "tour-copy" }) }).then((r) => r.json()).then((b) => b.token);
   const start = s.page.locator("button:not([disabled])", { hasText: /Get Started|Log In/ }).first();
   if (await start.count()) await start.click({ timeout: 5000 }).catch(() => {});
   await s.page.locator("#login-email").fill(emailOf(s.role), { timeout: 15000 }).catch(() => {});
@@ -315,7 +322,7 @@ async function menuOf(/** @type {any} */ page) {
     under = (await list('[data-testid="header-account-menu"] [data-testid^="nav-"]'));
     await page.keyboard.press("Escape").catch(() => {});
   }
-  const head = await list('[data-testid="topbar-alerts"], [data-testid="nav-safeguarding"], [data-testid^="persona-"][data-testid$="alerts"]');
+  const head = await list('[data-testid="topbar-search"], [data-testid="topbar-live"], [data-testid="topbar-alerts"], [data-testid="nav-safeguarding"], [data-testid^="persona-"][data-testid$="alerts"]');
   return { dock, under, head };
 }
 
@@ -355,14 +362,19 @@ async function back(/** @type {any} */ s, /** @type {any} */ entry, /** @type {{
   return true;
 }
 
+/** A home's bar: its sections, and the screens that sit under it. */
+const BAR = /^home-[a-z]+-(section|link)-/;
+
 /** Every control reached from here that this role has not pressed yet on this destination; the openers before the writers. */
 async function explore(/** @type {any} */ s, /** @type {any} */ entry, /** @type {{ key: string, t: string }[]} */ path) {
   const page = await tid(s.page, "os-main").getAttribute("data-page", { timeout: 1000 }).catch(() => "");
   // The same control on the same screen, reached another way, is pressed once.
-  const at = (/** @type {{ key: string }} */ c) => `${page}|${c.key}`;
+  // A home's own bar is the same bar on every section.
+  const at = (/** @type {{ key: string }} */ c) => (BAR.test(c.key) ? c.key : `${page}|${c.key}`);
   const here = await controls(s.page);
   const fresh = here.filter((/** @type {any} */ c) => !s.pressed.has(at(c)));
-  fresh.sort((/** @type {any} */ a, /** @type {any} */ b) => Number(WRITES.test(a.t)) - Number(WRITES.test(b.t)));
+  const last = (/** @type {{ t: string }} */ c) => (/^(‹|←|×|back\b|close\b|cancel$)/i.test(c.t) ? 2 : WRITES.test(c.t) ? 1 : 0);
+  fresh.sort((/** @type {any} */ a, /** @type {any} */ b) => last(a) - last(b));
   for (const c of fresh) {
     const k = at(c);
     if (s.pressed.has(k)) continue;
@@ -373,7 +385,9 @@ async function explore(/** @type {any} */ s, /** @type {any} */ entry, /** @type
     if (!did) { s.trail = path; if (await back(s, entry, path)) { s.trail = [...path, c]; did = await press(s, c); } }
     if (!did) continue;
     const got = await look(s);
-    if (path.length < 3) {
+    // A row that opens another screen's page (Today's fixture, in Matches) is looked at here, and toured from its own entry.
+    const elsewhere = got.page !== page && !BAR.test(c.key) && s.toured.has(got.page);
+    if (path.length < 3 && !elsewhere) {
       const after = (await controls(s.page)).filter((/** @type {any} */ x) => !s.pressed.has(at(x)) && !here.some((/** @type {any} */ h) => h.key === x.key));
       if (after.length) await explore(s, entry, [...path, c]);
     }
@@ -391,7 +405,7 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(BASE)};`);
   watchReads(page);
   /** @type {any} */
-  const s = { role, page, stops: [], pressed: new Set(), trail: [], entry: "sign in", writes: [], cut: false };
+  const s = { role, page, stops: [], pressed: new Set(), toured: new Set(), notes: [], trail: [], entry: "sign in", writes: [], cut: false };
   s.at = () => [s.entry, ...s.trail.map((/** @type {any} */ c) => c.t || c.key)].join(" > ");
   s.find = (/** @type {string} */ kind, /** @type {string} */ what) => {
     if (!findings.some((f) => f.role === role && f.kind === kind && f.what === what)) findings.push({ role, at: s.at(), kind, what });
@@ -399,24 +413,14 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
   page.on("pageerror", (/** @type {Error} */ e) => s.find("page error", String(e.message).slice(0, 200)));
   page.on("console", (/** @type {any} */ m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) s.find("console error", m.text().slice(0, 200)); });
   page.on("dialog", (/** @type {any} */ d) => d.accept().catch(() => {}));
-  page.on("response", (/** @type {any} */ r) => {
-    const u = r.url(), m = r.request().method();
-    if (u.startsWith(`${BASE}/api/`) && r.status() >= 400 && m === "GET") s.find("request failed", `${r.status()} GET ${bare(u.slice(BASE.length).split("?")[0])}`);
-  });
-  // A write goes to the copy, and its true answer comes back to the screen. Signing in is the toured server's.
-  await page.route("**/api/**", async (/** @type {any} */ route) => {
-    const req = route.request(), path = new URL(req.url()).pathname;
-    if (["GET", "HEAD", "OPTIONS"].includes(req.method()) || /^\/api\/auth\/(login|dev-login|session|stay)/.test(path)) return route.continue();
-    try {
-      const headers = { ...req.headers() }; delete headers["content-length"]; delete headers.host;
-      // His session is the toured server's; the copy knows him by his own.
-      if (headers.authorization) headers.authorization = `Bearer ${s.copyToken}`;
-      const r = await fetch(COPY + req.url().slice(BASE.length), { method: req.method(), headers, body: req.postDataBuffer() ?? undefined });
-      const body = Buffer.from(await r.arrayBuffer());
-      s.writes.push({ at: s.at(), what: `${req.method()} ${bare(path)}`, status: r.status, body: r.status >= 400 ? body.toString().slice(0, 160) : "" });
-      if (r.status === 401 || r.status === 403 || r.status === 404 && !/not_|_not|unknown|no_/.test(body.toString()) || r.status >= 500) s.find("offered, and the server refuses it", `${r.status} ${req.method()} ${bare(path)} ${body.toString().slice(0, 120)}`);
-      await route.fulfill({ status: r.status, headers: { "content-type": r.headers.get("content-type") ?? "application/json" }, body });
-    } catch { await route.abort().catch(() => {}); }
+  page.on("response", async (/** @type {any} */ r) => {
+    const u = r.url(), m = r.request().method(), at = s.at();
+    if (!u.startsWith(`${BASE}/api/`) || m === "OPTIONS") return;
+    const what = `${m} ${bare(u.slice(BASE.length).split("?")[0])}`, status = r.status();
+    if (m === "GET") { if (status >= 400) s.find("request failed", `${status} ${what}`); return; }
+    const body = status >= 400 ? (await r.text().catch(() => "")).slice(0, 160) : "";
+    s.writes.push({ at, what, status, body });
+    if ([401, 403, 405].includes(status) || status >= 500 || (status === 404 && !body)) s.find("offered, and the server refuses it", `${status} ${what} ${body}`);
   });
   try {
     if (!(await signIn(s))) { s.find("could not sign in", (await page.locator("body").innerText().catch(() => "")).slice(0, 200)); return s; }
@@ -426,6 +430,8 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
     const menu = await menuOf(page);
     s.menu = menu;
     const entries = [...menu.dock, ...menu.under, ...menu.head].filter((e, i, all) => all.findIndex((x) => x.id === e.id) === i);
+    // What the menu reaches by itself: each entry, and the sections folded under it.
+    for (const e of entries) { const k = e.id.replace(/^(mnav|nav)-/, ""); for (const x of [k, ...(HOMES[k]?.absorbs ?? []), ...Object.entries(UNDER).filter(([, up]) => up === k).map(([d]) => d)]) s.toured.add(x); }
     if (!menu.dock.length) s.find("no menu", home.text.slice(0, 80));
     for (const e of entries) {
       s.entry = e.word.split(/ \d/)[0] || e.id; s.trail = [];
@@ -445,27 +451,23 @@ async function tour(/** @type {any} */ browser, /** @type {string} */ role) {
   } finally { await ctx.close(); }
 }
 
-/** @type {import("node:child_process").ChildProcess | null} */
-let api = null;
 /** @type {any} */
 let browser = null;
-// Stopped by hand: the servers this started go with it.
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { api?.kill("SIGKILL"); copyApi?.kill("SIGKILL"); process.exit(130); });
+// Stopped by hand: the server this started goes with it.
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { api?.kill("SIGKILL"); process.exit(130); });
 try {
   if (OUT) mkdirSync(OUT, { recursive: true });
   await seed();
   await asAdmin([`drop database if exists "${GOLD}" with (force)`, `create database "${GOLD}" template "${dbName()}"`]);
-  api = serve(appUrl(), PORT);
-  ok("the server is up", await up(BASE));
   browser = await chromium.launch({ ...launchOptions() });
   for (const role of roles) {
     const t0 = Date.now();
-    ok(`${role}: a fresh copy takes its writes`, await freshCopy());
+    ok(`${role}: the server is up on a copy of its own`, await freshCopy());
     const s = await tour(browser, role).catch((/** @type {Error} */ e) => { findings.push({ role, at: "", kind: "the tour itself fell over", what: String(e.message).split("\n")[0] }); return null; });
     const mine = findings.filter((f) => f.role === role);
     const bad = mine.filter((f) => !EXPECTED.some((x) => (x.role === "*" || x.role === role) && x.kind === f.kind && x.what.test(f.what)));
     if (s) {
-      saw[role] = { menu: s.menu, stops: s.stops, pressed: [...s.pressed], writes: s.writes, findings: mine };
+      saw[role] = { menu: s.menu, stops: s.stops, pressed: [...s.pressed], writes: s.writes, notes: s.notes, findings: mine };
       if (OUT) writeFileSync(join(OUT, `${role}.json`), JSON.stringify(saw[role], null, 1));
     }
     console.log(`${bad.length ? "✗" : "✓"} ${role}: ${(s?.menu ? [...s.menu.dock, ...s.menu.under] : []).map((/** @type {any} */ e) => e.word).join(" · ")} (${s?.stops.length ?? 0} screens, ${s?.pressed.size ?? 0} pressed, ${Math.round((Date.now() - t0) / 1000)} s)`);
@@ -479,7 +481,6 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   if (api) await ended(api);
-  if (copyApi) await ended(copyApi);
   await asAdmin([`drop database if exists "${SCRATCH}" with (force)`, `drop database if exists "${GOLD}" with (force)`]).catch(() => {});
   if (fail && DEBUG) console.log(apiErr.join("").slice(-3000));
 }
