@@ -83,6 +83,8 @@ group("D. What the Laws refuse");
   p.out();
   p.next();
   ok("fewer than have batted, or more than eleven", p.ask(S.battingSide({ size: 2 })) === "side_size" && p.ask(S.battingSide({ size: 12 })) === "side_size" && p.ask(S.battingSide({ size: 3 })) === null);
+  p.must(S.battingSide({ size: 10, absent: ["A11"] })).must(S.battingSide({ size: 11 }));
+  ok("marked absent, then here after all: eleven said, and nobody is absent", p.inn.sideSize === 11 && p.inn.absent.length === 0);
   ok("absent, and he has batted", p.ask(S.battingSide({ absent: ["A1"] })) === "absent_has_batted");
   p.must(S.retire({ batter: p.inn.striker, reason: "hurt" }));
   p.must(S.battingSide({ last: true }));

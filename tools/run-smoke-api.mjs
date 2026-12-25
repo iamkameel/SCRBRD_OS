@@ -491,6 +491,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // breaking a hat-trick, a wicket ball's ALL OUT queued behind it; every
   // ball stored as tapped.
   "browser-pad-moments",
+  // A first-time scorer's whole match, by taps, from signing in to a confirmed
+  // result: the umpire's five and seven-ball overs, one short, a double tap,
+  // a side of ten, "No more batters", a chase cut by rain and won off a wide;
+  // the pad, SQL, the Match Centre and the public page agree after each.
+  "browser-whole-match",
   // SCRBRD-078/075/079: a scorer's day with poor signal — the pad loads and
   // reloads with none, says "sign in to send", retries its claim, sends the
   // toss first, matches the server id for id, and clears its outbox at the end.

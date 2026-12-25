@@ -1153,7 +1153,7 @@ export const SUSPENSION_SCOPE_TEXT = Object.freeze({
 
 /**
  * The batting side as it really is (Law 13.4). `size`: how many it has.
- * `absent`: those on the list who are not there, never out. `last`: a wicket
+ * `absent`: those on the list who are not there, never out; a `size` without it says nobody is. `last`: a wicket
  * has fallen and nobody is left to come in, so the innings is over.
  * @typedef {EventBase & {kind: "batting_side", size?: number, absent?: string[], last?: true}} BattingSideEvent
  */

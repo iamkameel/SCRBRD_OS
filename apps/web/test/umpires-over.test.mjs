@@ -8,8 +8,9 @@
  */
 import * as S from "@scrbrd/scoring";
 import { Pad, squadOf } from "../../../packages/scoring/test/umpire-pad.mjs";
-import { absentWords, noMoreBatters, notBeenIn, sideOf, umpireCalls } from "../src/scorer/umpiresOver.js";
+import { absentWords, comingIn, noMoreBatters, notBeenIn, sideOf, umpireCalls } from "../src/scorer/umpiresOver.js";
 import { deliveryEvents, umpiresMark } from "../src/scorer/delivery.js";
+import { batterChoices } from "../src/scorer/prompts.js";
 import { openingEvents } from "../src/scorer/opening.js";
 
 let pass = 0, fail = 0;
@@ -67,6 +68,19 @@ console.log("\nHow many are batting");
 {
   const p = new Pad();
   ok("ten, one absent", sideOf(at(p), 0, { size: 10, absent: ["A11"] })?.size === 10);
+  // The boy at three is not here; five were named.
+  const q = new Pad({ a: squadOf("A", 5) });
+  q.must(sideOf(at(q), 0, { size: 4, absent: ["A3"] })).out();
+  const order = batterChoices({ squad: q.inn.squad, batsmen: q.inn.batsmen, absent: q.inn.absent });
+  ok("an absent boy is never the next name: last on the list, and marked", order.map((c) => `${c.id}${c.next ? "*" : ""}${c.absent ? " absent" : ""}`).join() === "A4*,A5,A3 absent", order);
+  ok("...nor when nobody else is left", batterChoices({ squad: [{ id: "A3", name: "A3" }], absent: [{ id: "A3" }] })[0].next === false);
+  const bat = (id) => S.batters({ striker: id });
+  ok("anyone else comes in on his own event", comingIn(at(q), 0, "A4", bat("A4")).length === 1);
+  for (const e of comingIn(at(q), 0, "A3", bat("A3"))) q.must(e);
+  ok("the absent boy turns up: he is in, and one more in the side", q.inn.striker === "A3" && q.inn.sideSize === 5 && q.inn.absent.length === 0, q.inn.sideSize);
+  q.queue[0] = [{ id: "A4" }, { id: "A5" }];
+  q.out().out();
+  ok("...so three down is not all out, and he has not cost them a wicket", q.inn.wickets === 3 && !q.inn.complete);
   ok("not twelve, and not without one who has batted", sideOf(at(p), 0, { size: 12 }) === null && sideOf(at(p), 0, { size: 10, absent: ["A1"] }) === null);
 }
 
