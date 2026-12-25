@@ -14,6 +14,8 @@
 --      request: he has a verified, live guardian link (Kameel, 16 Dec 2026); a
 --      guardian's row for him is on the family list, not claimed, withdrawn or
 --      cleared; a guardian's link to him has ended before; or he is marked (2).
+--      And for every boy, while his school links parents from its list and no
+--      list of parents has ever been uploaded there.
 --      One answer for all of them, `office_finishes`, and never which.
 --   2. PARENTS ARE LINKED BY THE OFFICE ONLY: a mark on a boy, set and ended by
 --      guardian.link.manage at his school or by its DSO. Append-only and
@@ -131,6 +133,9 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- Does the office finish a parent's request for him, rather than the coach?
 CREATE OR REPLACE FUNCTION guardian_link_office_finishes(p_player uuid) RETURNS boolean AS $$
   SELECT guardian_link_marked(p_player)
+      -- The school links parents from its list, and has never put a parent on one.
+      OR (family_list_links_on(player_school(p_player))
+          AND NOT EXISTS (SELECT 1 FROM family_register r WHERE r.school_id = player_school(p_player) AND r.kind = 'guardian'))
       OR family_link_ended_on(p_player, NULL) IS NOT NULL
       OR EXISTS (SELECT 1 FROM family_register r WHERE r.player_id = p_player AND r.kind = 'guardian'
                     AND r.claimed_at IS NULL AND r.withdrawn_at IS NULL AND r.redacted_at IS NULL)

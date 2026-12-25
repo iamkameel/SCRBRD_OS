@@ -30241,7 +30241,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Tells the DSOs, once, of a concern nobody has opened in a day (db/213): the capability it names says who may read the notice, which holds the school''s name alone.',
      'safeguarding_waiting_told_at:4aeb730ac67b9797bb1ac67332ba482c'),
     ('internal', 'Whether the office finishes a parent''s request for a boy, yes or no; and the week''s links, asked by three functions that ask who may read them first (db/216).',
-     'guardian_link_office_finishes:917229dd114388ea1d49c44eac3e3bd6 guardian_links_between:745a0ac6bee5c523b8f529e92e0fb02a'),
+     'guardian_link_office_finishes:d62f4f894ab93c90cc8ffd9a17fb164c guardian_links_between:745a0ac6bee5c523b8f529e92e0fb02a'),
     ('internal', 'Whether the signed-in person is or was the boy''s parent, or is the boy: it only narrows who keeps the office-only mark (db/216).',
      'guardian_link_mine_ever:5fbd370d5fc2fe1bf41d19b742789301'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
@@ -72793,7 +72793,8 @@ $m130$;
   -- 196. PARENT LINKS AND THE OFFICE (db/216).
   --   (coach)  the coach confirms for a boy nobody is listed for and no link of
   --            his has changed; for one listed, ended, marked, or linked, one
-  --            answer, and the request still waits
+  --            answer, and the request still waits; and for no boy at all while the
+  --            school links from its list and no parent was ever on one
   --   (mark)   the office, the principal and the DSO set and end it; the row
   --            stays; nobody else is answered anything, and a clerk who is his mother is nobody
   --   (hidden) a coach, a parent and the boy are answered the same, word for
@@ -72870,6 +72871,12 @@ $m130$;
     SELECT m.token INTO TOK FROM team_invite_make(SCH, 'U13A') m;
     SELECT * INTO x FROM _v216_ask(z, 'coachask', TOK, NULL);
     PERFORM _assert(x.got = 'tagged', format('§196 (coach): the request was %s', x.got));
+    -- No parent ever listed there, and the list's linking on: every boy is the office's. A pupil's row is no parent's.
+    PERFORM _v216_do(format('UPDATE family_register SET kind = ''pupil'' WHERE school_id = %L', SCH));
+    PERFORM _as((z->>'coach')::uuid);
+    SELECT c.reason INTO got FROM team_invite_confirm(x.request, (b->>'open')::uuid) c;
+    PERFORM _assert(got = 'office_finishes', format('§196 (coach): before any list, for a boy nothing is said of, the coach is answered %s', got));
+    PERFORM _v216_do(format('UPDATE family_register SET kind = ''guardian'' WHERE school_id = %L', SCH));
     FOREACH k IN ARRAY ARRAY['listed', 'ended', 'marked', 'kid'] LOOP
       PERFORM _as((z->>'coach')::uuid);
       SELECT c::text INTO got FROM team_invite_confirm(x.request, (b->>k)::uuid) c;
