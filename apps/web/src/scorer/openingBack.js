@@ -21,6 +21,9 @@ export function openingSteps(events, at) {
   return standing(log).every(({ ev }) => ev.id != null) ? openingToTakeBack(log) : 0;
 }
 
+/** A match set up on this phone whose toss was taken back and is not answered yet: its first innings has no opening. @param {any[][]} events */
+export const tossToAsk = (events) => (events ?? []).every((log) => standing(log ?? []).every(({ ev }) => isNote(ev)));
+
 /** What its key names. @param {number} at @param {{superOver?: boolean}} [o] */
 export const openingName = (at, { superOver = false } = {}) =>
   superOver ? "starting the super over" : at === 0 ? "the toss" : `starting the ${["", "2nd", "3rd", "4th"][at] ?? "next"} innings`;

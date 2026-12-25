@@ -10,7 +10,9 @@
  *
  * IT IS NARROWER THAN THE PAD, because nobody is looking at the match:
  *   - his own balls only: every queued event names who scored it, and one that
- *     names someone else, or nobody, leaves the whole queue where it is;
+ *     names someone else, or nobody, leaves the whole queue where it is (a
+ *     Pilot Match or a check book somebody else began goes only when he signs
+ *     in, from its pad too);
  *   - his sign-in only, never the pad's resume credential: signed out, or
  *     another person signed in, nothing goes;
  *   - it never changes what the pad has saved: a log that differs from the
@@ -97,6 +99,7 @@ export async function sendQueue(key, userId, cut) {
   const book = key.endsWith(CHECK);
   const matchId = book ? key.slice(0, -CHECK.length) : key;
   const pilot = isPilotId(matchId) ? await loadPilot(matchId) : null;
+  if (pilot?.pilot?.by && pilot.pilot.by !== userId) return "theirs";
   // Its first contact, and whether its names may go, are its pad's.
   if (isPilotId(matchId) && pilot?.pilot?.server !== "created") return "first_time";
   const log = book ? [] : (await loadMatch(matchId))?.events ?? [];
@@ -116,7 +119,10 @@ export async function sendQueue(key, userId, cut) {
     const engine = await s.open();
     if (!engine) return s.reason ?? "outbox_unavailable";
     if (!engine.pending.length) return null;
-    if (engine.pending.some((/** @type {any} */ e) => e.scorerId !== userId)) return "not_yours";
+    if (engine.pending.some((/** @type {any} */ e) => e.scorerId !== userId)) {
+      const first = engine.pending[0].scorerId;
+      return book && first && first !== userId ? "theirs" : "not_yours";
+    }
     if (!book) {
       await s.attach();
       if (!engine.attached) return s.reason ?? "unreachable";

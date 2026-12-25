@@ -71,6 +71,9 @@ export class CheckBookSync {
     catch { this.reason = "outbox_unavailable"; this.halted = true; this.status(); return null; }
     if (this.stopped) return null;
     this.engine = engine;
+    // Begun by somebody else on this phone and not sent yet: it is that person's book, and waits for him.
+    const by = engine.pending[0]?.scorerId;
+    if (by && this.userId && by !== this.userId) { this.reason = "not_yours"; this.halted = true; engine.attached = false; }
     if (typeof window !== "undefined") {
       window.addEventListener("online", this.onOnline);
       window.addEventListener("offline", this.onOffline);
@@ -238,6 +241,7 @@ export function checkLine(r, { party, pending = 0, offline = false, stopped = nu
     const why = stopped === "check_book_closed" ? "the check book has closed"
       : stopped === "one_book_each" ? "you hold the pen: one book each"
       : stopped === "check_book_full" ? "the check book is full"
+      : stopped === "not_yours" ? "someone else began it on this phone, and it goes when they sign in"
       : stopped === "not_signed_in" || stopped === "session_expired" ? "sign in to send" : "this phone may not send it";
     return { words: `Check book stopped: ${why}${pending ? ` · ${pending} on this phone` : ""}`, tone: "differ", flagged: flaggedWords(r) };
   }

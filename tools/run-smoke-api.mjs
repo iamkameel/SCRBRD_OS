@@ -793,7 +793,7 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // likeliest slips in all three ways of scoring at 390, each with its way back on
   // the screen, saying what it takes back, and the book as it was after one tap.
   "browser-slips",
-  // The toss confirmed wrong, and the 2nd innings started too soon (25 Dec 2026).
+  // The toss confirmed wrong, and the 2nd innings started too soon (25 Dec 2026): a fixture, a Pilot Match and the demonstrations.
   "browser-opening-back",
   // The first run, slice 3a (EXPERIENCE_PASS §2.2–§2.8; Q6, Q13): the home
   // page's first screen in each state of the public read (the live board and its
@@ -987,7 +987,10 @@ const WEIGHTS = {
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,
   "browser-innings-end": 40, "browser-toss": 40, "browser-dayof": 40,
-  "browser-opening-back": 250,
+  // Not yet measured on CI: 209 s locally, with the Pilot Match and the check book (25 Dec 2026).
+  "browser-self-send": 260,
+  // 250 on a fixture, and 160 s locally for the Pilot Match and the demonstrations (25 Dec 2026).
+  "browser-opening-back": 420,
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,

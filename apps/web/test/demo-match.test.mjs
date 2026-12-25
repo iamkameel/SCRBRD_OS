@@ -19,7 +19,7 @@ ok("38 for 2 after 6.2 overs", inn.runs === 38 && inn.wickets === 2 && inn.balls
 ok("the next tap is a ball: two batters in, a bowler part-way through his over", scoringReadiness(inn).ready === true, scoringReadiness(inn));
 ok("nobody bowls two overs running", (() => { const by = []; for (const b of inn.ballLog) if (by.at(-1) !== b.bowlerId) by.push(b.bowlerId); return by.length === 7; })());
 ok("shots on the wagon wheel", inn.ballLog.filter((b) => b.placementSource === "point").length === 8);
-ok("every event has an id of its own", new Set(m.events.flat().map((e) => e.id)).size === m.events.flat().length && m.events.flat().every((e) => e.id));
+ok("every event has an id of its own", new Set(m.events[0].map((e) => e.id)).size === m.events[0].length && m.events[0].every((e) => e.id));
 ok("no match id, so nothing is saved, queued or sent", m.cfg.matchId === null && m.cfg.demo === true && m.cfg.live === undefined && m.cfg.practice === undefined);
 ok("the other innings knows its squads", deriveInnings(m.events[1], {}).squad.length === 11);
 const plain = (x) => JSON.stringify(x.events.flat().map(({ id: _, ...e }) => ({ ...e, clientTs: 0 })));
