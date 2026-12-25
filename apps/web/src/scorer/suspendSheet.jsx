@@ -89,7 +89,7 @@ const figures = (inn, id) => {
  * @param {(id: string, midOver: boolean) => void} p.onReplace
  * @param {() => void} p.onClose
  */
-export function SuspendSheet({ view: startView = "reason", innings, events, curIn, role = null, matchId = null,
+export function SuspendSheet({ view: startView = "reason", innings, events, curIn, role = null, matchId = null, undo = null,
   onSuspend, onReplace, onClose }) {
   useTheme();
   const [view, setView] = useState(startView);
@@ -110,6 +110,7 @@ export function SuspendSheet({ view: startView = "reason", innings, events, curI
     const title = midOver ? "Who finishes the over?" : "Who bowls the next over?";
     return (
       <Sheet title={title} onClose={onClose}>
+        {undo && <div style={{ marginBottom: "14px" }}>{undo}</div>}
         <div data-testid="suspend-replace" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.lg }}>
           <p style={body()}>
             {midOver

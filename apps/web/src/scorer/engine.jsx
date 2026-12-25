@@ -2225,7 +2225,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
 
   // The same key on the sheets that take the screen as a ball ends an over or a
   // stand: that ball is the likeliest to be the wrong one.
-  const undoHere=closed||!undoWhat?null:<UndoKey what={undoWhat} onUndo={undoLastBall} testid="sheet-undo" lead="Wrong score?"/>;
+  // `then`: the sheet that asks it again, where taking it back leaves a question open.
+  const undoKey=(lead,then=null,what=undoWhat)=>closed||!what?null:<UndoKey what={what} testid="sheet-undo" lead={lead} onUndo={()=>{undoLastBall();if(then)setModal(then);}}/>;
+  const undoHere=undoKey("Wrong score?");
+  // An opener tapped wrong, taken back on the sheet that is asking for the next one or for the bowler. The two swapped
+  // ("No, B does") is one event naming both: taken back, both are still in, and the bowler is still the question.
+  const lastIn=undoLog[undoAt]?.kind===KIND.BATTERS?undoLog[undoAt]:null;
+  const undoOpener=!lastIn?null:lastIn.striker!=null&&lastIn.nonStriker!=null?undoKey(null,"bowler","the change of who faces first"):undoKey("Wrong batter?","opener");
 
   // ── Held events (SCRBRD-070) ────────────────────────────
   // An event the server refused, or that conflicts with one it already has,
@@ -2937,6 +2943,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         view={modal==="suspendReplace"?"replace":modal==="suspendReport"?"report":"reason"}
         innings={innings} events={events} curIn={curIn}
         role={role} matchId={fixtureLive?matchId:null}
+        undo={undoLog[undoAt]?.kind===KIND.BOWLER_SUSPENDED?undoKey("Not suspended?"):null}
         onSuspend={recordSuspension}
         onReplace={recordReplacement}
         onClose={()=>setModal(null)}/>
@@ -2977,7 +2984,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         teamKey={inn?.teamKey}
         twelfthMan={inn?.twelfthMan}
         typed={battingTyped} onlyNamed={battingTyped?null:onlyNamedWords("bat")}
-        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup?<>{fixtureSetup&&setupKnown}{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
+        header={(()=>{const line=sideLine("batting");return line||offerDeclare||fixtureSetup||undoOpener?<>{undoOpener}{fixtureSetup&&setupKnown}{fixtureSetup&&setupStepFour}{line}{offerDeclare&&<CaptureProfilePicker value={inn.declaredProfile} onChange={declareCapture}/>}</>:null;})()}
         onTimedOut={canTimeOut?recordTimedOut:null}
         resumable={resumeChoices({innings,events},curIn)}
         noteFor={soNotes?id=>soNotes.batters.get(id)??null:null} footer={isSuperOver(inn)?(soNoteWords??NOT_RECORDED_WORDS):null}
@@ -2996,7 +3003,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       return (
         <NewOverSheet
           ovNum={0} inn={inn} header={<>{fixtureSetup&&setupStepFour}{sideLine("bowling")}
-            <FacesFirst striker={inn?.striker?foldName(inn,inn.striker,null):null} other={inn?.nonStriker?foldName(inn,inn.nonStriker,null):null} onSwap={changeEnds}/></>}
+            <FacesFirst striker={inn?.striker?foldName(inn,inn.striker,null):null} other={inn?.nonStriker?foldName(inn,inn.nonStriker,null):null} onSwap={changeEnds}/>
+            {undoOpener&&<div style={{marginBottom:"14px"}}>{undoOpener}</div>}</>}
           prevBowlers={inn?.bowlers||[]}
           bowlingSquad={inn?.bowlingSquad||[]}
           bowlingTeamKey={inn?.bowlingTeamKey}
@@ -3622,6 +3630,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {activeTab==="score"&&!modal&&closed&&<PadClosed reason={closed} rejected={padStatus?.rejected??0}
               onOut={onExit??(()=>setActiveTab("cards"))} outWords={onExit?(backTo?`Back to ${backTo}`:"Leave the scorer"):"See the scorecard"}/>}
             {activeTab==="score"&&!modal&&!closed&&stopped&&<RainBanner stopped={stopped} isChase={matchChaseOf(innings,curIn)!=null}
+              undo={undoKey("Tapped by mistake?")}
               onResume={()=>setModal("resume")} onEnd={()=>setModal("rainEnd")}
               onCallOff={pilotMode&&matchChaseOf(innings,curIn)==null&&!isSuperOver(inn)?callOffMatch:null}/>}
             {activeTab==="score"&&!modal&&!closed&&!stopped&&<ScoringBlocked readiness={readiness} onFix={fixBlock}

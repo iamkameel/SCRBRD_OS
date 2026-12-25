@@ -103,17 +103,21 @@ const sizeSaid = (log) => standing(log).some((e) => e.kind === KIND.BATTING_SIDE
 const ONE_TAP_MS = 100;
 
 /**
- * What one Undo takes back: usually the last event; two where the pad wrote a
- * batter and the side's number for one tap (comingIn). `shown` is the event
- * the key names: the boy, not the number.
+ * What one Undo takes back: usually the last event; two where one tap wrote
+ * two: a batter and the side's number (comingIn), or a ball and the five
+ * penalty runs it cost (deliberate short running, an offence on a ball). `shown`
+ * is what the key names: the boy, not the number; the runs, said to be with
+ * their ball.
  * @param {any[]} [log]  one innings' log
  * @returns {{count: 1 | 2, shown: any | null}}
  */
 export function undoTogether(log = []) {
   const [prev, last] = standing(log).slice(-2);
-  const pair = prev && last && [prev, last].some((e) => e.kind === KIND.BATTERS) && [prev, last].some((e) => e.kind === KIND.BATTING_SIDE && e.size != null)
-    && Number.isFinite(prev.clientTs) && Math.abs(last.clientTs - prev.clientTs) < ONE_TAP_MS;
-  return pair ? { count: 2, shown: prev.kind === KIND.BATTERS ? prev : last } : { count: 1, shown: null };
+  if (!prev || !last || !Number.isFinite(prev.clientTs) || !(Math.abs(last.clientTs - prev.clientTs) < ONE_TAP_MS)) return { count: 1, shown: null };
+  const two = [prev, last], of = (/** @type {string} */ kind) => two.find((e) => e.kind === kind);
+  if (of(KIND.BATTERS) && two.some((e) => e.kind === KIND.BATTING_SIDE && e.size != null)) return { count: 2, shown: of(KIND.BATTERS) };
+  if (of(KIND.BALL) && of(KIND.PENALTY)) return { count: 2, shown: { ...of(KIND.PENALTY), withBall: true } };
+  return { count: 1, shown: null };
 }
 
 /** "Absent: A Boy, B Boy", or null. @param {any} inn */
