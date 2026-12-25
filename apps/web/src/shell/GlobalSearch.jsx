@@ -277,7 +277,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
           <div style={{padding:"20px 16px"}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:D.textMuted,marginBottom:"12px"}}>Quick Access</div>
             <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
-              {[["bat","Players","profiles"],["chart-column","Analytics","analytics"],["trophy","Competitions","competitions"],["calendar","Calendar","calendar"],["ground","Fields","fields"]].filter(([,,p])=>on(p)).map(([ic,l,p])=>(
+              {[["bat","Players","profiles"],["chart-column","Analytics","analytics"],["trophy","Competitions","competitions"],["calendar","Calendar","calendar"],["ground","Fields","fields"]].filter(([,,p])=>reach.includes(p)).map(([ic,l,p])=>(
                 <button key={p} onClick={()=>{onNav(p);onClose();}} className="pressBtn" style={{display:"inline-flex",alignItems:"center",gap:"5px",padding:"6px 12px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:D.surf2,border:`1px solid ${D.border}`,fontFamily:D.head,fontSize:"12px",color:D.textMuted}}><Icon name={ic}/>{l}</button>
               ))}
             </div>
