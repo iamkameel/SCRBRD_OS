@@ -462,6 +462,8 @@ export function PupilMe({ role, onNav }) {
   // One answer, two places (as Settings → Me had it): the eighteen card and his own row redraw together.
   const [consentNonce, setConsentNonce] = useState(0);
   const consentChanged = () => setConsentNonce((n) => n + 1);
+  // Whether he is eighteen is the server's word, on his own row of the consents.
+  const { rows: consents } = useLive("consents", role, consentNonce);
   // db/190 (§5.1): the office corrected the date of birth on his record; the day, never the dates.
   const corrected = useCorrectedOn(null);
   if (!me) return <NoSelf loading={loading} error={error} testid="pupil-me"/>;
@@ -504,7 +506,8 @@ export function PupilMe({ role, onNav }) {
       </Card>
       {/* Slice 24d (Kameel: "the Passport to his Me"): where his record may travel, moved whole from Settings, the
           tab's own panel, its routes, words and test ids, under the test the tab had: a self-access link of his own. */}
-      {ownRecordsOf().size > 0 && <div data-testid="me-passport" style={{ display: "grid", gap: "16px" }}><PassportTab role={role}/></div>}
+      {ownRecordsOf().size > 0 && <div data-testid="me-passport" style={{ display: "grid", gap: "16px" }}><PassportTab role={role} only={[me]} self
+        ofAge={consents.some((c) => c.playerId === me.id && c.relation === "self" && c.adult === true)}/></div>}
       {onNav && <div><Action testid="me-settings" onClick={() => onNav("settings")}>Settings: dark or light, colours, devices</Action></div>}
     </Page>
   );

@@ -43,7 +43,7 @@
  *      voids his first six. The award stands. The coach's To-resolve list
  *      carries "Player of the Match to review · J Whitfield · the scorecard
  *      was corrected"; its door opens the fixture, where the sheet reads
- *      "The figures this award cited have changed: 17* (6) → 11* (5).
+ *      "The figures this award cited have changed: 16* (6) → 10* (5).
  *      Withdraw, or let it stand." He lets it stand, in one tap of 44px:
  *      the review is gone and the award still stands; the floors hold; no
  *      console error.
@@ -446,8 +446,8 @@ try {
     // Stamped with striker and bowler, as the pad stamps a ball (engine.jsx).
     for (const [i, inn] of [
       { bat: "1XI", bowl: "Westville 1XI", squad: HXI, bowlingSquad: WXI,
-        balls: [6, 4, 6, 0, 0, 1].map((v) => ball({ type: BALL_TYPE.RUN, value: v, striker: WHITFIELD, bowler: W1 })) },
-      { bat: "Westville 1XI", bowl: "1XI", squad: WXI, bowlingSquad: [HXI[1], HXI[0]], target: 18,
+        balls: [4, 0, 6, 0, 0, 6].map((v) => ball({ type: BALL_TYPE.RUN, value: v, striker: WHITFIELD, bowler: W1 })) },
+      { bat: "Westville 1XI", bowl: "1XI", squad: WXI, bowlingSquad: [HXI[1], HXI[0]], target: 17,
         balls: [ball({ type: BALL_TYPE.RUN, value: 0, striker: W1, bowler: BEKKER }), ball({ type: BALL_TYPE.RUN, value: 0, striker: W1, bowler: BEKKER }),
                 ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled", striker: W1, bowler: BEKKER })] },
     ].entries()) {
@@ -463,9 +463,9 @@ try {
     await q(`update match set status = 'complete' where id = $1`, [M3]);
     const hs3 = (await call(`/api/matches/${M3}/player-of-match`, { token: coachTok })).body?.sides?.[0]?.headSeq;
     const a3 = await call(`/api/matches/${M3}/player-of-match`, { method: "POST", token: coachTok, body: { playerId: WHITFIELD, headSeq: hs3 } });
-    const asked = await call(`/api/matches/${M3}/amendments`, { method: "POST", token: scorerTok, body: { targetKey: `bpotm10-${M3}-4`, reason: "The first six was a dot ball." } });
+    const asked = await call(`/api/matches/${M3}/amendments`, { method: "POST", token: scorerTok, body: { targetKey: `bpotm10-${M3}-9`, reason: "The last six was a dot ball." } });
     const ap = await call(`/api/amendments/${asked.body?.id}/decide`, { method: "POST", token: headTok, body: { approve: true } });
-    ok("a third fixture scored, the coach's award, then an amendment voids the awardee's first six",
+    ok("a third fixture scored, the coach's award, then an amendment voids the awardee's last six",
        claim3.body?.ok === true && refused3.length === 0 && a3.status === 200 && ap.body?.ok === true, JSON.stringify([refused3, a3.body, ap.body]).slice(0, 400));
 
     const cr = await open();
@@ -493,7 +493,7 @@ try {
     ok("the coach arrives on the fixture", await arrive(cs.page, M3, /coach@example\.invalid|Head Coach/));
     ok("the sheet says the figures moved, in §7's words", await until(cs.page,
        () => (document.querySelector('[data-testid="mc-potm-review-words"]')?.textContent ?? "").trim()
-             === "The figures this award cited have changed: 17* (6) → 11* (5). Withdraw, or let it stand.", 12000),
+             === "The figures this award cited have changed: 16* (6) → 10* (5). Withdraw, or let it stand.", 12000),
        await tid(cs.page, "mc-potm-review-words").innerText().catch(() => "∅"));
     ok("...beside the award, which stands", /Player of the Match: James Whitfield/.test(await tid(cs.page, "mc-potm-standing").innerText().catch(() => "")));
     const standH = (await tid(cs.page, "mc-potm-stand").boundingBox())?.height ?? 0;

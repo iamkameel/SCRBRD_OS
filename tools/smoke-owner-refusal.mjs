@@ -182,7 +182,7 @@ try {
   group("/api/health says which commit this is");
   const FULL = "0148454a1b2c3d4e5f60718293a4b5c6d7e8f901";
   const OTHER = "ffffffffffffffffffffffffffffffffffffffff";
-  const KEYS = ["ok", "db", "db_connection", "ball_log_pinned", "ai", "auth", "read", "write", "handover", "public", "public_switch", "push", "pages", "reader", "weather", "second_step", "revision"].sort();
+  const KEYS = ["ok", "db", "db_connection", "ball_log_pinned", "ai", "auth", "read", "write", "handover", "public", "public_switch", "push", "email", "pages", "reader", "weather", "second_step", "revision"].sort();
   {
     const b = await boot(appUrl(), { RENDER_GIT_COMMIT: FULL });
     ok("Render's RENDER_GIT_COMMIT is the revision, in full", b.health?.revision === FULL, JSON.stringify(b.health?.revision));

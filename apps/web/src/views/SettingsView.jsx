@@ -19,6 +19,7 @@ import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
 import { ceilingWords } from "../lib/ceilingWords.js";
 import { AlertsHere } from "./alertsHere.jsx";
+import { EmailHere } from "./emailHere.jsx";
 import { AlertPrefsSection } from "./alertPrefs.jsx";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { STATUS_LABEL, STATUS_TONE, UPGRADES } from "../data/roadmap.js";
@@ -843,6 +844,7 @@ function PersonaMe({ role, onSignOut, onNav, persona }) {
     <div style={{ display: "grid", gap: "16px" }} data-testid="me-persona">
       <Appearance/>
       <AlertsHere/>
+      <EmailHere/>
       {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child, and the quiet hours. */}
       <AlertPrefsSection role={role}/>
       {live && <Panel><WaysToSignInRow/></Panel>}
@@ -917,7 +919,7 @@ function StaffMe({ role, onSignOut, onNav }) {
       page: <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel> },
     // NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child.
     { id: "alerts", title: "Alerts", sub: "Notices on this device, and what reaches your phone.",
-      page: <><AlertsHere/><AlertPrefsSection role={role}/></> },
+      page: <><AlertsHere/><EmailHere/><AlertPrefsSection role={role}/></> },
     { id: "access", title: "My access", sub: "Every appointment you hold.",
       page: <Panel>
         <CardHead title="My access"
@@ -1075,7 +1077,8 @@ const SCOUTING_REFUSAL = {
   he_is_of_age: HE_IS_OF_AGE,
   not_a_consented_guardian: "Only his parent or guardian decides this, or the boy himself once he is eighteen. The school cannot decide it for a family.",
 };
-function ScoutingConsentSection({ role, players: offered }) {
+// `hisToSay` false: the reader is the boy, not yet eighteen. His standing is shown and no button he would be refused on.
+function ScoutingConsentSection({ role, players: offered, hisToSay = true }) {
   const [nudge, setNudge] = useState(0);
   const [said, setSaid] = useState("");
   const players = offered.filter((p) => readsScoutingOf(p));
@@ -1112,12 +1115,15 @@ function ScoutingConsentSection({ role, players: offered }) {
                                color: on ? textOn(D.emerald) : D.textMuted }}>
                   {on ? "shown to scouts" : "not shown"}
                 </span>
-                <Btn variant="ghost" onClick={() => set(p.id, !on)} data-testid={`scouting-toggle-${p.id}`}>
+                {hisToSay && <Btn variant="ghost" onClick={() => set(p.id, !on)} data-testid={`scouting-toggle-${p.id}`}>
                   {on ? "Withdraw" : "Allow"}
-                </Btn>
+                </Btn>}
               </div>
             );
           })}
+      {!hisToSay && players.length > 0 && (
+        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{SCOUTING_REFUSAL.not_yet_eighteen}</div>
+      )}
     </Panel>
   );
 }
@@ -1146,14 +1152,17 @@ export const PASSPORT_WITHDRAW_REFUSED = "That name was not taken back. Only his
 // `only` (step 4 P7d): the family app opens this on ONE child's Family card,
 // and narrows the players offered and the grants listed to that child. The
 // server decides as it always has; this only keeps a child's card about him.
+// `self` (a boy's own Me): his record is the one chosen, and `ofAge`, the
+// server's word, says whether the naming and the scouts' yes are his to give.
 // An empty list is said as the reader's (db/115): the family has named no
 // school, no family has named the office's school, or it is not his to see.
-function PassportTab({ role, only = null }) {
+function PassportTab({ role, only = null, self = false, ofAge = false }) {
   const [nudge, setNudge] = useState(0);
   const [schools, setSchools] = useState([]);
-  const [playerId, setPlayerId] = useState("");
+  const [playerId, setPlayerId] = useState(self ? only?.[0]?.id ?? "" : "");
   const [schoolId, setSchoolId] = useState("");
   const [said, setSaid] = useState("");
+  const hisToSay = !self || ofAge;
   const { rows: allPlayers } = useLive("players", role);
   const onlyIds = only ? new Set(only.map((c) => c.id)) : null;
   const players = onlyIds ? allPlayers.filter((p) => onlyIds.has(p.id)) : allPlayers;
@@ -1212,11 +1221,11 @@ function PassportTab({ role, only = null }) {
       <Panel data-testid="passport-tab">
       <CardHead title="Passport"
         sub="A boy's cricket record stays with his school until his family names another school, his provincial union or CSA Schools. Only his cricket record travels: nothing medical, no files, no notes. At a union only its named selectors and schools cricket manager open it, and each time is listed here. A family can take a name back at any time."/>
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "12px" }}>
-        <select value={playerId} onChange={(e) => setPlayerId(e.target.value)} aria-label="Which player" style={sel}>
+      {hisToSay && <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "12px" }}>
+        {!self && <select value={playerId} onChange={(e) => setPlayerId(e.target.value)} aria-label="Which player" style={sel}>
           <option value="">Which player?</option>
           {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </select>}
         <select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} aria-label="Which school" style={sel}>
           <option value="">{playerId ? "Which school or union?" : "Choose a player first"}</option>
           {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -1224,8 +1233,8 @@ function PassportTab({ role, only = null }) {
         <Btn onClick={grant} disabled={!playerId || !schoolId}>
           {chosenKind === "union" ? "Name his union" : chosenKind === "federation" ? "Name CSA Schools" : "Name this school"}
         </Btn>
-      </div>
-      <div data-testid="passport-who-may-be-named" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "8px" }}>{PASSPORT_WHO_MAY_BE_NAMED}</div>
+      </div>}
+      {hisToSay && <div data-testid="passport-who-may-be-named" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "8px" }}>{PASSPORT_WHO_MAY_BE_NAMED}</div>}
       {ownRecords.has(playerId) && (
         <div data-testid="passport-own-record" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "8px" }}>{OWN_RECORD_WORDS}</div>
       )}
@@ -1259,7 +1268,7 @@ function PassportTab({ role, only = null }) {
         </div>
       )}
       </Panel>
-      <ScoutingConsentSection role={role} players={players}/>
+      <ScoutingConsentSection role={role} players={players} hisToSay={hisToSay}/>
     </>
   );
 }

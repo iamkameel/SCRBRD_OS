@@ -243,6 +243,11 @@ try {
     ok("NOTHING WAS WRITTEN",
        (await q(`select count(*)::int c from player where full_name like 'New Boy%'`))[0].c === 0);
 
+    // A year that does not fit the side is a second look at Check, never a refusal.
+    const odd = await importCsv("players", office, { csv: "full_name;team_code;born\r\nNew Boy Odd;U15A;2021/05/03\r\n", schoolId: HIL });
+    ok("a birth year that does not fit the side: clean, with a warning on its line", odd.body?.clean === true && odd.body?.wouldInsert === 1
+       && odd.body?.warnings?.length === 1 && odd.body.warnings[0].line === 2 && odd.body.warnings[0].column === "born" && /young for the U15A/.test(odd.body.warnings[0].message));
+
     const done = await importCsv("players", office, { csv, schoolId: HIL, commit: true });
     ok("committing writes them", done.body?.committed === true && done.body?.inserted === 2);
     ok("...and they are there",

@@ -183,8 +183,8 @@ group("What this module says: counts and the names of reads, never a reason, nev
   const paths = [...card.matchAll(/api\(`([^`]*)`/g)].map((m) => m[1]).concat([...card.matchAll(/api\("([^"]*)"/g)].map((m) => m[1]));
   const reads = [...card.matchAll(/readLive\("([a-z_]+)"/g)].map((m) => m[1]);
   ok("the card makes no write: no POST, no useLive of its own", !/method:\s*"POST"|useLive\(/.test(card));
-  ok(`its routes are the fixture's lifts, her lifts' request counts and the public-name answer (${paths.join(" ")})`,
-     paths.length === 3 && paths.every((p) => ["/api/matches/" + D + "{id}/lifts", "/api/lifts/requests-mine", "/api/players/" + D + "{child.id}/public-name"].includes(p)), paths);
+  ok(`its routes are the fixture's lifts, her lifts' request counts, the public-name answer and whether his own sign-in waits (${paths.join(" ")})`,
+     paths.length === 4 && paths.every((p) => ["/api/matches/" + D + "{id}/lifts", "/api/lifts/requests-mine", "/api/players/" + D + "{child.id}/public-name", "/api/players/" + D + "{child.id}/own-signin"].includes(p)), paths);
   ok(`its reads are the answers, the consents and the COUNT of numbers (${reads.join(" ")})`,
      reads.sort().join() === "availability,consents,emergency_contact_count", reads);
   ok("it never asks for a contact, a passenger's name or the driver's number (the logged doors)",
@@ -317,6 +317,16 @@ group("R8a, R8b, R8c, R9: the undated rows, after the dated ones, in the design'
      && withdrawn.rows[0].owner === "you (your own agreement)" && withdrawn.rows[0].byWhenText === "since 12 Jan 2026", withdrawn.rows[0]);
   const undated = todoOf(quiet({ child: { ...ROHAN_G, consent: "withdrawn", consentAt: null } }));
   ok("...withdrawn with no time on record: still said as withdrawn, never as 'not agreed'", undated.rows[0]?.fact === "You withdrew the school's terms for Rohan. Lifts and health monitoring are off until they are agreed again.", undated.rows[0]?.fact);
+  const waits = (o = {}, account = { typedName: "Someone Typed", typedYear: "2011", recognisedOn: "2026-10-01" }) =>
+    ({ ownSignIn: { agreed: true, inForce: false, canAllow: true, canStop: false, ...o }, account });
+  const own = todoOf(quiet({ ownSignIn: waits() }));
+  ok("R10: his recognised account waits for her yes, and the door is the switch", own.line === "1 to do" && own.rows[0]?.rule === "R10"
+     && own.rows[0].fact === "Rohan is waiting for your yes before he can sign in to his own page" && own.rows[0].door.kind === "signin" && !JSON.stringify(own.rows).includes("Someone Typed"), own.rows[0]);
+  ok("...a yes given, a yes that is not hers to give, or no account of his: no row", todoOf(quiet({ ownSignIn: waits({ inForce: true, canAllow: false }) })).clear
+     && todoOf(quiet({ ownSignIn: waits({ canAllow: false }) })).clear && todoOf(quiet({ ownSignIn: waits({}, null) })).clear && todoOf(quiet({ ownSignIn: OFF })).clear);
+  ok("...the read failing: a row; not back yet: Reading…", rulesOf(todoOf(quiet({ ownSignIn: null }))) === "unread:own_signin" && todoOf(quiet({ ownSignIn: undefined })).line === "Reading…");
+  ok("...never on the boy's own list", !todoOf({ ...quiet({ ownSignIn: waits() }), self: true }).rows.some((r) => r.rule === "R10"));
+  ok("...after the terms, before the rest", rulesOf(todoOf(quiet({ ownSignIn: waits(), child: { ...ROHAN_G, consent: "withdrawn" }, publicName: { mine: { state: "not_answered" } } }))) === "R8a,R10,R8b");
   const pn = todoOf(quiet({ publicName: { mine: { state: "not_answered", actor: null, version: null, recordedAt: null } } }));
   ok("R8b: her own public-name answer not given", pn.rows.length === 1 && pn.rows[0].rule === "R8b" && /Rohan is shown as "Batter" or "Bowler" on public pages until someone answers/.test(pn.rows[0].fact), pn.rows[0]?.fact);
   ok("...a 'no' clears it as surely as a 'yes'", todoOf(quiet({ publicName: { mine: { state: "refused", actor: "you" } } })).clear);

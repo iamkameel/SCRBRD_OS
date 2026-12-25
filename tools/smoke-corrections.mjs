@@ -81,7 +81,7 @@ try {
     try { const r = await api("/api/health"); if (r.body?.db === "ok") break; } catch { /* not up */ }
     await new Promise((r) => setTimeout(r, 250));
   }
-  const { pub2 } = await buildPublicFixture(q);
+  const { pub2 } = await buildPublicFixture(q, { uncountedFour: true });
   const scorer = await login("scorer@example.invalid");          // scoring.amend.request
   const head = await login("sarah@example.invalid");             // directorofsport: approves, publishes
   const principal = await login("principal@example.invalid");    // approves

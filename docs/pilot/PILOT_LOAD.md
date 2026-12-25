@@ -99,6 +99,8 @@ fixtures.
 | 11 | Ways in, **in the week of 12 October** | The office: codes for coaches, scorers and parents. Kameel: codes for the principal, director of sport, DSO and office, which nobody below the owner may issue (db/81) | People → issue code (`POST /api/auth/invite`), handed over in person or by phone, never by email. Or Google sign-in, with the office confirming each claim on Claims (Kameel for leadership) | 1 min each | The person reaches their own screen |
 | 12 | Walk it and close | Kameel | One coach sees his side; one parent sees their child and the health-consent prompt; the DSO card shows. Then delete the list files | 10 min | The files are gone |
 
+Before match 2, once emails are on (DEPLOYING.md, db/214): ask each parent who signs in with the office's code to confirm the address on her account, from the card on Home or Settings. Until she does, she gets no email.
+
 Kameel's own steps take about 30 minutes. The office's take two to three hours, most of
 it the guardian lines.
 
