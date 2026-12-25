@@ -599,6 +599,8 @@ export const ADDED_SINCE_01 = {
   "team.invite":                 "196_team_invite.sql",
   // ── The principal or the director of sport lets a listed parent in (db/215) ──
   "guardian.signin.confirm":     "215_school_lets_a_parent_in.sql",
+  // ── BOARDING_HOUSE.md slice 1 (Kameel, 25 Dec 2026): the office alone (db/233) ──
+  "boarding.house.manage":       "233_boarding_house.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 

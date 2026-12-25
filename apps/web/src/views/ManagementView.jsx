@@ -33,6 +33,9 @@ import { sidesLine } from "../lib/matchCentre.js";
 // The office's Invite parents (INVITE_LINKS.md): a chunk of its own, fetched when the tab is first opened.
 const InviteOffice = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InviteOffice })));
 
+// The boarding houses (BOARDING_HOUSE.md slice 1, db/233): a chunk of its own, as the office alone opens it.
+const BoardingOffice = lazy(() => import("./boarding.jsx").then((m) => ({ default: m.BoardingOffice })));
+
 function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
@@ -48,6 +51,7 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   const TABS = [
     {id:"users",    cap:"user.role.assign",  icon:"users",       label:"Users",        color:D.indigoText},
     {id:"invites", cap:"user.invite",       icon:"users",       label:"Invite parents", color:D.sky},
+    {id:"boarding", cap:"boarding.house.manage", icon:"users", label:"Boarding",   color:D.teal, onlyWhenOn:"boarding"},
     {id:"broadcast",cap:"broadcast.publish", icon:"radio-tower", label:"Broadcast",    color:D.roseText, feature:"broadcast"},
     {id:"audit",    cap:"audit.read",        icon:"search",      label:"Audit log",    color:D.textSecondary},
     {id:"grounds",  cap:"facility.manage",   icon:"ground",      label:"Ground tasks", color:D.teal},
@@ -59,7 +63,9 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // A tab whose feature is switched off for this person is not drawn (Kameel,
   // 13 Nov 2026: switched off is hidden). Only narrows the capability's answer.
   const { features } = useFeatures();
-  const tabs = TABS.filter(t=>[].concat(t.cap).some(c=>holdsCapability(role,c)) && !isOff(features, t.feature));
+  const tabs = TABS.filter(t=>[].concat(t.cap).some(c=>holdsCapability(role,c)) && !isOff(features, t.feature)
+    // Boarding is absent until its switch is known to be on: no word of it at a school without boarders.
+    && (!t.onlyWhenOn || features?.[t.onlyWhenOn] === true));
   // The screen opens on the first tab this person has.
   const tab = tabs.some(t=>t.id===activeTab) ? activeTab : tabs[0]?.id;
 
@@ -95,6 +101,12 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
           <PeoplePanel role={role} players={PLAYERS} onDirectoryChanged={onDirectoryChanged}/>
           {usersAfter}
         </div>
+      )}
+
+      {tab==="boarding"&&(
+        <Suspense fallback={<div role="status" style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted}}>Loading…</div>}>
+          <BoardingOffice players={PLAYERS}/>
+        </Suspense>
       )}
 
       {/* ── INVITE PARENTS ── a side's link and QR for its families (INVITE_LINKS.md §7) */}

@@ -12,7 +12,7 @@ import { Metric, MetricGroup } from "../ui/data.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { phoneIsNext, phoneOpened, whoIsAsked } from "../lib/secondStep.js";
-import { personaOf, sportsOn, useSports } from "../lib/features.js";
+import { personaOf, sportsOn, useFeatures, useSports } from "../lib/features.js";
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
 import { holdsCapability } from "../rbac/index.js";
@@ -634,7 +634,7 @@ const DOMAIN_LABEL = {
   recognition: "Recognition", discipline: "Discipline", availability: "Availability",
   audit: "Audit", broadcast: "Broadcast", guardian: "Guardians",
   safeguarding: "Safeguarding", wellness: "Wellness", fitness: "Fitness",
-  passport: "Passport",
+  passport: "Passport", boarding: "Boarding",
 };
 const capsOf = (r) => [...(ROLE_CAPABILITIES[r] ?? [])];
 const domainsOf = (r) => {
@@ -650,6 +650,9 @@ const scopeNote = (r) =>
   : "Scoped to a school";
 
 function RolesTab({ users, grantable }) {
+  // Boarding switched off is absent, here too (BOARDING_HOUSE.md §1.4).
+  const { features } = useFeatures();
+  const hidden = features?.boarding === true ? "" : "boarding";
   const [family, setFamily] = useState("");
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -681,8 +684,8 @@ function RolesTab({ users, grantable }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(270px,1fr))", gap: "12px" }}>
               {list.map((r) => {
                 const rc = ROLES[r];
-                const doms = domainsOf(r);
-                const n = capsOf(r).length;
+                const doms = domainsOf(r).filter(([d]) => d !== hidden);
+                const n = doms.reduce((t, [, c]) => t + c.length, 0);
                 const held = users.filter((u) => u.role === r).length;
                 const mine = grantable.includes(r);
                 return (

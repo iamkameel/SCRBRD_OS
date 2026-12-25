@@ -222,6 +222,14 @@ async function apiCheck() {
   ok(`the WES driver reads it, his own (${dr.length})`, dr.length === 1);
   ok(`Kearsney's driver does not (${kd.length})`, kd.length === 0);
 
+  group("Boarding: the office's list, one family's line, and nobody else (db/233)");
+  const beds = await call(`/api/boarding/schools/${WES}`, { token: who["registrar.wes"] });
+  ok(`the Westville office reads its two invented houses and five boys (${beds.body?.boarders?.length})`, beds.body?.houses?.length === 2 && beds.body?.boarders?.length === 5);
+  const mum = (await call("/api/boarding/mine", { token: who["parent.106"] })).body?.rows ?? [];
+  ok("parent.106 reads her own boy's house and no other", mum.length === 1 && mum[0].playerId === boy.player_id && mum[0].house === "Demo North House");
+  ok("the 1XI coach reads neither", (await call(`/api/boarding/schools/${WES}`, { token: who["coach.wes.1xi"] })).status === 403
+    && ((await call("/api/boarding/mine", { token: who["coach.wes.1xi"] })).body?.rows ?? []).length === 0);
+
   group("A concern reaches the school's DSO and nobody else");
   const cards = (await call("/api/safeguarding/contacts", { token: who["parent.106"] })).body?.rows ?? [];
   ok("a Westville parent is shown Westville's DSO by name", cards.some((c) => c.schoolId === WES && /Safeguarding Officer/.test(c.name)));

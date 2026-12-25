@@ -3382,6 +3382,8 @@ export const READ_QUERIES = {
              from feature_flag f
              left join feature_grant g on g.key = f.key and g.school_id = $1
             where f.key <> 'public_name_surfaces'   -- hidden: see my_features
+              -- Boarding (db/233) off is absent: a school it was not granted to is not shown its name.
+              and (f.key <> 'boarding' or f.enabled or coalesce(g.granted, false) or app_holds('platform.feature.manage'))
             order by f.kind, f.key`,
     params: q => [req(q, "schoolId")],
   },

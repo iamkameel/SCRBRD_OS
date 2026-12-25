@@ -5880,6 +5880,29 @@ In this order:
 recorded until this returns. Nothing is lost while the keys are kept.
 <!-- ── end db/232 ── -->
 
+<!-- ── db/233: the boarding house ── -->
+#### Which boys board, and where (db/233)
+
+`db/233_boarding_house.sql` (branch claude/wip-board1-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **What it does.** The school's office (the school administrator) writes down its boarding houses and
+  which boys board in each, full or weekly, by dated rows, from Management, Boarding: one at a time or
+  by pasting its own list. It prints a day sheet for each house on a match day. A boy's own family, and
+  he himself, read "He boards at …". Nobody else reads it: no coach, no other parent, no other school,
+  no support session, not the owner's key, not the pad.
+- **Who puts it right.** The office, on the same page: Change, on the boy. A wrong row is withdrawn and
+  written again, and both are kept. His place ends by itself when the office records that he has left.
+- **Off by default.** Nothing says a word of it until the platform switches on Boarding for that school
+  (Platform home, Modules). A school may hide it again; what it wrote is kept.
+- **When.** After db/230, as the schema owner, as one run. Safe twice. It adds one trigger to
+  `player_departure`. No earlier function or policy is replaced.
+- **Order with the code.** Paste it before the API that goes with it, which lists 233 in
+  `services/api/expected-migrations.json`. An older API runs on it.
+- **To go back,** switch Boarding off, or put the older API and app back.
+- **Proof.** db/99 §213, and the walk `browser-boarding`.
+
+<!-- ── end db/233 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -424,6 +424,9 @@ export const NEVER_PUBLIC = Object.freeze({
   player_identity_number: "N4",
   // db/232: who compared or opened a child's number, when, and what came of it.
   identity_number_use: "N1",
+  // db/233: which house a boy boards in, and from when. The office's and his
+  // family's, by functions alone; never public as a whole.
+  boarder: "N4",
 });
 
 /**

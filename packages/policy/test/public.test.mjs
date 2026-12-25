@@ -467,6 +467,8 @@ const HAND_WRITTEN_SINCE_47 = {
   player_born_change_item: {},
   // db/190: which notices a corrected date of birth wrote, and to whom, is never public as a whole (N1).
   player_born_notice: {},
+  // db/233: which house a boy boards in is never public as a whole (N4).
+  boarder: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
   // db/226: that a boy came off hurt in a match, when, and how it ended, is never public as a whole (N2).

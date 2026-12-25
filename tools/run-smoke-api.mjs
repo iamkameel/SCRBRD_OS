@@ -683,6 +683,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // Identity numbers (db/232): the office at 390 adds a boy with one, is refused a second record under it, and
   // without the keys still adds a boy.
   "browser-identity-number",
+  // Which boys board, and where (BOARDING_HOUSE.md slice 1, db/233): the office at 390, his parent, not his coach, and off.
+  "browser-boarding",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
@@ -985,6 +987,7 @@ const WEIGHTS = {
   // Not yet measured on CI: about 90 s locally (25 Dec 2026), fourteen sign-ins.
   "browser-ground-log": 120,
   "browser-identity-number": 90,
+  "browser-boarding": 150,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,

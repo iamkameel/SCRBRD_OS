@@ -159,6 +159,8 @@ import { publicNameRoutes } from "./write/public-name-api.mjs";
 import { scorebookRoutes, scorebookFileRoutes } from "./write/scorebook-api.mjs";
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
 import { liftRoutes } from "./write/lift-api.mjs";
+// BOARDING_HOUSE.md slice 1: which boys board, and where (db/233).
+import { boardingRoutes } from "./write/boarding-api.mjs";
 import { pilotRoutes } from "./write/pilot-api.mjs";
 import { followRoutes } from "./write/follow-api.mjs";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168).
@@ -788,6 +790,7 @@ const scorebook = scorebookRoutes({ pool, secret: SECRET, store: pageStore, limi
 const scorebookFiles = scorebookFileRoutes({ pool, secret: SECRET, store: pageStore });
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
 const lifts = liftRoutes({ pool, secret: SECRET });
+const boarding = boardingRoutes({ pool, secret: SECRET });
 // Pilot Match phase 2 (db/151): its own schema, behind two switches that db/151
 // leaves off. Every per-match route answers one not-found to anybody but the owner.
 const pilotMatch = pilotRoutes({ pool, secret: SECRET });
@@ -1582,6 +1585,26 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/appointments\/([^/]+)\/end$/,  "POST", safeguarding.endAppointment],
 ];
 
+/**
+ * The boarding house (db/233). NOT tagged with the module here: each function
+ * asks for it at the school the row is at, which a tag, asking for the reader's
+ * own, cannot. Off, every one of them answers as if there were nothing.
+ * @type {Route[]}
+ */
+const BOARDING_ROUTES = [
+  [/^\/api\/boarding\/mine$/,                                           "GET", boarding.mine],
+  [/^\/api\/boarding\/schools\/([0-9a-f-]{36})$/,                                     "GET", boarding.list],
+  [/^\/api\/boarding\/schools\/([0-9a-f-]{36})\/sheet$/,                               "GET", boarding.sheet],
+  [/^\/api\/boarding\/schools\/([0-9a-f-]{36})\/upload$/,                              "POST", boarding.upload],
+  [/^\/api\/boarding\/houses$/,                                         "POST", boarding.houseAdd],
+  [/^\/api\/boarding\/houses\/([0-9a-f-]{36})$/,                                      "POST", boarding.houseSave],
+  [/^\/api\/boarding\/houses\/([0-9a-f-]{36})\/close$/,                                "POST", boarding.houseClose],
+  [/^\/api\/boarding\/boarders$/,                                       "POST", boarding.add],
+  [/^\/api\/boarding\/boarders\/([0-9a-f-]{36})\/end$/,                                "POST", boarding.end],
+  [/^\/api\/boarding\/boarders\/([0-9a-f-]{36})\/put-right$/,                          "POST", boarding.putRight],
+  [/^\/api\/boarding\/boarders\/([0-9a-f-]{36})\/never$/,                              "POST", boarding.never],
+];
+
 // ── SCRBRD-124 phase 1: parent lift clubs (db/70) ─────────────────────
 /**
  * Every route calls one SECURITY DEFINER function under the caller's identity
@@ -2027,6 +2050,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   parentLinks.note, parentLinks.links,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
+  // The boarding house (db/233): the school's own office, never a platform-wide key or
+  // a support session (boarding_office()), its reads logged there; and a family's own boys.
+  boarding.list, boarding.sheet, boarding.mine,
   // The caller's own email switch and address (db/214); no child.
   email.read,
 ]);
@@ -2036,7 +2062,7 @@ const NOT_PLATFORM_LOGGED = new Set([
 // silently, in either.
 for (const h of [...PLATFORM_LOGGED.keys(), ...NOT_PLATFORM_LOGGED])
   if (typeof h !== "function") throw new Error("server.mjs: PLATFORM_LOGGED or NOT_PLATFORM_LOGGED holds a handler that is not a function (PLATFORM_CONTROLS slice 6a)");
-for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
+for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...BOARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
   if (method === "GET" && !PLATFORM_LOGGED.has(handler) && !NOT_PLATFORM_LOGGED.has(handler))
     throw new Error(`server.mjs: GET ${pattern.source} is in neither PLATFORM_LOGGED nor NOT_PLATFORM_LOGGED (PLATFORM_CONTROLS slice 6a)`);
 }
@@ -2200,7 +2226,7 @@ async function answer(req, res) {
       return;
     }
 
-    for (const [pattern, method, handler, module] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
+    for (const [pattern, method, handler, module] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...BOARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
       const m = req.method === method && pattern.exec(path);
       if (!m) continue;
       // The write side of the module gate, in the one place every write route

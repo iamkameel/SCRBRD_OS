@@ -287,6 +287,10 @@ export const CAPABILITIES = {
   // (guardian_signin_refusal(), db/215). Not user.invite, which issues codes and
   // makes accounts, and not guardian.link.manage above, which makes the link:
   // whoever made or checked a parent's link never confirms her.
+  // Where a boy sleeps is his own private record (BOARDING_HOUSE.md slice 1,
+  // db/233): the office keeps it from the school's own list, and reads it
+  // back. His family reads his own through my_boarding() and holds nothing.
+  "boarding.house.manage":       "Keep the school's boarding houses and which boys board in each",
   "guardian.signin.confirm":     "Let a listed parent in, or turn her away: confirm or decline her Google sign-in",
 
   // ── A child who must never appear in public (PUBLIC_DATA.md C5) ──
@@ -620,6 +624,7 @@ export const LEVEL = Object.freeze({
 
   "guardian.link.manage": 2,
   "guardian.signin.confirm": 1,
+  "boarding.house.manage": 2,
   // The reason is a safeguarding matter: candid, and about a child's home.
   "player.public.withhold": 3,
 
