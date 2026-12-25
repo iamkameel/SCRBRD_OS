@@ -14341,6 +14341,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- user.role.assign and guardian.link.manage), two accounts with no school
 -- (the asker, and a second adult), and a pupil of Hilton with his own
 -- account. Every name invented, every email the case's own. Returns the ids.
+-- Each case's boy has a birthday of his own: one name and one date of birth is one boy (db/223).
 CREATE OR REPLACE FUNCTION _seed_161(p_tag text) RETURNS jsonb AS $$
 DECLARE
   HIL  uuid := '11111111-1111-1111-1111-111111111111';
@@ -14349,7 +14350,7 @@ DECLARE
   p    uuid; u uuid; a uuid; k text;
 BEGIN
   INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
-  VALUES (HIL, 'U14A', 'Childname Onesixtyone', 'Onesixtyone', 161, 'batter', (sa_today() - interval '13 years')::date)
+  VALUES (HIL, 'U14A', 'Childname Onesixtyone', 'Onesixtyone', 161, 'batter', (sa_today() - interval '13 years')::date - abs(hashtext(p_tag)) % 300)
   RETURNING id INTO p;
   ids := ids || jsonb_build_object('p', p);
   INSERT INTO app_user (school_id, email, name, role) VALUES (HIL, 'v161.' || p_tag || '.office@example.invalid', 'V161 Office', 'schooladmin')
@@ -14363,7 +14364,7 @@ BEGIN
   END LOOP;
   -- The pupil: his own player row, his account, his self link (person_is_pupil(), db/57).
   INSERT INTO player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
-  VALUES (HIL, 'U16A', 'Pupil Onesixtyone', 'Onesixtyone', 162, 'bowler', (sa_today() - interval '16 years')::date)
+  VALUES (HIL, 'U16A', 'Pupil Onesixtyone', 'Onesixtyone', 162, 'bowler', (sa_today() - interval '16 years')::date - abs(hashtext(p_tag)) % 300)
   RETURNING id INTO p;
   INSERT INTO app_user (school_id, email, name, role, player_id)
   VALUES (HIL, 'v161.' || p_tag || '.pupil@example.invalid', 'V161 Pupil', 'player', p) RETURNING id INTO u;
@@ -41259,7 +41260,10 @@ $v49$;
     PERFORM _assert((_row_72(D, 'home')).resolved_result_hash = (SELECT result_hash FROM match_result(U1))
                     AND (_row_72(D, 'home')).resolved_school_id = WES AND (_row_72(D, 'home')).conflict_at IS NULL,
       'db/72 (reresolve): the row was not re-resolved to the new result');
-    PERFORM _assert(_notices_72(D) = 3, format('db/72 (reresolve): %s knockout notice(s), not three (both schools, the organiser)', _notices_72(D)));
+    -- The sides are told by match_change_told() (db/219), once each, and nobody of a day gone by, as this final's is;
+    -- tools/smoke-progression.mjs holds the final still to come: the side in, the side it meets, the side out, and why.
+    PERFORM _assert((SELECT (m.starts_at <= now()) = (_notices_72(D) = 1) FROM match m WHERE m.id = D),
+      format('db/72 (reresolve): %s knockout notice(s), not the organiser''s alone for a day gone by', _notices_72(D)));
     SELECT * INTO r FROM match_result_decision_withdraw(dec, 'entered against the wrong semi-final');
     PERFORM _assert(r.ok AND _sides_72(D) = 'HIL 1XI v WES 2XI', format('db/72 (decision): withdrawing the award left the final as %s', _sides_72(D)));
 
