@@ -55814,7 +55814,9 @@ select g.id as link_id, player_school(g.player_id) as school_id, g.player_id,
       format('§112 (moves): postponed → abandoned reads %s', got));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _as(GB);
-    SELECT count(*) INTO n FROM notification WHERE subject_id = F6 AND kind = 'fixture';
+    -- Beside them, once, that it moved to 10:00 above (db/219).
+    PERFORM _assert((SELECT count(*) FROM notification WHERE subject_id = F6 AND title = 'Changed · U18F v V133 Off Again') = 1, '§112 (told): the U18F''s guardian is not told, once, that f6 moved');
+    SELECT count(*) INTO n FROM notification WHERE subject_id = F6 AND kind = 'fixture' AND title NOT LIKE 'Changed · %';
     PERFORM _assert(n = 2 AND EXISTS (SELECT 1 FROM notification WHERE subject_id = F6
                                        AND title = 'Called off · U18F v V133 Off Again'
                                        AND body = 'U18F v V133 Off Again (' || to_char(t + 20, 'Dy FMDD Mon') || ') is called off and will not be replayed.'),
