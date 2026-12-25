@@ -35,6 +35,7 @@ import { scoresItHere } from "../lib/enterScoring.js";
 import { useDutyScorerHere, useLogOnThisPhone } from "../lib/scoringHere.js";
 import { LastMatch } from "./cockpit/RecentMatches.jsx";
 import { NeedsYou } from "./needsyou.jsx";
+import { GroundDecide } from "./grounds/worddecide.jsx";
 import { DsoCard } from "./family/dso.jsx";
 import { useFollowed } from "../lib/follow.js";
 import { useMatchCards } from "../lib/matchCards.js";
@@ -684,8 +685,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
       // His side plays today and has not started: the match card leads, and Needs you sits under it (§3.3). A match
       // already live keeps its board above both.
       needsYouAfterNext={!!(signedIn() && next && isMatchDay(next, Date.now()) && cockpitGate(assignments, next))}
-      needsYou={signedIn() ? <NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
-        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/> : null}
+      needsYou={signedIn() ? <><GroundDecide matches={MATCHES} onNav={onNav}/><NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
+        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/></> : null}
       nextFold={signedIn() && next ? <MatchDayCard matches={MATCHES} onNav={onNav} only={next.id}/> : null}
       matchDay={signedIn() ? <MatchDayCard matches={MATCHES} onNav={onNav} skip={next?.id ?? null}/> : null}
       lastMatch={signedIn() ? <><LastMatch matches={MATCHES} role={role} onNav={onNav}/><RecentMatches matches={MATCHES} onNav={onNav}/></> : null}

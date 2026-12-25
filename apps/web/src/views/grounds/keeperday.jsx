@@ -2,18 +2,19 @@
  * The ground staff's own screen (docs/design/GROUND_STAFF.md §2.1, slice 0): the week on his grounds, "Can't be played
  * on" and "Open again", the ground now, and the pitch report, in taps, on a phone, with one bar of signal.
  *
- * FIVE READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, and pitch_report for a fixture
- * whose report he opens. None of them holds a player. A fixture is its sides and its time.
+ * SIX READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, and pitch_report
+ * for a fixture whose report he opens. None of them holds a player. A fixture is its sides and its time.
  *
- * FOUR WRITES, all routes that stood before it: a closure made and removed, the ground's standing record, the pitch
+ * FIVE WRITES: his word (db/221), and four that stood before it: a closure made and removed, the ground's standing record, the pitch
  * report. facility.manage at the ground's school decides each, in Postgres; the buttons are left off where he does not
  * hold it, as a courtesy. What he taps is kept on the phone first and then sent (lib/groundKept.js), and what is sent
  * is the whole row as it stands with his taps over it, so nothing he left alone is blanked.
  *
- * IT TELLS NOBODY, and says so: "ready", "in doubt" and the notices are slice 1, and he still phones the office. It
- * also says that the school sees what he records, with his name (Kameel, 25 Dec 2026).
+ * HIS WORD (slice 1): Ready, Not yet and when he looks again, Can't play and why, for a ground with a fixture today or
+ * tomorrow that has not been tossed. It says who is told before it goes. It never calls a match off: the school does.
+ * The screen says that the school sees what he records, with his name (Kameel, 25 Dec 2026).
  *
- * WHO UNDOES WHAT: a closure, by "Open again" here or "Remove" on the ground's page (Fixture slots); the ground's
+ * WHO UNDOES WHAT: a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open again" here or "Remove" on the ground's page (Fixture slots); the ground's
  * record and a pitch report, by saving again, here or, for the report, on the desk form (FieldsView).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -28,7 +29,8 @@ import { Badge, Card, EmptyState } from "../../ui/primitives.jsx";
 import {
   clashesOn, closuresOn, dayLoad, downFor, groundStatus, groundWords, isOff, minutesWords, nextAfter, onGround, severalDays, standsAt, untilTonight, weekFrom,
 } from "../../lib/groundsDay.js";
-import { dropKept, keepChanges, keepClosure, keptFor, onKept, sendKept, tapped, unrefuse, stillToSend } from "../../lib/groundKept.js";
+import { lookAgain, refreshGroundWords, useGroundWords, wordAt } from "../../lib/groundWord.js";
+import { dropKept, keepChanges, keepClosure, keepWord, keptFor, onKept, sendKept, tapped, unrefuse, stillToSend } from "../../lib/groundKept.js";
 import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./groundday.jsx";
 import { BIG_TARGET, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
@@ -44,14 +46,16 @@ const ROLLERS = [opt("none", "None", "ban"), opt("light", "Light", "light"), opt
 const OUTFIELD = [...SPEED, opt("fast", "Fast", "quick")];
 /** Why it cannot be played on: the word he taps, its picture, and the closure's reason as everyone else reads it. */
 const WHY = [
-  { word: "Standing water", picture: "waves" },
-  { word: "Soft", picture: "soft", reason: "Too soft" },
-  { word: "Unsafe surface", picture: "triangle-alert" },
-  { word: "No water", picture: "nowater" },
-  { word: "Other", picture: "circle-help", reason: "Can't be played on. Ask the ground staff" },
+  { word: "Standing water", picture: "waves", code: "standing_water" },
+  { word: "Soft", picture: "soft", reason: "Too soft", code: "soft" },
+  { word: "Unsafe surface", picture: "triangle-alert", code: "unsafe" },
+  { word: "No water", picture: "nowater", code: "no_water" },
+  { word: "Other", picture: "circle-help", reason: "Can't be played on. Ask the ground staff", code: "other" },
 ];
 
 const REFUSED = {
+  day_invalid: "It was said for a day that is too far off, or gone.",
+  next_invalid: "The time you said you will look again has passed. Say it again.",
   not_permitted: "The server says you may not change this one.",
   no_such_match: "That fixture is no longer there.",
   empty_report: "There is nothing left to record. Say at least one thing.",
@@ -82,14 +86,16 @@ const wireFor = (/** @type {string} */ who) => {
 function useKept() {
   const who = (signedIn() && profile()?.user?.id) || "demo";
   const [kept, setKept] = useState(() => keptFor(who));
-  const [gone, setGone] = useState(/** @type {{ pitch: Record<string, any>, ground: Record<string, any>, closure: Record<string, any> }} */ ({ pitch: {}, ground: {}, closure: {} }));
+  const [gone, setGone] = useState(/** @type {{ pitch: Record<string, any>, ground: Record<string, any>, closure: Record<string, any>, word: Record<string, any> }} */ ({ pitch: {}, ground: {}, closure: {}, word: {} }));
   const wire = useMemo(() => wireFor(who), [who]);
+  const [saidOnce, setSaidOnce] = useState(0);
   useEffect(() => { setKept(keptFor(who)); return onKept(() => setKept(keptFor(who))); }, [who]);
   const send = useCallback(async () => {
     if (who === "demo") return;
     const sent = await sendKept(who, wire);
+    if (sent.some((s) => s.kind === "word")) { refreshGroundWords(); setSaidOnce((n) => n + 1); }
     if (sent.length) setGone((g) => {
-      const next = { pitch: { ...g.pitch }, ground: { ...g.ground }, closure: { ...g.closure } };
+      const next = { pitch: { ...g.pitch }, ground: { ...g.ground }, closure: { ...g.closure }, word: { ...g.word } };
       for (const s of sent) {
         if (s.kind === "closure") next.closure[s.row.id] = { ...s.row, groundId: s.id };
         else next[s.kind][s.id] = { row: s.row, stood: s.stood };
@@ -105,7 +111,7 @@ function useKept() {
     const t = setInterval(send, 30000);
     return () => { window.removeEventListener("online", send); clearInterval(t); };
   }, [waits, send]);
-  return { who, kept, gone, send, wire };
+  return { who, kept, gone, send, wire, saidOnce };
 }
 
 const FIELD_WORDS = { surface: "surface", pace: "pace", favours: "favours", coversOn: "covers", notes: "the note", roller: "roller", outfield: "outfield",
@@ -221,10 +227,13 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const { rows: GROUNDS } = useLive("grounds", role, nonce);
   const conditions = useLive("ground_conditions", role, nonce);
   const closureRead = useGroundClosures(GROUNDS, nonce);
-  const { who, kept, gone, send, wire } = useKept();
+  const { who, kept, gone, send, wire, saidOnce } = useKept();
+  const WORDS = useGroundWords();
+  // A word opens or closes the ground on the server: read the closures again once one has gone.
+  useEffect(() => { if (saidOnce) setNonce((n) => n + 1); }, [saidOnce]);
   const [picked, setPicked] = useState(/** @type {string | null} */ (null));
   // The one form or question open, and the one quiet ground opened out.
-  const [open, setOpen] = useState(/** @type {{ what: "pitch" | "ground" | "why" | "sure", id: string } | null} */ (null));
+  const [open, setOpen] = useState(/** @type {{ what: "pitch" | "ground" | "why" | "sure" | "again", id: string } | null} */ (null));
   const [wideId, setWideId] = useState(/** @type {string | null} */ (null));
   const [lifted, setLifted] = useState(/** @type {string[]} */ ([]));
   const [trouble, setTrouble] = useState(/** @type {{ id: string, words: string } | null} */ (null));
@@ -265,6 +274,11 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const shut = (/** @type {any} */ g, /** @type {any} */ why) => {
     const at = Date.now();
     keepClosure(who, g.id, { ...untilTonight(at), reason: why.reason ?? why.word }, at);
+    setOpen(null); setTrouble(null); send();
+  };
+  /** His word for a ground on the day in front of him: kept here first, then sent. */
+  const say = (/** @type {any} */ g, /** @type {any} */ w) => {
+    keepWord(who, { groundId: g.id, day, ...w }, Date.now());
     setOpen(null); setTrouble(null); send();
   };
   const lift = async (/** @type {any} */ g, /** @type {any} */ c) => {
@@ -318,6 +332,12 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
     const held = heldNow(g.id);
     const words = groundWords({ ...held, ...kept.ground[g.id]?.changes }, today, dayWords);
     const may = mayKeep(g.school);
+    // The fixtures his word speaks for today or tomorrow (the server's list: scheduled, not tossed), and what stands.
+    const spoken = WORDS.filter((w) => w.day === day && w.word !== "off" && fixtures.some((m) => m.id === w.matchId)).map((w) => wordAt(w, nowMs));
+    const waiting = Object.entries(kept.word).map(([id, e]) => ({ id, ...e })).filter((e) => e.groundId === g.id && e.day === day).sort((a, b) => a.at - b.at);
+    const says = may && (spoken.length > 0 || waiting.length > 0);
+    const lookTimes = lookAgain(nowMs, day);
+    const told = "The school, both sides' families, the visiting coach and the umpires";
     const unread = closureRead.ready && signedIn() && g.live !== false && !closureRead.byGround[g.id];
     return (
       <>
@@ -325,7 +345,8 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         {closuresOn(closures, day).map((c) => (
           <div key={c.id} style={{ marginBottom: "12px" }}>
             <p data-testid="gk-closure" style={sayStyle({ fontSize: "16px", fontWeight: 600 })}>Closed {closureWords(c)}: {c.reason}</p>
-            {may && (is("sure", c.id)
+            {/* What his "Can't play" closed is opened by his next word, so the two never disagree. */}
+            {may && !(says && spoken.some((w) => w.closureId === c.id)) && (is("sure", c.id)
               ? <>
                   <p style={sayStyle()}>Opening the ground removes all of this closure.</p>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
@@ -337,6 +358,34 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
           </div>
         ))}
         {where("closure", g.id, "gk-closure")}
+        {says && (
+          <div role="group" aria-label={`Is ${g.name} ready?`} data-testid="gk-word" style={{ marginBottom: "16px" }}>
+            <h3 style={{ fontFamily: D.head, fontSize: "18px", fontWeight: 800, color: D.textPrimary, margin: "0 0 6px" }}>Is it ready?</h3>
+            {spoken[0] && <p role="status" data-testid="gk-word-stands" style={sayStyle({ fontSize: "16px", fontWeight: 600 })}>{spoken[0].sentence}</p>}
+            {waiting.map((e) => <div key={e.id}>
+              {!e.refused && <p style={sayStyle()}>{e.word === "ready" ? "Ready" : e.word === "cant" ? "Can't play" : `Not yet, ${saClock(e.nextAt)}`}</p>}
+              <Where entry={e} sent={null} name="gk-word" onRetry={() => { unrefuse(who, "word", e.id); send(); }} onDrop={() => dropKept(who, "word", e.id)}/>
+            </div>)}
+            {is("again", g.id) ? (
+              <div role="group" aria-label="When will you look again?" data-testid="gk-again">
+                <p style={sayStyle({ fontWeight: 700 })}>When will you look again?</p>
+                <p style={sayStyle()}>{told} are told it is in doubt.</p>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                  {lookTimes.map((t) => <BigButton key={t.key} data-testid={`gk-again-${t.key}`} onClick={() => say(g, { word: "not_yet", nextAt: new Date(t.at).toISOString() })}>{t.word}</BigButton>)}
+                  <BigButton onClick={() => setOpen(null)}>Cancel</BigButton>
+                </div>
+              </div>
+            ) : !is("why", g.id) && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <PictureButton picture="check" word="Ready" on={spoken[0]?.word === "ready"} onClick={() => say(g, { word: "ready" })} testid="gk-ready"/>
+                <PictureButton picture="clock" word="Not yet" on={spoken[0]?.word === "not_yet"} onClick={() => setOpen({ what: "again", id: g.id })} testid="gk-not-yet"/>
+                <div style={{ gridColumn: "1 / -1", display: "grid" }}>
+                  <PictureButton picture="ban" word="Can't play" on={spoken[0]?.word === "cant"} onClick={() => setOpen({ what: "why", id: g.id })} testid="gk-cant-play"/>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {trouble?.id === g.id && <p role="alert" data-testid="gk-trouble" style={sayStyle({ color: textOn(D.rose) })}>{trouble.words}</p>}
         {clashesOn(g, ctx).map((c) => (
           <p key={c} role="status" data-testid="gk-clash" style={sayStyle({ fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {c}</p>
@@ -350,16 +399,17 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         {is("ground", g.id) && <GroundTaps ground={g} held={held} entry={kept.ground[g.id]} unread={!!conditions.error && !held} today={today} onSave={keep("ground", g.id)} onClose={() => setOpen(null)}/>}
         {is("why", g.id) && (
           <div role="group" aria-label="Why can't it be played on?" data-testid="gk-why" style={{ marginBottom: "12px" }}>
-            <p style={sayStyle({ fontWeight: 700 })}>Why? One tap closes it until tonight.</p>
+            <p style={sayStyle({ fontWeight: 700 })}>{says ? "Why can't it be played on?" : "Why? One tap closes it until tonight."}</p>
+            {says && <p style={sayStyle()}>{told} are told it is in doubt, and the ground is closed for the day. The school decides whether the match is off.</p>}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              {WHY.map((w) => <PictureButton key={w.word} picture={w.picture} word={w.word} onClick={() => shut(g, w)} testid={`gk-why-${w.picture}`}/>)}
+              {WHY.map((w) => <PictureButton key={w.word} picture={w.picture} word={w.word} onClick={() => (says ? say(g, { word: "cant", reason: w.code }) : shut(g, w))} testid={`gk-why-${w.picture}`}/>)}
               <PictureButton picture="undo-2" word="Cancel" onClick={() => setOpen(null)} testid="gk-why-cancel"/>
             </div>
           </div>
         )}
         <div style={{ display: "grid", gap: "8px" }}>
           {may && !is("ground", g.id) && <BigButton data-testid="gk-open-now" onClick={() => setOpen({ what: "ground", id: g.id })}><Picture name="heavy" size={24}/>The ground now</BigButton>}
-          {may && day === today && !is("why", g.id) && !kept.closure[g.id] && !closures.some((c) => standsAt(c, nowMs)) && (
+          {may && !says && day === today && !is("why", g.id) && !kept.closure[g.id] && !closures.some((c) => standsAt(c, nowMs)) && (
             <BigButton kind="stop" data-testid="gk-cant-play" onClick={() => setOpen({ what: "why", id: g.id })}><Picture name="ban" size={22}/>Can't be played on</BigButton>)}
           {onOpenGround && <BigButton data-testid="gk-open-ground" onClick={() => onOpenGround(g.id)}>{may ? "Close it on another day" : `Open ${g.name}`}</BigButton>}
         </div>
@@ -373,7 +423,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         {day === today ? "Today's grounds" : "Your grounds"}
       </h1>
       <p data-testid="gk-day-words" style={sayStyle({ marginBottom: "6px" })}>{dayWords(day)}</p>
-      <p data-testid="gk-tells-nobody" style={sayStyle({ fontWeight: 700, marginBottom: "4px" })}>This tells nobody yet. Still phone the office.</p>
+      <p data-testid="gk-who-is-told" style={sayStyle({ fontWeight: 700, marginBottom: "4px" })}>Your word on a ground goes to the school and both sides. The rest is for the school's record.</p>
       <p data-testid="gk-school-sees" style={sayStyle({ marginBottom: "14px" })}>The school sees what you record here, with your name.</p>
 
       {loading && !MATCHES.length && <EmptyState loading what="this week's matches"/>}

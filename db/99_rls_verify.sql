@@ -30874,6 +30874,26 @@ BEGIN
 END $$ LANGUAGE plpgsql;
 -- └── db/220 (section 200) helpers ──────────────────────────────────────
 
+-- ┌── db/221 (section 201) helpers ─────────────────────────────────────────
+-- The ground staff's word. People are §190's kind (_v212_role(), tags starting g),
+-- at schools of their own (v212-g, v212-gg).
+CREATE OR REPLACE FUNCTION _v221_say(p_tag text, p_word text, p_next interval DEFAULT NULL, p_held interval DEFAULT '0', p_key uuid DEFAULT NULL, p_day integer DEFAULT 1) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT code || '/' || stands FROM ground_word_say(coalesce(p_key, gen_random_uuid()), (_v212_sql('SELECT id FROM ground WHERE name = ''V221 Oval'''))::uuid,
+    sa_today() + p_day, p_word, now() - p_held + p_next, CASE WHEN p_word = 'cant' THEN 'soft' END, (extract(epoch FROM p_held) * 1000)::bigint)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v221_reads(p_tag text, p_match uuid) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT coalesce((SELECT w.word || '|' || w.sentence || '|' || coalesce(w.said_by, '-') || '|' || w.decide
+    FROM ground_word_now(ARRAY(SELECT m.id FROM match m WHERE m.id = p_match)) w), 'nothing')
+$$ LANGUAGE sql;
+/** The word notices a fixture has, open and taken back. */
+CREATE OR REPLACE FUNCTION _v221_told(p_match uuid) RETURNS text AS $$
+  SELECT _v212_sql(format('SELECT count(*) FILTER (WHERE n.retracted_at IS NULL) || ''/'' || count(*) FROM ground_word_notice k JOIN notification n ON n.id = k.notification_id WHERE k.match_id = %L', p_match))
+$$ LANGUAGE sql;
+-- └── db/221 (section 201) helpers ─────────────────────────────────────────
+
+
 -- ┌── Section timing (Kameel, 25 Nov 2026) ─────────────────────────────
 -- CI's verifier ran for two to three and a half hours with no output at all,
 -- so nobody could say which sections were slow. Each section of the DO block
@@ -35557,7 +35577,9 @@ BEGIN
     -- match_no_live_score (db/195, D5): fixture.read at either end, a family's
     -- own ends, or the public page served; one boolean (no ball, no pen, an
     -- hour past the start), the same for every reader, nothing about anyone.
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
+    -- ground_word_tell (db/221): asks nothing. fixture.read is what its two notices
+    -- require of a reader; the owner's alone, and no caller reaches it.
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
                              || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,progression_check,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_fixture_driver_only',
@@ -72440,6 +72462,91 @@ $m130$;
   PERFORM _v220_nobody();
   PERFORM set_config('app.user_id', '', true);
   -- └── db/220 (section 200) ─────────────────────────────────────────
+
+  -- ┌── db/221 (section 201) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§201 The groundsman''s word (db/221)');
+  DECLARE
+    sch uuid; oth uuid; g uuid; pit uuid; m uuid; m2 uuid; k uuid := gen_random_uuid(); w uuid; v text; n int; t text;
+  BEGIN
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V221 Home', 'v212-g'), (gen_random_uuid(), 'V221 Away', 'v212-gg'), (gen_random_uuid(), 'V221 Third', 'v212-ggg')$q$);
+    sch := _v212_school('g'); oth := _v212_school('gg');
+    PERFORM _v212_role('gman', 'facilities', sch); PERFORM _v212_role('gdir', 'dos', sch); PERFORM _v212_role('gcoach', 'coach', sch);
+    PERFORM _v212_role('gaway', 'coach', oth); PERFORM _v212_role('gman2', 'facilities', oth); PERFORM _v212_role('gthird', 'coach', _v212_school('ggg'));
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V221 Oval'')', sch));
+    g := _v212_sql('SELECT id FROM ground WHERE name = ''V221 Oval''')::uuid;
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name, parent_id) VALUES (%L, ''V221 Strip'', %L)', sch, g));
+    pit := _v212_sql('SELECT id FROM ground WHERE name = ''V221 Strip''')::uuid;
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status) VALUES
+      (%L, ''1XI'', %L, ''1XI'', ''V221 Away'', %L, (sa_today() + 1 + time ''09:00'') AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled'')', sch, oth, pit));
+    m := _v212_sql(format('SELECT id FROM match WHERE ground_id = %L', pit))::uuid;
+
+    -- (closed) no table is reached, no body deletes a word or writes a match, and nothing is a new capability.
+    FOREACH t IN ARRAY ARRAY['ground_word', 'ground_word_stand', 'ground_word_closure', 'ground_word_notice'] LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', t, 'SELECT, INSERT, UPDATE, DELETE'), format('§201 (closed): %s', t));
+    END LOOP;
+    SELECT count(*) INTO n FROM pg_proc p WHERE p.prosrc ~* '(DELETE\s+FROM|UPDATE)\s+ground_word(_stand|_notice)?\y' OR (p.proname ~ '^ground_word' AND p.prosrc ~* 'UPDATE\s+match\y');
+    PERFORM _assert(n = 0, '§201 (closed): a body edits a word, or writes a match');
+
+    -- (silence) no word is never ready and never off.
+    PERFORM _assert(_v221_reads('gcoach', m) = 'nothing' OR _v221_reads('gcoach', m) IS NULL, '§201 (silence): a word nobody said');
+    PERFORM _assert((SELECT sentence FROM ground_word_now(ARRAY[m])) = 'No word yet from the ground.', '§201 (silence): the sentence');
+
+    -- (who) his to say, at his own school's ground.
+    PERFORM _assert(_v221_say('gman2', 'ready') = 'not_permitted/false' AND _v221_say('gcoach', 'ready') = 'not_permitted/false', '§201 (who): somebody else said it');
+    PERFORM _assert(_v221_say('gman', 'ready', p_day => 2) = 'day_invalid/false' AND _v221_say('gman', 'not_yet') = 'next_invalid/false', '§201 (who): a day too far, or no time given');
+
+    -- (not yet) said of the field, heard on its pitch: one sentence, both sides told, no name but at the school that keeps it.
+    PERFORM _assert(_v221_say('gman', 'not_yet', '10 minutes', p_key => k) = 'done/true' AND _v221_say('gman', 'not_yet', '10 minutes', p_key => k) = 'already/true', '§201 (not yet): said, and sent again');
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM ground_word') = '1', '§201 (not yet): a resend made two');
+    v := split_part(_v221_reads('gdir', m), '|', 2);
+    PERFORM _assert(v LIKE 'In doubt: next word from the ground at %', format('§201 (not yet): %s', v));
+    PERFORM _assert(_v221_reads('gdir', m) = 'not_yet|' || v || '|V212 Gman|true', '§201 (not yet): the director');
+    PERFORM _assert(_v221_reads('gcoach', m) LIKE 'not_yet|' || v || '|-|%', '§201 (not yet): the home coach');
+    PERFORM _assert(_v221_reads('gaway', m) = 'not_yet|' || v || '|-|false', '§201 (not yet): the visiting coach');
+    PERFORM _assert(_v221_reads('gthird', m) IS NULL OR _v221_reads('gthird', m) = 'nothing', '§201 (not yet): a third school');
+    PERFORM _assert(_v221_told(m) = '2/2', '§201 (not yet): both sides told');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT n.kind || n.urgency || n.scope_level || (n.recipient_id IS NULL) || (n.subject_person_id IS NULL), '','') FROM notification n JOIN ground_word_notice k ON k.notification_id = n.id WHERE k.match_id = %L', m)) = 'fixturemediumteamtruetrue', '§201 (not yet): the notice names or addresses somebody');
+
+    -- (order) one kept on a phone is recorded and never overtakes.
+    PERFORM _assert(_v221_say('gman', 'ready', p_held => '1 minute') = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
+
+    -- (late) the time passes: silence, neither ready nor off.
+    PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''2 hours'', next_at = now() - interval ''1 minute'' WHERE word = ''not_yet''');
+    PERFORM _assert(_v221_reads('gcoach', m) LIKE 'not_yet|No word yet from the ground. It was due at %', '§201 (late): what a missed time says');
+    PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready''');
+
+    -- (can't) in doubt, closed for that day, the earlier notices gone, and the match as it was.
+    PERFORM _assert(_v221_say('gman', 'cant') = 'done/true' AND _v221_reads('gaway', m) LIKE 'cant|In doubt: the ground can''t be played on. The school is deciding.|-|%', '§201 (can''t): the sentence');
+    PERFORM _assert(_v221_told(m) = '2/4' AND _v212_sql(format('SELECT status FROM match WHERE id = %L', m)) = 'scheduled', '§201 (can''t): the notices, and the match''s status');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) || reason FROM ground_closure WHERE ground_id = %L GROUP BY reason', g)) = '1Too soft', '§201 (can''t): the closure');
+
+    -- (wait) the decider's, on the word he was shown.
+    w := _v212_sql('SELECT id FROM ground_word WHERE word = ''cant''')::uuid;
+    PERFORM _v212_in('gman');  PERFORM _assert(ground_word_wait(m, w) = 'not_permitted', '§201 (wait): the ground staff decided');
+    PERFORM _v212_in('gaway'); PERFORM _assert(ground_word_wait(m, w) = 'not_permitted', '§201 (wait): the visitors decided');
+    PERFORM _v212_in('gdir');  PERFORM _assert(ground_word_wait(m, k) = 'word_moved' AND ground_word_wait(m, w) = 'done' AND ground_word_wait(m, w) = 'already', '§201 (wait): the director');
+    PERFORM _assert(_v221_reads('gaway', m) LIKE 'cant|In doubt: the ground can''t be played on. The school is waiting for the next word.|-|%' AND _v221_told(m) = '2/4', '§201 (wait): what is read');
+
+    -- (off) the school's act: "Off" for everybody, and his notices are gone. Back on: in doubt again.
+    PERFORM _v212_do(format('UPDATE match SET status = ''abandoned'' WHERE id = %L', m));
+    PERFORM _assert(_v221_reads('gaway', m) LIKE 'off|Off: the ground can''t be played on.|-|%' AND _v221_told(m) = '0/4', '§201 (off): the sentence and the notices');
+    PERFORM _v212_do(format('UPDATE match SET status = ''scheduled'' WHERE id = %L', m));
+    PERFORM _assert(_v221_told(m) = '2/6', '§201 (off): back on, and nobody told it is in doubt');
+
+    -- (ready) opens what his word closed, clears the doubt, and wakes nobody.
+    PERFORM _assert(_v221_say('gman', 'ready') = 'done/true' AND _v221_reads('gaway', m) LIKE 'ready|The ground is ready, said at %', '§201 (ready): the sentence');
+    PERFORM _assert(_v221_told(m) = '2/8' AND _v212_sql(format('SELECT count(*) FROM ground_closure WHERE ground_id = %L', g)) = '0', '§201 (ready): the notices and the closure');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT n.urgency, '','') FROM notification n JOIN ground_word_notice k ON k.notification_id = n.id WHERE k.match_id = %L AND n.retracted_at IS NULL', m)) = 'low', '§201 (ready): pushed');
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM ground_word') = '4', '§201 (ready): a word went missing');
+
+    -- (toss) from the toss the ground is the umpires': no sentence of his, and his notices go.
+    PERFORM _v212_do(format('INSERT INTO match_toss (match_id, won_by, decision) VALUES (%L, ''home'', ''bat'')', m));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM ground_word_now(ARRAY[m])) AND _v221_told(m) = '0/8', '§201 (toss): he still speaks for it');
+    PERFORM _assert(public_ground_word(m) IS NULL, '§201 (public): a fixture nobody published');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/221 (section 201) ─────────────────────────────────────────
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();

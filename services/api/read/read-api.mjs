@@ -3604,6 +3604,24 @@ export const READ_QUERIES = {
   },
 
   /**
+   * The groundsman's word (db/221): one sentence for each fixture of today and
+   * tomorrow the reader can read, never a child. The ids are chosen under
+   * his own policies on `match`; who said it comes back only to the ground's
+   * keepers and the director. No row for a fixture that has been tossed.
+   */
+  ground_words: {
+    text: `select match_id as "matchId", ground_id as "groundId", for_day::text as day, word_id as "wordId", word, sentence,
+                  said_at as "saidAt", next_at as "nextAt", lapsed, reason, said_by as "saidBy", stood_at as "stoodAt",
+                  stood_by as "stoodBy", decide, closure_id as "closureId"
+             from ground_word_now(array(
+                    select m.id from match m
+                     where m.status in ('scheduled', 'abandoned', 'postponed')
+                       and m.starts_at >= sa_today()::timestamp at time zone 'Africa/Johannesburg'
+                       and m.starts_at < (sa_today() + 2)::timestamp at time zone 'Africa/Johannesburg'))`,
+    params: () => [],
+  },
+
+  /**
    * Career figures, derived from the ball log and never stored.
    *
    * The scope is the point, not a caveat. These read ball_event_live, which is

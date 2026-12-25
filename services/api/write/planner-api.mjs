@@ -45,6 +45,8 @@ import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, Handler, Db } from "../api-types.mjs" */
 /** @import { Plan, PlanWindow, PlanKnown, PlanLock, PlanRules, PlannedFixture, PairedFixture, PlanSide } from "@scrbrd/scoring/planner" */
 
+/** The word's refusals (db/221), by status; anything else is a 422. @type {Record<string, number>} */
+const WORD_STATUS = { not_permitted: 403, no_such_ground: 404, word_moved: 409 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // An instant must say which zone it is in, as the engine requires.
@@ -780,6 +782,41 @@ export function plannerRoutes({ pool, secret }) {
       return runAsPrincipal(pool, secret, as(req), async (client) => {
         const { rows } = await client.query(`delete from ground_closure where id = $1 returning id`, [id]);
         if (!rows.length) throw err("not_permitted", 403);
+        return { ok: true };
+      });
+    }),
+
+    // POST /api/grounds/:id/word { key, day, word, nextAt?, reason?, heldMs } → { wordId, saidAt, stands }
+    //   The groundsman's word (db/221): ready, not_yet (with when he looks again) or cant (with why). `key` is made
+    //   on the phone, so a resend is one word; `heldMs` is how long the phone kept it. `stands` is false for one that
+    //   arrived after a newer word. It never touches the match.
+    //   refusals: not_permitted, no_such_ground, word_invalid, day_invalid, next_invalid
+    wordSay: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      if (!UUID.test(String(b.key ?? "")) || typeof b.word !== "string") throw err("word_invalid", 400);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.day ?? "")) || Number.isNaN(Date.parse(b.day))) throw err("day_invalid", 400);
+      const next = b.nextAt == null ? null : instantOf(b.nextAt, "next_invalid");
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(
+          `select code, word_id, said_at, stands from ground_word_say($1, $2, $3, $4, $5, $6, $7)`,
+          [b.key, id, b.day, b.word, next, typeof b.reason === "string" ? b.reason : null, Math.min(held, 7 * 86400000)]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, WORD_STATUS[r.code] ?? 422);
+        return { wordId: r.word_id, saidAt: r.said_at, stands: r.stands };
+      });
+    }),
+
+    // POST /api/matches/:id/ground-word/wait { wordId } → { ok }
+    //   The decider lets the match stand on "can't be played on", until the next word. Calling it off or moving it is
+    //   POST /api/fixtures/:id, as it always was. refusals: not_permitted, word_moved (409: a newer word, or it is off)
+    wordWait: handle(async (req) => {
+      const id = idOf(req);
+      const word = String((req.body || {}).wordId ?? "");
+      if (!UUID.test(word)) throw err("word_moved", 400);
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select ground_word_wait($1, $2) as code`, [id, word]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, WORD_STATUS[r.code] ?? 422);
         return { ok: true };
       });
     }),
