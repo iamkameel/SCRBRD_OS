@@ -15,7 +15,7 @@ import { useFix } from "./lib/fixNote.js";
 import { THING_PAGE, teamId, thingOf, thingPath } from "./lib/things.js";
 import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
-import { canScore, holdsCapability, scoped } from "./rbac/index.js";
+import { canScore, holdsCapability, loadDemo, scoped } from "./rbac/index.js";
 import { api, forgetReads, signedIn, timeIsUp } from "./lib/api.js";
 import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, ranOut } from "./lib/standing.js";
 import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
@@ -133,6 +133,9 @@ const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "Jo
 // What a phone kept signed in shows while nobody answers it; the words alone if that cannot be fetched.
 const Still = () => <main role="status" data-testid="opening" style={{padding:"24px",fontFamily:D.body,fontSize:"16px",color:D.textPrimary}}>You are still signed in.</main>;
 const Opening = lazy(() => import("./shell/Opening.jsx").then((m) => ({ default: m.Opening }), () => ({ default: Still })));
+// The demonstration's rows (rbac/demo.js), asked for at once where somebody chose the demo here: a refresh in it.
+// The sign-in page has fetched them before it lets anybody in (auth/LoginPage.jsx).
+if (inDemo()) void loadDemo();
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
 // The sign-in page's card for a match this phone holds: fetched where there is one, and beforehand for anybody who
@@ -632,6 +635,7 @@ export default function SCRBRD_OS() {
     let cancelled = false;
     (async () => {
       const s = wasOn.current = await loadSession();
+      if (inDemo()) await loadDemo();
       if (cancelled) return;
       // Beside the pad, never before it: what follows opens it from what this phone holds.
       if (opening) openAgain.current();

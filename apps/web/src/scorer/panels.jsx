@@ -4,7 +4,6 @@ import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { overEnded, rulesOf } from "@scrbrd/scoring";
 import { nameBook } from "../lib/matchCentre.js";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
-import { can } from "../rbac/index.js";
 import { CX, CY, LEGEND_KEYS, LK_COLS, R_BND, R_IN, R_MID, R_PITCH, SEGS, areaWords, ballAngle, frameOf, frameSeg, heatColor, lineKey, pieSlice, ringArc, tapAt, toXY, wagEnd } from "./field.js";
 import { FieldLabels, MIRROR_NOTE, fieldSentence } from "./fieldLabels.jsx";
 import { RR, fmtOv, SR } from "./format.js";

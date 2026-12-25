@@ -24,7 +24,7 @@ import { sidesLine } from "../lib/matchCentre.js";
  * matched nothing since the API replaced the mock.
  *
  * NO MOCK FALLBACK. `seasons` has no demo data behind it (there is no entry
- * for it in rbac/index.js's RESOURCE table) precisely so a signed-out visitor
+ * for it in rbac/records.js's RESOURCE table) precisely so a signed-out visitor
  * cannot be shown a year that came from nowhere; this view makes that
  * explicit rather than leaving it to an empty list nobody explained.
  */

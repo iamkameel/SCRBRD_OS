@@ -5,7 +5,7 @@ import { boardInnings, commentaryByOver, inningsBreak, oversOf, shownName, targe
 import { Board, chipFill } from "../../ui/board.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { aboutWhom, boardInsights } from "../../scorer/signals.js";
-import { InningsToggle } from "./scorecard.jsx";
+import { InningsToggle } from "./inningsToggle.jsx";
 import { CardHead, Panel, Quiet, SideName } from "./bits.jsx";
 import { Highlights, MomentMark, OverSummary, ResultBoard } from "./spectator.jsx";
 import { StatusLine } from "./scores.jsx";
