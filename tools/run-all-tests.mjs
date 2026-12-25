@@ -268,6 +268,7 @@ const SUITES = [
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
   // The ground staff's phone: what it keeps with no signal, and the word's sentence as its time passes (db/221).
   ["ground-kept",       "apps/web/test/ground-kept.test.mjs"],
+  ["ground-log",        "apps/web/test/ground-log.test.mjs"],
   ["hurt-kept",         "apps/web/test/hurt-kept.test.mjs"],
   ["ground-word",       "apps/web/test/ground-word.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in

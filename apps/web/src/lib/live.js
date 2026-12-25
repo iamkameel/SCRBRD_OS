@@ -1501,6 +1501,7 @@ const ADAPT = {
   official_register: asRegisteredOfficial,
   ground_conditions: asGroundCondition,
   ground_words: (/** @type {any} */ r) => r,
+  ground_keep_off: (/** @type {any} */ r) => r,
   assignments: asAssignment,
   access_log: asAccessLog,
   support_access: asSupportAccess,

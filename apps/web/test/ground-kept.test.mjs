@@ -1,6 +1,6 @@
 /**
  * What the ground staff say from a phone (lib/groundKept.js; docs/design/GROUND_STAFF.md, slice 0): saving one field
- * keeps the others, for both rows; one unsent copy of each is kept on the phone and sent once; the screen makes five
+ * keeps the others, for both rows; one unsent copy of each is kept on the phone and sent once; the screen makes seven
  * reads and no more.
  */
 import test, { beforeEach } from "node:test";
@@ -175,13 +175,13 @@ test("opened again while its closure was on its way, the ground is open", async 
   assert.equal(s.closures.length, 0);
 });
 
-test("the ground staff's screen makes its six reads and no other", () => {
-  const src = readFileSync(new URL("../src/views/grounds/keeperday.jsx", import.meta.url), "utf8");
+test("the ground staff's screen makes its seven reads and no other", () => {
+  const src = ["keeperday", "kept", "worklog"].map((f) => readFileSync(new URL(`../src/views/grounds/${f}.jsx`, import.meta.url), "utf8")).join("\n");
   const live = [...src.matchAll(/\b(?:useLive|useRows|readLive|readOnce|row)\("([a-z_]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(live)].sort(), ["ground_conditions", "grounds", "matches", "pitch_report"]);
   assert.match(src, /useGroundWords\(\)/, "the sixth, through the page's one read of it (lib/groundWord.js)");
   const paths = [...src.matchAll(/`(\/api\/[^`]+)`/g)].map((m) => m[1].replace(/\$\{[^}]+\}/g, ":id"));
-  assert.deepEqual(paths.sort(), ["/api/ground-closures/:id/remove", "/api/grounds/:id/closures"]);
+  assert.deepEqual(paths.sort(), ["/api/ground-closures/:id/remove", "/api/ground-work?days=:id:id", "/api/grounds/:id/closures"]);
 });
 
 test("two words said with no signal both go, in the order said, each with how long it waited", async () => {
