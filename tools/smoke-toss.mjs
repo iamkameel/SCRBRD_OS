@@ -296,7 +296,15 @@ try {
                                           // nothing granted to scrbrd_app, read and written by db/201's definers alone.
                                           "availability_reminder", "availability_answer_told",
                                           // db/202: the push outbox and its switch, the owner's alone
-                                          "notification_push_job", "push_delivery_switch"]);
+                                          "notification_push_job", "push_delivery_switch",
+                                          // db/214: the email outbox, its switch, and who has stopped, bounced or confirmed: its functions alone.
+                                          "email_delivery_switch", "notification_email_job", "email_person", "email_outbox", "email_bad_address", "email_link", "email_confirmed",
+                                          // db/209: the second sign-in step's switch, keys and confirmations: RLS on,
+                                          // nothing granted to scrbrd_app, read by app_session_begin() and the gates' guard.
+                                          "second_step_switch", "second_step_key", "second_step_confirmation",
+                                          // db/212: its challenges, printed codes and wrong tries, every one a hash or a
+                                          // count: RLS on, nothing granted to scrbrd_app, db/212's definers alone.
+                                          "second_step_challenge", "second_step_code", "second_step_try"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

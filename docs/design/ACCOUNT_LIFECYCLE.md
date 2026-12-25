@@ -693,7 +693,7 @@ decision.
 | **the identity on the record** | `player.full_name`, `surname`, `known_as`, `born`, `id_number`, address, phone, `height`, `weight` | the school's period after leaving; **recommend 5 years** | minimise (D24) | `player_departure.left_on` | the office, on the due list or on the family's request after the date |
 | **honours, caps, milestones, Passport lines** | `honour`, `player_milestone`, passport | forever | keep | — | they are the match record's companions; after minimisation they say "Former pupil" where they said a name, unless he consents to be named (public name consent, as adult) |
 | **health**: injuries, clinical notes, wellness, load, fitness tests | the SCRBRD-110 tables, `injury` | **SCRBRD-110 §7.5's period** (not re-decided here) | delete, per that design | leaving | the office with the physio; §7.5's door |
-| **development notes, ratings** | `development_note`, `player_skill` | **recommend 2 years after leaving** | delete | leaving | the office; the author's uuid on the note is not a reason to keep it |
+| **development notes, ratings** | `development_note` with `development_note_share` (its shares, taken back or not, go with it: `ON DELETE CASCADE`, db/208), `player_skill` | **recommend 2 years after leaving** | delete | leaving | the office; the author's uuid on the note is not a reason to keep it |
 | **discipline** | `disciplinary_record` | the competition's rule, else **recommend 5 years** | delete | the record's date | the office; a competition's record is the competition's (db/25) |
 | **emergency contacts, guardian PII** | `emergency_contact`, the guardian's `app_user` row | while any link is live, then **1 year** | delete contacts; the guardian's account follows §6.3 | the last link's end | the office |
 | **guardian links and their endings** | `assignment_subject`, `guardian_link_ending` | **recommend 7 years** after the child's majority | minimise (the guardian's uuid stays; name through `app_user` follows that row's fate) | majority | — |
@@ -709,6 +709,16 @@ decision.
 
 An answered request to add a school is deleted 90 days after the answer (Kameel, 15 Nov).
 An unanswered request lapses after 90 days and is deleted 90 days after it lapses (Kameel, 15 Nov).
+
+**The second sign-in step's rows have no period yet** (db/209, db/212). A person's keys, who confirmed
+them for which role and at which school, her printed codes and her wrong tries name her by id, and the
+school by its, and are kept for good: a confirmation is ended, never deleted, because "the first
+safeguarding officer a school ever confirmed" is read from those rows. Nothing about them is deleted with
+the account or the school, so either deletion is refused while they stand. The purge must decide: how long
+a former member of staff's keys and confirmations are kept after her last role ends; whether they are then
+deleted or minimised to the role, the school and the dates without the person; what keeps "this school has
+had a confirmed officer" true if they go; and that codes and wrong tries, which prove nothing later, go
+with the account's sign-ins.
 
 ### 6.3 The account's own end
 

@@ -1051,10 +1051,11 @@ export const READ_QUERIES = {
     params: (q) => [UUID_RE.test(String(q?.sessionId ?? "")) ? q.sessionId : null],
   },
 
-  // Development assessments. Governed by player.development.read, which
-  // neither spectator nor guardian holds — a parent reads their child's
-  // profile and availability, and a coaching judgement of their technique is
-  // not a document the platform hands over on its own.
+  // Development assessments. Governed by player.development.read: his coaches,
+  // the boy himself, and since 24 Dec 2026 his parent (Kameel: "if a child can
+  // see their own skills matrix, a parent should be able to see that"; db/207),
+  // the same rows he reads. A coach's notes are another table, and neither
+  // of the two reads one.
   //
   // STANDING rows only (db/104, GA-I26a AH-D5): a withdrawn score stays in the
   // table, struck, and is read through `skills_history`; here, where the
@@ -1073,7 +1074,7 @@ export const READ_QUERIES = {
   /**
    * Every score ever given one boy, withdrawn ones included and struck
    * (GA-I26a §4.1): the history strip. Same reader as `skills`
-   * (player.development.read, the boy himself among them) and the same log:
+   * (player.development.read, the boy himself and his parent among them) and the same log:
    * each open is one access-log row against him (RESTRICTED_FIELDS). Who
    * gave each score, and who withdrew it and why. `school_id` so the log
    * lands at his school.
@@ -1094,10 +1095,10 @@ export const READ_QUERIES = {
   /**
    * A boy's targets (GA-I26a §1.2, db/105), open and withdrawn, under
    * player.development.read for his current side: his coach, the assistant,
-   * the director, and he himself. Met-or-not is READ, never stored: the
+   * the director, he himself and his parent. Met-or-not is READ, never stored: the
    * newest standing score on the metric, and the first standing score at or
    * above the target since it was set. `note_id` only where the reader may
-   * read the note (staff); the boy reads the target, not the reasoning.
+   * read the note (staff); the boy and his parent read the target, not the reasoning.
    * The score it stood on comes with whether it has since been withdrawn.
    */
   targets: {
@@ -1142,9 +1143,12 @@ export const READ_QUERIES = {
    *
    * Invoker rights, and a gate: the boy's row is returned only to a reader
    * who holds player.development.read for him (the same question his scores'
-   * policy asks), so the team manager and a parent get no rows rather than a
-   * panel of counts. Inside, row security is the floor: a reader who may not
-   * read the side's sessions gets no session counts.
+   * policy asks), so the team manager gets no rows rather than a panel of
+   * counts. Inside, row security is the floor: a reader who may not read the
+   * side's sessions gets no session counts. Whether a register was TAKEN is
+   * training_register_taken()'s yes or no (db/207): a parent reads her son's
+   * row of a register and nobody else's, so counting the rows she can see
+   * would have left out a day he was not marked, which he counts.
    */
   development_since: {
     text: `with b as (
@@ -1170,7 +1174,7 @@ export const READ_QUERIES = {
                from a),
            sess as (
              select w.discipline, t.id as session_id,
-                    exists (select 1 from training_attendance r where r.session_id = t.id) as registered,
+                    training_register_taken(t.id, w.player_id) as registered,
                     (select r.status from training_attendance r where r.session_id = t.id and r.player_id = w.player_id) as his
                from w join training_session t
                  on w.window_from is not null
@@ -1257,17 +1261,42 @@ export const READ_QUERIES = {
   //
   // A withdrawn note is still a note (db/104): it comes back struck, with who
   // withdrew it. `is_point` marks a coaching point; its pointer is read
-  // through `coaching_points`.
+  // through `coaching_points`. The share_* columns are its latest share with
+  // the boy and his parents (db/208), under the same capability: the words as
+  // shared, which an edit since does not change, or when it was taken back.
   notes: {
     text: `select n.id, n.player_id, n.school_id, n.body, n.about_discipline,
                   n.adjustment, n.observed_on, n.created_at, n.updated_at,
                   n.author_id, a.name as author_name,
                   p.full_name, p.team_code,
-                  n.withdrawn_at, n.withdrawn_by, n.evidence_read is not null as is_point
+                  n.withdrawn_at, n.withdrawn_by, n.evidence_read is not null as is_point,
+                  n.author_id = app_user_id() as mine,
+                  sa_date(n.withdrawn_at)::text as withdrawn_on,
+                  sh.id as share_id, sh.body as share_body, sa_date(sh.shared_at)::text as shared_on,
+                  sa_date(sh.taken_back_at)::text as taken_back_on, sh.taken_back_reason,
+                  sh.taken_back_at is null and note_share_may_take_back(sh.id) as may_take_back
              from development_note n
              join player p on p.id = n.player_id
              left join app_user a on a.id = n.author_id
+             left join lateral (
+               select s.id, s.body, s.shared_at, s.taken_back_at, s.taken_back_reason
+                 from development_note_share s
+                where s.note_id = n.id and s.taken_back_reason is distinct from 'replaced'
+                order by s.shared_at desc, s.taken_back_at desc nulls first limit 1) sh on true
             order by n.observed_on desc, n.created_at desc`,
+  },
+
+  /**
+   * The notes a coach shared with one boy and his parents (db/208): to him and
+   * to them alone, through shared_notes(), which decides. The words as shared,
+   * or a line with two dates once taken back. The coach by his part, never his name.
+   * NOT in RESTRICTED_FIELDS on purpose: nobody sees whether a family read it
+   * (SHARED_NOTE_AND_TERMS, Part A).
+   */
+  shared_notes: {
+    text: `select player_id, body, about_discipline, observed_on, former_coach, shared_on, taken_back_on
+             from shared_notes($1::uuid)`,
+    params: (q) => [UUID_RE.test(String(q?.playerId ?? "")) ? q.playerId : null],
   },
 
   /**
@@ -2436,8 +2465,9 @@ export const READ_QUERIES = {
    * date, as bowler_over dates an over), beside the directive's figures and
    * its clause. The coach's feed draws it as S2c, only while our side fields.
    * bowler_day() asks player.workload.read per boy, as workload() does, so a
-   * reader without it for a boy gets no row for him: the team manager, a
-   * scorer and a pupil get an empty answer, not an error naming the gate.
+   * reader without it for a boy gets no row for him: the team manager and a
+   * scorer get an empty answer, not an error naming the gate; a pupil and his
+   * parent get his own row and nobody else's.
    * It returns no other match's id, opponent or venue ("two matches" is a
    * count) and nothing of the load model. Logged as workload is: not for a
    * school's own staff. An optional team narrows; nothing widens.
@@ -2508,9 +2538,9 @@ export const READ_QUERIES = {
    * date of birth, and its limits are a reading of his workload. So those
    * columns, and over_spell_limit, come back only to a reader holding
    * player.workload.read for that boy (his team, his school, or the boy
-   * himself through self-access), asked per row with the same app_can() call
+   * himself through self-access, or his parent), asked per row with the same app_can() call
    * workload() and bowling_breach's policy make (SCRBRD-136/137 D15).
-   * Everyone else — a scorer, a pupil, a spectator — gets the spell with
+   * Everyone else — a scorer, a team-mate, a spectator — gets the spell with
    * them null. The gate is the join's own condition, in SQL: an unauthorised
    * reader's row never holds the figures for JavaScript to forget to strip.
    * breach_recorded needs no gate of its own: bowling_breach's policy is the
@@ -3558,8 +3588,10 @@ export const READ_QUERIES = {
    * a person.
    */
   ground_conditions: {
+    // The two days as text: a `date` handed over as an instant is a day out on a server east of Greenwich, and the
+    // screen that files this record sends the days back as it read them.
     text: `select ground_id, moisture_pct, grass_mm, roller, outfield,
-                  drainage_min, last_rolled, last_mown, notes, reported_at
+                  drainage_min, last_rolled::text as last_rolled, last_mown::text as last_mown, notes, reported_at
              from ground_condition
             where ($1::uuid is null or ground_id = $1)`,
     params: q => [q?.groundId || null],
@@ -4375,7 +4407,7 @@ function ratingsQuery() {
               -- development record the reader holds: the question player_skill's
               -- own policy asks (db/09), and development_since's gate. Without
               -- it a reader who may read the boy but not his assessment (a
-              -- pupil's team-mates through \`player\`, a parent, the team
+              -- pupil's team-mates through \`player\`, the team
               -- manager, the analyst) got a row per boy, the coach half cut by
               -- row security and a 1-20 number composed from the log alone in
               -- its place (STEP4:422, SCRBRD-138:213, GA-I24-I25 D5).

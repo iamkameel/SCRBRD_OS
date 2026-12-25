@@ -309,6 +309,57 @@ never mint new privilege. Rotate it (generate a new one, update the
 environment variable) if it is ever suspected to have leaked; nothing else
 needs to change.
 
+### 3c · The owner's key secret, for the second sign-in step
+
+A new phone is confirmed by somebody else, on a call. Where no other owner can
+confirm the owner's, he confirms it himself with a secret kept on paper
+(`POST /api/second-step/owner-confirm`). The server holds only its hash,
+`OWNER_KEY_SECRET_HASH`. It is a **different** secret from
+`OWNER_RECOVERY_SECRET`, which signs him in: given the recovery secret's hash,
+the route stays closed, and the start-up log says `same_as_recovery`.
+
+Do this alone, on the owner's own computer, in a terminal he closes afterwards:
+
+1. Make it: `openssl rand -hex 16`, which is 128 random bits in 32 characters. Never a
+   word, a date or a phrase of his own: the server sees only the hash and cannot tell a
+   weak one. With no hash set, or with the recovery secret's, the route does not start.
+   It is on the screen this once. **Write it on
+   paper**, in fours. Never copy it, photograph it, or put it in a chat or a
+   password manager that also holds the recovery secret.
+2. `clear`, then make the hash by typing it back **from the paper**. That checks the
+   paper too. Nothing is shown as you type, and nothing of it reaches the shell's
+   history, a file or the list of running programs:
+
+   ```sh
+   read -rs KEY; printf %s "$KEY" | tr -d '[:space:]' | openssl dgst -sha256 -r | cut -c1-64; unset KEY
+   ```
+
+3. Set the 64 characters it prints as `OWNER_KEY_SECRET_HASH` on Render, and
+   redeploy. The start-up log says `owner's key secret: configured`.
+4. Close the terminal. Keep the paper where the recovery secret is not.
+
+**It is good once.** The day it confirms a phone, the server refuses it from then on
+(`secret_used`). Do steps 1 to 4 again that day, or the next lost phone has no way back.
+
+### 3d · The address phones are set up for
+
+A phone's key works at one web address. The API is told which, and never reads it from
+a request. In production:
+
+```
+SECOND_STEP_RP_ID=app.scrbrd.co.za
+SECOND_STEP_ORIGINS=https://app.scrbrd.co.za
+```
+
+- `SECOND_STEP_ORIGINS` is a list, with commas: each as a browser writes it, `https`,
+  no slash at the end, and at or under `SECOND_STEP_RP_ID`.
+- Unset or malformed, nobody can set a phone up or pass with one
+  (`second_step_not_configured`). Printed codes and "Lock now" still work, and nothing
+  else changes. `GET /api/health` says `second_step`: `configured`, `not_configured` or
+  `malformed`.
+- **Set it once, before the first phone.** Change `SECOND_STEP_RP_ID` later and every
+  phone has to be set up and confirmed again.
+
 ### 4 · Secrets
 
 In Secret Manager, on the project:
@@ -322,6 +373,8 @@ In Secret Manager, on the project:
 | `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
+| `SECOND_STEP_RP_ID` · `SECOND_STEP_ORIGINS` | the web address phones are set up for, in the second sign-in step: `app.scrbrd.co.za` and `https://app.scrbrd.co.za`. Not secrets. Unset, nobody sets a phone up or passes with one — see §3d |
+| `OWNER_KEY_SECRET_HASH` | the SHA-256 of the owner's key secret, 64 characters; the secret itself is on paper and never here. Good once, then replaced. Not the hash of `OWNER_RECOVERY_SECRET` — see §3c |
 | `GUARDIAN_APP_URL` | The Guardian's app, CSA's anonymous-reporting partner, linked from Safeguarding (db/57). https only; unset, the screen says the link has not been set. Not a secret, but set here with the rest |
 | `PUSH_DELIVERY` | **leave unset** until alerts have been tried on real phones on the demo ("Trying alerts on the demo", below). Only `on` sends; anything else sends nothing, whatever keys are present, and queues nothing to be sent later. Every instance of a service shares one value |
 | `FCM_SERVICE_ACCOUNT` | a secret: the service account key Firebase gives for sending, as its JSON or base64 of it. An access token is minted from it in memory (`services/api/notify/fcm.mjs`); it is never logged or answered. Its `project_id` is the project sent to; if `FCM_PROJECT_ID` is also set, the two must agree. Does nothing while `PUSH_DELIVERY` is not `on` |
@@ -332,7 +385,7 @@ In Secret Manager, on the project:
 | `SUPABASE_SERVICE_ROLE_KEY` | the same project's **service-role** key (Project Settings → API). A secret: it reads and writes every bucket, and never leaves the API — no photo is ever signed for a browser. Unset with `NODE_ENV=production`, photo uploads answer 503 `store_unconfigured` and nothing is written to the server's disk |
 | `SCOREBOOK_BUCKET` | optional, default `scorebook-pages`: the private bucket's name |
 | `GOOGLE_WEATHER_API_KEY` | optional. The Practice Match weather hint (`GET /api/weather/hint`) asks Google's Weather API with it; unset, the hint answers 503 `weather_unavailable` and the scorer picks the weather from the buttons as before. A secret: it stays in the API's environment, goes only in the request header to Google, and is never logged or sent to a browser. Restrict it as below ("The weather hint") |
-| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
+| `PUBLIC_TRUST_PROXY_HOPS` | optional, default `0`. How many proxies in front of the API append to `X-Forwarded-For`, for every per-address rate limit: the public pages' (120 a minute, bursts of 30), the code redeem, the Google sign-in, the signed-out join link, the second sign-in step, the pad's signed requests and the AI routes. `1` behind Cloud Run alone; `2` behind Firebase Hosting in front of Cloud Run; `3` on Render, where Cloudflare and Render each add to the header (seen on both services, 23 Dec 2026). `0` behind a proxy limits the public pages' visitors as one address; the other per-address limits are then off, and the server names them at start. Once per start it also logs one line, `limits: proxy check`, after the first five forwarded requests: how many entries the header had, this count, and whether the entry chosen was public or private (never an address). The count is right when it is the smallest number of entries seen and the entry chosen is public: on Render the line, after the first five visits, must say "public in 5" |
 
 #### The database connection
 
@@ -4945,6 +4998,384 @@ It goes after db/204 (it does not depend on db/205), as one run, before the API 
 - **Before switching `born_confirm_only` on at a school with boys on record: confirm the dates first, then turn the switch on.** From that moment every boy whose date is not confirmed is under 18 at every door, and nobody is told: his own yeses stop counting and a lift seat he took himself ends at the meeting time.
 - At its end the paste runs the same step, once, for each boy already corrected from 18 to under 18, and says for how many in its last notice. It expects 0 today; if it says more, those boys' parents and the office have just been told. A second paste tells nobody again. No other row changes.
 - The paste adds three triggers, on `player` and `player_born_change`, and stops after ten seconds if it cannot get a lock: run it again.
+
+<!-- ── db/207: a parent sees what her child sees ── -->
+#### A parent sees what her child sees (db/207)
+
+`db/207_parent_sees_child.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Kameel, 24 Dec 2026: "Parents must be able to see what a child can see. Parents
+might be able to see a bit more, but essentially if a child can see their own
+skills matrix, a parent should be able to see that." Coaches' notes stay the
+coaches' own.
+
+- **Three reads for a parent, about her own linked children only**, the ones a boy
+  already holds of himself: his skills, their history and targets
+  (`player.development.read`); his bowling and training load, the directive and
+  its breaches (`player.workload.read`); the disciplinary records about him
+  (`discipline.read`). A link that is waiting, refused, ended or not yet agreed
+  opens none of it. She writes none of it, and reads no check-in and no
+  coach's note or point.
+- **The same figures he reads.** Whether a session took a register is now the
+  server's yes or no (`training_register_taken()`), so her "since the last look"
+  counts what his does. A bowling notice reaches her while he is on the side it was
+  written to, as it reaches him (`notification_as_he_reads_it`, a restrictive
+  policy). The rewards rank never sets her sons against each other.
+- **No new screen**, and no menu changes.
+
+**Conduct waits for the school.** Kameel, 21 Oct 2026 (READERS_child_data Q5, Q15):
+a parent reads the disciplinary record only once the school's information officer
+has signed off. No school's families are on the platform yet, so the permission
+ships now and the sign-off is a step in `docs/pilot/PILOT_PLAN.md`, before any list
+is loaded. If the answer is no: `DELETE FROM role_capability WHERE role =
+'guardian' AND capability = 'discipline.read'`, and roles.mjs in the same change.
+
+The agreement parents accept (popia-2026-01) still describes what they could read
+before. Its new text is its own part of this work.
+
+Its proof is db/99 §185.
+
+To paste:
+
+- **After db/204, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It needs neither db/205 nor db/206. It locks
+  `notification` for a moment. It can be pasted again, and the second run changes
+  nothing.
+- **db/116 can not be pasted again after it.** db/116's own check refuses a parent
+  who holds `discipline.read`, and its paste stops there, changing nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 207. That API calls `training_register_taken()` and
+  `reads_only_as_parent()`, so it must not run before the paste.
+
+To take it back: delete the three `guardian` rows from `role_capability`. The
+functions and the policy then answer as they do for everybody else.
+<!-- ── end db/207 ── -->
+
+<!-- ── db/208: a coach shares one note ── -->
+#### A coach shares one note with a boy and his parents (db/208)
+
+`db/208_shared_note.sql` (#574). Pasted on the demo, then production, 24 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+Design: docs/design/SHARED_NOTE_AND_TERMS.md. Its proof is db/99 §189.
+
+- One new table, `development_note_share`. The paste shares nothing: every note
+  stays the coaches' own until its author shares it. No role gains a permission.
+- A note's author shares its words with the boy and every parent whose link reads
+  him, and takes them back. Under 18, he reads nothing until a parent can.
+- The principal now reads the coaches' notes on the boy's page. The permission
+  was already his; the screen is new.
+- The agreement parents accept (`popia-2026-01`) is corrected in place in the same
+  PR. **Check production again before merging:** if a real family has agreed to it,
+  it needs a new version instead.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run.** It locks `notification` and
+  `development_note` for a moment. Pasting it twice changes nothing.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 208. That API's `notes` read uses the new table, so it must not run
+  before the paste.
+<!-- ── end db/208 ── -->
+
+<!-- ── db/209: the second sign-in step, its state ── -->
+#### The second sign-in step: its state and the shared gates (db/209)
+
+`db/209_second_step_state.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+Staff pass a passkey (fingerprint, face or PIN) before a child's sensitive record
+opens. It holds 15 minutes, for that session. It is never asked at sign-in, and
+never of coaches, families or pupils. **It is off until the owner turns it on**,
+first for the platform and then school by school. Nothing turns it on yet, nobody can
+set up a passkey yet, and **no answer changes on the paste**.
+
+- **What it asks for** is a list in the model: `SECOND_STEP` in
+  `packages/policy/src/capabilities.mjs`, carried by a new column,
+  `role_capability.second_step`. A capability granted by a later file is asked for
+  unless that file sets the column to `false`. The roles never asked are
+  `SECOND_STEP_EXEMPT` in `roles.mjs`.
+- **Three empty tables**, closed to the application: `second_step_switch` (where it is
+  on), `second_step_key` and `second_step_confirmation`. `auth_session` gains
+  `step_at` and `step_by`.
+- **`app_session_begin()`** works out once per request whether the person has passed.
+- **The step is asked last** in `app_can()`, `app_can_but_scorer()`,
+  `app_can_but_player()`, `app_holds()`, `app_may_grant()`, `app_may_grant_at()` and
+  `account_principal_at()`, in lines marked `db/209`. `app_can_held()` is `app_can()`
+  without them; no gate calls it yet.
+- **`second_step_kept()`** answers what the caller holds that is shut to her now, from her
+  appointments alone. The API says "locked" from it, so the word never depends on
+  whether there is a record.
+- **What it costs while off**: about 10 ms on a school's whole player read (409 boys,
+  roughly 200 ms before), and nothing that can be measured on a live score.
+
+No route and no screen changes. Its proof is db/99 §187.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run), with no match being scored. It locks `auth_session`
+  and `role_capability` for a moment, first thing and in the order a request takes them,
+  and stops, changing nothing, if one of the bodies it edits is not the one it expects.
+  **"deadlock detected"**: nothing changed. Paste it again. It can be pasted again, and the second run changes nothing.
+- **Earlier files after it.** db/129 and db/187 refuse to be pasted again: they pin
+  `app_can()`. db/206 and db/207 can still be pasted again. **db/85 and db/203 go in
+  without a word and put back a body without the step** (`app_session_begin()`,
+  `account_principal_at()`): after either, paste db/209 again. db/23, db/35, db/77 and
+  db/171 also put back an old body of one of the seven, and undo later files besides;
+  they are not to be pasted again, as before.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 209. That API calls nothing new, and an older one runs on it unchanged.
+
+To take it back while the switch is empty: nothing is needed, it changes no answer.
+<!-- ── end db/209 ── -->
+
+<!-- ── db/210: notices of a new parent link and a sign-in code; a DSO's reads of the log ── -->
+#### Who is told of a new parent link and a sign-in code (db/210)
+
+`db/210_link_and_code_notices.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **A new verified parent link** sends one notice each to the child's other
+  guardians whose links are live and to the principal: who was linked, to which
+  child, by whom, on what day, and what to do if it is wrong. Where the principal
+  made the link or is the parent linked, or the school has no principal on the
+  platform, the director of sport is told instead. The person linked is not told,
+  and a refused link tells nobody. No pupil's account is told of a link.
+- **A sign-in code issued by one person for another** sends one notice each to the
+  account's owner and to the director of sport, or to the principal where the
+  director issued it or it is hers (or there is no director). It never holds the
+  code. The owner's own recovery code tells nobody.
+- **A notice that names a child is written about him**, so it is read by whoever may
+  read of him that day, and a parent's goes when her link does. A parent who has not
+  agreed the terms yet reads hers once she has.
+- **A Designated Safeguarding Officer's reads of the reading log and the audit log**
+  are filed as safeguarding rows, so the school's DSOs see them and nobody else
+  does, whatever else that person is at the school. Everybody else's reads, and a
+  DSO's reads of anything else, are filed as before.
+- **No new screen and no API change.** A phone's lock screen shows no word of a notice.
+- **The first three of a day, then a count.** The principal and the director of sport
+  are sent the first three links, and the first three codes, of each day at the
+  school by name. After that one notice for the day counts them all, so a family
+  list or a morning of setting up staff does not fill anybody's notices. The other
+  parents, and each account's owner, are always sent their own.
+
+Its proof is db/99 §188.
+
+To paste:
+
+- **After db/207, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It needs neither db/205, db/206 nor db/209. It
+  locks `assignment_subject`, `login_code` and `access_log` for a moment. It can be
+  pasted again, and the second run changes nothing.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 210.
+- It changes no row. Links and codes already there raise no notice, and log rows
+  already written stay as they are.
+
+To take it back: drop the triggers `assignment_subject_link_told`,
+`login_code_told` and `access_log_dso_filed`.
+<!-- ── end db/210 ── -->
+
+<!-- ── db/211: the second sign-in step, the other gates ── -->
+#### The second sign-in step: the gates that need their own word (db/211)
+
+`db/211_second_step_gates.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+db/209 taught the shared gates to ask for the second sign-in step. This settles the
+places where the shared answer alone is not the right one. The step is still off
+everywhere, and **no answer changes on the paste**. Once it is on:
+
+- **Never asked:** recording a new injury, raising a concern, and reading the staff
+  list and its roles. Reviewing or clearing an injury is asked, and answers
+  `second_step_needed`.
+- **Now asked:** opening what a safeguarding officer shared. The step is asked before a
+  share is looked for, so a person with none is told the same.
+- **The ground screen** names a side as it did.
+- **A printed code** reads the never-public mark and does not change it: that wants the
+  phone. (Working a safeguarding concern wants it too: db/209.)
+- **Notices.** The locked screen tells a safeguarding officer that notices may be
+  waiting, always the same words and no number. Her
+  phone is still told, with the same fixed words as before: the push worker asks
+  `notice_may_reach()`, and `push_notice_plain()` for the notice's kind and urgency.
+- **The requests waiting to be decided** open with the step, as db/209 left them.
+
+No route and no screen changes but the push worker's question and the status of that
+one answer. Its proof is db/99 §191, which also holds the list of every function and
+policy that reads a guarded record without asking for the step, each with its reason:
+a new one, or a changed one, fails the run until somebody has read it.
+
+To paste:
+
+- **After db/209, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run), with no match being scored. It locks `auth_session`
+  and the nine tables for a moment, first thing, and stops, changing nothing, if a
+  function or policy it edits is not the one it expects. **"deadlock detected"**: nothing
+  changed. Paste it again. It can
+  be pasted again, and the second run changes nothing. db/209 can be pasted again after
+  it.
+- **An earlier file that writes one of the same functions or policies**, pasted again
+  after this, puts back its own: paste db/211 again after it, and it stops if what it
+  finds is not what it expects.
+- **Just before the API of the same PR**, whose `services/api/expected-migrations.json`
+  lists 211: its push worker asks the new question. An older API runs on it unchanged.
+
+To take it back while the switch is empty: nothing is needed, it changes no answer.
+<!-- ── end db/211 ── -->
+
+<!-- ── db/212: the second sign-in step, keys and people ── -->
+#### The second sign-in step: keys, and who confirms them (db/212)
+
+`db/212_second_step_keys.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+A passkey set up, confirmed on a call and passed; eight printed codes; a lost phone; and
+the function that turns the step on. **It is still off, and no answer changes on the
+paste**: `second_step_switch` ships empty and nothing here fills it. Setting up and
+confirming work while it is off, so a school is ready before it is asked. The routes
+under `/api/second-step/` call it (below), and no screen shows it yet.
+
+- **Three empty tables**, closed to the application: `second_step_code`,
+  `second_step_challenge` and `second_step_try`; and the rest of the columns of
+  `second_step_key` and `second_step_confirmation`. Codes, the six digits, challenges
+  and the owner's secret are kept only as hashes.
+- **Who confirms whom** is the table at the head of the file. A confirmation is for one
+  role at one school and is never deleted; a role given again waits again.
+- **A key lost or refused signs that person out everywhere and ends her scoring pad's
+  credential** (`second_step_key_ended`, a new reason in the checks of `auth_epoch` and
+  `pad_resume_credential`). So never during play. One replaced, by a second try at
+  setting up or by a new phone confirmed over the old, signs nobody out and ends no pad:
+  she touches her phone again before a private record opens.
+- **The owner's part, where nobody else can** (Kameel, 24 Dec 2026): a school's office,
+  medical staff, sports administrator and director of sport while the school has no
+  principal at all; and a union's or the federation's safeguarding officer while no
+  other officer there can, on the log, with that body's office told. Never a school's
+  officer that way, but the first there ever.
+- **While he is the only owner** he may confirm people he appointed. A sign-in code he
+  issued, or a Google sign-in he confirmed, in the last 30 days rules him out like
+  anybody else, and his list says so.
+- **The union's part** (both of a school's officers locked out, and switching off an
+  officer's lost phone) is the federation's where a province has no union.
+- **On the log** as `second_step`, and as `safeguarding.second_step` for anyone who holds
+  a DSO appointment: those rows only that school's DSOs read.
+- Its proof is db/99 §190.
+
+To paste:
+
+- **After db/209 and db/211, as the schema owner, as one run** (`psql -1 -v
+  ON_ERROR_STOP=1 -f`, or the SQL Editor's single run), with no match being scored. It
+  locks `auth_session`, `auth_epoch`, `pad_resume_credential` and `role_assignment` for a
+  moment, first thing, and stops, changing nothing, if db/211 is missing or one of the
+  two checks is not the one it expects. **"deadlock detected"**: nothing changed. Paste
+  it again. It can be pasted again, and so can db/209 after it. db/85
+  after it needs db/209 again, as before.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
+  212. An older API runs on it unchanged.
+
+**Its API** (branch claude/wip-second-step-6-1224): `/api/second-step/*`, one route for each
+function (`services/api/auth/second-step-api.mjs`). It needs the address of §3d and, for the
+owner's own phone, the secret of §3c; without them those routes answer that they are not
+configured. With the switch empty no other answer changes. **Rotating `SESSION_SECRET` ends
+every printed code and any six digits on a screen**, which are hashed with it: phones still
+work, and people print new codes.
+
+To turn it on, once its screens are out (`second_step_turn_on()`):
+
+- The **owner** does it, signed in, with his own key confirmed and passed within 15
+  minutes: the platform first, then a school at a time.
+- It refuses a school without a confirmed principal and two confirmed DSOs, and a union
+  or the federation without two confirmed DSOs (neither has a principal), and answers
+  with the name and role of everybody else there whom nobody has confirmed. They are
+  shut out of private records until somebody does.
+
+**To turn it off** is a paste by the owner; no function and no screen does it. One school,
+then everywhere:
+
+```sql
+DELETE FROM second_step_switch WHERE school_id = '<the school id>';
+DELETE FROM second_step_switch;
+```
+
+Keys, confirmations and codes stay as they are. To take the file back while the switch is
+empty: nothing is needed, it changes no answer.
+<!-- ── end db/212 ── -->
+
+<!-- ── db/213: a safeguarding concern never waits quietly ── -->
+#### A safeguarding concern never waits quietly (db/213)
+
+`db/213_concern_not_quietly.sql` (#575). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **The union's number.** A union's row (or the federation's) can hold the number it
+  publishes for safeguarding. The form that raises a concern then says "If this can't
+  wait, ring {union} on {number}", to staff, parents and pupils of that union's schools.
+  With no number there is no line.
+- **After a day.** A concern nobody who holds it has opened 24 hours after it was raised
+  is told once to the school's safeguarding officers and the union's: "A safeguarding
+  concern has been waiting a day", and the school's name. Nothing else is in it, and it
+  never goes to the person the concern names. One already opened or closed sends nothing.
+  Who receives a new concern is unchanged.
+- **It needs no setting.** The API's hourly sweep asks for it, so the notice comes in the
+  hour after the day is up, or when the server next wakes. Concerns that have already
+  waited a day are told at the first sweep.
+- Its proof is db/99 §192.
+
+To paste:
+
+- **After db/212, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks `school` and `safeguarding_concern` for a
+  moment, and can be pasted again.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
+  213. An older API runs on it unchanged, and tells nobody of a waiting concern.
+
+**To set the number.** No screen does it yet. The union's own office or the owner may, by
+`POST /api/schools/<the union's id>/safeguarding-phone` with `{"phone": "031 555 0199"}`
+(blank takes it down); or paste, as the schema owner:
+
+```sql
+UPDATE school SET safeguarding_phone = '031 555 0199' WHERE kind = 'union' AND province = 'KwaZulu-Natal';
+```
+
+To take the file back: paste `DROP FUNCTION safeguarding_waiting_told();` with the older
+API running. The columns can stay.
+<!-- ── end db/213 ── -->
+
+<!-- ── db/214: notices by email ── -->
+#### Notices by email (db/214)
+
+`db/214_email_outbox.sql` (#576). Pasted on the demo, then production, 25 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **Off when pasted, and off until you switch it on** (below). Off, no notice is queued.
+- **What it does once on.** A person with a notice waiting gets one email that says so,
+  with her school's name and a link. It never says what the notice is about or names a
+  child. At most one every 12 hours, except for an urgent notice, which goes at once, and
+  one about a match in the next 36 hours, which goes within minutes (Kameel, 24 Dec: "all
+  as recommended"). Never to a pupil under 18, and never about a safeguarding concern.
+- **Who.** Only people whose address is proven: they signed in with Google at it, or
+  confirmed it. Somebody who uses the office's code is shown the address on her account,
+  once on Home and in Settings, and can have a link sent to it. Confirming turns emails on.
+- **The office cannot change an address in the app.** A parent whose address was typed
+  wrongly can't confirm it; she can add Google under Ways to sign in.
+- Its proof is db/99 §193, and `tools/smoke-email.mjs`.
+
+To paste:
+
+- **After db/213, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It locks `notification` for a moment, and can be
+  pasted again.
+- **Before the API of the same PR**, whose `services/api/expected-migrations.json` lists
+  214. An older API runs on it unchanged and sends nothing.
+
+To switch it on:
+
+1. In Postmark: open an account and a server, verify the sending domain (its DKIM and
+   Return-Path records), and ask for approval to send. Use the default transactional stream.
+2. On the API's service set `EMAIL_FROM` (an address at that domain), `POSTMARK_WEBHOOK_SECRET`
+   (16 characters or more, made up) and, last, `POSTMARK_SERVER_TOKEN` (the server's API
+   token). `WEB_ORIGIN` must be the app's https address: the links use it.
+3. In Postmark, under the stream's Webhooks, add `<the app's address>/api/email/postmark`
+   with Basic auth: any username, and the password `POSTMARK_WEBHOOK_SECRET`. Tick Bounce,
+   Spam complaint and Subscription change.
+4. `/api/health` says `email`: `on`. `incomplete` means the token is there and one of the
+   others is not: nothing is sent.
+
+To stop: take `POSTMARK_SERVER_TOKEN` away and restart. What was waiting is dropped, and
+switching on again sends nothing older.
+<!-- ── end db/214 ── -->
 
 ### 5 · Cloud Run, the first time
 

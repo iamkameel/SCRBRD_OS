@@ -33,6 +33,7 @@
  * answers as any account that is not a claim does, in words that tell
  * whoever holds his phone nothing (re-review S3(a)).
  */
+import { LOCKED_ACT } from "./secondStep.js";
 import { bornField } from "./joinSchool.js";
 
 export const NAME_MAX = 80;
@@ -173,6 +174,7 @@ export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he 
 
 /** Each refusal of recognise and decline, in the office's words. */
 export const OFFICE_WORDS = Object.freeze({
+  second_step_needed: LOCKED_ACT,
   not_permitted: "Only the school office and the principal answer pupil claims.",
   already_answered: "Somebody has already answered this claim. The list has been read again.",
   player_not_at_that_school: "That pupil is not on this school's list.",

@@ -1,3 +1,4 @@
+import { Covered, CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -86,7 +87,7 @@ function useStyles() {
  * `names` maps a player id to what the Injuries read calls him; `onOpen` is
  * given the injury id.
  */
-export function ReviewsDue({ role, nonce = 0, names, onOpen }) {
+export function ReviewsDue({ role, nonce = 0, names, onOpen, onRetry }) {
   const s = useStyles();
   const read = useLive("injury_worklist", role, nonce);
   const said = readState(read, { what: "the reviews due" });
@@ -101,6 +102,7 @@ export function ReviewsDue({ role, nonce = 0, names, onOpen }) {
       {(said.state === "failed" || said.state === "forbidden" || said.state === "disabled" || said.state === "partial") && (
         <p role="alert" style={s.alert} data-testid="reviews-due-unread">{said.sentence}</p>
       )}
+      {said.state === "covered" && <Covered compact step={said.step} onRetry={onRetry} testId="reviews-due-covered"/>}
       {answered && rows.length === 0 && <p style={s.small} data-testid="reviews-due-none">Nothing is due. Every open injury has a review ahead of it.</p>}
       {answered && rows.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.sm }}>
@@ -363,7 +365,7 @@ export function ReviewForm({ injury, onSaved, onCancel }) {
  * (`is_recording`): an injury older than the door has no such row, and a first
  * look on it is not called a recording.
  */
-export function InjuryHistory({ injuryId, role, nonce = 0, physio = false, recordingNote = null, testid = "injury-history" }) {
+export function InjuryHistory({ injuryId, role, nonce = 0, physio = false, recordingNote = null, testid = "injury-history", onRetry }) {
   const s = useStyles();
   const read = useLive("injury_reviews", role, nonce, { injuryId });
   const said = readState(read, { what: "the history" });
@@ -377,6 +379,8 @@ export function InjuryHistory({ injuryId, role, nonce = 0, physio = false, recor
       {(said.state === "failed" || said.state === "forbidden" || said.state === "disabled" || said.state === "partial") && (
         <p role="alert" style={s.alert}>{said.sentence}</p>
       )}
+      {/* With rows as well: they are the availability of each look, and what was seen is kept shut. */}
+      <CoveredWhere from={said.state === "covered" ? said.step : answered ? read : null} compact onRetry={onRetry} testId="injury-history-covered"/>
       {answered && rows.length === 0 && <p style={s.small}>Nothing is on record yet.</p>}
       {answered && rows.length > 0 && (
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.sm }}>

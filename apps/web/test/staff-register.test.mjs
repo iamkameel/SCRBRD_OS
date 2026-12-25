@@ -45,8 +45,9 @@ group("The template");
 {
   ok("the columns are the server's, in its order", REGISTER_COLUMNS.join() === SERVER_COLUMNS.join(), REGISTER_COLUMNS);
   const docs = src("../../../docs/pilot/templates/staff.csv").split("\n")[0].trim();
-  ok("...and the header is the docs template's first line", STAFF_TEMPLATE_CSV.split("\n")[0] === docs, docs);
+  ok("...and the header is the docs template's first line", STAFF_TEMPLATE_CSV.split("\n")[1] === docs, docs);
   const rows = registerRowsFromCsv(STAFF_TEMPLATE_CSV);
+  ok("it opens with the line that tells any Excel its mark", STAFF_TEMPLATE_CSV.startsWith("sep=,\n"));
   ok("it reads clean through the server's own reader, two people", rows.length === 2 && rows.every((r) => r.name && r.email && r.role), rows);
   ok("a coach in it names a side", rows.find((r) => r.role === "coach")?.team_code === "U14A");
   ok("every address is on a reserved .invalid domain, so a left-in row is nobody", rows.every((r) => /@school\.invalid$/.test(r.email)));
@@ -63,6 +64,8 @@ group("The lines of a file, named as the server numbers them");
     loneCr: STAFF_TEMPLATE_CSV.replace(/\n/g, "\r"),
     blankMiddle: "name,email,role,team_code,valid_until\nA One,a.one@school.invalid,scorer,,\n\n,,,,\nB Two,b.two@school.invalid,scorer,,\n",
     quoted: 'name,email,role,team_code,valid_until\n"Two, Commas",c.three@school.invalid,scorer,,\n"Say ""hi""\nacross lines",d.four@school.invalid,scorer,,\n',
+    semicolons: "\uFEFFname;email;role;team_code;valid_until\r\n\"A; One\";a.one@school.invalid;scorer;;\r\n;;;;\r\nB, Two;b.two@school.invalid;scorer;;2026/12/31\r\n",
+    sepLine: '"sep=,",,,,\nname,email,role\nA One,a.one@school.invalid,scorer\n',
     reordered: "email,role,name\ne.five@school.invalid,scorer,Five Name\n",
     noTrailingNewline: "name,email,role\nF Six,f.six@school.invalid,scorer",
   };
@@ -187,7 +190,7 @@ group("The staff member signing in");
   ok("...and never why, never who: no declined, no parent, no child, no claim, no name",
      !/declin|parent|child|guardian|claim|repeated|three|account (was|has been)|because|paused/i.test(COOLDOWN_SENTENCE), COOLDOWN_SENTENCE);
   ok("the request form says the same sentence (one source)", joinWords(apiError(409, "request_cooldown")) === COOLDOWN_SENTENCE && JOIN_WORDS.request_cooldown === COOLDOWN_SENTENCE);
-  ok("a request already with the office is said plainly", /already with the school office/.test(joinWords(apiError(422, "already_pending"))) && /need not|do not need to send it again/.test(JOIN_WORDS.already_pending));
+  ok("a request already with the office is said plainly", /already with the school office/.test(joinWords(apiError(422, "already_pending"))) && /No need to send it again/.test(JOIN_WORDS.already_pending));
   const offline = claimFailure(new TypeError("x"));
   ok("a claim that never arrived does not block the form", offline.kind === "error" && /still send a request/.test(offline.words));
   ok("any other refusal is an error that does not block the form", claimFailure(apiError(500, "boom")).kind === "error");

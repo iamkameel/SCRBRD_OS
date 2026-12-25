@@ -195,10 +195,16 @@ try {
   ok(`a pupil's ratings read is his own row only (${pupilRows.length})`,
      pupilRows.length === 1 && pupilRows[0].player_id === P_PUPIL);
   ok("...with no team-mate's row in it", !pupilRows.some((r) => r.player_id === P_OWN || r.player_id === P_MATE));
-  // H Whitfield is P_OWN's parent: guardian holds no player.development.read
-  // ("he sees his ratings and you do not", the terms popia-2026-01).
+  // H Whitfield is P_OWN's parent. Changed 24 Dec 2026 (db/207): her read was
+  // empty, her own child's included. Kameel: "if a child can see their own
+  // skills matrix, a parent should be able to see that." R Pillay has an
+  // account of his own, so his mother's row is held to his.
   const parentRows = await ratings(await login("parent.whitfield@example.invalid"));
-  ok(`a parent's ratings read is empty, her own child's included (${parentRows.length})`, parentRows.length === 0);
+  ok(`a parent's ratings read is her own child's row only (${parentRows.length})`,
+     parentRows.length === 1 && parentRows[0].player_id === P_OWN);
+  ok("...with no coach's note counted in it", Object.values(parentRows[0] ?? {}).every((v) => !(v && typeof v === "object" && v.noteCount > 0)));
+  ok("...and R Pillay's parent reads the row he reads himself, value for value",
+     JSON.stringify(await ratings(await login("parent@example.invalid"))) === JSON.stringify(pupilRows));
 
   group("And the disclosure is logged");
   await clearAccessLog(pool);

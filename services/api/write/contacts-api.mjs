@@ -22,7 +22,8 @@ import { roleGrants } from "@scrbrd/policy/roles";
 
 const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
 const RELATIONSHIPS = ["mother", "father", "guardian", "grandparent", "sibling", "family", "other"];
-const PHONE = /^\+?[0-9][0-9 ]{6,19}$/;
+/** What the app takes as a telephone number; db/08 and db/213 check the same. */
+export const PHONE = /^\+?[0-9][0-9 ]{6,19}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */

@@ -248,7 +248,7 @@ const SignalBar = ({ label, value, pct, color, center }) => (
       <Lbl>{label}</Lbl>
       <span style={{fontFamily:D.mono,fontSize:"12px",color:textOn(color||D.textPrimary)}}>{value}</span>
     </div>
-    <div style={{height:"3px",borderRadius:"2px",background:D.surf3,overflow:"hidden",position:"relative"}}>
+    <div style={{height:"3px",borderRadius:"2px",background:T.fill.track,overflow:"hidden",position:"relative"}}>
       {center
         ? <><div style={{position:"absolute",left:"50%",width:"1px",height:"100%",background:D.border,zIndex:1}}/>
             <div style={{position:"absolute",left:pct>=50?"50%":`${pct}%`,width:`${Math.abs(pct-50)}%`,height:"100%",background:color||D.indigo,transition:"width .8s ease"}}/></>

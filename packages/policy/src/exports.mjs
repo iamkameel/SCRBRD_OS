@@ -71,7 +71,7 @@ export const EXPORTABLE = Object.freeze({
  */
 export const NAMED_NOT_EXPORTED = Object.freeze([
   // A coach's judgement of a child.
-  "skills", "skills_history", "ratings", "notes", "coaching_points", "targets", "development_since",
+  "skills", "skills_history", "ratings", "notes", "coaching_points", "shared_notes", "targets", "development_since",
   // Another school's boys, on a grant that closes.
   "opposition_squad", "opposition_context", "passport", "passport_consents", "scouting_candidates",
   // Who at a union read his passport (db/124): his family's to see, not a file.

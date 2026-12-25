@@ -7,7 +7,8 @@
  * is and by when, and one action that opens the place it is dealt with. Zero is
  * said as zero, and a read that failed is said as a failed read, never as zero
  * (I08): that is what the tiles add beside "Needs you", which draws only what is
- * open.
+ * open. The one zero not said is a list the reader is shown only part of (the
+ * director's sign-ins).
  *
  * NOTHING HERE READS. Every tile but one is the queue's own rows (lib/queue.js
  * officeRows, resultRows), from the reads Today already makes in its no-tap mode
@@ -32,7 +33,7 @@
  * Pure, so it is proved under plain node (apps/web/test/office.test.mjs).
  */
 import { OFFICE, SOURCE } from "./queue.js";
-import { couldNotRead } from "./readState.js";
+import { keptWords, couldNotRead } from "./readState.js";
 
 /**
  * @typedef {import("./queue.js").Row} Row
@@ -73,7 +74,7 @@ const officeWhen = (r) => (r?.age ? `no deadline · ${r.age}` : "no deadline");
 function termsTile(terms, base) {
   const { school } = base;
   if ("reading" in terms) return { ...base, state: "reading", count: null, fact: "Reading…", when: null, action: null };
-  if ("error" in terms) return { ...base, state: "could_not_read", count: null, fact: `${couldNotRead("the guardians' agreements")} (${terms.error})`, when: null,
+  if ("error" in terms) return { ...base, state: "could_not_read", count: null, fact: keptWords("the guardians' agreements", terms.error) ?? `${couldNotRead("the guardians' agreements")} (${terms.error})`, when: null,
     action: { kind: "retry", label: "Try again", school } };
   const { boys, agreed } = terms;
   if (boys === 0) return { ...base, state: "empty", count: null, fact: "No boys under 18 at the school yet", when: null, action: null };
@@ -119,6 +120,10 @@ export function officeTiles({ offices, results = null }) {
       }
       const row = (o.rows ?? []).find((r) => r.id === `office:${o.school}:${t.suffix}`);
       const count = row?.count ?? 0;
+      // The database answers a reader only the sign-ins he may confirm (pending_claims(): accounts whose every role he
+      // may grant). For the director that leaves out the parents', so his none is not "none waiting", and is not said:
+      // the tile is his only when it has one of his. The office, who links the families, reads its zero.
+      if (t.key === "signins" && count === 0 && !o.may.pupils) continue;
       tiles.push({ ...base, state: count > 0 ? "open" : "none", count, fact: count > 0 ? /** @type {string} */ (row?.fact) : t.none,
         when: count > 0 ? officeWhen(row) : null,
         // The row's own door where there is a row (a parent's lands on the oldest request); the list itself at zero.

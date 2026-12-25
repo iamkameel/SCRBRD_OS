@@ -11,15 +11,31 @@
  * input to layout. If a view uses it to gate a fetch, that is an optimisation
  * for the person's own benefit — the server refuses regardless.
  */
-import { api, setToken, apiStatus, resetApi, getToken } from "./api.js";
+import { READ_TIMEOUT_MS, api, setToken, apiStatus, resetApi, getToken } from "./api.js";
+import { leftDemo } from "./standing.js";
+import { setWho } from "./secondStep.js";
 import { forgetAllPadCredentials } from "./padKey.js";
 import { leavePush } from "./pushLeave.js";
 import { resetFeatures, resetSports } from "./features.js";
 import { resetNotifications } from "./notifications.js";
-import { roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
+import { SECOND_STEP } from "@scrbrd/policy/capabilities";
+import { SECOND_STEP_EXEMPT, roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
 import { deviceId } from "./device.js";
 
 let _profile = null;
+
+/**
+ * A token, however it was come by, becomes a sign-in: the server says whose it
+ * is FIRST, and only then is it held. A page kept behind the cover while its
+ * time ran out (lib/standing.js) belongs to the person before, and must not
+ * ask one question as the next.
+ * @param {string} token
+ */
+async function enter(token) {
+  const p = await api("/api/session", { authorize: async () => `Bearer ${token}`, timeoutMs: READ_TIMEOUT_MS });
+  setToken(token);
+  return (_profile = p);
+}
 
 /**
  * Sign in.
@@ -38,9 +54,7 @@ export async function signIn(email) {
     method: "POST",
     body: { email, deviceId: deviceId() },
   });
-  setToken(token);
-  _profile = await api("/api/session");
-  return _profile;
+  return enter(token);
 }
 
 /**
@@ -61,9 +75,7 @@ export async function signInWithCode(email, code) {
     method: "POST",
     body: { email, code, deviceId: deviceId() },
   });
-  setToken(token);
-  _profile = await api("/api/session");
-  return _profile;
+  return enter(token);
 }
 
 /**
@@ -74,9 +86,7 @@ export async function signInWithCode(email, code) {
  * them the school-less screen; nothing here decides what they may do.
  */
 export async function signInWithToken(token) {
-  setToken(token);
-  _profile = await api("/api/session");
-  return _profile;
+  return enter(token);
 }
 
 /**
@@ -111,6 +121,17 @@ export function signOut() {
   // request never arrives (no signal): without the key nothing can sign.
   if (getToken()) api("/api/auth/sign-out", { method: "POST" }).catch(() => {});
   forgetAllPadCredentials().catch(() => {});
+  leftDemo();
+  forgetPerson();
+}
+
+/**
+ * Everything here that was the person's, but NOT the pad's keys: what a
+ * sign-in the server ended leaves behind. The server ends those of the pad's
+ * keys that it means to, by name (padKey.js padEnded); a key it has not ended
+ * still sends a scorer's balls, so only signOut() deletes them.
+ */
+export function forgetPerson() {
   // And its alerts: the server was asked first, above; the phone gives up its
   // own end whether or not that arrives (lib/pushLeave.js).
   leavePush();
@@ -127,6 +148,14 @@ export function signOut() {
 
 /** The signed-in person, or null. Never an authorization answer. */
 export function profile() { return _profile; }
+
+// Whose phone the second sign-in step asks for (lib/secondStep.js), for its words alone.
+setWho(() => {
+  const assignments = _profile?.assignments ?? [];
+  return { assignments, officer: assignments.some((/** @type {any} */ a) => roleGrants(a.role, "safeguarding.concern.read")),
+    // Never a support hour's borrowed role (expiresAt): the server asks nobody to set up for one.
+    asked: assignments.some((/** @type {any} */ a) => !a.expiresAt && !SECOND_STEP_EXEMPT.includes(a.role) && SECOND_STEP.some((c) => roleGrants(a.role, c))) };
+});
 
 /**
  * The schools where this person holds a capability, for filling in a form.

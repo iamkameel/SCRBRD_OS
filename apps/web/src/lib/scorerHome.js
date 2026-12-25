@@ -25,6 +25,7 @@
  */
 import { roleGrants } from "@scrbrd/policy/roles";
 import { couldNotRead } from "./readState.js";
+import { outboxIdOf } from "./deviceMatches.js";
 import { holderOf } from "./otherPhone.js";
 import { sidesLine } from "./matchCentre.js";
 import { saClock, saDate } from "./saTime.js";
@@ -260,20 +261,23 @@ export function resumeItems({ saved, pending, serverMatches }) {
     const scored = (s.events ?? []).some((e) => Array.isArray(e) && e.length);
     if (!scored) continue;
     const n = pending?.has?.(s.matchId) ? pending.get(s.matchId) : 0;
-    const server = serverMatches ? serverMatches.find((m) => m.id === s.matchId) ?? null : null;
+    // A check book (db/183) is saved beside the pen's log, as `check-<id>`: it is still that fixture, opened as his book.
+    const checkBook = cfg.checkBook === true && !!cfg.matchId;
+    const id = checkBook ? cfg.matchId : s.matchId;
+    const server = serverMatches ? serverMatches.find((m) => m.id === id) ?? null : null;
     const finished = Array.isArray(s.serverHas) || server?.status === "complete";
     if (!(n == null || n > 0) && finished) continue;
     const openable = !serverMatches || !!server;
     // With no answer from the server, the fixture as the pad saved it: both sides named in full where the first open
     // had their names (Kameel, 17 Dec 2026: the card named "U16B" alone), and its day from its start.
-    const m = server ?? { id: s.matchId, homeTeam: cfg.team1, awayTeam: cfg.team2, overs: cfg.overs, live: true,
+    const m = server ?? { id, homeTeam: cfg.team1, awayTeam: cfg.team2, overs: cfg.overs, live: true,
                           ...(cfg.schoolId ? { schoolId: cfg.schoolId } : {}),
                           ...Object.fromEntries(["homeLabel", "awayLabel", "homeCode", "awayCode", "awayTeamCode"]
                             .filter((k) => typeof cfg[k] === "string" && cfg[k]).map((k) => [k, cfg[k]])),
                           startsAt: cfg.startsAt ?? null, format: cfg.format ?? null,
                           ...(cfg.startsAt ? { date: saDate(cfg.startsAt), time: saClock(cfg.startsAt) } : {}) };
-    out.push({ matchId: s.matchId, title: sidesLine({ ...m, homeTeam: m.homeTeam ?? cfg.team1, awayTeam: m.awayTeam ?? cfg.team2 }),
-               pending: n, savedAt: s.savedAt ?? null, finished, openable, match: openable ? { ...m, live: true } : null,
+    out.push({ matchId: id, checkBook, outboxId: outboxIdOf(s), title: sidesLine({ ...m, homeTeam: m.homeTeam ?? cfg.team1, awayTeam: m.awayTeam ?? cfg.team2 }),
+               pending: n, savedAt: s.savedAt ?? null, finished, openable, match: openable ? { ...m, live: true, ...(checkBook ? { checkBook: true } : {}) } : null,
                // The log itself, for the home's board (lib/scorerDay.js boardOfLog): what this device scored.
                events: s.events, curIn: s.curIn ?? null, overs: cfg.overs ?? null });
   }

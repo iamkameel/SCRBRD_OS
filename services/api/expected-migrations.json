@@ -195,5 +195,13 @@
   "203_adult_rename.sql",
   "204_office_followups.sql",
   "205_empty_check_book.sql",
-  "206_redating_consents.sql"
+  "206_redating_consents.sql",
+  "207_parent_sees_child.sql",
+  "208_shared_note.sql",
+  "209_second_step_state.sql",
+  "210_link_and_code_notices.sql",
+  "211_second_step_gates.sql",
+  "212_second_step_keys.sql",
+  "213_concern_not_quietly.sql",
+  "214_email_outbox.sql"
 ]

@@ -381,6 +381,50 @@ try {
     await s.ctx.close();
   }
 
+  // ── 4b. Her first evening: she agrees, and what hangs on it is there at once ──
+  group("4b. The terms agreed, his skills, bowling load and conduct open without signing in again; and her boy's own account waits in her To do");
+  {
+    const eveKid = await child("Evening Kid");
+    const eveMum = await user("slice4.evemum@example.invalid", "E Evening", "guardian");
+    const eveBoy = await user("slice4.eveboy@example.invalid", "Typed Evening", "none", null);
+    await link(eveMum, eveKid);
+    await q(`update assignment_subject set consent_state = 'pending', consent_version = null, consent_at = null where player_id = $1`, [eveKid]);
+    // His own account, recognised by the office as him: it opens on a guardian's yes.
+    await q(`insert into pupil_claim (user_id, school_id, typed_name, typed_year, said_under_18_on, state, player_id, known_how, known_by, known_at)
+             values ($1, $2, 'Typed Evening', '2013', sa_today(), 'recognised', $3, 'office', $4, now())`, [eveBoy, HIL, eveKid, REGISTRAR]);
+    const s = await open(390);
+    await signIn(s.page, "slice4.evemum@example.invalid");
+    await tid(s.page, "family-gate-read").first().waitFor({ timeout: 12000 }).catch(() => {});
+    ok("before she agrees, nothing says he waits: his section is the terms alone", await tid(s.page, `todo-row-R10-${eveKid}`).count() === 0 && !/Typed Evening/.test(await inner(s.page, "family-home")));
+    await go(s.page, "family");
+    await tid(s.page, "family-gate-read").first().click({ timeout: 6000 }).catch(() => {});
+    await tid(s.page, "family-terms-text").waitFor({ timeout: 8000 }).catch(() => {});
+    await tid(s.page, "family-terms-text").evaluate((el) => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event("scroll")); });
+    await s.page.waitForFunction(() => !document.querySelector('[data-testid="family-terms-agree"]')?.hasAttribute("disabled"), null, { timeout: 6000 }).catch(() => {});
+    await tid(s.page, "family-terms-agree").click({ timeout: 6000 }).catch(() => {});
+    await tid(s.page, `family-child-${eveKid}`).waitFor({ timeout: 12000 }).catch(() => {});
+    for (const [what, door] of [["Skills", "skills"], ["Bowling load", "bowling"], ["Conduct", "conduct"]]) {
+      ok(`${what} is on his card at once, with no second sign-in`, await tid(s.page, `family-open-${door}-${eveKid}`).count() === 1);
+    }
+    await tid(s.page, `family-open-skills-${eveKid}`).click({ timeout: 6000 }).catch(() => {});
+    ok("...and his skills open", await tid(s.page, `child-skills-${eveKid}`).waitFor({ timeout: 8000 }).then(() => true, () => false));
+
+    await go(s.page, "children");
+    const waits = tid(s.page, `todo-row-R10-${eveKid}`);
+    await waits.waitFor({ timeout: 12000 }).catch(() => {});
+    const said = await waits.innerText().catch(() => "");
+    ok("her To do says he waits for her yes, and nothing he typed", /Evening Kid is waiting for your yes before he can sign in to his own page/.test(said) && !/Typed/.test(said), said);
+    ok("...a tap of 44px or more", ((await waits.boundingBox())?.height ?? 0) >= 44);
+    if (process.env.SHOTS) for (const scheme of ["light", "dark"]) { await s.page.emulateMedia({ colorScheme: scheme }); await waits.scrollIntoViewIfNeeded(); await s.page.waitForTimeout(300); await s.page.screenshot({ path: `${process.env.SHOTS}/todo-signin-${scheme}.png` }); }
+    await waits.click({ timeout: 6000 }).catch(() => {});
+    await tid(s.page, "own-signin-allow").waitFor({ timeout: 12000 }).catch(() => {});
+    ok("...and it opens the switch itself, with whose account it would open", await tid(s.page, "own-signin-allow").count() === 1
+       && /It gave the name “Typed Evening”, 2013/.test(await inner(s.page, "own-signin-account")), await inner(s.page, "own-signin-account"));
+    ok("no page error", s.errors.length === 0, s.errors.join(" | "));
+    await s.ctx.close();
+    await q(`delete from pupil_claim where user_id = $1`, [eveBoy]);
+  }
+
   // ── 5. Q7: the DSO card ──────────────────────────────────────────
   group("5. The DSO card, last on the parent's and the pupil's Home (Q7)");
   for (const [state, api] of [["unset", API], ["set", API_GUARDIAN]]) {
@@ -509,6 +553,10 @@ try {
          /Left on \d{1,2} \w{3} \d{4}\. His record there stays yours to read until his 18th birthday, \d{1,2} \w{3} \d{4}\. Nothing new is added to it\./.test(said), said);
       let doors = 0;
       for (const d of ["matches", "passport", "consents", "ring"]) doors += await tid(page, `family-closed-open-${d}-${leftKid}`).count();
+      const closedSays = await tid(page, `family-closed-${leftKid}`).innerText().catch(() => "");
+      ok("the closed card has no Skills, Bowling load or Conduct record row (Kameel, 24 Dec 2026: her open child's file only)",
+         closedSays.length > 0 && !/Skills|Bowling load|Conduct/.test(closedSays)
+         && await page.locator(["skills", "bowling", "conduct"].map((k) => `[data-testid="family-open-${k}-${leftKid}"]`).join(", ")).count() === 0, closedSays.slice(0, 200));
       ok(`${at}: ...its four doors`, doors === 4, doors);
       ok(`${at}: ...never how he left, or the office's note`, !/moved|note/i.test(said));
       ok(`${at}: the school's line, once`, (await inner(page, `family-closed-school-${leftKid}`))

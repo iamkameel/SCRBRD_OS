@@ -12,6 +12,7 @@
  * Pure: no fetch, no DOM. The screen is views/family/childfile.jsx's
  * OwnSignIn; the API is services/api/write/pupil-signin-api.mjs.
  */
+import { LOCKED_ACT } from "./secondStep.js";
 
 /**
  * One sentence of where his own sign-in stands, for his family. Each says
@@ -84,6 +85,7 @@ function dayOf(iso) {
 
 /** Each refusal of the family's tap, in words. */
 export const OWN_SIGNIN_REFUSALS = Object.freeze({
+  second_step_needed: LOCKED_ACT,
   not_permitted: "Only his verified parent or guardian can answer this.",
   player_is_an_adult: "He is 18: his own sign-in is his.",
   terms_not_agreed: "Agree to the school's terms first, then you can allow his own sign-in.",

@@ -182,7 +182,7 @@ group("Exactly one state, and one plain sentence for each");
   }
   ok(`${shapes.length * 2} shapes of useLive(): each is exactly one known state`, one && known);
   ok("...every state but ok has a sentence, and ok has none", said);
-  ok("the states are the nine", READ_STATES.length === 9 && ["loading", "empty", "unassessed", "forbidden", "disabled", "failed", "stale", "partial", "ok"].every((s) => READ_STATES.includes(s)));
+  ok("the states are the ten", READ_STATES.length === 10 && ["loading", "empty", "unassessed", "forbidden", "covered", "disabled", "failed", "stale", "partial", "ok"].every((s) => READ_STATES.includes(s)));
   ok("it never throws on a missing or odd read", (() => { try { readState(undefined); readState(null, {}); readState({}); readState({ rows: "x" }); return true; } catch { return false; } })());
 }
 
@@ -267,7 +267,7 @@ group("useLive keeps the refusal's status, and the retry asks the same question"
 
   const live = src("../src/lib/live.js");
   ok("the hook's effect re-runs on the nonce, with the same resource and query, and calls readOnce",
-    /readOnce\(resource, query, \{ fresh: nonce > 0 \}\)/.test(live) && /\}, \[resource, role, nonce, query\]\);/.test(live));
+    /readOnce\(resource, query, \{ fresh: nonce > 0 \}\)/.test(live) && /\}, \[resource, role, nonce, query, back\]\);/.test(live));
   ok("useLive and readLive build the query with the one function", (live.match(/readQuery\(params\)/g) ?? []).length >= 2);
 }
 

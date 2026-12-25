@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, textOn } from "../design/tokens.js";
 import { Avatar, Badge, Btn, Card, EmptyState, Modal, ReadState, Select, SectionHeader } from "../ui/primitives.jsx";
-import { useLive, useRows } from "../lib/live.js";
+import { readLive, useLive, useRows } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { readState } from "../lib/readState.js";
 import { schoolsWhere } from "../lib/session.js";
@@ -16,6 +16,7 @@ import { sidesOf } from "../lib/matchCentre.js";
 import { humanDay } from "../lib/format.js";
 import { dateStr } from "../lib/format.js";
 import { groundStatus } from "../lib/groundsDay.js";
+import { PITCH_KEYS, tapped, wholeRow } from "../lib/groundKept.js";
 import { GroundPageCard, StatusWord, useGroundClosures } from "./grounds/groundday.jsx";   // Stitch slice 32
 
 // The cracks on a strip's drawing are decoration, fixed by the strip's number:
@@ -436,43 +437,27 @@ const PITCH_FIELDS = {
 };
 function PitchReportModal({ ground, fixtures, role, onClose, said = null, onRetry }) {
   const [matchId, setMatchId] = useState(fixtures[0]?.id ?? "");
-  const [form, setForm] = useState({});
+  // The route replaces the whole row, so this form holds only what was CHANGED on it, and the report is read again just
+  // before it is saved, with the changes laid over it (lib/groundKept.js). A report the ground staff filed from a phone
+  // while this form was open keeps every field that was not touched here.
+  const [changes, setChanges] = useState({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null); // null | "ok" | error string
-  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v || undefined }));
-
-  // `on conflict (match_id) do update` on the server OVERWRITES every column
-  // with whatever this form sends, INCLUDING a blank re-entered as null — so
-  // a second report that only updates one field would otherwise wipe every
-  // other one already on file. Pre-filling from the fixture's existing
-  // report, before anything is typed, is what keeps an update an update.
   const { rows: existing } = useLive("pitch_report", role, 0, { matchId });
-  useEffect(() => {
-    const r = existing[0];
-    setForm(r ? {
-      surface: r.surface ?? undefined, grass: r.grass ?? undefined,
-      bounce: r.bounce ?? undefined, pace: r.pace ?? undefined,
-      favours: r.favours ?? undefined, outfield: r.outfield ?? undefined,
-      coversOn: r.coversOn == null ? undefined : String(r.coversOn),
-      bounceRating: r.bounceRating == null ? undefined : String(r.bounceRating),
-      paceRating: r.paceRating == null ? undefined : String(r.paceRating),
-      notes: r.notes ?? undefined,
-    } : {});
-  }, [matchId, existing[0]?.reportedAt]);
+  const held = existing.find((r) => r.matchId === matchId) ?? null;
+  const pick = (id) => { setMatchId(id); setChanges({}); setResult(null); };
+  const now = (k) => { const v = k in changes ? changes[k] : held?.[k]; return v == null ? "" : String(v); };
+  const set = (k, read = (v) => v) => (v) => setChanges((c) => tapped(held, c, k, v === "" ? null : read(v)));
 
   const submit = async () => {
     setBusy(true); setResult(null);
     try {
-      await api(`/api/matches/${matchId}/pitch`, {
-        method: "POST",
-        body: {
-          ...form,
-          coversOn: form.coversOn === "true" ? true : form.coversOn === "false" ? false : undefined,
-          bounceRating: form.bounceRating ? Number(form.bounceRating) : undefined,
-          paceRating: form.paceRating ? Number(form.paceRating) : undefined,
-        },
-      });
-      setResult("ok");
+      const fresh = await readLive("pitch_report", { matchId }, { fresh: true });
+      if (!fresh) setResult("unread");
+      else {
+        await api(`/api/matches/${matchId}/pitch`, { method: "POST", body: wholeRow(PITCH_KEYS, fresh[0], changes) });
+        setResult("ok");
+      }
     } catch (e) {
       setResult(e.code || e.message || "error");
     }
@@ -494,28 +479,28 @@ function PitchReportModal({ ground, fixtures, role, onClose, said = null, onRetr
         </div>
       ) : (
         <div style={{display:"flex",flexDirection:"column",gap:"2px"}}>
-          <Select label="Fixture" value={matchId} onChange={setMatchId} data-testid="pitch-report-fixture"
+          <Select label="Fixture" value={matchId} onChange={pick} data-testid="pitch-report-fixture"
             options={fixtures.map((m) => ({ value: m.id, label: `${m.awayTeam || m.awayLabel ? sidesOf(m).away.full : "TBC"} — ${m.date ? humanDay(m.date) : "no date"}` }))}/>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 12px"}}>
             {Object.entries(PITCH_FIELDS).map(([k, { label, values }]) => (
-              <Select key={k} label={label} value={form[k] ?? ""} onChange={set(k)} data-testid={`pitch-report-${k}`}
+              <Select key={k} label={label} value={now(k)} onChange={set(k)} data-testid={`pitch-report-${k}`}
                 options={[{ value: "", label: "— not recorded" }, ...values]}/>
             ))}
-            <Select label="Covers on" value={form.coversOn ?? ""} onChange={set("coversOn")} data-testid="pitch-report-coversOn"
+            <Select label="Covers on" value={now("coversOn")} onChange={set("coversOn", (v) => v === "true")} data-testid="pitch-report-coversOn"
               options={[{ value: "", label: "— not recorded" }, { value: "true", label: "On" }, { value: "false", label: "Off" }]}/>
             <div/>
-            <Select label="Bounce rating (1–10)" value={form.bounceRating ?? ""} onChange={set("bounceRating")} data-testid="pitch-report-bounceRating"
+            <Select label="Bounce rating (1–10)" value={now("bounceRating")} onChange={set("bounceRating", Number)} data-testid="pitch-report-bounceRating"
               options={[{ value: "", label: "— not recorded" }, ...Array.from({ length: 10 }, (_, i) => String(i + 1))]}/>
-            <Select label="Pace rating (1–10)" value={form.paceRating ?? ""} onChange={set("paceRating")} data-testid="pitch-report-paceRating"
+            <Select label="Pace rating (1–10)" value={now("paceRating")} onChange={set("paceRating", Number)} data-testid="pitch-report-paceRating"
               options={[{ value: "", label: "— not recorded" }, ...Array.from({ length: 10 }, (_, i) => String(i + 1))]}/>
           </div>
           <label style={{display:"block",fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"5px"}}>Notes</label>
-          <textarea data-testid="pitch-report-notes" value={form.notes ?? ""} onChange={(e)=>set("notes")(e.target.value)} rows={3}
+          <textarea data-testid="pitch-report-notes" value={now("notes")} onChange={(e)=>set("notes")(e.target.value)} rows={3}
             style={{width:"100%",padding:"9px 12px",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
               color:D.textPrimary,fontFamily:D.body,fontSize:T.role.control.fontSize,boxSizing:"border-box",resize:"vertical",marginBottom:"14px"}}/>
           {result && result !== "ok" && (
             <div data-testid="pitch-report-error" style={{color:D.roseText,fontFamily:D.body,fontSize:"12px",marginBottom:"10px"}}>
-              {result === "empty_report" ? "Record at least one thing before saving." : `Could not save (${result}).`}
+              {result === "empty_report" ? "Record at least one thing before saving." : result === "unread" ? "Could not read the report already filed, so nothing was saved. Try again." : `Could not save (${result}).`}
             </div>
           )}
           <Btn variant="primary" full disabled={busy||!matchId} data-testid="pitch-report-submit" onClick={submit}>

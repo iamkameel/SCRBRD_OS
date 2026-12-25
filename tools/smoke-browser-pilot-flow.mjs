@@ -661,11 +661,8 @@ try {
   await tid(P, "exit-scorer").first().click({ timeout: 4000 }).catch(async () => { await P.locator(".os-exit-scorer").first().click({ timeout: 4000 }).catch(() => {}); });
   await afterReads(P, 1200);
   // The pad scored under its own key after the reload (slice 4: nothing on it asks him to sign in), so he signs in.
-  if (/no server connected|DEMO/.test(await text(P))) {
-    await P.goto(`${BASE}/app`, { waitUntil: "networkidle" });
-    if (!(await P.locator("button", { hasText: /Get Started|Log In/ }).count())) await click(P, /^Sign in$/, 4000);
-    await signIn(P, "scorer@example.invalid");
-  }
+  ok("closed, the pad gives way to the sign-in page, and no demonstration", await P.locator("#login-email").count() === 1 && !(await has(P, "demo-banner")), (await text(P)).slice(0, 200));
+  await signIn(P, "scorer@example.invalid");
   ok("he opens the finished match from Match Centre", await openMatch(P, MATCH), (await text(P)).slice(0, 300));
   const [wide] = await q(`select idempotency_key from ball_event where match_id = $1 and kind = 'ball' and ball_type = 'Wd' and innings = 0`, [MATCH]);
   if (await has(P, "mc-confirm-open")) {

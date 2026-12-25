@@ -30,7 +30,7 @@
  *   POST /api/cooldowns/:id/lift { note? }         a DSO at one of its schools
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { parseCsv } from "../io/csv.mjs";
+import { excelNumberWords, parseCsv, yearFirst } from "../io/csv.mjs";
 /** @import { RouteDeps, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -90,7 +90,10 @@ export const PROBLEM_WORDS = {
   team_required:        (r) => `a ${(ROLE_WORDS[typedRole(r).toLowerCase()] ?? typedRole(r)).toLowerCase()} needs a side.`,
   team_invalid:         (_r, d) => `${d ?? "that"} is not a school side (U14A, 1XI…).`,
   team_unknown:         (_r, d) => `${d ?? "that side"} is not a side at this school.`,
-  valid_until_invalid:  () => "the claim-by date must be a date like 2026-12-31.",
+  valid_until_invalid:  (r) => {
+    const number = excelNumberWords(String(r?.valid_until ?? "").trim());
+    return number ? `the claim-by date ${number}.` : "the claim-by date must be a date like 2026-12-31.";
+  },
   valid_until_past:     () => "the claim-by date has already passed.",
   valid_until_too_far:  () => "the claim-by date is more than eighteen months away.",
   valid_until_required: () => "give a claim-by date: there is no current season to default to.",
@@ -125,12 +128,12 @@ const REFUSALS = {
  * @param {string} text
  */
 export function registerRowsFromCsv(text) {
-  const { header, rows } = parseCsv(text);
+  const { header, rows, skipped = 0 } = parseCsv(text);
   const cols = header.map((h) => String(h).trim().toLowerCase());
   const missing = REQUIRED.filter((c) => !cols.includes(c));
   if (missing.length) throw err("csv_columns", 422, `The file has no ${missing.join(", ")} column. The columns are ${REGISTER_COLUMNS.join(", ")}.`);
   return rows
-    .map((cells, n) => ({ cells, line: n + 2 }))
+    .map((cells, n) => ({ cells, line: n + 2 + skipped }))
     .filter(({ cells }) => cells.some((c) => String(c).trim() !== ""))
     .map(({ cells, line }) => {
       /** @type {Record<string, string | number>} */
@@ -138,6 +141,10 @@ export function registerRowsFromCsv(text) {
       for (const c of REGISTER_COLUMNS) {
         const i = cols.indexOf(c);
         if (i >= 0 && cells[i] != null && String(cells[i]).trim() !== "") o[c] = String(cells[i]);
+      }
+      // The database reads one form of a date.
+      if (o.valid_until) {
+        o.valid_until = yearFirst(String(o.valid_until).trim());
       }
       return o;
     });

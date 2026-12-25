@@ -1,3 +1,5 @@
+import { isCovered } from "../lib/secondStep.js";
+import { Covered, CoveredField } from "../ui/covered.jsx";
 import { useMemo, useState } from "react";
 import { ROLES } from "../design/roles.js";
 import { D, T, textOn } from "../design/tokens.js";
@@ -135,7 +137,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
 
   // WHAT THIS READER MAY DO, by the capability and never by a role's name. The
   // server decides again on every post; this decides what to offer.
-  const canAssign = holdsCapability(role, "user.role.assign");
+  const canAssign = holdsCapability(role, "user.role.assign"), canInvite = holdsCapability(role, "user.invite");
   const schools = schoolsWhere("user.role.assign");
   // The platform account and the owner's key assign from an assignment that
   // names no school, which reaches every school (lib/session.js). Counting only
@@ -173,7 +175,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
       const out = await api("/api/auth/invite", { method: "POST", body: { userId: p.id } });
       setIssued({ code: out?.code, expiresAt: out?.expiresAt, name: p.name });
     } catch (e) {
-      setIssued({ code: null, error: ENROL_MESSAGE[e?.code] || e?.code || "code_not_issued", name: p.name });
+      setIssued({ code: null, refused: true, error: ENROL_MESSAGE[e?.code] || e?.code || "code_not_issued", name: p.name });
     } finally {
       setCoding(null);
     }
@@ -256,12 +258,14 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
       <ul data-testid="people-list" aria-label="People and their roles" style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column",
         borderRadius: D.lg, border: `1px solid ${D.border}`, background: D.surf1, overflow: "hidden" }}>
         {loading && <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>Loading…</li>}
+        {/* His parents' names and who waits are kept shut in rows that otherwise read. */}
+        {!loading && isCovered(accounts) && <li style={{ listStyle: "none" }}><Covered step={accounts.step} compact onRetry={() => setNonce((n) => n + 1)} testId="people-covered"/></li>}
         {!loading && accounts.error && (
           <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.roseText }}>
             Couldn't load the list. That doesn't mean there is nobody. Reload the page to try again.
           </li>
         )}
-        {!loading && !accounts.error && shown.length === 0 && (
+        {!loading && !accounts.error && !(isCovered(accounts) && !people.length) && shown.length === 0 && (
           <li style={{ listStyle: "none", padding: "24px", textAlign: "center", fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
             {people.length ? "No one matches the current filter." : "No one is on the list yet."}
           </li>
@@ -278,7 +282,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                   with no email, and is told so rather than shown a blank. */}
               {p.email
                 ? <div style={{ fontFamily: D.mono, fontSize: "13px", color: D.textMuted, overflowWrap: "anywhere" }}>{p.email}</div>
-                : <div data-testid="email-withheld" style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>Email shown to the school office only</div>}
+                : <div data-testid="email-withheld" style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>{isCovered(accounts, "guardian.link.manage") ? <>Email: <CoveredField from={accounts}/></> : "Email shown to the school office only"}</div>}
               <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted, marginTop: "2px" }}>
                 {/* The state in words, never by colour alone: a disabled account
                     cannot sign in, and keeps every role it holds. */}
@@ -333,7 +337,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
               <FormBtn variant="ghost" data-testid={`add-role-${p.id}`} aria-label={`Add a role for ${p.name}`}
                        onClick={() => { setNotice(null); setDialog({ kind: "role", person: p }); }}>Add role</FormBtn>
             )}
-            {mayIssueCode(p, { live, canAssign }) && (
+            {mayIssueCode(p, { live, canInvite, self: me?.user?.id ?? null }) && (
               <FormBtn variant="ghost" data-testid={`issue-code-${p.id}`} aria-label={`Issue a sign-in code for ${p.name}`}
                        disabled={coding === p.id} onClick={() => { setNotice(null); issueCodeFor(p); }}>
                 {coding === p.id ? "Issuing…" : "Sign-in code"}

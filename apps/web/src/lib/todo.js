@@ -22,6 +22,8 @@
  *       left, and nobody has said he is with his family yet.
  *   R8a the school's terms are withdrawn on her own link (never agreed: the
  *       whole section is the card that asks, and no row repeats it).
+ *   R10 the office recognised his own account and it waits for a guardian's
+ *       yes; the server says so, and that the yes is hers to give (db/173).
  *   R8b his name on public pages: she has not answered.
  *   R8c health monitoring is in use at his school and not answered.
  *   R9  no number is on record to ring if he is hurt (a count, N2).
@@ -263,7 +265,7 @@ function dayRows(cards, m, child, now) {
  * not apply and says nothing.
  *
  * `rows` are the ones inside the window: the dated ones nearest first, then
- * the undated ones in the fixed order R8a, R8b, R8c, R9 (§2.5), each "could not
+ * the undated ones in the fixed order R8a, R10, R8b, R8c, R9 (§2.5), each "could not
  * read" row in the place of the read that failed. `later` is every open row
  * beyond the window, folded. `open` counts open rows inside the window and
  * nothing else: a read that failed is not a zero, and a later fixture is not
@@ -272,7 +274,7 @@ function dayRows(cards, m, child, now) {
  * @param {{child: any, matches: any[] | null | undefined, answers?: Record<string, any[] | null | undefined>, now: number,
  *          self?: boolean, lifts?: Record<string, any[] | null | undefined> | "off",
  *          day?: Record<string, any[] | null | undefined> | "off", requests?: any[] | null | undefined | "off",
- *          consents?: any[] | null | undefined | "off", publicName?: any, contacts?: any[] | null | undefined | "off"}} o
+ *          consents?: any[] | null | undefined | "off", publicName?: any, ownSignIn?: any, contacts?: any[] | null | undefined | "off"}} o
  */
 export function todoOf(o) {
   const { child, matches, answers = {}, now, self = false } = o;
@@ -366,6 +368,19 @@ export function todoOf(o) {
       // GA-I20 A2 (N6, D7): she reads and agrees them herself, on his Family card.
       source: "my_children", sourceText: "from your link to the school", door: { kind: "terms", label: "Read and agree" } }, now));
   }
+  // R10: he has made his own account and it opens on her yes. Said only while the server names the account
+  // it would open and says she may allow it; never what he typed, which his Family card shows her.
+  const own = self || left ? { off: true } : sourceOf(o, "ownSignIn");
+  if (!own.off) {
+    if (own.value === undefined) reading = true;
+    else if (own.value === null) undated.push(unreadRow("own_signin", "whether his own sign-in waits for you", null, true));
+    else if (own.value.account && own.value.ownSignIn?.canAllow === true && own.value.ownSignIn?.inForce !== true) {
+      undated.push(row({ rule: "R10", key: child.id, child,
+        fact: `${first} is waiting for your yes before he can sign in to his own page`,
+        owner: `you or ${first}'s other parent`, source: "own_signin", sourceText: "from his own sign-in",
+        door: { kind: "signin", label: "Answer" } }, now));
+    }
+  }
   // The consents read answers for him, and says whether he is an adult (db/62): the server's word, never an age here.
   const consents = sourceOf(o, "consents");
   const mineConsent = !consents.off && Array.isArray(consents.value)
@@ -419,7 +434,7 @@ export function todoOf(o) {
 
   dated.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
   later.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
-  const ORDER = ["R8a", "R8b", "R8c", "R9"];
+  const ORDER = ["R8a", "R10", "R8b", "R8c", "R9"];
   undated.sort((a, b) => (a.rule ? ORDER.indexOf(a.rule) : 9) - (b.rule ? ORDER.indexOf(b.rule) : 9));
   const rows = [...dated, ...undated];
 

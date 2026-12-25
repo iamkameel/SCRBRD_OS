@@ -1,3 +1,5 @@
+import { Covered } from "../ui/covered.jsx";
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -115,14 +117,15 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
 /** One school's list. */
 function SchoolClaims({ school, players }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
+  const [step, setStep] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(/** @type {string | null} */ (null));
   const [note, setNote] = useState(/** @type {{ tone: "ok" | "error", text: string } | null} */ (null));
   useEffect(() => {
     let off = false;
     api(`/api/pupil-claims?schoolId=${encodeURIComponent(school.id)}`)
-      .then((r) => { if (!off) setRows(r?.rows ?? []); })
-      .catch((e) => { if (!off) { setRows([]); setNote({ tone: "error", text: officeWords(e) }); } });
+      .then((r) => { if (!off) { setRows(r?.rows ?? []); setStep(isCovered(r) ? stepOf(r) : null); } })
+      .catch((e) => { if (!off && stepNeeded(e)) { setRows([]); setStep(stepNeeded(e)); } else if (!off) { setRows([]); setNote({ tone: "error", text: officeWords(e) }); } });
     return () => { off = true; };
   }, [school.id, nonce]);
   const act = async (/** @type {any} */ c, /** @type {string} */ what, /** @type {any} */ body) => {
@@ -159,7 +162,8 @@ function SchoolClaims({ school, players }) {
   return (
     <div data-testid="pupil-claims-school" data-school={school.id} style={{ marginTop: "10px" }}>
       {rows === null && <div style={sub()}>Reading the list…</div>}
-      {rows !== null && list.length === 0 && <div data-testid="pupil-claims-none" style={sub()}>No pupil has sent a claim.</div>}
+      {step && <Covered step={step} compact onRetry={() => setNonce((n) => n + 1)} testId="pupil-claims-covered"/>}
+      {rows !== null && !step && list.length === 0 && <div data-testid="pupil-claims-none" style={sub()}>No pupil has sent a claim.</div>}
       {list.length > 0 && (
         <>
           <div style={sub()} data-testid="pupil-claims-count">{waiting === 1 ? "1 pupil is waiting to be recognised." : `${waiting} pupils are waiting to be recognised.`}</div>

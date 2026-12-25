@@ -67,7 +67,7 @@ group("Settings for a pupil, a parent and a coach (DESIGN_DIRECTION §5 Q4 (a), 
   const staff = between("function StaffMe(", "// What each school holds on ME");
   const me = between("function MeTab(", "\nfunction StaffMe(");
   ok("Me is the persona's for a pupil or a parent, everybody else's otherwise", /const persona = personaOf\(role\);\s*if \(persona\) return <PersonaMe /.test(me) && /return <StaffMe /.test(me));
-  const order = ["<Appearance/>", "<AlertsHere/>", "<AlertPrefsSection role={role}/>", "<WaysToSignInRow/>", "<SignOutEverywhere "];
+  const order = ["<Appearance/>", "<AlertsHere/>", "<EmailHere/>", "<AlertPrefsSection role={role}/>", "<WaysToSignInRow/>", "<SignOutEverywhere "];
   ok("a pupil's and a parent's Me: Appearance, Alerts and quiet hours, Ways to sign in, Sign out everywhere, in that order",
      order.every((t) => persona.includes(t)) && order.map((t) => persona.indexOf(t)).every((at, i, a) => i === 0 || at > a[i - 1]), persona.slice(0, 300));
   ok("...with no access list, no boundaries and no profile card",
@@ -94,12 +94,14 @@ group("Staff Settings as a list of rows (DESIGN_DIRECTION_SLICES §9 24d): each 
   const settings = src("../src/views/SettingsView.jsx");
   const staff = settings.slice(settings.indexOf("function StaffMe("), settings.indexOf("// What each school holds on ME"));
   const ids = [...staff.matchAll(/\{ id: "([a-z-]+)", title: "([^"]+)"/g)].map((m) => m[1]);
-  ok("one row a part, in the order the parts were drawn", ids.join() === "clearances,health,appearance,sign-in,sign-out,alerts,access", ids.join());
+  // "Your phone" is the second sign-in step's own row: only for a role it is for, and only where the server has an address set.
+  ok("one row a part, in the order the parts were drawn", ids.join() === "clearances,health,appearance,sign-in,phone,sign-out,alerts,access", ids.join());
+  ok("Your phone's row waits for both", /phones && \{ id: "phone"/.test(staff) && /if \(asked\) import\("\.\.\/lib\/phoneStep\.js"\)\.then\(\(m\) => m\.addressSet\(\)\)/.test(staff));
   ok("...each part the one Me drew before, whole",
      ["<MyClearancesSection role={role}/>", "<EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>",
       "<HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>", "<Appearance/>",
       "<Panel><WaysToSignIn/></Panel>", "<Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>",
-      "<AlertsHere/><AlertPrefsSection role={role}/>"].every((t) => staff.includes(t)));
+      "<AlertsHere/><EmailHere/><AlertPrefsSection role={role}/>"].every((t) => staff.includes(t)));
   ok("...under the gates they had: health with keepConsent, the sign-ins when signed in",
      /keepConsent && \{ id: "health"/.test(staff) && /live && \{ id: "sign-in"/.test(staff) && /live && onSignOut && \{ id: "sign-out"/.test(staff));
   ok("a row opens its page, which has Back, and draws only that part",
@@ -134,8 +136,8 @@ group("What slice 12 left for later (DESIGN_DIRECTION_SLICES §9 24d): each part
      && ["player", "selfaccess", "coach", "registrar", "principal", "transportcoordinator"].every((r) => !roleGrants(r, "transport.lift.arrange"))
      && navForRoles(["guardian"]).includes("family") && navForRoles(["guardian", "coach"]).includes("family")
      && !navForRoles(["player", "selfaccess"]).includes("family"));
-  ok("a pupil's Passport is on his own Me: the tab's own panel, unnarrowed, under the tab's test",
-     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*><PassportTab role=\{role\}\/><\/div>\}/.test(pupilMe));
+  ok("a pupil's Passport is on his own Me: the tab's own panel, about him alone, under the tab's test",
+     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*><PassportTab role=\{role\} only=\{\[me\]\} self\s+ofAge=\{consents\.some\(\(c\) => c\.playerId === me\.id && c\.relation === "self" && c\.adult === true\)\}\/><\/div>\}/.test(pupilMe));
   ok("...and Settings keeps a row where the tab was, opening Me, under the same test",
      /const passportMoved = passportOnMe\(role\) && ownRecordsOf\(\)\.size > 0;/.test(settings)
      && /<MovedRow testid="passport-moved" [^>]*onOpen=\{onNav \? \(\) => onNav\("me"\) : null\}/.test(settings));
@@ -215,7 +217,9 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
     ok("blocked storage: the list still works from memory", eq([...third.setupLearned()], [setupKey("me", "A", "public")]));
     delete globalThis.localStorage;
   }
-  ok("signing out forgets it", /const handleSignOut = [\s\S]{0,300}forgetSetup\(\);/.test(src("../src/App.jsx")));
+  const app = src("../src/App.jsx");
+  ok("signing out forgets it", /const handleSignOut = [^}]*\} = \{\}\) => \{\s*signOut\(\);\s*leaveShell\(\);/.test(app)
+    && /const leaveShell = [\s\S]{0,400}throwPageAway\(\);/.test(app) && /const throwPageAway = \(\) => \{\s*drop\(\); forgetSetup\(\);/.test(app));
   const lib = src("../src/lib/setupList.js");
   ok("the set-up list makes no read of its own", !/^\s*import\s|api\(|useLive|useRows|fetch\(/m.test(lib.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
   ok("the register and the listing say so when they draw it", /learnSetup\("staff", school, profile\(\)\?\.user\?\.id\)/.test(src("../src/views/staffRegister.jsx")) && /learnSetup\("public", schoolId, profile\(\)\?\.user\?\.id\)/.test(src("../src/views/listing.jsx")));
@@ -297,6 +301,10 @@ group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, 
   const res = resultRows({ now: NOW, rows: [{ matchId: "m1", home: "U15A", away: "Kearsney", startsAt: "2026-12-12T08:00:00Z", kind: "confirm" }] });
   const dir = officeTiles({ offices: list([A("directorofsport", H)], reads), results: { loading: false, ...res } }) ?? [];
   ok("the director: requests and sign-ins (no pupils: no guardian.link.manage), and the results", eq(dir.map((x) => x.key), ["parents", "requests", "signins", "results"]), dir.map((x) => x.key).join());
+  const dirNone = officeTiles({ offices: list([A("directorofsport", H)], () => ({ requests: [], claims: [] })), results: { loading: false, ...res } }) ?? [];
+  ok("...with none he may confirm, no sign-ins tile: a parent's may be waiting that he is not shown", eq(dirNone.map((x) => x.key), ["parents", "requests", "results"]), dirNone.map((x) => x.key).join());
+  const dirDown = officeTiles({ offices: list([A("directorofsport", H)], () => ({ requests: [], claims: null, errors: { claims: "unreachable" } })) }) ?? [];
+  ok("...and a read that failed is still said", dirDown.find((x) => x.key === "signins")?.state === "could_not_read");
   const r = dir.find((x) => x.key === "results");
   ok("...one result opens its fixture", r?.count === 1 && r.action?.kind === "result" && r.action?.matchId === "m1");
   const two = officeTiles({ offices: list([A("directorofsport", H)], reads), results: { loading: false, ...resultRows({ now: NOW, rows: [

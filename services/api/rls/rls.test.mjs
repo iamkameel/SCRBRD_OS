@@ -7,11 +7,11 @@
  * database. This file sits between them: it checks that what the generator
  * emits says the same thing the JS says.
  */
-import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SUBJECT_SCOPED_ROLES } from "@scrbrd/policy/roles";
+import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SECOND_STEP_EXEMPT, SUBJECT_SCOPED_ROLES } from "@scrbrd/policy/roles";
 import { TABLES, referencedCapabilities, isCapabilityExpression, maskedColumns } from "@scrbrd/policy/tables";
-import { ALL_CAPABILITIES, SENSITIVE, isCapability } from "@scrbrd/policy/capabilities";
+import { ALL_CAPABILITIES, LEVEL, SECOND_STEP, SECOND_STEP_ACTS, SENSITIVE, isCapability } from "@scrbrd/policy/capabilities";
 import { TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
-import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
+import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, GRANTED_SINCE_01, SECOND_STEP_SINCE_01, afterSecondStep, secondStepFlags, secondStepExempt, secondStepActs, secondStepList, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -88,6 +88,8 @@ ok("rows are replaced wholesale", /DELETE FROM role_capability;/.test(SQL));
       // ...except a capability the model gained after db/01 shipped, which the
       // db/NN in ADDED_SINCE_01 grants instead. Held to that in group B2.
       if (cap in ADDED_SINCE_01) continue;
+      // ...or a row GRANTED_SINCE_01 names, granted by its own db/NN: group B2b.
+      if (cap in (GRANTED_SINCE_01[role] ?? {})) continue;
       if (!SQL.includes(`('${role}', '${cap}')`)) missing++;
     }
     // A capability the role does NOT hold must not appear for it — except a
@@ -145,6 +147,57 @@ group("B2. Capabilities added after db/01 shipped");
   ok("db/01's capability count in its header is the shipped count, not the model's",
      shipped.includes(`-- ${ALL_CAPABILITIES.length - added.length} capabilities across`));
 }
+
+// ── B2b. An old capability granted to an old role after db/01 shipped ──
+// Absent from db/01's rows for that role (and still in its catalogue), present
+// in the db/NN named, and that file grants the role nothing else.
+group("B2b. Grants made after db/01 shipped");
+{
+  const DB = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db");
+  const shipped = authz();
+  const grants = Object.entries(GRANTED_SINCE_01).flatMap(([role, caps]) => Object.entries(caps).map(([cap, file]) => ({ role, cap, file })));
+  ok("the list is in use, so this group is testing something", grants.length > 0);
+  for (const { role, cap, file } of grants) {
+    ok(`${role} holds ${cap} in the model`, roleGrants(role, cap));
+    ok(`...a capability db/01 shipped, to a role db/01 shipped`,
+       !(cap in ADDED_SINCE_01) && !(role in ROLES_ADDED_SINCE_01) && shipped.includes(`  ('${cap}')`));
+    ok(`...and the emitted db/01 does not grant it`, !shipped.includes(`('${role}', '${cap}')`));
+    const path = join(DB, file);
+    const rows = existsSync(path) ? [...readFileSync(path, "utf8").matchAll(/^\s*\('([a-z]+)',\s+'([a-z.]+)'\)/gm)].map((m) => `${m[1]} ${m[2]}`) : [];
+    ok(`...${file} does`, rows.includes(`${role} ${cap}`));
+    const extra = rows.filter((r) => !grants.some((g) => g.file === file && r === `${g.role} ${g.cap}`));
+    ok(`...and grants nothing this list does not name — extra: ${extra.join(", ") || "none"}`, extra.length === 0);
+  }
+}
+
+// ── B2c. What the second sign-in step asks for (db/209) ──
+// role_capability.second_step came after db/01. The file that adds it carries
+// the model's list, and its functions the model's roles and acts; db/99 §187
+// carries the same two lists and holds the database to them.
+group("B2c. The second sign-in step's lists");
+{
+  const DB = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "db");
+  const flat = (/** @type {string} */ t) => t.replace(/\s+/g, " ");
+  const sql = flat(readFileSync(join(DB, SECOND_STEP_SINCE_01), "utf8"));
+  const verify = flat(readFileSync(join(DB, "99_rls_verify.sql"), "utf8"));
+  ok("everything at level 3 or more is asked for, and three acts",
+     ALL_CAPABILITIES.every((c) => SECOND_STEP.includes(c) === (LEVEL[c] >= 3 || ["user.role.assign", "user.invite", "guardian.link.manage"].includes(c))));
+  ok("the acts are asked for", SECOND_STEP_ACTS.every((c) => SECOND_STEP.includes(c)));
+  ok("the roles never asked are roles", SECOND_STEP_EXEMPT.every((r) => ROLES.includes(r)));
+  ok("the emitted db/01 has no such column", !authz().includes("second_step"));
+  ok(`${SECOND_STEP_SINCE_01} carries the generator's list`, sql.includes(flat(secondStepFlags())));
+  ok("...its guard names the model's exempt roles", sql.includes(`SELECT p_role = ANY (ARRAY[${secondStepExempt()}])`));
+  ok("...and the model's acts", sql.includes(`p_capability <> ALL (ARRAY[${secondStepActs()}])`));
+  ok("...and checks that each of the model's is asked for", sql.includes(`ANY (ARRAY[${secondStepList()}])`));
+  const listed = /ASKED_CAPS constant text\[\] := ARRAY\[([^\]]*)\]/.exec(verify)?.[1].split(",").map((x) => x.trim().replaceAll("'", "")) ?? [];
+  ok("db/99 §187 holds the database to the same list", listed.length === SECOND_STEP.length && SECOND_STEP.every((c) => listed.includes(c)));
+  ok("...and to the same exempt roles", verify.includes(`EXEMPT constant text[] := ARRAY[${secondStepExempt()}]`));
+  // A capability that ships after that file is asked for unless its own file says otherwise.
+  const unsaid = ALL_CAPABILITIES.filter((c) => afterSecondStep(c) && !SECOND_STEP.includes(c)
+    && !/second_step\s*=\s*false|\(role, capability, second_step\)/.test(readFileSync(join(DB, /** @type {Record<string, string>} */ (ADDED_SINCE_01)[c]), "utf8")));
+  ok(`a later capability not asked for says so in its own file — unsaid: ${unsaid.join(", ") || "none"}`, unsaid.length === 0);
+}
+
 // ── B3. Roles added after db/01 shipped ──────────────────
 // The same property for a whole role: absent from the frozen file, present —
 // bundle, appointers and all — in the db/NN it names.

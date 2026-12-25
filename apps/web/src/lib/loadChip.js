@@ -144,6 +144,24 @@ export function dayChip(day) {
     : { kind: "day", state: "past", text: `Past his limit · ${day.overs} of ${max}`, tone: "warning", mark: true };
 }
 
+/** Said where there is no bowling load to show: he is no pace bowler, or no row came back for him. */
+export const NO_BOWLING_LOAD = "No bowling load to show. It is kept for pace bowlers.";
+
+/**
+ * His day, to himself and to his parent: "Today: 3 overs. The limit for his
+ * age group is 12 in a day." At and past the limit, the day's own chip
+ * (dayChip), to him as "your". With no limit on record, the count alone.
+ * @param {number} today  @param {number | null | undefined} max  the directive's day
+ * @param {boolean} self  is the reader the boy himself
+ * @returns {{line: string, chip: LimitChip | null}}
+ */
+export function ownDayWords(today, max, self) {
+  const day = dayChip({ overs: today, max: max ?? null });
+  const line = `Today: ${overs(today)}.${day ? ` The limit for ${self ? "your" : "his"} age group is ${max} in a day.` : ""}`;
+  if (!day || day.state === "under") return { line, chip: null };
+  return { line, chip: self ? { ...day, text: day.text.replace(/\bhis\b/, "your") } : day };
+}
+
 /**
  * His status line, in place of his load: "Restricted · back Fri 4 Dec", from
  * the status tier only, never the nature of an injury. `said` is the word: the

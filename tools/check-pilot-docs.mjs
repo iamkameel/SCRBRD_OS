@@ -49,6 +49,8 @@ const DOCS = [
   "docs/pilot/SOLO_TEST.md",
   // One script per role for the 16 December match-day rehearsal.
   "docs/pilot/MATCH_DAY_SCRIPTS.md",
+  // The visit: every guarded person's phone set up, before a school's lists load.
+  "docs/pilot/VISIT_RUNBOOK.md",
 ];
 
 /**

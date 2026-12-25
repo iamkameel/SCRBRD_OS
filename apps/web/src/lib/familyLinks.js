@@ -11,6 +11,7 @@
  *   GET  /api/read/child_links?playerId=…
  *   POST /api/players/:id/guardians/:link/revoke  { kind, reason }
  */
+import { LOCKED_ACT } from "./secondStep.js";
 
 /** The kinds the office may choose, in the order the sheet offers them. */
 export const REVOKE_KINDS = Object.freeze([
@@ -155,6 +156,7 @@ export function revokeWords(e) {
   }
   const SAY = {
     not_signed_in: "Your session has ended. Sign in again. Nothing was changed.",
+    second_step_needed: LOCKED_ACT,
     not_permitted: "You may not end this link. Only the people at his school who look after guardian links may. Nothing was changed.",
     own_link: "You cannot end a link of your own. Ask a colleague at the office. Nothing was changed.",
     no_such_link: "That link could not be found for him. Nothing was changed.",

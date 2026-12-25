@@ -32,7 +32,7 @@ const err = (/** @type {string} */ code, status = 400) => Object.assign(new Erro
  */
 const STATUS = {
   not_signed_in: 401,
-  not_permitted: 403, not_under_support: 403, module_off: 403,
+  not_permitted: 403, second_step_needed: 403, not_under_support: 403, module_off: 403,
   no_such_player: 404, no_such_injury: 404,
 };
 

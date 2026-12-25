@@ -18,6 +18,8 @@
  *
  * Floors: nothing read under 12px, every control 44px tall, no motion.
  */
+import { Covered } from "../ui/covered.jsx";
+import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { useId, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -48,7 +50,8 @@ export function FamilyLinks({ role, player }) {
     <div data-testid="family-links">
       <p style={dHead()}>Family links</p>
       {read.loading && <p role="status" style={dNote()} data-testid="family-links-loading">Reading his family links…</p>}
-      {!read.loading && read.error && (
+      {!read.loading && (read.error === NEEDED || isCovered(read)) && <Covered step={read.step} compact onRetry={() => setNonce((n) => n + 1)} testId="family-links-covered"/>}
+      {!read.loading && read.error && read.error !== NEEDED && (
         <div data-testid="family-links-unread">
           <p role="alert" style={dNote(true)}>His family links could not be read. Nothing was changed.</p>
           <DBtn quiet onClick={() => setNonce((n) => n + 1)} testid="family-links-reread">Read them again</DBtn>
@@ -56,7 +59,7 @@ export function FamilyLinks({ role, player }) {
       )}
       {!read.loading && !read.error && (
         <>
-          <p style={{ ...dNote(), color: D.textPrimary }} data-testid="family-links-standing">{standingLine(links)}</p>
+          {!(isCovered(read) && links.length === 0) && <p style={{ ...dNote(), color: D.textPrimary }} data-testid="family-links-standing">{standingLine(links)}</p>}
           {done && <p role="status" style={{ ...dNote(), color: D.textPrimary }} data-testid="family-links-ok">{done}</p>}
           <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: "8px" }}>
             {links.map((l) => (

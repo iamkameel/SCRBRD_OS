@@ -41,7 +41,7 @@ function LogisticsView({ role, section = null, onNav }) {
   const COMPETITIONS = useRows("competitions", role);
   const GROUNDS = useRows("grounds", role);
   const MATCHES = useRows("matches", role);
-  const PLAYERS = useRows("players", role);
+  const { rows: PLAYERS } = useLive("players", role);
   const STAFF = useRows("staff", role);
   const WEATHER = useWeather(role);
   // The Transport home's sections (GA-I30): the trips, the kit register and
@@ -320,7 +320,7 @@ function KitRegister({ role }) {
   const kitRead = useLive("equipment", role, nonce);
   const { rows: KIT, live } = kitRead;
   const ISSUES = useLive("equipment_issues", role, nonce).rows;
-  const PLAYERS = useRows("players", role);
+  const { rows: PLAYERS } = useLive("players", role);
   const [pick, setPick] = useState({});
   const [said, setSaid] = useState("");
   const canKeep = schoolsWhere("team.manage").length > 0;

@@ -13,6 +13,7 @@
  *   POST /api/auth/dev-login                      (development only)
  *   POST /api/auth/firebase                       sign in with Google (SCRBRD-140, auth/signin-api.mjs)
  *   POST /api/auth/sign-ins, …/claims/:id/confirm the ways a person signs in, and the office's claims
+ *   /api/second-step/…                            the second sign-in step's keys (db/212, auth/second-step-api.mjs)
  *   GET  /api/session                             who am I, what am I assigned to
  *   GET  /api/read/:resource                      the governed read path
  *   /api/pilot/…                                  Pilot Match phase 2 (write/pilot-api.mjs, db/151)
@@ -36,6 +37,8 @@
  *   POST /api/players/:id/coaching-points         a coaching point: a note with its evidence (db/104)
  *   POST /api/skills/:id/withdraw                 withdraw a score, with a reason (db/104)
  *   POST /api/notes/:id/withdraw                  withdraw a note or a coaching point (db/104)
+ *   POST /api/notes/:id/share                     its author shares it with the boy and his parents (db/208)
+ *   POST /api/note-shares/:id/take-back           take a share back, with a reason (db/208)
  *   POST /api/players/:id/targets                 set a target on one attribute (db/105)
  *   POST /api/targets/:id/withdraw                withdraw a target, with a reason (db/105)
  *   POST /api/training/:id/plan                   a session's plan from the drill library (db/105)
@@ -61,6 +64,7 @@
  *   POST /api/news/:id/public/{request,approve,withdraw}  a notice on the public home page (db/83)
  *   POST /api/news/:id/edit · /delete             change an unsent plan; throw away one never sent (db/110)
  *   GET/POST /api/players/:id/public-name      a child's public-name consent (and …/never-public, the mark)
+ *   POST /api/schools/:id/safeguarding-phone  the number a union publishes for safeguarding (db/213)
  *   GET/POST /api/schools/:id/public-names     a school's names-off switch per age group
  *   GET  /api/public/…, /live/:id, /scorecard/:id  the signed-out pages (off unless
  *                                         PUBLIC_PAGES=on — public/public-api.mjs)
@@ -82,7 +86,9 @@ import { readerConfig } from "./ai/scorebook-reader.mjs";
 import { sessionProfile, runAsPrincipal, issueLoginCode, mintToken, afterCommit } from "./auth/auth-db.mjs";
 import { keyedWrite, fingerprint } from "./write/replay.mjs";
 import { AuthError, verifyToken } from "./auth/auth.mjs";
+import { stepAnswer, withStepHeaders } from "./auth/second-step.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
+import { secondStepRoutes } from "./auth/second-step-api.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
@@ -97,6 +103,9 @@ import { disciplineRoutes } from "./write/discipline-api.mjs";
 import { sessionRoutes } from "./realtime/session-routes.mjs";
 import { deviceRoutes, notificationRoutes, transportFor } from "./notify/push-api.mjs";
 import { startPushWorker, deliveryOn, pushState } from "./notify/worker.mjs";
+import { emailFromEnv } from "./notify/email.mjs";
+import { emailRoutes } from "./notify/email-api.mjs";
+import { startEmailWorker } from "./notify/email-worker.mjs";
 import { receiptRoutes } from "./notify/receipts-api.mjs";
 import { prefRoutes } from "./notify/prefs-api.mjs";
 import { rewardWeightRoutes } from "./rewards/weights-api.mjs";
@@ -167,6 +176,7 @@ import { safeErr } from "./log-safe.mjs";
 import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
+import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
@@ -413,8 +423,10 @@ const CORS = {
 /** @param {ServerResponse} res @param {number} status @param {unknown} body */
 const json = (res, status, body) => {
   if (res.writableEnded) return;
-  res.writeHead(status, { "content-type": "application/json", ...CORS });
-  res.end(JSON.stringify(body));
+  // A refusal the second sign-in step alone made says so (auth/second-step.mjs).
+  const answer = stepAnswer(status, body);
+  res.writeHead(answer.status, { "content-type": "application/json", ...CORS });
+  res.end(JSON.stringify(answer.body));
 };
 
 /**
@@ -541,6 +553,11 @@ const PUSH_ON = deliveryOn(process.env);
 const pushOut = transportFor();
 const PUSH    = pushState(PUSH_ON, pushOut);
 const read    = readRoute({ pool, secret: SECRET, push: PUSH });
+// Notices by email (§5.3, db/214): off until POSTMARK_SERVER_TOKEN and the
+// settings beside it are there (notify/email.mjs).
+const emailOut = emailFromEnv(process.env, { origin: ORIGIN, production: !DEV });
+const email    = emailRoutes({ pool, secret: SECRET, email: emailOut, readRaw,
+                               trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const assess  = assessmentRoutes({ pool, secret: SECRET });
 const access  = accessRequestRoutes({ pool, secret: SECRET });
 const notes   = developmentNoteRoutes({ pool, secret: SECRET });
@@ -652,6 +669,10 @@ const firebase = (() => {
 })();
 const signIn = signInRoutes({ pool, secret: SECRET, verifier: firebase.verifier,
                               trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+// The second sign-in step's keys (db/212): the address and the owner's key
+// secret are settings, read once here.
+const stepKeys = secondStepRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const step = stepKeys.routes;
 // The code redeem's limit, per address and, for a wrong code, per email
 // (signin-api.mjs); the pads' signed requests', per address
 // (auth/pad-resume.mjs); and the AI routes', per address and per account
@@ -768,6 +789,8 @@ NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(ownSignin.state);
+// Digits, codes and challenges leave in one answer and are kept nowhere.
+for (const h of Object.values(step)) NO_STORE_ROUTES.add(h);
 // The key is read once, here, and goes nowhere but Google's header. Unset,
 // the hint answers 503 weather_unavailable and the scorer picks by hand.
 // Only an enrolled account may spend the quota (db/81's app_enrolled()): a
@@ -898,6 +921,8 @@ const MATCH_ROUTES = [
   // Naming the side. The two safeguarding triggers on match_squad fire here,
   // and had no way to fire at all before this route existed.
   [/^\/api\/matches\/([^/]+)\/squad$/,             "POST", squad.select],
+  // Who that save would refuse, asked before the coach picks. Keeps nothing.
+  [/^\/api\/matches\/([^/]+)\/squad\/check$/,       "POST", squad.check],
   // Who captains an end today (db/194, SEASON_ROLLOVER SR-6): the scorer's
   // tap on the pad, through the one door the coach's save also calls.
   [/^\/api\/matches\/([^/]+)\/captain$/,           "POST", squad.captain],
@@ -1425,6 +1450,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/coaching-points$/, "POST", development.coachingPoint, "skills"],
   [/^\/api\/skills\/([^/]+)\/withdraw$/,       "POST", development.skillWithdraw, "skills"],
   [/^\/api\/notes\/([^/]+)\/withdraw$/,        "POST", development.noteWithdraw],
+  [/^\/api\/notes\/([^/]+)\/share$/,           "POST", development.noteShare, "skills"],
+  [/^\/api\/note-shares\/([^/]+)\/take-back$/, "POST", development.noteShareTakeBack],
   // GA-I26a A2 (db/105): a target, set and withdrawn only through
   // target_set() and target_withdraw(), under the coach's own write. Skills'.
   [/^\/api\/players\/([^/]+)\/targets$/,        "POST", development.target, "skills"],
@@ -1475,6 +1502,7 @@ const PLAYER_ROUTES = [
 const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/contacts$/,                    "GET",  safeguarding.contacts],
   [/^\/api\/safeguarding\/concerns$/,                    "POST", safeguarding.raise],
+  [/^\/api\/schools\/([0-9a-f-]{36})\/safeguarding-phone$/, "POST", safeguarding.setPhone],
   [/^\/api\/safeguarding\/receipts$/,                    "GET",  safeguarding.receipts],
   [/^\/api\/safeguarding\/inbox$/,                       "GET",  safeguarding.inbox],
   [/^\/api\/safeguarding\/concerns\/([^/]+)$/,           "GET",  safeguarding.open],
@@ -1576,6 +1604,29 @@ const FOLLOW_ROUTES = [
   [/^\/api\/follows\/([0-9a-fA-F-]{36})$/,   "DELETE", follows.unfollow],
 ];
 
+/**
+ * The second sign-in step's keys (db/212): one route for each function the
+ * application may call. Signed in; a pad's credential reaches none.
+ * @type {Route[]}
+ */
+const SECOND_STEP_ROUTES = [
+  [/^\/api\/second-step\/challenge$/,       "POST", step.challenge],
+  [/^\/api\/second-step\/key$/,             "GET",  step.key],
+  [/^\/api\/second-step\/set-up$/,          "POST", step.setUp],
+  [/^\/api\/second-step\/pass$/,            "POST", step.pass],
+  [/^\/api\/second-step\/digits$/,          "POST", step.digits],
+  [/^\/api\/second-step\/lock$/,            "POST", step.lock],
+  [/^\/api\/second-step\/waiting$/,         "GET",  step.waiting],
+  [/^\/api\/second-step\/confirm$/,         "POST", step.confirm],
+  [/^\/api\/second-step\/refuse$/,          "POST", step.refuse],
+  [/^\/api\/second-step\/owner-confirm$/,   "POST", step.ownerConfirm],
+  [/^\/api\/second-step\/codes$/,           "POST", step.codes],
+  [/^\/api\/second-step\/code$/,            "POST", step.code],
+  [/^\/api\/second-step\/lost$/,            "POST", step.lost],
+  [/^\/api\/second-step\/lost-for$/,        "POST", step.lostFor],
+  [/^\/api\/second-step\/turn-on$/,         "POST", step.turnOn],
+];
+
 /** @type {Route[]} */
 const SCOUT_ROUTES = [
   [/^\/api\/scouts\/accreditation$/,                      "POST", scouting.registerAccreditation, "scouting"],
@@ -1603,6 +1654,10 @@ const SCOUT_ROUTES = [
   // row only, a child only his family's (db/120). Push only — Notices and the
   // badge show the same either way. NOT module-gated, like the devices.
   [/^\/api\/notifications\/prefs$/,                        "POST", prefs.set],
+  // Email about notices, on or off: his own (db/214).
+  [/^\/api\/notifications\/email$/,                        "GET",  email.read],
+  [/^\/api\/notifications\/email$/,                        "POST", email.set],
+  [/^\/api\/notifications\/email\/link$/,                  "POST", email.link],
   // The fixture itself. NOT module-gated: arranging a match is the product,
   // not a module somebody may switch off — and the sport it is in is gated in
   // the database, which catches a seed and an import too.
@@ -1773,6 +1828,9 @@ async function servePad(req, res) {
 // The preview of a correction (db/190) writes nothing that outlives it, so a
 // keyed copy keeps no receipt of its answer (which names guardians).
 const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]);
+// The second step's: an answer that shows digits or codes is never kept as a receipt,
+// and a wrong try is committed and counted, each time it is sent.
+for (const h of Object.values(step)) OWN_DEDUP.add(h);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -1886,6 +1944,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
   invites.list, invites.requests, invites.open, invites.join,
+  // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
+  step.key, step.waiting,
+  // The caller's own email switch and address (db/214); no child.
+  email.read,
 ]);
 // Decided, not forgotten: a GET route in neither stops the server at boot,
 // so the first walk that starts it says which. Neither set may hold
@@ -1893,12 +1955,16 @@ const NOT_PLATFORM_LOGGED = new Set([
 // silently, in either.
 for (const h of [...PLATFORM_LOGGED.keys(), ...NOT_PLATFORM_LOGGED])
   if (typeof h !== "function") throw new Error("server.mjs: PLATFORM_LOGGED or NOT_PLATFORM_LOGGED holds a handler that is not a function (PLATFORM_CONTROLS slice 6a)");
-for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES]) {
+for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
   if (method === "GET" && !PLATFORM_LOGGED.has(handler) && !NOT_PLATFORM_LOGGED.has(handler))
     throw new Error(`server.mjs: GET ${pattern.source} is in neither PLATFORM_LOGGED nor NOT_PLATFORM_LOGGED (PLATFORM_CONTROLS slice 6a)`);
 }
 
-const server = createServer(async (req, res) => {
+// Each request with its own note of the second sign-in step, and its headers.
+const server = createServer((req, res) => withStepHeaders(req, res, () => answer(req, res)));
+
+/** @param {IncomingMessage} req @param {ServerResponse} res @returns {Promise<unknown>} */
+async function answer(req, res) {
   // The browser protections, on every answer, before anything writes one
   // (security-headers.mjs). A route's own value for one of them wins.
   setSecurityHeaders(res);
@@ -1907,6 +1973,10 @@ const server = createServer(async (req, res) => {
   // The signed-out pages, before anything reads a credential: they run as
   // nobody whatever the request carries (public/public-api.mjs).
   if (await publicSite.handle(req, res)) return;
+
+  // An email's stop link, and Postmark's word on an address: signed out, both
+  // (notify/email-api.mjs).
+  if (await email.handle(req, res, /** @type {string} */ (req.url).split("?")[0])) return;
 
   // A resume credential goes no further than servePad(): see there.
   if (isPadAuthorization(req.headers.authorization)) return servePad(req, res);
@@ -1948,6 +2018,8 @@ const server = createServer(async (req, res) => {
       public_switch: await publicSite.switchState(),
       // Pushes to phones (db/202): off | on | on_without_key. Never the key.
       push: PUSH,
+      // Notices by email (db/214): off | on | incomplete (a key without its other settings: nothing is sent). Never the key.
+      email: emailOut.state,
       // Where scorebook photos go (SCRBRD-120): supabase | local | unconfigured.
       pages: pageStore.kind,
       // The scorebook reader's provider (SCRBRD-120 phase 4): anthropic, a
@@ -1956,6 +2028,9 @@ const server = createServer(async (req, res) => {
       reader: readerConfig().mode,
       // The weather hint (Practice Match): configured | unconfigured. Never the key.
       weather: weather.configured() ? "configured" : "unconfigured",
+      // The second sign-in step's address (SECOND_STEP_RP_ID, SECOND_STEP_ORIGINS):
+      // configured | not_configured | malformed. Unless configured, nobody sets up or passes with a phone.
+      second_step: stepKeys.configured(),
       // The commit this process was built from (RENDER_GIT_COMMIT, else
       // GIT_COMMIT), or null: how a running revision is tied to a reviewed
       // commit (DEPLOYING.md, "The deployed revision"). A commit id only.
@@ -2036,7 +2111,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    for (const [pattern, method, handler, module] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES]) {
+    for (const [pattern, method, handler, module] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
       const m = req.method === method && pattern.exec(path);
       if (!m) continue;
       // The write side of the module gate, in the one place every write route
@@ -2157,7 +2232,7 @@ const server = createServer(async (req, res) => {
     return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
                                          ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
   }
-});
+}
 
 // Not the host's own health probe, which comes through no proxy.
 server.on("request", (req) => { if (req.url !== "/api/health") checkProxy(req); });
@@ -2169,7 +2244,9 @@ await assertSchemaCurrent();
 
 // The two lapse notices of a grant with an end date (db/178): the database
 // writes them; this asks it at boot and once an hour (notify/lapse-sweep.mjs).
-const lapseSweep = startLapseSweep(pool);
+// The same hour tells the DSOs of a safeguarding concern nobody has opened in a
+// day, once (db/213, notify/waiting-concern.mjs).
+const lapseSweep = startLapseSweep(pool, { also: () => tellWaitingConcerns(pool) });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
@@ -2190,6 +2267,9 @@ if (remindersOn(process.env)) {
 // database so and stops: no notice is queued to be sent later.
 const pushWorker = startPushWorker({ pool, transport: pushOut, on: PUSH_ON, listenUrl: DATABASE_URL });
 server.on("close", () => pushWorker.stop());
+// db/214: the same notices by email, one email a person. Off, it says so once and stops.
+const emailWorker = startEmailWorker({ pool, email: emailOut });
+server.on("close", () => emailWorker.stop());
 
 server.listen(PORT, () => {
   console.log(`SCRBRD API on http://localhost:${PORT}`);
@@ -2199,6 +2279,8 @@ server.listen(PORT, () => {
   console.log(`  scorebook reader: ${readerConfig().mode}${readerConfig().mode === "replay" ? " (a recorded answer, never a real read)" : ""}`);
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);
   console.log(`  push: ${{ off: "off (set PUSH_DELIVERY=on)", on: "ON (PUSH_DELIVERY=on)", on_without_key: "ON WITHOUT A KEY (FCM_SERVICE_ACCOUNT missing or unreadable): notices wait" }[PUSH]}`);
+  console.log(`  email: ${{ off: "off (set POSTMARK_SERVER_TOKEN)", on: "ON", incomplete: "INCOMPLETE (EMAIL_FROM, POSTMARK_WEBHOOK_SECRET or an https WEB_ORIGIN missing): nothing is sent" }[emailOut.state]}`);
+  console.log(`  second step: ${stepKeys.configured()}; owner's key secret: ${stepKeys.ownerSecret()}`);
   if (CLIENT_DIR) console.log(`  web:  serving the client from ${CLIENT_DIR}`);
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");
   if (firebase.test) console.log("  auth: FIREBASE TEST KEYS — Google sign-in verifies the walk's own key, for a test project only");

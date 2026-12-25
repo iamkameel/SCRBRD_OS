@@ -94,7 +94,7 @@ export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, post = api 
         Google sign-ins waiting for you{list.length > 0 && <span data-testid="claims-count"> ({list.length})</span>}
       </div>
       <div style={{ ...sub(), margin: "3px 0 10px", maxWidth: "62ch" }}>
-        Somebody signed in with a Google account whose address is one you enrolled. It is never linked without a person looking. If it is them, confirm; if you are not sure, issue a code and hand it over as you always have.
+        Somebody signed in with a Google account whose address is one you enrolled. It is never linked without a person looking. If it is them, confirm; if you are not sure, issue a member of staff a code and hand it over. A parent or guardian is never given a code: a colleague who did not list them confirms them here.
       </div>
       {loading && list.length === 0 && <div style={sub()}>Reading the list…</div>}
       {!loading && list.length === 0 && <div data-testid="claims-none" style={sub()}>Nothing is waiting.</div>}

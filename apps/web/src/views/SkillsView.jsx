@@ -1,9 +1,13 @@
 
+import { isCovered } from "../lib/secondStep.js";
+import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
 import { D, T } from "../design/tokens.js";
 import { Avatar, Badge, Btn, Card, EmptyState, Modal, RadarChart, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { CoachNotes } from "./skills/CoachNotes.jsx";
+import { WHO_READS_A_NOTE } from "../lib/coachNotes.js";
 import { useLive, useNotes, useRatings, useSkills, useBoyRead } from "../lib/live.js";
 import { recordAssessment, writeNote, writeWords, NOTE_ADJUSTMENT_LIMIT } from "../lib/development.js";
 import { TREE, DISCIPLINES, ANCHOR_POINTS, anchorFor, SCALE_MIN, SCALE_MAX } from "@scrbrd/scoring";
@@ -12,7 +16,7 @@ import { MIN_RADAR_AXES, RUBRIC_MAX, SKILL_CATEGORIES, overallOf } from "../lib/
 import { OverallRadar, SKILL_COLORS } from "../ui/overallRadar.jsx";
 import { focusAreas } from "../lib/focusAreas.js";
 import { readState, readStateFor } from "../lib/readState.js";
-import { pointsFor, standingPoint, savedTargets, openTargetOn, skillsList } from "../lib/assessmentHistory.js";
+import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList } from "../lib/assessmentHistory.js";
 import { Strip, TargetLine, DotSheet, TargetModal, SincePanel, CoachingPoints, PointModal } from "./skills/History.jsx";
 import { clearHanded, handedToSkills, pointerOfScore } from "../lib/coachingPoint.js";
 
@@ -150,7 +154,14 @@ function EveryPlayer({ players, matrix, selId, onPick }) {
 // ══════════════════════════════════════════════════════
 //  SKILLS MATRIX VIEW
 // ══════════════════════════════════════════════════════
-function SkillsView({ role }) {
+/**
+ * `child` ({ id, name }): the parent's view, on her own child's file (Kameel,
+ * 24 Dec 2026; db/207). What he sees, about him alone, worded for her ("his
+ * coach"): no list, no page heading (the row she opened says it), and nothing
+ * a staff role of hers would add. Her notes, points and pencils are the staff
+ * screen's.
+ */
+function SkillsView({ role, child = null, onNav = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
   // Bumped after a write so the numbers on screen catch up. A save that leaves
@@ -177,8 +188,8 @@ function SkillsView({ role }) {
   // Opened from the coach's drawer (GA-I27 slice 2): on the boy the card is
   // about, and, from "Make a coaching point of this", with its pointer.
   // Handed for this one opening and taken once drawn.
-  const [arrived] = useState(() => handedToSkills());
-  useEffect(() => { clearHanded(); }, []);
+  const [arrived] = useState(() => (child ? null : handedToSkills()));
+  useEffect(() => { if (!child) clearHanded(); }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const [selId, setSelId]         = useState(arrived?.playerId ?? null);
   const [pointing, setPointing]   = useState(arrived?.pointer ?? null);   // a pointer, the field open
   const [category, setCategory]   = useState("technical");
@@ -197,7 +208,7 @@ function SkillsView({ role }) {
   // Presentation only: every read below is authorised again by the server.
   const skillsAnswered = !signedIn() || (skillsRead.live && !skillsRead.disabled);
   const { readable, assessed, listed } = skillsList(PLAYERS, SKILLS_MATRIX,
-    (id) => holdsForPlayer(role, "player.development.read", id), skillsAnswered);
+    (id) => holdsForPlayer(role, "player.development.read", id) && (!child || id === child.id), skillsAnswered);
   // Players with no assessment are listed too, after the assessed ones, and
   // say so: a coach looking for who still has to be assessed would otherwise
   // have to know to look for people who are not on the screen. Only once the
@@ -208,7 +219,7 @@ function SkillsView({ role }) {
   // Writing needs a session: the demo (nobody signed in, a role picked to look
   // around) reads the seeded matrix and offers no write it cannot make — the
   // save would reach the API with no token and fail (missing_token).
-  const canEdit = signedIn() && holdsAsHeld(role,"player.development.write");
+  const canEdit = !child && signedIn() && holdsAsHeld(role,"player.development.write");
   // The rubric's order (technical, mental, tactical, physical), whatever order
   // the rows arrived in; a group outside it keeps its place after them.
   const rubricAt = (c) => { const i = SKILL_CATEGORIES.indexOf(c); return i < 0 ? SKILL_CATEGORIES.length : i; };
@@ -229,7 +240,7 @@ function SkillsView({ role }) {
   // read from the roles held; in the demo, from the persona picked. The rows
   // are the ones this screen already reads, in the player list's order.
   const held = heldRoles();
-  const seesEveryone = mayReadSkills && (held.length ? showsRankings(held) : !PLAYING_ROLES.includes(role));
+  const seesEveryone = !child && mayReadSkills && (held.length ? showsRankings(held) : !PLAYING_ROLES.includes(role));
 
   // The 1-20 scale, banded as the rubric bands it: 1-5 poor, 6-10 average,
   // 11-15 good, 16-20 excellent. Kept in step with BANDS_OF_SCALE in
@@ -241,17 +252,17 @@ function SkillsView({ role }) {
   // A reader without it gets an empty list and the section does not appear —
   // which is the correct thing for it to do rather than an empty panel that
   // implies nothing has been written.
-  const notesRead = useNotes(role, selPlayer?.id, nonce);
+  const notesRead = useNotes(role, selPlayer?.id, nonce, !child);
   const { notes } = notesRead;
   // GA-I26a: the history, the targets and "since the last look" are reads of
   // ONE boy, made only when there is one and the reader may read his scores.
   // Staff-tier words (the coach's name, the coaching points on a score) go to
   // a reader who holds player.note.read; the boy himself holds the scores and
   // not that, and is spoken to as "you" and "your coach".
-  const staffView = holdsAsHeld(role, "player.note.read");
+  const staffView = !child && holdsAsHeld(role, "player.note.read");
   // The boy reading his own record (his Skills door on Me): the same screen,
   // spoken to him. Nothing is read differently; only the words change.
-  const selfView = !staffView && !!selPlayer && ownRecordsOf().has(selPlayer.id);
+  const selfView = !child && !staffView && !!selPlayer && ownRecordsOf().has(selPlayer.id);
   // Held for THIS boy: a pupil's own-record assignment reaches him alone, so a
   // team-mate tapped in the list is never asked for (and never logged against).
   // The coaching points are drawn only in a strip's dot sheet, so they are read
@@ -260,7 +271,7 @@ function SkillsView({ role }) {
   const histRead = useBoyRead("skills_history", role, selPlayer?.id, nonce, mayReadHistory);
   const targetsRead = useBoyRead("targets", role, selPlayer?.id, nonce, mayReadHistory);
   const sinceRead = useBoyRead("development_since", role, selPlayer?.id, nonce, mayReadHistory);
-  const mayReadPoints = mayReadHistory && holdsForPlayer(role, "player.note.read", selPlayer?.id);
+  const mayReadPoints = !child && mayReadHistory && holdsForPlayer(role, "player.note.read", selPlayer?.id);
   const pointsRead = useBoyRead("coaching_points", role, selPlayer?.id, nonce, mayReadPoints);
   // Who may make a point (GA-I27 §5.3; db/104 coaching_point_write): a writer
   // of his scores who also writes notes, the coach. The assistant coach and
@@ -280,21 +291,21 @@ function SkillsView({ role }) {
   const [writeError, setWriteError] = useState(null);
 
   if (!selPlayer) return (
-    <div className="os-page">
-      <SectionHeader title="Skills Matrix" sub="Player development tracking & assessment" color={D.violet}/>
+    <div className={child?undefined:"os-page"}>
+      {!child&&<SectionHeader title="Skills Matrix" sub="Player development tracking & assessment" color={D.violet}/>}
       <EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
-        what="the players in your scope" onRetry={retry} icon="target" message="No players are in scope for you." />
+        what="the players in your scope" onRetry={retry} icon="target" message={child?"His skills could not be read.":"No players are in scope for you."} />
     </div>
   );
 
   return (
-    <div className="os-page" data-testid={selfView?"skills-self":undefined}>
-      <SectionHeader title={selfView?"Your skills":"Skills Matrix"}
+    <div className={child?undefined:"os-page"} data-testid={child?"skills-child":selfView?"skills-self":undefined}>
+      {!child&&<SectionHeader title={selfView?"Your skills":"Skills Matrix"}
         sub={selfView?"Every score your coach has given you, with its date":"Player development tracking & assessment"} color={D.violet}
-        actions={canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>
-      <div style={{display:"grid",gridTemplateColumns:"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
+        actions={canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>}
+      <div style={{display:"grid",gridTemplateColumns:child?"minmax(0,1fr)":"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
         {/* Player list */}
-        <Card sx={{padding:"0"}}>
+        {!child&&<Card sx={{padding:"0"}}>
           <div style={{padding:"12px 14px",borderBottom:`1px solid ${D.border}`}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em"}}>{selfView?"YOU":"SELECT PLAYER"}</div>
           </div>
@@ -313,7 +324,7 @@ function SkillsView({ role }) {
                 }}>
                   <Avatar name={p.name} size={32} color={selPlayer.id===p.id?D.violet:D.textMuted}/>
                   <div style={{flex:1,textAlign:"left"}}>
-                    <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:selPlayer.id===p.id?600:400,color:selPlayer.id===p.id?D.textPrimary:D.textSecondary}}>{p.name.split(" ").pop()}</div>
+                    <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:selPlayer.id===p.id?600:400,color:selPlayer.id===p.id?D.textPrimary:D.textSecondary}}>{p.name}</div>
                     <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{p.team}</div>
                     {!s&&<div data-testid={`unassessed-${p.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Not assessed yet</div>}
                   </div>
@@ -327,12 +338,12 @@ function SkillsView({ role }) {
               );
             })}
           </div>
-        </Card>
+        </Card>}
 
         {/* Skills detail */}
         <div>
           {/* Header */}
-          <Card sx={{padding:"16px",marginBottom:"14px"}}>
+          {!child&&<Card sx={{padding:"16px",marginBottom:"14px"}}>
             <div style={{display:"flex",alignItems:"center",gap:"14px"}}>
               <Avatar name={selPlayer.name} size={52} color={D.violet}/>
               <div style={{flex:1}}>
@@ -356,13 +367,13 @@ function SkillsView({ role }) {
                 </div>
               )}
             </div>
-          </Card>
+          </Card>}
 
           {/* ── The rating: what was said, what the log says, the gap ──
               Both halves are always shown. A single adjusted number cannot
               answer the question a coach asks first, in front of a parent,
               which is what moved it. */}
-          {readState(ratingsRead,{what:"the rating"}).state==="failed"&&(
+          {["failed","covered"].includes(readState(ratingsRead,{what:"the rating"}).state)&&(
             <Card sx={{marginBottom:"14px"}}><ReadState compact testId="rating-read-state" read={readState(ratingsRead,{what:"the rating"})} onRetry={retry}/></Card>
           )}
           {rating&&(BATTING_OR_BOWLING.some(d=>rating[d]?.value!=null))&&(
@@ -409,8 +420,8 @@ function SkillsView({ role }) {
                           same thing. */}
                       <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.45}}>{r.explanation}</div>
                       {r.anchoredOn&&(
-                        <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"6px"}}>
-                          ANCHORED {r.anchoredOn} · {r.attributes} ATTRIBUTE{r.attributes===1?"":"S"}
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"6px"}}>
+                          Rated {shortDate(r.anchoredOn)} · from {r.attributes} skill{r.attributes===1?"":"s"}
                         </div>
                       )}
                     </div>
@@ -424,40 +435,19 @@ function SkillsView({ role }) {
               Narrower than everything above it: the pupil reads his own
               attribute scores and never this. Shown only to a reader whose
               capability returned rows at all. */}
-          {readState(notesRead,{what:"the development notes"}).state==="failed"&&(
+          {(notes.length>0||!isCovered(notesRead))&&<CoveredWhere from={notesRead.rows.length||isCovered(notesRead)?notesRead:ratingsRead.rows.length?ratingsRead:null} only={["player.note.read"]} compact onRetry={retry} testId="skills-covered"/>}
+          {["failed","covered"].includes(readState(notesRead,{what:"the development notes"}).state)&&(
             <Card sx={{marginBottom:"14px"}}><ReadState compact testId="notes-read-state" read={readState(notesRead,{what:"the development notes"})} onRetry={retry}/></Card>
           )}
           {(notes.length>0||canEdit)&&(
             <Card sx={{padding:"16px",marginBottom:"14px"}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"12px"}}>
                 <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em"}}>
-                  DEVELOPMENT NOTES · COACHING STAFF ONLY
+                  DEVELOPMENT NOTES
                 </div>
                 {canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setNoting(true);}}>Add a note</Btn>}
               </div>
-              <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-                {notes.map(n=>(
-                  <div key={n.id} style={{borderLeft:`2px solid ${n.adjustment?(n.adjustment>0?D.emerald:D.rose):D.border}`,paddingLeft:"12px"}}>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5}}>{n.body}</div>
-                    <div style={{display:"flex",alignItems:"center",gap:"8px",marginTop:"5px"}}>
-                      <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>
-                        {n.author||"—"} · {n.observedOn}{n.revised?" · REVISED":""}
-                      </span>
-                      {/* The signal, stated. The prose is never parsed: if a
-                          note moved a rating, it says so here because the
-                          coach said so, not because anything read the words. */}
-                      {n.adjustment!=null&&(
-                        <Badge color={n.adjustment>0?D.emerald:D.rose}>
-                          {n.discipline} {n.adjustment>0?"+":""}{n.adjustment}
-                        </Badge>
-                      )}
-                      {n.adjustment==null&&n.discipline&&(
-                        <Badge color={D.textMuted}>{n.discipline}</Badge>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <CoachNotes key={selPlayer.id} notes={notes} onChanged={signedIn()?()=>setNonce(n=>n+1):null} onRaise={onNav?()=>onNav("safeguarding"):null}/>
             </Card>
           )}
 
@@ -511,7 +501,7 @@ function SkillsView({ role }) {
             <Modal title={`Development note — ${selPlayer.name}`}
                    onClose={()=>{setNoting(false);setNoteText("");setNoteDisc("");setNoteAdj("");}}>
               <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"12px",lineHeight:1.5}}>
-                Coaching staff and leadership only. Not visible to the player or their parent.
+                {WHO_READS_A_NOTE}
               </div>
               <textarea value={noteText} onChange={(e)=>setNoteText(e.target.value)} rows={5}
                 aria-label="Note"
@@ -523,18 +513,18 @@ function SkillsView({ role }) {
                   much — and the form says that out loud rather than letting a
                   coach assume the words did it. */}
               <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,margin:"12px 0 6px",lineHeight:1.5}}>
-                Optional. Nothing reads the text — if this note should move a rating, say which and by how much.
+                Most notes stop here. If this one should also change a rating, choose which, and by how much.
               </div>
               <div style={{display:"flex",gap:"8px",alignItems:"center"}}>
                 <select value={noteDisc} onChange={(e)=>setNoteDisc(e.target.value)} aria-label="Discipline"
-                  style={{padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
+                  style={{minHeight:"44px",padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
                           color:D.textPrimary,fontFamily:D.body,fontSize:T.role.control.fontSize}}>
                   <option value="">No effect on a rating</option>
                   {Object.keys(DISCIPLINES).map(d=><option key={d} value={d}>{d}</option>)}
                 </select>
                 <select value={noteAdj} onChange={(e)=>setNoteAdj(e.target.value)} aria-label="Adjustment"
                   disabled={!noteDisc}
-                  style={{padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
+                  style={{minHeight:"44px",minWidth:"72px",padding:"7px 10px",borderRadius:D.md,background:D.surf2,border:`1px solid ${D.border}`,
                           color:D.textPrimary,fontFamily:D.body,fontSize:T.role.control.fontSize}}>
                   <option value="">—</option>
                   {Array.from({length:NOTE_ADJUSTMENT_LIMIT*2+1},(_,i)=>i-NOTE_ADJUSTMENT_LIMIT)
@@ -554,13 +544,13 @@ function SkillsView({ role }) {
                   finally { setBusy(false); }
                 }}>{busy?"Saving…":"Save note"}</Btn>
                 <button onClick={()=>{setNoting(false);setNoteText("");}} className="pressBtn"
-                  style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Cancel</button>
+                  style={{minHeight:"44px",padding:"0 12px",background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Cancel</button>
               </div>
             </Modal>
           )}
 
           {openDot&&(
-            <DotSheet point={openDot} staff={staffView} canWrite={canEdit} points={pointsRead.rows}
+            <DotSheet point={openDot} staff={staffView} self={!child} canWrite={canEdit} points={pointsRead.rows}
               onClose={()=>setOpenDot(null)} onDone={()=>{setOpenDot(null);setNonce(n=>n+1);}}
               onMakePoint={mayPoint?(pt)=>{setOpenDot(null);setPointing(pointerOfScore(pt,selPlayer.id));}:null}/>
           )}
@@ -586,7 +576,7 @@ function SkillsView({ role }) {
                 ))}
               {/* ── Since the last look (GA-I26a §4.2): what he attended and
                   what the side ran, a block per discipline. ── */}
-              <SincePanel rows={sinceRead.rows} history={histRead.rows} player={selPlayer} staff={staffView} self={!staffView}/>
+              <SincePanel rows={sinceRead.rows} history={histRead.rows} player={child?{...selPlayer,name:child.name}:selPlayer} staff={staffView} self={!staffView&&!child}/>
 
 
               {/* Category tabs: five now, so they wrap on a phone rather than push the page sideways. */}
@@ -617,19 +607,19 @@ function SkillsView({ role }) {
               )}
 
               {tab!=="overall"&&(()=>{ const category=tab; return (
-              <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,240px)",gap:"16px"}}>
+              <div style={{display:"grid",gridTemplateColumns:child?"minmax(0,1fr)":"minmax(0,1fr) minmax(0,240px)",gap:"16px"}}>
                 <Card sx={{padding:"16px"}}>
                   <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"14px",textTransform:"capitalize"}}>{category} Skills</div>
                   {Object.entries(skills[category]).map(([skill, val])=>(
                     <div key={skill} style={{marginBottom:"14px"}}>
                       <div style={{display:"flex",justifyContent:"space-between",marginBottom:"5px"}}>
-                        <span style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textSecondary,textTransform:"capitalize"}}>{skill}</span>
+                        <span style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textSecondary,textTransform:"capitalize"}}>{skill.replace(/([A-Z])/g," $1")}</span>
                         <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
                           <span style={{fontFamily:D.mono,fontSize:"12px",color:progressColorForScore(val),fontWeight:600}}>{val}</span>
                           <Badge color={progressColorForScore(val)}>{val>=16?"Excellent":val>=11?"Good":val>=6?"Average":"Poor"}</Badge>
                         </div>
                       </div>
-                      <div style={{width:"100%",height:"8px",background:D.surf3,borderRadius:"4px",overflow:"hidden"}}>
+                      <div style={{width:"100%",height:"8px",background:T.fill.track,borderRadius:"4px",overflow:"hidden"}}>
                         <div className="skill-bar" style={{height:"100%",width:`${(val/SCALE_MAX)*100}%`,background:`linear-gradient(90deg,${SKILL_COLORS[category]||D.indigo},${progressColorForScore(val)})`,borderRadius:"4px"}}/>
                       </div>
                       {/* The scale ratings are given on, 1 to 20. A target is drawn only where a coach saved one. */}
@@ -645,7 +635,7 @@ function SkillsView({ role }) {
                         return (
                           <div data-testid={`history-${category}-${skill}`}>
                             {pts.length>0&&(
-                              <Strip points={pts} staff={staffView} color={progressColorForScore(val)} target={tgt}
+                              <Strip points={pts} staff={staffView} self={!child} color={progressColorForScore(val)} target={tgt}
                                 label={skill.replace(/([A-Z])/g," $1").toLowerCase()} onOpen={setOpenDot}/>
                             )}
                             {tgt&&<TargetLine target={tgt}/>}
@@ -691,7 +681,7 @@ function SkillsView({ role }) {
                       <div key={f.skill} data-testid={`focus-${f.skill}`} style={{padding:"7px 0",borderBottom:`1px solid ${D.border}`}}>
                         <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,marginBottom:"3px"}}>{f.label}</div>
                         <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-                          <div style={{flex:1,height:"4px",background:D.surf3,borderRadius:"2px",overflow:"hidden"}}>
+                          <div style={{flex:1,height:"4px",background:T.fill.track,borderRadius:"2px",overflow:"hidden"}}>
                             <div style={{height:"100%",width:`${(f.value/SCALE_MAX)*100}%`,background:D.orange,borderRadius:"2px"}}/>
                           </div>
                           <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>

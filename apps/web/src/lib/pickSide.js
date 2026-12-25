@@ -100,6 +100,31 @@ export function candidates(players, readiness, squad, { school, teamCode, end, m
   });
 }
 
+/**
+ * Why a boy cannot be picked, in a few words, by the word the check gives
+ * (events-api.mjs whyNot). The server still decides at the save. No age, no
+ * date, and nothing about which parent or what is missing from his record.
+ */
+export const CANT_WORDS = Object.freeze({
+  terms: "Can't be picked yet: his family hasn't agreed",
+  no_birthday: "Can't be picked yet: no date of birth on record",
+  too_old: "Can't be picked: too old for this side",
+  left: "Can't be picked: he has left the school",
+  other: "Can't be picked for this fixture",
+});
+
+/** The most boys one check asks about (events-api.mjs CHECK_LIMIT). */
+export const CHECK_LIMIT = 100;
+
+/**
+ * The check's answer as each boy's words, by his id. An answer that did not
+ * come marks nobody: the save says what is wrong, as it always has.
+ * @param {{cannot?: {playerId: string, why: string}[]} | null | undefined} answer
+ * @returns {Map<string, string>}
+ */
+export const cannotPick = (answer) => new Map((answer?.cannot ?? []).map((c) =>
+  [c.playerId, /** @type {Record<string, string>} */ (CANT_WORDS)[c.why] ?? CANT_WORDS.other]));
+
 /** How many names the finder lists at once; the rest are reached by typing more. */
 export const FIND_LIMIT = 8;
 
@@ -322,6 +347,9 @@ export function boyNamed(detail, boys) {
 export function refusalWords(e, boys) {
   const code = e?.code;
   if (code === "not_eligible") {
+    // Who can put it right, in a coach's words: the trigger's own sentence names a state of the record (db/08).
+    const waits = /^cannot select (.+): not registered to play/.exec(String(e?.detail ?? ""));
+    if (waits) return { words: `${waits[1]} can't be picked yet: no parent or guardian has agreed to the school's terms for him. A parent agrees in SCRBRD, or the office records a signed form. Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
     return { words: `${words} Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
   }

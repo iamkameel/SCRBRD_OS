@@ -1,3 +1,4 @@
+import { lockedAct } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
 import { GRANTABLE_ROLES, NO_CODE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 import { compareTeams, teamsForLevel } from "@scrbrd/policy/teams";
@@ -43,6 +44,7 @@ export const GUARDIAN_NO_CODE = "A parent or guardian signs in with their own Go
   + "a request they make in the app, or the link their child's coach shares.";
 
 export const ENROL_MESSAGE = {
+  get second_step_needed() { return lockedAct(); },
   not_permitted: "You may not do that here. Either you cannot open accounts at this school, or that role is not one you may grant.",
   email_invalid: "That email address is not a valid one.",
   name_required: "A full name is needed.",
@@ -393,7 +395,7 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
  */
 export function IssuedCodeModal({ issued, onClose }) {
   return (
-    <Modal title={issued.code ? "Sign-in code" : "Account opened"} onClose={onClose}>
+    <Modal title={issued.code ? "Sign-in code" : issued.refused ? "No sign-in code issued" : "Account opened"} onClose={onClose}>
       {issued.code ? (
         <>
           <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textSecondary, lineHeight: 1.6, marginBottom: "10px" }}>
@@ -409,6 +411,10 @@ export function IssuedCodeModal({ issued, onClose }) {
             </div>
           )}
         </>
+      ) : issued.refused ? (
+        <div data-testid="code-refused" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary, lineHeight: 1.6 }}>
+          <strong>{issued.name}</strong> was not given a code. {/[.!?]$/.test(issued.error) ? issued.error : `The server said ${issued.error}.`}
+        </div>
       ) : (
         <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textSecondary, lineHeight: 1.6 }}>
           <strong style={{ color: D.textPrimary }}>{issued.name}</strong> now has an account, but no

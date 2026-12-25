@@ -15,6 +15,11 @@
  *
  * A sweep that fails is logged and tried at the next hour: it never stops the
  * server, and it holds no connection between runs.
+ *
+ * `also` is another thing the database is asked once an hour, on this clock and
+ * not one of its own (server.mjs: the concerns nobody has opened, db/213). It runs
+ * after the lapse notices whether or not they failed, and it answers for its own
+ * failures.
  */
 
 /** Once an hour. */
@@ -24,6 +29,7 @@ export const SWEEP_EVERY_MS = 60 * 60 * 1000;
  * Start the sweep: once now, then every `everyMs`. Returns stop().
  * @param {{ query: (text: string) => Promise<{ rows: any[] }> }} pool  the application's pool (scrbrd_app)
  * @param {{ everyMs?: number, log?: (msg: string) => void,
+ *           also?: () => Promise<unknown>,
  *           setInterval?: (fn: () => unknown, ms: number) => any, clearInterval?: (timer: any) => void }} [opts]
  */
 export function startLapseSweep(pool, opts = {}) {
@@ -43,7 +49,7 @@ export function startLapseSweep(pool, opts = {}) {
       log(`lapse notices: the sweep failed (${e?.code || e?.message || "error"}); it runs again within the hour`);
       return null;
     } finally {
-      running = false;
+      try { await opts.also?.(); } finally { running = false; }
     }
   };
 

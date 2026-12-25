@@ -1,0 +1,206 @@
+/**
+ * What the ground staff say from a phone, kept on the phone until it is sent (docs/design/GROUND_STAFF.md, slice 0).
+ *
+ * TWO JOBS.
+ *
+ * 1. A WHOLE ROW, NEVER A PIECE OF ONE. POST /api/matches/:id/pitch and POST /api/grounds/:id/condition replace the
+ *    row they write: a field left out is blanked. So a form here holds only what the person CHANGED, and the row is
+ *    read again just before it is sent, with the changes laid over it (wholeRow, laidOver). A quick report from a
+ *    phone then keeps the bounce and the ratings of a fuller desk report, and the desk form keeps his.
+ *
+ * 2. ONE UNSENT COPY OF EACH. A tap at the far end of a field, with no signal, is kept in this browser's own store
+ *    (localStorage, under the person's id, so the next person to sign in on a shared phone neither sees nor sends
+ *    it) and sent when there is signal. Not lib/sync.js, which is the scorer's and tied to a match's lease.
+ *    A closure is an insert, so before one is sent again the ground's closures are read and one already made is not
+ *    made twice.
+ *
+ * Nothing here is about a child: grounds, fixtures' ids, and what a person says of a square.
+ */
+
+/** The pitch report's fields, as the read names them and the route takes them. */
+export const PITCH_KEYS = Object.freeze(["surface", "grass", "bounce", "pace", "favours", "outfield", "coversOn", "bounceRating", "paceRating", "notes"]);
+/** The ground's standing record's, the same. */
+export const GROUND_KEYS = Object.freeze(["moisturePct", "grassMm", "roller", "outfield", "drainageMin", "lastRolled", "lastMown", "notes"]);
+
+const has = (/** @type {any} */ o, /** @type {string} */ k) => Object.prototype.hasOwnProperty.call(o ?? {}, k);
+const said = (/** @type {any} */ v) => (v === undefined || v === "" ? null : v);
+
+/**
+ * The whole row to send: what is held, with the changes over it. A field changed to null is cleared on purpose.
+ * @param {readonly string[]} keys @param {any} held the row as last read, or null @param {Record<string, any>} changes
+ * @returns {Record<string, any>}
+ */
+export function wholeRow(keys, held, changes) {
+  return Object.fromEntries(keys.map((k) => [k, said(has(changes, k) ? changes[k] : held?.[k])]));
+}
+
+/** The changes a form holds after one more tap: back to what is held is no change at all. @param {any} held @param {Record<string, any>} changes @param {string} k @param {any} v */
+export function tapped(held, changes, k, v) {
+  const next = { ...changes };
+  if (said(v) === said(held?.[k])) delete next[k]; else next[k] = said(v);
+  return next;
+}
+
+/**
+ * A kept entry over the row as it is now. Where somebody else has changed the same field since he looked, and filed
+ * after he said this, theirs is the later word and stands; `stood` names those fields. His own earlier taps (`prior`),
+ * which may have landed with their answer lost, are not somebody else's word.
+ * @param {readonly string[]} keys @param {any} fresh @param {{ at: number, changes: Record<string, any>, base?: Record<string, any>, prior?: Record<string, any>[] }} entry
+ * @returns {{ body: Record<string, any>, stood: string[] }}
+ */
+export function laidOver(keys, fresh, entry) {
+  const later = fresh?.reportedAt ? Date.parse(fresh.reportedAt) > entry.at : false;
+  const stood = !later ? [] : Object.keys(entry.changes).filter((k) =>
+    said(fresh[k]) !== said(entry.base?.[k]) && said(fresh[k]) !== said(entry.changes[k])
+    && !(entry.prior ?? []).some((p) => has(p, k) && said(p[k]) === said(fresh[k])));
+  const mine = Object.fromEntries(Object.entries(entry.changes).filter(([k]) => !stood.includes(k)));
+  return { body: wholeRow(keys, fresh, mine), stood };
+}
+
+// ── The store ─────────────────────────────────────────────────────
+
+/** @typedef {{ v: number, at: number, changes?: Record<string, any>, base?: Record<string, any>, prior?: Record<string, any>[], from?: string, to?: string, reason?: string, refused?: string, tried?: boolean }} Entry */
+/** @typedef {{ pitch: Record<string, Entry>, ground: Record<string, Entry>, closure: Record<string, Entry> }} Kept */
+/** @typedef {"pitch" | "ground" | "closure"} Kind */
+
+const KEY = (/** @type {string} */ who) => `scrbrd:ground-unsent:${who}`;
+const none = () => /** @type {Kept} */ ({ pitch: {}, ground: {}, closure: {} });
+/** @type {Map<string, Kept>} */
+const inHand = new Map();
+/** @type {Set<() => void>} */
+const listeners = new Set();
+let seq = 0;
+
+/** What this person has not sent yet. @param {string} who @returns {Kept} */
+export function keptFor(who) {
+  const held = inHand.get(who);
+  if (held) return held;
+  let k = none();
+  try {
+    const r = JSON.parse(localStorage.getItem(KEY(who)) ?? "null");
+    if (r && typeof r === "object") k = { ...k, ...r };
+  } catch { /* no store, or not ours: nothing is kept */ }
+  for (const kind of /** @type {Kind[]} */ (["pitch", "ground", "closure"])) for (const e of Object.values(k[kind])) seq = Math.max(seq, e.v ?? 0);
+  inHand.set(who, k);
+  return k;
+}
+
+/** @param {string} who @param {Kind} kind @param {string} id @param {Entry | null} entry */
+function put(who, kind, id, entry) {
+  const now = keptFor(who);
+  const part = { ...now[kind] };
+  if (entry) part[id] = entry; else delete part[id];
+  const next = { ...now, [kind]: part };
+  inHand.set(who, next);
+  try {
+    if (Object.keys({ ...next.pitch, ...next.ground, ...next.closure }).length) localStorage.setItem(KEY(who), JSON.stringify(next));
+    else localStorage.removeItem(KEY(who));
+  } catch { /* the page still has it; it is lost if the page closes */ }
+  for (const f of [...listeners]) f();
+}
+
+/** Be told when what is kept changes. @param {() => void} f @returns {() => void} to stop */
+export function onKept(f) { listeners.add(f); return () => { listeners.delete(f); }; }
+
+/** For the tests: forget what is in hand, as a closed page does. */
+export function forgetInHand() { inHand.clear(); }
+
+/**
+ * Keep the changes to a pitch report or a ground's record. Said twice before it is sent, it is still one entry: the
+ * later taps over the earlier, and the row he first looked at as its base.
+ * @param {string} who @param {"pitch" | "ground"} kind @param {string} id @param {Record<string, any>} changes @param {any} held @param {number} at
+ */
+export function keepChanges(who, kind, id, changes, held, at) {
+  const old = keptFor(who)[kind][id];
+  const base = Object.fromEntries(Object.keys(changes).map((k) => [k, said(held?.[k])]));
+  put(who, kind, id, { v: ++seq, at, changes: { ...old?.changes, ...changes }, base: { ...base, ...old?.base },
+    ...(old?.changes ? { prior: [...(old.prior ?? []), old.changes] } : {}) });
+}
+
+/** Keep a closure to make. @param {string} who @param {string} groundId @param {{ from: string, to: string, reason: string }} c @param {number} at */
+export function keepClosure(who, groundId, c, at) { put(who, "closure", groundId, { v: ++seq, at, ...c }); }
+
+/** Let an entry go, unsent. @param {string} who @param {Kind} kind @param {string} id */
+export function dropKept(who, kind, id) { put(who, kind, id, null); }
+
+/** Try a refused entry again. @param {string} who @param {Kind} kind @param {string} id */
+export function unrefuse(who, kind, id) {
+  const e = keptFor(who)[kind][id];
+  if (e) put(who, kind, id, { ...e, v: ++seq, refused: undefined });
+}
+
+/** Anything still to be sent that nobody has refused? @param {Kept} k */
+export const stillToSend = (k) => [k.pitch, k.ground, k.closure].some((part) => Object.values(part).some((e) => !e.refused));
+
+// ── Sending ───────────────────────────────────────────────────────
+
+/**
+ * @typedef {{
+ *   pitch: (matchId: string) => Promise<any>,          the report as it is now, or null; throws when it cannot be read
+ *   ground: (groundId: string) => Promise<any>,        the ground's record, the same
+ *   closures: (groundId: string) => Promise<any[]>,
+ *   post: (path: string, body?: any) => Promise<any>,
+ * }} Wire
+ */
+/** @typedef {{ kind: Kind, id: string, row: any, stood: string[] }} Sent */
+
+// The server's own no: sending the same thing again gets the same answer. Not a lapsed sign-in, a timeout or "too many".
+const isNo = (/** @type {any} */ e) => e?.status >= 400 && e.status < 500 && ![401, 408, 425, 429].includes(e.status);
+
+const PATH = { pitch: (/** @type {string} */ id) => `/api/matches/${id}/pitch`, ground: (/** @type {string} */ id) => `/api/grounds/${id}/condition`,
+  closure: (/** @type {string} */ id) => `/api/grounds/${id}/closures` };
+
+/** One entry. @param {Kind} kind @param {string} id @param {Entry} e @param {Wire} wire @returns {Promise<Sent>} */
+async function sendOne(kind, id, e, wire) {
+  if (kind === "closure") {
+    const there = (await wire.closures(id)).find((c) => c.reason === e.reason && Date.parse(c.from) === Date.parse(e.from ?? ""));
+    const row = there ?? await wire.post(PATH.closure(id), { from: e.from, to: e.to, reason: e.reason });
+    return { kind, id, row, stood: [] };
+  }
+  const { body, stood } = laidOver(kind === "pitch" ? PITCH_KEYS : GROUND_KEYS, await wire[kind](id), /** @type {any} */ (e));
+  const answer = await wire.post(PATH[kind](id), body);
+  return { kind, id, row: { ...body, reportedAt: answer?.reported_at ?? null }, stood };
+}
+
+/** @param {string} who @param {Wire} wire @returns {Promise<Sent[]>} */
+async function sendAll(who, wire) {
+  /** @type {Sent[]} */ const out = [];
+  for (const kind of /** @type {Kind[]} */ (["closure", "ground", "pitch"])) {
+    for (const id of Object.keys(keptFor(who)[kind])) {
+      const e = keptFor(who)[kind][id];
+      if (!e || e.refused) continue;
+      try {
+        const sent = await sendOne(kind, id, e, wire);
+        const now = keptFor(who)[kind][id];
+        if (now?.v === e.v) dropKept(who, kind, id);
+        // He opened the ground again while its closure was on its way: take back what landed.
+        else if (!now && kind === "closure" && sent.row?.id) { await wire.post(`/api/ground-closures/${sent.row.id}/remove`).catch(() => out.push(sent)); continue; }
+        out.push(sent);
+      } catch (/** @type {any} */ err) {
+        const now = keptFor(who)[kind][id];
+        if (isNo(err)) { if (now?.v === e.v) put(who, kind, id, { ...e, refused: err.code || `http_${err.status}` }); continue; }
+        if (now?.v === e.v && !e.tried) put(who, kind, id, { ...e, tried: true });
+        return out;   // no signal: the rest would wait as long for the same answer
+      }
+    }
+  }
+  return out;
+}
+
+/** @type {Promise<Sent[]> | null} */ let running = null;
+let again = false;
+
+/**
+ * Send what is kept, one at a time, and answer with what went. Asked while it is running, it goes round once more:
+ * two sends at once could make one closure twice.
+ * @param {string} who @param {Wire} wire @returns {Promise<Sent[]>}
+ */
+export function sendKept(who, wire) {
+  if (running) { again = true; return running; }
+  running = (async () => {
+    /** @type {Sent[]} */ const out = [];
+    do { again = false; out.push(...await sendAll(who, wire)); } while (again);
+    return out;
+  })().finally(() => { running = null; });
+  return running;
+}

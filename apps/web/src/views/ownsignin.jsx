@@ -16,6 +16,8 @@
  *
  * Floors: nothing read under 12px, every control 44px tall, no motion.
  */
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
 import { D } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -35,14 +37,16 @@ export function OfficeOwnSignIn({ player }) {
   const [said, setSaid] = useState(/** @type {{ text: string, bad: boolean } | null} */ (null));
   const [form, setForm] = useState({ open: false, signedBy: "", signedOn: "" });
   const [asking, setAsking] = useState(false);
+  const [kept, setKept] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
   const idBy = useId(), idOn = useId();
   useEffect(() => {
     let off = false;
     api(`/api/players/${player.id}/own-signin`)
-      .then((r) => { if (!off) setState(r?.ownSignIn ?? null); })
-      .catch(() => { if (!off) setState(null); });
+      .then((r) => { if (!off) { setState(r?.ownSignIn ?? null); setKept(isCovered(r) && !r?.ownSignIn?.office ? stepOf(r) : null); } })
+      .catch((e) => { if (!off) { setState(null); setKept(stepNeeded(e)); } });
     return () => { off = true; };
   }, [player.id, nonce]);
+  if (kept) return <div data-testid="office-own-signin-shut"><p style={dHead()}>His own sign-in</p><Covered step={kept} compact onRetry={() => setNonce((n) => n + 1)}/></div>;
   if (state === null || (state && !state.office)) return null;   // not the office's to read
   const send = async (/** @type {any} */ body, /** @type {string} */ done) => {
     setBusy(true); setSaid(null);

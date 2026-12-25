@@ -140,3 +140,17 @@ export function holdsForPlayer(role, capability, playerId, assignments = profile
   return assignments.some((a) => !!a.role && roleGrants(a.role, capability)
     && (!(a.subjects?.length) || a.subjects.includes(playerId)));
 }
+
+/**
+ * Is this boy's record the person's only as his parent: named by her guardian
+ * link, and reached by nothing else she holds? A side's list (the bowlers'
+ * load on Training) is the staff's screen, and her own son at another side or
+ * school is not one of theirs (db/207: a parent reads his load as he does).
+ * @param {string} capability  @param {{ id: string, school?: string | null, team?: string | null }} player
+ * @param {any[]} [assignments]  the session's by default (the test passes them)
+ */
+export function onlyAsParentOf(capability, player, assignments = profile()?.assignments ?? []) {
+  return assignments.some((a) => a.role === "guardian" && (a.subjects ?? []).includes(player.id))
+    && !assignments.some((a) => reaches(a, capability, player, false)
+      || (a.role === FAMILY_LINKS[1] && roleGrants(a.role, capability) && (a.subjects ?? []).includes(player.id)));
+}

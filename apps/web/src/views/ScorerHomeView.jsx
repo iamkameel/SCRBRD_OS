@@ -6,15 +6,15 @@ import { useDutyCoverage, useLive } from "../lib/live.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { humanDay, humanWhen } from "../lib/format.js";
 import { saClock, saDate } from "../lib/saTime.js";
-import { deviceMatches } from "../lib/deviceMatches.js";
+import { phoneItems, readPhone } from "../lib/phoneMatches.js";
 import { deviceId } from "../lib/device.js";
-import { deletePractice, practiceHomeRows } from "../lib/practice.js";
-import { pilotHomeRows, pilotStatus, pilotUuid, mayOfferLive, writeFailures } from "../lib/pilot.js";
+import { deletePractice } from "../lib/practice.js";
+import { pilotStatus, pilotUuid, mayOfferLive, writeFailures } from "../lib/pilot.js";
 import {
-  SESSION_MAX_AGE_MS, STATE_WORDS, nextToPrepare, pendingWords, prepLines, resumeItems, scorerFixtures,
+  SESSION_MAX_AGE_MS, STATE_WORDS, nextToPrepare, pendingWords, prepLines, scorerFixtures,
 } from "../lib/scorerHome.js";
 import {
-  SANDBOX_WORDS, finishedPilots, homeSections, lastRecord, liveOffPhone, nowItems, p0Items, phoneCardMatch, scoreLine, splitNow, startWords, weekOf,
+  SANDBOX_WORDS, finishedPilots, homeSections, lastRecord, liveOffPhone, p0Items, phoneCardMatch, scoreLine, splitNow, startWords, weekOf,
 } from "../lib/scorerDay.js";
 // The one status sentence (CRI-1.2): what the Match Centre's card says of a fixture, said here too.
 import { PlainRecord } from "./ScoringBlock.jsx";
@@ -86,24 +86,15 @@ const stack = (gap = T.space.md) => ({ display: "flex", flexDirection: "column",
 
 
 /**
- * Everything this phone holds of its matches, re-read on `nonce`: the pad's
- * saved fixture logs and its outbox (lib/deviceMatches.js), and the Pilot and
- * Practice stores with each match's log. All local: this is what the home is
- * drawn from with no signal.
+ * Everything this phone holds of its matches (lib/phoneMatches.js), re-read on
+ * `nonce`. All local: this is what the home is drawn from with no signal.
  */
 function usePhone(nonce) {
   const [s, setS] = useState({ loading: true, ok: true, saved: [], pending: new Map(), outbox: null, pilots: [], practices: [], storesOk: true });
   useEffect(() => {
     let off = false;
     setS((x) => ({ ...x, loading: true }));
-    // The stores hand the home each match's board and title, never its log or a name (review S6).
-    Promise.all([
-      deviceMatches().catch(() => ({ ok: false, saved: [], pending: new Map(), outbox: null })),
-      pilotHomeRows().then((rows) => ({ ok: true, rows })).catch(() => ({ ok: false, rows: [] })),
-      practiceHomeRows().then((rows) => ({ ok: true, rows })).catch(() => ({ ok: false, rows: [] })),
-    ]).then(([d, p, q]) => {
-      if (!off) setS({ loading: false, ...d, pilots: p.rows, practices: q.rows, storesOk: p.ok && q.ok });
-    });
+    readPhone().then((held) => { if (!off) setS({ loading: false, ...held }); });
     return () => { off = true; };
   }, [nonce]);
   return s;
@@ -230,9 +221,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const pilotOffer = mayOfferLive(pilotNow.status);
   const pilotServer = usePilotServer(nonce, pilotOffer || phone.pilots.length > 0);
   const matchesAnswered = live && !matchesRead.loading && !matchesRead.error;
-  const resume = resumeItems({ saved: phone.saved, pending: phone.pending, serverMatches: matchesAnswered ? matchesRead.rows : null });
-  const nowList = nowItems({ fixtures: resume, pilots: phone.pilots, practices: phone.practices,
-                             pending: phone.outbox?.pending ?? null, held: phone.outbox?.held ?? null });
+  const nowList = phoneItems(phone, matchesAnswered ? matchesRead.rows : null);
   // Now is what this phone is part-way through: a Pilot Match that is over (finished, or called off)
   // is not, though what of it is unsent stays on the P0 card (re-check 1; review S1).
   const nowShown = nowList.filter((i) => !i.finished);

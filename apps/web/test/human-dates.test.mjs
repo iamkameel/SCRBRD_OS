@@ -1,5 +1,5 @@
 // Dates in words, on South Africa's calendar (redesign slice 16a): lib/format.js humanDay, humanWhen, humanDob.
-import { humanDay, humanWhen, humanDob } from "../src/lib/format.js";
+import { ageOn, humanDay, humanWhen, humanDob } from "../src/lib/format.js";
 import { tossWords } from "../src/lib/queue.js";
 
 let bad = 0, good = 0;
@@ -16,6 +16,7 @@ ok("today and tomorrow", humanWhen("2026-12-02", "09:30", NOW) === "Today 09:30"
 ok("today at 23:30 UTC is already tomorrow's SA day", humanWhen("2026-12-02T23:30:00Z", null, NOW) === "Tomorrow 01:30", humanWhen("2026-12-02T23:30:00Z", null, NOW));
 ok("no time: the day only", humanWhen("2026-12-05", null, NOW) === "Sat 5 Dec" && humanWhen("2026-12-02", undefined, NOW) === "Today");
 ok("an instant carries its SA clock", humanWhen("2026-12-05T07:30:00Z", null, NOW) === "Sat 5 Dec, 09:30");
+ok("his age is whole years on the SA day, and none without a date", ageOn("2011-12-24", Date.parse("2026-12-23T22:30:00Z")) === 15 && ageOn("2011-12-25", Date.parse("2026-12-24T10:00:00Z")) === 14 && ageOn(null) === null);
 ok("a date of birth", humanDob("2012-03-04") === "4 Mar 2012" && humanDob(null) === "—");
 ok("a deadline already past says before the toss, never overdue", tossWords(Date.parse("2026-12-03T07:00:00Z"), Date.parse("2026-12-03T10:00:00Z")) === "before the toss (09:00)"
   && tossWords(Date.parse("2026-12-03T07:00:00Z"), Date.parse("2026-12-04T10:00:00Z")).startsWith("before the toss (") && !/overdue/.test(tossWords(Date.parse("2026-12-03T07:00:00Z"), Date.parse("2026-12-04T10:00:00Z"))),

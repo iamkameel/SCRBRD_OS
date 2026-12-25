@@ -1,3 +1,4 @@
+import { NEEDED, isCovered, keptError } from "../../lib/secondStep.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, readShared, signedIn } from "../../lib/api.js";
 import { conditionsState, isMatchDay, withSwitches } from "../../lib/cockpit.js";
@@ -30,8 +31,12 @@ import { roleGrants } from "@scrbrd/policy/roles";
  */
 
 /** @param {string} resource @param {Record<string, string> | null} [params] @param {boolean} [fresh]  a Retry: not a shared answer @returns {Promise<{rows: any[] | null, error: string | null}>} */
+/** The reads whose whole answer the step keeps back: a 0 in one would be false. Any other read that kept something shut and came back with no row is no answer either. */
+const KEPT = new Set(["role_requests", "pupil_accounts_waiting", "guardian_terms_count"]);
 async function ask(resource, params = null, fresh = false) {
   const r = await readOnce(resource, readQuery(params), { fresh });
+  // Kept shut by the second sign-in step: no answer, never an answer of none.
+  if (r.error === NEEDED || (!r.error && isCovered(r) && (KEPT.has(resource) || !r.rows.length))) return { rows: null, error: keptError(r) };
   if (isModuleOff(r) || (r.error && isForbidden(r))) return { rows: [], error: null };
   if (r.error) return { rows: null, error: String(r.error) };
   return { rows: r.rows, error: null };

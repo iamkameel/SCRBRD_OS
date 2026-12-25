@@ -1855,10 +1855,16 @@ already-correct. Risk LOW. Migration UNKNOWN until the audit.
 
 ## P3 — Product ideas, small and specific
 
-- **SCRBRD-043** — Scorer audio confirmation. `scorerAudioEngine.ts`: Web Audio synth plus Web Speech,
+- ~~**SCRBRD-043** — Scorer audio confirmation. `scorerAudioEngine.ts`: Web Audio synth plus Web Speech,
   no external assets, ~100 lines, no dependency. `audio|speech` returns **zero hits** here. For a scorer
   watching the field rather than the tablet, hearing what was just recorded is both an accuracy and an
-  accessibility gain. Risk LOW.
+  accessibility gain. Risk LOW.~~ **Built 24 Dec 2026** as the talking pad (Kameel, 24 Dec: "Talking pad is a
+  great idea. I really like that."), on `claude/wip-talkpad-1224`; the PR number goes here when it merges.
+  "Say each ball" in the pad's menu, off until switched on, kept on the phone; **Mute** under the scoreboard.
+  It says what the folded log holds after the event is in it ("Four. Sixty-two for two."), never a name, in
+  the phone's own voice or not at all; no sounds, no recordings, no dependency. `scorer/ballTalk.js` (the
+  words), `scorer/voice.js`, `scorer/useTalkingPad.js`; `ball-talk` tests and the `browser-talking-pad` walk.
+  Not proved: a real iPhone or Android phone, whose voices and first touch only a phone can show.
 - **SCRBRD-044** — Practice scoring sandbox, spotlight tour, readiness banner
   (`onboarding/PracticeScoringSandbox.tsx`, `SpotlightTour.tsx`, `OnboardingReadinessBanner.tsx`). §18
   lists training mode as a first-class item on the Scorer dashboard. `OnboardingFlow.jsx` is all that

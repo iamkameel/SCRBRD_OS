@@ -96,8 +96,9 @@ export const MODULES = {
     kind: "module", label: "Skills", nav: "skills",
     capability: "player.development.read",
     // skills_history: every score, withdrawn ones struck (GA-I26a, db/104);
-    // targets and "since the last look" (db/105).
-    reads: ["skills", "skills_history", "targets", "development_since"],
+    // targets and "since the last look" (db/105); a note a coach shared with
+    // the boy and his parents (db/208).
+    reads: ["skills", "skills_history", "targets", "development_since", "shared_notes"],
   },
   training: {
     kind: "module", label: "Training", nav: "training",

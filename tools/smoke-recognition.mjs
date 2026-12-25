@@ -757,8 +757,8 @@ try {
     let cs = 0, k = 0, refused = [];
     const innings = [
       { bat: "1XI", bowl: "Westville 1XI", squad: HXI, bowlingSquad: WXI,
-        balls: [6, 4, 6, 0, 0, 1].map((v) => ball({ type: BALL_TYPE.RUN, value: v, striker: WHITFIELD, bowler: W1 })) },
-      { bat: "Westville 1XI", bowl: "1XI", squad: WXI, bowlingSquad: [HXI[1], HXI[0]], target: 18,
+        balls: [4, 0, 6, 0, 0, 6].map((v) => ball({ type: BALL_TYPE.RUN, value: v, striker: WHITFIELD, bowler: W1 })) },
+      { bat: "Westville 1XI", bowl: "1XI", squad: WXI, bowlingSquad: [HXI[1], HXI[0]], target: 17,
         balls: [ball({ type: BALL_TYPE.RUN, value: 0, striker: W1, bowler: BEKKER }), ball({ type: BALL_TYPE.RUN, value: 0, striker: W1, bowler: BEKKER }),
                 ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled", striker: W1, bowler: BEKKER })] },
     ];
@@ -782,13 +782,13 @@ try {
     ok("the coach awards J Whitfield", a.status === 200 && !!a.body?.honourId, JSON.stringify(a.body));
     const h0 = (await q(`select derived_from from honour where id = $1`, [a.body?.honourId]))[0]?.derived_from;
     ok("...the award keeps the SQL mirror's figures, the same words the coach saw (packages/scoring's)",
-       h0?.awardee?.figures === "17* (6)" && h0?.figuresSql === h0.awardee.figures, JSON.stringify(h0));
+       h0?.awardee?.figures === "16* (6)" && h0?.figuresSql === h0.awardee.figures, JSON.stringify(h0));
 
-    // The scorer asks, the director of sport approves: the first six never was.
-    const six = `r10-${M}-4`;
-    const asked = await api(`/api/matches/${M}/amendments`, { method: "POST", token: scorer, body: { targetKey: six, reason: "The first six was a dot ball." } });
+    // The scorer asks, the director of sport approves: the last six never was.
+    const six = `r10-${M}-9`;
+    const asked = await api(`/api/matches/${M}/amendments`, { method: "POST", token: scorer, body: { targetKey: six, reason: "The last six was a dot ball." } });
     const ap = await api(`/api/amendments/${asked.body?.id}/decide`, { method: "POST", token: head, body: { approve: true } });
-    ok("an amendment voids his first six", asked.status === 200 && ap.body?.ok === true, JSON.stringify([asked.body, ap.body]));
+    ok("an amendment voids his last six", asked.status === 200 && ap.body?.ok === true, JSON.stringify([asked.body, ap.body]));
     const h1 = (await q(`select withdrawn_at, withdrawn_kind from honour where id = $1`, [a.body?.honourId]))[0];
     ok("the award stands: not withdrawn", h1.withdrawn_at === null && h1.withdrawn_kind === null);
     ok("...and nobody else is awarded", (await q(`select count(*)::int n from honour where match_id = $1`, [M]))[0].n === 1);
@@ -798,14 +798,14 @@ try {
     const row = rv.body?.rows?.[0];
     ok("the coach has one award to review, with the figures it cited and the figures now",
        rv.status === 200 && rv.body.rows.length === 1 && row.matchId === M && row.honourId === a.body.honourId && row.playerName === "J Whitfield"
-       && row.figuresBefore === "17* (6)" && row.figuresNow === "11* (5)" && row.resultMoved === false && row.mayWithdraw === true && row.decidedByMe === true,
+       && row.figuresBefore === "16* (6)" && row.figuresNow === "10* (5)" && row.resultMoved === false && row.mayWithdraw === true && row.decidedByMe === true,
        JSON.stringify(rv.body));
     const side = (await api(`/api/matches/${M}/player-of-match`, { token: coach })).body?.sides?.[0];
     ok("...and on his sheet, beside the standing award", side?.standing?.honourId === a.body.honourId && side.review?.reviewId === row?.reviewId, JSON.stringify(side));
     const told = (await notices(coach)).filter((x) => / v .*: the scorecard was corrected$/.test(x.title ?? ""));
     const words = (await q(`select body from notification where subject_id = $1 and title like '%the scorecard was corrected'`, [M]))[0]?.body;
     ok("...he is told, in §7's words", told.length === 1
-       && words === "J Whitfield: the figures this award cited have changed: 17* (6) → 11* (5). Withdraw, or let it stand.", JSON.stringify([told, words]));
+       && words === "J Whitfield: the figures this award cited have changed: 16* (6) → 10* (5). Withdraw, or let it stand.", JSON.stringify([told, words]));
     ok("...and only he: one notice, his alone", (await q(`select count(*)::int n, bool_and(recipient_id = $2) mine from notification
                                                          where subject_id = $1 and title like '%the scorecard was corrected'`, [M, await idOf("coach@example.invalid")]))[0].mine === true);
     for (const [who, tok] of [["the director of sport", head], ["the principal", principal], ["a parent", parent], ["another coach", coach2], ["the office", registrar]]) {

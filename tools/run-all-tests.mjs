@@ -468,6 +468,10 @@ const SUITES = [
   // event the pad always sent, byte for byte; the likely bowler and the next
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The talking pad (SCRBRD-043): the words for every kind of event, from the
+  // fold; undo and a corrected ball; no name, ever; and a voice that is this
+  // phone's own or none, and harmless when it is broken.
+  ["ball-talk", "apps/web/test/ball-talk.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The Shot step's Runs only (16 Dec 2026): two taps to the outcome, Basic
   // Scoring's ball byte for byte, no placement; and a live fixture's honest
   // opening ("Opening … v …", Try again) in place of the start screen.
@@ -492,6 +496,9 @@ const SUITES = [
   // disabled, failed, stale and partial each say something different, retry
   // re-runs the same read, and useSkills no longer throws its state away.
   ["readstate", "apps/web/test/readstate.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["second-step-screens", "apps/web/test/second-step.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Who is signed in, was, or chose the demo, and the one place a sign-in is seen to end.
+  ["standing", "apps/web/test/standing.test.mjs"],
   // GA-I19 slice 0 (D7): the Injuries screen's phase and severity words are the
   // database's (the CHECKs read from db/00), and its counts follow phase.
   ["injuries", "apps/web/test/injuries.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -533,6 +540,8 @@ const SUITES = [
   // name each Back shows, a direct link naming the fixed parent, the Match Centre's address round trip, no child's
   // name kept; the pad's key and its result screen's "Back to …".
   ["back-stack", "apps/web/test/back-stack.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The staff register's template, and its file reader held to the server's (it was in no runner until 24 Dec 2026).
+  ["staff-register", "apps/web/test/staff-register.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["office", "apps/web/test/office.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
   // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
@@ -569,6 +578,8 @@ const SUITES = [
   // The exchange's rate limits, sized for a school behind one address, and
   // the walk's signing key never the default.
   ["signin-api", "services/api/auth/signin-api.test.mjs"],
+  // The second sign-in step's passkeys: real signatures, good and bad, and its routes.
+  ["second-step-api", "services/api/auth/second-step-api.test.mjs"],
   // The pad's resume credential (SCRBRD-078): the device signs, the server
   // verifies, and a signed request reaches five routes and nothing else.
   ["pad-resume", "services/api/auth/pad-resume.test.mjs"],
@@ -620,6 +631,8 @@ const SUITES = [
   // no key, token or provider's words come back; then the worker's arithmetic
   // and its off switch. tools/smoke-push.mjs is the worker on a real database.
   ["push-fcm", "services/api/notify/fcm.test.mjs"],
+  // Notices by email: its settings, its words, Postmark's answers and its webhook (db/214).
+  ["email", "services/api/notify/email.test.mjs"],
   ["push-worker", "services/api/notify/worker.test.mjs"],
   // No personal value in a server log (INCIDENTS_AND_BREACHES §9.1, D24):
   // safeErr() over a duplicate email and ID number, and every console call

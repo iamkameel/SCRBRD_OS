@@ -342,6 +342,8 @@ group("The Conduct tab is drawn for staff readers only");
   // it is the own-record clause and nothing else that hides the tab from him.
   ok("the pupil persona holds discipline.read through selfaccess",
      (SHELL.player.also ?? []).some((r) => roleGrants(r, "discipline.read")));
+  // So does a parent since 24 Dec 2026 (db/207): the same clause keeps the staff's tab from her.
+  ok("a guardian holds discipline.read too, for her own child", roleGrants("guardian", "discipline.read"));
   for (const r of ["player", "selfaccess", "guardian"])
     ok(`a ${r} is not drawn the Conduct tab`, !readsConduct(r));
   for (const r of ["coach", "assistantcoach", "scorer", "medical", "official", "spectator", "competitionadmin"])
