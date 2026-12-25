@@ -272,11 +272,11 @@ try {
   await tap("pad-menu");
   await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded();
   const item = await said("pad-retire-hurt");
-  // Slice 22: first under "On the field", in the same group as the suspension (the menu by what happened).
-  ok("the menu has it, first on the field, with the suspension, in words", /^Batter retired hurt/.test(item) && /Not out, and not a wicket/.test(item)
+  // Slice 22: at the head of "On the field", after only the change of ends (Q7 of the Laws audit), in the same group as the suspension (the menu by what happened).
+  ok("the menu has it, at the head of On the field after the change of ends, with the suspension, in words", /^Batter retired hurt/.test(item) && /Not out, and not a wicket/.test(item)
      && await page.evaluate(() => { const s = document.querySelector('[data-testid="pad-suspend"]'), r = document.querySelector('[data-testid="pad-retire-hurt"]');
        const g = r?.closest("section"); return !!s && !!r && g?.getAttribute("aria-label") === "On the field" && g.contains(s)
-         && g.querySelector("button[data-testid]") === r; }),
+         && [...g.querySelectorAll("button[data-testid]")].slice(0, 2).map((b) => /** @type {HTMLElement} */ (b).dataset.testid).join() === "pad-changed-ends,pad-retire-hurt"; }),
      item);
   await closeSheet();
   await shoot("1-menu", async () => { await tap("pad-menu"); await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded(); },
