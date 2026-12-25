@@ -232,10 +232,14 @@ try {
     ok(`${when}: ${want} in the log, in SQL, on the coach's card and on the public page`, [g.fold, g.sql, g.coach, g.public].every((x) => x === want), JSON.stringify(g));
   };
 
+  /** A sheet ignores a finger that lands as it opens (tapGuard.js), so he reads it first, however late this machine drew it. */
+  const opened = () => P.waitForTimeout(500);
+
   // ── The scorer's own steps ───────────────────────────────────
   /** Name the bowler the sheet asks for: typed where the pad has no list, else the first it offers. */
   const bowlerIs = async (/** @type {string | null} */ name) => {
     await waitFor(async () => (await P.locator('[role="dialog"]').count()) > 0, 5000);
+    await opened();
     if (name) {
       await P.locator("input[aria-label='Bowler name']").first().fill(name);
       await touchWords(/^Go$/);
@@ -260,7 +264,7 @@ try {
     await P.waitForTimeout(400);
   };
   const bowled = async () => { await touch("key-wicket"); await touch("wicket-mode-bowled"); await touch("wicket-confirm"); };
-  const next = () => touch("batter-choice");
+  const next = async () => { await tid("batter-choice").first().waitFor({ timeout: 6000 }); await opened(); await touch("batter-choice"); };
   const striker = async (/** @type {number} */ innings = 0) => (await fold(innings)).striker;
   const facing = async (/** @type {any} */ id, innings = 0) => waitFor(async () => (await striker(innings)) === id, 8000);
 
@@ -269,6 +273,7 @@ try {
   await at(P, `fixture-${MATCH}-open`).first().waitFor({ timeout: 10000 });
   await touch(`fixture-${MATCH}-open`);
   ok("the pad asks the toss", await waitFor(() => has("toss-sheet")));
+  await opened();
   await touch("toss-won-home"); await touch("toss-decision-bat"); await touch("toss-confirm");
   await afterReads(P, 800);
   await shot("openers");

@@ -203,7 +203,11 @@ try {
   ok("each row carries its own mark", marked("91").test(rowA) && marked("92").test(rowB), `${rowA} | ${rowB}`);
   await at(c.page, `pick-${A}`).scrollIntoViewIfNeeded().catch(() => {});
   await shot(c.page, "coach-pick-list");
-  for (const id of [A, B, ...mates]) await at(c.page, `pick-xi-${id}`).tap({ timeout: 5000 });
+  // Each pick is drawn before the next tap: the list shortens under the finger.
+  for (const id of [A, B, ...mates]) {
+    await at(c.page, `pick-xi-${id}`).tap({ timeout: 5000 });
+    await c.page.locator(`[data-testid="pick-xi-${id}"][aria-pressed="true"]`).waitFor({ timeout: 5000 });
+  }
   await at(c.page, "pick-order").scrollIntoViewIfNeeded().catch(() => {});
   await shot(c.page, "coach-batting-order");
   const captains = await at(c.page, "pick-captain").locator("option").allInnerTexts();
@@ -258,6 +262,7 @@ try {
   await shot(P, "scorer-wicket");
   await touch("wicket-confirm");
   await waitFor(() => has("batter-choice"));
+  await P.waitForTimeout(500); // a sheet ignores a finger that lands as it opens (tapGuard.js)
   await at(P, "batter-choice").first().tap(); await P.waitForTimeout(600);
   await touch("key-dot"); await touch("key-dot");
   ok("the innings ends after its one over", await waitFor(() => has("innings-review")), await body(P));
