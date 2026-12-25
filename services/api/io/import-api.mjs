@@ -198,7 +198,7 @@ async function whichBoy(client, def, rows, v, office, n) {
   // SCRBRD's own id, from an exported roster sent back: the one certain match.
   const exact = v.id ? rows.filter((r) => r.id === v.id) : [];
   if (exact.length) return { rows: exact };
-  const dob = resolveBirthDate({ born: v.born, idNumber: n?.id?.kind === "sa_id" ? n.id.number : null });
+  const dob = resolveBirthDate({ born: v.born, idNumber: v.id_kind == null || v.id_kind === "sa_id" ? v.id_number : null });
   // A date the line has wrong is its own refusal (`resolve`), not a question about him.
   if (rows.length === 1 && !different && !dob.ok && dob.reason !== "date_of_birth_required") return { rows };
   const his = dob.ok ? dob.born : null;

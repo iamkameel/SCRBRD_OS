@@ -76,13 +76,16 @@ export function NumberFields({ value, onChange, kept = true, words = "ID number"
 /** Two records under one number, and what each holds. Joining them is not a thing SCRBRD does yet, and it says so. */
 export function SideBySide({ a, b }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
-  const [bad, setBad] = useState(false);
+  const [bad, setBad] = useState(/** @type {any} */ (false));
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let off = false;
     api(`/api/players/${encodeURIComponent(a)}/identity-number/beside?other=${encodeURIComponent(b)}`)
-      .then((r) => { if (!off) setRows(r?.records ?? []); }).catch(() => { if (!off) setBad(true); });
+      .then((r) => { if (!off) { setBad(isCovered(r) ? { step: stepOf(r) } : false); setRows(r?.records ?? []); } })
+      .catch((e) => { if (!off) setBad({ step: stepNeeded(e) }); });
     return () => { off = true; };
-  }, [a, b]);
+  }, [a, b, nonce]);
+  if (bad?.step) return <Covered step={bad.step} compact onRetry={() => setNonce((n) => n + 1)} testId="same-number-covered"/>;
   if (bad) return <p role="alert" style={note(true)}>The two records could not be read. Try again.</p>;
   if (!rows) return <p style={note()}>Reading the two records…</p>;
   const lines = (/** @type {any} */ r) => /** @type {[string, any][]} */ ([

@@ -17261,7 +17261,11 @@ BEGIN
          || 'honour_nomination_id(uuid),'
          -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
          -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
-         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
+         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),'
+         -- db/232: both ask player_born_office(), through app_can(), before anything is read or written; app_user_id()
+         -- only stamps who. §212 (office) and (seen) prove them.
+         || 'identity_number_put(uuid,text,text,bytea,text,bytea,text,text,date,text,text),identity_number_seen(uuid),'
+         || 'injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
          || 'lift_contacts(uuid),lift_seat_decline(uuid),lift_seat_withdraw(uuid),match_award(uuid,uuid,jsonb),'

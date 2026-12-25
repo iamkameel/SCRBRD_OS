@@ -206,7 +206,8 @@ export function identityNumberRoutes({ pool, secret, numbers }) {
 
     beside: async (req, res) => {
       try {
-        const ids = [uuid(req.params.id), uuid(req.query?.other)];
+        // Without `other`, his alone.
+        const ids = [uuid(req.params.id), ...(req.query?.other ? [uuid(req.query.other)] : [])];
         const rows = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
           (await client.query(`select identity_number_holds(u.id) as holds from unnest($1::uuid[]) with ordinality u(id, n) order by u.n`, [ids])).rows);
         if (rows.some((r) => !r.holds)) throw numberRefused("not_permitted");

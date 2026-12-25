@@ -31,7 +31,7 @@ const HIL = "11111111-1111-1111-1111-111111111111";
 const WES = "22222222-2222-2222-2222-222222222222";
 
 let pass = 0, fail = 0;
-const ok = (n, c) => { if (c) pass++; else { fail++; console.log("  ✗", n); } };
+const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, String(d).slice(0, 300)); } };
 const group = (t) => console.log("\n" + t);
 
 const server = spawn(process.execPath, ["services/api/server.mjs"], {
@@ -443,15 +443,15 @@ try {
     // The ID number alone is enough: its first six digits ARE the birthday, and
     // asking a school to type both is asking for the same fact twice.
     const byId = await importCsv("players", office, {
-      csv: "full_name,team_code,id_number\nFrom Id,U15A,1104075800085\n", schoolId: HIL, commit: true });
-    ok("an ID number alone is enough", byId.body?.committed === true);
+      csv: "full_name,team_code,id_number\nFrom Id,U15A,1104075700087\n", schoolId: HIL, commit: true });
+    ok("an ID number alone is enough", byId.body?.committed === true, JSON.stringify(byId.body));
     ok("...and the birthday is read out of it",
        (await q(`select to_char(born,'YYYY-MM-DD') b from player where full_name = 'From Id'`))[0].b
          === "2011-04-07");
 
     // Two different birthdays for one child is not a column to pick between.
     const clash = await importCsv("players", office, {
-      csv: "full_name,team_code,born,id_number\nClashing,U15A,2012-01-01,1104075800085\n",
+      csv: "full_name,team_code,born,id_number\nClashing,U15A,2012-01-01,1104075700087\n",
       schoolId: HIL, commit: true });
     ok("a birthday that disagrees with the ID number is refused",
        clash.body?.committed === false && clash.body?.errors?.[0]?.column === "id_number");
@@ -459,7 +459,7 @@ try {
     // db/232 (IDENTITY_NUMBERS §2): a failed check digit is refused on its line, and
     // a number another boy has is too, whatever the file calls him.
     const wrong = await importCsv("players", office, {
-      csv: "full_name,team_code,id_number\nCheck Digit,U15A,1104075800089\nNot From Id,U15A,1104075800085\n",
+      csv: "full_name,team_code,id_number\nCheck Digit,U15A,1104075800089\nNot From Id,U15A,1104075700087\n",
       schoolId: HIL, commit: true });
     ok("a number that fails its own check digit is refused on its line",
        wrong.body?.committed === false && wrong.body?.errors?.[0]?.line === 2 && /One digit looks wrong/.test(wrong.body?.errors?.[0]?.message ?? ""), JSON.stringify(wrong.body?.errors));
@@ -469,8 +469,8 @@ try {
       csv: "full_name,team_code,born,id_number,id_kind,id_country\nPass One,U15A,2011-04-08,WALK12345,passport,ZW\nPass Two,U15A,2011-04-09,walk-12345,passport,ZW\n",
       schoolId: HIL, commit: true });
     ok("one number on two lines is refused on the second", two.body?.errors?.length === 1 && two.body.errors[0].line === 3 && /on two lines/.test(two.body.errors[0].message), JSON.stringify(two.body?.errors));
-    ok("no number in what the import answers", !/1104075800089|1104075800085|WALK12345/i.test(JSON.stringify([wrong.body, two.body])));
-    ok("...reported as a warning, never as a refused row",
+    ok("no number in what the import answers", !/1104075800089|1104075700087|WALK12345/i.test(JSON.stringify([wrong.body, two.body])));
+
     // AND A FILE THAT CARRIES ONLY NAMES IS STILL A LEGITIMATE FILE, for boys
     // already on the books. The update coalesces, so re-sending a team sheet
     // must not be refused for birthdays somebody typed in last term.
@@ -501,12 +501,14 @@ try {
     const bornOf = async (name) => (await q(
       `select to_char(born,'YYYY-MM-DD') b from player where school_id = $1 and full_name = $2`, [HIL, name]))[0]?.b;
 
-    // From Id carries 1104075800085 (above): 2011-04-07 and nothing else.
+    // From Id carries 1104075700087 (above): 2011-04-07 and nothing else.
     const clash = await importCsv("players", office, {
       csv: "full_name,team_code,born\nFrom Id,1XI,2011-04-08\n", schoolId: HIL, commit: true });
     ok("a date that disagrees with the ID number on his record is refused on its line",
        clash.body?.committed === false && Number(clash.body?.errors?.[0]?.line) === 2 && clash.body?.errors?.[0]?.column === "born"
-         && /ID number on his record/.test(clash.body?.errors?.[0]?.message ?? ""), JSON.stringify(clash.body?.errors));
+         // db/232: his number is sealed, so db/172's own rule speaks first: a file never changes a date on record.
+         // db/99 §212 (born) proves the sealed number's refusal, through the door that may change one.
+         && /already on record is corrected from Edit Profile/.test(clash.body?.errors?.[0]?.message ?? ""), JSON.stringify(clash.body?.errors));
     ok("...and his date stands, with nothing recorded",
        (await bornOf("From Id")) === "2011-04-07" && (await changedOf("From Id")).length === 0);
 
@@ -579,9 +581,9 @@ try {
     ok("the office's file carrying another number than his record's is refused on its line",
        swap.body?.committed === false && swap.body?.errors?.[0]?.column === "id_number"
          && /different ID number/.test(swap.body?.errors?.[0]?.message ?? ""), JSON.stringify(swap.body?.errors));
-    ok("...and the number on file stands", (await idOf("From Id")) === "1104075800085");
+    ok("...and the number on file stands", (await idOf("From Id")) === "1104075700087");
     const sameId = await importCsv("players", office, {
-      csv: "full_name,team_code,id_number\nFrom Id,1XI,1104075800085\n", schoolId: HIL, commit: true });
+      csv: "full_name,team_code,id_number\nFrom Id,1XI,1104075700087\n", schoolId: HIL, commit: true });
     ok("...while the number already on file goes through", sameId.body?.committed === true, JSON.stringify(sameId.body?.errors));
     const fill = good(`${was.slice(2, 4)}${was.slice(5, 7)}${was.slice(8, 10)}500008`);
     const filled = await importCsv("players", office, {
