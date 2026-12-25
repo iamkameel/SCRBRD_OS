@@ -72497,7 +72497,7 @@ $m130$;
 
     -- (not yet) said of the field, heard on its pitch: one sentence, both sides told, no name but at the school that keeps it.
     PERFORM _assert(_v221_say('gman', 'not_yet', '10 minutes', p_key => k) = 'done/true' AND _v221_say('gman', 'not_yet', '10 minutes', p_key => k) = 'already/true', '§201 (not yet): said, and sent again');
-    PERFORM _assert(_v212_sql('SELECT count(*) FROM ground_word') = '1', '§201 (not yet): a resend made two');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM ground_word WHERE ground_id = %L', g)) = '1', '§201 (not yet): a resend made two');
     v := split_part(_v221_reads('gdir', m), '|', 2);
     PERFORM _assert(v LIKE 'In doubt: next word from the ground at %', format('§201 (not yet): %s', v));
     PERFORM _assert(_v221_reads('gdir', m) = 'not_yet|' || v || '|V212 Gman|true', '§201 (not yet): the director');
@@ -72511,8 +72511,8 @@ $m130$;
     PERFORM _assert(_v221_say('gman', 'ready', p_held => '1 minute') = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
 
     -- (late) the time passes: silence, neither ready nor off.
-    PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready''');
-    PERFORM _v212_do('UPDATE ground_word SET said_at = said_at - interval ''2 hours'', next_at = now() - interval ''1 minute'' WHERE word = ''not_yet''');
+    PERFORM _v212_do(format('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready'' AND ground_id = %L', g));
+    PERFORM _v212_do(format('UPDATE ground_word SET said_at = said_at - interval ''2 hours'', next_at = now() - interval ''1 minute'' WHERE word = ''not_yet'' AND ground_id = %L', g));
     PERFORM _assert(_v221_reads('gcoach', m) LIKE 'not_yet|No word yet from the ground. It was due at %', '§201 (late): what a missed time says');
 
     -- (can't) in doubt, closed for that day, the earlier notices gone, and the match as it was.
@@ -72521,7 +72521,7 @@ $m130$;
     PERFORM _assert(_v212_sql(format('SELECT count(*) || reason FROM ground_closure WHERE ground_id = %L GROUP BY reason', g)) = '1Too soft', '§201 (can''t): the closure');
 
     -- (wait) the decider's, on the word he was shown.
-    w := _v212_sql('SELECT id FROM ground_word WHERE word = ''cant''')::uuid;
+    w := _v212_sql(format('SELECT id FROM ground_word WHERE word = ''cant'' AND ground_id = %L', g))::uuid;
     PERFORM _v212_in('gman');  PERFORM _assert(ground_word_wait(m, w) = 'not_permitted', '§201 (wait): the ground staff decided');
     PERFORM _v212_in('gaway'); PERFORM _assert(ground_word_wait(m, w) = 'not_permitted', '§201 (wait): the visitors decided');
     PERFORM _v212_in('gdir');  PERFORM _assert(ground_word_wait(m, k) = 'word_moved' AND ground_word_wait(m, w) = 'done' AND ground_word_wait(m, w) = 'already', '§201 (wait): the director');
@@ -72537,7 +72537,7 @@ $m130$;
     PERFORM _assert(_v221_say('gman', 'ready') = 'done/true' AND _v221_reads('gaway', m) LIKE 'ready|The ground is ready, said at %', '§201 (ready): the sentence');
     PERFORM _assert(_v221_told(m) = '2/8' AND _v212_sql(format('SELECT count(*) FROM ground_closure WHERE ground_id = %L', g)) = '0', '§201 (ready): the notices and the closure');
     PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT n.urgency, '','') FROM notification n JOIN ground_word_notice k ON k.notification_id = n.id WHERE k.match_id = %L AND n.retracted_at IS NULL', m)) = 'low', '§201 (ready): pushed');
-    PERFORM _assert(_v212_sql('SELECT count(*) FROM ground_word') = '4', '§201 (ready): a word went missing');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM ground_word WHERE ground_id = %L', g)) = '4', '§201 (ready): a word went missing');
 
     -- (toss) from the toss the ground is the umpires': no sentence of his, and his notices go.
     PERFORM _v212_do(format('INSERT INTO match_toss (match_id, school_id, won_by, decision) VALUES (%L, %L, ''home'', ''bat'')', m, sch));
