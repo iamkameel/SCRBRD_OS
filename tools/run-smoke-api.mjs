@@ -963,6 +963,7 @@ const WEIGHTS = {
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,
   "browser-innings-end": 40, "browser-toss": 40, "browser-dayof": 40,
+  "browser-opening-back": 250,
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,

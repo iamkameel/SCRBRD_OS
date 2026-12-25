@@ -3,7 +3,10 @@
  * puts it right where he stands (Kameel, 25 Dec 2026; db/227), at 390 wide, on a
  * real fixture attached to the server: from the openers' sheet, after a reload,
  * and with the phone in flight mode; and the toss again in the three-step pad
- * and in full capture.
+ * and in full capture. Also: the start of the 2nd innings taken back in those
+ * two; what the coach's Match Centre and the public match page say between
+ * the toss taken back and answered again; and the pen handed to a second
+ * phone in that same gap.
  */
 import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
@@ -17,6 +20,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5298);
 const API_PORT = port(8798);
@@ -36,7 +40,8 @@ const api = spawn(process.execPath, ["services/api/server.mjs"], {
   env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development",
          ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "walk-not-a-key",
          WEB_ORIGIN: `http://localhost:${WEB_PORT}`, PUBLIC_PAGES: "on",
-         PUBLIC_PSEUDONYM_SECRET: "walk-not-a-key-walk-not-a-key-walk-not-a-key", PUBLIC_TRUST_PROXY_HOPS: "1" },
+         PUBLIC_PSEUDONYM_SECRET: "walk-not-a-key-walk-not-a-key-walk-not-a-key", PUBLIC_TRUST_PROXY_HOPS: "1",
+         SERVE_CLIENT: "apps/web/dist" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const apiErr = [];
@@ -64,23 +69,21 @@ const dbq = async (text, params) => (await pool.query(text, params)).rows;
 /** Every event the server holds for a match, as the fold reads them. */
 const serverEvents = async (match) =>
   (await dbq(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 order by seq`, [match])).map(fromRow);
-const serverOpen = async (match) => (await serverEvents(match)).find((e) => e.kind === "innings_start") ?? null;
-/** The home side's players, by id — what the pad's roster read can return. */
-const rosterIds = async (team) => new Set((await dbq(
-  `select id from player where school_id = $1 and team_code = $2`, [HIL, team])).map((r) => r.id));
-
 const browser = await chromium.launch({ ...launchOptions() });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
 await offline(ctx);
 const page = await ctx.newPage();
-watchReads(page);
 const errors = [];
-page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-page.on("console", (m) => {
-  if (m.type() !== "error") return;
-  const t = m.text();
-  if (!/Failed to load resource/.test(t)) errors.push(`console.error: ${t}`);
-});
+const watch = (p, who = "") => {
+  watchReads(p);
+  p.on("pageerror", (e) => errors.push(`${who}pageerror: ${e.message}`));
+  p.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const t = m.text();
+    if (!/Failed to load resource/.test(t)) errors.push(`${who}console.error: ${t}`);
+  });
+};
+watch(page);
 
 const text = () => page.$eval("body", (el) => el.innerText);
 const click = async (re, ms = 4000) => {
@@ -93,25 +96,11 @@ const click = async (re, ms = 4000) => {
 const tid = (id) => page.locator(`[data-testid="${id}"]`);
 const tap = async (id, ms = 4000) => { await tid(id).first().click({ timeout: ms }); await page.waitForTimeout(350); };
 
-/** The pad's saved log for a match (persist.js: `kv` in `scrbrd`). */
-const readSaved = (match) => page.evaluate((key) => new Promise((resolve, reject) => {
-  const req = indexedDB.open("scrbrd", 1);
-  req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv"); };
-  req.onerror = () => reject(req.error);
-  req.onsuccess = () => {
-    const db = req.result;
-    const g = db.transaction("kv", "readonly").objectStore("kv").get(key);
-    g.onsuccess = () => { db.close(); resolve(g.result ?? null); };
-    g.onerror = () => { db.close(); reject(g.error); };
-  };
-}), `match:${match}`);
-const padOpen = async (match) => ((await readSaved(match))?.events?.[0] ?? []).find((e) => e.kind === "innings_start") ?? null;
-
 /** Open a fixture's scorer from the Match Centre, by the opponent's name. */
-async function openFixture(opponent) {
-  await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
-  await afterReads(page, 1200);
-  const opened = await page.evaluate((name) => {
+async function openFixture(opponent, p = page) {
+  await p.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
+  await afterReads(p, 1200);
+  const opened = await p.evaluate((name) => {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
@@ -121,7 +110,7 @@ async function openFixture(opponent) {
     return false;
   }, opponent);
   // The roster and the toss are read, the match claimed, the log offered.
-  await afterReads(page, 4000);
+  await afterReads(p, 4000);
   return opened;
 }
 async function exitScorer() {
@@ -170,7 +159,13 @@ try {
       body: JSON.stringify({ schoolId: HIL, teamCode: "1XI", opponent, startsAt: new Date(Date.now() + 5 * 60e3).toISOString(), overs: 1, format: "T20" }) });
     return (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opponent]))[0].id;
   };
-  await fixture("Harrowdene College"); await fixture("Stillwater High"); await fixture("Amberfield College");
+  await fixture("Harrowdene College"); await fixture("Stillwater High");
+  const SHOWN = await fixture("Elmsworth Academy");
+  await fixture("Quarrymead College");
+  const director = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "sarah@example.invalid", deviceId: "opening-back-director" }) })).json()).token;
+  await fetch(`${API}/api/matches/${SHOWN}/publication`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${director}` },
+    body: JSON.stringify({ side: "home", published: true }) });
 
   group("Signing in");
   await signIn();
@@ -259,8 +254,141 @@ try {
     if (!(await tid("toss-sheet").count())) break;   // the pad is gone: nothing further to walk
     await answer("away", "bowl"); await choose("Four"); await choose("Five"); await choose("Six"); await settle();
     ok(`${mode}: the new answer stands, the pad still in that mode`, await drawn() > 0 && (await dbq(`select t.won_by || ' ' || t.decision as t from match_toss t join match m on m.id = t.match_id where m.opponent = $1`, [opp]))[0]?.t === "away bowl");
+
+    // The 2nd innings: the first is bowled out on Basic's keys, and the pad is back in the mode before the take-back.
+    const id = (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opp]))[0].id;
+    if (mode === "full") await menu("pad-pro-mode");   // out of full capture
+    if (!(await tid("run-0").count())) await menu("pad-basic-scoring");
+    for (let i = 0; i < 6; i++) { await page.locator('[data-testid="run-0"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
+    await click(/That is right/); await settle();
+    await click(/Start (the )?(chase|2nd innings)/i); await settle();
+    await page.keyboard.press("Escape"); await page.waitForTimeout(600);
+    await menu(mode === "three" ? "pad-basic-scoring" : "pad-pro-mode"); await settle();
+    if (!(await tid("opening-back").count())) { await tap("scoring-blocked-fix"); await page.waitForTimeout(600); }
+    ok(`${mode}: the 2nd innings' openers name the key`, await drawn() > 0 && /Undo: starting the 2nd innings/.test(await says("opening-back")), await text());
+    await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+    const gone = async () => standing(await serverEvents(id)).every(({ ev }) => (ev.innings ?? 0) === 0);
+    for (let i = 0; i < 48 && !(await gone()); i++) await page.waitForTimeout(250);
+    ok(`${mode}: the break again, and the server is back at the first innings`, await tid("take-back-close").count() > 0 && await gone(), `${await text()} · ${errors.join(" | ")}`);
     await exitScorer();
   }
+
+  group("F. What others read between the toss taken back and answered again, and after");
+  /** A context of its own, at 390, read once: what the match page says. */
+  const readPage = async (who, open) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, extraHTTPHeaders: { "x-forwarded-for": `10.88.0.${who === "coach" ? 1 : 2}` } });
+    await offline(c);
+    const p = await c.newPage();
+    watch(p, `${who}: `);
+    try {
+      await open(p);
+      const one = async (id) => ((await p.locator(`[data-testid="${id}"]`).first().innerText({ timeout: 1500 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+      const said = { status: await one("mc-status"), scores: await one("mc-scores"), card: await one("mc-card"),
+        all: (await p.$eval("body", (el) => el.innerText)).replace(/\s+/g, " ") };
+      if (DEBUG) console.log(`  (${who}) ${said.status} | ${said.scores} | ${said.card}`);
+      return said;
+    } finally { await c.close(); }
+  };
+  const coachReads = () => readPage("coach", async (p) => {
+    await p.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+    await p.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+    await p.locator("button", { hasText: /Get Started|Log In|Sign in to SCRBRD|^Sign in$/i }).first().click({ timeout: 5000 });
+    await p.fill("#login-email", "coach@example.invalid");
+    await p.locator("button", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
+    await afterReads(p, 2200);
+    await (await destLocator(p, "matches")).click({ timeout: 6000 });
+    await afterReads(p, 1200);
+    await p.locator(`[data-testid="mc-open-${SHOWN}"]`).first().click({ timeout: 10000 });
+    await p.locator('[data-testid="match-view"]').waitFor({ timeout: 8000 });
+    await afterReads(p, 2000);
+  });
+  const publicReads = () => readPage("public", async (p) => {
+    await p.goto(`${API}/live/${SHOWN}`, { waitUntil: "networkidle" });
+    await p.locator('[data-testid="public-match"]').waitFor({ timeout: 8000 });
+    await p.waitForTimeout(800);
+  });
+  const TOSS = /(Hilton College 1XI|Elmsworth Academy) won the toss and chose to (bat|bowl)/;
+  const noPlay = (r) => !/\d+\s*\/\s*\d+/.test(r.scores) && r.status !== "Live" && !/batting/i.test(r.card);
+
+  ok("the pad opens on the toss", await openFixture("Elmsworth Academy") && await tid("toss-sheet").count() > 0, await text());
+  await page.waitForTimeout(500); await answer("home", "bat");
+  await choose("One"); await choose("Two"); await choose("Three"); await settle();
+  await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+  // The take-back's undos go one send at a time, as in D.
+  for (let i = 0; i < 48 && standing(await serverEvents(SHOWN)).length; i++) await page.waitForTimeout(250);
+  ok("taken back: the server has no innings", standing(await serverEvents(SHOWN)).length === 0);
+  // The public page is first read here: a fixture not live is kept 60 s (public-api.mjs), so this read is what the server holds now.
+  for (const [who, read] of [["the coach's card", coachReads], ["the public page", publicReads]]) {
+    const r = await read();
+    ok(`between: ${who} shows no innings, score or side batting`, noPlay(r), `${r.status} | ${r.scores} | ${r.card}`);
+    console.log(`  · between, ${who}'s toss line: ${TOSS.exec(r.all)?.[0] ?? "(none)"}`);
+  }
+  await answer("away", "bat"); await choose("Four"); await choose("Five"); await choose("Six");
+  await page.locator('[data-testid="run-1"]').first().click({ timeout: 6000 }); await settle();
+  ok("the new answer, and a ball, reach the server", standing(await serverEvents(SHOWN)).at(-1)?.ev.kind === "ball"
+     && standing(await serverEvents(SHOWN))[0]?.ev.battingTeam === "Elmsworth Academy");
+  /** Up to the public cache's 60 s for the page to catch up. */
+  const caughtUp = async (read) => {
+    const end = Date.now() + 80_000;
+    for (;;) { const r = await read(); if (/1\/0/.test(r.scores) || Date.now() > end) return r; await page.waitForTimeout(8000); }
+  };
+  for (const [who, read] of [["the coach's card", coachReads], ["the public page", publicReads]]) {
+    const r = await caughtUp(read);
+    // One score on the page, and it is the visitors': the card names the sides, the score follows the one batting.
+    ok(`after: ${who} has the visitors batting, 1/0, and nothing for Hilton`,
+       /Elmsworth( Academy)?( batting)? 1\/0/.test(r.scores) && (r.scores.match(/\d+\/\d+/g) ?? []).length === 1, r.scores);
+    ok(`after: ${who} has the new toss`, /Elmsworth Academy won the toss and chose to bat/.test(r.all) && !/Hilton College 1XI won the toss/.test(r.all), TOSS.exec(r.all)?.[0]);
+    console.log(`  · after, ${who}'s toss line: ${TOSS.exec(r.all)?.[0] ?? "(none)"}`);
+  }
+  await exitScorer();
+
+  group("G. The pen handed to a second phone with the toss taken back and not yet answered");
+  ok("the pad opens on the toss", await openFixture("Quarrymead College") && await tid("toss-sheet").count() > 0, await text());
+  await page.waitForTimeout(500); await answer("home", "bat");
+  await choose("One"); await choose("Two"); await choose("Three"); await settle();
+  await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+  await page.keyboard.press("Escape"); await page.waitForTimeout(600);
+  ok("the toss closed unanswered, the pad offers Hand over", !(await tid("toss-sheet").count()) && await tid("open-handover").count() > 0, await text());
+  await tap("open-handover"); await page.waitForTimeout(600); await tap("handover-arm");
+  await tid("handover-code").waitFor({ timeout: 8000 });
+  const code = (await tid("handover-code").innerText()).trim();
+
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  await offline(ctx2);
+  const two = await ctx2.newPage();
+  watch(two, "second phone: ");
+  const t2 = (id) => two.locator(`[data-testid="${id}"]`);
+  const on2 = async (id) => { await t2(id).first().click({ timeout: 6000 }); await two.waitForTimeout(600); };
+  const text2 = () => two.$eval("body", (el) => el.innerText);
+  await two.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  await two.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+  await two.locator("button", { hasText: /Get Started|Log In|Sign in to SCRBRD|^Sign in$/i }).first().click({ timeout: 5000 });
+  await two.fill("#login-email", "sarah@example.invalid");
+  await two.locator("button", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
+  await afterReads(two, 2200);
+  ok("the second scorer opens the fixture", await openFixture("Quarrymead College", two), await text2());
+  ok("...on the other-phone screen", await t2("other-phone").count() > 0, await text2());
+  await on2("other-phone-code");
+  await two.fill('[data-testid="handover-code-entry"]', code);
+  await on2("handover-claim");
+  for (const f of ["runs", "wickets", "overs", "balls"]) await two.fill(`[data-testid="handover-verify-${f}"]`, "0");
+  await on2("handover-verify-confirm"); await afterReads(two, 3000);
+  const pen = await t2("toss-sheet").count();
+  ok("the second phone opens on the toss sheet", pen > 0, await text2());
+  {
+    // Where it did not, the pad's own way on: so the rest (does her answer stand) is still walked.
+    if (!pen) { await on2("scoring-blocked-fix"); console.log(`  · "Open the innings" opens the toss sheet: ${await t2("toss-sheet").count() > 0}`); }
+    for (const id of ["toss-won-away", "toss-decision-bat", "toss-confirm"]) await on2(id);
+    await two.waitForTimeout(2500);
+    const Q = (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, "Quarrymead College"]))[0].id;
+    const toss = async () => (await dbq(`select won_by || ' ' || decision as t from match_toss where match_id = $1`, [Q])).map((r) => r.t).join(" + ");
+    const sides = async () => standing(await serverEvents(Q)).filter(({ ev }) => ev.kind === "innings_start").map(({ ev }) => ev.battingTeam).join();
+    ok("her answer stands: one toss, and the visitors in", await toss() === "away bat" && await sides() === "Quarrymead College", `${await toss()} · ${await sides()} · ${await text2()}`);
+    await page.waitForTimeout(6000);
+    ok("...and still does after the first phone has had its say", await toss() === "away bat" && await sides() === "Quarrymead College", `${await toss()} · ${await sides()}`);
+    ok("the first phone no longer offers to hand over", !(await tid("open-handover").count()), await text());
+  }
+  await ctx2.close();
 
   ok("no errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
