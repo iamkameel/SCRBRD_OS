@@ -40,7 +40,7 @@ export function padMenuGroups(s) {
     // 18.3.1, Q7 of the Laws audit): the runs are keyed, then the ends changed.
     open && s.offStrike && { id: "pad-changed-ends", label: "Batters changed ends",
       hint: `Puts ${s.offStrike} on strike. Also after one short.` },
-    { id: "pad-retire-hurt", label: "Batter retired hurt", hint: "Not out. He may come back later." },
+    { id: "pad-retire-hurt", label: "Batter retired hurt", hint: "Not out, and not a wicket. He may come back." },
     inn && { id: "pad-keeper", label: "Change keeper",
       hint: s.keeper ? `${s.keeper} is keeping. The gloves can change hands at any time.` : "Who is keeping wicket? A stumping is his alone." },
     // The Laws audit, F7 (Kameel, 28 Oct 2026): a four or a six is a boundary.
