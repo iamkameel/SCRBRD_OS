@@ -556,14 +556,31 @@ export const READ_QUERIES = {
    * restricted where he reads the status tier alone. Both come from
    * injury_masked under the caller's own row security, so the read widens
    * nothing and no row comes back that `injuries` would not give him.
+   *
+   * And a boy who came off hurt and has not been looked at (db/226): `hurt`,
+   * to the same readers, and nothing else of it. Not under a support session.
    */
   injury_status: {
     masked: true,
     text: `select player_id, school_id, rtw_date,
-                  (injury_left_on(player_id, school_id) is not null) as left_school
+                  (injury_left_on(player_id, school_id) is not null) as left_school, false as hurt
              from injury_masked
             where coalesce(phase <> 'cleared', restricted, false)
-            order by player_id, rtw_date`,
+            union all
+           select h.player_id, h.school_id, null, false, true from hurt_off_now() h
+            order by 1, 3`,
+  },
+  /**
+   * HURT, OFF THE FIELD (db/226): what stands, when, and off or back on, to the school's medical staff (their list),
+   * his own family, whoever picks that side, and the person who ends it where the school has nobody medical. The
+   * function decides who and what each may do; nobody else gets a row. No diagnosis is held, so none comes back.
+   */
+  hurt_off: {
+    text: `select id, match_id, player_id, school_id, name, team_code, off_at, back_at,
+                  medical_here, may_look, may_take_back, may_close, closes, parents_told
+             from hurt_off_list($1::uuid)`,
+    params: (q) => [uuidParam(q, "matchId", false)],
+    noStore: true,
   },
   /**
    * ONE INJURY'S REVIEWS, as a dated history (GA-I19 D3, db/111). Each row
@@ -2203,7 +2220,10 @@ export const READ_QUERIES = {
                                      '00000000-0000-0000-0000-000000000000'::uuid)
                         then exists (select 1 from injury_masked i
                                       where i.player_id = p.id and i.restricted)
-                   end)                 as clinically_restricted
+                             or p.id in (select h.player_id from hurt_off_now() h)
+                   end)                 as clinically_restricted,
+                  -- He came off hurt and has not been looked at (db/226): "can't be picked yet", to the same reader.
+                  (my_feature_enabled('injuries') and p.id in (select h.player_id from hurt_off_now() h)) as hurt
              from match m
              -- The host's side, as ever, and (db/191) the visiting tenant's
              -- own side, to a reader who holds availability.read at it for
@@ -2984,8 +3004,12 @@ export const READ_QUERIES = {
                   -- physio's own screen still holds it.
                   select i.player_id,
                          bool_or(i.restricted)                              as restricted,
-                         min(i.rtw_date) filter (where i.restricted)        as rtw_date
-                    from injury_masked i
+                         min(i.rtw_date) filter (where i.restricted)        as rtw_date,
+                         bool_or(i.hurt)                                    as hurt
+                    -- And a boy who came off hurt and has not been looked at (db/226), to the same readers.
+                    from (select player_id, restricted, rtw_date, false as hurt from injury_masked
+                          union all
+                          select player_id, true, null, true from hurt_off_now()) i
                    where my_feature_enabled('injuries')
                    group by i.player_id
                 )
@@ -3028,6 +3052,7 @@ export const READ_QUERIES = {
                   (case when my_feature_enabled('injuries') and k.may
                         then coalesce(c.restricted, false)
                    end)                        as clinically_restricted,
+                  coalesce(c.hurt, false)     as hurt,
                   c.rtw_date,
                   -- THE COACH'S HALF. A withdrawn selection is not a selection
                   -- (every read of a squad has to say so), so it comes back
@@ -4726,6 +4751,8 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   injury_reviews: ["phase_after", "next_review_on", "note", "reviewed_by"],
   // The worklist: every row is why a named boy needs the physio, and when.
   injury_worklist: ["reason", "due_on"],
+  // db/226: when a named boy came off hurt.
+  hurt_off: ["off_at"],
   emergency_contacts: ["phone", "phone_alt", "email"],
   trip_contacts:      ["phone", "phone_alt", "email"],
   // A certificate's own number is enough to impersonate its holder at the
@@ -4790,7 +4817,7 @@ const pick = (/** @type {any} */ row, /** @type {string} */ path) =>
 /** Which id column identifies the CHILD a row is about, for the log. */
 /** @type {Record<string, string>} */
 const SUBJECT_ID = { players: "id", injuries: "player_id", skills: "player_id",
-                     injury_reviews: "player_id", injury_worklist: "player_id",
+                     injury_reviews: "player_id", injury_worklist: "player_id", hurt_off: "player_id",
                      emergency_contacts: "player_id", trip_contacts: "player_id",
                      // Not logged on an ordinary read (no contact comes back);
                      // named here so a platform-wide or support read of it,

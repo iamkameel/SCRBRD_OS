@@ -10,6 +10,7 @@ export * from "./replay.mjs";
 export * from "./result.mjs";
 export * from "./phases.mjs";
 export * from "./undo.mjs";
+export * from "./correction.mjs";   // an approved correction, in the old ball's place
 export * from "./placement.mjs";
 export * from "./rating.mjs";
 export * from "./rubric.mjs";

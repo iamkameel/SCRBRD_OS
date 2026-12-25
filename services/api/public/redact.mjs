@@ -97,7 +97,10 @@ export const PUBLIC_EVENT_FIELDS = Object.freeze({
   revision:      Object.freeze(["overs", "target", "reason", "par"]),
   // amendment: `true` on a void an approved amendment wrote (made here from its
   // key, "amendment:<id>"), so the page tells it from a scorer's undo. Never the id.
-  void:          Object.freeze(["target", "amendment"]),
+  // replacement, plan: the ball as it should have been, in the old one's place, and
+  // what keeps the rest as it was bowled (correction.mjs; db/224), rebuilt field by
+  // field below, every boy and every event by his and its pseudonym.
+  void:          Object.freeze(["target", "amendment", "replacement", "plan"]),
   // An innings from a paper scorebook (SCRBRD-120, db/63): its card, every
   // figure checked and every ref pseudonymised (publicCard()). The typed
   // names, who checked and who confirmed, and a reviewer's note never reach
@@ -390,7 +393,8 @@ export function projectLog({ rows, people, secret, matchId, on, ctx = {}, initia
  * @param {{who: (ref: unknown) => string | null, squadOf: (s: unknown, position: string) => Record<string, string>[], secret: string, matchId: string}} ctx
  * @returns {any}
  */
-function keep(kind, f, src, { who, squadOf, secret, matchId }) {
+function keep(kind, f, src, ctx) {
+  const { who, squadOf, secret, matchId } = ctx;
   const v = src[f];
   if (Object.hasOwn(PLAYER_FIELDS, f)) return who(v) ?? undefined;
   switch (f) {
@@ -449,11 +453,34 @@ function keep(kind, f, src, { who, squadOf, secret, matchId }) {
       return kind === "ball" && typeof v === "string" && Object.hasOwn(SHOT_WORDS, v) ? v : undefined;
     case "amendment":
       return kind === "void" && v === true ? true : undefined;
+    case "replacement":
+      return kind === "void" && v != null && typeof v === "object" ? some("ball", REPLACED, v, ctx) : undefined;
+    case "plan": {
+      if (kind !== "void" || v == null || typeof v !== "object") return undefined;
+      const key = (/** @type {unknown} */ id) => eventPseudonym(secret, matchId, String(id));
+      return {
+        skip: (Array.isArray(v.skip) ? v.skip : []).map(key),
+        patch: Object.fromEntries(Object.entries(v.patch ?? {}).map(([id, p]) => [key(id), {
+          ...some("ball", ["notInOver"], p, ctx), ...some("innings_end", p.confirmed ? ["reason", "confirmed"] : [], p, ctx), ...some("innings_start", ["target"], p, ctx),
+          ...(p.pair ? { pair: some("batters", ["striker", "nonStriker"], p.pair, ctx) } : {}),
+          ...(p.overCall === OVER_CALL.OVER || p.overCall === OVER_CALL.ONE_MORE ? { overCall: p.overCall } : {}),
+        }])),
+      };
+    }
     case "area":
       return kind === "ball" && typeof v === "string" && AREA_WORDS.has(v) ? v : undefined;
     default:
       return undefined;                               // listed but unknown: never emitted
   }
+}
+
+/** What a correction may say of a ball that the public page may read. */
+const REPLACED = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver", "shot"];
+/** Some fields of an object, each checked as that kind of event's. @param {string} kind @param {readonly string[]} fields @param {any} src @param {any} ctx */
+function some(kind, fields, src, ctx) {
+  /** @type {Record<string, any>} */ const out = {};
+  for (const f of fields) { const v = keep(kind, f, src, ctx); if (v !== undefined) out[f] = v; }
+  return out;
 }
 
 /** "47.3" as a book writes overs, or null. @param {unknown} v */

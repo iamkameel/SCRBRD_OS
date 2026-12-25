@@ -259,10 +259,10 @@ export function sideRows(readiness, end, may) {
       const state = stateOf(r, may);
       const restricted = state === "restricted";
       return { id: r.playerId, name: r.name, battingNo: r.battingNo ?? null, state,
-        words: STATE_WORDS[state] ?? state,
+        words: stateWords(r, state),
         byWhom: state === "unavailable" || state === "doubtful"
           ? (r.selfDeclared ? "said himself" : r.declaredByName ? `said by ${r.declaredByName}` : "said by the family") : null,
-        back: restricted ? (r.returnDate ?? null) : null };
+        back: restricted && !r.hurt ? (r.returnDate ?? null) : null };
     })
     .sort((a, b) => (a.battingNo ?? 99) - (b.battingNo ?? 99) || a.name.localeCompare(b.name));
 }
@@ -272,6 +272,12 @@ export const STATE_WORDS = Object.freeze({
   available: "available", unavailable: "unavailable", doubtful: "doubtful",
   unanswered: "no answer", needs_reconfirming: "asked again", restricted: "restricted",
 });
+
+/**
+ * One boy's words: his state's, but for one who came off hurt and has not been looked at (db/226), who can't be picked
+ * yet. No date is said of him: nobody knows one. @param {any} r  a `readiness` row, adapted @param {string} state
+ */
+export const stateWords = (r, state) => (state === "restricted" && r.hurt ? "can't be picked yet" : STATE_WORDS[/** @type {keyof typeof STATE_WORDS} */ (state)] ?? state);
 
 /**
  * "11 named · 1 to chase · 1 restricted" for the sheet's foot. With `chase` (redesign slice 11 follow-up, Kameel

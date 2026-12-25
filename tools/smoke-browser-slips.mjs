@@ -111,6 +111,24 @@ try {
   if (!(await has("basic-pad"))) await menu("pad-basic-scoring");
   ok("the pad is open on Basic Scoring", await has("basic-pad"));
 
+  group("The toss confirmed wrong, in a practice match");
+  const batsNow = async () => /Kearsney/.test(await tid("pad-board").innerText()) ? "Kearsney" : "Hilton";
+  const again = async (/** @type {string} */ side, /** @type {string} */ o, /** @type {string} */ b) => {
+    await page.locator('[data-testid="toss-sheet"] button[role=radio]', { hasText: side }).first().tap(); await tap("toss-confirm");
+    await sheet(`${o} A`); await sheet(`${o} B`); await sheet(`${b} A`);
+    if (await has("bowler-confirm")) await tap("bowler-confirm");
+  };
+  ok("the pad names it, before a ball", /Undo: the toss/.test(await tid("opening-back").first().innerText().catch(() => "")));
+  await tap("opening-back"); await tap("opening-back-confirm");
+  ok("the toss again, his answer in it", await tid("toss-won-home").getAttribute("aria-checked") === "true" && await tid("toss-decision-bat").getAttribute("aria-checked") === "true");
+  await again("Kearsney", "Bravo", "Alpha");
+  ok("the other side in, with its own boys", /Bravo A/.test(await book()), await book());
+  for (const w of [/Undo Alpha A to bowl/, /Undo Bravo B in/, /Undo Bravo A in/]) { ok(`the pad's own Undo: ${w.source}`, w.test((await tid("key-undo").first().getAttribute("aria-label") ?? "").replace(":", "")), await tid("key-undo").first().getAttribute("aria-label")); await tap("key-undo"); }
+  ok("...then the toss", /the toss/.test(await tid("key-undo").first().getAttribute("aria-label") ?? ""));
+  await tap("key-undo"); await tap("opening-back-confirm");
+  await again("Hilton", "Alpha", "Bravo");
+  ok("and back as it was", /Alpha A/.test(await book()) && await batsNow() === "Hilton", await book());
+
   group("Basic Scoring");
   await runs(1);
   await slip("a four for a one", "key-undo", /Undo 4 to Alpha B/, () => runs(4));

@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import * as S from "@scrbrd/scoring";
+import { parted } from "./fold-and-sql.mjs";
 import { umpiresMatch, randomMatch, Pad } from "../packages/scoring/test/umpire-pad.mjs";
 
 const PORT = port(8911);
@@ -79,39 +80,6 @@ async function send(match, log) {
   return { taken, refused, post };
 }
 
-const COLUMNS = "seq, idempotency_key, kind, innings, client_ts, ball_type, value, striker_id, non_striker_id, bowler_id, dismissed_id, shot, contact, trajectory, seg, zone, dismissal, theta, radius, placement_source, placement_null, close_position, capture_profile, payload";
-/** Every question SQL answers about this log, against the fold of the same rows. @returns {Promise<string[]>} what differs */
-async function parted(match, opponent) {
-  const rows = await q(`select ${COLUMNS} from ball_event where match_id = $1 order by seq`, [match]);
-  const cond = (await q(`select doc->'play' as play from match_conditions where match_id = $1`, [match]))[0]?.play ?? {};
-  const m = S.deriveMatch(rows.map(S.fromRow), { startsAt: STARTS, format: "T20", conditions: cond, sides: { home: "1XI", away: opponent } });
-  const out = [];
-  const same = (what, sql, fold) => { if (JSON.stringify(sql) !== JSON.stringify(fold)) out.push(`${what}: SQL ${JSON.stringify(sql)}, the fold ${JSON.stringify(fold)}`); };
-  const bowlers = new Map();
-  for (const [i, inn] of m.innings.entries()) {
-    const [s] = await q(`select s.* from innings_result_state($1, $2::smallint, $3::jsonb, true) s`, [match, i, JSON.stringify(cond)]);
-    same(`innings ${i} state`, [s.runs, s.wickets, s.balls, s.overs, s.target, s.complete, s.end_reason, s.sealed, s.squad_size],
-      [inn.runs, inn.wickets, inn.balls, inn.overs, inn.target, inn.complete, inn.endReason, inn.sealed, inn.sideSize]);
-    const [l] = await q(`select runs::int, wickets::int, legal_balls::int from match_live_score where match_id = $1 and innings = $2`, [match, i]);
-    same(`innings ${i} live`, [l.runs, l.wickets, l.legal_balls], [inn.runs, inn.wickets, inn.balls]);
-    const [f] = await q(`select * from innings_score_as_folded($1, $2::smallint)`, [match, i]);
-    same(`innings ${i} handover`, [f.runs, f.wickets, f.legal_balls], [inn.runs, inn.wickets, inn.balls]);
-    const overs = await q(`select bowler_id, over_no, legal_balls, deliveries from bowler_over where match_id = $1 and innings = $2 order by over_no, bowler_id`, [match, i]);
-    const folded = inn.overLog.flatMap((o) => [...new Set(o.balls.map((b) => b.bowlerId))].sort().map((id) => {
-      const his = o.balls.filter((b) => b.bowlerId === id);
-      return { bowler_id: id, over_no: o.over, legal_balls: his.reduce((t, b) => t + S.placesOf(b), 0), deliveries: his.length };
-    }));
-    same(`innings ${i} overs`, overs, folded);
-    for (const b of inn.bowlers) {
-      const had = bowlers.get(b.id) ?? { balls: 0, runs: 0, wickets: 0 };
-      bowlers.set(b.id, { balls: had.balls + b.balls, runs: had.runs + b.runs, wickets: had.wickets + b.wickets });
-    }
-  }
-  const [r] = await q(`select outcome, margin_kind, margin from match_result_compute($1)`, [match]);
-  same("the result", [r.outcome, r.margin_kind, r.margin], [m.result.outcome, m.result.marginKind, m.result.marginValue]);
-  return Object.assign(out, { bowlers, m });
-}
-
 try {
   for (let i = 0; i < 60; i++) {
     try { const r = await api("/api/health"); if (r.body?.db === "ok") break; } catch { /* not up */ }
@@ -130,7 +98,7 @@ try {
   const sent = await send(M, p.log);
   ok("every event is taken", sent.taken === p.log.length && !sent.refused.length, sent.refused);
   group("B. The fold and SQL, on it");
-  const d = await parted(M, "Umpires Walk");
+  const d = await parted(q, M, "Umpires Walk", STARTS);
   ok("the innings, the overs, the live score and the result agree", d.length === 0, [...d]);
   ok("the match is what was scored: nine down and all out, won by 8 wickets off a wide",
      d.m.innings[0].wickets === 9 && d.m.innings[0].endReason === "all_out" && d.m.result.marginValue === 8 && d.m.result.marginKind === "wickets", d.m.result);
@@ -153,7 +121,7 @@ try {
     const name = `Umpires Random ${k}`, id = await fixture(name);
     const r = randomMatch(k, { a: squad(HOME), b: squad(AWAY), names: ["1XI", name], prefix: `${id}:${DEVICE}`, t0: T0 + k * 3600_000 });
     const s = await send(id, r.log);
-    const x = await parted(id, name);
+    const x = await parted(q, id, name, STARTS);
     ok(`match ${k}: ${r.log.length} events taken, and the fold and SQL agree`, s.taken === r.log.length && !s.refused.length && x.length === 0, [...s.refused, ...x]);
   }
 

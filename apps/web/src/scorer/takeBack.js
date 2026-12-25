@@ -1,4 +1,4 @@
-import { INNINGS_END_REASON, KIND, lastUndoableIndex } from "@scrbrd/scoring";
+import { INNINGS_END_REASON, KIND, lastUndoableIndex, standing } from "@scrbrd/scoring";
 
 /**
  * Taking back "That is right — close the innings" (25 Dec 2026). The umpire's
@@ -7,8 +7,8 @@ import { INNINGS_END_REASON, KIND, lastUndoableIndex } from "@scrbrd/scoring";
  * that ball would have changed.
  *
  * Which innings' closing Undo takes back from here: the innings in play's, or
- * the one before it where the next has nothing in it yet. Null once the next
- * has an event. An innings_start with no id is the pad's own note of who bats
+ * the one before it where the next has nothing in it yet. Null while the next
+ * has an event standing (its own opening is taken back first: openingBack.js). An innings_start with no id is the pad's own note of who bats
  * next (engine.jsx startMatch), never sent, and is no event.
  *
  * An innings the umpires abandoned is not taken back here: a Pilot Match's
@@ -17,7 +17,7 @@ import { INNINGS_END_REASON, KIND, lastUndoableIndex } from "@scrbrd/scoring";
  * @returns {number | null}
  */
 export function closeToTakeBack(events, curIn) {
-  const opened = (/** @type {number} */ i) => (events[i] ?? []).some((e) => e.kind !== KIND.INNINGS_START || e.id != null);
+  const opened = (/** @type {number} */ i) => standing(events[i] ?? []).some(({ ev }) => ev.kind !== KIND.INNINGS_START || ev.id != null);
   const i = opened(curIn) ? curIn : curIn - 1;
   if (i < 0) return null;
   for (let j = i + 1; j < events.length; j++) if (opened(j)) return null;

@@ -1,4 +1,4 @@
-import { deriveMatch, overEnded } from "@scrbrd/scoring";
+import { deriveMatch, overEnded, voidedIds } from "@scrbrd/scoring";
 import { boardBall, boardFromInnings, chaseLine, rainLine } from "../scorer/boardData.js";
 import { RR, fmtOv, isOut } from "../scorer/format.js";
 import { boardInnings, inningsBreak, oversOf, revisionNotice, sidesOf, teamOf, fieldingTeamOf } from "../lib/matchCentre.js";
@@ -193,14 +193,14 @@ export function partnershipPanel(inn) {
 export function scoresAtOverEnds(events, fold, n, inn, overs) {
   const out = new Map();
   if (!events?.length || !inn) return out;
-  const voided = new Set(events.filter((e) => e.kind === "void").map((e) => e.target));
+  const voided = voidedIds(events);
   const at = new Map(events.map((e, i) => [e.id, i]));
   for (const over of overs) {
     const balls = (inn.overLog ?? []).find((o) => o.over === over)?.balls ?? [];
     const last = balls[balls.length - 1];
     const i = last ? at.get(last.id) : undefined;
     if (i == null) continue;
-    const prefix = events.slice(0, i + 1).filter((e) => e.kind !== "void" && !voided.has(e.id));
+    const prefix = events.filter((e, k) => (k <= i ? !voided.has(e.id) : e.kind === "void"));
     const f = deriveMatch(prefix, fold ?? {}).innings[n];
     if (f) out.set(over, { runs: f.runs, wickets: f.wickets });
   }

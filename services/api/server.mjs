@@ -1315,6 +1315,9 @@ const PLAYER_ROUTES = [
   // session (injury-api.mjs). Module-gated on Injuries, as the function is.
   [/^\/api\/injuries$/,                               "POST", injuries.record, "injuries"],
   [/^\/api\/injuries\/([^/]+)\/reviews$/,              "POST", injuries.review, "injuries"],
+  // Hurt, off the field (db/226): said from the match, and how it ends.
+  [/^\/api\/matches\/([^/]+)\/hurt$/,                  "POST", injuries.hurtSay, "injuries"],
+  [/^\/api\/hurt\/([^/]+)\/end$/,                      "POST", injuries.hurtEnd, "injuries"],
   // A boy joins the roster one at a time, under the same authority as the
   // bulk CSV import (player.profile.manage).
   [/^\/api\/players$/,                               "POST", rosterAdd.add],

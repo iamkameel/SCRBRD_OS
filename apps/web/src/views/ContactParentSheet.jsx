@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api, ApiError } from "../lib/api.js";
-import { AFTER_WORDS, REFUSAL_WORDS, contactMessage, relationWords, sheetLead, smsHref, telHref, whatsappHref } from "../lib/contactParent.js";
+import { AFTER_WORDS, REFUSAL_WORDS, contactMessage, hurtLead, hurtMessage, relationWords, sheetLead, smsHref, telHref, whatsappHref } from "../lib/contactParent.js";
 import { Modal } from "../ui/primitives.jsx";
 
 /**
@@ -18,16 +18,17 @@ import { Modal } from "../ui/primitives.jsx";
  *
  * Lazy-loaded by views/needsyou.jsx, so Today's bundle carries none of it until the door is tapped.
  *
- * @param {{ matchId: string, boys: {id: string, name: string}[], onClose: () => void }} p
+ * @param {{ matchId: string, boys: {id: string, name: string}[], hurt?: boolean, onClose: () => void }} p
+ *   `hurt`: he came off hurt (db/226), which is what the words are then about, and not an answer to chase.
  */
-export function ContactParentSheet({ matchId, boys, onClose }) {
+export function ContactParentSheet({ matchId, boys, hurt = false, onClose }) {
   const [boyId, setBoyId] = useState(boys.length === 1 ? boys[0].id : null);
   const boy = boys.find((b) => b.id === boyId) ?? null;
   return (
     <Modal title={boys.length === 1 || boy ? "Contact the parent" : "Contact the parents"} onClose={onClose} width="460px">
       <div data-testid="contact-parent-sheet" style={{ display: "grid", gap: T.space.md }}>
         {boy
-          ? <BoyContacts key={boy.id} matchId={matchId} boy={boy} onBack={boys.length > 1 ? () => setBoyId(null) : null}/>
+          ? <BoyContacts key={boy.id} matchId={matchId} boy={boy} hurt={hurt} onBack={boys.length > 1 ? () => setBoyId(null) : null}/>
           : <BoyList boys={boys} onPick={setBoyId}/>}
       </div>
     </Modal>
@@ -58,8 +59,8 @@ function BoyList({ boys, onPick }) {
   );
 }
 
-/** @param {{ matchId: string, boy: {id: string, name: string}, onBack: (() => void) | null }} p */
-function BoyContacts({ matchId, boy, onBack }) {
+/** @param {{ matchId: string, boy: {id: string, name: string}, hurt: boolean, onBack: (() => void) | null }} p */
+function BoyContacts({ matchId, boy, hurt, onBack }) {
   const [read, setRead] = useState(/** @type {{state: "reading"} | {state: "error", words: string} | {state: "ok", data: any}} */ ({ state: "reading" }));
   const path = `/api/matches/${encodeURIComponent(matchId)}/contact-parent/${encodeURIComponent(boy.id)}`;
   useEffect(() => {
@@ -88,12 +89,12 @@ function BoyContacts({ matchId, boy, onBack }) {
 
   const d = read.data;
   const name = d?.boy?.name || boy.name;
-  const message = contactMessage({ sender: d?.sender?.firstName, team: d?.fixture?.team, school: d?.fixture?.school, boyFirst: d?.boy?.firstName, fixture: d?.fixture ?? {} });
+  const message = (hurt ? hurtMessage : contactMessage)({ sender: d?.sender?.firstName, team: d?.fixture?.team, school: d?.fixture?.school, boyFirst: d?.boy?.firstName, fixture: d?.fixture ?? {} });
   const contacts = Array.isArray(d?.contacts) ? d.contacts : [];
   return (
     <>
       {back}
-      <p ref={leadRef} tabIndex={-1} data-testid="contact-parent-lead" style={{ outline: "none", ...lineStyle(), color: T.content.primary, fontWeight: 600, overflowWrap: "anywhere" }}>{sheetLead(name, d?.fixture ?? {})}</p>
+      <p ref={leadRef} tabIndex={-1} data-testid="contact-parent-lead" style={{ outline: "none", ...lineStyle(), color: T.content.primary, fontWeight: 600, overflowWrap: "anywhere" }}>{(hurt ? hurtLead : sheetLead)(name, d?.fixture ?? {})}</p>
       {contacts.length === 0
         ? <p data-testid="contact-parent-none" style={lineStyle()}>No number is on record for {name}. The office keeps his emergency contacts.</p>
         : (
@@ -114,7 +115,7 @@ function BoyContacts({ matchId, boy, onBack }) {
           SMS and WhatsApp open with this message, which you can change before you send it: “{message}”
         </p>
       )}
-      <p data-testid="contact-parent-after" style={lineStyle()}>{AFTER_WORDS}</p>
+      {!hurt && <p data-testid="contact-parent-after" style={lineStyle()}>{AFTER_WORDS}</p>}
     </>
   );
 }

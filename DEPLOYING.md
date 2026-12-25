@@ -5519,6 +5519,33 @@ minutes, and no pad stops. Nothing needs unpasting. If the page can't be reached
 schema owner: `delete from stay_switch;`
 <!-- ── end db/220 ── -->
 
+<!-- ── db/224: an older ball put right, in its own place ── -->
+#### An older ball put right, in its own place (db/224)
+
+`db/224_older_ball_in_place.sql` (branch claude/wip-fix-1225). Not pasted yet.
+
+- **What it does.** An approved correction puts the ball as it should have been in the
+  old one's place. Every other ball stays as it was bowled, and a finished innings stays
+  finished on the corrected figures. The scorer says what the ball was, in the Match
+  Centre; the director of sport reads what moves before approving. The ball as it was
+  first written stays in the log. An innings' state also counts how many ends are empty,
+  so "nobody left to come in" ends it when one of two was filled.
+- **A match already on record does not move.** The paste reads every log, result, over and
+  public log before and after, and stops if one differs.
+- Its proof is db/99 §204, and `tools/smoke-older-ball.mjs`.
+
+To paste:
+
+- **After db/218, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+  or the SQL Editor's single run). It replaces the view every score is read from, so not
+  while a match is being scored. It can be pasted again. Pasting db/152 or db/218 again
+  afterwards stops with an error and changes nothing.
+- **Before the API and the app of the same PR**, whose `services/api/expected-migrations.json`
+  lists 224. An older API runs on it, and takes a ball out as it did.
+- **Requests already waiting** say only that a ball was wrong. One that would move other
+  figures is refused in words: decline it, and the scorer asks again.
+<!-- ── end db/224 ── -->
+
 <!-- ── db/221: the groundsman's word ── -->
 #### The groundsman's word: Ready, Not yet, Can't play (db/221)
 
@@ -5630,6 +5657,64 @@ In this order:
 role_capability where role = 'coach' and capability in ('scoring.amend.request',
 'fixture.cancel');`
 <!-- ── end db/225 ── -->
+
+<!-- ── db/226: hurt, off the field ── -->
+#### Hurt, off the field (db/226)
+
+`db/226_hurt_off_the_field.sql` (branch claude/wip-hurt-1225). Not pasted yet. Kameel, 24 Dec.
+
+- **A boy's coach or team manager records that he came off hurt**, on the match's Coach tab,
+  on the day: who, and when; then "He's back on" or "That was a mistake". No diagnosis and no
+  words of his own. It works with no signal: it is kept on the phone and sent with the time it
+  happened. Anybody else who picks that side (the director of sport, the sports office) can too.
+- **While it stands he can't be picked yet.** Whoever reads that a boy is injured today reads
+  that and no more. No team-mate, no captain and no other family reads anything.
+- **His parents have a notice each time**, urgent when he comes off. A push carries no name.
+  Where no parent of his is linked, the coach is told that nobody at home knows.
+- **Medical staff find him at the top of Who's out**, and record the injury from there or say
+  there is nothing to record. Where the school has nobody medical on SCRBRD, the coach is told
+  to ring his parents, and the director of sport closes it once they've been spoken to (the
+  principal, where there is no director).
+- One new table, closed to the application. No new capability, and no existing function changes.
+- Its proof is db/99 §206, `tools/smoke-hurt.mjs` and `tools/smoke-browser-hurt.mjs`.
+
+In this order:
+
+1. **Paste it after db/225, as the schema owner, as one run.** It changes no existing table. It
+   can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 226. The new API without the
+   paste fails the availability, readiness and injury status reads: paste first.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The table can stay: nothing reads it.
+<!-- ── end db/226 ── -->
+
+<!-- ── db/227: the toss, put right after the innings opened ── -->
+#### The toss, put right after the innings opened (db/227)
+
+`db/227_toss_taken_back.sql` (branch claude/wip-toss-1225). Not pasted yet. Kameel, 25 Dec.
+
+- **A toss confirmed wrong is put right on the pad**, before a ball is bowled: the scorer takes
+  the innings' opening back and answers the toss again. The second innings started too soon goes
+  back the same way, to the break. Nothing is deleted: each entry is undone in the log.
+- **Only whoever holds the pen, on the phone that holds it,** and only while nothing of the match
+  stands. Once anything stands again the toss is locked as it was.
+- An away side's scorer who holds the pen may put it right too, the host's toss included.
+- The match's status does not change, and nobody is told anything again.
+- No table, policy or capability changes. One new function, closed to the application; two
+  existing ones ask it.
+- Its proof is db/99 §207.
+
+In this order:
+
+1. **Paste it after db/226, as the schema owner, as one run.** It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 227 and whose laws check
+   takes an opening back.
+3. **The app** (the same deploy). An app that takes an opening back before the paste is told the
+   toss is locked, and sends nothing more: paste first.
+
+**To go back,** put the older API and app back. The functions can stay.
+<!-- ── end db/227 ── -->
 
 ### 5 · Cloud Run, the first time
 
