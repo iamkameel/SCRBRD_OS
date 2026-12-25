@@ -597,6 +597,8 @@ export const ADDED_SINCE_01 = {
   "recognition.colours.nominate": "146_colours.sql",
   // ── INVITE_LINKS Q1 (db/196): a side's join link, and Q2's confirm ──
   "team.invite":                 "196_team_invite.sql",
+  // ── The principal or the director of sport lets a listed parent in (db/215) ──
+  "guardian.signin.confirm":     "215_school_lets_a_parent_in.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 
@@ -640,7 +642,7 @@ ${open.map((c) => `      ${q(c)}`).join(",\n")});`;
 
 /** The two role and act lists db/209's functions name, and what it checks is asked for. */
 export const secondStepExempt = () => SECOND_STEP_EXEMPT.map(q).join(", ");
-export const secondStepActs = () => SECOND_STEP_ACTS.map(q).join(", ");
+export const secondStepActs = () => SECOND_STEP_ACTS.filter((c) => !afterSecondStep(c)).map(q).join(", ");
 export const secondStepList = () => SECOND_STEP.filter((c) => !afterSecondStep(c)).map(q).join(", ");
 
 function capabilityRows() {

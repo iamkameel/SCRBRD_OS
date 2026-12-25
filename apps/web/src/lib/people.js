@@ -71,6 +71,8 @@ export function peopleWithRoles(users, assignments, today) {
 
 /** The roles somebody holds NOW — what a person is, as opposed to what they once were. */
 export const liveRoles = (p) => p.roles.filter((r) => r.state === "live" || r.state === "paused");
+/** Holds a parent's role: never given a sign-in code (db/198). */
+export const isParent = (p) => liveRoles(p).some((r) => r.role === "guardian");
 
 /**
  * Does this person pass the three filters? The role filter looks across ALL
@@ -94,7 +96,7 @@ export function matchesPerson(p, { role = "all", status = "all", q = "" }, { lab
 const carriesPlatform = (role) => (ROLE_CAPABILITIES[role] ?? []).some((c) => PLATFORM_ONLY.includes(c));
 
 /** The question the office's acts below ask: db/81's auth_office_refusal(), over what this reader can see. */
-function mayActOn(person, me) {
+export function mayActOn(person, me) {
   if (!person || !me?.user?.id || person.id === me.user.id) return false;
   const mine = me.assignments ?? [];
   const at = (a, school) => a.school == null || (school != null && a.school === school);

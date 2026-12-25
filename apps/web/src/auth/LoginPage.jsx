@@ -322,7 +322,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
 
               {google.phase === "claim" && (
                 <div role="status" data-testid="google-claim-required" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",lineHeight:1.5,color:T.content.secondary,marginTop:"12px",padding:"12px 14px",borderRadius:"10px",background:T.fill.field,border:`1px solid ${T.line.normal}`}}>
-                  <div style={{fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.content.primary,marginBottom:"6px"}}>Waiting for your school office</div>
+                  <div style={{fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.content.primary,marginBottom:"6px"}}>Waiting for your school</div>
                   <div style={{marginBottom:"8px"}}>{EXCHANGE_WORDS.claim_required}</div>
                   <ol style={{margin:0,paddingLeft:"20px"}}>
                     {CLAIM_STEPS.map((x) => <li key={x} style={{marginBottom:"4px"}}>{x}</li>)}

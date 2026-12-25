@@ -5377,6 +5377,31 @@ To stop: take `POSTMARK_SERVER_TOKEN` away and restart. What was waiting is drop
 switching on again sends nothing older.
 <!-- ── end db/214 ── -->
 
+<!-- ── db/215: the principal or the director of sport lets a listed parent in ── -->
+#### The principal or the director of sport lets a listed parent in (db/215)
+
+`db/215_school_lets_a_parent_in.sql` (branch claude/wip-letin-1224). Not pasted yet.
+Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."
+
+- **Who.** The office, the principal and the director of sport each confirm or decline a
+  listed parent's Google sign-in. Whoever made or checked her link does neither, nor does
+  anybody who is family of the same boy, whatever role he holds. Still two people for every parent.
+- **What they judge by.** Each waiting row says whose parent she is, who listed her and on what
+  day, and whether Google has opened the account before.
+- **What for.** Her first sign-in only, on an account that is a parent's and nothing else,
+  whose every link is to a boy at that school. No code, account, link or role comes with it.
+- **Who hears.** The boy's other guardians, else the principal, else whoever listed her,
+  the office, the director of sport, the owner; never the person who confirmed. She is told herself,
+  and so is anybody whose sign-in the office removes. The third decline of one account's claims
+  tells the principal, or the director of sport where the principal declined it.
+- It is behind the second step, as the office's confirm is, and wants the passkey.
+- Its proof is db/99 §194.
+
+To paste: **after db/213, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1 -f`,
+or the SQL Editor's single run), **before the API of the same PR**, which lists 215 in
+`services/api/expected-migrations.json`. It can be pasted again. An older API runs on it.
+<!-- ── end db/215 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

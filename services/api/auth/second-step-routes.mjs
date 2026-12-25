@@ -50,6 +50,7 @@ export const GUARDED = {
   "/api/read/role_requests": { covers: ["user.role.assign"] },
   "/api/read/scouting_consent": { covers: ["guardian.link.manage"] },
   "/api/read/side_discipline": { covers: ["discipline.side.read"] },
+  "/api/read/sign_in_claims": { covers: ["guardian.signin.confirm", "user.invite"] },
   "/api/read/summary": { covers: ["medical.nature.read", "safeguarding.concern.read"] },
   "/api/read/users": { covers: ["guardian.link.manage"] },
   "/api/register/:id": { covers: ["user.role.assign"] },

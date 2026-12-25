@@ -3,7 +3,7 @@
   "routes": [
     {"route":"/api/auth/users/:id/name","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountname.jsx#RenameSheet"},
     {"route":"/api/auth/users/:id/preview","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountactive.jsx#AccountSheet"},
-    {"route":"/api/auth/users/:id/sign-ins","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"none: no screen asks for it"},
+    {"route":"/api/auth/users/:id/sign-ins","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountsignins.jsx#SignInsSheet"},
     {"route":"/api/export/players","covered":["player.biometric.read","player.identity.read"],"roles":["schooladmin","superadmin"],"component":"none: no screen asks for it"},
     {"route":"/api/family-list/:id","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/familyList.jsx#SchoolFamilyList"},
     {"route":"/api/family-list/:id/redact","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/familyList.jsx#SchoolFamilyList"},
@@ -34,6 +34,7 @@
     {"route":"/api/read/role_requests","covered":["user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/ManagementView.jsx#RequestsPanel"},
     {"route":"/api/read/scouting_consent","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/SettingsView.jsx#ScoutingConsentSection"},
     {"route":"/api/read/side_discipline","covered":["discipline.side.read"],"roles":["superadmin"],"component":"none: no screen asks for it"},
+    {"route":"/api/read/sign_in_claims","covered":["guardian.signin.confirm","user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/claims.jsx#ClaimsPanel"},
     {"route":"/api/read/summary","covered":["medical.nature.read","safeguarding.concern.read"],"roles":["directorofsport","dso","medical","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/PitchDeckView.jsx#SchoolSlide"},
     {"route":"/api/read/users","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/people.jsx#PeoplePanel"},
     {"route":"/api/register/:id","covered":["user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/staffRegister.jsx#RegisterList"},

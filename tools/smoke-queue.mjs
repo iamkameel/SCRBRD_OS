@@ -195,8 +195,8 @@ try {
     ok("readiness gives him the roster and no declared answer for any boy (the family's half is not his)", pr.length >= 1 && pr.every((r) => r.declared_status == null && r.said_status == null && r.reason_kind == null), pr.map((r) => r.declared_status));
     const MICH = "77777777-0000-0000-0000-000000000002";
     ok("match_duties gives the seeded appointment", (await rows(principal, `match_duties?matchId=${MICH}`)).length >= 1);
-    ok("the requests and the register answer; the claims do not (no user.invite)",
-       (await rows(principal, "role_requests")).some((r) => r.decidable === true) && (await rows(principal, `clearance_register?schoolId=${HIL}`)).length > 0 && (await rows(principal, "sign_in_claims")).length === 0);
+    ok("the requests and the register answer; and the listed parent's sign-in is his to answer (db/215)",
+       (await rows(principal, "role_requests")).some((r) => r.decidable === true) && (await rows(principal, `clearance_register?schoolId=${HIL}`)).length > 0 && (await rows(principal, "sign_in_claims")).every((c) => c.parent === true) && (await rows(principal, "sign_in_claims")).some((c) => c.account_email === "parent.cele@example.invalid"));
   }
 
   // ── 5 · A coach of two sides ───────────────────────────────────────────

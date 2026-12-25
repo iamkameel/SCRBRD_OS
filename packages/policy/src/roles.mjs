@@ -232,6 +232,8 @@ const BUNDLES = {
     // details tier.
     "player.performance.read", "medical.status.read", "medical.nature.read", "audit.read",
     "player.age.read", "player.roster.read", "guardian.link.manage",
+    // Lets a listed parent in (db/215); never one she linked, nor her own family.
+    "guardian.signin.confirm",
     "player.note.read", "scoring.amend.approve",
     // OFFICIAL_RESULT D3 (db/114): she confirms a friendly at her school, if
     // her hand is not on its log, and disputes a result within its window.
@@ -256,6 +258,8 @@ const BUNDLES = {
     // director of sport cannot appoint their own supervisor.
     "user.role.assign",
     ...READ_TEAM, "school.read", "user.read", "user.invite",
+    // Lets a listed parent in (db/215). He may not grant a parent's role.
+    "guardian.signin.confirm",
     // INVITE_LINKS Q1 (db/196): any side's link at his school.
     "team.invite",
     "team.manage", "team.training.run", "team.select", "fixture.create", "fixture.update", "fixture.cancel",
@@ -295,6 +299,7 @@ const BUNDLES = {
     "sponsorship.read", "sponsorship.manage",
     "player.profile.manage", "player.pii.read", "player.biometric.read",
     "player.age.read", "player.identity.read", "guardian.link.manage",
+    "guardian.signin.confirm",
     "player.roster.read", "player.emergency.read", "player.emergency.manage",
     "medical.status.read", "medical.nature.read",
     "discipline.read", "facility.read", "facility.manage",

@@ -10,7 +10,7 @@ Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email an
 
 The school office links you to your son. You cannot do it yourself.
 
-If you used Google, the screen may say **Waiting for your school office**. The office is checking that the Google account is yours. When they have, tap **Continue with Google** again. Or ask them for a sign-in code.
+If you used Google, the screen may say **Waiting for your school**. Somebody at the school (the office, the principal or the director of sport) is checking that the Google account is yours. They may phone you. When they have, tap **Continue with Google** again.
 
 Until you are linked, **Family** says "No child is linked to your account yet." Ask the office.
 

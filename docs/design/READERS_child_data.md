@@ -592,6 +592,14 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
   *30 Oct 2026, 11:06 (Kameel, as recommended, on the red-team's Q6):* "reopened" is read from his school memberships, not from the link's own history. So a link the office corrected while he was away (its end set back to open, so it never ended) still counts as reopened when he later comes back to school after his eighteenth birthday and his last leaving, and **a consent given before that return needs a fresh consent**. That is meant: the long absence is the point, however the link was kept open (db/124 §6 Q6).
 - **news-particles · "Skip them, as the three-letter ones are skipped."** The public news scan leaves out de, du, le, la, da and di as words, beside van, der and the rest; two-letter first names stay caught (db/122, which also corrects db/118's header: it said "de" was skipped, and from R6 it was not).
 
+- **Letting a listed parent in · Kameel, 24 Dec 2026: "Yes, principal or director of sport can do it too."** (db/215). The
+  principal and the director of sport read, for a listed parent whose first Google sign-in waits, her name, the address the
+  school holds and the address Google gives: to judge whether it is she. Only where every link of hers is to a boy at their
+  school and she holds no other role, and only until it is answered. Not where they are family of the same boy, and nor does the
+  office then. Beside it, for the same readers and the office: the boys she is linked to, by name and side, as each reader
+  already reads them, who listed her and on what day. A boy's other guardians and the school read part of the address
+  (n...@gmail.com) in the notice.
+
 ---
 
 *Sources read for this map:* the reader sections named in Haiku's ground map of 21 Oct 2026, `docs/policy/PUBLIC_DATA.md` whole, and `packages/policy/src/roles.mjs:100-554`, `capabilities.mjs:452-615`, `tables.mjs:120-169`, `public.mjs:139-208`. Nothing else was searched.

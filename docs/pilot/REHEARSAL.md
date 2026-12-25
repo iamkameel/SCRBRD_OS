@@ -18,7 +18,7 @@ Steps marked S need a fixture on a server. Production has no seed, and its roste
 
 ## 2. Sign in (P)
 
-☐ Phone A: tap **Continue with Google**. Phone B: type your email and a fresh office code in **Sign-in code**, tap **Sign In**. Phone C: either. You should reach the app, not **Waiting for your school office**. A code works once: note who issued it.
+☐ Phone A: tap **Continue with Google**. Phone B: type your email and a fresh office code in **Sign-in code**, tap **Sign In**. Phone C: either. You should reach the app, not **Waiting for your school**. A code works once: note who issued it.
 
 ☐ Tap **Matches** (in the menu, or on the bottom bar of a phone). The Saturday 5 December 2026 fixture is listed with **Start scoring** (or **Resume scoring** once live). Do not open it.
 

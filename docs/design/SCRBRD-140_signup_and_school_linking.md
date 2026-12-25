@@ -558,6 +558,8 @@ The lead numbers the migration files, the `db/99` sections and the phases at bui
 | **D13** | Firebase Auth behind the analytics consent switch? | **No**: a sign-in is the person's own act; the privacy notice carries the disclosure | gating the sign-in button behind an analytics switch confuses two different things |
 | **D14** | Tables any signed-in account may read today (14, incl. umpires' records) | **Narrow them to "signed in and holding a live assignment"** in phase 1's migration | open sign-up turns "signed in" into "anyone with Google"; the db/99 sweep proves the narrowing |
 
+**Dated 24 Dec 2026 (D3, a listed parent).** Kameel: "Yes, principal or director of sport can do it too." Built as db/215: the office, the principal and the director of sport each answer a listed parent's first Google sign-in, never the person who listed her, and never her boy's family.
+
 ## 11 · Assumptions
 
 - **A1** The Firebase project is `scrbrd-os` and no other; Kameel enables Authentication and

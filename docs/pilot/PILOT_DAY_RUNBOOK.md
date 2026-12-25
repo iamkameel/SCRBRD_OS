@@ -19,7 +19,7 @@ These are roles, not names. The numbers for each role are on the printed card ea
 | role | for |
 |---|---|
 | the match-day lead | the pill says **For review**; the server or database is down; the app shows something it should not; a phone is lost; whether to import after play |
-| **the school office** | **Waiting for your school office**; no scoring button on an account |
+| **the school office** | **Waiting for your school**; no scoring button on an account |
 | Kameel, by phone, until stumps | a sign-in code: a new scorer, a dead phone, a take-over, or a sign-in that has lapsed |
 | the second reader | a compromise decision when the lead is the subject or is busy on the field; the person the lead phones at T + 1 hour |
 | the standby scorer | the handover; the paper book if the first phone dies |
@@ -49,7 +49,7 @@ The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md]
 
 1. Charge both scorers' phones and restart them.
 2. Each scorer opens `https://app.scrbrd.co.za/app` on their own phone (the home page at `https://app.scrbrd.co.za` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
-3. If the screen says **Waiting for your school office**, the office has not linked that account yet. Ask the school office.
+3. If the screen says **Waiting for your school**, the office has not linked that account yet. Ask the school office.
 4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. While it is upcoming its button reads **Start scoring**; once live it reads **Resume scoring**. If there is no button, that account is not offered scoring: tell the school office.
 5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start practice match**. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted. To hear each ball read back, switch on **Say each ball** in the **Pad menu**: it says the ball and the score, never a name. **Mute**, under the scoreboard, stops it. Try it on the phone that will score; one with no English voice of its own says so there.
 6. **Do not** score balls on the real fixture before the match.

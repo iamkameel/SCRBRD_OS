@@ -4,7 +4,7 @@ Saturday 5 December 2026. Westville Boys' High School v [opponent].
 
 ## Sign in
 
-Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email and the office's code in **Sign-in code**, then **Sign In**. **Waiting for your school office**: the office has not linked you.
+Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email and the office's code in **Sign-in code**, then **Sign In**. **Waiting for your school**: the office has not linked you.
 
 ## Open the match
 

@@ -1,5 +1,5 @@
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
-import { isCovered } from "../lib/secondStep.js";
+import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
 import { ROLES, ROLE_FAMILIES, ROLE_IDENTITY } from "../design/roles.js";
@@ -36,6 +36,7 @@ import { WaysToSignIn } from "./signins.jsx";
 // GA-I03 (db/85): ending every sign-in the person holds, this device's last.
 import { SignOutEverywhere } from "./signoutall.jsx";
 import { ClaimsPanel } from "./claims.jsx";
+import { claimsToAnswer } from "../lib/signins.js";
 import { PeoplePanel } from "./people.jsx";
 import { PupilClaimsPanel } from "./pupilClaims.jsx";
 import { FamilyListPanel } from "./familyList.jsx";
@@ -384,9 +385,10 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   // The number on the People tab: things to fix, not things to read.
   // Google sign-ins waiting for the office to look at (SCRBRD-140 §3.3). The
   // read returns only claims on accounts this caller may issue a code to.
-  const canClaims = holdsCapability(role, "user.invite");
+  // db/215: and the principal, for a listed parent (guardian.signin.confirm).
+  const canCode = holdsCapability(role, "user.invite"), canClaims = canCode || holdsCapability(role, "guardian.signin.confirm");
   const claims = useLive("sign_in_claims", role, nonce);
-  const attention = noAccount.length + noDob.length + linkEnded.length + (canClaims ? claims.rows.length : 0);
+  const attention = noAccount.length + noDob.length + linkEnded.length + (canClaims ? claimsToAnswer(claims.rows).length : 0);
 
   return (
     <div className="os-page" data-testid="part-people" style={{ paddingTop: 0 }}>
@@ -399,7 +401,8 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
       </div>
       <div data-testid="settings-panel-users">
         {canClaims && signedIn() && (
-          <ClaimsPanel rows={claims.rows} loading={claims.loading} onChanged={() => setNonce((n) => n + 1)} onIssueCode={issueCodeFor}/>
+          <ClaimsPanel rows={claims.rows} loading={claims.loading} locked={claims.error === NEEDED || isCovered(claims)} step={claims.step} error={claims.error}
+            onChanged={() => setNonce((n) => n + 1)} onIssueCode={issueCodeFor} codes={canCode}/>
         )}
         {/* db/168: a pupil under 18 who said "I am a pupil here". The office and the principal answer it. */}
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <PupilClaimsPanel players={PLAYERS}/>}

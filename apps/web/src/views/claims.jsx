@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { Covered } from "../ui/covered.jsx";
 import { D, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
+import { couldNotRead } from "../lib/readState.js";
+import { actWords } from "../lib/secondStep.js";
 import { CLAIM_DONE, CLAIM_WITHHELD, describeClaim, signInWords } from "../lib/signins.js";
 
 // ══════════════════════════════════════════════════════
@@ -27,6 +30,13 @@ import { CLAIM_DONE, CLAIM_WITHHELD, describeClaim, signInWords } from "../lib/s
 //  and the principal's: they are shown its addresses, and they answer it. The
 //  director of sport reads the row without them, and is told so instead of
 //  being offered an answer she has nothing to judge by.
+//
+//  A LISTED PARENT (db/215, Kameel 24 Dec 2026: "Yes, principal or director of
+//  sport can do it too"). The principal sees a parent's row and no other's. No
+//  parent's row offers a code. Whoever listed her, and anybody who is family,
+//  reads the row with a sentence in place of the answers. Each row says what
+//  there is to judge by: her boys, who listed her and when, and whether Google
+//  has opened the account before (lib/signins.js claimFacts()).
 // ══════════════════════════════════════════════════════
 
 const sub = () => ({ fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textSecondary });
@@ -50,21 +60,28 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
       {c.addressesWithheld
         // A pupil's: no addresses to judge by, so nothing to answer with here
         // (db/122 §1d). Said, not left as an empty row.
-        ? <div data-testid="claim-withheld" style={{ ...sub(), marginTop: "4px", maxWidth: "62ch" }}>{CLAIM_WITHHELD}</div>
+        ? !c.heldBack && <div data-testid="claim-withheld" style={{ ...sub(), marginTop: "4px", maxWidth: "62ch" }}>{CLAIM_WITHHELD}</div>
         : <>
             <div style={sub()}>The school has this account as <span data-testid="claim-enrolled" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.enrolledAs}</span></div>
             <div style={sub()}>{c.provider} says the person signing in is <span data-testid="claim-google" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.google}</span>
               {c.sameAddress ? " (the same address)" : " (a different address: check before you confirm)"}</div>
           </>}
+      {c.facts.length > 0 && (
+        <ul data-testid="claim-facts" style={{ ...sub(), margin: "4px 0", paddingLeft: "18px", color: D.textPrimary, overflowWrap: "anywhere" }}>
+          {c.facts.map((f) => <li key={f}>{f}</li>)}
+        </ul>
+      )}
       <div style={sub()}>Asked {c.asked}{c.askedAgain ? `, and again ${c.askedAgain}` : ""}</div>
       {c.inactive && <div data-testid="claim-inactive" style={{ ...sub(), color: textOn(D.amber) }}>This account was deactivated. Look harder before you confirm.</div>}
-      {!c.addressesWithheld && (
+      {c.heldBack && <div data-testid="claim-held-back" style={{ ...sub(), marginTop: "6px", maxWidth: "62ch", color: D.textPrimary }}>{c.heldBack}</div>}
+      {!c.addressesWithheld && !c.heldBack && (
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
           <Act disabled={busy} onClick={onConfirm} data-testid="claim-confirm" aria-label={`Confirm ${c.name}'s Google sign-in`}>{busy ? "Working…" : "Confirm it is them"}</Act>
-          <Act danger disabled={busy} onClick={onIssueCode} data-testid="claim-code" aria-label={`Issue ${c.name} a code instead`}>Issue a code instead</Act>
+          {!c.parent && <Act danger disabled={busy} onClick={onIssueCode} data-testid="claim-code" aria-label={`Issue ${c.name} a code instead`}>Issue a code instead</Act>}
           <Act danger disabled={busy} onClick={onDecline} data-testid="claim-decline" aria-label={`Decline ${c.name}'s Google sign-in`}>Decline</Act>
         </div>
       )}
+      {c.parent && !c.addressesWithheld && !c.heldBack && <div data-testid="claim-phone-first" style={{ ...sub(), marginTop: "8px", color: D.textPrimary }}>Phone her first, on the number the school already has.</div>}
     </li>
   );
 }
@@ -73,9 +90,11 @@ export function ClaimRow({ claim, busy, onConfirm, onDecline, onIssueCode }) {
  * The panel. `rows` is the sign_in_claims read; `onChanged` is the cue to read
  * it again; `onIssueCode({ id, name })` is the People tab's own code issue
  * (POST /api/auth/invite, naming the account by its id), whose card shows the
- * code once.
+ * code once. `codes`: may this reader issue one at all (user.invite).
+ * `locked`: the second sign-in step keeps the list shut (its `step`), and
+ * `error`: it could not be read. Neither is "Nothing is waiting".
  */
-export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, post = api }) {
+export function ClaimsPanel({ rows, loading, locked = false, step = null, error = null, onChanged, onIssueCode, codes = true, post = api }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
   const act = async (c, what) => {
@@ -84,7 +103,7 @@ export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, post = api 
       await post(`/api/auth/claims/${encodeURIComponent(c.id)}/${what}`, { method: "POST" });
       setNote({ tone: "ok", text: CLAIM_DONE[what === "confirm" ? "confirmed" : "declined"] });
       onChanged?.();
-    } catch (e) { setNote({ tone: "error", text: signInWords(e) }); }
+    } catch (e) { setNote({ tone: "error", text: actWords(e, signInWords(e)) }); }
     setBusy(null);
   };
   const list = rows ?? [];
@@ -94,10 +113,14 @@ export function ClaimsPanel({ rows, loading, onChanged, onIssueCode, post = api 
         Google sign-ins waiting for you{list.length > 0 && <span data-testid="claims-count"> ({list.length})</span>}
       </div>
       <div style={{ ...sub(), margin: "3px 0 10px", maxWidth: "62ch" }}>
-        Somebody signed in with a Google account whose address is one you enrolled. It is never linked without a person looking. If it is them, confirm; if you are not sure, issue a member of staff a code and hand it over. A parent or guardian is never given a code: a colleague who did not list them confirms them here.
+        {codes
+          ? "Somebody signed in with a Google account whose address is one you enrolled. It is never linked without a person looking. If it is them, confirm; if you are not sure, issue a member of staff a code and hand it over. A parent or guardian is never given a code. Whoever listed them doesn't let them in: the principal, the director of sport or a colleague at the office does."
+          : "A parent the school listed has signed in with Google. Somebody who did not list them looks before it opens anything. If it is them, confirm."}
       </div>
       {loading && list.length === 0 && <div style={sub()}>Reading the list…</div>}
-      {!loading && list.length === 0 && <div data-testid="claims-none" style={sub()}>Nothing is waiting.</div>}
+      {!loading && locked && <Covered step={step} compact onRetry={onChanged} testId="claims-covered"/>}
+      {!loading && !locked && error && <div role="alert" data-testid="claims-unread" style={{ ...sub(), color: D.textPrimary }}>{couldNotRead("the list")}.</div>}
+      {!loading && !locked && !error && list.length === 0 && <div data-testid="claims-none" style={sub()}>Nothing is waiting.</div>}
       {list.length > 0 && (
         <ul style={{ margin: 0, padding: 0, display: "grid", gap: "8px" }}>
           {list.map((c) => (
