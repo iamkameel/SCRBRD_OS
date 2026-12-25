@@ -170,6 +170,9 @@ const sidesOf = (rows) => rows.map((r) => [r.team_code ?? "no side", r.squad_no 
 async function whichBoy(client, def, rows, v, office) {
   if (!rows.length || !def.bornOnRecord) return { rows };
   const different = v.different_boy === "yes";
+  // SCRBRD's own id, from an exported roster sent back: the one certain match.
+  const exact = v.id ? rows.filter((r) => r.id === v.id) : [];
+  if (exact.length) return { rows: exact };
   const dob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
   // A date the line has wrong is its own refusal (`resolve`), not a question about him.
   if (rows.length === 1 && !different && !dob.ok && dob.reason !== "date_of_birth_required") return { rows };
@@ -270,6 +273,9 @@ export const IMPORTS = {
       // For a line whose name is already somebody's here (Kameel, 24 Dec
       // 2026): "yes" says "A different boy", "no" says the same boy.
       different_boy: { parse: asOneOf(["yes", "no"]) },
+      // SCRBRD's own id, as an exported roster carries it; not on the template.
+      // Anything else in a column called id is the school's, and is not read.
+      id:            { parse: (s) => (UUID.test(s) ? s.toLowerCase() : null) },
     },
     // The template a school is given. Exactly the columns above, in an order
     // that reads like a team sheet rather than like a table definition.

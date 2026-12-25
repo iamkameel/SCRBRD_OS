@@ -721,14 +721,15 @@ try {
     ok("the export parses as an import", back.status === 200);
     ok("...and every row is recognised", back.body?.rows > 0);
     // THE CLAIM IS THAT NOTHING DUPLICATES. Not that every row updates: this
-    // walk deliberately created two boys called Twin Name above, and the
-    // import correctly refuses to guess between them — so a strict
-    // wouldUpdate === rows would fail on a fixture the walk built itself.
+    // walk deliberately created two boys called Twin Name above. The export
+    // carries each boy's own id, and it is the id that matches them: no line
+    // is matched on its name alone (Kameel, 24 Dec 2026).
     ok("...duplicating nobody", back.body?.wouldInsert === 0);
     ok("...and matching almost all of them",
        back.body?.wouldUpdate >= back.body?.rows - 2);
     ok("...with the only refusals being the twins it cannot tell apart",
        (back.body?.errors ?? []).every((e) => /cannot tell them apart/.test(e.message)));
+    ok("...and by his own id each twin is matched to himself", !(back.body?.errors ?? []).some((e) => /Twin Name/.test(e.message)));
   }
 
   group("Another school's boys do not leave as a file (GA-I24-I25 D9, A1)");

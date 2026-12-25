@@ -232,7 +232,7 @@ try {
       email: "fake.parent.fourteen@example.invalid", name: "Fake Parent Fourteen", role: "guardian",
       schoolId: HIL, playerId: MARKED } });
     const r = (await importGuardians(office,
-      [HEAD, "Fake Pupil Marked,Fake Parent Fifteen,fake.parent.fifteen@example.invalid,parent"].join("\n"),
+      [HEAD, "Fake Pupil Marked,Fake Parent Fifteen,fake.parent.fifteen@example.invalid,parent,U14A"].join("\n"),
       { commit: true })).body;
     ok("one at a time, the office links him", one.status === 200);
     ok("...and the import does the same", r?.committed === true && r?.inserted === 1);
@@ -266,7 +266,7 @@ try {
     ok("unauthenticated is refused", [401, 403].includes((await importGuardians(undefined, clean)).status));
     ok("...and none of them wrote anything", same(before, await footprint()));
     const own = await api("/api/import/guardians", { method: "POST", token: wesOffice, body: {
-      csv: [HEAD, "Fake Pupil West,Fake Parent Ten,fake.parent.ten@example.invalid,parent"].join("\n"), schoolId: WES } });
+      csv: [HEAD, "Fake Pupil West,Fake Parent Ten,fake.parent.ten@example.invalid,parent,U14A"].join("\n"), schoolId: WES } });
     ok("...while Westville's office may dry-run its own", own.status === 200 && own.body?.clean === true);
   }
 
@@ -284,7 +284,7 @@ try {
     const t = await fetch(`${BASE}/api/import/guardians/template`);
     const lines = (await t.text()).split(/\r?\n/);
     ok("its first line tells any Excel which mark it uses", lines[0] === "sep=,");
-    ok("its header", t.status === 200 && lines[1] === HEAD);
+    ok("its header", t.status === 200 && lines[1] === "player_full_name,player_team_code,player_born,guardian_name,guardian_email,relationship");
   }
 } catch (e) {
   fail++;

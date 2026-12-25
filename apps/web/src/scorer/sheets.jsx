@@ -1217,7 +1217,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   const people=[...prevBowlers,...allBowlers];
   // Named already: which of the name is asked, so his being refused this over stops nobody else of it.
   const typable=(n)=>!!n&&(!midOver||!!reason)&&(calledIt(n,people).length>0||canBowl({name:n}));
-  const typedIn=(n)=>{if(calledIt(n,people).length)setAsked(n);else onConfirm(n);};
+  const bowlTyped=(n)=>{if(calledIt(n,people).length)setAsked(n);else onConfirm(n);};
   // One list, the likely bowler first (SCRBRD-100 item 2): the one who bowled
   // the over before last, if the Laws let him bowl this one; the rest of the
   // rotation in the order they first bowled; then those who have not bowled.
@@ -1331,8 +1331,8 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             style={{flex:1,minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
               color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,fontWeight:500,padding:"10px 14px"}}
             onFocus={e=>e.target.style.borderColor=D.amber+"66"} onBlur={e=>e.target.style.borderColor=D.border}
-            onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))typedIn(name.trim());}}/>
-          <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&typedIn(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
+            onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))bowlTyped(name.trim());}}/>
+          <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&bowlTyped(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
         {asked&&asked===name.trim()&&<WhichOfTheName name={asked} people={people} can={canBowl} onPick={onConfirm}/>}
         </>;

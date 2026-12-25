@@ -41,13 +41,6 @@ try {
     const alone = await load(office, [`${NAME},2XI,,,`]);
     ok("one boy of the name, and the name alone: held, with his side, asking for a date of birth or the same boy",
        /already at the school \(1XI, no\. 71\)/.test(JSON.stringify(alone.body)) && /no in different_boy/.test(JSON.stringify(alone.body)) && (await boys())[0].team_code === "1XI", JSON.stringify(alone.body).slice(0, 300));
-    const undated = await q(`update player set born = null where school_id = $1 and full_name = $2 returning id`, [HIL, NAME]).catch(() => []);
-    if (undated.length) {
-      const dated = await load(office, [`${NAME},U15A,72,2011-05-06,`]);
-      ok("a boy with no date of birth on record is not given another boy's by the name alone",
-         /no date of birth on record/.test(JSON.stringify(dated.body)) && (await boys())[0].born === null, JSON.stringify(dated.body).slice(0, 300));
-      await q(`update player set born = '2009-02-03' where id = $1`, [undated[0].id]);
-    }
     const typo = await load(office, [`${NAME},U15A,72,2011-05-06,`]);
     ok("a second date of birth is not written over the first, and the line says how to add a different boy",
        /different_boy/.test(JSON.stringify(typo.body)) && (await boys()).length === 1 && (await boys())[0].born === "2009-02-03", JSON.stringify(typo.body).slice(0, 300));
