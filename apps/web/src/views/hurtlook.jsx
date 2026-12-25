@@ -64,7 +64,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone }) {
                   </div>
                   {sure === r.id && (
                     <div style={{ display: "grid", gap: T.space.sm }}>
-                      <p style={p}>You&apos;ve looked at him and there is nothing to record? {r.parentsTold && "His parents will be told. "}He can be picked again.</p>
+                      <p style={p}>{["You've looked at him and there is nothing to record?", r.parentsTold && "His parents will be told.", "He can be picked again."].filter(Boolean).join(" ")}</p>
                       <div style={row}>
                         <button type="button" className="os-state" style={main} disabled={busy} data-testid="hurt-look-nothing-yes" onClick={() => end(r, "nothing")}>Yes, nothing to record</button>
                         <button type="button" className="os-state" style={btn} onClick={() => setSure(null)}>Not yet</button>
@@ -79,7 +79,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone }) {
                     ? <div><button type="button" className="os-state" style={btn} data-testid="hurt-look-spoken" onClick={() => setSure(r.id)}>His parents have been spoken to</button></div>
                     : (
                       <div style={{ display: "grid", gap: T.space.sm }}>
-                        <p style={p}>Close it? {r.parentsTold && "They'll get a message saying the school has spoken to them. "}He can be picked again. It doesn&apos;t say he is fit to play.</p>
+                        <p style={p}>{["Close it?", r.parentsTold && "They'll get a message saying the school has spoken to them.", "He can be picked again. It doesn't say he is fit to play."].filter(Boolean).join(" ")}</p>
                         <div style={row}>
                           <button type="button" className="os-state" style={main} disabled={busy} data-testid="hurt-look-spoken-yes" onClick={() => end(r, "parents_spoken")}>Close it</button>
                           <button type="button" className="os-state" style={btn} onClick={() => setSure(null)}>Not yet</button>
