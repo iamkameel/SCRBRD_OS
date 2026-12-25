@@ -74113,6 +74113,9 @@ $m130$;
       PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active, player_id) SELECT %L, %L, %L, ''none'', true, p.id FROM player p WHERE p.full_name = %L',
                               r.school, 'v212.' || v || '@example.invalid', 'V212 ' || initcap(v), 'V219 ' || r.called));
       PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''player'', %L, %L, sa_today() - 30)', _v212_id(v), r.school, r.team));
+      -- His parent's yes to his own sign-in: without it he reads nothing (db/164), and §151 has taken away the one the fixtures gave.
+      PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) SELECT u.player_id, ''yes'', ''enrolled'', ''db/99 fixture'', %L FROM app_user u
+                               WHERE u.id = %L AND NOT EXISTS (SELECT 1 FROM pupil_signin_consent c WHERE c.player_id = u.player_id)', r.school, _v212_id(v)));
     END LOOP;
     g := _v212_sql(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V229 Oval'') RETURNING id', sch));
     m := _v212_sql(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, ground_id) VALUES
