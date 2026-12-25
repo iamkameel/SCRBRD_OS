@@ -15,9 +15,9 @@ import { NOT_YET, hurtRefusal, lookWords } from "../lib/hurt.js";
  *
  * What each may do comes with the row (hurt_off_list()); the server refuses the rest whoever presses it.
  *
- * @param {{ role: string, nonce: number, names: (id: string) => string, onRecord: (row: any) => void, onDone: (words: string) => void }} p
+ * @param {{ role: string, nonce: number, names: (id: string) => string, onRecord: (row: any) => void, onDone: (words: string) => void, onRetry: () => void }} p
  */
-export function HurtToLook({ role, nonce, names, onRecord, onDone }) {
+export function HurtToLook({ role, nonce, names, onRecord, onDone, onRetry }) {
   const list = useLive("hurt_off", role, nonce);
   const status = useLive("injury_status", role, nonce);
   const [sure, setSure] = useState(/** @type {string | null} */ (null));
@@ -49,7 +49,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone }) {
     <section data-testid="hurt-look" aria-labelledby="hurt-look-h" style={{ display: "grid", gap: T.space.md, marginBottom: "24px", background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: T.space.lg }}>
       <h2 id="hurt-look-h" style={{ fontFamily: T.type.body, fontSize: "18px", fontWeight: 600, color: T.content.primary, margin: 0 }}>{mine.some((r) => r.mayLook) ? "Came off hurt: to look at" : "Came off hurt"}</h2>
       {failed && <p role="alert" data-testid="hurt-look-unread" style={{ ...p, color: T.semantic.criticalText }}>{said.sentence}</p>}
-      {said.state === "covered" && <Covered compact step={said.step} testId="hurt-look-covered"/>}
+      {said.state === "covered" && <Covered compact step={said.step} onRetry={onRetry} testId="hurt-look-covered"/>}
       {(mine.length > 0 || others.length > 0) && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.lg }}>
           {mine.map((r) => (

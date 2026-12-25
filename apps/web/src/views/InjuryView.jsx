@@ -146,7 +146,7 @@ function InjuryView({ role }) {
       {/* Who came off hurt at a match and has not been looked at (db/226). */}
       {signedIn() && (
         <HurtToLook role={role} nonce={nonce} names={nameOf} onRecord={(r) => { setSaved(""); setFrom(r); setRecording(true); }}
-          onDone={(words) => { setSaved(words); reread(); }}/>
+          onDone={(words) => { setSaved(words); reread(); }} onRetry={reread}/>
       )}
 
       {/* The physio's worklist: her list alone, with no count anywhere else (D5, D8). */}
