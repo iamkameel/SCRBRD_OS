@@ -97,7 +97,8 @@ function LogisticsView({ role, section = null, onNav }) {
           )}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"12px",marginBottom:"20px"}}>
             <KPICard label="Upcoming Away Trips" value={fig(upcomingTransport.length)} icon="bus" color={D.sky}/>
-            <KPICard label="Drivers Available"   value={STAFF.filter(s=>s.role==="driver"&&s.active).length} icon="user" color={D.lime}/>
+            {/* Counted from the staff list, so only for a reader of it: "0" to anybody else would be untrue. */}
+            {STAFF.length>0&&<KPICard label="Drivers Available"   value={STAFF.filter(s=>s.role==="driver"&&s.active).length} icon="user" color={D.lime}/>}
             <KPICard label="Vehicles In Service" value={fig(VEHICLES.filter(v=>v.active).length)} icon="van" color={D.teal}/>
             <KPICard label="Total Seats"         value={fig(VEHICLES.filter(v=>v.active).reduce((a,v)=>a+(v.capacity||0),0))} icon="armchair" color={D.violet}/>
             {/* Only vehicles with a recorded service date can be counted. A bus
@@ -167,7 +168,7 @@ function LogisticsView({ role, section = null, onNav }) {
                           <Avatar name={driver?.name??trip.driverName??"?"} size={32} color={D.lime}/>
                           <div>
                             <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>
-                              {driver?.name??trip.driverName??"No driver named yet"}
+                              {driver?.name??trip.driverName??(trip.driverId?"A driver is named, on a list you can't read":"No driver named yet")}
                             </div>
                             <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{driver?.phone??""}</div>
                           </div>
