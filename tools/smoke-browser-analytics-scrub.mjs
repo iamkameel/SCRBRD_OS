@@ -169,6 +169,12 @@ const click = async (page, re, ms = 4000) => {
   await page.waitForTimeout(300);
   return true;
 };
+/** A page load at an address: the sign-in lives in memory, so it is the sign-in page there; signed in again, that address opens. */
+async function goSignedIn(page, address, email) {
+  await page.goto(`http://localhost:${WEB_PORT}${address}`, { waitUntil: "networkidle" });
+  const asked = await tid(page, "login-title").waitFor({ timeout: 10000 }).then(() => true, () => false);
+  return asked && signIn(page, email);
+}
 async function signIn(page, email) {
   await click(page, /Get Started|Log In/, 5000);
   await page.waitForTimeout(500);
@@ -211,16 +217,13 @@ try {
     ok("...and the player's page opens", await pageNow(c.page) === "profiles", `${await pageNow(c.page)} at ${c.page.url()}`);
     await afterReads(c.page, 1500);
 
-    await c.page.goto(`http://localhost:${WEB_PORT}/app/matches/${MATCH}?since=${MATCH}`, { waitUntil: "networkidle" });
-    await c.page.waitForSelector('[data-testid="os-main"]', { timeout: 20000 }).catch(() => {});
-    await afterReads(c.page, 2000);
-    ok("a match's address opens the Match Centre, still signed in", await tid(c.page, "os-main").count() === 1 && new URL(c.page.url()).pathname.startsWith("/app/matches"), c.page.url());
+    ok("a match's address, loaded, asks for the sign-in, and he signs in there", await goSignedIn(c.page, `/app/matches/${MATCH}?since=${MATCH}`, "coach@example.invalid"));
+    ok("...and it opens the Match Centre", await pageNow(c.page) === "matches" && new URL(c.page.url()).pathname.startsWith("/app/matches"), c.page.url());
 
-    await c.page.goto(`http://localhost:${WEB_PORT}/app/teams/${HIL}.1XI`, { waitUntil: "networkidle" });
-    await c.page.waitForSelector('[data-testid="os-main"]', { timeout: 20000 }).catch(() => {});
+    ok("a team's address, loaded, asks for the sign-in, and he signs in there", await goSignedIn(c.page, `/app/teams/${HIL}.1XI`, "coach@example.invalid"));
     await tid(c.page, "team-page").first().waitFor({ timeout: 12000 }).catch(() => {});
     await afterReads(c.page, 2000);
-    ok("a team's address opens its page", await pageNow(c.page) === "squad", `${await pageNow(c.page)} at ${c.page.url()}`);
+    ok("...and it opens its page", await pageNow(c.page) === "squad", `${await pageNow(c.page)} at ${c.page.url()}`);
 
     // Moving inside the app: an address with a query, a hash, and Back. The app's own navigate() is pushState and
     // its event (lib/route.js); views push and replace on their own too.

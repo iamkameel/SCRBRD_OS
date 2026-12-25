@@ -315,6 +315,9 @@ export default function SCRBRD_OS() {
   const [loginForPad, setLoginForPad] = useState(/** @type {false | "app" | "pending"} */ (false));
   // ...or he left the pad with nobody signed in under it: the way back to scoring is on it, and signing in goes home.
   const [padLeft, setPadLeft] = useState(false);
+  // The last person in the app on this phone has not signed out, nor had the sign-in ended on purpose: a refresh only
+  // forgot it. Kept with the session. It opens nothing but the pad on a match this phone holds (carryOnScoring).
+  const [lastIn, setLastIn] = useState(false);
   const restoredRef = useRef(false);
   // The sign-in (lib/standing.js). `covered`: its time ran out, and the page is kept behind the sign-in for `coverFor`,
   // the person it is of. `ended`: it was ended on purpose, and the sign-in page says so. `sitting` is the key the
@@ -379,7 +382,7 @@ export default function SCRBRD_OS() {
       // "My child plays": the join form, opened with the parent's kind chosen.
       if (door === "parent") setJoinFirst((k) => k + 1);
       dropDoor();
-      setUserName(n || "User"); setAppState("pending"); return;
+      setUserName(n || "User"); setLastIn(false); setAppState("pending"); return;
     }
     setDoor(null); dropDoor();
     // The demonstration has no notice of anybody's to open (D16).
@@ -396,7 +399,7 @@ export default function SCRBRD_OS() {
     // The platform's two roles land on the platform's home, not on Today (design/homes.js landingFor).
     moveTo({ type: "forget" });
     replacePage(landingFor(menu));
-    setLoginForPad(false);
+    setLoginForPad(false); setLastIn(true);
     setAppState("app");
   };
 
@@ -432,14 +435,14 @@ export default function SCRBRD_OS() {
   // `keepDoor`: "Sign in again" on a page restored after a reload is the same
   // person carrying on, so the home page's door (?door=parent) still applies.
   const handleSignOut = ({ keepDoor = false } = {}) => {
-    signOut(); setEnded(false);
+    signOut();
     leaveShell();
     if (!keepDoor) { setDoor(null); setFollowAsk(null); }
   };
   /** The shell as it is before anybody signs in: the saved session, and everything App holds of a person. */
   const leaveShell = () => {
     clearSession();
-    coverFor.current = null; setCovered(false); setPadLeft(false); setLoginForPad(false);
+    coverFor.current = null; setCovered(false); setPadLeft(false); setLoginForPad(false); setLastIn(false);
     // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
     throwPageAway();
     setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null);
@@ -543,14 +546,14 @@ export default function SCRBRD_OS() {
     setScorerOpen(false); setScorerResume(null); setScorerEntry(null);
   };
   // The sign-in page's way back to a match this phone holds, for a scorer with nobody signed in and perhaps no signal:
-  // the pad, reopened from the phone as a refresh on it reopens it, and nothing else. `role` is who was here before
-  // the refresh, so it is there for no one after a sign-out (leaveShell forgets it) or a sign-in ended on purpose.
+  // the pad, reopened from the phone as a refresh on it reopens it, and nothing else. Never after a sign-out, or
+  // a sign-in ended on purpose (`lastIn`).
   // Not where the sign-in was opened from the pad, which has its own way back.
   const carryOnScoring = (it) => {
     setPadLeft(false); setLoginForPad(false); setAppState("app");
     if (it.kind === "fixture") openScorer(it.match, role, { restored: true }); else { openPad({ resume: it.matchId }); setPadDirect(true); }
   };
-  const held = canScore(role) && !ended && (!loginForPad || padLeft) && <HeldSlot onOpen={carryOnScoring}/>;
+  const held = lastIn && canScore(role) && (!loginForPad || padLeft) && <HeldSlot onOpen={carryOnScoring}/>;
   // Where the pad's Back goes, by the menu's word for it: the page under the pad, or Home for one the restore reopened.
   const padBackTo = pageName(padDirect ? homeFor(role) : page) ?? pageName(homeFor(role)) ?? "Today";
 
@@ -562,7 +565,7 @@ export default function SCRBRD_OS() {
   onEnding.current = (news) => {
     if (news === "ranOut") { coverFor.current = profile()?.user?.id ?? null; stepSignedOut(); setCovered(true); return; }
     // Ended on purpose: whoever holds this phone may not be its owner, so the page goes at once.
-    forgetPerson(); setEnded(true);
+    forgetPerson(); setEnded(true); setLastIn(false);
     if (padUp) { coverFor.current = null; setCovered(false); throwPageAway(); } else leaveShell();
   };
   useEffect(() => onStanding((news) => { if (news !== "signal") onEnding.current(news); }), []);
@@ -596,7 +599,8 @@ export default function SCRBRD_OS() {
       if (s.appState) setAppState(s.appState === "landing" || s.appState === "onboarding" ? "login" : s.appState);
       if (s.role) setRole(s.role);
       if (s.userName) setUserName(s.userName);
-      if (s.ended) setEnded(true);
+      // A session saved before this was kept: in the app then is in the app now.
+      setLastIn(s.lastIn ?? s.appState === "app");
       // Restored, not moved to: nothing goes on the trail.
       if (s.page) replacePage(s.page);
       // Not for an account with no school: its pad is opened from its own home, by a person (openPadNoSchool).
@@ -658,7 +662,7 @@ export default function SCRBRD_OS() {
     const c = onPad && scorerResume?.cfg?.live ? scorerResume.cfg : null;
     // Signing in from the pad is a detour: a reload on the way comes back to
     // the pad, which asks again.
-    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, ended, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
+    saveSession({ appState: onPad && loginForPad ? loginForPad : appState, role, userName, page, lastIn, scorerMatchId: onPad ? scorerMatchId : null, scorerPractice: onPad && scorerPractice,
       scorerCfg: c ? { matchId: c.matchId, team1: c.team1, team2: c.team2, teamCode: c.teamCode, overs: c.overs, live: true,
                        ...(c.schoolId ? { schoolId: c.schoolId } : {}),
                        ...(c.startsAt ? { startsAt: c.startsAt } : {}), ...(c.format ? { format: c.format } : {}),
@@ -666,7 +670,7 @@ export default function SCRBRD_OS() {
                        ...(c.homeCode ? { homeCode: c.homeCode } : {}), ...(c.awayCode ? { awayCode: c.awayCode } : {}),
                        ...(c.awayTeamCode ? { awayTeamCode: c.awayTeamCode } : {}),
                        ...(c.checkBook ? { checkBook: true } : {}) } : null });
-  }, [appState, role, userName, page, ended, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft]);
+  }, [appState, role, userName, page, lastIn, scorerOpen, scorerMatchId, scorerResume, scorerPractice, loginForPad, padLeft]);
 
   // CRI-1.3: the Match Centre's address (/app/matches, and a fixture's
   // /app/matches/:id/:tab, lib/matchTabs.js). Arriving on one, once the person
@@ -1081,7 +1085,8 @@ export default function SCRBRD_OS() {
         {push}
         {stepAsked && <Suspense fallback={null}><StepHost role={role} covered={covered} onLocked={() => { forgetReads(); setLocks((n) => n + 1); }}/></Suspense>}
       </div>
-      {covered && signedIn() && <SignInCover onLogin={handleLogin} held={held}/>}
+      {/* Over Today alone: from there the pad leaves nothing half typed behind it. */}
+      {covered && signedIn() && <SignInCover onLogin={handleLogin} held={page === "dashboard" && held}/>}
     </>
   );
 }

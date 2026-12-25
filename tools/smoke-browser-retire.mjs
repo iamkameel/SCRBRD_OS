@@ -270,14 +270,20 @@ try {
   // ── B ────────────────────────────────────────────────────────
   group(`B. Mid-over, ${names[S1]} retires hurt: the pad's menu, never an interrupt`);
   await tap("pad-menu");
-  await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded();
   const item = await said("pad-retire-hurt");
-  // Slice 22: first under "On the field", in the same group as the suspension (the menu by what happened).
-  ok("the menu has it, first on the field, with the suspension, in words", /^Batter retired hurt/.test(item) && /Not out, and not a wicket/.test(item)
+  // Slice 22: under "On the field", in the same group as the suspension (the menu by what happened). Second there while
+  // two batters are in: "Batters changed ends" is put right several times a match and before the next ball, and a boy
+  // who is hurt has stopped play. So it is held to be seen as the menu opens, whole and unscrolled, straight under it.
+  ok("the menu has it, straight under the change of ends, with the suspension, in words", /^Batter retired hurt/.test(item) && /Not out, and not a wicket/.test(item)
      && await page.evaluate(() => { const s = document.querySelector('[data-testid="pad-suspend"]'), r = document.querySelector('[data-testid="pad-retire-hurt"]');
        const g = r?.closest("section"); return !!s && !!r && g?.getAttribute("aria-label") === "On the field" && g.contains(s)
-         && g.querySelector("button[data-testid]") === r; }),
+         && [...g.querySelectorAll("button[data-testid]")].slice(0, 2).map((b) => b.dataset.testid).join() === "pad-changed-ends,pad-retire-hurt"; }),
      item);
+  ok("...seen as the menu opens: nobody scrolls for a hurt batter", await page.evaluate(() => {
+    const r = document.querySelector('[data-testid="pad-retire-hurt"]'), b = r.getBoundingClientRect();
+    const at = document.elementFromPoint(b.left + b.width / 2, b.bottom - 4);
+    return b.top >= 0 && b.bottom <= window.innerHeight && !!at && (r === at || r.contains(at));
+  }));
   await closeSheet();
   await shoot("1-menu", async () => { await tap("pad-menu"); await tid("pad-retire-hurt").first().scrollIntoViewIfNeeded(); },
     async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(300); });
