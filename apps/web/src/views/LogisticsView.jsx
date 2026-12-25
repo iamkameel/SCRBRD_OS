@@ -3,7 +3,7 @@ import { Suspense, lazy, useState } from "react";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { D } from "../design/tokens.js";
 import { dateStr, today, humanDay } from "../lib/format.js";
-import { Avatar, Badge, Btn, Card, KPICard, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, KPICard, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useRows, useWeather } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
@@ -74,7 +74,8 @@ function LogisticsView({ role, section = null, onNav }) {
   const mayBook = signedIn() && holdsCapability(role, "transport.manage") && schoolsWhere("transport.manage").length > 0;
   const [manifest,  setManifest]  = useState(null);
 
-  const condColor = c => c==="Excellent"||c==="Stocked"||c==="Certified"?D.emerald:c==="Good"?D.sky:c==="Mixed"||c==="Fair"?D.amber:D.rose;
+  // The register keeps the condition in lower case (db/08); a bus in good order was drawn in red.
+  const condColor = said => { const c = said ? said[0].toUpperCase()+said.slice(1) : said; return c==="Excellent"||c==="Stocked"||c==="Certified"?D.emerald:c==="Good"?D.sky:c==="Mixed"||c==="Fair"?D.amber:D.rose; };
 
   // Fixtures with a trip arranged, joined on the fixture rather than read off
   // a field the match never had.
@@ -140,7 +141,7 @@ function LogisticsView({ role, section = null, onNav }) {
                         <div style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,marginBottom:"3px"}}>
                           {sidesLine(m)}
                         </div>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {humanDay(m.date)} · <Icon name="map-pin"/> {m.venue}</div>
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {humanDay(m.date)}{m.venue&&<> · <Icon name="map-pin"/> {m.venue}</>}</div>
                       </div>
                       {/* Timing block */}
                       <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
@@ -184,7 +185,7 @@ function LogisticsView({ role, section = null, onNav }) {
                             <div style={{width:"1px",height:"32px",background:D.border}}/>
                             <div>
                               <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:700,color:textOn(D.lime)}}>{vehicle.reg}</div>
-                              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{vehicle.description} · {vehicle.capacity} seats{vehicle.condition?<> · <span style={{color:condColor(vehicle.condition)}}>{vehicle.condition}</span></>:null}</div>
+                              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{vehicle.description} · {vehicle.capacity} seats{vehicle.condition?<> · <span style={{color:textOn(condColor(vehicle.condition))}}>{vehicle.condition}</span></>:null}</div>
                             </div>
                           </>
                         )}
@@ -261,6 +262,7 @@ function LogisticsView({ role, section = null, onNav }) {
       )}
 
       {/* ── GROUNDS SCHEDULE ── */}
+      {tab==="grounds"&&GROUNDS.length===0&&<EmptyState icon="map-pin" message="No ground is shown to this account. The grounds and what is on them are for the school's office, its coaches and the groundskeeper."/>}
       {tab==="grounds"&&(
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:"12px"}}>
           {GROUNDS.map(g=>{

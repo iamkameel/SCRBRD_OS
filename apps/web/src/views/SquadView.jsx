@@ -550,7 +550,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         )}
         {sideEmpty&&(
           <div data-testid="squad-empty" style={{display:"grid",gap:T.space.md}}>
-            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>No players in this side yet</p>
+            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>{PLAYERS.length===0&&!addButton?"No player is shown to this account. A side's names are for its coaches, its families and the school's office.":"No players in this side yet"}</p>
             {addButton}
           </div>
         )}
