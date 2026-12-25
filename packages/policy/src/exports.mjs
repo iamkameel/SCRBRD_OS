@@ -84,7 +84,7 @@ export const NAMED_NOT_EXPORTED = Object.freeze([
   // A record about a boy's body (PUBLIC_DATA §5a), and his load: read
   // through definers under player.workload.read (level 2), which the table
   // rule cannot see into.
-  "bowling_breaches", "workload", "bowler_day", "load", "load_weeks",
+  "bowling_breaches", "workload", "bowler_day", "load", "load_weeks", "load_entries",
   // Why a boy cannot play: a window into his home.
   "availability",
   // What a family agreed to, and may withdraw.

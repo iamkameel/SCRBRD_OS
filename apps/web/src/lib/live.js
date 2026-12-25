@@ -784,6 +784,11 @@ function asLoad(r) {
            baselineDeviation: n(r.baseline_deviation), baselineWord: r.baseline_word,
            possiblyDoubled7d: r.possibly_doubled_7d, monitored: r.monitored, live: true };
 }
+/** One load a staff member recorded, to put right. `effort` is the word whose button wrote it. */
+function asLoadEntry(r) {
+  return { id: r.id, playerId: r.player_id, kind: r.kind, onDate: r.on_date, band: r.band ?? "", units: r.units == null ? "" : String(r.units),
+           effort: r.rpe == null ? "" : r.rpe <= 3 ? "low" : r.rpe <= 6 ? "medium" : "high", minutes: r.minutes == null ? "" : String(r.minutes), mine: r.mine === true };
+}
 /** One ISO week of his load, for the chart. */
 function asLoadWeek(r) {
   const n = (v) => (v == null ? null : Number(v));
@@ -1548,6 +1553,7 @@ const ADAPT = {
   workload: asWorkload,
   load: asLoad,
   load_weeks: asLoadWeek,
+  load_entries: asLoadEntry,
   consents: asConsent,
   bowling_spells: asSpell,
   bowler_day: asBowlerDay,

@@ -54,13 +54,15 @@ import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { destLocator } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4359);
 const API_PORT = port(8896);
+const U_FIT = "bbbbbbbb-0000-0000-0000-0000000229f1", FIT_MAIL = "walk.fitness@example.invalid";
 const API = `http://127.0.0.1:${API_PORT}`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 const HIL = "11111111-1111-1111-1111-111111111111";
-const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
+const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005", WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001";
 const REGISTRAR = "88888888-0000-0000-0000-00000000000c";   // the office that verifies links
 // The boy who turned eighteen ten days ago, and the people around him.
 const SIPHO = "aaaaaaaa-0000-0000-0000-0000000000b8";
@@ -524,6 +526,66 @@ try {
     await mum.ctx.close();
   }
 
+  // ── 5c. The other side of the module: who records the load ───────
+  group("The fitness coach records a session's load at 390 wide, and puts a wrong one right");
+  await moduleOn(true);
+  await q(`insert into app_user (id, school_id, email, name, role) values ($1, $2, $3, 'T Walk Fitness', 'none')`, [U_FIT, HIL, FIT_MAIL]);
+  await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'fitness', $2, current_date - 1)`, [U_FIT, HIL]);
+  const fit = await open();
+  await fit.page.setViewportSize({ width: 390, height: 844 });
+  ok("he signs in", await signIn(fit.page, FIT_MAIL));
+  const toSquad = async () => {
+    let l = await destLocator(fit.page, "squad");
+    if (!(await l.count())) { await tid(fit.page, "mnav-more").click({ timeout: 4000 }).catch(() => {}); l = tid(fit.page, "drawer-squad").first(); }
+    await l.click({ timeout: 6000 }); await afterReads(fit.page, 1500);
+    const side = tid(fit.page, "squad-team-1XI").first();
+    if (await side.count() && (await side.getAttribute("aria-pressed")) !== "true") { await side.click(); await afterReads(fit.page, 800); }
+  };
+  await toSquad();
+  await tid(fit.page, "load-record-open").click({ timeout: 8000 });
+  await tid(fit.page, "load-check").click();
+  ok("an empty form says what is missing", /Choose the boy/.test(await tid(fit.page, "load-said").innerText()));
+  await tid(fit.page, "load-playerId").selectOption(WHITFIELD);
+  await tid(fit.page, "load-band").selectOption("24_36");
+  await tid(fit.page, "load-effort").selectOption("high");
+  await tid(fit.page, "load-minutes").fill("45");
+  const fl2 = await floors(fit.page, "load-record");
+  ok("the form keeps the floors, and nothing runs off the side", fl2.small.length === 0 && fl2.tiny.length === 0 && await fit.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), [...fl2.small, ...fl2.tiny].join(" · "));
+  await tid(fit.page, "load-check").click();
+  ok("it asks once, in words", /James Whitfield, .*Nets, 24 to 36 balls, high effort, 45 minutes\?/.test(await tid(fit.page, "load-ask").innerText()), await tid(fit.page, "load-ask").innerText());
+  const loads = () => q(`select id, band, rpe, minutes, recorded_as, supersedes from load_entry where recorded_by = $1 order by recorded_at`, [U_FIT]);
+  ok("...and has written nothing yet", (await loads()).length === 0);
+  await tid(fit.page, "load-yes").click();
+  await fit.page.locator('[data-testid^="load-entry-"]').first().waitFor({ timeout: 8000 }).catch(() => {});
+  const [one] = await loads();
+  ok("the load is written as the staff's", one?.band === "24_36" && one?.rpe === 9 && one?.minutes === 45 && one?.recorded_as === "staff", JSON.stringify(one));
+  ok("...and listed", (await fit.page.locator('[data-testid^="load-entry-"]').count()) === 1, await text(fit.page));
+  await tid(fit.page, `load-fix-${one?.id}`).click({ timeout: 5000 });
+  ok("putting it right opens it as it was, the boy and the day held", await tid(fit.page, "load-band").inputValue() === "24_36" && await tid(fit.page, "load-playerId").isDisabled() && await tid(fit.page, "load-onDate").isDisabled());
+  await tid(fit.page, "load-band").selectOption("lt12");
+  await tid(fit.page, "load-check").click();
+  await tid(fit.page, "load-yes").click();
+  await fit.page.waitForFunction(() => /under 12 balls/.test(document.querySelector('[data-testid^="load-entry-"]')?.innerText ?? ""), undefined, { timeout: 8000 }).catch(() => {});
+  const two = await loads();
+  ok("a new entry takes its place, and the old one is kept", two.length === 2 && two[1].supersedes === one.id && two[1].band === "lt12", JSON.stringify(two));
+  ok("...and one line is listed, the right one", (await fit.page.locator('[data-testid^="load-entry-"]').allInnerTexts()).join("|").match(/balls/g)?.length === 1 && /under 12 balls/.test(await text(fit.page)));
+  const tokenOf = async (mail) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: mail, deviceId: "consent-load" }) })).json()).token;
+  const asked = async (mail) => (await (await fetch(`${API}/api/read/load_entries`, { headers: { authorization: `Bearer ${await tokenOf(mail)}` } })).json());
+  ok("his mother, who reads his load, is not given the staff's list; his coach is", (await asked("parent.whitfield@example.invalid")).rows?.length === 0 && (await asked("coach@example.invalid")).rows?.length === 1);
+  // An injured boy's load is on no screen until his injury is closed, his entries among it.
+  await tid(fit.page, "load-record-open").click();
+  await tid(fit.page, "load-playerId").selectOption(PILLAY);
+  await tid(fit.page, "load-kind").selectOption("match_elsewhere");
+  await tid(fit.page, "load-units").fill("30");
+  await tid(fit.page, "load-check").click();
+  await tid(fit.page, "load-yes").click();
+  ok("an injured boy's entry is kept and not listed, and he is told so", await tid(fit.page, "load-held").waitFor({ timeout: 8000 }).then(() => true, () => false) && (await fit.page.locator('[data-testid^="load-entry-"]').count()) === 1 && (await loads()).length === 3);
+  await moduleOn(false);
+  ok("switched off, it is refused", (await asked("coach@example.invalid")).error === "module_disabled");
+  await moduleOn(true);
+  ok("no page error for him", fit.errors.length === 0, fit.errors.join(" | "));
+  await fit.ctx.close();
+
   // ── 6. Daylight ─────────────────────────────────────────────────
   group("The section in Daylight");
   const day = await open("daylight");
@@ -542,6 +604,9 @@ try {
   fail++;
   console.log("  ✗ the walk threw:", e.message);
 } finally {
+  await q(`delete from load_entry where recorded_by = $1`, [U_FIT]).catch(() => {});
+  await clearAccessLog(pool, `where person_id = $1`, [U_FIT]).catch(() => {});
+  await q(`delete from app_user where id = $1`, [U_FIT]).catch(() => {});
   await q(`delete from health_monitoring_consent where player_id in ($1, $2)`, [PILLAY, SIPHO]).catch(() => {});
   // His sign-in wrote access_log rows under his id; they go with the fixture.
   await clearAccessLog(pool, `where person_id in ($1, $2)`, [U_SIPHO, U_MUM]).catch(() => {});

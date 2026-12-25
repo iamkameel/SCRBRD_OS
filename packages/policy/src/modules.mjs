@@ -220,13 +220,13 @@ export const FEATURES = {
   // the load figures (phase 1), later the check-ins and the profile. A
   // FEATURE, off until the platform grants it per school: it collects
   // something new about children, and nothing collects by default. Owns the
-  // two load reads; NOT `workload` (the age-band directive's screen, which
+  // load reads; NOT `workload` (the age-band directive's screen, which
   // every school has had since db/08) and NOT `consents` (a family's answer
   // is theirs to see and to withdraw whatever the school has switched on).
   // The write is refused in the database as well (load_entry's trigger).
   workload_monitoring: {
     kind: "feature", label: "Workload monitoring",
-    reads: ["load", "load_weeks"],
+    reads: ["load", "load_weeks", "load_entries"],
   },
   // SCRBRD-120 phase 4 (db/66, D8): the scorebook reader — photos of a
   // book's pages sent to a vision model to pre-fill the card. A FEATURE inside

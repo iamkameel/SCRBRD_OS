@@ -460,6 +460,7 @@ const SUITES = [
   // work, D14 said before the tap, every refusal held to db/109.
   ["family-links-screen", "apps/web/test/family-links.test.mjs"],
   ["transport-book", "apps/web/test/transport-book.test.mjs"],
+  ["load-entry", "apps/web/test/load-entry.test.mjs"],
   ["sign-out-everywhere", "apps/web/test/sign-out-everywhere.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The playing-conditions screen's words (SCRBRD-114): a figure and its unit,
   // its source, "N of M confirmed", a version's standing, a refusal in words.

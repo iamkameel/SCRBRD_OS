@@ -308,9 +308,10 @@ export function mayReadStatus(assignments, w) {
  * school or no team, no chip and no request. Layout, not authority.
  * @param {{role: string, school: string | null, team: string | null, fixture?: string | null, subjects?: string[]}[] | null | undefined} assignments
  * @param {string | null | undefined} school  @param {string | null | undefined} team
+ * @param {string} [capability]  player.workload.write: may he RECORD one, by the same rule
  */
-export function mayReadLoad(assignments, school, team) {
+export function mayReadLoad(assignments, school, team, capability = "player.workload.read") {
   if (!school || !team) return false;
   return (assignments ?? []).some((a) => !!a?.role && !SUBJECT_SCOPED_ROLES.includes(a.role) && !(a.subjects?.length > 0) && !a.fixture
-    && a.school === school && (a.team == null || a.team === team) && roleGrants(a.role, "player.workload.read"));
+    && a.school === school && (a.team == null || a.team === team) && roleGrants(a.role, capability));
 }

@@ -2533,6 +2533,25 @@ export const READ_QUERIES = {
     params: q => [req(q, "playerId"), q?.sport || null],
   },
 
+  /*
+   * WHAT THE STAFF RECORDED, to put right: the last fortnight's standing entries
+   * (a corrected one is not among them) of the boys the caller may record a load
+   * for. load_entry's own policy bounds it (player.workload.read, per boy); the
+   * write is asked as well, so a parent, who reads her son's load, gets none. By
+   * id: the screen has the names it may show. Level 2, not logged, as `load`.
+   */
+  load_entries: {
+    text: `select e.id, e.player_id, e.kind, e.on_date::text as on_date, e.band, e.units, e.rpe, e.minutes,
+                  (e.recorded_by = app_user_id()) as mine
+             from load_entry e join player p on p.id = e.player_id
+            where e.recorded_as = 'staff' and e.training_session_id is null and e.on_date > sa_today() - 14
+              and app_can('player.workload.write', e.school_id, p.team_code, e.player_id, '00000000-0000-0000-0000-000000000000'::uuid)
+              and not exists (select 1 from load_entry n where n.supersedes = e.id)
+            order by e.on_date desc, e.recorded_at desc
+            limit 60`,
+    params: () => [],
+  },
+
   /* His weekly totals for the chart, oldest first, with the 13- and 26-week means. */
   load_weeks: {
     text: `select * from load_weeks($1::uuid, $2::int, coalesce($3::text, 'cricket'))`,

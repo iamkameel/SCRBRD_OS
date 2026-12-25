@@ -54,7 +54,6 @@ const NO_SCREEN = {
   "POST /api/record-minimums": "a record board's minimum: no screen yet",
   "GET /api/rewards": "the rewards figure has no screen yet",
   "POST /api/equipment": "adding kit to the register has no screen yet; issuing it has",
-  "POST /api/load-entry": "entering a session's load has no screen yet",
   "POST /api/competitions/:id/divisions": "a league in divisions has no screen yet",
   "POST /api/competition-entrants/:id/division": "goes with divisions",
   "POST /api/matches/:id/playing-conditions/override": "one match played under other conditions: no screen yet",
