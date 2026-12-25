@@ -11,19 +11,34 @@
  * A finger is timed. A mouse is not: the browser counts a mouse's double click
  * itself (`detail` 2 and up), and two single clicks are two clicks. Anything
  * that does not say what it was is timed.
+ *
+ * Timed by when the finger LANDED (landedAt), never by when the page got round
+ * to it: a slow phone still drawing the first ball answers the second touch
+ * late, and by its own clock that was another ball.
  */
 export const TAP_GAP_MS = 400;
 
 /**
+ * When a press landed, on performance.now()'s clock. A press that does not say,
+ * or says a time no press could have, is taken as landing now.
+ * @param {{timeStamp?: number} | null} [press]
+ * @param {number} [now]
+ */
+export function landedAt(press = null, now = performance.now()) {
+  const at = press?.timeStamp;
+  return typeof at === "number" && at > 0 && at <= now && now - at < 60000 ? at : now;
+}
+
+/**
  * @param {number | null} lastAt  when the last ball was recorded, ms (null: none yet)
- * @param {number} now
+ * @param {number} now  when this press landed (landedAt)
  * @param {{pointerType?: string, detail?: number} | null} [press]  the click event
  * @returns {boolean} true: hold it
  */
 export function isSecondTap(lastAt, now, press = null) {
   if (lastAt == null) return false;
-  const gap = now - lastAt;
-  if (gap < 0 || gap >= TAP_GAP_MS) return false;   // a clock put back is no double tap
+  // Below nought: it landed before that ball was even recorded, and waited its turn.
+  if (now - lastAt >= TAP_GAP_MS) return false;
   if (press?.pointerType === "mouse") return (press.detail ?? 1) > 1;
   return true;
 }

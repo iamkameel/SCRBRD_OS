@@ -214,7 +214,7 @@ try {
   ok("he calls it off, from his phone", await until(async () => (await status()) === "abandoned"));
   ok("the row clears", await until(async () => (await row.count()) === 0));
   ok("no notice of the doubt is left", (await told()).open === 0);
-  const off = (await dbq(`select count(*)::int as n from notification where subject_id = $1 and title like 'Called off%' and retracted_at is null`, [match]))[0].n;
+  const off = (await dbq(`select count(*)::int as n from notification where subject_id = $1 and title like 'Called off%' and retracted_at is null and recipient_id is null`, [match]))[0].n;
   ok("each side has one that says it is called off", off === 2, String(off));
   for (const [who] of people.filter(([w]) => w !== "the director")) {
     const line = await reads(phone[who]);

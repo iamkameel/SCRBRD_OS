@@ -251,7 +251,12 @@ try {
     const b = await tid(id).first().boundingBox();
     if (!b) throw new Error(`no ${id} to tap twice`);
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
-    await P.touchscreen.tap(x, y); await P.waitForTimeout(90); await P.touchscreen.tap(x, y);
+    // Both touches sent at once with the times they landed, 90ms apart, as a phone does: a busy page answers the second
+    // late, and must still know when the thumb came down.
+    const cdp = await P.context().newCDPSession(P), t = Date.now() / 1000;
+    const at = (/** @type {string} */ type, /** @type {number} */ ms) => cdp.send("Input.dispatchTouchEvent", /** @type {any} */ ({ type, touchPoints: type === "touchStart" ? [{ x, y }] : [], timestamp: t + ms / 1000 }));
+    await Promise.all([at("touchStart", 0), at("touchEnd", 20), at("touchStart", 90), at("touchEnd", 110)]);
+    await cdp.detach();
     await P.waitForTimeout(400);
   };
   const bowled = async () => { await touch("key-wicket"); await touch("wicket-mode-bowled"); await touch("wicket-confirm"); };

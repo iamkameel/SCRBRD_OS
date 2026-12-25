@@ -43,7 +43,7 @@ import { deliveryEvents, noBallEvent, extraWicketEvent } from "../src/scorer/del
 import { winsOnCall } from "../src/scorer/extras.js";
 import { chaseOvers } from "../src/scorer/opening.js";
 import { deriveInnings as foldInnings, inningsStart as startOf, revision as revise } from "@scrbrd/scoring";
-import { TAP_GAP_MS, isSecondTap } from "../src/scorer/tapGuard.js";
+import { TAP_GAP_MS, isSecondTap, landedAt } from "../src/scorer/tapGuard.js";
 import { EXTRAS, extraCall, NB_TYPES, NB_FROM } from "../src/scorer/extras.js";
 import { bowlerChoices, batterChoices, undoWords, unavailableWords, noClause } from "../src/scorer/prompts.js";
 import { hapticTick, setHapticOn, HAPTIC_KEY } from "../src/scorer/haptic.js";
@@ -477,7 +477,10 @@ Date.now = realNow;
   ok("...and one that lands 400 ms after is a ball", TAP_GAP_MS === 400 && isSecondTap(1000, 1400, finger) === false);
   ok("a browser that does not say what pressed is timed as a finger", isSecondTap(1000, 1120, { detail: 0 }) === true && isSecondTap(1000, 1120) === true);
   ok("a mouse's double click is held; two single clicks are two balls", isSecondTap(1000, 1120, mouse(2)) === true && isSecondTap(1000, 1120, mouse(1)) === false);
-  ok("a clock put back holds nothing", isSecondTap(1000, 900, finger) === false);
+  ok("a touch that landed before the ball was recorded, and waited its turn, is held", isSecondTap(1000, 900, finger) === true);
+  ok("a slow phone: two touches 90 ms apart, the second answered a second late, are one ball", isSecondTap(landedAt({ timeStamp: 5000 }, 5010), landedAt({ timeStamp: 5090 }, 6100), finger) === true);
+  ok("...and two half a second apart, both answered late together, are two", isSecondTap(landedAt({ timeStamp: 5000 }, 6000), landedAt({ timeStamp: 5500 }, 6010), finger) === false);
+  ok("a press that says no time, or one it can't have, landed now", landedAt({}, 700) === 700 && landedAt({ timeStamp: 0 }, 700) === 700 && landedAt({ timeStamp: 1.7e12 }, 700) === 700 && landedAt(null, 700) === 700);
 }
 
 {

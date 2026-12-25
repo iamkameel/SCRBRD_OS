@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { landsTooSoon } from "./tapGuard.js";
+import { landedAt, landsTooSoon } from "./tapGuard.js";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { isOut } from "./format.js";
 
@@ -334,9 +334,9 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
 
   // A sheet slides up under a thumb that may still be coming down for the
   // last ball: a touch within TAP_GAP_MS of its opening is not an answer to it.
-  const [openedAt] = useState(() => Date.now());
+  const [openedAt] = useState(() => performance.now());
   const early = (e) => {
-    if (!landsTooSoon(openedAt, Date.now(), e.nativeEvent)) return;
+    if (!landsTooSoon(openedAt, landedAt(e.nativeEvent), e.nativeEvent)) return;
     e.preventDefault(); e.stopPropagation();
   };
 
