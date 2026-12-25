@@ -152,7 +152,7 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize, ke
   // key asking for its next token writes nothing that a screen reads.
   const writes = method !== "GET" && !path.startsWith("/api/auth/stay/");
   if (writes) forgetReads();
-  const send = () => request(path, method, body, timeoutMs, authorize, keepalive);
+  const send = () => request(path, method, body, timeoutMs, authorize, keepalive, kept);
   const line = _line;
   try {
     const wait = authorize ? null : due(path, writes);
@@ -256,8 +256,8 @@ async function noAnswer(save) {
   listen();
 }
 
-/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] */
-async function request(path, method, body, timeoutMs, authorize, keepalive = false) {
+/** One request, as api() describes it. @param {string} path @param {string} method @param {any} body @param {number} timeoutMs @param {any} authorize @param {boolean} [keepalive] @param {boolean} [kept] */
+async function request(path, method, body, timeoutMs, authorize, keepalive = false, kept = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);

@@ -5438,6 +5438,39 @@ minutes, and no pad stops. Nothing needs unpasting. If the page can't be reached
 schema owner: `delete from stay_switch;`
 <!-- ── end db/220 ── -->
 
+<!-- ── db/221: the groundsman's word ── -->
+#### The groundsman's word: Ready, Not yet, Can't play (db/221)
+
+`db/221_ground_word.sql` (branch claude/wip-word-1225). Not pasted yet.
+
+- **What it does.** The ground staff say, for a ground and for today or tomorrow, that it is
+  ready, not yet (and when they look again), or can't be played on (and why). Everybody on
+  the fixture reads one sentence, both sides' families included, and a published fixture's
+  public page says it too, with no name. The school calls the match off or lets it stand
+  from the top of Today. His word never changes the match (Kameel, 25 Dec).
+- **Who is told.** One `fixture` notice to each side: "In doubt" is pushed, "Ready" is not.
+  A later word, a toss, a call-off or a move takes the earlier one back.
+- **"Can't play" also closes the ground for that day**, and his next word opens it again. A
+  closure anybody else made is left alone.
+- Four new tables, all closed to the application; no new capability, role or policy.
+- Its proof is db/99 §201 and `tools/smoke-browser-word.mjs`.
+
+In this order:
+
+1. **Paste it after db/220, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It adds a trigger to `match` and to `match_toss`,
+   which locks each for a moment, so not during a match. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 221. An older API runs
+   on the pasted schema unchanged. The new API without the paste refuses the word and its
+   read, and a public match page: paste first.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The words stay, nobody reads them, and
+their notices lapse six hours after each match starts. To stop the notices too, as the
+schema owner: `drop trigger ground_word_on_match on match; drop trigger ground_word_on_toss
+on match_toss;`
+<!-- ── end db/221 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
