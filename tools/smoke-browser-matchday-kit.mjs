@@ -33,7 +33,7 @@
  *  5 Players        pupil.wes.1xi: Available, and the coach's order ("batting 2")
  *  6 Parents        parent.001: lifts, the fixture, the coach's order on her
  *                   sheet, a notice's link; parent.166: Kearsney's end;
- *                   registrar.wes: Verify the link
+ *                   registrar.wes made a link; principal.wes: Verify the link
  *  7 Transport      parent.002 and driver.wes see their lift and trip; after
  *                   the match, the lift home: In the car, We have left, Handed
  *                   over, and parent.001's Confirm collected
@@ -236,7 +236,7 @@ const apiAs = async (email, path, body = null) => {
 };
 
 // The office asks for one more link, through its route (POST /api/players/:id/guardians): parent.003 for
-// WES 1XI number 14, a second son. It waits for the office's check in step 6.
+// WES 1XI number 14, a second son. It waits for the principal's check in step 6.
 const P3 = await userId(em("parent.003"));
 const est = await apiAs(em("registrar.wes"), `/api/players/${B14.id}/guardians`, { guardianId: P3 });
 const linkOf = async () => (await q(`select s.verification_state v, u.email by from assignment_subject s join role_assignment a on a.id = s.assignment_id
@@ -578,20 +578,32 @@ try {
     ok("...nor in his players read: his son alone", players.body?.rows?.length === 1 && players.body.rows[0].id === K1.id, JSON.stringify(players.body?.rows?.map((r) => r.id)));
   });
   await close(parentK);
+  // Two people for every parent (db/216): the office made this link, so the office is told who checks it, and the principal does.
+  const checksLink = async (/** @type {any} */ who) => {
+    await go(who, "squad");
+    if (await tid(who.page, "squad-team-1XI").count()) await tid(who.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
+    await tid(who.page, `squad-open-${B14.id}`).click({ timeout: 8000 });
+    await boyAction(who.page, "edit-profile").click({ timeout: 8000 });
+    if (!(await seen(who.page, "guardian-links-pick"))) throw new Error("no Guardian links on his Edit Profile");
+    await tid(who.page, "guardian-links-pick").selectOption(P3);
+    await tid(who.page, "guardian-links-verify").click({ timeout: 4000 });
+    await tid(who.page, "guardian-links-yes").click({ timeout: 4000 });
+  };
   const office = await person(em("registrar.wes"), { size: LAPTOP });
-  await act("the office verifies a link", office, async () => {
-    await go(office, "squad");
-    if (await tid(office.page, "squad-team-1XI").count()) await tid(office.page, "squad-team-1XI").click({ timeout: 4000 }).catch(() => {});
-    await tid(office.page, `squad-open-${B14.id}`).click({ timeout: 8000 });
-    await boyAction(office.page, "edit-profile").click({ timeout: 8000 });
-    if (!(await seen(office.page, "guardian-links-pick"))) throw new Error("no Guardian links on his Edit Profile");
-    await tid(office.page, "guardian-links-pick").selectOption(P3);
-    await tid(office.page, "guardian-links-verify").click({ timeout: 4000 });
-    await tid(office.page, "guardian-links-yes").click({ timeout: 4000 });
-    ok("registrar.wes: Verify the link, Yes, verify: verified, by her", await until(async () => (await linkOf())?.v === "verified") && (await linkOf())?.by === em("registrar.wes"),
+  await act("the office's own link", office, async () => {
+    await checksLink(office);
+    ok("registrar.wes, who made the link: told somebody else checks it, and nothing changed",
+      await until(async () => /somebody else checks it: the principal/.test(await inner(office.page, "guardian-links"))) && (await linkOf())?.v === "pending",
       `${await inner(office.page, "guardian-links")} · ${JSON.stringify(await linkOf())}`);
   });
   await close(office);
+  const head = await person(em("principal.wes"), { size: LAPTOP });
+  await act("the principal verifies the link", head, async () => {
+    await checksLink(head);
+    ok("principal.wes: Verify the link, Yes, verify: verified, by them", await until(async () => (await linkOf())?.v === "verified") && (await linkOf())?.by === em("principal.wes"),
+      `${await inner(head.page, "guardian-links")} · ${JSON.stringify(await linkOf())}`);
+  });
+  await close(head);
   const p3 = await person(em("parent.003"));
   await act("the verified parent sees her second son", p3, async () => {
     if (!(await until(async () => (await text(p3.page)).includes(B14.name), 8000))) await go(p3, "children").catch(() => {});

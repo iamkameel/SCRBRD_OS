@@ -236,6 +236,7 @@ try {
   await at(P, `fixture-${MATCH}-open`).first().waitFor({ timeout: 15000 });
   await touch(`fixture-${MATCH}-open`);
   await waitFor(() => has("toss-sheet"));
+  await P.waitForTimeout(500); // a sheet ignores a finger that lands as it opens (tapGuard.js)
   await touch("toss-won-home"); await touch("toss-decision-bat"); await touch("toss-confirm");
   await afterReads(P, 800);
   await waitFor(() => has("batter-choice"));
@@ -252,7 +253,7 @@ try {
   await at(P, "batter-choice").filter({ hasText: marked("92") }).first().tap(); await P.waitForTimeout(600);
   const field = P.locator("input[aria-label='Bowler name']");
   await waitFor(async () => (await field.count()) > 0, 8000);
-  await field.first().fill("P Oakes"); await button(P, /^Go$/).tap(); await P.waitForTimeout(600);
+  await field.first().fill("P Oakes"); await P.waitForTimeout(500); await button(P, /^Go$/).tap(); await P.waitForTimeout(600);
   if (!(await has("basic-pad"))) { await touch("pad-menu"); await touch("pad-basic-scoring"); }
   ok("A is on strike, B at the other end", await waitFor(async () => { const f = await fold(0); return f.striker === A && f.nonStriker === B; }), JSON.stringify([(await fold(0)).striker, (await fold(0)).nonStriker]));
   await shot(P, "scorer-pad-both-in");
@@ -262,7 +263,7 @@ try {
   await shot(P, "scorer-wicket");
   await touch("wicket-confirm");
   await waitFor(() => has("batter-choice"));
-  await P.waitForTimeout(500); // a sheet ignores a finger that lands as it opens (tapGuard.js)
+  await P.waitForTimeout(500); // as above
   await at(P, "batter-choice").first().tap(); await P.waitForTimeout(600);
   await touch("key-dot"); await touch("key-dot");
   ok("the innings ends after its one over", await waitFor(() => has("innings-review")), await body(P));
