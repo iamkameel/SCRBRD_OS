@@ -230,6 +230,18 @@ try {
        ["verification_state", "consent_state", "relationship", "valid_until"].every((k) => String(links[0][k]) === String(links[1][k])));
   }
 
+  group("A school that links parents from its family list refuses the file, and says where to go");
+  {
+    await q(`insert into feature_grant (key, school_id, granted, note) values ('family_list_links', $1, true, 'the walk turns linking on')`, [HIL]);
+    const before = (await q(`select count(*)::int as n from assignment_subject`))[0].n;
+    for (const commit of [false, true]) {
+      const shut = await importGuardians(office, "player_full_name,guardian_name,guardian_email,relationship\nNobody Here,A Parent,a.parent@example.invalid,parent\n", { commit });
+      ok(`${commit ? "importing" : "checking"} it is refused by name`, shut.status === 409 && shut.body?.error === "use_the_family_list", JSON.stringify(shut.body));
+    }
+    ok("...and nothing was linked", (await q(`select count(*)::int as n from assignment_subject`))[0].n === before);
+    await q(`update feature_grant set granted = false, note = 'the walk turns linking off again' where key = 'family_list_links' and school_id = $1`, [HIL]);
+  }
+
   group("6. Who may: the office of that school, and nobody else");
   {
     const before = await footprint();

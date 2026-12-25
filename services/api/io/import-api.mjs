@@ -35,6 +35,7 @@ import { EXCEL_SEP, parseCsv, mapRows, asText, asDate, asInt, asOneOf, asEmail, 
  * @property {string} table
  * @property {string} label
  * @property {boolean} [needsSchool]
+ * @property {string} [shut]  asked once, before any row: a row saying `shut` refuses the file
  * @property {Record<string, ColumnSpec>} spec
  * @property {string[]} template
  * @property {string} [example]
@@ -398,6 +399,9 @@ export const IMPORTS = {
     table: "assignment_subject",
     label: "Guardians",
     needsSchool: true,
+    // A school that links parents from its family list (db/174) lists them there, and nowhere else:
+    // there she proves herself with the child's date of birth, and here nobody would have looked.
+    shut: "select links_at_once as shut from family_register_status($1)",
     spec: {
       player_full_name: { required: true, parse: asText(120) },
       guardian_name:    { required: true, parse: asText(120) },
@@ -551,6 +555,9 @@ export async function runImport(pool, secret, bearer, kind, { csv, schoolId, com
     if (def.mayImport) {
       const may = (await client.query(def.mayImport, [schoolId])).rows[0];
       if (!may?.ok) { const e = /** @type {DressedError} */ (new Error("not_permitted")); e.status = 403; throw e; }
+    }
+    if (def.shut && (await client.query(def.shut, [schoolId])).rows[0]?.shut === true) {
+      const e = /** @type {DressedError} */ (new Error("use_the_family_list")); e.status = 409; throw e;
     }
     if (def.setup) await client.query(def.setup);
     const office = def.office ? (await client.query(def.office, [schoolId])).rows[0]?.office === true : false;

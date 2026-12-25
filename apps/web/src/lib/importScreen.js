@@ -118,6 +118,7 @@ export function adultTick(report) {
 /** The server's refusal codes (import-api.mjs and the door in front of it), in the office's words. */
 const REFUSAL = {
   not_permitted: "You may not import into this school.",
+  use_the_family_list: "This school links parents from its family list, so parents are not imported here. Put them on the family list: School, People, The family list. Nothing was imported.",
   school_required: "Choose the school first.",
   csv_required: "The file is empty.",
   unknown_import: "That kind of file is not one the server imports.",

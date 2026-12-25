@@ -34,7 +34,7 @@ export const FAMILY_INTRO = "List a parent's or guardian's email address against
 /** The switch (Q1), said as it stands for this school. @param {boolean} on */
 export const switchWords = (on) => (on
   ? "A full match links at once. You are told of each link, with End link beside it."
-  : "A match does not link by itself here: it waits in Requests, marked. Linking at once is switched on for a school only after the school has said yes.");
+  : "Automatic linking is off here: a parent who asks is told her request was sent, and it waits in Requests until somebody at the office grants it. It is switched on only after the school has said yes.");
 
 export const KIND_WORDS = Object.freeze({ guardian: "Parent or guardian", pupil: "The pupil's own" });
 export const RELATIONSHIP_CHOICES = Object.freeze([
