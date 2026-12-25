@@ -177,7 +177,7 @@ function BookOne({ match, vehicles, drivers, driversLoading, onBooked, onClose }
                     ? <p data-testid="trip-drivers-loading" role="status" style={dNote()}>Reading the drivers…</p>
                     : (
                       <p data-testid="trip-no-drivers" style={dNote()}>
-                        No driver account is on the list you can read, so this trip is booked with no driver named. The school office can book a trip with one.
+                        This school has no driver on SCRBRD, so this trip is booked with no driver named. The school office invites one, and he can then be named here until the bus leaves.
                       </p>
                     )}
                 </div>
@@ -192,7 +192,7 @@ function BookOne({ match, vehicles, drivers, driversLoading, onBooked, onClose }
       {confirming && vehicle && (
         <div role="group" aria-label={`Book ${vehicle.reg} for ${line}?`} data-testid="trip-confirm" style={{ marginTop: "10px" }}>
           <p style={{ ...dNote(), color: D.textPrimary }}>
-            Book {vehicle.reg} for {line}? A booked trip cannot be changed or cancelled here yet.
+            Book {vehicle.reg} for {line}? Its driver can be changed afterwards, until the bus leaves. Its times and vehicle can't be changed here yet.
           </p>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <DBtn onClick={book} disabled={busy} testid="trip-yes">{busy ? "Booking…" : "Yes, book it"}</DBtn>
@@ -212,6 +212,56 @@ function BookOne({ match, vehicles, drivers, driversLoading, onBooked, onClose }
 }
 
 /**
+ * Who drives, on a trip already booked: named, changed or taken off until the
+ * bus has left. Offered to whoever books that school's buses; the route and the
+ * trip's own policy decide again.
+ */
+export function NameDriver({ trip, role, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const list = useLive("school_drivers", role);
+  const drivers = driversFor(list.rows, trip.school);
+  const now = trip.driverId ?? "";
+  const value = pick ?? now;
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setOutcome(null);
+    try {
+      await api(`/api/trips/${trip.id}/driver`, { method: "POST", body: { driverId: value || null } });
+      const name = drivers.find((d) => d.id === value)?.name;
+      setOutcome({ kind: "ok", text: name ? `Saved. ${name} is driving.` : "Saved. No driver is named." });
+      setOpen(false); setPick(null); onChanged();
+    } catch (e) { setOutcome(transportWords(e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div data-testid={`trip-driver-${trip.id}`} style={{ marginTop: "10px" }}>
+      {!open
+        ? <DBtn quiet onClick={() => { setOpen(true); setOutcome(null); }} testid="trip-driver-open">{now ? "Change the driver" : "Name a driver"}</DBtn>
+        : list.loading ? <p role="status" style={dNote()}>Reading the drivers…</p>
+          : list.error ? <p role="alert" style={dNote(true)}>The drivers couldn't be read just now. Close this and try again.</p>
+            : drivers.length === 0 ? <p data-testid="trip-driver-none" style={dNote()}>This school has no driver on SCRBRD. The school office invites one.</p>
+              : (
+                <Field label="Driver">{(id) => (
+                  <select id={id} value={value} onChange={(e) => setPick(e.target.value)} style={dField()} data-testid="trip-driver-pick">
+                    <option value="">No driver named</option>
+                    {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>)}</Field>
+              )}
+      {open && (
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          {drivers.length > 0 && <DBtn onClick={save} disabled={busy || value === now} testid="trip-driver-save">{busy ? "Saving…" : "Save the driver"}</DBtn>}
+          <DBtn quiet onClick={() => { setOpen(false); setPick(null); }} disabled={busy} testid="trip-driver-close">Close</DBtn>
+        </div>
+      )}
+      {said(outcome, "driver")}
+    </div>
+  );
+}
+
+/**
  * The panel. Mounted only for a holder of transport.manage at some school
  * (LogisticsView decides); it reads the drivers itself, so a reader who is not
  * offered it never asks.
@@ -224,7 +274,7 @@ export function BookBus({ role, matches, trips, vehicles, loading, readError, on
   const [ready, setReady] = useState(false);
   useEffect(() => { if (!loading) setReady(true); }, [loading]);
   const first = loading && !ready;
-  const accounts = useLive("users", role);
+  const accounts = useLive("school_drivers", role);
   const mySchools = schoolsWhere("transport.manage").map((s) => s.id);
   // A fixture just booked stays off the list until the trips are read again, so the
   // same fixture is not offered for a second booking in that moment.

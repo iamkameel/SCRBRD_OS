@@ -1506,6 +1506,8 @@ const ADAPT = {
   emergency_contacts: asContact,
   emergency_contact_count: asContactCount,
   trip_contacts: asContact,
+  trip_manifest_state: (/** @type {any} */ r) => ({ state: r.state, onSheet: r.on_sheet, nobodyToRing: r.nobody_to_ring, opensOn: r.opens_on }),
+  school_drivers: (/** @type {any} */ r) => ({ id: r.id, name: r.name, school: r.school_id }),
   clearance_register: asClearance,
   clearances: asClearance,
   my_clearances: asClearance,

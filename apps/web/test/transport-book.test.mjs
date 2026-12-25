@@ -97,14 +97,13 @@ group("Which fixtures are offered, and which vehicles");
   ];
   ok("only the host school's own vehicle in service can be named", vehiclesFor(vs, HIL).map((v) => v.id).join() === "1");
   const us = [
-    { id: "d1", name: "B Ngcobo", role: "driver", status: "active", school: HIL },
-    { id: "d0", name: "A Driver", role: "driver", status: "active", school: HIL },
-    { id: "d2", name: "Gone", role: "driver", status: "inactive", school: HIL },
-    { id: "d3", name: "Elsewhere", role: "driver", status: "active", school: WES },
-    { id: "c1", name: "A Coach", role: "coach", status: "active", school: HIL },
+    // Only live drivers come back at all: school_drivers(), db/99 §209 (driver).
+    { id: "d1", name: "B Ngcobo", school: HIL },
+    { id: "d0", name: "A Driver", school: HIL },
+    { id: "d3", name: "Elsewhere", school: WES },
   ];
-  ok("the drivers on offer are active driver accounts at the host school, in name order", driversFor(us, HIL).map((u) => u.id).join() === "d0,d1", driversFor(us, HIL).map((u) => u.id).join());
-  ok("a reader who may read no accounts is offered no driver, not an invented one", driversFor([], HIL).length === 0 && driversFor(undefined, HIL).length === 0);
+  ok("the drivers on offer are the host school's, in name order", driversFor(us, HIL).map((u) => u.id).join() === "d0,d1", driversFor(us, HIL).map((u) => u.id).join());
+  ok("a reader given no drivers is offered no driver, not an invented one", driversFor([], HIL).length === 0 && driversFor(undefined, HIL).length === 0);
   ok("a vehicle's line says its seats and its cover", vehicleLabel({ reg: "KZN 482 GP", description: "Quantum", capacity: 22, coverState: "current" }) === "KZN 482 GP, Quantum · 22 seats · cover current");
   ok("a lapse is said before the booking", /lapsed/.test(vehicleLabel({ reg: "X", capacity: 5, coverState: "expired" })));
   ok("...and an unrecorded date is not called current", /not recorded/.test(vehicleLabel({ reg: "X", capacity: 5, coverState: "unknown" })));

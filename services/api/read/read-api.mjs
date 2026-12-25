@@ -474,12 +474,13 @@ export const READ_QUERIES = {
                   t.decision as toss_decision,
                   bats_first(t.won_by, t.decision) as bats_first,
                   t.called_at as toss_at,
-                  g.name as ground,
+                  -- The ground's row is read under facility.read. Whoever reads the
+                  -- fixture without it (an umpire, a scorer, a driver on his own trip)
+                  -- gets the name alone (db/229).
+                  coalesce(g.name, case when m.ground_id is not null then fixture_ground_name(m.id) end) as ground,
                   m.ground_id as ground_id,
-                  -- WHETHER a ground is set, apart from its name: the ground
-                  -- row is read under facility.read, which a scorer does not
-                  -- hold, so for him the name is null on every fixture. The
-                  -- scorer's home (GA-I13) must not read that as "no ground".
+                  -- WHETHER a ground is set, apart from its name: a name not given
+                  -- (a parent at the other school) must not read as "no ground".
                   (m.ground_id is not null) as has_ground,
                   -- SCORER_MISSING D5 (db/195): an hour after the start, no ball
                   -- and no pen: "No live score for this match". Never why.
@@ -2107,15 +2108,15 @@ export const READ_QUERIES = {
    *
    * Scoped through the fixture like the officials and the conditions, so a
    * team-scoped coach sees their own side's transport. The driver's name comes
-   * through a join to app_user, which is itself row-scoped — a reader who may
-   * not see the driver's account gets the trip without the name rather than no
-   * trip, because knowing a bus is arranged is the useful half.
+   * from his account where the reader may read that, and otherwise from
+   * trip_driver_name() (db/229): his name alone, to whoever may read the trip.
    */
   trips: {
     text: `select t.id, t.match_id, t.school_id,
                   t.vehicle_id, v.registration, v.description as vehicle_description,
                   v.capacity, v.kind,
-                  t.driver_id, du.name as driver_name,
+                  t.driver_id,
+                  coalesce(du.name, case when t.driver_id is not null then trip_driver_name(t.id) end) as driver_name,
                   t.depart_at, t.return_at, t.pickup, t.seats_taken, t.notes,
                   t.departed_at, t.arrived_at, t.cancelled_at,
                   t.arranged_at,
@@ -2390,6 +2391,15 @@ export const READ_QUERIES = {
    * Nothing here is filtered a second time; if a row comes back, the function
    * decided this person may have it.
    */
+  /** Why that list is or isn't there (db/229 trip_manifest_state()): a word, two counts and a day, never a name. */
+  trip_manifest_state: {
+    text: `select state, on_sheet, nobody_to_ring, opens_on from trip_manifest_state($1::uuid)`,
+    params: q => [req(q, "tripId")],
+  },
+  /** Who may be named on a bus: the live drivers of the schools whose buses the caller books (db/229). */
+  school_drivers: {
+    text: `select school_id, id, name from school_drivers() order by name, id`,
+  },
   trip_contacts: {
     text: `select player_id, full_name, priority, name, relationship,
                   phone, phone_alt, email, note, school_id

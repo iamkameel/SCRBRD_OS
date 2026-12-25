@@ -32,9 +32,8 @@
  * So this view does no filtering that matters for access: the reads are
  * already his. It still keeps to trips naming him (a person who is also,
  * say, the transport coordinator reads every trip, and this screen is about
- * the ones he is driving). The venue is the one gap left, and it is said
- * rather than guessed: the ground's name is behind facility.read, which a
- * driver does not hold, so the card says "check with your coordinator".
+ * the ones he is driving). The ground's name comes with the fixture of a live
+ * trip that names him (db/229), and nothing else of the ground does.
  */
 import { useState } from "react";
 import { D, textOn } from "../design/tokens.js";
@@ -46,6 +45,7 @@ import { saClock, saDate } from "../lib/saTime.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { GroundskeeperDayView } from "./grounds/keeperday.jsx";   // the ground staff's, slice 0 of docs/design/GROUND_STAFF.md
 
 // HH:MM and the day of an instant on the SA clock (lib/saTime.js), or an em
@@ -58,7 +58,7 @@ const dayOf = (ts) => saDate(ts);
  * A trip card: what the driver's own account can read about it, and the one
  * or two buttons trip_mark() actually accepts from this driver.
  */
-function TripCard({ trip, fixture, onMarked }) {
+function TripCard({ trip, fixture, role, onMarked }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const mark = async (event) => {
@@ -88,8 +88,8 @@ function TripCard({ trip, fixture, onMarked }) {
           <div data-testid="driver-trip-fixture" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
             <Icon name="stumps"/> <strong>{sidesLine(fixture)}</strong>
             {fixture.time ? ` · starts ${fixture.time}` : ""}{fixture.format ? ` · ${fixture.format}` : ""}
-            <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
-              {fixture.venue || "Venue: check with your coordinator"}
+            <div data-testid="driver-trip-ground" style={{ fontFamily: D.body, fontSize: "16px", fontWeight: 600, color: D.textPrimary, marginTop: "4px" }}>
+              <Icon name="map-pin"/> {fixture.venue ? `To ${fixture.venue}` : "No ground is set on this match yet. Ask your coordinator."}
             </div>
           </div>
         )}
@@ -112,6 +112,8 @@ function TripCard({ trip, fixture, onMarked }) {
           <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted, fontStyle: "italic" }}>{trip.notes}</div>
         )}
       </div>
+
+      <div style={{ marginBottom: "14px" }}><WhoIsOnTheBus trip={trip} role={role}/></div>
 
       {said && <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: textOn(D.rose), marginBottom: "10px" }}>{said}</div>}
 
@@ -167,7 +169,7 @@ function DriverDayView({ role }) {
           <div style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "8px" }}>
             Today
           </div>
-          {todays.map((t) => <TripCard key={t.id} trip={t} fixture={fixtureOf(t)} onMarked={() => setNonce((n) => n + 1)}/>)}
+          {todays.map((t) => <TripCard key={t.id} trip={t} fixture={fixtureOf(t)} role={role} onMarked={() => setNonce((n) => n + 1)}/>)}
         </>
       )}
 
@@ -184,7 +186,7 @@ function DriverDayView({ role }) {
                     {humanWhen(t.departAt)}
                   </div>
                   <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
-                    {fixtureOf(t) ? `${sidesLine(fixtureOf(t))} · ` : ""}{t.pickup || "Pickup not recorded"}
+                    {fixtureOf(t) ? `${sidesLine(fixtureOf(t))}${fixtureOf(t).venue ? `, to ${fixtureOf(t).venue}` : ""} · ` : ""}{t.pickup || "Pickup not recorded"}
                   </div>
                 </div>
                 {t.reg && <Badge color={D.teal}>{t.reg}</Badge>}

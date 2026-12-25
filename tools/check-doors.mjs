@@ -93,7 +93,6 @@ const NO_READER = {
   broadcast_state: "the broadcast overlay has no screen yet",
   availability_history: "the answers a new answer replaced: no screen yet",
   roster_on: "the side as it stood on another day: no screen yet",
-  trip_contacts: "who to ring for each boy on a bus: no screen yet",
   load_weeks: "a boy's weekly load as a chart: no screen yet",
   bowling_breaches: "the over limits passed, as a list: no screen yet",
   clearance_requirements: "the register already says which checks each person needs",

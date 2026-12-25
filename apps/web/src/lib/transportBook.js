@@ -148,16 +148,15 @@ export function vehiclesFor(vehicles, hostSchool) {
 }
 
 /**
- * The drivers who can be named on a trip: active driver accounts at the host
- * school, from the `users` read. A reader who may not read the school's
- * accounts (a transport coordinator holds no user.read) is given none, and
- * the form says so, never a made-up list. This only narrows what was read: it
- * grants nothing, and the trip's own policy decides what is written.
- * @param {{ id: string, name: string, role?: string, status?: string, school?: string | null }[]} users
+ * The drivers who can be named on a trip: the host school's, from the
+ * `school_drivers` read (db/229), which gives whoever books its buses the live
+ * ones by id and name. This only narrows what was read: it grants nothing, and
+ * the trip's own policy decides what is written.
+ * @param {{ id: string, name: string, school?: string | null }[]} users
  * @param {string | null | undefined} hostSchool
  */
 export function driversFor(users, hostSchool) {
-  return (users ?? []).filter((u) => u.role === "driver" && u.status === "active" && (!hostSchool || u.school === hostSchool))
+  return (users ?? []).filter((u) => !hostSchool || u.school === hostSchool)
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
@@ -202,6 +201,10 @@ export function transportWords(e) {
     capacity_invalid: "Seats must be a whole number from 1 to 80. Nothing was changed.",
     kind_invalid: "Choose bus, minibus, van or car. Nothing was changed.",
     condition_invalid: "Choose one of the conditions on the list. Nothing was changed.",
+    driver_not_offered: "He is not one of this school's drivers now. Reload the page and choose again. Nothing was changed.",
+    already_departed: "The bus has left, so its driver can't be changed here. Nothing was changed.",
+    trip_cancelled: "That trip was called off. Nothing was changed.",
+    no_such_trip: "That trip could not be found. Reload the page and try again. Nothing was changed.",
     seats_invalid: "Seats taken must be a whole number, 0 or more. Nothing was changed.",
     date_must_be_yyyy_mm_dd: "A date must be a real date. Nothing was changed.",
   };

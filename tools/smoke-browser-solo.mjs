@@ -515,7 +515,7 @@ try {
   await co.page.route(`**/api/matches/${M2}/trip`, (route) => route.abort());
   await tid(co.page, "trip-book").click();
   const conf = await inner(co.page, "trip-confirm");
-  ok("it asks first, naming the vehicle and the fixture, and says a trip cannot be changed here yet", /Book SOLO WALK 1 for/.test(conf) && /Solo Walk Second XI/.test(conf) && /cannot be changed or cancelled here yet/.test(conf), conf);
+  ok("it asks first, naming the vehicle and the fixture, and says what of a trip can be changed", /Book SOLO WALK 1 for/.test(conf) && /Solo Walk Second XI/.test(conf) && /driver can be changed afterwards/.test(conf), conf);
   await tid(co.page, "trip-yes").click();
   ok("a request that never arrives is a failure in words, not a refusal", await wait(co.page, "trip-failed") && /Could not reach SCRBRD/.test(await inner(co.page, "trip-failed")) && await tid(co.page, "trip-refused").count() === 0, await inner(co.page, `trip-form-${M2}`));
   ok("...no trip is written, and what was typed is kept", (await q(`select count(*)::int as n from trip where match_id = $1`, [M2]))[0].n === 0

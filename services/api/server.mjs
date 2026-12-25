@@ -952,6 +952,7 @@ const MATCH_ROUTES = [
   // sent to anybody.
   [/^\/api\/matches\/([^/]+)\/trip$/,             "POST", trips.trip],
   [/^\/api\/trips\/([^/]+)\/mark$/,               "POST", trips.mark],
+  [/^\/api\/trips\/([^/]+)\/driver$/,             "POST", trips.driver],
   // The toss. Frozen by the database once a delivery exists.
   [/^\/api\/matches\/([^/]+)\/toss$/,              "POST", toss.record],
   // One match's toss, which is what the pad reads (not every fixture's).

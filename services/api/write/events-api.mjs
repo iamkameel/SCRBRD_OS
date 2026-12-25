@@ -2013,6 +2013,29 @@ export function transportRoutes({ pool, secret }) {
       });
     }),
 
+    // POST /trips/:id/driver { driverId | null }
+    //
+    // Who drives, named or changed on a trip already booked, until the bus has
+    // left. The trip's own update policy (transport.manage) decides the row, and
+    // he must be on the list the caller is offered (school_drivers(), db/229).
+    // A lapsed clearance is refused by trip_driver_cleared(), as at the booking.
+    driver: handle(async (req) => {
+      const driverId = req.body?.driverId || null;
+      return runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+        const t = (await client.query(`select school_id, departed_at, cancelled_at from trip where id = $1`, [req.params.id])).rows[0];
+        if (!t) throw err("no_such_trip", 404);
+        if (t.cancelled_at) throw err("trip_cancelled", 409);
+        if (t.departed_at) throw err("already_departed", 409);
+        if (driverId && !(await client.query(`select 1 from school_drivers() d where d.id = $1 and d.school_id = $2`, [driverId, t.school_id])).rowCount) {
+          throw err("driver_not_offered", 403);
+        }
+        const r = await client.query(`update trip set driver_id = $2 where id = $1 and departed_at is null and cancelled_at is null returning id, driver_id`,
+                                     [req.params.id, driverId]);
+        if (!r.rowCount) throw err("not_permitted", 403);
+        return r.rows[0];
+      });
+    }),
+
     // POST /trips/:id/mark { event: "departed" | "arrived" }
     mark: handle(async (req) => {
       const event = req.body?.event;
