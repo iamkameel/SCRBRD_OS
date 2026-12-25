@@ -161,7 +161,7 @@ async function told(email, subject) {
 const S1 = "7a717000-0000-0000-0000-0000000230a1", S2 = "7a717000-0000-0000-0000-0000000230a2";
 const G1 = "ffffffff-0000-0000-0000-0000000230a1";
 const STAFF = "7a717000-0000-0000-0000-0000000230b1", MUM = "7a717000-0000-0000-0000-0000000230b2";
-const HEADS = "7a717000-0000-0000-0000-0000000230b3", DRIVER = "parent.whitfield@example.invalid";
+const HEADS = "7a717000-0000-0000-0000-0000000230b3", DRIVES = "7a717000-0000-0000-0000-0000000230b4", DRIVER = "walk.driver@example.invalid";
 const ROLE = "7a717000-0000-0000-0000-0000000230c2", LINK = "7a717000-0000-0000-0000-0000000230d2", CLAIM = "7a717000-0000-0000-0000-0000000230e2";
 const AGAIN = "A parent link you read is to be read again";
 const AGAIN2 = "A parent link you checked is to be checked again";
@@ -169,9 +169,7 @@ const COACH = "coach2@example.invalid";
 async function cleanup() {
   await q(`delete from notification where title = any($1)`, [[AGAIN, AGAIN2]]);
   await q(`delete from guardian_link_reading where $1 = any(made)`, [LINK]);
-  await q(`delete from app_user where id = any($1)`, [[STAFF, MUM, HEADS]]);
-  await q(`delete from adult_clearance where person_id = (select id from app_user where email = $1)`, [DRIVER]);
-  await q(`delete from lift_driver_declaration where person_id = (select id from app_user where email = $1)`, [DRIVER]);
+  await q(`delete from app_user where id = any($1)`, [[STAFF, MUM, HEADS, DRIVES]]);
   // The lift club as it was: this walk's policy and switch go, and the one it withdrew stands again.
   if ((await q(`delete from lift_policy where body like 'Families arrange lifts between them. %' returning id`)).length) {
     await q(`update lift_policy set withdrawn_at = null, withdrawn_by = null where id = (select id from lift_policy where school_id = $1 order by version desc limit 1)`, [SCHOOL]);
@@ -417,7 +415,11 @@ try {
   await p5.ctx.close();
   // ── 6. The safeguarding officer, and a parent who drives ────────
   group("6. The safeguarding officer records the checks of a parent who offers lifts");
-  const driver = await idOf(DRIVER);
+  const driver = DRIVES;
+  await q(`insert into app_user (id, school_id, email, name, role) values ($1, $2, $3, 'Walk Driver', 'guardian')`, [DRIVES, SCHOOL, DRIVER]);
+  await q(`with a as (insert into role_assignment (person_id, role, school_id, created_by) values ($1, 'guardian', $2, $3) returning id)
+           insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, created_by, consent_state, consent_version, consent_at)
+           select a.id, $4, 'parent', 'verified', $3, now(), $3, 'granted', 'popia-2026-01', now() from a`, [DRIVES, SCHOOL, head, BOY]);
   await q(`insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'put-right-here: ' || clock_timestamp()::text)
            on conflict (key, school_id) do update set granted = true, note = excluded.note`, [SCHOOL]);
   const signed = await fetch(`${API}/api/lifts/policy`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${hTok}` },
