@@ -249,7 +249,7 @@ function WideSheet({onConfirm,onClose,edition=3,wins=false}){
                 border:`1px solid ${runs===r?D.orange+"77":D.border}`,
                 background:runs===r?`${D.orange}1a`:D.surf2,
                 color:runs===r?D.orange:D.textMuted,transition:"background-color .2s, border-color .2s, color .2s, transform 150ms ease-out",
-              }}>{r}</button>
+              }}>{`+${r}`}</button>
             ))}
           </div>
           <div style={{marginTop:"6px",color:D.textMuted,fontSize:"12px",fontFamily:D.body}}>
@@ -1210,7 +1210,6 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
         {/* Who is keeping (SCRBRD-126): asked with the opening bowler and at
             each over's start, never in the way of the bowler. A change
             mid-over is the pad menu's "Change keeper". */}
-        {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
         {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} onKeeper={onKeeper}/>}
         {midOver&&(
           <div data-testid="bowler-change-reason" style={{marginBottom:"14px"}}>
@@ -1292,6 +1291,8 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             </div>
           )}
         </div>
+        {/* Under the bowlers, never first: the next bowler is what this sheet is for. */}
+        {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
         {footer&&<p data-testid="bowling-footer" style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.4,color:T.content.secondary,margin:"0 0 12px"}}>{footer}</p>}
         {/* Manual entry fallback. On an end whose coach named the side
             (scorer/side.js mayType) it waits behind the deliberate way out:
@@ -1324,7 +1325,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
  * and from nothing when nothing was, so a scorer who presses Start without
  * touching it changes nothing about how the match reads.
  */
-function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=null,rain=false,propose=null,why="offline",onClose,onStart,title="Innings break",startLabel="Start 2nd Innings →",lead=null}){
+function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=null,rain=false,propose=null,why="offline",onClose,onStart,title="Innings break",startLabel="Start 2nd Innings →",lead=null,undo=null}){
   const[profile,setProfile]=useState(declared);
   // ── SCRBRD-130 R1: the umpires' figures for the chase (design §1, §2.2) ──
   // After rain cut the first innings, or when the interval was lost, the
@@ -1394,6 +1395,7 @@ function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=nu
         </div>
         <Btn variant="primary" size="lg" disabled={!figuresOk} sx={{borderRadius:D.md,minWidth:"220px"}} data-testid="innings2-start"
           onClick={()=>figuresOk&&onStart(profile,umpires?{overs:ovN,target:tgN}:null)}>{startLabel}</Btn>
+        {undo}
       </div>
     </Sheet>
   );
@@ -1464,7 +1466,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
           </div>
           {absentWords(inn)&&<div data-testid="review-absent" style={{fontFamily:T.type.body,fontSize:"14px",color:T.content.secondary,marginTop:"8px"}}>{absentWords(inn)}</div>}
         </div>
-        {onCall&&<UmpireCalls calls={calls} onCall={onCall}/>}
+        {onCall&&<UmpireCalls calls={calls} onCall={onCall} last={inn?.endReason===INNINGS_END_REASON.OVERS}/>}
 
         <Lbl sx={{marginBottom:"4px"}}>At the crease</Lbl>
         {notOut.length===0
@@ -1510,7 +1512,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
           </Btn>}
         </div>
         <div style={{fontFamily:T.type.body,fontSize:"12px",color:T.content.tertiary,textAlign:"center",marginTop:"10px",lineHeight:1.4}}>
-          Once closed, changing this innings needs a correction the scorer cannot approve alone.
+          You can undo this until the next innings starts or the result is confirmed. After that it needs a correction somebody else approves.
         </div>
       </div>
     </Sheet>
@@ -1527,7 +1529,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
  * follow-on (Law 14; offered only when the side that batted first leads).
  * `plan(followOn)` is twoInnings.js nextInningsPlan() for this innings.
  */
-function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,declared=null,onClose,onStart}){
+function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,declared=null,undo=null,onClose,onStart}){
   const[profile,setProfile]=useState(declared);
   const[followOn,setFollowOn]=useState(false);
   const p=plan(followOn);
@@ -1558,6 +1560,7 @@ function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,d
         </div>
         <Btn variant="primary" size="lg" disabled={!p} sx={{borderRadius:D.md,minWidth:"220px"}} data-testid="next-innings-start"
           onClick={()=>p&&onStart(profile,followOn)}>{`Start innings ${inningsNo} →`}</Btn>
+        {undo}
       </div>
     </Sheet>
   );

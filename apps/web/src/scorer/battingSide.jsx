@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OVER_CALL } from "@scrbrd/scoring";
 import { T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { Sheet } from "./ui.jsx";
@@ -15,12 +16,18 @@ const key = (/** @type {boolean} */ strong) => ({
 });
 const smallOf = () => ({ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, margin: 0 });
 
-/** The umpire's word on the over's count, on the new-over sheet and the innings' review. */
-export function UmpireCalls({ calls, onCall }) {
+/**
+ * The umpire's word on the over's count, on the new-over sheet and the innings'
+ * review. `last` is the review of an innings that ended on its overs: the
+ * question comes first, because closing it is the next thing he will tap.
+ */
+export function UmpireCalls({ calls, onCall, last = false }) {
   useTheme();   // read from T as it draws
   if (!calls?.oneMore && !calls?.over) return null;
   return (
     <div data-testid="umpire-calls" style={{ display: "grid", gap: "8px", marginBottom: "14px" }}>
+      {last && calls.oneMore && <p data-testid="review-over-ask" style={{ ...smallOf(), fontSize: "15px", color: T.content.primary }}>
+        Has the umpire called over? If he bowls another ball, tap One more ball before you close.</p>}
       {calls.oneMore && (
         <button type="button" data-testid="one-more-ball" className="pressBtn" style={key(false)} onClick={() => onCall(calls.oneMore)}>
           One more ball in this over
@@ -33,6 +40,72 @@ export function UmpireCalls({ calls, onCall }) {
           <span style={{ ...smallOf(), display: "block", fontWeight: 400 }}>It counts as a whole over.</span>
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * What he is asked before the umpire's word goes in the book: a missed ball
+ * looks the same as a short over, and one more ball puts the last bowler on again.
+ * @param {{call: string}} ev @param {any} inn @param {string} bowlerName
+ */
+export function umpireAskWords(ev, inn, bowlerName) {
+  if (ev.call === OVER_CALL.ONE_MORE) {
+    return { title: "One more ball", yes: "Yes, one more ball", no: "No, the over is done",
+      ask: `Is the umpire having one more ball in over ${Math.ceil((inn?.balls ?? 0) / 6)}? ${bowlerName} bowls it. Tap this only if he is.` };
+  }
+  const n = (inn?.balls ?? 0) % 6;
+  return { title: "The umpire called over", yes: "Yes, he called over", no: "No, not yet",
+    ask: inn?.overReopened ? "The umpire was having one more ball. Did he call over without it?"
+      : `This over has ${n} ${n === 1 ? "ball" : "balls"}. Did the umpire call it early? If you missed a ball, key it first.` };
+}
+
+/** The read-back itself, from the menu, the new-over sheet and the review. */
+export function UmpireAskSheet({ ev, inn, bowlerName, onYes, onNo }) {
+  useTheme();   // read from T as it draws
+  const w = umpireAskWords(ev, inn, bowlerName);
+  return (
+    <Sheet title={w.title} onClose={onNo}>
+      <div data-testid="umpire-ask" style={{ display: "grid", gap: "10px", paddingTop: "12px" }}>
+        <p data-testid="umpire-ask-words" style={{ ...smallOf(), fontSize: "16px", color: T.content.primary }}>{w.ask}</p>
+        <button type="button" data-testid="umpire-ask-no" className="pressBtn" style={{ ...key(false), textAlign: "center" }} onClick={onNo}>{w.no}</button>
+        <button type="button" data-testid="umpire-ask-yes" className="pressBtn" style={{ ...key(true), textAlign: "center" }} onClick={onYes}>{w.yes}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Above the keys while the umpire has a ball to come in an over that had closed. */
+export function ExtraBallLine({ inn, bowlerName }) {
+  useTheme();   // read from T as it draws
+  if (!inn?.overReopened || inn.complete) return null;
+  return <p role="status" data-testid="extra-ball-line" style={{ ...smallOf(), fontSize: "15px", color: T.content.primary, padding: "8px 12px", marginBottom: "8px",
+    border: `1px solid ${T.content.primary}`, borderRadius: T.radius.md }}>The umpire&apos;s extra ball. {bowlerName} bowls it. Undo if not.</p>;
+}
+
+/** Before ball one, over the opening bowler's list: the wrong boy on strike is every figure of the first over. */
+export function FacesFirst({ striker, other, onSwap }) {
+  useTheme();   // read from T as it draws
+  if (!striker || !other) return null;
+  return (
+    <div data-testid="faces-first" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px 12px", marginBottom: "14px" }}>
+      <p role="status" style={{ ...smallOf(), fontSize: "15px", color: T.content.primary, flex: "1 1 180px", overflowWrap: "anywhere" }}>{striker} faces the first ball. Right?</p>
+      <button type="button" data-testid="faces-first-swap" className="pressBtn" style={{ ...key(false), width: "auto", overflowWrap: "anywhere" }} onClick={onSwap}>No, {other} does</button>
+    </div>
+  );
+}
+
+/** Undo for "That is right — close the innings", on the break and the result. */
+export function TakeBackClose({ onTakeBack, busy = false, said = null }) {
+  useTheme();   // read from T as it draws
+  if (!onTakeBack && !said) return null;
+  return (
+    <div style={{ display: "grid", gap: "8px", justifyItems: "center", margin: "16px auto 0", maxWidth: "360px" }}>
+      {onTakeBack && <button type="button" data-testid="take-back-close" disabled={busy} className="pressBtn" style={{ ...key(false), textAlign: "center" }} onClick={onTakeBack}>
+        Undo: closing the innings
+        <span style={{ ...smallOf(), display: "block", fontWeight: 400 }}>If the umpire has another ball, or a figure is wrong.</span>
+      </button>}
+      {said && <p role="status" data-testid="take-back-said" style={{ ...smallOf(), fontSize: "15px", color: T.content.primary, textAlign: "center" }}>{said}</p>}
     </div>
   );
 }
