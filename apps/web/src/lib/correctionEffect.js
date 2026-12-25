@@ -60,12 +60,16 @@ const bowl = (/** @type {any} */ b) => `${oversOf(b.balls)}-${b.maidens ?? 0}-${
  * result (effectOf()), the over that is now longer or shorter than six, the
  * target, a chase won earlier, and each boy's figures.
  * @param {{match: any, events: any[], fold?: any, amendment: {targetKey: string, asked?: any}}} o
- * @returns {{ok: boolean, words: string[], ball: string | null, faced: string | null}}
+ * @returns {{ok: boolean, words: string[], changes: boolean, ball: string | null, faced: string | null}}
  */
 export function correctionWords({ match, events, fold = {}, amendment }) {
   const c = correctedLog(events, fold, amendment);
-  if (!c.ok) return { ok: false, words: [c.text], ball: null, faced: null };
-  const words = [...effectOf({ match, events, fold, after: c.events }).words];
+  // One from before requests said it: the question is for whoever asked, not for whoever decides.
+  if (!c.ok && amendment.asked == null) c.text = "The request does not say what the ball should have been. Decline it, and it can be asked for again from the Match Centre";
+  if (!c.ok) return { ok: false, words: [c.text], changes: false, ball: null, faced: null };
+  // The result first: it is what somebody deciding in a hurry must not miss.
+  const { words: told, result } = effectOf({ match, events, fold, after: c.events });
+  const words = [told[told.length - 1], ...told.slice(0, -1)];
   const a = deriveMatch(events, fold), b = deriveMatch(c.events, fold);
   const patches = Object.values(Object.assign({}, ...c.voids.map((v) => v.plan.patch)));
   const target = events.find((e) => e.id === amendment.targetKey);
@@ -89,7 +93,7 @@ export function correctionWords({ match, events, fold = {}, amendment }) {
   }
   const line = amendment.asked?.replacement ? deriveCommentary(c.events, { ctx: fold }).find((l) => l.key === `e:${amendment.targetKey}`) : null;
   const faced = amendment.asked?.facedNext;
-  return { ok: true, words, ball: line?.text ?? null, faced: faced ? inn?.batsmen?.find((z) => z.id === faced)?.name ?? null : null };
+  return { ok: true, words, changes: result.changes, ball: line?.text ?? null, faced: faced ? inn?.batsmen?.find((z) => z.id === faced)?.name ?? null : null };
 }
 
 /**

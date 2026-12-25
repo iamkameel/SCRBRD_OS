@@ -189,6 +189,7 @@ try {
   ok("one of the choices is that it was never bowled", kinds.includes("It was never bowled"), kinds);
   await tid(sc.page, "mc-confirm-kind").selectOption("run");
   await tid(sc.page, "mc-confirm-reason").fill(REASON);
+  ok("the runs are his to say: not a dot because nobody looked", await tid(sc.page, "mc-confirm-submit").isDisabled());
   // A three turns the strike round: the server says so, and he is asked who faced next, by name.
   await tid(sc.page, "mc-confirm-runs").selectOption("3");
   await tid(sc.page, "mc-confirm-submit").click();
@@ -199,6 +200,8 @@ try {
   await fits(sc.page, "mc-confirm-form", "ask");
   // It was a dot: nobody's strike turns, so nobody is asked.
   await tid(sc.page, "mc-confirm-runs").selectOption("0");
+  ok("it is read back before he sends it: the ball in the book, and a dot", /In the book: 0\.1 · .*four.*You are asking for: a dot/is.test(await tid(sc.page, "mc-confirm-readback").innerText().catch(() => "")),
+    await tid(sc.page, "mc-confirm-readback").innerText().catch(() => "∅"));
   ok("changed to a dot, the question goes", await tid(sc.page, "mc-confirm-faced").count() === 0);
   await tid(sc.page, "mc-confirm-submit").click();
   ok("filed: 'with the director of sport … does not change the score until it is approved'",
@@ -255,6 +258,7 @@ try {
   ok("what it should have been, in the commentary's words, and what moves", /Should be: .*(no run|dot)/i.test(row) && row.includes("What moves:"), row);
   const eff = await tid(ds.page, `corr-effect-${asked}`).innerText().catch(() => "");
   ok("the effect, folded: the innings before → after, and the result", /\d+\/\d+ \(.+\) → \d+\/\d+/.test(eff) && /Result (unchanged|changes)/.test(eff), eff);
+  ok("...the result first", /^Result (unchanged|changes)/.test(eff.trim()), eff);
   ok("...and whose figures: the batter's and the bowler's, by name", /\S+: \d+ \(\d+\).* → \d+ \(\d+\)/.test(eff) && /\S+: [\d.]+-\d+-\d+-\d+ → [\d.]+-\d+-\d+-\d+/.test(eff), eff);
   await fits(ds.page, "corrections-sheet", "approve");
   ok("no Approve on her own request", await tid(ds.page, `corr-approve-${OWN}`).count() === 0 && await tid(ds.page, `corr-mine-${OWN}`).count() === 1);

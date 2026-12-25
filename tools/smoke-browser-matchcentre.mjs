@@ -1463,6 +1463,7 @@ try {
   ok(`a delivery to name (${delivered - 1} on the log)`, delivered > 1);
   await tid(sc.page, "mc-confirm-delivery").selectOption({ index: 1 });
   await tid(sc.page, "mc-confirm-kind").selectOption("run");
+  await tid(sc.page, "mc-confirm-runs").selectOption("0");
   await tid(sc.page, "mc-confirm-reason").fill("Smoke walk: this ball was never bowled the way the sheet has it.");
   await tid(sc.page, "mc-confirm-submit").click();
   ok("filed, and says so", await until(sc.page, () => /with the director of sport .*until it is approved/i.test(document.querySelector('[data-testid="mc-confirm-said"]')?.textContent ?? ""), 6000),

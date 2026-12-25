@@ -27,6 +27,8 @@ const OUTS = ["bowled", "caught", "lbw", "run_out", "stumped", "hit_wicket"];
 /** The runs each kind can carry; a wide's and a no-ball's are beside its own one. */
 const RUNS = { [BALL_TYPE.RUN]: [0, 1, 2, 3, 4, 5, 6, 7], [BALL_TYPE.WIDE]: [0, 1, 2, 3, 4], [BALL_TYPE.NO_BALL]: [0, 1, 2, 3, 4, 5, 6],
   [BALL_TYPE.BYE]: [1, 2, 3, 4, 5], [BALL_TYPE.LEG_BYE]: [1, 2, 3, 4, 5], [BALL_TYPE.WICKET]: [0, 1, 2, 3] };
+/** Kinds that need no runs said: the rest start unchosen, so a ball is never a dot because nobody looked. */
+const OWN = new Set([BALL_TYPE.WIDE, BALL_TYPE.NO_BALL, BALL_TYPE.WICKET, NEVER]);
 const REFUSED = {
   target_required: "Choose a delivery first.",
   reason_required: "Say what is wrong with it.",
@@ -45,10 +47,10 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
   const [innIdx, setInnIdx] = useState(Math.max(0, innings.length - 1));
   const [targetKey, setTargetKey] = useState("");
   const [kind, setKind] = useState("");
-  const [runs, setRuns] = useState(0);
+  const [runs, setRuns] = useState(/** @type {number | ""} */ (""));
   const [ran, setRan] = useState(false);
   const [offBat, setOffBat] = useState("bat");
-  const [how, setHow] = useState("bowled");
+  const [how, setHow] = useState("");
   const [who, setWho] = useState("");
   const [fielder, setFielder] = useState("");
   const [reason, setReason] = useState("");
@@ -69,8 +71,18 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
   // Anything changed asks the question of who faced next afresh.
   const change = (set) => (e) => { set(e?.target ? (e.target.type === "checkbox" ? e.target.checked : e.target.value) : e); setNext(null); setFaced(""); setSaid(null); };
   const pick = (e) => { change(setTargetKey)(e); choose(""); };
-  const choose = (k) => { change(setKind)(k); setRuns(RUNS[k]?.[0] ?? 0); setRan(false); setOffBat("bat"); };
-  const ready = targetKey && kind && reason.trim() && (!wicket || how !== "run_out" || who) && (!next || faced);
+  const choose = (k) => { change(setKind)(k); setRuns(OWN.has(k) ? 0 : ""); setRan(false); setOffBat("bat"); setHow(""); setWho(""); };
+  const ready = targetKey && kind && runs !== "" && reason.trim() && (!wicket || (how && (how !== "run_out" || who))) && (!next || faced);
+
+  // Read back before it is sent: the one he picked, as the book has it, and what he is asking for.
+  const chosen = options.find((o) => o.targetKey === targetKey);
+  const plus = (/** @type {string} */ name) => (runs ? `${name}, and ${runs} more` : name);
+  const asksFor = !kind || runs === "" ? null
+    : kind === NEVER ? (ball ? "taken out: it was never bowled" : "taken out: it did not happen")
+      : kind === BALL_TYPE.RUN ? (runs === 0 ? "a dot" : `${runs} off the bat${ran && Number(runs) >= 4 ? ", all run" : ""}`)
+        : kind === BALL_TYPE.WIDE ? plus("a wide") : kind === BALL_TYPE.NO_BALL ? plus("a no-ball")
+          : wicket ? (how ? `${how === "run_out" && who ? `${nameOf(who)} ` : "a wicket, "}${DISMISSAL_LABEL[how]}${runs ? `, after ${runs}` : ""}` : null)
+            : `${runs} ${kind === BALL_TYPE.BYE ? (runs === 1 ? "bye" : "byes") : runs === 1 ? "leg bye" : "leg byes"}`;
 
   const submit = async () => {
     setBusy(true); setSaid(null);
@@ -120,7 +132,8 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
       )}
       {targetKey && RUNS[kind] && (
         <label style={label()}>{kind === BALL_TYPE.WIDE || kind === BALL_TYPE.NO_BALL ? "Runs besides the one for it" : wicket ? "Runs completed first" : "Runs"}
-          <select data-testid="mc-confirm-runs" value={runs} onChange={(e) => change(setRuns)(Number(e.target.value))} style={field()}>
+          <select data-testid="mc-confirm-runs" value={runs} onChange={(e) => change(setRuns)(e.target.value === "" ? "" : Number(e.target.value))} style={field()}>
+            {!OWN.has(kind) && <option value="">Choose</option>}
             {RUNS[kind].map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
@@ -141,6 +154,7 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
       {targetKey && wicket && (
         <label style={label()}>How out
           <select data-testid="mc-confirm-how" value={how} onChange={change(setHow)} style={field()}>
+            <option value="">Choose</option>
             {OUTS.map((d) => <option key={d} value={d}>{DISMISSAL_LABEL[d]}</option>)}
           </select>
         </label>
@@ -175,6 +189,12 @@ export function AskCorrection({ match, commentary, innings, onFiled = null, butt
             </label>
           ))}
         </fieldset>
+      )}
+      {chosen && asksFor && (
+        <p data-testid="mc-confirm-readback" style={{ ...T.role.body, margin: 0, color: T.content.primary, borderLeft: `3px solid ${T.line.normal}`, paddingLeft: T.space.sm, display: "grid", gap: "2px" }}>
+          <span>In the book: {chosen.over}.{chosen.ball} · {chosen.text}</span>
+          <strong>You are asking for: {asksFor}</strong>
+        </p>
       )}
       <button type="button" data-testid="mc-confirm-submit" disabled={busy || !ready} onClick={submit}
         className="pressBtn os-state" style={{ ...buttonStyle, opacity: busy || !ready ? 0.5 : 1, cursor: busy || !ready ? "not-allowed" : "pointer" }}>

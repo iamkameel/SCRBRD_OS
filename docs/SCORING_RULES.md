@@ -328,6 +328,8 @@ the match's lock (`scoring_amendment_plan()`), and `ball_event_live` reads them;
 row in `ball_event` never changes. A pad's undo may carry neither
 (`not_an_undo`). A request from before db/224 says only that a ball was wrong:
 it is approved where nothing else moves, and otherwise answered `moves_the_overs`.
+The start and the close of an innings are not taken out. An event recorded with no
+id is folded as it stands; a correction that would have to change one is refused.
 
 ### A value the record cannot hold is refused per event
 

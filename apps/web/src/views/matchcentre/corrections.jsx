@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { COMMENTARY_KIND } from "@scrbrd/scoring/commentary";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { clockWords } from "../../lib/corrections.js";
@@ -174,7 +175,7 @@ export function CorrectionsSheet({ match, events, fold, commentary, list, onClos
   }, [events, fold, list, lineOf]);
   const effectList = (/** @type {string} */ k) => effects.has(k) ? (
     <ul data-testid={`corr-effect-${k}`} style={{ ...small(), color: T.content.primary, paddingLeft: T.space.lg, display: "grid", gap: "2px" }}>
-      {/** @type {string[]} */ (effects.get(k)).map((w) => <li key={w}>{w}</li>)}
+      {/** @type {string[]} */ (effects.get(k)).map((w, i) => <li key={i} style={i === 0 && asks.get(k)?.changes ? { fontWeight: 600 } : undefined}>{w}</li>)}
     </ul>
   ) : null;
   const row = { display: "grid", gap: T.space.sm, padding: `${T.space.md} 0`, borderTop: `1px solid ${T.line.subtle}` };
@@ -201,7 +202,7 @@ export function CorrectionsSheet({ match, events, fold, commentary, list, onClos
               {a.reason && <p data-testid={`corr-reason-${a.id}`} style={{ ...small(), color: T.content.primary, borderLeft: `3px solid ${T.line.normal}`, paddingLeft: T.space.sm }}>{a.reason}</p>}
               <p data-testid={`corr-becomes-${a.id}`} style={{ ...small(), color: T.content.primary }}>
                 {a.asked?.replacement ? `Should be: ${asks.get(a.id)?.ball ?? "another ball"}`
-                  : a.asked?.neverBowled ? "Never bowled: approving takes it out, and nothing replaces it."
+                  : a.asked?.neverBowled ? `${line && [COMMENTARY_KIND.PENALTY, COMMENTARY_KIND.SHORT_RUNNING, COMMENTARY_KIND.RETIRE].includes(line.kind) ? "It did not happen" : "Never bowled"}: approving takes it out, and nothing replaces it.`
                     : "Approving removes this ball; nothing replaces it."}
               </p>
               {asks.get(a.id)?.faced && (
@@ -226,7 +227,8 @@ export function CorrectionsSheet({ match, events, fold, commentary, list, onClos
                 <>
                   {noteField(a.id)}
                   <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-                    <button type="button" data-testid={`corr-approve-${a.id}`} disabled={busy === a.id} onClick={() => decide(a, true)} className="pressBtn os-state" style={btn("go")}>Approve</button>
+                    {/* No Approve where the server would refuse it: what is left to do is to decline it, with a word for whoever asked. */}
+                    {asks.get(a.id)?.ok !== false && <button type="button" data-testid={`corr-approve-${a.id}`} disabled={busy === a.id} onClick={() => decide(a, true)} className="pressBtn os-state" style={btn("go")}>Approve</button>}
                     <button type="button" data-testid={`corr-decline-${a.id}`} disabled={busy === a.id} onClick={() => decide(a, false)} className="pressBtn os-state" style={btn()}>Decline</button>
                   </div>
                 </>
