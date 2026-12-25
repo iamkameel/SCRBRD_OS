@@ -22299,7 +22299,7 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- ┌── db/186 (section 162): career reads ask the free-hit question in the statement ──
 -- The thirteen views as they stood before db/186, rebuilt from db/186's own
--- views by undoing its two substitutions, and refused unless each comes out
+-- views by undoing its two substitutions (and db/218's), and refused unless each comes out
 -- exactly as the view db/186 replaced (the md5 of its normalised deparse,
 -- the hashes db/186's guard holds). Named _v186_old_<view>, security_invoker
 -- as the originals, SELECT for the application: the reference §162 holds
@@ -22323,6 +22323,11 @@ BEGIN
                          'ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)',
                          'ball_wicket_stands(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.dismissal)'),
                  'ball_event_career_free_hit', 'ball_event_career');
+    -- db/218 counts three of them by the umpire's over: undone too, so the reference stays db/186's.
+    t := replace(replace(replace(t, 'ball_is_fair(b.ball_type, b.payload)', 'ball_counts_in_over(b.ball_type, b.payload)'),
+                         'over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload) AS balls',
+                         'CASE WHEN ball_counts_in_over(b.ball_type, b.payload) THEN 1 ELSE 0 END AS balls'),
+                 '(b.kind = ANY (ARRAY[''ball''::text, ''over_call''::text]))', '(b.kind = ''ball''::text)');
     IF md5(ball_log_norm(t)) <> was->>v THEN
       RAISE EXCEPTION '§162 (setup): % undone is not the view db/186 replaced (md5 %)', v, md5(ball_log_norm(t));
     END IF;
@@ -30620,6 +30625,48 @@ EXCEPTION WHEN check_violation THEN RETURN 'refused';
 END $$ LANGUAGE plpgsql;
 -- └── db/213 (section 192) helpers ──────────────────────────────────────
 
+-- ┌── db/218 (section 198) helpers ──────────────────────────────────────
+-- A match and its log, written as the owner: rows of {k, t, v, d, b, p}, the kind,
+-- the ball's type and value, the way out, the bowler (1 or 2) and the payload.
+CREATE OR REPLACE FUNCTION _v218_match(p_opponent text, p_squad integer, p_side text, p_rows jsonb) RETURNS uuid AS $$
+DECLARE v_m uuid; r jsonb; n integer := 1; v_school uuid := '11111111-1111-1111-1111-111111111111';
+        v_who uuid := (SELECT u.id FROM app_user u WHERE u.email = 'scorer@example.invalid');
+        v_bowl uuid[] := ARRAY['aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000002']::uuid[];
+BEGIN
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (v_school, '1XI', p_opponent, now(), 'cricket', 'T20', 20, 'scheduled') RETURNING id INTO v_m;
+  INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, payload)
+  VALUES (v_m, v_school, 1, 1, 0, v_who, 'v218', 'v218-' || v_m || '-1', 1, now(), 'innings_start',
+          jsonb_strip_nulls(jsonb_build_object('battingTeam', p_opponent, 'bowlingTeam', '1XI', 'overs', 3, 'side', p_side,
+            'squad', (SELECT jsonb_agg(jsonb_build_object('id', 'P' || g, 'name', 'P' || g)) FROM generate_series(1, p_squad) g))));
+  FOR r IN SELECT * FROM jsonb_array_elements(p_rows) LOOP
+    n := n + 1;
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts,
+                            kind, ball_type, value, dismissal, bowler_id, payload)
+    VALUES (v_m, v_school, n, 1, 0, v_who, 'v218', 'v218-' || v_m || '-' || n, n, now(),
+            r->>'k', r->>'t', (r->>'v')::smallint, r->>'d', v_bowl[(r->>'b')::integer], coalesce(r->'p', '{}'::jsonb));
+  END LOOP;
+  RETURN v_m;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- n dots by one bowler, as rows for it.
+CREATE OR REPLACE FUNCTION _v218_balls(p_n integer, p_bowler integer, p_more jsonb DEFAULT '{}') RETURNS jsonb AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('k', 'ball', 't', 'run', 'v', 0, 'b', p_bowler) || p_more), '[]') FROM generate_series(1, p_n)
+$$ LANGUAGE sql IMMUTABLE;
+-- How the innings stands, as match_result() reads it, with the live score's balls and the handover's beside it.
+-- (Volatile: it sees the match the same statement has just written.)
+CREATE OR REPLACE FUNCTION _v218_says(p_match uuid) RETURNS text AS $$
+  SELECT format('%s/%s %s %s of %s · %s %s', s.runs, s.wickets, s.balls, coalesce(s.end_reason, 'open'), s.squad_size,
+                (SELECT l.legal_balls FROM match_live_score l WHERE l.match_id = p_match AND l.innings = 0),
+                (SELECT f.legal_balls FROM innings_score_as_folded(p_match, 0::smallint) f))
+    FROM innings_result_state(p_match, 0::smallint, '{}'::jsonb, true) s
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- Each over and whose: "0:1 6/5" is the first over, bowler 1's, six of the count and five bowled.
+CREATE OR REPLACE FUNCTION _v218_overs(p_match uuid) RETURNS text AS $$
+  SELECT string_agg(format('%s:%s %s/%s', o.over_no, right(o.bowler_id::text, 1), o.legal_balls, o.deliveries), ' ' ORDER BY o.over_no, o.bowler_id)
+    FROM bowler_over o WHERE o.match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/218 (section 198) helpers ──────────────────────────────────────
+
 -- ┌── db/214 (section 193) helpers ──────────────────────────────────────
 -- Notices by email. Its people are §190's kind (_v212_role(), every tag here starting
 -- m), at two schools of its own, and the notices are its own, all titled V214.
@@ -36059,7 +36106,8 @@ BEGIN
       UNION ALL SELECT 'opposition_squad', prosrc FROM pg_proc WHERE oid = 'opposition_squad(uuid)'::regprocedure
       UNION ALL SELECT 'player_bowling_by_season', pg_get_viewdef('player_bowling_by_season'::regclass)
       UNION ALL SELECT 'player_bowling_career', pg_get_viewdef('player_bowling_career'::regclass)) d
-     WHERE d.src NOT LIKE '%ball_counts_in_over(%';
+     -- by db/218's over_places() or ball_is_fair(), which ask it (§198), or by itself
+     WHERE d.src !~ '(ball_counts_in_over|over_places|ball_is_fair)\(';
     PERFORM _assert(n = 0, format('db/54 (readers): %s do(es) not count the balls of the over through ball_counts_in_over(): %s', n, coalesce(detail, '')));
     PERFORM _assert((SELECT prosrc FROM pg_proc WHERE oid = 'ball_on_free_hit(uuid,smallint,integer)'::regprocedure) LIKE '%match_free_hits_apply(p_match)%',
       'db/54 (readers): ball_on_free_hit() does not ask the match''s format');
@@ -72548,6 +72596,73 @@ $m130$;
   PERFORM _v220_nobody();
   PERFORM set_config('app.user_id', '', true);
   -- └── db/220 (section 200) ─────────────────────────────────────────
+
+
+  RAISE NOTICE '%', pg_temp._v_section('§198 The umpire''s over, and a side that isn''t eleven (db/218)');
+  -- ┌── db/218 (section 198) ─────────────────────────────────────────
+  -- 198. AN OVER IS AS THE UMPIRE COUNTED IT, AND A SIDE IS AS MANY AS IT HAD (db/218).
+  --
+  --   (rule)    which balls are of the over, and which are fair
+  --   (over)    five balls or seven, one over to the innings and to the bowler; a wide in
+  --             an over he opened again is that over's; the last over, opened again, is not over
+  --   (side)    all out when nobody is left, and only with an end empty; a named side by its
+  --             number, a boy typed in one more; a list that is no side ends nothing
+  --   (before)  a log with none of it reads as it did
+  --   (reads)   the count is asked as the reader; the public log never says who was absent
+  --
+  -- The whole of the fold against SQL is tools/smoke-umpires-over.mjs.
+  DECLARE
+    XTRA CONSTANT jsonb := '{"p": {"notInOver": "umpires_count"}}';
+    v    text;
+    m1   uuid;
+    m2   uuid;
+  BEGIN
+    -- (rule)
+    SELECT string_agg(ball_counts_in_over(t, p)::text || '/' || ball_is_fair(t, p)::text, ' ' ORDER BY k) INTO v
+      FROM (VALUES (1, 'run', '{}'::jsonb), (2, 'W', '{"notInOver": "umpires_count"}'), (3, 'run', '{"notInOver": "illegal_fielding"}'),
+                   (4, 'Wd', '{}'), (5, 'Nb', '{"notInOver": "umpires_count"}')) x(k, t, p);
+    PERFORM _assert(v = 'true/true false/true false/false false/false false/false', format('§198 (rule): %s', v));
+    PERFORM _assert((SELECT string_agg(to_over_end(g)::text, '' ORDER BY g) FROM generate_series(0, 7) g) = '05432105', '§198 (rule): the places to the over''s end');
+
+    -- (over) five balls and his call; then seven, a wide among them.
+    m1 := _v218_match('V218 Overs', 11, 'named', _v218_balls(5, 1) || '[{"k": "over_call", "b": 1, "p": {"call": "over"}}]'::jsonb
+      || _v218_balls(6, 2) || '[{"k": "over_call", "b": 2, "p": {"call": "one_more"}}, {"k": "ball", "t": "Wd", "v": 0, "b": 2}]'::jsonb
+      || _v218_balls(1, 2, XTRA) || _v218_balls(2, 1));
+    PERFORM _assert(_v218_says(m1) = '1/0 14 open of 11 · 14 14', format('§198 (over): %s', _v218_says(m1)));
+    PERFORM _assert(_v218_overs(m1) = '0:1 6/5 1:2 6/8 2:1 2/2', format('§198 (over): whose overs: %s', _v218_overs(m1)));
+    m2 := _v218_match('V218 Last over', 11, 'named', _v218_balls(18, 1) || '[{"k": "over_call", "b": 1, "p": {"call": "one_more"}}]'::jsonb);
+    PERFORM _assert(_v218_says(m2) = '0/0 18 open of 11 · 18 18', format('§198 (over): the last over, opened again: %s', _v218_says(m2)));
+
+    -- (side)
+    m2 := _v218_match('V218 Nobody left', 11, 'named', '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}},
+      {"k": "ball", "t": "W", "v": 0, "d": "bowled", "b": 1}, {"k": "batting_side", "p": {"last": true, "absent": ["P3"]}}]');
+    PERFORM _assert(_v218_says(m2) = '0/1 1 all_out of 11 · 1 1', format('§198 (side): nobody left: %s', _v218_says(m2)));
+    m2 := _v218_match('V218 Two in', 11, 'named', '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}}, {"k": "batting_side", "p": {"last": true}}]');
+    PERFORM _assert(_v218_says(m2) = '0/0 0 open of 11 · 0 0', format('§198 (side): with two in, it is not over: %s', _v218_says(m2)));
+    SELECT string_agg(_v218_says(_v218_match('V218 Side ' || x.k, x.n, x.side,
+             '[{"k": "batters", "p": {"striker": "P1", "nonStriker": "P2"}}, {"k": "ball", "t": "W", "v": 0, "d": "bowled", "b": 1}]'::jsonb || x.more)), ' | ' ORDER BY x.k) INTO v
+      FROM (VALUES (1, 2, 'named', '[]'::jsonb), (2, 2, 'listed', '[]'), (3, 2, NULL, '[]'), (4, 2, NULL, '[{"k": "batters", "p": {"striker": "Typed"}}]'),
+                   (5, 2, 'named', '[{"k": "batters", "p": {"striker": "Typed"}}]'), (6, 11, 'named', '[{"k": "batting_side", "p": {"size": 2}}]')) x(k, n, side, more);
+    PERFORM _assert(v = '0/1 1 all_out of 2 · 1 1 | 0/1 1 open of 11 · 1 1 | 0/1 1 all_out of 2 · 1 1 | 0/1 1 all_out of 2 · 1 1 | 0/1 1 open of 3 · 1 1 | 0/1 1 all_out of 2 · 1 1',
+      format('§198 (side): named, listed, unsaid, unsaid and typed, named and typed, said to be two: %s', v));
+
+    -- (before)
+    PERFORM _assert(_v212_sql($q$SELECT count(*) FROM ball_event_live b WHERE b.kind <> 'over_call' AND coalesce(b.payload->>'notInOver', '') <> 'umpires_count'
+        AND over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload)
+         <> CASE WHEN b.kind = 'ball' AND b.ball_type NOT IN ('Wd', 'Nb') AND coalesce(b.payload->>'notInOver', '') = '' THEN 1 ELSE 0 END$q$) = '0',
+      '§198 (before): a row with none of it moves the count by other than it did');
+
+    -- (reads) a stranger learns nothing from the count, and the public log is silent about an absent boy.
+    PERFORM _as('00000000-0000-0000-0000-000000000000');
+    PERFORM _assert(over_places(m1, 0::smallint, 7, 'over_call', NULL, '{"call": "over"}') = 0, '§198 (reads): the count of a log he cannot read');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT position('''absent''' IN p.prosrc) = 0 AND position('''over_call'', ''batting_side''' IN p.prosrc) > 0
+                       FROM pg_proc p WHERE p.oid = 'public_match_log(uuid,integer)'::regprocedure),
+      '§198 (reads): the public log selects who was absent, or not the two events');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  PERFORM set_config('app.scope', '', true);
+  -- └── db/218 (section 198) ─────────────────────────────────────────
 
 
   RAISE NOTICE '%', pg_temp._v_section_summary();

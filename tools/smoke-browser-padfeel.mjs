@@ -465,7 +465,7 @@ try {
   await page.waitForTimeout(500);
   const cause = (await tid("scoring-blocked-cause").innerText().catch(() => "")).trim();
   ok(`the scorer who tried a seventh ball, thinking the over not done, is told what probably happened ("${cause}")`,
-     cause === `${delivered + 1} balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice?`);
+     cause === `${delivered + 1} balls in this over? Six legal balls are already recorded in over 1. Was one of them a wide or no-ball, or a ball keyed twice? If the umpire is allowing another, tap One more ball in this over.`);
   ok("...under the reason, with no clause number", /Can't score yet/.test(await tid("scoring-blocked").innerText()) && !/\bLaw\b|\d+\.\d+\.\d/.test(cause));
   await tap("scoring-blocked-fix");
   await page.waitForTimeout(400);
@@ -547,7 +547,8 @@ try {
      menu.map((g) => `${g.title}: ${g.ids.join(" ")}`).join(" · "));
   ok("...On the field: changed ends, retired hurt, keeper, not a boundary, penalty, short run, suspended",
      idsOf("On the field") === "pad-changed-ends,pad-retire-hurt,pad-keeper,pad-not-boundary,pad-penalty,pad-short-run,pad-suspend", idsOf("On the field"));
-  ok("...The innings: play stopped, drinks, revise", idsOf("The innings") === "pad-play-stopped,pad-drinks,revise-innings", idsOf("The innings"));
+  ok("...The innings: the umpire's over (one is under way), play stopped, drinks, revise, the side",
+     idsOf("The innings") === "pad-umpire-over,pad-play-stopped,pad-drinks,revise-innings,pad-side", idsOf("The innings"));
   ok("...This match: the captains", idsOf("This match") === "pad-captains", idsOf("This match"));
   ok("...This phone: Basic Scoring, Pro mode, Say each ball, Display and feel", idsOf("This phone") === "pad-basic-scoring,pad-pro-mode,pad-say,pad-display", idsOf("This phone"));
   ok("...every row 48 or more", menu.every((g) => g.short === 0), menu.map((g) => `${g.title}:${g.short}`).join());

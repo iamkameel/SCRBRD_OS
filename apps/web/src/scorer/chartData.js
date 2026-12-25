@@ -1,4 +1,4 @@
-import { KIND, ballsOfFow, countsInOver, foldSteps, isLegal, penaltyCredits } from "@scrbrd/scoring";
+import { KIND, ballsOfFow, foldSteps, isLegal, penaltyCredits, placesOf } from "@scrbrd/scoring";
 import { isOut } from "./format.js";
 
 /**
@@ -149,7 +149,8 @@ export function projectInnings(inn, { events = null, opening = null, overs } = {
     const r = deliveryRuns(b);
     const ov = bar(over);
     ov.runs += r;
-    if (countsInOver(b)) { x += 1; ov.balls += 1; }
+    const on = placesOf(b);
+    x += on; ov.balls += on;
     if (isOut(b)) ov.wickets += 1;
     runs += r;
     lastOver = over;

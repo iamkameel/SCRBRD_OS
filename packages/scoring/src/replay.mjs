@@ -37,6 +37,7 @@ import { superOverNumber } from "./events.mjs";
 import { KIND, BALL_TYPE, isLegal, normaliseDismissal, chargedToBowler, standsOnFreeHit, DISMISSAL, DISMISSAL_LABEL, INNINGS_END_REASON, DERIVED_END_REASONS, RETIREMENT_DISMISSAL, RUN_OUT_END, SUSPENSION_SCOPE, runsOffBat, inningsEnd } from "./events.mjs";
 import { NB_RUNS, runsToBowler, boundaryHit, givesFreeHit } from "./events.mjs";
 import { countsInOver, FACES_NEXT, isWicketBall, fieldersFit } from "./events.mjs";
+import { OVER_CALL, isFairBall, isUmpiresBall, toOverEnd } from "./events.mjs";
 import { lawsEdition, LAWS_EDITION } from "./edition.mjs";
 import { conditionsOf, freeHit, oversPerInnings } from "./conditions.mjs";
 import { CAPTURE_PROFILE } from "./placement.mjs";
@@ -103,8 +104,12 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  *   over: number,
  *   ballInOver: number,
  *   freeHitSaved?: boolean,
+ *   places?: number,
  *   keeperId?: string,
  * }} BallLogEntry
+ *
+ * `places` is what the umpire's word added to the count when this ball turned
+ * out to be the over's last (toOverEnd(), Law 17.5): placesOf() reads it.
  *
  * `keeperId` is the wicket-keeper when the delivery was bowled (SCRBRD-126):
  * present only once a `keeper` event has named one, so every entry of a log
@@ -141,7 +146,9 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  * @property {number | null} target
  * @property {number} runs
  * @property {number} wickets
- * @property {number} balls          legal deliveries
+ * @property {number} balls          the place reached in the innings: overs x 6 + the ball of
+ *   the over. The legal deliveries, but where the umpire's count ended an over
+ *   (OVER_CALL, Law 17.5): five balls or seven, that over is six of these
  * @property {{wide: number, noBall: number, bye: number, legBye: number, penalty: number}} extras
  *   `penalty` is every penalty run in this innings' total: those awarded to
  *   the batting side here, and `penaltyCarried`. (See SUMMARY_NULLS.)
@@ -186,7 +193,15 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  * @property {{bat1: string, bat2: string, runs: number, balls: number, wicket: number}[]} partnerships
  * @property {{runs: number, balls: number, bat1: string | null, bat2: string | null}} curPartner
  * @property {BallLogEntry[]} ballLog
- * @property {{over: number, balls: BallLogEntry[]}[]} overLog
+ * @property {{over: number, balls: BallLogEntry[], called?: true}[]} overLog  `called`: the
+ *   umpire's count, not the sixth ball, ended it
+ * @property {boolean} overReopened  the umpire has one more ball to come in the over just closed
+ * @property {{over: number, call: string, balls: number}[]} overCalls  what he said of an over's
+ *   count, in order: the 0-based over and the fair balls bowled in it when he said it
+ * @property {number} sideSize       how many the batting side has (Law 13.4; wicketsToEnd())
+ * @property {"named" | "listed" | null} side  what its list is (SideList), or null: never said
+ * @property {{id: string, name: string}[]} absent  those on the list who are not there: never out
+ * @property {boolean} lastIn        nobody is left to come in, the scorer said, with an end empty
  * @property {string | null} striker
  * @property {string | null} nonStriker
  * @property {string | null | undefined} bowler
@@ -360,7 +375,19 @@ export function isMidOver(inn) {
   if (inn?.bowler == null) return false;
   const log = inn.ballLog ?? [];
   const last = log[log.length - 1];
-  return last != null && last.over === Math.floor((inn.balls ?? 0) / 6);
+  return last != null && last.over === overOf(inn);
+}
+
+/**
+ * The 0-based over the next delivery is in: the one after the last to end, or
+ * the one the umpire has another ball to come in (inn.overReopened).
+ * @param {{balls?: number, overReopened?: boolean} | null | undefined} inn
+ * @returns {number}
+ */
+export function overOf(inn) {
+  const balls = inn?.balls ?? 0;
+  const over = Math.floor(balls / 6);
+  return inn?.overReopened && balls % 6 === 0 && over > 0 ? over - 1 : over;
 }
 
 /**
@@ -431,6 +458,9 @@ function inningsFolder(ctx = {}, carried = 0) {
     batsmen: [], bowlers: [], fow: [], nonBallWickets: [], bowlerChanges: [], suspensions: [], retirements: [], resumedWithConsent: [],
     partnerships: [], curPartner: { runs: 0, balls: 0, bat1: null, bat2: null },
     ballLog: [], overLog: [],
+    // The umpire's count of an over (Law 17.5) and the side as it is (13.4).
+    overReopened: false, overCalls: [],
+    sideSize: 11, side: null, absent: [], lastIn: false,
 
     striker: null, nonStriker: null, bowler: null,
     // The wicket-keeper (SCRBRD-126): state, as the bowler is, set by a
@@ -589,7 +619,7 @@ function inningsFolder(ctx = {}, carried = 0) {
     inn.nonBallWickets = inn.nonBallWickets.filter((x) => x !== w.nbw);
     b.status = BAT_STATUS.NOT_OUT;
     b.dismissal = null;
-    inn.resumedWithConsent = [...inn.resumedWithConsent, { batter: id, over: Math.floor(inn.balls / 6), ballInOver: inn.balls % 6 }];
+    inn.resumedWithConsent = [...inn.resumedWithConsent, { batter: id, over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6 }];
   };
 
   // Whether the target now standing is one the umpires typed (a revision)
@@ -633,13 +663,27 @@ function inningsFolder(ctx = {}, carried = 0) {
   // the caller rather than read from `inn.balls` here: by the time a ball is
   // logged the count is already incremented, which would push the sixth ball of
   // every over into the next over and silently break maiden detection.
+  // Fair balls in the over being bowled: where the next one stands in it.
+  const fairInOver = () => {
+    const last = inn.overLog[inn.overLog.length - 1];
+    return last?.over === overOf(inn) ? last.balls.filter(isFairBall).length : 0;
+  };
+
+  // The ends change and nobody is on: what the end of an over is.
+  const closeOver = () => { rotate(); inn.bowler = null; inn.overReopened = false; };
+
+  // The side's list, by reference: a batter not on it was typed in, and counts.
+  /** @param {unknown} id */
+  const listed = (id) => inn.squad.some((p) => (p?.id ?? p) === id);
+  let sideSaid = false;   // the scorer said how many there are: a boy typed in after is one more
+
   /** @param {LoggedBall} ev  @param {number} at */
   const logBall = (ev, at) => {
     /** @type {BallLogEntry} */
     const entry = {
       ...ev,
       strikerId: inn.striker, bowlerId: inn.bowler,
-      over: Math.floor(at / 6), ballInOver: at % 6,
+      ...(inn.overReopened ? { over: overOf(inn), ballInOver: fairInOver() } : { over: Math.floor(at / 6), ballInOver: at % 6 }),
       ...(inn.keeper != null ? { keeperId: inn.keeper } : {}),
     };
     inn.ballLog.push(entry);
@@ -647,6 +691,21 @@ function inningsFolder(ctx = {}, carried = 0) {
     if (!last || last.over !== entry.over) inn.overLog.push({ over: entry.over, balls: [entry] });
     else last.balls.push(entry);
     return entry;
+  };
+
+  // The umpire's word ends the over: the count goes to its end, for the
+  // innings and for the bowler, and it is six to both however many he bowled.
+  /** @param {Bowler | null} bow */
+  const endByUmpire = (bow) => {
+    const places = toOverEnd(inn.balls);
+    const last = inn.overLog[inn.overLog.length - 1];
+    if (last?.over === overOf(inn)) {
+      last.called = true;
+      if (places) { const b = last.balls[last.balls.length - 1]; b.places = (b.places ?? 0) + places; }
+    }
+    inn.balls += places;
+    if (bow) bow.balls += places;
+    closeOver();
   };
 
   /** @param {LogEvent} ev */
@@ -667,7 +726,13 @@ function inningsFolder(ctx = {}, carried = 0) {
           // The innings_start's, as its teams are: the last one stands.
           // db/71's ball_event_live.super_over reads the same row.
           superOver: superOverNumber(ev.superOver),
+          side: ev.side === "named" || ev.side === "listed" ? ev.side : null,
         });
+        // How many bat (Law 13.4). The side its coach named is its number; a
+        // roster, or nothing, is no count at all, so eleven until the scorer
+        // says. A log from before `side` keeps the reading it always had.
+        inn.sideSize = inn.side === "listed" ? 11 : (inn.squad?.length || 11);
+        sideSaid = false;
         targetTyped = false;
         inn.startOvers = inn.overs;   // SCRBRD-130 R2: the allotment it starts with
         if (ctx.flagFor) inn.teamFlag = ctx.flagFor(inn.teamKey) ?? "🏏";
@@ -701,6 +766,13 @@ function inningsFolder(ctx = {}, carried = 0) {
       case KIND.BATTERS: {
         const hadPair = inn.striker != null && inn.nonStriker != null;
         const pairBefore = [inn.striker, inn.nonStriker];
+        // A boy typed in is one of the side (Law 13.4), and someone coming in
+        // means the last batter was not the last.
+        inn.lastIn = false;
+        for (const id of [ev.striker, ev.nonStriker]) {
+          if (id == null || pairBefore.includes(id)) continue;
+          if ((inn.side === "named" || sideSaid) && !listed(id) && !inn.batsmen.some((b) => b.id === id)) inn.sideSize += 1;
+        }
         // With the opposing captain's consent, a batter who retired out is
         // named: his wicket is taken back before he takes his end.
         if (ev.captainConsent === true) {
@@ -727,7 +799,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         if (isMidOver(inn) && ev.bowler != null && ev.bowler !== inn.bowler) {
           const last = inn.ballLog[inn.ballLog.length - 1];
           inn.bowlerChanges.push({
-            over: Math.floor(inn.balls / 6), ballInOver: inn.balls % 6,
+            over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6,
             from: inn.bowler ?? last?.bowlerId ?? null, to: ev.bowler, reason: ev.reason ?? null,
           });
         }
@@ -766,7 +838,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         inn.suspensions.push({
           bowler: ev.bowler ?? null, reason: String(ev.reason ?? ""),
           scope: ev.scope === SUSPENSION_SCOPE.MATCH ? SUSPENSION_SCOPE.MATCH : SUSPENSION_SCOPE.INNINGS,
-          over: Math.floor(inn.balls / 6), ballInOver: inn.balls % 6,
+          over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6,
         });
         break;
 
@@ -836,14 +908,14 @@ function inningsFolder(ctx = {}, carried = 0) {
           const fowEntry = { runs: inn.runs, wickets: inn.wickets, batsman: outBat?.name ?? "?", overs: fowOvers(inn.balls) };
           inn.fow.push(fowEntry);
           // The over the next delivery is in — where a phase breakdown files it.
-          const nbw = { over: Math.floor(inn.balls / 6), batter: ev.batter ?? null, dismissal: how };
+          const nbw = { over: overOf(inn), batter: ev.batter ?? null, dismissal: how };
           inn.nonBallWickets.push(nbw);
           // Retired out is a retirement too (Law 25.4.3): on the record the
           // Laws read for when he may resume, and — while it stands — the
           // wicket a consented resume would take back.
           if (how === DISMISSAL.RETIRED_OUT && ev.batter != null) {
             inn.retirements.push({ batter: ev.batter, reason: String(ev.reason ?? "out"), out: true, wickets: fallen(),
-                                   over: Math.floor(inn.balls / 6), ballInOver: inn.balls % 6 });
+                                   over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6 });
             retiredOutWicket.set(ev.batter, { fow: fowEntry, nbw });
           }
           // Retired out is a batter at the crease: his partnership ends and
@@ -861,7 +933,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         if (b) { b.status = BAT_STATUS.RETIRED; b.dismissal = `retired ${ev.reason ?? "hurt"}`; }
         // When he went, for the Laws' "may he resume yet?" (laws.mjs).
         inn.retirements.push({ batter: ev.batter ?? null, reason: String(ev.reason ?? "hurt"), out: false, wickets: fallen(),
-                               over: Math.floor(inn.balls / 6), ballInOver: inn.balls % 6 });
+                               over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6 });
         closePartnership();
         if (inn.striker === ev.batter) inn.striker = null;
         if (inn.nonStriker === ev.batter) inn.nonStriker = null;
@@ -927,6 +999,37 @@ function inningsFolder(ctx = {}, carried = 0) {
       case KIND.DRINKS:
         break;
 
+      // The umpire's count of the over (Law 17.5). `over`: he called it before
+      // the sixth ball, so the count goes to the over's end (toOverEnd()).
+      // `one_more`: the over just closed is open again, the same bowler and
+      // the ends as they were, until the ball marked UMPIRES_COUNT ends it.
+      // Where neither has anything to act on, nothing changes.
+      case KIND.OVER_CALL: {
+        const last = inn.overLog[inn.overLog.length - 1];
+        if (last == null) break;
+        if (ev.call === OVER_CALL.OVER && (inn.balls % 6 !== 0 || inn.overReopened)) {
+          inn.overCalls = [...inn.overCalls, { over: overOf(inn), call: OVER_CALL.OVER, balls: fairInOver() }];
+          endByUmpire(bowlerFor(inn.bowler));
+        } else if (ev.call === OVER_CALL.ONE_MORE && inn.balls > 0 && inn.balls % 6 === 0 && !inn.overReopened) {
+          inn.overReopened = true;
+          inn.overCalls = [...inn.overCalls, { over: overOf(inn), call: OVER_CALL.ONE_MORE, balls: fairInOver() }];
+          rotate();
+          inn.bowler = last.balls[last.balls.length - 1]?.bowlerId ?? null;
+        }
+        break;
+      }
+
+      // The batting side as it is (Law 13.4): how many, who is absent, and
+      // that nobody is left to come in. An absent batter is never out.
+      case KIND.BATTING_SIDE: {
+        if (typeof ev.size === "number" && Number.isInteger(ev.size) && ev.size >= 2) { inn.sideSize = ev.size; sideSaid = true; }
+        if (Array.isArray(ev.absent)) {
+          inn.absent = ev.absent.filter((id) => typeof id === "string" && id !== "").map((id) => ({ id, name: nameOf(id) ?? id }));
+        }
+        inn.lastIn = ev.last === true && (inn.striker == null || inn.nonStriker == null);
+        break;
+      }
+
       case KIND.BALL: {
         const type = ev.type ?? BALL_TYPE.RUN;
         const v = ev.value ?? 0;
@@ -937,6 +1040,10 @@ function inningsFolder(ctx = {}, carried = 0) {
         // such mark counts exactly when it is legal, as every one before did.
         const legal = isLegal(type);
         const counts = countsInOver(ev);
+        // The ball the umpire's count added (Law 17.5): bowled and faced like
+        // any other, and the over ends on it, but not one of the six.
+        const umpires = isUmpiresBall(ev);
+        const fair = counts || umpires;
         const bat = batterFor(inn.striker);
         const bow = bowlerFor(inn.bowler);
         const wasFreeHit = inn.freeHit;
@@ -1026,7 +1133,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         // Partnership: run delta keeps extras in, balls counts the balls of the over.
         if (inn.curPartner) {
           inn.curPartner.runs = inn.runs - partnerStartRuns;
-          if (counts) inn.curPartner.balls += 1;
+          if (fair) inn.curPartner.balls += 1;
         }
 
         const entry = logBall(ev, at);
@@ -1064,7 +1171,9 @@ function inningsFolder(ctx = {}, carried = 0) {
             // falls at the overs bowled so far.
             inn.fow.push({
               runs: inn.runs, wickets: inn.wickets,
-              batsman: outBat?.name ?? "?", overs: counts ? fowOvers(inn.balls) : fmtOvers(inn.balls),
+              batsman: outBat?.name ?? "?",
+              overs: umpires ? `${entry.over}.${entry.ballInOver + 1}`
+                : counts || inn.overReopened ? fowOvers(inn.balls) : fmtOvers(inn.balls),
             });
             closePartnership();
             // Which end is now empty. With the end recorded (SCRBRD-069, a
@@ -1093,7 +1202,8 @@ function inningsFolder(ctx = {}, carried = 0) {
         // its runs rotate as that extra's would — a W the free hit saved
         // too: the batters ran (F9), and the ball was not dead.
         if (!wicketStood && v % 2 === 1) rotate();
-        if (counts && inn.balls % 6 === 0) { rotate(); inn.bowler = null; }
+        if (umpires) endByUmpire(bow);
+        else if (counts) { if (inn.balls % 6 === 0) closeOver(); else inn.overReopened = false; }
 
         // Free hit is set by a front-foot no-ball (givesFreeHit(): Kameel,
         // 28 Oct 2026, the Laws audit Q2; a no-ball of no recorded kind as
@@ -1103,7 +1213,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         // none, and a fair delivery that does not count (17.3.2.5; Q9, F11)
         // leave it for the next: none was the free hit bowled. db/121's
         // ball_on_free_hit() reads the same.
-        inn.freeHit = givesFreeHit(ev) ? inn.freeHits : (counts ? false : inn.freeHit);
+        inn.freeHit = givesFreeHit(ev) ? inn.freeHits : (fair ? false : inn.freeHit);
 
         // Who faces next, where the Laws let someone choose (FACES_NEXT,
         // SCRBRD-113): placed last, after the change of ends at an over's
@@ -1223,8 +1333,9 @@ export function ballsOfOvers(text) {
  */
 export function ballsOfFow(text) {
   if (typeof text !== "string") return null;
-  const m = /^(\d{1,3})(?:\.([0-6]))?$/.exec(text.trim());
-  return m ? Number(m[1]) * 6 + Number(m[2] ?? 0) : null;
+  // A seventh ball the umpire allowed (0.7) stands at the over's end.
+  const m = /^(\d{1,3})(?:\.(\d))?$/.exec(text.trim());
+  return m ? Number(m[1]) * 6 + Math.min(6, Number(m[2] ?? 0)) : null;
 }
 
 /**
@@ -1424,6 +1535,21 @@ function describeDismissal(ev, bowlerName, keeperName = null) {
 }
 
 /**
+ * How far a logged delivery moves the innings on: one if it counts in the
+ * over, and what the umpire's word added when it was the over's last. Their
+ * sum is inn.balls. For a reader that walks the ball log and divides by six.
+ * @param {Partial<BallLogEntry>} b  @returns {number}
+ */
+export const placesOf = (b) => (countsInOver(b) ? 1 : 0) + (b?.places ?? 0);
+
+/**
+ * Has this over ended: six that count, or the umpire's word (Law 17.5)?
+ * @param {{balls: Partial<BallLogEntry>[], called?: boolean}} o  one of overLog
+ * @returns {boolean}
+ */
+export const overEnded = (o) => o.called === true || o.balls.filter((b) => countsInOver(b)).length >= 6;
+
+/**
  * Is this over a maiden: six legal balls, all by ONE bowler, and nothing
  * charged to him? Byes and leg byes are not the bowler's, so they do not
  * spoil it; wides and no-balls are, so they do. One rule, read by the fold's
@@ -1438,14 +1564,16 @@ function describeDismissal(ev, bowlerName, keeperName = null) {
  *
  * @param {ReadonlyArray<{type?: string | null, value?: number | null, bowlerId?: string | null, bowler?: string | null, notInOver?: unknown}>} balls
  *   one over's deliveries (overLog), each with the bowler the fold stamped
+ * @param {boolean} [called]  the umpire's count ended the over: it is a
+ *   completed over however many balls it had (Law 17.5)
  * @returns {boolean}
  */
-export function isMaiden(balls) {
+export function isMaiden(balls, called = false) {
   // The balls of the over: not a wide or a no-ball, nor one that does not
   // count (countsInOver(), Law 17.3.2.5) — whose runs, if charged to the
   // bowler, still spoil it below.
   const legalCount = balls.filter((b) => countsInOver(b)).length;
-  if (legalCount < 6) return false;
+  if (legalCount < (called ? 1 : 6)) return false;
   const by = new Set(balls.map((b) => ("bowlerId" in b ? b.bowlerId : b.bowler) ?? null).filter((x) => x != null));
   if (by.size > 1) return false;
   const charged = balls.reduce((sum, b) => sum + runsToBowler(b), 0);
@@ -1461,7 +1589,7 @@ export function isMaiden(balls) {
 function computeMaidens(inn) {
   for (const b of inn.bowlers) b.maidens = 0;
   for (const over of inn.overLog) {
-    if (!isMaiden(over.balls)) continue;
+    if (!isMaiden(over.balls, over.called === true)) continue;
     const bowlerId = over.balls[0]?.bowlerId ?? over.balls[0]?.bowler ?? null;
     const bow = bowlerId != null
       ? inn.bowlers.find((x) => x.id === bowlerId)
@@ -1491,20 +1619,21 @@ function computeMaidens(inn) {
  */
 function inningsOverReason(inn) {
   if (inn.target != null && inn.runs >= inn.target) return INNINGS_END_REASON.TARGET;
-  if (inn.wickets >= wicketsToEnd(inn)) return INNINGS_END_REASON.ALL_OUT;
-  if (inn.balls >= (inn.overs ?? 20) * 6) return INNINGS_END_REASON.OVERS;
+  if (inn.lastIn || inn.wickets >= wicketsToEnd(inn)) return INNINGS_END_REASON.ALL_OUT;
+  if (inn.balls >= (inn.overs ?? 20) * 6 && !inn.overReopened) return INNINGS_END_REASON.OVERS;
   return null;
 }
 
 /**
- * The wickets that end an innings: the squad less one, at most ten — or, in a
+ * The wickets that end an innings: the side less one (inn.sideSize, Law
+ * 13.4), at most ten — or, in a
  * super over (SCRBRD-114 phase 3b, design §3.2), two: the standard condition.
  * The ending is still `all_out`, so the seal, DERIVED_END_REASONS and SQL's
  * innings_over_reason() (db/71 passes it innings_end_squad()) need nothing new.
- * @param {Pick<Innings, "squad" | "superOver">} inn
+ * @param {Pick<Innings, "squad" | "superOver"> & {sideSize?: number}} inn
  */
 export function wicketsToEnd(inn) {
-  const most = Math.min(10, Math.max(1, (inn.squad?.length || 11) - 1));
+  const most = Math.min(10, Math.max(1, (inn.sideSize ?? (inn.squad?.length || 11)) - 1));
   return inn.superOver != null ? Math.min(2, most) : most;
 }
 
@@ -1941,8 +2070,8 @@ export function describeResult(innings, o = {}) {
   };
   /** @param {string} outcome */
   const none = (outcome) => ({ outcome, marginKind: null, marginValue: null, winnerSide: null, winnerKey: null, winner: null });
-  /** Wickets in hand: the squad less one, at most ten, less those down. @param {Innings} x */
-  const inHand = (x) => Math.min(10, (x.squad?.length || 11) - 1) - x.wickets;
+  /** Wickets in hand: the side less one (Law 13.4), at most ten, less those down. @param {Innings} x */
+  const inHand = (x) => Math.min(10, (x.sideSize ?? (x.squad?.length || 11)) - 1) - x.wickets;
   /** @param {Innings} x */
   const reached = (x) => (x.penaltyWin ? win(x, MARGIN_KIND.PENALTY_RUNS, null) : win(x, MARGIN_KIND.WICKETS, inHand(x)));
   /** @param {Innings[]} xs @param {string | null} key @param {boolean} same */

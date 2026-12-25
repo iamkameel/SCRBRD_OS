@@ -2,7 +2,7 @@
 // fold re-judges after an amendment voids an older one.
 //   node services/api/write/rejudge.test.mjs
 import { toRow } from "@scrbrd/scoring";
-import { inningsStart, batters, bowler, ball, voidEvent } from "@scrbrd/scoring";
+import { inningsStart, batters, bowler, ball, voidEvent, overCall } from "@scrbrd/scoring";
 import { rejudgedStrikers } from "./rejudge.mjs";
 import { movesTheOvers } from "./events-api.mjs";
 import { MatchFold } from "@scrbrd/scoring";
@@ -63,6 +63,9 @@ const base = [inningsStart({ battingTeam: "H", bowlingTeam: "W" }), batters({ st
   ok("an older ball of the over moves the overs", moves("k4") === true && moves("k8") === true);
   ok("a wide, a no-ball and a ball the umpire did not count do not", !moves("k5") && !moves("k6") && !moves("k7"));
   ok("...nor the innings' last ball, nor an event that is no ball", !moves("k9") && !moves("k3"));
+  // The umpire's word on an over's count is no ball, and moves every later over all the same (Law 17.5).
+  const called = at([...base, ball({ type: "run", value: 1 }), overCall({ call: "over", bowler: "b1" }), ball({ type: "run", value: 0 })]);
+  ok("the umpire's word on the count moves them, and with nothing after it does not", moves("k5", called) && !moves("k5", called.slice(0, 5)));
   ok("a ball whose later balls were all undone is the last", moves("k8", [...log, { ...voidEvent({ target: "k9" }), innings: 0, id: "k10" }]) === false);
 }
 

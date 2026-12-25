@@ -1,4 +1,4 @@
-import { deriveMatch } from "@scrbrd/scoring";
+import { deriveMatch, overEnded } from "@scrbrd/scoring";
 import { boardBall, boardFromInnings, chaseLine, rainLine } from "../scorer/boardData.js";
 import { RR, fmtOv, isOut } from "../scorer/format.js";
 import { boardInnings, inningsBreak, oversOf, revisionNotice, sidesOf, teamOf, fieldingTeamOf } from "../lib/matchCentre.js";
@@ -55,13 +55,10 @@ export function availablePanels(inn) {
   if (!inn) return out;
   if ((inn.balls ?? 0) >= 6 && inn.summarised == null) out.add("worm");
   if (inn.striker && inn.nonStriker && !inn.complete) out.add("partnership");
-  if ((inn.overLog ?? []).some((o) => legalIn(o.balls) >= 6) || inn.balls >= 6) out.add("overs");
+  if ((inn.overLog ?? []).some(overEnded) || inn.balls >= 6) out.add("overs");
   if ((inn.bowlers ?? []).some((b) => b.balls > 0 || b.runs > 0)) out.add("bowling");
   return out;
 }
-
-/** @param {any[]} balls */
-const legalIn = (balls) => balls.filter((b) => b.type !== "Wd" && b.type !== "Nb" && b.notInOver !== true).length;
 
 /** The Board's props for the innings on it (scorer/boardData.js, as every screen draws it), its second line saying par (G2). */
 export function boardOf(state, par = undefined) {
@@ -220,13 +217,13 @@ export function scoresAtOverEnds(events, fold, n, inn, overs) {
 export function overRows(inn, { events = [], fold = {}, n = 0, rows = 6 } = {}) {
   if (!inn) return [];
   const log = (inn.overLog ?? []).slice(-rows).reverse();
-  const done = log.filter((o) => legalIn(o.balls) >= 6).map((o) => o.over);
+  const done = log.filter(overEnded).map((o) => o.over);
   const scores = scoresAtOverEnds(events, fold, n, inn, done);
   const nameOf = (id) => (inn.bowlers ?? []).find((b) => b.id === id)?.name ?? "Bowler";
   return log.map((o, k) => {
     const runs = o.balls.reduce((t, b) => t + (b.type === "Wd" || b.type === "Nb" ? 1 : 0) + (b.value ?? 0), 0);
     const wickets = o.balls.filter(isOut).length;
-    const complete = legalIn(o.balls) >= 6;
+    const complete = overEnded(o);
     const conceded = o.balls.reduce((t, b) => t + (b.type === "Wd" || b.type === "Nb" ? 1 : 0)
       + (b.type === "B" || b.type === "LB" || (b.type === "Nb" && (b.nbRuns === "byes" || b.nbRuns === "leg_byes")) ? 0 : (b.value ?? 0)), 0);
     const maiden = complete && conceded === 0;

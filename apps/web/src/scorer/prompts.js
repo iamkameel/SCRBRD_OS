@@ -164,6 +164,8 @@ export function undoWords(ev, inn) {
     case "play_stopped": return "play stopped";      // SCRBRD-130 R1
     case "play_resumed": return "play resumed";      // SCRBRD-130 R1
     case "drinks": return "drinks";                  // SECOND_SCORER
+    case "over_call": return ev.call === "one_more" ? "the umpire's one more ball" : "the umpire calling over";
+    case "batting_side": return ev.last === true ? "no more batters" : "how many are batting";
     case "innings_end": return "closing the innings";
     default: return "the last entry";
   }

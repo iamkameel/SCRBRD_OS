@@ -36,8 +36,8 @@
  *
  * Pure: the log in, figures out. No clock, no I/O.
  */
-import { deriveMatch, revisedTargetMethod } from "./replay.mjs";
-import { countsInOver } from "./events.mjs";
+import { deriveMatch, overEnded, revisedTargetMethod } from "./replay.mjs";
+import { KIND, OVER_CALL } from "./events.mjs";
 import { parAt } from "./venue.mjs";
 import { dlsParAt, resourcesOf, DLS_STATUS } from "./dls.mjs";
 
@@ -113,9 +113,13 @@ export function inningsAtOverEnds(events, ctx, n, { only = null } = {}) {
   const out = [];
   for (const o of inn.overLog ?? []) {
     if (only && !only.includes(o.over + 1)) continue;
-    if (o.balls.filter(countsInOver).length < 6) continue;
-    const i = at.get(o.balls[o.balls.length - 1]?.id);
+    if (!overEnded(o)) continue;
+    let i = at.get(o.balls[o.balls.length - 1]?.id);
     if (i == null) continue;
+    // An over the umpire called ended on his word, which comes after its last ball.
+    for (let k = i + 1; o.called && k < evs.length && evs[k]?.kind !== KIND.BALL; k++) {
+      if (evs[k]?.kind === KIND.OVER_CALL && evs[k].call === OVER_CALL.OVER && (evs[k].innings ?? 0) === n && !voided.has(evs[k].id)) { i = k; break; }
+    }
     out.push({ over: o.over + 1, innings: foldTo(evs, i, ctx, voided) });
   }
   return out;

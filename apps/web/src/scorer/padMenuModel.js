@@ -23,6 +23,7 @@
  *   bookFlagged    differences waived for the umpires are waiting
  *   keeper         the keeper's name, or null
  *   offStrike      the not-out batter who is off strike, by name; null unless both ends are filled
+ *   overCall, oneMoreBall  the umpire may call the over now, or have one more ball in the last (Law 17.5)
  *   suspensions    how many suspensions this match has
  *   demo           the demo (/app/demo): nothing that is kept on the phone or filed
  *   say            the talking pad (SCRBRD-043): `on`, and `voice`, whether this
@@ -51,6 +52,10 @@ export function padMenuGroups(s) {
     s.suspensions > 0 && !s.demo && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
   ];
   const innings = [
+    // Law 17.5: the over as the umpire counted it stands. First here,
+    // so that On the field stays whole on a small phone.
+    s.overCall && { id: "pad-umpire-over", label: "The umpire called over", hint: "Fewer than six balls. It counts as a whole over." },
+    s.oneMoreBall && { id: "pad-one-more", label: "One more ball in this over", hint: "The umpire is still counting. The same bowler bowls it." },
     // SCRBRD-130 R1: rain stops play; the pad waits for Resume.
     open && !s.stopped && !s.superOver && { id: "pad-play-stopped", label: "Play stopped", hint: "Rain, bad light or a wet ground. No ball until play resumes." },
     s.stopped && { id: "pad-play-resume", label: "Resume play", hint: "With the umpires' overs, and in the chase their target." },
@@ -63,6 +68,8 @@ export function padMenuGroups(s) {
     { id: "revise-innings", label: "Revise overs or target",
       hint: s.superOver ? "A super over is not shortened. If it cannot be finished, it is left incomplete." : "Rain, or the umpires' decision",
       disabled: !!s.superOver },
+    // Law 13.4: a side that isn't eleven.
+    inn && !inn.sealed && !s.superOver && { id: "pad-side", label: "Not eleven batting?", hint: `${inn.sideSize ?? 11} are batting. Say how many, and who is absent.` },
     open && !s.superOver && inn.freeHits === false && { id: "pad-declare", label: "Declare the innings",
       hint: `The captain closes the innings at ${inn.runs} for ${inn.wickets}.` },
   ];
