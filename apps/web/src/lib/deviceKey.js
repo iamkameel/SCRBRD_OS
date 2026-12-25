@@ -73,6 +73,8 @@ function touch() {
 function start(key) {
   mine = key; touched = Date.now(); lapsed = asked = false;
   renewBy({ renew, idle });
+  // What a refresh with no signal shows: fetched while there is one.
+  if (key.kept) import("../shell/Opening.jsx").catch(() => {});
   if (listening) return;
   listening = true;
   for (const e of ["pointerdown", "keydown"]) addEventListener(e, touch, { capture: true, passive: true });
@@ -90,7 +92,7 @@ export async function hold(key) {
   const line = signInLine();
   if (key.kept) {
     // Refused storage: it serves this page, and a refresh asks for a sign-in.
-    try { await inStore("readwrite", (s) => s.put(key, "me")); noteKey(); import("../shell/Opening.jsx").catch(() => {}); } catch { key = { ...key, kept: false }; }
+    try { await inStore("readwrite", (s) => s.put(key, "me")); noteKey(); } catch { key = { ...key, kept: false }; }
   }
   if (line === signInLine()) start(key);
 }
