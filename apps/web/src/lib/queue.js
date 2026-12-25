@@ -614,8 +614,8 @@ const GAPS = Object.freeze(["missing", "expired", "revoked", "expiring"]);
  * office to open it. A count; the claims list names them, a tap deeper.
  *
  * `parentLinks` is parent_links_waiting()'s one row (db/216): on a Friday (the
- * server's, in South Africa) the principal is asked to read the week's parent
- * links while one is unread. It counts nothing and names nobody.
+ * server's, in South Africa) the principal is asked to read the parent links
+ * nobody has read, however old, while one is left. It counts nothing and names nobody.
  *
  * @param {{school: string, may: {requests: boolean, claims: boolean, register: boolean, pupils?: boolean}, requests?: any[] | null, claims?: any[] | null, register?: any[] | null, pupils?: number | null, parentLinks?: { unread?: boolean, friday?: boolean, principal?: boolean, may_sign?: boolean } | null, now: number, errors?: Record<string, string | null>}} o
  * @returns {{rows: Row[], unread: Row[], open: number, failed: number}}
@@ -665,9 +665,9 @@ export function officeRows({ school, may, requests = [], claims = [], register =
       source: SOURCE.pupils, owner: OFFICE, action: { kind: "pupils", label: "Open", school } }));
   }
   if (may.pupils) {
-    if (parentLinks == null) unread.push(unreadRow(`office:${school}:read:parentlinks`, "parentLinks", "the week's parent links", errors.parentLinks ?? null, school));
+    if (parentLinks == null) unread.push(unreadRow(`office:${school}:read:parentlinks`, "parentLinks", "the parent links to read", errors.parentLinks ?? null, school));
     else if (parentLinks.friday && parentLinks.unread && parentLinks.principal && parentLinks.may_sign) rows.push(mk({ id: `office:${school}:O2L`, rule: "O7", count: 1,
-      fact: "This week's parent links are waiting for you to read them",
+      fact: "Parent links are waiting for you to read them",
       source: SOURCE.parentLinks, owner: "the principal", action: { kind: "parentlinks", label: "Read them", school } }));
   }
   if (may.register) {

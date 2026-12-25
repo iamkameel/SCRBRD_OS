@@ -72856,14 +72856,23 @@ $m130$;
   --   (week)   every link made and ended, by its door; the office reads and
   --            may not sign; the principal signs all but his own; a link made
   --            after the page was drawn stays unread; an earlier week by date
+  --   (unread) what nobody has read, however old, oldest first, 25 at the most,
+  --            and no more than that signed at once; whole addresses to a reader
+  --            of whole addresses, part of one to any other; a clerk who is his
+  --            mother is shown no other parent, and signs nothing of his
+  --   (late)   fourteen days unread: the principal and the owner, once a week,
+  --            by a count; and nobody once they are read
   --   (hand)   whoever made a link by hand never checks it, the office or the
   --            principal; and an account at no school is not linked
-  --   (ended)  the principal is told, or the DSO where he ended it; each one,
-  --            past three; not of a man of eighteen
+  --   (kin)    a clerk who is his mother neither grants nor declines a request to
+  --            be his parent, nor checks a link to him; another clerk does
+  --   (ended)  the principal is told, or the DSO where he ended it, or the owner
+  --            where there is neither; each one, past three; not of a man of eighteen
   --   (lift)   a new policy asks for clearance unless told not to
   DECLARE
     z jsonb; b jsonb; r record; x record; k text; got text; want text; TOK text; SCH uuid; q uuid; n int;
     ENDED_T constant text := 'A parent or guardian''s link was ended';
+    LATE_T constant text := 'Parent links have waited two weeks to be read';
     MARK_E constant text := 'Parents linked by the office only: ended for a boy';
     MARK_L constant text := 'Parents linked by the office only: a parent was linked';
   BEGIN
@@ -72879,6 +72888,8 @@ $m130$;
       PERFORM _assert(got = 'already_marked', format('§196 (mark): set twice: %s', got));
       SELECT nt.office_only || ':' || (nt.set_on = sa_today()) || ':' || (nt.set_by_name IS NOT NULL) INTO got FROM guardian_link_note((b->>'marked')::uuid) nt;
       PERFORM _assert(got = 'true:true:true', format('§196 (mark): %s reads %s', k, got));
+      SELECT nt.team_code || ':' || coalesce(nt.born_year::text, '-') INTO got FROM guardian_link_note((b->>'marked')::uuid) nt;
+      PERFORM _assert(got = 'U13A:' || CASE k WHEN 'dso' THEN '-' ELSE (extract(year FROM sa_today())::int - 12)::text END, format('§196 (mark): which boy, to %s, is %s', k, got));
       IF k <> 'dso' THEN
         PERFORM _assert((SELECT s.ok FROM guardian_link_mark_end((b->>'marked')::uuid) s), format('§196 (mark): %s could not end it', k));
         SELECT s.reason INTO got FROM guardian_link_mark_end((b->>'marked')::uuid) s;
@@ -72991,6 +73002,23 @@ $m130$;
       PERFORM _v216_do(format('DELETE FROM assignment_subject WHERE player_id = %L', b->>'byhand'));
     END LOOP;
 
+    -- (kin)
+    PERFORM _v216_do(format('INSERT INTO role_request (person_id, role, school_id, player_id) VALUES (%L, ''guardian'', %L, %L)', _v174_google('sixteen.kin'), SCH, b->>'kid'));
+    q := (_v216_ask(z, 'kinopen', NULL, NULL)).request;
+    PERFORM _as((z->>'clerkmum')::uuid);
+    SELECT string_agg(d.reason, ' ') INTO got FROM role_request t, unnest(ARRAY[true, false]) yes, LATERAL decide_role_request(t.id, yes, NULL, NULL, NULL) d WHERE t.player_id = (b->>'kid')::uuid AND t.state = 'pending';
+    SELECT got || ' ' || d.reason INTO got FROM decide_role_request(q, true, NULL, (b->>'kid')::uuid, NULL) d;
+    PERFORM _assert(got = 'guardian_own_family guardian_own_family guardian_own_family', format('§196 (kin): his mother, a clerk, was answered %s', got));
+    PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert((SELECT e.ok FROM guardian_link_establish((z->>'dad')::uuid, (b->>'kid')::uuid, 'parent') e), '§196 (kin): the office could not make a link');
+    PERFORM _as((z->>'clerkmum')::uuid);
+    SELECT v.reason INTO got FROM guardian_link_verify((z->>'dad')::uuid, (b->>'kid')::uuid, NULL, NULL) v;
+    PERFORM _assert(got = 'guardian_own_family', format('§196 (kin): checking a link to her own son, she was answered %s', got));
+    PERFORM _v216_do(format('DELETE FROM assignment_subject WHERE id = %L', _v216_link((z->>'dad')::uuid, (b->>'kid')::uuid)));
+    PERFORM _assert((SELECT d.ok FROM decide_role_request(q, false, NULL, NULL, NULL) d), '§196 (kin): of a request that names no boy of hers, she could not answer');
+    PERFORM _as((z->>'office')::uuid);
+    PERFORM _assert((SELECT bool_and(d.ok) FROM role_request t, LATERAL decide_role_request(t.id, false, NULL, NULL, NULL) d WHERE t.player_id = (b->>'kid')::uuid AND t.state = 'pending'), '§196 (kin): another clerk could not decline it');
+
     -- (ended)
     PERFORM _as((z->>'office')::uuid);
     SELECT g.ok, g.reason INTO r FROM guardian_link_revoke(_v216_link((z->>'mum')::uuid, (b->>'kid')::uuid), 'office', 'Verify 216: ended.') g;
@@ -73011,29 +73039,62 @@ $m130$;
       PERFORM _assert(NOT EXISTS (SELECT 1 FROM guardian_links_waiting(SCH)), format('§196 (week): %s is told something waits', k));
     END LOOP;
     PERFORM _as((z->>'office')::uuid);
-    SELECT w.may_sign || ':' || w.unread INTO got FROM guardian_links_waiting(SCH) w;
-    PERFORM _assert(got = 'false:true', format('§196 (week): the office is told %s', got));
-    SELECT s.reason INTO got FROM guardian_links_read(SCH, NULL, ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w), '{}') s;
+    SELECT w.may_sign || ':' || w.unread || ':' || w.waiting || ':' || w.elsewhere INTO got FROM guardian_links_waiting(SCH) w;
+    PERFORM _assert(got = 'false:true:8:0', format('§196 (week): the office is told %s', got));
+    SELECT s.reason INTO got FROM guardian_links_read(SCH, ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w), '{}') s;
     PERFORM _assert(got = 'not_permitted', format('§196 (week): the office signed: %s', got));
+
+    -- (late): the three of thirty days ago.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(guardian_links_unread_told() > 1 AND guardian_links_unread_told() = 0, '§196 (late): not told, or told twice');
+    PERFORM _assert(_v210_sent(z, LATE_T, '3 parent links at Verify Two-Sixteen College%') = 'head owner' AND _v210_read(z, LATE_T, '%') = 'head owner' AND _v210_sent(z, LATE_T, '%Verify Sixteen%') = '',
+      format('§196 (late): sent to "%s", read by "%s"', _v210_sent(z, LATE_T, '%'), _v210_read(z, LATE_T, '%')));
+
+    -- (unread)
     PERFORM _as((z->>'head')::uuid);
-    SELECT string_agg(DISTINCT w.address, ' ') INTO got FROM guardian_links_week(SCH) w WHERE w.what = 'made';
-    PERFORM _assert(got = 'v•••@example.invalid', format('§196 (week): the address reads %s', got));
+    SELECT count(*) || ':' || bool_and(w.address ~ '^v174\.sixteen\.[a-z]+@example\.invalid$') INTO got FROM guardian_links_week(SCH) w WHERE w.what = 'made';
+    PERFORM _assert(got = '3:true', format('§196 (unread): the principal''s addresses are %s', got));
+    PERFORM _v216_do(format('UPDATE app_user SET school_id = NULL WHERE id = %L', x.person));
+    SELECT string_agg(w.address, ' ') INTO got FROM guardian_links_week(SCH) w WHERE w.what = 'made' AND w.door = 'list';
+    PERFORM _assert(got = 'v•••@example.invalid', format('§196 (unread): of an account he does not read, the address reads %s', got));
+    PERFORM _v216_do(format('UPDATE app_user SET school_id = %L WHERE id = %L', SCH, x.person));
+    SELECT string_agg(w.what || ':' || (w.happened_at < now() - interval '14 days'), ' ' ORDER BY w.ord) INTO got FROM guardian_links_unread(SCH) WITH ORDINALITY w (what, link_id, happened_at, a, b, c, d, e, f, g, h, i, j, k, ord);
+    PERFORM _assert(got ~ '^made:true made:true made:true (made|ended):false (made|ended):false (made|ended):false (made|ended):false$', format('§196 (unread): the principal is shown %s', got));
+    PERFORM _as((z->>'clerkmum')::uuid);
+    SELECT string_agg(DISTINCT w.family || ':' || (w.parent_name IS NULL) || ':' || (w.address IS NULL) || ':' || (w.by_name IS NULL), ' ' ORDER BY w.family || ':' || (w.parent_name IS NULL) || ':' || (w.address IS NULL) || ':' || (w.by_name IS NULL)) INTO got
+      FROM guardian_links_unread(SCH) w;
+    PERFORM _assert(got = 'false:false:false:false true:true:true:true', format('§196 (unread): a clerk who is one boy''s mother reads %s', got));
+    -- The principal, his mother for a moment.
+    PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''principal'', %L)', z->>'clerkmum', SCH));
+    PERFORM _as((z->>'clerkmum')::uuid);
+    SELECT w.waiting || ':' || w.elsewhere INTO got FROM guardian_links_waiting(SCH) w;
+    SELECT got || ':' || coalesce(s.reason, 'signed') INTO got FROM guardian_links_read(SCH, ARRAY(SELECT w.link_id FROM guardian_links_week(SCH, sa_today() - 27) w WHERE w.family), '{}') s;
+    PERFORM _assert(got = '5:3:nothing_to_read', format('§196 (unread): a principal who is his mother: %s', got));
+    PERFORM _v216_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''principal''', z->>'clerkmum'));
+
     -- He signs what the page showed him; the coach's link he was not shown stays unread.
-    SELECT s.ok || ':' || s.links INTO got FROM guardian_links_read(SCH, NULL,
+    PERFORM _as((z->>'head')::uuid);
+    SELECT s.reason INTO got FROM guardian_links_read(SCH, ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 26)), '{}') s;
+    PERFORM _assert(got = 'too_many', format('§196 (unread): twenty-six at once: %s', got));
+    SELECT s.ok || ':' || s.links INTO got FROM guardian_links_read(SCH,
       ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w WHERE w.what = 'made' AND w.door <> 'coach') || gen_random_uuid(),
       ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w WHERE w.what = 'ended')) s;
     PERFORM _assert(got = 'true:3', format('§196 (week): his reading is %s', got));
     PERFORM _assert(_v216_week(z, 'head') = 'ended:-:false:true ended:-:true:false made:coach:false:false made:list:true:false made:request:true:false',
       format('§196 (week): then he reads %s', _v216_week(z, 'head')));
-    SELECT w.may_sign || ':' || w.unread || ':' || w.principal || ':' || (w.friday = (extract(isodow FROM sa_today()) = 5)) INTO got FROM guardian_links_waiting(SCH) w;
-    PERFORM _assert(got = 'true:true:true:true', format('§196 (week): with one unread he is told %s', got));
-    PERFORM guardian_links_read(SCH, NULL, ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w WHERE w.what = 'made'), '{}');
+    SELECT w.may_sign || ':' || w.waiting || ':' || w.elsewhere || ':' || w.principal || ':' || (w.friday = (extract(isodow FROM sa_today()) = 5)) INTO got FROM guardian_links_waiting(SCH) w;
+    PERFORM _assert(got = 'true:4:1:true:true', format('§196 (week): with four unread he is told %s', got));
+    PERFORM guardian_links_read(SCH, ARRAY(SELECT w.link_id FROM guardian_links_unread(SCH) w WHERE w.what = 'made'), '{}');
     PERFORM _assert((SELECT NOT w.unread FROM guardian_links_waiting(SCH) w), '§196 (week): all but his own read, and he is still asked');
     PERFORM _as((z->>'dso')::uuid);
     PERFORM _assert((SELECT w.unread AND w.may_sign AND NOT w.principal FROM guardian_links_waiting(SCH) w), '§196 (week): the link the principal ended is not the DSO''s to read');
-    SELECT s.ok || ':' || s.links INTO got FROM guardian_links_read(SCH, NULL, '{}', ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w WHERE w.what = 'ended')) s;
-    PERFORM _assert(got = 'true:2' AND (SELECT NOT w.unread FROM guardian_links_waiting(SCH) w), format('§196 (week): the DSO''s reading is %s', got));
-    PERFORM _assert(_v216_week(z, 'dso', sa_today() - 27) = 'made:office:false:false made:office:false:false made:office:false:false',
+    SELECT s.ok || ':' || s.links INTO got FROM guardian_links_read(SCH, '{}', ARRAY(SELECT w.link_id FROM guardian_links_week(SCH) w WHERE w.what = 'ended')) s;
+    PERFORM _assert(got = 'true:1' AND (SELECT NOT w.unread FROM guardian_links_waiting(SCH) w), format('§196 (week): the DSO''s reading is %s', got));
+    PERFORM _v216_do(format('UPDATE notification SET published_at = published_at - interval ''8 days'' WHERE subject_id = %L AND title = %L', SCH, LATE_T));
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM guardian_links_unread_told();
+    PERFORM _assert(_v210_sent(z, LATE_T, '%') = 'head owner', format('§196 (late): all read, and told again: %s', _v210_sent(z, LATE_T, '%')));
+    PERFORM _assert(_v216_week(z, 'dso', sa_today() - 27) = 'made:office:true:false made:office:true:false made:office:true:false',
       format('§196 (week): an earlier week reads %s', _v216_week(z, 'dso', sa_today() - 27)));
 
     -- (ended), past three in a day, and never of a man.
@@ -73058,6 +73119,16 @@ $m130$;
     PERFORM _assert((SELECT p.requires_clearance FROM lift_policy p WHERE p.school_id = SCH), '§196 (lift): a policy that says nothing does not ask for clearance');
     PERFORM lift_policy_sign(SCH, repeat('Verify 216: the school''s rules for lifts. ', 10), false, true, NULL);
     PERFORM _assert((SELECT NOT p.requires_clearance FROM lift_policy p WHERE p.school_id = SCH ORDER BY p.version DESC LIMIT 1), '§196 (lift): the principal''s no was not kept');
+
+    -- (ended), with no principal and no DSO, the owner.
+    PERFORM _as((z->>'head')::uuid);
+    PERFORM _v216_do(format('UPDATE role_assignment SET active = false WHERE school_id = %L AND role = ''dso''', SCH));
+    PERFORM _as((z->>'office')::uuid);
+    PERFORM _v216_do(format('UPDATE role_assignment SET active = false WHERE school_id = %L AND role = ''principal''', SCH));
+    PERFORM _v216_do(format('INSERT INTO guardian_link_ending (link_id, assignment_id, player_id, school_id, guardian_id, kind, reason, ended_by, ends_on) '
+      || 'SELECT g.id, g.assignment_id, g.player_id, %L, %L, ''office'', ''Verify 216: nobody.'', %L, sa_today() FROM assignment_subject g WHERE g.id = %L',
+      SCH, z->>'clerkmum', z->>'office', _v216_link((z->>'clerkmum')::uuid, (b->>'listed')::uuid)));
+    PERFORM _assert(_v210_sent(z, ENDED_T, 'V216 Clerkmum%Listed%') = 'owner' AND _v210_read(z, ENDED_T, 'V216 Clerkmum%Listed%') = 'owner', format('§196 (ended): with neither, sent to "%s"', _v210_sent(z, ENDED_T, 'V216 Clerkmum%Listed%')));
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   PERFORM set_config('app.scope', '', true);
