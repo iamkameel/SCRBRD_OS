@@ -345,11 +345,15 @@ ${actAs(PRINCIPAL_WES)}
     FOR l IN SELECT h.ok, h.reason, h.id, x.name FROM (VALUES ('Demo North House'), ('Demo South House')) x(name),
                     LATERAL boarding_house_save(NULL, ${q(WES.id)}, x.name, '06:45', '18:00') h LOOP
       IF NOT coalesce(l.ok, false) THEN RAISE EXCEPTION 'The office could not add a demo house: %. Nothing was changed.', l.reason; END IF;
-      SELECT count(*) INTO n FROM player pl,
-             LATERAL boarder_set(pl.id, l.id, CASE WHEN pl.squad_no = 5 THEN 'weekly' ELSE 'full' END, sa_today() - 60) b
-       WHERE b.ok AND pl.school_id = ${q(WES.id)}
-         AND ((l.name = 'Demo North House' AND (pl.team_code, pl.squad_no) IN (('1XI', 1), ('1XI', 3), ('U14A', 1)))
-           OR (l.name = 'Demo South House' AND (pl.team_code, pl.squad_no) IN (('1XI', 2), ('1XI', 5))));
+      -- Chosen first, then written. One boy a number, where the seed's own boys share a side with the 330's.
+      WITH boys AS MATERIALIZED (
+        SELECT DISTINCT ON (pl.team_code, pl.squad_no) pl.id, pl.squad_no FROM player pl
+         WHERE pl.school_id = ${q(WES.id)}
+           AND ((l.name = 'Demo North House' AND (pl.team_code, pl.squad_no) IN (('1XI', 1), ('1XI', 3), ('U14A', 1)))
+             OR (l.name = 'Demo South House' AND (pl.team_code, pl.squad_no) IN (('1XI', 2), ('1XI', 5))))
+         ORDER BY pl.team_code, pl.squad_no, pl.id DESC)
+      SELECT count(*) FILTER (WHERE b.ok) INTO n
+        FROM boys, LATERAL boarder_set(boys.id, l.id, CASE WHEN boys.squad_no = 5 THEN 'weekly' ELSE 'full' END, sa_today() - 60) b;
       IF n = 0 THEN RAISE EXCEPTION 'No demo boy was put in %. Nothing was changed.', l.name; END IF;
     END LOOP;
   END IF;
