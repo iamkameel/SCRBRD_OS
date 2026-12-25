@@ -31,19 +31,19 @@
  * the app to send when signal returns, with it closed or the phone locked.
  */
 import { RETRY } from "@scrbrd/sync";
-import { signedIn } from "./api.js";
-import { CheckBookSync } from "./checkBook.js";
-import { outboxCounts } from "./deviceMatches.js";
-import { forgetSaid, padIsOpen, saidOf, sendsAlone, whileFree, whyWaits } from "./oneSender.js";
-import { getRecord, isPilotId, loadMatch } from "./persist.js";
-import { loadPilot } from "./pilot.js";
-import { profile } from "./session.js";
-import { PadSync } from "./sync.js";
+import { signedIn } from "../lib/api.js";
+import { CheckBookSync } from "../lib/checkBook.js";
+import { outboxCounts } from "../lib/deviceMatches.js";
+import { forgetSaid, padIsOpen, saidOf, sendsAlone, whileFree, whyWaits } from "../lib/oneSender.js";
+import { isPilotId, loadMatch } from "../lib/persist.js";
+import { loadPilot } from "../lib/pilot.js";
+import { profile } from "../lib/session.js";
+import { PadSync } from "../lib/sync.js";
 
 /** With no answer from the server: how long to the next try. A signal that returns is tried at once. */
 const AGAIN_MS = [3000, 5000, 15000, 30000, 60000];
 /** Reasons that time or a sign-in lifts; any other waits for a person. */
-const LATER = new Set([...RETRY, "offline", "not_signed_in", "session_expired", "pad_opened", "rate_limited", "outbox_unavailable"]);
+const LATER = new Set([...RETRY, "offline", "not_signed_in", "session_expired", "pad_opened", "outbox_unavailable"]);
 const CHECK = "#check";
 
 const me = () => (signedIn() ? profile()?.user?.id ?? null : null);
@@ -99,15 +99,15 @@ export async function sendQueue(key, userId, cut) {
   const pilot = isPilotId(matchId) ? await loadPilot(matchId) : null;
   // Its first contact, and whether its names may go, are its pad's.
   if (isPilotId(matchId) && pilot?.pilot?.server !== "created") return "first_time";
-  const log = book ? [] : (pilot ? await getRecord(`pilot:log:${matchId}`) : await loadMatch(matchId))?.events ?? [];
+  const log = book ? [] : (await loadMatch(matchId))?.events ?? [];
 
   /** @type {any} */
   const s = book
     ? new HeldBook({ matchId, userId, cut, onStatus: () => {} })
     : new HeldSync({
       matchId, userId, cut,
-      pilot: pilot ? { roster: () => pilot.pilot.roster, state: async () => ({ ...pilot.pilot, namesMayGo: false }),
-        createBody: () => null, namesBody: () => ({ rows: [] }), created: async () => {}, namesPut: async () => {}, onRefused: async () => {} } : undefined,
+      // Created already, and its names left alone: of PadSync's parts for a Pilot Match, only these two are asked.
+      pilot: pilot ? { roster: () => pilot.pilot.roster, state: async () => ({ ...pilot.pilot, namesMayGo: false }) } : undefined,
       hooks: { padLog: () => log, adopt: () => false, restore: () => {}, onStatus: () => {},
         // The server's toss is another: the pad opens the innings again from it, so the pad does.
         followToss: () => { throw stop("toss_differs"); } },

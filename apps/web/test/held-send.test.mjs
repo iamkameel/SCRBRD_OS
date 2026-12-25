@@ -1,5 +1,5 @@
 /**
- * What this phone holds sends itself (lib/heldSend.js), and never beside an
+ * What this phone holds sends itself (scorer/heldSend.js), and never beside an
  * open pad (lib/oneSender.js). Driven in node with a fake server behind
  * fetch-less calls; the person's walk is tools/smoke-browser-self-send.mjs.
  *

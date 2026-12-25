@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Balls send themselves (lib/heldSend.js): a scorer at a ground with weak
+ * Balls send themselves (scorer/heldSend.js): a scorer at a ground with weak
  * signal, on his own phone at 390, from signing in.
  *
  *   A. He opens his match with signal, loses it, keys an over, closes the pad.
@@ -30,7 +30,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
-import { afterReads, watchReads } from "./walk-wait.mjs";
+import { watchReads } from "./walk-wait.mjs";
 
 const WEB_PORT = port(5300);
 const API_PORT = port(8815);
@@ -197,7 +197,7 @@ try {
   };
 
   const P = await tab();
-  const { page, asked, tid, attr, until, home, exitPad, score, openPad, signIn, shot, line } = P;
+  const { page, asked, tid, until, home, exitPad, score, openPad, signIn, shot, line } = P;
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15000 }).catch(() => {});
   await page.reload({ waitUntil: "networkidle" });
 

@@ -290,7 +290,7 @@ export function resumeItems({ saved, pending, serverMatches }) {
  * by themselves while SCRBRD is open. They're safe on this phone."; with no
  * signal, "No signal · 3 to send. They're safe on this phone."; what stops
  * them, and the way into the pad; or a count this device could not read.
- * `alone`: this phone sends for a closed pad (lib/heldSend.js), which it does
+ * `alone`: this phone sends for a closed pad (scorer/heldSend.js), which it does
  * only for somebody signed in; without it, only the pad sends.
  * @param {number|null} n
  * @param {boolean} [online]  the phone's own word (navigator.onLine); a phone that cannot say is taken as online

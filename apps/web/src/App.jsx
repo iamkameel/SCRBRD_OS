@@ -629,7 +629,7 @@ export default function SCRBRD_OS() {
   }, [appState, userName]);
   // An address is opened for whoever is in, never for the moment between a refresh and its sign-in page.
   const inApp = appState === "app" && !nobody && !opening;
-  // Balls this phone still holds go by themselves while somebody is signed in (lib/heldSend.js), on any screen.
+  // Balls this phone still holds go by themselves while somebody is signed in (scorer/heldSend.js), on any screen.
   // What sends is fetched only by a phone that holds a match, and asked for again if the first ask had no signal.
   const maySend = !inDemo() && (inApp || (appState === "pending" && !nobody && !opening));
   useEffect(() => {
@@ -637,7 +637,7 @@ export default function SCRBRD_OS() {
     let gone = false, stop = /** @type {null | (() => void)} */ (null);
     const start = async () => {
       if (gone || stop || !(await holdsAnyMatch())) return;
-      const { sendWhileOpen } = await import("./lib/heldSend.js");
+      const { sendWhileOpen } = await import("./scorer/heldSend.js");
       if (!gone && !stop) stop = sendWhileOpen();
     };
     const ask = () => { start().catch(() => {}); };

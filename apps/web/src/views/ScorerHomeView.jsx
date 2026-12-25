@@ -216,7 +216,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const said = useResultsSaid(list.items.filter((i) => i.match.status === "complete" && !i.match.calledOff).map((i) => i.match.id), nonce);
 
   // ── the phone's own state, first ──
-  // Balls this phone holds go by themselves (lib/heldSend.js): each time some do, or cannot, count again.
+  // Balls this phone holds go by themselves (scorer/heldSend.js): each time some do, or cannot, count again.
   const [sends, setSends] = useState(0);
   useEffect(() => onHeldSent(() => setSends((n) => n + 1)), []);
   const alone = live && sendsAlone();

@@ -144,7 +144,7 @@ const HELD_ELSEWHERE = new Set(["held_other", "held_you", "handover"]);
 export const P0_WORDS = Object.freeze({
   queue: (/** @type {number} */ n) => `${n} to send · saved on this phone, not yet on SCRBRD`,
   queueNote: "It goes when there is signal and a sign-in. Open the pad to send it.",
-  // This phone sends for a closed pad (lib/heldSend.js).
+  // This phone sends for a closed pad (scorer/heldSend.js).
   queueAlone: "It goes by itself when there is signal, while SCRBRD is open.",
   held: (/** @type {number} */ n) => `${n} held for you to check`,
   heldNote: "SCRBRD did not take these. Open the pad to correct or discard each one.",
@@ -188,7 +188,7 @@ export const P0_WORDS = Object.freeze({
  * @param {string | null} [o.device]  this phone's device id
  * @param {number} [o.at]              the clock
  * @param {{id: string, what: string, title?: string | null}[]} [o.failures]  record writes that did not save (lib/pilot.js writeFailures)
- * @param {boolean} [o.alone]          this phone sends for a closed pad, with somebody signed in (lib/heldSend.js)
+ * @param {boolean} [o.alone]          this phone sends for a closed pad, with somebody signed in (scorer/heldSend.js)
  * @param {(it: any) => string | null} [o.whyOf]  what stopped a match's balls, in words (lib/oneSender.js), or null
  * @returns {{kind: "queue"|"lease"|"held"|"calloff"|"unread"|"write", key: string, matchId: string, title: string, label: string, note: string, item: any}[]}
  */

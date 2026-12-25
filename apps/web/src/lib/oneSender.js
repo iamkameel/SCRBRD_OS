@@ -3,7 +3,7 @@
  *
  * A match's balls leave this phone by one of two roads: its open pad
  * (lib/sync.js PadSync, lib/checkBook.js) or the app itself, for a match whose
- * pad is closed (lib/heldSend.js). Never both: they share one queue on disk,
+ * pad is closed (scorer/heldSend.js). Never both: they share one queue on disk,
  * and a ball the app is sending must not look unsent to the pad, where an undo
  * would cut it from the log while the server keeps it.
  *
@@ -121,7 +121,7 @@ export function saidOf(key, why) {
 export function forgetSaid() { said.clear(); }
 
 const OTHER_PHONE = "Another phone has the scoring now, so these stay on this one.";
-const DIFFERS = "SCRBRD's record of this match is not the same as this phone's, so nothing was sent.";
+const DIFFERS = "This match is not the same on SCRBRD as on this phone, so nothing was sent.";
 /** @type {Record<string, string>} */
 const WHY = {
   moved_on: OTHER_PHONE, token_moved: OTHER_PHONE, held_elsewhere: OTHER_PHONE, lease_active: OTHER_PHONE,
@@ -139,7 +139,7 @@ const WHY = {
   review: "Another phone scored this match too, so some balls went for someone to check.",
 };
 /** What a person reads about balls that wait for him. @param {string} why */
-export const whyWords = (why) => `${WHY[why] ?? "SCRBRD did not take these."} Open the pad to settle it.`;
+export const whyWords = (why) => (WHY[why] ?? "SCRBRD did not take these.") + " Open the pad to settle it.";
 
 /** What stopped a match on this phone, in words, or null. @param {{matchId: string, checkBook?: boolean}} it */
 export const whyOfItem = (it) => { const w = whyWaits(it.checkBook ? `${it.matchId}#check` : it.matchId); return w ? whyWords(w) : null; };

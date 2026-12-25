@@ -312,7 +312,7 @@ export class PadSync {
    */
   async open() {
     if (isPracticeId(this.matchId)) { this.stopped = true; return null; }
-    // The app may be sending this match (lib/heldSend.js): it stops, and only then is the queue read.
+    // The app may be sending this match (scorer/heldSend.js): it stops, and only then is the queue read.
     this.turn = this.takeTurn();
     if (this.turn) await this.turn.ready;
     if (this.stopped) return null;
