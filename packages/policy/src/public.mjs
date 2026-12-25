@@ -216,6 +216,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // says a boy is hurt, and its phase, clock, note and author are the
   // clinical record. Whole, as the injury row is (GA-I19 D5).
   injury_review: "N2",
+  // N2. That a boy came off hurt, when, and how it ended (db/226): the same.
+  hurt_off: "N2",
   // N2. A family's statement about one Saturday — "unavailable, family" — is
   // "why a boy is not playing", and its status column is the bare word.
   match_availability: "N2",

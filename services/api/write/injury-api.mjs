@@ -19,6 +19,16 @@
  *   POST /api/injuries/:id/reviews
  *     { phaseAfter, restrictedAfter?, rtwDateAfter?, nextReviewOn?, note? }
  *     → { ok: true, id }
+ *
+ * HURT, OFF THE FIELD (db/226). The coach's or the team manager's word from
+ * the match, and how it ends. `hurtId` on POST /api/injuries is the one this
+ * injury is recorded from, and ends it in the same transaction.
+ *
+ *   POST /api/matches/:id/hurt
+ *     { key, playerId, word: "off" | "back_on" | "mistake", heldMs }
+ *     → { ok: true, id, medicalHere }
+ *   POST /api/hurt/:id/end
+ *     { how: "nothing" | "parents_spoken" } → { ok: true }
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler, CaughtError } from "../api-types.mjs" */
@@ -34,7 +44,9 @@ const STATUS = {
   not_signed_in: 401,
   not_permitted: 403, second_step_needed: 403, not_under_support: 403, module_off: 403,
   no_such_player: 404, no_such_injury: 404,
+  no_such_record: 404, medical_ends_it: 409,
 };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** @param {ApiResponse} res @param {CaughtError} e */
 const fail = (res, e) => {
@@ -65,11 +77,14 @@ export function injuryRoutes({ pool, secret }) {
   /**
    * One function call under the caller's identity; its (ok, reason, id) row
    * becomes the answer.
+   * `then` runs in the same transaction, once the function has said yes.
    * @param {ApiRequest} req @param {ApiResponse} res @param {string} sql @param {unknown[]} params
+   * @param {(client: any, id: string) => Promise<unknown>} [then]
    */
-  const call = async (req, res, sql, params) => {
+  const call = async (req, res, sql, params, then) => {
     const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
       const { rows: [r] } = await client.query(sql, params);
+      if (r?.ok && then) await then(client, r.id);
       return r;
     });
     if (!out?.ok) {
@@ -86,13 +101,17 @@ export function injuryRoutes({ pool, secret }) {
         const b = req.body || {};
         const playerId = text(b.playerId);
         if (!playerId) throw err("player_required");
+        const hurtId = text(b.hurtId);
+        if (hurtId && !UUID.test(hurtId)) throw err("bad_request");
         await call(req, res,
           `select ok, reason, injury_id as id
              from injury_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
           [playerId, text(b.injuryType), text(b.severity), day(b.dateInjured, "date_injured_invalid"),
            flag(b.restricted, "restricted_invalid"), day(b.rtwDate, "rtw_date_invalid"),
            day(b.nextReviewOn, "next_review_on_invalid"), flag(b.emergencyServices, "emergency_services_invalid"),
-           text(b.notes), text(b.recursInjuryId)]);
+           text(b.notes), text(b.recursInjuryId)],
+          // The injury is recorded whether or not somebody else has just closed it.
+          hurtId ? (client, id) => client.query(`select hurt_off_end($1, 'injury', $2)`, [hurtId, id]) : undefined);
       } catch (/** @type {any} */ e) { fail(res, e); }
     },
 
@@ -105,6 +124,33 @@ export function injuryRoutes({ pool, secret }) {
              from injury_review_record($1, $2, $3, $4, $5, $6)`,
           [req.params.id, text(b.phaseAfter), flag(b.restrictedAfter, "restricted_invalid"),
            day(b.rtwDateAfter, "rtw_date_invalid"), day(b.nextReviewOn, "next_review_on_invalid"), text(b.note)]);
+      } catch (/** @type {any} */ e) { fail(res, e); }
+    },
+
+    // POST /api/matches/:id/hurt — a boy came off hurt, went back on, or was not hurt at all.
+    //   `key` is made on the phone, so a resend is one record; `heldMs` is how long ago it happened.
+    hurtSay: async (/** @type {ApiRequest} */ req, /** @type {ApiResponse} */ res) => {
+      try {
+        const b = req.body || {};
+        if (![b.key, b.playerId, req.params.id].every((v) => UUID.test(String(v ?? "")))) throw err("bad_request");
+        const held = Number.isFinite(b.heldMs) ? Math.min(Math.max(0, Math.round(b.heldMs)), 7 * 86400000) : 0;
+        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select code, hurt_id, medical_here from hurt_off_say($1, $2, $3, $4, $5)`,
+            [b.key, req.params.id, b.playerId, text(b.word), held])).rows[0]);
+        if (r.code !== "done" && r.code !== "already") return res.status(STATUS[r.code] ?? 422).json({ error: r.code });
+        res.json({ ok: true, id: r.hurt_id, medicalHere: r.medical_here });
+      } catch (/** @type {any} */ e) { fail(res, e); }
+    },
+
+    // POST /api/hurt/:id/end — nothing to record (medical), or his parents spoken to (no medical staff at the school).
+    hurtEnd: async (/** @type {ApiRequest} */ req, /** @type {ApiResponse} */ res) => {
+      try {
+        const how = text(req.body?.how);
+        if (how !== "nothing" && how !== "parents_spoken") throw err("how_invalid");
+        const code = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select hurt_off_end($1, $2) as code`, [req.params.id, how])).rows[0].code);
+        if (code !== "done" && code !== "already") return res.status(STATUS[code] ?? 422).json({ error: code });
+        res.json({ ok: true });
       } catch (/** @type {any} */ e) { fail(res, e); }
     },
   };

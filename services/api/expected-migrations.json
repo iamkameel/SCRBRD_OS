@@ -212,5 +212,6 @@
   "221_ground_word.sql",
   "222_school_umpires.sql",
   "223_two_boys_one_name.sql",
-  "225_coach_on_the_day.sql"
+  "225_coach_on_the_day.sql",
+  "226_hurt_off_the_field.sql"
 ]
