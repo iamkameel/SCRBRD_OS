@@ -128,7 +128,8 @@ END $$ LANGUAGE plpgsql;
 -- trigger, and the record of the change, sees the session as it was.
 -- The order assumed: the session is blanked for every BEFORE trigger on
 -- player whose name sorts between the pair; as of db/173 that is
--- player_born_agrees_with_id alone (the check it is blanked for), and
+-- player_born_agrees_with_id alone (the check it is blanked for), with db/232's
+-- player_born_agrees_with_id_sealed, the same check of a sealed number, and
 -- player_pupil_claim_gone, the only other BEFORE trigger, sorts after it.
 DROP TRIGGER IF EXISTS _v173_fixture_before ON player;
 CREATE TRIGGER _v173_fixture_before BEFORE INSERT OR UPDATE OF born, id_number ON player
@@ -17255,12 +17256,16 @@ BEGIN
          -- which asks app_can('guardian.link.manage'); the mark's two and the request's note ask
          -- guardian_link_mark_keeper(), and the week's three guardian_links_reader(): each is that office
          -- question or safeguarding_reader(), so the gate closes all seven. §196 (mark), (hidden), (unread) and (week) prove them.
-         || 'family_register_claim(uuid,date),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
+         || 'family_register_claim(uuid,date,bytea,text),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
          -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
          -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
-         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
+         || 'honour_stamp(),hurt_off_end(uuid,text,uuid),'
+         -- db/232: both ask player_born_office(), through app_can(), before anything is read or written; app_user_id()
+         -- only stamps who. §212 (office) and (seen) prove them.
+         || 'identity_number_put(uuid,text,text,bytea,text,bytea,text,text,date,text,text),identity_number_seen(uuid),'
+         || 'injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
          || 'lift_contacts(uuid),lift_seat_decline(uuid),lift_seat_withdraw(uuid),match_award(uuid,uuid,jsonb),'
@@ -17525,15 +17530,24 @@ BEGIN
       PERFORM _assert(false, '§147 (insert): the office inserted a date that disagrees with the ID number');
     EXCEPTION WHEN check_violation THEN NULL;
     END;
-    INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born, id_number)
-    VALUES (HIL, 'U16A', 'Verify Onesevtwo Formboy', 172, 'batter', B, IDN) RETURNING id INTO BOY;
+    -- db/232: an agreeing number is not written plain either; the boy goes in without one.
+    BEGIN
+      INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born, id_number)
+      VALUES (HIL, 'U16A', 'Verify Onesevtwo Formboy', 172, 'batter', B, IDN);
+      PERFORM _assert(false, '§147 (insert): the office inserted a plain number');
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS why = MESSAGE_TEXT;
+      PERFORM _assert(why = 'id_number_is_sealed', format('§147 (insert): an agreeing number refused as %s', why));
+    END;
+    INSERT INTO player (school_id, team_code, full_name, squad_no, playing_role, born)
+    VALUES (HIL, 'U16A', 'Verify Onesevtwo Formboy', 172, 'batter', B) RETURNING id INTO BOY;
     PERFORM _assert(BOY IS NOT NULL, '§147 (insert): the office could not insert an agreeing row');
     -- db/173: a first date written with a new boy is recorded, `was` empty.
     PERFORM _assert(_v172_rows(BOY) = format('->%s:capture:%s', B, REG), format('§147 (insert): the first date is recorded as %s', _v172_rows(BOY)));
     -- Month thirteen: unreadable, so unchecked (the doors refuse it in JS).
+    PERFORM set_config('app.user_id', '', true);
     BOY := _v172_boy('insert unreadable', B2, '0913015172084');
     PERFORM _assert(BOY IS NOT NULL, '§147 (insert): an unreadable number was checked against the date');
-    PERFORM set_config('app.user_id', '', true);
     BOY := _v172_boy('insert owner', B2, IDN);
     PERFORM _assert(_v172_now(BOY) = B2 || '|' || IDN, '§147 (insert): the owner, no one signed in, was refused');
 
@@ -17780,8 +17794,11 @@ BEGIN
     PERFORM _assert(v = '0 rows', format('§147 (idswap): a coach reached the row: %s', v));
     PERFORM _assert(_v172_now(BOY) = B || '|' || IDN, format('§147 (idswap): his number moved: %s', _v172_now(BOY)));
     PERFORM _as(REG);
+    -- db/232: nor does the office's own write land in the plain column; its door seals one in place of his.
     v := _v172_write(BOY, 'id_number', to_char(B, 'YYMMDD') || '5999081');
-    PERFORM _assert(v = '1 rows', format('§147 (idswap): the office could not change it: %s', v));
+    PERFORM _assert(v = '23514:id_number_is_sealed' AND _v172_now(BOY) = B || '|' || IDN, format('§147 (idswap): a plain number was written: %s / %s', v, _v172_now(BOY)));
+    v := _v232_put(BOY, to_char(B, 'YYMMDD') || '5999081', 'replace');
+    PERFORM _assert(v = 'changed' AND _v172_now(BOY) = B || '|-', format('§147 (idswap): the office could not change it: %s / %s', v, _v172_now(BOY)));
     PERFORM set_config('app.user_id', '', true);
     PERFORM _born_constraint(false);
     BOY := _v172_boy('idswap legacy', NULL, IDN);
@@ -18294,13 +18311,16 @@ BEGIN
     v := _v172_write(BOY2, 'id_number', IDA);
     PERFORM _assert(v = '42501:id_number_needs_the_office', format('§148 (idnum): the director''s number on a boy with no date: %s', v));
     PERFORM _as(REG);
+    -- db/232: the office's number is written sealed, through its door, and the plain column stays empty.
     v := _v172_write(BOY, 'id_number', IDN);
-    PERFORM _assert(v = '1 rows' AND _v172_now(BOY) = B || '|' || IDN, format('§148 (idnum): the office''s first number: %s / %s', v, _v172_now(BOY)));
+    PERFORM _assert(v = '23514:id_number_is_sealed', format('§148 (idnum): the office wrote a plain number: %s', v));
+    v := _v232_put(BOY, IDN, 'first');
+    PERFORM _assert(v = 'first' AND _v172_now(BOY) = B || '|-', format('§148 (idnum): the office''s first number: %s / %s', v, _v172_now(BOY)));
     -- S5: every number written is recorded, who and whether the office; a
     -- refusal records nothing; the number itself never.
     PERFORM _assert(_v173_id_rows(BOY) = format('first:%s:t', REG), format('§148 (idnum): his number''s record reads %s', _v173_id_rows(BOY)));
-    v := _v172_write(BOY, 'id_number', to_char(B, 'YYMMDD') || '5999081');
-    PERFORM _assert(v = '1 rows' AND _v173_id_rows(BOY) = format('first:%s:t;changed:%s:t', REG, REG),
+    v := _v232_put(BOY, to_char(B, 'YYMMDD') || '5888081', 'replace');
+    PERFORM _assert(v = 'changed' AND _v173_id_rows(BOY) = format('first:%s:t;changed:%s:t', REG, REG),
                     format('§148 (idnum): the office''s change: %s / %s', v, _v173_id_rows(BOY)));
     PERFORM _assert(_v173_id_rows(BOY2) = '', format('§148 (idnum): a refused number was recorded: %s', _v173_id_rows(BOY2)));
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM information_schema.columns
@@ -18312,7 +18332,7 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     v := _v173_add('id office', B, IDN);
-    PERFORM _assert(v ~ '^[0-9a-f-]{36}$', format('§148 (idnum): the office''s insert with a number: %s', v));
+    PERFORM _assert(v = '23514:id_number_is_sealed' AND _v173_named('id office') = 0, format('§148 (idnum): the office''s insert with a plain number: %s', v));
 
   ELSIF p_case = 'coming' THEN
     -- (coming) "Coming of age" lists the boys 18, or 18 within 60 days, on a
@@ -19239,7 +19259,7 @@ BEGIN
     -- (door) db/92's foot check as it now stands: the one grant door has
     -- these callers by name and no other, and the application calls none.
     -- db/196 made team_invite_confirm() the fifth (INVITE_LINKS Q2).
-    PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
+    PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date,bytea,text), '
                                           || 'pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§149 (door): the door''s callers are %s', _v174_door_callers()));
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'role_request_grant_as(uuid,uuid,text,uuid,text)', 'EXECUTE'),
@@ -19494,7 +19514,7 @@ BEGIN
 
   ELSIF p_case = 'grants' THEN
     -- (grants) The doors are scrbrd_app's alone; the rest, nobody's.
-    FOREACH v IN ARRAY ARRAY['family_register_upload(uuid,jsonb,boolean,uuid[])', 'family_register_claim(uuid,date)',
+    FOREACH v IN ARRAY ARRAY['family_register_upload(uuid,jsonb,boolean,uuid[])', 'family_register_claim(uuid,date,bytea,text)',
                              'family_register_withdraw(uuid)', 'family_register_rows(uuid,text)',
                              'family_register_redact_due(uuid)', 'family_register_redact(uuid)',
                              'family_register_status(uuid)', 'family_register_line(uuid)',
@@ -19505,7 +19525,7 @@ BEGIN
                              'family_may_link_for(uuid,uuid,text)', 'family_child_has_account(uuid,uuid)',
                              'family_address_accounts(text)', 'family_link_ended_on(uuid,uuid)', 'family_link_live(uuid,uuid)',
                              'family_register_child_words(uuid)', 'family_register_notice(uuid,text,text)',
-                             'family_register_try(uuid,uuid,text,date,uuid)', 'family_register_use(uuid,uuid,uuid,uuid,text,text)',
+                             'family_register_try(uuid,uuid,text,date,uuid,bytea,text)', 'family_register_use(uuid,uuid,uuid,uuid,text,text)',
                              'family_register_claim_pupil(uuid,uuid,date)', 'role_request_player_declined_notice()',
                              'family_register_made(uuid,uuid)', 'family_register_requeue(uuid,uuid)',
                              'family_register_after_end(uuid,text)', 'family_address_pupil_here(text,uuid)',
@@ -27512,7 +27532,7 @@ BEGIN
     END LOOP;
 
   ELSIF p_case = 'body' THEN
-    PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date), '
+    PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date,bytea,text), '
                                           || 'pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§176 (body): the door''s callers are %s', _v174_door_callers()));
     FOR v IN SELECT unnest(ARRAY['team_invite_make(uuid,text)', 'team_invite_open(text)', 'team_invite_confirm(uuid,uuid)',
@@ -30197,6 +30217,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
      'passport_union_list:4864bbe2b1767570292078469fc24ede'),
+    ('named', 'player_born_office() asks for the office: how many parents a record has, for two under one number to be read side by side (db/232).',
+     'identity_number_holds:0fe6191712cf58daa27fc701bcd33f42'),
     ('named', 'Three counts of a boy''s links, and nobody''s name.',
      'player_guardian_link_counts:dd5abed6d0d329a1184de30f3f33e39d'),
     ('named', 'The signed-in person''s own claim: it names user.role.assign only to address the notice to whoever decides.',
@@ -30219,7 +30241,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       school_answer_subject_is_mine:932fa07c16a147f48d3b4bb423d56898'),
     ('itself', 'Her own receipts and consents, or a consent, a claim or a date for her own child or herself.',
      'my_concern_receipts:16ac20924cbd9dc25d4b91cbe8e3e4a2 my_health_consents:409607558c78f5863459a15912441a14
-      scouting_consent_set:a353a663e67bb5d393aaebee4f0745ea family_register_claim:fae6df35f55e368c3358c46e4c8a1998
+      scouting_consent_set:a353a663e67bb5d393aaebee4f0745ea family_register_claim:7799c3f2388f63f10c9a22406d1f9310
       born_corrected_on:3ae3c6053c0ff719b2da7e289f1681aa'),
     ('named', 'Ends a record of a boy who came off hurt (db/226): injury_write_refusal() asks app_can() for medical.write first, and the director''s way reads no guarded record.',
      'hurt_off_end:1a3fb24397c66145c8d2d49bb744f897'),
@@ -30513,6 +30535,38 @@ DECLARE v text;
 BEGIN EXECUTE p_sql INTO v; RETURN v; END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v212_do(p_sql text) RETURNS void AS $$
 BEGIN EXECUTE p_sql; END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- ┌── db/232 (section 212, and §147, §148) helpers ─────────────────────
+-- A number written as the API writes one, by whoever is signed in: sealed by
+-- nothing (the bytes are 'ab'), matched by a hash in place of the keyed one.
+-- The answer is the door's reason. A longer p_kind is "passport ZW".
+CREATE OR REPLACE FUNCTION _v232_print(p_school uuid, p_number text) RETURNS bytea AS $$ SELECT sha256(convert_to('v232|' || p_school || '|' || p_number, 'UTF8')) $$ LANGUAGE sql IMMUTABLE;
+CREATE OR REPLACE FUNCTION _v232_put(p_player uuid, p_number text, p_mode text DEFAULT 'first', p_kind text DEFAULT 'sa_id ZA', p_key text DEFAULT 'v232.aa', p_match text DEFAULT 'v232m.aa') RETURNS text AS $$
+DECLARE r record; sa boolean := p_kind = 'sa_id ZA'; sch uuid := (SELECT m.school_id FROM player_masked m WHERE m.id = p_player);
+BEGIN
+  SELECT x.ok, x.reason, x.twin_name, x.twin_team INTO r FROM identity_number_put(p_player, split_part(p_kind, ' ', 1), nullif(split_part(p_kind, ' ', 2), ''),
+    CASE WHEN p_number IS NOT NULL THEN decode(repeat('ab', 42), 'hex') END, CASE WHEN p_number IS NOT NULL THEN p_key END,
+    CASE WHEN p_number IS NOT NULL THEN _v232_print(coalesce(sch, '11111111-1111-1111-1111-111111111111'), p_number) END, CASE WHEN p_number IS NOT NULL THEN p_match END,
+    CASE WHEN sa THEN left(p_number, 6) END, CASE WHEN sa THEN sa_id_born(p_number) END, p_mode, 'office') x;
+  RETURN r.reason || coalesce(': ' || r.twin_name || ', ' || r.twin_team, '');
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- The numbers a database holds before the check are set aside: sealed under its
+-- own keys, they would make this section's a wrong key.
+CREATE OR REPLACE FUNCTION _v232_clear() RETURNS void AS $$ DELETE FROM player_identity_number $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v232_uses(p_player uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(u.why || ':' || u.result, ' ' ORDER BY u.at), '') FROM identity_number_use u WHERE u.player_id = p_player
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A parent's request tried against the family list with a number she typed.
+CREATE OR REPLACE FUNCTION _v232_ask(p_as uuid, p_born date, p_number text, p_match text DEFAULT 'v232m.aa') RETURNS text AS $$
+DECLARE was text := current_setting('app.user_id', true); v_req uuid; v text;
+BEGIN
+  PERFORM set_config('app.user_id', p_as::text, true);
+  INSERT INTO role_request (person_id, role, school_id) VALUES (app_user_id(), 'guardian', '11111111-1111-1111-1111-111111111111') RETURNING id INTO v_req;
+  SELECT c.outcome INTO v FROM family_register_claim(v_req, p_born, CASE WHEN p_number IS NOT NULL THEN _v232_print('11111111-1111-1111-1111-111111111111', p_number) END, p_match) c;
+  PERFORM set_config('app.user_id', coalesce(was, ''), true);
+  RETURN v;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/232 (section 212) helpers ──────────────────────────────────────
 
 -- A person (made once) given a role at a school, by somebody or by nobody signed in.
 CREATE OR REPLACE FUNCTION _v212_role(p_tag text, p_role text, p_school uuid, p_by uuid DEFAULT NULL) RETURNS uuid AS $$
@@ -55891,9 +55945,14 @@ $v49$;
     select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, pm.hometown, pm.height, pm.weight,
-                  pm.address, pm.guardian, pm.id_number
+                  pm.address, pm.guardian,
+                  case when n.kind is null then pm.id_number when n.shown is not null then n.shown || '0000000' end as id_number,
+                  coalesce(n.kind, case when pm.id_number is not null then 'sa_id' end) as id_kind,
+                  coalesce(n.country, case when n.kind is null and pm.id_number is not null then 'ZA' end) as id_country,
+                  n.given_by_kind as id_given_by, n.given_at as id_given_at, n.seen_at as id_seen_at, n.doubt as id_doubt
              from player_masked pm
              join school s on s.id = pm.school_id
+             left join identity_number_lines() n on n.player_id = pm.id
             order by pm.full_name
     -- players:end
     LOOP
@@ -64337,6 +64396,7 @@ $m130$;
   -- and on the review's fixes (25 Nov 2026):
   --   the ID number rule out                  → (idswap) red: the director
   --   the app test by current_user alone      → (definer) red: no one signed in
+  PERFORM _v232_clear();
   PERFORM _v172_case('pin');
   PERFORM _v172_case('insert');
   PERFORM _v172_case('capture');
@@ -74796,6 +74856,223 @@ $m130$;
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM ground_keep_off()), '§211 (keep off): nobody signed in');
   END;
   -- └── db/231 (section 211) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§212 Identity numbers sealed, and one boy never on the roster twice (db/232)');
+  -- ┌── db/232 (section 212) ─────────────────────────────────────────
+  -- 212. IDENTITY NUMBERS (db/232, docs/design/IDENTITY_NUMBERS.md).
+  --   (shut)   the application can't read, write or empty either table; what it may
+  --            call hands back no sealed value and no fingerprint
+  --   (office) the office writes one and nobody else does; the plain column takes none
+  --   (one)    one number is one boy at a school, whatever the names and whoever
+  --            writes the row; another school's is not compared
+  --   (two)    two boys of one name and one birthday are two by their numbers, of one kind
+  --   (first)  a number on record is not replaced unless the office says so; "none" is an answer
+  --   (key)    a wrong key writes nothing and matches nothing
+  --   (born)   a date of birth that disagrees with the one his number carries is refused
+  --   (lines)  the office and his own parent read six digits, or a passport's country;
+  --            his coach, he himself and another school read nothing
+  --   (seen)   "document seen", the office's, once
+  --   (log)    each comparison and each write is recorded, and the log is never changed
+  --   (doubt)  one in doubt matches nothing, and is on the office's list beside the other
+  --   (left)   a leaver's goes twelve months after he left, and nobody else's
+  --   (list)   the family list's seventh condition: the same number, another, none given,
+  --            one that can't be compared, and none on record; twins by their numbers
+  --
+  -- FALSIFIED (this section seen red under each, 25 Dec 2026):
+  --   a privilege on either table                                        → (shut)
+  --   the write, the match or a record's holdings asking nobody; the plain
+  --     column open again                                                → (office)
+  --   the index gone, or the write not looking for the other boy         → (one)
+  --   db/223's trigger as it was, passing any kind of document, or anybody → (two)
+  --   a number replaced unasked; six of a passport shown                 → (first)
+  --   a wrong key written under, or matched under                        → (key)
+  --   the write, or the roster, not comparing the date                   → (born)
+  --   the lines read by everyone                                         → (lines)
+  --   the tick asking nobody                                             → (seen)
+  --   a comparison unlogged; the log's guard off                         → (log)
+  --   one in doubt given a fingerprint, ticked, or parted from the other → (doubt)
+  --   no twelve months                                                   → (left)
+  --   the seventh condition not asked; another key compared; none given
+  --     linked; the first of two twins taken; the comparison unlogged    → (list)
+  DECLARE
+    HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES constant uuid := '22222222-2222-2222-2222-222222222222';
+    OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c'; WOFF constant uuid := '88888888-0000-0000-0000-00000000000d';
+    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    DOS constant uuid := '88888888-0000-0000-0000-000000000007';
+    A uuid; B uuid; C uuid; W uuid; D date; NUM text; NUM2 text; r record; got text; k text; n int; U uuid; HERS uuid; ROW_ uuid;
+  BEGIN
+    PERFORM _v232_clear();
+    PERFORM set_config('app.user_id', '', true);
+    A := _v174_boy('v232a', 14); B := _v174_boy('v232b', 14); C := _v174_boy('v232c', 13); W := _v174_wes_boy('v232w');
+    D := _v174_born(A); NUM := to_char(D, 'YYMMDD') || '5001085'; NUM2 := to_char(D, 'YYMMDD') || '5002083';
+    PERFORM _assert(_v174_born(B) = D, '§212: the stage''s two boys do not share a birthday');
+
+    -- (shut)
+    PERFORM _as(OFFICE);
+    FOREACH k IN ARRAY ARRAY['player_identity_number', 'identity_number_use'] LOOP
+      PERFORM _assert(_v85_try('SELECT count(*) FROM ' || k) = '42501', '§212 (shut): the application reads ' || k);
+      PERFORM _assert(_v85_try('DELETE FROM ' || k) = '42501' AND _v85_try('TRUNCATE ' || k) = '42501', '§212 (shut): the application empties ' || k);
+    END LOOP;
+    PERFORM _assert(_v85_try('UPDATE player_identity_number SET shown = NULL') = '42501' AND _v85_try('INSERT INTO identity_number_use (why, result) VALUES (''profile'', ''none'')') = '42501', '§212 (shut): the application writes them');
+    got := _v212_sql($q$SELECT string_agg(p.proname, ' ' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
+      WHERE s.nspname = 'public' AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE') AND p.prosrc ~ 'player_identity_number'
+        AND (pg_get_function_result(p.oid) ~ 'bytea|player_identity_number' OR regexp_replace(p.prosrc, '--[^\n]*', '', 'g') ~ 'to_jsonb?\s*\(\s*x\s*\)|row_to_json')$q$);
+    PERFORM _assert(got IS NULL, '§212 (shut): a sealed value or a fingerprint is handed back by ' || coalesce(got, ''));
+    got := _v212_sql($q$SELECT string_agg(p.proname, ' ' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
+      WHERE s.nspname = 'public' AND p.proname !~ '^_v' AND p.prosrc ~ 'player_identity_number' AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')$q$);
+    PERFORM _assert(got = 'identity_number_counts identity_number_lines identity_number_put identity_number_seen identity_numbers_known identity_numbers_lapse identity_numbers_match identity_numbers_to_check',
+      '§212 (shut): the application''s doors to the table are now ' || got || ': read each new one for what it hands back');
+
+    -- (office)
+    FOREACH U IN ARRAY ARRAY[COACH, DOS, PARENT, WOFF] LOOP
+      PERFORM _as(U);
+      PERFORM _assert(_v232_put(A, NUM) = 'not_permitted', '§212 (office): written by ' || U);
+      PERFORM _assert(_v85_try(format('SELECT * FROM identity_numbers_match(%L, ARRAY[_v232_print(%L, ''1'')], ''v232m.aa'', ''add_player'')', HIL, HIL)) = '42501', '§212 (office): matched by ' || U);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM identity_number_counts(HIL)) AND NOT EXISTS (SELECT 1 FROM identity_numbers_to_check(HIL)) AND identity_number_holds(A) IS NULL, '§212 (office): the office''s lists read by ' || U);
+    END LOOP;
+    PERFORM _as(OFFICE);
+    PERFORM _assert(_v232_put(gen_random_uuid(), NUM) = 'not_permitted', '§212 (office): no such boy');
+    PERFORM _assert(_v232_put(A, NUM) = 'first', '§212 (office): the office can''t write one');
+    BEGIN UPDATE player SET id_number = NUM WHERE id = A; PERFORM _assert(false, '§212 (office): a plain number was written');
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'id_number_is_sealed', '§212 (office): ' || SQLERRM); END;
+    PERFORM _assert(_v212_sql(format('SELECT id_number FROM player WHERE id = %L', A)) IS NULL, '§212 (office): the plain column holds one');
+
+    -- (one)
+    got := _v232_put(B, NUM);
+    PERFORM _assert(got ~ '^number_twice: ' AND got LIKE '%' || _v212_sql(format('SELECT full_name || '', '' || team_code FROM player WHERE id = %L', A)), '§212 (one): the same number on a second boy: ' || got);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM player_identity_number WHERE player_id = %L', B)) = '0', '§212 (one): and it landed');
+    SELECT x.player_id INTO U FROM identity_numbers_match(HIL, ARRAY[_v232_print(HIL, NUM2), _v232_print(HIL, NUM)], 'v232m.aa', 'add_player') x WHERE x.n = 2;
+    PERFORM _assert(U = A AND (SELECT count(*) FROM identity_numbers_match(HIL, ARRAY[_v232_print(HIL, NUM2), _v232_print(HIL, NUM)], 'v232m.aa', 'add_player')) = 1, '§212 (one): asked who has it');
+    PERFORM set_config('app.user_id', '', true);
+    BEGIN
+      PERFORM _v212_do(format('INSERT INTO player_identity_number (player_id, school_id, kind, country, sealed, key_id, fingerprint, fingerprint_key_id, shown, check_state, given_by_kind)
+        SELECT %L, school_id, kind, country, sealed, key_id, fingerprint, fingerprint_key_id, shown, check_state, ''migration'' FROM player_identity_number WHERE player_id = %L', B, A));
+      PERFORM _assert(false, '§212 (one): the owner''s own insert put one number on two boys');
+    EXCEPTION WHEN unique_violation THEN NULL; END;
+    PERFORM _as(WOFF);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM identity_numbers_match(WES, ARRAY[_v232_print(HIL, NUM)], 'v232m.aa', 'add_player')), '§212 (one): another school''s boy was found');
+
+    -- (two)
+    PERFORM _as(OFFICE);
+    got := _v212_sql(format('SELECT full_name FROM player WHERE id = %L', A));
+    k := format('INSERT INTO player (school_id, team_code, full_name, playing_role, born) VALUES (%L, ''U15A'', %L, ''batter'', %L)', HIL, got, D);
+    PERFORM _assert(_v85_try(k) = '23514', '§212 (two): one name and one birthday, and nothing said of a number');
+    PERFORM set_config('app.new_boy_number', 'passport ZW', true);
+    PERFORM _assert(_v85_try(k) = '23514', '§212 (two): a passport beside an ID number was taken for proof');
+    PERFORM set_config('app.new_boy_number', 'sa_id ZA', true);
+    PERFORM _as(DOS);
+    PERFORM _assert(_v85_try(k) = '23514', '§212 (two): the director of sport passed it');
+    PERFORM _as(OFFICE);
+    PERFORM _assert(_v85_try(k) = 'ok', '§212 (two): two boys of one name and one birthday, each with his number: ' || _v85_try(k));
+    PERFORM set_config('app.new_boy_number', '', true);
+    PERFORM _assert((SELECT array_agg(x) FROM identity_numbers_known(ARRAY[A, B], 'sa_id', 'ZA') x) = ARRAY[A] AND NOT EXISTS (SELECT 1 FROM identity_numbers_known(ARRAY[A], 'passport', 'ZW')), '§212 (two): whose number is known');
+
+    -- (first)
+    PERFORM _assert(_v232_put(A, NUM) = 'unchanged', '§212 (first): the same one again');
+    PERFORM _assert(_v232_put(A, NUM2) = 'number_on_file' AND _v232_put(A, NULL, 'first', 'none') = 'number_on_file', '§212 (first): one on record was replaced unasked');
+    PERFORM _assert(_v232_put(B, NULL, 'first', 'none') = 'none' AND _v232_put(B, NULL, 'first', 'none') = 'unchanged', '§212 (first): no number is not an answer');
+    PERFORM _assert(_v232_put(B, NUM2) = 'first', '§212 (first): a number after "none"');
+    got := _v232_put(B, NULL, 'replace', 'none');
+    PERFORM _assert(got = 'removed' AND _v173_id_rows(B) = format('none:%s:t;first:%s:t;removed:%s:t', OFFICE, OFFICE, OFFICE), '§212 (first): taken off: ' || _v173_id_rows(B));
+    PERFORM _assert(_v232_put(C, 'AB123456', 'first', 'passport ZW') = 'first', '§212 (first): a passport');
+    BEGIN PERFORM _v212_do(format('UPDATE player_identity_number SET shown = ''AB1234'' WHERE player_id = %L', C)); PERFORM _assert(false, '§212 (first): six of a passport may be shown');
+    EXCEPTION WHEN check_violation THEN NULL; END;
+
+    -- (key)
+    PERFORM _assert(_v232_put(B, NUM2, 'first', 'sa_id ZA', 'v232.bb') = 'key_wrong' AND _v232_put(B, NUM2, 'first', 'sa_id ZA', 'v232.aa', 'v232m.bb') = 'key_wrong', '§212 (key): a wrong key was taken');
+    PERFORM _assert(_v232_put(B, NUM2, 'first', 'sa_id ZA', 'next.bb') = 'first', '§212 (key): the next sealing key was not');
+    PERFORM _assert(_v85_try(format('SELECT * FROM identity_numbers_match(%L, ARRAY[_v232_print(%L, ''1'')], ''v232m.bb'', ''add_player'')', HIL, HIL)) = '23514', '§212 (key): matched under another key, and answered');
+
+    -- (born)
+    PERFORM _assert(_v232_put(B, to_char(D - 1, 'YYMMDD') || '5002083', 'replace') = 'id_number_disagrees_with_date_of_birth', '§212 (born): a number that disagrees');
+    SELECT x.ok, x.reason INTO r FROM player_born_correct(C, _v174_born(C) - 40, 'Verify 232: certificate seen', 'birth_certificate') x;
+    PERFORM _assert(r.ok, '§212 (born): a passport stopped a correction: ' || coalesce(r.reason, ''));
+    BEGIN
+      PERFORM x.ok FROM player_born_correct(A, D - 40, 'Verify 232: certificate seen', 'birth_certificate') x;
+      PERFORM _assert(false, '§212 (born): his date moved away from the one his number carries');
+    EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM = 'id_number_disagrees_with_date_of_birth', '§212 (born): ' || SQLERRM); END;
+
+    -- (lines)
+    SELECT * INTO r FROM identity_number_lines() x WHERE x.player_id = A;
+    PERFORM _assert(r.kind = 'sa_id' AND r.shown = left(NUM, 6) AND r.given_by_kind = 'office' AND r.doubt IS NULL, '§212 (lines): the office reads ' || coalesce(r::text, 'nothing'));
+    PERFORM _assert((SELECT x.kind || x.country || coalesce(x.shown, '-') FROM identity_number_lines() x WHERE x.player_id = C) = 'passportZW-', '§212 (lines): the passport''s line');
+    HERS := (_v212_sql(format('SELECT s.player_id FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id WHERE a.person_id = %L AND a.role = ''guardian'' AND a.active LIMIT 1', PARENT)))::uuid;
+    PERFORM _v212_do(format('UPDATE assignment_subject g SET consent_state = ''granted'', consent_version = ''v232'', consent_at = now() FROM role_assignment a WHERE a.id = g.assignment_id AND a.person_id = %L AND a.role = ''guardian''', PARENT));
+    PERFORM _v212_do(format('UPDATE player SET id_number = NULL WHERE id = %L', HERS));
+    PERFORM _assert(_v232_put(HERS, to_char(_v174_born(HERS), 'YYMMDD') || '5003081') = 'first', '§212 (lines): the parent''s boy');
+    PERFORM _as(PARENT);
+    PERFORM _assert((SELECT array_agg(x.player_id) FROM identity_number_lines() x) = ARRAY[HERS] AND (SELECT x.shown FROM identity_number_lines() x) = to_char(_v174_born(HERS), 'YYMMDD'), '§212 (lines): his parent reads another, or not his');
+    FOREACH U IN ARRAY ARRAY[COACH, DOS, WOFF, _v212_sql(format('SELECT id FROM app_user WHERE player_id = %L', HERS))::uuid] LOOP
+      IF U IS NULL THEN CONTINUE; END IF;
+      PERFORM _as(U);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM identity_number_lines()), '§212 (lines): read by ' || U);
+    END LOOP;
+
+    -- (seen)
+    PERFORM _as(COACH);
+    PERFORM _assert((SELECT x.reason FROM identity_number_seen(A) x) = 'not_permitted', '§212 (seen): a coach ticked it');
+    PERFORM _as(OFFICE);
+    SELECT x.reason INTO got FROM identity_number_seen(A) x;
+    PERFORM _assert(got = 'seen' AND (SELECT x.reason FROM identity_number_seen(A) x) = 'unchanged' AND (SELECT x.seen_at IS NOT NULL FROM identity_number_lines() x WHERE x.player_id = A), '§212 (seen): the office''s tick');
+    PERFORM _assert(_v232_put(A, NUM2, 'replace') = 'number_twice: ' || _v212_sql(format('SELECT full_name || '', '' || team_code FROM player WHERE id = %L', B)), '§212 (seen): put right to another boy''s');
+    got := _v232_put(A, to_char(D, 'YYMMDD') || '5004089', 'replace');
+    PERFORM _assert(got = 'changed' AND (SELECT x.seen_at IS NULL FROM identity_number_lines() x WHERE x.player_id = A), '§212 (seen): another number, and the paper still reads as seen');
+
+    -- (log)
+    PERFORM _assert(_v232_uses(A) ~ '^profile:none profile:match add_player:match add_player:match profile:match', '§212 (log): his uses read ' || _v232_uses(A));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM identity_number_use WHERE by_id = %L AND player_id IS NULL AND why = ''add_player'' AND result = ''none'' AND at >= now()', OFFICE)) = '2', '§212 (log): a number nobody has');
+    FOREACH k IN ARRAY ARRAY['UPDATE identity_number_use SET result = ''none''', 'DELETE FROM identity_number_use', 'TRUNCATE identity_number_use'] LOOP
+      BEGIN PERFORM _v212_do(k); PERFORM _assert(false, '§212 (log): ' || k); EXCEPTION WHEN check_violation THEN NULL; END;
+    END LOOP;
+    PERFORM _assert(_v212_sql('SELECT string_agg(column_name, '' '' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_name = ''identity_number_use''') = 'id at by_id by_name school_id player_id why result tried', '§212 (log): the log holds more than who, whom, why and what came of it');
+
+    -- (doubt)
+    PERFORM _v212_do(format('UPDATE player_identity_number SET check_state = ''duplicate'', same_as = %L, fingerprint = NULL, fingerprint_key_id = NULL WHERE player_id IN (%L, %L)', HIL, A, B));
+    PERFORM _assert((SELECT string_agg(x.why || cardinality(x.same_as), ' ') FROM identity_numbers_to_check(HIL) x WHERE x.player_id IN (A, B)) = 'duplicate1 duplicate1', '§212 (doubt): the two are not beside each other');
+    PERFORM _assert((SELECT x.reason FROM identity_number_seen(A) x) = 'number_in_doubt', '§212 (doubt): one in doubt was ticked as seen');
+    PERFORM _assert(identity_number_holds(A)->>'fullName' = _v212_sql(format('SELECT full_name FROM player WHERE id = %L', A)) AND identity_number_holds(A)::text !~* 'injur|discipl|concern|number|shown', '§212 (doubt): what a record holds');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM identity_numbers_match(HIL, ARRAY[_v232_print(HIL, NUM2)], 'v232m.aa', 'import')), '§212 (doubt): matched');
+    BEGIN PERFORM _v212_do(format('UPDATE player_identity_number SET fingerprint = _v232_print(%L, ''9''), fingerprint_key_id = ''v232m.aa'' WHERE player_id = %L', HIL, A)); PERFORM _assert(false, '§212 (doubt): given a fingerprint');
+    EXCEPTION WHEN check_violation THEN NULL; END;
+    got := _v232_put(A, NUM, 'replace');
+    PERFORM _assert(got = 'changed' AND (SELECT cardinality(x.same_as) FROM identity_numbers_to_check(HIL) x WHERE x.player_id = B) = 1, '§212 (doubt): said to be his, the other lost its place');
+
+    -- (left)
+    PERFORM _v212_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, (sa_today() - interval ''12 months'')::date + 1, ''finished'', %L), (%L, %L, (sa_today() - interval ''12 months'')::date, ''finished'', %L)', A, HIL, OFFICE, C, HIL, OFFICE));
+    PERFORM set_config('app.user_id', '', true);
+    n := identity_numbers_lapse();
+    PERFORM _assert(n = 1 AND _v212_sql(format('SELECT count(*) FROM player_identity_number WHERE player_id IN (%L, %L, %L)', A, B, C)) = '2' AND _v212_sql(format('SELECT count(*) FROM player_identity_number WHERE player_id = %L', C)) = '0', format('§212 (left): %s went', n));
+    PERFORM _assert(_v173_id_rows(C) LIKE '%removed:%', '§212 (left): and no record that it did');
+
+    -- (list)
+    PERFORM _v212_do('UPDATE family_register SET withdrawn_at = now(), withdrawn_by = uploaded_by WHERE claimed_at IS NULL AND withdrawn_at IS NULL');
+    PERFORM _as((_v212_sql(format('SELECT id FROM app_user WHERE email = ''principal@example.invalid'''))::uuid));
+    PERFORM _v174_switch(true);
+    FOR r IN SELECT * FROM (VALUES ('same', 'match', 'v232m.aa', 'linked', 'claimed:granted:-'), ('other', 'other', 'v232m.aa', 'sent', 'claimed:requested:details_disagree'),
+        ('blank', NULL, NULL, 'sent', 'claimed:requested:number_not_given'), ('nokey', NULL, 'none', 'sent', 'claimed:requested:number_unsure'),
+        ('oldkey', 'match', 'v232m.bb', 'sent', 'claimed:requested:number_unsure'), ('nonum', 'match', 'v232m.aa', 'linked', 'claimed:granted:-'),
+        ('none', NULL, NULL, 'linked', 'claimed:granted:-')) t(tag, typed, keyid, answer, line) LOOP
+      PERFORM set_config('app.user_id', '', true);
+      B := _v174_boy('v232' || r.tag, 14); D := _v174_born(B); NUM := to_char(D, 'YYMMDD') || '6' || lpad((abs(hashtext(r.tag)) % 1000)::text, 3, '0') || '085';
+      PERFORM _as(OFFICE);
+      IF r.tag = 'nonum' THEN NULL; ELSIF r.tag = 'none' THEN PERFORM _v232_put(B, NULL, 'first', 'none'); ELSE PERFORM _assert(_v232_put(B, NUM) = 'first', '§212 (list): his number, ' || r.tag); END IF;
+      U := _v174_google('v232' || r.tag || '.mum');
+      ROW_ := (SELECT x.row_id FROM _v174_list(OFFICE, B, 'v174.v232' || r.tag || '.mum@example.invalid') x);
+      got := _v232_ask(U, D, CASE r.typed WHEN 'match' THEN NUM WHEN 'other' THEN to_char(D, 'YYMMDD') || '7777085' END, r.keyid);
+      PERFORM _assert(got = r.answer AND _v174_row(ROW_) = r.line AND (_v174_link(U, B) <> '') = (r.answer = 'linked'), format('§212 (list): %s answered %s, the row %s', r.tag, got, _v174_row(ROW_)));
+      IF r.tag IN ('same', 'other') THEN PERFORM _assert(_v232_uses(B) LIKE '%family_list:' || CASE r.tag WHEN 'same' THEN 'match' ELSE 'differs' END, '§212 (list): the use log reads ' || _v232_uses(B)); END IF;
+    END LOOP;
+    -- Twins: the one whose number it is, not the first of that birthday.
+    PERFORM set_config('app.user_id', '', true);
+    A := _v174_boy('v232one', 12); B := _v174_boy('v232two', 12); D := _v174_born(A);
+    PERFORM _as(OFFICE);
+    PERFORM _assert(_v232_put(A, to_char(D, 'YYMMDD') || '5011085') = 'first' AND _v232_put(B, to_char(D, 'YYMMDD') || '5012083') = 'first', '§212 (list): the twins'' numbers');
+    U := _v174_google('v232twins.mum');
+    PERFORM _v174_list(OFFICE, A, 'v174.v232twins.mum@example.invalid'); PERFORM _v174_list(OFFICE, B, 'v174.v232twins.mum@example.invalid');
+    got := _v232_ask(U, D, to_char(D, 'YYMMDD') || '5012083');
+    PERFORM _assert(got = 'linked' AND _v174_link(U, B) <> '' AND _v174_link(U, A) = '', '§212 (list): twins, and the wrong one');
+  END;
+  -- └── db/232 (section 212) ──────────────────────────────────┘
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;

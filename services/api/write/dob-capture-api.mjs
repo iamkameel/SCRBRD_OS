@@ -36,6 +36,8 @@
  * day no try is taken for him until the next (born_tries_used, 429), whatever
  * the date. The office is not counted: it reads the ID number on file.
  */
+import { numberRefused, saidRefused } from "./identity-number-api.mjs";
+/** @import { IdentityKeeper } from "./identity-number-api.mjs" */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { resolveBirthDate, BORN_REFUSED_BY_DB, BORN_SEEN } from "@scrbrd/policy/date-of-birth";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
@@ -114,30 +116,38 @@ export const previewOf = (p) => ({
   guardiansTold: Number(p.guardiansTold ?? 0), boyTold: p.boyTold === true, sidesTold: Number(p.sidesTold ?? 0),
 });
 
-/** @param {RouteDeps} deps @returns {Record<string, Handler>} */
-export function dobCaptureRoutes({ pool, secret }) {
+/** @param {RouteDeps & { numbers: IdentityKeeper }} deps @returns {Record<string, Handler>} */
+export function dobCaptureRoutes({ pool, secret, numbers }) {
   return {
-    // POST /api/players/:id/date-of-birth { born?, idNumber? }
+    // POST /api/players/:id/date-of-birth { born?, idNumber?, idKind?, idCountry? }
     capture: async (req, res) => {
       let office = false;
       /** @type {any} */ let refused = null;
       try {
         const b = req.body || {};
-        const dob = resolveBirthDate({ born: b.born, idNumber: b.idNumber });
+        const idNo = numbers.read(b);
+        const dob = resolveBirthDate({ born: b.born, idNumber: idNo?.kind === "sa_id" ? idNo.number : null });
         if (!dob.ok) throw err(dob.reason);
-        const { born, idNumber } = dob;
+        const { born } = dob;
 
         await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           // Asked before the write, while the transaction can still answer:
           // a refusal against the ID number on file is said in those words to
           // the office alone (review N1).
-          office = (await client.query(
-            `select player_born_office(m.school_id) as office from player_masked m where m.id = $1`,
-            [req.params.id])).rows[0]?.office === true;
+          const him = (await client.query(
+            `select m.school_id, player_born_office(m.school_id) as office from player_masked m where m.id = $1`,
+            [req.params.id])).rows[0];
+          office = him?.office === true;
           // An ID number, first or not, is the office's to write (db/173;
           // Kameel, 25 Nov 2026). Refused before the write, so the answer is
           // the same whether or not one is already on his record.
-          if (idNumber && !office) throw err("id_number_needs_the_office", 403);
+          if (idNo && !office) throw err("id_number_needs_the_office", 403);
+          // db/232: a number another boy at the school has. Said after the
+          // transaction, so the comparison stays in the use log.
+          if (idNo) {
+            const other = (await numbers.who(client, him.school_id, [idNo], "profile")).get(0);
+            if (other && other.playerId !== req.params.id) { refused = numberRefused("number_twice", other); return; }
+          }
           // Q2: no try once three are refused today, from anyone but the
           // office. NULL (one who may not manage him) goes on to the write,
           // which his row's policy refuses as before.
@@ -151,10 +161,10 @@ export function dobCaptureRoutes({ pool, secret }) {
           /** @type {any[]} */ let rows;
           try {
             ({ rows } = await client.query(
-              `update player set born = $2, id_number = coalesce(id_number, $3)
+              `update player set born = $2
                 where id = $1 and born is null
                 returning id, school_id, team_code, full_name`,
-              [req.params.id, born, idNumber]));
+              [req.params.id, born]));
           } catch (/** @type {any} */ e) {
             if (!bornRefusal(e)) throw e;
             await client.query("ROLLBACK TO SAVEPOINT born_try");
@@ -165,6 +175,7 @@ export function dobCaptureRoutes({ pool, secret }) {
           await client.query("RELEASE SAVEPOINT born_try");
           if (!rows.length) throw err("not_permitted", 403);
           const p = rows[0];
+          if (idNo) await numbers.put(client, { playerId: p.id, schoolId: p.school_id, id: idNo });
           // `born`, not p.born: the DATE column comes back through pg as a
           // JS Date and JSON.stringify renders it as a full UTC timestamp —
           // the same yyyy-mm-dd resolveBirthDate() already resolved is what
@@ -174,6 +185,7 @@ export function dobCaptureRoutes({ pool, secret }) {
         });
         if (refused) throw refused;
       } catch (/** @type {any} */ e) {
+        if (saidRefused(res, e)) return;
         const named = bornRefusal(e);
         if (named?.error === "id_number_disagrees_with_date_of_birth" && !office) {
           return res.status(422).json({ error: "born_needs_the_office" });

@@ -144,6 +144,8 @@ import { workloadRoutes } from "./write/workload-api.mjs";
 import { loadRoutes } from "./write/load-api.mjs";
 import { injuryRoutes } from "./write/injury-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
+import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
+import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
 import { trainingRoutes } from "./write/training-api.mjs";
 import { officialRegisterRoutes } from "./write/officials-register-api.mjs";
 import { publicationRoutes } from "./write/publication-api.mjs";
@@ -336,6 +338,12 @@ const SECRET = process.env.SESSION_SECRET || (() => {
   }
   return `dev-only-${Math.random().toString(36).slice(2)}`;
 })();
+
+// The keys that seal a child's identity number (db/232, IDENTITY_NUMBERS §3.3).
+// Without them the server starts and works, and the doors that take a number say
+// it can't be kept yet: a missing setting is not a reason to stop a match day.
+const KEYS = readKeyRing(process.env);
+const numbers = identityKeeper(KEYS);
 
 const hub = new MatchHub();
 
@@ -613,7 +621,7 @@ const ownerRecovery = ownerRecoveryRoutes({ pool, secret: SECRET, trustProxyHops
 const register  = officialRegisterRoutes({ pool, secret: SECRET });
 const avail    = availabilityRoutes({ pool, secret: SECRET });
 const trips    = transportRoutes({ pool, secret: SECRET });
-const bulk     = importRoutes({ pool, secret: SECRET });
+const bulk     = importRoutes({ pool, secret: SECRET, numbers });
 const exporter = exportRoute({ pool, secret: SECRET });
 const cond    = conditionsRoutes({ pool, secret: SECRET });
 const scouting = scoutingRoutes({ pool, secret: SECRET });
@@ -639,7 +647,8 @@ const rewards  = rewardWeightRoutes({ pool, secret: SECRET });
 const fixtures = fixtureRoutes({ pool, secret: SECRET });
 // Moving a boy between sides, dated. The history row is the trigger's.
 const roster   = rosterRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
-const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
+const dobCapture = dobCaptureRoutes({ pool, secret: SECRET, numbers });
+const identityNumbers = identityNumberRoutes({ pool, secret: SECRET, numbers });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
@@ -656,7 +665,7 @@ const potm = potmRoutes({ pool, secret: SECRET });
 const nomination = nominationRoutes({ pool, secret: SECRET });
 const colours = coloursRoutes({ pool, secret: SECRET });
 const competitions = competitionRoutes({ pool, secret: SECRET });
-const requests = requestRoutes({ pool, secret: SECRET });
+const requests = requestRoutes({ pool, secret: SECRET, numbers });
 const staffRegister = registerRoutes({ pool, secret: SECRET });
 // The family list (db/174, SCRBRD-140 Migration C): the office's, read and written through db/174's functions.
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
@@ -737,7 +746,7 @@ const kit = kitRoutes({ pool, secret: SECRET });
 const workload = workloadRoutes({ pool, secret: SECRET });
 const load = loadRoutes({ pool, secret: SECRET });
 const injuries = injuryRoutes({ pool, secret: SECRET });
-const rosterAdd = rosterAddRoutes({ pool, secret: SECRET });
+const rosterAdd = rosterAddRoutes({ pool, secret: SECRET, numbers });
 const training = trainingRoutes({ pool, secret: SECRET });
 // A publish or withdrawal drops the public cache's entry before it answers,
 // not when db/59's notification arrives (publication-api.mjs).
@@ -1123,6 +1132,12 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
+  // A child's identity number (db/232): the office's to write, to tick as seen
+  // and to put right; nobody reads the whole of one.
+  [/^\/api\/schools\/([0-9a-f-]{36})\/identity-numbers$/,   "GET",  identityNumbers.school],
+  [/^\/api\/players\/([0-9a-f-]{36})\/identity-number$/,    "POST", identityNumbers.put],
+  [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/seen$/, "POST", identityNumbers.seen],
+  [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/beside$/, "GET", identityNumbers.beside],
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
@@ -1948,6 +1963,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
 const NOT_PLATFORM_LOGGED = new Set([
   // The ground staff's log and the staff to enter it for (db/231): grounds, work and staff names; no child.
   planner.workList, planner.workStaff,
+  // The school office's numbers to check, and two of its records side by side (db/232): the office's question
+  // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
+  identityNumbers.school, identityNumbers.beside,
   // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
   fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
@@ -2318,7 +2336,7 @@ await assertSchemaCurrent();
 // The same hour tells the DSOs of a safeguarding concern nobody has opened in a
 // day, once (db/213, notify/waiting-concern.mjs), and a school's principal and the
 // owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
-const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); } });
+const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); await lapseIdentityNumbers(pool); } });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
@@ -2352,6 +2370,7 @@ server.listen(PORT, () => {
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);
   console.log(`  push: ${{ off: "off (set PUSH_DELIVERY=on)", on: "ON (PUSH_DELIVERY=on)", on_without_key: "ON WITHOUT A KEY (FCM_SERVICE_ACCOUNT missing or unreadable): notices wait" }[PUSH]}`);
   console.log(`  email: ${{ off: "off (set POSTMARK_SERVER_TOKEN)", on: "ON", incomplete: "INCOMPLETE (EMAIL_FROM, POSTMARK_WEBHOOK_SECRET or an https WEB_ORIGIN missing): nothing is sent" }[emailOut.state]}`);
+  console.log(keyRingLine(KEYS));
   console.log(`  second step: ${stepKeys.configured()}; owner's key secret: ${stepKeys.ownerSecret()}`);
   if (CLIENT_DIR) console.log(`  web:  serving the client from ${CLIENT_DIR}`);
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");

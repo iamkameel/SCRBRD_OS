@@ -419,6 +419,11 @@ export const NEVER_PUBLIC = Object.freeze({
   account_name_change: "N4",
   // db/230: an address put right on an account nobody had signed in to, before and after.
   account_address_change: "N4",
+  // db/232: a child's identity number, sealed, with the six digits that may be
+  // shown, his document's kind and its country: not even that there is one.
+  player_identity_number: "N4",
+  // db/232: who compared or opened a child's number, when, and what came of it.
+  identity_number_use: "N1",
 });
 
 /**

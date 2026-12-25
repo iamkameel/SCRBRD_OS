@@ -515,12 +515,21 @@ export const READ_QUERIES = {
     // not an access control: it is the same for everyone and cannot tell a
     // school administrator from a coach. Asking and getting NULL is the mask
     // being tested.
+    //
+    // His identity number is a line of its own (db/232): kind, country, and the
+    // six digits that may be shown, from identity_number_lines(), which asks who
+    // the caller is of each boy. id_number is what is still in the plain column.
     text: `select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, pm.hometown, pm.height, pm.weight,           -- masked per role
-                  pm.address, pm.guardian, pm.id_number              -- masked per role
+                  pm.address, pm.guardian,                           -- masked per role
+                  case when n.kind is null then pm.id_number when n.shown is not null then n.shown || '0000000' end as id_number,
+                  coalesce(n.kind, case when pm.id_number is not null then 'sa_id' end) as id_kind,
+                  coalesce(n.country, case when n.kind is null and pm.id_number is not null then 'ZA' end) as id_country,
+                  n.given_by_kind as id_given_by, n.given_at as id_given_at, n.seen_at as id_seen_at, n.doubt as id_doubt
              from player_masked pm
              join school s on s.id = pm.school_id
+             left join identity_number_lines() n on n.player_id = pm.id
             order by pm.full_name`,
   },
   injuries: {
@@ -4793,7 +4802,7 @@ function req(q, key) {
 export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[]>} */ ({
   // `fitness` since SCRBRD-117 (db/58): the injury status tier, a health signal.
   players:  ["email", "phone", "born", "hometown", "houseatschool",
-             "address", "guardian", "height", "weight", "id_number", "fitness"],
+             "address", "guardian", "height", "weight", "id_number", "id_kind", "id_country", "fitness"],
   // db/111 adds the nature tier's emergency_services and next_review_on, the
   // clinical tier's recorded_by, and the DSO's stamp (not read by `injuries`,
   // watched so that any read that returns it is logged).

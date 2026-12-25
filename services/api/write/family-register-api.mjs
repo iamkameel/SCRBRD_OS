@@ -103,11 +103,18 @@ const REFUSALS = {
  * After a request is filed (POST /api/requests), try the family list with
  * the date she typed, in the same transaction. 'linked' · 'in' · 'sent'.
  * Nothing is tried without a date, and nothing for any other role.
+ *
+ * A parent may type the child's ID number too (db/232, the seventh condition):
+ * `number` is its fingerprint and the key it was made under, never the number.
+ * A fingerprint of null beside a key id says one was typed and could not be read
+ * here, so it is not mistaken for none given.
  * @param {any} client  @param {string} requestId  @param {string} role  @param {string | null} born
+ * @param {{ fingerprint: Buffer | null, keyId: string } | null} [number]
  */
-export async function familyClaim(client, requestId, role, born) {
+export async function familyClaim(client, requestId, role, born, number = null) {
   if (!born || (role !== "guardian" && role !== "player")) return "sent";
-  const { rows } = await client.query(`select outcome from family_register_claim($1, $2::date)`, [requestId, born]);
+  const { rows } = await client.query(`select outcome from family_register_claim($1, $2::date, $3::bytea, $4)`,
+    [requestId, born, number?.fingerprint ?? null, number?.keyId ?? null]);
   const o = rows[0]?.outcome;
   return o === "linked" || o === "in" ? o : "sent";
 }

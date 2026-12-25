@@ -221,7 +221,7 @@ try {
   // uses, so its last seven digits can be searched for in everything the
   // page draws and every answer it loads (Kameel, 17 Dec 2026: "Only the
   // first 6 digits of an ID should be visible … Never the last digits.").
-  // Written as the owner, the one writer the office rule lets through; the
+  // Written plain, as the owner: one not sealed yet (db/232) reads the same; the
   // seed's own is put back at the end of the block.
   const idPool = new pg.Pool({ connectionString: ownerUrl() });
   const { rows: [pillayWas] } = await idPool.query(

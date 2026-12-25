@@ -39,9 +39,10 @@ import { TABLES, maskedColumns, isCapabilityExpression } from "./tables.mjs";
 /** The level from which a table's rows do not leave as a file. */
 export const EXPORT_LEVEL_CEILING = 2;
 
-/** The roster's columns that never reach a file: every column the player table masks. */
+/** The roster's columns that never reach a file: every column the player table masks, and what is said of his identity number (db/232). */
 const PLAYER_MASKED = Object.freeze(
-  [...new Set(Object.values(maskedColumns(TABLES.player)).flat())].sort());
+  [...new Set([...Object.values(maskedColumns(TABLES.player)).flat(),
+               "id_kind", "id_country", "id_given_by", "id_given_at", "id_seen_at", "id_doubt"])].sort());
 
 /**
  * The reads that may leave as a file, the columns each one drops, and the

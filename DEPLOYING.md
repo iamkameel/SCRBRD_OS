@@ -5836,6 +5836,50 @@ In this order:
 **To go back,** put the older API and app back. The log stays, and nobody reads it.
 <!-- ── end db/231 ── -->
 
+<!-- ── db/232: identity numbers sealed ── -->
+#### Identity numbers sealed, and one boy never on the roster twice (db/232)
+
+`db/232_identity_numbers_sealed.sql` (branch claude/wip-idnum-1225). Not pasted yet. The design is
+`docs/design/IDENTITY_NUMBERS.md` (Kameel, 24 Dec).
+
+- **A child's number is sealed by the API** with a key the database never holds, in its own table,
+  `player_identity_number`. The first six digits of an SA ID are all anybody reads; nothing of a passport.
+- **One number is one boy.** The same number on a second record at the school is refused at Add a player, on
+  Edit Profile, at a missing date of birth and in the roster import, with who has it. Two boys of one name with
+  two numbers go in, on one birthday too.
+- **The family list's seventh condition:** where a number is on record, a parent is linked at once only when she
+  types the same one.
+- A failed check digit is refused now. A passport or another document can be recorded, or "no number given".
+- **Every comparison and opening is logged** in `identity_number_use`. A leaver's number goes 12 months after he left.
+- The application may no longer write `player.id_number`. The column stays until a later file drops it.
+- Four functions are replaced over a body the file knows, and it stops at one it doesn't:
+  `player_id_number_record`, `player_same_boy_twice`, `family_register_try`, `family_register_claim` (the last two
+  gain two arguments). Its proof is db/99 §212; its walk is `browser-identity-number`.
+
+**Three settings on Render,** named here and never with a value: `SEAL_KEYS`, `SEAL_KEY_CURRENT`,
+`FINGERPRINT_KEYS`. Each key is `id:` and 32 random bytes in base64 (`openssl rand -base64 32`), with one key
+for sealing and a different one for fingerprints. The demo and CI have their own. Keep a paper copy of
+production's with two people: **a lost key loses every sealed number.** The server says at start whether it has them.
+
+**Without them the app works.** A typed number is refused in plain words, nothing is written, and a boy is added
+by his date of birth. The numbers already on file still read as six digits. A key that can't be read is the same
+as none. A different key under an old id is refused, and nothing is written with it.
+
+In this order:
+
+1. **Paste it after db/230, as the schema owner, as one run.** It needs nothing of db/231. It can be pasted again.
+   Between the paste and the deploy, the older app is refused when it sends an ID number.
+2. **Set the three settings,** then **the API and the app** (one deploy).
+3. **Seal what is on file,** from a machine with the same three settings and the owner's `DATABASE_URL`:
+   `node tools/identity-numbers.mjs seal` counts and undoes itself; write its counts in the build record; then
+   `node tools/identity-numbers.mjs seal --commit`. The two counts must agree. It can be run again. Numbers that
+   fail a check are on the office's list, People, "Identity numbers".
+4. **At the next backup drill,** `node tools/identity-numbers.mjs check` against the restored copy.
+
+**To go back,** put the older API and app back: they read and write no sealed number, so an ID number can't be
+recorded until this returns. Nothing is lost while the keys are kept.
+<!-- ── end db/232 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

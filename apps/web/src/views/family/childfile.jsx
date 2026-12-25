@@ -9,6 +9,8 @@
  * a child's contacts or record is a disclosure the server logs, and a parent
  * glancing at the Family screen has not asked for one.
  */
+import { identityLine } from "@scrbrd/policy/identity-number";
+import { numberFrom } from "../../lib/identityNumber.js";
 import { useEffect, useRef, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
@@ -379,8 +381,9 @@ export function TheirRecord({ child, role, self = false }) {
             <dt style={{ ...T.role.label, color: T.content.secondary }}>ID number</dt>
             <dd style={{ margin: 0 }}>
               <span data-testid="record-id" style={{ ...T.role.figure.sm, color: T.content.primary }}>
-                {p.idNumber == null ? "Not on record" : <><span aria-hidden="true">{p.idNumber}</span><span className="sr-only">{idSaid(p.idNumber)}</span></>}
+                {p.idNumber == null ? identityLine({ kind: p.idKind === "sa_id" ? null : p.idKind, country: p.idCountry }) : <><span aria-hidden="true">{p.idNumber}</span><span className="sr-only">{idSaid(p.idNumber)}</span></>}
               </span>
+              {numberFrom(p) && <span data-testid="record-id-from" style={{ ...T.role.label, display: "block", color: T.content.secondary }}>{numberFrom(p)}</span>}
             </dd>
           </div>
         )}

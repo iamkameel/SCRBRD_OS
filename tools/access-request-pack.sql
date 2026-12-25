@@ -30,7 +30,11 @@ select x.* from ask, lateral (
   union all select 'own sign-in', p.given_at::date, p.answer from pupil_signin_consent p where p.player_id = boy
   union all select 'bowling limit passed', b.bowled_on, concat_ws(' ', b.kind, b.overs, 'of', b.allowed) from bowling_breach b where b.bowler_id = boy and b.retracted_at is null
   union all select 'kit', e.issued_on, k.label || coalesce(', returned ' || e.returned_on, '') from equipment_issue e join equipment k on k.id = e.equipment_id where e.player_id = boy
-  union all select 'name or ID corrected', c.at::date, 'ID number' from player_id_number_change c where c.player_id = boy
+  union all select 'name or ID corrected', c.at::date, 'ID number, ' || c.how from player_id_number_change c where c.player_id = boy
+  -- db/232: never the number, which nobody reads: its kind, its country, its first six, who gave it, and each use.
+  union all select 'ID number', n.given_at::date, concat_ws(', ', case n.kind when 'sa_id' then 'South African ID' when 'none' then 'no number given' else n.kind end,
+      n.country, n.shown || '•••••••', 'given by ' || n.given_by_kind, 'document seen ' || n.seen_at::date) from player_identity_number n where n.player_id = boy
+  union all select 'ID number used', u.at::date, concat_ws(', ', replace(u.why, '_', ' '), u.result) from identity_number_use u where u.player_id = boy
   union all select 'name or ID corrected', c.changed_at::date, 'account name' from account_name_change c where c.player_id = boy
   union all select 'left the school', d.left_on, d.kind from player_departure d where d.player_id = boy
 ) x order by 1, 2;

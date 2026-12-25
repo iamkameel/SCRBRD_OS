@@ -11,6 +11,11 @@
  * "A different boy". The same name and the same date of birth is the same boy,
  * and is refused here and by db/223's trigger, whichever door he comes by.
  *
+ * A NUMBER SAYS IT BETTER (db/232, IDENTITY_NUMBERS §5). The same number at the
+ * school is the same boy whatever the two names say, and is refused with who has
+ * it. And two of one name who each have their own number are two boys: nobody is
+ * asked, or, when their birthdays are the same too, the office is asked once.
+ *
  * player.profile.manage is the write capability — directorofsport,
  * schooladmin, sportsadmin — the same trio the import runs under. Nothing
  * here decides who may add a player; the insert policy on `player` does,
@@ -19,6 +24,9 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { resolveBirthDate } from "@scrbrd/policy/date-of-birth";
 import { bornRefusal } from "./dob-capture-api.mjs";
+import { numberRefused, saidRefused } from "./identity-number-api.mjs";
+/** @import { IdentityKeeper } from "./identity-number-api.mjs" */
+/** @import { IdentityNumber } from "@scrbrd/policy/identity-number" */
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
 // pg's carry a SQLSTATE `code`, this module's own carry an HTTP `status`.
@@ -54,26 +62,33 @@ const oneOf = (/** @type {unknown} */ v, /** @type {string[]} */ allowed, /** @t
  *   this_boy_has_no_birth  the same, on a rename, of the boy himself
  *
  * @param {import("../api-types.mjs").Db} client
- * @param {{ schoolId: string, name: string, born: string | null, except?: string | null, different: boolean }} o
+ * @param {{ schoolId: string, name: string, born: string | null, except?: string | null, different: boolean, id?: IdentityNumber | null }} o
+ *   `id`: his number, which nobody at the school has (db/232)
+ * @returns {Promise<boolean>}  whether a boy of his name and his birthday is there, told apart by their numbers
  */
-export async function sameName(client, { schoolId, name, born, except = null, different }) {
+export async function sameName(client, { schoolId, name, born, except = null, different, id = null }) {
   const { rows } = await client.query(
     `select player_id, team_code, squad_no, born_year, same_birth, no_birth, has_left, his_no_birth
        from player_namesakes($1::uuid, $2, $3::date, $4::uuid)`, [schoolId, name, born, except]);
-  if (!rows.length) return;
-  const others = rows.map((/** @type {any} */ r) => ({ playerId: r.player_id, teamCode: r.team_code, squadNo: r.squad_no, bornYear: r.born_year, left: r.has_left }));
+  if (!rows.length) return false;
+  const known = new Set(id ? (await client.query(`select identity_numbers_known($1::uuid[], $2, $3) as p`,
+    [rows.map((/** @type {any} */ r) => r.player_id), id.kind, id.country])).rows.map((/** @type {any} */ r) => r.p) : []);
+  const asked = rows.filter((/** @type {any} */ r) => !known.has(r.player_id) || r.same_birth === true);
+  if (!asked.length) return false;
+  const others = asked.map((/** @type {any} */ r) => ({ playerId: r.player_id, teamCode: r.team_code, squadNo: r.squad_no, bornYear: r.born_year, left: r.has_left }));
   const say = (/** @type {string} */ code, status = 422) => Object.assign(err(code, status), { others });
-  if (rows.some((/** @type {any} */ r) => r.same_birth === true)) throw say("same_boy");
+  if (asked.some((/** @type {any} */ r) => r.same_birth === true && !known.has(r.player_id))) throw say("same_boy");
   if (!different) throw say("same_name", 409);
   if (rows[0].his_no_birth) throw say("this_boy_has_no_birth");
-  if (rows.some((/** @type {any} */ r) => r.no_birth)) throw say("other_boy_has_no_birth");
+  if (asked.some((/** @type {any} */ r) => r.no_birth)) throw say("other_boy_has_no_birth");
+  return asked.some((/** @type {any} */ r) => r.same_birth === true);
 }
 
-/** @param {RouteDeps} deps @returns {Record<string, Handler>} */
-export function rosterAddRoutes({ pool, secret }) {
+/** @param {RouteDeps & { numbers: IdentityKeeper }} deps @returns {Record<string, Handler>} */
+export function rosterAddRoutes({ pool, secret, numbers }) {
   return {
     // POST /api/players { schoolId, fullName, teamCode?, squadNo?, playingRole?,
-    //                     battingStyle?, bowlingArm?, bowlingStyle?, born?, idNumber?, differentBoy? }
+    //                     battingStyle?, bowlingArm?, bowlingStyle?, born?, idNumber?, idKind?, idCountry?, differentBoy? }
     //
     // born OR idNumber is now REQUIRED — see resolveBirthDate(). A boy entered
     // without one is a boy whose family can never be linked, because the
@@ -100,31 +115,45 @@ export function rosterAddRoutes({ pool, secret }) {
         // The plausibility window and the yyyy-mm-dd rule used to live here as
         // eleven lines the CSV import did not have. They are shared now: one
         // rule, three doors.
-        const dob = resolveBirthDate({ born: b.born, idNumber: b.idNumber });
+        const id = numbers.read(b);
+        const dob = resolveBirthDate({ born: b.born, idNumber: id?.kind === "sa_id" ? id.number : null });
         // 400, like every other field refusal on this route — a batting hand
         // outside R/L is a 400 here and a birthday outside the plausible window
         // is the same kind of answer.
         if (!dob.ok) throw err(dob.reason);
-        const { born, idNumber } = dob;
+        const { born } = dob;
 
-        await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
-          await sameName(client, { schoolId: b.schoolId, name: fullName, born, different: b.differentBoy === true });
+        // Who has his number already is answered after the transaction, so the
+        // comparison stays in the use log.
+        const twice = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          if (id) {
+            const [o] = (await client.query(`select player_born_office($1::uuid) as office`, [b.schoolId])).rows;
+            if (o?.office !== true) throw numberRefused("id_number_needs_the_office");
+            const other = (await numbers.who(client, b.schoolId, [id], "add_player")).get(0);
+            if (other) return other;
+          }
+          const apart = await sameName(client, { schoolId: b.schoolId, name: fullName, born, different: b.differentBoy === true, id });
+          if (apart && id) await client.query(`select set_config('app.new_boy_number', $1, true)`, [`${id.kind} ${id.country}`]);
 
           const { rows } = await client.query(
             `insert into player (school_id, team_code, full_name, squad_no, playing_role,
-                                  batting_style, bowling_arm, bowling_style, born, id_number)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                  batting_style, bowling_arm, bowling_style, born)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              returning id, school_id, team_code, full_name`,
             [b.schoolId, team, fullName, squadNo, b.playingRole || null,
-             battingStyle, bowlingArm, bowlingStyle, born, idNumber]);
+             battingStyle, bowlingArm, bowlingStyle, born]);
           if (!rows.length) throw err("not_permitted", 403);
           const p = rows[0];
+          if (id) await numbers.put(client, { playerId: p.id, schoolId: p.school_id, id });
           res.json({ id: p.id, schoolId: p.school_id, teamCode: p.team_code, fullName: p.full_name,
                      // Where the birthday came from, and anything worth a second
                      // look. A warning the server keeps to itself is not a warning.
                      bornFrom: dob.source, ...(dob.warning ? { warning: dob.warning } : {}) });
+          return null;
         });
+        if (twice) throw numberRefused("number_twice", twice);
       } catch (/** @type {any} */ e) {
+        if (saidRefused(res, e)) return;
         // db/172's and db/173's refusals by name: a first date that makes him
         // 18, or an ID number, from anyone but the office.
         const named = bornRefusal(e);
