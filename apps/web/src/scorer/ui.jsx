@@ -6,50 +6,8 @@ import { isOut } from "./format.js";
 /* ═══════════════════════════════════════════════════════
    DESIGN SYSTEM
 ═══════════════════════════════════════════════════════ */
-const GS = () => (
-  <style>{`
-    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
-    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    html{font-size:14px;-webkit-font-smoothing:antialiased}
-    body{background:${T.surface.canvas};overflow-x:hidden}
-    ::-webkit-scrollbar{width:2px;height:2px}
-    ::-webkit-scrollbar-thumb{background:${T.line.normal};border-radius:99px}
-    input,button,textarea,select{font-family:'DM Sans',sans-serif}
-    @keyframes dotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.75);opacity:.45}}
-    @keyframes pulseGlow{0%,100%{box-shadow:0 0 6px ${clr(D.emerald,.6)}}50%{box-shadow:0 0 18px ${clr(D.emerald,.3)}}}
-    @keyframes slideUp{from{transform:translateY(24px);opacity:0}to{transform:translateY(0);opacity:1}}
-    @keyframes scoreReveal{from{transform:translateY(-8px) scale(.95);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
-    @keyframes gradShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
-    @keyframes badgePop{0%{transform:scale(.8);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
-    @keyframes wagonDraw{from{stroke-dashoffset:320}to{stroke-dashoffset:0}}
-    @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-    @keyframes overlayIn{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}60%{transform:translate(-50%,-50%) scale(1.08)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
-    @keyframes overlayOut{0%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}
-    @keyframes freeHitPulse{0%,100%{box-shadow:0 0 0 0 ${clr(D.orange,.5)}}50%{box-shadow:0 0 0 18px ${clr(D.orange,0)}}}
-    @keyframes bounceIn{0%{transform:translateY(20px);opacity:0}60%{transform:translateY(-8px)}100%{transform:translateY(0);opacity:1}}
-    @keyframes shimmer{0%{background-position:-200% center}100%{background-position:200% center}}
-    @keyframes milestoneIn{0%{opacity:0;transform:translate(-50%,-60%) scale(.5) rotate(-6deg)}60%{transform:translate(-50%,-50%) scale(1.05) rotate(1deg)}100%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(0deg)}}
-    @keyframes milestoneOut{0%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.2) translateY(-20px)}}
-    @keyframes confetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(60px) rotate(720deg);opacity:0}}
-    @keyframes goldShimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
-    @keyframes undoPop{0%{transform:scale(.85);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
-    .slideUp{animation:slideUp .32s cubic-bezier(.22,1,.36,1) both}
-    .scoreAnim{animation:scoreReveal .28s cubic-bezier(.22,1,.36,1) both}
-    .liveDot{animation:dotPulse 1.8s ease-in-out infinite}
-    .liveGlow{animation:pulseGlow 2s ease-in-out infinite}
-    .gradAnim{background-size:200% 200%;animation:gradShift 4s ease infinite}
-    .badgePop{animation:badgePop .3s cubic-bezier(.34,1.56,.64,1) both}
-    .wagonLine{stroke-dasharray:320;animation:wagonDraw .38s ease both}
-    .fadeIn{animation:fadeIn .22s ease both}
-    /* The press (.pressBtn) is GLOBAL_CSS's alone: 0.96 over 150ms, and none
-       under reduced motion. This sheet came after it and pressed every pad
-       key a second way (0.95, 100ms, an opacity dip), reduced motion or not. */
-    /* The moment on the pad's board (pad.jsx BoardFlash): in, and held until
-       it is taken away at FLASH_MS. It never ends invisible, so with reduced
-       motion it is a cut, on and then off. */
-    @keyframes boardFlash{0%{opacity:0}25%{opacity:1}100%{opacity:1}}
-    .os-board-flash{animation:boardFlash 160ms ease-out both}
-    @media (prefers-reduced-motion: reduce){.os-board-flash{animation:none}}
+/** The pad's own layout, apart from the page's reset, so the pitch deck can draw the pad on a page that is not the scorer's. */
+export const padCss = () => `
     /* THE PAD IS THE SCREEN (Kameel, 26 Dec 2026: "I don't want to have to
        scroll at any point"). The page is a column the height of what the
        browser shows (dvh: 100vh on a phone is the height with its bars gone,
@@ -118,7 +76,7 @@ const GS = () => (
        which has no height to give. */
     .pad-dock{display:grid;gap:var(--pad-row-gap)}
     @media(max-width:880px) and (min-height:481px){
-      .pad-dock{position:sticky;bottom:calc(var(--pad-tabs-h) + 4px + env(safe-area-inset-bottom));z-index:10;background:${T.surface.canvas};box-shadow:0 0 0 4px ${T.surface.canvas}}
+      .pad-dock{position:sticky;bottom:calc(var(--pad-tabs-h) + 3px + env(safe-area-inset-bottom));z-index:10;background:${T.surface.canvas};box-shadow:0 0 0 3px ${T.surface.canvas}}
     }
     /* Room to spare: every key takes some of it. */
     @media(min-height:720px){
@@ -147,6 +105,53 @@ const GS = () => (
       .pad-split .pad-head{display:grid;gap:${T.space.sm};align-content:start;min-width:0;position:sticky;top:72px}
       .pad-split .pad-pin{position:static;box-shadow:none}
     }
+`;
+
+const GS = () => (
+  <style>{`
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{font-size:14px;-webkit-font-smoothing:antialiased}
+    body{background:${T.surface.canvas};overflow-x:hidden}
+    ::-webkit-scrollbar{width:2px;height:2px}
+    ::-webkit-scrollbar-thumb{background:${T.line.normal};border-radius:99px}
+    input,button,textarea,select{font-family:'DM Sans',sans-serif}
+    @keyframes dotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.75);opacity:.45}}
+    @keyframes pulseGlow{0%,100%{box-shadow:0 0 6px ${clr(D.emerald,.6)}}50%{box-shadow:0 0 18px ${clr(D.emerald,.3)}}}
+    @keyframes slideUp{from{transform:translateY(24px);opacity:0}to{transform:translateY(0);opacity:1}}
+    @keyframes scoreReveal{from{transform:translateY(-8px) scale(.95);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+    @keyframes gradShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+    @keyframes badgePop{0%{transform:scale(.8);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+    @keyframes wagonDraw{from{stroke-dashoffset:320}to{stroke-dashoffset:0}}
+    @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+    @keyframes overlayIn{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}60%{transform:translate(-50%,-50%) scale(1.08)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+    @keyframes overlayOut{0%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}
+    @keyframes freeHitPulse{0%,100%{box-shadow:0 0 0 0 ${clr(D.orange,.5)}}50%{box-shadow:0 0 0 18px ${clr(D.orange,0)}}}
+    @keyframes bounceIn{0%{transform:translateY(20px);opacity:0}60%{transform:translateY(-8px)}100%{transform:translateY(0);opacity:1}}
+    @keyframes shimmer{0%{background-position:-200% center}100%{background-position:200% center}}
+    @keyframes milestoneIn{0%{opacity:0;transform:translate(-50%,-60%) scale(.5) rotate(-6deg)}60%{transform:translate(-50%,-50%) scale(1.05) rotate(1deg)}100%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(0deg)}}
+    @keyframes milestoneOut{0%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.2) translateY(-20px)}}
+    @keyframes confetti{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(60px) rotate(720deg);opacity:0}}
+    @keyframes goldShimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+    @keyframes undoPop{0%{transform:scale(.85);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+    .slideUp{animation:slideUp .32s cubic-bezier(.22,1,.36,1) both}
+    .scoreAnim{animation:scoreReveal .28s cubic-bezier(.22,1,.36,1) both}
+    .liveDot{animation:dotPulse 1.8s ease-in-out infinite}
+    .liveGlow{animation:pulseGlow 2s ease-in-out infinite}
+    .gradAnim{background-size:200% 200%;animation:gradShift 4s ease infinite}
+    .badgePop{animation:badgePop .3s cubic-bezier(.34,1.56,.64,1) both}
+    .wagonLine{stroke-dasharray:320;animation:wagonDraw .38s ease both}
+    .fadeIn{animation:fadeIn .22s ease both}
+    /* The press (.pressBtn) is GLOBAL_CSS's alone: 0.96 over 150ms, and none
+       under reduced motion. This sheet came after it and pressed every pad
+       key a second way (0.95, 100ms, an opacity dip), reduced motion or not. */
+    /* The moment on the pad's board (pad.jsx BoardFlash): in, and held until
+       it is taken away at FLASH_MS. It never ends invisible, so with reduced
+       motion it is a cut, on and then off. */
+    @keyframes boardFlash{0%{opacity:0}25%{opacity:1}100%{opacity:1}}
+    .os-board-flash{animation:boardFlash 160ms ease-out both}
+    @media (prefers-reduced-motion: reduce){.os-board-flash{animation:none}}
+    ${padCss()}
     .pro-side{min-width:0}
     @media(max-width:900px){.pro-side{display:none}.pro-score-grid{flex:1 0 auto}}
     .pad-tab{min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 2px;border:none;border-radius:${T.radius.lg};cursor:pointer;

@@ -1,13 +1,12 @@
 /**
  * Two small changes to the scorer pad (16 Dec 2026).
  *
- *   A  RUNS ONLY (Kameel, 16 Dec: Full stays the default). On the three-phase
- *      pad's Shot step, one key skips the shot and the area: the outcome is
- *      reached in two taps, and the ball records NO placement — the call
- *      Basic Scoring makes, byte for byte, so the event is Basic's: no shot,
- *      no point, no sector, placementSource null. The charts count it as a
- *      ball with no point (placementEvidence's `missing` in a full innings,
- *      wagonAnalysis's `unplaced`), never as a placed one.
+ *   A  ONE SCREEN (Kameel, 26 Dec 2026). The shot, the field and the runs are
+ *      on the pad together; they are tapped in any order, or not at all. Every
+ *      shot, with a point and with "Didn't travel", for every run, in both
+ *      orders, in Full and in full capture (Pro), is built the way the pad
+ *      built it before and the way it does now, and held to the same bytes.
+ *      A run with nothing chosen is Basic Scoring's (what "Runs only" was).
  *   B  AN HONEST OPENING (audit slice 2). A live fixture opens on "Opening
  *      {Home} v {Away}. Reading the match from the server…", in a polite live
  *      region, with the way back — never the start screen's practice and
@@ -20,9 +19,7 @@
  * calls the onClick of the key a scorer would tap. Effects are not run; none
  * of them decides what a tap records (they move the page).
  *
- * Falsified: by the Runs only key going to the Area step (A1 red); by the
- * outcome after it passing an area or a shot (A2, A3 red); by the stepper
- * calling it "Didn't travel" (A1 red); by the engine starting a live fixture
+ * Falsified: by the outcome after it passing an area or a shot (A2, A3 red); by the engine starting a live fixture
  * on "setup" (B3 red); by the opening's words leaving role="status" (B1 red).
  *
  *   node --import ./tools/register-jsx.mjs apps/web/test/runs-only.test.mjs
@@ -31,11 +28,11 @@ import React, { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import {
-  ball as ballEvent, batters, bowler, deriveInnings, inningsStart, placementEvidence, PLACEMENT_FIELD, PLACEMENT_NULL, CAPTURE_PROFILE, BALL_TYPE,
+  ball as ballEvent, batters, bowler, deriveInnings, inningsStart, placementEvidence, placementFromTap, PLACEMENT_FIELD, PLACEMENT_NULL, CAPTURE_PROFILE, BALL_TYPE,
 } from "@scrbrd/scoring";
-import { Pad, RUNS_ONLY, padCommit } from "../src/scorer/pad.jsx";
+import { Pad } from "../src/scorer/pad.jsx";
 import { deliveryOf, didNotTravel } from "../src/scorer/delivery.js";
-import { extraCall } from "../src/scorer/extras.js";
+import { ALL_SHOTS_FLAT } from "../src/scorer/shots.js";
 import { wagonAnalysis } from "../src/scorer/wagonAnalysis.mjs";
 import { PadOpening, openingTitle, openingWords } from "../src/scorer/padOpening.jsx";
 
@@ -140,99 +137,86 @@ const basicCall = (key) => {
   return calls[0];
 };
 
-group("A1. Runs only: one tap from the Shot step to the outcome");
+// ── What the pad recorded before the one screen, for the same choices ──
+const POINT = placementFromTap({ angle: 305, radius: 0.82, batHand: "R" });
+const SHOTS = ALL_SHOTS_FLAT.map((s) => s.id);
+/** The pad of 25 Dec 2026: Shot, then Area (a point, or didNotTravel(shot)), then Outcome. */
+const before = {
+  full: (shot, place, v) => {
+    const type = v <= 0 ? "run" : shot === "padded" || shot === "hit_body" ? "LB" : shot === "missed" ? "B" : "run";
+    return ballEvent(deliveryOf({ type, value: v, shot, approach: null, freeHit: false, crease, seg: place?.seg ?? null, zone: place?.zone ?? null, placement: place ?? undefined }));
+  },
+  // The old hub's onRun(): leg byes off the body alone, whatever the runs, and the approach on the ball.
+  pro: (shot, place, v) => ballEvent(deliveryOf({ type: shot === "hit_body" ? "LB" : "run", value: v, shot, approach: "Over the wicket", freeHit: false, crease, seg: null, zone: null, placement: place })),
+};
+/** The field's own onPlace, as the wheel calls it when the finger lifts. */
+const placeOn = (p) => { const walk = (n) => { if (Array.isArray(n)) { for (const c of n) { const f = walk(c); if (f) return f; } return null; } if (!n || typeof n !== "object") return null;
+  if (n.props?.["data-testid"] === "wagon-capture") return n; return walk(n.props?.children); };
+  return walk(p.find("area-field")); };
+const asPro = ([type, value, shot = null, , , placement]) =>
+  ballEvent(deliveryOf({ type, value, shot, approach: "Over the wicket", freeHit: false, crease, seg: null, zone: null, placement }));
+const PRO = { approach: "Over the wicket", onApproach() {}, onMore() {} };
+
+group("A1. One screen: the shot, the field and the runs together, and nothing chosen");
 {
-  const { p, calls } = padWith();
-  ok("the three-phase pad opens on the shot, with the Runs only key on it",
-     p.attr("three-phase-pad", "data-phase") === 1 && p.has("phase-shot") && p.text("shot-runs-only") === "Runs only");
-  ok("...which says what it does", p.attr("shot-runs-only", "aria-label") === "Runs only: no shot or area for this ball, straight to the runs");
-  p.tap("shot-runs-only");
-  ok("one tap: the outcome, not the area", p.attr("three-phase-pad", "data-phase") === 3 && p.has("phase-outcome") && !p.has("phase-area"));
-  ok("...and nothing recorded by it", calls.length === 0, calls);
-  ok("the stepper says what was skipped: Runs only, Not placed — never \"Didn’t travel\"",
-     p.text("step-1-value") === "Runs only" && p.text("step-2-value") === "Not placed", [p.text("step-1-value"), p.text("step-2-value")]);
-  ok("the state it leaves is RUNS_ONLY", RUNS_ONLY.phase === 3 && RUNS_ONLY.shot === null && RUNS_ONLY.area === null && Object.isFrozen(RUNS_ONLY));
-  p.tap("run-1");
-  ok("the second tap records the ball: two taps in all", p.taps === 2 && calls.length === 1 && calls[0][0] === "commit", calls);
-  ok("...and the pad is back on the shot for the next ball", p.attr("three-phase-pad", "data-phase") === 1 && p.text("shot-runs-only") === "Runs only");
+  const { p } = padWith();
+  ok("all three at once, with the extras, the wicket, Dot and one Undo", ["pad-shots", "area-field", "run-1", "run-6", "key-wicket", "key-wide", "key-dot", "key-undo"].every((id) => p.has(id)));
+  ok("every shot is on it", SHOTS.length === 22 && SHOTS.every((s) => p.has(`shot-${s}`)));
+  ok("nothing chosen", p.attr("one-pad", "data-ball") === "new" && SHOTS.every((s) => p.attr(`shot-${s}`, "aria-pressed") === false));
+  p.tap("shot-drive");
+  ok("a shot is lit, and Undo names it", p.attr("shot-drive", "aria-pressed") === true && p.text("key-undo-what") === "Drive");
+  p.tap("shot-cut");
+  ok("another takes its place", p.attr("shot-drive", "aria-pressed") === false && p.attr("shot-cut", "aria-pressed") === true);
+  p.tap("area-none");
+  ok("where it went is said under the field", p.text("area-prompt") === "Didn’t travel" && p.attr("area-none", "aria-pressed") === true);
+  ok("...and Undo says all of it aloud", /Cut, didn’t travel/.test(p.attr("key-undo", "aria-label")));
+  p.tap("shot-cut"); p.tap("area-none");
+  ok("each tapped again is let go", p.attr("one-pad", "data-ball") === "new");
 }
 
-group("A2. The ball is Basic Scoring's: no shot, no point, no sector");
+group("A2. The same choices, the same event, byte for byte, in either order");
 {
-  for (const v of [0, 1, 2, 3, 4, 6]) {
-    const { p, calls } = padWith();
-    p.tap("shot-runs-only"); p.tap(`run-${v}`);
-    const mine = calls[0], basic = basicCall(`run-${v}`);
-    const e = asEngine(mine[1]), b = asEngine(basic[1]);
-    ok(`${v}: the same call as Basic Scoring's`, mine[0] === "commit" && basic[0] === "commit"
-       && JSON.stringify(mine[1].filter((x) => x !== undefined)) === JSON.stringify(basic[1]), [mine[1], basic[1]]);
-    ok(`${v}: the same event, byte for byte`, same(e, b), [e, b]);
-    ok(`${v}: no placement recorded`, e.placementSource === null && e.theta == null && e.radius == null && e.seg == null && e.zone == null && e.shot == null
-       && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED && e.captureProfile === CAPTURE_PROFILE.QUICK, e);
+  let n = 0; const differ = [];
+  const check = (name, got, want) => { n++; if (!same(got, want)) differ.push(name); };
+  for (const kind of ["full", "pro"]) for (const shot of [null, ...SHOTS]) for (const place of ["point", "none"]) for (const first of ["shot", "place"]) for (const v of kind === "pro" ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 6]) {
+    const { p, calls } = padWith(kind === "pro" ? { pro: PRO, preset: place === "point" ? { area: POINT } : null } : { preset: place === "point" ? { area: POINT } : null });
+    const put = () => { if (place === "none") p.tap("area-none"); };
+    if (first === "place") put();
+    if (shot) p.tap(`shot-${shot}`);
+    if (first === "shot") put();
+    p.tap(v === 0 ? "key-dot" : `run-${v}`);
+    const want = before[kind](shot, place === "point" ? POINT : didNotTravel(shot), v);
+    check(`${kind} ${shot} ${place} ${first} ${v}`, (kind === "pro" ? asPro : asEngine)(calls[0][1]), want);
   }
-  {
-    const { p, calls } = padWith();
-    p.tap("shot-runs-only"); p.tap("key-dot");
-    ok("Dot mid-ball is Basic's dot", same(asEngine(calls[0][1]), asEngine(basicCall("key-dot")[1])));
-  }
-  {
-    const { p, calls } = padWith();
-    p.tap("shot-runs-only"); p.tap("key-wicket");
-    const basic = basicCall("key-wicket");
-    ok("the wicket key opens the wicket sheet with nothing chosen, as Basic's does",
-       calls[0][0] === "wicket" && basic[0] === "wicket"
-       && JSON.stringify(calls[0][1].map((x) => x ?? null)) === JSON.stringify([null, null, null, null]) && basic[1].every((x) => x == null), [calls, basic]);
-  }
-  for (const kind of [["key-byes", "B"], ["key-legbyes", "LB"]]) {
-    const { p, calls } = padWith();
-    p.tap("shot-runs-only"); p.tap(kind[0]); p.tap("extra-run-2");
-    const { p: bp, calls: bc } = padWith({ basic: true });
-    bp.tap(kind[0]); bp.tap("extra-run-2");
-    ok(`${kind[1]} after Runs only: the same call as Basic Scoring's`,
-       JSON.stringify(calls[0]) === JSON.stringify(bc[0]) && JSON.stringify(extraCall(kind[1], 2, { basic: false, shot: null, area: null }).args) === JSON.stringify(extraCall(kind[1], 2, { basic: true }).args),
-       [calls[0], bc[0]]);
-  }
-  // The extras the strip records whole — a wide, a no-ball with its type and
-  // whose runs, a wicket off a wide — tapped the same way after Runs only and
-  // on Basic Scoring: the same engine call each time.
-  const both = (taps) => {
-    const { p, calls } = padWith(); p.tap("shot-runs-only"); for (const t of taps) p.tap(t);
-    const { p: bp, calls: bc } = padWith({ basic: true }); for (const t of taps) bp.tap(t);
-    return [calls, bc];
-  };
-  {
-    const [mine, basic] = both(["key-wide", "extra-run-1"]);
-    ok("a wide after Runs only is Basic's wide", mine.length === 1 && JSON.stringify(mine) === JSON.stringify(basic) && mine[0][0] === "wide", [mine, basic]);
-  }
-  {
-    const [mine, basic] = both(["key-noball", "nb-type-height", "nb-runs-leg_byes", "extra-run-2"]);
-    ok("a no-ball (waist high, 2 leg byes) after Runs only is Basic's no-ball", mine.length === 1 && JSON.stringify(mine) === JSON.stringify(basic)
-       && JSON.stringify(mine[0]) === JSON.stringify(["noBall", ["height", 2, "leg_byes"]]), [mine, basic]);
-  }
-  {
-    const [mine, basic] = both(["key-wide", "extra-wicket", "extra-run-0"]);
-    ok("a wicket off a wide after Runs only opens Basic's wicket sheet", mine.length === 1 && JSON.stringify(mine) === JSON.stringify(basic)
-       && JSON.stringify(mine[0]) === JSON.stringify(["extraWicket", ["Wd", 0]]), [mine, basic]);
-  }
-  {
-    const { p } = padWith();
-    p.tap("shot-runs-only"); p.tap("run-1");
-    ok("the next ball opens on the default step: Shot, no stepper", p.attr("three-phase-pad", "data-phase") === 1 && !p.has("pad-stepper"));
-    p.tap("shot-drive");
-    ok("...and reads Drive, not Runs only", p.text("step-1-value") === "Drive" && p.text("step-2-value") === "Now", [p.text("step-1-value"), p.text("step-2-value")]);
-    p.tap("area-none");
-    ok("...and where it went as answered, not Not placed", p.text("step-2-value") === "Didn’t travel", p.text("step-2-value"));
-  }
-  ok("padCommit with no shot and no area hands the engine nothing to place",
-     JSON.stringify(padCommit("run", 4, RUNS_ONLY.shot, RUNS_ONLY.area).slice(2, 5)) === "[null,null,null]" && padCommit("run", 4, null, null)[5] === undefined);
-  ok("the engine passes the pad's call on as commitBall(type,value,shot,seg,zone,null,placement)",
-     /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(src("engine.jsx")));
+  ok(`${n} balls, each the event it was`, n === 2 * 0 + 23 * 2 * 2 * 6 + 23 * 2 * 2 * 7 && differ.length === 0, differ.slice(0, 5));
+  ok("the comparison can fail: a ball off the pads is not one off the bat", !same(before.full("padded", POINT, 1), before.pro("padded", POINT, 1)));
+  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith().p) && /onPlace=\{\(p\) => \{ setPreview\(null\); onArea\(p\); \}\}/.test(src("pad.jsx")));
 }
+{
+  // Nothing chosen: Basic Scoring's ball.
+  for (const [mine, basic] of [["run-1", "run-1"], ["run-4", "run-4"], ["run-6", "run-6"], ["key-dot", "run-0"], ["key-dot", "key-dot"]]) {
+    const { p, calls } = padWith(); p.tap(mine);
+    const e = asEngine(calls[0][1]);
+    ok(`${mine} with nothing chosen is Basic's`, same(e, asEngine(basicCall(basic)[1])) && e.placementSource === null && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED && e.captureProfile === CAPTURE_PROFILE.QUICK, e);
+  }
+  // A shot and no place, or a place and no shot, blocks nothing.
+  const { p, calls } = padWith(); p.tap("shot-drive"); p.tap("run-2");
+  const e = asEngine(calls[0][1]);
+  ok("a shot with no place is recorded, its place not required", calls.length === 1 && e.shot === "drive" && e.value === 2 && e.placementSource === null && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED, e);
+  ok("...and the next ball starts with nothing chosen", p.attr("one-pad", "data-ball") === "new");
+}
+for (const taps of [["key-wide", "extra-run-1"], ["key-noball", "nb-type-height", "nb-runs-leg_byes", "extra-run-2"], ["key-wide", "extra-wicket", "extra-run-0"], ["key-byes", "extra-run-2"], ["key-legbyes", "extra-run-3"]]) {
+  const run = (o) => { const { p, calls } = padWith(o); for (const t of taps) p.tap(t); return JSON.stringify(calls); };
+  ok(`${taps.join(", ")}: one call, the same in every way of scoring`, run({}) === run({ basic: true }) && run({}) === run({ pro: PRO }) && JSON.parse(run({})).length === 1, run({}));
+}
+ok("the engine passes the pad's call on as commitBall(type,value,shot,seg,zone,null,placement)",
+   /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(src("engine.jsx")));
+ok("...and full capture's with the bowler's approach", /const onProCommit=[^}]*commitBall\(type,value,shot,null,null,hubApproach,placement\);/.test(src("engine.jsx")));
 
 group("A3. The charts count it as not placed");
 {
   const { p, calls } = padWith();
-  for (const v of [1, 4]) { p.tap("shot-runs-only"); p.tap(`run-${v}`); }
+  for (const v of [1, 4]) { p.tap(`run-${v}`); await new Promise((r) => setTimeout(r, 450)); }   // two balls, not a double tap
   const log = [...start("full"), ...calls.map((c) => asEngine(c[1]))];
   const folded = deriveInnings(log);
   const balls = folded.ballLog.filter((b) => b.type === BALL_TYPE.RUN || b.type === "run");
@@ -243,51 +227,28 @@ group("A3. The charts count it as not placed");
   ok("the wagon analysis: both unplaced, no area credited", wa.excluded.unplaced === 2 && wa.sides.total === 0 && wa.areas.every((a) => a.runs === 0), wa.excluded);
 }
 
-group("A4. The way back, the readiness gate, the floors");
+group("A4. Undo, the double tap, the readiness gate");
 {
-  // A shot chosen, then thought better of: back to Shot, Runs only. What was
-  // chosen is gone, and the ball is Basic's.
-  {
-    const { p, calls } = padWith();
-    p.tap("shot-drive"); p.tap("step-1"); p.tap("shot-runs-only"); p.tap("run-4");
-    ok("Drive → back → Runs only → 4: Basic's four", calls.length === 1 && same(asEngine(calls[0][1]), asEngine(basicCall("run-4")[1]))
-       && asEngine(calls[0][1]).shot == null, calls);
-  }
-  {
-    const { p, calls } = padWith();
-    p.tap("shot-padded"); p.tap("step-1"); p.tap("shot-runs-only"); p.tap("run-2");
-    const e = asEngine(calls[0][1]);
-    ok("Padded → back → Runs only → 2: two runs with no shot, not leg byes", calls[0][1][0] === "run" && e.type === "run" && e.shot == null
-       && same(e, asEngine(basicCall("run-2")[1])), calls);
-  }
-  {
-    // A ball part-way through (the pitch deck's preset): Runs only drops its
-    // shot and its area alike.
-    const { p, calls } = padWith({ preset: { phase: 1, shot: "drive", area: didNotTravel("drive") } });
-    p.tap("shot-runs-only"); p.tap("run-4");
-    ok("a shot and an area already chosen: Runs only drops both", calls.length === 1 && same(asEngine(calls[0][1]), asEngine(basicCall("run-4")[1])), calls);
-  }
-  const { p } = padWith();
-  p.tap("shot-runs-only"); p.tap("step-1");
-  ok("stepping back to Shot forgets Runs only", p.attr("three-phase-pad", "data-phase") === 1 && !p.has("pad-stepper"));
-  p.tap("shot-runs-only"); p.tap("key-undo");
-  ok("Undo mid-ball starts the ball again", p.attr("three-phase-pad", "data-phase") === 1);
-  p.tap("shot-runs-only"); p.tap("step-2");
-  ok("stepping back to Area asks where it went, with no shot (the Pro hub's Skip shot ball)", p.attr("three-phase-pad", "data-phase") === 2 && p.has("phase-area")
-     && p.text("step-1-value") === "—" && p.text("step-2-value") === "Now", [p.text("step-1-value"), p.text("step-2-value")]);
-  let asked = 0;
-  const { p: blocked, calls } = padWith({ guard: () => { asked += 1; return false; } });
-  blocked.tap("shot-runs-only");
-  ok("a pad that cannot score opens the fix, not the runs", asked === 1 && blocked.attr("three-phase-pad", "data-phase") === 1 && calls.length === 0);
-  const noop = () => {};
-  const html = renderToStaticMarkup(h(Pad, { inn, basic: false, onCommitDetailed: noop, onWicketCtx: noop, onWide: noop, onNoBall: noop, onUndo: noop }));
-  ok("the key is 44px tall at least", /data-testid="shot-runs-only"[^>]*style="[^"]*min-height:44px/.test(html) || /style="[^"]*min-height:44px[^"]*"[^>]*data-testid="shot-runs-only"/.test(html));
-  const small = [...html.matchAll(/font-size:(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
-  ok("nothing on the Shot step under 12px", small.length === 0, small.join());
-  const basic = renderToStaticMarkup(h(Pad, { inn, basic: true, onCommitDetailed: noop, onWicketCtx: noop, onWide: noop, onNoBall: noop, onUndo: noop }));
-  ok("Basic Scoring has no Runs only key: it is runs only already", !/shot-runs-only/.test(basic));
-  const deck = renderToStaticMarkup(h(Pad, { inn, basic: false, preset: RUNS_ONLY, onCommitDetailed: noop, onWicketCtx: noop, onWide: noop, onNoBall: noop, onUndo: noop }));
-  ok("a preset can open it (the pitch deck's showcase)", /data-phase="3"/.test(deck) && /data-testid="step-2-value"[^>]*>Not placed</.test(deck));
+  const { p, calls } = padWith({ undoWhat: "4 to R Pillay" });
+  ok("one Undo, naming the last thing in the book", p.text("key-undo-what") === "4 to R Pillay");
+  p.tap("shot-drive"); p.tap("key-undo");
+  ok("part-way through a ball it takes back what was chosen, and nothing else", p.attr("one-pad", "data-ball") === "new" && calls.length === 0);
+  p.tap("key-undo");
+  ok("...and then the last thing in the book", calls.length === 1 && calls[0][0] === "undo");
+}
+{
+  const { p, calls } = padWith();
+  p.tap("run-1"); p.tap("run-1");
+  ok("two taps in a blink are one ball, and it is said", calls.length === 1 && p.has("held-tap"));
+  p.tap("held-tap-count");
+  ok("...it was another ball: one more tap", calls.length === 2 && !p.has("held-tap") && JSON.stringify(calls[0]) === JSON.stringify(calls[1]));
+  p.tap("shot-cut"); p.tap("run-1");
+  ok("a run after a shot is a ball, however quick", calls.length === 3 && calls[2][1][2] === "cut");
+}
+{
+  const { p: blocked, calls } = padWith({ guard: () => false });
+  blocked.tap("shot-drive"); blocked.tap("run-4");
+  ok("a pad that cannot score records nothing, and keeps what was chosen", calls.length === 0 && blocked.attr("one-pad", "data-ball") === "begun");
 }
 
 group("B1. The opening, while the pad reads the match");

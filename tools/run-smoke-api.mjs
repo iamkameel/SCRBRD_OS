@@ -849,6 +849,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // the phone and nowhere else; fresh each time; with no signal, or a server
   // asleep; and a scorer signed in on the phone is left on the same ball.
   "browser-demo-link",
+  // The pad on one screen (26 Dec 2026): in every way of scoring, at four phones
+  // and with larger letters, nothing scrolls; a whole over by touch, undone.
+  "browser-one-screen",
   // Pilot Match phase 2, slice 3 (db/151): the phone sends a granted account's
   // match with no name in a ball; an ungranted one stays on the phone, in words.
   "browser-pilot",

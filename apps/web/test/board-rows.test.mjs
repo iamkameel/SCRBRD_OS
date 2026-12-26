@@ -140,10 +140,11 @@ group("The screens CRI-1.1 does not cover pass no last wicket");
   const { readFileSync } = await import("node:fs");
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
   for (const [f, needle] of [["views/cockpit/CoachTab.jsx", 'testid="coach-board"'], ["views/matchcentre/captainTab.jsx", 'testid="mc-captain-board"'],
-    ["views/DashboardView.jsx", 'testid="day-board"'], ["scorer/pad.jsx", "compact/>"]]) {
+    ["views/DashboardView.jsx", 'testid="day-board"']]) {
     const line = src(f).split("\n").find((l) => l.includes("<Board") && l.includes(needle)) ?? "";
     ok(`${f}: its <Board> passes lastWicket={undefined}`, line.includes("lastWicket={undefined}"), line.trim());
   }
+  ok("scorer/pad.jsx: the pad's own board has no last wicket to draw", /function PadScore\(\{ team, total, wickets, overs, sub, batters = \[\], partnership, bowler, thisOver = \[\] \}\)/.test(src("scorer/pad.jsx")));
   ok("views/pitchdeck/demo.js: the deck's board props carry no last wicket", /lastWicket: undefined/.test(src("views/pitchdeck/demo.js")));
 }
 

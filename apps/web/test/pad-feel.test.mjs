@@ -173,11 +173,9 @@ group("1. Every extra, both ways: the same bytes");
   const eng = src("apps/web/src/scorer/engine.jsx"), pad = src("apps/web/src/scorer/pad.jsx");
   ok("engine: recordWide(runs) is commitBall(\"Wd\",runs,null,null,null,hubApproach)",
      /const recordWide=\(runs\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\("Wd",runs,null,null,null,hubApproach\);/.test(eng));
-  // Pro Mode's WIDE asks the runs and the wicket on the wide sheet now (8 Oct
-  // 2026); pro-extras-parity.test.mjs proves it records what the pad records.
-  ok("engine: the hub's WIDE opens the wide sheet, which confirms through recordWide or openExtraWicket",
-     /const onWide=\(\)=>\{\s*if\(!guardReady\(\)\)return;\s*setModal\("wide"\);/.test(eng)
-     && /onConfirm=\{\(runs,wicket\)=>\{if\(wicket\)openExtraWicket\("Wd",runs\);else\{setModal\(null\);recordWide\(runs\);\}\}\}/.test(eng));
+  // Full capture's extras are the pad's own two taps (26 Dec 2026): one pad, one pair of handlers, in every way of scoring.
+  ok("engine: every way of scoring hands the pad the same wide, no-ball and wicket on an extra",
+     (eng.match(/onWide=\{recordWide\} onNoBall=\{recordNoBall\} onExtraWicket=\{openExtraWicket\}/g) ?? []).length === 2);
   ok("engine: onCommitDetailed is commitBall(type,value,shot,seg,zone,null,placement)",
      /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(eng));
   // RECOGNITION R12 (P8): one more argument, false unless the scorer said
@@ -238,7 +236,7 @@ group("1. Every extra, both ways: the same bytes");
   ok("engine: the pad's wide and no-ball are those two", /onWide=\{recordWide\} onNoBall=\{recordNoBall\}/.test(eng));
   ok("pad: an extra's second tap dispatches extraCall() as named",
      /if \(call\.to === "wide"\) onWide\(\.\.\.call\.args\);\s*else if \(call\.to === "noBall"\) onNoBall\(\.\.\.call\.args\);\s*else onCommitDetailed\(\.\.\.call\.args\);/.test(pad)
-     && /extraCall\(extra, n, \{ basic, shot, area, nb \}\)/.test(pad));
+     && /extraCall\(extra, n, \{ basic, shot, area: place, nb \}\)/.test(pad));
 }
 
 group("2. The new-over prompt: the likely bowler first");
@@ -355,7 +353,7 @@ group("4. The pad as drawn");
      && /data-testid="key-undo-what"[^>]*>4 to R Pillay</.test(basic));
   ok("with nothing to undo it says so", /aria-label="Undo: nothing to undo"/.test(html({ basic: true })));
   const three = html({ basic: false, undoWhat: "4 to R Pillay" });
-  ok("the three-phase pad opens on the shot, with the same strip", /data-testid="phase-shot"/.test(three) && /data-testid="pad-extras"/.test(three)
+  ok("the shot, the field and the runs are on one pad, with the same strip", /data-testid="pad-shots"/.test(three) && /data-testid="area-field"/.test(three) && /data-testid="pad-runs"/.test(three) && /data-testid="pad-extras"/.test(three)
      && /data-testid="key-dot"/.test(three));
   const small = [...three.matchAll(/font-size:(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
   ok("nothing on it under 12px", small.length === 0, small.join());

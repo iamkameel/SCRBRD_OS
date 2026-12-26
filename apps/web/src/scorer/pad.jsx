@@ -295,7 +295,8 @@ function useGridFit() {
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return undefined;
+    // The pitch deck's frames have no page to fit.
+    if (!el?.closest(".pad-page")) return undefined;
     const fit = () => {
       el.removeAttribute("data-tight"); el.removeAttribute("data-squeeze");
       // Seven keys of 44 and the gaps between them: under that, six and a scroll.
@@ -417,7 +418,7 @@ function RunRow({ onRun, onWicket, five = false }) {
   return (
     <div data-testid="pad-runs" role="group" aria-label="Runs" className="one-runs" style={{ "--runs": five ? 6 : 5 }}>
       {RUNS.filter((r) => r.v > 0 && (five || r.v !== 5)).map((r) => runKey(r, onRun, px(T.floor.target), { fontSize: "24px", padding: 0, minWidth: 0 }))}
-      <Key face={<><Icon name="bails-off"/><span>Wicket</span></>} say="Wicket" testid="key-wicket" onClick={onWicket}
+      <Key face={<><Icon name="bails-off"/><span>{five ? "Wkt" : "Wicket"}</span></>} say={five ? "Wkt: wicket" : "Wicket"} testid="key-wicket" onClick={onWicket}
         style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "13px", fontWeight: 700,
           flexDirection: "column", gap: 0, padding: 0, marginLeft: "var(--wicket-off,12px)" }}/>
     </div>
@@ -548,7 +549,7 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
  * the book. Full capture's row holds the bowler's approach between them, and
  * its extras' row the key for what is not needed for the ordinary ball.
  */
-function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, panel = null, pro = null }) {
+function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, midWords, panel = null, pro = null }) {
   const label = midBall ? `Undo: start this ball again${midBall === true ? "" : `, ${midBall}`}` : undoWhat ? `Undo: ${undoWhat}` : "Undo: nothing to undo";
   return (
     <div data-testid="pad-strip" className="pad-strip">
@@ -561,13 +562,13 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, panel = null,
           <Key key={x.kind} face={x.label} say={x.label} h="var(--pad-key-h,48px)" pressed={extra === x.kind}
             testid={{ Wd: "key-wide", Nb: "key-noball", B: "key-byes", LB: "key-legbyes" }[x.kind]}
             onClick={() => onExtra(x.kind)}
-            style={extra === x.kind ? { border: `2px solid ${T.content.primary}`, fontWeight: 600 } : undefined}/>
+            style={{ ...(pro ? { fontSize: "14px" } : {}), ...(extra === x.kind ? { border: `2px solid ${T.content.primary}`, fontWeight: 600 } : {}) }}/>
         ))}
-        {pro && <Key face={<>More<Icon name="chevron-up"/></>} say="More: the bowler, the order, penalty runs and the cards" testid="pad-more" h="var(--pad-key-h,48px)"
-          onClick={pro.onMore} style={{ gap: "2px", fontSize: "14px" }}/>}
+        {pro && <Key face="More" say="More: the bowler, the order, penalty runs and the cards" testid="pad-more" h="var(--pad-key-h,48px)"
+          onClick={pro.onMore} style={{ fontSize: "14px" }}/>}
       </div>
       {/* No Undo on a match that has closed (padClosed.jsx): Dot takes the row. */}
-      <div className="pad-strip-last" style={{ gridTemplateColumns: `minmax(0,3fr)${pro ? " auto" : ""}${onUndo ? ` minmax(0,${pro ? 4 : 3}fr)` : ""}` }}>
+      <div className="pad-strip-last" style={{ gridTemplateColumns: `minmax(0,${pro ? 2 : 3}fr)${pro ? " auto" : ""}${onUndo ? ` minmax(0,${pro ? 5 : 3}fr)` : ""}` }}>
         <Key face={<><span aria-hidden="true">·</span> Dot</>} say="Dot ball, no run" testid="key-dot" h="var(--pad-dot-h,56px)" onClick={onDot}
           style={{ fontSize: "18px", fontWeight: 600 }}/>
         {pro && (
@@ -585,7 +586,7 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, panel = null,
                 shrank from one ball to the next would move under the thumb (browser-padfeel) (I32). */}
             <span style={{ minWidth: 0, textAlign: "left", fontSize: "13px", lineHeight: 1.2, minHeight: "2.4em", display: "flex", alignItems: "center", overflowWrap: "anywhere" }}>
               <span><b style={{ fontWeight: 600 }}>Undo</b>{" "}<span data-testid="key-undo-what" style={{ color: T.content.secondary }}>
-                {midBall === true ? "this ball" : midBall || (undoWhat ?? "nothing")}
+                {midBall ? midWords : undoWhat ?? "nothing"}
               </span></span>
             </span>
           </>}/>}
@@ -749,12 +750,13 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     reset();
   };
 
-  // What is chosen, for the one Undo to name.
+  // What is chosen, for the one Undo to name: in full to a screen reader; on the key the one thing, or "this ball",
+  // since the shot is lit and the place written under the field.
   const chosen = [shot && ALL_SHOTS_FLAT.find((s) => s.id === shot)?.label, area === NOWHERE ? "didn’t travel" : area && placeWords(area)].filter(Boolean).join(", ");
   const runs = extra && <ExtraRuns key={extra} kind={extra} onRuns={recordExtra} onCancel={() => setExtra(null)}
     fourth={inn?.lawsEdition === 4} freeHits={inn?.freeHits !== false} wicketable={!!onExtraWicket} wins={winsOnCall(inn)}/>;
   const strip = (
-    <Strip extra={extra} onExtra={openExtra} undoWhat={undoWhat} midBall={extra != null || chosen} panel={runs} pro={pro}
+    <Strip extra={extra} onExtra={openExtra} undoWhat={undoWhat} midBall={extra != null || chosen} midWords={extra == null && !(shot && area) && chosen ? chosen : "this ball"} panel={runs} pro={pro}
       onDot={(e) => run(0, e?.nativeEvent)}
       onUndo={onUndo ? () => { setHeld(null); if (extra != null || chosen) reset(); else onUndo(); } : null}/>
   );
