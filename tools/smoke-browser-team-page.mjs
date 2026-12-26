@@ -321,7 +321,7 @@ try {
     const o = await open({ width: 1366, height: 900, path: ADDRESS });
     await signIn(o.page, OFFICE);
     await tid(o.page, "team-records-none").waitFor({ timeout: 15000 }).catch(() => {});
-    ok("the office, whose account reads no board, is told so and shown no boy", /that this account can read/.test(await inner(o.page, "team-records-none")) && !(await drawn(o.page, "team-records-holder")), await flat(o.page, "team-records"));
+    ok("the office, whose account reads no board, is told so and shown no boy", /that you can see/.test(await inner(o.page, "team-records-none")) && !(await drawn(o.page, "team-records-holder")), await flat(o.page, "team-records"));
     await o.ctx.close();
   }
 
@@ -359,14 +359,14 @@ try {
     await signIn(c.page, COACH);
     await tid(c.page, "team-next-met").waitFor({ timeout: 15000 }).catch(() => {});
     ok("an opponent with no meeting it can read: said as that, not as never met", (await inner(c.page, "team-next-name")).includes("Walk Unmet College")
-      && (await inner(c.page, "team-next-met")).trim() === "No completed limited-overs match between the two that this account can read.", await flat(c.page, "team-next"));
+      && (await inner(c.page, "team-next-met")).trim() === "No completed limited-overs match between the two that you can see.", await flat(c.page, "team-next"));
     await c.ctx.close();
     await q(`delete from match where id = $1`, [unmet]);
   }
 
   // A completed match of a side the coach does not hold: it is there, and his account reads none of it.
   await play(scorer, null, { opponent: "Maritzburg College", hoursAgo: 20, hiltonFirst: true, hilton: spell(120, HIGH, 30), them: spell(120, LOW, 20), team: "U16B" });
-  const UNREAD = "No completed match that this account can read";
+  const UNREAD = "No completed match that you can see";
 
   group("4 · The list of the school's sides, at the head of the Team home");
   const sides = (await q(`select distinct team_code from player where school_id = $1`, [HIL])).map((r) => r.team_code);
@@ -388,8 +388,8 @@ try {
     ok(`390 ${theme}: a side he cannot read is not said to have played nothing`, (await inner(c.page, "sides-list-record-U16B")).trim() === UNREAD, await inner(c.page, "sides-list-record-U16B"));
     await tid(c.page, "sides-list-U16B").click({ timeout: 5000 });
     await afterReads(c.page, 1500);
-    ok(`390 ${theme}: ...and nor does its page`, await flat(c.page, "team-now-none") === "No match of this side that this account can read is being played now."
-      && await flat(c.page, "team-record-none") === `${UNREAD} to count yet.` && (await flat(c.page, "team-results-none")).startsWith("No completed match of this side's that this account can read. "),
+    ok(`390 ${theme}: ...and nor does its page`, await flat(c.page, "team-now-none") === "No match of this side that you can see is being played now."
+      && await flat(c.page, "team-record-none") === `${UNREAD} to count yet.` && (await flat(c.page, "team-results-none")).startsWith("No completed match of this side's that you can see. "),
       await flat(c.page, "team-page"));
     await c.page.goBack();
     await afterReads(c.page, 1200);

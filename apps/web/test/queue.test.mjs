@@ -18,6 +18,7 @@ import { panelsOf } from "../src/lib/cockpit.js";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 import { isSoon, sideFoot, sideRows, unanswered } from "../src/lib/cockpit.js";
 import { nameList, namedFact, ownSide } from "../src/lib/queueNames.js";
+import { stillBooked, stillBookedWords } from "../src/lib/busFit.js";
 import { CLOCK, SHOWN, WINDOW_DAYS, chooseFixtures, chooseSchoolFixtures, countOf, deadlineAt, entersQueue, fixtureRows, groupByDay, headerOf, headerWords, isDue,
   isQueueReader, liftExceptionRows, needsYouWords, officeAt, officeOnly, officeReader, organiserAt, organiserOnly, officeRows, queueGate, splitForReader, tossWords, unreadOf, verbOf } from "../src/lib/queue.js";
 
@@ -30,7 +31,8 @@ const NOW = Date.parse("2026-10-07T08:00:00Z");              // Wednesday 10:00 
 const at = (iso, o = {}) => ({ id: o.id ?? iso, schoolId: HIL, homeTeam: "U15A", awayTeam: "Kearsney", status: "upcoming", startsAt: `${iso}.000Z`, date: iso.slice(0, 10), ...o });
 const TODAY_LATE = at("2026-10-07T15:00:00", { id: "today-late" });
 const TODAY_EARLY = at("2026-10-07T11:00:00", { id: "today-early" });
-const SAT = at("2026-10-10T07:00:00", { id: "sat" });
+// In a league: its conditions are its organiser's to set (S10). A friendly has none.
+const SAT = at("2026-10-10T07:00:00", { id: "sat", competitionId: "league" });
 const SAT_B = at("2026-10-10T09:00:00", { id: "sat-b", homeTeam: "U14B" });
 const SUN = at("2026-10-11T07:00:00", { id: "sun" });
 const NEXT_WEEK = at("2026-10-21T07:00:00", { id: "next-week" });     // 14 days off: outside the window
@@ -247,21 +249,55 @@ group("A fixture's rows: counts, each with its source, owner, the queue's clock 
   const by = (rule) => g.rows.filter((r) => r.rule === rule);
   ok("the rows come in the fixed order S7, S3, S6, S1, O4 (S8), S10, S9, O5: nothing ranked", rulesOf(g) === "S7,S3,S3,S6,S1,O4,S10,S9,O5", rulesOf(g));
   ok("S7 is a count in the source's words: '4 have not answered'", by("S7")[0]?.fact === "4 have not answered" && by("S7")[0].count === 4);
-  ok("...its source is the side read, its owner the side's coach or team manager (derived from the capability), its door the side",
-     by("S7")[0].source === "the side read" && by("S7")[0].owner === "the U15A coach, assistant coach or team manager" && by("S7")[0].action.kind === "side" && by("S7")[0].action.matchId === SAT.id, by("S7")[0]);
+  ok("...its source is the side read, its owner the side's coach or team manager (derived from the capability), its door the answers themselves, on Team",
+     by("S7")[0].source === "the boys' answers" && by("S7")[0].owner === "the U15A coach, assistant coach or team manager" && by("S7")[0].action.kind === "answers" && by("S7")[0].action.team === "U15A" && by("S7")[0].action.matchId === SAT.id, by("S7")[0]);
   ok("S3 is two counts, never a name: '1 restricted boy on the sheet' and '1 marked unavailable on the sheet'", by("S3").map((r) => r.fact).join("|") === "1 restricted boy on the sheet|1 marked unavailable on the sheet", by("S3").map((r) => r.fact));
   ok("...its owner is the selector (derived: the team roles that hold team.select)", by("S3")[0].owner === "the U15A coach or team manager", by("S3")[0].owner);
-  ok("S6: '7 named · a side needs 11', the sheet read", by("S6")[0].fact === "7 named · a side needs 11" && by("S6")[0].source === "the sheet read");
+  ok("S6: '7 named · a side needs 11', the sheet read", by("S6")[0].fact === "7 named · a side needs 11" && by("S6")[0].source === "the team sheet" && by("S6")[0].action.kind === "pick");
   ok("S1 is the signals' own sentence, 'lifts not counted' for a reader who holds no lift capability, on the trip's clock",
      by("S1")[0].fact === "Bus seats 4 · 7 named (lifts not counted)" && by("S1")[0].deadline.words === "by the bus's departure (Sat 06:30)" && by("S1")[0].deadline.clock === "bus", by("S1")[0]);
   ok("O4 (S8's rule): 'No scorer on record for 10 Oct', the office's, to the first ball; the conditions are the organiser's",
      by("O4")[0].fact === "No scorer on record for 10 Oct" && by("O4")[0].owner === "the office" && by("S10")[0].owner === "the competition's organiser", [by("O4")[0].fact, by("S10")[0].owner]);
   ok("S9 (weather) is drawn and counted as none: information, no door", by("S9")[0].state === "info" && by("S9")[0].count === 0 && by("S9")[0].action === null);
-  ok("O5: the answers to ask again, the only on-record trace of a move", by("O5")[0].fact === "Moved: 2 answers to ask again" && by("O5")[0].source === "the side read");
+  ok("O5: the answers to ask again, the only on-record trace of a move", by("O5")[0].fact === "Moved: 2 answers to ask again" && by("O5")[0].source === "the boys' answers");
   ok("the group counts its open rows (not the information): 8 to resolve, nothing failed", g.open === 8 && g.failed === 0 && g.line === "8 to resolve" && !g.clear, [g.open, g.line]);
   ok("every row has one door or none, and the doors are the design's: side, bus, duties, conditions, fixture",
-     g.rows.every((r) => r.action === null || ["side", "bus", "duties", "conditions", "fixture"].includes(r.action.kind)));
+     g.rows.every((r) => r.action === null || ["side", "answers", "pick", "bus", "duties", "conditions", "fixture"].includes(r.action.kind)));
   ok("the group names the fixture, ours first", g.label === "U15A v Kearsney" && g.start === SAT_AT);
+}
+
+group("The bus when a match moves (lib/busFit.js): only what is plainly wrong, both times in the words, one door");
+{
+  const bus = (leaves, o = {}) => ({ school: HIL, state: "scheduled", capacity: 20, seatsTaken: 0, departAt: new Date(leaves).toISOString(), ...o });
+  const rowsFor = (trips, o = {}) => fixtureRows({ match: SAT, gate: DIRECTOR_G, reads: answered({ trips }), now: NOW, ...o }).rows.filter((r) => r.rule === "O8");
+  const early = SAT_AT - 2 * H, DAY = 24 * H;
+  const late = rowsFor([bus(SAT_AT + 45 * 60e3)]);
+  ok("a bus that leaves after the match starts is a row, with both times", late.length === 1 && late[0].fact === "The bus leaves at 09:45, after the match starts at 09:00", late);
+  ok("...its one door is the bus, its owner whoever books the buses", late[0]?.action.kind === "bus" && late[0].action.matchId === SAT.id && late[0].owner === "the transport coordinator or the office" && verbOf(late[0]) === "Check the bus");
+  ok("a bus on another day than the match is a row, with both days and times",
+     rowsFor([bus(early + DAY)])[0]?.fact === "The bus leaves Sun 11 Oct at 07:00; the match starts Sat 10 Oct at 09:00"
+     && rowsFor([bus(early - DAY, { returnAt: new Date(SAT_AT - DAY + 5 * H).toISOString() })])[0]?.fact === "The bus leaves Fri 9 Oct at 07:00; the match starts Sat 10 Oct at 09:00", rowsFor([bus(early + DAY)]));
+  ok("a bus that leaves before the start is no row, however close or however early that day: no guess about the road",
+     rowsFor([bus(early)]).length === 0 && rowsFor([bus(SAT_AT - 60e3)]).length === 0 && rowsFor([bus(SAT_AT)]).length === 0 && rowsFor([bus(SAT_AT - 8 * H)]).length === 0);
+  ok("...nor one that leaves the day before and is still out when the match starts", rowsFor([bus(early - DAY, { returnAt: new Date(SAT_AT + 6 * H).toISOString() })]).length === 0);
+  ok("...nor the second day's bus beside one that is right", rowsFor([bus(early), bus(early + DAY)]).length === 0);
+  ok("...nor one called off, one that has left, another school's, or no bus at all",
+     rowsFor([bus(SAT_AT + H, { state: "cancelled" }), bus(SAT_AT + H, { state: "under_way" }), bus(SAT_AT + H, { departedAt: new Date(SAT_AT + H).toISOString() }), bus(SAT_AT + H, { school: KES }), bus(SAT_AT + H, { departAt: null })]).length === 0 && rowsFor([]).length === 0);
+  ok("two wrong are one row that counts them", rowsFor([bus(SAT_AT + H), bus(SAT_AT + 2 * H)]).map((r) => `${r.count} ${r.fact}`).join() === "2 The bus leaves at 10:00, after the match starts at 09:00 · 2 buses to change");
+  ok("a trips read that failed is said, and is no bus row", rowsFor(null).length === 0 && fixtureRows({ match: SAT, gate: DIRECTOR_G, reads: answered({ trips: null }), now: NOW }).unread.some((r) => r.read === "trips"));
+  const mineOf = (assignments, role, team = null) => {
+    const g = fixtureRows({ match: SAT, gate: gateOf(role, team), reads: answered({ trips: [bus(SAT_AT + H)] }), now: NOW });
+    const s = splitForReader(g, assignments);
+    return s.mine.some((r) => r.rule === "O8") ? "his" : s.office.some((r) => r.rule === "O8") ? "the office's" : "none";
+  };
+  ok("it needs the coordinator, the office and the side's manager",
+     mineOf([A("transportcoordinator", HIL)], "transportcoordinator") === "his" && mineOf([A("schooladmin", HIL)], "schooladmin") === "his" && mineOf([A("teammanager", HIL, "U15A")], "teammanager", "U15A") === "his");
+  ok("...a coach reads it on the fixture as the office's, and another side's manager is not asked",
+     mineOf([A("coach", HIL, "U15A")], "coach", "U15A") === "the office's" && mineOf([A("coach", HIL, "U15A"), A("teammanager", HIL, "U14B")], "coach", "U15A") === "the office's" && mineOf([A("coach", HIL, "U15A"), A("teammanager", HIL, "U15A")], "coach", "U15A") === "his");
+  ok("the form's words: the time, and its day where the match is on another; two buses said as two",
+     stillBookedWords(stillBooked([bus(early)], HIL), SAT_AT) === "The bus is still booked to leave at 07:00"
+     && stillBookedWords(stillBooked([bus(early)], HIL), SAT_AT + DAY) === "The bus is still booked to leave at 07:00 on Sat 10 Oct"
+     && stillBookedWords(stillBooked([bus(SAT_AT), bus(early)], HIL), SAT_AT) === "2 buses are still booked, the first to leave at 07:00");
 }
 
 group("The school-wide rows carry counts and no name, no player id, no return date, no reason (§5, D8)");
@@ -355,7 +391,7 @@ group("The office list: who holds which row, and O1, O2, O3 (§2.3, §3.3)");
   ok("O1: '3 requests waiting · 1 asked before the email was verified', oldest 4 days: the unverified one is counted in the three, never dropped",
      o1.rows[0]?.fact === "3 requests waiting · 1 asked before the email was verified" && o1.rows[0].count === 3 && o1.rows[0].age === "oldest 4 days", o1.rows[0]);
   ok("...an answered one, one this reader cannot decide, and another school's are not on it", o1.rows[0].count === 3);
-  ok("...its door is Decide, its owner the office, its source the requests read", o1.rows[0].action.kind === "requests" && o1.rows[0].action.label === "Decide" && o1.rows[0].owner === "the office" && o1.rows[0].source === "the requests read");
+  ok("...its door is Decide, its owner the office, its source the requests to join", o1.rows[0].action.kind === "requests" && o1.rows[0].action.label === "Decide" && o1.rows[0].owner === "the office" && o1.rows[0].source === "the requests to join");
   ok("...a request asked before the email was verified is a request all the same: one such alone is a row",
      officeRows({ school: HIL, may, requests: [req({ askedUnverified: true })], now: NOW }).rows[0]?.fact === "1 request waiting · 1 asked before the email was verified");
   ok("...nothing waiting is no row, and a request none of which is decidable by this reader is no row", officeRows({ school: HIL, may, requests: [] , now: NOW }).rows.length === 0 && officeRows({ school: HIL, may, requests: [req({ decidable: false })], now: NOW }).rows.length === 0);
@@ -374,7 +410,7 @@ group("The office list: who holds which row, and O1, O2, O3 (§2.3, §3.3)");
   // db/176: a pupil's account waiting for the office, a count with no name, its door Open.
   const ow = officeRows({ school: HIL, may: { ...may, pupils: true }, pupils: 2, now: NOW });
   ok("O2: '2 pupils' accounts wait for you to open them', from the pupil claims read, door Open",
-     ow.rows[0]?.fact === "2 pupils' accounts wait for you to open them" && ow.rows[0].source === "the pupil claims read"
+     ow.rows[0]?.fact === "2 pupils' accounts wait for you to open them" && ow.rows[0].source === "the pupils' accounts"
        && ow.rows[0].action.kind === "pupils" && ow.rows[0].action.label === "Open", ow.rows[0]);
   ok("...one is 'A pupil's account waits for you to open it'; none is no row; a failed read is said",
      officeRows({ school: HIL, may: { ...may, pupils: true }, pupils: 1, now: NOW }).rows[0]?.fact === "A pupil's account waits for you to open it"
@@ -405,10 +441,10 @@ group("The office list: who holds which row, and O1, O2, O3 (§2.3, §3.3)");
 group("The header's three numbers, always drawn (§3.2)");
 {
   const g = (o) => ({ open: 0, failed: 0, loading: false, ...o });
-  ok("5 open · 1 read failed · 7 fixtures", headerWords(headerOf(Array.from({ length: 7 }, (_, i) => g(i === 0 ? { open: 3, failed: 1 } : i === 1 ? { open: 2 } : {})))) === "5 open · 1 read failed · 7 fixtures");
+  ok("5 open · 1 could not be read · 7 fixtures", headerWords(headerOf(Array.from({ length: 7 }, (_, i) => g(i === 0 ? { open: 3, failed: 1 } : i === 1 ? { open: 2 } : {})))) === "5 open · 1 could not be read · 7 fixtures");
   ok("the office's rows count beside the fixtures'", headerOf([g({ open: 1 })], [{ open: 2, failed: 1 }]).open === 3 && headerOf([g({ open: 1 })], [{ open: 2, failed: 1 }]).failed === 1);
-  ok("none open and one failed says '0 open · 1 read failed', never 'all clear'", headerWords(headerOf([g({ failed: 1 })])) === "0 open · 1 read failed · 1 fixture" && !/all clear|nothing/i.test(headerWords(headerOf([g({ failed: 1 })]))));
-  ok("zero failed is '0 reads failed', one fixture is '1 fixture', none is '0 fixtures'", headerWords(headerOf([])) === "0 open · 0 reads failed · 0 fixtures" && /1 fixture$/.test(headerWords(headerOf([g({})]))));
+  ok("none open and one failed says '0 open · 1 could not be read', never 'all clear'", headerWords(headerOf([g({ failed: 1 })])) === "0 open · 1 could not be read · 1 fixture" && !/all clear|nothing/i.test(headerWords(headerOf([g({ failed: 1 })]))));
+  ok("nothing failed says nothing of it, one fixture is '1 fixture', none is '0 fixtures'", headerWords(headerOf([])) === "0 open · 0 fixtures" && /1 fixture$/.test(headerWords(headerOf([g({})]))));
   ok("groups still reading are counted as loading", headerOf([g({ loading: true }), g({})]).loading === 1);
 }
 
@@ -483,7 +519,7 @@ group("The coach's queue (redesign slice 11): one count, a verb, 'before the tos
   ok("one count: '3 need you', '1 needs you', 'Nothing needs you' only when nothing is open and every read answered",
      needsYouWords({ open: 3 }) === "3 need you" && needsYouWords({ open: 1 }) === "1 needs you" && needsYouWords({ open: 0 }) === "Nothing needs you");
   ok("...a failed read is said beside the count only when there is one, and never as 'nothing'",
-     needsYouWords({ open: 0, failed: 1 }) === "0 need you · 1 read failed" && needsYouWords({ open: 2, failed: 2 }) === "2 need you · 2 reads failed"
+     needsYouWords({ open: 0, failed: 1 }) === "0 need you · 1 could not be read" && needsYouWords({ open: 2, failed: 2 }) === "2 need you · 2 could not be read"
      && needsYouWords({ open: 0, failed: 1, sayFailed: false }) === "0 need you" && !/0 reads failed/.test(needsYouWords({ open: 2, failed: 0 })));
 }
 
@@ -497,6 +533,8 @@ group("The coach follow-ups (Kameel, 25 Nov, as recommended)");
   const sp = splitForReader(g, coach);
   ok("1. no playing conditions (S10) is the organiser's: off a coach's Needs you, set aside as the organiser's",
      sp.organiser.map((r) => r.rule).join() === "S10" && !sp.mine.some((r) => r.rule === "S10") && sp.mine.some((r) => r.rule === "S7") && g.rows.filter(organiserOnly).length === 1);
+  ok("...and a friendly, which has no organiser, has no such row for anybody",
+     !fixtureRows({ match: { ...SAT, competitionId: null }, gate: gateOf("coach", "U15A"), now: THU, reads: answered({ conditions: { state: "defaults", cap: null, freeHit: null } }) }).rows.some((r) => r.rule === "S10"));
   ok("...and his who holds the organiser's right (a competition admin, at the school or at none); the director is not the organiser",
      splitForReader(g, [...coach, A("competitionadmin", null)]).organiser.length === 0 && splitForReader(g, [...coach, A("competitionadmin", null)]).mine.some((r) => r.rule === "S10")
      && organiserAt([A("competitionadmin", HIL)], HIL) && !organiserAt([A("competitionadmin", KES)], HIL) && !organiserAt([A("directorofsport", HIL)], HIL)

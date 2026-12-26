@@ -432,11 +432,21 @@ const NAV_ACTS = Object.freeze({
  */
 const NAV_NOT_AS_PARENT = Object.freeze(["skills", "training"]);
 
+/**
+ * A destination that needs a second read before it can hold anything. Team is
+ * a side's boys: an umpire, a scout, a league's organiser and the transport
+ * coordinator read that the side exists (team.read, which a fixture needs) and
+ * none of the boys in it, so the tab was empty for them for ever. Only ever
+ * narrows, and by role: whoever also holds a role it serves keeps it.
+ */
+const NAV_NEEDS = Object.freeze({ squad: "player.profile.read" });
+
 /** Does this role open destination `k`: its capability, or the one NAV_ALSO adds; and, where NAV_ACTS names some, one it acts with. */
 const navGrants = (role, k) => {
   if (role === "guardian" && NAV_NOT_AS_PARENT.includes(k)) return false;
   const cap = NAV_CAPABILITY[k];
   const reads = cap === null || roleGrants(role, cap) || navAlso(k).some((c) => roleGrants(role, c));
+  if (reads && Object.hasOwn(NAV_NEEDS, k) && !roleGrants(role, NAV_NEEDS[k])) return false;
   if (!reads || !Object.hasOwn(NAV_ACTS, k)) return reads;
   return !SUBJECT_SCOPED_ROLES.includes(role) && NAV_ACTS[k].some((c) => roleGrants(role, c));
 };

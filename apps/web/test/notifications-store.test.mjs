@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 import { setToken, resetApi } from "../src/lib/api.js";
 import { loadDemo } from "../src/rbac/index.js";
 import {
-  GONE, asNotification, asOpened, markAll, open, refresh, resetNotifications, sessionKey, snapshot, withdrawnWords,
+  GONE, asNotification, asOpened, markAll, open, refresh, resetNotifications, sessionKey, snapshot, withdrawnWords, woken,
   answersAvailability, AVAILABILITY_ASK_TITLE, AVAILABILITY_TOLD_TITLE,
 } from "../src/lib/notifications.js";
 
@@ -129,6 +129,28 @@ group("Gone: D16's one sentence, and the row leaves");
   ok("...and the row left the list", !snapshot().list.rows.some((n) => n.id === "n1"));
 }
 
+group("A phone out of a pocket reads again, and says nothing worse than it knew");
+{
+  resetNotifications(); signIn("token-a");
+  let sent = [ROW("n1")], up = true;
+  server = (path) => !up ? reply(503, { error: "down" }) : path === "/api/read/notifications" ? reply(200, { rows: sent })
+    : reply(200, { rows: [{ unread_alerts: sent.length }] });
+  await refresh("player");
+  const doc = globalThis.document;
+  globalThis.document = /** @type {any} */ ({ hidden: true });
+  sent = [ROW("n2"), ROW("n1")];
+  woken(); await tick(); await tick();
+  ok("hidden: it asks nothing", snapshot().unread === 1);
+  globalThis.document = /** @type {any} */ ({ hidden: false });
+  woken();
+  ok("...on its way, the screen keeps what it had", snapshot().list.loading === false && snapshot().list.rows.length === 1);
+  for (let i = 0; i < 20 && snapshot().unread !== 2; i++) await tick();
+  ok("in front again: the notice sent meanwhile is in the list and the count", snapshot().unread === 2 && snapshot().list.rows[0].id === "n2", snapshot().unread);
+  up = false; woken(); for (let i = 0; i < 20; i++) await tick();
+  ok("...with no signal, the list and the count stand", snapshot().unread === 2 && snapshot().list.rows.length === 2 && !snapshot().list.error, snapshot().list);
+  globalThis.document = doc;
+}
+
 group("A withdrawn notice opens as a stub (D19)");
 {
   const stub = asOpened({ id: "x", withdrawn: true, retracted_at: "2026-10-03T08:00:00Z", withdrawal_id: "w" });
@@ -227,6 +249,10 @@ group("Every badge and notice screen reads the store; none keeps its own read st
     const text = src(path);
     ok(`${name} reads useNotifications()`, /useNotifications\(role/.test(text));
     ok(`...and not its own read of "notifications"`, !/use(Live|Rows)\("notifications"/.test(text));
+  }
+  // The staff's Today did; a pupil's and a parent's Home did not, and kept the count of the first screen they opened.
+  for (const name of ["Notifications", "Day sheet", "Family notices", "Family card"]) {
+    ok(`${name} lists notices, so it reads them again when it opens`, /useNotifications\(role, \w+, \{ fresh: true \}\)/.test(src(sites[name])));
   }
   ok("no screen counts a badge from the list's length",
     !/NOTIFICATIONS\.filter\(n=>!n\.read\)\.length/.test(src("../src/shell/AppHeader.jsx"))

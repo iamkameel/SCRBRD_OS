@@ -48,8 +48,9 @@ group("Q17: To resolve is drawn only for a role that can act on one of its rows"
   ok("a coach, a team manager, a director of sport and the office keep it",
      ["coach", "teammanager", "directorofsport", "schooladmin", "sportsadmin"].every((r) => navGrants(r, "readiness")));
   ok("a guardian and a pupil are never offered it", !navGrants("guardian", "readiness") && !navGrants("selfaccess", "readiness"));
-  ok("no other destination is narrowed by it", Object.keys(NAV_CAPABILITY).filter((k) => k !== "readiness").every((k) =>
+  ok("no other destination is narrowed by it", Object.keys(NAV_CAPABILITY).filter((k) => !["readiness", "squad"].includes(k)).every((k) =>
     POLICY_ROLES.filter((r) => !(r === "guardian" && NAV_NOT_AS_PARENT.includes(k))).every((r) => navGrants(r, k) === (NAV_CAPABILITY[k] === null || roleGrants(r, NAV_CAPABILITY[k]) || [NAV_ALSO[k] ?? []].flat().some((c) => roleGrants(r, c))))));
+  ok("Team needs the side and its boys, and nothing else narrows it", POLICY_ROLES.every((r) => navGrants(r, "squad") === (roleGrants(r, "team.read") && roleGrants(r, "player.profile.read"))));
   ok("a coach who is also a parent keeps it (the set of roles held)", navForRoles(["coach", "guardian"]).includes("readiness"));
   ok("a spectator's Today has no To resolve section: his menu is Today and Matches", eq(collapseHomes(ROLES.spectator.nav), ["dashboard", "matches"]));
 }

@@ -146,11 +146,11 @@ function Card({ match, gate, onNav, now, title, named, folded = false }) {
             {/* Question 8 (decided 19 Nov): what only the office can clear is not on his "Needs you"; it is said
                 here, on the fixture, as the office's. */}
             {mine?.office.map((r) => (
-              <p key={r.id} data-testid="matchday-office" data-rule={r.rule} style={line}>The office's: {r.fact}</p>
+              <p key={r.id} data-testid="matchday-office" data-rule={r.rule} style={line}>For the office: {r.fact}</p>
             ))}
             {/* S10 is the competition's organiser's (Kameel, 25 Nov): off his "Needs you", said here as the organiser's. */}
             {mine?.organiser.map((r) => (
-              <p key={r.id} data-testid="matchday-organiser" data-rule={r.rule} style={line}>The organiser's: no playing conditions set</p>
+              <p key={r.id} data-testid="matchday-organiser" data-rule={r.rule} style={line}>No playing conditions set yet. The competition's organiser sets them.</p>
             ))}
             {/* A read that failed is said, one line each: it is never "nothing needs you". */}
             {count.unread.map((r) => (

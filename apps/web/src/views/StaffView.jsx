@@ -66,20 +66,9 @@ function StaffView({ role }) {
     <div className="os-page" data-testid="staff-view">
       <SectionHeader title="Staff" sub="Everyone at the school who holds a staff role" color={D.cyan}/>
       <p data-testid="staff-source" style={{ ...T.role.body, color: T.content.secondary, margin: `0 0 ${T.space.lg}`, maxWidth: "72ch" }}>
-        This is the school's role assignments.{" "}
+        These are the jobs people hold at the school.{" "}
         {adds ? "To add someone, or to give them another role, use Accounts, below." : "The office adds people and gives them their roles."}
       </p>
-
-      {present.length > 1 && (
-        <div role="group" aria-label="Filter by role" style={{ display: "flex", gap: T.space.sm, marginBottom: T.space.xl, flexWrap: "wrap" }}>
-          {["all", ...present].map((f) => (
-            <button key={f} type="button" onClick={() => { setFilter(f); setSelId(null); }} className="pressBtn" aria-pressed={filter === f}
-                    data-testid={`staff-filter-${f}`} style={chip(filter === f, f === "all" ? T.content.secondary : colour(f))}>
-              {f === "all" ? "Everyone" : label(f)}
-            </button>
-          ))}
-        </div>
-      )}
 
       {STAFF.length > 1 && (
         <div style={{ marginBottom: T.space.xl, maxWidth: "420px" }}>
@@ -91,6 +80,18 @@ function StaffView({ role }) {
       )}
 
       {REGISTER.length > 0 && <ClearanceRegister rows={REGISTER.filter((r) => named(r.name))} role={role} fold={phone} found={!!find.trim()} onDone={() => setChecked((n) => n + 1)}/>}
+
+      {/* Under the register: who there is something to chase comes first, and these sort the list below them. */}
+      {present.length > 1 && (
+        <div role="group" aria-label="Filter by role" style={{ display: "flex", gap: T.space.sm, marginBottom: T.space.xl, flexWrap: "wrap" }}>
+          {["all", ...present].map((f) => (
+            <button key={f} type="button" onClick={() => { setFilter(f); setSelId(null); }} className="pressBtn" aria-pressed={filter === f}
+                    data-testid={`staff-filter-${f}`} style={chip(filter === f, f === "all" ? T.content.secondary : colour(f))}>
+              {f === "all" ? "Everyone" : label(f)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {failed ? (
         <Card sx={{ padding: T.space.lg }}><EmptyState error={true} what="the staff" onRetry={() => setNonce((n) => n + 1)}/></Card>

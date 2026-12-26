@@ -13,7 +13,7 @@
  * information. Presentation only; each screen's reads decide what it draws.
  */
 import { cockpitGate } from "../lib/cockpit.js";
-import { requestCoach, requestDuties, requestResult } from "../lib/cockpitNav.js";
+import { requestAnswers, requestCoach, requestDuties, requestResult } from "../lib/cockpitNav.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 
 /**
@@ -34,6 +34,10 @@ export function doorsFor({ nav, byId, assignments, onNav }) {
       return { label, go: () => { if (note) requestFix(note); onNav(p, section); } };
     };
     switch (a.kind) {
+      // The boys who have not answered are on Team, each with his answer to tap; the fixture's Coach tab has none of them.
+      case "answers": return m && nav.includes("squad") ? { label: a.label, go: () => { requestAnswers(m.id, a.team ?? null); requestFix({ page: "squad", find: ['[data-testid="squad-lead"]'] }); onNav("squad"); } } : fixture;
+      // The one tap that says "Pick the side" opens the picker, not the page its button is on.
+      case "pick": return m && cockpitGate(assignments, m) ? { label: a.label, go: () => { requestCoach(m.id, false); requestFix({ page: "matches", find: ['[data-testid="pick-side-open"]'], click: true }); onNav("matches"); } } : fixture;
       case "side": return m && cockpitGate(assignments, m) ? { label: "Open the side", go: () => { requestCoach(m.id, false); onNav("matches"); } } : fixture;
       case "duties": return m ? { label: "Open the duties", go: () => { requestDuties(m.id); onNav("matches"); } } : null;
       case "bus": return page("logistics", "Open the bus", "transport") ?? fixture;

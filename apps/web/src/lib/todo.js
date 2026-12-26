@@ -40,7 +40,7 @@
  * computes no age: every "is he eighteen" is the server's word.
  *
  * THE RULES ARE HONEST ABOUT A READ THAT DID NOT ANSWER (I08). `null` is a read
- * that failed and makes a "Couldn't load …" row and a "· 1 read failed" in the
+ * that failed and makes a "Couldn't load …" row and a "· 1 could not be read" in the
  * count; `[]` is a read that answered with nothing and says nothing; a read not
  * made yet is `undefined` and the count says "Reading…"; OFF is a source that
  * does not apply (a module switched off, a reader it is not for) and says
@@ -458,7 +458,7 @@ export function todoOf(o) {
     later: { rows: later, line: later.length ? `Later · ${later.length} to answer` : null },
     /** Whether any open row carries the list's clock, so the card can say what the clock is. */
     clocked: rows.some((r) => r.state === "open" && r.byWhenText && r.byWhen != null) || later.some((r) => r.byWhenText),
-    clockWords: `By-when is ${CLOCK_HOURS} hours before the start.`
+    clockWords: `Answers are due ${CLOCK_HOURS} hours before the start.`
       + ([...rows, ...later].some((r) => ["R3", "R4", "R5", "R6"].includes(r.rule)) ? " For a lift, it is the meeting time." : "")
       + ([...rows, ...later].some((r) => r.rule === "R7") ? ` For a handover, ${HANDOVER_MINUTES} minutes after it.` : ""),
   };

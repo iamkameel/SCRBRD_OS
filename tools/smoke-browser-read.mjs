@@ -3553,7 +3553,7 @@ try {
       const cardText = await todo(A.page).innerText();
       ok("it names no other child and says no reason, no 'done' and no percentage",
          !OTHERS.test(cardText) && !REASONS.test(cardText) && !/\b(done|ready|complete|cleared)\b|%/i.test(cardText), cardText);
-      ok("it says what the by-when is", /By-when is 48 hours before the start/.test(cardText));
+      ok("it says what the by-when is", /Answers are due 48 hours before the start/.test(cardText));
       await A.page.setViewportSize({ width: 390, height: 844 });
       await A.page.waitForTimeout(400);
       const f = await floors(A.page);
@@ -3601,7 +3601,7 @@ try {
         for (let i = 0; i < 14; i++) { seen.push((await C.page.locator('[data-testid="todo-card"]').first().innerText({ timeout: 800 }).catch(() => "")).trim()); await C.page.waitForTimeout(250); }
         const last = seen.at(-1) ?? "";
         ok(`...the card is drawn, and at no moment (${seen.length} looks) reads "Nothing to do"`, seen.some((s) => s) && seen.every((s) => !/Nothing to do/i.test(s)), seen.find((s) => /Nothing to do/i.test(s)));
-        ok(`...it says which read it could not make, and counts it: "· N read failed"`, words.test(last) && /\d+ to do · \d+ reads? failed/.test(last), last);
+        ok(`...it says which read it could not make, and counts it: "· N could not be read"`, words.test(last) && /\d+ to do · \d+ could not be read/.test(last), last);
         ok("...and a way to try again, only where a retry can be made", what === "availability" ? await C.page.locator('[data-testid="todo-retry"]').count() >= 1 : await C.page.locator('[data-testid="todo-retry"]').count() === 0);
         await C.ctx.close();
       }

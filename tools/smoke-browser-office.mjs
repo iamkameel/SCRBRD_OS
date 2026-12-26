@@ -198,7 +198,7 @@ try {
     made.assignments.push(tca.id);
     const t = await open();
     await signIn(t.page, "office.walk.transport@example.invalid");
-    ok("the transport coordinator: Today · Matches · Squad · Logistics, and no School or Record", (await words(t.page)).join(" · ") === "Today · Matches · Squad · Logistics"
+    ok("the transport coordinator: Today · Matches · Logistics, and no School or Record", (await words(t.page)).join(" · ") === "Today · Matches · Logistics"
        && await tid(t.page, "nav-staff").count() === 0 && await tid(t.page, "nav-record").count() === 0, (await words(t.page)).join(" · "));
     await tap(t.page, "nav-logistics", 2500);
     ok("...and the lift purge is drawn for him on Logistics, Transport", await pageNow(t.page) === "logistics" && await tid(t.page, "logistics-lift-purge").count() === 1);
@@ -608,7 +608,7 @@ try {
       const t = got.find((x) => x.key === k);
       ok(`...${k}: the tile's count is the database's for the office (${want[k]})`, !!t && Number(t.count) === want[k] && t.state === (want[k] > 0 ? "open" : "none"), JSON.stringify(t));
     }
-    ok("...each says its source and its owner", got.every((t) => /from the ((requests|sign-ins|pupil claims) read|family links)/.test(t.text) && /the office/.test(t.text)));
+    ok("...each says its source and its owner", got.every((t) => /from the (requests to join|sign-ins|pupils' accounts|parent links|family links)/.test(t.text) && /the office/.test(t.text)));
     ok("...a list with something in it says no deadline, and its age", /no deadline · oldest 3 days/.test(got.find((t) => t.key === "parents")?.text ?? ""));
     ok("...and no tile names a child or a parent", ![/Pillay|Office Tiles|U13/, ...terms.map((x) => new RegExp(x.full_name))].some((re) => re.test(got.map((t) => t.text).join(" "))));
     const order = await s.page.evaluate(() => {

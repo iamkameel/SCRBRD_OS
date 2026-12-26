@@ -17,7 +17,7 @@
  *   3. THE BUS. Swapping the vehicle for a smaller one adds the bus row;
  *      swapping it back removes it.
  *   4. A READ THAT FAILS. The duties read killed for one fixture draws "Could
- *      not read the duties" for that fixture and "1 read failed" in the
+ *      not read the duties" for that fixture and "1 could not be read" in the
  *      header, and the retry puts the rows back.
  *   5. "LATER": fixtures beyond the week fold, make no read until opened, and
  *      come eight at a time.
@@ -174,7 +174,7 @@ const rowsOf = (page, id) => group_(page, id).locator('[data-testid="queue-row"]
   fact: e.querySelector('[data-testid="queue-fact"]')?.textContent ?? "", owner: e.querySelector('[data-testid="queue-owner"]')?.textContent ?? "",
   source: e.querySelector('[data-testid="queue-source"]')?.textContent ?? "", door: e.querySelector('[data-testid="queue-door"]')?.textContent ?? "" })));
 const headerText = async (page) => (await inner(page, "queue-header")).replace(/\s+/g, " ").trim();
-const nums = (h) => { const m = h.match(/(\d+) open · (\d+) reads? failed · (\d+) fixtures?/); return m ? { open: +m[1], failed: +m[2], fixtures: +m[3] } : null; };
+const nums = (h) => { const m = h.match(/(\d+) open(?: · (\d+) could not be read)? · (\d+) fixtures?/); return m ? { open: +m[1], failed: +(m[2] ?? 0), fixtures: +m[3] } : null; };
 
 /** §3.2 and §3.5 over what is on screen. */
 async function floors(page, within = '[data-testid="queue"]') {
@@ -216,6 +216,10 @@ try {
     `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
      values ($1, $2, $3, ${when}, 'cricket', 'T20', 20, $4) returning id`, [HIL, team, opponent, status]))[0].id;
   const A = await mk("1XI", "QA Kearsney XI", saTomorrow(9));
+  // A is in a league whose organiser has set no conditions yet; every other fixture here is a friendly.
+  const LEAGUE = (await q(`insert into competition (school_id, name, comp_type, format, level) values (null, 'QA Queue League', 'league', 'T20', 'school') returning id`))[0].id;
+  await q(`insert into competition_entrant (competition_id, school_id, team_code, display_name) values ($1, $2, '1XI', 'Hilton 1st XI')`, [LEAGUE, HIL]);
+  await q(`update match set competition_id = $1 where id = $2`, [LEAGUE, A]);
   const B = await mk("2XI", "QA Michaelhouse XI", saTomorrow(11));
   const C = await mk("3XI", "QA Clifton XI", saTomorrow(11));
   const OFF = await mk("1XI", "QA Called Off XI", saTomorrow(15), "abandoned");
@@ -316,14 +320,15 @@ try {
   ok("A's rows come in the fixed order: S7, S3 (restricted), S3 (unavailable), S6, S1, O4, S10, S9", rA.map((r) => r.rule).join() === "S7,S3,S3,S6,S1,O4,S10,S9", rA.map((r) => r.rule).join());
   const word = (rule, i = 0) => rA.filter((r) => r.rule === rule)[i];
   ok(`S7 is '${wantNone} have not answered', a count`, word("S7")?.fact === `${wantNone} ${wantNone === 1 ? "has" : "have"} not answered` && word("S7").count === wantNone, word("S7")?.fact);
-  ok("...its owner is the side's coach or manager, its clock the 48 hours, its source the side read, its door the side",
-     /^the 1XI coach, assistant coach or team manager$/.test(word("S7").owner.split(" · ")[0]) && /before the toss|by /.test(word("S7").owner) && word("S7").source === "from the side read" && /Open the side/.test(word("S7").door), JSON.stringify(word("S7")));
+  ok("...its owner is the side's coach or manager, its clock the 48 hours, its source the side read, its door the answers",
+     /^the 1XI coach, assistant coach or team manager$/.test(word("S7").owner.split(" · ")[0]) && /before the toss|by /.test(word("S7").owner) && word("S7").source === "from the boys' answers" && /Open the answers/.test(word("S7").door), JSON.stringify(word("S7")));
   ok(`the restricted boy reads '${wantRestricted} restricted ${wantRestricted === 1 ? "boy" : "boys"} on the sheet', never his name`, word("S3", 0)?.fact === `${wantRestricted} restricted ${wantRestricted === 1 ? "boy" : "boys"} on the sheet`, word("S3", 0)?.fact);
   ok("...and '1 marked unavailable on the sheet'", word("S3", 1)?.fact === "1 marked unavailable on the sheet");
   ok("S6: '10 named · a side needs 11', due the day before", word("S6")?.fact === "10 named · a side needs 11" && /Fri|Sat|Sun|Mon|Tue|Wed|Thu/.test(word("S6").owner) && /by |before the toss/.test(word("S6").owner), JSON.stringify(word("S6")));
   ok("S1 (the bus): the smaller bus, in the signals' own words, lifts not counted for a reader with no lift capability", /^Bus seats 4 · \d+ named \(lifts not counted\)$/.test(word("S1")?.fact) && /the bus's departure/.test(word("S1").owner), JSON.stringify(word("S1")));
   ok("O4 (duties): 'No scorer on record', the office's, to the first ball", /^No scorer on record for \d+ \w{3}$/.test(word("O4")?.fact) && /^the office · /.test(word("O4").owner) && /first ball/.test(word("O4").owner) && /Open the duties/.test(word("O4").door), JSON.stringify(word("O4")));
   ok("S10: no playing conditions, the competition organiser's", /^No playing conditions are set/.test(word("S10")?.fact) && /^the competition's organiser/.test(word("S10").owner));
+  ok("...and a friendly, which has no organiser, says nothing of conditions", !(await rowsOf(d.page, B)).some((r) => r.rule === "S10") && !(await rowsOf(d.page, C)).some((r) => r.rule === "S10"));
   ok("S9 (weather): information, no door, counted as none", word("S9")?.state === "info" && word("S9").door === "" && /Rain likely/.test(word("S9").fact));
   const lineA = (await group_(d.page, A).locator('[data-testid="queue-group-line"]').innerText()).trim();
   ok(`A's header counts the open rows (not the weather): '${rA.filter((r) => r.state === "open").length} to resolve'`, lineA === `${rA.filter((r) => r.state === "open").length} to resolve`, lineA);
@@ -343,7 +348,7 @@ try {
   ok("...no 'Seen' control and no 'done' button on it", (await d.page.$$eval('[data-testid="queue"] button', (b) => b.map((x) => x.textContent))).every((t) => !/\bseen\b|\bdone\b|dismiss|mark (it |as )/i.test(t)));
   const bad = leaks(pageText);
   ok(`...none of the never-words, no percentage, no 'ready', no 'done', no phone number (${bad.length})`, bad.length === 0, bad.join(" | "));
-  ok("...it says whose clock it is", /the queue's clock/.test(await inner(d.page, "queue-clock-note")));
+  ok("...it says whose clock it is", /SCRBRD's own/.test(await inner(d.page, "queue-clock-note")));
   const aud = await d.page.$$eval('[data-testid="queue-group"]', (els) => els.map((e) => { const l = document.getElementById(e.getAttribute("aria-labelledby")); return !!l && l.textContent.trim().length > 3; }));
   ok("each fixture's group is a landmark, named by its own heading", aud.length >= 5 && aud.every(Boolean));
   ok("the director has no office-lift control: he holds neither lift capability", await tid(d.page, "queue-lifts-check").count() === 0);
@@ -351,6 +356,11 @@ try {
   // ══ 2 · The doors ═══════════════════════════════════════════════════════
   group("A row's exact next action opens the right screen");
   await tid(d.page, `queue-open-${A}:S7`).click({ timeout: 4000 });
+  await tid(d.page, "squad-lead").waitFor({ timeout: 15000 }).catch(() => {});
+  ok("the unanswered row opens Team on THAT fixture (A, Kearsney), with the boys to chase", await tid(d.page, "os-main").getAttribute("data-page") === "squad"
+     && /QA Kearsney XI/.test(await inner(d.page, "squad-lead")) && /^Chase \d+$/.test(await inner(d.page, "squad-lead-action")), await inner(d.page, "squad-lead"));
+  await queue(d.page);
+  await tid(d.page, `queue-open-${A}:S3:restricted`).click({ timeout: 4000 });
   await d.page.waitForFunction(() => document.querySelector('[data-testid="mc-coach"]'), null, { timeout: 15000 }).catch(() => {});
   const mv = await inner(d.page, "match-view");
   ok("the side row opens THAT fixture's Coach tab (A, Kearsney)", await tid(d.page, "mc-coach").count() === 1 && /QA Kearsney XI/.test(mv) && !/QA Michaelhouse/.test(mv), mv.slice(0, 200));
@@ -386,7 +396,7 @@ try {
   ok("C says 'Couldn't load the duties' in its own words, with the read's error", unreadC.length === 1 && /^Couldn't load the duties \(\w+\)/.test(unreadC[0].trim()), unreadC.join("|"));
   ok("...and no scorer or umpire row is drawn from a read that did not answer", (await rowsOf(d.page, C)).every((r) => r.rule !== "O4"));
   const hf = nums(await headerText(d.page));
-  ok("...the header counts it: '1 read failed', and the open number is not 'all clear'", hf?.failed === 1 && !/all clear/i.test(await headerText(d.page)), await headerText(d.page));
+  ok("...the header counts it: '1 could not be read', and the open number is not 'all clear'", hf?.failed === 1 && !/all clear/i.test(await headerText(d.page)), await headerText(d.page));
   const lineC = (await group_(d.page, C).locator('[data-testid="queue-group-line"]').innerText()).trim();
   ok("...C's own line is a number of rows to resolve, never 'Nothing to resolve'", /^\d+ to resolve$/.test(lineC), lineC);
   ok("the other fixtures are untouched: they read everything", (await group_(d.page, A).locator('[data-testid="queue-unread"]').count()) === 0 && (await group_(d.page, B).locator('[data-testid="queue-unread"]').count()) === 0);
@@ -439,7 +449,7 @@ try {
   const orow = async (rule) => office.locator(`[data-testid="queue-row"][data-rule="${rule}"]`);
   const text1 = async (rule) => (await (await orow(rule)).first().innerText({ timeout: 3000 }).catch(() => "")).replace(/\s+/g, " ");
   const o1 = await text1("O1"), o2 = await text1("O2"), o3 = await text1("O3");
-  ok(`O1: '${reqs.length} requests waiting · ${unv} asked before the email was verified', the oldest's age, the office's`, o1.includes(`${reqs.length} requests waiting · ${unv} asked before the email was verified`) && /oldest (today|\d+ days?)/.test(o1) && /the office/.test(o1) && /from the requests read/.test(o1) && /Decide/.test(o1), o1);
+  ok(`O1: '${reqs.length} requests waiting · ${unv} asked before the email was verified', the oldest's age, the office's`, o1.includes(`${reqs.length} requests waiting · ${unv} asked before the email was verified`) && /oldest (today|\d+ days?)/.test(o1) && /the office/.test(o1) && /from the requests to join/.test(o1) && /Decide/.test(o1), o1);
   ok("...the request asked before the email was verified is counted within the others, not dropped", reqs.length === (await (await orow("O1")).first().getAttribute("data-count")) * 1);
   ok("O2: '1 Google sign-in matches an enrolled account', oldest, Confirm", /1 Google sign-in matches an enrolled account/.test(o2) && /oldest (today|\d+ days?)/.test(o2) && /Confirm/.test(o2), o2);
   ok(`O3: '${wantO3}', on the record's own date`, o3.includes(wantO3) && /expired \d+ \w{3}/.test(o3) && /The register/.test(o3), o3);
@@ -509,7 +519,7 @@ try {
         continue;
       }
       const header = (await inner(s.page, "needs-you-header")).trim();
-      ok(`one count: '${want} need you', To resolve's rows of his less the office's, and no '0 reads failed'`, header === `${want} ${want === 1 ? "needs" : "need"} you`, header);
+      ok(`one count: '${want} need you', To resolve's rows of his less the office's, and nothing of reads`, header === `${want} ${want === 1 ? "needs" : "need"} you`, header);
       const shown = await s.page.$$eval('[data-testid="needs-you-row"]', (els) => els.map((e) => ({ rule: e.getAttribute("data-rule"), match: e.getAttribute("data-match"),
         fact: e.querySelector('[data-testid="needs-you-fact"]')?.textContent ?? "", line: e.querySelector('[data-testid="needs-you-line"]')?.textContent ?? "",
         door: (e.querySelector('[data-testid="needs-you-door"]')?.textContent ?? "").replace("›", "").trim() })));
@@ -605,17 +615,18 @@ try {
       ok(`A's card says A's count: '${words(theirs.get(A).length)}', the same rows as Needs you`, cardA?.count === words(theirs.get(A).length), JSON.stringify(cardA));
       ok(`...and B's, the second squad's: '${words(theirs.get(B).length)}'`, cardB?.count === words(theirs.get(B).length), JSON.stringify(cardB));
       const organiserA = await s.page.locator(`[data-testid="day-matchday"][data-match="${A}"] [data-testid="matchday-organiser"]`).allInnerTexts();
-      ok("A's card says the conditions as the organiser's: 'The organiser's: no playing conditions set'", organiserA.join("|") === "The organiser's: no playing conditions set", organiserA);
+      ok("A's card says the conditions are the organiser's to set", organiserA.join("|") === "No playing conditions set yet. The competition's organiser sets them.", organiserA);
+      ok("...and no friendly's card names an organiser", await s.page.locator('[data-testid="matchday-organiser"]').count() === 1);
       const footA = await s.page.locator(`[data-testid="day-matchday"][data-match="${A}"] [data-testid="matchday-side"]`).innerText().catch(() => "");
       ok(`one set to chase: A's foot says '${n7} to chase', the number S7 counts on To resolve`, new RegExp(`· ${n7} to chase( ·|$)`).test(footA), footA);
-      ok("A's card says the duty nobody holds as the office's", (cardA?.office ?? []).some((x) => /^The office's: No scorer on record for /.test(x)), JSON.stringify(cardA?.office));
+      ok("A's card says the duty nobody holds as the office's", (cardA?.office ?? []).some((x) => /^For the office: No scorer on record for /.test(x)), JSON.stringify(cardA?.office));
       ok(`...and B's card the office's ${theOffice.get(B).length}, as To resolve has them`, (cardB?.office ?? []).length === theOffice.get(B).length
-         && (cardB?.office ?? []).every((x) => /^The office's: No (scorer|umpire) on record for /.test(x)), JSON.stringify(cardB?.office));
+         && (cardB?.office ?? []).every((x) => /^For the office: No (scorer|umpire) on record for /.test(x)), JSON.stringify(cardB?.office));
       // One fact, one answer: the next fixture's Officials chip is the O4 rule, in its words (A has an umpire, no scorer).
       const offChip = s.page.locator('[data-testid="day-next"] [data-testid="ready-officials"]').first();
       ok("A's Officials chip is not 'on record' with only an umpire: 'Officials · No scorer on record', as its card says it",
          (await offChip.innerText().catch(() => "")).replace("›", "").trim() === "Officials · No scorer on record" && await offChip.getAttribute("data-on").catch(() => null) === "false"
-         && (cardA?.office ?? []).some((x) => x.startsWith("The office's: No scorer on record")), await offChip.innerText().catch(() => ""));
+         && (cardA?.office ?? []).some((x) => x.startsWith("For the office: No scorer on record")), await offChip.innerText().catch(() => ""));
       ok("the cards' counts and the office's rows add up to Needs you's one count",
          cards.reduce((n, c) => n + (Number(c.count?.match(/^\d+/)?.[0]) || 0), 0) + elsewhere === want, cards.map((c) => c.count).join());
       // A name only on his own side's named rows; never a reason, an injury's note or a return date anywhere.
@@ -629,8 +640,9 @@ try {
       ok(`at 390: nothing under 12px (${fl.small.length}), every row and button at least 44px (${fl.tiny.length})`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
       ok("...no horizontal scroll", await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await s.page.locator(`[data-testid="needs-you-row"][data-rule="S7"][data-match="${A}"] button`).first().click({ timeout: 4000 }).catch(() => {});
-      await s.page.waitForFunction(() => document.querySelector('[data-testid="mc-coach"]'), null, { timeout: 15000 }).catch(() => {});
-      ok("'Chase' opens that fixture's Coach tab", await tid(s.page, "mc-coach").count() === 1 && /QA Kearsney XI/.test(await inner(s.page, "match-view")));
+      await tid(s.page, "squad-lead").waitFor({ timeout: 15000 }).catch(() => {});
+      ok("'Chase' opens Team on that fixture, with the boys to chase", await tid(s.page, "os-main").getAttribute("data-page") === "squad"
+         && /QA Kearsney XI/.test(await inner(s.page, "squad-lead")) && /^Chase \d+$/.test(await inner(s.page, "squad-lead-action")), await inner(s.page, "squad-lead"));
       ok("no page errors", s.errors.length === 0, s.errors.join(" | "));
       await s.ctx.close();
     }
@@ -732,8 +744,8 @@ try {
     await queue(e.page);
     await e.page.setViewportSize(PHONE);
     await e.page.waitForTimeout(500);
-    ok("a coach whose side has nothing in the week: the empty state in words, '0 open · 0 reads failed · 0 fixtures'",
-       /No fixtures in the coming week for your sides/.test(await inner(e.page, "queue")) && (await headerText(e.page)) === "0 open · 0 reads failed · 0 fixtures", `${await headerText(e.page)} | ${(await inner(e.page, "queue")).slice(0, 120)}`);
+    ok("a coach whose side has nothing in the week: the empty state in words, '0 open · 0 fixtures'",
+       /No fixtures in the coming week for your sides/.test(await inner(e.page, "queue")) && (await headerText(e.page)) === "0 open · 0 fixtures", `${await headerText(e.page)} | ${(await inner(e.page, "queue")).slice(0, 120)}`);
     ok("...no office list, no 'Later'", await tid(e.page, "queue-office").count() === 0 && await tid(e.page, "queue-later").count() === 0);
     await e.ctx.close();
     // A clean fixture: eleven named, all answered, a scorer and an umpire, its conditions fixed, no bus.
@@ -750,8 +762,8 @@ try {
     await k.page.setViewportSize(PHONE);
     await k.page.waitForTimeout(500);
     const cleanLine = (await group_(k.page, CLEAN).locator('[data-testid="queue-group-line"]').innerText()).trim();
-    ok("a fixture with nothing waiting and every read answered: 'Nothing to resolve', and the header says '0 open · 0 reads failed · 1 fixture'",
-       cleanLine === "Nothing to resolve" && (await headerText(k.page)) === "0 open · 0 reads failed · 1 fixture", `${cleanLine} | ${await headerText(k.page)}`);
+    ok("a fixture with nothing waiting and every read answered: 'Nothing to resolve', and the header says '0 open · 1 fixture'",
+       cleanLine === "Nothing to resolve" && (await headerText(k.page)) === "0 open · 1 fixture", `${cleanLine} | ${await headerText(k.page)}`);
     // Nothing to do (slice 11): his Today has no Needs you, and the card says so in the same words.
     for (const [vw, scheme] of [[PHONE, "light"], [PHONE, "dark"], [DESK, "light"], [DESK, "dark"]]) {
       const n = await open({ viewport: vw, scheme });
@@ -770,8 +782,8 @@ try {
     await k.page.setViewportSize(PHONE);
     await k.page.waitForTimeout(500);
     const failedLine = (await group_(k.page, CLEAN).locator('[data-testid="queue-group-line"]').innerText()).trim();
-    ok("the duties read killed: the header is '0 open · 1 read failed · 1 fixture', never 'all clear'; the group says '0 to resolve', never 'Nothing to resolve'",
-       (await headerText(k.page)) === "0 open · 1 read failed · 1 fixture" && failedLine === "0 to resolve" && /Couldn't load the duties/.test(await inner(k.page, "queue")) && !/all clear|nothing to resolve/i.test(await inner(k.page, "queue")), `${await headerText(k.page)} | ${failedLine}`);
+    ok("the duties read killed: the header is '0 open · 1 could not be read · 1 fixture', never 'all clear'; the group says '0 to resolve', never 'Nothing to resolve'",
+       (await headerText(k.page)) === "0 open · 1 could not be read · 1 fixture" && failedLine === "0 to resolve" && /Couldn't load the duties/.test(await inner(k.page, "queue")) && !/all clear|nothing to resolve/i.test(await inner(k.page, "queue")), `${await headerText(k.page)} | ${failedLine}`);
     const fk = await floors(k.page);
     ok(`the failed screen: nothing under 12px (${fk.small.length}), nothing tapped under 44px (${fk.tiny.length}), the retry included`, fk.small.length === 0 && fk.tiny.length === 0, [...fk.small, ...fk.tiny].slice(0, 4).join(" · "));
     ok("no page errors", k.errors.length === 0 && k.refusals.length === 0, [...k.errors, ...k.refusals].join(" | "));

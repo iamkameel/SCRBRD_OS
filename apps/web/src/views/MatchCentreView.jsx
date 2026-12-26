@@ -288,7 +288,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             check above were ever wrong. The row as the list has it now:
             a fixture just postponed offers its new-date path (db/133). */}
         {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(
-          <RescheduleFixture key={`${fresh.id}-${fresh.status}`} match={fresh} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
+          <RescheduleFixture key={fresh.id} match={fresh} role={role} onNav={onNav} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
         )}
         {/* The side, the opponent, the format or the overs typed wrong, until
             the pad begins (db/219). The same courtesy; the database decides. */}

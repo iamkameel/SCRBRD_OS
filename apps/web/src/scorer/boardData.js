@@ -182,18 +182,19 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   // A chase's words say "(revised)" or "(DLS)" themselves: of the rain line only "Play stopped" stays.
   const rain = said && target != null ? (inn.stopped ? "Play stopped" : null) : rainLine(inn, target);
   const sub = block ? block.line : ([rain, said ?? (chase
-    ? [chase.need > 0 ? `Need ${chase.need} off ${chase.balls}` : "Target reached", rates].filter(Boolean).join(" · ")
+    ? [chase.need > 0 ? (chase.balls > 0 ? `Need ${chase.need} off ${chase.balls}` : null) : "Target reached", rates].filter(Boolean).join(" · ")
     : rates || null)].filter(Boolean).join(" · ") || null);
   // The stand in progress — the fold's `curPartner`: runs with the extras in,
   // as partnerships are reported, and legal balls — while both of the pair
   // are in. Between a wicket and the next batter there is no pair, and no row.
   const cp = inn.curPartner;
-  const partnership = st && ns && cp ? { runs: cp.runs, balls: cp.balls } : undefined;
+  // An innings that is closed has nobody on strike and no stand being made, on whichever screen still shows it.
+  const partnership = st && ns && cp && !inn.complete ? { runs: cp.runs, balls: cp.balls } : undefined;
   return {
     team: inn.battingTeam, total: inn.runs, wickets: inn.wickets, overs: fmtOv(inn.balls), sub,
     // The id travels so a screen can key a row by the boy, not his name: two
     // batters shown by position are both "Batter" (PUBLIC_BY_TERMS §2.5).
-    batters: [st, ns].filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker })),
+    batters: [st, ns].filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker && !inn.complete })),
     partnership,
     bowler: bw ? { name: bw.name, wickets: bw.wickets, runs: bw.runs, overs: fmtOv(bw.balls) } : undefined,
     thisOver: thisOver.map(boardBall),

@@ -44,7 +44,7 @@ export function FigureBand({ items, testid = "mc-figure-band" }) {
 }
 
 /**
- * "Ball log #312 · replay verified": the log entry the figures on screen were
+ * "Scorebook entry 312 · score checked": the log entry the figures on screen were
  * replayed up to, and, where the server's own fold of the same log gives the
  * same innings, that it was checked. A plain line, not a badge: it is the
  * figures' source, said once under them.

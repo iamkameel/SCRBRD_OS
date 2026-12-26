@@ -363,7 +363,7 @@ try {
     await o.page.waitForFunction(() => !/Reading/.test(document.querySelector('[data-testid="queue"]')?.innerText ?? "Reading"), null, { timeout: 15000 }).catch(() => {});
     const queue = await words(o.page, "queue");
     ok(`${who}: To resolve says it is locked`, /locked\. touch your phone to open this/i.test(queue), queue.replace(/\s+/g, " ").slice(0, 400));
-    ok(`${who}: ...and never that nothing is open`, !/(^|[^0-9])0 open · 0 reads failed|Nothing is waiting/i.test(queue), queue.replace(/\s+/g, " ").match(/.{0,120}((^|[^0-9])0 open · 0 reads failed|Nothing is waiting).{0,60}/i)?.[0]);
+    ok(`${who}: ...and never that nothing is open`, !/(^|[^0-9])0 open · \d+ fixtures?|Nothing is waiting/i.test(queue), queue.replace(/\s+/g, " ").match(/.{0,120}((^|[^0-9])0 open · \d+ fixtures?|Nothing is waiting).{0,60}/i)?.[0]);
     ok(`${who}: no page error`, o.errors.length === 0, o.errors[0]);
     await o.ctx.close();
   }

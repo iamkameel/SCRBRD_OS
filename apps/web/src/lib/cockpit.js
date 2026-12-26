@@ -323,13 +323,13 @@ export { LOAD_SENTENCE, LOAD_WORDS };
  * guideline's basis (D6), never whether he is monitored (D5).
  * @param {any[] | null} workload  the `workload` read, adapted
  * @param {Set<string> | null} [onSheet]  the player ids on the sheet; null = everyone the read returned
- * @returns {{id: string, name: string, overs: number, word: string | null, estimate: boolean, spell: number | null, day: number | null, band: string | null, clause: string | null}[]}
+ * @returns {{id: string, name: string, overs: number, word: string | null, estimate: boolean, spell: number | null, day: number | null, band: string | null}[]}
  */
 export function weekRows(workload, onSheet = null) {
   return (workload ?? []).filter((w) => w.pace === true && (!onSheet || onSheet.has(w.playerId)))
     .map((w) => ({ id: w.playerId, name: w.name, overs: w.overs7d ?? 0,
       word: LOAD_WORDS.includes(w.loadWord) ? w.loadWord : null, estimate: w.estimated7d === true,
-      spell: w.maxSpell ?? null, day: w.maxDay ?? null, band: w.ageBand ?? null, clause: w.clause?.code ?? null }))
+      spell: w.maxSpell ?? null, day: w.maxDay ?? null, band: w.ageBand ?? null }))
     .sort((a, b) => b.overs - a.overs || a.name.localeCompare(b.name));
 }
 

@@ -64,7 +64,7 @@ const card = (rs, group = "school_records") => renderToStaticMarkup(h(PersonalBe
   ok("...a tie's word, not a colour", html.includes("equalled"));
   ok("...the filter, as buttons that say which is chosen", html.includes('data-testid="t-filter"')
      && /aria-pressed="true"[^>]*>.*School Records/.test(html));
-  ok("...the awaiting line", html.includes("Awaiting verification: 1 match the scorer has not sealed yet."));
+  ok("...the awaiting line", html.includes("Awaiting verification: 1 match the scorer has not confirmed yet."));
   ok("...the coverage label", html.includes("School Records · in verified SCRBRD matches since Sep 2026."));
   ok("...and no name but his own words", !html.includes("Maritzburg"));
 }
@@ -74,7 +74,7 @@ const card = (rs, group = "school_records") => renderToStaticMarkup(h(PersonalBe
 }
 ok("no filter when only the headline group holds a best", !card(rows.filter((r) => r.group !== "friendly")).includes("t-filter"));
 ok("an empty card says the spec's words", card([]).includes("No personal bests yet."));
-ok("...awaiting alone", card([rows[4]]).includes("Awaiting verification: the scorer has not sealed these matches yet."));
+ok("...awaiting alone", card([rows[4]]).includes("Awaiting verification: the scorer has not confirmed these matches yet."));
 {
   // The floors: nothing read under 12px, every control 44 tall.
   const html = card(rows);

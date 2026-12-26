@@ -210,10 +210,11 @@ export function SeasonCard({ child, role, self = false }) {
 /**
  * Unread notices about this child or about nobody in particular, last (§2.1).
  * From the notices' one store (lib/notifications.js, D17): a notice opened in
- * Notices, on this device or another, is read here too.
+ * Notices, on this device or another, is read here too. `fresh`: Home reads them again when it opens, as the staff's
+ * Today and Notices do. Without it his Home kept the count of the first screen he opened, whatever came after.
  */
 export function NoticesCard({ child, role, onOpen }) {
-  const { rows } = useNotifications(role);
+  const { rows } = useNotifications(role, 0, { fresh: true });
   const mine = noticesFor(rows, child);
   // Never a safeguarding notice on Home (EXPERIENCE_PASS Q7): its title says a concern exists; Notices and the bell have it.
   const unread = mine.filter((n) => !n.read && n.type !== "safeguarding");

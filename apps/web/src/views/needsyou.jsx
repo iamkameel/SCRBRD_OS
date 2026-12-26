@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { T } from "../design/tokens.js";
 import { signedIn } from "../lib/api.js";
 import { useNav } from "../lib/features.js";
-import { needsYouWords, splitForReader, verbOf } from "../lib/queue.js";
+import { busesOnly, needsYouWords, splitForReader, verbOf } from "../lib/queue.js";
 import { namedFact, ownSide } from "../lib/queueNames.js";
 import { contactDoorWords, contactTargets } from "../lib/contactParent.js";
 import { profile } from "../lib/session.js";
@@ -180,7 +180,8 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
             // The one verb (slice 11), where the door lands where it is done; otherwise the door's own words.
             const verb = door && door.label === r.action?.label ? verbOf(r) ?? door.label : door?.label ?? null;
             // A fixture's row names the fixture and its deadline; the office's own rows say whose and how old.
-            const under = r.where ? [r.where, r.deadline?.words ?? r.age] : [r.owner, r.deadline?.words ?? r.age];
+            // A bus that does not fit is not every reader's to change (the side's manager chases it), so it names who does.
+            const under = r.where ? [r.where, r.deadline?.words ?? r.age, busesOnly(r) ? `${r.owner} can change it` : null] : [r.owner, r.deadline?.words ?? r.age];
             const inner = (
               <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: `0 ${T.space.md}` }}>
                 <span style={{ minWidth: 0 }}>

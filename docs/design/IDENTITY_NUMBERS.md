@@ -1,6 +1,6 @@
 # Identity numbers: collecting, sealing, matching and never showing them
 
-Design for Kameel's review (Fable, 17 Dec 2026). Status: **approved by Kameel on 24 Dec 2026: Q1 to Q12 as recommended, built before match 2.** Sealing, the office's doors, the seventh condition and the duplicate refusal are built (db/232, 25 Dec; not pasted yet); the plain column's drop (§9 step 7) and officials' numbers are not. The parent's own door (Q3) waits for counsel (Q12); matching between schools stays off (Q11).
+Design for Kameel's review (Fable, 17 Dec 2026). Status: **approved by Kameel on 24 Dec 2026: Q1 to Q12 as recommended, built before match 2.** Sealing, the office's doors, the seventh condition and the duplicate refusal are built and live (#584, commit 8cc4f677, db/232, pasted 26 Dec); without the three Render settings (`SEAL_KEYS`, `SEAL_KEY_CURRENT`, `FINGERPRINT_KEYS`) a typed number is refused. The plain column's drop (§9 step 7) and officials' numbers are not built, and joining two old records of one boy is designed and decided, not built (`JOINING_TWO_RECORDS.md`). The parent's own door (Q3) waits for counsel (Q12); matching between schools stays off (Q11).
 
 **Kameel, 24 Dec 2026:** "Two boys with the same name should never have one joint record. They should each have their own individual record, and that would be governed by the identity number. That would make us, or allow us to identify each individual separately, even if their names are the same." So one number is one boy, whatever the names say; joining records is only ever for one boy entered twice, proved by the same number, and never for two boys.
 
@@ -197,6 +197,13 @@ Nothing else: not eligibility, analytics or a union export. A new use is a new d
 
 - The office records `none`, with no reason: a reason would be a record of a child's documents or his family's choice.
 - The office sees a count, "4 boys with no number on record". The family is asked once a season at most.
+- **Kameel, 26 Dec 2026, changes how the family is asked:** "if no id number on registration then a player has 30 days to provide and confirm it." And: "the office, doesnt necessarily mean the school office - our own system should be prompting for these things." So:
+  - **SCRBRD asks, by itself, and keeps asking.** Nobody at the school has to run a list. The 30 days run from the day he is added without a number. His linked parent is prompted on days 1, 14 and 28, then every two weeks from day 31, on her to-do list and as a notice, with no number and no other child in the words. Where he holds his own sign-in, he is told too, in his words.
+  - **No parent linked yet:** SCRBRD prompts whoever added him, if that person may hold his number, otherwise the school's record-keepers, to link a parent or give the number. One prompt about one boy, never a report about families.
+  - **SCRBRD checks what it can by itself:** the check digit, that the birthday in an SA ID is his, and that no other boy at the school has it. "Confirmed" is that, and one person at the school with the right to his number having seen the document; SCRBRD prompts that person too, when a number is waiting to be seen.
+  - **Day 31: he still plays** (his answer the same day; rule 6 stands). It is said as overdue, and the prompts go on until a number is confirmed or it is recorded that the family has none, which ends them.
+  - Nobody but his parent, he himself and those who may hold his number sees that he has none. The days start only once numbers can be kept (the three settings).
+  - **Where she gives it today:** on the join form, or to the school. Typing it in the app after she is linked is the parent's own door (Q3), which waits for counsel (Q12). Not built.
 - He is matched as today, on name, date of birth and the family list's six conditions.
 
 So "everyone should have some sort of number" becomes: everyone is asked, and every answer has a place, including none (Q5).

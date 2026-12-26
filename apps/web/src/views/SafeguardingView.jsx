@@ -11,6 +11,7 @@ import { pageName } from "../lib/backStack.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { UnionNumber } from "../ui/unionNumber.jsx";
 import { bareName } from "../lib/bareName.js";
+import { shareList, shareWords } from "../lib/shareWith.js";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).
@@ -362,7 +363,7 @@ function SafeguardingLive({ role }) {
 
 function GuardianLink({ url }) {
   const s = useStyles();
-  if (!url) return <span style={s.meta} data-testid="sg-guardian-unset">The Guardian's app link has not been set on this platform yet.</span>;
+  if (!url) return <span style={s.meta} data-testid="sg-guardian-unset">SCRBRD does not have the link to The Guardian's app yet.</span>;
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" style={s.secondary} data-testid="sg-guardian">
       Report anonymously <Icon name="arrow-up-right"/>
@@ -560,6 +561,7 @@ function Concern({ id, role, onBack }) {
   const s = useStyles();
   const [nonce, setNonce] = useState(0);
   const again = () => setNonce((n) => n + 1);
+  const family = useFamily(id);
   const [c, setC] = useState(null);
   const [error, setError] = useState("");
   const [shut, setShut] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
@@ -622,9 +624,9 @@ function Concern({ id, role, onBack }) {
       {/* A printed code reads a concern. Notes, sharing and closing are the phone's. */}
       {open && <CoveredWhere from={c} only={["safeguarding.concern.manage"]} onRetry={again} testId="sg-act-covered"/>}
       {open && c.canManage && <Assign c={c} onDone={again}/>}
-      {open && c.subjectPlayer && <Family id={c.id}/>}
+      {open && c.subjectPlayer && <Family {...family}/>}
       <Notes c={c} onDone={again}/>
-      <Shares c={c} role={role} onDone={again}/>
+      <Shares c={c} role={role} family={family} onDone={again}/>
       {open && c.canManage && <Close c={c} onDone={again}/>}
     </div>
   );
@@ -659,9 +661,11 @@ function Assign({ c, onDone }) {
   );
 }
 
-/** The child's parents and contacts: through the open concern, and on the record. */
-function Family({ id }) {
-  const s = useStyles();
+/**
+ * The child's parents and contacts: through the open concern, and on the record (one read, one line on the log), so
+ * it is made on a tap and never on opening the concern. Shown on its own card and, as parents, in the Share list.
+ */
+function useFamily(id) {
   const [fam, setFam] = useState(null);
   const [said, setSaid] = useState("");
   const [shut, setShut] = useState(/** @type {import("../lib/secondStep.js").SecondStep | null} */ (null));
@@ -670,6 +674,11 @@ function Family({ id }) {
     try { setFam(await api(`/api/safeguarding/concerns/${id}/family`)); }
     catch (e) { const step = stepNeeded(e); setShut(step); if (!step) setSaid(say(e)); }
   };
+  return { fam, said, shut, load };
+}
+
+function Family({ fam, said, shut, load }) {
+  const s = useStyles();
   return (
     <div style={s.card}>
       <h2 style={s.h2}>The child's family</h2>
@@ -725,21 +734,28 @@ function Notes({ c, onDone }) {
   );
 }
 
-function Shares({ c, role, onDone }) {
+/**
+ * Who else knows. The list is staff by what each is at the school, then the child's own verified parents, each sent
+ * with his link (§4.4); never a pupil, and nothing in it says who raised the concern (lib/shareWith.js).
+ */
+function Shares({ c, role, family, onDone }) {
   const s = useStyles();
   const { rows: users } = useLive("users", role);
-  const people = users.filter((u) => u.school === c.schoolId && !u.player && u.id !== c.subjectPerson?.id && u.status === "active");
+  const { staff, parents } = shareList({ users, school: c.schoolId, me: profile()?.user?.id ?? null, named: c.subjectPerson?.id ?? null,
+    guardians: family.fam?.guardians ?? null });
   const soon = () => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-  const [f, setF] = useState({ withPersonId: "", what: ["summary"], until: soon(), reason: "" });
+  const [f, setF] = useState({ who: "", what: ["summary"], until: soon(), reason: "" });
   const [said, setSaid] = useState("");
+  const who = [...staff, ...parents].find((p) => p.key === f.who) ?? null;
+  const willDo = shareWords({ who, what: f.what, until: f.until });
   const share = async () => {
     setSaid("");
     // The end of the chosen day, South African time; the server holds it to thirty days.
     const openUntil = f.until ? new Date(`${f.until}T23:59:00+02:00`).toISOString() : null;
     try {
       await api(`/api/safeguarding/concerns/${c.id}/shares`, { method: "POST",
-        body: { withPersonId: f.withPersonId, what: f.what, openUntil, reason: f.reason } });
-      setF({ withPersonId: "", what: ["summary"], until: soon(), reason: "" });
+        body: { withPersonId: who?.personId ?? "", withLinkId: who?.linkId ?? null, what: f.what, openUntil, reason: f.reason } });
+      setF({ who: "", what: ["summary"], until: soon(), reason: "" });
       onDone();
     } catch (e) { setSaid(say(e)); }
   };
@@ -765,11 +781,24 @@ function Shares({ c, role, onDone }) {
       ))}
       {c.state === "open" && c.canManage && <>
         <Field label="Share with" htmlFor="sg-share-with">
-          <select id="sg-share-with" style={s.field} value={f.withPersonId} onChange={(e) => setF((x) => ({ ...x, withPersonId: e.target.value }))}>
+          <select id="sg-share-with" style={s.field} value={f.who} onChange={(e) => setF((x) => ({ ...x, who: e.target.value }))}>
             <option value="">Choose a person</option>
-            {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            {[["Staff", staff], ["The child's parents", parents]].map(([group, people]) => people.length > 0 && (
+              <optgroup key={group} label={group}>
+                {people.map((p) => <option key={p.key} value={p.key}>{p.name} · {p.is}</option>)}
+              </optgroup>
+            ))}
           </select>
         </Field>
+        <p style={s.meta}>Pupils are never listed, nor scorers and spectators, who may be pupils.</p>
+        {c.subjectPlayer && !family.fam && <>
+          <p style={s.small}>The child's parents join the list once you show them. Showing them is recorded on this concern's log.</p>
+          <div><button type="button" style={s.secondary} onClick={family.load} data-testid="sg-share-parents">Show the child's parents</button></div>
+          <Refused said={family.said}/>
+          {family.shut && <Covered step={family.shut} onRetry={family.load}/>}
+        </>}
+        {!parents.length && (!c.subjectPlayer || family.fam) &&
+          <p style={s.small}>{c.subjectPlayer ? "This child has no verified parent to list." : "No child is named here, so no parent is listed."} To tell a parent, phone or meet them, then add a "Parent contacted" note.</p>}
         <Field label="What they may read">
           <Choices name="share-what" options={SHARE_PART.filter(([k]) => k !== "child" || c.subjectPlayer)} value={f.what}
                    onChange={(v) => setF((x) => ({ ...x, what: v }))} many/>
@@ -782,6 +811,7 @@ function Shares({ c, role, onDone }) {
           <input id="sg-share-why" style={s.field} maxLength={500} value={f.reason} onChange={(e) => setF((x) => ({ ...x, reason: e.target.value }))}/>
         </Field>
         <Refused said={said}/>
+        {willDo && <p style={{ ...s.body, color: T.content.primary }} data-testid="sg-share-will">{willDo}</p>}
         <div><button type="button" style={s.secondary} onClick={share}>Share</button></div>
       </>}
     </div>

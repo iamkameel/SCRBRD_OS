@@ -99,7 +99,9 @@ function InjuryView({ role }) {
     if (sel && focusDetail.current) {
       focusDetail.current = false;
       heading.current?.focus();
-      heading.current?.scrollIntoView?.({ block: "nearest" });
+      // Under the list on a phone, so its heading comes to the top, clear of the header: at the foot of the screen
+      // the tap looked as if it had done nothing.
+      heading.current?.scrollIntoView?.({ block: window.matchMedia?.("(max-width: 900px)").matches ? "start" : "nearest" });
     }
   }, [sel?.id]);                                                    // eslint-disable-line react-hooks/exhaustive-deps -- on arrival at an injury only
 
@@ -175,7 +177,8 @@ function InjuryView({ role }) {
             const player = PLAYERS.find(p=>p.id===inj.player);
             const hasRtw = Boolean(inj.rtw);
             const pct = inj.phase==="cleared" ? 100 : hasRtw ? pctDays(inj.dateInj, inj.rtw) : null;
-            const daysLeft = hasRtw ? Math.max(0,Math.ceil((new Date(inj.rtw)-today)/(1000*60*60*24))) : null;
+            // Below nought the day has passed: it was called "today" for ever after.
+            const daysLeft = hasRtw ? Math.ceil((new Date(inj.rtw)-today)/(1000*60*60*24)) : null;
             const sc = severityColor(inj.severity);
             const on = sel?.id===inj.id;
             return (
@@ -216,7 +219,7 @@ function InjuryView({ role }) {
                       )}
                       <span style={{display:"flex",justifyContent:"space-between",gap:"8px",flexWrap:"wrap"}}>
                         <span style={{...text,color:D.textMuted}}>Injured on {humanDay(inj.dateInj)}</span>
-                        <span style={{...text,color:daysLeft!==null&&daysLeft<=3?D.emerald:D.textMuted}}>{hasRtw?`Back ${humanDay(inj.rtw)}${daysLeft===0?" (today)":daysLeft<=3?` (in ${daysLeft} day${daysLeft===1?"":"s"})`:""}`:"No return date set"}</span>
+                        <span style={{...text,color:daysLeft!==null&&daysLeft<=3?D.emerald:D.textMuted}}>{hasRtw?`Back ${humanDay(inj.rtw)}${daysLeft===0?" (today)":daysLeft>0&&daysLeft<=3?` (in ${daysLeft} day${daysLeft===1?"":"s"})`:""}`:"No return date set"}</span>
                       </span>
                     </span>
                   </span>
@@ -242,12 +245,12 @@ function InjuryView({ role }) {
             ["Back on",hasRtw?humanDay(sel.rtw):"Not set"],
             ["Days to go",daysLeft===null?"—":`${daysLeft} day${daysLeft===1?"":"s"}`],
             // The physio's clock: hers alone (D5). Nobody else is shown a review date.
-            ...(physio && open_ && sel.nextReviewOn ? [["Next review",sel.nextReviewOn]] : []),
+            ...(physio && open_ && sel.nextReviewOn ? [["Next review",humanDay(sel.nextReviewOn)]] : []),
           ];
           return (
             <Card sx={{padding:"16px",position:"sticky",top:"16px"}} data-testid="injury-detail" role="region" aria-labelledby="injury-detail-title">
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"16px"}}>
-                <h3 id="injury-detail-title" ref={heading} tabIndex={-1} style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,margin:0}}>{injuryMasked(sel) ? "Availability" : "The injury"}</h3>
+                <h3 id="injury-detail-title" ref={heading} tabIndex={-1} style={{scrollMarginTop:"96px",fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,margin:0}}>{injuryMasked(sel) ? "Availability" : "The injury"}</h3>
                 <button type="button" onClick={close} aria-label="Close" data-testid="injury-close"
                   style={{minWidth:"44px",minHeight:"44px",background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"18px"}}><span aria-hidden="true">✕</span></button>
               </div>

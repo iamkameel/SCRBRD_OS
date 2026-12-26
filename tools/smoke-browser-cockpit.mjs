@@ -628,7 +628,7 @@ try {
   ok("S8: no scorer and no umpire on record, one card each", s8.length === wantS8.length && wantS8.length === 2 && s8.every((x) => /No (scorer|umpire) on record for/.test(x.text)), JSON.stringify(s8));
   const s9 = byRule(cs, "S9");
   ok(`S9: the weather read's own words (${rawWeather?.forecast})`, s9.length === 1 && s9[0].text.includes(rawWeather.forecast) && /70 in 100 chance of rain/.test(s9[0].text), JSON.stringify(s9));
-  ok("S10: no conditions set for the fixture, said as the document says it", byRule(cs, "S10").length === 1 && /platform defaults/.test(byRule(cs, "S10")[0].text), JSON.stringify(byRule(cs, "S10")));
+  ok("S10: no conditions set for the fixture, said as the document says it", byRule(cs, "S10").length === 1 && /usual rules/.test(byRule(cs, "S10")[0].text), JSON.stringify(byRule(cs, "S10")));
   const s11 = byRule(cs, "S11");
   // Never a boy with an open injury (Kameel, 23 Dec: "Hide it everywhere until his injury is closed"): asked of the table, not of the app.
   const openInjury = new Set((await q(`select distinct player_id::text as id from injury where phase <> 'cleared'`)).map((r) => r.id));
@@ -681,7 +681,7 @@ try {
   ok(`S9's trail: the weather read's forecast, ${rawWeather.rain_chance_pct} in 100, playable — and no percent sign`,
      fig(t9, "forecast") === rawWeather.forecast && fig(t9, "chance of rain") === `${rawWeather.rain_chance_pct} in 100` && fig(t9, "playable") === (rawWeather.playable ? "yes" : "no") && !/%/.test(JSON.stringify(t9)), JSON.stringify(t9?.figures));
   ok("...and no link: the weather has no screen of its own", t9 && t9.link === null);
-  ok("S10's trail: the platform defaults, as the document says", fig(trOf("S10")[0], "conditions") === "the platform defaults", JSON.stringify(trOf("S10")[0]?.figures));
+  ok("S10's trail: the usual rules, as the document says", fig(trOf("S10")[0], "conditions") === "the usual rules", JSON.stringify(trOf("S10")[0]?.figures));
   const t11 = trOf("S11");
   const s11ok = t11.length === wantS11.length && t11.every((t) => {
     const w = wantS11.find((r) => t.text.includes(`${r.full_name} · `));

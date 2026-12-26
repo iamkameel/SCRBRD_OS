@@ -62,8 +62,8 @@ export function sideRecord(points) {
 export function meetings(rows, match, end) {
   const them = end === "home" ? match?.awayLabel ?? match?.awayTeam : match?.homeLabel ?? match?.homeTeam;
   const met = (rows ?? []).filter((r) => same(r?.opponent, them) && r.result && r.result !== "abandoned");
-  const basis = "Completed limited-overs matches between the two that this account can read";
-  if (!met.length) return { met: 0, words: "No completed limited-overs match between the two that this account can read.", basis };
+  const basis = "Completed limited-overs matches between the two that you can see";
+  if (!met.length) return { met: 0, words: "No completed limited-overs match between the two that you can see.", basis };
   const since = met.map((r) => String(saDate(r.startsAt) ?? "").slice(0, 4)).sort()[0];
   const rec = sideRecord(met).words ?? "";
   return { met: met.length, words: `Met ${met.length === 1 ? `once, in ${since}` : `${met.length} times since ${since}`}: ${rec.charAt(0).toLowerCase()}${rec.slice(1)}.`, basis };

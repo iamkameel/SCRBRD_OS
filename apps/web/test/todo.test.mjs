@@ -88,7 +88,7 @@ group("The row: its source, its by-when and its one door");
   const first = todoOf({ child: { ...ROHAN, knownAs: "Rohan" }, matches: [SAT], answers: said([SAT, [row("p-rohan", null)]]), now: NOW });
   ok("his first name is the family's own: the card says 'To do for Rohan' and the owner 'you or Rohan'",
      first.label === "To do for Rohan" && first.rows[0].owner === "you or Rohan" && firstNameOf({ knownAs: "Rohan", name: "R Pillay" }) === "Rohan" && firstNameOf({ name: "R Pillay" }) === "R Pillay");
-  ok("the list says what its clock is, when a row carries one", first.clocked && first.clockWords === "By-when is 48 hours before the start.");
+  ok("the list says what its clock is, when a row carries one", first.clocked && first.clockWords === "Answers are due 48 hours before the start.");
   ok("nothing open: no clock to explain", !todoOf({ child: ROHAN, matches: [SAT], answers: said([SAT, [row("p-rohan", "available")]]), now: NOW }).clocked);
 }
 
@@ -123,17 +123,17 @@ group("A read that failed is a row; an empty read is not (I08)");
   const failed = todoOf({ child: ROHAN, matches, answers: { sat: null, sun: [row("p-rohan", null)] }, now: NOW });
   ok("a null read gives a 'Couldn't load …' row in its own place, naming the fixture", failed.rows.some((r) => r.state === "could_not_read" && r.fact === "Couldn't load the answers for Sat v Kearsney College 1st XI"), failed.rows);
   ok("...with the one door of trying again", failed.rows.find((r) => r.state === "could_not_read").door.kind === "retry");
-  ok("...the count keeps the rows that answered and says so: '1 to do · 1 read failed'", failed.open === 1 && failed.unread === 1 && failed.line === "1 to do · 1 read failed", failed.line);
+  ok("...the count keeps the rows that answered and says so: '1 to do · 1 could not be read'", failed.open === 1 && failed.unread === 1 && failed.line === "1 to do · 1 could not be read", failed.line);
   ok("...and it is not the same as clear", !failed.clear);
   const none = todoOf({ child: ROHAN, matches, answers: { sat: null, sun: [row("p-rohan", "available")] }, now: NOW });
-  ok("ZERO ROWS AND A FAILED READ DO NOT LOOK THE SAME: '0 to do · 1 read failed', never 'Nothing to do'", none.line === "0 to do · 1 read failed" && !none.clear && !/Nothing to do/.test(none.line), none.line);
+  ok("ZERO ROWS AND A FAILED READ DO NOT LOOK THE SAME: '0 to do · 1 could not be read', never 'Nothing to do'", none.line === "0 to do · 1 could not be read" && !none.clear && !/Nothing to do/.test(none.line), none.line);
   const two = todoOf({ child: ROHAN, matches, answers: { sat: null, sun: null }, now: NOW });
-  ok("two reads failed: '0 to do · 2 reads failed'", two.line === "0 to do · 2 reads failed" && two.rows.length === 2, two.line);
+  ok("two reads failed: '0 to do · 2 could not be read'", two.line === "0 to do · 2 could not be read" && two.rows.length === 2, two.line);
   const empty = todoOf({ child: ROHAN, matches, answers: { sat: [], sun: [] }, now: NOW });
   ok("an empty read (no roster rows at all) gives no row", empty.rows.length === 0 && empty.unread === 0);
   ok("...it is a read that answered: 'Nothing to do for R Pillay'", empty.line === "Nothing to do for R Pillay" && empty.clear, empty.line);
   const gone = todoOf({ child: ROHAN, matches: null, answers: {}, now: NOW });
-  ok("the fixture list itself failing is a row, and never 'Nothing to do'", gone.rows.length === 1 && gone.rows[0].fact === "Couldn't load the fixtures" && gone.line === "0 to do · 1 read failed" && !gone.clear, gone.line);
+  ok("the fixture list itself failing is a row, and never 'Nothing to do'", gone.rows.length === 1 && gone.rows[0].fact === "Couldn't load the fixtures" && gone.line === "0 to do · 1 could not be read" && !gone.clear, gone.line);
   ok("...it has no door to try again here (the Home's own list is read once)", gone.rows[0].door === null);
   const reading = todoOf({ child: ROHAN, matches, answers: { sat: [row("p-rohan", null)] }, now: NOW });
   ok("a read not answered yet: 'Reading…', with the rows that have arrived, and never 'Nothing to do'", reading.line === "Reading…" && reading.reading && reading.rows.length === 1 && !reading.clear, reading.line);
@@ -157,7 +157,7 @@ group("The fourteen-day window: later fixtures fold");
   const answeredLater = todoOf({ child: ROHAN, matches: [LATE_A], answers: { "late-a": [row("p-rohan", "available")] }, now: NOW });
   ok("a later fixture already answered: no fold", answeredLater.later.line === null && answeredLater.later.rows.length === 0 && answeredLater.line === "Nothing to do for R Pillay");
   const lateFail = todoOf({ child: ROHAN, matches: [LATE_A], answers: { "late-a": null }, now: NOW });
-  ok("a later fixture whose read failed is still a failed read, never a quiet one", lateFail.unread === 1 && lateFail.line === "0 to do · 1 read failed", lateFail.line);
+  ok("a later fixture whose read failed is still a failed read, never a quiet one", lateFail.unread === 1 && lateFail.line === "0 to do · 1 could not be read", lateFail.line);
   ok("the fold and the order do not depend on the order the fixtures came in", todoOf({ child: ROHAN, matches: [LATE_B, IN_14, LATE_A, SAT], answers: silent, now: NOW }).later.rows.map((r) => r.matchId).join() === "late-a,late-b");
 }
 
@@ -207,7 +207,7 @@ group("What this module says: counts and the names of reads, never a reason, nev
   ok("none carries a reason or a note of anyone's answer, nor a word of 'ill', 'family', 'flu', 'wedding', 'cold'",
      !say.some((l) => /illness|\bfamily\b|\bflu\b|wedding|\bcold\b|\breason\b|\bnote\b|Away/i.test(l)), say.filter((l) => /illness|\bfamily\b|\bflu\b|wedding|\bcold\b|\breason\b|\bnote\b|Away/i.test(l)));
   ok("...and nothing of another boy (an id or a name), in any of them", !/p-b[123]|Boy p-/.test(JSON.stringify(states)));
-  ok("counts, not percentages: the count line is a number, or a sentence, in every state", states.every((t) => /^(\d+ to do( · \d+ reads? failed)?|Reading…|Nothing to do for R Pillay( in the next 14 days)?)$/.test(t.line)), states.map((t) => t.line));
+  ok("counts, not percentages: the count line is a number, or a sentence, in every state", states.every((t) => /^(\d+ to do( · \d+ could not be read)?|Reading…|Nothing to do for R Pillay( in the next 14 days)?)$/.test(t.line)), states.map((t) => t.line));
   ok("'Nothing to do' appears in no state where a read failed, was still out, or a rule fired in the window",
      states.every((t) => !/^Nothing to do/.test(t.line) || (t.unread === 0 && !t.reading && t.open === 0)), states.map((t) => t.line));
 }
@@ -350,7 +350,7 @@ group("R8a, R8b, R8c, R9: the undated rows, after the dated ones, in the design'
     consents: [health()], publicName: { mine: { state: "not_answered" } }, lifts: { sat: [offer({ mySeats: [seat("p-rohan", "awaiting_guardian")] })] } }));
   ok("order: the dated rows nearest first (R3 at 07:15 before R1's Sat 09:00 start), then R8a, R8b, R8c, R9", rulesOf(all) === "R3,R1,R8a,R8b,R8c,R9", rulesOf(all));
   ok("...counted together, one child's: '6 to do'", all.line === "6 to do" && countWords(all) === "6 to do", all.line);
-  ok("the clock is explained for an answer and for a lift", all.clockWords === "By-when is 48 hours before the start. For a lift, it is the meeting time.", all.clockWords);
+  ok("the clock is explained for an answer and for a lift", all.clockWords === "Answers are due 48 hours before the start. For a lift, it is the meeting time.", all.clockWords);
 }
 
 group("The pupil's list (D12): under eighteen his answers only");

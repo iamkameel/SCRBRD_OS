@@ -369,7 +369,7 @@ function SignSponsor({ categories, schools, onClose, onDone }) {
           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
             {schools.map((s) => (
               <button key={s.id} onClick={() => setSchoolId(s.id)} className="pressBtn"
-                style={{ padding: "6px 12px", borderRadius: D.pill, cursor: "pointer",
+                style={{ padding: "6px 14px", minHeight: "44px", borderRadius: D.pill, cursor: "pointer",
                   background: schoolId === s.id ? D.amber + "1c" : D.surf2,
                   border: `1px solid ${schoolId === s.id ? D.amber + "55" : D.border}`,
                   fontFamily: D.body, fontSize: "12px",
@@ -392,8 +392,8 @@ function SignSponsor({ categories, schools, onClose, onDone }) {
           {allowed.map((c) => {
             const on = category === c.name;
             return (
-              <button key={c.name} onClick={() => setCategory(c.name)} className="pressBtn"
-                style={{ padding: "6px 12px", borderRadius: D.pill, cursor: "pointer",
+              <button key={c.name} type="button" aria-pressed={on} onClick={() => setCategory(c.name)} className="pressBtn"
+                style={{ padding: "6px 14px", minHeight: "44px", borderRadius: D.pill, cursor: "pointer",
                   background: on ? D.amber + "1c" : D.surf2,
                   border: `1px solid ${on ? D.amber + "55" : D.border}`,
                   fontFamily: D.body, fontSize: "12px",

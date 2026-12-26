@@ -1,6 +1,6 @@
 # The boarding house: the design
 
-**Status:** design, for Kameel's review (Fable, 24 Dec 2026). Nothing is built. Opus builds from it after his answers; Sonnet records them.
+**Status:** design (Fable, 24 Dec 2026). Slice 1 is live (#584, commit 8cc4f677, db/233, pasted 26 Dec), off until it is granted to a school; the later slices are not built. Opus builds from it; Sonnet records Kameel's answers.
 
 **Kameel's calls, 25 Dec 2026 (on the board).** Where they differ from the text below, they win.
 

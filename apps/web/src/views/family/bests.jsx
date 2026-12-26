@@ -23,7 +23,7 @@ import {
 
 const EMPTY = Object.freeze({
   none: "No personal bests yet.",
-  awaiting: "Awaiting verification: the scorer has not sealed these matches yet.",
+  awaiting: "Awaiting verification: the scorer has not confirmed these matches yet.",
   not_enough: "Not enough eligible data in this group yet.",
 });
 
@@ -86,7 +86,7 @@ export function PersonalBestsView({ rows, read, group, onGroup, who, testid = "p
         : <Line quiet testid={`${testid}-none`}>{EMPTY[empty]}</Line>)}
       {waiting > 0 && empty !== "awaiting" && (
         <Line quiet testid={`${testid}-awaiting`}>
-          Awaiting verification: {waiting} {waiting === 1 ? "match" : "matches"} the scorer has not sealed yet.
+          Awaiting verification: {waiting} {waiting === 1 ? "match" : "matches"} the scorer has not confirmed yet.
         </Line>
       )}
       {lines.length > 0 && (
