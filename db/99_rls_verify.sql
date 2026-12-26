@@ -17294,6 +17294,9 @@ BEGIN
           -- db/236: player_join_may_decide() asks player_born_office() and app_can('guardian.link.manage'); app_user_id()
           -- only tells the asker from the decider, and stamps who. §216 (two) proves it.
           || 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean),'
+          -- db/243: player_join_holds() asks player_born_office(), or player_join_asks_me(), which asks pupil_claim_office() of the principal
+          -- and that this one request waits for him; app_user_id() only finds who else may be the second. §223 (reads) proves it.
+          || 'player_join_holds(uuid,uuid),'
          || 'player_return(uuid,date,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
@@ -30169,12 +30172,14 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
      'passport_union_list:4864bbe2b1767570292078469fc24ede'),
-    ('named', 'player_born_office() asks for the office, or the functions of a join that ask it call these: whether a parent is linked, whether a number is still kept as typed, and who wrote an entry, never what any says (db/236).',
-     'player_join_check:976e9a738c3232fff74c9563f2865097 player_joins:06832ae08549c6cdc6845829b9dbc7ca player_linked:3d73fe00e255e9efd5a52132596606fc'),
+    ('named', 'player_born_office() asks for the office, or the functions of a join that ask it call these: whether a parent is linked, whether a number is still kept as typed, and who wrote an entry, never what any says (db/236). player_joins() asks player_join_second() for the principal, which asks the same step (db/243).',
+     'player_join_check:976e9a738c3232fff74c9563f2865097 player_joins:372761abb7a13dfba90dd6002a52c998 player_linked:3d73fe00e255e9efd5a52132596606fc'),
+    ('internal', 'Who may be the second person for a join (db/243): names of staff, none of them his parent, to functions that ask who is reading. The principal is let past by player_join_second(), which asks pupil_claim_office(), and so the step.',
+     'player_join_second_of:182bbfc1fa3437e5348eb67953e640e6'),
     ('named', 'public_name_facts() (db/155) as it was, asked by it alone: the facts a public page is drawn from (db/236).',
      'public_name_facts_own:ccdaff38f049a4c4c65b47408ed48d4a'),
-    ('named', 'player_born_office() asks for the office: how many parents a record has, for two under one number to be read side by side (db/232).',
-     'identity_number_holds:0fe6191712cf58daa27fc701bcd33f42'),
+    ('named', 'player_born_office() asks for the office: how many parents a record has, for two under one number to be read side by side (db/232); or player_join_asks_me(), of the principal, which asks the same step (db/243).',
+     'identity_number_holds:17419df93c0c5aee0d2d2c4edffb5836'),
     ('named', 'Three counts of a boy''s links, and nobody''s name.',
      'player_guardian_link_counts:dd5abed6d0d329a1184de30f3f33e39d'),
     ('named', 'The signed-in person''s own claim: it names user.role.assign only to address the notice to whoever decides.',
