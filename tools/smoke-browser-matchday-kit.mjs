@@ -783,7 +783,8 @@ try {
     const card = tid(coach.page, `match-card-${M}`);
     ok("coach.wes.1xi: Matches, Complete: today's match is there", await until(() => card.count()));
     const states = await coach.page.$$eval('[data-testid^="match-card-"][data-state]', (els) => els.map((e) => e.getAttribute("data-state")));
-    ok(`...and only finished matches are (${[...new Set(states)].join(", ")})`, states.length > 0 && states.every((v) => v === "result"), JSON.stringify(states));
+    // "past": its day has gone by and nobody closed it (lib/matchDay.js).
+    ok(`...and only finished matches are, and old ones nobody closed (${[...new Set(states)].join(", ")})`, states.includes("result") && states.every((v) => v === "result" || v === "past"), JSON.stringify(states));
     said13.coach = await inner(coach.page, `mc-card-status-${M}`);
   });
   await act("the parent's Played", parent, async () => {
