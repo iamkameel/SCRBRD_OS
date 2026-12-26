@@ -27137,7 +27137,7 @@ BEGIN
   -- Every case starts from the coach's own link for his side.
   PERFORM _as(COACH);
   SELECT * INTO r FROM team_invite_make(HIL, lower(S));
-  PERFORM _assert(r.ok AND r.token ~ '^[A-Za-z0-9_-]{22}$' AND r.ends_on = (SELECT s.ends_on FROM season s WHERE s.level = 'school' AND sa_today() BETWEEN s.starts_on AND s.ends_on),
+  PERFORM _assert(r.ok AND r.token ~ '^[A-Za-z0-9_-]{22}$' AND r.ends_on = (SELECT s.ends_on FROM season s WHERE s.level = 'school' AND s.label = age_group_season()::text),
     format('§176 (%s): the coach could not make his side''s link: %s', p_case, row_to_json(r)));
   INV := r.invite_id; TOK := r.token;
 
@@ -45926,7 +45926,7 @@ $v49$;
     PERFORM _assert(g.email = 'v92.newcoach@example.invalid' AND g.role = 'coach' AND g.team_code = 'U15A'
                     AND g.uploaded_by = U_OFF AND g.upload_id = v_up AND g.claimed_at IS NULL
                     AND g.valid_until = (SELECT s.ends_on FROM season s WHERE s.level = 'school'
-                                          AND sa_today() BETWEEN s.starts_on AND s.ends_on),
+                                          AND s.label = age_group_season()::text),   -- db/244
       format('§73 (commit): the row reads %s', row_to_json(g)));
     PERFORM _assert(_v92_log('register.upload', v_up) = 1 AND _v92_log('register.upload', R_PAUSED) = 1,
       '§73 (commit): the upload is not on the log once, with its rows');
@@ -77427,6 +77427,17 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/243 (section 223) ─────────────────────────────────────────
+
+  -- ┌── db/244 (section 224) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§224 A link or a list made in December runs through the season to come (db/244)');
+  -- (when) The turn is 2 December, whatever day this runs: before it this season, from it the next, and in January the one that began. (none) A year the calendar does not hold has no last day.
+  PERFORM _assert(_v212_sql('SELECT string_agg(coalesce(season_in_hand_ends(d)::text, ''none''), '','' ORDER BY d) FROM unnest(ARRAY[DATE ''2026-12-01'', DATE ''2026-12-02'', DATE ''2026-12-31'', DATE ''2027-01-01'', DATE ''2099-06-01'']) d')
+    = '2026-12-31,2027-12-31,2027-12-31,2027-12-31,none', '§224 (when): the season in hand does not turn on 2 December');
+  -- (each) The three ask it, and none of them reads the running season for itself. §176 (make) and §73 (commit) prove what they write.
+  PERFORM _assert((SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('team_invite_issue', 'register_upload', 'family_register_upload')
+                      AND strpos(p.prosrc, ':= season_in_hand_ends();') > 0 AND strpos(p.prosrc, 'FROM season') = 0) = 3, '§224 (each): a link or a list still ends with the season that is running');
+  PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'season_in_hand_ends(date)', 'EXECUTE'), '§224 (who): the application may call it');
+  -- └── db/244 (section 224) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
