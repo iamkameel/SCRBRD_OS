@@ -227,7 +227,7 @@ try {
     await shows("who is missing what, by name", /Clearance register.*TO CHASE.*missing/);
   });
   await job("physio", "clears a boy who is fit again", async (page) => {
-    await tap("Open Who's out"); await tap(/^\s*K Dlamini/); await tap("Review this injury");
+    await tap("Open the reviews due"); await tap(/^\s*K Dlamini/); await tap("Review this injury");
     await tid(page, "review-phase").selectOption({ label: "Cleared" }); now.taps++;
     await tap("#review-save"); if (await tid(page, "review-clear-yes").count()) await tap("#review-clear-yes");
     ok("he can be picked", await until(async () => (await q(`select bool_or(i.restricted) r from injury i join player p on p.id = i.player_id where p.full_name = 'K Dlamini'`))[0].r === false), await text(page));

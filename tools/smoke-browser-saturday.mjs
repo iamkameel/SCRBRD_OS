@@ -84,7 +84,7 @@ try {
     ok("the strip is on record for the match", await until(async () => (await q(`select count(*)::int n from match_strip where match_id = $1`, [M]))[0].n === 1), await text(page));
   });
   await job("physio", "looks at the boy due a review", async (page) => {
-    await tap("Open Who's out");
+    await tap("Open the reviews due");
     await tap(/^\s*H Joubert.*Review due/s);
     await tap("Review this injury");
     ok("physio: the form is on the screen, not under it", await tid(page, "review-phase").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }));
