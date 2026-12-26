@@ -12,15 +12,15 @@ Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume
 
 ## Score a ball
 
-Tap the shot, where it went, then the runs. Skip what you missed. One tap a ball: **Pad menu** (three dots), **Basic Scoring**.
+Three steps: **Shot**, **Field** (where it went), **Runs**. It moves on by itself; tap **Runs** to skip. One tap a ball: **Pad menu** (three dots), **Basic Scoring**.
 
-Under the keys: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then its runs.
+Below: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then its runs.
 
 **Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Bowlers the same way.
 
-**Undo**, beside **Dot**, takes back the last ball, even with no signal.
+**Undo**, beside **Dot**, takes back your last choice, then the last ball.
 
-Sound: speaker, at the top, **Taps** or **Taps and voice** (first on wifi).
+Sound: top speaker, **Taps** or **Taps and voice** (first on wifi).
 
 ## The sync pill (top of the screen)
 
