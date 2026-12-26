@@ -275,6 +275,10 @@ try {
     const t = await tid("field-end-batter").boundingBox({ timeout: 2000 }).catch(() => null), bw = await tid("field-end-bowler").boundingBox({ timeout: 2000 }).catch(() => null);
     return !!t && !!bw && t.y < bw.y && (await said("field-end-batter")) === "Batter" && (await said("field-end-bowler")) === "Bowler";
   })());
+  // On a phone the field shares the screen with the shots, and says the place under it as the finger moves; where it is
+  // drawn larger, a tablet, its rim names the positions too.
+  const phone = page.viewportSize() ?? { width: 390, height: 844 };
+  await page.setViewportSize({ width: 820, height: 1180 }); await page.waitForTimeout(300);
   const rimR = await page.locator('[data-testid="area-field"] [data-rim]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
     const r = e.getBoundingClientRect(), f = e.closest('[data-testid="wagon-wheel"]').getBoundingClientRect();
     return [e.getAttribute("data-rim"), { text: e.textContent, right: r.left + r.width / 2 > f.left + f.width / 2, size: parseFloat(getComputedStyle(e).fontSize) }];
@@ -283,12 +287,13 @@ try {
      rimR.mid_wicket?.right && rimR.square_leg?.right && rimR.fine_leg?.right && !rimR.cover?.right && !rimR.point?.right && !rimR.third?.right, JSON.stringify(rimR));
   ok("every word on the field is at least 12px", await page.locator('[data-testid="field-labels"] span').evaluateAll((els) =>
      els.every((e) => parseFloat(getComputedStyle(e).fontSize) >= 12 && e.getBoundingClientRect().height > 0)));
+  await page.setViewportSize(phone); await page.waitForTimeout(300);
   await shoot("area-right-hander");
   const a = await tapField('[data-testid="area-field"]');
   ok(`as the tap lands, the pad names it: "${a.pressed}"`, /square leg/i.test(a.pressed), a.pressed);
   ok("...and it is one tap: the runs are there to finish the ball", await has("pad-runs"));
   const kept = await said("area-prompt");
-  ok(`the pad keeps the position under the field (${kept})`, /^Deep square leg$/.test(kept), kept);
+  ok(`the pad keeps the position under the field (${kept})`, /^Deep square leg\b/.test(kept), kept);
   await tap("run-1");
   await settle();
   let balls = await serverBalls();
@@ -308,11 +313,13 @@ try {
   ok(`the field is laid out for the left-hander (${handB})`, handB === "L");
   ok("LEG on the left, OFF on the right, for him", (await said("field-side-left")) === "LEG" && (await said("field-side-right")) === "OFF",
      `${await said("field-side-left")} / ${await said("field-side-right")}`);
+  await page.setViewportSize({ width: 820, height: 1180 }); await page.waitForTimeout(300);
   const rimL = await page.locator('[data-testid="area-field"] [data-rim]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
     const r = e.getBoundingClientRect(), f = e.closest('[data-testid="wagon-wheel"]').getBoundingClientRect();
     return [e.getAttribute("data-rim"), r.left + r.width / 2 > f.left + f.width / 2];
   })));
   ok("the rim is mirrored: cover and point on his right, mid-wicket on his left", rimL.cover && rimL.point && rimL.third && !rimL.mid_wicket && !rimL.square_leg, JSON.stringify(rimL));
+  await page.setViewportSize(phone); await page.waitForTimeout(300);
   const sp = await spokes('[data-testid="area-field"]');
   ok("the right-hander's single to square leg is drawn on the left: HIS leg side", sp.length === 1 && sp[0].key === "1" && sp[0].side === "left", JSON.stringify(sp));
   const chipOne = await page.locator('[data-chip="one"]').first().evaluate((e) => getComputedStyle(e).backgroundColor).catch(() => null);

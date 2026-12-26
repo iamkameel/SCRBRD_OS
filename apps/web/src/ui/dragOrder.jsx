@@ -23,7 +23,7 @@ import { Icon } from "./icons.jsx";
  * with `zoneProps(name)`; `onDrop(id, zone, at)` says where he was let go.
  */
 export const HOLD_MS = 330;
-const SLOP = 8, EDGE = 64, AWAY = 72;
+const SLOP = 8, EDGE = 64, OUTSIDE = 72;
 
 const buzz = () => { try { if (!matchMedia("(prefers-reduced-motion: reduce)").matches && localStorage.getItem("scrbrd:haptic") !== "off") navigator.vibrate?.(12); } catch { /* no buzz here */ } };
 /** What scrolls under a row: its nearest scrolling box, or the page. @param {HTMLElement} el */
@@ -70,8 +70,8 @@ export function useDragOrder({ onDrop, allow, onTap }) {
     let y0 = 0, tops = /** @type {{id: string, zone: string, mid: number}[]} */ ([]), places = /** @type {{name: string, top: number, bottom: number, left: number, right: number}[]} */ ([]), h = 0;
     const place = () => {
       const y = d.cy + scrolled(), dy = y - y0;
-      const inside = places.find((z) => y >= z.top && y < z.bottom) ?? places.map((z) => ({ z, far: Math.min(Math.abs(y - z.top), Math.abs(y - z.bottom)) })).sort((a, b) => a.far - b.far).filter((q) => q.far <= AWAY)[0]?.z;
-      const near = inside && d.cx >= inside.left - AWAY && d.cx <= inside.right + AWAY;
+      const inside = places.find((z) => y >= z.top && y < z.bottom) ?? places.map((z) => ({ z, far: Math.min(Math.abs(y - z.top), Math.abs(y - z.bottom)) })).sort((a, b) => a.far - b.far).filter((q) => q.far <= OUTSIDE)[0]?.z;
+      const near = inside && d.cx >= inside.left - OUTSIDE && d.cx <= inside.right + OUTSIDE;
       const zone = near && (inside.name === d.from || (latest.current.allow?.(id, inside.name) ?? true)) ? inside.name : null;
       const at = zone ? tops.filter((r) => r.zone === zone && r.id !== id && r.mid < y).length : 0;
       const to = { zone, at };
@@ -82,7 +82,9 @@ export function useDragOrder({ onDrop, allow, onTap }) {
     const roll = () => {
       if (live.current !== d) return;
       const r = box?.getBoundingClientRect(), top = (r?.top ?? 0) + EDGE, foot = (r ? r.bottom : innerHeight) - EDGE;
-      const by = d.cy < top ? -Math.ceil((top - d.cy) / 6) : d.cy > foot ? Math.ceil((d.cy - foot) / 6) : 0;
+      // Only as far as the list goes: past its own top or foot there is nowhere to put him.
+      const y = d.cy + scrolled(), first = Math.min(...places.map((z) => z.top)), last = Math.max(...places.map((z) => z.bottom));
+      const by = d.cy < top && y > first + 8 ? -Math.ceil((top - d.cy) / 6) : d.cy > foot && y < last - 8 ? Math.ceil((d.cy - foot) / 6) : 0;
       if (by) { const before = scrolled(); (box ?? window).scrollBy(0, Math.max(-12, Math.min(12, by))); if (scrolled() !== before) place(); }
       d.raf = requestAnimationFrame(roll);
     };

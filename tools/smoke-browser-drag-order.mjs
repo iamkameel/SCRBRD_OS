@@ -12,7 +12,7 @@
  * tap and by the keyboard. Then the set-up's other screens: nothing covers
  * anything, and the four steps are on one line.
  *
- *   node tools/run-smoke-api.mjs browser-drag-order
+ *   node tools/run-smoke-api.mjs --browser browser-drag-order
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

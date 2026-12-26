@@ -12,7 +12,7 @@
  * moving nothing under the thumb, and undone by the one Undo. At 320 wide the
  * shots may scroll and the runs, wicket, extras, Dot and Undo stay put.
  *
- *   node tools/run-smoke-api.mjs browser-one-screen
+ *   node tools/run-smoke-api.mjs --browser browser-one-screen
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

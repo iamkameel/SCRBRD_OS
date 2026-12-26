@@ -194,7 +194,7 @@ group("A2. The same choices, the same event, byte for byte, in either order");
 }
 {
   // Nothing chosen: Basic Scoring's ball.
-  for (const [mine, basic] of [["run-1", "run-1"], ["run-4", "run-4"], ["run-6", "run-6"], ["key-dot", "run-0"], ["key-dot", "key-dot"]]) {
+  for (const [mine, basic] of [["run-1", "run-1"], ["run-4", "run-4"], ["run-6", "run-6"], ["key-dot", "key-dot"]]) {
     const { p, calls } = padWith(); p.tap(mine);
     const e = asEngine(calls[0][1]);
     ok(`${mine} with nothing chosen is Basic's`, same(e, asEngine(basicCall(basic)[1])) && e.placementSource === null && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED && e.captureProfile === CAPTURE_PROFILE.QUICK, e);
@@ -309,7 +309,7 @@ group("B3. The engine: a live fixture opens on it; practice and the rest as befo
   ok("a failure is said only for a live fixture; every other pad's is thrown as before",
      /\.catch\(\(err\) => \{[\s\S]{0,300}if \(!fixtureLive\) throw err;\s*if \(cancelled\) return;[\s\S]{0,120}setOpenFailed\(true\);/.test(eng));
   ok("Try again re-runs the reading", /\}, \[openTry\]\);/.test(eng) && /onRetry=\{\(\)=>\{setOpenFailed\(false\);setOpenTry\(t=>t\+1\);\}\}/.test(eng));
-  ok("the opening is drawn with the way back while it reads", /if\(screen==="opening"\)return \(<><GS\/><PadOpening cfg=\{resume\?\.cfg\} failed=\{openFailed\}[\s\S]{0,200}\{!openFailed&&<ExitKey onExit=\{onExit\} to=\{backTo\}\/>\}/.test(eng));
+  ok("the opening is drawn with the way back while it reads", /if\(screen==="opening"\)return \(<><GS\/>\{!openFailed&&<ExitBar onExit=\{onExit\} to=\{backTo\}\/>\}<PadOpening cfg=\{resume\?\.cfg\} failed=\{openFailed\}/.test(eng));
   ok("the start screen's offers wait for the start screen", /if\(screen!=="setup"\)return undefined;/.test(eng));
 }
 

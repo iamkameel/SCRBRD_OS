@@ -12,7 +12,7 @@ Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume
 
 ## Score a ball
 
-The pad asks **Shot**, **Area**, **Outcome**: tap the runs on **Outcome**. For one tap a ball: **Pad menu** (three dots), **Basic Scoring**.
+Tap the shot, where it went, then the runs. Skip what you missed. One tap a ball: **Pad menu** (three dots), **Basic Scoring**.
 
 Under the keys: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then its runs.
 
@@ -20,9 +20,9 @@ Under the keys: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an ext
 
 **Undo**, beside **Dot**, takes back the last ball, even with no signal.
 
-Sound: speaker under the board, **Taps** or **Taps and voice** (first on wifi).
+Sound: speaker, at the top, **Taps** or **Taps and voice** (first on wifi).
 
-## The sync pill (under the scoreboard)
+## The sync pill (top of the screen)
 
 **Sent**: all on the server. **Sending**: on their way. **No signal**: saved here, sent later. **Refused**: the server turned balls down; tap the pill, read the reason, then **Record again** or **Discard**. **On device**: saved here only.
 
@@ -34,7 +34,7 @@ Scoring phone dead: when the lead says, the standby taps **Take over scoring**, 
 
 ## Hand over (both phones need signal)
 
-Outgoing: wait for **Sent**. Tap **Hand over** in the title bar, then **Hand over scoring**. Read out the six-digit code. To stop: **Cancel — keep scoring myself**.
+Outgoing: wait for **Sent**. Tap **Pad menu**, **Hand over**, then **Hand over scoring**. Read out the six-digit code. To stop: **Cancel — keep scoring myself**.
 
 Incoming: sign in, open the same fixture, tap **Enter the handover code**, type the code, tap **Claim this match**. Type the physical scoreboard's runs, wickets, overs and balls. Tap **Confirm and take over**. A wrong figure is refused. The old phone shows **Handed over**.
 

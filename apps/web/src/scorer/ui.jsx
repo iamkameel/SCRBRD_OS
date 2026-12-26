@@ -52,11 +52,11 @@ export const padCss = () => `
     .basic-pad{--pad-row-gap:6px;--pad-key-h:50px;--pad-dot-h:62px}
     .one-pad{--pad-key-h:44px;--pad-dot-h:44px}
     .one-top{flex:1 0 auto;display:flex}
-    .basic-pad .one-top{align-items:stretch}
+    .basic-pad .one-top{flex-direction:column;justify-content:flex-end}
     /* Two words on two lines, so neither reaches the key's edge. */
     .shot-word{display:block;word-spacing:100vw}
     .one-grid:not([data-tight]) .shot-word.one-line{word-spacing:normal}
-    .basic-runs{flex:1;display:flex;flex-direction:column;gap:var(--pad-row-gap);max-height:380px}
+    .basic-runs{flex:1;display:flex;flex-direction:column;gap:var(--pad-row-gap);max-height:300px}
     .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--pad-row-gap)}
     .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}
     /* Six keys across: the field three wide and four deep, twelve shots

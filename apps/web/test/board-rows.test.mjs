@@ -144,7 +144,7 @@ group("The screens CRI-1.1 does not cover pass no last wicket");
     const line = src(f).split("\n").find((l) => l.includes("<Board") && l.includes(needle)) ?? "";
     ok(`${f}: its <Board> passes lastWicket={undefined}`, line.includes("lastWicket={undefined}"), line.trim());
   }
-  ok("scorer/pad.jsx: the pad's own board has no last wicket to draw", /function PadScore\(\{ team, total, wickets, overs, sub, batters = \[\], partnership, bowler, thisOver = \[\] \}\)/.test(src("scorer/pad.jsx")));
+  ok("scorer/pad.jsx: the pad's own board has no last wicket to draw", /function PadScore\(\{ team, total, wickets, overs, sub, batters = \[\], partnership, bowler, thisOver = \[\], place = null, limit = null \}\)/.test(src("scorer/pad.jsx")));
   ok("views/pitchdeck/demo.js: the deck's board props carry no last wicket", /lastWicket: undefined/.test(src("views/pitchdeck/demo.js")));
 }
 

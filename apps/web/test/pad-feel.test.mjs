@@ -23,7 +23,7 @@
  *      batting order's next name first.
  *   3. Undo says what it will take back, in words, with names from the
  *      fold and never an id.
- *   4. The pad as drawn: dot and 1 the biggest run keys, the extras on the
+ *   4. The pad as drawn: one key for no run, the one by the strip, the extras on the
  *      strip, undo's label, the haptic tick off under reduced motion.
  *
  *   node --import ./tools/register-jsx.mjs apps/web/test/pad-feel.test.mjs
@@ -341,12 +341,12 @@ group("4. The pad as drawn");
   const tall = (markup, id) => Number(new RegExp(`data-testid="${id}"[^>]*style="[^"]*min-height:(\\d+)px`).exec(markup)?.[1]
     ?? new RegExp(`style="[^"]*min-height:(\\d+)px[^"]*"[^>]*data-testid="${id}"`).exec(markup)?.[1]);
   const basic = html({ basic: true, undoWhat: "4 to R Pillay" });
-  const heights = Object.fromEntries(["run-0", "run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket"].map((k) => [k, tall(basic, k)]));
-  ok(`dot and 1 are the tallest run keys (${JSON.stringify(heights)})`,
-     heights["run-0"] === 88 && heights["run-1"] === 88 && ["run-2", "run-3", "run-4", "run-6"].every((k) => heights[k] === 64));
-  ok("...drawn last, next to the strip", basic.indexOf('data-testid="run-0"') > basic.indexOf('data-testid="run-6"')
+  // How large each is drawn is the walk's to measure (browser-padfeel): the keys grow with the screen.
+  ok("every run key and the wicket is 56 tall at least", ["run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket"].every((k) => tall(basic, k) === 56));
+  ok("one key for no run, Dot, on the strip", !/data-testid="run-0"/.test(basic) && (basic.match(/data-testid="key-dot"/g) ?? []).length === 1);
+  ok("the one is drawn in the last row, next to the strip, the wicket in the row above", basic.indexOf('data-testid="run-1"') > basic.indexOf('data-testid="run-6"')
      && basic.indexOf('data-testid="run-1"') < basic.indexOf('data-testid="pad-strip"')
-     && basic.indexOf('data-testid="key-wicket"') < basic.indexOf('data-testid="run-2"'));
+     && basic.indexOf('data-testid="key-wicket"') < basic.indexOf('data-testid="run-1"'));
   ok("the four extras are on the strip, in order", /data-testid="pad-extras"[\s\S]*key-wide[\s\S]*key-noball[\s\S]*key-byes[\s\S]*key-legbyes/.test(basic));
   ok("...and the outcome keys no longer carry byes of their own", (basic.match(/data-testid="key-byes"/g) ?? []).length === 1);
   ok("undo's name and label say what it takes back", /aria-label="Undo: 4 to R Pillay"[^>]*data-testid="key-undo"|data-testid="key-undo"[^>]*aria-label="Undo: 4 to R Pillay"/.test(basic)

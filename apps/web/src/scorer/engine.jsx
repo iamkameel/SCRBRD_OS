@@ -50,7 +50,7 @@ import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords
 import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { padMenuGroups } from "./padMenuModel.js";
 import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
-import { SyncBanner, clockOf } from "./syncBanner.jsx";
+import { SyncBanner, bannerFor, clockOf, onlyWaits } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
@@ -318,7 +318,7 @@ async function liveFold(cfg) {
  * school can see it. A scorer offline all afternoon is fully saved and not at
  * all sent, and telling them "saved" alone would be true and misleading.
  */
-function SyncPill({ sync, storage, onOpenHeld }) {
+function SyncPill({ sync, storage, onOpenHeld, onOpenWait=null }) {
   const S = {
     synced:  { dot: D.emerald, label: "Sent",   title: "Every ball is on the server" },
     // The server refused these, or already holds a different event under the
@@ -378,11 +378,14 @@ function SyncPill({ sync, storage, onOpenHeld }) {
     </span>
   );
   // Held events wait on a person, so the pill that names them is also the
-  // way to them (SCRBRD-070): a count with nothing behind it was the gap.
-  if (sync.state === "held" && onOpenHeld) return (
-    <button type="button" onClick={onOpenHeld} className="pressBtn" data-testid="held-open"
-      title={`${S.title} Tap to see them.`}
-      aria-label={`Sync status: ${S.label}. ${S.title} Open the list.`}
+  // way to them (SCRBRD-070): a count with nothing behind it was the gap. So
+  // is the way to the words behind balls that wait for a signal.
+  const open=sync.state==="held"&&onOpenHeld?{on:onOpenHeld,id:"held-open",more:"Tap to see them.",say:"Open the list."}
+    :onOpenWait?{on:onOpenWait,id:"wait-open",more:"Tap to read more.",say:"Read more."}:null;
+  if(open)return (
+    <button type="button" onClick={open.on} className="pressBtn" data-testid={open.id}
+      title={`${S.title} ${open.more}`}
+      aria-label={`Sync status: ${S.label}. ${S.title} ${open.say}`}
       // Tapped at 44: the words above and below it are the target's too, so the bar's height is not.
       style={{display:"inline-flex",alignItems:"center",minHeight:"44px",minWidth:"44px",maxWidth:"100%",margin:"-15px 0",padding:0,
         background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
@@ -548,6 +551,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // Drag-to-reorder cards
   const[cardOrder,setCardOrder]=useState(["scoring","partnership","commentary"]);
   const cardDragRef=useRef(null);
+  const waitRef=useRef(/** @type {any} */(null));   // the words behind "No signal · 3 to send", for its sheet
   const[fieldView,setFieldView]=useState("wagon");
   const[hidden,setHidden]=useState(new Set());
   const scoreKeyRef=useRef(0);
@@ -2811,6 +2815,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(modal==="display")return <DisplaySheet onClose={()=>setModal(null)}/>;
     // Full capture's drawer: what is not needed for the ordinary ball, pulled up from the foot of the screen.
     if(modal==="proMore")return <Sheet title="More" onClose={()=>setModal(null)}>{proCards}</Sheet>;
+    if(modal==="waiting")return <Sheet title={waitRef.current?.lead??"All sent"} onClose={()=>setModal(null)}>
+      <p style={{margin:0,padding:"4px 0 12px",...T.role.body,color:T.content.primary}}>{waitRef.current?.text??"Every ball is on the server."}</p></Sheet>;
     if(modal==="sound")return <SoundSheet level={talk.level} onChoose={(l)=>talk.choose(l,inn)} onClose={()=>setModal(null)}/>;
 
     if(modal==="captains"&&fixtureLive)return (
@@ -3482,6 +3488,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     </div>
   );
 
+  const waitWords=(w=>w&&onlyWaits(w)?w:null)(live&&!checkBook?bannerFor(padStatus,match,asideCount,bannerExtra):null);
+  waitRef.current=waitWords;
+
   return (
     <SideNameContext.Provider value={nameSide}>
       <GS/>
@@ -3506,7 +3515,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             </h1>
             {/* The state, in the title bar (Kameel, 26 Dec 2026): the SCRBRD-078 words, how a scorer knows the balls
                 are safe, on every tab and never off the screen. */}
-            <div data-testid="pad-state" className="pad-state">{demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}</div>
+            <div data-testid="pad-state" className="pad-state">{demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")} onOpenWait={waitWords?()=>setModal("waiting"):null}/>}</div>
             {practiceMode&&(pilotMode
               ?<PilotLabel compact saved={saveState.savedAt?savedClock(saveState.savedAt):null}/>
               :<PracticeLabel compact saved={saveState.savedAt?savedClock(saveState.savedAt):null}/>)}
@@ -3649,7 +3658,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 competes. */}
             {/* On the score tab, a closed match with nothing left to send is
                 said beside the keys (PadClosed), once, not twice. */}
-            {live&&!checkBook&&!modal&&!(closed&&activeTab==="score"&&!(padStatus?.pendingList?.length))&&<SyncBanner status={padStatus} match={match} asideCount={asideCount} extra={bannerExtra}
+            {live&&!checkBook&&!modal&&!(closed&&activeTab==="score"&&!(padStatus?.pendingList?.length))&&<SyncBanner onKeys={activeTab==="score"} status={padStatus} match={match} asideCount={asideCount} extra={bannerExtra}
               onSignIn={onSignIn&&padStatus?.online?onSignIn:null}
               onRetry={()=>syncRef.current?.attach("open")}
               onScoreHere={()=>syncRef.current?.attach("open")}
