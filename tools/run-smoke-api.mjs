@@ -74,7 +74,7 @@ const WALKS = [
   "owner-recovery",
   // Pre-match: who can play, naming the side, calling the toss, and the
   // conditions both sides play in.
-  "availability", "squad", "toss", "conditions",
+  "availability", "squad", "toss", "conditions", "ground-log", "ground-strips",
   // A parent who hasn't answered (PARENT_UNANSWERED step 2, db/201): the 72-
   // and 24-hour reminders to verified, agreed guardians and never the boy, an
   // answer stopping them, a move re-arming them, a fixture called off sending
@@ -387,6 +387,9 @@ const WALKS = [
   // two children at two schools kept apart, a pending request and an ended
   // link that read no child.
   "family-todo",
+  // db/232: the command that seals the numbers on file and rotates their keys
+  // (tools/identity-numbers.mjs), run as the lead runs it with keys made then.
+  "identity-keys",
 ];
 
 // Walks that drive a real browser AND need a database. They need two things
@@ -408,6 +411,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-report", "browser-awards", "browser-grounds",
   // The groundsman's word (GROUND_STAFF.md slice 1, db/221): said on his phone, read by everybody, decided by the director.
   "browser-word",
+  // The ground staff's log (GROUND_STAFF.md slice 2, db/231): ten things with no signal, undone, corrected, read by the director by name.
+  "browser-ground-log",
+  // The strips of the square (GROUND_STAFF.md slice 3, db/234): added, chosen, an over counted on one, put right, retired.
+  "browser-ground-strips",
   // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
   "browser-coach-day",
   // Hurt, off the field (db/226): kept with no signal and sent, the manager, his mother, the physio, the director.
@@ -678,6 +685,11 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-training",
   // Put right where the person stands (db/230): a training session, by its coach at 390.
   "browser-put-right-here",
+  // Identity numbers (db/232): the office at 390 adds a boy with one, is refused a second record under it, and
+  // without the keys still adds a boy.
+  "browser-identity-number",
+  // Which boys board, and where (BOARDING_HOUSE.md slice 1, db/233): the office at 390, his parent, not his coach, and off.
+  "browser-boarding",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
@@ -977,6 +989,12 @@ const WEIGHTS = {
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
   "browser-put-right-here": 60,
+  // Not yet measured on CI: about 90 s locally (25 Dec 2026), fourteen sign-ins.
+  "browser-ground-log": 120,
+  // Not yet measured on CI: about 80 s locally (26 Dec 2026), nine sign-ins.
+  "browser-ground-strips": 110,
+  "browser-identity-number": 90,
+  "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,

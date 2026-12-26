@@ -2,26 +2,31 @@
  * The ground staff's own screen (docs/design/GROUND_STAFF.md §2.1, slice 0): the week on his grounds, "Can't be played
  * on" and "Open again", the ground now, and the pitch report, in taps, on a phone, with one bar of signal.
  *
- * SIX READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, and pitch_report
- * for a fixture whose report he opens. None of them holds a player. A fixture is its sides and its time.
+ * EIGHT READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, the log
+ * (/api/ground-work), the strips (/api/ground-strips), and pitch_report for a fixture whose report he opens. None of them holds a player. A fixture is
+ * its sides and its time.
  *
- * FIVE WRITES: his word (db/221), and four that stood before it: a closure made and removed, the ground's standing record, the pitch
- * report. facility.manage at the ground's school decides each, in Postgres; the buttons are left off where he does not
- * hold it, as a courtesy. What he taps is kept on the phone first and then sent (lib/groundKept.js), and what is sent
- * is the whole row as it stands with his taps over it, so nothing he left alone is blanked.
+ * NINE WRITES: an entry in the log and its undo (db/231; worklog.jsx), a strip and the choice of one for a match
+ * (db/234; strips.jsx), his word (db/221), and four that stood before
+ * them: a closure made and removed, the ground's standing record, the pitch report. facility.manage at the ground's
+ * school decides each, in Postgres; the buttons are left off where he does not hold it, as a courtesy. What he taps is
+ * kept on the phone first and then sent (kept.jsx, lib/groundKept.js). For the ground's record and the pitch report,
+ * what is sent is the whole row as it stands with his taps over it, so nothing he left alone is blanked.
  *
  * HIS WORD (slice 1): Ready, Not yet and when he looks again, Can't play and why, for a ground with a fixture today or
  * tomorrow that has not been tossed. It says who is told before it goes. It never calls a match off: the school does.
  * The screen says that the school sees what he records, with his name (Kameel, 25 Dec 2026).
  *
- * WHO UNDOES WHAT: a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open again" here or "Remove" on the ground's page (Fixture slots); the ground's
- * record and a pitch report, by saving again, here or, for the report, on the desk form (FieldsView).
+ * WHO UNDOES WHAT: an entry in the log, by him until midnight, and after it corrected, here or on the ground's
+ * page; a strip or a match's strip, by saying it again (strips.jsx); a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open
+ * again" here or "Remove" on the ground's page (Fixture slots); the ground's record and a pitch report, by saving
+ * again, here or, for the report, on the desk form (FieldsView).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { D, T, textOn } from "../../design/tokens.js";
-import { api, signedIn } from "../../lib/api.js";
-import { profile, schoolsWhere } from "../../lib/session.js";
-import { readOnce, useLive } from "../../lib/live.js";
+import { signedIn } from "../../lib/api.js";
+import { schoolsWhere } from "../../lib/session.js";
+import { useLive } from "../../lib/live.js";
 import { saClock, saDate } from "../../lib/saTime.js";
 import { dayWords } from "../../lib/league.js";
 import { sidesLine } from "../../lib/matchCentre.js";
@@ -29,8 +34,11 @@ import { Badge, Card, EmptyState } from "../../ui/primitives.jsx";
 import {
   clashesOn, closuresOn, dayLoad, downFor, groundStatus, groundWords, isOff, minutesWords, nextAfter, onGround, severalDays, standsAt, untilTonight, weekFrom,
 } from "../../lib/groundsDay.js";
-import { lookAgain, refreshGroundWords, useGroundWords, wordAt } from "../../lib/groundWord.js";
-import { dropKept, keepChanges, keepClosure, keepWord, keptFor, onKept, sendKept, tapped, unrefuse, stillToSend } from "../../lib/groundKept.js";
+import { lookAgain, useGroundWords, wordAt } from "../../lib/groundWord.js";
+import { dropKept, keepChanges, keepClosure, keepWord, tapped, unrefuse } from "../../lib/groundKept.js";
+import { Where, useKept } from "./kept.jsx";
+import { MatchReady, WorkLog, useWorkLog } from "./worklog.jsx";
+import { SquareFolded, StripPicker, useStrips } from "./strips.jsx";
 import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./groundday.jsx";
 import { BIG_TARGET, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
@@ -42,7 +50,6 @@ const PITCH_ROWS = [
   { key: "favours", label: "Favours", options: [opt("seam", "Seam", "ball"), opt("spin", "Spin", "rotate-ccw"), opt("batting", "Batting", "bat"), opt("even", "Even", "even")] },
   { key: "coversOn", label: "Covers", options: [opt(true, "On", "umbrella"), opt(false, "Off", "sun")] },
 ];
-const ROLLERS = [opt("none", "None", "ban"), opt("light", "Light", "light"), opt("heavy", "Heavy", "heavy")];
 const OUTFIELD = [...SPEED, opt("fast", "Fast", "quick")];
 /** Why it cannot be played on: the word he taps, its picture, and the closure's reason as everyone else reads it. */
 const WHY = [
@@ -52,93 +59,6 @@ const WHY = [
   { word: "No water", picture: "nowater", code: "no_water" },
   { word: "Other", picture: "circle-help", reason: "Can't be played on. Ask the ground staff", code: "other" },
 ];
-
-const REFUSED = {
-  day_invalid: "It was said for a day that is too far off, or gone.",
-  next_invalid: "The time you said you will look again has passed. Say it again.",
-  not_permitted: "The server says you may not change this one.",
-  no_such_match: "That fixture is no longer there.",
-  empty_report: "There is nothing left to record. Say at least one thing.",
-};
-const refusedWords = (/** @type {string} */ code) => REFUSED[code] ?? `The server would not take it (${code}).`;
-
-/** The routes and reads lib/groundKept.js sends with. A read that fails throws its status, so a no is told from no signal. */
-const wireFor = (/** @type {string} */ who) => {
-  const mine = () => { if (profile()?.user?.id !== who) throw new Error("someone_else"); };
-  const row = async (/** @type {string} */ resource, /** @type {string} */ query) => {
-    mine();
-    const r = await readOnce(resource, query, { fresh: true });
-    if (r.error) throw Object.assign(new Error(r.error), { code: r.error, status: r.status });
-    return r.rows[0] ?? null;
-  };
-  return {
-    pitch: (/** @type {string} */ id) => row("pitch_report", `?matchId=${id}`),
-    ground: (/** @type {string} */ id) => row("ground_conditions", `?groundId=${id}`),
-    closures: async (/** @type {string} */ id) => { mine(); return (await api(`/api/grounds/${id}/closures`))?.closures ?? []; },
-    post: async (/** @type {string} */ path, /** @type {any} */ body = {}) => { mine(); return api(path, { method: "POST", body, kept: !path.startsWith("/api/ground-closures/") }); },
-  };
-};
-
-/**
- * What is kept, what has gone, and the sending of it: now, when the phone says it has signal again, and every half
- * minute while something waits, because one bar comes and goes without the phone saying so.
- */
-function useKept() {
-  const who = (signedIn() && profile()?.user?.id) || "demo";
-  const [kept, setKept] = useState(() => keptFor(who));
-  const [gone, setGone] = useState(/** @type {{ pitch: Record<string, any>, ground: Record<string, any>, closure: Record<string, any>, word: Record<string, any> }} */ ({ pitch: {}, ground: {}, closure: {}, word: {} }));
-  const wire = useMemo(() => wireFor(who), [who]);
-  const [saidOnce, setSaidOnce] = useState(0);
-  useEffect(() => { setKept(keptFor(who)); return onKept(() => setKept(keptFor(who))); }, [who]);
-  const send = useCallback(async () => {
-    if (who === "demo") return;
-    const sent = await sendKept(who, wire);
-    if (sent.some((s) => s.kind === "word")) { refreshGroundWords(); setSaidOnce((n) => n + 1); }
-    if (sent.length) setGone((g) => {
-      const next = { pitch: { ...g.pitch }, ground: { ...g.ground }, closure: { ...g.closure }, word: { ...g.word } };
-      for (const s of sent) {
-        if (s.kind === "closure") next.closure[s.row.id] = { ...s.row, groundId: s.id };
-        else next[s.kind][s.id] = { row: s.row, stood: s.stood };
-      }
-      return next;
-    });
-  }, [who, wire]);
-  const waits = stillToSend(kept);
-  useEffect(() => { send(); }, [send]);
-  useEffect(() => {
-    if (!waits) return undefined;
-    window.addEventListener("online", send);
-    const t = setInterval(send, 30000);
-    return () => { window.removeEventListener("online", send); clearInterval(t); };
-  }, [waits, send]);
-  return { who, kept, gone, send, wire, saidOnce };
-}
-
-const FIELD_WORDS = { surface: "surface", pace: "pace", favours: "favours", coversOn: "covers", notes: "the note", roller: "roller", outfield: "outfield",
-  grassMm: "grass", drainageMin: "after rain", lastRolled: "rolled", lastMown: "mown" };
-
-/** "Kept on this phone", then "Sent". @param {{ entry?: any, sent?: any, name: string, onRetry: () => void, onDrop: () => void }} p */
-function Where({ entry, sent, name, onRetry, onDrop }) {
-  if (entry?.refused) {
-    return (
-      <div role="alert" data-testid={`${name}-refused`} style={{ marginBottom: "12px" }}>
-        <p style={sayStyle({ color: textOn(D.rose) })}>Not saved. {refusedWords(entry.refused)}</p>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-          <BigButton onClick={onRetry}>Try again</BigButton>
-          <BigButton onClick={onDrop}>Throw it away</BigButton>
-        </div>
-      </div>
-    );
-  }
-  if (entry) return <p role="status" data-testid={`${name}-kept`} style={sayStyle({ fontWeight: 600 })}><Picture name="smartphone" size={18}/> Kept on this phone at {saClock(entry.at)}. Not sent yet.</p>;
-  if (!sent) return null;
-  const stood = (sent.stood ?? []).map((/** @type {string} */ k) => FIELD_WORDS[k] ?? k);
-  return (
-    <p role="status" data-testid={`${name}-saved`} style={sayStyle({ fontWeight: 600 })}>
-      <Picture name="check" size={18}/> Sent.{stood.length > 0 && ` Somebody recorded this after you did, so theirs was left: ${stood.join(", ")}.`}
-    </p>
-  );
-}
 
 /** Save and Cancel, under either form. @param {{ onSave: () => void, onCancel: () => void, disabled: boolean, word: string, testid: string }} p */
 const SaveRow = ({ onSave, onCancel, disabled, word, testid }) => (
@@ -169,23 +89,16 @@ function PitchTaps({ match, role, entry, sent, onSave, onClose }) {
   );
 }
 
-/** The ground now: its standing record. @param {{ ground: any, held: any, entry?: any, unread: boolean, today: string, onSave: (changes: any, held: any) => void, onClose: () => void }} p */
-function GroundTaps({ ground, held, entry, unread, today, onSave, onClose }) {
+/** The ground now: its standing record, but for what was rolled and mown, which the log says (db/231). @param {{ ground: any, held: any, entry?: any, unread: boolean, onSave: (changes: any, held: any) => void, onClose: () => void }} p */
+function GroundTaps({ ground, held, entry, unread, onSave, onClose }) {
   const base = { ...held, ...entry?.changes };
   const [taps, setTaps] = useState(/** @type {Record<string, any>} */ ({}));
   const [noteOpen, setNoteOpen] = useState(false);
   const now = { ...base, ...taps };
   const set = (/** @type {string} */ k) => (/** @type {any} */ v) => setTaps((t) => tapped(base, t, k, v));
-  // Tapped again, "today" goes back to the day held before it; where today is what is held, to nothing.
-  const flip = (/** @type {string} */ k) => () => set(k)(now[k] !== today ? today : base[k] === today ? null : base[k]);
   return (
     <div data-testid="gk-now-form">
       {unread && <p style={sayStyle()}>Could not read what is already recorded. What you tap is added to it.</p>}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "16px" }}>
-        <PictureButton picture="heavy" word="Rolled today" on={now.lastRolled === today} onClick={flip("lastRolled")} testid="gk-now-rolled"/>
-        <PictureButton picture="mow" word="Mown today" on={now.lastMown === today} onClick={flip("lastMown")} testid="gk-now-mown"/>
-      </div>
-      <PictureRow label="Roller" options={ROLLERS} value={now.roller ?? null} onChange={set("roller")} testid="gk-now-roller"/>
       <Stepper label="Grass height" value={now.grassMm ?? null} words={(n) => `${n} mm`} step={1} min={0} max={100} start={10} onChange={set("grassMm")} testid="gk-now-grass"/>
       <PictureRow label="Outfield" options={OUTFIELD} value={now.outfield ?? null} onChange={set("outfield")} testid="gk-now-outfield"/>
       <Stepper label="After rain, playable in" value={now.drainageMin ?? null} words={minutesWords} step={15} min={0} max={600} start={60} onChange={set("drainageMin")} testid="gk-now-drainage"/>
@@ -225,9 +138,11 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const [nonce, setNonce] = useState(0);
   const { rows: MATCHES, live, loading, error } = useLive("matches", role, nonce);
   const { rows: GROUNDS } = useLive("grounds", role, nonce);
-  const conditions = useLive("ground_conditions", role, nonce);
+  const [conditionNonce, setConditionNonce] = useState(0);
+  const conditions = useLive("ground_conditions", role, nonce + conditionNonce);
   const closureRead = useGroundClosures(GROUNDS, nonce);
-  const { who, kept, gone, send, wire, saidOnce } = useKept();
+  const keeping = useKept();
+  const { who, kept, gone, send, wire, saidOnce, logged } = keeping;
   const WORDS = useGroundWords();
   // A word opens or closes the ground on the server: read the closures again once one has gone.
   useEffect(() => { if (saidOnce) setNonce((n) => n + 1); }, [saidOnce]);
@@ -243,6 +158,10 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const today = /** @type {string} */ (saDate(nowMs));
   const day = picked && picked >= today ? picked : today;
   const keeps = signedIn() ? schoolsWhere("facility.manage").map((s) => s.id) : [];
+  const work = useWorkLog(keeping, { nonce, on: keeps.length > 0 });
+  const strips = useStrips(keeping, { nonce, matches: MATCHES, on: keeps.length > 0 });
+  // What was logged is on the ground's record too: last rolled, last mown.
+  useEffect(() => { if (logged) setConditionNonce((n) => n + 1); }, [logged]);
   const mayKeep = (/** @type {string | null | undefined} */ school) => !keeps.length || !school || keeps.includes(school);
   const is = (/** @type {string} */ what, /** @type {string} */ id) => open?.what === what && open.id === id;
 
@@ -265,7 +184,11 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const quiet = down.filter((x) => !busyGrounds.includes(x) && mayKeep(x.g.school)).map((x) => x.g);
   const strays = MATCHES.filter((m) => saDate(m.startsAt) === day && !isOff(m) && !GROUNDS.some((g) => onGround(g, m)))
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const heldNow = (/** @type {string} */ id) => gone.ground[id]?.row ?? conditions.rows.find((c) => c.groundId === id) ?? null;
+  // His own save, just gone, over the read: what was rolled and mown stays the read's.
+  const heldNow = (/** @type {string} */ id) => {
+    const read = conditions.rows.find((c) => c.groundId === id), sent = gone.ground[id]?.row;
+    return read || sent ? { ...read, ...sent } : null;
+  };
 
   const keep = (/** @type {"pitch" | "ground"} */ kind, /** @type {string} */ id) => (/** @type {any} */ changes, /** @type {any} */ held) => {
     keepChanges(who, kind, id, changes, held, Date.now());
@@ -304,6 +227,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       onRetry={() => { unrefuse(who, kind, id); send(); }} onDrop={() => dropKept(who, kind, id)}/>
   );
 
+  const groundOf = (/** @type {any} */ m) => GROUNDS.find((g) => onGround(g, m)) ?? null;
   const fixtureCard = (/** @type {any} */ m) => (
     <Card key={m.id} data-testid="gk-fixture" data-match-id={m.id} sx={{ padding: "16px", marginBottom: "12px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "10px" }}>
@@ -313,7 +237,8 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         </div>
         {m.format && <Badge color={D.indigo}>{m.format}</Badge>}
       </div>
-      {!GROUNDS.some((g) => onGround(g, m)) && <p style={sayStyle()}><Picture name="map-pin" size={16}/> {m.venue || "Ground not recorded"}</p>}
+      {!groundOf(m) && <p style={sayStyle()}><Picture name="map-pin" size={16}/> {m.venue || "Ground not recorded"}</p>}
+      {groundOf(m) && mayKeep(groundOf(m).school) && <StripPicker match={m} ground={groundOf(m)} strips={strips}/>}
       {where("pitch", m.id, "gk-pitch")}
       {is("pitch", m.id)
         ? <PitchTaps match={m} role={role} entry={kept.pitch[m.id]} sent={gone.pitch[m.id]} onSave={keep("pitch", m.id)} onClose={() => setOpen(null)}/>
@@ -396,6 +321,9 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
             )}
           </div>
         )}
+        {may && day === today && <WorkLog ground={g} work={work} today={today} now={nowMs}/>}
+        {may && day <= /** @type {string} */ (saDate(nowMs + 86400000)) && fixtures.some((m) => !isOff(m)) && <MatchReady ground={g} work={work} day={day} now={nowMs}/>}
+        {may && keeps.length > 0 && <SquareFolded ground={g} strips={strips} today={today}/>}
         {trouble?.id === g.id && <p role="alert" data-testid="gk-trouble" style={sayStyle({ color: textOn(D.rose) })}>{trouble.words}</p>}
         {clashesOn(g, ctx).map((c) => (
           <p key={c} role="status" data-testid="gk-clash" style={sayStyle({ fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {c}</p>
@@ -406,7 +334,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         <p data-testid="gk-next" style={sayStyle()}>{next ? `Next here: ${fixtureLine(next)}` : `Nothing after ${day === today ? "today" : dayWords(day)} is scheduled here.`}</p>
         {words && <p data-testid="gk-now-words" style={sayStyle()}>{words}</p>}
         {where("ground", g.id, "gk-now")}
-        {is("ground", g.id) && <GroundTaps ground={g} held={held} entry={kept.ground[g.id]} unread={!!conditions.error && !held} today={today} onSave={keep("ground", g.id)} onClose={() => setOpen(null)}/>}
+        {is("ground", g.id) && <GroundTaps ground={g} held={held} entry={kept.ground[g.id]} unread={!!conditions.error && !held} onSave={keep("ground", g.id)} onClose={() => setOpen(null)}/>}
         {!says && why}
         <div style={{ display: "grid", gap: "8px" }}>
           {may && !is("ground", g.id) && <BigButton data-testid="gk-open-now" onClick={() => setOpen({ what: "ground", id: g.id })}><Picture name="heavy" size={24}/>The ground now</BigButton>}
@@ -432,7 +360,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       {(!loading || MATCHES.length > 0) && !error && (
         <WeekStrip days={weekFrom(today)} day={day} load={(d) => dayLoad(GROUNDS, MATCHES, closuresOf, d)} onPick={(d) => { setPicked(d); setOpen(null); }}/>)}
       {!loading && !error && live && strays.length === 0 && busyGrounds.length === 0 && (
-        <EmptyState icon="ground" message={`No fixtures at your grounds ${day === today ? "today" : `on ${dayWords(day)}`}.`}/>
+        <p data-testid="gk-no-fixtures" style={sayStyle({ marginBottom: "16px" })}>No fixtures at your grounds {day === today ? "today" : `on ${dayWords(day)}`}.</p>
       )}
 
       {busyGrounds.map(({ g, fixtures }) => (

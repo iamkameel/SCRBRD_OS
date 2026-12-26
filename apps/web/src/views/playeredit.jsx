@@ -42,6 +42,8 @@
  *
  * Floors: nothing read under 12px, nothing pressed under 44px.
  */
+import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
+import { IdentityCard, NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
 import { bareName } from "../lib/bareName.js";
 import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
@@ -113,6 +115,7 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
       {mayManage && <MoveSide player={player} teams={teams} onMoved={onMoved}/>}
       {mayManage && <CaptureBirthday role={role} player={player}/>}
       {mayCorrectBirthday(role) && <CorrectBirthday player={player}/>}
+      {mayCorrectBirthday(role) && <IdentityCard key={`${player.id} ${player.idGivenAt ?? ""} ${player.idSeenAt ?? ""}`} player={player}/>}
       {mayContacts && (
         <div data-testid="edit-contacts">
           <p style={heading()}>Who to ring</p>
@@ -220,26 +223,27 @@ function CaptureBirthday({ role, player }) {
   const [nonce, setNonce] = useState(0);
   const gapsRead = useLive("dob_gaps", role, nonce);
   const gaps = gapsRead.rows;
-  const [v, setV] = useState({ born: "", idNumber: "" });
+  const [v, setV] = useState({ born: "", ...NO_NUMBER });
   const [said, setSaid] = useState({ text: "", bad: false });
   const [busy, setBusy] = useState(false);
-  const idBorn = useId(), idNo = useId();
+  const idBorn = useId();
+  const [twice, setTwice] = useState(/** @type {ReturnType<typeof numberSaid>} */ (null));
   const missing = gaps.some((g) => g.kind === "no_dob" && g.playerId === player.id);
   // An ID number, first or not, is the office's to write (db/173): the field
   // is the office's alone, and the server refuses it from anyone else.
-  const office = mayCorrectBirthday(role);
+  const numbers = useNumbers(missing && mayCorrectBirthday(role) ? player.school : null);
   if (!missing && isCovered(gapsRead)) return (
     <div data-testid="edit-dob"><p style={heading()}>Date of birth</p><Covered step={gapsRead.step} compact onRetry={() => setNonce((n) => n + 1)} testId="edit-dob-covered"/></div>
   );
   if (!missing) return null;
-  const check = (v.born || v.idNumber) ? resolveBirthDate({ born: v.born, idNumber: v.idNumber }) : null;
+  const check = readTyped(v);
   const save = async () => {
-    setBusy(true); setSaid({ text: "", bad: false });
+    setBusy(true); setSaid({ text: "", bad: false }); setTwice(null);
     try {
-      await api(`/api/players/${player.id}/date-of-birth`, { method: "POST", body: { born: v.born || undefined, idNumber: v.idNumber || undefined } });
-      setV({ born: "", idNumber: "" }); setNonce((n) => n + 1);
+      await api(`/api/players/${player.id}/date-of-birth`, { method: "POST", body: { born: v.born || undefined, ...numberBody(v) } });
+      setV({ born: "", ...NO_NUMBER }); setNonce((n) => n + 1);
       setSaid({ text: "Date of birth recorded.", bad: false });
-    } catch (e) { setSaid({ text: words(e), bad: true }); }
+    } catch (e) { setTwice(numberSaid(e)); setSaid({ text: numberSaid(e) ? "" : words(e), bad: true }); }
     finally { setBusy(false); }
   };
   return (
@@ -248,11 +252,9 @@ function CaptureBirthday({ role, player }) {
       <p style={note(false)}>None is on record for {player.name}.</p>
       <label htmlFor={idBorn} style={{ ...note(false), display: "block" }}>Date of birth</label>
       <input id={idBorn} type="date" value={v.born} onChange={(e) => setV((x) => ({ ...x, born: e.target.value }))} style={field()} data-testid="edit-dob-born"/>
-      {office && <>
-        <label htmlFor={idNo} style={{ ...note(false), display: "block" }}>ID number (or use the date above)</label>
-        <input id={idNo} value={v.idNumber} onChange={(e) => setV((x) => ({ ...x, idNumber: e.target.value }))} style={field()} placeholder="13 digits"/>
-      </>}
-      {check && check.ok === false && <p role="alert" style={note(true)}>{BIRTH_DATE_MESSAGE[check.reason] || check.reason}</p>}
+      {numbers.data && <NumberFields value={v} onChange={setV} kept={numbers.data.kept === true} words="Identity number (an SA ID gives the date above)"/>}
+      {check && check.ok === false && <p role="alert" style={note(true)}>{check.words}</p>}
+      <NumberSaid said={twice} player={player.id}/>
       <Go disabled={busy || !check?.ok} onClick={save} testid="edit-dob-save">Record it</Go>
       {said.text && <p role={said.bad ? "alert" : "status"} style={note(said.bad)}>{said.text}</p>}
     </div>

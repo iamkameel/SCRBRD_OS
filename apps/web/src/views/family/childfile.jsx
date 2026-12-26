@@ -9,6 +9,8 @@
  * a child's contacts or record is a disclosure the server logs, and a parent
  * glancing at the Family screen has not asked for one.
  */
+import { identityLine } from "@scrbrd/policy/identity-number";
+import { numberFrom } from "../../lib/identityNumber.js";
 import { useEffect, useRef, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
@@ -31,6 +33,7 @@ import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
 import { BowlingLoad, ChildSkills, ConductRecord } from "./hesees.jsx";
 import { useTodo } from "./todo.jsx";
+import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
@@ -98,6 +101,7 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
       )}
       <Line testid={`family-link-end-${child.id}`}>{linkEndWords(child, w)}</Line>
       {corrected && <Line testid={`family-dob-corrected-${child.id}`}>{correctedWords(corrected, name)}</Line>}
+      <BoardsAt playerId={child.id}/>
       {/* Q16: health monitoring's one-time ask, on his own file (it was Settings → Me's). */}
       <HealthConsentPrompt role={role} playerId={child.id} onChanged={() => setConsentNonce((n) => n + 1)}/>
       <div ref={opened} style={{ display: "grid", gap: T.space.xs }}>
@@ -379,8 +383,9 @@ export function TheirRecord({ child, role, self = false }) {
             <dt style={{ ...T.role.label, color: T.content.secondary }}>ID number</dt>
             <dd style={{ margin: 0 }}>
               <span data-testid="record-id" style={{ ...T.role.figure.sm, color: T.content.primary }}>
-                {p.idNumber == null ? "Not on record" : <><span aria-hidden="true">{p.idNumber}</span><span className="sr-only">{idSaid(p.idNumber)}</span></>}
+                {p.idNumber == null ? identityLine({ kind: p.idKind === "sa_id" ? null : p.idKind, country: p.idCountry }) : <><span aria-hidden="true">{p.idNumber}</span><span className="sr-only">{idSaid(p.idNumber)}</span></>}
               </span>
+              {numberFrom(p) && <span data-testid="record-id-from" style={{ ...T.role.label, display: "block", color: T.content.secondary }}>{numberFrom(p)}</span>}
             </dd>
           </div>
         )}

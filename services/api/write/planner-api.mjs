@@ -47,6 +47,14 @@ import { safeErr } from "../log-safe.mjs";
 
 /** The word's refusals (db/221), by status; anything else is a 422. @type {Record<string, number>} */
 const WORD_STATUS = { not_permitted: 403, no_such_ground: 404, word_moved: 409 };
+/** The log's (db/231), the same. @type {Record<string, number>} */
+const WORK_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_entry: 404 };
+/** The strips' (db/234), the same. @type {Record<string, number>} */
+const STRIP_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_match: 404, no_such_strip: 404, number_taken: 409, strip_chosen: 409, later_word: 409 };
+/** What an entry may say (db/231 decides what fits which kind), and nothing else it is sent. */
+const WORK_WORDS = ["kind", "part", "method", "answer", "note", "byId", "byName", "corrects"];
+const WORK_NUMBERS = ["minutes", "mm", "weightKg", "heightMm", "agoMs"];
+const WORK_INSTANTS = ["keepOffUntil", "rainFrom", "rainTo"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // An instant must say which zone it is in, as the engine requires.
@@ -818,6 +826,125 @@ export function plannerRoutes({ pool, secret }) {
         const { rows: [r] } = await client.query(`select ground_word_wait($1, $2) as code`, [id, word]);
         if (r.code !== "done" && r.code !== "already") throw err(r.code, WORD_STATUS[r.code] ?? 422);
         return { ok: true };
+      });
+    }),
+
+    // GET /api/ground-work[?groundId=&days=] → { entries: [...] }
+    //   The ground staff's log (db/231), newest first, for facility.manage at the ground's school: the last `days`
+    //   (14, at most 400), and the few older entries his screen starts from. Undone and corrected ones say so.
+    //   Anybody else is refused: not_permitted. No location is held, and nothing here counts what was not done.
+    workList: handle(async (req) => {
+      const ground = req.query?.groundId ? uuid(req.query.groundId) : null;
+      const days = Number(req.query?.days ?? 14);
+      if (!Number.isInteger(days) || days < 1 || days > 400) throw err("days_invalid", 400);
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(`select * from ground_work_list($1, $2)`, [ground, days]);
+        return { entries: rows.map((r) => ({ id: r.id, groundId: r.ground_id, kind: r.kind, part: r.part, method: r.method, minutes: r.minutes,
+          mm: r.mm == null ? null : Number(r.mm), weightKg: r.weight_kg, heightMm: r.height_mm, wet: r.wet, answer: r.answer, note: r.note,
+          keepOffUntil: r.keep_off_until, rainFrom: r.rain_from, rainTo: r.rain_to, doneAt: r.done_at, saidAt: r.said_at, doneBy: r.done_by,
+          enteredBy: r.entered_by, mine: r.mine, own: r.own, corrects: r.corrects, correctedBy: r.corrected_by, undoneAt: r.undone_at })) };
+      });
+    }),
+
+    // POST /api/grounds/:id/work { key, kind, …, heldMs, agoMs?, corrects?, byId? | byName? } → { id, doneAt }
+    //   One thing done (db/231). `key` is made on the phone and is the entry's id, so a resend is one row; `heldMs` is
+    //   how long the phone kept it, `agoMs` how long before he tapped it was done.
+    //   refusals: not_permitted, no_such_ground, no_such_entry, entry_invalid, who_invalid, too_old, already_corrected, already_undone
+    workRecord: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      /** @type {Record<string, any>} */ const entry = {};
+      for (const k of WORK_WORDS) if (b[k] != null) { if (typeof b[k] !== "string" || b[k].length > 500) throw err("entry_invalid", 400); entry[k] = b[k]; }
+      for (const k of WORK_NUMBERS) if (b[k] != null) { if (!Number.isFinite(b[k])) throw err("entry_invalid", 400); entry[k] = k === "mm" ? Math.round(b[k] * 10) / 10 : Math.round(b[k]); }
+      for (const k of WORK_INSTANTS) if (b[k] != null) entry[k] = instantOf(b[k], "entry_invalid");
+      for (const k of ["wet", "safeNow"]) if (b[k] != null) { if (typeof b[k] !== "boolean") throw err("entry_invalid", 400); entry[k] = b[k]; }
+      if (!UUID.test(String(b.key ?? "")) || [entry.byId, entry.corrects].some((x) => x != null && !UUID.test(x))) throw err("entry_invalid", 400);
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select code, done_at from ground_work_record($1, $2, $3, $4)`, [b.key, id, JSON.stringify(entry), held]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, WORK_STATUS[r.code] ?? 422);
+        return { id: b.key, doneAt: r.done_at };
+      });
+    }),
+
+    // POST /api/ground-work/:id/undo { heldMs } → { ok }
+    //   His own, until midnight of the day he made it; kept, and struck through.
+    //   refusals: not_permitted, no_such_entry, day_over, already_corrected
+    workUndo: handle(async (req) => {
+      const id = idOf(req);
+      const held = Number.isFinite(req.body?.heldMs) ? Math.max(0, Math.round(req.body.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select ground_work_undo($1, $2) as code`, [id, held]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, WORK_STATUS[r.code] ?? 422);
+        return { ok: true };
+      });
+    }),
+
+    // GET /api/grounds/:id/ground-staff → { staff: [{ id, name }] }
+    //   Who the office may enter it for: the ground staff at that school, to facility.manage there; to anybody else, none.
+    workStaff: handle(async (req) => {
+      const id = idOf(req);
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(`select id, name from ground_work_staff($1)`, [id]);
+        return { staff: rows };
+      });
+    }),
+
+    // GET /api/ground-strips[?groundId=] → { strips: [...], choices: [...] }
+    //   The square and the nets (db/234), for whoever keeps the ground or runs a side's training at its school: each
+    //   strip, what was last said of it, and what has been played on it, counted from the scoring log when asked. Balls
+    //   and dates; no bowler and no child. `choices`, and who said each thing, are for facility.manage alone.
+    //   Anybody else is refused: not_permitted.
+    strips: handle(async (req) => {
+      const ground = req.query?.groundId ? uuid(req.query.groundId) : null;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(
+          `select id, ground_id as "groundId", kind, number, surface, state, state_since::text as "stateSince", rest_until::text as "restUntil", relaid_on::text as "relaidOn",
+                  said_by as "saidBy", said_at as "saidAt", last_on::text as "lastOn", last_balls as "lastBalls", year_balls as "yearBalls", year_matches as "yearMatches",
+                  next_match as "nextMatch", next_at as "nextAt", next_side as "nextSide" from ground_strip_list($1)`, [ground]);
+        const { rows: choices } = await client.query(
+          `select id, match_id as "matchId", strip_id as "stripId", said_by as "saidBy", said_at as "saidAt", stands as current from match_strip_list($1)`, [ground]);
+        return { strips: rows, choices };
+      });
+    }),
+
+    // POST /api/grounds/:id/strips { stripId, kind?, number?, surface?, state?, restUntil?, relaidOn?, heldMs } → { ok }
+    //   Add a strip of the square or a lane of the nets (its id is made on the phone, so a resend is one strip), or
+    //   change one: what is not sent stays as it is. A strip is retired, never deleted.
+    //   refusals: not_permitted, no_such_ground, strip_invalid, number_taken, strip_chosen, later_word, too_old
+    stripPut: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      if (!UUID.test(String(b.stripId ?? ""))) throw err("strip_invalid", 400);
+      /** @type {Record<string, any>} */ const said = {};
+      for (const k of ["kind", "surface", "state"]) if (b[k] != null) { if (typeof b[k] !== "string") throw err("strip_invalid", 400); said[k] = b[k]; }
+      if (b.number != null) { if (!Number.isInteger(b.number)) throw err("strip_invalid", 400); said.number = b.number; }
+      // A date taken off is sent as null; one not sent is left as it is.
+      for (const k of ["restUntil", "relaidOn"]) if (b[k] !== undefined) {
+        if (b[k] !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b[k])) || Number.isNaN(Date.parse(b[k])))) throw err("strip_invalid", 400);
+        said[k] = b[k];
+      }
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select ground_strip_put($1, $2, $3, $4) as code`, [b.stripId, id, JSON.stringify(said), held]);
+        if (r.code !== "done") throw err(r.code, STRIP_STATUS[r.code] ?? 422);
+        return { ok: true };
+      });
+    }),
+
+    // POST /api/matches/:id/strip { key, stripId | null, heldMs } → { stands }
+    //   Which strip a match is on; null takes the last choice back. Every choice is kept. It never touches the match, and
+    //   a resting strip is his to choose. `key` is made on the phone, so a resend is one choice.
+    //   refusals: not_permitted, no_such_match, not_cricket, no_such_strip, strip_retired, choice_invalid, too_old
+    stripChoose: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      if (!UUID.test(String(b.key ?? "")) || (b.stripId !== null && !UUID.test(String(b.stripId ?? "")))) throw err("choice_invalid", 400);
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select code, stands from match_strip_choose($1, $2, $3, $4)`, [b.key, id, b.stripId, held]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, STRIP_STATUS[r.code] ?? 422);
+        return { stands: r.stands };
       });
     }),
 

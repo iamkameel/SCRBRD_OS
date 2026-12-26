@@ -32,6 +32,7 @@
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-dob-gaps.mjs
  */
+import { sealedNumber, walkKeys } from "./walk-keys.mjs";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { bornFromSaId } from "@scrbrd/policy/sa-id";
@@ -54,7 +55,7 @@ const group = (t) => console.log("\n" + t);
 
 const server = spawn(process.execPath, ["services/api/server.mjs"], {
   env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development",
-         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-dob-gaps-secret" },
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-dob-gaps-secret", ...walkKeys() },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const serverErr = [];
@@ -216,7 +217,7 @@ try {
   ok("B Khumalo is now a plain gap", (await gaps(registrar)).some((r) => r.kind === "no_dob" && r.player_id === P_U13));
   // db/173 (Kameel, 25 Nov 2026): an ID number, first or not, is the office's
   // to write, and so is a first date that makes him 18.
-  const dirId = await capture(P_U13, director, { idNumber: "1104075800085" });
+  const dirId = await capture(P_U13, director, { idNumber: "1104075900083" });
   ok("the director of sport may not record an ID number (db/173)",
      dirId.status === 403 && dirId.body?.error === "id_number_needs_the_office", JSON.stringify(dirId.body));
   const adultDay = (await q(`select to_char(sa_today() - interval '19 years', 'YYYY-MM-DD') d`))[0].d;
@@ -228,16 +229,17 @@ try {
   const dirAdd = await add(director, { fullName: "Adult Addboy", born: adultDay });
   ok("the director's Add Player with a date that makes him 18 is refused",
      dirAdd.status === 422 && dirAdd.body?.error === "born_needs_the_office", JSON.stringify(dirAdd.body));
-  const dirAddId = await add(director, { fullName: "Id Addboy", idNumber: "1104075800085" });
+  const dirAddId = await add(director, { fullName: "Id Addboy", idNumber: "1104075900083" });
   ok("...and with an ID number", dirAddId.status === 403 && dirAddId.body?.error === "id_number_needs_the_office", JSON.stringify(dirAddId.body));
   const offAdd = await add(registrar, { fullName: "Adult Addboy", born: adultDay });
   ok("...while the office's goes in, recorded as its capture",
      offAdd.status === 200 && (await q(`select c.how, c.by_office from player_born_change c where c.player_id = $1`, [offAdd.body?.id]))
        .map((r) => `${r.how}:${r.by_office}`).join() === "capture:true", JSON.stringify(offAdd.body));
-  const byId = await capture(P_U13, registrar, { idNumber: "1104075800085" });
+  const byId = await capture(P_U13, registrar, { idNumber: "1104075900083" });
   ok("the birthday is read out of the ID number", byId.status === 200 && byId.body?.bornFrom === "id_number", JSON.stringify(byId.body));
   ok("...the date it decodes to", (await q(`select to_char(born,'YYYY-MM-DD') b from player where id = $1`, [P_U13]))[0].b === "2011-04-07");
-  ok("...and the number itself is kept", (await q(`select id_number from player where id = $1`, [P_U13]))[0].id_number === "1104075800085");
+  ok("...and the number itself is kept, sealed", (await sealedNumber(q, P_U13)) === "1104075900083"
+     && (await q(`select id_number from player where id = $1`, [P_U13]))[0].id_number === null);
   ok("the gap is gone", !(await gaps(registrar)).some((r) => r.player_id === P_U13));
 
   group("\"Record it\": three refused tries a day for a boy, each one recorded (db/176; Kameel, 26 Nov 2026, Q2)");
@@ -536,7 +538,7 @@ try {
   ok("the office reads \"His own sign-in is closed\" on his duty", (await duty(registrar))?.signin_closed === true);
   ok("...a coach does not", (await duty(coach))?.signin_closed !== true);
 
-  // B Khumalo now carries 1104075800085: only its own date may stand.
+  // B Khumalo now carries 1104075900083: only its own date may stand.
   const offId = await correct(P_U13, registrar, { born: "2011-04-08", reason: WHY });
   ok("a correction that disagrees with his ID number is refused",
      offId.status === 422 && offId.body?.error === "id_number_disagrees_with_date_of_birth", JSON.stringify(offId.body));

@@ -63,6 +63,8 @@ const text = (size = 14, color = T.content.secondary) => ({ fontFamily: FONT.bod
 const card = () => ({ borderRadius: "16px", border: `1px solid ${T.line.normal}`, background: T.fill.panel, padding: "20px", marginBottom: "16px" });
 
 /** A button at the floors: 12px type, 44px tall. */
+const NumberFields = lazy(() => import("../views/identitynumber.jsx").then((m) => ({ default: m.NumberFields })));
+
 function Btn({ children, kind = "quiet", style, ...rest }) {
   const main = kind === "primary";
   return (
@@ -149,7 +151,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
   const [schoolId, setSchoolId] = useState(invite?.schoolId ?? (schools.length === 1 ? schools[0].id : null));
   const [q, setQ] = useState("");
   const [kind, setKind] = useState(kindFirst === "parent" ? "parent" : null);
-  const [form, setForm] = useState({ role: "", extra: "", child: "", relationship: "", year: "", adult: "", name: "", pyear: invite?.teamCode ?? "", born: "", pborn: "" });
+  const [form, setForm] = useState({ role: "", extra: "", child: "", relationship: "", year: "", adult: "", name: "", pyear: invite?.teamCode ?? "", born: "", pborn: "", idKind: "sa_id", idCountry: "", idNumber: "" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [sent, setSent] = useState(null);
@@ -263,7 +265,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
       <div role="status" data-testid="join-sent" style={card()}>
         <div style={{ fontFamily: FONT.head, fontSize: "16px", fontWeight: 800, color: T.content.primary, marginBottom: "6px" }}>Request sent</div>
         <div style={text(14)}>{sentWords(sent.kind, sent.school)}</div>
-        <Btn style={{ marginTop: "14px" }} data-testid="join-another" onClick={() => { setSent(null); setKind(null); setForm({ role: "", extra: "", child: "", relationship: "", year: "", adult: "", name: "", pyear: "", born: "", pborn: "" }); }}>Ask for something else</Btn>
+        <Btn style={{ marginTop: "14px" }} data-testid="join-another" onClick={() => { setSent(null); setKind(null); setForm({ role: "", extra: "", child: "", relationship: "", year: "", adult: "", name: "", pyear: "", born: "", pborn: "", idKind: "sa_id", idCountry: "", idNumber: "" }); }}>Ask for something else</Btn>
       </div>
     );
   }
@@ -359,6 +361,9 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
           {/* db/174 (Q2): optional. Sent beside the request, never in its note; checked and not kept. */}
           <Field label={BORN_FIELD.parent} hint={BORN_FIELD.hint}>{(id) => (
             <input id={id} type="date" value={form.born} onChange={(e) => set("born", e.target.value)} style={input()} autoComplete="off" data-testid="join-born"/>)}</Field>
+          {/* db/232 (IDENTITY_NUMBERS §5): the seventh condition. Compared and not kept, as the date is. */}
+          <Suspense fallback={null}><NumberFields value={form} onChange={(v) => { setForm(v); setProblem(""); }} testid="join-number"
+            words="Your child's identity number (optional). If the school has it on record, giving the same one lets it link you at once. It is checked and not kept."/></Suspense>
           {/* SCRBRD-092 / SCRBRD-110 §7: health monitoring is a separate yes, given later. */}
           <div role="note" data-testid="join-health-note" style={{ ...text(13), padding: "12px 14px", borderRadius: "10px", border: `1px solid ${T.line.normal}`, background: T.surface.base, marginBottom: "14px" }}>
             <strong style={{ color: T.content.primary }}>Health monitoring is separate, and off.</strong> It is not part of joining. Once the school has checked that you are your child's parent, you can turn it on, or leave it off, on your child's file under Family.

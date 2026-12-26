@@ -455,6 +455,20 @@ group("LIFT  Families arrange lifts; the school facilitates and does not operate
      SUBJECT_SCOPED_ROLES.includes("guardian"));
 }
 
+// ── BOARDING · where a boy sleeps (BOARDING_HOUSE.md slice 1, db/233) ──
+// The office keeps it. Falsified by adding it to `coach`: red below.
+group("BOARDING  Which boys board is the office's to keep, and nobody else's");
+{
+  const B = ALL_CAPABILITIES.filter((c) => c.startsWith("boarding."));
+  ok("one boarding capability exists: no role reads a house's boys in this slice", B.join() === "boarding.house.manage", B.join(" "));
+  ok("boarding.house.manage is the school administrator's alone",
+     holders("boarding.house.manage").filter((r) => r !== "superadmin").join() === "schooladmin", holders("boarding.house.manage").join());
+  ok("a coach, a manager, a parent, a pupil, a spectator, a scout, the principal and the platform hold none of it",
+     ["coach", "assistantcoach", "teammanager", "guardian", "player", "selfaccess", "enquiry", "spectator", "scout", "media", "analyst",
+      "sportsadmin", "directorofsport", "principal", "platformadmin", "dso", "medical", "driver", "transportcoordinator"]
+       .every((r) => reach(r, B).length === 0));
+}
+
 group("§11.4  Administering a school is not conducting a safeguarding case");
 ok("schooladmin sees that a disciplinary record exists and cannot write one",
    caps("schooladmin").includes("discipline.read") && !caps("schooladmin").includes("discipline.write"));

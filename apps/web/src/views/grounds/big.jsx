@@ -3,6 +3,7 @@
  * picture and a word together, the dark ink on the light ground (or the other way round after dark), and what is
  * chosen turned inside out, so it is told by more than its colour.
  */
+import { useEffect, useRef } from "react";
 import { D, T, inkOn } from "../../design/tokens.js";
 import { Icon } from "../../ui/icons.jsx";
 
@@ -24,6 +25,10 @@ const DRAWN = {
   light: "M12 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 15l8-10 M2 19h20",
   heavy: "M9 7a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M9 13L21 4 M2 19h20",
   mow: "M3 20h18 M5 20v-5 M9 20v-5 M13 20v-9 M17 20V9 M21 20v-8",
+  strip: "M8 3h8v18H8z M8 7h8 M8 17h8",
+  mark: "M4 6v12 M20 6v12 M4 12h16",
+  sprinkler: "M12 21v-9 M8 21h8 M12 9V3 M7 10L3 6 M17 10l4-4 M5 14H2 M22 14h-3",
+  borehole: "M4 21h16 M9 21V9h6v12 M12 9V4h6v4 M18 11v1",
   nowater: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z M4 4l16 17",
 };
 
@@ -43,13 +48,29 @@ const face = (/** @type {boolean} */ on) => ({
   border: `2px solid ${on ? D.textPrimary : T.line.strong}`,
 });
 
-/** A picture over its word; `on` undefined for one that acts rather than chooses. @param {{ picture: string, word: string, on?: boolean, onClick: () => void, testid?: string }} p */
-export function PictureButton({ picture, word, on, onClick, testid }) {
+/** Held this long, a button opens its details instead of doing its one thing. */
+const HOLD_MS = 500;
+
+/**
+ * A picture over its word; `on` undefined for one that acts rather than chooses. `onHold`, where it has more to say:
+ * held, it opens that and not the tap's one thing (whoever cannot hold has a button in words for the same).
+ * @param {{ picture: string, word: string, on?: boolean, onClick: () => void, onHold?: () => void, testid?: string }} p
+ */
+export function PictureButton({ picture, word, on, onClick, onHold, testid }) {
+  const timer = useRef(/** @type {any} */ (null)), held = useRef(false);
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const holding = onHold ? {
+    onPointerDown: () => { held.current = false; stop(); timer.current = setTimeout(() => { held.current = true; onHold(); }, HOLD_MS); },
+    onPointerUp: stop, onPointerLeave: stop, onPointerCancel: stop, onContextMenu: (/** @type {any} */ e) => e.preventDefault(),
+  } : {};
   return (
-    <button type="button" className="pressBtn" aria-pressed={on} onClick={onClick} data-testid={testid} style={{
-      ...face(on === true), minHeight: "76px", minWidth: 0, padding: "8px 2px", borderRadius: D.md, cursor: "pointer", display: "flex", flexDirection: "column",
-      alignItems: "center", justifyContent: "center", gap: "6px", fontFamily: D.body, fontSize: "15px", fontWeight: 600, lineHeight: 1.2,
-    }}>
+    <button type="button" className="pressBtn" aria-pressed={on} {...holding} data-testid={testid}
+      onClick={() => { stop(); if (held.current) { held.current = false; return; } onClick(); }} style={{
+        ...face(on === true), minHeight: "76px", minWidth: 0, padding: "8px 2px", borderRadius: D.md, cursor: "pointer", display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center", gap: "6px", fontFamily: D.body, fontSize: "15px", fontWeight: 600, lineHeight: 1.2,
+        ...(onHold ? { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", touchAction: "manipulation" } : {}),
+      }}>
       <Picture name={picture}/>{word}
     </button>
   );
@@ -116,22 +137,22 @@ export function BigButton({ children, onClick, kind = "quiet", disabled = false,
 
 /**
  * A note, and no keyboard until it is asked for. `reads` says who will read it, beside the box.
- * @param {{ value: string | null, open: boolean, onOpen: () => void, onChange: (v: string) => void, reads: string, id: string, testid: string }} p
+ * @param {{ value: string | null, open: boolean, onOpen: () => void, onChange: (v: string) => void, reads: string, id: string, testid: string, label?: string }} p
  */
-export function Note({ value, open, onOpen, onChange, reads, id, testid }) {
+export function Note({ value, open, onOpen, onChange, reads, id, testid, label = "Note" }) {
   if (!open) {
     return (
       <div style={{ marginBottom: "16px" }}>
-        {value && <p style={sayStyle()}>Note: {value}</p>}
-        <BigButton onClick={onOpen} data-testid={`${testid}-open`}><Picture name="pencil" size={22}/>{value ? "Change the note" : "Add a note"}</BigButton>
+        {value && <p style={sayStyle()}>{label.replace(/\?$/, "")}: {value}</p>}
+        <BigButton onClick={onOpen} data-testid={`${testid}-open`}><Picture name="pencil" size={22}/>{label !== "Note" ? label : value ? "Change the note" : "Add a note"}</BigButton>
       </div>
     );
   }
   return (
     <div style={{ marginBottom: "16px" }}>
-      <label htmlFor={id} style={{ ...sayStyle({ fontWeight: 700, marginBottom: "6px" }), display: "block" }}>Note</label>
+      <label htmlFor={id} style={{ ...sayStyle({ fontWeight: 700, marginBottom: "6px" }), display: "block" }}>{label}</label>
       <textarea id={id} data-testid={testid} value={value ?? ""} onChange={(e) => onChange(e.target.value)} rows={3} maxLength={2000} aria-describedby={`${id}-reads`}
-        style={{ width: "100%", padding: "12px", background: D.surf2, border: `2px solid ${T.line.strong}`, borderRadius: D.md, color: D.textPrimary,
+        style={{ width: "100%", padding: "12px", background: D.surf2, border: `2px solid ${T.content.tertiary}`, borderRadius: D.md, color: D.textPrimary,
           fontFamily: D.body, fontSize: "16px", boxSizing: "border-box", resize: "vertical" }}/>
       <p id={`${id}-reads`} style={sayStyle({ margin: "6px 0 0" })}>{reads}</p>
     </div>

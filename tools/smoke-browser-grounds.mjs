@@ -247,7 +247,7 @@ try {
   const shuts = async () => dbq(`select id, closed_from, closed_to, reason from ground_closure where ground_id = $1`, [GROUND_ID]);
 
   const k = await open(390, "/", { colorScheme: "light", isMobile: true, hasTouch: true });
-  const HIS = ["/api/read/matches", "/api/read/grounds", "/api/read/ground_conditions", "/api/read/pitch_report", "/api/read/ground_words", "/api/grounds/:id/closures"];
+  const HIS = ["/api/read/matches", "/api/read/grounds", "/api/read/ground_conditions", "/api/read/pitch_report", "/api/read/ground_words", "/api/grounds/:id/closures", "/api/ground-work", "/api/ground-strips"];
   /** @type {{ path: string, text: string }[]} */ const payloads = [];
   /** @type {string[]} */ const reads = [];
   k.page.on("response", async (r) => {
@@ -304,12 +304,16 @@ try {
   taps = 0;
   await g.locator('[data-testid="gk-open-now"]').tap(); taps++;
   await tid(k.page, "gk-now-form").waitFor();
-  ok("the ground now: his last grass height and roller are there to start from",
-     (await tid(k.page, "gk-now-grass").innerText()).trim() === "12 mm" && await tid(k.page, "gk-now-roller-light").getAttribute("aria-pressed") === "true");
-  await tap("gk-now-rolled"); await tap("gk-now-roller-heavy"); await tap("gk-now-grass-less"); await tap("gk-now-outfield-fast");
+  ok("the ground now: his last grass height is there to start from", (await tid(k.page, "gk-now-grass").innerText()).trim() === "12 mm");
+  await tap("gk-now-grass-less"); await tap("gk-now-outfield-fast");
   await look("ground-now");
   await tap("gk-now-submit"); await settle();
   ok(`the ground is saved in under eight taps (${taps})`, taps < 8 && await tid(k.page, "gk-now-saved").count() === 1);
+  // What was rolled is the log's (db/231): held, for the heavy roller, and the record follows it.
+  await tid(k.page, "gk-log-roll").first().scrollIntoViewIfNeeded();
+  const roll = await tid(k.page, "gk-log-roll").first().boundingBox();
+  await k.page.mouse.move(roll.x + 20, roll.y + 20); await k.page.mouse.down(); await k.page.waitForTimeout(700); await k.page.mouse.up();
+  await tap("gk-log-method-heavy"); await tap("gk-log-save"); await settle();
   const rec = await record();
   ok("...what he tapped is recorded, by him", rec.roller === "heavy" && rec.grass_mm === 11 && rec.outfield === "fast" && rec.last_rolled === TODAY && rec.reported_by === gkId, JSON.stringify(rec));
   ok("...and what he did not is as it was", rec.moisture_pct === 22 && rec.drainage_min === 45 && rec.last_mown === at(-3, 6).slice(0, 10) && rec.notes === "Tap by the nets leaks.", JSON.stringify(rec));
@@ -369,7 +373,7 @@ try {
   group("...with no signal it is kept on the phone, and sent when there is some");
   await k.ctx.setOffline(true);
   await g.locator('[data-testid="gk-open-now"]').tap();
-  await tap("gk-now-mown"); await tap("gk-now-submit");
+  await tap("gk-now-outfield-slow"); await tap("gk-now-submit"); await tap("gk-log-mow");
   await tid(k.page, "gk-now-kept").waitFor({ timeout: 6000 });
   await card.locator('[data-testid="gk-open-pitch-form"]').tap();
   await tid(k.page, "gk-pitch-form").waitFor();
@@ -377,7 +381,7 @@ try {
   await tid(k.page, "gk-pitch-kept").waitFor({ timeout: 6000 });
   await g.locator('[data-testid="gk-cant-play"]').tap(); await tap("gk-why-soft");
   await tid(k.page, "gk-word-kept").waitFor({ timeout: 6000 });
-  ok("three things kept on this phone, and he is told they are not sent", /Kept on this phone at 14:00\. Not sent yet\./.test(await tid(k.page, "gk-pitch-kept").innerText()), await tid(k.page, "gk-pitch-kept").innerText());
+  ok("four things kept on this phone, and he is told they are not sent", /Kept on this phone at 14:00\. Not sent yet\./.test(await tid(k.page, "gk-pitch-kept").innerText()), await tid(k.page, "gk-pitch-kept").innerText());
   ok("...what he said among them, in his words", /Can't play\s+Kept on this phone at 14:00/.test(await tid(k.page, "gk-word").innerText()), await tid(k.page, "gk-word").innerText());
   ok("...and nothing has reached the server", (await shuts()).length === 0 && (await report(todayId)).surface === "firm" && (await record()).last_mown !== TODAY);
   await look("kept");
@@ -388,7 +392,7 @@ try {
   await k.ctx.setOffline(false);
   await tid(k.page, "gk-pitch-saved").waitFor({ timeout: 20000 }).catch(() => {}); await settle();
   const sentRep = await report(todayId), sentRec = await record();
-  ok("the signal comes back and all three are sent, once each", (await shuts()).length === 1 && sentRep.surface === "damp" && sentRec.last_mown === TODAY
+  ok("the signal comes back and all four are sent, once each", (await shuts()).length === 1 && sentRep.surface === "damp" && sentRec.last_mown === TODAY && sentRec.outfield === "slow"
      && await k.page.locator('[data-testid$="-kept"]').count() === 0, JSON.stringify([await shuts(), sentRep, sentRec]));
   ok("...the rest of both rows as it was", sentRep.pace === "slow" && sentRep.bounce_rating === 7 && sentRep.notes === "Desk: strip three." && sentRec.grass_mm === 11 && sentRec.moisture_pct === 22);
   // The desk form was opened before his report landed; it must not put the old surface back.
@@ -401,11 +405,11 @@ try {
   await tap("gk-ready"); await settle();
   ok("he opens the ground again", (await shuts()).length === 0);
 
-  ok("in all of that the screen made its six reads and no other", reads.length > 0 && reads.every((x) => HIS.includes(x)), [...new Set(reads)].join(", "));
+  ok("in all of that the screen made its eight reads and no other", reads.length > 0 && reads.every((x) => HIS.includes(x)), [...new Set(reads)].join(", "));
   const HIS_NAME = (await dbq(`select u.name from ground_word w join app_user u on u.id = w.said_by where w.ground_id = $1 limit 1`, [GROUND_ID]))[0].name;
   const people = (await dbq(`select full_name as n from player union select name from app_user`)).map((x) => x.n).filter((n) => n && n.length > 4);
-  const named = payloads.flatMap((x) => people.filter((n) => x.text.includes(n) && !(x.path === "/api/read/ground_words" && n === HIS_NAME)).map((n) => `${x.path}: ${n}`));
-  ok("all six were read, and no payload holds a person's name but his own, on what he said himself", new Set(payloads.map((x) => x.path)).size === 6 && named.length === 0, `${[...new Set(payloads.map((x) => x.path))]} ${named.slice(0, 3).join("; ")}`);
+  const named = payloads.flatMap((x) => people.filter((n) => x.text.includes(n) && !(["/api/read/ground_words", "/api/ground-work"].includes(x.path) && n === HIS_NAME)).map((n) => `${x.path}: ${n}`));
+  ok("all eight were read, and no payload holds a person's name but his own, on what he said himself", new Set(payloads.map((x) => x.path)).size === 8 && named.length === 0, `${[...new Set(payloads.map((x) => x.path))]} ${named.slice(0, 3).join("; ")}`);
   ok("no console errors on his phone", k.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e)).length === 0, k.errors.join(" | "));
 
   // A ground with nothing on it is one line, and opens out to the same buttons.

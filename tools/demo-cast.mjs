@@ -200,6 +200,11 @@ ${actAs(q(WES.office) + "::uuid")}
      AND pl.id::text LIKE 'de300000-0000-4000-8000-%';
   IF pid IS NULL THEN RAISE EXCEPTION 'No WES ${p.side} boy with squad number ${p.squad} among the 330. Nothing was changed.'; END IF;
 ${enrolSql({ email: p.email, nameSql: "pname", role: "player", school: WES, team: p.side, by: "office" }, "pid")}
+  -- Under 18 his roles open nothing until a yes is on record (db/169): the office's tick, "The signed consent form is on file".
+  SELECT * INTO y FROM pupil_signin_office_set(pid, true, 'Demo parent of ' || pname, sa_today());
+  IF NOT y.ok AND y.reason IS DISTINCT FROM 'player_is_an_adult' OR y.held IS NOT NULL THEN
+    RAISE EXCEPTION 'Could not open % to sign in: %. Nothing was changed.', ${q(p.email)}, coalesce(y.reason, y.held);
+  END IF;
   pupils := pupils || jsonb_build_object(${q(p.email)}, pid);`).join("\n\n");
 
 const dated = FIXTURES.map((f) => {
@@ -266,6 +271,7 @@ DECLARE
   fx     jsonb := '{}';   -- side -> fixture id
   r      record;          -- enrol_person()'s answer
   l      record;          -- duty_link()'s answer
+  y      record;          -- pupil_signin_office_set()'s answer
   pid    uuid;
   pname  text;
   m      uuid;
@@ -332,6 +338,31 @@ ${actAs(q(PLATFORM) + "::uuid")}
 ${actAs(PRINCIPAL_WES)}
   SELECT * INTO l FROM lift_policy_sign(${q(WES.id)}, ${q(LIFT_POLICY)}, false, true, 'The pavilion car park');
   IF NOT coalesce(l.ok, false) THEN RAISE EXCEPTION 'The principal could not sign the lift policy: %. Nothing was changed.', l.reason; END IF;
+
+  -- ── 7b · Boarding at Westville (db/233): the platform grants the module, the office writes two invented
+  -- houses and five of the invented boys. Left out where db/233 is not pasted yet.
+  IF to_regclass('public.boarder') IS NOT NULL THEN
+  ${actAs(q(PLATFORM) + "::uuid")}
+    INSERT INTO feature_grant (key, school_id, granted, note, changed_by, changed_at)
+    VALUES ('boarding', ${q(WES.id)}, true, ${q(MARK)}, app_user_id(), now())
+    ON CONFLICT (key, school_id) DO UPDATE
+      SET granted = excluded.granted, note = excluded.note, changed_by = excluded.changed_by, changed_at = now();
+  ${actAs(q(WES.office) + "::uuid")}
+    FOR l IN SELECT h.ok, h.reason, h.id, x.name FROM (VALUES ('Demo North House'), ('Demo South House')) x(name),
+                    LATERAL boarding_house_save(NULL, ${q(WES.id)}, x.name, '06:45', '18:00') h LOOP
+      IF NOT coalesce(l.ok, false) THEN RAISE EXCEPTION 'The office could not add a demo house: %. Nothing was changed.', l.reason; END IF;
+      -- Chosen first, then written. One boy a number, where the seed's own boys share a side with the 330's.
+      WITH boys AS MATERIALIZED (
+        SELECT DISTINCT ON (pl.team_code, pl.squad_no) pl.id, pl.squad_no FROM player pl
+         WHERE pl.school_id = ${q(WES.id)}
+           AND ((l.name = 'Demo North House' AND (pl.team_code, pl.squad_no) IN (('1XI', 1), ('1XI', 3), ('U14A', 1)))
+             OR (l.name = 'Demo South House' AND (pl.team_code, pl.squad_no) IN (('1XI', 2), ('1XI', 5))))
+         ORDER BY pl.team_code, pl.squad_no, pl.id DESC)
+      SELECT count(*) FILTER (WHERE b.ok) INTO n
+        FROM boys, LATERAL boarder_set(boys.id, l.id, CASE WHEN boys.squad_no = 5 THEN 'weekly' ELSE 'full' END, sa_today() - 60) b;
+      IF n = 0 THEN RAISE EXCEPTION 'No demo boy was put in %. Nothing was changed.', l.name; END IF;
+    END LOOP;
+  END IF;
 
   -- ── 8 · A minibus and today's trip, so the driver's day screen has one ──
   -- The app has no screen for these yet: POST /api/vehicles and

@@ -144,6 +144,8 @@ import { workloadRoutes } from "./write/workload-api.mjs";
 import { loadRoutes } from "./write/load-api.mjs";
 import { injuryRoutes } from "./write/injury-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
+import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
+import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
 import { trainingRoutes } from "./write/training-api.mjs";
 import { officialRegisterRoutes } from "./write/officials-register-api.mjs";
 import { publicationRoutes } from "./write/publication-api.mjs";
@@ -157,6 +159,8 @@ import { publicNameRoutes } from "./write/public-name-api.mjs";
 import { scorebookRoutes, scorebookFileRoutes } from "./write/scorebook-api.mjs";
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
 import { liftRoutes } from "./write/lift-api.mjs";
+// BOARDING_HOUSE.md slice 1: which boys board, and where (db/233).
+import { boardingRoutes } from "./write/boarding-api.mjs";
 import { pilotRoutes } from "./write/pilot-api.mjs";
 import { followRoutes } from "./write/follow-api.mjs";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168).
@@ -336,6 +340,12 @@ const SECRET = process.env.SESSION_SECRET || (() => {
   }
   return `dev-only-${Math.random().toString(36).slice(2)}`;
 })();
+
+// The keys that seal a child's identity number (db/232, IDENTITY_NUMBERS §3.3).
+// Without them the server starts and works, and the doors that take a number say
+// it can't be kept yet: a missing setting is not a reason to stop a match day.
+const KEYS = readKeyRing(process.env);
+const numbers = identityKeeper(KEYS);
 
 const hub = new MatchHub();
 
@@ -613,7 +623,7 @@ const ownerRecovery = ownerRecoveryRoutes({ pool, secret: SECRET, trustProxyHops
 const register  = officialRegisterRoutes({ pool, secret: SECRET });
 const avail    = availabilityRoutes({ pool, secret: SECRET });
 const trips    = transportRoutes({ pool, secret: SECRET });
-const bulk     = importRoutes({ pool, secret: SECRET });
+const bulk     = importRoutes({ pool, secret: SECRET, numbers });
 const exporter = exportRoute({ pool, secret: SECRET });
 const cond    = conditionsRoutes({ pool, secret: SECRET });
 const scouting = scoutingRoutes({ pool, secret: SECRET });
@@ -639,7 +649,8 @@ const rewards  = rewardWeightRoutes({ pool, secret: SECRET });
 const fixtures = fixtureRoutes({ pool, secret: SECRET });
 // Moving a boy between sides, dated. The history row is the trigger's.
 const roster   = rosterRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
-const dobCapture = dobCaptureRoutes({ pool, secret: SECRET });
+const dobCapture = dobCaptureRoutes({ pool, secret: SECRET, numbers });
+const identityNumbers = identityNumberRoutes({ pool, secret: SECRET, numbers });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
@@ -656,7 +667,7 @@ const potm = potmRoutes({ pool, secret: SECRET });
 const nomination = nominationRoutes({ pool, secret: SECRET });
 const colours = coloursRoutes({ pool, secret: SECRET });
 const competitions = competitionRoutes({ pool, secret: SECRET });
-const requests = requestRoutes({ pool, secret: SECRET });
+const requests = requestRoutes({ pool, secret: SECRET, numbers });
 const staffRegister = registerRoutes({ pool, secret: SECRET });
 // The family list (db/174, SCRBRD-140 Migration C): the office's, read and written through db/174's functions.
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
@@ -737,7 +748,7 @@ const kit = kitRoutes({ pool, secret: SECRET });
 const workload = workloadRoutes({ pool, secret: SECRET });
 const load = loadRoutes({ pool, secret: SECRET });
 const injuries = injuryRoutes({ pool, secret: SECRET });
-const rosterAdd = rosterAddRoutes({ pool, secret: SECRET });
+const rosterAdd = rosterAddRoutes({ pool, secret: SECRET, numbers });
 const training = trainingRoutes({ pool, secret: SECRET });
 // A publish or withdrawal drops the public cache's entry before it answers,
 // not when db/59's notification arrives (publication-api.mjs).
@@ -779,6 +790,7 @@ const scorebook = scorebookRoutes({ pool, secret: SECRET, store: pageStore, limi
 const scorebookFiles = scorebookFileRoutes({ pool, secret: SECRET, store: pageStore });
 // SCRBRD-124 phase 1: parent lift clubs (db/70).
 const lifts = liftRoutes({ pool, secret: SECRET });
+const boarding = boardingRoutes({ pool, secret: SECRET });
 // Pilot Match phase 2 (db/151): its own schema, behind two switches that db/151
 // leaves off. Every per-match route answers one not-found to anybody but the owner.
 const pilotMatch = pilotRoutes({ pool, secret: SECRET });
@@ -1123,6 +1135,12 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/date-of-birth\/changes$/,    "GET",  dobCapture.changes],
   // "Coming of age" and the office's "Confirm his date" (db/173).
   [/^\/api\/players\/([^/]+)\/date-of-birth\/confirm$/,    "POST", dobCapture.confirm],
+  // A child's identity number (db/232): the office's to write, to tick as seen
+  // and to put right; nobody reads the whole of one.
+  [/^\/api\/schools\/([0-9a-f-]{36})\/identity-numbers$/,   "GET",  identityNumbers.school],
+  [/^\/api\/players\/([0-9a-f-]{36})\/identity-number$/,    "POST", identityNumbers.put],
+  [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/seen$/, "POST", identityNumbers.seen],
+  [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/beside$/, "GET", identityNumbers.beside],
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
@@ -1386,6 +1404,15 @@ const PLAYER_ROUTES = [
   [/^\/api\/ground-closures\/([^/]+)\/remove$/,                 "POST", planner.closureRemove],
   [/^\/api\/grounds\/([^/]+)\/word$/,                           "POST", planner.wordSay],
   [/^\/api\/matches\/([^/]+)\/ground-word\/wait$/,              "POST", planner.wordWait],
+  // The ground staff's log (db/231): what was done, when, and by whom.
+  [/^\/api\/ground-work$/,                                    "GET",  planner.workList],
+  [/^\/api\/ground-work\/([^/]+)\/undo$/,                    "POST", planner.workUndo],
+  [/^\/api\/grounds\/([^/]+)\/work$/,                        "POST", planner.workRecord],
+  [/^\/api\/grounds\/([^/]+)\/ground-staff$/,                "GET",  planner.workStaff],
+  // The strips of the square, and which one a match is on (db/234).
+  [/^\/api\/ground-strips$/,                                  "GET",  planner.strips],
+  [/^\/api\/grounds\/([^/]+)\/strips$/,                      "POST", planner.stripPut],
+  [/^\/api\/matches\/([^/]+)\/strip$/,                       "POST", planner.stripChoose],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
@@ -1560,6 +1587,26 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/shares\/([^/]+)$/,             "GET",  safeguarding.shareOpen],
   [/^\/api\/safeguarding\/shares\/([^/]+)\/revoke$/,     "POST", safeguarding.shareRevoke],
   [/^\/api\/safeguarding\/appointments\/([^/]+)\/end$/,  "POST", safeguarding.endAppointment],
+];
+
+/**
+ * The boarding house (db/233). NOT tagged with the module here: each function
+ * asks for it at the school the row is at, which a tag, asking for the reader's
+ * own, cannot. Off, every one of them answers as if there were nothing.
+ * @type {Route[]}
+ */
+const BOARDING_ROUTES = [
+  [/^\/api\/boarding\/mine$/,                                           "GET", boarding.mine],
+  [/^\/api\/boarding\/schools\/([0-9a-f-]{36})$/,                                     "GET", boarding.list],
+  [/^\/api\/boarding\/schools\/([0-9a-f-]{36})\/sheet$/,                               "GET", boarding.sheet],
+  [/^\/api\/boarding\/schools\/([0-9a-f-]{36})\/upload$/,                              "POST", boarding.upload],
+  [/^\/api\/boarding\/houses$/,                                         "POST", boarding.houseAdd],
+  [/^\/api\/boarding\/houses\/([0-9a-f-]{36})$/,                                      "POST", boarding.houseSave],
+  [/^\/api\/boarding\/houses\/([0-9a-f-]{36})\/close$/,                                "POST", boarding.houseClose],
+  [/^\/api\/boarding\/boarders$/,                                       "POST", boarding.add],
+  [/^\/api\/boarding\/boarders\/([0-9a-f-]{36})\/end$/,                                "POST", boarding.end],
+  [/^\/api\/boarding\/boarders\/([0-9a-f-]{36})\/put-right$/,                          "POST", boarding.putRight],
+  [/^\/api\/boarding\/boarders\/([0-9a-f-]{36})\/never$/,                              "POST", boarding.never],
 ];
 
 // ── SCRBRD-124 phase 1: parent lift clubs (db/70) ─────────────────────
@@ -1941,6 +1988,13 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
  * @type {Set<unknown>}
  */
 const NOT_PLATFORM_LOGGED = new Set([
+  // The ground staff's log and the staff to enter it for (db/231): grounds, work and staff names; no child.
+  planner.workList, planner.workStaff,
+  // The strips of a square and what was bowled on them (db/234): balls, dates and staff names; no child.
+  planner.strips,
+  // The school office's numbers to check, and two of its records side by side (db/232): the office's question
+  // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
+  identityNumbers.school, identityNumbers.beside,
   // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
   fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
@@ -2002,6 +2056,9 @@ const NOT_PLATFORM_LOGGED = new Set([
   parentLinks.note, parentLinks.links,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
+  // The boarding house (db/233): the school's own office, never a platform-wide key or
+  // a support session (boarding_office()), its reads logged there; and a family's own boys.
+  boarding.list, boarding.sheet, boarding.mine,
   // The caller's own email switch and address (db/214); no child.
   email.read,
 ]);
@@ -2011,7 +2068,7 @@ const NOT_PLATFORM_LOGGED = new Set([
 // silently, in either.
 for (const h of [...PLATFORM_LOGGED.keys(), ...NOT_PLATFORM_LOGGED])
   if (typeof h !== "function") throw new Error("server.mjs: PLATFORM_LOGGED or NOT_PLATFORM_LOGGED holds a handler that is not a function (PLATFORM_CONTROLS slice 6a)");
-for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
+for (const [pattern, method, handler] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...BOARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
   if (method === "GET" && !PLATFORM_LOGGED.has(handler) && !NOT_PLATFORM_LOGGED.has(handler))
     throw new Error(`server.mjs: GET ${pattern.source} is in neither PLATFORM_LOGGED nor NOT_PLATFORM_LOGGED (PLATFORM_CONTROLS slice 6a)`);
 }
@@ -2175,7 +2232,7 @@ async function answer(req, res) {
       return;
     }
 
-    for (const [pattern, method, handler, module] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
+    for (const [pattern, method, handler, module] of [...MATCH_ROUTES, ...PLAYER_ROUTES, ...SCOUT_ROUTES, ...SAFEGUARDING_ROUTES, ...BOARDING_ROUTES, ...LIFT_ROUTES, ...PILOT_ROUTES, ...FOLLOW_ROUTES, ...SECOND_STEP_ROUTES]) {
       const m = req.method === method && pattern.exec(path);
       if (!m) continue;
       // The write side of the module gate, in the one place every write route
@@ -2311,7 +2368,7 @@ await assertSchemaCurrent();
 // The same hour tells the DSOs of a safeguarding concern nobody has opened in a
 // day, once (db/213, notify/waiting-concern.mjs), and a school's principal and the
 // owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
-const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); } });
+const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); await lapseIdentityNumbers(pool); } });
 server.on("close", () => lapseSweep.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
@@ -2345,6 +2402,7 @@ server.listen(PORT, () => {
   console.log(`  weather hint: ${weather.configured() ? "configured" : "unconfigured (GOOGLE_WEATHER_API_KEY unset: 503, the scorer picks)"}`);
   console.log(`  push: ${{ off: "off (set PUSH_DELIVERY=on)", on: "ON (PUSH_DELIVERY=on)", on_without_key: "ON WITHOUT A KEY (FCM_SERVICE_ACCOUNT missing or unreadable): notices wait" }[PUSH]}`);
   console.log(`  email: ${{ off: "off (set POSTMARK_SERVER_TOKEN)", on: "ON", incomplete: "INCOMPLETE (EMAIL_FROM, POSTMARK_WEBHOOK_SECRET or an https WEB_ORIGIN missing): nothing is sent" }[emailOut.state]}`);
+  console.log(keyRingLine(KEYS));
   console.log(`  second step: ${stepKeys.configured()}; owner's key secret: ${stepKeys.ownerSecret()}`);
   if (CLIENT_DIR) console.log(`  web:  serving the client from ${CLIENT_DIR}`);
   if (!process.env.SESSION_SECRET) console.log("  auth: EPHEMERAL dev secret — tokens die on restart");

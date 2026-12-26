@@ -19,6 +19,9 @@ import { dateStr } from "../lib/format.js";
 import { groundStatus } from "../lib/groundsDay.js";
 import { PITCH_KEYS, tapped, wholeRow } from "../lib/groundKept.js";
 import { GroundPageCard, StatusWord, useGroundClosures } from "./grounds/groundday.jsx";   // Stitch slice 32
+import { GroundStripsCard } from "./grounds/strips.jsx";   // the strips of the square, and which one a match is on (db/234)
+import { GroundLogCard } from "./grounds/logcard.jsx";   // what the ground staff did, when and by whom (db/231)
+import { KeepOffLine } from "../ui/groundWordLine.jsx";
 
 // The cracks on a strip's drawing are decoration, fixed by the strip's number:
 // the same strip draws the same cracks every time. They used to be
@@ -210,6 +213,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
             <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:"12px",flexWrap:"wrap"}}>
               <div>
                 <div style={{fontFamily:D.head,fontSize:"18px",fontWeight:800,color:D.textPrimary,marginBottom:"4px"}}>{selGround.name}</div>
+                {selGround.live&&<KeepOffLine groundId={selGround.id}/>}
                 <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"8px"}}>
                   {selGround.type&&<Badge color={D.teal}>{selGround.type}</Badge>}
                   {selGround.lights&&<Badge color={D.amber}><Icon name="lightbulb"/> Lights</Badge>}
@@ -238,6 +242,8 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
 
           <GroundPageCard ground={selGround} matches={MATCHES} reports={REPORTS} day={day}
             closures={closureRead.byGround[selGround.id] ?? []}/>
+          <GroundStripsCard ground={selGround} matches={MATCHES}/>
+          <GroundLogCard ground={selGround} matches={MATCHES}/>
 
           {/* ── What the groundsman recorded ──────────────────────────
               Real rows from ground_condition, which is why this block states

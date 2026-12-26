@@ -44,6 +44,15 @@ services:
       # without it rather than mint a well-known one.
       - key: SESSION_SECRET
         sync: false
+      # What children's identity numbers are sealed and matched with (db/232).
+      # Without them the server runs, and an identity number can't be kept:
+      # DEPLOYING.md, db/232.
+      - key: SEAL_KEYS
+        sync: false
+      - key: SEAL_KEY_CURRENT
+        sync: false
+      - key: FINGERPRINT_KEYS
+        sync: false
       # Optional: the Practice Match weather hint. Unset, the hint answers 503
       # and the scorer picks the weather by hand. Server-side only; restrict
       # it to the Weather API — DEPLOYING.md, "The weather hint".

@@ -2424,6 +2424,7 @@ export function conditionsRoutes({ pool, secret }) {
     }),
 
     // POST /matches/:id/pitch
+    //   Laid over the report as it stands (GROUND_STAFF.md §5): a field left out is kept, one sent as null is cleared.
     pitch: (req, res) => upsert(req, res, {
       sql: `insert into match_pitch_report
               (match_id, school_id, surface, grass, bounce, pace, favours,
@@ -2432,11 +2433,16 @@ export function conditionsRoutes({ pool, secret }) {
             values ($1, match_school($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
                     app_user_id(), now())
             on conflict (match_id) do update
-              set surface = excluded.surface, grass = excluded.grass,
-                  bounce = excluded.bounce, pace = excluded.pace,
-                  favours = excluded.favours, covers_on = excluded.covers_on,
-                  notes = excluded.notes, bounce_rating = excluded.bounce_rating,
-                  pace_rating = excluded.pace_rating, outfield = excluded.outfield,
+              set surface = case when 'surface' = any ($12::text[]) then excluded.surface else match_pitch_report.surface end,
+                  grass = case when 'grass' = any ($12::text[]) then excluded.grass else match_pitch_report.grass end,
+                  bounce = case when 'bounce' = any ($12::text[]) then excluded.bounce else match_pitch_report.bounce end,
+                  pace = case when 'pace' = any ($12::text[]) then excluded.pace else match_pitch_report.pace end,
+                  favours = case when 'favours' = any ($12::text[]) then excluded.favours else match_pitch_report.favours end,
+                  covers_on = case when 'coversOn' = any ($12::text[]) then excluded.covers_on else match_pitch_report.covers_on end,
+                  notes = case when 'notes' = any ($12::text[]) then excluded.notes else match_pitch_report.notes end,
+                  bounce_rating = case when 'bounceRating' = any ($12::text[]) then excluded.bounce_rating else match_pitch_report.bounce_rating end,
+                  pace_rating = case when 'paceRating' = any ($12::text[]) then excluded.pace_rating else match_pitch_report.pace_rating end,
+                  outfield = case when 'outfield' = any ($12::text[]) then excluded.outfield else match_pitch_report.outfield end,
                   reported_by = excluded.reported_by, reported_at = now()
             returning surface, grass, bounce, pace, favours, covers_on, notes,
                       bounce_rating, pace_rating, outfield, reported_at`,
@@ -2460,10 +2466,10 @@ export function conditionsRoutes({ pool, secret }) {
         // Every field is optional, but a report of nothing at all is a row that
         // says a groundsman filed a report when he did not.
         if (Object.values(v).every((x) => x == null)) throw err("empty_report");
-        return v;
+        return { ...v, sent: Object.keys(b) };
       },
       params: (v) => [v.surface, v.grass, v.bounce, v.pace, v.favours, v.coversOn, v.notes,
-                      v.bounceRating, v.paceRating, v.outfield],
+                      v.bounceRating, v.paceRating, v.outfield, v.sent],
     }),
 
     // POST /grounds/:id/condition
@@ -2471,7 +2477,9 @@ export function conditionsRoutes({ pool, secret }) {
     // The groundsman's standing record of a ground, as opposed to the square
     // prepared for one fixture. Same shape as the pitch report and the same
     // capability, because it is the same person doing the same job — but keyed
-    // on the ground, because that is what the facts belong to.
+    // on the ground, because that is what the facts belong to. Laid over the
+    // record as it stands, the same: last rolled, the roller and last mown are the
+    // log's to write (db/231), and a form that does not ask them leaves them alone.
     ground: (req, res) => upsert(req, res, {
       sql: `insert into ground_condition
               (ground_id, school_id, moisture_pct, grass_mm, roller, outfield,
@@ -2479,10 +2487,14 @@ export function conditionsRoutes({ pool, secret }) {
             select $1, g.school_id, $2, $3, $4, $5, $6, $7, $8, $9, app_user_id(), now()
               from ground g where g.id = $1
             on conflict (ground_id) do update
-              set moisture_pct = excluded.moisture_pct, grass_mm = excluded.grass_mm,
-                  roller = excluded.roller, outfield = excluded.outfield,
-                  drainage_min = excluded.drainage_min, last_rolled = excluded.last_rolled,
-                  last_mown = excluded.last_mown, notes = excluded.notes,
+              set moisture_pct = case when 'moisturePct' = any ($10::text[]) then excluded.moisture_pct else ground_condition.moisture_pct end,
+                  grass_mm = case when 'grassMm' = any ($10::text[]) then excluded.grass_mm else ground_condition.grass_mm end,
+                  roller = case when 'roller' = any ($10::text[]) then excluded.roller else ground_condition.roller end,
+                  outfield = case when 'outfield' = any ($10::text[]) then excluded.outfield else ground_condition.outfield end,
+                  drainage_min = case when 'drainageMin' = any ($10::text[]) then excluded.drainage_min else ground_condition.drainage_min end,
+                  last_rolled = case when 'lastRolled' = any ($10::text[]) then excluded.last_rolled else ground_condition.last_rolled end,
+                  last_mown = case when 'lastMown' = any ($10::text[]) then excluded.last_mown else ground_condition.last_mown end,
+                  notes = case when 'notes' = any ($10::text[]) then excluded.notes else ground_condition.notes end,
                   reported_by = excluded.reported_by, reported_at = now()
             returning moisture_pct, grass_mm, roller, outfield, drainage_min,
                       last_rolled, last_mown, notes, reported_at`,
@@ -2501,10 +2513,10 @@ export function conditionsRoutes({ pool, secret }) {
           notes: b.notes == null ? null : String(b.notes).slice(0, 2000),
         };
         if (Object.values(v).every((x) => x == null)) throw err("empty_report");
-        return v;
+        return { ...v, sent: Object.keys(b) };
       },
       params: (v) => [v.moisture, v.grassMm, v.roller, v.outfield, v.drainage,
-                      v.lastRolled, v.lastMown, v.notes],
+                      v.lastRolled, v.lastMown, v.notes, v.sent],
     }),
   };
 }

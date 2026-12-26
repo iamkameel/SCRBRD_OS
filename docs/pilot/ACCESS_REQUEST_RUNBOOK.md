@@ -78,7 +78,7 @@ Same sections, same order, every time. "His page" is **Team → Players → his 
 | what the public pages show about him today | **Edit profile → Public match pages** |
 | who has read his record: role, school, kind of record, date (rules below); whether as an opposition player, and by which school | **School → Record → On the record: who read what**, then find him by name |
 | his account: active or disabled, and the date | **School → Access** |
-| availability, every answer; his row on each team sheet; the sides he has been in; training attendance; lift seats; award nominations, as a fact; notices sent to the asker about him; bowling limits passed; kit issued; if he left, when and how | SCRBRD: no office screen shows them all |
+| availability, every answer; his row on each team sheet; the sides he has been in; training attendance; lift seats; award nominations, as a fact; notices sent to the asker about him; bowling limits passed; kit issued; if he left, when and how; if he boards, his house and the dates | SCRBRD: no office screen shows them all |
 | earlier requests about him, and any data event notice the family was sent: date and outcome | the entries (§9) |
 
 **From SCRBRD.** Ask Kameel in writing, by short code; give the child's name, and the asker's, by phone. He runs `tools/access-request-pack.sql` for that one child and sends the rows as §8 sends a pack. Write that read in the entry.

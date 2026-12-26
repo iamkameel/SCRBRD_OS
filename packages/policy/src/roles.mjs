@@ -300,6 +300,8 @@ const BUNDLES = {
     "player.profile.manage", "player.pii.read", "player.biometric.read",
     "player.age.read", "player.identity.read", "guardian.link.manage",
     "guardian.signin.confirm",
+    // Which boys board, and in which house (BOARDING_HOUSE.md Q1, db/233): the office's alone.
+    "boarding.house.manage",
     "player.roster.read", "player.emergency.read", "player.emergency.manage",
     "medical.status.read", "medical.nature.read",
     "discipline.read", "facility.read", "facility.manage",

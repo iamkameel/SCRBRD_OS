@@ -85,6 +85,7 @@ export function asMatch(r) {
     // season history view and the database can never name a fixture into two
     // different years.
     season: r.season ?? null,
+    sport: r.sport ?? null,
     overs: r.overs,
     format: r.format,
     // What the fixture asks the pad to declare at the toss (db/170): "full"
@@ -148,6 +149,9 @@ function asPlayer(r) {
     // per row like every column here — null means "not yours to read".
     address: r.address ?? null,
     idNumber: r.id_number ?? null,
+    // db/232: what the number is from, and who gave it. Never more of it than the line above.
+    idKind: r.id_kind ?? null, idCountry: r.id_country ?? null, idGivenBy: r.id_given_by ?? null,
+    idGivenAt: r.id_given_at ?? null, idSeenAt: r.id_seen_at ?? null, idDoubt: r.id_doubt ?? null,
     houseAtSchool: r.houseatschool,
     height: r.height,
     weight: r.weight,
@@ -1501,6 +1505,7 @@ const ADAPT = {
   official_register: asRegisteredOfficial,
   ground_conditions: asGroundCondition,
   ground_words: (/** @type {any} */ r) => r,
+  ground_keep_off: (/** @type {any} */ r) => r,
   assignments: asAssignment,
   access_log: asAccessLog,
   support_access: asSupportAccess,

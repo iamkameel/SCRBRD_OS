@@ -1,3 +1,5 @@
+import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
+import { NumberFields, NumbersPanel, useNumbers } from "./identitynumber.jsx";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +12,7 @@ import { Metric, MetricGroup } from "../ui/data.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { phoneIsNext, phoneOpened, whoIsAsked } from "../lib/secondStep.js";
-import { personaOf, sportsOn, useSports } from "../lib/features.js";
+import { personaOf, sportsOn, useFeatures, useSports } from "../lib/features.js";
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
 import { holdsCapability } from "../rbac/index.js";
@@ -21,7 +23,7 @@ import { ceilingWords } from "../lib/ceilingWords.js";
 import { AlertsHere } from "./alertsHere.jsx";
 import { EmailHere } from "./emailHere.jsx";
 import { AlertPrefsSection } from "./alertPrefs.jsx";
-import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
+import { BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
 import { STATUS_LABEL, STATUS_TONE, UPGRADES } from "../data/roadmap.js";
 import { SupportAccessPanel } from "./support.jsx";
 import { DlsTablesPanel } from "./dlsTables.jsx";
@@ -325,13 +327,12 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   // ONE MODAL DOES BOTH STEPS: capture the birthday, then re-establish the
   // guardian link the read carried along, so the office does it once.
   const [captureFor, setCaptureFor] = useState(null);
-  const [captureValue, setCaptureValue] = useState({ born: "", idNumber: "" });
+  const [captureValue, setCaptureValue] = useState({ born: "", ...NO_NUMBER });
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState(null);
-  const captureCheck = (captureValue.born || captureValue.idNumber)
-    ? resolveBirthDate({ born: captureValue.born, idNumber: captureValue.idNumber })
-    : null;
-  const openCapture = (target) => { setCaptureFor(target); setCaptureValue({ born: "", idNumber: "" }); setCaptureError(null); };
+  const captureCheck = readTyped(captureValue);
+  const captureNumbers = useNumbers(captureFor ? PLAYERS.find((p) => p.id === captureFor.playerId)?.school : null);
+  const openCapture = (target) => { setCaptureFor(target); setCaptureValue({ born: "", ...NO_NUMBER }); setCaptureError(null); };
   const saveDob = async () => {
     if (!captureFor) return;
     setCaptureError(null);
@@ -339,7 +340,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
     try {
       await api(`/api/players/${captureFor.playerId}/date-of-birth`, { method: "POST", body: {
         born: captureValue.born || undefined,
-        idNumber: captureValue.idNumber || undefined,
+        ...numberBody(captureValue),
       } });
       if (captureFor.guardianId) {
         await api(`/api/players/${captureFor.playerId}/guardians`, { method: "POST", body: {
@@ -348,10 +349,10 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         } });
       }
       setCaptureFor(null);
-      setCaptureValue({ born: "", idNumber: "" });
+      setCaptureValue({ born: "", ...NO_NUMBER });
       setNonce((n) => n + 1);
     } catch (e) {
-      setCaptureError(e?.code || e?.message || "capture_failed");
+      setCaptureError(numberSaid(e)?.text || e?.code || e?.message || "capture_failed");
     } finally {
       setCapturing(false);
     }
@@ -417,6 +418,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
         {signedIn() && holdsCapability(role, "guardian.link.manage") && <WeekLinksPanel capability="guardian.link.manage"/>}
         {/* db/173: "Coming of age", the office's: a date nobody at the office checked, of a boy 18 within 60 days. */}
         {signedIn() && mayCorrectBirthday(role) && <ComingOfAgePanel/>}
+        {signedIn() && mayCorrectBirthday(role) && <NumbersPanel/>}
         {/* db/188: "After a correction", the office's: what followed a corrected date of birth, and its tap. */}
         {signedIn() && mayCorrectBirthday(role) && <AfterCorrectionPanel/>}
         <PeopleTab role={role} users={users} players={PLAYERS}
@@ -455,14 +457,13 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
           </div>
           <Input label="Date of birth" value={captureValue.born}
                  onChange={(v) => setCaptureValue((p) => ({ ...p, born: v }))} type="date"/>
-          <Input label="ID number (optional)" value={captureValue.idNumber}
-                 onChange={(v) => setCaptureValue((p) => ({ ...p, idNumber: v }))} placeholder="13 digits"/>
+          {captureNumbers.data && <NumberFields value={captureValue} onChange={setCaptureValue} kept={captureNumbers.data.kept === true} words="Identity number (optional)"/>}
           {captureCheck && captureCheck.ok === false && (
             <div data-testid="capture-dob-note" role="alert" style={{ marginTop: "8px", fontFamily: D.body, fontSize: "12px", color: D.roseText }}>
-              {BIRTH_DATE_MESSAGE[captureCheck.reason] || captureCheck.reason}
+              {captureCheck.words}
             </div>
           )}
-          {captureCheck && captureCheck.ok && captureCheck.source === "id_number" && (
+          {captureCheck && captureCheck.ok && captureCheck.fromNumber && (
             <div style={{ marginTop: "8px", fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
               Born <b style={{ color: D.textSecondary }}>{captureCheck.born}</b>, read from the ID number.
             </div>
@@ -633,7 +634,7 @@ const DOMAIN_LABEL = {
   recognition: "Recognition", discipline: "Discipline", availability: "Availability",
   audit: "Audit", broadcast: "Broadcast", guardian: "Guardians",
   safeguarding: "Safeguarding", wellness: "Wellness", fitness: "Fitness",
-  passport: "Passport",
+  passport: "Passport", boarding: "Boarding",
 };
 const capsOf = (r) => [...(ROLE_CAPABILITIES[r] ?? [])];
 const domainsOf = (r) => {
@@ -649,6 +650,9 @@ const scopeNote = (r) =>
   : "Scoped to a school";
 
 function RolesTab({ users, grantable }) {
+  // Boarding switched off is absent, here too (BOARDING_HOUSE.md §1.4).
+  const { features } = useFeatures();
+  const hidden = features?.boarding === true ? "" : "boarding";
   const [family, setFamily] = useState("");
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -680,8 +684,8 @@ function RolesTab({ users, grantable }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(270px,1fr))", gap: "12px" }}>
               {list.map((r) => {
                 const rc = ROLES[r];
-                const doms = domainsOf(r);
-                const n = capsOf(r).length;
+                const doms = domainsOf(r).filter(([d]) => d !== hidden);
+                const n = doms.reduce((t, [, c]) => t + c.length, 0);
                 const held = users.filter((u) => u.role === r).length;
                 const mine = grantable.includes(r);
                 return (

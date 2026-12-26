@@ -15,6 +15,7 @@
     "./teams": "./src/teams.mjs",
     "./modules": "./src/modules.mjs",
     "./sa-id": "./src/sa-id.mjs",
+    "./identity-number": "./src/identity-number.mjs",
     "./date-of-birth": "./src/date-of-birth.mjs",
     "./public": "./src/public.mjs",
     "./notifications": "./src/notifications.mjs",

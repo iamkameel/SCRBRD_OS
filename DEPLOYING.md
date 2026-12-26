@@ -5805,6 +5805,137 @@ pasted again. If db/229 or a later file edits one of those six functions, move t
 older app would offer it and be refused.
 <!-- ── end db/230 ── -->
 
+<!-- ── db/231: the ground staff's log ── -->
+#### The ground staff's log (db/231)
+
+`db/231_ground_log.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** The ground staff record what they did to a ground, one tap each: watered,
+  rolled, mown, covers, marked, repaired, fed or sprayed, rain; and tick the match-day list.
+  The director of sport and the office read what was done, when and by whom, on the ground's
+  page, and the office can enter it for them, with both names on the row (Kameel, 25 Dec).
+  No place is taken, and nobody is shown what was not done.
+- **Undo and correct.** Whoever made an entry undoes it until midnight. After that anybody who
+  keeps the ground corrects it: both rows stay. A trigger refuses a delete, the owner's too.
+- **"Keep off until"** is read by the ground's own school on the ground's page, the fixture and
+  the coach's queue. A visiting school reads nothing from the log.
+- **Last rolled, the roller and last mown** on `ground_condition` now follow the log. The routes
+  for a ground's record and a pitch report keep a field that is not sent.
+- Two new tables, both closed to the application; no new capability, role or policy; no
+  existing function changes.
+- Its proof is db/99 §211, `tools/smoke-ground-log.mjs` and `tools/smoke-browser-ground-log.mjs`.
+
+In this order:
+
+1. **Paste it after db/230, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It locks nothing in use. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 231. An older API runs on
+   the pasted schema unchanged.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The log stays, and nobody reads it.
+<!-- ── end db/231 ── -->
+
+<!-- ── db/232: identity numbers sealed ── -->
+#### Identity numbers sealed, and one boy never on the roster twice (db/232)
+
+`db/232_identity_numbers_sealed.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. The design is
+`docs/design/IDENTITY_NUMBERS.md` (Kameel, 24 Dec).
+
+- **A child's number is sealed by the API** with a key the database never holds, in its own table,
+  `player_identity_number`. The first six digits of an SA ID are all anybody reads; nothing of a passport.
+- **One number is one boy.** The same number on a second record at the school is refused at Add a player, on
+  Edit Profile, at a missing date of birth and in the roster import, with who has it. Two boys of one name with
+  two numbers go in, on one birthday too.
+- **The family list's seventh condition:** where a number is on record, a parent is linked at once only when she
+  types the same one.
+- A failed check digit is refused now. A passport or another document can be recorded, or "no number given".
+- **Every comparison and opening is logged** in `identity_number_use`. A leaver's number goes 12 months after he left.
+- The application may no longer write `player.id_number`. The column stays until a later file drops it.
+- Four functions are replaced over a body the file knows, and it stops at one it doesn't:
+  `player_id_number_record`, `player_same_boy_twice`, `family_register_try`, `family_register_claim` (the last two
+  gain two arguments). Its proof is db/99 §212; its walks are `browser-identity-number`, and `identity-keys` for the
+  sealing command (dry, real and again, each key rotated, a missing key).
+
+**Three settings on Render,** named here and never with a value: `SEAL_KEYS`, `SEAL_KEY_CURRENT`,
+`FINGERPRINT_KEYS`. Each key is `id:` and 32 random bytes in base64 (`openssl rand -base64 32`), with one key
+for sealing and a different one for fingerprints. The demo and CI have their own. Keep a paper copy of
+production's with two people: **a lost key loses every sealed number.** The server says at start whether it has them.
+
+**Without them the app works.** A typed number is refused in plain words, nothing is written, and a boy is added
+by his date of birth. The numbers already on file still read as six digits. A key that can't be read is the same
+as none. A different key under an old id is refused, and nothing is written with it.
+
+In this order:
+
+1. **Paste it after db/230, as the schema owner, as one run.** It needs nothing of db/231. It can be pasted again.
+   Between the paste and the deploy, the older app is refused when it sends an ID number.
+2. **Set the three settings,** then **the API and the app** (one deploy).
+3. **Seal what is on file,** from a machine with the same three settings and the owner's `DATABASE_URL`:
+   `node tools/identity-numbers.mjs seal` counts and undoes itself; write its counts in the build record; then
+   `node tools/identity-numbers.mjs seal --commit`. The two counts must agree. It can be run again. Numbers that
+   fail a check are on the office's list, People, "Identity numbers".
+4. **At the next backup drill,** `node tools/identity-numbers.mjs check` against the restored copy.
+
+**To go back,** put the older API and app back: they read and write no sealed number, so an ID number can't be
+recorded until this returns. Nothing is lost while the keys are kept.
+<!-- ── end db/232 ── -->
+
+<!-- ── db/233: the boarding house ── -->
+#### Which boys board, and where (db/233)
+
+`db/233_boarding_house.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
+
+- **What it does.** The school's office (the school administrator) writes down its boarding houses and
+  which boys board in each, full or weekly, by dated rows, from Management, Boarding: one at a time or
+  by pasting its own list. It prints a day sheet for each house on a match day. A boy's own family, and
+  he himself, read "He boards at …". Nobody else reads it: no coach, no other parent, no other school,
+  no support session, not the owner's key, not the pad.
+- **Who puts it right.** The office, on the same page: Change, on the boy. A wrong row is withdrawn and
+  written again, and both are kept. His place ends by itself when the office records that he has left.
+- **Off by default.** Nothing says a word of it until the platform switches on Boarding for that school
+  (Platform home, Modules). A school may hide it again; what it wrote is kept.
+- **When.** After db/230, as the schema owner, as one run. Safe twice. It adds one trigger to
+  `player_departure`. No earlier function or policy is replaced.
+- **Order with the code.** Paste it before the API that goes with it, which lists 233 in
+  `services/api/expected-migrations.json`. An older API runs on it.
+- **To go back,** switch Boarding off, or put the older API and app back.
+- **Proof.** db/99 §213, and the walk `browser-boarding`.
+
+<!-- ── end db/233 ── -->
+
+<!-- ── db/234: the strips of the square ── -->
+#### The strips of the square, and which one a match is on (db/234)
+
+`db/234_ground_strips.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **What it does.** The ground staff put their square down once, strip by strip, and the lanes of
+  their nets; say what each is (in use, being prepared, resting, under repair, winter rest); and
+  choose the strip a match is on. The overs on a strip are counted from the scoring log each time
+  they are asked for, and are kept nowhere. Balls and dates: no bowler, and no child.
+- **Who reads it** (GROUND_STAFF.md §3). Whoever keeps the ground (the ground staff, the director,
+  the office) reads all of it, with who said it. The home coach and the team manager read the
+  strips and their overs, with no name. A scorer, an umpire, a parent, a pupil and the visiting
+  school read nothing. An assistant coach does not either: §3 names the coach and the manager.
+- **A resting strip closes nothing** and refuses nothing. He is told, and it is his to choose. The
+  app gives no figure of its own for rest.
+- **Put right.** A wrong choice is chosen again, and both are kept. A strip is retired, not
+  deleted, and can be brought back; not while a match to come is on it.
+- Two new tables, both closed to the application; no new capability, role or policy; no
+  existing function changes.
+- Its proof is db/99 §214, `tools/smoke-ground-strips.mjs` and `tools/smoke-browser-ground-strips.mjs`.
+
+In this order:
+
+1. **Paste it after db/231, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It locks nothing in use. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 234. An older API runs on
+   the pasted schema unchanged.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The strips stay, and nobody reads them.
+<!-- ── end db/234 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -456,6 +456,9 @@ const HAND_WRITTEN_SINCE_47 = {
   guardian_terms_record: {},
   // db/173: who wrote a boy's ID number, and when, is never public as a whole (N1).
   player_id_number_change: {},
+  // db/232: a child's number, sealed, and who used it. Nothing of either is public, that there is one included.
+  player_identity_number: {},
+  identity_number_use: {},
   // db/176: who tried to record a boy's date of birth and was refused, and when, is never public as a whole.
   player_born_refusal: {},
   // db/180: that a boy left the school, when, why and the office's note, is never public as a whole (N4).
@@ -464,6 +467,8 @@ const HAND_WRITTEN_SINCE_47 = {
   player_born_change_item: {},
   // db/190: which notices a corrected date of birth wrote, and to whom, is never public as a whole (N1).
   player_born_notice: {},
+  // db/233: which house a boy boards in is never public as a whole (N4).
+  boarder: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
   // db/226: that a boy came off hurt in a match, when, and how it ended, is never public as a whole (N2).

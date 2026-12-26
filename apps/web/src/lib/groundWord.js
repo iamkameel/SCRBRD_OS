@@ -4,10 +4,7 @@
  * the server's, word for word, so a parent, a visiting coach, an umpire and the director read the same thing. The one
  * thing decided here is the passing of the time he gave: a page left open says the silence at 07:30, not a minute on.
  */
-import { useSyncExternalStore } from "react";
-import { signedIn } from "./api.js";
-import { profile } from "./session.js";
-import { readOnce } from "./live.js";
+import { sharedRead } from "./sharedRead.js";
 import { saClock, saDate } from "./saTime.js";
 
 /** @typedef {{matchId: string, groundId: string, day: string, wordId: string | null, word: "ready" | "not_yet" | "cant" | "off" | null, sentence: string,
@@ -15,7 +12,6 @@ import { saClock, saDate } from "./saTime.js";
  *   decide: boolean, closureId: string | null}} GroundWord */
 
 export const SILENCE = "No word yet from the ground.";
-const EVERY_MS = 60000;
 
 /** The sentence at `now`. @param {GroundWord} w @param {number} now */
 export function wordAt(w, now) {
@@ -45,35 +41,7 @@ export function toDecide(rows, now) {
 }
 
 // ── The one read ──────────────────────────────────────────────────
-/** @type {{who: string | null, rows: GroundWord[], at: number}} */
-let held = { who: null, rows: [], at: 0 };
-const listeners = new Set();
-let timer = /** @type {any} */ (null);
-let running = /** @type {Promise<void> | null} */ (null);
-
-const who = () => (signedIn() ? profile()?.user?.id ?? null : null);
-
+const READ = /** @type {ReturnType<typeof sharedRead<GroundWord>>} */ (sharedRead("ground_words"));
 /** Read again now: after he says a word, or the school decides. */
-export function refreshGroundWords() {
-  running ??= (async () => {
-    const me = who();
-    if (!me) return;
-    const r = await readOnce("ground_words", "", { fresh: true });
-    // A read that failed leaves what was said standing, with its own time on it.
-    if (who() !== me || (r.error && held.who === me)) return;
-    held = { who: me, rows: r.error ? [] : /** @type {any[]} */ (r.rows), at: Date.now() };
-    for (const f of [...listeners]) f();
-  })().finally(() => { running = null; });
-  return running;
-}
-function subscribe(/** @type {() => void} */ f) {
-  listeners.add(f);
-  if (held.who !== who() || Date.now() - held.at > 5000) refreshGroundWords();
-  if (!timer) { timer = setInterval(refreshGroundWords, EVERY_MS); document.addEventListener("visibilitychange", woken); }
-  return () => { listeners.delete(f); if (!listeners.size) { clearInterval(timer); timer = null; document.removeEventListener("visibilitychange", woken); } };
-}
-/** A phone taken out of a pocket reads at once: its timers slept with it. */
-const woken = () => { if (!document.hidden) refreshGroundWords(); };
-/** @returns {GroundWord[]} */
-export const useGroundWords = () => { const h = useSyncExternalStore(subscribe, () => held); return h.who && h.who === who() ? h.rows : NONE; };
-const NONE = /** @type {GroundWord[]} */ ([]);
+export const refreshGroundWords = READ.refresh;
+export const useGroundWords = READ.use;

@@ -342,12 +342,20 @@ try {
                                           "auth_device_key", "stay_challenge", "stay_switch",
                                           // db/221, the groundsman's words, who let a match stand, and the closures and notices they made;
                                           "ground_word", "ground_word_stand", "ground_word_closure", "ground_word_notice",
+                                          // db/231, the ground staff's log, and what it last wrote on the ground's own record;
+                                          "ground_work", "ground_work_put",
+                                          // db/234, the strips of a square, and which one a match is on;
+                                          "ground_strip", "match_strip",
                                           // db/222, a school's own umpires; db/225, a coach's call on his friendly, on the day.
                                           "school_official", "fixture_day_call",
                                           // db/226: a boy who came off hurt, by its own four functions alone.
                                           "hurt_off",
                                           // db/230: an email address put right, and from what: its own functions and the audit log's.
                                           "account_address_change",
+                                          // db/232: a child's identity number, sealed, and who used it: db/232's definers alone.
+                                          "player_identity_number", "identity_number_use",
+                                          // db/233, a school's boarding houses and which boys board in each.
+                                          "boarding_house", "boarder",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,
                                           // nothing granted to scrbrd_app, read by app_session_begin() and the gates' guard.
                                           "second_step_switch", "second_step_key", "second_step_confirmation",

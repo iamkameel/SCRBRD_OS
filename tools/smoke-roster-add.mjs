@@ -8,6 +8,7 @@
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-roster-add.mjs
  */
+import { sealedNumber, walkKeys } from "./walk-keys.mjs";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
@@ -18,7 +19,7 @@ const WES = "22222222-2222-2222-2222-222222222222";
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.log("  ✗", n); } };
 const group = (t) => console.log("\n" + t);
-const server = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-roster-add" }, stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "smoke-roster-add", ...walkKeys() }, stdio: ["ignore", "pipe", "pipe"] });
 const serverErr = []; server.stderr.on("data", (d) => serverErr.push(d.toString()));
 const api = async (path, { method = "GET", token, body } = {}) => {
   const res = await fetch(BASE + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -84,9 +85,14 @@ try {
          byId.body?.bornFrom === "id_number"
          && (await q(`select to_char(born,'YYYY-MM-DD') b from player where id = $1`, [byId.body.id]))[0].b
               === "2011-04-07");
-      ok("...and the number itself is kept",
-         (await q(`select id_number from player where id = $1`, [byId.body.id]))[0].id_number
-           === "1104075800085");
+      // db/232: sealed, under the server's own keys, and never in the plain column.
+      ok("...and the number itself is kept, sealed",
+         (await sealedNumber(q, byId.body.id)) === "1104075800085"
+         && (await q(`select id_number from player where id = $1`, [byId.body.id]))[0].id_number === null);
+      const again = await add(office, { schoolId: HIL, fullName: "Another Name", teamCode: "U14A", idNumber: "110407 5800 085" });
+      ok("the same number under another name is refused, with who has it",
+         again.status === 409 && again.body?.error === "number_twice" && again.body?.other?.fullName === "Id Only"
+         && (await q(`select count(*)::int c from player where full_name = 'Another Name'`))[0].c === 0, JSON.stringify(again.body));
     }
     ok("a birthday that disagrees with the ID number beside it is refused",
        (await add(head, { schoolId: HIL, fullName: "Clashing", teamCode: "U15A",
@@ -96,12 +102,12 @@ try {
        (await add(head, { schoolId: HIL, fullName: "Bad Id", teamCode: "U15A",
                           idNumber: "123" })).body?.error === "id_number_unreadable");
     {
-      // Not a refusal: older and naturalised numbers fail the checksum, and the
-      // birthday does not depend on it. Accepted, and flagged.
-      const warned = await add(office, { schoolId: HIL, fullName: "Check Digit", teamCode: "U15A",
+      // db/232 (IDENTITY_NUMBERS §2): refused. No number is needed to add a boy, so nobody is held up by one.
+      const wrong = await add(office, { schoolId: HIL, fullName: "Check Digit", teamCode: "U15A",
                                        idNumber: "1104075800089" });
-      ok("a failed check digit is a warning, not a refusal",
-         warned.status === 200 && warned.body?.warning === "id_number_check_digit_failed");
+      ok("a failed check digit is refused, and nothing lands",
+         wrong.status === 422 && wrong.body?.error === "id_number_digit_wrong"
+         && (await q(`select count(*)::int c from player where full_name = 'Check Digit'`))[0].c === 0, JSON.stringify(wrong.body));
     }
 
     ok("a coach cannot — the roster is not his to write", [403, 401].includes((await add(coach, { schoolId: HIL, fullName: "Second Boy", teamCode: "U15A", born: "2011-03-14" })).status));

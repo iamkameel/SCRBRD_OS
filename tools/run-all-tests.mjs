@@ -56,6 +56,9 @@ const SUITES = [
   ["squad-answers","apps/web/test/squad-answers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
+  // db/232: identity numbers sealed. The checks before sealing, and the key ring.
+  ["identity-number", "packages/policy/test/identity-number.test.mjs"],
+  ["key-ring", "services/api/crypto/key-ring.test.mjs"],
   ["dob",      "packages/policy/test/date-of-birth.test.mjs"],
   // db/172: the century in SQL held to sa-id.mjs, on db/99 §147's one list.
   ["sa-id-sql-pin", "packages/policy/test/sa-id-sql-pin.test.mjs"],
@@ -268,6 +271,9 @@ const SUITES = [
   ["ground-names",      "apps/web/test/ground-names.test.mjs"],
   // The ground staff's phone: what it keeps with no signal, and the word's sentence as its time passes (db/221).
   ["ground-kept",       "apps/web/test/ground-kept.test.mjs"],
+  ["ground-log",        "apps/web/test/ground-log.test.mjs"],
+  // The strips of the square, in words, and as his phone has them with no signal (db/234).
+  ["ground-strips",     "apps/web/test/ground-strips.test.mjs"],
   ["hurt-kept",         "apps/web/test/hurt-kept.test.mjs"],
   ["ground-word",       "apps/web/test/ground-word.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in
@@ -456,6 +462,7 @@ const SUITES = [
   // vehicle and a trip, and signing out everywhere. Who is offered, what is
   // asked, the order of the sign-out, and a refusal in words for every code.
   ["guardian-link-screen", "apps/web/test/guardian-link.test.mjs"],
+  ["boarding-list", "apps/web/test/boarding.test.mjs"],
   // A child's family links for the office (account lifecycle slice 3, db/109):
   // the standing line, each kind in words, Revoke offered only where it can
   // work, D14 said before the tap, every refusal held to db/109.

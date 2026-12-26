@@ -10,6 +10,7 @@
     {"route":"/api/family-list/:id/redact","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/familyList.jsx#SchoolFamilyList"},
     {"route":"/api/parent-links/:id","covered":["guardian.link.manage","safeguarding.concern.read"],"roles":["dso","principal","schooladmin"],"component":"apps/web/src/views/parentLinks.jsx#useLinks"},
     {"route":"/api/players/:id/date-of-birth/changes","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/playeredit.jsx#CorrectBirthday"},
+    {"route":"/api/players/:id/identity-number/beside","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/identitynumber.jsx#SideBySide"},
     {"route":"/api/players/:id/leave-preview","covered":["guardian.link.manage"],"roles":["schooladmin"],"component":"apps/web/src/views/playerleave.jsx#RecordLeaving"},
     {"route":"/api/players/:id/own-signin","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/ownsignin.jsx#OfficeOwnSignIn"},
     {"route":"/api/players/:id/parent-links-note","covered":["guardian.link.manage","safeguarding.concern.read"],"roles":["dso","principal","schooladmin"],"component":"apps/web/src/views/parentLinks.jsx#LinkedByOffice"},
@@ -51,6 +52,7 @@
     {"route":"/api/safeguarding/shares/:id","covered":["safeguarding.concern.read"],"roles":["competitionadmin","directorofsport","dso","medical","platformadmin","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/SafeguardingView.jsx#SharedWithMe"},
     {"route":"/api/schools/:id/coming-of-age","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/comingofage.jsx#SchoolComingOfAge"},
     {"route":"/api/schools/:id/date-of-birth/followups","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/afteracorrection.jsx#AfterCorrectionRows"},
-    {"route":"/api/schools/:id/date-of-birth/links","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"none: no screen asks for it"}
+    {"route":"/api/schools/:id/date-of-birth/links","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"none: no screen asks for it"},
+    {"route":"/api/schools/:id/identity-numbers","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/identitynumber.jsx#SchoolNumbers"}
   ]
 }

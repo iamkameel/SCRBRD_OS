@@ -20,6 +20,7 @@
  * It prints names to this terminal and nowhere else. Keep the school's files
  * outside the repository (PILOT_LOAD.md, "Where the lists live").
  */
+import { IDENTITY_MESSAGE, readIdentityNumber, tidyNumber } from "@scrbrd/policy/identity-number";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,18 +156,21 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
     for (const { line, values: v } of rows) {
       const key = norm(v.full_name);
       const alike = players.get(key) ?? [];
-      const hisDob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
+      // db/232: checked as the importer checks it, before it is sealed.
+      const id = readIdentityNumber({ kind: v.id_kind, country: v.id_country, number: v.id_number });
+      const saId = id === null || (id.ok && id.kind !== "sa_id") ? null : v.id_number;
+      const hisDob = resolveBirthDate({ born: v.born, idNumber: saId });
       if (alike.length && (v.different_boy !== "yes" || !hisDob.ok || alike.some((o) => o.born === hisDob.born))) {
         add("error", F, line, "full_name",
             `${v.full_name} is already on line ${alike[0].line}. If this is another boy of the same name, give him his own date of birth and put yes in different_boy.`);
         continue;
       }
       // The importer's own birth-date rule, as a new player meets it.
-      const dob = resolveBirthDate({ born: v.born, idNumber: v.id_number });
+      const dob = resolveBirthDate({ born: v.born, idNumber: saId });
       if (!dob.ok) {
         add("error", F, line, dob.field, BIRTH_DATE_MESSAGE[dob.reason] ?? dob.reason);
-      } else if (dob.warning) {
-        add("warning", F, line, "id_number", BIRTH_DATE_MESSAGE[dob.warning] ?? dob.warning);
+      } else if (id && !id.ok) {
+        add("error", F, line, "id_number", IDENTITY_MESSAGE[id.reason] ?? BIRTH_DATE_MESSAGE[id.reason] ?? id.reason);
       }
       const born = dob.ok ? dob.born : null;
       players.set(key, [...alike, { line, born, name: v.full_name, team: v.team_code ?? null }]);
@@ -175,9 +179,10 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
       // importer; nothing on day one needs them filled.
       if (v.id_number) {
         add("warning", F, line, "id_number",
-            "leave the ID number out: born is enough, and no day-one step reads an ID number");
-        if (ids.has(v.id_number)) add("error", F, line, "id_number", `the same ID number is on line ${ids.get(v.id_number)}`);
-        else ids.set(v.id_number, line);
+            "leave the ID number out: born is enough, and a number is kept only once the server's three keys are set (DEPLOYING.md, db/232)");
+        const number = tidyNumber(v.id_number);
+        if (ids.has(number)) add("error", F, line, "id_number", `the same ID number is on line ${ids.get(number)}`);
+        else ids.set(number, line);
       }
       for (const col of ["email", "phone", "hometown"]) {
         if (v[col]) add("warning", F, line, col, `leave ${col} blank: no day-one step needs a pupil's ${col}`);

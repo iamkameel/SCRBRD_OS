@@ -114,7 +114,9 @@ export function buildRequest(kind, schoolId, f = {}) {
     if (clean(f.child).length < 2) return { ok: false, problem: "Type your child's name, as the school would have it." };
     if (!RELATIONSHIPS.includes(f.relationship)) return { ok: false, problem: "Say how you are related to your child." };
     const born = bornField(f.born);
-    return { ok: true, body: { role: "guardian", schoolId, note: parentNote(f), ...(born ? { born } : {}) } };
+    // db/232: the child's ID number too, if she has it. Compared and dropped, as the date is.
+    const number = clean(f.idNumber) ? { idNumber: clean(f.idNumber), idKind: f.idKind || "sa_id", ...(f.idKind && f.idKind !== "sa_id" ? { idCountry: f.idCountry } : {}) } : {};
+    return { ok: true, body: { role: "guardian", schoolId, note: parentNote(f), ...(born ? { born } : {}), ...number } };
   }
   if (kind === "pupil") {
     // Only an adult still at school asks for a role; under 18 he sends a pupil's claim instead (rule 3).
@@ -133,6 +135,10 @@ export function buildRequest(kind, schoolId, f = {}) {
  * None says anything about a child or an account.
  */
 export const JOIN_WORDS = {
+  id_number_unreadable: "That ID number is not thirteen digits starting with a date of birth.",
+  id_number_digit_wrong: "One digit of the identity number looks wrong. Check it, or leave it out.",
+  id_country_required: "Choose the country that gave the document, or leave the number out.",
+  id_document_unreadable: "A passport or document number is 5 to 20 letters and digits.",
   already_pending: "Your request is already with the school office. No need to send it again. The answer will show on this page.",
   // db/93: the account's own state, said as that and nothing more. It never
   // says why and never names anyone (design SCRBRD-140 phase 2 §4.2).

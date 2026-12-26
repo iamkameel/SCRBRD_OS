@@ -373,6 +373,10 @@ try {
   ok("a second report corrects the first rather than adding to it",
      (await condition(head, { drainageMin: 30 })).status === 200 &&
      (await q(`select count(*)::int as n from ground_condition where ground_id = $1`, [g]))[0].n === 1);
+  const kept = (await q(`select moisture_pct, roller, drainage_min, notes from ground_condition where ground_id = $1`, [g]))[0];
+  ok("...a field left out is kept, not blanked", kept.moisture_pct === 22 && kept.roller === "heavy" && kept.drainage_min === 30 && kept.notes === "Rolled Thursday.", JSON.stringify(kept));
+  await condition(head, { drainageMin: 30, notes: null });
+  ok("...and one sent as nothing is cleared", (await q(`select notes from ground_condition where ground_id = $1`, [g]))[0].notes === null);
   ok("a parent may read it — it says nothing about a person",
      (await api(`/api/read/ground_conditions?groundId=${g}`, { token: parent })).status === 200);
 
