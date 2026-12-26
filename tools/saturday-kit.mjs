@@ -105,6 +105,8 @@ export const text = (page) => page.evaluate(() => {
 /** @type {any} */ let browser = null;
 /** @type {Record<string, any>} */ const P = {};
 const errors = [], jobs = [];
+/** A refusal a walk makes on purpose, by its words: the one thing `finish` does not count. @type {RegExp[]} */
+export const onPurpose = [];
 /** The match, and the person whose job is running: read by the walks, set here alone. @type {any} */
 export let M = "", now = null;
 let shotN = 0;
@@ -240,7 +242,8 @@ export async function finish(threw) {
   await browser?.close().catch(() => {});
   api.kill("SIGKILL");
   await pool.end();
-  ok("no page threw, and nothing a person was offered was refused", errors.length === 0, errors.join(" | "));
+  const wrong = errors.filter((e) => !onPurpose.some((re) => re.test(e)));
+  ok("no page threw, and nothing a person was offered was refused", wrong.length === 0, wrong.join(" | "));
   console.log("\nThe jobs, and the taps each took");
   for (const j of jobs) console.log(`  ${j.ok ? "✓" : "✗"} ${j.who} · ${j.what} · ${j.taps}`);
   if (fail && apiErr.length) console.log(apiErr.join("").slice(-1500));

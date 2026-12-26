@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { WeekLinksPanel } from "./parentLinks.jsx";
+import { FirstAidPageCard } from "./firstaid/PageCard.jsx";
 import { T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
-import { profile } from "../lib/session.js";
+import { profile, schoolsWhere } from "../lib/session.js";
 import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered, CoveredWhere } from "../ui/covered.jsx";
 import { useLive } from "../lib/live.js";
@@ -305,6 +306,9 @@ function SafeguardingLive({ role }) {
         </div>
         <p style={s.meta}>If a child is in danger now, phone SAPS on 10111 or Childline on 116.</p>
       </section>
+
+      {/* db/239: the page she reads before a first-aider can be put on; drawn for the school's own officer alone. */}
+      {isDso && schoolsWhere("safeguarding.authorise").map((x) => <FirstAidPageCard key={x.id} school={x}/>)}
 
       {(isDso || inbox.rows.length > 0) && (
         <section style={s.card} aria-labelledby="sg-inbox-h" data-testid="sg-inbox">

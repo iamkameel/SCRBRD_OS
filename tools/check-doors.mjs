@@ -94,7 +94,6 @@ const NO_READER = {
   bowling_breaches: "the over limits passed, as a list: no screen yet",
   clearance_requirements: "the register already says which checks each person needs",
   memberships: "which sides a boy has been in, by date: no screen yet",
-  band_changes: "who changes age group this year: no screen yet",
   my_terms_due: "her Family page asks for the terms from the read of her children",
 };
 

@@ -6,8 +6,8 @@
  *      decides what it says
  *   2  undo, a corrected ball, an undo that did not hold, a log replaced
  *   3  no name, whoever is batting, bowling, out, hurt or suspended
- *   4  the voice: the phone's own or none, the newest words over the old, and
- *      a broken or missing one that throws nothing and records nothing
+ *   4  the voice: our own recordings, fetched once, the newest words over the
+ *      old, and a broken or missing one that throws nothing and says why
  *
  *   node --import ./tools/register-jsx.mjs apps/web/test/ball-talk.test.mjs
  */
@@ -18,7 +18,8 @@ import {
 import { withoutEvents } from "@scrbrd/sync";
 import { SILENT_KINDS, ballTalk, logTalk, numberWords, scoreWords } from "../src/scorer/ballTalk.js";
 import { foldPad } from "../src/scorer/penalty.js";
-import { SAY_KEY, VOICE_KEY, hush, keepSoundChoice, localVoice, onVoices, soundChoice, primeVoice, speakWords, testVoice, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
+import { tapSound } from "../src/scorer/tapSound.js";
+import { SAY_KEY, hush, keepSoundChoice, loadVoice, soundChoice, speakWords, testVoice, voiceState, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -225,126 +226,76 @@ group("3. No name, ever");
   ok("...nor how he got out, nor that anyone is hurt or suspended", !/hurt|injur|caught|bowled|run out|timed|suspend|stump|absent/i.test(words), words);
 }
 
-group("4. The voice: this phone's own, or none");
+group("4. The voice: SCRBRD's own recordings, through the taps' sound");
 {
-  const V = (lang, localService = true, name = lang) => ({ lang, localService, name, voiceURI: name });
-  let voices = [], calls = [], speaking = false, broken = null;
-  const synth = {
-    getVoices: () => { if (broken === "voices") throw new Error("no"); return voices; },
-    speak: (u) => { if (broken === "speak") throw new Error("no"); calls.push(["speak", u.text, u.voice?.name]); speaking = true; },
-    cancel: () => { if (broken === "cancel") throw new Error("no"); calls.push(["cancel"]); speaking = false; },
-    get speaking() { return speaking; }, pending: false,
+  const table = { "four.": [200, 500], "sixty-two": [800, 600], "for two.": [1500, 400], "one run.": [2000, 500], "this is how it will sound.": [3000, 900], "twelve": [4000, 300], "for one.": [4400, 300] };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let net = "ok", asked = [], started = [], stopped = 0, mode = "allowed", made = 0, /** @type {any} */ phone = null;
+  globalThis.fetch = async (url) => {
+    asked.push(url.split("/").at(-1));
+    if (net === "down") throw new TypeError("no signal");
+    if (net === "slow") await wait(300);
+    const type = net === "page" ? "text/html" : "x";
+    return { ok: true, headers: { get: () => type }, json: async () => table, arrayBuffer: async () => new ArrayBuffer(8) };
   };
-  globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
-  ok("a browser with no speech at all", localVoice() === null && speakWords("Four.") === false);
-  hush(); onVoices(() => {})();
-  globalThis.speechSynthesis = synth;
+  class Sound {
+    constructor() { made += 1; phone = this; this.state = "running"; this.born = Date.now(); this.destination = {}; }
+    get currentTime() { return mode === "stuck" ? 0 : (Date.now() - this.born) / 1000; }
+    resume() { return mode === "held" ? new Promise(() => {}) : Promise.resolve().then(() => { this.state = "running"; }); }
+    createGain() { return { context: this, gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+    createOscillator() { return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+    createBufferSource() {
+      if (mode === "broken") throw new Error("no");
+      return { connect() {}, start: (t, at, ms) => started.push({ t, clip: Object.keys(table).find((k) => Math.abs(table[k][0] / 1000 + 0.105 - at) < 1e-6 && table[k][1] / 1000 === ms) }), stop: () => { stopped += 1; } };
+    }
+  }
+  // The recording: silence, and its opening mark 105 ms in.
+  const track = new Float32Array(24000); track[2520] = 0.8;
+  let decodes = true;
+  globalThis.OfflineAudioContext = class { decodeAudioData(_, yes, no) { if (decodes) yes({ sampleRate: 24000, getChannelData: () => track }); else no(new Error("no")); } };
+  const heard = () => { const h = started.map((s) => s.clip); started = []; return h.join(" | "); };
+  let told = [];
+  const say = async (words, o = {}) => { told = []; speakWords(words, { ...o, onHeard: (yes, why) => told.push([yes, why]) }); await wait(20); };
 
-  voices = [V("en-US"), V("en-GB"), V("en-ZA"), V("af-ZA")];
-  is("South African first", localVoice().name, "en-ZA");
-  voices = [V("en-US"), V("en_GB")];
-  is("...then British, as Android spells it", localVoice().name, "en_GB");
-  voices = [V("de-DE"), V("en-AU")];
-  is("...then any English", localVoice().name, "en-AU");
-  voices = [V("en-ZA", false), V("en-GB", null), V("en-US", true, "English US network"), V("af-ZA"), V("enm")];
-  ok("a network voice is never one, whatever it is called", localVoice() === null);
-  ok("...and with no other, nothing is said", speakWords("Four.") === false && calls.length === 0);
+  hush();
+  ok("nothing is fetched until the voice is chosen", voiceState() === "none" && asked.length === 0 && /downloaded once/.test(voiceWords()), voiceWords());
+  ok("a browser with no Web Audio: said in words, nothing fetched", (await loadVoice()) === false && /cannot make sounds/.test(voiceWords()) && asked.length === 0, voiceWords());
+  globalThis.AudioContext = Sound;
 
-  voices = [V("en-ZA")];
-  ok("it speaks in that voice", speakWords("Four.") && calls.at(-1).join() === "speak,Four.,en-ZA");
-  calls = [];
-  speakWords("One run."); speakWords("Two runs.");
-  ok("a new ball cuts off the old words", calls.map((c) => c.slice(0, 2).join(" ")).join() === "cancel,speak One run.,cancel,speak Two runs.", calls);
+  net = "down";
+  ok("no signal the first time: a plain line, and the taps still sound", (await loadVoice({ asked: true })) === false && /could not be downloaded.*tried again by itself.*taps still sound/.test(voiceWords()), voiceWords());
+  asked = []; await say("Four. Sixty-two for two.");
+  ok("...the next ball says nothing, tells the pad, and does not ask again at once", heard() === "" && told.length === 1 && told[0][0] === false && asked.length === 0, told);
+  net = "page"; ok("the app's page in the file's place is not the voice", !(await loadVoice({ asked: true })) && voiceState() === "failed");
+  net = "ok"; decodes = false; ok("a browser that cannot play it, in words", !(await loadVoice({ asked: true })) && /could not play the voice/.test(voiceWords()), voiceWords());
+  decodes = true; net = "slow"; asked = [];
+  const both = [loadVoice({ asked: true }), loadVoice()];
+  ok("while it comes: Downloading the voice", voiceState() === "loading" && /^Downloading the voice\./.test(voiceWords()), voiceWords());
+  speakWords("One run."); speakWords("Four. Sixty-two for two.");
+  ok("one download, however often it is asked for", (await Promise.all(both)).every(Boolean) && asked.sort().join() === "pad.json,pad.mp3", asked);
+  await wait(20);
+  is("...and the newest words are said as it arrives, not the older", heard(), "four. | sixty-two | for two.");
+  ok("then it is ready, and fetched no more", voiceState() === "ready" && (await loadVoice()) && asked.length === 2);
+
+  speakWords("Four. Sixty-two for two."); await wait(5);
+  const t = started.map((s) => s.t);
+  ok("20 ms inside a sentence, 220 between two", Math.abs(t[1] - t[0] - 0.72) < 1e-6 && Math.abs(t[2] - t[1] - 0.62) < 1e-6, t);
+  heard(); stopped = 0; tapSound("wicket"); speakWords("One run."); await wait(5);
+  ok("a new ball cuts off every piece of the old", stopped === 3, stopped);
+  ok("...on the taps' own sound, once the tap is quiet", made === 1 && started[0].t - phone.currentTime > 0.15 && started[0].t - phone.currentTime < 0.2, started);
+  heard(); await wait(550);
+  await say("One run."); await wait(550);
+  ok("said: no trouble", told.length === 1 && told[0][0] === true && voiceTrouble() === null, told);
+  heard();
 
   const log = [...mid], was = JSON.stringify(log);
-  for (const b of ["voices", "speak", "cancel"]) {
-    broken = b; speaking = true;
-    let threw = false, said = true;
-    try { said = speakWords(logTalk(pad(log), pad([...log, ...stamp([run(4)])]))); hush(); } catch { threw = true; }
-    ok(`a voice broken at "${b}" throws nothing and says so`, !threw && said === false);
-  }
-  ok("...and the log is untouched", JSON.stringify(log) === was);
-  broken = null;
-
-  // A silent phone is found out, and says why in words.
-  const say = synth.speak;
-  const answers = (how) => { synth.speak = (u) => { say(u); setTimeout(() => how(u), 1); }; };
-  answers((u) => { u.onstart(); u.onend(); });
-  let r = await testVoice();
-  ok("the test line is said, and the voice named", r.ok && r.words === "Said it, in en-ZA. Heard nothing? Turn up the media volume, not the ringer." && calls.at(-1)[1] === "Four. Twelve for one.", r.words);
-  answers((u) => u.onerror({ error: "not-allowed" }));
-  r = await testVoice();
-  ok("the browser's refusal, in words", !r.ok && /would not let this page speak/.test(r.words) && voiceTrouble() === r.words, r.words);
-  answers((u) => u.onerror({ error: "interrupted" }));
-  const before = voiceTrouble(); let told = null;
-  speakWords("One run.", { onHeard: (y) => { told = y; } }); await new Promise((d) => setTimeout(d, 10));
-  ok("words cut off by the next ball are no fault", told === null && voiceTrouble() === before);
-  answers(() => {});
-  calls = []; speaking = false;
-  r = await testVoice();
-  ok("never begins: stopped, asked once more, then said so in words", !r.ok && /never began to speak/.test(r.words) && voiceTrouble() === r.words
-     && calls.map((c) => c[0]).join() === "speak,cancel,speak", JSON.stringify([r.words, calls]));
-  let tries = 0;
-  answers((u) => { tries += 1; if (tries === 2) u.onstart(); });
-  calls = []; speaking = false;
-  r = await testVoice();
-  ok("begins only on the second try: said, and no trouble left", r.ok && tries === 2 && voiceTrouble() === null, r.words);
-  // A phone stuck: it says it is speaking, and drops everything until it is cancelled with a pause after it.
-  let stuckTill = Infinity; const cancel = synth.cancel;
-  synth.cancel = () => { cancel(); stuckTill = Date.now() + 100; };
-  synth.speak = (u) => { say(u); if (Date.now() >= stuckTill) setTimeout(() => u.onstart(), 1); };
-  calls = []; speaking = true; stuckTill = Infinity;
-  r = await testVoice();
-  ok("stuck, and deaf to a word straight after a cancel: it comes back by itself", r.ok, JSON.stringify(calls));
-  synth.cancel = cancel;
-  // Fast balls: each cuts off the last, nobody is told the phone is silent, and no old ball is said again.
-  answers(() => {}); calls = []; speaking = false; const alarms = [];
-  for (const w of ["One run.", "Two runs.", "Three runs."]) { speakWords(w, { onHeard: (y) => alarms.push([w, y]) }); await new Promise((d) => setTimeout(d, 900)); }
-  answers((u) => { setTimeout(() => u.onstart(), 1); });
-  speakWords("Four.", { onHeard: (y) => alarms.push(["Four.", y]) }); await new Promise((d) => setTimeout(d, 3200));
-  ok("fast balls cut off the old words, with no false alarm", JSON.stringify(alarms) === '[["Four.",true]]' && calls.filter((c) => c[0] === "speak").length === 4, JSON.stringify([alarms, calls]));
-  hush();
-  // Listed is not downloaded: the next own voice is tried, and the one that spoke is remembered.
-  {
-    const kept = new Map(), was = voices;
-    globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-    voices = [V("en-US", true, "English US network"), V("en-AU", true, "AU"), V("en-GB", true, "GB"), V("en-ZA", true, "ZA"), V("en-GB", false, "Cloud GB")];
-    const works = (...names) => { synth.speak = (u) => { say(u); setTimeout(() => (names.includes(u.voice.name) ? u.onstart() : u.voice.name === "GB" ? u.onerror({ error: "voice-unavailable" }) : 0), 1); }; };
-    const asked = () => calls.filter((c) => c[0] === "speak").map((c) => c[2]).join();
-    works("GB"); calls = []; speaking = false;
-    r = await testVoice();
-    ok("South African never begins: British is tried, and says so", r.ok && asked() === "ZA,GB" && /^Said it, in GB\./.test(r.words), JSON.stringify([asked(), r.words]));
-    ok("...remembered on this device, and first next time", kept.get(VOICE_KEY) === "GB" && localVoice().name === "GB");
-    calls = []; await testVoice(); ok("...so the next ball is said at once", asked() === "GB", asked());
-    works("AU"); calls = []; await testVoice(); const one = asked(); calls = []; await testVoice();
-    ok("two that fail: the third is reached on the next ball, never a network voice", one === "GB,AU" || (one === "GB,ZA" && asked() === "AU"), `${one} / ${asked()}`);
-    ok("...and it is the one kept", kept.get(VOICE_KEY) === "AU" && localVoice().name === "AU", kept.get(VOICE_KEY));
-    works(); calls = []; r = await testVoice();
-    ok("none of them speaks: said in words", !r.ok && voiceTrouble() === r.words, r.words);
-    delete globalThis.localStorage; voices = was;
-  }
-  // The first touch: an iPhone's empty word, which is never something to cut off; nobody else gets one.
-  const as = (userAgent) => Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent, maxTouchPoints: 5 } });
-  synth.speak = say; calls = []; speaking = false;
-  as("Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/140"); primeVoice();
-  ok("no empty word on Android", calls.length === 0);
-  as("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)"); primeVoice(); speakWords("Four.");
-  ok("an iPhone is primed, and the primer still going is not cut off", calls.map((c) => c.slice(0, 2).join(":")).join() === "speak:,speak:Four.", JSON.stringify(calls));
-  hush();
-  synth.speak = say;
-  voices = []; setTimeout(() => { voices = [V("en-ZA")]; }, 300); answers((u) => u.onstart());
-  ok("voices that arrive late are waited for", (await testVoice()).ok);
-  synth.speak = say;
-  voices = [V("en-GB", false)];
-  ok("only a network voice: never used, and said so", /over the internet, and SCRBRD never sends/.test(voiceWords()) && !(await testVoice()).ok);
-  voices = [V("de-DE")];
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent: "Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/140" } });
-  ok("no English voice on an Android phone: what to do", voiceWords() === "Your phone has no English voice of its own. Add one in Settings, General management, Text-to-speech.", voiceWords());
-  delete globalThis.speechSynthesis;
-  ok("a window inside another app, with no speech at all: what to do, and the taps carry on", voiceWords() === "This window can't speak. Open SCRBRD in Chrome to hear the words. The taps still sound here."
-     && (await testVoice()).words === voiceWords(), voiceWords());
-  globalThis.speechSynthesis = synth;
-  voices = [V("en-ZA")];
+  mode = "broken"; let threw = false;
+  try { await say(logTalk(pad(log), pad([...log, ...stamp([run(4)])]))); hush(); } catch { threw = true; }
+  ok("a sound that throws harms nothing, and says so", !threw && told[0]?.[0] === false && JSON.stringify(log) === was, told);
+  mode = "stuck"; let r = await testVoice();
+  ok("a sound that never moves, in words", !r.ok && /did not start/.test(r.words) && voiceTrouble() === r.words, r.words);
+  mode = "allowed"; heard(); await wait(1100); r = await testVoice();
+  ok("the test line, and what to do if nothing was heard", r.ok && heard() === "four. | twelve | for one." && /media volume, not the ringer/.test(r.words) && voiceTrouble() === null, r.words);
 
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
@@ -353,7 +304,7 @@ group("4. The voice: this phone's own, or none");
   keepSoundChoice("taps"); ok("...the taps alone", soundChoice() === "taps");
   keepSoundChoice("off"); ok("...and off leaves nothing behind", soundChoice() === "off" && store.size === 0);
   globalThis.localStorage = { getItem() { throw new Error("private"); }, setItem() { throw new Error("private"); }, removeItem() { throw new Error("private"); } };
-  let threw = false; try { keepSoundChoice("voice"); ok("a private window reads off", soundChoice() === "off"); } catch { threw = true; }
+  threw = false; try { keepSoundChoice("voice"); ok("a private window reads off", soundChoice() === "off"); } catch { threw = true; }
   ok("...and throws nothing", !threw);
 }
 

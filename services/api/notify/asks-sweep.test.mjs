@@ -16,20 +16,20 @@ const timers = () => {
   const t = { fn: () => null, ms: 0, cleared: false, unrefd: false };
   return { t, setInterval: (/** @type {() => any} */ fn, /** @type {number} */ ms) => { t.fn = fn; t.ms = ms; return { unref() { t.unrefd = true; } }; }, clearInterval: () => { t.cleared = true; } };
 };
-const LIFTS = "lift_missed_told()", ASKS = "asks_told($1)";
+const LIFTS = "lift_missed_told()", ASKS = "asks_told($1)", AID = "first_aid_watch()";
 
 {
   /** @type {[string, any[] | undefined][]} */ const asked = [];
   const pool = { query: async (/** @type {string} */ text, /** @type {any[] | undefined} */ params = undefined) => { asked.push([text, params]); return { rows: [{ n: text.includes(LIFTS) ? 1 : 4 }] }; } };
   const w = timers(), s = startAsksSweep(pool, { numbersKept: true, setInterval: w.setInterval, clearInterval: w.clearInterval, log: () => {} });
   const first = await s.first;
-  ok("at the start: the lifts, then everything else", first?.lifts === 1 && first?.asks === 4 && asked.length === 2 && asked[0][0].includes(LIFTS) && asked[1][0].includes(ASKS), JSON.stringify(asked));
-  ok("...saying that numbers can be kept", asked[1][1]?.[0] === true);
+  ok("at the start: the lifts, the first-aiders, then everything else", first?.lifts === 1 && first?.aid === 4 && first?.asks === 4 && asked.length === 3 && asked[0][0].includes(LIFTS) && asked[1][0].includes(AID) && asked[2][0].includes(ASKS), JSON.stringify(asked));
+  ok("...saying that numbers can be kept", asked[2][1]?.[0] === true);
   ok("every five minutes, and it never keeps the process up", w.t.ms === TURN_MS && TURN_MS === 300_000 && w.t.unrefd);
   await w.t.fn(); await w.t.fn();
-  ok("the two turns after ask about lifts alone", asked.length === 4 && asked.slice(2).every(([q]) => q.includes(LIFTS)));
+  ok("the two turns after ask about lifts and first-aiders alone", asked.length === 7 && asked.slice(3).every(([q], i) => q.includes(i % 2 ? AID : LIFTS)));
   await w.t.fn();
-  ok("and the next asks everything again: fifteen minutes", ASKS_EVERY_TURNS === 3 && asked.length === 6 && asked[5][0].includes(ASKS));
+  ok("and the next asks everything again: fifteen minutes", ASKS_EVERY_TURNS === 3 && asked.length === 10 && asked[9][0].includes(ASKS));
   s.stop(); ok("stop() clears it", w.t.cleared);
 }
 {
@@ -38,7 +38,7 @@ const LIFTS = "lift_missed_told()", ASKS = "asks_told($1)";
   const pool = { query: async (/** @type {string} */ text) => { if (text.includes(bad)) throw Object.assign(new Error("Rohan Pillay"), { code: "57P01" }); return { rows: [{ n: 2 }] }; } };
   const w = timers(), s = startAsksSweep(pool, { numbersKept: false, setInterval: w.setInterval, clearInterval: w.clearInterval, log: (m) => logged.push(m) });
   const first = await s.first;
-  ok("lifts that could not be read stop nothing else", first?.lifts === null && first?.asks === 2);
+  ok("lifts that could not be read stop nothing else", first?.lifts === null && first?.aid === 2 && first?.asks === 2);
   ok("the log has the code and nothing the database said", logged.length === 1 && logged[0].includes("57P01") && !logged[0].includes("Rohan"), logged[0]);
   bad = ASKS; await s.sweep(); await s.sweep(); const again = await s.sweep();
   ok("asks that failed are tried at their next turn, and the lifts still go", again?.lifts === 2 && again?.asks === null && logged.length === 2);

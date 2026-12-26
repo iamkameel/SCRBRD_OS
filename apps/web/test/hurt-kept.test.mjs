@@ -7,11 +7,13 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 const shelf = new Map();
-globalThis.localStorage = /** @type {any} */ ({
+// Object.keys() of it is what is kept, as a browser's is.
+globalThis.localStorage = /** @type {any} */ (new Proxy({
   getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); },
-});
-const { dropHurt, forgetHurtInHand, hurtKept, keepHurt, sendHurt, unrefuseHurt } = await import("../src/lib/hurtKept.js");
+}, { ownKeys: (t) => [...Reflect.ownKeys(t), ...shelf.keys()], getOwnPropertyDescriptor: (t, k) => (shelf.has(k) ? { value: shelf.get(k), enumerable: true, configurable: true } : { ...Reflect.getOwnPropertyDescriptor(t, k), enumerable: false }) }));
+const { dropHurt, forgetHurtInHand, hurtKept, keepHurt, keepUndo, sendHurt, unrefuseHurt } = await import("../src/lib/hurtKept.js");
 const { hurtNow, lookWords, todayAt, whenWords } = await import("../src/lib/hurt.js");
+const { TAPS, dropUnless, heldWords, keepSheet, keptSheet, notSaved, sinceOff, stepsNow, tapWords, unsentCount } = await import("../src/lib/firstAid.js");
 const { sideRows } = await import("../src/lib/cockpit.js");
 const { loadMarks, statusOfRows } = await import("../src/lib/loadChip.js");
 const { injuredAnswer, injuredLine } = await import("../src/lib/injury.js");
@@ -104,4 +106,81 @@ test("his parents are rung about him, not chased for an answer; the message for 
   assert.equal(hurtLead("A Boy", fixture), "A Boy came off hurt, v Kearsney College, Sat 26 Dec. Ring a parent:");
   const m = hurtMessage({ sender: "Sipho", team: "U15A", school: "Hilton College", boyFirst: "Adam", fixture });
   assert.equal(m, "Hi, it's Sipho (U15A, Hilton). Please ring me about Adam as soon as you can. We're at the match v Kearsney College, Sat 26 Dec.");
+});
+test("what is tapped of what happened goes to the first-aid door, after his \"off\" and in order (db/239)", async () => {
+  const s = server();
+  keepHurt(ME, { ...HIM, word: "off", aid: true }, 1000);
+  keepHurt(ME, { ...HIM, word: "head", aid: true }, 2000);
+  keepHurt(ME, { ...HIM, word: "back_on", aid: true }, 3000);
+  const off = hurtKept(ME)[0].key;
+  assert.equal(await sendHurt(ME, s.post), 3);
+  assert.deepEqual(s.got.map((g) => `${g.path} ${g.word}`), ["off", "head", "back_on"].map((w) => `/api/matches/m1/first-aid ${w}`));
+  keepUndo(ME, { ...HIM, step: off }, 4000);
+  await sendHurt(ME, s.post);
+  assert.equal(s.got.at(-1).path, `/api/first-aid/steps/${off}/take-back`);
+});
+test("an undo of a tap that never left the phone tells nobody: the tap goes, and a whole \"off\" takes what followed it", async () => {
+  keepHurt(ME, { ...HIM, word: "off", aid: true }, 1000);
+  keepHurt(ME, { ...HIM, word: "ambulance", aid: true }, 2000);
+  keepHurt(ME, { ...MATE, word: "off", aid: true }, 2500);
+  keepUndo(ME, { ...HIM, step: hurtKept(ME)[1].key }, 3000);
+  assert.deepEqual(hurtKept(ME).map((e) => e.word), ["off", "off"]);
+  keepHurt(ME, { ...HIM, word: "head", aid: true }, 4000);
+  keepUndo(ME, { ...HIM, step: hurtKept(ME)[0].key }, 5000);
+  assert.deepEqual(hurtKept(ME).map((e) => e.playerId), [MATE.playerId]);
+});
+test("one that was tried may have landed, so its undo is sent after it", async () => {
+  const s = server(); s.loseAnswer = true;
+  keepHurt(ME, { ...HIM, word: "ambulance", aid: true }, 1000);
+  await sendHurt(ME, s.post);
+  keepUndo(ME, { ...HIM, step: hurtKept(ME)[0].key }, 2000);
+  assert.deepEqual(hurtKept(ME).map((e) => e.word), ["ambulance", "undo"]);
+});
+test("his screen lays what waits over what the server holds; back on is over once he comes off again", () => {
+  const at = (/** @type {number} */ m) => new Date(Date.UTC(2026, 11, 26, 8, m)).toISOString();
+  const held = [{ id: "s1", kind: "off", at: at(0), mayUndo: true }, { id: "s2", kind: "head", at: at(1), mayUndo: true }, { id: "s3", kind: "ambulance", at: at(2), mayUndo: true, undoneAt: at(3) }];
+  const kept = /** @type {any[]} */ ([{ key: "k1", ...HIM, word: "back_on", aid: true, at: Date.parse(at(4)) }, { key: "k2", ...HIM, word: "not_ambulance", aid: true, at: Date.parse(at(5)) }]);
+  assert.deepEqual(stepsNow(held, kept, "m1", "p1").map((s) => `${s.kind}${s.waiting ? " waiting" : ""}`), ["off", "head", "back_on waiting"]);
+  assert.equal(unsentCount(kept, "m1"), 1);
+  const again = stepsNow(held, [...kept, { key: "k3", ...HIM, word: "off", aid: true, at: Date.parse(at(6)) }], "m1", "p1");
+  assert.equal(sinceOff(again).of("back_on"), null);
+  assert.equal(sinceOff(again).of("head"), null);
+  assert.match(lookWords({ offAt: at(0), backAt: null, team: "1XI", steps: [{ kind: "back_on", undoneAt: null }] }), /Went back on, and came off again\.$/);
+  assert.match(lookWords({ offAt: at(0), backAt: null, team: "1XI", steps: [{ kind: "back_on", undoneAt: at(1) }] }), /Did not go back on\.$/);
+});
+test("a first-aider's tap that is refused stays to be read, whichever boy it was; a refused \"No\" says nothing", async () => {
+  const s = server(); s.refuse = "not_permitted";
+  for (const word of /** @type {const} */ (["off", "ambulance", "not_hospital"])) keepHurt(ME, { ...HIM, word, aid: true, duty: true }, 1000);
+  keepUndo(ME, { ...MATE, step: "s9", duty: true }, 2000);
+  keepHurt(ME, { ...MATE, word: "head", aid: true }, 3000);                // the coach's own is on his own page
+  await sendHurt(ME, s.post);
+  assert.deepEqual(notSaved(hurtKept(ME)).map(tapWords), ["Hurt, off", "Ambulance called", "Taking something back"]);
+  assert.deepEqual(notSaved(hurtKept(ME), "m2"), []);
+  assert.equal(unsentCount(hurtKept(ME), "m1"), 0);
+  forgetHurtInHand(); assert.equal(notSaved(hurtKept(ME)).length, 3);       // a closed page loses none of it
+  s.refuse = null; for (const e of notSaved(hurtKept(ME))) unrefuseHurt(ME, e.key);
+  await sendHurt(ME, s.post); assert.equal(notSaved(hurtKept(ME)).length, 0);
+  assert.deepEqual(s.got.map((g) => g.word), ["off", "ambulance", undefined]);
+});
+test("an ambulance and a hospital: the question says what the yes does", () => {
+  for (const word of ["ambulance", "hospital"]) assert.match(/** @type {any} */ (TAPS.find((t) => t.word === word)).asks, /^Record that .+\? His parents, his coach and the school are told\.$/);
+});
+test("why a coach can't take a record back, and whom he asks", () => {
+  const s = (/** @type {string} */ kind, /** @type {any} */ o = {}) => ({ kind, who: "An Aider", ...o });
+  assert.equal(heldWords([s("off"), s("head"), s("ambulance", { undoneAt: "x" }), s("hospital", { who: "Himself", mayUndo: true })]),
+    "An Aider recorded a knock to the head, so you can't take this back. If it is wrong, ask An Aider, the school's medical staff or the director of sport.");
+});
+test("he signs out: the names go from the phone, his and anybody's who had it before; nothing else of the phone's does", async () => {
+  const { signOut } = await import("../src/lib/session.js");
+  const sheet = { closesAt: new Date(Date.now() + 60000).toISOString(), sides: [{ side: "home", mine: true, boys: [{ id: "p1", name: "V Boy", no: 1 }] }] };
+  keepSheet(ME, "m1", sheet); keepSheet("somebody-else", "m2", sheet); shelf.set("scrbrd:theme", "dark");
+  assert.match(JSON.stringify([...shelf]), /V Boy/);
+  signOut();
+  assert.doesNotMatch(JSON.stringify([...shelf]), /V Boy|first-aid/); assert.equal(shelf.get("scrbrd:theme"), "dark");
+  shelf.clear();
+});
+test("the names go from the phone unless his screen is open for that match", () => {
+  const sheet = { closesAt: new Date(Date.now() + 60000).toISOString(), sides: [] };
+  keepSheet(ME, "m1", sheet); dropUnless(ME, ["m1"]); assert.deepEqual(keptSheet(ME, "m1"), sheet);
+  dropUnless(ME, ["m2"]); assert.equal(keptSheet(ME, "m1"), null); assert.equal(shelf.size, 0);
 });

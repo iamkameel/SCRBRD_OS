@@ -1,6 +1,6 @@
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { kindOf } from "../lib/matchDay.js";
 import { PastMatchCard } from "./pastMatch.jsx";
-import { useEffect, useRef, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import { humanDate } from "../lib/format.js";
@@ -43,6 +43,8 @@ import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
 import { APP_MATCHES, appPath, parseAppPath } from "../lib/matchTabs.js";
 import { navigate, usePath } from "../lib/route.js";
 import { cameInto, backTo, openedInside, useCameFrom } from "../lib/backStack.js";
+
+const FirstAiders = lazy(() => import("./firstaid/PutOn.jsx").then((m) => ({ default: m.FirstAiders })));
 
 function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   useTheme();
@@ -306,6 +308,11 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             umpires (db/222). A courtesy; the database decides. */}
         {fresh.live&&holdsCapability(role,"officiating.assign")&&schoolsWhere("officiating.assign").some(s=>s.id===fresh.schoolId)&&(
           <MatchOfficials key={`officials-${fresh.id}`} match={fresh}/>
+        )}
+        {/* A first-aider for this match (db/239), by either school's keeper, or its principal where it has no second
+            one: whoever may record a certificate is asked about first. The database decides. */}
+        {fresh.live&&["officiating.assign","clearance.manage"].some(c=>schoolsWhere(c).some(s=>s.id===fresh.schoolId||s.id===fresh.awaySchoolId))&&(
+          <Suspense fallback={null}><FirstAiders key={`first-aider-${fresh.id}`} match={fresh} ask={!schoolsWhere("officiating.assign").some(s=>s.id===fresh.schoolId||s.id===fresh.awaySchoolId)}/></Suspense>
         )}
         {/* Pro mode (db/170): the side's coach or the office asks, before the
             toss, for the shot and the field on every ball. couldAskProMode()

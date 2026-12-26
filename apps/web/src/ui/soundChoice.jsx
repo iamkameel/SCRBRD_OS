@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { tapSound, testSounds } from "../scorer/tapSound.js";
-import { hush, keepSoundChoice, onVoices, soundChoice, testVoice, voiceTrouble, voiceWords } from "../scorer/voice.js";
+import { hush, keepSoundChoice, loadVoice, onVoice, soundChoice, testVoice, voiceTrouble, voiceWords } from "../scorer/voice.js";
 
 /** The three, and what each does. */
 const CHOICES = [
@@ -11,15 +11,16 @@ const CHOICES = [
 ];
 /** An iPhone's silent switch stops a page's sounds; an Android's ringer does not. */
 const volumeWords = () => (/iphone|ipad/i.test(navigator.userAgent)
-  ? "They follow the media volume. An iPhone on silent stays silent."
-  : "They follow the phone's media volume, not the ringer.");
+  ? "Both follow the media volume. An iPhone on silent stays silent."
+  : "Both follow the phone's media volume, not the ringer.");
 
 const line = () => ({ ...T.role.body, margin: 0, color: T.content.secondary, overflowWrap: "anywhere" });
 
 /**
  * Sound on the scoring pad: Off, Taps, Taps and voice — one choice, kept on
- * this phone, drawn on the pad's speaker button and in Settings. Under it what
- * the phone can do, and two test buttons that say in words what happened: a
+ * this phone, drawn on the pad's speaker button and in Settings. Choosing the
+ * voice fetches it, here too, so it can be done on the school's wifi before the
+ * match. Under it where the voice stands, and two test buttons that say in words what happened: a
  * phone that stays silent is found out here, not in the middle of an over.
  * @param {{level?: "off" | "taps" | "voice", onChoose?: (level: any) => void}} props  with none, it keeps the choice itself
  */
@@ -32,18 +33,13 @@ export function SoundChoice({ level, onChoose }) {
   const [busy, setBusy] = useState(""), [said, setSaid] = useState("");
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; hush(); }; }, []);
-  // The voices can arrive late, and some phones never say so: ask again for a few seconds.
-  useEffect(() => {
-    const look = () => setVoice(voiceWords());
-    look();
-    const again = [500, 1500, 4000].map((ms) => setTimeout(look, ms)), stop = onVoices(look);
-    return () => { again.forEach(clearTimeout); stop(); };
-  }, []);
+  useEffect(() => { const look = () => setVoice(voiceWords()); look(); return onVoice(look); }, []);
+  useEffect(() => { if (value === "voice") loadVoice(); }, [value]);
   const test = async (/** @type {string} */ name, /** @type {() => Promise<{words: string}>} */ run) => {
     setBusy(name); setSaid("");
     const r = await run();
     if (!here.current) return;
-    setVoice(voiceWords()); setSaid(r.words); setBusy("");
+    setSaid(r.words); setBusy("");
   };
   const onKey = (/** @type {any} */ e) => {
     const step = /^Arrow(Down|Right)$/.test(e.key) ? 1 : /^Arrow(Up|Left)$/.test(e.key) ? -1 : 0;
@@ -81,7 +77,7 @@ export function SoundChoice({ level, onChoose }) {
           );
         })}
       </div>
-      <p style={line()} data-testid="sound-can">{voice}</p>
+      <p role="status" style={line()} data-testid="sound-can">{voice}</p>
       {trouble && !said && <p style={{ ...line(), color: T.content.primary }} data-testid="sound-trouble">The last ball was not said aloud. {trouble}</p>}
       <p style={line()}>{volumeWords()} Kept on this phone.</p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>

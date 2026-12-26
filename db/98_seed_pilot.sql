@@ -155,20 +155,16 @@ INSERT INTO injury (id, school_id, player_id, injury_type, severity, date_injure
    'Clinical: scapholunate ligament sprain, immobilised two weeks.',
    'Physio: splint, grip work from week two.');
 
--- Two U13A players and the U14A coach who should hear about one of them.
--- L Mahlangu turns 14 within the notice window and ages out of U13 for next
--- season; J Sithole turns 13 and stays. Without the second, "only the player
--- who ages out is notified" passes by having nothing to reject.
+-- Three U13A players and the U14A coach. Each is under 13 for the season in
+-- hand (AGE_GROUPS_AND_TEAMS §6), whenever the seed is run; a walk that needs a
+-- boy over his side's group makes one.
 INSERT INTO player (id, school_id, team_code, full_name, squad_no, playing_role, born) VALUES
   ('aaaaaaaa-0000-0000-0000-000000000011', '11111111-1111-1111-1111-111111111111', 'U13A',
-   'L Mahlangu', 1, 'allrounder', (current_date + interval '20 days' - interval '14 years')::date),
+   'L Mahlangu', 1, 'allrounder', make_date(age_group_season() - 13, 3, 15)),
   ('aaaaaaaa-0000-0000-0000-000000000012', '11111111-1111-1111-1111-111111111111', 'U13A',
-   'J Sithole', 2, 'batter', (current_date + interval '20 days' - interval '13 years')::date),
-  -- Ages out, but not for another ninety days. Without him the thirty-day
-  -- window is unfalsifiable: widening it to a year changed nothing, because
-  -- there was no candidate between the two bounds to pull in.
+   'J Sithole', 2, 'batter', make_date(age_group_season() - 13, 8, 20)),
   ('aaaaaaaa-0000-0000-0000-000000000013', '11111111-1111-1111-1111-111111111111', 'U13A',
-   'B Khumalo', 3, 'bowler', (current_date + interval '90 days' - interval '14 years')::date);
+   'B Khumalo', 3, 'bowler', make_date(age_group_season() - 13, 5, 26));
 
 -- Cleared only after the LAST player insert: three boys are seeded further
 -- down than the first two blocks, and a reset placed after the second block

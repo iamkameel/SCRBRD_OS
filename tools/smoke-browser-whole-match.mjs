@@ -45,6 +45,7 @@ import { EVENT_COLUMNS } from "../services/api/write/events-api.mjs";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { earsOn, linesHeard } from "./pad-ears.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 
@@ -83,17 +84,6 @@ const browser = await chromium.launch({ ...launchOptions() });
 let ipN = 0;
 /** @typedef {{ctx: import("playwright-core").BrowserContext, page: import("playwright-core").Page, errors: string[], label: string}} Seat */
 const seats = /** @type {Seat[]} */ ([]);
-/** The browser's speech, replaced by one that writes down what it is told. */
-const stubSpeech = () => {
-  const w = /** @type {any} */ (window);
-  w.__said = [];
-  w.SpeechSynthesisUtterance = class { constructor(/** @type {string} */ t) { /** @type {any} */ (this).text = t; /** @type {any} */ (this).volume = 1; } };
-  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
-    getVoices: () => [{ name: "Phone GB", lang: "en-GB", localService: true, voiceURI: "Phone GB", default: true }],
-    speak: (/** @type {any} */ u) => { if (u.text) w.__said.push(u.text); }, cancel: () => {}, speaking: false, pending: false,
-    addEventListener: () => {}, removeEventListener: () => {},
-  } });
-};
 /** One person at one screen. @param {string} label @param {{phone?: boolean, path?: string}} [o] @returns {Promise<Seat>} */
 async function open(label, { phone = true, path = "/app" } = {}) {
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
@@ -101,7 +91,7 @@ async function open(label, { phone = true, path = "/app" } = {}) {
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
-  await page.addInitScript(stubSpeech);
+  await page.addInitScript(earsOn);
   await page.addInitScript(`window.__SCRBRD_LIVE_MS__ = 1000; window.__SCRBRD_SOON_MS__ = 2000; window.__SCRBRD_API_BASE__ = ${JSON.stringify(BASE)};`);
   const errors = /** @type {string[]} */ ([]);
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -206,7 +196,7 @@ try {
     }, root);
     ok(`${what}: every key 44px, 12px words, no sideways scroll`, bad.length === 0, bad.join(" | "));
   };
-  const spoken = async () => /** @type {string[]} */ (await P.evaluate(() => /** @type {any} */ (window).__said));
+  const spoken = async () => /** @type {string[]} */ ((await linesHeard(P)).map((l) => l.words));
   const lastSaid = async () => (await spoken()).at(-1) ?? "";
   /** The pad's board, as a screen reader hears it: "7 for 0, 1.0 overs". */
   const board = async () => ((await P.locator('[role="status"][aria-live]').filter({ hasText: / for \d+, / }).first().textContent().catch(() => "")) || "").trim();
@@ -289,6 +279,7 @@ try {
   const f0 = await waitFor(async () => (await fold(0)).striker != null) ? await fold(0) : null;
   ok("the coach's own side is the list, and his first two are in", f0?.side === "named" && f0.striker === boys[0] && f0.nonStriker === boys[1], JSON.stringify([f0?.side, f0?.striker, f0?.nonStriker]));
   await menu("pad-say");
+  await waitFor(async () => (await spoken()).length > 0);   // the voice is downloaded first
   ok("the pad says each ball from here", /^This is how it will sound/.test(await lastSaid()), await lastSaid());
   await touch("pad-menu");   // a switch keeps the menu open: the same key closes it
 
@@ -536,7 +527,7 @@ try {
 
   const names = [...SIDE.flatMap((n) => n.split(" ")), ...BOWLERS.map((b) => b.split(" ")[1])];
   const heard = (await spoken()).join(" ");
-  ok(`no name was ever said aloud (${(await spoken()).length} sayings)`, heard.length > 0 && !names.some((n) => heard.includes(n)), heard);
+  ok(`no name was ever said aloud (${(await spoken()).length} sayings)`, heard.length > 0 && !names.some((n) => heard.toLowerCase().includes(n.toLowerCase())), heard);
   for (const s of seats) ok(`no page errors (${s.label})`, s.errors.length === 0, s.errors.join(" | "));
 } catch (e) {
   ok(`the whole match walk threw: ${/** @type {Error} */ (e).message?.slice(0, 300)}`, false);

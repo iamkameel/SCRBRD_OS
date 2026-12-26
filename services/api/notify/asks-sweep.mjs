@@ -13,6 +13,10 @@
  * still answers one). It goes first, and whether or not it failed the rest is
  * asked.
  *
+ * AND A MATCH WITH NO FIRST-AIDER NOW, every five too: first_aid_watch() (db/239)
+ * tells the school and the side's coach once when somebody who is down for a
+ * match under way can no longer be its first-aider, whatever the reason.
+ *
  * THE SERVER SAYS WHETHER IDENTITY NUMBERS CAN BE KEPT, each time: with no keys
  * nobody is asked for one, and the thirty days start the first time there are.
  *
@@ -24,7 +28,7 @@
  */
 import { devLoginAsked } from "../dev-login-guard.mjs";
 
-/** Lifts every five minutes; everything else every third turn. */
+/** Lifts and first-aiders every five minutes; everything else every third turn. */
 export const TURN_MS = 5 * 60 * 1000;
 export const ASKS_EVERY_TURNS = 3;
 
@@ -56,8 +60,9 @@ export function startAsksSweep(pool, opts) {
     running = true;
     try {
       const lifts = await ask("missed lifts", "select not_left + not_received as n from lift_missed_told()");
+      const aid = await ask("first-aiders", "select first_aid_watch() as n");
       const asks = turn++ % ASKS_EVERY_TURNS === 0 ? await ask("asks", "select asks_told($1) as n", [opts.numbersKept]) : 0;
-      return { lifts, asks };
+      return { lifts, aid, asks };
     } finally { running = false; }
   };
 

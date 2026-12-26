@@ -20,7 +20,7 @@ Under the keys: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an ext
 
 **Undo**, beside **Dot**, takes back the last ball, even with no signal.
 
-Sound: the speaker under the board, then **Taps** or **Play a test sound**.
+Sound: speaker under the board, **Taps** or **Taps and voice** (first on wifi).
 
 ## The sync pill (under the scoreboard)
 

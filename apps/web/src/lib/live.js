@@ -33,6 +33,7 @@ import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
 import { asSideSeason } from "./sideSeasonRow.js";
 import { asAsk } from "./asks.js";
+import { asOverAge, asSheetOver } from "./seasonMoves.js";
 import { demoReady, scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
 
 /** DB fixture status → the vocabulary the views filter on. */
@@ -1215,8 +1216,10 @@ function asInjuryStatus(r) {
            leftSchool: r.left_school === true ? true : null, live: true };
 }
 
+/** One that has ended, with its steps (db/239 hurt_off_past()). */
+const asHurtPast = (r) => ({ id: r.id, matchId: r.match_id, playerId: r.player_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null, endedAt: r.ended_at, how: r.ended_how, mine: r.mine === true, steps: r.steps ?? [], live: true });
 /** A boy who came off hurt, and what this reader may do about it (db/226 hurt_off_list()). */
-const asHurtOff = (r) => ({ id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
+const asHurtOff = (r) => ({ steps: r.steps ?? [], held: r.held === true, sentence: r.sentence ?? null, id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
   medicalHere: r.medical_here === true, mayLook: r.may_look === true, mayTakeBack: r.may_take_back === true, mayClose: r.may_close === true, closes: r.closes ?? null, parentsTold: r.parents_told === true, live: true });
 
 /**
@@ -1520,6 +1523,8 @@ const ADAPT = {
   emergency_contacts: asContact,
   emergency_contact_count: asContactCount,
   asks_mine: asAsk,
+  band_changes: asOverAge,
+  over_age_sheets: asSheetOver,
   trip_contacts: asContact,
   trip_manifest_state: (/** @type {any} */ r) => ({ state: r.state, onSheet: r.on_sheet, nobodyToRing: r.nobody_to_ring, opensOn: r.opens_on }),
   school_drivers: (/** @type {any} */ r) => ({ id: r.id, name: r.name, school: r.school_id }),
@@ -1593,6 +1598,7 @@ const ADAPT = {
   injury_reviews: asInjuryReview,
   injury_worklist: asWorkItem,
   hurt_off: asHurtOff,
+  hurt_off_past: asHurtPast,
   my_children: asChild,
   child_sheets: asChildSheet,
   my_links: asLink,

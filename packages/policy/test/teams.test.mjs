@@ -15,7 +15,7 @@ import {
   teamsForLevel, teamCodeCheck, AGE_GROUPS, LEVELS,
   ageAtCutoff, cutoffFor, CUTOFF_MONTH, CUTOFF_DAY,
   seasonYearFor, seasonLabel, SEASON_SPANS_NEW_YEAR, SEASON_START_MONTH,
-  bandChangeAhead,
+  ageGroupOf, seasonInHand, sideForGroup,
 } from "../src/teams.mjs";
 
 let pass = 0, fail = 0;
@@ -78,112 +78,53 @@ group("E. Sorted the way a team sheet is read");
 }
 
 // ── F. Eligibility is an upper bound ─────────────────────
-group("F. U14 means fourteen AND UNDER");
-ok("a fourteen-year-old plays U14", isEligible(14, "U14A") === true);
-ok("a twelve-year-old may play up", isEligible(12, "U14A") === true);
-ok("a fifteen-year-old may not play down", isEligible(15, "U14A") === false);
+group("F. U14 means under 14 when the year began");
+ok("a boy whose group is U14 plays U14", isEligible(14, "U14A") === true);
+ok("a younger boy may play up", isEligible(12, "U14A") === true);
+ok("a boy whose group is U15 may not play down", isEligible(15, "U14A") === false);
 ok("an open team has no age limit", isEligible(19, "1XI") === true);
-// born is masked behind player.pii.read. A caller who may not read a date of
+// born is masked behind player.age.read. A caller who may not read a date of
 // birth must not be handed an eligibility answer computed from one.
-ok("an unknown age answers null, not false", isEligible(null, "U14A") === null);
+ok("an unknown group answers null, not false", isEligible(null, "U14A") === null);
 ok("an unparseable team answers null", isEligible(14, "rubbish") === null);
 
-// ── F2. The cut-off, and the calendar it depends on ──────
+// ── F2. The day it is read, and the group it gives ──────
 //
-// Age is measured at 1 JANUARY of the year of the match. That is confirmed
-// convention, and this block exists because the rule is only safe given a fact
-// about the South African school calendar that is nowhere in the code:
-//
-//   THE SCHOOL YEAR IS THE CALENDAR YEAR. Four terms, January to December.
-//   Cricket is played in Term 1 (Jan–Mar) and Term 4 (Oct–Dec) OF THE SAME
-//   SCHOOL YEAR.
-//
-// So `the year of the match` and `the school year` are the same number, and a
-// side cannot change age band part-way through a season. In a country whose
-// season runs September to March the identical code would be wrong, and wrong
-// in the dangerous direction — every boy a year younger than he is for the
-// first half of the season.
-//
-// None of this was tested. The function the whole eligibility rule lives in
-// had no unit test at all; the only coverage was the database trigger, which
-// derives the same date by a different route and could have agreed with it
-// while both were wrong.
-group("F2. Age is measured at 1 January of the school year");
+// Once, on 1 January. The school year is the calendar year, cricket in Terms 1
+// and 4 of the same one, so his group is the season's year less his birth year
+// and no side changes during it. db/99 §220 asks the database the same table.
+group("F2. A school's age groups: the season's year less his year of birth");
 {
-  const born = (/** @type {string} */ s) => new Date(s + "T00:00:00Z");
-  const on   = (/** @type {string} */ s) => new Date(s + "T00:00:00Z");
-
-  ok("the cut-off is the first of January",
-     CUTOFF_MONTH === 1 && CUTOFF_DAY === 1);
-  ok("cutoffFor names that date in the given year",
-     cutoffFor(2026).toISOString().startsWith("2026-01-01"));
-
-  // A boy who turns 14 in March is 13 on 1 January and plays U13 all year —
-  // in Term 1 BEFORE the birthday and in Term 4 after it. Two terms, one
-  // school year, one answer.
-  ok("Term 1, before the birthday: 13",
-     ageAtCutoff(born("2012-03-15"), on("2026-02-14")) === 13);
-  ok("Term 4, after the birthday: still 13",
-     ageAtCutoff(born("2012-03-15"), on("2026-10-10")) === 13);
-  ok("...so he is U13-eligible in both terms",
-     isEligible(ageAtCutoff(born("2012-03-15"), on("2026-02-14")), "U13A") === true &&
-     isEligible(ageAtCutoff(born("2012-03-15"), on("2026-10-10")), "U13A") === true);
-
-  // The band DOES change between school years, and that is the point of the
-  // thirty-day notice: Term 4 of one year and Term 1 of the next are different
-  // age groups, so the U14 coaches must have seen him before December.
-  ok("the next school year moves him up",
-     ageAtCutoff(born("2012-03-15"), on("2027-02-14")) === 14);
-  ok("...and out of the side he was in",
-     isEligible(ageAtCutoff(born("2012-03-15"), on("2027-02-14")), "U13A") === false);
-
-  // The boundaries of the cut-off itself.
-  ok("born ON the cut-off is that age exactly",
-     ageAtCutoff(born("2013-01-01"), on("2026-06-01")) === 13);
-  ok("born the day after is a year younger",
-     ageAtCutoff(born("2013-01-02"), on("2026-06-01")) === 12);
-  ok("born the day before is a year older",
-     ageAtCutoff(born("2012-12-31"), on("2026-06-01")) === 13);
-
-  // born is masked behind player.age.read. A caller without it gets NULL and
-  // must not be handed an age derived from nothing.
-  ok("an unknown date of birth answers null", ageAtCutoff(null, on("2026-06-01")) === null);
-  ok("an unparseable date of birth answers null",
-     ageAtCutoff(born("not-a-date"), on("2026-06-01")) === null);
-  ok("an unparseable match date answers null",
-     ageAtCutoff(born("2012-03-15"), new Date("rubbish")) === null);
+  ok("the day is the first of January", CUTOFF_MONTH === 1 && CUTOFF_DAY === 1 && cutoffFor(2026).toISOString().startsWith("2026-01-01"));
+  // AGE_GROUPS_AND_TEAMS §1.2, season 2027: born, group, may he play U13, U14, U15.
+  for (const [born, own, u13, u14, u15] of /** @type {[string, number, boolean, boolean, boolean][]} */ ([
+    ["2012-01-01", 15, false, false, true], ["2012-01-02", 15, false, false, true], ["2012-02-29", 15, false, false, true],
+    ["2012-06-15", 15, false, false, true], ["2012-08-15", 15, false, false, true], ["2012-12-31", 15, false, false, true],
+    ["2013-01-01", 14, false, true, true], ["2013-01-02", 14, false, true, true], ["2013-12-31", 14, false, true, true],
+    ["2014-01-02", 13, true, true, true]])) {
+    const terms = ["2027-02-14", "2027-10-10"].map((d) => ageGroupOf(born, d));
+    ok(`born ${born}: U${own} in Term 1 and in Term 4 of 2027`, terms.every((g) => g === own));
+    ok(`...U13 ${u13}, U14 ${u14}, U15 ${u15}`, isEligible(own, "U13A") === u13 && isEligible(own, "U14A") === u14 && isEligible(own, "U15A") === u15);
+  }
+  let bad = 0, n = 0;
+  for (let d = Date.UTC(2005, 0, 1); d <= Date.UTC(2020, 11, 31); d += 86400000)
+    for (let y = 2027; y <= 2030; y += 1) { n += 1; if (ageGroupOf(new Date(d), `${y}-03-01`) !== y - new Date(d).getUTCFullYear()) bad += 1; }
+  ok(`every day of birth 2005 to 2020 in seasons 2027 to 2030 (${n})`, n > 20000 && bad === 0);
+  ok("his age on the day is still his age", ageAtCutoff("2012-06-14", "2027-06-01") === 14 && ageAtCutoff("2012-01-01", "2027-06-01") === 15);
+  ok("29 February: 14 on 1 January 2027 and 15 on 1 January 2028", ageAtCutoff("2012-02-29", "2027-06-01") === 14 && ageAtCutoff("2012-02-29", "2028-06-01") === 15);
+  ok("an unknown date of birth answers null", ageGroupOf(null, "2027-06-01") === null && ageAtCutoff(null, "2027-06-01") === null);
+  ok("an unparseable date answers null", ageGroupOf("not-a-date", "2027-06-01") === null && ageGroupOf("2012-03-15", new Date("rubbish")) === null);
 }
 
-// ── F2b. Born on 29 February (db/177) ────────────────────
-//
-// The trigger built his birthday in the match's year with make_date(), which
-// raised for 29 February in a year without one, so he could not be put on an
-// age side's sheet; db/177 reads his age as age() does. The client never
-// built that date (it compares month and day), so it already answered. This
-// pins that it answers what the trigger now does, and that bandChangeAhead()
-// names the birthday the ageing-up view now names: 1 March in a year without a
-// 29 February, 29 February in a leap year.
-group("F2b. A boy born on 29 February has an age in every year");
+// ── F2b. Who moves up, and to what ───────────────────────
+group("F2b. The season in hand, and the side suggested");
 {
-  const d = (/** @type {string} */ s) => new Date(s + "T00:00:00Z");
-  const day = (/** @type {{birthday: Date} | null} */ c) => c ? c.birthday.toISOString().slice(0, 10) : null;
-  const a27 = ageAtCutoff(d("2012-02-29"), d("2027-06-01"));
-  const a28 = ageAtCutoff(d("2012-02-29"), d("2028-06-01"));
-  ok("14 on 1 January 2027, a year without a 29 February", a27 === 14);
-  ok("15 on 1 January 2028, a leap year", a28 === 15);
-  ok("...each the age of the boy born the day after him",
-     ageAtCutoff(d("2012-03-01"), d("2027-06-01")) === a27 && ageAtCutoff(d("2012-03-01"), d("2028-06-01")) === a28);
-  ok("2027: U14 takes him, U13 does not", isEligible(a27, "U14A") === true && isEligible(a27, "U13A") === false);
-  ok("2028: U15 takes him, U14 does not", isEligible(a28, "U15A") === true && isEligible(a28, "U14A") === false);
-
-  const c27 = bandChangeAhead("2012-02-29", "U14A", d("2027-02-10"));
-  ok("in 2027 his birthday is 1 March, and he ages out of U14",
-     day(c27) === "2027-03-01" && c27?.nextBand === 15);
-  const c28 = bandChangeAhead("2012-02-29", "U15A", d("2028-02-10"));
-  ok("in 2028 it is 29 February, and he ages out of U15",
-     day(c28) === "2028-02-29" && c28?.nextBand === 16);
-  ok("after it in 2028, the next is 1 March 2029",
-     day(bandChangeAhead("2012-02-29", "U15A", d("2028-03-05"))) === "2029-03-01");
+  const at = (/** @type {string} */ d) => { const s = seasonInHand(new Date(`${d}T12:00:00+02:00`)); return `${s.season}${s.ahead ? " ahead" : ""}`; };
+  ok("until 1 December it is this year's; from 2 December the next", at("2026-12-01") === "2026" && at("2026-12-02") === "2027 ahead" && at("2026-12-31") === "2027 ahead" && at("2027-01-01") === "2027");
+  ok("his own group, the same letter", sideForGroup(14, "U13C").join() === "U14C" && sideForGroup(15, "U14").join() === "U15");
+  ok("two groups up, where his age says so", sideForGroup(16, "U14A").join() === "U16A");
+  ok("above U16, every open side", sideForGroup(17, "U16A").join() === "1XI,2XI,3XI" && sideForGroup(17, "U16A", { openSides: 2 }).length === 2);
+  ok("nobody who is not over it, and nobody from an open side", !sideForGroup(14, "U14A").length && !sideForGroup(12, "U14A").length && !sideForGroup(19, "1XI").length && !sideForGroup(null, "U14A").length);
 }
 
 // ── F3. A club season is named for two years, and keeps time differently ──
@@ -238,9 +179,9 @@ group("F3. Above school, the season straddles the new year");
      ageAtCutoff(B, on("2025-10-10"), "club"));
 
   // The direction of the error, if a school rule were used for a club season.
-  ok("the school rule would let a 14-year-old pass an under-13 check in spring",
-     isEligible(ageAtCutoff(B, on("2025-10-10"), "school"), "U13A") === true &&
-     isEligible(ageAtCutoff(B, on("2025-10-10"), "club"),   "U13A") === false);
+  ok("the school rule would let a boy who is U15 at his club pass an under-14 check in spring",
+     isEligible(ageGroupOf(B, on("2025-10-10"), "school"), "U14A") === true &&
+     isEligible(ageGroupOf(B, on("2025-10-10"), "club"),   "U14A") === false);
 
   // A winter date is off-season, and falls to the season just ended.
   ok("a June date belongs to the season ending that year",
@@ -260,8 +201,7 @@ group("F2. At 00:30 on 1 January in South Africa it is the new year, though UTC 
   ok("...and the last minute of the old year is the old year's", seasonYearFor(new Date("2026-12-31T23:59:00+02:00")) === 2026);
   ok("a bare day keeps its year at both ends", seasonYearFor("2027-01-01") === 2027 && seasonYearFor("2026-12-31") === 2026);
   ok("a boy born on 1 January 2013 is 14 at that cut-off", ageAtCutoff("2013-01-01", night) === 14);
-  // The notice reads the clock too, and its answer was already right that night: the next birthday is found either way.
-  ok("a birthday later in the year is this year's", bandChangeAhead("2013-06-10", "U13A", night)?.birthday.getUTCFullYear() === 2027);
+  ok("...and U14 all that year, with his birth year", ageGroupOf("2013-01-01", night) === 14);
 }
 
 // ── G. Enumerating a level ───────────────────────────────

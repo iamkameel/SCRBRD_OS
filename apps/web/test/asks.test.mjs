@@ -23,6 +23,10 @@ ok("two schools: each says which", askRows([A(), A({ school_id: "s2", school_nam
 const own = askRows([A({ kind: "clearance_own", why: "own", children: [], due_on: "2026-12-01", overdue: true })])[0];
 ok("his own clearance: when, and that he can't record it", own.fact === "Your clearance has run out" && own.under === "1 Dec 2026" && /Nobody records their own/.test(own.how) && !own.door, own);
 ok("the office's: one tap to the register", askRows([A({ kind: "clearance_keep", why: "schooladmin", n: 2, children: [] })])[0].door?.fix === "register");
+const over = askRows([A({ kind: "over_age", n: 9, due_on: null })])[0];
+ok("over his side's age group: the office's one tap to Season", over.fact === "9 boys are over their side's age group" && over.door?.fix === "season" && askLink({ id: "n", type: "system", subjectKind: "system", title: "Boys are over their side's age group" }, { persona: null, nav: ["record"] })?.to === "record", over);
+const up = askRows([A({ kind: "moving_up", why: "coach", due_on: null })])[0];
+ok("the coach is told who, that the office moves him, and opens no office page", /moves up an age group/.test(up.fact) && /office moves him/.test(up.how) && up.door === null && up.boys.length === 1, up);
 ok("a kind this app does not know, and anything medical, draws nothing", askRows([A({ kind: "review" }), A({ kind: "hurt" }), A({ kind: "constructor" }), A({ n: 0 })]).length === 0);
 ok("nothing asked, or not read yet, is no row", askRows([]).length === 0 && askRows(/** @type {any} */ (null)).length === 0);
 

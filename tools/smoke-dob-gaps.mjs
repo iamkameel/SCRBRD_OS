@@ -475,7 +475,7 @@ try {
   // account, his mother's link, a coming U16A sheet: corrected to twenty and
   // a half, the preview says what the save does, and writes nothing.
   const PREV = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
-                         values ($1, 'U16A', 'Fake Preview Oneninety', 190, 'batter', (sa_today() - interval '16 years 6 months')::date)
+                         values ($1, 'U16A', 'Fake Preview Oneninety', 190, 'batter', make_date(age_group_season() - 16, 1, 2))
                          returning id`, [HIL]))[0].id;
   await q(`insert into app_user (school_id, email, name, role, player_id) values ($1, 'fake.preview.boy@example.invalid', 'Fake Preview Boy', 'player', $2)`, [HIL, PREV]);
   await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at,
@@ -525,7 +525,7 @@ try {
   }
   const held = (saved.body?.followups ?? []).find((f) => f.what === "limits_held");
   ok("his bowling limits hold until the office says", (await q(`select age_band from bowling_directive_for($1)`, [PREV]))[0].age_band
-     === (await q(`select age_band((sa_today() - interval '16 years 6 months')::date) b`))[0].b);
+     === (await q(`select age_band(make_date(age_group_season() - 16, 1, 2)) b`))[0].b);
   const follows = await settle(held?.itemId, registrar, { how: "seen" });
   ok("...\"His limits follow the corrected date\"", follows.status === 200
      && (await q(`select age_band from bowling_directive_for($1)`, [PREV]))[0].age_band === "open", JSON.stringify(follows.body));

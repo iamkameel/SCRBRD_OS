@@ -6063,6 +6063,76 @@ In this order:
 **To stop it,** set `SCRBRD_ASKS=off` on the server and restart it. Notices already sent stay until they expire.
 <!-- ── end db/238 ── -->
 
+<!-- ── db/239: a first-aider, for one match ── -->
+#### A first-aider, for one match (db/239)
+
+`db/239_first_aider.sql` (#587). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. `docs/design/FIRST_AIDER.md`, slice 1.
+
+- **Off at every school until its own safeguarding officer agrees** to the page under Safeguarding,
+  with the school's own sentence on a knock to the head in it. She takes it back there, at once.
+- **The director of sport or sports administrator puts an adult down for one match,** from "People
+  at this match", two at the most for each school. Nobody goes on without a first-aid certificate the school has seen that covers
+  every day of it. The principal may where the school has fewer than two of them.
+- **From two hours before play to two hours after,** he reads the names on both sheets and taps what
+  happened to a boy of that school. "Hurt, off" is the same record the coach makes (db/226). No
+  words, no diagnosis, no phone number. He holds no role. While the match is being scored his hours go
+  on, to midnight at the latest.
+- **The coach and team manager get the same buttons** on the record they already see, and may take
+  back the first-aider's "Hurt, off" that day, but not over another adult's knock to the head,
+  ambulance or hospital: whoever said it may that day, and the medical staff or the director of sport
+  until the end of the next.
+- **Taken off by the safeguarding officer,** he is off every match of the school's for the season and
+  can't be put on again until she allows it, under Safeguarding.
+- **The server asks every five minutes** (`first_aid_watch()`, in the sweep of db/238, and off with it)
+  whether somebody down for a match under way can still be its first-aider. If not, the director and
+  the side's coach are told once.
+- **A record that has ended is still read,** with its steps, by whoever read it while it stood
+  (`hurt_off_past()`): a side's coach those of this season, and older ones only of a boy in his side today.
+- Three tables, closed to the application: `safeguarding_register`, `match_first_aider`,
+  `hurt_off_step`. One trigger on `hurt_off` keeps each going off and return; one on `auth_identity`
+  links him at his first sign-in. Four bodies change, each only from the body it knows:
+  `adult_clearance_stamp()`, `hurt_off_say()`, and `injury_writer_is_family()` and `hurt_off_carers()`,
+  which ask about family of both records of a boy entered twice (db/236). It writes a step for each `hurt_off` row there already. No capability, role or policy changes.
+- Its proof is db/99 §219 and `tools/smoke-browser-first-aid.mjs`.
+
+In this order:
+
+1. **Paste it after db/236, as the schema owner, as one transaction, all of it or none:** the SQL Editor with the
+   whole file in one run, or `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time.
+   It does not lean on 237 or 238. It can be pasted again. db/235 pasted again after it stops and changes nothing.
+2. **The API**, whose `services/api/expected-migrations.json` lists 239.
+3. **The app** (the same deploy). An older app shows none of it.
+
+**To go back,** put the older API and app back. The coach's own tap goes on as before.
+<!-- ── end db/239 ── -->
+
+<!-- ── db/240: the age rule ── -->
+#### The age rule: under 14 is not yet 14 when the year began (db/240)
+
+`db/240_age_rule.sql` (#587). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. To be live before the first match of 2027.
+
+- **At a school a boy's age group is the season's year less his year of birth** (Kameel, 26 Dec 2026):
+  born in 2012, U15 for all of 2027. SCRBRD let him play U14. A fixture dated in 2026 is read as before,
+  and nothing already played is looked at again.
+- **Nobody is moved.** The paste says how many boys at each side are over its group. The office is asked
+  each week, and moves them on School, Record, Season; the side's coach is told once. A boy already on a
+  coming sheet he is now too old for stays on it until a person takes him off, and the coach of that side,
+  at home or away, is asked to. If he is its captain, the mark comes off with him.
+- **From 2 to 31 December the lists and the asks are about next year** and say so: he may still play this December.
+- **Names switched off by age group** are carried up one group, once, and the office is told in a notice.
+  No name hidden today is shown.
+- **No bowling limit moves.** The file takes every boy's limits before and after, and stops if one differs.
+- Its proof is db/99 §220, `tools/smoke-eligibility.mjs` and `tools/smoke-browser-ages.mjs`.
+
+In this order:
+
+1. **Paste it after db/238, as the schema owner, outside a match, as one transaction, all of it or none:** the SQL Editor with the
+   whole file in one run, or `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time.
+   It can be pasted again. After it, db/47, db/177, db/188, db/190 and db/238 are not to be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 240. Until they are
+   up, the old app reads the list of boys changing group and gets an error; no screen drew it.
+<!-- ── end db/240 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

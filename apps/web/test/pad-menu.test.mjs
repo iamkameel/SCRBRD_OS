@@ -24,7 +24,7 @@ const itemOf = (s, id) => padMenuGroups(s).flatMap((g) => g.items).find((i) => i
 const inn = (over = {}) => ({ runs: 87, wickets: 3, complete: false, sealed: false, freeHits: true, ...over });
 const base = { inn: inn(), superOver: false, stopped: false, practice: false, pilot: false, fixture: true, bookFlagged: false,
   keeper: "S Naidoo", offStrike: "B Cole", suspensions: 0, basic: true, pro: false, basicHint: "One tap a ball.",
-  say: { on: false, voice: true } };
+  say: { on: false, trouble: null } };
 const PHONE = "This phone: pad-basic-scoring pad-pro-mode pad-say pad-display";
 const FIELD = "On the field: pad-changed-ends pad-retire-hurt pad-keeper pad-not-boundary pad-penalty pad-short-run pad-suspend";
 
@@ -43,10 +43,9 @@ group("First innings of a fixture");
   ok("...the two ways of scoring are switches, Basic on", itemOf(base, "pad-basic-scoring").checked === true && itemOf(base, "pad-pro-mode").checked === false);
   ok("...Basic Scoring's hint is the pad's own", itemOf(base, "pad-basic-scoring").hint === "One tap a ball.");
   ok("...Say each ball is a switch, off", itemOf(base, "pad-say").checked === false && !itemOf(base, "pad-say").disabled);
-  ok("...on when it is on", itemOf({ ...base, say: { on: true, voice: true } }, "pad-say").checked === true);
-  const dumb = itemOf({ ...base, say: { on: false, voice: false } }, "pad-say");
-  ok("...no voice of the phone's own: it stays off, says so, and is not a dead switch", !dumb.disabled && dumb.checked === false
-     && dumb.hint === "There is no voice of this phone's own to say them here. Tap for why.");
+  ok("...on when it is on", itemOf({ ...base, say: { on: true, trouble: null } }, "pad-say").checked === true);
+  const coming = itemOf({ ...base, say: { on: true, trouble: "Downloading the voice." } }, "pad-say");
+  ok("...on while the voice is still coming, and says so: never greyed out", !coming.disabled && coming.checked === true && coming.hint === "Downloading the voice.");
   ok("...and the demo has none", !itemOf({ ...base, demo: true }, "pad-say"));
   ok("...Display and feel is an action, not a switch", itemOf(base, "pad-display").checked === undefined);
 }
@@ -178,7 +177,7 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-suspend-report": '{close();setModal("suspendReport");}',
     "pad-practice-weather": '{close();setModal("practiceWeather");}',
     "pad-practice-save": "{close();saveScorecard();}",
-    "pad-say": '{if(talk.on)talk.choose("taps",inn);else if(talk.hasVoice())talk.choose("voice",inn);else{close();setModal("sound");}}',
+    "pad-say": 'talk.choose(talk.on?"taps":"voice",inn)',
     "pad-display": '{close();setModal("display");}',
   };
   for (const [id, h] of Object.entries(HANDLERS)) ok(`${id}: ${h}`, body.includes(`"${id}":()=>${h},`));

@@ -143,6 +143,7 @@ import { kitRoutes } from "./write/kit-api.mjs";
 import { workloadRoutes } from "./write/workload-api.mjs";
 import { loadRoutes } from "./write/load-api.mjs";
 import { injuryRoutes } from "./write/injury-api.mjs";
+import { firstAidRoutes } from "./write/first-aid-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
 import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
 import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
@@ -751,6 +752,7 @@ const kit = kitRoutes({ pool, secret: SECRET });
 const workload = workloadRoutes({ pool, secret: SECRET });
 const load = loadRoutes({ pool, secret: SECRET });
 const injuries = injuryRoutes({ pool, secret: SECRET });
+const firstAid = firstAidRoutes({ pool, secret: SECRET });
 const rosterAdd = rosterAddRoutes({ pool, secret: SECRET, numbers });
 const training = trainingRoutes({ pool, secret: SECRET });
 // A publish or withdrawal drops the public cache's entry before it answers,
@@ -1358,6 +1360,18 @@ const PLAYER_ROUTES = [
   // Hurt, off the field (db/226): said from the match, and how it ends.
   [/^\/api\/matches\/([^/]+)\/hurt$/,                  "POST", injuries.hurtSay, "injuries"],
   [/^\/api\/hurt\/([^/]+)\/end$/,                      "POST", injuries.hurtEnd, "injuries"],
+  // A first-aider for one match (db/239). Not module-gated: each function asks Injuries itself, and a person can always be taken off.
+  [/^\/api\/first-aid\/mine$/,                        "GET",  firstAid.mine],
+  [/^\/api\/matches\/([^/]+)\/first-aid$/,            "GET",  firstAid.sheet],
+  [/^\/api\/matches\/([^/]+)\/first-aid$/,            "POST", firstAid.say],
+  [/^\/api\/first-aid\/steps\/([^/]+)\/take-back$/,   "POST", firstAid.takeBack],
+  [/^\/api\/first-aiders\/([^/]+)\/understood$/,      "POST", firstAid.understood],
+  [/^\/api\/first-aiders\/([^/]+)\/take-off$/,        "POST", firstAid.takeOff],
+  [/^\/api\/first-aiders\/([^/]+)\/put-right$/,       "POST", firstAid.putRight],
+  [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "GET",  firstAid.school],
+  [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "POST", firstAid.putOn],
+  [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "GET",  firstAid.page],
+  [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "POST", firstAid.answer],
   // A boy joins the roster one at a time, under the same authority as the
   // bulk CSV import (player.profile.manage).
   [/^\/api\/players$/,                               "POST", rosterAdd.add],
@@ -1821,7 +1835,7 @@ const MEDIA = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-  ".ico": "image/x-icon", ".webp": "image/webp", ".woff2": "font/woff2", ".map": "application/json",
+  ".ico": "image/x-icon", ".webp": "image/webp", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".map": "application/json",
   ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json",
 };
 
@@ -1986,6 +2000,11 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [results.official,          { resource: "match_official",      subject: "match" }],
   // db/222: the school's own umpires, with a phone and an email.
   [matchOfficials.sheet,      { resource: "match_officials_sheet", subject: "match" }],
+  // db/239: the names on both sheets to its first-aider (the function keeps the log's own row too), and who he is.
+  [firstAid.mine,             { resource: "first_aid_mine" }],
+  [firstAid.sheet,            { resource: "first_aid_sheet",     subject: "match" }],
+  [firstAid.school,           { resource: "first_aiders",        subject: "match" }],
+  [firstAid.page,             { resource: "first_aid_page",      subject: "school" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
   // lands under the fixture's schools as /matches/:id/result's does (review B1), every boy on a line by id.
