@@ -134,9 +134,11 @@ try {
     const [old] = await q(`select count(*)::int as n from player_identity_number where key_id <> $1`, [ring.keyId]);
     said["still under an older key"] = old.n;
   } else if (what === "refingerprint") {
-    said = { "fingerprinted again": await opened("fingerprint is not null", (r, number) =>
+    said = { "fingerprinted again": await opened(`fingerprint is not null and fingerprint_key_id <> '${ring.fingerprintKeyId.replace(/'/g, "")}'`, (r, number) =>
       q(`update player_identity_number set fingerprint = $2, fingerprint_key_id = $3 where player_id = $1`,
         [r.player_id, print({ school: r.school_id, kind: r.kind, country: r.country, number }), ring.fingerprintKeyId])) };
+    const [old] = await q(`select count(*)::int as n from player_identity_number where fingerprint is not null and fingerprint_key_id <> $1`, [ring.fingerprintKeyId]);
+    said["still matched under an older key"] = old.n;
   } else said = { opened: await opened("true", async () => {}) };
   await db.query(commit || what === "check" ? "commit" : "rollback");
   for (const [k, v] of Object.entries(said)) console.log(`  ${String(v).padStart(6)}  ${k}`);
