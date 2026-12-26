@@ -12,7 +12,7 @@ Kameel, 26 Dec: "be able to track every age group under 16, under 17, under 18, 
 2. **The team's rule.** "Under 15", or "no limit", or later "under 19" for a 1st XI. A gifted 14-year-old in the 1st XI is still U15.
 3. **The team's name.** What the school or club calls the side: "1st XI", "Colts", "U17A". A label, never a key.
 
-**The age rule, in a coach's words:** *how old was he on the day the season began? He is "under" the next number, and he stays there until the next season begins.* 14 on 1 January 2027: U15 for all of 2027, though he turns 15 in March.
+**The age rule, in a coach's words:** *how old was he on the day the season began? He is "under" the next number, and he stays there until the next season begins.* 14 on 1 January 2027: U15 for all of 2027, though he turns 15 in March. For a school that is simply the age he turns that year: born in 2012, U15 in 2027.
 
 **SCRBRD is a year too generous today.** It reads his age on the right day, 1 January, and then lets a 14-year-old play U14. "Under 14" means not yet 14. Slice 1 fixes it before match 1.
 
@@ -34,7 +34,7 @@ Six questions at the end, each answerable with yes.
 
 ### 1.1 The definition
 
-> **His age group for a season is "under" one more than his age on the day the season began.** A U14 side takes a boy who was 13 or younger that day. It is read once, and holds until the next season begins.
+> **His age group for a season is "under" one more than his age on the day the season began.** A U14 side takes a boy who was 13 or younger that day. It is read once, and holds until the next season begins. **A boy whose birthday is the day itself counts as still a day short of it,** so the whole of one birth year is one group: for a school, the season's year less his year of birth.
 
 For a school the day is 1 January (decided, §1.3). A coach may always play a boy up.
 
@@ -44,20 +44,20 @@ The change from today is one comparison: the sheet lets through "14 or under" fo
 
 | Born | Age on 1 Jan 2027 | Today: may he play U14? | New: own group for 2027 | New: may he play U14? | Considered, not chosen: read again on 1 July 2027 |
 |---|---|---|---|---|---|
-| 1 Jan 2012 | 15 | no | U16 | no | U16 |
+| 1 Jan 2012 | 15, that day | no | U15 | no | U16 in Term 4 |
 | 2 Jan 2012 | 14 | **yes** | U15 | **no** | U16 in Term 4 (15 by July) |
 | 29 Feb 2012 | 14 | **yes** | U15 | **no** | U16 in Term 4 |
 | 15 Jun 2012 | 14 | **yes** | U15 | **no** | U16 in Term 4 |
 | 15 Aug 2012 | 14 | **yes** | U15 | **no** | U15 (still 14 in July) |
 | 31 Dec 2012 | 14 | **yes** | U15 | **no** | U15 |
-| 1 Jan 2013 | 14 | **yes** | U15 | **no** | U15 |
+| 1 Jan 2013 | 14, that day | yes | U14 | yes | U15 in Term 4 |
 | 2 Jan 2013 | 13 | yes | U14 | yes | U15 in Term 4 |
 | 31 Dec 2013 | 13 | yes | U14 | yes | U14 |
 | 2 Jan 2014 | 12 | yes | U13 | yes, playing up | U14 in Term 4 |
 
 What the table shows:
-- Every boy's group is one number higher than the one SCRBRD names today. The boys who lose a side are those who were exactly its number on 1 January.
-- **The boy born on 1 January** turns 15 on the day the season begins, so he is not "under 15": he is U16, one day apart from a year-mate who is U15. That is "under" read strictly, and SA Rugby's school rule (Q1).
+- Every boy's group is one number higher than the one SCRBRD names today, but for a boy born on 1 January. The boys who lose a side are those who were already its number when the year began.
+- **The boy born on 1 January** turns 15 on the day the season begins. He stays with his birth year: U15 in 2027, like every other boy born in 2012. Read to the letter he would be U16, a group above boys a day younger, and SA Rugby's school rule goes by the age he turns in the year. 1 January is also the date offices type when they don't know the day (corrected by the lead, 26 Dec; Q1).
 - 29 February needs no special case: the age is read on 1 January as db/177 already reads it.
 
 ### 1.3 The day the age is read, and what a season is called
@@ -85,10 +85,10 @@ Read on 1 January, a grade plays together and sides re-form once, in the week th
 
 | Place | Today | After slice 1 | For the boy |
 |---|---|---|---|
-| **Team sheet** (`match_squad_age_eligible()`, db/08 as db/177 left it) | refuses if his age on 1 Jan is over the side's number | refuses if it is the side's number or over. Message: "*name* was 14 on 1 January 2027, so he is U15 and cannot play U14A" | a boy a year too old is no longer picked. Taking a boy off is always allowed. An unknown date is still refused. An open side has no limit. U17 and above still refused (§4) |
+| **Team sheet** (`match_squad_age_eligible()`, db/08 as db/177 left it) | refuses if his age on 1 Jan is over the side's number | refuses if he had reached the side's number before the season's day. Message: "*name* was 14 on 1 January 2027, so he is U15 and cannot play U14A" | a boy a year too old is no longer picked. Taking a boy off is always allowed. An unknown date is still refused. An open side has no limit. U17 and above still refused (§4) |
 | **The check after a corrected date** (`born_over_age()`, db/188) | the old comparison | the new one, so a correction and a sheet never disagree | — |
 | **Squad screen** (`SquadView.jsx` 273–302) | "too old (turns 14)" beside a side he is over | "too old: 14 on 1 January, so U15 this year". The option is still named, never hidden | the office sees it when adding him, not on match day |
-| **`teams.mjs`** | `isEligible()` is `age <= number`; the header argues "U14 means fourteen and under" | `age < number`; one function gives his own group; the header rewritten. The day comes from the one place in §1.3 | — |
+| **`teams.mjs`** | `isEligible()` is `age <= number`; the header argues "U14 means fourteen and under" | he had not reached the number before the season's day; one function gives his own group; the header rewritten. The day comes from the one place in §1.3 | — |
 | **Moving-up notice** (`player_band_change_due`, `bandChangeAhead()`) | 30 days before each boy's birthday | his birthday no longer matters: every boy whose own group is his side's number moves when the season begins. One notice per side from 2 December ("9 boys in the U14A are U15 next year"), the Season screen's first list (SEASON_ROLLOVER §3 step 0) | told ahead; a person moves him. The notice's timing says nothing about his birthday |
 | **Next side suggested** (`nextBandUp()`) | one group up, same letter | his own group for the coming season, same letter. This once, some boys move two groups (§6) | suggested only |
 | **Bowling limits** (`age_band()` → `bowling_directive`) | band from age on 1 Jan | **unchanged, byte for byte** (§1.5) | his limit does not move |
@@ -259,7 +259,7 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 
 **Proofs, slice 1.**
 - §1.2's rows, each against U13, U14 and U15 sides for 2027.
-- Every day of birth 2005 to 2020 against seasons 2027 to 2030: SQL and `teams.mjs` give the same group (the F2 group, rewritten to pin the new rule).
+- Every day of birth 2005 to 2020 against seasons 2027 to 2030: SQL and `teams.mjs` give the same group, and for a school it is the year less his birth year (the F2 group, rewritten to pin the new rule).
 - A boy born on 29 February goes on a sheet in a year without one.
 - Every boy's bowling limits before and after: identical, checked inside the migration.
 - Every boy's names-off answer before and after: none from hidden to shown.
@@ -278,7 +278,7 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | A boy born on 1 January is in the group above his year-mates ("under 15" read strictly); and the rule starts with the 2027 season, earlier sheets standing as judged? | Yes |
+| Q1 | A boy born on 1 January stays with his birth year (born in 2012: U15 in 2027); and the rule starts with the 2027 season, earlier sheets standing as judged? | Yes |
 | Q2 | No child's bowling limit changes in slice 1; limits are re-mapped only after a named person (the pilot school's director of cricket, or the union) confirms the bands? | Yes |
 | Q3 | Where names are switched off for an age group, the switch is carried up one group so no hidden name appears, and the office is told? | Yes |
 | Q4 | No per-school cut-off; a union that measures otherwise sets the day on its own competition? | Yes |
