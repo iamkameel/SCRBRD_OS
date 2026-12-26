@@ -111,6 +111,12 @@ try {
   await job("assistant", "finds whom to ring about a boy who has not answered", async () => {
     await tap("#needs-you-contact"); await tap("M Cele");
     await shows("a parent, a number and a message to send", /M Cele hasn't answered.*N Cele.*Call/);
+    await tap(/^\s*✕/);
+  });
+  await job("assistant", "reads his bowlers' week and the day", async () => {
+    await tap("Open the Coach tab");
+    await shows("each bowler's limit in words", /OUR BOWLERS THIS WEEK.*6 a spell, 12 a day · U15/);
+    ok("assistant: no rule's code beside it", !/PACE-/.test(await text(now.page)), await text(now.page));
   });
   await job("director", "puts somebody down to score on Tuesday", async (page) => {
     await tap(new RegExp("Open the Coach tab"), 1); await details();
@@ -203,7 +209,7 @@ try {
   });
   await job("principal", "reads what the DSO shared with him", async (page) => {
     await tap("#nav-safeguarding");
-    await shows("it is there, of what kind", /SG-/); await tap(/SG-/);
+    await shows("it is there, and until when", /Shared with you.*Keep it to yourself.*until/); await tap(/^\s*Shared \d/); await shows("of what kind", /Bullying/);
     const t = await text(page);
     ok("principal: the kind, and not the account nor who raised it", /Bullying/.test(t) && !/An invented worry/.test(t) && !/Anita Pillay/.test(t), t);
   });
@@ -215,11 +221,11 @@ try {
     if (await page.locator("button:visible", { hasText: /^\s*Yes, close/ }).count()) await tap(/^\s*Yes, close/);
     await shows("it is closed", /Closed/);
   });
+  await job("principal", "finds the share over once it is closed", async () => { await tap("#nav-safeguarding"); await shows("his own page, and nothing shared", /What you have raised/); ok("principal: nothing is shared with him now", !/Shared with you/.test(await text(now.page)), await text(now.page)); });
   await job("principal", "checks an adult's clearance is chased", async () => {
     await tap("Check the clearance register");
     await shows("who is missing what, by name", /Clearance register.*TO CHASE.*missing/);
   });
-  await job("assistant", "reads his side's match on the Coach tab", async () => { await tap(/^\s*Coach tab/); await shows("the board and the bowlers' week, with no code beside a limit", /6 a spell, 12 a day · U15/); ok("assistant: no rule's code", !/PACE-/.test(await text(now.page))); });
   await job("physio", "clears a boy who is fit again", async (page) => {
     await tap("Open Who's out"); await tap(/^\s*K Dlamini/); await tap("Review this injury");
     await tid(page, "review-phase").selectOption({ label: "Cleared" }); now.taps++;

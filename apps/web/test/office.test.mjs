@@ -16,6 +16,7 @@ import { HOMES, homeParts } from "../src/design/homes.js";
 import { forgetSetup, learnSetup, setupKey, setupLearned } from "../src/lib/setupLearned.js";
 import { setupLines } from "../src/lib/setupList.js";
 import { fixFor } from "../src/lib/fixNote.js";
+import { onlyUmpires } from "../src/lib/held.js";
 import { doorsFor } from "../src/views/queueDoors.js";
 import { officeTiles, tileSchools } from "../src/lib/officeTiles.js";
 import { officeReader, officeRows, resultRows } from "../src/lib/queue.js";
@@ -256,6 +257,9 @@ group("The Safeguarding Officer's route (Q7): Today, then the bell's notice, the
      notes.indexOf('data-testid="notice-open-inbox"') > notes.indexOf("{liftable(n)") && !/isOpen && dso/.test(notes));
   ok("Today's alerts and Home's notices never list a safeguarding notice", /NOTIFICATIONS\.filter\(\(n\) => !n\.read && n\.type !== "safeguarding"\)/.test(src("../src/views/DashboardView.jsx"))
      && /mine\.filter\(\(n\) => !n\.read && n\.type !== "safeguarding"\)/.test(src("../src/views/family/cards.jsx")));
+  // An umpire who holds no other role: no training, no squad's news. One who also coaches keeps both.
+  ok("an umpire and nothing else is told apart from one who also coaches", onlyUmpires("official", ["official"]) && !onlyUmpires("official", ["official", "coach"]) && !onlyUmpires("coach", ["coach"])
+     && onlyUmpires("official", []) && !onlyUmpires("scorer", []));
   ok("the DSO card is still drawn last on Today", /dso && <div style=\{\{ marginTop: T\.space\.lg \}\}>\{dso\}<\/div>\}\s*<\/div>/.test(src("../src/views/DashboardView.jsx")));
 }
 
