@@ -5737,7 +5737,7 @@ back,** nothing: the older API and app work with it.
 <!-- ── db/229: where he is going, who drives, who is on the bus ── -->
 #### Where he is going, who drives, who is on the bus (db/229)
 
-`db/229_where_and_who_drives.sql` (branch claude/wip-thin-1225). Not pasted yet. Kameel, 25 Dec.
+`db/229_where_and_who_drives.sql` (#582). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
 
 - **The ground's name, and nothing else of it,** to whoever may read the fixture, a visiting boy
   and his family included, and to the driver of a live trip to it.
@@ -5774,7 +5774,7 @@ In this order:
 <!-- ── db/230: put right where the person stands ── -->
 #### Put right where the person stands (db/230)
 
-`db/230_put_right.sql` (branch claude/wip-putright-1225). Not pasted yet. Kameel, 25 Dec.
+`db/230_put_right.sql` (#582). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
 
 - **A training session** can be cancelled, put back on, or moved to another day, time or place, by
   whoever may schedule one for that side. The side is told once for each change, old and new, in a
