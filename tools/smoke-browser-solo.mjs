@@ -652,7 +652,8 @@ try {
   await keepsFloors("Calling a bus off at 390", co.page, `trip-off-${TRIP}`);
   ok("...and nothing is written yet", (await q(`select cancelled_at from trip where id = $1`, [TRIP]))[0].cancelled_at === null);
   await tid(co.page, "trip-off-yes").click();
-  ok("the bus is called off, and its card says so", await wait(co.page, "off-ok") && await cardSays(/Called off/), (await card.innerText()).replace(/\n/g, " | "));
+  // The card's own badge, "Called off", comes with the re-read; the answer above it ("The bus is called off.") comes first.
+  ok("the bus is called off, and its card says so", await wait(co.page, "off-ok") && await card.getByText("Called off", { exact: true }).waitFor({ timeout: 8000 }).then(() => true, () => false), (await card.innerText()).replace(/\n/g, " | "));
   ok("...its times can't be changed while it is off", await card.locator('[data-testid="trip-change-open"]').count() === 0);
   const twice = await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } });
   const his = await call(`/api/trips/${TRIP}/off`, { method: "POST", token: driverTok, body: { off: false } });

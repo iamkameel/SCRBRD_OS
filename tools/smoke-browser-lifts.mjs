@@ -411,7 +411,11 @@ try {
   const tDrv = await as("parent.whitfield@example.invalid");
   const tFam = await as("parent.bekker@example.invalid");
   const tBoy = await as("pillay@example.invalid");
-  const [back] = await q(`select id, to_char(meet_at at time zone 'Africa/Johannesburg', 'HH24:MI "on" Dy FMDD Mon') as by from lift_offer where match_id = $1 and leg = 'back'`, [m.id]);
+  // The app adds the year to a day that is not in this one (lib/format.js, humanDay): "Fri 1 Jan 2027", read in December.
+  const [back] = await q(`select id, to_char(meet_at at time zone 'Africa/Johannesburg', 'HH24:MI "on" Dy FMDD Mon')
+                                     || case when extract(year from meet_at at time zone 'Africa/Johannesburg') <> extract(year from now() at time zone 'Africa/Johannesburg')
+                                             then to_char(meet_at at time zone 'Africa/Johannesburg', ' YYYY') else '' end as by
+                            from lift_offer where match_id = $1 and leg = 'back'`, [m.id]);
   /** Eighteen, he asks for the way home and the driver takes him; then his date is corrected to sixteen. The seat's id. */
   const ownSeat = async () => {
     await q(`update player set born = (current_date - interval '18 years' - interval '30 days')::date where id = $1`, [PILLAY]);
