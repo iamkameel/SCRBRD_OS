@@ -316,8 +316,8 @@ try {
   ok("A's rows come in the fixed order: S7, S3 (restricted), S3 (unavailable), S6, S1, O4, S10, S9", rA.map((r) => r.rule).join() === "S7,S3,S3,S6,S1,O4,S10,S9", rA.map((r) => r.rule).join());
   const word = (rule, i = 0) => rA.filter((r) => r.rule === rule)[i];
   ok(`S7 is '${wantNone} have not answered', a count`, word("S7")?.fact === `${wantNone} ${wantNone === 1 ? "has" : "have"} not answered` && word("S7").count === wantNone, word("S7")?.fact);
-  ok("...its owner is the side's coach or manager, its clock the 48 hours, its source the side read, its door the side",
-     /^the 1XI coach, assistant coach or team manager$/.test(word("S7").owner.split(" · ")[0]) && /before the toss|by /.test(word("S7").owner) && word("S7").source === "from the side read" && /Open the side/.test(word("S7").door), JSON.stringify(word("S7")));
+  ok("...its owner is the side's coach or manager, its clock the 48 hours, its source the side read, its door the answers",
+     /^the 1XI coach, assistant coach or team manager$/.test(word("S7").owner.split(" · ")[0]) && /before the toss|by /.test(word("S7").owner) && word("S7").source === "from the side read" && /Open the answers/.test(word("S7").door), JSON.stringify(word("S7")));
   ok(`the restricted boy reads '${wantRestricted} restricted ${wantRestricted === 1 ? "boy" : "boys"} on the sheet', never his name`, word("S3", 0)?.fact === `${wantRestricted} restricted ${wantRestricted === 1 ? "boy" : "boys"} on the sheet`, word("S3", 0)?.fact);
   ok("...and '1 marked unavailable on the sheet'", word("S3", 1)?.fact === "1 marked unavailable on the sheet");
   ok("S6: '10 named · a side needs 11', due the day before", word("S6")?.fact === "10 named · a side needs 11" && /Fri|Sat|Sun|Mon|Tue|Wed|Thu/.test(word("S6").owner) && /by |before the toss/.test(word("S6").owner), JSON.stringify(word("S6")));
@@ -634,8 +634,9 @@ try {
       ok(`at 390: nothing under 12px (${fl.small.length}), every row and button at least 44px (${fl.tiny.length})`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
       ok("...no horizontal scroll", await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await s.page.locator(`[data-testid="needs-you-row"][data-rule="S7"][data-match="${A}"] button`).first().click({ timeout: 4000 }).catch(() => {});
-      await s.page.waitForFunction(() => document.querySelector('[data-testid="mc-coach"]'), null, { timeout: 15000 }).catch(() => {});
-      ok("'Chase' opens that fixture's Coach tab", await tid(s.page, "mc-coach").count() === 1 && /QA Kearsney XI/.test(await inner(s.page, "match-view")));
+      await tid(s.page, "squad-lead").waitFor({ timeout: 15000 }).catch(() => {});
+      ok("'Chase' opens Team on that fixture, with the boys to chase", await tid(s.page, "os-main").getAttribute("data-page") === "squad"
+         && /QA Kearsney XI/.test(await inner(s.page, "squad-lead")) && /^Chase \d+$/.test(await inner(s.page, "squad-lead-action")), await inner(s.page, "squad-lead"));
       ok("no page errors", s.errors.length === 0, s.errors.join(" | "));
       await s.ctx.close();
     }
