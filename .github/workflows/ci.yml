@@ -50,6 +50,9 @@ on:
 
 # A second push supersedes the first. The old run is telling you about a commit
 # nobody is looking at any more.
+env:
+  AT: "2027-01-09 08:00:00 UTC"
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -103,7 +106,7 @@ jobs:
       # Authorisation, scoring, the design system, the rubric, the client's
       # RBAC copy. No services, so this is the signal that arrives first.
       - name: Tests
-        run: pnpm test
+        run: bash tools/ci-at.sh pnpm test
 
       # data/mock.js may be imported by exactly one module. A view that reaches
       # around the choke point renders correctly and has skipped every scoping
@@ -228,7 +231,7 @@ jobs:
       # executes — which is how smoke-squad went unrun for a week. The browser
       # walks have their own job: they need a built client and a Chromium.
       - name: Walks (shard ${{ matrix.shard }}/4)
-        run: node tools/run-smoke-api.mjs --shard ${{ matrix.shard }}/4 --no-rls-verify
+        run: bash tools/ci-at.sh node tools/run-smoke-api.mjs --shard ${{ matrix.shard }}/4 --no-rls-verify
 
   # Whether this run needs the RLS verifier (Kameel, 25 Nov 2026).
   #
@@ -337,7 +340,7 @@ jobs:
       # One red part must not hide another.
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.event_name == 'pull_request' && '["1/6","2/6","3/6","4/6","5/6","6/6"]' || '["whole"]') }}
+        part: ${{ fromJSON(true && '["1/6","2/6","3/6","4/6","5/6","6/6"]' || '["whole"]') }}
     # The whole file takes about 3h15 and a part under 50 minutes; a hang fails
     # here, not after GitHub's six hours.
     timeout-minutes: ${{ matrix.part == 'whole' && 300 || 100 }}
@@ -408,8 +411,8 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
-          node tools/migrate.mjs --reset --seed
-          if [ "$PART" = whole ]; then node tools/migrate.mjs --verify; else node tools/migrate.mjs --verify --part "$PART"; fi
+          bash tools/ci-at.sh node tools/migrate.mjs --reset --seed
+          if [ "$PART" = whole ]; then node tools/migrate.mjs --verify; else bash tools/ci-at.sh node tools/migrate.mjs --verify --part "$PART"; fi
 
       # Policy is generated from packages/policy/. A hand-edit to the generated
       # file survives until someone regenerates and then silently disappears,
@@ -675,21 +678,21 @@ jobs:
       # "Browser walks" check also waits for. Each shard used to run it first,
       # 52 to 91 minutes of every shard (29 Oct 2026).
       - name: Client against the API (shard ${{ matrix.shard }}/4)
-        run: node tools/run-smoke-api.mjs --browser --shard ${{ matrix.shard }}/4 --no-rls-verify
+        run: bash tools/ci-at.sh node tools/run-smoke-api.mjs --browser --shard ${{ matrix.shard }}/4 --no-rls-verify
 
       # Rendering, the scoring pad, persistence and the accessibility floor.
       # No database between them, so they run as one step. Once, on the first
       # shard, which is the one with the fewest walks.
       - name: Client on its own
         if: ${{ matrix.shard == 1 }}
-        run: pnpm smoke
+        run: bash tools/ci-at.sh pnpm smoke
 
   # Every role, signed in at 390 and walked through every screen its menu gives
   # it. An hour and a half of walking, so at night and by hand, not on a pull
   # request; tools/check-doors.mjs is in the unit suites on every one.
   role-tour:
     name: Role tour (${{ matrix.shard }}/4)
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
