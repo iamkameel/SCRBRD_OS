@@ -174,8 +174,13 @@ const GS = () => (
     ${padCss()}
     .pro-side{min-width:0}
     @media(max-width:900px){.pro-side{display:none}.pro-score-grid{flex:1 0 auto}}
-    .pad-tab{min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 2px;border:none;border-radius:${T.radius.lg};cursor:pointer;
-      font-family:${T.type.body};font-size:13px;font-weight:600;line-height:1.2}
+    /* The picture beside its word. Where the four don't fit (a small phone,
+       large text) every picture wraps to a second line, which is cut off, and
+       the words have the whole bar. */
+    .pad-tab{flex:1 1 auto;min-width:min-content;height:44px;overflow:hidden;display:flex;flex-flow:row-reverse wrap;align-content:flex-start;justify-content:center;gap:0 4px;padding:0 2px;border:none;border-radius:${T.radius.lg};cursor:pointer;
+      font-family:${T.type.body};font-size:13px;font-weight:600;line-height:44px}
+    .pad-tab>*{height:44px}
+    .pad-tab>:first-child{order:2;display:flex;align-items:center}
     .pro-score-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
     .sc-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
     /* A screen under its own bar is the rest of the screen, not the whole of it again. */

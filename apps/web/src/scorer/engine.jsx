@@ -3813,14 +3813,14 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             beside its word; the one in use is filled, not lit. */}
         <nav aria-label="Scorer views" data-testid="pad-tabs" style={{position:"fixed",left:0,right:0,bottom:0,zIndex:150,
           background:T.surface.base,borderTop:`1px solid ${T.line.normal}`,padding:"1px 8px calc(2px + env(safe-area-inset-bottom))"}}>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(min-content,1fr))",gap:"4px",maxWidth:"640px",margin:"0 auto"}}>
+          <div style={{display:"flex",gap:"4px",maxWidth:"640px",margin:"0 auto"}}>
           {NAV.map(n=>{
             const active=activeTab===n.id;
             return (
               <button key={n.id} type="button" onClick={()=>setActiveTab(n.id)} className="pressBtn os-state pad-tab"
                 aria-current={active?"page":undefined}
                 style={{background:active?T.content.primary:"transparent",color:active?T.surface.canvas:T.content.secondary}}>
-                <Icon name={n.icon}/><span>{n.label}</span>
+                <span aria-hidden="true"><Icon name={n.icon}/></span><span>{n.label}</span>
               </button>
             );
           })}

@@ -231,6 +231,10 @@ async function tapField(page, fx, fy) {
     const r = e.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight - 160) e.scrollIntoView({ block: "center" });
   }).catch(() => {});
+  // The step slides in over 160ms: aim at the field where it comes to rest.
+  await svg.evaluate(async (e) => {
+    for (let n = e; n; n = n.parentElement) await Promise.all(n.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+  }).catch(() => {});
   const b = await svg.boundingBox({ timeout: 4000 }).catch(() => null);
   if (!b) return "";
   const x = b.x + b.width / 2 + (b.width / 2) * fx, y = b.y + b.height / 2 + (b.height / 2) * fy;
