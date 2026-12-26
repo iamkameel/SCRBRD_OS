@@ -26266,7 +26266,7 @@ BEGIN
     -- with db/77's row; the sheet says which before the tap. While he is
     -- scoring a live match the leaving waits, by name, and writes nothing.
     -- A return gives back `player` alone.
-    z := _v180_stage('roles', 16, 'U16A'); b := (z->>'b')::uuid;
+    z := _v180_stage('roles', 15, 'U16A'); b := (z->>'b')::uuid;
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v180_grant((z->>'u')::uuid, 'scorer');
     fm := _v180_live('U16A', (z->>'u')::uuid);
