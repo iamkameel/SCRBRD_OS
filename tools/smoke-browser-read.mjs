@@ -1258,6 +1258,7 @@ try {
       const nav = await page.locator("nav button").allTextContents();
       await page.locator('[data-testid="nav-squad"]').first().click({ timeout: 6000 }).catch(() => {});
       await page.waitForTimeout(900);
+      await page.locator('[data-testid="home-squad-sections"]').first().waitFor({ timeout: 8000 }).catch(() => {});
       const sections = await page.locator('[data-testid^="home-squad-section-"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
       return { nav, sections, length: nav.length };
     };
@@ -1961,7 +1962,7 @@ try {
     const sheet = (await r.page.locator('[data-testid="header-account-menu"]').innerText().catch(() => "")).replace(/\s+/g, " ").trim();
     // The Menu (Kameel, 26 Dec 2026): every home she reaches, and which of the roles she HOLDS to be shown as. Never the
     // demonstration's list of every role there is.
-    ok("...and on a phone the Menu offers the roles she holds and no others", / Show SCRBRD as Everything Director of Sport, Hilton College Parent of 1 Settings Sign out$/i.test(sheet)
+    ok("...and on a phone the Menu offers the roles she holds and no others", / Show SCRBRD as Everything Coach, U16B, Hilton College Director of Sport, Hilton College Parent of 2 Settings Sign out$/i.test(sheet)
        && await r.page.locator('[data-testid^="role-option-"]').count() === 0, sheet);
     ok("...with every home, what her dock leaves out among them", / Raise a concern Today Matches Team Logistics School Home Family /.test(sheet), sheet);
     ok("no console errors in her session", r.errors.length === 0, r.errors.join(" | "));
