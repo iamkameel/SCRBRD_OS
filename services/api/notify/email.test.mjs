@@ -2,7 +2,7 @@
  * Email's settings, words, wire and doors, with no database and no network
  * (NOTIFICATIONS.md §5.3). The rest is tools/smoke-email.mjs and db/99 §193.
  */
-import { confirmEmail, emailFromEnv, emailFor, postmark } from "./email.mjs";
+import { confirmEmail, emailFromEnv, emailFor, firstAiderEmail, postmark } from "./email.mjs";
 import { hookMay, hookSays } from "./email-api.mjs";
 
 let pass = 0, fail = 0;
@@ -72,6 +72,12 @@ const S = full.POSTMARK_WEBHOOK_SECRET;
 ok("Postmark's own password opens the door", hookMay(basic(`postmark:${S}`), S));
 ok("nothing else does", ![undefined, "", `Bearer ${S}`, basic(`postmark:${S}x`), basic("postmark:"), basic(S.slice(1))].some((h) => hookMay(h, S)));
 ok("with no secret set, nobody", !hookMay(basic("postmark:"), "") && !hookMay(undefined, ""));
+const F = { sides: "One High 1XI v <Visitors>", day: "Saturday 9 January", clock: "09:00", ground: "Main Oval", report_to: "C Coach", opens: "07:00", school: "One High", today: false, changed: false, signsIn: false, putOnBy: "D Director" };
+const aid = (/** @type {any} */ f = {}) => firstAiderEmail({ origin: "https://app.example.invalid", address: "a@example.invalid", facts: { ...F, ...f } });
+ok("a first-aider's: the match, the day, the time, the ground, who to report to and the way in", aid().subject === "You are the first-aider tomorrow, 09:00"
+  && aid().text.startsWith("One High 1XI v <Visitors>, Saturday 9 January at 09:00, at Main Oval. Report to C Coach.\n\nOpen SCRBRD on the phone you will carry, and sign in as a@example.invalid with Google or an emailed link. Your first-aid screen opens at 07:00.\nhttps://app.example.invalid/app\n"), aid());
+ok("...on the day, changed, with an account, and no ground named", aid({ today: true, changed: true }).subject === "Changed: you are the first-aider today, 09:00" && !/sign in as/.test(aid({ signsIn: true }).text) && /say so there, or tell D Director/.test(aid({ signsIn: true }).text) && !/undefined|null|at \./.test(aid({ ground: null, opens: null }).text), aid({ ground: null, opens: null }));
+ok("...and nothing typed is markup in it", !aid().html.includes("<Visitors>") && aid().html.includes("&#60;Visitors&#62;"));
 const E = { Email: "a@example.invalid" };
 ok("a dead address is stopped", hookSays({ ...E, RecordType: "Bounce", Type: "HardBounce" })?.reason === "bounced" && hookSays({ ...E, RecordType: "Bounce", Type: "Transient", Inactive: true })?.reason === "bounced");
 ok("a full mailbox is not", hookSays({ ...E, RecordType: "Bounce", Type: "Transient", Inactive: false }) === null && hookSays({ ...E, RecordType: "Bounce", Type: "SoftBounce" }) === null);

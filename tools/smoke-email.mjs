@@ -17,6 +17,9 @@
  *      emailed an hour ago. A result waits its turn.
  *  10. CONFIRMING an address: end to end, once, for an hour, for one account at
  *      one address, three a day.
+ *  11. A FIRST-AIDER, the day before (db/243): one email of their own, to the
+ *      address the school wrote down: the match, the ground, the time, who to
+ *      report to and the way in. No child. Not twice, and not again once it bounced.
  *
  *   node tools/smoke-email.mjs      (a migrated, seeded database)
  */
@@ -84,7 +87,10 @@ const titles = async (mails) => (await q(`select title, kind from notification w
 const PEOPLE = ["parent@example.invalid", "coach@example.invalid", "watcher@example.invalid", "dso@example.invalid", "walk.pupil@example.invalid"];
 const clean = async () => {
   await q(`delete from notification where title like 'Walk: %' or title = 'Emails to you have stopped'`);
+  await q(`delete from notification where title like '%first-aider%' and subject_id in (select id from match where opponent = 'Walk Visitors')`);
   await q(`delete from match where opponent = 'Walk Visitors'`);
+  await q(`delete from ground where name = 'Walk Oval'`);
+  await q(`delete from safeguarding_register where body like 'Walk: %'`);
   for (const t of ["email_link", "email_confirmed", "email_outbox", "email_person", "email_bad_address", "notification_email_job"]) await q(`delete from ${t}`);
   await q(`delete from notification_pref where person_id = any(select id from app_user where email = any($1))`, [PEOPLE]);
   await q(`delete from auth_identity where provider_uid like 'walk-%'`);
@@ -282,6 +288,39 @@ try {
   await hook(JSON.stringify({ RecordType: "SpamComplaint", Email: "walk.moved@example.invalid" }));
   await q(`update email_link set asked_at = asked_at - interval '2 days'`);
   ok("reported as spam: not used, not offered, not asked for again", (await mine(typedIn)).state === "complained" && (await mine(typedIn)).toConfirm === null && (await ask(typedIn)).status === 409);
+
+  group("A first-aider, the day before");
+  // The database is asked as at noon today, whatever the hour is here: the door's own hours are db/99 §223's.
+  const at = `((sa_today()::text || ' 12:00')::timestamp at time zone 'Africa/Johannesburg')`;
+  const noon = { connect: () => appPool.connect(), query: (sql, p) => (/first_aid_email_next\(\)/.test(sql) ? db.query(sql.replace("first_aid_email_next()", `first_aid_email_next_at(${at})`), p) : appPool.query(sql, p)) };
+  const aidWorker = startEmailWorker({ pool: noon, pollMs: 3600_000, log: (m) => logged.push(m), email: emailFromEnv(SETTINGS, { origin: BASE, production: false }) });
+  await aidWorker.first;
+  const director = await idOf("sarah@example.invalid");
+  await q(`insert into ground (school_id, name) values ($1, 'Walk Oval')`, [HIL]);
+  const [aidMatch] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status, ground_id)
+    select $1, '1XI', 'Walk Visitors', ((sa_today() + 1)::text || ' 14:00')::timestamp at time zone 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled', g.id from ground g where g.name = 'Walk Oval' returning id, school_season_of(starts_at) as season`, [HIL]);
+  await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by) values ($1, 'first_aider_page', $2, 1, true, 'Walk: he does not go back on.', $3)`, [HIL, aidMatch.season, dso]);
+  await q(`insert into match_first_aider (match_id, school_id, full_name, email, for_day, put_on_by, cert_reference, cert_issued, cert_expires)
+    values ($1, $2, 'Walk Aider', 'walk.firstaid@example.invalid', sa_today() + 1, $3, 'WALK-1', sa_today() - 9, sa_today() + 300)`, [aidMatch.id, HIL, director]);
+  const aids = () => box.filter((m) => m.To === "walk.firstaid@example.invalid");
+  reply = () => [503, {}]; await aidWorker.run();
+  ok("Postmark down: it is not written down as sent", aids().length === 0 && (await q(`select 1 from first_aid_reminder`)).length === 0);
+  reply = () => [200, {}]; aidWorker.stop();
+  const again = startEmailWorker({ pool: noon, pollMs: 3600_000, log: (m) => logged.push(m), email: emailFromEnv(SETTINGS, { origin: BASE, production: false }) });
+  await again.first; await again.run();
+  const [aid] = aids();
+  ok("one email, once", aids().length === 1, aids().map((m) => m.Subject));
+  ok("its subject: that they are the first-aider, tomorrow, and when", aid?.Subject === "You are the first-aider tomorrow, 14:00", aid?.Subject);
+  ok("the match, the day, the ground and who to report to", / v Walk Visitors, \w+ \d+ \w+ at 14:00, at Walk Oval\. Report to C Hendricks\./.test(aid?.TextBody ?? ""), aid?.TextBody);
+  ok("the way in: the address to sign in as, the link, and when the screen opens", (aid?.TextBody ?? "").includes(`sign in as walk.firstaid@example.invalid with Google or an emailed link. Your first-aid screen opens at 12:00.\n${BASE}/app`), aid?.TextBody);
+  ok("no child, and nothing medical", !/Pillay|Whitfield|allerg|injur|medic/i.test(`${aid?.TextBody} ${aid?.HtmlBody}`));
+  await hook(JSON.stringify({ RecordType: "Bounce", Type: "HardBounce", Email: "walk.firstaid@example.invalid" }));
+  await again.run();
+  ok("it came back: not written to again", aids().length === 1 && (await q(`select state from first_aid_reminder`))[0]?.state === "came_back");
+  await q(`select first_aid_remind_at(${at})`);
+  const [tell] = await q(`select n.body, u.email from notification n join app_user u on u.id = n.recipient_id where n.title = 'Tell your first-aider about tomorrow'`);
+  ok("and whoever put them on is asked to tell them", tell?.email === "sarah@example.invalid" && /SCRBRD's email to Walk Aider came back, so tell Walk Aider yourself/.test(tell.body), tell);
+  again.stop();
 
   const words = logged.join("\n") + server.said;
   ok("no address, notice or token is in a log", !/@example|Walk:|walk-not-a-key/.test(words) && !words.includes(token), words.match(/.*(@example|Walk:|walk-not-a-key).*/)?.[0]);

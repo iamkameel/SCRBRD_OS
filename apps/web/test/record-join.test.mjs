@@ -5,7 +5,7 @@
  *   node apps/web/test/record-join.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { joinSaid, notPutBack, UNDO_WORDS } from "../src/lib/recordJoin.js";
+import { joinSaid, notPutBack, secondWords, UNDO_WORDS, waitsForMe } from "../src/lib/recordJoin.js";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -17,6 +17,12 @@ const none = [...reasons].filter((r) => r !== "no_answer" && joinSaid({ code: r 
 ok("every refusal has its words", reasons.size > 20 && !none.length, [reasons.size, none]);
 ok("a number not locked yet, plainly, and who does it", /^SCRBRD has to lock this boy's number first\. .*owner/.test(joinSaid({ code: "number_not_locked" })));
 ok("the third wrong number", /third wrong number.*ended/.test(joinSaid({ code: "three_wrong" })));
+
+ok("the principal, refused: when he may, and that it isn't so now", /only while exactly one person holds the office's job.*the office does this one/.test(joinSaid({ code: "office_decides" })));
+ok("who the second person is: the office, the principal, or nobody and who can add one", /second person of the office/.test(secondWords("office")) && /the principal is the second person/.test(secondWords("principal"))
+  && /always takes two.*SCRBRD's owner/.test(secondWords("nobody")) && secondWords(undefined) === secondWords("office"));
+const W = (/** @type {any} */ o) => waitsForMe({ mayDecide: true, state: "asked", askedByMe: false, undo: null, ...o });
+ok("what waits for the reader: another's request, or another's undo, and nothing else", W({}) && !W({ askedByMe: true }) && !W({ mayDecide: false }) && !W({ state: "joined" }) && W({ state: "joined", undo: { mine: false } }) && W({ state: "suspended", undo: { mine: false } }) && !W({ state: "joined", undo: { mine: true } }) && !W({ state: "undone", undo: { mine: false } }));
 
 const left = notPutBack({ kept: { fullName: "Walker Dhlamini" }, joined: { fullName: "W Dlamini" } }).join(" ");
 ok("what an undo leaves: the sheets, the name, the matches since, the notice and the document",

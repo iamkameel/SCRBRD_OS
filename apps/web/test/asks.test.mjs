@@ -27,6 +27,10 @@ const over = askRows([A({ kind: "over_age", n: 9, due_on: null })])[0];
 ok("over his side's age group: the office's one tap to Season", over.fact === "9 boys are over their side's age group" && over.door?.fix === "season" && askLink({ id: "n", type: "system", subjectKind: "system", title: "Boys are over their side's age group" }, { persona: null, nav: ["record"] })?.to === "record", over);
 const up = askRows([A({ kind: "moving_up", why: "coach", due_on: null })])[0];
 ok("the coach is told who, that the office moves him, and opens no office page", /moves up an age group/.test(up.fact) && /office moves him/.test(up.how) && up.door === null && up.boys.length === 1, up);
+const two = askRows([A({ kind: "join_decide", why: "principal", children: [] })])[0], undo = askRows([A({ kind: "join_undo", why: "office", due_on: null, n: 2, children: [] })])[0];
+ok("a join of two records: answered on Today, with why the principal", two.here && two.door === null && /you decide/.test(two.fact) && /one person holds the office's job/.test(two.under) && /document in your hand/.test(two.how) && undo.here && !/office's job/.test(undo.under), [two, undo]);
+ok("...and its notice opens Today", ["Two records may be one boy", "Records that may be one boy", "A join of two records is to be undone", "Joins of two records are to be undone"].every((title) => askLink({ id: "n", type: "system", subjectKind: "system", title }, { persona: null, nav: ["dashboard"] })?.to === "dashboard"));
+ok("nothing else is answered there", askRows([A()])[0].here === false);
 ok("a kind this app does not know, and anything medical, draws nothing", askRows([A({ kind: "review" }), A({ kind: "hurt" }), A({ kind: "constructor" }), A({ n: 0 })]).length === 0);
 ok("nothing asked, or not read yet, is no row", askRows([]).length === 0 && askRows(/** @type {any} */ (null)).length === 0);
 

@@ -6133,6 +6133,38 @@ In this order:
    up, the old app reads the list of boys changing group and gets an error; no screen drew it.
 <!-- ── end db/240 ── -->
 
+<!-- ── db/243: the principal as the second person, and a first-aider reminded ── -->
+#### The principal as the second person, and a first-aider reminded (db/243)
+
+`db/243_second_person_and_reminders.sql`. Not pasted yet.
+
+- **Joining two records at a school with one office person** (Kameel, 26 Dec 2026). While exactly one person
+  holds the office's job there today, its principal may decide a join she asked for, or confirm an undo she
+  asked for. With two in the office, or none, he is refused, in words. Two different people and his identity
+  number, always. He reads the one request that waits for him, on Today, and nothing else of the office's.
+- **SCRBRD asks the second person,** in the office or the principal, the same day and every third day until it is
+  answered. A school with one office person and no principal reads that it takes two, and who can add one.
+- **A first-aider is reminded the day before a match and that morning,** 06:00 to 21:00: the match, the ground, the
+  time, who to report to and the way in. No child is named. It is worked out from the match each time, so a match
+  moved, called off, or a first-aider taken off or without a certificate, sends nothing.
+- **By email once the mail account exists,** and that needs no new build: setting `POSTMARK_SERVER_TOKEN` and the
+  settings beside it (db/214) turns it on. Until then it is a notice inside SCRBRD for whoever has an account, and
+  whoever put them on reads that SCRBRD can't email yet and is asked to tell them.
+- One table, closed to the application: `first_aid_reminder`. One policy on `notification`, so that a first-aider
+  with no role at the school reads their own reminder. Eight bodies change, each only from the body it knows:
+  `player_join_decide()`, `player_join_undo()`, `player_join_holds()`, `player_joins()`, `identity_number_holds()`,
+  `ask_stage()`, `ask_open()` and `ask_words()`. No capability or role changes.
+- Its proof is db/99 §223, `tools/smoke-browser-join-records.mjs`, `tools/smoke-browser-first-aid.mjs` and `tools/smoke-email.mjs`.
+
+In this order:
+
+1. **Paste it after db/240, as the schema owner, as one transaction, all of it or none:** the SQL Editor with the
+   whole file in one run, or `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time. It can be pasted again.
+   After it, db/232, db/236, db/238 and db/240 are not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 243.
+3. **The app** (the same deploy). An older app shows the principal the notice without its door.
+<!-- ── end db/243 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
