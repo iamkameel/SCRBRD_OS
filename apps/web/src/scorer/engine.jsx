@@ -3505,7 +3505,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const takeOver=sync.reason==="handover_pending"||sync.reason==="verifying";
   // A Pilot Match is never handed to another person (PILOT_MATCH_PHASE2
   // §3.1): its holder is always its owner; another phone is a Take over.
-  const showHandover=(attached||takeOver)&&!pilotMode;
+  // Nor is a check book: it is its keeper's own, and holds no pen to give
+  // (lib/checkBook.js; `attached` there is his book being open).
+  const showHandover=(attached||takeOver)&&!pilotMode&&!checkBook;
   // At a desktop or a tablet on its side, the board and its state sit beside
   // the pad instead of above it (the `pad-split` rule in GS).
   const split=activeTab==="score"&&uiMode==="focus";
