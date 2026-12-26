@@ -77,6 +77,8 @@ export async function destLocator(page, key, wait = 900) {
   const h = homeOf(key);
   if (HOMES[h] && h !== key) {
     await step((await entryOf(page, h)) ?? (await destLocator(page, h, wait)));
+    // The home's bar is drawn with its screen, which a busy machine takes longer than the wait to load.
+    await page.locator(`[data-testid="home-${h}-sections"]`).first().waitFor({ timeout: 4000 }).catch(() => {});
     return page.locator(`[data-testid="home-${h}-section-${key}"]`).first();
   }
   if (UNDER[key]) {
