@@ -5,10 +5,11 @@ import { api } from "../../lib/api.js";
 import { lockedAct } from "../../lib/secondStep.js";
 
 /**
- * "First-aider" on a fixture (db/239): one adult put on for this match, by the school's director of sport or sports
+ * "First-aider" on a fixture (db/239): an adult put on for this match, two at the most for each school, by the school's director of sport or sports
  * administrator, or taken off. A first-aid certificate the school has seen, covering every day of it, is required, and
  * asked for once. The database decides, and answers this to nobody else; there is one part for each school in the
- * match whose keeper is reading.
+ * match whose keeper is reading. `ask`: whoever might be a keeper but usually isn't (a principal, only where the school
+ * has no second one) is asked about first, and nothing is drawn unless he is.
  */
 const dayWords = (/** @type {string} */ d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Johannesburg" });
 const EMPTY = { name: "", email: "", adult: false, reference: "", issued: "", expires: "", seen: false };
@@ -27,11 +28,12 @@ const refused = (/** @type {string | undefined} */ code, /** @type {string} */ n
   certificate_needed: `${name} has no first-aid certificate on record that is valid on ${last}. Record it, or choose someone else.`,
   certificate_dates: "Check the certificate: its number, the day it was issued and the day it runs out.",
   certificate_short: `That certificate doesn't cover ${last}. Record one that does, or choose someone else.`,
-  already_down: "Somebody is down already. Take them off first.",
+  already_down: `${name} is down already.`,
+  two_down: "Two are down already. Take one off first.",
 }[code ?? ""] ?? "That didn't save. Try again.");
 
-/** @param {{ match: any }} props */
-export function FirstAiders({ match }) {
+/** @param {{ match: any, ask?: boolean }} props */
+export function FirstAiders({ match, ask = false }) {
   const [parts, setParts] = useState(/** @type {any[] | null} */ (null));
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(/** @type {any} */ (null));       // the form, with the school it is for
@@ -44,9 +46,10 @@ export function FirstAiders({ match }) {
     try { setParts(await api(`/api/matches/${match.id}/first-aiders`)); }
     catch (/** @type {any} */ e) { setParts([]); setBad(refused(e?.code, "", "")); }
   }, [match.id]);
-  useEffect(() => { if (open) void load(); }, [open, load]);
+  useEffect(() => { if (open || ask) void load(); }, [open, ask, load]);
 
   const words = { fontFamily: "inherit", fontSize: "15px", lineHeight: 1.5, color: D.textPrimary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") };
+  if (ask && !parts?.length) return null;
   if (!open) return <div style={{ marginBottom: "12px" }}><Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="first-aiders-open">First-aider</Btn></div>;
 
   const put = async (/** @type {any} */ body, /** @type {string} */ last) => {
@@ -76,19 +79,20 @@ export function FirstAiders({ match }) {
         <Btn size="sm" variant="ghost" onClick={() => { setOpen(false); setF(null); setBad(""); setDone(""); }}>Close</Btn>
       </div>
       {parts === null && <p role="status" style={words}>Loading…</p>}
+      {parts?.length === 0 && !bad && <p style={words}>{refused("not_permitted", "", "")}</p>}
       {done && <p role="status" data-testid="first-aiders-done" style={{ ...words, margin: "8px 0" }}>{done}</p>}
       {bad && <p role="alert" data-testid="first-aiders-refused" style={{ ...words, color: textOn(D.rose), margin: "8px 0" }}>{bad}</p>}
       {(parts ?? []).map((s) => {
-        const last = dayWords(s.lastDay), d = s.down;
+        const last = dayWords(s.lastDay), many = s.down.length, d = many > 0;
         return (
           <div key={s.schoolId} style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
             {(parts ?? []).length > 1 && <h4 style={{ ...words, fontWeight: 600 }}>{s.school}</h4>}
-            {d && (
-              <div data-testid="first-aider-down" style={{ display: "grid", gap: "8px" }}>
+            {s.down.map((/** @type {any} */ d) => (
+              <div key={d.id} data-testid="first-aider-down" style={{ display: "grid", gap: "8px" }}>
                 <p style={{ ...words, fontWeight: 700 }}>{d.name}</p>
                 {d.moved ? <p style={words}>The match has moved to {last} since {d.name} was put on. Ask, and put them on again.</p>
-                  : !d.usable ? <p style={words}>{d.name} can&apos;t be first-aider for this match. Take them off, and choose someone else.</p>
-                    : !d.certified ? <p style={words}>{d.name} has no first-aid certificate on record that is valid on {last}, so can&apos;t open the screen. Take them off, and put them on again with a certificate that is.</p>
+                  : !d.usable ? <p style={words}>{`${d.name} can't be first-aider for this match. Take them off, and choose someone else.`}</p>
+                    : !d.certified ? <p style={words}>{`${d.name} has no first-aid certificate on record that is valid on ${last}, so can't open the screen. Take them off, and put them on again with a certificate that is.`}</p>
                       : <p style={words}>First-aid certificate runs out {dayWords(d.expires)}, seen by {d.seenBy}.</p>}
                 {d.usable && !d.moved && <p style={words}>{d.signedIn ? "Sees this match on their phone from two hours before the start." : `Tell them to sign in with Google, or an emailed link, as ${d.email}, on the phone they will carry. Their screen opens two hours before the start.`}</p>}
                 {!s.over && (sure === d.id
@@ -98,7 +102,8 @@ export function FirstAiders({ match }) {
                       {d.moved && <Btn size="sm" disabled={busy} data-testid="first-aider-again" onClick={() => put({ schoolId: s.schoolId, name: d.name, email: d.email, adult: true }, last)}>They can still do it</Btn>}
                       <Btn size="sm" variant="ghost" aria-label={`Take ${d.name} off`} onClick={() => setSure(d.id)} data-testid="first-aider-off">Take off</Btn></div>)}
               </div>
-            )}
+            ))}
+            {d && many < 2 && !s.over && s.page === "agreed" && f?.schoolId !== s.schoolId && <div><Btn size="sm" variant="ghost" disabled={busy} data-testid="first-aider-new" onClick={() => { setBad(""); setDone(""); setCert(false); setF({ ...EMPTY, schoolId: s.schoolId }); }}>Put a second one on</Btn></div>}
             {!d && (s.over ? <p style={words}>Nobody was down.</p>
               : s.page === "injuries_off" ? <p data-testid="first-aiders-page" style={words}>{refused("injuries_off", "", "")}</p>
                 : s.page === "no_dso" ? <p data-testid="first-aiders-page" style={words}>The school has no safeguarding officer on SCRBRD. One must agree before anybody can be put on.</p>
@@ -120,7 +125,7 @@ export function FirstAiders({ match }) {
                     <Input label="Issued" type="date" value={f.issued} onChange={(/** @type {string} */ v) => setF({ ...f, issued: v })} data-testid="first-aider-issued"/>
                     <Input label="Runs out" type="date" value={f.expires} onChange={(/** @type {string} */ v) => setF({ ...f, expires: v })} data-testid="first-aider-expires"/>
                     {tick("seen", "I have seen it")}
-                    <p style={words}>SCRBRD keeps no copy, and can&apos;t tell a true certificate from a false one. It says you saw it.</p>
+                    <p style={words}>{"SCRBRD keeps no copy, and can't tell a true certificate from a false one. It says you saw it."}</p>
                   </fieldset>
                 )}
                 <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "8px" }}>

@@ -5975,8 +5975,8 @@ ball_event;` if the notices are to stop.
 
 - **Off at every school until its own safeguarding officer agrees** to the page under Safeguarding,
   with the school's own sentence on a knock to the head in it. She takes it back there, at once.
-- **The director of sport or sports administrator puts one adult down for one match,** from "People
-  at this match". Nobody goes on without a first-aid certificate the school has seen that covers
+- **The director of sport or sports administrator puts an adult down for one match,** from "People
+  at this match", two at the most for each school. Nobody goes on without a first-aid certificate the school has seen that covers
   every day of it. The principal may where the school has fewer than two of them.
 - **From two hours before play to two hours after,** he reads the names on both sheets and taps what
   happened to a boy of that school. "Hurt, off" is the same record the coach makes (db/226). No

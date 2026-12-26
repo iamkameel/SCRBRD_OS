@@ -29,7 +29,7 @@ const id = (/** @type {unknown} */ v) => { const s = String(v ?? ""); if (!UUID.
 
 /** @type {Record<string, number>} */
 const STATUS = {
-  not_permitted: 403, cannot: 403, not_yours: 403, already_down: 409, match_over: 409, page_not_agreed: 409, injuries_off: 409,
+  not_permitted: 403, cannot: 403, not_yours: 403, already_down: 409, two_down: 409, match_over: 409, page_not_agreed: 409, injuries_off: 409,
   page_changed: 409, nothing_standing: 409, too_late: 409, closed: 409,
 };
 
@@ -74,7 +74,8 @@ export function firstAidRoutes({ pool, secret }) {
       said((await client.query("select first_aider_take_off($1) as code", [id(req.params.id)])).rows[0].code);
       return { ok: true };
     }),
-    school: doc("select first_aiders_sheet($1) as d"),
+    // Nobody else's to read, and said as an empty list: the page of a match asks for whoever might be one.
+    school: handle(async (client, req) => (await client.query("select first_aiders_sheet($1) as d", [id(req.params.id)])).rows[0]?.d ?? []),
     putOn: handle(async (client, req) => {
       const b = req.body || {};
       const r = (await client.query("select code, line_id from first_aider_put_on($1, $2, $3, $4, $5, $6, $7, $8, $9)",

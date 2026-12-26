@@ -75684,7 +75684,7 @@ $m130$;
 
   RAISE NOTICE '%', pg_temp._v_section('§219 A first-aider, for one match (db/239)');
   --   (page)   nothing before the school's own safeguarding officer agrees, with a sentence; hers alone to give, for one season, and to take back at once
-  --   (on)     put on by the school's keeper, never himself; the principal only where there is no second keeper; one for each school
+  --   (on)     put on by the school's keeper, never himself; the principal only where there is no second keeper; two for each school
   --   (barred) a pupil, a disabled or suspended adult, the umpire, an ended, pending or marked link to a boy on either sheet: one answer for all
   --   (cert)   no certificate, a short one, one run out by the match or on its last day, withdrawn, seen by another school or by himself: refused, or shut
   --   (joins)  one seen before he has an account is held on his line, and joins his record at his first sign-in, with the name of who saw it
@@ -75763,7 +75763,11 @@ $m130$;
     PERFORM _assert(_v239_on('fadir', m, sch, 'faaid') = 'certificate_needed', '§219 (cert): one he recorded himself');
     PERFORM _v212_do(format('DELETE FROM adult_clearance WHERE school_id = %L', sch));
     PERFORM _assert(_v239_on('fadir', m, sch, 'faaid', '-10 300') = 'done' AND _v212_sql(format('SELECT string_agg(reference || '' '' || (verified_by = %L), '','') FROM adult_clearance WHERE school_id = %L', _v212_id('fadir'), sch)) = 'FA-faaid true', '§219 (cert): recorded and seen');
-    PERFORM _assert(_v239_told('A first-aider is down') = 'fadso' AND _v239_on('faadm', m, sch, 'famum', '-10 300') = 'already_down' AND _v239_on('faadm', m2, sch, 'faaid') = 'done', '§219 (on): told, one for the school, and the certificate asked for once');
+    PERFORM _assert(_v239_told('A first-aider is down') = 'fadso' AND _v239_on('faadm', m, sch, 'faaid') = 'already_down' AND _v239_on('faadm', m2, sch, 'faaid') = 'done', '§219 (on): told, nobody twice, and the certificate asked for once');
+    -- A second for the school, and no third; one of two gone is not "nobody".
+    PERFORM _assert(_v239_on('faadm', m, sch, 'famum', '-10 300') = 'done' AND _v239_on('faadm', m, sch, 'fathird', '-10 300') = 'two_down', '§219 (on): two for the school, and no more');
+    PERFORM _assert(_v239_off('faadm', _v212_sql(format('SELECT id FROM match_first_aider WHERE match_id = %L AND email LIKE ''v212.famum@%%''', m))::uuid) = 'done' AND _v239_told('No first-aider now') = 'nobody' AND _v239_told('One first-aider now') = 'facoach fadir faman', '§219 (on): one of two taken off');
+    PERFORM _v212_do('DELETE FROM match_first_aider WHERE email LIKE ''v212.famum@%'''); PERFORM _v212_do('DELETE FROM adult_clearance WHERE reference = ''FA-famum''');
     PERFORM _v239_told('A first-aider is down');
     ln := _v239_line(m, sch);
     PERFORM _v212_do('UPDATE match_first_aider SET put_on_at = put_on_at - interval ''1 day''');

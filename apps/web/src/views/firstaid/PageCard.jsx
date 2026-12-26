@@ -68,7 +68,7 @@ export function FirstAidPageCard({ school }) {
           )}
           {asking === s.season && (
             <div role="group" aria-label="Take it back" style={{ display: "grid", gap: T.space.sm }}>
-              <p style={p}>Take it back? It takes effect at once: nobody can be put on, and a first-aider at a match now can&apos;t open the screen.</p>
+              <p style={p}>{"Take it back? It takes effect at once: nobody can be put on, and a first-aider at a match now can't open the screen."}</p>
               <div style={row}>
                 <button type="button" className="os-state" style={main} disabled={busy} data-testid="first-aid-page-back-yes" onClick={() => answer(s.season, false)}>Take it back</button>
                 <button type="button" className="os-state" style={btn} onClick={() => setAsking(null)}>Keep it</button>
@@ -78,7 +78,7 @@ export function FirstAidPageCard({ school }) {
           {open === s.season && (
             <article data-testid="first-aid-page-words" style={{ display: "grid", gap: T.space.md, borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.md }}>
               <h3 style={{ ...p, fontWeight: 700 }}>What you are agreeing to (version {VERSION})</h3>
-              <p style={p}>The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer) as first-aider for one match. You are told each time, and can take that person off. Nobody can be named without a first-aid certificate that the school has seen and that is valid on the day.</p>
+              <p style={p}>{"The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer) as first-aider for one match. You are told each time, and can take that person off. Nobody can be named without a first-aid certificate that the school has seen and that is valid on the day."}</p>
               <p style={{ ...p, fontWeight: 600 }}>From two hours before play to two hours after, on their own phone, they can:</p>
               <ul style={list}>
                 <li>see the names on both team sheets;</li>
@@ -86,13 +86,13 @@ export function FirstAidPageCard({ school }) {
               </ul>
               <p style={p}><strong>They cannot</strong> type anything or record a diagnosis. They see no phone number, no health detail, no injury record, no address, date of birth or ID number, and nothing once the hours end.</p>
               <p style={p}><strong>They are told</strong> to stay in sight of another adult whenever they are with a boy. SCRBRD cannot check this.</p>
-              <p style={p}><strong>When they record something, SCRBRD at once tells</strong> the boy&apos;s parents, his coach and the school&apos;s medical staff. You are told, with no name, when an ambulance is called for a boy, when a boy goes to hospital, or goes back on the field after a knock to the head. SCRBRD does not stop a boy going back on.</p>
+              <p style={p}><strong>When they record something, SCRBRD at once tells</strong>{" the boy's parents, his coach and the school's medical staff. You are told, with no name, when an ambulance is called for a boy, when a boy goes to hospital, or goes back on the field after a knock to the head. SCRBRD does not stop a boy going back on."}</p>
               <label htmlFor={ids.box} style={{ ...p, display: "grid", gap: T.space.sm }}>
                 <span><strong>The school&apos;s rule on a knock to the head.</strong> Write it here in one sentence, from the school&apos;s own policy. The first-aider and the coach see it when a knock is recorded and again if the boy is put back on.</span>
                 <textarea id={ids.box} value={words} rows={3} maxLength={300} onChange={(e) => { setWords(e.target.value); setBad(""); }} aria-describedby={bad ? ids.bad : undefined} data-testid="first-aid-page-sentence"
                   style={{ fontFamily: T.type.body, fontSize: "16px", color: T.content.primary, background: T.surface.base, border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, padding: T.space.md, width: "100%", boxSizing: "border-box", resize: "vertical" }}/>
               </label>
-              <p style={p}>You agree once for the {s.season} season and can take it back at any time; it takes effect at once. If SCRBRD later does more, such as showing a first-aider a parent&apos;s number, you will be asked again.</p>
+              <p style={p}>You agree once for the {s.season} season{" and can take it back at any time; it takes effect at once. If SCRBRD later does more, such as showing a first-aider a parent's number, you will be asked again."}</p>
               {bad && <p id={ids.bad} role="alert" data-testid="first-aid-page-bad" style={{ ...p, color: T.semantic.criticalText }}>{bad}</p>}
               <div style={row}>
                 <button type="button" className="os-state" style={main} disabled={busy} data-testid="first-aid-page-agree" onClick={() => answer(s.season, true)}>I agree</button>

@@ -302,9 +302,10 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
         {fresh.live&&holdsCapability(role,"officiating.assign")&&schoolsWhere("officiating.assign").some(s=>s.id===fresh.schoolId)&&(
           <MatchOfficials key={`officials-${fresh.id}`} match={fresh}/>
         )}
-        {/* A first-aider for this match (db/239), by either school's keeper, or its principal. The database decides. */}
-        {fresh.live&&(schoolsWhere("officiating.assign").some(s=>s.id===fresh.schoolId||s.id===fresh.awaySchoolId)||(role==="principal"&&holdsCapability(role,"clearance.manage")))&&(
-          <Suspense fallback={null}><FirstAiders key={`first-aider-${fresh.id}`} match={fresh}/></Suspense>
+        {/* A first-aider for this match (db/239), by either school's keeper, or its principal where it has no second
+            one: whoever may record a certificate is asked about first. The database decides. */}
+        {fresh.live&&["officiating.assign","clearance.manage"].some(c=>schoolsWhere(c).some(s=>s.id===fresh.schoolId||s.id===fresh.awaySchoolId))&&(
+          <Suspense fallback={null}><FirstAiders key={`first-aider-${fresh.id}`} match={fresh} ask={!schoolsWhere("officiating.assign").some(s=>s.id===fresh.schoolId||s.id===fresh.awaySchoolId)}/></Suspense>
         )}
         {/* Pro mode (db/170): the side's coach or the office asks, before the
             toss, for the shot and the field on every ball. couldAskProMode()

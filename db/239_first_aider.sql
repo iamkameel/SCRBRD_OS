@@ -8,7 +8,7 @@
 -- safeguarding officer has agreed to the page, with the school's own sentence on
 -- a knock to the head in it. Pasting this file changes no screen and lets nobody in.
 --
--- WHAT IT IS. A school puts one adult down as first-aider for one match. From two
+-- WHAT IT IS. A school puts an adult, or two, down as first-aider for one match. From two
 -- hours before play to two hours after, each day, he reads the names on both
 -- sheets, says that a boy of that school is hurt (the SAME record the coach's word
 -- writes, db/226) and taps what happened: a step, with its time and who tapped it.
@@ -92,8 +92,8 @@ CREATE TABLE IF NOT EXISTS match_first_aider (
   CONSTRAINT match_first_aider_cert CHECK (cert_expires > cert_issued AND cert_expires <= cert_issued + 1827 AND (cert_reference IS NULL) = (cert_issued IS NULL) AND (cert_issued IS NULL) = (cert_expires IS NULL)),
   CONSTRAINT match_first_aider_off  CHECK ((taken_off_at IS NULL) = (taken_off_how IS NULL) AND (taken_off_at IS NULL) = (taken_off_by IS NULL))
 );
--- One for each school in the match, so two at the most.
-CREATE UNIQUE INDEX IF NOT EXISTS match_first_aider_one ON match_first_aider (match_id, school_id) WHERE taken_off_at IS NULL;
+-- Two for each school in the match at the most, which first_aider_put_on() counts under its lock; and nobody twice.
+CREATE UNIQUE INDEX IF NOT EXISTS match_first_aider_one ON match_first_aider (match_id, school_id, email) WHERE taken_off_at IS NULL;
 CREATE INDEX IF NOT EXISTS match_first_aider_person ON match_first_aider (person_id) WHERE person_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS match_first_aider_email ON match_first_aider (email) WHERE person_id IS NULL AND taken_off_at IS NULL;
 COMMENT ON TABLE match_first_aider IS 'db/239: one adult, first-aider for one match. Not a role: read by the functions of db/239 alone.';
@@ -560,7 +560,7 @@ END $$ LANGUAGE plpgsql;
  * the match, the three fields are not read. Put down again after the match moved to another day, he takes his own place.
  * `cannot` is one sentence for every other reason he may not be one, the keeper himself among them, and never says which.
  * → done | not_permitted | injuries_off | page_not_agreed | match_over | adult_only | name_required | email_invalid |
- *   cannot | certificate_needed | certificate_dates | certificate_short | already_down
+ *   cannot | certificate_needed | certificate_dates | certificate_short | already_down | two_down
  */
 CREATE OR REPLACE FUNCTION first_aider_put_on(p_match uuid, p_school uuid, p_name text, p_email text, p_adult boolean,
                                               p_reference text, p_issued date, p_expires date, p_seen boolean) RETURNS TABLE (code text, line_id uuid) AS $$
@@ -596,8 +596,12 @@ BEGIN
      OR EXISTS (SELECT 1 FROM match_official x JOIN school_official k ON k.id = x.school_official_id WHERE x.match_id = p_match AND NOT x.withdrawn AND k.email = v_email) THEN
     RETURN QUERY SELECT 'cannot', NULL::uuid; RETURN;
   END IF;
-  SELECT * INTO o FROM match_first_aider x WHERE x.match_id = p_match AND x.school_id = p_school AND x.taken_off_at IS NULL;
-  IF o.id IS NOT NULL AND NOT (o.email = v_email AND o.for_day <> sa_date(m.starts_at)) THEN RETURN QUERY SELECT 'already_down', NULL::uuid; RETURN; END IF;
+  SELECT * INTO o FROM match_first_aider x WHERE x.match_id = p_match AND x.school_id = p_school AND x.taken_off_at IS NULL AND (x.email = v_email OR x.person_id = v_person)
+   ORDER BY x.for_day = sa_date(m.starts_at) DESC, x.put_on_at LIMIT 1;
+  IF o.for_day = sa_date(m.starts_at) THEN RETURN QUERY SELECT 'already_down', NULL::uuid; RETURN; END IF;
+  IF (SELECT count(*) FROM match_first_aider x WHERE x.match_id = p_match AND x.school_id = p_school AND x.taken_off_at IS NULL AND x.id IS DISTINCT FROM o.id) >= 2 THEN
+    RETURN QUERY SELECT 'two_down', NULL::uuid; RETURN;
+  END IF;
 
   IF v_person IS NULL THEN
     -- Seen already for another match of this school's.
@@ -626,9 +630,9 @@ BEGIN
   RETURN QUERY SELECT 'done', v_id;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** Say to the school that a match has nobody now: whoever puts one on, and on the day whoever picks the side. */
+/** Say to the school that a match has nobody now, or one where it had two: to whoever puts one on, and on the day to whoever picks the side. */
 CREATE OR REPLACE FUNCTION first_aider_gone(p_line uuid, p_why text) RETURNS void AS $$
-DECLARE l match_first_aider%ROWTYPE; m match%ROWTYPE; hrs record; v_words text; v_keepers uuid[];
+DECLARE l match_first_aider%ROWTYPE; m match%ROWTYPE; hrs record; v_words text; v_keepers uuid[]; v_other text; v_title text;
 BEGIN
   SELECT * INTO l FROM match_first_aider x WHERE x.id = p_line;
   SELECT * INTO m FROM match x WHERE x.id = l.match_id;
@@ -636,11 +640,17 @@ BEGIN
   IF m.status IN ('abandoned', 'postponed') OR hrs.closes <= now() THEN RETURN; END IF;
   v_words := first_aid_match_words(m.id, l.school_id);
   v_keepers := array_remove(first_aid_staff(l.school_id, NULL, NULL, ARRAY['directorofsport', 'sportsadmin']) || l.put_on_by, app_user_id());
-  PERFORM first_aid_send(v_keepers, l.school_id, l.id, NULL, 'No first-aider now', p_why || ' No first-aider is down for ' || v_words || ' now.');
+  -- The school's other one, where he still can be.
+  SELECT x.full_name INTO v_other FROM match_first_aider x
+   WHERE x.match_id = m.id AND x.school_id = l.school_id AND x.id <> l.id AND x.taken_off_at IS NULL AND x.for_day = sa_date(m.starts_at)
+     AND first_aider_certified(x.id) AND (x.person_id IS NULL OR NOT first_aider_barred(m.id, x.person_id)) ORDER BY x.put_on_at LIMIT 1;
+  v_title := CASE WHEN v_other IS NULL THEN 'No first-aider now' ELSE 'One first-aider now' END;
+  v_words := CASE WHEN v_other IS NULL THEN ' No first-aider is down for ' || v_words ELSE ' ' || v_other || ' is still down as first-aider for ' || v_words END;
+  PERFORM first_aid_send(v_keepers, l.school_id, l.id, NULL, v_title, p_why || v_words || CASE WHEN v_other IS NULL THEN ' now.' ELSE '.' END);
   IF sa_today() BETWEEN hrs.first_day AND hrs.last_day THEN
     PERFORM first_aid_send(ARRAY(SELECT x FROM unnest(first_aid_staff(l.school_id, CASE WHEN m.school_id = l.school_id THEN m.team_code ELSE m.away_team_code END, m.id, ARRAY['coach', 'teammanager'])) x
-                                  WHERE x <> app_user_id() AND NOT x = ANY (v_keepers)), l.school_id, l.id, NULL, 'No first-aider now',
-      p_why || ' No first-aider is down for ' || v_words || '. If a boy is hurt, you record it on the match page, as now.');
+                                  WHERE x <> app_user_id() AND NOT x = ANY (v_keepers)), l.school_id, l.id, NULL, v_title,
+      p_why || v_words || '.' || CASE WHEN v_other IS NULL THEN ' If a boy is hurt, you record it on the match page, as now.' ELSE '' END);
   END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -730,11 +740,11 @@ CREATE OR REPLACE FUNCTION first_aiders_sheet(p_match uuid) RETURNS jsonb AS $$
                    WHEN first_aid_sentence(e.id, m.starts_at, now()) IS NOT NULL THEN 'agreed'
                    WHEN EXISTS (SELECT 1 FROM safeguarding_register r WHERE r.school_id = e.id AND r.kind = 'first_aider_page' AND r.season = school_season_of(m.starts_at) AND r.version = first_aid_page_version() AND r.withdrawn_at IS NULL) THEN 'refused'
                    ELSE 'waiting' END,
-      'down', (SELECT jsonb_build_object('id', l.id, 'name', l.full_name, 'email', l.email, 'signedIn', l.person_id IS NOT NULL, 'moved', l.for_day <> sa_date(m.starts_at),
+      'down', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.full_name, 'email', l.email, 'signedIn', l.person_id IS NOT NULL, 'moved', l.for_day <> sa_date(m.starts_at),
                       'certified', first_aider_certified(l.id), 'usable', l.person_id IS NULL OR NOT first_aider_barred(m.id, l.person_id),
                       'expires', coalesce(l.cert_expires, (SELECT max(c.expires_on) FROM adult_clearance c WHERE c.person_id = l.person_id AND c.school_id = e.id AND c.kind = 'first_aid' AND c.revoked_at IS NULL AND c.verified_by <> c.person_id)),
                       'seenBy', (SELECT u.name FROM app_user u WHERE u.id = CASE WHEN l.cert_expires IS NOT NULL THEN l.put_on_by ELSE
-                                   (SELECT c.verified_by FROM adult_clearance c WHERE c.person_id = l.person_id AND c.school_id = e.id AND c.kind = 'first_aid' AND c.revoked_at IS NULL AND c.verified_by <> c.person_id ORDER BY c.expires_on DESC LIMIT 1) END))
+                                   (SELECT c.verified_by FROM adult_clearance c WHERE c.person_id = l.person_id AND c.school_id = e.id AND c.kind = 'first_aid' AND c.revoked_at IS NULL AND c.verified_by <> c.person_id ORDER BY c.expires_on DESC LIMIT 1) END)) ORDER BY l.put_on_at, l.id), '[]')
                  FROM match_first_aider l WHERE l.match_id = m.id AND l.school_id = e.id AND l.taken_off_at IS NULL)) ORDER BY e.n)
     FROM match m CROSS JOIN LATERAL (VALUES (m.school_id, 1), (m.away_school_id, 2)) e(id, n) CROSS JOIN LATERAL first_aid_hours(m.id, now()) h
    WHERE m.id = p_match AND e.id IS NOT NULL AND (e.n = 1 OR e.id <> m.school_id) AND first_aider_keeper(e.id)

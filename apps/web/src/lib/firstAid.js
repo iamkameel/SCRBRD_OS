@@ -52,11 +52,11 @@ export function stepsNow(steps, kept, matchId, playerId) {
   ].filter((s) => !undone.has(s.id)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** Since he last came off: what stands of each button, and whether he is off now. @param {Step[]} steps */
+/** Since he last came off: what stands of each button, and when that was. @param {Step[]} steps */
 export function sinceOff(steps) {
   const off = steps.findLastIndex((s) => s.kind === "off");
   const now = steps.slice(Math.max(off, 0));
-  return { off: off < 0 ? null : steps[off], isOff: off >= 0 && !now.some((s) => s.kind === "back_on"), of: (/** @type {string} */ kind) => now.find((s) => s.kind === kind) ?? null };
+  return { off: off < 0 ? null : steps[off], of: (/** @type {string} */ kind) => now.find((s) => s.kind === kind) ?? null };
 }
 
 /**
