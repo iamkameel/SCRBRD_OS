@@ -11,14 +11,21 @@
 -- until the next. A boy born on 1 January counts as a day short of it, so a
 -- birth year stays together. The sheet let through "14 or under" for U14.
 --
--- FROM 1 JANUARY 2027. A fixture on an earlier day is read as it was judged.
+-- FROM 1 JANUARY 2027. A fixture on an earlier day is read as it was judged,
+-- each boy now by the side at his own end of it.
 -- No sheet, result or cap already played is looked at again.
 --
 --   + age_group_day(day, kind)        the one place the day is worked out
 --   + age_group_number(born, day)     his group, as a number
 --   ~ born_over_age()                 the comparison, and the only one: the
 --                                     sheet now asks it too
---   ~ match_squad_age_eligible()      asks born_over_age(); new words from 2027
+--   ~ match_squad_age_eligible()      asks born_over_age() of the boy's own end of
+--                                     the match, home or away; new words from
+--                                     2027, which name his group and no birthday
+--   ~ match_squad_is_registered()     (db/08) as the one above, only: the
+--                                     captain's mark comes off a boy who stands
+--                                     on a sheet, whatever else is so of him
+--   ~ born_after_change()             (db/190) reads his own end's side too
 --   ~ birth_age_group()               one number higher; 'open' as it was
 --   ~ public_names_off                each "off" is carried up one group, once,
 --                                     and the office told: no name hidden today
@@ -28,7 +35,9 @@
 --                                     birthday is in it, and only a reader who
 --                                     may read his date reads his row
 --   + squad_over_age                  a boy on a coming sheet he is now too old
---                                     for. Nobody is taken off by SCRBRD
+--                                     for, to whoever may read his date or pick
+--                                     that side: his group only to the first.
+--                                     Nobody is taken off by SCRBRD
 --   ~ ask_stage/gap/open/words        three more things SCRBRD asks (db/238)
 --   + ask_age_groups()                over_age     the office, weekly
 --                                     moving_up    his side's coach, once
@@ -45,9 +54,12 @@
 -- A club's day is worked out here (1 January inside its July-to-June season),
 -- and nothing asks for it yet: a fixture is read as a school's, as before.
 --
--- TO PASTE: after db/238, as the schema owner, as one run, outside a match.
+-- TO PASTE: after db/238, as the schema owner, outside a match, as ONE
+-- TRANSACTION, all of it or none: psql -1 -v ON_ERROR_STOP=1 -f, or the SQL
+-- Editor with the whole file in one run. Never a statement at a time: the
+-- switches below are carried by the same run that renames the groups.
 -- Safe to paste twice: the switches are carried once. After it, db/47, db/177,
--- db/188 and db/238 are not to be pasted again.
+-- db/188, db/190 and db/238 are not to be pasted again.
 -- Its proof is db/99 §220.
 
 SET lock_timeout = '10s';
@@ -113,12 +125,14 @@ BEGIN
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 CREATE OR REPLACE FUNCTION match_squad_age_eligible() RETURNS trigger AS $$
-DECLARE v_team text; v_starts timestamptz; v_on date; v_born date; v_name text; v_day date; v_age int; v_group int;
+DECLARE v_team text; v_starts timestamptz; v_on date; v_born date; v_name text; v_day date; v_group int;
 BEGIN
-  -- Taking a boy OUT is always allowed.
-  IF NEW.withdrawn THEN RETURN NEW; END IF;
+  -- Taking a boy OUT is always allowed, and so is taking the captain's mark off him where he stands.
+  IF NEW.withdrawn OR (TG_OP = 'UPDATE' AND NOT OLD.withdrawn AND OLD.captain AND NOT NEW.captain
+                       AND (NEW.match_id, NEW.player_id, NEW.side) = (OLD.match_id, OLD.player_id, OLD.side)) THEN RETURN NEW; END IF;
 
-  SELECT m.team_code, m.starts_at INTO v_team, v_starts FROM match m WHERE m.id = NEW.match_id;
+  -- The side at his own end of the match.
+  SELECT CASE NEW.side WHEN 'away' THEN m.away_team_code ELSE m.team_code END, m.starts_at INTO v_team, v_starts FROM match m WHERE m.id = NEW.match_id;
   -- An open side has no age limit.
   IF v_team IS NULL OR v_team !~ '^U[0-9]{1,2}' THEN RETURN NEW; END IF;
 
@@ -147,15 +161,15 @@ BEGIN
 
   v_on := sa_date(v_starts);
   v_day := age_group_day(v_on);
-  v_age := extract(year FROM age(v_day::timestamp, v_born::timestamp))::int;
   IF v_on < DATE '2027-01-01' THEN
     RAISE EXCEPTION '% is % on 1 January and cannot play %: the limit is %',
-      v_name, v_age, v_team, substring(v_team FROM '^U([0-9]{1,2})')
+      v_name, extract(year FROM age(v_day::timestamp, v_born::timestamp))::int, v_team, substring(v_team FROM '^U([0-9]{1,2})')
       USING ERRCODE = 'check_violation';
   END IF;
+  -- His age as the year before ended, the same words for every boy of his group: the day is nobody's birthday.
   v_group := age_group_number(v_born, v_on);
-  RAISE EXCEPTION '% % % on %, so he %cannot play %',
-    v_name, CASE WHEN v_age = v_group THEN 'turned' ELSE 'was' END, v_age, to_char(v_day, 'FMDD FMMonth YYYY'),
+  RAISE EXCEPTION '% was % on %, so he %cannot play %',
+    v_name, v_group - 1, to_char(v_day - 1, 'FMDD FMMonth YYYY'),
     CASE WHEN v_group <= 19 THEN 'is U' || v_group || ' and ' ELSE '' END, v_team
     USING ERRCODE = 'check_violation';
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -209,6 +223,18 @@ CREATE OR REPLACE FUNCTION age_group_season(p_on date DEFAULT sa_today()) RETURN
   SELECT extract(year FROM p_on)::integer + CASE WHEN extract(month FROM p_on) = 12 AND extract(day FROM p_on) >= 2 THEN 1 ELSE 0 END
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 
+/** Is the season asked about the one still to come? From 2 to 31 December. */
+CREATE OR REPLACE FUNCTION age_group_ahead(p_on date) RETURNS boolean AS $$
+  SELECT age_group_season(p_on) > extract(year FROM p_on)::integer
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+/** How an ask ends "over his side's age group": for which year, from when, and that this December is played as before. */
+CREATE OR REPLACE FUNCTION age_group_when(p_on date, p_one boolean) RETURNS text AS $$
+  SELECT CASE WHEN age_group_ahead(p_on)
+    THEN ' next year (' || age_group_season(p_on) || '), and can''t be picked for it from 1 January. This December ' || CASE WHEN p_one THEN 'he may still play as he does' ELSE 'they may still play as they do' END || ' now.'
+    ELSE ' for ' || age_group_season(p_on) || ', and can''t be picked for it.' END
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
 -- His group is private (AGE_GROUPS_AND_TEAMS §2): only to a reader who may read his date.
 DROP VIEW IF EXISTS player_band_change_due;
 CREATE VIEW player_band_change_due
@@ -225,18 +251,21 @@ SELECT p.id AS player_id, p.school_id, p.full_name, p.team_code AS current_team,
    AND app_can('player.age.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid);
 COMMENT ON VIEW player_band_change_due IS 'db/240: the boys over their side''s age group for this season, or from 2 December for the next, with the side suggested. Nobody is moved by it.';
 
+-- Whoever the ask below counts can see the boy it counts: the sheet's own coach, though the boy is of another side.
 CREATE OR REPLACE VIEW squad_over_age
   WITH (security_barrier = true, security_invoker = true) AS
-SELECT q.match_id, q.player_id, p.school_id, p.full_name, m.team_code, m.opponent, m.starts_at,
-       age_group_number(p.born, sa_date(m.starts_at)) AS own_group
+SELECT q.match_id, q.player_id, p.school_id, p.full_name, e.team_code, CASE q.side WHEN 'away' THEN fixture_side_label(m.school_id, m.team_code) ELSE m.opponent END AS opponent, m.starts_at,
+       CASE WHEN w.dates THEN age_group_number(p.born, sa_date(m.starts_at)) END AS own_group
   FROM match_squad q JOIN match m ON m.id = q.match_id JOIN player p ON p.id = q.player_id
- WHERE NOT q.withdrawn AND m.starts_at > now() AND sa_date(m.starts_at) >= DATE '2027-01-01' AND p.born IS NOT NULL
-   AND m.team_code ~ '^U([1-9]|1[0-6])[A-F]?$' AND age_group_number(p.born, sa_date(m.starts_at)) > substring(m.team_code FROM '^U([0-9]{1,2})')::integer
-   AND app_can('player.age.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid);
+ CROSS JOIN LATERAL (SELECT CASE q.side WHEN 'away' THEN m.away_school_id ELSE m.school_id END AS school_id, CASE q.side WHEN 'away' THEN m.away_team_code ELSE m.team_code END AS team_code) e
+ CROSS JOIN LATERAL (SELECT app_can('player.age.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid) AS dates) w
+ WHERE NOT q.withdrawn AND m.starts_at > now() AND sa_date(m.starts_at) >= DATE '2027-01-01' AND p.born IS NOT NULL AND p.school_id = e.school_id
+   AND e.team_code ~ '^U([1-9]|1[0-6])[A-F]?$' AND age_group_number(p.born, sa_date(m.starts_at)) > substring(e.team_code FROM '^U([0-9]{1,2})')::integer
+   AND (w.dates OR app_can('team.select', e.school_id, e.team_code, '00000000-0000-0000-0000-000000000000'::uuid, m.id));
 COMMENT ON VIEW squad_over_age IS 'db/240: a boy on the sheet of a coming fixture who is over its age group. A person takes him off.';
 
 
--- ── 4 · What SCRBRD asks (db/238) ──────────────────────────────────
+-- ── 4 · What SCRBRD asks (db/238), and two bodies changed by one line each ──
 
 /** The office: a boy over his side's group. That side's coach: the same, once. A boy on a coming sheet he is too old for: the sheet's coach, or the office. */
 CREATE OR REPLACE FUNCTION ask_age_groups(p_me uuid) RETURNS SETOF ask_row AS $$
@@ -250,10 +279,13 @@ CREATE OR REPLACE FUNCTION ask_age_groups(p_me uuid) RETURNS SETOF ask_row AS $$
   over AS MATERIALIZED (SELECT p.id, p.school_id, p.team_code, greatest(s.since, p.created_at) AS armed FROM player p CROSS JOIN season s
              WHERE p.school_id IN (SELECT h.school_id FROM here h) AND p.born IS NOT NULL AND p.team_code ~ '^U([1-9]|1[0-6])[A-F]?$'
                AND age_group_number(p.born, make_date(s.y, 1, 1)) > substring(p.team_code FROM '^U([0-9]{1,2})')::integer),
-  sheet AS MATERIALIZED (SELECT md5(q.match_id::text || q.player_id::text)::uuid AS id, q.player_id, m.school_id, m.team_code, greatest(s.since, q.selected_at) AS armed
-              FROM season s, match_squad q JOIN match m ON m.id = q.match_id JOIN player p ON p.id = q.player_id AND p.school_id = m.school_id
-             WHERE NOT q.withdrawn AND m.starts_at > now() AND sa_date(m.starts_at) >= DATE '2027-01-01' AND m.school_id IN (SELECT h.school_id FROM here h)
-               AND born_over_age(p.born, m.team_code, m.starts_at))
+  -- Each end by its own school and side.
+  sheet AS MATERIALIZED (SELECT md5(q.match_id::text || q.player_id::text)::uuid AS id, q.player_id, e.school_id, e.team_code, greatest(s.since, q.selected_at) AS armed
+              FROM season s, match_squad q JOIN match m ON m.id = q.match_id
+             CROSS JOIN LATERAL (SELECT CASE q.side WHEN 'away' THEN m.away_school_id ELSE m.school_id END AS school_id, CASE q.side WHEN 'away' THEN m.away_team_code ELSE m.team_code END AS team_code) e
+              JOIN player p ON p.id = q.player_id AND p.school_id = e.school_id
+             WHERE NOT q.withdrawn AND m.starts_at > now() AND sa_date(m.starts_at) >= DATE '2027-01-01' AND e.school_id IN (SELECT h.school_id FROM here h)
+               AND born_over_age(p.born, e.team_code, m.starts_at))
   SELECT 'over_age'::text, o.id, f.person_id, o.school_id, o.id, o.armed, NULL::date, f.why, NULL::integer FROM over o JOIN office f ON f.school_id = o.school_id
   UNION ALL
   SELECT 'moving_up', o.id, c.person_id, o.school_id, o.id, o.armed, NULL, 'coach', NULL FROM over o JOIN coach c ON c.school_id = o.school_id AND c.team_code = o.team_code
@@ -272,18 +304,23 @@ BEGIN
     ('ask_gap(text)', 'over_age', 'p_kind IN (''identity_seen'', ''born'', ''contacts'')', 'p_kind IN (''identity_seen'', ''born'', ''contacts'', ''over_age'', ''moving_up'', ''age_sheet'')'),
     ('ask_open(timestamptz,uuid)', 'ask_age_groups', 'UNION ALL SELECT * FROM ask_records(p_me)', 'UNION ALL SELECT * FROM ask_records(p_me) UNION ALL SELECT * FROM ask_age_groups(p_me)'),
     ('ask_words(text,text,integer,date,timestamptz,text)', 'over_age', '    (''number_gone'', CASE WHEN one',
-$w$    ('over_age', CASE WHEN one THEN 'A boy is over his side''s age group' ELSE 'Boys are over their side''s age group' END,
-      CASE WHEN one THEN 'One boy' ELSE p_n || ' boys' END || ' at ' || p_school || CASE WHEN one THEN ' is' ELSE ' are' END || ' over the age group of ' || CASE WHEN one THEN 'his side' ELSE 'their sides' END || ' for ' || age_group_season(sa_date(p_at))
-        || ', and can''t be picked for it. SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.' || you),
-    ('moving_up', CASE WHEN one THEN 'A boy in your side moves up an age group' ELSE 'Boys in your side move up an age group' END,
-      CASE WHEN one THEN 'One boy' ELSE p_n || ' boys' END || ' you coach at ' || p_school || CASE WHEN one THEN ' is' ELSE ' are' END || ' over your side''s age group for ' || age_group_season(sa_date(p_at))
-        || ', and can''t be picked for it. The school office moves ' || CASE WHEN one THEN 'him' ELSE 'them' END || '.'),
+$w$    -- From 2 to 31 December each is about the year to come, and says so (p_at's own season is still this one).
+    ('over_age', CASE WHEN one THEN 'A boy ' ELSE 'Boys ' END || CASE WHEN age_group_ahead(sa_date(p_at)) THEN 'will be' WHEN one THEN 'is' ELSE 'are' END || CASE WHEN one THEN ' over his side''s age group' ELSE ' over their side''s age group' END || CASE WHEN age_group_ahead(sa_date(p_at)) THEN ' next year' ELSE '' END,
+      CASE WHEN one THEN 'One boy' ELSE p_n || ' boys' END || ' at ' || p_school || CASE WHEN age_group_ahead(sa_date(p_at)) THEN ' will be' WHEN one THEN ' is' ELSE ' are' END || ' over the age group of ' || CASE WHEN one THEN 'his side' ELSE 'their sides' END || age_group_when(sa_date(p_at), one)
+        || ' SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.' || you),
+    ('moving_up', CASE WHEN one THEN 'A boy in your side moves up an age group' ELSE 'Boys in your side move up an age group' END || CASE WHEN age_group_ahead(sa_date(p_at)) THEN ' next year' ELSE '' END,
+      CASE WHEN one THEN 'One boy' ELSE p_n || ' boys' END || ' you coach at ' || p_school || CASE WHEN age_group_ahead(sa_date(p_at)) THEN ' will be' WHEN one THEN ' is' ELSE ' are' END || ' over your side''s age group' || age_group_when(sa_date(p_at), one)
+        || ' The school office moves ' || CASE WHEN one THEN 'him' ELSE 'them' END || '.'),
     ('age_sheet', CASE WHEN one THEN 'A boy is too old for a sheet he is on' ELSE 'Boys are too old for a sheet they are on' END,
-      CASE WHEN one THEN 'One boy is' ELSE p_n || ' are' END || ' on the sheet of a coming fixture at ' || p_school || ' and over its age group. Open the fixture and take ' || CASE WHEN one THEN 'him' ELSE 'them' END || ' off: the side can''t be changed until then.' || you),
-$w$ || '    (''number_gone'', CASE WHEN one')) x(fn, mark, was, now_) LOOP
+      CASE WHEN one THEN 'One boy is' ELSE p_n || ' are' END || ' on the sheet of a coming fixture at ' || p_school || ' and over its age group. Open the fixture and take ' || CASE WHEN one THEN 'him' ELSE 'them' END || ' off: the side can''t be saved with ' || CASE WHEN one THEN 'him' ELSE 'them' END || ' on it.' || you),
+$w$ || '    (''number_gone'', CASE WHEN one'),
+    -- The captain's mark comes off a boy who stands on a sheet; and a corrected date reads the side at his own end.
+    ('match_squad_is_registered()', 'NOT NEW.captain', 'IF NEW.withdrawn THEN RETURN NEW; END IF;', 'IF NEW.withdrawn OR (TG_OP = ''UPDATE'' AND NOT OLD.withdrawn AND OLD.captain AND NOT NEW.captain
+                       AND (NEW.match_id, NEW.player_id, NEW.side) = (OLD.match_id, OLD.player_id, OLD.side)) THEN RETURN NEW; END IF;'),
+    ('born_after_change(uuid)', 'q.side', 'SELECT q.match_id, x.team_code, x.starts_at', 'SELECT q.match_id, CASE q.side WHEN ''away'' THEN x.away_team_code ELSE x.team_code END AS team_code, x.starts_at')) x(fn, mark, was, now_) LOOP
     v := pg_get_functiondef(r.fn::regprocedure);
     CONTINUE WHEN strpos(v, r.mark) > 0;
-    IF length(v) - length(replace(v, r.was, '')) <> length(r.was) THEN RAISE EXCEPTION 'db/240: % is not as db/238 left it; read what changed it before pasting', r.fn; END IF;
+    IF length(v) - length(replace(v, r.was, '')) <> length(r.was) THEN RAISE EXCEPTION 'db/240: % is not as the file before left it; read what changed it before pasting', r.fn; END IF;
     EXECUTE replace(v, r.was, r.now_);
   END LOOP;
 END $asks$;
@@ -293,7 +330,7 @@ END $asks$;
 DO $after$
 DECLARE r text; f text; v_n integer; v_open integer;
   app constant text[] := ARRAY['age_group_day(date,text)', 'age_group_number(date,date,text)', 'age_group_season(date)'];
-  own constant text[] := ARRAY['born_over_age(date,text,timestamptz)', 'ask_age_groups(uuid)', 'ask_stage(text,timestamptz,date,timestamptz)', 'ask_gap(text)', 'ask_open(timestamptz,uuid)', 'ask_words(text,text,integer,date,timestamptz,text)'];
+  own constant text[] := ARRAY['age_group_ahead(date)', 'age_group_when(date,boolean)', 'born_over_age(date,text,timestamptz)', 'ask_age_groups(uuid)', 'ask_stage(text,timestamptz,date,timestamptz)', 'ask_gap(text)', 'ask_open(timestamptz,uuid)', 'ask_words(text,text,integer,date,timestamptz,text)'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

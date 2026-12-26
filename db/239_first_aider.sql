@@ -30,16 +30,21 @@
 --   safeguarding_register   what the DSO signed (SAFEGUARDING_DSO.md §2.6), its first kind
 --   match_first_aider       the line
 --   hurt_off_step           each going off, each return, and each tap between
--- TWO EXISTING BODIES CHANGE, each only where it is the body this file knows:
+-- FOUR EXISTING BODIES CHANGE, each only where it is the body this file knows:
 --   adult_clearance_stamp() keeps who saw a certificate when the schema owner's own
 --     function files it with nobody signed in;
 --   hurt_off_say(): "a mistake" answers `not_yours` while hurt_off_held() says so.
+--   injury_writer_is_family() and hurt_off_carers(): family is asked of every record that
+--     is one boy (db/236), so whoever is barred as family on one is barred on both.
 -- No other body of db/226 or db/235 changes: a trigger on hurt_off keeps the steps
 --   of whoever records there. db/235 pasted again after this file stops, and changes
 --   nothing: it does not know hurt_off_say() any more.
 -- ROWS WRITTEN: one step for each going off and return already on record.
 --
--- TO PASTE: after db/236, as the schema owner, as one run. Safe to paste twice.
+-- TO PASTE: after db/236, as the schema owner, as ONE TRANSACTION, all of it or none:
+-- psql -1 -v ON_ERROR_STOP=1 -f, or the SQL Editor with the whole file in one run. Never
+-- a statement at a time: what may be called, and by whom, is settled at the end of it.
+-- Safe to paste twice.
 -- Its proof is db/99 §219.
 
 SET lock_timeout = '10s';
@@ -196,7 +201,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 /**
  * Must this person not be one at this match? A pupil's account, a disabled or a suspended one, anybody playing in,
  * scoring or umpiring it, and anybody who has or had a link to a boy on either sheet that does not stand today, or
- * whose boy is marked. Never told which.
+ * whose boy is marked. A boy entered twice is one boy (player_ids(), db/236). Never told which.
  */
 CREATE OR REPLACE FUNCTION first_aider_barred(p_match uuid, p_person uuid) RETURNS boolean AS $$
   SELECT person_is_pupil(p_person)
@@ -206,11 +211,11 @@ CREATE OR REPLACE FUNCTION first_aider_barred(p_match uuid, p_person uuid) RETUR
                   WHERE o.match_id = p_match AND NOT o.withdrawn AND p_person IN (o.person_id, k.person_id))
       OR EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = p_person AND a.fixture_id = p_match AND a.role IN ('scorer', 'official') AND a.active)
       OR EXISTS (
-        SELECT 1 FROM match_squad q JOIN assignment_subject g ON g.player_id = q.player_id
+        SELECT 1 FROM match_squad q CROSS JOIN LATERAL player_ids(q.player_id) i(id) JOIN assignment_subject g ON g.player_id = i.id
           JOIN role_assignment a ON a.id = g.assignment_id AND a.person_id = p_person
-         WHERE q.match_id = p_match AND (guardian_link_marked(q.player_id) OR NOT EXISTS (
+         WHERE q.match_id = p_match AND (guardian_link_marked(i.id) OR NOT EXISTS (
            SELECT 1 FROM assignment_subject l JOIN role_assignment b ON b.id = l.assignment_id
-            WHERE b.person_id = p_person AND l.player_id = q.player_id AND b.active AND l.verification_state = 'verified'
+            WHERE b.person_id = p_person AND l.player_id = i.id AND b.active AND l.verification_state = 'verified'
               AND (b.valid_from  IS NULL OR b.valid_from  <= sa_today()) AND (b.valid_until IS NULL OR b.valid_until > sa_today())
               AND (b.expires_at  IS NULL OR b.expires_at  >  now())
               AND l.valid_from <= sa_today() AND (l.valid_until IS NULL OR l.valid_until > sa_today()))))
@@ -495,6 +500,25 @@ BEGIN
   RETURN QUERY SELECT 'done', h.id;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- Family, of the boy and not of one record of him: whoever is barred as family on the record kept is barred on the closed one.
+DO $family$
+DECLARE r record; v text; d text;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('injury_writer_is_family(uuid)', '3f7712a26c6436606ecc1fd3c733c1ee', '5f8ba86ce61157cd1450b93acf375dad', ARRAY['is_family_of(p_player) OR', 's.player_id = p_player'],
+       ARRAY['EXISTS (SELECT 1 FROM player_ids(p_player) i WHERE is_family_of(i)) OR', 's.player_id IN (SELECT player_ids(p_player))']),
+    ('hurt_off_carers(uuid,uuid,text[])', '5397ef7daa7d325af3afceb642f88c14', '3c900ba525b60c018667757e68382944', ARRAY['s.player_id = p_player'], ARRAY['s.player_id IN (SELECT player_ids(p_player))'])) x(fn, was, mine, a, b) LOOP
+    SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) INTO v FROM pg_proc p WHERE p.oid = r.fn::regprocedure;
+    CONTINUE WHEN v = r.mine;
+    IF v <> r.was THEN RAISE EXCEPTION 'db/239: % is neither the body before this file nor this file''s (%); read what changed it before pasting', r.fn, v; END IF;
+    d := pg_get_functiondef(r.fn::regprocedure);
+    FOR i IN 1..cardinality(r.a) LOOP d := replace(d, r.a[i], r.b[i]); END LOOP;
+    EXECUTE d;
+    SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) INTO v FROM pg_proc p WHERE p.oid = r.fn::regprocedure AND p.prosecdef;
+    IF v IS DISTINCT FROM r.mine THEN RAISE EXCEPTION 'db/239: % is not this file''s body (%)', r.fn, v; END IF;
+  END LOOP;
+END $family$;
+
 /** The school's medical staff and its director of sport, who may put right what another adult recorded of a boy. Never his family. */
 CREATE OR REPLACE FUNCTION hurt_off_over(p_player uuid, p_school uuid) RETURNS boolean AS $$
   SELECT coalesce(app_user_id() = ANY (hurt_off_carers(p_player, p_school, ARRAY['medical', 'directorofsport'])), false)
@@ -526,7 +550,8 @@ END $say$;
 /**
  * One tap taken back, the same day: by whoever tapped it; and a "hurt, off" by whoever picks that side too, who takes the
  * whole record back with it, but not over another adult's knock to the head, ambulance or hospital (hurt_off_held()).
- * Those three, and the whole record, by the medical staff and the director of sport as well. Kept, marked. Whoever was told is told.
+ * Those three, and the whole record, by the medical staff and the director of sport as well; and those three until the end of
+ * the next day, by when whoever tapped one by mistake has gone home. Kept, marked. Whoever was told is told.
  * → done | already | not_permitted | not_yours | too_late | closed
  */
 CREATE OR REPLACE FUNCTION first_aid_take_back(p_step uuid, p_held_ms bigint) RETURNS text AS $$
@@ -549,7 +574,7 @@ BEGIN
   END IF;
   IF s.undone_at IS NOT NULL THEN RETURN 'already'; END IF;
   IF h.ended_at IS NOT NULL THEN RETURN 'closed'; END IF;
-  IF sa_date(v_said) <> sa_date(s.at) OR sa_today() > sa_date(s.at) + 1 THEN RETURN 'too_late'; END IF;
+  IF sa_today() > sa_date(s.at) + 1 OR (sa_date(v_said) <> sa_date(s.at) AND NOT (v_over AND s.kind IN ('head', 'ambulance', 'hospital'))) THEN RETURN 'too_late'; END IF;
   IF v_first THEN
     UPDATE hurt_off x SET ended_at = now(), ended_by = app_user_id(), ended_how = 'mistake' WHERE x.id = h.id;   -- hurt_off_kept() takes back the steps
     PERFORM hurt_off_tell(h.id, 'mistake');
@@ -586,7 +611,7 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION hurt_off_steps(p_match uuid DEFAULT NULL)
 RETURNS TABLE (id uuid, hurt_id uuid, match_id uuid, player_id uuid, kind text, at timestamptz, who text, first_aider boolean, undone_at timestamptz, undone_who text, may_undo boolean, held boolean, sentence text) AS $$
   SELECT s.id, l.id, l.match_id, l.player_id, s.kind, s.at, coalesce(f.full_name, u.name), s.line_id IS NOT NULL, s.undone_at, z.name,
-         s.undone_at IS NULL AND sa_today() = sa_date(s.at)
+         s.undone_at IS NULL AND (sa_today() = sa_date(s.at) OR (w.over AND s.kind IN ('head', 'ambulance', 'hospital') AND sa_today() = sa_date(s.at) + 1))
            AND CASE WHEN s.id = l.id THEN w.over OR ((w.own OR app_can('team.select', l.school_id, l.team_code, '00000000-0000-0000-0000-000000000000'::uuid, l.match_id)) AND NOT hurt_off_held(l.id))
                     ELSE w.own OR (w.over AND s.kind IN ('head', 'ambulance', 'hospital')) END,
          hurt_off_held(l.id), first_aid_sentence(l.school_id, m.starts_at, now())
@@ -598,7 +623,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 /**
  * What has ended, newest first, with every step of it, to whoever hurt_off_list() would show it to if it stood: nobody
- * reads more of a boy because his record is closed, and nobody who read it loses it. `mine`: he looks at it, or closes it.
+ * reads more of a boy because his record is closed. Whoever picks a side, and the assistant coach who recorded it, read
+ * those of this season, and older ones of a boy who is in a side of theirs today: a side's old records don't come with it. The medical staff, whoever closes it, and his family read them all, as before. `mine`: he looks at it, or closes it.
  */
 CREATE OR REPLACE FUNCTION hurt_off_past(p_match uuid DEFAULT NULL)
 RETURNS TABLE (id uuid, match_id uuid, player_id uuid, school_id uuid, name text, team_code text, off_at timestamptz, back_at timestamptz, ended_at timestamptz, ended_how text, mine boolean, steps jsonb) AS $$
@@ -609,12 +635,13 @@ RETURNS TABLE (id uuid, match_id uuid, player_id uuid, school_id uuid, name text
     CROSS JOIN LATERAL (SELECT injury_write_refusal(h.player_id, h.school_id) IS NULL AS looks,
       app_can('team.select', h.school_id, h.team_code, '00000000-0000-0000-0000-000000000000'::uuid, h.match_id) AND NOT app_is_platform_wide() AS picks,
       app_user_id() = ANY (hurt_off_heads(h.player_id, h.school_id)) AS heads,
-      h.recorded_by = app_user_id() AND assistant_coach_here(h.school_id, h.team_code, h.match_id) AND NOT app_is_platform_wide() AS own) w
+      h.recorded_by = app_user_id() AND assistant_coach_here(h.school_id, h.team_code, h.match_id) AND NOT app_is_platform_wide() AS own,
+      school_season_of(h.off_at) = school_season_of(now()) OR hurt_off_says(h.school_id, (SELECT p.team_code FROM player p WHERE p.id = player_kept(h.player_id)), NULL) AS still) w
    WHERE h.ended_at IS NOT NULL AND (p_match IS NULL OR h.match_id = p_match)
      AND app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND app_support_access_id() IS NULL
      AND EXISTS (SELECT 1 FROM team_membership t WHERE t.player_id = player_kept(h.player_id) AND t.school_id = h.school_id AND t.left_on IS NULL)
      AND feature_enabled('injuries', h.school_id, app_user_id())
-     AND (w.looks OR w.picks OR w.heads OR w.own OR is_family_of(h.player_id))
+     AND (w.looks OR w.heads OR is_family_of(h.player_id) OR (w.still AND (w.picks OR w.own)))
    ORDER BY h.ended_at DESC, h.id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -770,7 +797,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
  * which of the private ones it is. The server asks every few minutes; so do his own screen and the officer's answer.
  * → how many matches it told of
  */
-CREATE OR REPLACE FUNCTION first_aid_watch(p_match uuid DEFAULT NULL, p_school uuid DEFAULT NULL) RETURNS integer AS $$
+DROP FUNCTION IF EXISTS first_aid_watch(uuid, uuid);
+CREATE OR REPLACE FUNCTION first_aid_watch_for(p_match uuid, p_school uuid) RETURNS integer AS $$
 DECLARE l match_first_aider%ROWTYPE; m match%ROWTYPE; v_off boolean; v_said text[] := '{}'; n integer := 0;
 BEGIN
   FOR l IN SELECT x.* FROM match_first_aider x JOIN match y ON y.id = x.match_id CROSS JOIN LATERAL first_aid_hours(y.id, now()) h
@@ -791,6 +819,11 @@ BEGIN
   END LOOP;
   RETURN n;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+/** The server's own question, of every match under way, and all of it the application may ask: with nobody signed in, so that nobody is left out of the telling. */
+CREATE OR REPLACE FUNCTION first_aid_watch() RETURNS integer AS $$
+  SELECT CASE WHEN app_user_id() IS NULL AND NOT app_pad_scoped() THEN first_aid_watch_for(NULL, NULL) ELSE 0 END
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /**
  * Taken off: by whoever may put one on, or did; by the safeguarding officer; or by himself, leaving. By her it is final at
@@ -894,7 +927,7 @@ BEGIN
     CASE WHEN p_agree THEN 'First-aiders: agreed' ELSE 'First-aiders: not agreed' END,
     CASE WHEN p_agree THEN 'The safeguarding officer has agreed to first-aiders on SCRBRD for ' || p_season || '. You can put one on a match.'
          ELSE 'The safeguarding officer has not agreed to first-aiders on SCRBRD for ' || p_season || ', so nobody can be put on, and anybody already down can''t open the screen.' END, 'medium');
-  PERFORM first_aid_watch(NULL, p_school);                                 -- a match under way has nobody now: the side is told
+  PERFORM first_aid_watch_for(NULL, p_school);                                 -- a match under way has nobody now: the side is told
   PERFORM first_aid_log('page', ARRAY[v_id], ARRAY[CASE WHEN p_agree THEN 'agreed' ELSE 'not_agreed' END, p_season], p_school);
   RETURN 'done';
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -957,7 +990,7 @@ BEGIN
       UPDATE match_first_aider x SET gone_told_at = now() WHERE x.id = l.id;
       PERFORM first_aider_gone(l.id, l.full_name || ' has no first-aid certificate on record that covers this match, so can''t be its first-aider.');
     ELSIF EXISTS (SELECT 1 FROM match_first_aider x WHERE x.match_id = p_match AND x.person_id = app_user_id() AND x.taken_off_at IS NULL) AND NOT app_pad_scoped() AND app_support_access_id() IS NULL THEN
-      PERFORM first_aid_watch(p_match, NULL);
+      PERFORM first_aid_watch_for(p_match, NULL);
     END IF;
     RETURN NULL;
   END IF;
@@ -987,11 +1020,11 @@ DECLARE
   f text; t text; r text; p record;
   app constant text[] := ARRAY['first_aid_page(uuid)', 'first_aid_page_answer(uuid,text,integer,boolean,text)', 'first_aiders_sheet(uuid)',
     'first_aider_put_on(uuid,uuid,text,text,boolean,text,date,date,boolean)', 'first_aider_take_off(uuid)', 'my_first_aid()', 'first_aid_understood(uuid)', 'first_aid_sheet(uuid)',
-    'first_aid_say(uuid,uuid,uuid,text,bigint)', 'first_aid_take_back(uuid,bigint)', 'hurt_off_steps(uuid)', 'hurt_off_past(uuid)', 'first_aider_put_right(uuid)', 'first_aid_watch(uuid,uuid)'];
+    'first_aid_say(uuid,uuid,uuid,text,bigint)', 'first_aid_take_back(uuid,bigint)', 'hurt_off_steps(uuid)', 'hurt_off_past(uuid)', 'first_aider_put_right(uuid)', 'first_aid_watch()'];
   own constant text[] := ARRAY['first_aid_sentence(uuid,timestamptz,timestamptz)', 'first_aid_dso(uuid)', 'first_aid_staff(uuid,text,uuid,text[])', 'first_aider_keeper(uuid)',
     'first_aid_coach(uuid,text,uuid)', 'first_aid_hours(uuid,timestamptz)', 'first_aider_barred(uuid,uuid)', 'first_aid_certified(uuid,uuid,date,date)', 'first_aider_certified(uuid)',
     'first_aider_at(uuid,timestamptz,boolean)', 'first_aid_send(uuid[],uuid,uuid,uuid,text,text,text)', 'first_aid_head_told(uuid)', 'first_aid_tell(uuid)',
-    'first_aid_untell(uuid,uuid[],uuid[],uuid[],text,text)', 'hurt_off_kept()', 'first_aid_log(text,uuid[],text[],uuid)', 'first_aid_match_words(uuid,uuid)', 'first_aider_gone(uuid,text)', 'first_aider_signs_in()',
+    'first_aid_untell(uuid,uuid[],uuid[],uuid[],text,text)', 'hurt_off_kept()', 'first_aid_log(text,uuid[],text[],uuid)', 'first_aid_match_words(uuid,uuid)', 'first_aider_gone(uuid,text)', 'first_aid_watch_for(uuid,uuid)', 'first_aider_signs_in()',
     'first_aider_out(uuid,uuid,text,timestamptz)', 'first_aider_stands(uuid)', 'first_aid_when(timestamptz)', 'first_aid_late(timestamptz)', 'hurt_off_over(uuid,uuid)', 'hurt_off_held(uuid)'];
 BEGIN
   FOREACH f IN ARRAY app || own || ARRAY['first_aid_page_version()'] LOOP

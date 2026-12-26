@@ -30189,7 +30189,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'shared_notes:0022f7749636767dbabaf28f369d52d6 note_share_notice_reach:4f51e86868726d7796db4596a0cb2d93'),
     ('itself', 'Whether the signed-in person is family, enrolled, or who a record names: a yes or no about herself, or a list of her own.',
      'app_enrolled:0ae1f0a59e0934c919314ff98e863b52 app_enrolled_at:3f050868d739da4c85785bcaa83fd016 is_family_of:96bf9ee511a08fedbcea73f009ba50bd
-      injury_writer_is_family:3f7712a26c6436606ecc1fd3c733c1ee my_own_boy:ab296cac17d26e57bd43d2eb672177f1 my_own_signin:b15c508e0881d192a9924c0790e84a61
+      injury_writer_is_family:5f8ba86ce61157cd1450b93acf375dad my_own_boy:ab296cac17d26e57bd43d2eb672177f1 my_own_signin:b15c508e0881d192a9924c0790e84a61
       my_terms_due:d986b6ccc09d014e82df046a0396399b lift_at_school:dd0f86bbb985eae5f3077ede19089977
       passport_consent_writer_ok:e4cd099d23426831f52215cc2e9de900 player_born_own_child:cdae930a04ad9297fa8e5bd96844b39a
       reads_only_as_parent:f7365f8d4192c9ad3b943909f3f4d476 safeguarding_names_me:c4ed483acba6cac294434a790046eb49
@@ -30229,7 +30229,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_guardians_of:0bd25408af702d985100061e8b7b0181 match_award_guardian_of:9212183e5005ad2aa45aa2b8244742f6
       notification_life:8ffb661610bde52fd90300a4d01b1da9'),
     ('internal', 'Follows a corrected date of birth, or a boy''s leaving, through his links and consents.',
-     'born_after_change:1294cee655fcdec6515d56c7f99663ec born_change_followthrough:a44e65816da6b8b6ec0561cc4003f742
+     'born_after_change:08df6ef153695bb1ead7380e8113c5d7 born_change_followthrough:a44e65816da6b8b6ec0561cc4003f742
       born_item_superseded:88aea1e9c6ff862f84161c9b308f9601 born_own_child_ever:f6a8abef865f083afd356de5625ac48c born_reread:1a7466658596fe4b5ce431a1552810cf
       born_yeses:6287c1ded7f8183f87411701b887e575 family_register_due_on:1d176256494f69a66373e305eb23585e
       guardian_links_close_on_leaving:d69c69b51f69b74fb0ed37d72537fcb2 guardian_links_reopen_at_school:e45c9586e53b4f1ba735a0c0be50c205
@@ -30246,12 +30246,12 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Whether a person is or was the boy''s parent, or is the boy: it only narrows who keeps, hears of or decides (db/216).',
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
-     'hurt_off_carers:5397ef7daa7d325af3afceb642f88c14 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
+     'hurt_off_carers:3c900ba525b60c018667757e68382944 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
     ('internal', 'Whether an adult may not be first-aider for a match, yes or no, for four doors that say who asks; and the sending of what a tap or the DSO''s page tells (db/239). Neither answers a caller.',
-     'first_aider_barred:34a2dfe8d85c30802eccdfcd03aec7be first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
+     'first_aider_barred:d7ac37768c3b4654d33761bafd4f5924 first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:2b7bb11ae9173fb6ffd93304b422097e
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -76472,9 +76472,12 @@ $m130$;
   --   (enough) three of a kind on one record, and no more
   --   (late)   a tap that arrives late says so, with its day, and nothing that was only true at once
   --   (scored) while the match is scored his hours don't end; a tap made then is taken after it
-  --   (watch)  whatever stops him being one, the school and the side are told once, and never which
+  --   (watch)  whatever stops him being one, the school and the side are told once, and never which; the application asks it of everything or nothing
   --   (final)  taken off by the officer: off every match there, no tap of his, and not put on again until she puts it right
-  --   (past)   a record that has ended is read, with its steps, by whoever read it while it stood
+  --   (past)   a record that has ended is read, with its steps, by whoever read it while it stood; a year on, whoever picks a side reads those of
+  --            the boys in it today, and not the side's old ones; the medical staff and his family read them all
+  --   (next)   the day after, the medical staff and the director take back a knock tapped by mistake; whoever tapped it can't, and nobody the day after that
+  --   (family) a boy entered twice: the physio who is his mother on the record kept is his mother on the closed one: an injury, a hurt entry, first-aider
   --   (reads)  a visiting boy writes nothing; a team-mate, the other school, the scorer and the tables themselves read nothing
   DECLARE
     sch uuid; oth uuid; m uuid; m2 uuid; two_day uuid; one uuid; two uuid; three uuid; lad uuid; ln uuid; k uuid; s uuid; v text; w text; r record; n int;
@@ -76694,6 +76697,7 @@ $m130$;
     PERFORM _assert(_v239_watch() = 0 AND _v239_page('fadso', sch, false) = 'done' AND _v239_body('No first-aider now', 'facoach') LIKE 'First-aiders on SCRBRD are off at the school now. No first-aider is down for %If a boy is hurt, you record it on the match page, as now.' AND _v239_told('No first-aider now') = 'faadm facoach fadir faman' AND _v239_watch() = 0, '§219 (watch): the page taken back, and the coach not told');
     PERFORM _assert(_v239_page('fadso', sch, true) = 'done', '§219 (watch): given again'); PERFORM _v212_do('UPDATE safeguarding_register SET signed_at = signed_at - interval ''2 days'' WHERE agreed AND withdrawn_at IS NULL');
     PERFORM _v239_watch(); PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('faaid')));
+    PERFORM _as(_v212_id('facoach')); PERFORM _assert(first_aid_watch() = 0 AND NOT has_function_privilege('scrbrd_app', 'first_aid_watch_for(uuid,uuid)', 'EXECUTE') AND to_regprocedure('first_aid_watch(uuid,uuid)') IS NULL, '§219 (watch): asked by somebody signed in, or of one match alone');
     PERFORM _assert(_v239_watch() = 1 AND _v239_body('No first-aider now', 'facoach') LIKE 'V212 Faaid can''t be first-aider for this match now. No first-aider is down for %' AND _v239_told('No first-aider now') = 'faadm facoach fadir faman' AND _v239_watch() = 0, '§219 (watch): his account');
     PERFORM _v212_do(format('UPDATE app_user SET active = true WHERE id = %L', _v212_id('faaid'))); PERFORM _v239_watch(); PERFORM _v212_do(format('DELETE FROM notification WHERE school_id = %L', sch));
     -- (reads) two boys of one name: his screen has their names and numbers, and not what tells them apart elsewhere
@@ -76747,7 +76751,40 @@ $m130$;
     PERFORM _assert(_v239_on('faprin', m, sch, 'fadir', '-10 300') = 'done' AND _v239_page('favdso', oth, true, 'Off for the day, and his parents fetch him.') = 'done' AND _v239_on('fdos', m, oth, 'famum', '-10 300') = 'done', '§219 (on): the principal for the only keeper, and the visitors'' own');
     PERFORM _v212_do('UPDATE match_first_aider SET put_on_at = put_on_at - interval ''1 day'', understood_at = now()'); PERFORM _v212_do('UPDATE safeguarding_register SET signed_at = signed_at - interval ''2 days'' WHERE agreed AND withdrawn_at IS NULL');
     PERFORM _assert(_v239_say('famum', m, lad, 'off') = 'done' AND _v239_say('famum', m, one, 'off') = 'not_permitted' AND _v239_screen('famum', m) = '4 names 1 hurt/open', '§219 (on): the visitors'' first-aider, her own son''s side alone');
-    n := 0;
+
+    -- (next) the coach taps a knock and goes home; from the next morning
+    PERFORM _v212_do(format('DELETE FROM hurt_off WHERE player_id IN (%L, %L)', two, three));
+    PERFORM _assert(_v226_say('faman', m, two, 'off', '9 minutes') = 'done' AND _v239_say('faman', m, two, 'head', '8 minutes') = 'done' AND _v239_say('faman', m, two, 'ambulance', '7 minutes') = 'done' AND _v239_say('faman', m, two, 'aid_given', '6 minutes') = 'done', '§219 (next): recorded');
+    PERFORM _v212_do(format('UPDATE hurt_off_step SET at = at - interval ''1 day'' WHERE hurt_id = %L', (_v226_row(two)).id)); PERFORM _v212_do(format('UPDATE hurt_off SET off_at = off_at - interval ''1 day'' WHERE player_id = %L', two));
+    PERFORM _assert(_v239_reads('fanurse', m) LIKE '4 steps 2 undo%' AND _v239_reads('fadir', m) LIKE '4 steps 2 undo%' AND _v239_reads('faman', m) LIKE '4 steps 0 undo%', format('§219 (next): the physio reads %s, whoever tapped it %s', _v239_reads('fanurse', m), _v239_reads('faman', m)));
+    PERFORM _assert(_v239_undo('faman', _v239_step(two, 'head')) = 'too_late' AND _v239_undo('faother', _v239_step(two, 'head')) = 'not_permitted' AND _v239_undo('fanurse', _v239_step(two, 'aid_given')) = 'not_yours' AND _v239_undo('fanurse', (_v226_row(two)).id) = 'too_late'
+      AND _v239_undo('fanurse', _v239_step(two, 'head')) = 'done' AND _v239_undo('fadir', _v239_step(two, 'ambulance')) = 'done' AND _v239_steps(two) = 'off aid_given of 1', format('§219 (next): the day after: %s', _v239_steps(two)));
+    PERFORM _assert(_v239_say('faman', m, two, 'head') = 'done', '§219 (next): another'); PERFORM _v212_do(format('UPDATE hurt_off_step SET at = at - interval ''2 days'' WHERE id = %L', _v239_step(two, 'head')));
+    PERFORM _assert(_v239_undo('fanurse', _v239_step(two, 'head')) = 'too_late' AND _v239_reads('fanurse', m) LIKE '% 0 undo%', '§219 (next): and the day after that');
+
+    -- (past) closed, and a year on
+    PERFORM _assert(_v226_end('fanurse', (_v226_row(two)).id, 'nothing') = 'done' AND _v239_past('faman', m) LIKE '1 ended%', '§219 (past): this season');
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''2XI'' WHERE id = %L', two));
+    PERFORM _assert(_v239_past('faman', m) LIKE '1 ended%' AND _v239_past('faother', m) LIKE '0 ended%', '§219 (past): this season, and he has changed sides');
+    PERFORM _v212_do(format('UPDATE hurt_off SET off_at = off_at - interval ''1 year'' WHERE player_id = %L', two));
+    PERFORM _assert(_v239_past('faman', m) LIKE '0 ended%' AND _v239_past('faother', m) LIKE '0 ended%' AND _v239_past('fanurse', m) LIKE '1 ended%' AND _v239_past('pfatwo', m) LIKE '1 ended%' AND _v239_past('fadir', m) LIKE '1 ended%',
+      format('§219 (past): last season''s, of a boy who is not in the side now: his old side %s, the physio %s, his mother %s, the director %s', _v239_past('faman', m), _v239_past('fanurse', m), _v239_past('pfatwo', m), _v239_past('fadir', m)));
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''1XI'' WHERE id = %L', two));
+    PERFORM _assert(_v239_past('faman', m) LIKE '1 ended%', '§219 (past): last season''s, of a boy in the side now');
+
+    -- (family) `one` is kept, and `three` was the same boy; the physio is his mother there
+    PERFORM _assert(_v226_say('faman', m, three, 'off', '5 minutes') = 'done' AND _v239_say('faman', m, three, 'head', '4 minutes') = 'done', '§219 (family): recorded');
+    PERFORM _v212_do(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured, recorded_by, next_review_on) VALUES (%L, %L, ''V239 knee'', sa_today() - 3, %L, sa_today())', sch, three, _v212_id('fadir')));
+    k := _v212_sql(format('SELECT id FROM injury WHERE player_id = %L', three))::uuid; s := (_v226_row(three)).id;
+    PERFORM _v212_do(format('INSERT INTO player_join (school_id, kept_id, joined_id, state, asked_by, kept_form, kept_form_name, kept_form_on, joined_form_name, joined_form_on, decided_by, joined_at) VALUES (%L, %L, %L, ''joined'', %L, ''admission'', ''V239 form'', sa_today(), ''V239 other'', sa_today(), %L, now())', sch, one, three, _v212_id('fadir'), _v212_id('faprin')));
+    PERFORM _as(_v212_id('fanurse')); PERFORM _assert((SELECT string_agg((SELECT x.reason FROM injury_record(b, NULL, 'minor', NULL, NULL, NULL, NULL, NULL, NULL) x), ' ' ORDER BY u.nth) FROM unnest(ARRAY[one, three]) WITH ORDINALITY u(b, nth)) = 'injury_type_required injury_type_required' AND EXISTS (SELECT 1 FROM injury_worklist() w WHERE w.injury_id = k), '§219 (family): the physio, who is nobody''s mother');
+    PERFORM _v212_role('fanurse', 'guardian', sch);
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, verification_state) SELECT a.id, %L, ''pending'' FROM role_assignment a WHERE a.person_id = %L AND a.role = ''guardian''', one, _v212_id('fanurse')));
+    PERFORM _as(_v212_id('fanurse')); PERFORM _assert((SELECT string_agg((SELECT x.reason FROM injury_record(b, NULL, 'minor', NULL, NULL, NULL, NULL, NULL, NULL) x), ' ' ORDER BY u.nth) FROM unnest(ARRAY[one, three]) WITH ORDINALITY u(b, nth)) = 'family_cannot_record family_cannot_record' AND NOT EXISTS (SELECT 1 FROM injury_worklist() w WHERE w.injury_id = k)
+      AND (SELECT x.reason FROM injury_review_record(k, 'cleared', false, NULL, NULL, NULL) x) = 'family_cannot_record', '§219 (family): his mother looks at an injury on his closed record');
+    PERFORM _assert(_v226_end('fanurse', s, 'nothing') = 'family_cannot_record' AND _v239_undo('fanurse', _v239_step(three, 'head')) = 'not_permitted' AND _v239_reads('fanurse', m) = '0 steps 0 undo' AND _v226_end('fadir', s, 'parents_spoken') = 'done', '§219 (family): or closes the hurt entry on it; and the director, who is not, can''t');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''revoked'' WHERE player_id = %L AND assignment_id IN (SELECT id FROM role_assignment WHERE person_id = %L)', one, _v212_id('fanurse'))); PERFORM _v212_do(format('DELETE FROM match_squad WHERE player_id = %L', one));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'fanurse', '-10 300') = 'cannot', '§219 (family): a parent taken off the record kept is first-aider where the closed one is on the sheet');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/239 (section 219) ─────────────────────────────────────────
@@ -76762,6 +76799,10 @@ $m130$;
   --   (names)   whoever a "names off" hid by his old group is hidden by it or by the one above, which is what the file carried
   --   (list)    over his side's group: his school's office and coach read it, with the side suggested; a pupil, a scorer and another school do not
   --   (asks)    the office weekly, the side's coach once, the coach of a sheet; no name in a notice; moved, it goes
+  --   (words)   from 2 to 31 December an ask is about next year, and says he may still play this December; no refusal gives a birthday
+  --   (captain) the mark comes off a boy on a sheet he is too old for, or not registered for, by the coach's own door; nothing else of his row moves
+  --   (ends)    a visiting boy is judged, asked about and listed by his own school and side, and a corrected date reads the same
+  --   (guest)   the ask counts nobody its reader's list leaves out: a boy of another side is there for the sheet's coach, without his group
   -- Broken by hand (26 Dec 2026):
   --   ">" made ">=" of the old age, "14 or under"      → (table) red
   --   the day moved to 1 July in age_group_day()       → (table) red, (bowling) green: a limit does not read it
@@ -76809,12 +76850,23 @@ $m130$;
     END LOOP;
     PERFORM _assert(k = 'U13A refuses, U14A refuses, U15A takes, 1XI takes, U17A refuses, ', format('§220 (sheet): %s', k));
     m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = ''U14A''', sch))::uuid;
-    PERFORM _assert(_v177_pick(m, one) = format('23514 V240 Over was 15 on 1 January %s, so he is U16 and cannot play U14A', y + 1), format('§220 (sheet): %s', _v177_pick(m, one)));
-    PERFORM _assert(_v177_pick(m, two) = format('23514 V240 Fits turned 15 on 1 January %s, so he is U15 and cannot play U14A', y + 1), format('§220 (sheet): born on 1 January: %s', _v177_pick(m, two)));
+    PERFORM _assert(_v177_pick(m, one) = format('23514 V240 Over was 15 on 31 December %s, so he is U16 and cannot play U14A', y), format('§220 (sheet): %s', _v177_pick(m, one)));
+    PERFORM _assert(_v177_pick(m, two) = format('23514 V240 Fits was 14 on 31 December %s, so he is U15 and cannot play U14A', y), format('§220 (words): born on 1 January: %s', _v177_pick(m, two)));
     -- On it while his date said he fitted; the date put right without the office's door, he is found, and may be taken off.
     PERFORM _v212_do(format('UPDATE player SET born = make_date(%s, 5, 5) WHERE id = %L', y - 13, two));
     PERFORM _assert(_v177_pick(m, two) = 'ok', '§220 (sheet): a boy of his own group is refused');
+    PERFORM _v212_in('agcch'); PERFORM _assert((SELECT c.ok FROM sheet_captain_set(m, 'home', two) c), '§220 (captain): marked');
     PERFORM _v212_do(format('ALTER TABLE player DISABLE TRIGGER USER; UPDATE player SET born = make_date(%s, 1, 1) WHERE id = %L; ALTER TABLE player ENABLE TRIGGER USER', y - 14, two));
+
+    -- (captain) nothing of his row moves but the mark, and it comes off
+    BEGIN PERFORM _v212_do(format('UPDATE match_squad SET batting_no = 3 WHERE match_id = %L', m)); RAISE EXCEPTION '§220 (captain): his row was changed'; EXCEPTION WHEN check_violation THEN NULL; END;
+    BEGIN PERFORM _v212_do(format('UPDATE match_squad SET captain = false, player_id = %L WHERE match_id = %L', one, m)); RAISE EXCEPTION '§220 (captain): another boy came in with it'; EXCEPTION WHEN check_violation THEN NULL; END;
+    PERFORM _v212_in('agcch'); SELECT coalesce(c.reason, 'ok') INTO t FROM sheet_captain_set(m, 'home', NULL) c; PERFORM _assert(t = 'ok', format('§220 (captain): the mark won''t come off a boy too old: %s', t));
+    PERFORM _v212_in('agcch'); PERFORM _assert((SELECT c.reason FROM sheet_captain_set(m, 'home', two) c) = 'not_eligible', '§220 (captain): and it goes on');
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; UPDATE match_squad SET captain = true WHERE match_id = %L; ALTER TABLE match_squad ENABLE TRIGGER USER', m));
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''pending'' WHERE player_id = %L', two));
+    PERFORM _v212_in('agcch'); SELECT coalesce(c.reason, 'ok') INTO t FROM sheet_captain_set(m, 'home', NULL) c; PERFORM _assert(t = 'ok', format('§220 (captain): nor a boy whose registration lapsed: %s', t));
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''verified'' WHERE player_id = %L', two));
 
     -- (bowling)
     SELECT count(*) INTO n FROM generate_series(DATE '2005-01-01', DATE '2020-12-31', interval '1 day') b, unnest(ARRAY[DATE '2026-12-26', DATE '2027-01-01', DATE '2027-10-01', DATE '2030-03-01']) d,
@@ -76859,6 +76911,40 @@ $m130$;
     PERFORM _v212_do(format('UPDATE match_squad SET withdrawn = true WHERE match_id = %L', m));
     PERFORM _v238_sweep(16);
     PERFORM _assert(_v238_asked('agoff') NOT LIKE '%over_age%' AND _v238_asked('agcch') = 'nothing', format('§220 (asks): he is moved, and it stands: %s, %s', _v238_asked('agoff'), _v238_asked('agcch')));
+
+    -- (words)
+    PERFORM _assert((SELECT string_agg(_v212_sql(format('SELECT w.title || '': '' || w.body FROM ask_words(%L, ''office'', %s, NULL, %L, ''V240 Home'') w', x.kind, x.n, x.at)), '|' ORDER BY x.o)
+        FROM (VALUES (1, 'over_age', 1, '2026-12-01 08:00+02'), (2, 'over_age', 1, '2027-12-02 08:00+02'), (3, 'over_age', 2, '2027-12-31 23:59+02'), (4, 'over_age', 1, '2028-01-01 00:01+02'), (5, 'moving_up', 2, '2027-12-02 08:00+02'), (6, 'moving_up', 1, '2027-02-01 08:00+02')) x(o, kind, n, at))
+      = concat_ws('|',
+        'A boy is over his side''s age group: One boy at V240 Home is over the age group of his side for 2026, and can''t be picked for it. SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.',
+        'A boy will be over his side''s age group next year: One boy at V240 Home will be over the age group of his side next year (2028), and can''t be picked for it from 1 January. This December he may still play as he does now. SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.',
+        'Boys will be over their side''s age group next year: 2 boys at V240 Home will be over the age group of their sides next year (2028), and can''t be picked for it from 1 January. This December they may still play as they do now. SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.',
+        'A boy is over his side''s age group: One boy at V240 Home is over the age group of his side for 2028, and can''t be picked for it. SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.',
+        'Boys in your side move up an age group next year: 2 boys you coach at V240 Home will be over your side''s age group next year (2028), and can''t be picked for it from 1 January. This December they may still play as they do now. The school office moves them.',
+        'A boy in your side moves up an age group: One boy you coach at V240 Home is over your side''s age group for 2027, and can''t be picked for it. The school office moves him.'), '§220 (words): this year''s said in December, or next year''s in January');
+
+    -- (ends) his school visits: a U14A at the U15A of another school, and a U15A at its U14A
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, format, overs, status) SELECT %L, a, %L, b, ''V240 '' || a || b, (%L::date + time ''12:00'') AT TIME ZONE ''Africa/Johannesburg'', ''T20'', 20, ''scheduled'' FROM (VALUES (''U15A'', ''U14A''), (''U14A'', ''U15A'')) v(a, b)', oth, sch, make_date(y + 1, 3, 2)));
+    k := '';
+    FOREACH t IN ARRAY ARRAY['U15A', 'U14A'] LOOP
+      BEGIN PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) SELECT id, %L, ''away'' FROM match WHERE away_school_id = %L AND away_team_code = %L', two, sch, t)); k := k || 'ok, '; EXCEPTION WHEN check_violation THEN k := k || SQLERRM; END;
+    END LOOP;
+    PERFORM _assert(k = format('ok, V240 Fits was 14 on 31 December %s, so he is U15 and cannot play U14A', y), format('§220 (ends): judged by the side he visits: %s', k));
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side, selected_at) SELECT id, %L, ''away'', now() - interval ''1 day'' FROM match WHERE away_school_id = %L AND away_team_code = ''U14A''; ALTER TABLE match_squad ENABLE TRIGGER USER', two, sch));
+    -- (guest) and a boy of the U13B beside him, whose date the U14A's coach may not read
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U13B'' WHERE id = %L', one));
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side, selected_at) SELECT id, %L, ''away'', now() - interval ''1 day'' FROM match WHERE away_school_id = %L AND away_team_code = ''U14A''; ALTER TABLE match_squad ENABLE TRIGGER USER', one, sch));
+    PERFORM _v238_sweep(24);
+    PERFORM _assert(_v238_asked('agcch') LIKE 'age_sheet 2 coach%' AND _v238_asked('agoth') NOT LIKE '%age%' AND _v238_asked('agc15') = 'nothing' AND _v238_asked('agoff') NOT LIKE '%age_sheet%', format('§220 (ends): asked: his own coach %s, the host''s office %s, the U15A''s coach %s', _v238_asked('agcch'), _v238_asked('agoth'), _v238_asked('agc15')));
+    k := '';
+    FOREACH t IN ARRAY ARRAY['agcch', 'agoff', 'agc15', 'agoth', 'agsco'] LOOP
+      PERFORM _v212_in(t); SELECT k || t || ' ' || coalesce(string_agg(q.full_name || ' ' || q.team_code || ' v ' || coalesce(q.opponent, '?') || ' ' || coalesce(q.own_group::text, '-'), '+' ORDER BY q.full_name), 'none') || ', ' INTO k FROM squad_over_age q WHERE q.full_name LIKE 'V240 %';
+    END LOOP;
+    PERFORM _assert(k = 'agcch V240 Fits U14A v V240 Away U15A 15+V240 Over U14A v V240 Away U15A -, agoff V240 Fits U14A v V240 Away U15A 15+V240 Over U14A v V240 Away U15A 16, agc15 none, agoth none, agsco none, ', format('§220 (guest): %s', k));
+    -- a corrected date reads his own end's side: U15 fits the U15A he is on, and not the U14A
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE player SET born = make_date(%s, 5, 5) WHERE id = %L', y - 13, two));
+    PERFORM _assert((SELECT p.prosrc ~ 'x\.away_team_code' FROM pg_proc p WHERE p.oid = 'born_after_change(uuid)'::regprocedure), '§220 (ends): a corrected date reads the home side''s');
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'ask_age_groups(uuid)', 'EXECUTE') AND NOT has_function_privilege('scrbrd_app', 'born_over_age(date,text,timestamptz)', 'EXECUTE'), '§220 (asks): the application may call them');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
