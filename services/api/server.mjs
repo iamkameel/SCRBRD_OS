@@ -1998,6 +1998,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   planner.workList, planner.workStaff,
   // The strips of a square and what was bowled on them (db/234): balls, dates and staff names; no child.
   planner.strips,
+  // How many numbers are still kept plain (db/238), to the owner alone: a count, and no child.
+  identityNumbers.onFile,
   // The school office's numbers to check, and two of its records side by side (db/232): the office's question
   // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
   identityNumbers.school, identityNumbers.beside,
