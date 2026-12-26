@@ -62,7 +62,7 @@
 --                           server's own clock calls; what it does is the same
 -- No capability, role or policy changes.
 --
--- TO PASTE: after db/235, as the schema owner, as one run. Safe to paste twice.
+-- TO PASTE: after db/236, as the schema owner, as one run. Safe to paste twice.
 -- Its proof is db/99 §218.
 
 SET lock_timeout = '10s';
@@ -70,8 +70,9 @@ SET lock_timeout = '10s';
 DO $guard$
 BEGIN
   IF to_regclass('player_identity_number') IS NULL OR to_regclass('hurt_off') IS NULL OR to_regclass('guardian_link_ending') IS NULL
-     OR to_regprocedure('assistant_coach_here(uuid,text,uuid)') IS NULL OR to_regprocedure('person_live_at(uuid,uuid,text[])') IS NULL THEN
-    RAISE EXCEPTION 'db/238 needs the files up to db/235: paste them first';
+     OR to_regprocedure('assistant_coach_here(uuid,text,uuid)') IS NULL OR to_regprocedure('person_live_at(uuid,uuid,text[])') IS NULL
+     OR to_regprocedure('player_kept(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'db/238 needs the files up to db/236: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'notification'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/238: run this as the schema owner (current_user is %), not as the application', current_user;
@@ -246,6 +247,7 @@ CREATE OR REPLACE FUNCTION ask_identity(p_me uuid) RETURNS SETOF ask_row AS $$
             OR p.id IN (SELECT g.player_id FROM par g WHERE g.person_id = p_me)
             OR p.id = (SELECT u.player_id FROM app_user u WHERE u.id = p_me))
        AND NOT EXISTS (SELECT 1 FROM player_identity_number n WHERE n.player_id = p.id)
+       AND p.id = player_kept(p.id)   -- db/236: a closed record takes no number
        AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())),
   who AS (
     SELECT b.*, g.person_id, 'parent'::text AS why FROM boy b JOIN par g ON g.player_id = b.id
@@ -265,7 +267,7 @@ $$ LANGUAGE sql STABLE ROWS 50 SECURITY DEFINER SET search_path = pg_catalog, pu
 CREATE OR REPLACE FUNCTION ask_identity_seen(p_me uuid) RETURNS SETOF ask_row AS $$
   SELECT 'identity_seen', n.player_id, f.person_id, n.school_id, n.player_id, n.given_at, NULL::date, CASE f.role WHEN 'superadmin' THEN 'owner' ELSE 'office' END, NULL::integer
     FROM ask_schools(p_me) s CROSS JOIN LATERAL ask_first(s, ARRAY['schooladmin'], NULL) f
-    JOIN player_identity_number n ON n.school_id = s AND n.kind <> 'none' AND n.seen_at IS NULL
+    JOIN player_identity_number n ON n.school_id = s AND n.kind <> 'none' AND n.seen_at IS NULL AND n.player_id = player_kept(n.player_id)
    WHERE EXISTS (SELECT 1 FROM ask_clock c WHERE c.key = 'identity_numbers' AND c.is_on)
      AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = n.player_id AND d.returned_on IS NULL AND d.left_on <= sa_today())
 $$ LANGUAGE sql STABLE ROWS 50 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -284,10 +286,10 @@ CREATE OR REPLACE FUNCTION ask_medical() RETURNS SETOF ask_row AS $$
                                      WHEN i.restricted THEN sa_date(coalesce((SELECT max(r.reviewed_at) FROM injury_review r WHERE r.injury_id = i.id), i.created_at)) + 14 END AS on_day) w
      WHERE i.phase <> 'cleared' AND w.on_day IS NOT NULL)
   SELECT x.kind, x.id, f.person_id, x.school_id, x.player_id, x.armed, x.due_on, f.role, NULL::integer
-    FROM x JOIN school s ON s.id = x.school_id AND s.archived_at IS NULL JOIN player p ON p.id = x.player_id
-   -- By the side his record is in, which is what medical.write is asked over.
-   CROSS JOIN LATERAL ask_first(x.school_id, ARRAY['medical', 'directorofsport', 'principal'], ask_family(x.player_id), p.team_code) f
-   WHERE EXISTS (SELECT 1 FROM team_membership t WHERE t.player_id = x.player_id AND t.school_id = x.school_id AND t.left_on IS NULL)
+    FROM x JOIN school s ON s.id = x.school_id AND s.archived_at IS NULL JOIN player p ON p.id = player_kept(x.player_id)
+   -- By the side his record is in, which is what medical.write is asked over: the one kept, where it was joined into another (db/236).
+   CROSS JOIN LATERAL ask_first(x.school_id, ARRAY['medical', 'directorofsport', 'principal'], ask_family(p.id), p.team_code) f
+   WHERE EXISTS (SELECT 1 FROM team_membership t WHERE t.player_id = p.id AND t.school_id = x.school_id AND t.left_on IS NULL)
      AND feature_enabled('injuries', x.school_id, f.person_id)
 $$ LANGUAGE sql STABLE ROWS 50 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -573,7 +575,7 @@ BEGIN
     v_a := 'person_live_at(a.person_id, p_school, ARRAY[a.role])';
     IF length(v) - length(replace(v, v_a, '')) <> length(v_a) THEN RAISE EXCEPTION 'db/238: hurt_off_carers() is not as db/226 left it; read what changed it before pasting'; END IF;
     EXECUTE replace(v, v_a, v_a || '
-     AND (a.role <> ''medical'' OR (a.fixture_id IS NULL AND (a.team_code IS NULL OR a.team_code = (SELECT p.team_code FROM player p WHERE p.id = p_player))))');
+     AND (a.role <> ''medical'' OR (a.fixture_id IS NULL AND (a.team_code IS NULL OR a.team_code = (SELECT p.team_code FROM player p WHERE p.id = player_kept(p_player)))))');
   END IF;
   -- The lift watch's work, for a clock of the server's own; the route keeps its key.
   v := pg_get_functiondef('lift_missed_watch()'::regprocedure);

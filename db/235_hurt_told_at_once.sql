@@ -216,7 +216,8 @@ BEGIN
       h.recorded_by = app_user_id() AND assistant_coach_here(h.school_id, h.team_code, h.match_id) AND NOT app_is_platform_wide() AS own) w$b$,
         $a$(w.looks OR w.picks OR w.heads OR$a$, $b$(w.looks OR w.picks OR w.heads OR w.own OR$b$])
       ) x(fn, was, mine, pairs) LOOP
-    SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')), p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = h.fn::regprocedure;
+    -- db/236's one word in hurt_off_list() is taken out first, so this file pasted again after it knows its own body.
+    SELECT md5(regexp_replace(btrim(replace(p.prosrc, 't.player_id = player_kept(h.player_id)', 't.player_id = h.player_id')), '\s+', ' ', 'g')), p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = h.fn::regprocedure;
     CONTINUE WHEN v_src = h.mine;                           -- a second paste
     IF v_src <> h.was THEN RAISE EXCEPTION 'db/235: % is neither the earlier file''s nor this one''s (%); read what changed it before pasting', h.fn, v_src; END IF;
     v_def := pg_get_functiondef(h.fn::regprocedure);

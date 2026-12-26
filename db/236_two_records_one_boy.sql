@@ -15,6 +15,9 @@
 --   + player_join_ask(), player_join_decide(), player_join_undo(), player_join_sort()
 --   + player_join_holds(), player_joins(), player_joined_into(), player_join_stops(), injury_kept()
 --   + player_kept(), player_ids()   who stands for him, and every id that is him.
+--   + player_join_reads()   staff read both records as one; his own family, and he
+--       himself, read the one that is his as it was, until the parent's own screens
+--       (slice 2). The limit on every ball counts both, whoever scores.
 --   + a guard, on each table something new could land on, that refuses a row naming
 --       a closed record. NOT on a ball (none is ever refused), an injury's review,
 --       anything taken away, or the raising of a concern.
@@ -27,16 +30,16 @@
 -- Not here (later slices): one total, a merged file, a carried link, any notice to a
 -- family, a pair where the closed record has a parent or a sign-in.
 --
--- Needs db/234 (and db/232's keys, in the API, before a join can be decided). It does
--- not need db/235. Safe to run twice.
+-- Needs db/235: pasted after it, and before db/238, in number order (and db/232's keys,
+-- in the API, before a join can be decided). Safe to run twice, alone or with the others.
 
 SET lock_timeout = '5s';
 
 DO $needs$
 BEGIN
   IF to_regclass('player_identity_number') IS NULL OR to_regprocedure('hurt_off_now()') IS NULL OR to_regclass('boarder') IS NULL
-     OR to_regprocedure('family_register_try(uuid,uuid,text,date,uuid,bytea,text)') IS NULL THEN
-    RAISE EXCEPTION 'db/236: db/226, db/232 or db/233 is missing; apply them first';
+     OR to_regprocedure('family_register_try(uuid,uuid,text,date,uuid,bytea,text)') IS NULL OR to_regprocedure('hurt_prompt_watch()') IS NULL THEN
+    RAISE EXCEPTION 'db/236: db/226, db/232, db/233 or db/235 is missing; apply them first';
   END IF;
 END $needs$;
 
@@ -76,6 +79,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS player_join_one_kept ON player_join (kept_id) 
 CREATE UNIQUE INDEX IF NOT EXISTS player_join_one_joined ON player_join (joined_id) WHERE state IN ('asked', 'joined', 'suspended');
 CREATE INDEX IF NOT EXISTS player_join_school ON player_join (school_id, state);
 ALTER TABLE player_join ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON player_join FROM PUBLIC, scrbrd_app;
 
 CREATE TABLE IF NOT EXISTS player_join_event (
   id      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -88,6 +92,7 @@ CREATE TABLE IF NOT EXISTS player_join_event (
 );
 CREATE INDEX IF NOT EXISTS player_join_event_join ON player_join_event (join_id, at);
 ALTER TABLE player_join_event ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON player_join_event FROM PUBLIC, scrbrd_app;
 
 -- Whose an entry written while they were one is. The latest row for an entry stands.
 CREATE TABLE IF NOT EXISTS player_join_sorted (
@@ -102,11 +107,13 @@ CREATE TABLE IF NOT EXISTS player_join_sorted (
 );
 CREATE INDEX IF NOT EXISTS player_join_sorted_entry ON player_join_sorted (join_id, kind, entry_id, seq DESC);
 ALTER TABLE player_join_sorted ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON player_join_sorted FROM PUBLIC, scrbrd_app;
 
 CREATE OR REPLACE FUNCTION player_join_log_kept() RETURNS trigger AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only (db/236)', TG_TABLE_NAME USING ERRCODE = 'check_violation';
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_log_kept() FROM PUBLIC;
 
 -- What was asked and proved never changes; a join only goes forward.
 CREATE OR REPLACE FUNCTION player_join_forward() RETURNS trigger AS $$
@@ -120,6 +127,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_forward() FROM PUBLIC;
 
 DO $logs$
 DECLARE t text;
@@ -140,22 +148,29 @@ CREATE OR REPLACE FUNCTION player_join_say(p_join uuid, p_what text, p_why text 
   INSERT INTO player_join_event (join_id, by_id, by_name, what, why)
   VALUES (p_join, app_user_id(), CASE WHEN app_user_id() IS NOT NULL THEN audit_person_label(app_user_id()) END, p_what, p_why)
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_say(uuid,text,text) FROM PUBLIC;
 
 -- ── 2 · Which ids are this boy ─────────────────────────────────────
 CREATE OR REPLACE FUNCTION player_kept(p_player uuid) RETURNS uuid AS $$
   SELECT coalesce((SELECT j.kept_id FROM player_join j WHERE j.joined_id = p_player AND j.state IN ('joined', 'suspended')), p_player)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_kept(uuid) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION player_ids(p_player uuid) RETURNS SETOF uuid AS $$
   SELECT player_kept(p_player)
   UNION SELECT j.joined_id FROM player_join j WHERE j.kept_id = player_kept(p_player) AND j.state IN ('joined', 'suspended')
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_ids(uuid) FROM PUBLIC;
 
 -- Each pair that is or was one, seen from each side.
 CREATE OR REPLACE VIEW player_join_beside WITH (security_invoker = true) AS
   SELECT j.id AS join_id, w.player_id, w.other_id, j.undone_at IS NULL AS standing, j.joined_at AS from_at, j.undone_at AS to_at
     FROM player_join j CROSS JOIN LATERAL (VALUES (j.kept_id, j.joined_id), (j.joined_id, j.kept_id)) w(player_id, other_id)
    WHERE j.joined_at IS NOT NULL;
+REVOKE ALL ON player_join_beside FROM PUBLIC, scrbrd_app;
+
+-- One bowler's matches, found by his id: a join's reads never go through the whole ball log.
+CREATE INDEX IF NOT EXISTS ball_event_bowler ON ball_event (bowler_id, match_id) WHERE bowler_id IS NOT NULL;
 
 -- Everything that protects him, by the record it is written on. `during`: written
 -- while the two were one. `closed_then`: his from before, and ended while they were
@@ -175,15 +190,17 @@ CREATE OR REPLACE VIEW player_join_entry WITH (security_invoker = true) AS
   SELECT j.join_id, j.src, 'load', e.id, e.recorded_at >= j.a AND e.recorded_at <= j.b, false
     FROM j JOIN load_entry e ON e.player_id = j.src
   UNION ALL
-  SELECT j.join_id, j.src, 'overs', b.match_id, bool_or(b.server_ts >= j.a AND b.server_ts <= j.b), false
-    FROM j JOIN ball_event b ON b.bowler_id = j.src GROUP BY j.join_id, j.src, b.match_id
+  SELECT j.join_id, j.src, 'overs', b.match_id, b.during, false
+    FROM j CROSS JOIN LATERAL (SELECT e.match_id, bool_or(e.server_ts >= j.a AND e.server_ts <= j.b) AS during FROM ball_event e WHERE e.bowler_id = j.src GROUP BY e.match_id) b
   UNION ALL
   SELECT j.join_id, j.src, 'breach', x.id, x.noticed_at >= j.a AND x.noticed_at <= j.b, false
     FROM j JOIN bowling_breach x ON x.bowler_id = j.src;
+REVOKE ALL ON player_join_entry FROM PUBLIC, scrbrd_app;
 
 CREATE OR REPLACE FUNCTION player_join_whose(p_join uuid, p_kind text, p_entry uuid) RETURNS uuid AS $$
   SELECT s.whose FROM player_join_sorted s WHERE s.join_id = p_join AND s.kind = p_kind AND s.entry_id = p_entry ORDER BY s.seq DESC LIMIT 1
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_whose(uuid,text,uuid) FROM PUBLIC;
 
 -- What counts for a boy beside what is on his own record. `again`: count it as open.
 CREATE OR REPLACE VIEW player_join_hold WITH (security_invoker = true) AS
@@ -195,12 +212,24 @@ CREATE OR REPLACE VIEW player_join_hold WITH (security_invoker = true) AS
   SELECT b.player_id, b.player_id, e.kind, e.entry_id, true
     FROM player_join_beside b JOIN player_join_entry e ON e.join_id = b.join_id AND e.src = b.player_id
    WHERE NOT b.standing AND e.closed_then AND player_join_whose(b.join_id, e.kind, e.entry_id) IS NULL;
+REVOKE ALL ON player_join_hold FROM PUBLIC, scrbrd_app;
 
 -- What is on his record and was said to be the other boy's.
 CREATE OR REPLACE VIEW player_join_away WITH (security_invoker = true) AS
   SELECT b.player_id, e.kind, e.entry_id
     FROM player_join_beside b JOIN player_join_entry e ON e.join_id = b.join_id AND e.src = b.player_id
    WHERE NOT b.standing AND e.during AND player_join_whose(b.join_id, e.kind, e.entry_id) = b.other_id;
+REVOKE ALL ON player_join_away FROM PUBLIC, scrbrd_app;
+
+-- Who reads the two as one: staff, by the capability itself. His own family, and he
+-- himself, read the record that is his as it was. A ball's own count (in a trigger)
+-- and SCRBRD's own work read both, whoever holds the pad.
+CREATE OR REPLACE FUNCTION player_join_reads(p_player uuid, p_capability text) RETURNS boolean AS $$
+  SELECT pg_trigger_depth() > 0 OR app_user_id() IS NULL OR NOT (injury_writer_is_family(p_player) OR EXISTS (SELECT 1 FROM app_user u WHERE u.id = app_user_id() AND u.player_id = p_player))
+      -- About nobody named: a link to a child never answers this, and a post at the school does.
+      OR coalesce((SELECT app_can(p_capability, p.school_id, p.team_code, NULL::uuid, '00000000-0000-0000-0000-000000000000'::uuid) FROM player p WHERE p.id = player_kept(p_player)), false)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_reads(uuid,text) FROM PUBLIC;
 
 -- Both, for the reads below. A function, so that a school with no join reads as it
 -- did: asked once, answered at once, and never planned into the query around it.
@@ -208,9 +237,13 @@ CREATE OR REPLACE FUNCTION player_join_moved(p_kind text) RETURNS TABLE (player_
 #variable_conflict use_column
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM player_join j WHERE j.joined_at IS NOT NULL) THEN RETURN; END IF;
-  RETURN QUERY SELECT h.player_id, h.src, h.entry_id, h.again, false FROM player_join_hold h WHERE h.kind = p_kind
+  RETURN QUERY WITH h AS MATERIALIZED (SELECT x.player_id, x.src, x.entry_id, x.again FROM player_join_hold x WHERE x.kind = p_kind),
+         w AS MATERIALIZED (SELECT x.player_id, player_join_reads(x.player_id, CASE WHEN p_kind IN ('injury', 'hurt_off') THEN 'medical.status.read' ELSE 'player.workload.read' END) AS may
+                              FROM (SELECT DISTINCT h.player_id FROM h) x)
+         SELECT h.player_id, h.src, h.entry_id, h.again, false FROM h JOIN w ON w.player_id = h.player_id AND w.may
      UNION ALL SELECT a.player_id, a.player_id, a.entry_id, false, true FROM player_join_away a WHERE a.kind = p_kind;
 END $$ LANGUAGE plpgsql STABLE ROWS 2 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_moved(text) FROM PUBLIC;
 
 -- ── 3 · His overs and loads, both records' ─────────────────────────
 -- Each as the view it stands on, with the other record's rows under his id.
@@ -220,6 +253,7 @@ CREATE OR REPLACE VIEW bowler_over_counted WITH (security_invoker = true) AS
   UNION ALL
   SELECT o.match_id, o.innings, h.player_id, o.school_id, o.over_no, o.bowled_on, o.legal_balls, o.deliveries FROM player_join_moved('overs') h
    CROSS JOIN LATERAL (SELECT * FROM bowler_over x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) o WHERE NOT h.away;
+REVOKE ALL ON bowler_over_counted FROM PUBLIC, scrbrd_app;
 
 CREATE OR REPLACE VIEW bowler_spell_counted WITH (security_invoker = true) AS
   SELECT s.match_id, s.bowler_id, s.overs, s.bowled_on FROM bowler_spell s
@@ -227,12 +261,14 @@ CREATE OR REPLACE VIEW bowler_spell_counted WITH (security_invoker = true) AS
   UNION ALL
   SELECT s.match_id, h.player_id, s.overs, s.bowled_on FROM player_join_moved('overs') h
    CROSS JOIN LATERAL (SELECT * FROM bowler_spell x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) s WHERE NOT h.away;
+REVOKE ALL ON bowler_spell_counted FROM PUBLIC, scrbrd_app;
 
 CREATE OR REPLACE VIEW bowling_breach_counted WITH (security_invoker = true) AS
   SELECT x.id, x.bowler_id, x.bowled_on, x.retracted_at FROM bowling_breach x
    WHERE NOT EXISTS (SELECT 1 FROM player_join_moved('breach') a WHERE a.away AND a.player_id = x.bowler_id AND a.entry_id = x.id)
   UNION ALL
   SELECT x.id, h.player_id, x.bowled_on, x.retracted_at FROM player_join_moved('breach') h JOIN bowling_breach x ON x.id = h.entry_id WHERE NOT h.away;
+REVOKE ALL ON bowling_breach_counted FROM PUBLIC, scrbrd_app;
 
 CREATE OR REPLACE VIEW load_entry_counted WITH (security_invoker = true) AS
   SELECT e.id, e.school_id, e.player_id, e.sport_code, e.unit_code, e.kind, e.training_session_id, e.on_date, e.band, e.units, e.rpe, e.minutes,
@@ -243,6 +279,7 @@ CREATE OR REPLACE VIEW load_entry_counted WITH (security_invoker = true) AS
   SELECT e.id, e.school_id, h.player_id, e.sport_code, e.unit_code, 'other record: ' || e.kind, NULL, e.on_date, e.band, e.units, e.rpe, e.minutes,
          e.recorded_by, e.recorded_as, e.recorded_at, e.supersedes, e.taken_back_at
     FROM player_join_moved('load') h JOIN load_entry e ON e.id = h.entry_id WHERE NOT h.away;
+REVOKE ALL ON load_entry_counted FROM PUBLIC, scrbrd_app;
 
 -- One day's overs: as counted, or, for a boy who is or was in a join, both records'.
 CREATE OR REPLACE FUNCTION player_day_overs(p_player uuid, p_on date, p_his integer) RETURNS integer AS $$
@@ -250,6 +287,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM player_join j WHERE j.joined_at IS NOT NULL AND p_player IN (j.kept_id, j.joined_id)) THEN RETURN p_his; END IF;
   RETURN (SELECT count(*)::integer FROM bowler_over_counted o WHERE o.bowler_id = p_player AND o.bowled_on = p_on);
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_day_overs(uuid,date,integer) FROM PUBLIC;
 
 DO $load$
 DECLARE v text := pg_get_viewdef('load_day'::regclass);
@@ -266,8 +304,9 @@ END $load$;
 -- call, because bowling_directive_for() runs as its caller; it says yes or no.
 CREATE OR REPLACE FUNCTION player_pace_beside(p_player uuid) RETURNS boolean AS $$
   SELECT EXISTS (SELECT 1 FROM player_join_beside b JOIN player o ON o.id = b.other_id
-                  WHERE b.player_id = p_player AND b.standing AND (o.bowling_style IS NULL OR o.bowling_style IN ('F', 'M')))
+                  WHERE b.player_id = p_player AND b.standing AND player_join_reads(p_player, 'player.workload.read') AND (o.bowling_style IS NULL OR o.bowling_style IN ('F', 'M')))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_pace_beside(uuid) FROM PUBLIC; GRANT EXECUTE ON FUNCTION player_pace_beside(uuid) TO scrbrd_app;
 
 -- ── 4 · His name on public pages ───────────────────────────────────
 -- Held on both records after every join, until a competent person says yes again.
@@ -276,6 +315,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION player_name_held_since(p_player uuid) RETURNS timestamptz AS $$
   SELECT max(b.from_at) FROM player_join_beside b WHERE b.player_id = p_player
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_name_held_since(uuid) FROM PUBLIC;
 
 DO $names$
 DECLARE v text; v_def text; v_was constant text := '''by'',        x.given_by,';
@@ -286,6 +326,7 @@ BEGIN
       RAISE EXCEPTION 'db/236: public_name_facts() is not the body this file was written against (%)', md5(v);
     END IF;
     EXECUTE replace(replace(v_def, 'FUNCTION public.public_name_facts(', 'FUNCTION public.public_name_facts_own('), v_was, '''seq'', x.seq, ' || v_was);
+    REVOKE ALL ON FUNCTION public_name_facts_own(uuid,text,date,text) FROM PUBLIC;
   END IF;
 END $names$;
 
@@ -309,7 +350,7 @@ BEGIN
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- ── 5 · An injury, or hurt off the field ───────────────────────────
--- For a boy whose availability the reader may read: what the other record holds that
+-- For staff who may read a boy's availability: what the other record holds that
 -- stops him (`away` false), and what is on his own that is not his (`away` true).
 -- Never what the injury is.
 CREATE OR REPLACE FUNCTION player_join_stops()
@@ -322,12 +363,14 @@ RETURNS TABLE (player_id uuid, school_id uuid, injury_id uuid, rtw_date date, re
    WHERE (x.away OR x.restricted OR x.is_open) AND app_user_id() IS NOT NULL AND NOT app_pad_scoped()
      AND app_can('medical.status.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_stops() FROM PUBLIC;
 
 -- Whose list an injury is on: the kept boy's, to somebody who keeps his medical record; as written, to anyone else.
 CREATE OR REPLACE FUNCTION injury_kept(p_injury uuid) RETURNS uuid AS $$
   SELECT CASE WHEN app_can('medical.write', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid) THEN p.id ELSE i.player_id END
     FROM injury i JOIN player p ON p.id = player_kept(i.player_id) WHERE i.id = p_injury
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION injury_kept(uuid) FROM PUBLIC; GRANT EXECUTE ON FUNCTION injury_kept(uuid) TO scrbrd_app;
 
 DO $hurt$
 DECLARE v text;
@@ -357,12 +400,23 @@ INSERT INTO _db236_edit (fn, was, old, new) VALUES
   ('workload(text)', 'af9907b86972042ed1811662a5cc62bf', 'FROM bowling_breach x', 'FROM bowling_breach_counted x'),
   ('bowler_day(date,text)', 'cf3b81c9b1418b82556385a610f0cbbd', 'FROM bowler_over o', 'FROM bowler_over_counted o'),
   -- On every ball, so a boy in no join is counted as he was.
-  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', 'IF FOUND AND d.max_overs_per_day IS NOT NULL', $o$v_day_overs := player_day_overs(NEW.bowler_id, v_day, v_day_overs);
+  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', 'IF FOUND AND d.max_overs_per_day IS NOT NULL', $o$v_own := v_day_overs; v_day_overs := player_day_overs(NEW.bowler_id, v_day, v_day_overs);
   IF v_day IS NOT NULL AND d.max_overs_per_day IS NOT NULL$o$),
+  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', 'v_day date; v_day_overs int;', 'v_day date; v_day_overs int; v_own int;'),
+  -- A notice of the two together goes to the staff of his side; one of his own overs, to his family too, as before.
+  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', $o$'player.workload.read', false, 'match', NEW.match_id, NEW.bowler_id)
+      RETURNING id INTO v_id;
+      UPDATE bowling_breach SET notice_id = v_id WHERE id = v_b;
+    ELSE
+      UPDATE bowling_breach SET retracted_at = NULL, overs = v_day_overs$o$, $o$CASE WHEN v_day_overs > v_own THEN 'player.roster.read' ELSE 'player.workload.read' END, false, 'match', NEW.match_id, NEW.bowler_id)
+      RETURNING id INTO v_id;
+      UPDATE bowling_breach SET notice_id = v_id WHERE id = v_b;
+    ELSE
+      UPDATE bowling_breach SET retracted_at = NULL, overs = v_day_overs$o$),
   ('bowling_breach_retract()', '28655f6d18039d7da55f5b3a6ab57ffb', '(SELECT count(*) FROM bowler_over o WHERE o.bowler_id = r.bowler_id AND o.bowled_on = r.bowled_on)',
    'player_day_overs(r.bowler_id, r.bowled_on, (SELECT count(*) FROM bowler_over o WHERE o.bowler_id = r.bowler_id AND o.bowled_on = r.bowled_on)::integer)'),
   -- A boy closed into another is on no side: his entry still stands, and is ended, by who may end the kept boy's.
-  ('hurt_off_list(uuid)', '6839436baf286ba044db56632d62ea02', 't.player_id = h.player_id', 't.player_id = player_kept(h.player_id)'),
+  ('hurt_off_list(uuid)', 'ae3e67cabb8593125e344a9a1c5ea195', 't.player_id = h.player_id', 't.player_id = player_kept(h.player_id)'),
   ('hurt_off_end(uuid,text,uuid)', '84e6c0196e3f21dda1498a0084614eaa', 'i.player_id = h.player_id', 'i.player_id IN (SELECT player_ids(h.player_id))'),
   ('injury_write_refusal(uuid,uuid)', 'ce03c21f3e2dc4add6c29f3893cd157d', 'WHERE p.id = p_player', 'WHERE p.id = player_kept(p_player)'),
   -- His injury reviewed there is told to the side he plays for; a boy on no side is the school's, and no longer an error.
@@ -381,7 +435,7 @@ INSERT INTO _db236_edit (fn, was, old, new) VALUES
   ('identity_number_counts(uuid)', 'a13e424e3255b3db278e012d2c2bc0f6', 'WHERE p.school_id = p_school AND', 'WHERE p.school_id = p_school AND p.id = player_kept(p.id) AND'),
   -- The family list never opens a closed record: the office answers.
   ('family_register_try(uuid,uuid,text,date,uuid,bytea,text)', '9012c3671392338e6886bf18a45e648b', 'LEFT JOIN player p ON p.id = r.player_id AND p.school_id = r.school_id', 'LEFT JOIN player p ON p.id = r.player_id AND p.id = player_kept(p.id) AND p.school_id = r.school_id'),
-  ('family_link_ended_on(uuid,uuid)', '184b1f2f8376706b840de73ef6ac3de6', 'g.player_id = p_player', 'g.player_id IN (SELECT p_player UNION SELECT b.other_id FROM player_join_beside b WHERE b.player_id = p_player)'),
+  ('family_link_ended_on(uuid,uuid)', '184b1f2f8376706b840de73ef6ac3de6', 'g.player_id = p_player', 'g.player_id IN (SELECT p_player UNION SELECT b.other_id FROM player_join_beside b WHERE b.player_id = p_player AND b.standing)'),
   ('public_name_consent_set(uuid,boolean,text,uuid,text,date,text)', '26008cf5ea9d0576068b2110d281c95f', 'IF FOUND AND v_open.version = p_version THEN', 'IF FOUND AND v_open.version = p_version AND v_open.recorded_at >= coalesce(player_name_held_since(p_player), ''-infinity'') THEN');
 DO $bodies$
 DECLARE f record; e record; v_src text; v_def text; v_back text;
@@ -414,6 +468,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_joined_guard() FROM PUBLIC;
 
 DO $guard$
 DECLARE g record;
@@ -450,18 +505,22 @@ CREATE OR REPLACE FUNCTION player_named_in_match(p_player uuid, p_match uuid) RE
       OR EXISTS (SELECT 1 FROM ball_event_live b WHERE b.match_id = p_match
                     AND (p_player IN (b.striker_id, b.non_striker_id, b.bowler_id, b.dismissed_id) OR strpos(b.payload::text, p_player::text) > 0))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_named_in_match(uuid,uuid) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION player_join_together(p_a uuid, p_b uuid) RETURNS uuid AS $$
   WITH seen AS (
     SELECT s.match_id, s.player_id = p_a AS a FROM match_squad s WHERE s.player_id IN (p_a, p_b)
-    UNION SELECT e.match_id, w.a FROM ball_event e CROSS JOIN (VALUES (p_a, true), (p_b, false)) w(id, a)
-     WHERE w.id IN (e.striker_id, e.non_striker_id, e.bowler_id, e.dismissed_id) OR strpos(e.payload::text, w.id::text) > 0
+    -- Its own school's matches, not every ball there is.
+    UNION SELECT e.match_id, w.a FROM match x JOIN ball_event e ON e.match_id = x.id CROSS JOIN (VALUES (p_a, true), (p_b, false)) w(id, a)
+     WHERE (SELECT p.school_id FROM player p WHERE p.id = p_a) IN (x.school_id, x.away_school_id)
+       AND (w.id IN (e.striker_id, e.non_striker_id, e.bowler_id, e.dismissed_id) OR strpos(e.payload::text, w.id::text) > 0)
     UNION SELECT r.match_id, r.striker_id = p_a FROM ball_event_rejudged r WHERE r.striker_id IN (p_a, p_b))
   SELECT m.id FROM match m
    WHERE m.id IN (SELECT match_id FROM seen WHERE a INTERSECT SELECT match_id FROM seen WHERE NOT a)
      AND player_named_in_match(p_a, m.id) AND player_named_in_match(p_b, m.id)
    ORDER BY m.starts_at LIMIT 1
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_together(uuid,uuid) FROM PUBLIC;
 
 -- A later correction, a released ball, an import or a sheet can bring the two
 -- together. It stands, and two people look at the join again.
@@ -470,6 +529,7 @@ BEGIN
   UPDATE player_join SET state = 'suspended' WHERE id = p_join AND state = 'joined';
   IF FOUND THEN PERFORM player_join_say(p_join, 'suspended', p_why); END IF;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_suspend(uuid,text) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION player_join_look_again() RETURNS trigger AS $$
 DECLARE j record;
@@ -483,6 +543,7 @@ BEGIN
   END LOOP;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_look_again() FROM PUBLIC;
 CREATE OR REPLACE TRIGGER player_join_look_again AFTER INSERT ON ball_event REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION player_join_look_again();
 CREATE OR REPLACE TRIGGER player_join_look_again AFTER INSERT ON ball_event_rejudged REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION player_join_look_again();
 CREATE OR REPLACE TRIGGER player_join_look_again_put AFTER UPDATE ON ball_event_rejudged REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION player_join_look_again();
@@ -493,10 +554,15 @@ CREATE OR REPLACE TRIGGER player_join_look_again_put AFTER UPDATE ON match_squad
 CREATE OR REPLACE FUNCTION player_join_proof_moved() RETURNS trigger AS $$
 DECLARE v_id uuid := (to_jsonb(NEW) ->> TG_ARGV[0])::uuid;
 BEGIN
+  -- The same number under a new matching key (tools/identity-numbers.mjs refingerprint) is not another number.
+  IF TG_OP = 'UPDATE' AND TG_ARGV[1] = 'number_changed' AND to_jsonb(NEW) ->> 'check_state' = to_jsonb(OLD) ->> 'check_state'
+     AND (to_jsonb(NEW) -> 'fingerprint' = to_jsonb(OLD) -> 'fingerprint'
+          OR (to_jsonb(NEW) ->> 'fingerprint' IS NOT NULL AND to_jsonb(NEW) ->> 'fingerprint_key_id' <> to_jsonb(OLD) ->> 'fingerprint_key_id')) THEN RETURN NULL; END IF;
   PERFORM player_join_suspend(j.id, TG_ARGV[1]) FROM player_join j WHERE j.state = 'joined' AND v_id IN (j.kept_id, j.joined_id);
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
-CREATE OR REPLACE TRIGGER player_join_number_moved AFTER INSERT ON player_identity_number FOR EACH ROW EXECUTE FUNCTION player_join_proof_moved('player_id', 'number_changed');
+REVOKE ALL ON FUNCTION player_join_proof_moved() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER player_join_number_moved AFTER INSERT OR UPDATE OF fingerprint, check_state ON player_identity_number FOR EACH ROW EXECUTE FUNCTION player_join_proof_moved('player_id', 'number_changed');
 CREATE OR REPLACE TRIGGER player_join_born_moved AFTER UPDATE OF born ON player FOR EACH ROW WHEN (NEW.born IS DISTINCT FROM OLD.born)
   EXECUTE FUNCTION player_join_proof_moved('id', 'born_changed');
 
@@ -508,6 +574,15 @@ CREATE OR REPLACE FUNCTION player_linked(p_player uuid) RETURNS boolean AS $$
                   WHERE g.player_id = p_player AND a.role = 'guardian' AND a.active AND g.verification_state IN ('pending', 'verified')
                     AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today()))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_linked(uuid) FROM PUBLIC;
+
+-- A match in play, or one due today whose scorer may be out of signal: whose side.
+CREATE OR REPLACE FUNCTION player_join_in_play(p_kept uuid, p_joined uuid) RETURNS jsonb AS $$
+  SELECT jsonb_build_object('team', p.team_code) FROM match_squad s JOIN match m ON m.id = s.match_id JOIN player p ON p.id = s.player_id
+   WHERE s.player_id IN (p_kept, p_joined) AND NOT s.withdrawn
+     AND (m.status = 'live' OR (m.status = 'scheduled' AND m.starts_at <= now() AND m.starts_at > now() - interval '1 day')) LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_in_play(uuid,uuid) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION player_join_check(p_kept uuid, p_joined uuid, p_join uuid) RETURNS TABLE (reason text, said jsonb) AS $$
 #variable_conflict use_column
@@ -530,12 +605,20 @@ BEGIN
   -- P4: one birthday, on both.
   IF k.born IS NULL OR o.born IS NULL THEN RETURN QUERY SELECT 'born_missing'::text, NULL::jsonb; RETURN; END IF;
   IF k.born <> o.born THEN RETURN QUERY SELECT 'born_differ'::text, NULL::jsonb; RETURN; END IF;
-  -- P1 to P3, as far as the records say. same_as is not asked: twins can share it.
+  -- A number still kept as typed (before db/232) can be compared with nothing until it is sealed.
+  IF EXISTS (SELECT 1 FROM player p WHERE p.id IN (p_kept, p_joined) AND p.id_number IS NOT NULL AND NOT EXISTS (SELECT 1 FROM player_identity_number n WHERE n.player_id = p.id)) THEN
+    RETURN QUERY SELECT 'number_not_locked'::text, NULL::jsonb; RETURN;
+  END IF;
+  -- P1 to P3, as far as the records say. same_as is not asked: twins can share it. One
+  -- on the closed record that failed its check says he may be another boy.
   SELECT * INTO nk FROM player_identity_number WHERE player_id = p_kept; SELECT * INTO no FROM player_identity_number WHERE player_id = p_joined;
   IF nk.fingerprint IS NULL OR nk.check_state NOT IN ('passed', 'not_checkable') OR nk.carries_born <> k.born OR no.carries_born <> k.born
-     OR no.fingerprint <> nk.fingerprint OR no.shown <> nk.shown OR (no.kind <> 'none' AND (no.kind, no.country) IS DISTINCT FROM (nk.kind, nk.country)) THEN
+     OR no.check_state = 'failed' OR no.fingerprint <> nk.fingerprint OR no.shown <> nk.shown OR (no.kind <> 'none' AND (no.kind, no.country) IS DISTINCT FROM (nk.kind, nk.country)) THEN
     RETURN QUERY SELECT 'not_proved'::text, NULL::jsonb; RETURN;
   END IF;
+  -- Before the ball log is read.
+  v_say := player_join_in_play(p_kept, p_joined);
+  IF v_say IS NOT NULL THEN RETURN QUERY SELECT 'in_play'::text, v_say; RETURN; END IF;
   -- P6.
   v := player_join_together(p_kept, p_joined);
   IF v IS NOT NULL THEN
@@ -548,13 +631,9 @@ BEGIN
                 AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND family_link_ended_on(p_joined, a.person_id) IS NOT NULL) THEN
     RETURN QUERY SELECT 'settle_first'::text, '["parent_removed"]'::jsonb; RETURN;
   END IF;
-  -- A match in play, or one due today whose scorer may be out of signal.
-  SELECT jsonb_build_object('team', p.team_code) INTO v_say FROM match_squad s JOIN match m ON m.id = s.match_id JOIN player p ON p.id = s.player_id
-   WHERE s.player_id IN (p_kept, p_joined) AND NOT s.withdrawn
-     AND (m.status = 'live' OR (m.status = 'scheduled' AND m.starts_at <= now() AND m.starts_at > now() - interval '1 day')) LIMIT 1;
-  IF v_say IS NOT NULL THEN RETURN QUERY SELECT 'in_play'::text, v_say; RETURN; END IF;
   RETURN QUERY SELECT NULL::text, NULL::jsonb;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_check(uuid,uuid,uuid) FROM PUBLIC;
 
 -- ── 10 · Asked for ─────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION player_join_ask(p_kept uuid, p_joined uuid, p_kept_form text, p_kept_form_name text, p_kept_form_on date, p_joined_form_name text, p_joined_form_on date)
@@ -585,6 +664,7 @@ BEGIN
   PERFORM player_join_say(v_id, 'asked');
   RETURN QUERY SELECT true, NULL::text, NULL::jsonb, v_id;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_ask(uuid,uuid,text,text,date,text,date) FROM PUBLIC;
 
 -- ── 11 · Decided ───────────────────────────────────────────────────
 -- The three rights the office holds together (Q2). Nobody outside the school.
@@ -592,6 +672,7 @@ CREATE OR REPLACE FUNCTION player_join_may_decide(p_school uuid) RETURNS boolean
   SELECT coalesce(player_born_office(p_school) AND NOT app_is_platform_wide() AND app_can('guardian.link.manage', p_school, '*'::text,
            '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_may_decide(uuid) FROM PUBLIC;
 
 -- A day in the last four weeks when the two together went over his limit, and neither
 -- alone was told of: raised now, on the kept record, as the ball would have.
@@ -611,10 +692,11 @@ BEGIN
     INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, subject_person_id)
     VALUES (p.school_id, p.team_code, CASE WHEN p.team_code IS NULL THEN 'school' ELSE 'team' END, 'welfare', 'high', 'Bowling directive exceeded',
             player_name_apart(p_kept) || ' (' || d.age_band || ') bowled ' || d.overs || ' overs on ' || to_char(d.bowled_on, 'FMDD Mon') || '; the directive allows ' || d.allowed || ' in a day.',
-            'player.workload.read', false, 'match', d.match_id, p_kept) RETURNING id INTO v_n;
+            'player.roster.read', false, 'match', d.match_id, p_kept) RETURNING id INTO v_n;
     UPDATE bowling_breach SET notice_id = v_n WHERE id = v_b;
   END LOOP;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_breaches(uuid,uuid) FROM PUBLIC;
 
 -- p_answer: 'join', 'refuse', or 'withdraw' (the asker's own). The two typed numbers
 -- come as fingerprints made that day in the API; both must be the kept record's.
@@ -646,6 +728,9 @@ BEGIN
   END IF;
   IF p_answer IS DISTINCT FROM 'join' THEN RETURN QUERY SELECT false, 'no_answer'::text, NULL::jsonb; RETURN; END IF;
   IF p_seen_kept IS NOT TRUE OR p_seen_joined IS NOT TRUE THEN RETURN QUERY SELECT false, 'documents_not_seen'::text, NULL::jsonb; RETURN; END IF;
+  -- In play is asked first, before the lock: a ball never waits for this.
+  v_said := player_join_in_play(j.kept_id, j.joined_id);
+  IF v_said IS NOT NULL THEN RETURN QUERY SELECT false, 'in_play'::text, v_said; RETURN; END IF;
   -- Both boys' rows, so nothing lands on either while this is decided.
   PERFORM 1 FROM player x WHERE x.id IN (j.kept_id, j.joined_id) ORDER BY x.id FOR UPDATE;
   SELECT c.reason, c.said INTO v_why, v_said FROM player_join_check(j.kept_id, j.joined_id, j.id) c;
@@ -658,6 +743,11 @@ BEGIN
   PERFORM identity_number_used(j.school_id, j.joined_id, 'join', CASE WHEN v_o THEN 'match' ELSE 'differs' END);
   IF NOT (v_k AND v_o) THEN
     PERFORM player_join_say(j.id, 'not_proved');
+    -- The third ends it: a number is read from his document, not looked for.
+    IF (SELECT count(*) FROM player_join_event e WHERE e.join_id = j.id AND e.what = 'not_proved') >= 3 THEN
+      UPDATE player_join SET state = 'refused' WHERE id = j.id; PERFORM player_join_say(j.id, 'refused', 'three_wrong');
+      RETURN QUERY SELECT false, 'three_wrong'::text, NULL::jsonb; RETURN;
+    END IF;
     RETURN QUERY SELECT false, 'not_proved'::text, NULL::jsonb; RETURN;
   END IF;
 
@@ -680,6 +770,7 @@ BEGIN
   PERFORM pg_notify('public_data_changed', jsonb_build_object('k', 'player', 'id', x)::text) FROM unnest(ARRAY[j.kept_id, j.joined_id]) x;
   RETURN QUERY SELECT true, NULL::text, NULL::jsonb;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean) FROM PUBLIC;
 
 -- ── 12 · Undone, by two people ─────────────────────────────────────
 -- p_why: a reason asks; NULL is the second person's yes; 'leave' drops the asking.
@@ -711,6 +802,7 @@ BEGIN
   PERFORM pg_notify('public_data_changed', jsonb_build_object('k', 'player', 'id', x)::text) FROM unnest(ARRAY[j.kept_id, j.joined_id]) x;
   RETURN QUERY SELECT true, NULL::text, true;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_undo(uuid,text) FROM PUBLIC;
 
 -- Whose an entry is, once the join is undone, and which physio or coach said so.
 -- Said again, the later answer stands.
@@ -732,6 +824,7 @@ BEGIN
   PERFORM player_join_say(j.id, 'sorted', p_kind);
   RETURN QUERY SELECT true, NULL::text;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_sort(uuid,text,uuid,uuid,text) FROM PUBLIC;
 
 -- ── 13 · What the office reads ─────────────────────────────────────
 -- The two side by side, and what is in the way. Counts and dates: nothing of his
@@ -750,6 +843,7 @@ BEGIN
         SELECT sa_date(m.starts_at) AS day FROM match_squad s JOIN match m ON m.id = s.match_id WHERE s.player_id = p_kept AND NOT s.withdrawn AND m.starts_at <= now()
         INTERSECT SELECT sa_date(m.starts_at) FROM match_squad s JOIN match m ON m.id = s.match_id WHERE s.player_id = p_joined AND NOT s.withdrawn AND m.starts_at <= now()) d), '[]'));
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_join_holds(uuid,uuid) FROM PUBLIC;
 
 -- The school's joins: asked, standing, and undone with something left to sort.
 CREATE OR REPLACE FUNCTION player_joins(p_school uuid) RETURNS SETOF jsonb AS $$
@@ -779,6 +873,7 @@ CREATE OR REPLACE FUNCTION player_joins(p_school uuid) RETURNS SETOF jsonb AS $$
     FROM j JOIN boy k ON k.id = j.kept_id JOIN boy o ON o.id = j.joined_id
    ORDER BY array_position(ARRAY['asked', 'suspended', 'undone', 'joined'], j.state), j.asked_at, j.id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_joins(uuid) FROM PUBLIC;
 
 -- Which of these records are closed, and into whom: to whoever may keep his record.
 CREATE OR REPLACE FUNCTION player_joined_into(p_players uuid[]) RETURNS TABLE (player_id uuid, into_id uuid, into_name text, into_team text) AS $$
@@ -786,6 +881,7 @@ CREATE OR REPLACE FUNCTION player_joined_into(p_players uuid[]) RETURNS TABLE (p
    WHERE j.joined_id = ANY (p_players) AND j.state IN ('joined', 'suspended')
      AND app_can('player.profile.manage', k.school_id, k.team_code, k.id, '00000000-0000-0000-0000-000000000000'::uuid)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON FUNCTION player_joined_into(uuid[]) FROM PUBLIC;
 
 ALTER TABLE identity_number_use DROP CONSTRAINT IF EXISTS identity_number_use_why_check;
 ALTER TABLE identity_number_use ADD CONSTRAINT identity_number_use_why_check
@@ -801,7 +897,7 @@ DECLARE
   own constant text[] := ARRAY['player_join_log_kept()', 'player_join_forward()', 'player_join_say(uuid,text,text)', 'player_kept(uuid)', 'player_ids(uuid)',
     'player_join_whose(uuid,text,uuid)', 'player_join_moved(text)', 'player_day_overs(uuid,date,integer)', 'player_name_held_since(uuid)', 'public_name_facts_own(uuid,text,date,text)', 'player_joined_guard()',
     'player_named_in_match(uuid,uuid)', 'player_join_together(uuid,uuid)', 'player_join_suspend(uuid,text)', 'player_join_look_again()', 'player_join_proof_moved()',
-    'player_linked(uuid)', 'player_join_check(uuid,uuid,uuid)', 'player_join_may_decide(uuid)', 'player_join_breaches(uuid,uuid)'];
+    'player_linked(uuid)', 'player_join_check(uuid,uuid,uuid)', 'player_join_in_play(uuid,uuid)', 'player_join_reads(uuid,text)', 'player_join_may_decide(uuid)', 'player_join_breaches(uuid,uuid)'];
 BEGIN
   FOREACH f IN ARRAY app || own LOOP
     IF f NOT IN ('hurt_off_now()', 'public_name_facts(uuid,text,date,text)') THEN   -- their own files' grants stand
