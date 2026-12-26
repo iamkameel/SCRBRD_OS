@@ -1535,6 +1535,8 @@ const ADAPT = {
   role_requests: asRoleRequest,
   // db/158 (Q22): no mock twin. Signed in only (the no-school home, the platform's list).
   school_add_requests: asSchoolAddRequest,
+  // db/242: the sides a school fields, for every place that picks one. Signed in only; no list is the choices as they were.
+  school_sides: (r) => ({ school: r.school_id, code: r.team_code }),
   // SCRBRD-140: no mock twin, and never one (an invented sign-in reads like a real one). Rows stay as the read returns them.
   my_sign_ins: (r) => r,
   sign_in_claims: (r) => r,

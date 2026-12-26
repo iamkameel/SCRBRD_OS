@@ -430,6 +430,7 @@ const SUITES = [
   // Q22 (db/158): "Ask SCRBRD to add my school": every refusal's status and
   // words, one job list, the note's three fields, and where the screens draw it.
   ["school-ask", "apps/web/test/school-ask.test.mjs"],
+  ["school-sides", "apps/web/test/school-sides.test.mjs"],
   // GA-I21: one label for demo / practice / read only — and, with the official
   // result (db/114), provisional / under review / official, the state the
   // server gives — and the bowling-ceiling refusal in words.

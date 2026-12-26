@@ -1,7 +1,7 @@
 import { lockedAct } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
 import { GRANTABLE_ROLES, NO_CODE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
-import { compareTeams, teamsForLevel } from "@scrbrd/policy/teams";
+import { useSideChoices } from "../lib/useSides.js";
 import { ROLES, canonicalRole } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
 import { Modal } from "../ui/primitives.jsx";
@@ -224,7 +224,7 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
   // Opened from a roster person (Settings' "no account" chips), the school is
   // that person's own: a reader at several schools is not asked again.
   const fromRoster = players.find((p) => p.id === initial.player)?.school ?? null;
-  const [school, setSchool] = useState(fixed?.school
+  const [school, setSchool] = useState(fixed?.school ?? initial.school
     ?? (fromRoster && (everywhere || schools.some((s) => s.id === fromRoster)) ? fromRoster : null));
   const schoolId = fixed?.school || school || (everywhere ? null : schools[0]?.id) || null;
   const [f, setF] = useState({
@@ -232,7 +232,7 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
     email: fixed?.email ?? initial.email ?? "",
     role: grantable.includes(initial.role) ? initial.role : "",
     player: initial.player ?? "",
-    team: "",
+    team: initial.team ?? "",
     withCode: codeByDefault,
     formOnFile: false,
     formSignedBy: "",
@@ -256,7 +256,7 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
   // owner's key reads every roster) would otherwise be offered a boy the server
   // refuses as player_not_at_that_school. A row naming no school is kept.
   const here = (p) => !p.school || !schoolId || p.school === schoolId;
-  const teams = [...new Set([...teamsForLevel("school"), ...players.filter(here).map((p) => p.team).filter(Boolean)])].sort(compareTeams);
+  const teams = useSideChoices(schoolId, players.filter(here).map((p) => p.team));
   const choices = (forChild ? players : (accountless ?? players)).filter(here);
   const linked = players.find((p) => p.id === f.player) || null;
 
@@ -325,7 +325,7 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
                              ...grantable.map((v) => ({ value: v, label: ROLES[v]?.label ?? v }))]}/>
       {teamScoped && (
         <SelectField label="Which side" value={f.team} onChange={set("team")} data-testid="enrol-team"
-                     options={[{ value: "", label: "Choose a side…" }, ...teams.map((t) => ({ value: t, label: t }))]}/>
+                     options={[{ value: "", label: "Choose a side…" }, ...teams.map((t) => ({ value: t.code, label: t.label }))]}/>
       )}
       {subjectScoped && (
         <SelectField label={forChild ? "Which child" : "Who this account is for"} value={f.player}

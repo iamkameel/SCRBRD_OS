@@ -35,7 +35,7 @@
 -- weekly. A notice, as the other fixture questions are; it names no child.
 --
 -- WHAT IT CHANGES ON A LIVE DATABASE: one table, filled from the codes in use
--- now; three triggers that run after a write; six functions; and two bodies by
+-- now; three triggers that run after a write; seven functions; and two bodies by
 -- their own exact text, ask_open() and ask_words(). No policy, capability or
 -- row of another table moves.
 --
@@ -104,7 +104,7 @@ BEGIN
            UNION SELECT (n ->> 'away_school_id')::uuid, n ->> 'away_team_code' ORDER BY 1, 2 LOOP
     CONTINUE WHEN s.school_id IS NULL OR s.code IS NULL OR EXISTS (SELECT 1 FROM school_side x WHERE x.school_id = s.school_id AND x.team_code = s.code AND x.retired_at IS NULL);
     -- A fixture long played, imported from a book, puts nothing back on the list.
-    CONTINUE WHEN TG_TABLE_NAME = 'match' AND (sa_date(NEW.starts_at) < sa_today() OR NEW.status NOT IN ('scheduled', 'live'));
+    CONTINUE WHEN TG_TABLE_NAME = 'match' AND (sa_date((n ->> 'starts_at')::timestamptz) < sa_today() OR n ->> 'status' NOT IN ('scheduled', 'live'));
     BEGIN
       INSERT INTO school_side (school_id, team_code) VALUES (s.school_id, s.code)
       ON CONFLICT ON CONSTRAINT school_side_pkey DO UPDATE SET retired_at = NULL, retired_by = NULL, added_by = NULL, added_at = now() WHERE school_side.retired_at IS NOT NULL;
@@ -210,8 +210,8 @@ END $asks$;
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['school_side_add(uuid,text[])', 'school_side_retire(uuid,text)', 'school_side_list(uuid)'];
-  own constant text[] := ARRAY['school_side_stands(uuid)', 'school_side_joins()', 'school_side_keeper(uuid)', 'ask_side_coach()'];
+  app constant text[] := ARRAY['school_side_add(uuid,text[])', 'school_side_retire(uuid,text)', 'school_side_list(uuid)', 'school_side_keeper(uuid)'];
+  own constant text[] := ARRAY['school_side_stands(uuid)', 'school_side_joins()', 'ask_side_coach()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

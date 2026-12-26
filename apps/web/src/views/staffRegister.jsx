@@ -1,7 +1,7 @@
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { useCallback, useEffect, useState } from "react";
-import { compareTeams, teamsForLevel } from "@scrbrd/policy/teams";
+import { useSideChoices } from "../lib/useSides.js";
 import { ROLES } from "../design/roles.js";
 import { D, T, textOn } from "../design/tokens.js";
 import { Card, EmptyState } from "../ui/primitives.jsx";
@@ -120,7 +120,7 @@ function Upload({ role, school, onListed }) {
   const [saidTemplate, setSaidTemplate] = useState("");
 
   const roles = listableRoles(grantableFor(role));
-  const teams = [...teamsForLevel("school")].sort(compareTeams);
+  const teams = useSideChoices(school);
 
   // What a Check counts for is the very file (or row) and school it read.
   const built = mode === "person" ? rowFromForm(f) : null;
@@ -228,7 +228,7 @@ function Upload({ role, school, onListed }) {
               <label htmlFor="register-team" style={LABEL()}>Which side</label>
               <select id="register-team" data-testid="register-team" value={f.team} onChange={set("team")} style={FIELD()}>
                 <option value="">Choose a side…</option>
-                {teams.map((t) => <option key={t} value={t}>{t}</option>)}
+                {teams.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
               </select>
             </div>
           )}

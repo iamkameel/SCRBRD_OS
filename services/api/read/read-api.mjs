@@ -4389,6 +4389,11 @@ export const READ_QUERIES = {
     text: `select link_id, player_id, full_name, school_id, school_name from my_terms_due()`,
   },
 
+  // db/242: the sides each school he is enrolled at fields; row security decides whose. Codes, and no child.
+  school_sides: {
+    text: `select school_id, team_code from school_side where retired_at is null order by school_id, team_code`,
+  },
+
   /*
    * WHAT SCRBRD IS ASKING THE READER FOR (db/238): worked out as it is read, so
    * a thing done is gone from it. Each row is a kind, how many, by when, and the
