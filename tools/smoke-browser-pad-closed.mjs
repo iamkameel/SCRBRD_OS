@@ -25,6 +25,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { todayAt } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5381);
 const API_PORT = port(8881);
@@ -96,7 +97,7 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   // Called off by a supervisor, in the database, before the scorer opens it.
-  await dbq(`update match set starts_at = '2026-10-10T08:00:00Z' where id = $1`, [MATCH]);
+  await dbq(`update match set starts_at = $2 where id = $1`, [MATCH, todayAt()]);
   await dbq(`insert into match_toss (match_id, school_id, won_by, decision)
              select id, school_id, 'home', 'bat' from match where id = $1 on conflict (match_id) do nothing`, [MATCH]);
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
