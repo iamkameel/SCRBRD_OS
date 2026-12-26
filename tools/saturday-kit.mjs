@@ -52,8 +52,9 @@ async function seed(q) {
   const M = (await q(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
     values ($1, '1XI', 'Kearsney College', $2, ${START}, 'T20', 1, 'scheduled') returning id`, [HIL, OVAL]))[0].id;
   await q(`update match set ground_id = $1 where school_id = $2 and starts_at > now() and ground_id is null`, [OVAL, HIL]);
+  // Fifteen when this year began, whenever the walk is run: a bowler is on the U15 limit.
   const boys = [];
-  for (const [i, n] of BOYS.entries()) boys.push((await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, '1XI', $2, $3, $4, '2010-03-02') returning id`,
+  for (const [i, n] of BOYS.entries()) boys.push((await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, '1XI', $2, $3, $4, make_date(extract(year from sa_today())::int - 16, 3, 2)) returning id`,
     [HIL, n, 10 + i, i % 3 ? "batter" : "bowler"]))[0].id);
   const who = {};
   for (const [p, t] of Object.entries(PEOPLE)) {
