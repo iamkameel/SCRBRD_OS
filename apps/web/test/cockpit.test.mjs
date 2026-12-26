@@ -12,7 +12,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { ROLES, SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import {
   ENTRY_CAPABILITIES, PANEL_CAPABILITY, busOf, cockpitGate, conditionsState, endCovered, entersAs, entryTable, isMatchDay, isSoon, isWithin,
-  LOAD_SENTENCE, LOAD_WORDS, liftCounts, limitWords, ourInnings, panelsOf, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, startMs,
+  LOAD_SENTENCE, LOAD_WORDS, liftCounts, limitWords, ourInnings, panelsOf, saDay, saTime, saysHurt, shortDate, sideFoot, sideRows, spellLines, startMs,
   termsFromConditions, weatherWords, weekOrder, weekRows, weekWords,
 } from "../src/lib/cockpit.js";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
@@ -69,6 +69,9 @@ group("§1.2 · the gate: one assignment, school- or team-scoped, covering the s
   ok("an assistant coach enters, without the selection", g([a("assistantcoach")])?.panels.select === false && g([a("assistantcoach")])?.panels.load === true);
   ok("a team manager enters, without the load", g([a("teammanager")])?.panels.load === false && g([a("teammanager")])?.panels.select === true);
   ok("a physio (school-wide) enters for the load alone", g([a("medical", { team: null })])?.panels.load === true && g([a("medical", { team: null })])?.panels.side === false);
+  // db/235: the server asks team.select or the assistant coach's appointment (hurt_off_says).
+  ok("who says a boy is hurt: the coach, the manager and the assistant coach", ["coach", "teammanager", "assistantcoach"].every((r) => saysHurt(g([a(r)]))));
+  ok("...not the physio, who enters for the load, nor nobody", !saysHurt(g([a("medical", { team: null })])) && !saysHurt(g([a("assistantcoach", { team: "2XI" })])));
   for (const r of ["scorer", "official", "analyst", "media", "spectator", "player", "dso", "principal", "schooladmin", "driver", "scout"]) {
     ok(`${r} does not enter`, g([a(r, { team: null })]) === null);
   }
