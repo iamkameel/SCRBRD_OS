@@ -75974,6 +75974,7 @@ $m130$;
     BEGIN PERFORM _v212_do('UPDATE ask_notice SET n = 9'); RAISE EXCEPTION '§218 (kept): changed'; EXCEPTION WHEN check_violation THEN NULL; END;
     BEGIN PERFORM _v212_do('DELETE FROM ask_item'); RAISE EXCEPTION '§218 (kept): deleted'; EXCEPTION WHEN check_violation THEN NULL; END;
 
+    PERFORM _assert((SELECT count(*) = 2 AND bool_and(p.prosrc ~ 'FOR NO KEY UPDATE' AND p.prosrc !~ 'FOR UPDATE') FROM pg_proc p WHERE p.proname IN ('identity_numbers_plain', 'identity_number_seal_on_file')), '§218 (door): sealing holds up a ball that names him');
     -- (door): another login, that may call it and is not the owner's.
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _assert(identity_seal_refusal(NULL) IS NULL, '§218 (door): the schema owner''s own tool is refused');

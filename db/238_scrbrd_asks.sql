@@ -590,13 +590,13 @@ CREATE OR REPLACE FUNCTION identity_numbers_plain_count() RETURNS integer AS $$
   HAVING app_is_platform_wide() AND NOT app_pad_scoped() AND EXISTS (SELECT 1 FROM second_step_roles(app_user_id()) r WHERE r.role = 'superadmin' AND r.school_id IS NULL)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** Them, to be sealed in this transaction: locked, so a number put right meanwhile waits. */
+/** Them, to be sealed in this transaction: locked, so a number put right meanwhile waits, and a ball or a team sheet that only names him does not. */
 CREATE OR REPLACE FUNCTION identity_numbers_plain(p_session uuid) RETURNS TABLE (player_id uuid, school_id uuid, id_number text, born text) AS $$
 #variable_conflict use_column
 BEGIN
   IF identity_seal_refusal(p_session) IS NOT NULL THEN RAISE EXCEPTION 'not_permitted' USING ERRCODE = 'insufficient_privilege'; END IF;
   RETURN QUERY SELECT p.id, p.school_id, p.id_number, to_char(p.born, 'YYYY-MM-DD') FROM player p
-                WHERE p.id_number IS NOT NULL AND NOT EXISTS (SELECT 1 FROM player_identity_number n WHERE n.player_id = p.id) ORDER BY p.id FOR UPDATE OF p;
+                WHERE p.id_number IS NOT NULL AND NOT EXISTS (SELECT 1 FROM player_identity_number n WHERE n.player_id = p.id) ORDER BY p.id FOR NO KEY UPDATE OF p;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** What is sealed already: under which keys, and matched by what. No sealed value. */
@@ -618,7 +618,7 @@ CREATE OR REPLACE FUNCTION identity_number_seal_on_file(p_session uuid, p_player
 DECLARE p record;
 BEGIN
   IF identity_seal_refusal(p_session) IS NOT NULL THEN RAISE EXCEPTION 'not_permitted' USING ERRCODE = 'insufficient_privilege'; END IF;
-  SELECT x.id, x.school_id, x.id_number INTO p FROM player x WHERE x.id = p_player AND x.id_number IS NOT NULL FOR UPDATE;
+  SELECT x.id, x.school_id, x.id_number INTO p FROM player x WHERE x.id = p_player AND x.id_number IS NOT NULL FOR NO KEY UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'no plain number to seal' USING ERRCODE = 'check_violation'; END IF;
   IF p_other IS NOT NULL THEN
     UPDATE player_identity_number n SET check_state = 'duplicate', same_as = p_same_as, fingerprint = NULL, fingerprint_key_id = NULL, seen_by = NULL, seen_at = NULL
