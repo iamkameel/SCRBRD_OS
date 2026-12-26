@@ -645,8 +645,8 @@ try {
     ok("on a phone the bar is the four, in order", bar.join() === "mnav-children,mnav-fixtures,mnav-notices,mnav-family", bar.join());
     ok("...with no More and no drawer", await page.locator('[data-testid="mnav-more"]').count() === 0
        && await page.locator('[data-testid="drawer"]').count() === 0);
-    // DESIGN_DIRECTION §2.1: the way out is under her name, in its short sheet; the bare glyph is gone.
-    ok("...and the way out under her name in the header, with no bare glyph", await page.locator('[data-testid="persona-bar"] [data-testid="header-account"]').count() === 1
+    // The way out is in the header's Menu; the bare glyph is gone.
+    ok("...and the Menu in the header, which holds the way out, with no bare glyph", await page.locator('[data-testid="persona-bar"] [data-testid="header-account"]').count() === 1
        && await page.locator('[data-testid="persona-signout"]').count() === 0);
     const f = await floors(page);
     ok(`Home at phone width: nothing read under 12px (${f.small.length})`, f.small.length === 0, f.small.slice(0, 4).join(" · "));
@@ -1949,7 +1949,7 @@ try {
   group("The role switcher lists each role once, not once per alias");
   {
     // A real session offers no roles at all (DESIGN_DIRECTION §2.1: "Switch Role (Demo)" leaves the header in a real
-    // session): not on a laptop, and not under the name on a phone.
+    // session): not on a laptop, and not in the Menu on a phone.
     const r = await open();
     await signIn(r.page, /sarah@example\.invalid/);
     ok("a real session draws no role switcher", await r.page.locator('[data-testid="topbar-role"], [data-testid^="role-option-"]').count() === 0
@@ -1959,9 +1959,11 @@ try {
     await r.page.locator('[data-testid="header-account"]').click({ timeout: 4000 }).catch(() => {});
     await r.page.waitForTimeout(300);
     const sheet = (await r.page.locator('[data-testid="header-account-menu"]').innerText().catch(() => "")).replace(/\s+/g, " ").trim();
-    // Slice 31: what her dock leaves out (lib/dock.js dockLeftOut: her family's Family, then Logistics) is listed between
-    // Settings and Sign out, so nothing the More drawer held is lost. Nothing else: no role switcher, no other entry.
-    ok("...and on a phone her name's sheet is Settings, what her dock leaves out (Logistics, Family), and Sign out", sheet === "Settings Logistics Family Sign out", sheet);
+    // The Menu (Kameel, 26 Dec 2026): every home she reaches, and which of the roles she HOLDS to be shown as. Never the
+    // demonstration's list of every role there is.
+    ok("...and on a phone the Menu offers the roles she holds and no others", / Show SCRBRD as Everything Director of Sport, Hilton College Parent of 1 Settings Sign out$/i.test(sheet)
+       && await r.page.locator('[data-testid^="role-option-"]').count() === 0, sheet);
+    ok("...with every home, what her dock leaves out among them", / Raise a concern Today Matches Team Logistics School Home Family /.test(sheet), sheet);
     ok("no console errors in her session", r.errors.length === 0, r.errors.join(" | "));
     await r.ctx.close();
 

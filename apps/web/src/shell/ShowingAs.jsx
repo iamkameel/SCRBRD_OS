@@ -22,7 +22,7 @@ export function ShowingAs({ role, onShow }) {
           Showing as {as.words}<Elsewhere role={role}/>
         </span>
         <button type="button" onClick={() => onShow(null)} className="pressBtn os-state" data-testid="show-everything"
-          style={{ minHeight: "44px", padding: "0 4px", background: "transparent", border: "none", cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, textDecoration: "underline" }}>
+          style={{ minHeight: "44px", padding: 0, background: "transparent", border: "none", cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, textDecoration: "underline" }}>
           Show everything
         </button>
       </div>

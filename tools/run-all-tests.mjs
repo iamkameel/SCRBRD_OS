@@ -561,6 +561,8 @@ const SUITES = [
   ["homes", "apps/web/test/homes.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["shell-homes", "apps/web/test/shell-homes.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["dock", "apps/web/test/dock.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // "Show SCRBRD as" (Kameel, 26 Dec 2026): the roles held in words, one of them laid out alone, never a permission.
+  ["show-as", "apps/web/test/show-as.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 12b: Back, named for where the person came from. The shell's trail (push, pop, the cut), the
   // name each Back shows, a direct link naming the fixed parent, the Match Centre's address round trip, no child's
   // name kept; the pad's key and its result screen's "Back to …".

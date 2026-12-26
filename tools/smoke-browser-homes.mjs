@@ -199,15 +199,15 @@ try {
       const n = await sheet.locator('[data-testid="header-signout"]').count() + await sheet.locator('[data-testid="nav-settings"]').count();
       const words = (await sheet.innerText().catch(() => "")).replace(/\s+/g, " ").trim();
       await s.page.keyboard.press("Escape");
-      return n === 2 && words === "Settings Sign out";
+      return n === 2 && / Settings Sign out$/.test(words);
     })());
     ok("...with no role chip, no Switch Role and no sign-out glyph in a real session",
        await tid(s.page, "topbar-role").count() === 0 && !/Switch Role/i.test(await tid(s.page, "topbar").innerText().catch(() => ""))
        && await tid(s.page, "persona-signout").count() === 0 && await tid(s.page, "topbar-signout").count() === 0);
-    ok("...and the mark, the bell, Raise a concern and his name, left to right", await s.page.evaluate(() => {
+    ok("...and the mark, the bell and the Menu, left to right, with Raise a concern in the Menu", await s.page.evaluate(() => {
       const at = (id) => document.querySelector(`[data-testid="topbar"] [data-testid="${id}"]`)?.getBoundingClientRect().left ?? -1;
-      const xs = ["header-mark", "topbar-alerts", "nav-safeguarding", "header-account"].map(at);
-      return xs.every((x, i) => x >= 0 && (i === 0 || x > xs[i - 1]));
+      const xs = ["header-mark", "topbar-alerts", "header-account"].map(at);
+      return xs.every((x, i) => x >= 0 && (i === 0 || x > xs[i - 1])) && !document.querySelector('[data-testid="topbar"] [data-testid="nav-safeguarding"]');
     }));
     ok("the header fits the phone: nothing sideways", await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await s.ctx.close();
@@ -229,7 +229,7 @@ try {
       const b = document.querySelector('[data-testid="topbar"] [data-testid="nav-safeguarding"]');
       if (!b) return null;
       const r = b.getBoundingClientRect(), t = b.querySelector(".os-concern-text")?.getBoundingClientRect();
-      const bar = [...document.querySelectorAll('[data-testid="topbar"] button')].filter((e) => e.getBoundingClientRect().width > 0)
+      const bar = [...document.querySelectorAll('[data-testid="topbar"] > button')].filter((e) => e.getBoundingClientRect().width > 0)
         .map((e) => e.getBoundingClientRect());
       return {
         words: (b.textContent ?? "").replace(/\s+/g, " ").trim(), name: b.getAttribute("aria-label") ?? "", icon: b.querySelectorAll('[aria-hidden="true"]').length,
@@ -246,9 +246,14 @@ try {
     ok("...with no mark of its own beside it (Q7)", wide && !/\d/.test(wide.words));
     await s.page.setViewportSize({ width: 320, height: 844 });
     await s.page.waitForTimeout(400);
+    // On a phone it is the first line of the Menu (Kameel, 26 Dec 2026), in the same words.
+    await tid(s.page, "header-account").click({ timeout: 4000 }).catch(() => {});
+    await s.page.waitForTimeout(300);
     const narrow = await concern();
-    ok("...and at 320 the words still show, every header control is 44px, on the screen and clear of the next, nothing sideways",
-       narrow?.words === "Raise a concern" && narrow.textShown && narrow.h >= 43.99 && narrow.inside && narrow.apart && !narrow.sideways, JSON.stringify(narrow));
+    ok("...and at 320 it is the Menu's first line, in the same words, every header control 44px, on the screen and clear of the next, nothing sideways",
+       narrow?.words === "Raise a concern" && narrow.w > 0 && narrow.h >= 43.99 && narrow.inside && narrow.apart && !narrow.sideways
+       && await tid(s.page, "header-account-menu").locator('[role^="menuitem"]').first().getAttribute("data-testid") === "nav-safeguarding", JSON.stringify(narrow));
+    await s.page.keyboard.press("Escape");
     await s.page.setViewportSize({ width: 1280, height: 900 });
     await s.page.waitForTimeout(300);
     // The seed's school plays cricket alone: no drop-down with nothing to choose (glossary review item 4).
@@ -268,8 +273,8 @@ try {
     const s = await open(390);
     await signIn(s.page, email);
     const bar = tid(s.page, "persona-bar");
-    ok(`${who}: the mark, the bell, Raise a concern and the name, in the one header`,
-       await bar.count() === 1 && (await Promise.all(["header-mark", "topbar-alerts", "nav-safeguarding", "header-account"].map(async (id) => bar.locator(`[data-testid="${id}"]`).count()))).every((n) => n === 1));
+    ok(`${who}: the mark, the bell and the Menu, in the one header`,
+       await bar.count() === 1 && (await Promise.all(["header-mark", "topbar-alerts", "header-account"].map(async (id) => bar.locator(`[data-testid="${id}"]`).count()))).every((n) => n === 1));
     ok(`${who}: ...no bare sign-out glyph, and no search`, await tid(s.page, "persona-signout").count() === 0 && await bar.locator('[data-testid="topbar-search"]').count() === 0);
     const badge = (await bar.locator('[data-testid="topbar-alerts-badge"]').innerText().catch(() => "")).trim();
     await bar.locator('[data-testid="topbar-alerts"]').click({ timeout: 4000 }).catch(() => {});
@@ -287,7 +292,7 @@ try {
     await s.page.waitForTimeout(300);
     await tid(s.page, "header-account-menu").locator('[data-testid="nav-settings"]').click({ timeout: 4000 }).catch(() => {});
     await afterReads(s.page, 1500);
-    ok(`${who}: the name's sheet opens Settings`, await pageNow(s.page) === "settings");
+    ok(`${who}: the Menu opens Settings`, await pageNow(s.page) === "settings");
     ok(`${who}: no sideways scroll`, await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     ok(`${who}: no page error`, s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();

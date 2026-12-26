@@ -1097,6 +1097,10 @@ button{touch-action:manipulation}
   .os-hdr{gap:6px!important;padding:0 8px!important}
 }
 .os-hdr-mark-glyph{display:none}
+/* A home's sections on one row that scrolls sideways (HomeBar.jsx): no bar under it, which a phone draws thick and grey
+   across the pills. */
+.os-strip{scrollbar-width:none}
+.os-strip::-webkit-scrollbar{display:none}
 /* A phone at 200% zoom is under 200px wide: the header takes its small mark, and the bar at the foot wraps into a second
    row rather than run off the screen; the page leaves room under the taller bottom bar (I32). */
 @media(max-width:300px){

@@ -170,12 +170,12 @@ try {
     // (a match's Transport chip, and the sidebar at a desk). No More.
     ok("...on her phone the dock: Today · Matches · Team · School · Home, and no More",
        (await words(dm.page, true)).join(" · ") === "Today · Matches · Team · School · Home" && await tid(dm.page, "mnav-more").count() === 0, (await words(dm.page, true)).join(" · "));
-    // What the dock leaves out is under her name (slice 31 review): Logistics and Family, each a tap from the sheet.
+    // What the dock leaves out is in the header's Menu, which lists all her homes: Logistics and Family among them.
     await tap(dm.page, "header-account", 400);
-    const sheet = await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getAttribute("data-testid")));
-    ok("...and under her name: Settings, Logistics, Family, Sign out", sheet.join() === "nav-settings,nav-logistics,nav-family,header-signout", sheet.join());
+    const sheet = (await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getAttribute("data-testid")))).filter((x) => !x?.startsWith("menu-open-"));
+    ok("...and in the Menu: Raise a concern, her seven homes, Settings, Sign out", sheet.join() === "nav-safeguarding,nav-dashboard,nav-matches,nav-squad,nav-logistics,nav-staff,nav-children,nav-family,nav-settings,header-signout", sheet.join());
     const tall = await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getBoundingClientRect().height));
-    ok("...each 44px to tap", tall.length === 4 && tall.every((hgt) => hgt >= 44), tall.join());
+    ok("...each 44px to tap", tall.length >= sheet.length && tall.every((hgt) => hgt >= 44), tall.join());
     await tap(dm.page, "nav-logistics", 1500);
     ok("...Logistics opens from it, at 390", await pageNow(dm.page) === "logistics" && await tid(dm.page, "header-account-menu").count() === 0, await pageNow(dm.page));
     await tap(dm.page, "header-account", 400);
@@ -245,8 +245,8 @@ try {
     ok("the platform account lands on the platform's home, at /app/platform", await pageNow(p.page) === "platform" && await tid(p.page, "platform-home").count() === 1
        && (pfPath === "/app/platform" || !pfPath.startsWith("/app")), `${await pageNow(p.page)} ${p.page.url()}`);
     const partsNow = await p.page.$$eval('[data-testid^="platform-part-"]', (els) => els.map((e) => e.getAttribute("data-testid").slice("platform-part-".length))).catch(() => []);
-    ok("...Frozen now, Clocks running, Health, Support sessions live, Schools, Features, Control log, School requests, DLS table, What's built",
-       partsNow.join() === "frozen,clocks,health,support,schools,features,log,requests,dls,roadmap", partsNow.join());
+    ok("...Health, Support sessions live, Schools, Features, Control log, School requests, DLS table, What's built, and last the two that hold nothing yet, Frozen now and Clocks running",
+       partsNow.join() === "health,support,schools,features,log,requests,dls,roadmap,frozen,clocks", partsNow.join());
     // Frozen now and Clocks running are not built yet: one quiet line each. The Control log is built (4 Dec): a panel, not a quiet line.
     ok("...the two not built yet are one quiet line each, Frozen now and Clocks running",
        await p.page.locator('[data-testid="platform-part-frozen"][data-quiet="true"], [data-testid="platform-part-clocks"][data-quiet="true"]').count() === 2);
@@ -273,12 +273,14 @@ try {
     s.page.on("request", (r) => asked.push(r.url()));
     await signIn(s.page, "parent@example.invalid");
     const before = asked.length;
-    // Her name opens a short sheet, Settings and Sign out (DESIGN_DIRECTION §2.1); Settings is in it.
+    // The Menu holds Settings and Sign out, for her as for everybody (Kameel, 26 Dec 2026).
     await tap(s.page, "header-account", 400);
-    ok("her name opens a short sheet: Settings, Sign out", (await inner(s.page, "header-account-menu")).replace(/\s+/g, " ").trim() === "Settings Sign out");
+    const menuNow = (await inner(s.page, "header-account-menu")).replace(/\s+/g, " ").trim();
+    ok("the Menu says who she is, then Raise a concern, her four homes, light or dark, Settings and Sign out",
+       /Parent of 1 Raise a concern Home Matches Notices Family Light or dark .*Same as my phone Settings Sign out$/i.test(menuNow), menuNow);
     await tap(s.page, "nav-settings", 2500);
     const read = asked.slice(before).filter((u) => /\/api\/read\/(users|staff|coaches|dob_gaps|sign_in_claims)\b/.test(u));
-    ok("her name opens her own Settings", await pageNow(s.page) === "settings" && await tid(s.page, "own-settings").count() === 1);
+    ok("the Menu opens her own Settings", await pageNow(s.page) === "settings" && await tid(s.page, "own-settings").count() === 1);
     ok("...with no People tab, and no accounts, roster or claims part", await s.page.locator("#settings-tab-users, #settings-tab-roles, #settings-tab-school, #settings-tab-import").count() === 0
        && await tid(s.page, "part-people").count() === 0 && !/\bPeople\b/.test(await inner(s.page, "own-settings")));
     ok("...and reads nobody else's accounts to draw it", read.length === 0, read.join(" "));

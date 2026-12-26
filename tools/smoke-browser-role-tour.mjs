@@ -345,7 +345,7 @@ async function signIn(/** @type {any} */ s) {
   return landed;
 }
 
-/** The menu: the dock, then what is under the person's name, the bell and Raise a concern in the header. */
+/** The menu: the dock, then what the header's Menu holds beside the dock's own homes (Raise a concern first), and the bell. */
 async function menuOf(/** @type {any} */ page) {
   const list = (/** @type {string} */ sel) => page.$$eval(sel, (/** @type {Element[]} */ els) => els.map((e) => ({ id: e.getAttribute("data-testid") ?? "", word: (/** @type {HTMLElement} */ (e).innerText || e.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ") }))).catch(() => []);
   const dock = (await list('[data-testid="mnav"] [data-testid^="mnav-"]')).filter((/** @type {any} */ e) => !/badge/.test(e.id));
@@ -355,7 +355,7 @@ async function menuOf(/** @type {any} */ page) {
   if (await name.count()) {
     await name.click({ timeout: 4000 }).catch(() => {});
     await page.waitForTimeout(300);
-    under = (await list('[data-testid="header-account-menu"] [data-testid^="nav-"]'));
+    under = (await list('[data-testid="header-account-menu"] [data-testid^="nav-"]')).filter((/** @type {any} */ e) => !dock.some((/** @type {any} */ d) => d.id === `m${e.id}`));
     await page.keyboard.press("Escape").catch(() => {});
   }
   const head = await list('[data-testid="topbar-search"], [data-testid="topbar-live"], [data-testid="topbar-alerts"], [data-testid="nav-safeguarding"], [data-testid^="persona-"][data-testid$="alerts"]');

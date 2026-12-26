@@ -25,7 +25,7 @@ async function entryOf(page, home) {
 /**
  * The first of these destinations with a menu entry: on the rail, on the phone's dock, or, for a key the dock leaves
  * out (lib/dock.js dockLeftOut: a SuperAdmin's Team and Logistics, a staff parent's Family and Logistics, the
- * Rulebook of a reader with no Matches), under the person's name, whose sheet is opened for it.
+ * Rulebook of a reader with no Matches), in the header's Menu, which is opened for it.
  * @param {import("playwright-core").Page} page @param {string[]} keys
  */
 async function entryAmong(page, keys) {
@@ -55,15 +55,15 @@ export async function destLocator(page, key, wait = 900) {
   const direct = page.locator(`[data-testid="mnav-${key}"], [data-testid="nav-${key}"]`).first();
   if (await direct.count()) return direct;
   if (key === "notifications") return page.locator('[data-testid="topbar-alerts"]').first();
-  // Settings is under the person's name (DESIGN_DIRECTION §2.1): the rail's foot on a laptop (found above), and on a
-  // phone the header's name, whose short sheet holds it.
-  if (key === "settings") {
+  // Settings is at the rail's foot on a laptop and Raise a concern in its header (both found above); on a phone both
+  // are in the header's Menu (Kameel, 26 Dec 2026), which is opened for them.
+  if (key === "settings" || key === "safeguarding") {
     const name = page.locator('[data-testid="header-account"]').first();
     if (await name.count()) {
       if ((await name.getAttribute("aria-expanded")) !== "true") await name.click({ timeout: 4000 }).catch(() => {});
       await page.waitForTimeout(250);
     }
-    return page.locator('[data-testid="nav-settings"]').first();
+    return page.locator(`[data-testid="nav-${key}"]`).first();
   }
   // Not a home's section nor under one: its own entry, on the rail, the dock, or under the name on a phone.
   const folded = homeOf(key) !== key;

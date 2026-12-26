@@ -98,19 +98,23 @@ function Choice({ on, onPick, testid, children }) {
   );
 }
 
-/** Light, dark, or the phone's own setting: one tap, at once (design/theme.js; Settings' Appearance says the same words). */
-function LightOrDark() {
+/**
+ * Light, dark, or the phone's own setting: one tap, at once (design/theme.js; Settings' Appearance says the same words).
+ * Side by side in the phone's sheet; one under another in the rail, which is too narrow for three.
+ * @param {{ stacked?: boolean }} p
+ */
+function LightOrDark({ stacked = false }) {
   const { preference, setPreference } = useTheme();
   return (
     <div role="group" aria-label="Light or dark" data-testid="menu-theme">
       <div aria-hidden="true" style={headStyle()}>Light or dark</div>
-      <div role="none" style={{ display: "grid", gridTemplateColumns: `repeat(${THEME_CHOICES.length}, minmax(0, 1fr))`, gap: "4px", margin: "2px 10px 8px", padding: "4px",
+      <div role="none" style={{ display: "grid", gridTemplateColumns: `repeat(${stacked ? 1 : THEME_CHOICES.length}, minmax(0, 1fr))`, gap: "4px", margin: "2px 10px 8px", padding: "4px",
         border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, background: T.surface.base }}>
         {THEME_CHOICES.map((c) => {
           const on = preference === c.value;
           return (
             <button key={c.value} type="button" role="menuitemradio" aria-checked={on} tabIndex={-1} onClick={() => setPreference(c.value)} className="pressBtn os-state" data-testid={`menu-theme-${c.value}`} data-selected={on}
-              style={{ minHeight: "48px", padding: "4px 6px", borderRadius: T.radius.sm, cursor: "pointer", border: `1px solid ${on ? T.line.strong : "transparent"}`, background: on ? T.surface.interactive : "transparent",
+              style={{ minHeight: stacked ? "44px" : "48px", padding: "4px 6px", borderRadius: T.radius.sm, cursor: "pointer", border: `1px solid ${on ? T.line.strong : "transparent"}`, background: on ? T.surface.interactive : "transparent",
                 color: on ? T.content.primary : T.content.secondary, fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.25, fontWeight: on ? 600 : 500 }}>{c.label}</button>
           );
         })}
@@ -266,7 +270,7 @@ export function LookAndRole({ collapsed, onWiden, onShow, demo, style }) {
       {open && !collapsed && (
         <div ref={menu} role="menu" aria-label={words} data-testid="rail-look-menu"
           style={{ maxHeight: "46vh", overflowY: "auto", margin: "0 2px 6px", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, background: T.surface.overlay }}>
-          <LightOrDark/>
+          <LightOrDark stacked/>
           {!demo && <ShowAs onShow={(k) => { setOpen(false); onShow(k); }}/>}
         </div>
       )}

@@ -60,7 +60,7 @@ const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
 const pageNow = (page) => tid(page, "os-main").getAttribute("data-page").catch(() => null);
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 100)); } return false; };
 const shut = (page) => until(async () => (await tid(page, "header-account-menu").count()) === 0);
-const openMenu = async (page) => { await tid(page, "header-account").click({ timeout: 5000 }); await tid(page, "header-account-menu").waitFor({ timeout: 5000 }); await page.waitForTimeout(150); };
+const openMenu = async (page) => { if (await tid(page, "header-account").getAttribute("aria-expanded") !== "true") await tid(page, "header-account").click({ timeout: 5000 }); await tid(page, "header-account-menu").waitFor({ timeout: 5000 }); await page.waitForTimeout(150); };
 
 async function open(width, text, path = "/") {
   const ctx = await browser.newContext({ viewport: { width, height: 780 }, isMobile: true, hasTouch: true, colorScheme: "light" });
@@ -104,7 +104,7 @@ const WHO = [
   { who: "a coach who is also a parent", email: "coach@example.invalid", what: /^Coach, 1XI(, .+)? · Parent of 1$/, home: "dashboard", under: ["squad", "menu-to-training", "training"],
     as: { key: "guardian", words: "Parent of 1", home: "children", dock: "children,fixtures,notices,family", link: "/app/matches", opens: "matches" } },
   { who: "a pupil who scores", email: "pillay@example.invalid", what: /^(Pupil · Scorer, 1XI|Scorer, 1XI · Pupil)$/, home: "myhome",
-    as: { key: "scorer", words: "Scorer, 1XI", home: "dashboard", dock: "dashboard,matches", link: null, opens: null } },
+    as: { key: "scorer", words: "Scorer, 1XI", home: "dashboard", dock: "dashboard,matches,squad", link: null, opens: null } },
   { who: "a scorer", email: "scorer@example.invalid", what: /^Scorer/, home: "dashboard", under: ["matches", "menu-to-calendar", "calendar"] },
   { who: "a parent", email: "parent@example.invalid", what: /^Parent of 1$/, home: "children" },
 ];
@@ -186,7 +186,8 @@ try {
           await tid(page, `menu-show-${w.as.key}`).click();
           ok(`shown as ${w.as.words}: that role's first page`, await until(async () => (await pageNow(page)) === w.as.home), await pageNow(page));
           await afterReads(page, 1500);
-          ok("...and its dock alone", (await page.$$eval('[data-testid="mnav"] [data-testid^="mnav-"]', (els) => els.map((e) => (e.getAttribute("data-testid") ?? "").slice(5)))).join() === w.as.dock);
+          const slots = (await page.$$eval('[data-testid="mnav"] [data-testid^="mnav-"]', (els) => els.map((e) => (e.getAttribute("data-testid") ?? "").slice(5)))).join();
+          ok("...and its dock alone", slots === w.as.dock, slots);
           const said = (await tid(page, "showing-as").innerText()).replace(/\s+/g, " ");
           ok("the page says so, with the way back", said.startsWith(`Showing as ${w.as.words}`) && said.endsWith("Show everything"), said);
           ok("the server is told nothing of it", s.sent.slice(before).every((r) => !/show-as|showAs|shownAs/i.test(r)));

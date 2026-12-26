@@ -12,7 +12,10 @@
    place as that one line, and the line says plainly that the instrument comes
    later rather than that nothing is wrong: a platform admin who looks for the
    freeze finds where it will be, and is not told that a freeze he could not
-   have seen is absent.
+   have seen is absent. But a line nobody can act on is not urgent, so while
+   they hold nothing they are drawn last, under what is real (26 Dec 2026: the
+   owner could not find his own switch below them). The day one holds something
+   it loses its `later` and leads again.
 
    NEVER ON IT (§7): a child's name, a concern or its count, a school's reason
    for a hide, the content of any record. Nothing here reads one, and the only
@@ -43,8 +46,11 @@ export const PLATFORM_SECTIONS = Object.freeze([
   { key: "roadmap",  title: "What's built",          from: "roadmap"  },
 ].map(Object.freeze));
 
-/** The sections this reach draws, in §7's order. @param {string[]} reach */
-export const platformSections = (reach) => PLATFORM_SECTIONS.filter((s) => reach.includes(s.from));
+/** The sections this reach draws, in §7's order, and after them the ones not built yet. @param {string[]} reach */
+export const platformSections = (reach) => {
+  const his = PLATFORM_SECTIONS.filter((s) => reach.includes(s.from));
+  return [...his.filter((s) => !s.later), ...his.filter((s) => s.later)];
+};
 
 /** What /api/health does not report yet, said once under the health rows. */
 export const HEALTH_NOT_YET = "Not reported here yet: the push worker, keep-warm's last check, read-only mode and the expected migrations.";

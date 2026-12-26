@@ -442,12 +442,15 @@ try {
             }
             for (const l of await links(page)) { await go(page, n); await go(page, l); await judge(`${area}/${l.split("-link-")[1]}`); }
           }
-          // On a phone Settings is under the name in the header (DESIGN_DIRECTION §2.1): its short sheet, measured
-          // open, and then Settings itself. At 1366 the rail's foot carries it, and the sweep above reached it.
+          // On a phone Raise a concern and Settings are in the header's Menu: the sheet, measured open, and then each.
+          // At 1366 the header and the rail's foot carry them, and the sweep above reached them.
           if (await page.locator('[data-testid="header-account"]').count()) {
             await page.locator('[data-testid="header-account"]').click({ timeout: 5000 }).catch(() => {});
             await page.waitForTimeout(300);
             await judge("account-sheet");
+            await go(page, "nav-safeguarding");
+            await judge("safeguarding");
+            await go(page, "header-account");
             await go(page, "nav-settings");
             await judge("settings");
           }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HOMES } from "../design/homes.js";
 import { useHome } from "../lib/homeNav.js";
 import { D, T, inkOn } from "../design/tokens.js";
@@ -44,7 +44,7 @@ const pill = (on, tone) => ({
  *           onNav?: (page: string, section?: string) => void, scroll?: boolean, invites?: number }} props
  *   `invites`: league invitations waiting, said on the link to Competitions as the menu says them (the menu's own count)
  *   `scroll`: the section switch keeps to one row and scrolls sideways on a phone rather than wrapping to
- *   three (the Team home's seven sections, EXPERIENCE_PASS §1.3)
+ *   three (the Team home's seven sections, EXPERIENCE_PASS §1.3); the cut pill at its edge says there is more
  */
 export function HomeBar({ home, role, section = null, onSection, onNav, scroll = false, invites = 0 }) {
   const { sections, links } = useHome(role, home, section);
@@ -52,12 +52,20 @@ export function HomeBar({ home, role, section = null, onSection, onNav, scroll =
   const title = HOMES[home].title;
   const shownLinks = onNav ? links : [];
   const switchOn = sections.length > 1 && !!onSection;
+  // The one chosen is on the screen, whatever opened it: the strip alone is moved, never the page.
+  const strip = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useLayoutEffect(() => {
+    const el = strip.current, on = /** @type {HTMLElement | null | undefined} */ (el?.querySelector('[aria-pressed="true"]'));
+    if (!el || !on || !scroll) return;
+    const a = el.getBoundingClientRect(), b = on.getBoundingClientRect();
+    if (b.left < a.left || b.right > a.right) el.scrollLeft += (b.left + b.right - a.left - a.right) / 2;
+  }, [section, scroll, sections.length]);
   if (!switchOn && shownLinks.length === 0) return null;
   return (
     <div data-testid={`home-${home}`} style={{display:"flex",gap:"6px",marginBottom:"16px",flexWrap:"wrap",alignItems:"center"}}>
       {switchOn && (
-        <div role="group" aria-label={`${title}: sections`} data-testid={`home-${home}-sections`}
-          style={scroll ? {display:"flex",gap:"6px",flexWrap:"nowrap",overflowX:"auto",maxWidth:"100%",minWidth:0,paddingBottom:"2px",scrollbarWidth:"thin"} : {display:"flex",gap:"6px",flexWrap:"wrap"}}>
+        <div ref={strip} role="group" aria-label={`${title}: sections`} data-testid={`home-${home}-sections`} className={scroll ? "os-strip" : undefined}
+          style={scroll ? {display:"flex",gap:"6px",flexWrap:"nowrap",overflowX:"auto",maxWidth:"100%",minWidth:0,paddingBottom:"2px"} : {display:"flex",gap:"6px",flexWrap:"wrap"}}>
           {sections.map((s) => (
             <button key={s.key} type="button" aria-pressed={section === s.key} data-testid={`home-${home}-section-${s.key}`}
               onClick={() => onSection(s.key)} className="pressBtn" style={{...pill(section === s.key, tone), ...(scroll ? {flexShrink:0,whiteSpace:"nowrap"} : {})}}>{s.label}</button>

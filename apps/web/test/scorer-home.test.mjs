@@ -279,7 +279,7 @@ group("The screen: no child named, the floors, practice left to the pad");
   ok("no motion of its own (nothing for reduced motion to stop)", !/transition|animation|@keyframes/.test(view));
   ok("the claim is never made from here", !/session\/claim|claimHandover|armHandover/.test(view + lib));
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-  ok("the landing is chosen by capability, from the roles held", /scorerLanding\(\(cap\) => holdsAsHeld\(role, cap\)\)/.test(app));
+  ok("the landing is chosen by capability, from the roles held", /scorerLanding\(\(cap\) => holdsAsHeld\(role, cap, shownRoles\(\)\)\)/.test(app));
   ok("the view is lazy (its own chunk)", /view\(\(\) => import\("\.\/views\/ScorerHomeView\.jsx"\)/.test(app));
 }
 

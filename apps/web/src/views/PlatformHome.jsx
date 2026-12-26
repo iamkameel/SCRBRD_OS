@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useId, useState } from "react";
+import { Fragment, Suspense, lazy, useEffect, useId, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { SectionHeader } from "../ui/primitives.jsx";
@@ -21,11 +21,12 @@ import {
 // ══════════════════════════════════════════════════════
 //  THE PLATFORM'S HOME  (PLATFORM_CONTROLS §7, slice 5)
 //
-//  One screen for superadmin and platformadmin, the most urgent first: what is
-//  frozen, what clocks are running, whether the platform is well, who is inside
-//  a school on a support session, the schools, the switches, and then the
-//  platform's standing work (schools asking to be added, the rain rule's
-//  table, what is built). The pitch deck is under it, last.
+//  One screen for superadmin and platformadmin, the most urgent first: whether
+//  the platform is well, the owner's own two switches, who is inside a school on
+//  a support session, the schools, the features, and then the platform's
+//  standing work (schools asking to be added, the rain rule's table, what is
+//  built). What is frozen and what clocks are running lead it the day they hold
+//  something; until then they are a line each, last. The pitch deck is under it.
 //
 //  It decides nothing. Each section is drawn under the destination its panel
 //  was drawn for (lib/platformHome.js, through useNav, the menu's own reach),
@@ -391,8 +392,11 @@ export function PlatformHome({ role, onNav }) {
   return (
     <div className="os-page" data-testid="platform-home">
       <SectionHeader title="Platform" sub="What SCRBRD holds and no school does, the most urgent first." color={D.indigo}/>
-      <div style={{ display: "grid", gap: "10px" }}>{parts.map(body)}
-        {signedIn() && whoIsAsked().asked && <Suspense fallback={null}><OwnerStep/><StaySwitch/></Suspense>}
+      <div style={{ display: "grid", gap: "10px" }}>
+        {parts.map((s) => (s.key === "health"
+          // The owner's two switches, directly after it: what he comes here to turn on or off.
+          ? <Fragment key={s.key}>{body(s)}{signedIn() && whoIsAsked().asked && <Suspense fallback={null}><StaySwitch/><OwnerStep/></Suspense>}</Fragment>
+          : body(s)))}
       </div>
       {reach.includes("pitchdeck") && (
         <div style={{ marginTop: "16px" }} data-testid="platform-deck">
