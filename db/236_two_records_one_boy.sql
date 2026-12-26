@@ -262,7 +262,8 @@ BEGIN
   EXECUTE 'CREATE OR REPLACE VIEW load_day WITH (security_invoker = true) AS ' || v;
 END $load$;
 
--- Pace on either record is pace: the limit that binds is the stricter.
+-- Pace on either record is pace: the limit that binds is the stricter. The app's to
+-- call, because bowling_directive_for() runs as its caller; it says yes or no.
 CREATE OR REPLACE FUNCTION player_pace_beside(p_player uuid) RETURNS boolean AS $$
   SELECT EXISTS (SELECT 1 FROM player_join_beside b JOIN player o ON o.id = b.other_id
                   WHERE b.player_id = p_player AND b.standing AND (o.bowling_style IS NULL OR o.bowling_style IN ('F', 'M')))
@@ -792,10 +793,10 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['player_join_ask(uuid,uuid,text,text,date,text,date)', 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean)', 'player_join_undo(uuid,text)',
-    'player_join_sort(uuid,text,uuid,uuid,text)', 'player_join_holds(uuid,uuid)', 'player_joins(uuid)', 'player_joined_into(uuid[])', 'player_join_stops()', 'injury_kept(uuid)',
+    'player_join_sort(uuid,text,uuid,uuid,text)', 'player_join_holds(uuid,uuid)', 'player_joins(uuid)', 'player_joined_into(uuid[])', 'player_join_stops()', 'injury_kept(uuid)', 'player_pace_beside(uuid)',
     'hurt_off_now()', 'public_name_facts(uuid,text,date,text)'];
   own constant text[] := ARRAY['player_join_log_kept()', 'player_join_forward()', 'player_join_say(uuid,text,text)', 'player_kept(uuid)', 'player_ids(uuid)',
-    'player_join_whose(uuid,text,uuid)', 'player_join_moved(text)', 'player_day_overs(uuid,date,integer)', 'player_pace_beside(uuid)', 'player_name_held_since(uuid)', 'public_name_facts_own(uuid,text,date,text)', 'player_joined_guard()',
+    'player_join_whose(uuid,text,uuid)', 'player_join_moved(text)', 'player_day_overs(uuid,date,integer)', 'player_name_held_since(uuid)', 'public_name_facts_own(uuid,text,date,text)', 'player_joined_guard()',
     'player_named_in_match(uuid,uuid)', 'player_join_together(uuid,uuid)', 'player_join_suspend(uuid,text)', 'player_join_look_again()', 'player_join_proof_moved()',
     'player_linked(uuid)', 'player_join_check(uuid,uuid,uuid)', 'player_join_may_decide(uuid)', 'player_join_breaches(uuid,uuid)'];
 BEGIN
