@@ -6000,6 +6000,35 @@ from player_born_change_item group by 1, 2;` is what the log will name.
 **To go back,** put the older API back. The three lines stay in the log, and nothing else reads the function.
 <!-- ── end db/237 ── -->
 
+<!-- ── db/238: SCRBRD asks, by itself ── -->
+#### SCRBRD asks, by itself, and asks again until it is done (db/238)
+
+`db/238_scrbrd_asks.sql`. Not pasted yet.
+
+- **The server asks on its own clock** (Kameel, 26 Dec 2026), every fifteen minutes, and watches missed
+  lifts every five. The file's header has the table: what is asked, of whom, and when. Nobody is asked
+  between 21:00 and 06:00 but for a hurt boy on his match day and a lift. Nothing is stopped by an ask.
+- **The thirty days for an identity number** start on the first sweep of a server whose three keys are
+  read (`SEAL_KEYS`, `SEAL_KEY_CURRENT`, `FINGERPRINT_KEYS`). With no keys nobody is asked for one.
+- **The first day is a full one:** everything owed today is asked at the first sweep after 06:00, one
+  notice a person and kind, with a count.
+- **"Lock the 3 numbers on file"** is on the owner's Platform page while some are still kept as typed.
+  He needs his own phone set up and confirmed, and has just touched it. It does what
+  `tools/identity-numbers.mjs seal --commit` does, with the same code; that tool needs db/238 now.
+- Four tables, all read by functions only. Two bodies change, each by its own exact text:
+  `notification_retract()` and `lift_missed_watch()`. No capability, role or policy changes.
+- Its proof is db/99 §218, `tools/smoke-asks.mjs` and `tools/smoke-browser-asks.mjs`.
+
+In this order:
+
+1. **Paste it after db/235, as the schema owner, as one run.** It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 238. A dev-login server asks nothing
+   unless `SCRBRD_ASKS=on`.
+3. **The app** (the same deploy). An older app shows the notices without their doors.
+
+**To stop it,** set `SCRBRD_ASKS=off` on the server and restart it. Notices already sent stay until they expire.
+<!-- ── end db/238 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

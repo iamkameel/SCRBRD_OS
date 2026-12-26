@@ -27,6 +27,9 @@
  *   R8b his name on public pages: she has not answered.
  *   R8c health monitoring is in use at his school and not answered.
  *   R9  no number is on record to ring if he is hurt (a count, N2).
+ *   R11 SCRBRD is asking for his identity number (db/238): thirty days from the
+ *       day he was added, then said as overdue. He plays either way. It is given
+ *       at the school, so the row opens to how, not to a form (IDENTITY_NUMBERS §6).
  *
  * A CHILD WHO HAS LEFT HIS SCHOOL (db/187, DEPARTED_FAMILY §2): two rows at
  * most, the terms (R8a) and his public name (R8b), when unanswered: they still
@@ -265,7 +268,7 @@ function dayRows(cards, m, child, now) {
  * not apply and says nothing.
  *
  * `rows` are the ones inside the window: the dated ones nearest first, then
- * the undated ones in the fixed order R8a, R10, R8b, R8c, R9 (§2.5), each "could not
+ * the undated ones in the fixed order R8a, R10, R8b, R8c, R9, R11 (§2.5), each "could not
  * read" row in the place of the read that failed. `later` is every open row
  * beyond the window, folded. `open` counts open rows inside the window and
  * nothing else: a read that failed is not a zero, and a later fixture is not
@@ -274,7 +277,7 @@ function dayRows(cards, m, child, now) {
  * @param {{child: any, matches: any[] | null | undefined, answers?: Record<string, any[] | null | undefined>, now: number,
  *          self?: boolean, lifts?: Record<string, any[] | null | undefined> | "off",
  *          day?: Record<string, any[] | null | undefined> | "off", requests?: any[] | null | undefined | "off",
- *          consents?: any[] | null | undefined | "off", publicName?: any, ownSignIn?: any, contacts?: any[] | null | undefined | "off"}} o
+ *          consents?: any[] | null | undefined | "off", publicName?: any, ownSignIn?: any, contacts?: any[] | null | undefined | "off", asks?: any[] | null | undefined | "off"}} o
  */
 export function todoOf(o) {
   const { child, matches, answers = {}, now, self = false } = o;
@@ -432,9 +435,29 @@ export function todoOf(o) {
     }
   }
 
+  // R11: his identity number, asked of his parents, and of him where his own sign-in is open.
+  const asks = left ? { off: true } : sourceOf(o, "asks");
+  if (!asks.off) {
+    if (asks.value === undefined) reading = true;
+    else if (asks.value === null) undated.push(unreadRow("asks_mine", "what SCRBRD is asking for", null, true));
+    else {
+      const a = asks.value.find((x) => x.kind === "identity" && x.why === (self ? "self" : "parent") && x.children.some((/** @type {any} */ c) => c.id === child.id));
+      const due = a?.children.find((/** @type {any} */ c) => c.id === child.id)?.dueOn ?? null;
+      if (a) {
+        undated.push({ ...row({ rule: "R11", key: child.id, child,
+          byWhenText: due == null ? null : `${Date.parse(`${due}T22:00:00Z`) <= now ? "overdue since" : "by"} ${longDate(due)}`,
+          fact: self ? "The school has no ID or passport number for you" : `The school has no ID or passport number for ${first}`,
+          owner: self ? "you or a parent" : `you or ${first}'s other parent`, source: "asks_mine", sourceText: "SCRBRD is asking",
+          door: { kind: "how", label: "What to do" } }, now),
+          how: self ? "You or a parent can give it to the school's office: your ID number, or your passport number if you have no ID. If your family has none, tell the office so and this stops. You play either way."
+            : `Give it to the school's office: ${first}'s ID number, or his passport number if he has no ID. If the family has none, tell the office so and this stops. He plays either way.` });
+      }
+    }
+  }
+
   dated.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
   later.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
-  const ORDER = ["R8a", "R10", "R8b", "R8c", "R9"];
+  const ORDER = ["R8a", "R10", "R8b", "R8c", "R9", "R11"];
   undated.sort((a, b) => (a.rule ? ORDER.indexOf(a.rule) : 9) - (b.rule ? ORDER.indexOf(b.rule) : 9));
   const rows = [...dated, ...undated];
 

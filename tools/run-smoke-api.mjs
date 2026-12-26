@@ -226,6 +226,8 @@ const WALKS = [
   "injury",
   // Hurt, off the field (db/226): the coach's word, who reads it, his parents, and how it ends.
   "hurt",
+  // What SCRBRD asks by itself (db/238): on the server's own clock, each reader's list, and the numbers on file locked.
+  "asks",
   // SCRBRD-110 phase 0 (db/62): the guardian link past eighteen — open while
   // he is at school, ended when he leaves — and option C for the public name.
   "link18",
@@ -429,6 +431,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-hurt",
   // The assistant coach's strips and his word, and "retired hurt" told at once: one tap, undone, said (db/235).
   "browser-hurt-told",
+  // The same on a phone at 390: the parent, the office, the physio, the director and the owner.
+  "browser-asks",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -1010,6 +1014,8 @@ const WEIGHTS = {
   "browser-first-screen": 160,
   // Not yet measured on CI: about 90 s locally (26 Dec 2026), seven sign-ins and half an over.
   "browser-hurt-told": 130,
+  // Not yet measured on CI: about 60 s locally (26 Dec 2026), six sign-ins.
+  "browser-asks": 110,
   "browser-identity-number": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

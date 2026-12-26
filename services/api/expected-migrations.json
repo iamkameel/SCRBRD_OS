@@ -224,5 +224,6 @@
   "233_boarding_house.sql",
   "234_ground_strips.sql",
   "235_hurt_told_at_once.sql",
-  "237_redating_records.sql"
+  "237_redating_records.sql",
+  "238_scrbrd_asks.sql"
 ]

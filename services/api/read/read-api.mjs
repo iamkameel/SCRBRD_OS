@@ -4368,6 +4368,16 @@ export const READ_QUERIES = {
   },
 
   /*
+   * WHAT SCRBRD IS ASKING THE READER FOR (db/238): worked out as it is read, so
+   * a thing done is gone from it. Each row is a kind, how many, by when, and the
+   * children it is about: his own, himself, or those whose record he keeps. Nothing
+   * medical is in it (GA-I19 D5), and no number.
+   */
+  asks_mine: {
+    text: `select kind, school_id, school_name, why, n, due_on::text as due_on, overdue, asked_at, children from asks_mine()`,
+  },
+
+  /*
    * HER OWN LINKS, IN EVERY STATE (GA-I20 A2, N4; D9, §3.3, §3.4, §4.3): so
    * the family screen can say a link the office established but has not
    * verified, one it did not verify, and one that ended, instead of "No child
