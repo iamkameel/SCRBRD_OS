@@ -1,6 +1,6 @@
 # Joining two records of one boy
 
-Design by Fable, 26 Dec 2026, asked for by Kameel the same day. Status: **Kameel answered yes to all seven questions (§10) on 26 Dec 2026; nothing is built.** Opus builds slice 1 first.
+Design by Fable, 26 Dec 2026, asked for by Kameel the same day. Status: **Kameel answered yes to all seven questions (§10) on 26 Dec 2026.** Slice 1 is built (db/236, not pasted yet); slices 2 to 4 are not.
 
 **Kameel, 25 Dec 2026:** "Two boys with the same name should never have one joint record… governed by the identity number." So a join exists for one case only: one boy who was entered twice. It must never be able to make one record of two boys.
 

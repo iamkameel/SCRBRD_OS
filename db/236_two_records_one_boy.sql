@@ -202,37 +202,54 @@ CREATE OR REPLACE VIEW player_join_away WITH (security_invoker = true) AS
     FROM player_join_beside b JOIN player_join_entry e ON e.join_id = b.join_id AND e.src = b.player_id
    WHERE NOT b.standing AND e.during AND player_join_whose(b.join_id, e.kind, e.entry_id) = b.other_id;
 
+-- Both, for the reads below. A function, so that a school with no join reads as it
+-- did: asked once, answered at once, and never planned into the query around it.
+CREATE OR REPLACE FUNCTION player_join_moved(p_kind text) RETURNS TABLE (player_id uuid, src uuid, entry_id uuid, again boolean, away boolean) AS $$
+#variable_conflict use_column
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM player_join j WHERE j.joined_at IS NOT NULL) THEN RETURN; END IF;
+  RETURN QUERY SELECT h.player_id, h.src, h.entry_id, h.again, false FROM player_join_hold h WHERE h.kind = p_kind
+     UNION ALL SELECT a.player_id, a.player_id, a.entry_id, false, true FROM player_join_away a WHERE a.kind = p_kind;
+END $$ LANGUAGE plpgsql STABLE ROWS 2 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 3 · His overs and loads, both records' ─────────────────────────
 -- Each as the view it stands on, with the other record's rows under his id.
 CREATE OR REPLACE VIEW bowler_over_counted WITH (security_invoker = true) AS
   SELECT o.match_id, o.innings, o.bowler_id, o.school_id, o.over_no, o.bowled_on, o.legal_balls, o.deliveries FROM bowler_over o
-   WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'overs' AND a.player_id = o.bowler_id AND a.entry_id = o.match_id)
+   WHERE NOT EXISTS (SELECT 1 FROM player_join_moved('overs') a WHERE a.away AND a.player_id = o.bowler_id AND a.entry_id = o.match_id)
   UNION ALL
-  SELECT o.match_id, o.innings, h.player_id, o.school_id, o.over_no, o.bowled_on, o.legal_balls, o.deliveries FROM player_join_hold h
-   CROSS JOIN LATERAL (SELECT * FROM bowler_over x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) o WHERE h.kind = 'overs';
+  SELECT o.match_id, o.innings, h.player_id, o.school_id, o.over_no, o.bowled_on, o.legal_balls, o.deliveries FROM player_join_moved('overs') h
+   CROSS JOIN LATERAL (SELECT * FROM bowler_over x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) o WHERE NOT h.away;
 
 CREATE OR REPLACE VIEW bowler_spell_counted WITH (security_invoker = true) AS
   SELECT s.match_id, s.bowler_id, s.overs, s.bowled_on FROM bowler_spell s
-   WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'overs' AND a.player_id = s.bowler_id AND a.entry_id = s.match_id)
+   WHERE NOT EXISTS (SELECT 1 FROM player_join_moved('overs') a WHERE a.away AND a.player_id = s.bowler_id AND a.entry_id = s.match_id)
   UNION ALL
-  SELECT s.match_id, h.player_id, s.overs, s.bowled_on FROM player_join_hold h
-   CROSS JOIN LATERAL (SELECT * FROM bowler_spell x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) s WHERE h.kind = 'overs';
+  SELECT s.match_id, h.player_id, s.overs, s.bowled_on FROM player_join_moved('overs') h
+   CROSS JOIN LATERAL (SELECT * FROM bowler_spell x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) s WHERE NOT h.away;
 
 CREATE OR REPLACE VIEW bowling_breach_counted WITH (security_invoker = true) AS
   SELECT x.id, x.bowler_id, x.bowled_on, x.retracted_at FROM bowling_breach x
-   WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'breach' AND a.player_id = x.bowler_id AND a.entry_id = x.id)
+   WHERE NOT EXISTS (SELECT 1 FROM player_join_moved('breach') a WHERE a.away AND a.player_id = x.bowler_id AND a.entry_id = x.id)
   UNION ALL
-  SELECT x.id, h.player_id, x.bowled_on, x.retracted_at FROM player_join_hold h JOIN bowling_breach x ON x.id = h.entry_id WHERE h.kind = 'breach';
+  SELECT x.id, h.player_id, x.bowled_on, x.retracted_at FROM player_join_moved('breach') h JOIN bowling_breach x ON x.id = h.entry_id WHERE NOT h.away;
 
 CREATE OR REPLACE VIEW load_entry_counted WITH (security_invoker = true) AS
   SELECT e.id, e.school_id, e.player_id, e.sport_code, e.unit_code, e.kind, e.training_session_id, e.on_date, e.band, e.units, e.rpe, e.minutes,
          e.recorded_by, e.recorded_as, e.recorded_at, e.supersedes, e.taken_back_at FROM load_entry e
-   WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'load' AND a.player_id = e.player_id AND a.entry_id = e.id)
+   WHERE NOT EXISTS (SELECT 1 FROM player_join_moved('load') a WHERE a.away AND a.player_id = e.player_id AND a.entry_id = e.id)
   UNION ALL
   -- Its own group, so a session on both records counts twice rather than once.
   SELECT e.id, e.school_id, h.player_id, e.sport_code, e.unit_code, 'other record: ' || e.kind, NULL, e.on_date, e.band, e.units, e.rpe, e.minutes,
          e.recorded_by, e.recorded_as, e.recorded_at, e.supersedes, e.taken_back_at
-    FROM player_join_hold h JOIN load_entry e ON e.id = h.entry_id WHERE h.kind = 'load';
+    FROM player_join_moved('load') h JOIN load_entry e ON e.id = h.entry_id WHERE NOT h.away;
+
+-- One day's overs: as counted, or, for a boy who is or was in a join, both records'.
+CREATE OR REPLACE FUNCTION player_day_overs(p_player uuid, p_on date, p_his integer) RETURNS integer AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM player_join j WHERE j.joined_at IS NOT NULL AND p_player IN (j.kept_id, j.joined_id)) THEN RETURN p_his; END IF;
+  RETURN (SELECT count(*)::integer FROM bowler_over_counted o WHERE o.bowler_id = p_player AND o.bowled_on = p_on);
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 DO $load$
 DECLARE v text := pg_get_viewdef('load_day'::regclass);
@@ -298,8 +315,8 @@ CREATE OR REPLACE FUNCTION player_join_stops()
 RETURNS TABLE (player_id uuid, school_id uuid, injury_id uuid, rtw_date date, restricted boolean, is_open boolean, away boolean) AS $$
   SELECT p.id, p.school_id, x.injury_id, x.rtw_date, x.restricted, x.is_open, x.away
     FROM (SELECT h.player_id, i.id AS injury_id, i.rtw_date, bool_or(i.restricted OR h.again) AS restricted, bool_or(i.phase <> 'cleared' OR h.again) AS is_open, false AS away
-            FROM player_join_hold h JOIN injury i ON i.id = h.entry_id WHERE h.kind = 'injury' GROUP BY h.player_id, i.id
-          UNION ALL SELECT a.player_id, a.entry_id, NULL, false, false, true FROM player_join_away a WHERE a.kind = 'injury') x
+            FROM player_join_moved('injury') h JOIN injury i ON i.id = h.entry_id WHERE NOT h.away GROUP BY h.player_id, i.id
+          UNION ALL SELECT a.player_id, a.entry_id, NULL, false, false, true FROM player_join_moved('injury') a WHERE a.away) x
     JOIN player p ON p.id = x.player_id
    WHERE (x.away OR x.restricted OR x.is_open) AND app_user_id() IS NOT NULL AND NOT app_pad_scoped()
      AND app_can('medical.status.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
@@ -315,13 +332,13 @@ DO $hurt$
 DECLARE v text;
 BEGIN
   SELECT md5(p.prosrc) INTO v FROM pg_proc p WHERE p.oid = 'hurt_off_now()'::regprocedure;
-  IF v NOT IN ('01248e4f36c7aa0500f7cfee18e5c5dd', '234f25d14e0be2e8e0e458e8f2f3c5a8') THEN RAISE EXCEPTION 'db/236: hurt_off_now() is not the body this file was written against (%)', v; END IF;
+  IF v NOT IN ('01248e4f36c7aa0500f7cfee18e5c5dd', '1a874eb67161561a9017ac97b46431fd') THEN RAISE EXCEPTION 'db/236: hurt_off_now() is not the body this file was written against (%)', v; END IF;
 END $hurt$;
 CREATE OR REPLACE FUNCTION hurt_off_now() RETURNS TABLE (player_id uuid, school_id uuid) AS $$
   SELECT DISTINCT p.id, h.school_id
     FROM (SELECT x.id, x.player_id FROM hurt_off x
-           WHERE x.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'hurt_off' AND a.entry_id = x.id AND a.player_id = x.player_id)
-          UNION SELECT x.id, j.player_id FROM player_join_hold j JOIN hurt_off x ON x.id = j.entry_id WHERE j.kind = 'hurt_off' AND (x.ended_at IS NULL OR j.again)) o
+           WHERE x.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM player_join_moved('hurt_off') a WHERE a.away AND a.entry_id = x.id AND a.player_id = x.player_id)
+          UNION SELECT x.id, j.player_id FROM player_join_moved('hurt_off') j JOIN hurt_off x ON x.id = j.entry_id WHERE NOT j.away AND (x.ended_at IS NULL OR j.again)) o
     JOIN hurt_off h ON h.id = o.id JOIN player p ON p.id = o.player_id
    WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND app_support_access_id() IS NULL
      AND EXISTS (SELECT 1 FROM team_membership t WHERE t.player_id = p.id AND t.school_id = h.school_id AND t.left_on IS NULL)
@@ -338,10 +355,11 @@ INSERT INTO _db236_edit (fn, was, old, new) VALUES
   ('workload(text)', 'af9907b86972042ed1811662a5cc62bf', 'FROM bowler_spell s', 'FROM bowler_spell_counted s'),
   ('workload(text)', 'af9907b86972042ed1811662a5cc62bf', 'FROM bowling_breach x', 'FROM bowling_breach_counted x'),
   ('bowler_day(date,text)', 'cf3b81c9b1418b82556385a610f0cbbd', 'FROM bowler_over o', 'FROM bowler_over_counted o'),
-  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', 'FROM bowler_over o', 'FROM bowler_over_counted o'),
-  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', 'GROUP BY b.match_id))', $o$GROUP BY b.match_id
-            UNION SELECT h.entry_id FROM player_join_hold h WHERE h.player_id = NEW.bowler_id AND h.kind = 'overs'))$o$),
-  ('bowling_breach_retract()', '28655f6d18039d7da55f5b3a6ab57ffb', 'FROM bowler_over o', 'FROM bowler_over_counted o'),
+  -- On every ball, so a boy in no join is counted as he was.
+  ('bowling_breach_watch()', 'af8cd7ea383f43e5c687db3b912ee4d7', 'IF FOUND AND d.max_overs_per_day IS NOT NULL', $o$v_day_overs := player_day_overs(NEW.bowler_id, v_day, v_day_overs);
+  IF v_day IS NOT NULL AND d.max_overs_per_day IS NOT NULL$o$),
+  ('bowling_breach_retract()', '28655f6d18039d7da55f5b3a6ab57ffb', '(SELECT count(*) FROM bowler_over o WHERE o.bowler_id = r.bowler_id AND o.bowled_on = r.bowled_on)',
+   'player_day_overs(r.bowler_id, r.bowled_on, (SELECT count(*) FROM bowler_over o WHERE o.bowler_id = r.bowler_id AND o.bowled_on = r.bowled_on)::integer)'),
   -- A boy closed into another is on no side: his entry still stands, and is ended, by who may end the kept boy's.
   ('hurt_off_list(uuid)', '6839436baf286ba044db56632d62ea02', 't.player_id = h.player_id', 't.player_id = player_kept(h.player_id)'),
   ('hurt_off_end(uuid,text,uuid)', '84e6c0196e3f21dda1498a0084614eaa', 'i.player_id = h.player_id', 'i.player_id IN (SELECT player_ids(h.player_id))'),
@@ -777,7 +795,7 @@ DECLARE
     'player_join_sort(uuid,text,uuid,uuid,text)', 'player_join_holds(uuid,uuid)', 'player_joins(uuid)', 'player_joined_into(uuid[])', 'player_join_stops()', 'injury_kept(uuid)',
     'hurt_off_now()', 'public_name_facts(uuid,text,date,text)'];
   own constant text[] := ARRAY['player_join_log_kept()', 'player_join_forward()', 'player_join_say(uuid,text,text)', 'player_kept(uuid)', 'player_ids(uuid)',
-    'player_join_whose(uuid,text,uuid)', 'player_pace_beside(uuid)', 'player_name_held_since(uuid)', 'public_name_facts_own(uuid,text,date,text)', 'player_joined_guard()',
+    'player_join_whose(uuid,text,uuid)', 'player_join_moved(text)', 'player_day_overs(uuid,date,integer)', 'player_pace_beside(uuid)', 'player_name_held_since(uuid)', 'public_name_facts_own(uuid,text,date,text)', 'player_joined_guard()',
     'player_named_in_match(uuid,uuid)', 'player_join_together(uuid,uuid)', 'player_join_suspend(uuid,text)', 'player_join_look_again()', 'player_join_proof_moved()',
     'player_linked(uuid)', 'player_join_check(uuid,uuid,uuid)', 'player_join_may_decide(uuid)', 'player_join_breaches(uuid,uuid)'];
 BEGIN
