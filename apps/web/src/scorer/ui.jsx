@@ -50,88 +50,111 @@ const GS = () => (
     @keyframes boardFlash{0%{opacity:0}25%{opacity:1}100%{opacity:1}}
     .os-board-flash{animation:boardFlash 160ms ease-out both}
     @media (prefers-reduced-motion: reduce){.os-board-flash{animation:none}}
-    .pad-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:${T.space.sm};padding:${T.space.sm} ${T.space.lg};max-width:640px;margin:0 auto}
+    /* THE PAD IS THE SCREEN (Kameel, 26 Dec 2026: "I don't want to have to
+       scroll at any point"). The page is a column the height of what the
+       browser shows (dvh: 100vh on a phone is the height with its bars gone,
+       so a page that tall always scrolls); the score tab's last box grows to
+       fill it, and the grid of shots takes up what is spare. */
+    .pad-page{--pad-tabs-h:48px;--pad-row-gap:4px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
+      padding-bottom:calc(var(--pad-tabs-h) + env(safe-area-inset-bottom))}
+    .pad-layout{flex:1 0 auto;width:100%;display:flex;flex-direction:column;gap:var(--pad-row-gap);padding:4px 8px 3px;max-width:640px;margin:0 auto}
     /* The board is pinned and always whole (DESIGN_DIRECTION §3.4 Flow B 1):
        under the title bar, over everything that scrolls, on every tab. The
        head's own box steps aside (display: contents) so the pin's sticky
-       range is the whole pad, not the head alone; its items keep the same
-       gap, the layout's. The canvas ring masks what scrolls beneath, as the
-       strip's does. --pad-bar-h is the title bar's height, measured
-       (pad.jsx usePinnedBoard). Beside the pad at a desktop the head is its
-       own sticky column again, and the board sits in it. */
+       range is the whole pad, not the head alone. The canvas ring masks what
+       scrolls beneath, as the docked keys' does. --pad-bar-h is the title
+       bar's height, measured (pad.jsx usePinnedBoard). Beside the pad at a
+       desktop the head is its own sticky column again. */
     .pad-head{display:contents}
-    /* A small phone upright (390 × 667): the pad, the docked strip and the
-       pinned block are taller together than the screen, and Wicket, the pad's
-       top key, sat part under the line at the end of the scroll. The rows
-       stand closer, the rings that mask them with it, and the title bar and
-       the page's foot give up their spare: no key is smaller, no text is. */
-    @media(max-width:599px) and (max-height:700px) and (orientation:portrait){
-      :root{--pad-row-gap:${T.space.xs};--pad-bar-pad:2px}
-      .pad-layout{padding-bottom:2px}
-    }
+    .pad-title-line{font-family:${T.type.body};font-size:12px;line-height:1.25}
+    .pad-state{display:flex;min-width:0}
     /* The sides in the title bar: by code on a phone, up to 480px (Kameel, 9 Dec 2026), in full above (engine.jsx codeSide). */
     .pad-sides-short{display:none}
     @media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}
+    @media(max-width:400px){[data-testid="pad-titlebar"] h1{font-size:14px!important}}
     /* The match on its own line under the title bar's keys (pad.jsx useTitleRow). */
     [data-testid="pad-titlebar"][data-two]{flex-wrap:wrap;gap:0 ${T.space.xs}!important;padding-inline:${T.space.xs}!important}
     [data-testid="pad-titlebar"][data-two]>.os-exit-scorer{margin-right:auto}
     [data-testid="pad-titlebar"][data-two]>[data-title]{order:9;flex:1 0 100%!important;display:flex;flex-wrap:wrap;
       align-items:baseline;column-gap:${T.space.sm};overflow-wrap:anywhere}
     .pad-pin{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
-      box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg};
-      display:grid;grid-template-columns:minmax(0,1fr);gap:var(--pad-row-gap,${T.space.sm})}
-    /* The sync line, pinned with the board (slice 22c): one row of fixed
-       height whatever it says, so the keys never move; its pill is drawn in
-       it and tapped at 44 (engine.jsx SyncPill). */
-    .pad-pin-line{display:flex;align-items:center;height:28px;min-width:0;white-space:nowrap}
-    /* No room for a key under both (pad.jsx fitPin): the board stays pinned
-       alone and the line scrolls with the page. Nothing moves: each sits
-       where it did. */
-    .pad-layout[data-line="loose"] .pad-pin{display:contents}
-    .pad-layout[data-line="loose"] .pad-pin-board{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
-      box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg}}
-    /* A phone held sideways, or a desktop at 200%: wide and short, so the line
-       sits beside the board and takes no height at all. Nothing is above it
-       there but the title bar, so the refused line's 44 starts at its top. */
-    @media(min-width:600px) and (max-width:1023px) and (max-height:480px){
-      .pad-pin{grid-template-columns:minmax(0,1fr) 184px;align-items:start}
-      .pad-pin-line{height:auto;white-space:normal;--pad-held-up:0px}
+      box-shadow:0 0 0 4px ${T.surface.canvas};border-radius:${T.radius.lg}}
+    .pad-score{padding:5px 12px;line-height:1.2}
+    .pad-score-total{font-size:38px;line-height:1;font-weight:500}
+    .pad-score-who{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto);justify-content:space-between;gap:1px 8px;margin-top:3px;padding-top:3px;font-size:13px;line-height:17px}
+    .pad-score-who>:nth-child(even){text-align:right}
+    .pad-score-over{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 4px;min-height:20px;margin-top:2px}
+    .pad-score-over>[data-chip]{min-width:20px!important;height:20px!important;font-size:13px!important}
+    /* The pad moves nothing by itself: no scroll anchoring either. */
+    .pad-main{min-width:0;flex:1 0 auto;display:flex;flex-direction:column;overflow-anchor:none}
+    /* The keys' fieldset is for turning them all off at once; it has no box of its own, so the pad in it can fill the page. */
+    .pad-keys{display:contents}
+    .pad-keys-off>*{opacity:.45}
+    .one-pad,.basic-pad{position:relative;flex:1 0 auto;display:flex;flex-direction:column;gap:var(--pad-row-gap)}
+    .basic-pad{--pad-row-gap:6px;--pad-key-h:48px;--pad-dot-h:56px;justify-content:flex-end}
+    .one-pad{--pad-key-h:44px;--pad-dot-h:44px}
+    .one-top{flex:1 0 auto;display:flex}
+    .shot-word{display:block}
+    /* Six keys across: the field three wide and four deep, twelve shots
+       beside it and twelve cells under it. A short phone has not six rows:
+       seven across, the field four deep, sixteen beside it and one row under. */
+    .one-grid{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(44px,1fr);gap:3px;max-height:420px}
+    .one-field{grid-column:span 3;grid-row:span 4;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .one-wheel{width:min(100cqw,calc(100cqh - 18px));flex-shrink:0}
+    .one-where{margin:0;min-height:18px;font-family:${T.type.body};font-size:12px;line-height:18px;text-align:center;white-space:nowrap}
+    @media(max-width:389px){.one-grid{--shot-type:12px}}
+    .one-grid[data-tight]{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;--shot-type:12px;--nowhere:1;letter-spacing:-.02em}
+    /* Larger letters in seven columns: the words are set narrower, never cut, never smaller. */
+    .one-grid[data-squeeze] .shot-word{transform:scaleX(.8)}
+    /* On a field this small only its sides and its ends are named: the place itself is said under it, as the finger moves. */
+    .one-field [data-rim]{display:none}
+    @container (min-width:260px){.one-field [data-rim]{display:inline}}
+    .one-runs{display:grid;grid-template-columns:repeat(var(--runs),minmax(0,1fr)) minmax(56px,1.25fr);gap:var(--pad-row-gap)}
+    .pad-strip{position:relative;display:grid;gap:var(--pad-row-gap)}
+    .pad-strip-last{display:grid;gap:var(--pad-row-gap)}
+    /* The runs, the wicket, the extras, Dot and Undo stay put. Where the pad
+       fits, docked is where they are; where it cannot (320 wide, larger
+       letters), the shots pass beneath them. Not on a phone held sideways,
+       which has no height to give. */
+    .pad-dock{display:grid;gap:var(--pad-row-gap)}
+    @media(max-width:880px) and (min-height:481px){
+      .pad-dock{position:sticky;bottom:calc(var(--pad-tabs-h) + 4px + env(safe-area-inset-bottom));z-index:10;background:${T.surface.canvas};box-shadow:0 0 0 4px ${T.surface.canvas}}
     }
-    /* The pad moves the page itself (pad.jsx useClearOfStrip): the browser's
-       scroll anchoring may not move it too. With the board pinned, the anchor
-       it chose was a key of the phase being replaced, and a step from Shot to
-       Area scrolled the page before the pad could note where the ball began. */
-    .pad-main{min-width:0;overflow-anchor:none}
-    /* The pad's strip (Wide, No ball, Dot, Undo) on a phone: where the pad
-       is taller than the screen — a small Android, the shot grid in four
-       columns — it docks 16px above the bottom bar (4px inset + 54px bar +
-       16px) instead of falling below the fold. Where the pad fits it sits in
-       its place and nothing moves. The canvas-coloured ring and the panel
-       under it mask the keys that scroll beneath, down to the bar, so no half
-       key shows between the strip and the bar. Phones only: a desktop pad
-       has room. */
-    .pad-strip-dock{position:relative}
-    @media(max-width:880px){
-      .pad-strip-dock{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom));z-index:10;
-        background:${T.surface.canvas};box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas}}
-      .pad-strip-dock::after{content:"";position:absolute;left:-${T.space.lg};right:-${T.space.lg};top:100%;
-        height:calc(74px + env(safe-area-inset-bottom));background:${T.surface.canvas}}
-      /* A step whose keys or field cannot fit above the docked strip (a phone
-         held sideways): the strip undocks and follows them (pad.jsx
-         useClearOfStrip), so it is never drawn over what the scorer means to tap. */
-      .pad-strip-dock.pad-strip-free{position:relative;bottom:auto;z-index:auto;box-shadow:none}
-      .pad-strip-dock.pad-strip-free::after{display:none}
+    /* Room to spare: every key takes some of it. */
+    @media(min-height:720px){
+      .one-pad{--pad-key-h:48px;--pad-dot-h:54px;--pad-row-gap:6px}
+      .one-runs .pressBtn{min-height:54px!important}
+      .pad-score{padding:8px 14px}
+      .pad-score-total{font-size:46px}
+      .pad-score-who{font-size:14px;line-height:19px}
     }
-    @media(min-width:1024px){
-      .pad-layout{max-width:1320px}
-      .pad-layout.pad-split{max-width:1200px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:${T.space.xl};align-items:start}
+    @media(min-height:720px) and (min-width:600px){.one-grid{grid-auto-rows:minmax(62px,1fr);max-height:560px;--shot-type:16px}}
+    /* A phone held sideways: the board on the left, the keys on the right. */
+    @media(max-height:480px) and (min-width:560px){
+      .pad-layout{max-width:none;display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,3fr);align-items:start}
+      .pad-head{display:grid;gap:4px;min-width:0}
+      .pad-pin{position:static;box-shadow:none}
+      .pad-score-who{grid-template-columns:minmax(0,1fr)}
+      .pad-score-who>:nth-child(even){text-align:left}
+      .pad-score-over{justify-content:flex-start}
+      .one-grid,.one-grid[data-tight]{grid-template-columns:repeat(9,minmax(0,1fr));--shot-type:12px;--nowhere:2}
+      .one-pad .pad-dock{grid-template-columns:minmax(304px,1fr) minmax(0,1fr)}
+      .pad-strip{grid-template-columns:1fr}
+    }
+    @media(min-width:1024px) and (min-height:481px){
+      .pad-layout{max-width:1320px;padding:8px 16px}
+      .pad-layout.pad-split{max-width:1200px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:${T.space.xl};align-items:start}
       .pad-split .pad-head{display:grid;gap:${T.space.sm};align-content:start;min-width:0;position:sticky;top:72px}
       .pad-split .pad-pin{position:static;box-shadow:none}
     }
+    .pro-side{min-width:0}
+    @media(max-width:900px){.pro-side{display:none}.pro-score-grid{flex:1 0 auto}}
+    .pad-tab{min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 2px;border:none;border-radius:${T.radius.lg};cursor:pointer;
+      font-family:${T.type.body};font-size:13px;font-weight:600;line-height:1.2}
     .pro-score-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
     .sc-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
     @media(max-width:900px){.sc-grid-2{grid-template-columns:1fr}}
-    @media(max-width:900px){.pro-score-grid{grid-template-columns:1fr}}
+    @media(max-width:900px){.pro-score-grid{grid-template-columns:minmax(0,1fr);align-items:stretch}}
     .pressBtn:disabled{cursor:not-allowed!important;opacity:.38!important}
     .shotBtn{transition:all .15s ease;border:1px solid transparent}
     .shotBtn:hover{border-color:${T.line.strong}!important}

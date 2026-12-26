@@ -3,9 +3,9 @@ import { capWords, bowlerInningsCap } from "@scrbrd/scoring";
 
 /**
  * What the pad says about the match's playing conditions (SCRBRD-114,
- * design §7.4): words, never a refusal (D1). One quiet line under the board —
+ * design §7.4): words, never a refusal (D1). One quiet line in the pad's menu —
  * the version it is played under, whether a no-ball gives a free hit, the
- * innings cap — and, when the bowler on is at or near the cap, a second.
+ * innings cap — and, when the bowler on is at or near the cap, one under the board.
  * Nothing here changes by itself between balls, and nothing greys out a key:
  * past the cap the ball is recorded and the line says so.
  *
@@ -56,17 +56,17 @@ export function bowlerCapWords(info, balls) {
   return capWords(balls, info.conditions, { unconfirmed: unconfirmed(info, "bowling.max_overs_per_bowler_innings") });
 }
 
-export function ConditionsLine({ info, inn }) {
+const line = () => ({ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, margin: 0 });
+
+/** The match's conditions, in the pad's menu. */
+export function ConditionsLine({ info }) {
   const words = conditionsWords(info);
+  return words.length ? <p data-testid="pad-conditions" style={line()}>{words.join(" · ")}</p> : null;
+}
+
+/** The bowler on, at or near the cap: under the board, only while it is so. */
+export function BowlerCapLine({ info, inn }) {
   const bowler = inn?.bowler != null ? inn.bowlers?.find((b) => b.id === inn.bowler) : null;
   const cap = bowler ? bowlerCapWords(info, bowler.balls) : null;
-  if (!words.length && !cap) return null;
-  const line = { fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, margin: 0 };
-  return (
-    <div data-testid="pad-conditions-block" style={{ display: "grid", gap: "2px" }}>
-      {words.length > 0 && <p data-testid="pad-conditions" style={line}>{words.join(" · ")}</p>}
-      {cap && <p data-testid="pad-bowler-cap" role="status" style={{ ...line, color: T.content.primary, fontWeight: 600 }}>
-        {bowler.name}: {cap}</p>}
-    </div>
-  );
+  return cap ? <p data-testid="pad-bowler-cap" role="status" style={{ ...line(), color: T.content.primary, fontWeight: 600 }}>{bowler.name}: {cap}</p> : null;
 }

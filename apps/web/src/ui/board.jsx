@@ -266,7 +266,7 @@ export function Freshness({ at = null, status = null, held = null, testid = "boa
  * the same, word for word.
  * @param {{ text: any }} props
  */
-function SubLine({ text }) {
+export function SubLine({ text }) {
   if (typeof text !== "string" || !text.includes(" · ")) return text;
   const parts = text.split(" · ");
   const held = (p) => p.split(/(\S+ \d[\d.]*)/).map((s, j) => (j % 2 ? <span key={j} style={{ whiteSpace: "nowrap" }}>{s}</span> : s));

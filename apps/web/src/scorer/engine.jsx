@@ -19,7 +19,7 @@ import { SideNameContext, nameInnings, sideNamer } from "./sideNames.js";
 // SCRBRD-130 R1: rain — play stopped and resumed, the innings cut short.
 import { playStopped as playStoppedEvent, playResumed as playResumedEvent, drinks as drinksEvent, INNINGS_END_REASON } from "@scrbrd/scoring";
 import { StopSheet, RainBanner, ResumeSheet, RainEndSheet } from "./rainSheet.jsx";
-import { ConditionsLine, bowlerCapWords } from "./conditionsLine.jsx";
+import { BowlerCapLine, ConditionsLine, bowlerCapWords } from "./conditionsLine.jsx";
 import { D, T, inkOn } from "../design/tokens.js";
 import { deviceId } from "../lib/device.js";
 import { loadMatch, saveMatch, saveAside, storageKind, isPracticeId, isPilotId } from "../lib/persist.js";
@@ -75,7 +75,7 @@ import { Sourced, ballsLine } from "../ui/sourced.jsx";
 import { projectMatch } from "./chartData.js";
 import { FreeHitBanner, InningsOverBanner, PartnershipCard, ScorecardPanel, ballWords, buildEventCfg, momentQueue, wicketMomentCfg } from "./panels.jsx";
 import { ballMilestones } from "./milestones.js";
-import { ScoringBlocked, ScoringPanel, UndoKey } from "./scoring.jsx";
+import { ProCards, ScoringBlocked, UndoKey } from "./scoring.jsx";
 import { PadClosed, PadKeys, PadUpdate, closedReason, closedWords, hasUnknownKind } from "./padClosed.jsx";
 import { SetupScreen } from "./setup.jsx";
 import { PadOpening } from "./padOpening.jsx";
@@ -83,7 +83,7 @@ import { BattingOrderSheet, DeclareSheet, HandoverSheet, Innings2Sheet, InningsR
 import { firstInningsLead, inningsDecided, nextInningsPlan, twoInningsMatch } from "./twoInnings.js";
 import { INT_TEAMS } from "./teams.js";
 import { endOf, mayType, onlyNamedWords, sidesFor, sideWords } from "./side.js";
-import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl } from "./ui.jsx";
+import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl, Sheet } from "./ui.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { SoundKey, SoundSheet } from "./soundKey.jsx";
@@ -368,15 +368,13 @@ function SyncPill({ sync, storage, onOpenHeld }) {
     offline: { dot: D.textMuted, label: "On device", title: "Saved here only" },
   }[sync.state] ?? { dot: D.textMuted, label: "On device", title: "Saved here only" };
 
-  // The state in one line, under the board (DESIGN_DIRECTION §4): the word and
-  // the count, in body size. The words are SCRBRD-078's, unchanged. Pinned
-  // with the board (slice 22c), so it is one height whatever it says: 28 drawn,
-  // refused or not (`.pad-pin-line` in ui.jsx).
-  const pill = (props, edge = T.line.normal) => (
-    <span {...props} style={{display:"inline-flex",alignItems:"center",gap:T.space.sm,background:T.surface.raised,
-      border:`1px solid ${edge}`,borderRadius:T.radius.pill,padding:`0 ${T.space.md}`,minHeight:"28px",maxWidth:"100%",boxSizing:"border-box"}}>
+  // The state in one line, in the title bar (DESIGN_DIRECTION §4): the word and
+  // the count. The words are SCRBRD-078's, unchanged.
+  const pill = (props, held = false) => (
+    <span {...props} className="pad-title-line" style={{display:"inline-flex",alignItems:"baseline",gap:"5px",color:T.content.primary,fontWeight:600,
+      ...(held?{textDecoration:"underline",textUnderlineOffset:"3px"}:{})}}>
       <span aria-hidden="true" style={{width:"8px",height:"8px",borderRadius:"50%",background:S.dot,flexShrink:0}}/>
-      <span style={{...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>{S.label}</span>
+      <span>{S.label}</span>
     </span>
   );
   // Held events wait on a person, so the pill that names them is also the
@@ -385,10 +383,10 @@ function SyncPill({ sync, storage, onOpenHeld }) {
     <button type="button" onClick={onOpenHeld} className="pressBtn" data-testid="held-open"
       title={`${S.title} Tap to see them.`}
       aria-label={`Sync status: ${S.label}. ${S.title} Open the list.`}
-      // Tapped at 44: the gap above the line and the ring below it are the target's too, so the line's height is not.
-      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",maxWidth:"100%",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm}`,padding:0,
+      // Tapped at 44: the words above and below it are the target's too, so the bar's height is not.
+      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",minWidth:"44px",maxWidth:"100%",margin:"-15px 0",padding:0,
         background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
-      {pill({}, T.semantic.critical)}
+      {pill({}, true)}
     </button>
   );
   return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
@@ -508,8 +506,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   },[activeTab]);
   const[selSeg,setSelSeg]=useState(null);
   // Hub state — replaces modal-based shot/field flow
-  const[hubStage,setHubStage]=useState(0);
-  const[hubShot,setHubShot]=useState(null);
   const[hubApproach,setHubApproach]=useState(null);
   const[selShot,setSelShot]=useState(null);
   const[scoringCtx,setScoringCtx]=useState(null);
@@ -923,7 +919,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // The title bar on a phone (up to 480px, Kameel 9 Dec 2026) names each side by its code ("HIL 1XI"),
   // as the Match Centre does where there is no room: five lines of school
   // names there push the pad's keys under the pinned board (`pad-sides-*`, ui.jsx).
-  const codeSide=useMemo(()=>sideNamer(match,"short"),[match]);
+  // The demonstration's sides have codes too, so its bar is one line on a phone as a school's is.
+  const codeSide=useMemo(()=>{const short=sideNamer(match,"short");return (x)=>{const y=short(x);return y===x?INT_TEAMS[x]?.abbr??y:y;};},[match]);
   const shownInnings=useMemo(()=>nameInnings(innings,nameSide),[innings,nameSide]);
   const offerShown=useMemo(
     ()=>shownInnings===innings?offer:superOverOffer({innings:shownInnings,events,conditions:matchConditions}),
@@ -1910,56 +1907,25 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     return false;
   };
 
-  // Hub stage 0: approach toggle
+  // Full capture's approach toggle
   const onApproach=(a)=>setHubApproach(prev=>prev===a?null:a);
 
-  // Hub stage 0: shot selected → advance to field
-  const onShot=(shotId)=>{
-    if(!guardReady())return;
-    setHubShot(shotId);
-    setHubStage(1);
-    setSelSeg(null);
-  };
-
-  // Hub stage 0: skip shot → go straight to field
-  const onShotSkip=()=>{
-    if(!guardReady())return;
-    setHubShot(null);
-    setHubStage(1);
-    setSelSeg(null);
-  };
-
-  // Hub stage 1: the scorer taps where the ball went → advance to runs.
-  // `p` is a full placement (theta, radius and the seg/zone derived from
-  // them), not a sector index. It is held whole until commit so nothing has
-  // to reconstruct the point from the parts.
-  const onFieldSel=(p)=>{
-    setSelSeg(p);
-    setHubStage(2);
-  };
-
-  // Hub stage 2: run value selected → commit
-  const onRun=(value)=>{
-    if(!inn||!selSeg)return;
-    // Hit body → automatically leg-byes (ball didn't hit bat)
-    const effectiveType=hubShot==="hit_body"?"LB":"run";
-    commitBall(effectiveType,value,hubShot,null,null,hubApproach,selSeg);
-  };
-
   // Focus-mode commits
-  const onRunQuick=(value)=>{
-    if(!guardReady())return;
-    commitBall("run",value,null,null,null,null);
-  };
-  // 3-phase commit: type may be run / B (bye) / LB (leg-bye), with shot + area.
-  // `placement` is the Area step's whole placement (SCRBRD-101): a point from
+  // The pad's commit: type may be run / B (bye) / LB (leg-bye), with shot + area.
+  // `placement` is the field's whole placement (SCRBRD-101): a point from
   // placementFromTap(), exactly as the Pro hub's wheel records one, or the
   // "didn't travel" noPlacement(). Basic Scoring passes none.
   const onCommitDetailed=(type,value,shot,seg,zone,placement)=>{
     if(!guardReady())return;
     commitBall(type,value,shot,seg,zone,null,placement);
   };
-  // Wicket carrying the shot + area context captured in phases 1–2 — the
+  // Full capture's: the same ball with the bowler's approach on it. A sector is
+  // never handed over bare: the point carries its own.
+  const onProCommit=(type,value,shot,_seg,_zone,placement)=>{
+    if(!guardReady())return;
+    commitBall(type,value,shot,null,null,hubApproach,placement);
+  };
+  // Wicket carrying the shot + area context chosen on the pad — the
   // point too, so a catch keeps where it was taken.
   const onWicketCtx=(shot,seg,zone,placement)=>{
     if(!guardReady())return;
@@ -1967,47 +1933,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     setModal("wicket");
   };
 
-  const onBye=()=>{
-    if(!inn||!selSeg)return;
-    commitBall("B",1,hubShot,null,null,hubApproach,selSeg);
-  };
-
-  const onLegBye=()=>{
-    if(!inn||!selSeg)return;
-    commitBall("LB",1,hubShot,null,null,hubApproach,selSeg);
-  };
-
-  // Hub stage 2: wicket
-  const onHubWicket=()=>{
-    if(!guardReady())return;
-    // selSeg is the wheel's whole placement (onFieldSel), point and all: it
-    // used to reach the wicket as seg and zone only, and a caught ball lost
-    // where it was caught (SCRBRD-101).
-    setModalCtx({shot:hubShot,seg:selSeg?.seg??null,zone:selSeg?.zone??null,placement:selSeg?.placementSource?selSeg:null});
-    setModal("wicket");
-  };
-
-  // Wide / No Ball — bypass hub entirely
   // A wide and the runs taken off it (SCRBRD-100 item 3: the pad asks the
-  // runs as its second tap; Pro Mode's wide sheet asks the same).
+  // runs as its second tap, in every way of scoring).
   const recordWide=(runs)=>{
     if(!guardReady())return;
     commitBall("Wd",runs,null,null,null,hubApproach);
   };
-  // Pro Mode's WIDE (the hub): it asks what the pad asks — the runs taken,
-  // and a wicket on it — on the wide sheet, which confirms through
-  // recordWide or openExtraWicket as the pad's two taps do. It was one tap
-  // that always recorded a wide of no runs (Kameel, 8 Oct 2026).
-  const onWide=()=>{
-    if(!guardReady())return;
-    setModal("wide");
-  };
-
-  const onNoBall=()=>{
-    if(!guardReady())return;
-    setModal("noBall");
-  };
-
   // The no-ball as the no-ball question answers it: the sheet (pro mode) and
   // the pad's two taps (SCRBRD-100 item 3) both record it here, unchanged
   // from the sheet's own confirm. The pad asks guardReady() at its first
@@ -2031,15 +1962,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     setModal("wicket");
   };
 
-  // Reset hub back to stage 0
+  // Nothing chosen for the next ball
   const resetHub=()=>{
-    setHubStage(0);setHubShot(null);setSelSeg(null);setScoringCtx(null);setSelShot(null);
-  };
-
-  // Back one stage in hub
-  const onBack=()=>{
-    if(hubStage===2){setHubStage(1);setSelSeg(null);}
-    else if(hubStage===1){setHubStage(0);setHubShot(null);}
+    setSelSeg(null);setScoringCtx(null);setSelShot(null);
   };
 
   // Drain milestone queue — called when the board's flash completes
@@ -2429,7 +2354,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     emit(...evs);
     talk.felt(evs.some(e=>e.kind===KIND.BALL&&boundaryHit(e))?"boundary":"ball");
 
-    setSelSeg(null);setSelShot(null);setScoringCtx(null);setHubStage(0);setHubShot(null);
+    setSelSeg(null);setSelShot(null);setScoringCtx(null);
     scoreKeyRef.current++;
     // DISPLAY ONLY, after the event is emitted: every milestone the ball
     // brought up, as the facts read it (Recognition R2, milestones.js), from
@@ -2469,7 +2394,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const after=project(ev);
     emit(ev);
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setModalCtx({});
-    scoreKeyRef.current++;setHubStage(0);setHubShot(null);
+    scoreKeyRef.current++;
     playBall([{...buildEventCfg("W",null),noBlur:true}]);
     if(after.complete)setModal("inningsReview");
     else if(keepModal)return;
@@ -2525,7 +2450,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     talk.felt(stood?"wicket":"ball");
 
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setModalCtx({});
-    scoreKeyRef.current++;setHubStage(0);setHubShot(null);
+    scoreKeyRef.current++;
     {
       // A wicket always opens a follow-up sheet (new batsman / new over /
       // innings break), so every overlay in this chain is non-blocking. One
@@ -2884,6 +2809,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // Display and feel (slice 22): the theme, the colours and the buzz, out
     // of the menu so it fits a phone. It records nothing.
     if(modal==="display")return <DisplaySheet onClose={()=>setModal(null)}/>;
+    // Full capture's drawer: what is not needed for the ordinary ball, pulled up from the foot of the screen.
+    if(modal==="proMore")return <Sheet title="More" onClose={()=>setModal(null)}>{proCards}</Sheet>;
     if(modal==="sound")return <SoundSheet level={talk.level} onChoose={(l)=>talk.choose(l,inn)} onClose={()=>setModal(null)}/>;
 
     if(modal==="captains"&&fixtureLive)return (
@@ -3513,32 +3440,77 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
   const handleCardDrop=()=>{cardDragRef.current=null;};
 
+  // Full capture's cards: beside the pad on a wide screen, in the drawer on a phone.
+  const proCards=uiMode==="pro"&&(
+    <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
+      <ProCards inn={inn} innings={innings} events={events} setModal={setModal} fieldView={fieldView} setFieldView={setFieldView}
+        hidden={hidden} toggleLine={toggleLine}/>
+      <div style={{display:"flex",alignItems:"center",gap:"6px",padding:"2px 0"}}>
+        <span style={{fontFamily:T.type.body,fontSize:"13px",color:T.content.secondary}}>Drag the cards to reorder them</span>
+        <button onClick={()=>{setModal(null);setUiMode("focus");}} className="pressBtn os-state" style={{marginLeft:"auto",minHeight:"44px",padding:`0 ${T.space.md}`,borderRadius:T.radius.md,background:"transparent",border:`1px solid ${T.line.strong}`,color:T.content.primary,fontFamily:T.type.body,fontSize:"15px",fontWeight:600,cursor:"pointer"}}>Focus mode</button>
+      </div>
+      {cardOrder.map(cardId=>{
+        const dragProps={
+          draggable:true,
+          onDragStart:e=>handleCardDragStart(e,cardId),
+          onDragOver:e=>handleCardDragOver(e,cardId),
+          onDrop:handleCardDrop,
+          style:{cursor:"grab",transition:"opacity .15s"},
+        };
+        if(cardId==="scoring")return (
+          <div key="scoring" {...dragProps}>
+            <ErrorBoundary name="scorecard"><ScorecardPanel innings={innings} idx={curIn}/></ErrorBoundary>
+            {curIn===1&&innings[0]&&<div style={{marginTop:"12px"}}><ErrorBoundary name="first innings scorecard"><ScorecardPanel innings={innings} idx={0}/></ErrorBoundary></div>}
+          </div>
+        );
+        if(cardId==="partnership")return (
+          <div key="partnership" {...dragProps}>
+            <ErrorBoundary name="partnership"><PartnershipCard inn={inn}/></ErrorBoundary>
+          </div>
+        );
+        if(cardId==="commentary")return (
+          <div key="commentary" {...dragProps}>
+            <ErrorBoundary name="runs per over">
+              <Sourced line={ballsLine("This innings", inn?.balls ?? 0)} testid="source-line-pad-manhattan">
+                <ManhattanChart inn={inn} match={match} projection={chartProj[curIn]}/>
+              </Sourced>
+            </ErrorBoundary>
+          </div>
+        );
+        return null;
+      })}
+    </div>
+  );
+
   return (
     <SideNameContext.Provider value={nameSide}>
       <GS/>
       {freeHit&&freeHitSeen!==(inn.ballLog?.length??0)&&<FreeHitBanner onDismiss={()=>setFreeHitSeen(inn.ballLog?.length??0)}/>}
       {inn?.complete&&!inningsClosed&&!modal&&<InningsOverBanner onReview={()=>setModal("inningsReview")}/>}
       {renderModal()}
-      <div style={{minHeight:"100vh",background:T.surface.canvas,paddingBottom:"72px"}}>
+      <div className="pad-page" style={{background:T.surface.canvas}}>
         {/* The title bar: one row that fits a phone (DESIGN_DIRECTION §4) —
             back, the match, the handover when there is one, and the pad's
             menu, which holds everything occasional. The score is not here:
             it is on the board, once. */}
         <header ref={titleRow} data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
-          display:"flex",alignItems:"center",gap:T.space.sm,padding:`var(--pad-bar-pad,${T.space.xs}) ${T.space.sm}`,
+          display:"flex",alignItems:"center",gap:T.space.sm,padding:`1px ${T.space.sm}`,
           background:T.surface.base,borderBottom:`1px solid ${T.line.normal}`}}>
           <ExitKey onExit={onExit} inBar to={backTo}/>
           <div data-title="" style={{flex:1,minWidth:0}}>
             {/* The two sides' names wrap on a narrow phone rather than end in an ellipsis: which match this is matters more than one line (I32).
                 Never in the middle of a word: where one does not fit, the match goes under the keys (pad.jsx useTitleRow). */}
-            <h1 style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:600,lineHeight:1.25,color:T.content.primary}}>
+            <h1 style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:600,lineHeight:1.2,color:T.content.primary}}>
               <span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>
               <span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>
             </h1>
-            <div style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.3,color:T.content.secondary}}>
+            <div className="pad-title-line" style={{color:T.content.secondary}}>
               {isSuperOver(inn)?`${superOverTitle(inn.superOver)} · ${pairPlace(innings,curIn)} innings`
                 :chaseSlot?`${superOverTitle(innings[curIn-1].superOver)} · second innings`:`Innings ${curIn+1}`} · {inn?.overs??(chaseSlot?innings[curIn-1].overs:match?.overs)}ov{inn?.revised&&<span style={{color:T.semantic.warning}} title={`revised: ${inn.revised.reason}`}> (revised)</span>}
             </div>
+            {/* The state, in the title bar (Kameel, 26 Dec 2026): the SCRBRD-078 words, how a scorer knows the balls
+                are safe, on every tab and never off the screen. */}
+            <div data-testid="pad-state" className="pad-state">{demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}</div>
             {practiceMode&&(pilotMode
               ?<PilotLabel compact saved={saveState.savedAt?savedClock(saveState.savedAt):null}/>
               :<PracticeLabel compact saved={saveState.savedAt?savedClock(saveState.savedAt):null}/>)}
@@ -3548,15 +3520,14 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             )}
             {practiceMode&&<PracticeWeatherChip {...weatherChip(practice)}/>}
           </div>
-          {showHandover&&(
+          {/* A code waiting to be entered is asked for here; handing over is in the menu, once or twice a match. */}
+          {showHandover&&takeOver&&(
             <button onClick={()=>setModal("handover")} className="pressBtn os-state" data-testid="open-handover"
-              title={takeOver?"A handover is pending — enter the code":"Hand scoring to someone else"}
-              style={{flexShrink:0,minHeight:"44px",padding:`0 ${T.space.md}`,borderRadius:T.radius.md,cursor:"pointer",
-                background:takeOver?T.semantic.warning:"transparent",
-                border:`1px solid ${takeOver?T.semantic.warning:T.line.normal}`,
-                fontFamily:T.type.body,fontSize:"15px",fontWeight:600,whiteSpace:"nowrap",
-                color:takeOver?inkOn(T.semantic.warning):T.content.primary}}>
-              {takeOver?"Take over":"Hand over"}
+              title="A handover is pending — enter the code"
+              style={{flexShrink:0,minHeight:"44px",padding:`0 ${T.space.sm}`,borderRadius:T.radius.md,cursor:"pointer",
+                background:T.semantic.warning,border:`1px solid ${T.semantic.warning}`,
+                fontFamily:T.type.body,fontSize:"15px",fontWeight:600,whiteSpace:"nowrap",color:inkOn(T.semantic.warning)}}>
+              Take over
             </button>
           )}
           {demo&&(
@@ -3566,12 +3537,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               Start again
             </button>
           )}
+          {!demo&&<SoundKey level={talk.level} speaks={talk.talking} loading={talk.loading} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
           {/* The menu, ordered by what happened (redesign slice 22): its
               contents are padMenuGroups(), one pure function of the innings
               state; each item's handler is the one it always had. */}
           <PadMenu>{close=>{
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
+              "opening-back":()=>{close();askOpeningBack();},
+              "open-handover":()=>{close();setModal("handover");},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
               "pad-say":()=>talk.choose(talk.on?"taps":"voice",inn),
               "pad-display":()=>{close();setModal("display");},
@@ -3595,14 +3569,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               "pad-practice-weather":()=>{close();setModal("practiceWeather");},
               "pad-practice-save":()=>{close();saveScorecard();},
             };
-            return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
-              fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,overCall:!!calls.over,oneMoreBall:!!calls.oneMore,
+            return padMenuGroups({inn,conditions:!!conditionsInfo,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
+              fixture:fixtureLive&&!checkBook,handOver:showHandover&&!takeOver,openingBack:!closed&&!stopped&&openingBack>0?openingWhat:null,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,overCall:!!calls.over,oneMoreBall:!!calls.oneMore,
               basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint,say:{on:talk.on,trouble:talk.trouble}}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
                 {g.items.map(it=>(
                   <MenuItem key={it.id} testid={it.id} label={it.label} hint={it.hint} checked={it.checked}
                     disabled={it.disabled} onClick={act[it.id]}/>
                 ))}
+                {g.title==="This match"&&conditionsInfo&&<ConditionsLine info={conditionsInfo}/>}
               </MenuSection>
             ));
           }}</PadMenu>
@@ -3629,15 +3604,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {/* The board, once (§1, §4). Always black, in both themes, and
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
-            {/* The state in one line, under the board and pinned with it
-                (slice 22c; Kameel, 21 Dec 2026): the SCRBRD-078 words, how a
-                scorer knows the balls are safe. */}
             <div className="pad-pin" data-testid="pad-pin">
-              {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
-              <div className="pad-pin-line" data-testid="pad-state">
-                {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
-                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} loading={talk.loading} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
-              </div>
+              {inn&&<PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/>}
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}
@@ -3659,10 +3627,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {!modal&&confer&&<ConferCard mode={confer.mode} diffs={conferDiffs} busy={conferBusy} error={conferError}
               onSettled={(d)=>settleDiff(d,"settled")} onWaive={(d)=>settleDiff(d,"waived")}
               onLater={()=>{for(const d of conferDiffs)conferSeenRef.current.add(`${confer.mode}:${d.key}`);setConfer(null);}}/>}
-            {/* The match's playing conditions, in words (SCRBRD-114): the
-                version, the free hit, the innings cap, and the bowler on
-                against it. Words only: nothing is refused (D1). */}
-            {conditionsInfo&&<ConditionsLine info={conditionsInfo} inn={inn}/>}
+            {/* The bowler on against the innings cap, when he is near it
+                (SCRBRD-114). The conditions themselves are in the menu. Words
+                only: nothing is refused (D1). */}
+            {conditionsInfo&&<BowlerCapLine info={conditionsInfo} inn={inn}/>}
             {/* A sealed, level match (SCRBRD-114 phase 3b): the Super over
                 button where the conditions provide one, the engine's words
                 where they do not. Here as well as on the result screen, so a
@@ -3700,7 +3668,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               undo={undoKey("Tapped by mistake?")}
               onResume={()=>setModal("resume")} onEnd={()=>setModal("rainEnd")}
               onCallOff={pilotMode&&matchChaseOf(innings,curIn)==null&&!isSuperOver(inn)?callOffMatch:null}/>}
-            {activeTab==="score"&&!modal&&openingKey}
             {activeTab==="score"&&!modal&&!closed&&!stopped&&<ScoringBlocked readiness={readiness} onFix={fixBlock}
               cause={readiness.ready||(readiness.blocked[0]?.code==="next_bowler"&&pastOverAt!==`${curIn}:${inn?.balls??0}`)?null:likelyCause(readiness.blocked[0]?.code,{inn})}/>}
             {/* After the match, a suspension's report is offered here — never
@@ -3713,7 +3680,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               only SHOWS the match back — the scorecards, the partnership, the
               run chart, the analysis, the commentary and the over cards — so
               one of them failing to draw leaves the others and the pad
-              standing. None round the keys (Pad, ScoringPanel), the sheets,
+              standing. None round the keys (Pad), the sheets,
               the outbox or the sync: they hold taps that have not been sent,
               and a boundary that caught there would unmount them. */}
           <main className="pad-main" id="pad-content" ref={padMainRef} tabIndex={-1} data-testid="pad-main"
@@ -3732,55 +3699,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           )}
           {activeTab==="score"&&uiMode!=="focus"&&(
             <div className="pro-score-grid">
-              {/* Left column: fixed scoring panel */}
-              <PadKeys off={!!closed}><ExtraBallLine inn={inn} bowlerName={calls.bowlerName}/><ScoringPanel
-                inn={inn} innings={innings} events={events} curIn={curIn} match={match}
-                hubStage={hubStage} hubShot={hubShot} hubApproach={hubApproach}
-                selSeg={selSeg}
-                fieldView={fieldView} setFieldView={setFieldView}
-                hidden={hidden} toggleLine={toggleLine}
-                setModal={setModal}
-                onApproach={onApproach} onShot={onShot} onShotSkip={onShotSkip}
-                onFieldSel={onFieldSel} onRun={onRun} onBye={onBye} onLegBye={onLegBye}
-                onWicket={onHubWicket} onWide={onWide} onNoBall={onNoBall} onReset={resetHub}
-                onBack={onBack} onUndo={closed?null:undoLastBall} undoWhat={undoWhat}/></PadKeys>
-              {/* Right column: draggable cards */}
-              <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
-                <div style={{display:"flex",alignItems:"center",gap:"6px",padding:"2px 0"}}>
-                  <span style={{fontFamily:T.type.body,fontSize:"13px",color:T.content.secondary}}>Drag the cards to reorder them</span>
-                  <button onClick={()=>setUiMode("focus")} className="pressBtn os-state" style={{marginLeft:"auto",minHeight:"44px",padding:`0 ${T.space.md}`,borderRadius:T.radius.md,background:"transparent",border:`1px solid ${T.line.strong}`,color:T.content.primary,fontFamily:T.type.body,fontSize:"15px",fontWeight:600,cursor:"pointer"}}>Focus mode</button>
-                </div>
-                {cardOrder.map(cardId=>{
-                  const dragProps={
-                    draggable:true,
-                    onDragStart:e=>handleCardDragStart(e,cardId),
-                    onDragOver:e=>handleCardDragOver(e,cardId),
-                    onDrop:handleCardDrop,
-                    style:{cursor:"grab",transition:"opacity .15s"},
-                  };
-                  if(cardId==="scoring")return (
-                    <div key="scoring" {...dragProps}>
-                      <ErrorBoundary name="scorecard"><ScorecardPanel innings={innings} idx={curIn}/></ErrorBoundary>
-                      {curIn===1&&innings[0]&&<div style={{marginTop:"12px"}}><ErrorBoundary name="first innings scorecard"><ScorecardPanel innings={innings} idx={0}/></ErrorBoundary></div>}
-                    </div>
-                  );
-                  if(cardId==="partnership")return (
-                    <div key="partnership" {...dragProps}>
-                      <ErrorBoundary name="partnership"><PartnershipCard inn={inn}/></ErrorBoundary>
-                    </div>
-                  );
-                  if(cardId==="commentary")return (
-                    <div key="commentary" {...dragProps}>
-                      <ErrorBoundary name="runs per over">
-                        <Sourced line={ballsLine("This innings", inn?.balls ?? 0)} testid="source-line-pad-manhattan">
-                          <ManhattanChart inn={inn} match={match} projection={chartProj[curIn]}/>
-                        </Sourced>
-                      </ErrorBoundary>
-                    </div>
-                  );
-                  return null;
-                })}
-              </div>
+              <PadKeys off={!!stopped||!!closed}><ExtraBallLine inn={inn} bowlerName={calls.bowlerName}/>
+                <Pad inn={inn} basic={false} pro={{approach:hubApproach,onApproach,onMore:()=>setModal("proMore")}}
+                  onCommitDetailed={onProCommit} onWicketCtx={onWicketCtx}
+                  onWide={recordWide} onNoBall={recordNoBall} onExtraWicket={openExtraWicket} onUndo={closed?null:undoLastBall}
+                  guard={guardReady} undoWhat={undoWhat}/></PadKeys>
+              {/* Beside the pad where there is room; on a phone, the drawer "More" pulls up (proMore). */}
+              <div className="pro-side">{proCards}</div>
             </div>
           )}
           {activeTab==="cards"&&(
@@ -3883,26 +3808,22 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         </div>
 
         {/* The pad's four views: the score, the cards, the analysis, the
-            history. A bar along the bottom, every tab 44 tall, its picture over its
-            word at 13px, so the word has the whole tab at any size of text; the one in use is filled, not lit. */}
-        <nav aria-label="Scorer views" data-testid="pad-tabs" style={{position:"fixed",left:"50%",transform:"translateX(-50%)",
-          bottom:`calc(${T.space.xs} + env(safe-area-inset-bottom))`,zIndex:150,width:`min(calc(100% - ${T.space.lg}), 440px)`,
-          background:T.glass.film,backdropFilter:T.glass.blur,WebkitBackdropFilter:T.glass.blur,
-          border:`1px solid ${T.glass.edge}`,borderRadius:T.radius.xl,padding:T.space.xs,
-          display:"grid",gridTemplateColumns:"repeat(4,minmax(min-content,1fr))",gap:T.space.xs,boxShadow:T.elevation.lg}}>
+            history. A bar along the foot, every tab 44 tall, its picture
+            beside its word; the one in use is filled, not lit. */}
+        <nav aria-label="Scorer views" data-testid="pad-tabs" style={{position:"fixed",left:0,right:0,bottom:0,zIndex:150,
+          background:T.surface.base,borderTop:`1px solid ${T.line.normal}`,padding:"1px 8px calc(2px + env(safe-area-inset-bottom))"}}>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(min-content,1fr))",gap:"4px",maxWidth:"640px",margin:"0 auto"}}>
           {NAV.map(n=>{
             const active=activeTab===n.id;
             return (
-              <button key={n.id} type="button" onClick={()=>setActiveTab(n.id)} className="pressBtn os-state"
+              <button key={n.id} type="button" onClick={()=>setActiveTab(n.id)} className="pressBtn os-state pad-tab"
                 aria-current={active?"page":undefined}
-                style={{minHeight:"44px",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"2px",
-                  padding:"0 2px",borderRadius:T.radius.lg,cursor:"pointer",border:"none",
-                  background:active?T.content.primary:"transparent",color:active?T.surface.canvas:T.content.secondary}}>
-                <span style={{fontSize:"16px",lineHeight:1}}><Icon name={n.icon}/></span>
-                <span style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,lineHeight:1.2}}>{n.label}</span>
+                style={{background:active?T.content.primary:"transparent",color:active?T.surface.canvas:T.content.secondary}}>
+                <Icon name={n.icon}/><span>{n.label}</span>
               </button>
             );
           })}
+          </div>
         </nav>
       </div>
     </SideNameContext.Provider>

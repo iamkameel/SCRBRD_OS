@@ -20,6 +20,9 @@
  *   stopped        play is stopped (rain, bad light)
  *   practice       a practice match; `pilot` a Pilot Match
  *   fixture        a live fixture on the pen's pad (not the check book)
+ *   handOver       this phone holds the pen and may hand it over
+ *   openingBack    what taking the innings' opening back would undo, or null
+ *   conditions     the match has playing conditions to say: This match is drawn for them
  *   bookFlagged    differences waived for the umpires are waiting
  *   keeper         the keeper's name, or null
  *   offStrike      the not-out batter who is off strike, by name; null unless both ends are filled
@@ -52,6 +55,8 @@ export function padMenuGroups(s) {
     s.suspensions > 0 && !s.demo && { id: "pad-suspend-report", label: "Umpires' report", hint: "The suspension, for the school's discipline record" },
   ];
   const innings = [
+    // Before a ball: the toss confirmed wrong, or an innings started too soon.
+    s.openingBack && { id: "opening-back", label: `Undo: ${s.openingBack}`, hint: "It is read back first, with what goes with it." },
     // Law 17.5: the over as the umpire counted it stands. First here,
     // so that On the field stays whole on a small phone.
     s.overCall && { id: "pad-umpire-over", label: "The umpire called over", hint: "Fewer than six balls. It counts as a whole over." },
@@ -74,6 +79,7 @@ export function padMenuGroups(s) {
       hint: `The captain closes the innings at ${inn.runs} for ${inn.wickets}.` },
   ];
   const match = [
+    s.handOver && { id: "open-handover", label: "Hand over", hint: "Give the scoring to someone else, with a code." },
     // SEASON_ROLLOVER D4 (db/194): who captains each side today. A real
     // fixture only, and the pen's pad, not the check book's.
     s.fixture && { id: "pad-captains", label: "Captains today", hint: "Who captains each side in this match. It shows on the team sheet as (c)." },
@@ -89,5 +95,5 @@ export function padMenuGroups(s) {
   ];
   return [["On the field", field], ["The innings", innings], ["This match", match], ["This phone", phone]]
     .map(([title, items]) => ({ title, items: items.filter(Boolean) }))
-    .filter((g) => g.items.length > 0);
+    .filter((g) => g.items.length > 0 || (g.title === "This match" && s.conditions));
 }
