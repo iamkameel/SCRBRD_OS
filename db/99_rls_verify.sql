@@ -75804,8 +75804,6 @@ $m130$;
     -- (reads) nobody medical at the school: he reads whom to ask, as the coach does)
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('qnurse')));
     PERFORM _assert(_v226_say('qasst', m, one, 'off') = 'done nobody' AND _v226_sees('qasst') = 'status list+back+asks V212 Qdos' AND _v226_say('qasst', m, one, 'mistake') = 'done nobody', '§215 (reads): nobody medical, and he is not told whom to ask');
-    -- (an end no support session stands behind was the stage's alone: none is left waiting for the next section)
-    PERFORM _v212_do('DELETE FROM role_assignment WHERE role = ''assistantcoach'' AND expires_at IS NOT NULL AND person_id IN (SELECT id FROM app_user WHERE email LIKE ''v212.qgone%'')');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/235 (section 215) ─────────────────────────────────────────
@@ -75845,12 +75843,10 @@ $m130$;
     PERFORM _v232_clear();
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v212_role('o1', 'schooladmin', HIL), _v212_role('o2', 'schooladmin', HIL), _v212_role('sport', 'sportsadmin', HIL), _v212_role('head', 'principal', HIL),
-            _v212_role('doc', 'medical', HIL), _v212_role('dos', 'directorofsport', HIL), _v212_role('wo', 'schooladmin', WES), _v212_role('mum', 'guardian', HIL), _v212_role('gone', 'guardian', HIL);
+            _v212_role('dos', 'directorofsport', HIL), _v212_role('wo', 'schooladmin', WES), _v212_role('mum', 'guardian', HIL), _v212_role('gone', 'guardian', HIL);
 
     -- The physio keeps the 2nd XI alone: the kept boy's side.
-    -- Nothing left waiting, by this section or the one before it, where a table is altered below.
-    PERFORM _v212_do('SET CONSTRAINTS ALL IMMEDIATE');
-    PERFORM _v212_do(format('ALTER TABLE role_assignment DISABLE TRIGGER USER; UPDATE role_assignment SET team_code = ''2XI'' WHERE person_id = %L; ALTER TABLE role_assignment ENABLE TRIGGER USER', _v212_id('doc')));
+    PERFORM _v235_staff('doc', 'medical', HIL, '2XI');
 
     -- (twins)
     TWA := _v236_boy('Twin', '1XI', BORN); TWB := _v236_boy('Twin B', '2XI', BORN);
@@ -76115,8 +76111,6 @@ $m130$;
     j2 := _v236_ask('o2', K, C, 'parent');
     PERFORM _assert(_v236_decide('o1', j2, N1, N1) = 'ok', '§216 (again): the pair can''t be joined a third time: ' || j2);
     PERFORM _assert(_v232_put(K, N2, 'replace') = 'changed' AND _v212_sql(format('SELECT state FROM player_join WHERE id = %L', j2)) = 'suspended', '§216 (again): his number moved and the join stands');
-    -- (as they were, for the sections after this one)
-    PERFORM _v212_do(_v212_sql('SELECT ''SET CONSTRAINTS '' || string_agg(DISTINCT quote_ident(c.conname), '', '') || '' DEFERRED'' FROM pg_constraint c WHERE c.condeferred'));
   END;
   -- └── db/236 (section 216) ─────────────────────────────────────────
 
