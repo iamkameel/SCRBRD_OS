@@ -64,7 +64,8 @@ export function playerJoinRoutes({ pool, secret, numbers }) {
     }),
 
     beside: route((req) => {
-      const ids = [uuid(req.params.id), uuid(req.query?.other)];
+      // Without `other`, nothing to set beside him; the office's question is still asked first.
+      const id = uuid(req.params.id), ids = [id, req.query?.other ? uuid(req.query.other) : id];
       return async (client) => (await one(client, `select player_join_holds($1::uuid, $2::uuid) as h`, ids))?.h;
     }),
 
