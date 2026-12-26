@@ -20,8 +20,9 @@ for path, want in zip(sys.argv[1:3], (MODEL, VOICES)):
 opts = ort.SessionOptions(); opts.intra_op_num_threads = 2
 kokoro = Kokoro.from_session(ort.InferenceSession(sys.argv[1], opts, providers=["CPUExecutionProvider"]), sys.argv[2])
 
-# On its own the voice mumbles this one (a speech recogniser hears "the thorn"); after a score and a pause it is clear.
-AFTER = {"for four.": "sixty-two, "}
+# On their own the voice mumbles these two (a speech recogniser hears "the thorn" and "for Aidan"); after a score and
+# a pause they are clear.
+AFTER = {"for four.": "sixty-two, ", "for eight.": "sixty-two, "}
 
 def clip(text):
     """One piece: trimmed to its words, 10 ms in and out, levelled."""

@@ -112,8 +112,8 @@ export function loadVoice({ asked = false } = {}) {
 }
 globalThis.addEventListener?.("online", () => { if (voice.state === "failed" && soundChoice() === "voice") loadVoice({ asked: true }); });
 
-/** What is being said: its volume and its pieces. `turn` counts the lines, so an older one knows it is over. @type {{turn: number, gain: any, playing: any[]}} */
-const line = { turn: 0, gain: null, playing: [] };
+/** What is being said: its volume and its pieces. `nth` counts the lines, so an older one knows it is over. @type {{nth: number, gain: any, playing: any[]}} */
+const line = { nth: 0, gain: null, playing: [] };
 
 /** Why the last words were not said, in words, for the sound screen; null when they were, or nothing was tried. */
 const last = { trouble: /** @type {string | null} */ (null) };
@@ -126,7 +126,7 @@ const JOIN = 0.02, STOP = 0.22, LATE_MS = 1500, LOOK_MS = 500;
 
 /** Stop talking, mid-word, without a click. */
 export function hush() {
-  line.turn += 1;
+  line.nth += 1;
   const { gain, playing } = line;
   line.gain = null; line.playing = [];
   try {
@@ -147,10 +147,10 @@ export function hush() {
 export function speakWords(words, { wait = false, onHeard = () => {} } = {}) {
   try {
     hush();
-    const mine = line.turn, asked = Date.now();
-    const tell = (/** @type {boolean} */ yes, why = "") => { if (line.turn !== mine) return; last.trouble = yes ? null : why; onHeard(yes, why); };
+    const mine = line.nth, asked = Date.now();
+    const tell = (/** @type {boolean} */ yes, why = "") => { if (line.nth !== mine) return; last.trouble = yes ? null : why; onHeard(yes, why); };
     const say = () => withSound((ctx, from) => {
-      if (line.turn !== mine) return;
+      if (line.nth !== mine) return;
       const gain = ctx.createGain(), playing = [];
       gain.connect(ctx.destination);
       let t = from;
@@ -169,7 +169,7 @@ export function speakWords(words, { wait = false, onHeard = () => {} } = {}) {
     }, { late: LATE_MS, no: () => tell(false, REFUSED) });
     if (voice.state === "ready") { say(); return; }
     loadVoice({ asked: wait }).then((here) => {
-      if (line.turn !== mine) return;
+      if (line.nth !== mine) return;
       if (!here) tell(false, voice.why);
       else if (wait || Date.now() - asked <= LATE_MS) say();
     });
