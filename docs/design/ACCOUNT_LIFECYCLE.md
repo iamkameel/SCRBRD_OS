@@ -761,6 +761,12 @@ holds `audit.read` (the information officer's act, on the record). It:
 - replaces `full_name` with "Former pupil", `surname` with `NULL`, `known_as` with `NULL`; `born`, `id_number`,
   address, phone, `height`, `weight` with `NULL`; deletes his `emergency_contact` rows; **leaves `player.id`,
   `school_id`, and every match event, squad row, honour and milestone exactly as they are**;
+- in the same act, empties what else holds his birthday (REDATING §7; a line for the slice that builds this:
+  nothing here is built yet). `was` and `became` on every `player_born_change` row of his, and `before_on` and
+  `after_on` on his `player_born_change_item` rows: a link's end is often his 18th birthday. Clearing `born` itself
+  writes one more change row holding the old date (`player_born_record()`, db/188), so the rows are emptied after it.
+  `player_born_change_moved` refuses a row with both dates empty, so that slice lets a minimised one stand. The rows
+  stay, with when, how and by whom; the reason stays the office's;
 - sets the never-public mark? **No.** A minimised row has no name to show; `publicName()` on a nameless row
   must answer the position ("Batter"), and the test asserts it (A5);
 - ends his `selfaccess` link and role if his account still exists (a record with no identity is not a file to

@@ -77,7 +77,8 @@ group("His appointment: a scorer duty naming him, or an assignment narrowed to t
 
 group("Today and next");
 {
-  ok("live, whenever it started", isTodayOrNext(at("2026-10-01T08:00:00", { status: "live" }), NOW));
+  ok("live today", isTodayOrNext(at("2026-10-08T05:00:00", { status: "live" }), NOW));
+  ok("still live on the record from an earlier day is not: it is asked about apart (lib/matchDay.js)", !isTodayOrNext(at("2026-10-01T08:00:00", { status: "live" }), NOW));
   ok("still to be played today", isTodayOrNext(at("2026-10-08T12:00:00"), NOW));
   ok("earlier today, not yet started, is still today's", isTodayOrNext(at("2026-10-07T23:00:00"), NOW), saDay(Date.parse("2026-10-07T23:00:00Z")));
   ok("scheduled on an earlier day and never played is not", !isTodayOrNext(at("2026-10-06T08:00:00"), NOW));
@@ -279,7 +280,7 @@ group("The screen: no child named, the floors, practice left to the pad");
   ok("no motion of its own (nothing for reduced motion to stop)", !/transition|animation|@keyframes/.test(view));
   ok("the claim is never made from here", !/session\/claim|claimHandover|armHandover/.test(view + lib));
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-  ok("the landing is chosen by capability, from the roles held", /scorerLanding\(\(cap\) => holdsAsHeld\(role, cap\)\)/.test(app));
+  ok("the landing is chosen by capability, from the roles held", /scorerLanding\(\(cap\) => holdsAsHeld\(role, cap, shownRoles\(\)\)\)/.test(app));
   ok("the view is lazy (its own chunk)", /view\(\(\) => import\("\.\/views\/ScorerHomeView\.jsx"\)/.test(app));
 }
 

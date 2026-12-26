@@ -3,8 +3,8 @@ import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { Badge, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
-import { useNotifications, report, reportable, confirmsResult, noticeInAddress, dropNoticeFromAddress, snapshot } from "../lib/notifications.js";
-import { requestResult } from "../lib/cockpitNav.js";
+import { useNotifications, report, reportable, asksIfHurt, confirmsResult, noticeInAddress, dropNoticeFromAddress, snapshot } from "../lib/notifications.js";
+import { requestHurt, requestResult } from "../lib/cockpitNav.js";
 import { readState } from "../lib/readState.js";
 import { Icon } from "../ui/icons.jsx";
 import { liftable } from "../lib/staffRegister.js";
@@ -196,6 +196,15 @@ function NotificationsView({ role, onNav = null }) {
                       style={{alignSelf:"flex-start",marginTop:"6px",minHeight:"44px",padding:"0 16px",borderRadius:D.pill,border:`1px solid ${D.border}`,background:"transparent",
                         color:D.textPrimary,cursor:"pointer",fontFamily:D.head,fontSize:"12px",fontWeight:700}}>
                       Confirm the result <span aria-hidden="true">›</span>
+                    </button>
+                  )}
+                  {/* db/235: one tap to "Hurt, off the field" with him already chosen. Not once it has been taken back. */}
+                  {onNav && asksIfHurt(n) && !sentence && (
+                    <button type="button" className="pressBtn" data-testid="notice-say-hurt"
+                      onClick={() => { const a = /** @type {{ matchId: string, playerId: string }} */ (asksIfHurt(n)); if (!n.read) void open(n.id); requestHurt(a.matchId, a.playerId); onNav("matches"); }}
+                      style={{alignSelf:"flex-start",marginTop:"6px",minHeight:"44px",padding:"0 16px",borderRadius:D.pill,border:`1px solid ${D.border}`,background:"transparent",
+                        color:D.textPrimary,cursor:"pointer",fontFamily:D.head,fontSize:"12px",fontWeight:700}}>
+                      Say he is hurt <span aria-hidden="true">›</span>
                     </button>
                   )}
                   {isOpen && sentence && <p data-testid="notice-sentence" style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,margin:0}}>{sentence}</p>}

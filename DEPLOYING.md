@@ -5506,7 +5506,7 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 220. An older API runs
    on the pasted schema unchanged.
 3. **The app** (the same deploy, where the API serves it). `/api/health` says `stay`: `off`.
-4. **The switch:** Platform page, "Staying signed in", Turn it on. If the second step is on
+4. **The switch:** Platform page, "Staying signed in" (directly under Health), Turn it on. If the second step is on
    for the platform, touch your own phone first. `/api/health` then says `stay`: `on`.
    Whoever is signed in signs in once more, and is kept from then on.
 
@@ -5857,10 +5857,12 @@ In this order:
   gain two arguments). Its proof is db/99 §212; its walks are `browser-identity-number`, and `identity-keys` for the
   sealing command (dry, real and again, each key rotated, a missing key).
 
-**Three settings on Render,** named here and never with a value: `SEAL_KEYS`, `SEAL_KEY_CURRENT`,
-`FINGERPRINT_KEYS`. Each key is `id:` and 32 random bytes in base64 (`openssl rand -base64 32`), with one key
-for sealing and a different one for fingerprints. The demo and CI have their own. Keep a paper copy of
-production's with two people: **a lost key loses every sealed number.** The server says at start whether it has them.
+**Settings on Render,** named here and never with a value: `SEAL_KEYS` and `FINGERPRINT_KEYS`, each 32 random
+bytes in base64 (`openssl rand -base64 32 | tr -d '\n' | pbcopy` makes one and copies it, unseen), and never the
+same. That is all while there is one of each. When a second key is added, both are given an id (`k1:` is the
+first's, then `k2:`), and `SEAL_KEY_CURRENT` names the one new numbers are sealed under. The demo and CI have their
+own. Keep a paper copy of production's with two people: **a lost key loses every sealed number.** The server says at
+start whether it has them and, if not, which setting to put right (`identity numbers:` in its log).
 
 **Without them the app works.** A typed number is refused in plain words, nothing is written, and a boy is added
 by his date of birth. The numbers already on file still read as six digits. A key that can't be read is the same
@@ -5870,8 +5872,8 @@ In this order:
 
 1. **Paste it after db/230, as the schema owner, as one run.** It needs nothing of db/231. It can be pasted again.
    Between the paste and the deploy, the older app is refused when it sends an ID number.
-2. **Set the three settings,** then **the API and the app** (one deploy).
-3. **Seal what is on file,** from a machine with the same three settings and the owner's `DATABASE_URL`:
+2. **Set the two settings,** then **the API and the app** (one deploy).
+3. **Seal what is on file,** from a machine with the same settings and the owner's `DATABASE_URL`:
    `node tools/identity-numbers.mjs seal` counts and undoes itself; write its counts in the build record; then
    `node tools/identity-numbers.mjs seal --commit`. The two counts must agree. It can be run again. Numbers that
    fail a check are on the office's list, People, "Identity numbers".
@@ -5935,6 +5937,131 @@ In this order:
 
 **To go back,** put the older API and app back. The strips stay, and nobody reads them.
 <!-- ── end db/234 ── -->
+
+<!-- ── db/236: two records, one boy ── -->
+#### Two records, one boy: said to be one, and undone (db/236)
+
+`db/236_two_records_one_boy.sql`. Not pasted yet. Paste it after db/235 and before db/238, in number order; any of the
+three can be pasted again after the others. It stops, and changes nothing, if db/235 is not in.
+
+- **What it does** (docs/design/JOINING_TWO_RECORDS.md, slice 1). Where one boy was entered twice at
+  one school, one of the school office asks to join his two records and a second decides, typing his
+  identity number from the document against each. One record is kept; the other takes nothing new.
+  Nothing recorded moves: a finished match, its result and its signed record are untouched.
+- **What protects him holds on both** from that moment: his name off public pages until a parent
+  says yes again, an open injury, hurt off the field, his overs and loads added together, the
+  stricter bowling limit, a parent who was removed. Staff read the two as one; his parents, and he
+  himself, read the record that is his as it was. After an undo each entry written in between
+  holds for both until the office says whose it is.
+- **Refused:** no number, one that failed its check, one still kept as typed (the owner locks it first,
+  on Platform, db/238), two birthdays, two schools, both in one match, a match in play, and, for
+  now, a closed record with a parent or a sign-in of its own. The third wrong number ends the request.
+- **It needs the three Render settings** of db/232. Without them a join can't be decided, and the
+  screen says so.
+- Three new tables, closed to the application, and one index on `ball_event`; no new capability, role or
+  policy. A guard trigger on 31 tables: paste it when no match is being scored. Twenty functions and one view already in place are changed, each over the body the
+  file knows: if one differs, the paste stops and changes nothing.
+- **Order with the code.** Paste it before the API that goes with it, which lists 236 in
+  `services/api/expected-migrations.json`. An older API runs on it.
+- **To go back,** put the older API and app back. A standing join still holds; undo it first.
+- **Proof.** db/99 §216, and the walks `record-joins` and `browser-join-records`.
+
+<!-- ── end db/236 ── -->
+
+<!-- ── db/235: the assistant coach, and "retired hurt" told at once ── -->
+#### The assistant coach's strips and word, and "retired hurt" told at once (db/235)
+
+`db/235_hurt_told_at_once.sql`. Not pasted yet.
+
+- **An assistant coach reads the strips** as the coach does (Kameel, 26 Dec 2026): the strips and
+  their overs, not who said it. This replaces db/234's line above.
+- **An assistant coach says that a boy of his side is hurt,** and takes back his own mistake that
+  day. He doesn't pick the side and closes nothing. Of what is recorded he reads his own word; of
+  the coach's, that it stands, as before. Both ask his appointment, not a new capability.
+- **"Retired hurt" on the pad tells his side's staff at once:** the coach, the assistant coach and
+  the team manager each get one notice, with one tap to "say he is hurt" on him. It records
+  nothing until one of them says so. Undone, or he walks back in, or somebody has said: it is
+  taken back. One stands for a person about a boy, however often the pad says it; retired again
+  that day, the same one returns. A pad out of signal for more than an hour sends none. Not his family, not the other
+  school, and no name on a lock screen.
+- Three bodies change, each only if it is the one the file names: `ground_strip_list()`,
+  `hurt_off_say()`, `hurt_off_list()`. One trigger is added to `ball_event`; it never refuses a
+  ball. No table, capability, role or policy changes.
+- Its proof is db/99 §215 and `tools/smoke-browser-hurt-told.mjs`.
+
+In this order:
+
+1. **Paste it after db/234, as the schema owner, as one run, with no match live:** the trigger
+   takes a short lock on `ball_event`. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 235. An older API runs on
+   the pasted schema; its pads' notices then go by the phone's own clock.
+3. **The app** (the same deploy). An older app shows the notice without its one tap.
+
+**To go back,** put the older API and app back, and `DROP TRIGGER ball_event_hurt_prompt ON
+ball_event;` if the notices are to stop.
+<!-- ── end db/235 ── -->
+
+<!-- ── db/237: re-dating a boy, the records ── -->
+#### What answers for a corrected date of birth (db/237)
+
+`db/237_redating_records.sql`. Not pasted yet. The design is `docs/design/REDATING.md` §7, the last slice.
+
+- **The family's pack.** `born_corrections_pack(player, school, held)` gives "Corrections to his date of
+  birth": when, both dates, the reason as written, what was seen, what followed. Never who did it. A line
+  the information officer holds back is left out by its code. The schema owner's alone, as the rest of
+  `tools/access-request-pack.sql` is.
+- **The audit log** says three more things under "Dates of birth": "Reopened a link after a correction",
+  "Left a link ended", "Withdrew from a team sheet after a correction". No date, no parent's name, never
+  the reason. It names past ones too, from the day db/188 was pasted.
+- One new function; `audit_log()` is patched in place, over db/230's body only. No table, capability, role
+  or policy changes, and nothing on record is rewritten.
+- Its proof is db/99 §217, and the walk `dob-gaps`, which runs the pack itself.
+
+In this order:
+
+1. **Paste it after db/234, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It needs nothing of db/235 or db/236. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 237. An older API runs on the
+   pasted schema unchanged. The app does not change.
+3. **`tools/access-request-pack.sql`** from this commit on needs the paste. If a family asks before it,
+   run the file as it was at the commit before.
+
+**To count first** (read only): `select count(*) from player_born_change where was is not null and became
+is distinct from was;` is how many corrections a pack could carry, and `select what, settled_how, count(*)
+from player_born_change_item group by 1, 2;` is what the log will name.
+
+**To go back,** put the older API back. The three lines stay in the log, and nothing else reads the function.
+<!-- ── end db/237 ── -->
+
+<!-- ── db/238: SCRBRD asks, by itself ── -->
+#### SCRBRD asks, by itself, and asks again until it is done (db/238)
+
+`db/238_scrbrd_asks.sql`. Not pasted yet.
+
+- **The server asks on its own clock** (Kameel, 26 Dec 2026), every fifteen minutes, and watches missed
+  lifts every five. The file's header has the table: what is asked, of whom, and when. Nobody is asked
+  between 21:00 and 06:00 but for a hurt boy on his match day and a lift. Nothing is stopped by an ask.
+- **The thirty days for an identity number** start on the first sweep of a server whose three keys are
+  read (`SEAL_KEYS`, `SEAL_KEY_CURRENT`, `FINGERPRINT_KEYS`). With no keys nobody is asked for one.
+- **The first day is a full one:** everything owed today is asked at the first sweep after 06:00, one
+  notice a person and kind, with a count.
+- **"Lock the 3 numbers on file"** is on the owner's Platform page while some are still kept as typed.
+  He needs his own phone set up and confirmed, and has just touched it. It does what
+  `tools/identity-numbers.mjs seal --commit` does, with the same code; that tool needs db/238 now.
+- Four tables, all read by functions only. Two bodies change, each by its own exact text:
+  `notification_retract()` and `lift_missed_watch()`. No capability, role or policy changes.
+- Its proof is db/99 §218, `tools/smoke-asks.mjs` and `tools/smoke-browser-asks.mjs`.
+
+In this order:
+
+1. **Paste it after db/236, as the schema owner, as one run.** It can be pasted again. It stops, and
+   changes nothing, if a role that is not the schema owner's is a member of `scrbrd_app`; it says how to look.
+2. **The API**, whose `services/api/expected-migrations.json` lists 238. A dev-login server asks nothing
+   unless `SCRBRD_ASKS=on`.
+3. **The app** (the same deploy). An older app shows the notices without their doors.
+
+**To stop it,** set `SCRBRD_ASKS=off` on the server and restart it. Notices already sent stay until they expire.
+<!-- ── end db/238 ── -->
 
 ### 5 · Cloud Run, the first time
 

@@ -59,7 +59,7 @@ group("Who sees which section: the menu's own reach, never wider");
      staff.filter((r) => platformSections(reach(r)).length > 0).join());
   ok("each section only under its destination's capability", POLICY_ROLES.every((r) => platformSections(reach(r)).every((s) => roleGrants(r, NAV_CAPABILITY[s.from]))));
   ok("a reach without support access loses only that section", eq(platformSections(["platform", "requests", "dls", "roadmap"]).map((s) => s.key),
-     ["frozen", "clocks", "health", "schools", "features", "log", "requests", "dls", "roadmap"]));
+     ["health", "schools", "features", "log", "requests", "dls", "roadmap", "frozen", "clocks"]));
 }
 
 group("The home in the menu: keyed on platform, Overview first, the deck last");
@@ -170,7 +170,7 @@ group("Drawn (signed out, the demonstration): its sections, floors, and no child
 {
   const html = renderToStaticMarkup(h(PlatformHome, { role: "superadmin", onNav: () => {} }));
   const order = [...html.matchAll(/data-testid="platform-part-([a-z]+)"/g)].map((m) => m[1]);
-  ok("the ten sections in order", eq(order, ["frozen", "clocks", "health", "support", "schools", "features", "log", "requests", "dls", "roadmap"]), order);
+  ok("the ten sections in order, the two not built yet last", eq(order, ["health", "support", "schools", "features", "log", "requests", "dls", "roadmap", "frozen", "clocks"]), order);
   ok("the two not built yet are quiet lines", ["frozen", "clocks"].every((k) => html.includes(`data-testid="platform-part-${k}" data-quiet="true"`)));
   ok("signed out, the control log says why it is not shown", html.includes(`data-testid="platform-part-log" data-quiet="true"`)
      && /Sign in to the live platform to see the control log\./.test(html));

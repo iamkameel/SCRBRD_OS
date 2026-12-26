@@ -83,9 +83,9 @@ export function padMenuGroups(s) {
   const phone = [
     { id: "pad-basic-scoring", label: "Basic Scoring", checked: !!s.basic, hint: s.basicHint },
     { id: "pad-pro-mode", label: "Pro mode — full capture", checked: !!s.pro, hint: "Approach, shot and the exact point, with the scorecards beside the pad." },
-    !s.demo && { id: "pad-say", label: "Say each ball", checked: !!s.say?.on, disabled: !s.say?.voice,
+    !s.demo && { id: "pad-say", label: "Say each ball", checked: !!s.say?.on,
       hint: s.say?.voice ? "Hear each ball and the score as it goes in the book. Never a name. Kept on this phone."
-        : "This phone has no English voice of its own, so it cannot say the balls." },
+        : "There is no voice of this phone's own to say them here. Tap for why." },
     !s.demo && { id: "pad-display", label: "Display and feel", hint: "Appearance, colours and the buzz on every ball. Kept on this phone." },
   ];
   return [["On the field", field], ["The innings", innings], ["This match", match], ["This phone", phone]]

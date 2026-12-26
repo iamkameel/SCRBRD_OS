@@ -1,3 +1,4 @@
+import { pastOf } from "../lib/matchDay.js";
 import { useEffect, useState } from "react";
 import { D, T, px, textOn } from "../design/tokens.js";
 import { Avatar, Btn, Card, Input, Modal, Select } from "../ui/primitives.jsx";
@@ -431,7 +432,7 @@ function RescheduleFixture({ match, role, grounds, onChanged, onNav = null }) {
   if (!open) return (<>
     {movedTo != null && <BusStillBooked saved match={match} role={role} start={movedTo} onNav={onNav}/>}
     <Btn size="sm" variant="ghost" onClick={openIt} data-testid="fixture-reschedule-open">
-      {calledOff ? "Put this match back on" : postponed ? "Give it a new date" : "Reschedule or postpone"}
+      {calledOff ? "Put this match back on" : postponed ? "Give it a new date" : pastOf(match) ? "Give it a new date, or call it off" : "Reschedule or postpone"}
     </Btn>
   </>);
   // A new start is typed: its bus, before it is saved.

@@ -8,6 +8,7 @@
  *      status, and nothing at all for a team-mate, another family or another side's coach; when, for those who act on it.
  *   3. HIS PARENTS: one notice each time, with no name in its title and no word of what is wrong.
  *   4. HOW IT ENDS: an injury recorded from it; nothing to record; taken back; and with nobody medical, the director.
+ *   5. "RETIRED HURT" ON THE PAD (db/235): who is told, once, by our clock whatever the phone's reads; undone; and late.
  *
  *   node tools/migrate.mjs --reset --seed && node tools/smoke-hurt.mjs
  */
@@ -15,6 +16,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { batters, bowler, inningsStart, newEventId, retire, voidEvent } from "@scrbrd/scoring";
 import { HURT, earlierToday, playToday } from "./fixture-hurt.mjs";
 
 const PORT = port(8897);
@@ -46,7 +48,7 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   await playToday(q);
-  const who = { coach: "coach", manager: null, coach2: "coach2", medical: "medical", principal: "principal", director: "sarah", mate: "mate", parent: "parent.whitfield", other: "parent", away: "coach.wes" };
+  const who = { coach: "coach", manager: null, coach2: "coach2", medical: "medical", principal: "principal", director: "sarah", mate: "mate", parent: "parent.whitfield", other: "parent", away: "coach.wes", scorer: "scorer" };
   const t = {};
   for (const [k, v] of Object.entries(who)) t[k] = (await api("/api/auth/dev-login", { method: "POST", body: { email: v ? `${v}@example.invalid` : HURT.manager, deviceId: "device-hurt" } })).body?.token;
   ok("everybody signs in", Object.values(t).every(Boolean), Object.entries(t).filter(([, v]) => !v).map(([k]) => k).join());
@@ -113,6 +115,33 @@ try {
   ok("nobody medical: the coach is told, and whom to ask", c.medicalHere === false && asks.medical_here === false && /\w/.test(asks.closes ?? ""), { c, asks });
   ok("the director closes it", (await rows("hurt_off", "director"))[0]?.may_close === true && (await end("director", c.id, "parents_spoken")).status === 200 && !(await rows("hurt_off", "director")).length);
   ok("a read of when is on the access log", (await q(`select 1 from access_log where resource = 'hurt_off' and 'off_at' = any (fields)`)).length > 0);
+
+  group("5. The pad says a batter retired hurt (db/235)");
+  const claim = (await api(`/api/matches/${M}/session/claim`, { method: "POST", token: t.scorer, body: { device: "device-hurt" } })).body;
+  let seq = 0;
+  /** What the scorer's phone sends: its clock `slow` ms behind ours, the events `ago` ms old, and its own time or not. */
+  const pad = async (events, { slow = 0, ago = 0, says = true } = {}) => {
+    const its = Date.now() - slow;
+    const r = await api(`/api/matches/${M}/events`, { method: "POST", token: t.scorer, body: { ...(says ? { sentAt: its } : {}), events: events.map((e) => {
+      const id = e.id ?? newEventId("device-hurt", M);
+      return { epoch: claim?.epoch, deviceId: "device-hurt", idempotencyKey: id, clientSeq: ++seq, clientTs: its - ago, innings: 0, payload: { ...e, innings: 0, id } };
+    }) } });
+    ok("the server took it", r.status === 200 && (r.body.accepted.length + r.body.duplicates.length) === events.length, [claim, r]);
+  };
+  const asked = async (k, boy) => (await rows("notifications", k)).filter((x) => x.title === "A batter came off hurt" && x.subject_person_id === boy).length;
+  const hurt = { ...retire({ innings: 0, batter: BEKKER, reason: "hurt" }), id: newEventId("device-hurt", M) };
+  await pad([inningsStart({ battingTeam: "Hilton 1st XI", bowlingTeam: "The visitors", squad: [BEKKER, PILLAY, NAIDOO].map((id, i) => ({ id, name: `Player ${i + 1}` })), overs: 20 }), batters({ striker: BEKKER, nonStriker: PILLAY }), bowler({ bowler: "S Walker" })]);
+  await pad([hurt], { slow: 2 * 3600e3 });
+  ok("a phone two hours slow: the coach and the manager are told at once", (await asked("coach", BEKKER)) === 1 && (await asked("manager", BEKKER)) === 1);
+  ok("...of when it was, by our clock", (await q(`select bool_and(abs(extract(epoch from published_at - ((published_at at time zone 'Africa/Johannesburg')::date + substring(body from 'hurt at (\\d\\d:\\d\\d)')::time) at time zone 'Africa/Johannesburg')) < 90) y from notification where title = 'A batter came off hurt'`))[0].y === true);
+  await pad([hurt]);
+  ok("sent again: one notice each", (await asked("coach", BEKKER)) === 1 && (await asked("manager", BEKKER)) === 1);
+  for (const k of ["mate", "other", "coach2", "away", "medical", "director", "principal"]) ok(`${k} is not told`, (await asked(k, BEKKER)) === 0);
+  ok("nothing is recorded about him", !(await rows("hurt_off", "coach")).some((x) => x.player_id === BEKKER));
+  await pad([voidEvent({ target: hurt.id })]);
+  ok("undone: it is gone", (await asked("coach", BEKKER)) === 0 && (await asked("manager", BEKKER)) === 0);
+  await pad([retire({ innings: 0, batter: PILLAY, reason: "hurt" })], { ago: 2 * 3600e3 });
+  ok("two hours kept on the phone: nobody is told", (await asked("coach", PILLAY)) === 0);
 } catch (e) {
   ok(`the hurt walk threw: ${e.message?.slice(0, 200)}`, false);
 } finally {

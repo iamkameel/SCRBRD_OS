@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { DOUBT_WORDS, NO_NUMBER, numberBody, numberFrom, numberSaid, readTyped } from "../lib/identityNumber.js";
@@ -19,11 +19,18 @@ const field = () => ({ width: "100%", minWidth: 0, minHeight: "44px", padding: "
   border: `1px solid ${D.border}`, borderRadius: D.md, color: D.textPrimary, fontFamily: D.body, fontSize: T.role.control.fontSize });
 const heading = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: /** @type {const} */ ("uppercase"), margin: "0 0 6px" });
 
+// Joining two records of one boy (db/236): the office's, and fetched only when there is one.
+const JoinAsk = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinAsk })));
+const RecordJoins = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.RecordJoins })));
+
 function Act({ children, plain = false, ...p }) {
   return <button type="button" className="pressBtn" {...p} style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: p.disabled ? "not-allowed" : "pointer",
     background: plain ? "transparent" : D.sky, border: `1px solid ${plain ? D.border : "transparent"}`, color: plain ? D.textPrimary : inkOn(D.sky),
     fontFamily: D.head, fontSize: "13px", fontWeight: 700, opacity: p.disabled ? 0.45 : 1, marginTop: "8px" }}>{children}</button>;
 }
+
+/** The same parts, for the screens that say two records are one boy (recordjoin.jsx). */
+export const NUMBER_PARTS = { note, label, field, heading, Act };
 
 /**
  * Can this school's numbers be kept, and what is on its list? The office's
@@ -73,11 +80,31 @@ export function NumberFields({ value, onChange, kept = true, words = "ID number"
   );
 }
 
-/** Two records under one number, and what each holds. Joining them is not a thing SCRBRD does yet, and it says so. */
-export function SideBySide({ a, b }) {
+/** Two records side by side, as counts. `words` heads each. @param {{ rows: any[], words?: string[] | null }} p */
+export function RecordPair({ rows, words = null }) {
+  const lines = (/** @type {any} */ r) => /** @type {[string, any][]} */ ([
+    ["Side", r.left ? "Left the school" : r.teamCode ?? "None"], ["Squad no", r.squadNo ?? "None"], ["Born", r.born ? humanDob(r.born) : "Not on record"],
+    ["Added", humanDob(r.addedOn)], ["Parents linked", r.guardians], ["Own account", r.account ? "Yes" : "No"], ["Matches", r.matches],
+    ["Balls faced", r.ballsFaced], ["Balls bowled", r.ballsBowled], ["Practices", r.practices]]);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: "8px", marginTop: "6px" }}>
+      {rows.map((r, i) => (
+        <dl key={r.playerId} data-testid="same-number-record" style={{ margin: 0, padding: "10px", minWidth: 0, background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.md, fontFamily: D.body, fontSize: "13px" }}>
+          {words && <dt style={{ fontSize: "12px", color: D.textSecondary }}>{words[i]}</dt>}
+          <dt style={{ fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere" }}>{r.fullName}</dt>
+          {lines(r).map(([k, v]) => <dd key={k} style={{ margin: "6px 0 0", color: D.textPrimary }}><span style={{ display: "block", fontSize: "12px", color: D.textSecondary }}>{k}</span>{v}</dd>)}
+        </dl>
+      ))}
+    </div>
+  );
+}
+
+/** Two records under one number, what each holds, and the way to say they are one boy. */
+export function SideBySide({ a, b, onAsked = undefined }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
   const [bad, setBad] = useState(/** @type {any} */ (false));
   const [nonce, setNonce] = useState(0);
+  const [join, setJoin] = useState(false);
   useEffect(() => {
     let off = false;
     api(`/api/players/${encodeURIComponent(a)}/identity-number/beside?other=${encodeURIComponent(b)}`)
@@ -88,35 +115,27 @@ export function SideBySide({ a, b }) {
   if (bad?.step) return <Covered step={bad.step} compact onRetry={() => setNonce((n) => n + 1)} testId="same-number-covered"/>;
   if (bad) return <p role="alert" style={note(true)}>The two records could not be read. Try again.</p>;
   if (!rows) return <p style={note()}>Reading the two records…</p>;
-  const lines = (/** @type {any} */ r) => /** @type {[string, any][]} */ ([
-    ["Side", r.left ? "Left the school" : r.teamCode ?? "None"], ["Squad no", r.squadNo ?? "None"], ["Born", r.born ? humanDob(r.born) : "Not on record"],
-    ["Added", humanDob(r.addedOn)], ["Parents linked", r.guardians], ["Own account", r.account ? "Yes" : "No"], ["Matches", r.matches],
-    ["Balls faced", r.ballsFaced], ["Balls bowled", r.ballsBowled], ["Practices", r.practices]]);
   return (
     <div data-testid="same-number" style={{ marginTop: "8px" }}>
       <p style={{ ...note(), fontWeight: 600, color: D.textPrimary }}>The same number</p>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: "8px", marginTop: "6px" }}>
-        {rows.map((r) => (
-          <dl key={r.playerId} data-testid="same-number-record" style={{ margin: 0, padding: "10px", minWidth: 0, background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.md, fontFamily: D.body, fontSize: "13px" }}>
-            <dt style={{ fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere" }}>{r.fullName}</dt>
-            {lines(r).map(([k, v]) => <dd key={k} style={{ margin: "6px 0 0", color: D.textPrimary }}><span style={{ display: "block", fontSize: "12px", color: D.textSecondary }}>{k}</span>{v}</dd>)}
-          </dl>
-        ))}
-      </div>
-      <p style={note()}>Nothing about either record was changed. If they are two boys, correct the number that is wrong on that boy&apos;s profile. If this is one boy entered twice, keep using the record his matches are on: SCRBRD can&apos;t join two records yet. His health and conduct records are not counted here.</p>
+      <RecordPair rows={rows}/>
+      <p style={note()}>Nothing about either record was changed. If they are two boys, correct the number that is wrong on that boy&apos;s profile.</p>
+      {join ? <Suspense fallback={null}><JoinAsk a={a} b={b} onAsked={onAsked}/></Suspense>
+        : <Act plain onClick={() => setJoin(true)} data-testid="same-boy">Is this the same boy? Ask to join them.</Act>}
     </div>
   );
 }
 
 /** A number's refusal, and the way to see the two records where he is on the roster himself. */
-export function NumberSaid({ said, player = null }) {
+export function NumberSaid({ said, player = null, school = null }) {
   const [open, setOpen] = useState(false);
   if (!said) return null;
   return (
     <div role="alert" data-testid="number-said">
       <p style={note(true)}>{said.text}</p>
       {player && said.other && !open && <Act plain onClick={() => setOpen(true)} data-testid="number-said-beside">See the two records</Act>}
-      {open && <SideBySide a={player} b={said.other.playerId}/>}
+      {!player && school && said.other && !open && <Act plain onClick={() => setOpen(true)} data-testid="same-boy">Is this the same boy? Ask to join them.</Act>}
+      {open && (player ? <SideBySide a={player} b={said.other.playerId}/> : <Suspense fallback={null}><JoinAsk a={said.other.playerId} school={school}/></Suspense>)}
     </div>
   );
 }
@@ -179,6 +198,7 @@ export function IdentityCard({ player, onChanged }) {
         </div>
       </>}
       {said?.good ? <p role="status" style={note()}>{said.text}</p> : <NumberSaid said={said} player={player.id}/>}
+      <Suspense fallback={null}><RecordJoins school={player.school} player={player.id} nonce={nonce} onChanged={onChanged}/></Suspense>
     </div>
   );
 }
@@ -204,11 +224,12 @@ export function SchoolNumbers({ school }) {
               <span style={{ ...note(), color: D.textPrimary }}><b>{r.fullName}</b>, {r.teamCode ?? (r.left ? "left the school" : "no side")} · {identityLine({ kind: "sa_id", shown: r.shown })}</span>
               <p style={note()}>{DOUBT_WORDS[/** @type {keyof typeof DOUBT_WORDS} */ (r.why)]} Correct it on his profile, under Identity number.</p>
               {r.sameAs.length > 0 && open !== r.playerId && <Act plain onClick={() => setOpen(r.playerId)}>See the two records</Act>}
-              {open === r.playerId && r.sameAs.map((/** @type {string} */ o) => <SideBySide key={o} a={r.playerId} b={o}/>)}
+              {open === r.playerId && r.sameAs.map((/** @type {string} */ o) => <SideBySide key={o} a={r.playerId} b={o} onAsked={() => setNonce((n) => n + 1)}/>)}
             </li>
           ))}
         </ul>
       </>}
+      <Suspense fallback={null}><RecordJoins school={school.id} nonce={nonce} onChanged={() => setNonce((n) => n + 1)}/></Suspense>
     </div>
   );
 }

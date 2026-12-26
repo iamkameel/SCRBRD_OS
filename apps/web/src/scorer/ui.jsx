@@ -72,6 +72,11 @@ const GS = () => (
     /* The sides in the title bar: by code on a phone, up to 480px (Kameel, 9 Dec 2026), in full above (engine.jsx codeSide). */
     .pad-sides-short{display:none}
     @media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}
+    /* The match on its own line under the title bar's keys (pad.jsx useTitleRow). */
+    [data-testid="pad-titlebar"][data-two]{flex-wrap:wrap;gap:0 ${T.space.xs}!important;padding-inline:${T.space.xs}!important}
+    [data-testid="pad-titlebar"][data-two]>.os-exit-scorer{margin-right:auto}
+    [data-testid="pad-titlebar"][data-two]>[data-title]{order:9;flex:1 0 100%!important;display:flex;flex-wrap:wrap;
+      align-items:baseline;column-gap:${T.space.sm};overflow-wrap:anywhere}
     .pad-pin{position:sticky;top:var(--pad-bar-h,52px);z-index:20;background:${T.surface.canvas};
       box-shadow:0 0 0 var(--pad-row-gap,${T.space.sm}) ${T.surface.canvas};border-radius:${T.radius.lg};
       display:grid;grid-template-columns:minmax(0,1fr);gap:var(--pad-row-gap,${T.space.sm})}

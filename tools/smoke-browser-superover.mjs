@@ -46,6 +46,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { todayAt } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -57,7 +58,7 @@ const DIST = process.env.SUPEROVER_DIST || "apps/web/dist";
 const HIL = "11111111-1111-1111-1111-111111111111";
 const WES = "22222222-2222-2222-2222-222222222222";
 const OWNER = "88888888-0000-0000-0000-000000000022";
-const STARTS = "2026-10-03T10:00:00+02:00";     // the 4th Edition, by its date
+const STARTS = todayAt();     // the 4th Edition, by its date
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 
 let pass = 0, fail = 0;

@@ -37,7 +37,7 @@ The school can also keep a boy off public pages, whatever any family says.
 
 ## If you are worried about a child
 
-The hand icon at the top of the screen is **Raise a concern**. It opens **Safeguarding**. **Your DSO** there names your school's Designated Safeguarding Officer. The app shows a name, not a phone number. Tap **Raise a concern** on that screen to tell the DSO. You do not need to be sure.
+Tap **Menu** (three lines, top right), then **Raise a concern**. It is also at the foot of Home. It opens **Safeguarding**. **Your DSO** there names your school's Designated Safeguarding Officer. The app shows a name, not a phone number. Tap **Raise a concern** on that screen to tell the DSO. You do not need to be sure.
 
 If a child is in danger now, phone SAPS on 10111 or Childline on 116.
 

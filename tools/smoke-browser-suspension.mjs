@@ -41,7 +41,8 @@ import { readFile, mkdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
-import { afterReads, watchReads } from "./walk-wait.mjs";
+import { watchReads } from "./walk-wait.mjs";
+import { scoreOldMatch } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5373);
 const API_PORT = port(8873);
@@ -224,18 +225,8 @@ try {
   await click(/Scorer/, 4000);
   await click(/^Sign In$/, 5000);
   await page.waitForTimeout(2200);
-  await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
-  await afterReads(page, 1200);
-  const opened = await page.evaluate(() => {
-    const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
-    for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
-      let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
-      if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return true; }
-    }
-    return false;
-  });
-  ok("the 1XI fixture offers the scorer", opened);
+  // Dated before the 4th Edition on purpose, so its day has passed.
+  ok("the 1XI fixture offers the scorer", await scoreOldMatch(page, MATCH));
   await page.waitForTimeout(2500);
   await page.setViewportSize({ width: 390, height: 844 });
   // Openers (typed), then the opening bowler from the home roster.

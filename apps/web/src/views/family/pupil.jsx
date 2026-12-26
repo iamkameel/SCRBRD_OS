@@ -31,7 +31,7 @@ import { ChildMatches, FixtureDetail, MatchFor } from "./matches.jsx";
 import { Health, TheirRecord, useCorrectedOn } from "./childfile.jsx";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { MyLiftLine } from "../lifts.jsx";
-import { CaptainCard, captainFixture, useCaptaincy } from "./captain.jsx";
+import { CaptainCard, CaptainNames, captainFixture, useCaptaincy } from "./captain.jsx";
 import { TodoCard, useTodoList } from "./todo.jsx";
 import { leadOf } from "../../lib/homeLead.js";
 import { owes } from "../../lib/todo.js";
@@ -91,7 +91,7 @@ export function PupilHome({ role, onNav, onOpenScorer }) {
     return (
       <>
         <AppointedOnMatch role={role} match={open.match} onOpenScorer={onOpenScorer}/>
-        <MatchFor match={open.match} child={me} role={role} self matches={matches} backLabel={pageName("myhome")} onBack={() => setOpen(null)}/>
+        <MatchFor match={open.match} child={me} role={role} self matches={matches} backLabel={pageName("myhome")} onBack={() => setOpen(null)} tab={open.tab ?? null}/>
       </>
     );
   }
@@ -147,6 +147,8 @@ function PupilHomeBody({ me, role, onNav, onOpenScorer, matches, matchesRead, re
       {lead.kind === "captain" && captainCard("lead")}
       {lead.kind === "result" && lastCard("lead")}
       {(lead.kind === "next" || lead.kind === "none") && nextCard("lead")}
+      {/* While he may name the Player of the Match (Kameel, 26 Dec 2026): one tap to where he does. */}
+      <CaptainNames me={me} matches={matches} now={now} onOpen={(m) => setOpen({ kind: "match", match: m, tab: "captain" })}/>
       {/* Then what is asked of him: the fixture (when it did not lead), his list, his appointment, his captain's card. */}
       {lead.kind !== "next" && lead.kind !== "none" && (next || lead.kind !== "live") && nextCard("standard")}
       {/* His answer for the fixture above is not asked twice (§2.6); the count stays the list's own. */}

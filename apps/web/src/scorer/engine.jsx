@@ -49,7 +49,7 @@ import { retireHurtEvent, resumeChoices, consentChoices } from "./retire.js";
 import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords, suspensionsInMatch } from "./suspension.js";
 import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { padMenuGroups } from "./padMenuModel.js";
-import { ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard } from "./pad.jsx";
+import { ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
 import { SyncBanner, clockOf } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
@@ -86,7 +86,7 @@ import { endOf, mayType, onlyNamedWords, sidesFor, sideWords } from "./side.js";
 import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl } from "./ui.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
-import { hapticTick } from "./haptic.js";
+import { SoundKey, SoundSheet } from "./soundKey.jsx";
 import { useTalkingPad } from "./useTalkingPad.js";
 import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
@@ -394,19 +394,6 @@ function SyncPill({ sync, storage, onOpenHeld }) {
   return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
 }
 
-/** One tap to stop the pad talking (SCRBRD-043), there only while it is on. In the sync
- *  line, whose height it keeps: 28 drawn, tapped at 44, as the refused pill beside it is. */
-function MuteKey({ onMute }) {
-  return (
-    <button type="button" onClick={onMute} className="pressBtn" data-testid="pad-mute" aria-label="Mute: stop saying each ball"
-      style={{display:"inline-flex",alignItems:"center",flexShrink:0,minHeight:"44px",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm} auto`,
-        padding:`0 0 0 ${T.space.sm}`,background:"none",border:"none",cursor:"pointer"}}>
-      <span style={{display:"inline-flex",alignItems:"center",minHeight:"28px",padding:`0 ${T.space.md}`,boxSizing:"border-box",borderRadius:T.radius.pill,
-        background:T.surface.raised,border:`1px solid ${T.line.strong}`,...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>Mute</span>
-    </button>
-  );
-}
-
 /* ═══════════════════════════════════════════════════════
    MAIN APP
 ═══════════════════════════════════════════════════════ */
@@ -512,7 +499,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // a person's choice — does it: never the first render, and never a refresh
   // of the score or the sync state, which do not touch activeTab.
   const padMainRef=useRef(null);
-  const pinLayoutRef=usePinnedBoard();
+  const pinLayoutRef=usePinnedBoard(), titleRow=useTitleRow();
   const tabWas=useRef(activeTab);
   useEffect(()=>{
     if(tabWas.current===activeTab)return;
@@ -2030,7 +2017,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const nb=noBallEvent({inn,nbType,runs,nbRuns,selShot,selSeg,notBoundary});
     emit(nb);
     setSelSeg(null);setModal(null);scoreKeyRef.current++;
-    hapticTick();
+    talk.felt(boundaryHit(nb)?"boundary":"ball");
   };
 
   // A wicket on a wide or a no-ball (Law 22.9, 21.17): the extra's own
@@ -2220,7 +2207,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(undone.action==="none")break;
     log=undone.log;acted=true;
     }
-    if(acted)setEvents(talk.own(log));
+    if(acted){setEvents(talk.own(log));talk.undone();}
     // The undone ball's moments go with it: a milestone still queued (a
     // four's FIFTY! behind its FOUR!) must not flash, or be said, for a ball
     // that is no longer there (Recognition R2 review, S1).
@@ -2440,7 +2427,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const lastBowlerId=before?.bowler||null; // cleared by the projection at over end
 
     emit(...evs);
-    hapticTick();
+    talk.felt(evs.some(e=>e.kind===KIND.BALL&&boundaryHit(e))?"boundary":"ball");
 
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setHubStage(0);setHubShot(null);
     scoreKeyRef.current++;
@@ -2535,7 +2522,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const stood=after.wickets>before.wickets; // a free hit can save the batter
 
     emit(ev);
-    hapticTick();
+    talk.felt(stood?"wicket":"ball");
 
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setModalCtx({});
     scoreKeyRef.current++;setHubStage(0);setHubShot(null);
@@ -2897,6 +2884,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // Display and feel (slice 22): the theme, the colours and the buzz, out
     // of the menu so it fits a phone. It records nothing.
     if(modal==="display")return <DisplaySheet onClose={()=>setModal(null)}/>;
+    if(modal==="sound")return <SoundSheet level={talk.level} onChoose={(l)=>talk.choose(l,inn)} onClose={()=>setModal(null)}/>;
 
     if(modal==="captains"&&fixtureLive)return (
       <CaptainSheet matchId={resume.cfg.matchId}
@@ -3536,19 +3524,18 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             back, the match, the handover when there is one, and the pad's
             menu, which holds everything occasional. The score is not here:
             it is on the board, once. */}
-        <header data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
+        <header ref={titleRow} data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
           display:"flex",alignItems:"center",gap:T.space.sm,padding:`var(--pad-bar-pad,${T.space.xs}) ${T.space.sm}`,
           background:T.surface.base,borderBottom:`1px solid ${T.line.normal}`}}>
           <ExitKey onExit={onExit} inBar to={backTo}/>
-          <div style={{flex:1,minWidth:0}}>
-            {/* The two sides' names wrap on a narrow phone rather than end in an ellipsis: which match this is matters more than one line (I32). */}
-            <h1 style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:600,lineHeight:1.25,color:T.content.primary,
-              overflowWrap:"anywhere"}}>
+          <div data-title="" style={{flex:1,minWidth:0}}>
+            {/* The two sides' names wrap on a narrow phone rather than end in an ellipsis: which match this is matters more than one line (I32).
+                Never in the middle of a word: where one does not fit, the match goes under the keys (pad.jsx useTitleRow). */}
+            <h1 style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:600,lineHeight:1.25,color:T.content.primary}}>
               <span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>
               <span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>
             </h1>
-            <div style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.3,color:T.content.secondary,
-              whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+            <div style={{fontFamily:T.type.body,fontSize:"13px",lineHeight:1.3,color:T.content.secondary}}>
               {isSuperOver(inn)?`${superOverTitle(inn.superOver)} · ${pairPlace(innings,curIn)} innings`
                 :chaseSlot?`${superOverTitle(innings[curIn-1].superOver)} · second innings`:`Innings ${curIn+1}`} · {inn?.overs??(chaseSlot?innings[curIn-1].overs:match?.overs)}ov{inn?.revised&&<span style={{color:T.semantic.warning}} title={`revised: ${inn.revised.reason}`}> (revised)</span>}
             </div>
@@ -3586,7 +3573,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
-              "pad-say":()=>{talk.set(!talk.on,inn);},
+              "pad-say":()=>{if(talk.on)talk.choose("taps",inn);else if(talk.hasVoice())talk.choose("voice",inn);else{close();setModal("sound");}},
               "pad-display":()=>{close();setModal("display");},
               "pad-captains":()=>{close();setModal("captains");},
               "pad-play-stopped":()=>{close();setModal("stop");},
@@ -3649,7 +3636,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
                 {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
-                {talk.on&&<MuteKey onMute={()=>talk.set(false)}/>}
+                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
@@ -3896,20 +3883,20 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         </div>
 
         {/* The pad's four views: the score, the cards, the analysis, the
-            history. A bar along the bottom, every tab 44 tall with its word
-            at 13px; the one in use is filled, not lit. */}
+            history. A bar along the bottom, every tab 44 tall, its picture over its
+            word at 13px, so the word has the whole tab at any size of text; the one in use is filled, not lit. */}
         <nav aria-label="Scorer views" data-testid="pad-tabs" style={{position:"fixed",left:"50%",transform:"translateX(-50%)",
           bottom:`calc(${T.space.xs} + env(safe-area-inset-bottom))`,zIndex:150,width:`min(calc(100% - ${T.space.lg}), 440px)`,
           background:T.glass.film,backdropFilter:T.glass.blur,WebkitBackdropFilter:T.glass.blur,
           border:`1px solid ${T.glass.edge}`,borderRadius:T.radius.xl,padding:T.space.xs,
-          display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:T.space.xs,boxShadow:T.elevation.lg}}>
+          display:"grid",gridTemplateColumns:"repeat(4,minmax(min-content,1fr))",gap:T.space.xs,boxShadow:T.elevation.lg}}>
           {NAV.map(n=>{
             const active=activeTab===n.id;
             return (
               <button key={n.id} type="button" onClick={()=>setActiveTab(n.id)} className="pressBtn os-state"
                 aria-current={active?"page":undefined}
-                style={{minHeight:"44px",minWidth:0,display:"flex",alignItems:"center",justifyContent:"center",gap:"6px",
-                  padding:`0 ${T.space.xs}`,borderRadius:T.radius.lg,cursor:"pointer",border:"none",
+                style={{minHeight:"44px",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"2px",
+                  padding:"0 2px",borderRadius:T.radius.lg,cursor:"pointer",border:"none",
                   background:active?T.content.primary:"transparent",color:active?T.surface.canvas:T.content.secondary}}>
                 <span style={{fontSize:"16px",lineHeight:1}}><Icon name={n.icon}/></span>
                 <span style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,lineHeight:1.2}}>{n.label}</span>

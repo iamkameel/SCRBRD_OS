@@ -33,7 +33,7 @@ Two parents who disagree each ask, and each gets her own pack. Neither can block
 
 ## 3. The DSO checks every request
 
-Every request goes to the school's Designated Safeguarding Officer (DSO) before release. He reads the free text in the assembled draft (availability notes, notices), on paper, and does one of two things:
+Every request goes to the school's Designated Safeguarding Officer (DSO) before release. He reads the free text in the assembled draft (availability notes, notices, the reasons his date of birth was corrected), on paper, and does one of two things:
 
 - writes "nothing to add"; or
 - crosses out a line, which you then replace with `[a line withheld · PAIA s63]`.
@@ -67,7 +67,8 @@ Same sections, same order, every time. "His page" is **Team → Players → his 
 |---|---|
 | name, side, role, date of birth, hometown, height, weight, address, school house, own email and number | his page: heading, **Overview**; address, house and his own number from SCRBRD |
 | the ID number, only as "on file; the office will confirm it in person". No digits | the app shows only the first six, his birth date |
-| every correction to his date of birth, ID number or account name: the date, and for a birth date the old and new one. **Never the reason or who** | **Edit profile**; the rest from SCRBRD |
+| **Corrections to his date of birth**: for each, four lines: the old and new date; the reason, as the office wrote it; what was seen; what followed. **Never who did it** | SCRBRD |
+| every correction to his ID number or account name: the date. **Never the reason or who** | SCRBRD |
 | his line in each match (batting, bowling, fielding, how he was out, the result) and a link to the public scorecard, not the full card; season and career figures; "imported from a paper scorebook" where so | his page: **Journey**, **Career**, **Form**; **Matches** for each result |
 | honours, caps and milestones; "withdrawn · [date]" where withdrawn, no reason. | his page: **Recognition** |
 | the injury record, in full, **with every other person's name taken out of the notes** | the physio, from **Who's out**: the office cannot read the clinical notes |
@@ -83,9 +84,11 @@ Same sections, same order, every time. "His page" is **Team → Players → his 
 
 **From SCRBRD.** Ask Kameel in writing, by short code; give the child's name, and the asker's, by phone. He runs `tools/access-request-pack.sql` for that one child and sends the rows as §8 sends a pack. Write that read in the entry.
 
+**A reason that names somebody.** Each line under "Corrections to his date of birth" starts with a code (`a1b2c3d4.2`). Where one names another person, the information officer holds it back: give Kameel its code, he runs the pack again without it, and you put the s63 line in its place. The other lines of that correction stay in. Leave the codes off the pack you hand over.
+
 **Where he is.** Only an asker whose link is live and verified, or the pupil himself, gets his address, school house and numbers, his emergency contacts, or anything dated from today on (a trip, a lift, a fixture). For anybody else each of those reads "on file", and the trips and lifts stop at yesterday. Say no more about it: a link may have ended because somebody must not find him.
 
-**Read every line of free text before it goes in.** An availability note, injury note or notice can name another boy, his family or his health. Take those words out and put the s63 line.
+**Read every line of free text before it goes in.** An availability note, injury note, notice or the reason for a corrected date of birth can name another boy, his family or his health. Take those words out and put the s63 line.
 
 **Who read his record.** Group by role, kind and month. The list stops at the newest 500; if it is full, say from which date. Leave out **every** row by the Safeguarding Officer, and end this section with one s63 line **in every pack**, whether or not you left anything out. Names stay with the office; give one in person if asked. A platform row is "the SCRBRD platform".
 
@@ -152,7 +155,7 @@ Answer it anyway; type the entry in afterwards, dated when it happened.
 - [ ] the DSO initialled the entry
 - [ ] the decider is not the asker and was never a guardian of the child
 - [ ] every section is present, with its fixed sentence where held back
-- [ ] every free-text line read; no other child's name, health or home; no digit of the ID number; no adult's number (but the asker's own), email or reason
+- [ ] every free-text line read; no other child's name, health or home; no digit of the ID number; no adult's number (but the asker's own) or email; no reason but the one for a corrected date of birth, and no name of who corrected it
 - [ ] no address, number, contact or coming trip in a pack for an asker without a live, verified link
 - [ ] no Safeguarding Officer row; the s63 line closes "who read his record"
 - [ ] no child's name in the file name, subject line or message

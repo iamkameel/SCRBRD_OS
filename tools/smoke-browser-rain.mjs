@@ -52,6 +52,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { todayAt } from "./walk-fixture.mjs";
 import { openSettingsPart } from "./walk-nav.mjs";
 
 const WEB_PORT = port(5371);
@@ -252,9 +253,8 @@ try {
     try { const r = await fetch(`${API}/api/health`); if ((await r.json()).db === "ok") break; } catch { /* not up */ }
     await new Promise((r) => setTimeout(r, 250));
   }
-  // The home side bats first (SCRBRD-067); dated 10 October 2026, the 4th
-  // Edition, whatever day this walk runs on.
-  await dbq(`update match set starts_at = '2026-10-10T08:00:00Z' where id = $1`, [MATCH]);
+  // The home side bats first (SCRBRD-067); dated today, the 4th Edition.
+  await dbq(`update match set starts_at = $2 where id = $1`, [MATCH, todayAt()]);
   await dbq(`insert into match_toss (match_id, school_id, won_by, decision)
              select id, school_id, 'home', 'bat' from match where id = $1 on conflict (match_id) do nothing`, [MATCH]);
 

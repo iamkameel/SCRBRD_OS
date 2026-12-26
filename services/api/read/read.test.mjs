@@ -559,7 +559,7 @@ group("A. The physio's half is null, not false, for a reader without medical.sta
      /\(case when my_feature_enabled\('injuries'\) and k\.may then coalesce\(c\.restricted, false\) end\) as clinically_restricted/.test(r));
   ok("readiness: no other coalesce of the clinical half", (r.match(/coalesce\(c\.restricted/g) ?? []).length === 1);
   ok("availability: exists() only where the tier fills it",
-     a.includes(`(case when my_feature_enabled('injuries') and ${gate} then exists (select 1 from injury_masked i where i.player_id = p.id and i.restricted) or p.id in (select h.player_id from hurt_off_now() h) end) as clinically_restricted`));
+     a.includes(`(case when my_feature_enabled('injuries') and ${gate} then exists (select 1 from injury_masked i where i.player_id = p.id and i.restricted and i.id not in (select s.injury_id from player_join_stops() s where s.away)) or p.id in (select s.player_id from player_join_stops() s where s.restricted and not s.away) or p.id in (select h.player_id from hurt_off_now() h) end) as clinically_restricted`));
 }
 
 group("An answer's reason and note are its writer's and the staff's (Kameel, 25 Nov)");

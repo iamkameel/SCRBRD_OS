@@ -104,7 +104,7 @@ function TrainingView({ role }) {
       <SectionHeader title="Training" sub="The schedule, the drills and who was there" color={D.emerald}
         actions={
           <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
-            <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",background:D.surf2,borderRadius:D.pill,padding:"3px",border:`1px solid ${D.border}`}}>
+            <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",flexWrap:"wrap",background:D.surf2,borderRadius:"26px",padding:"3px",border:`1px solid ${D.border}`}}>
               {parts.map(v=>(
                 <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
                   // §3.5: 44px to tap (T.floor.target); the two were 36 tall.

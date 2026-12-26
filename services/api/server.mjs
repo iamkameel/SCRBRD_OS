@@ -146,6 +146,7 @@ import { injuryRoutes } from "./write/injury-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
 import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
 import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
+import { playerJoinRoutes } from "./write/player-join-api.mjs";
 import { trainingRoutes } from "./write/training-api.mjs";
 import { officialRegisterRoutes } from "./write/officials-register-api.mjs";
 import { publicationRoutes } from "./write/publication-api.mjs";
@@ -187,6 +188,7 @@ import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
 import { tellUnreadLinks } from "./notify/unread-links.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
 import { startAvailabilitySweep, remindersOn } from "./notify/availability-sweep.mjs";
+import { startAsksSweep, asksOn } from "./notify/asks-sweep.mjs";
 /** @import { IncomingMessage, ServerResponse } from "node:http" */
 /** @import { Handler, IdHandler, ExactHandler } from "./api-types.mjs" */
 
@@ -650,7 +652,8 @@ const fixtures = fixtureRoutes({ pool, secret: SECRET });
 // Moving a boy between sides, dated. The history row is the trigger's.
 const roster   = rosterRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const dobCapture = dobCaptureRoutes({ pool, secret: SECRET, numbers });
-const identityNumbers = identityNumberRoutes({ pool, secret: SECRET, numbers });
+const identityNumbers = identityNumberRoutes({ pool, secret: SECRET, numbers, ring: KEYS });
+const playerJoins = playerJoinRoutes({ pool, secret: SECRET, numbers });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
@@ -1138,9 +1141,19 @@ const PLAYER_ROUTES = [
   // A child's identity number (db/232): the office's to write, to tick as seen
   // and to put right; nobody reads the whole of one.
   [/^\/api\/schools\/([0-9a-f-]{36})\/identity-numbers$/,   "GET",  identityNumbers.school],
+  // db/238: the numbers written before there were keys, sealed at the owner's word.
+  [/^\/api\/platform\/identity-numbers$/,        "GET",  identityNumbers.onFile],
+  [/^\/api\/platform\/identity-numbers\/seal$/,  "POST", identityNumbers.seal],
   [/^\/api\/players\/([0-9a-f-]{36})\/identity-number$/,    "POST", identityNumbers.put],
   [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/seen$/, "POST", identityNumbers.seen],
   [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/beside$/, "GET", identityNumbers.beside],
+  // Two records of one boy (db/236): asked by one of the school office, decided by another.
+  [/^\/api\/schools\/([0-9a-f-]{36})\/record-joins$/,      "GET",  playerJoins.list],
+  [/^\/api\/players\/([0-9a-f-]{36})\/record-join$/,       "GET",  playerJoins.beside],
+  [/^\/api\/players\/([0-9a-f-]{36})\/record-join$/,       "POST", playerJoins.ask],
+  [/^\/api\/record-joins\/([0-9a-f-]{36})\/decide$/,       "POST", playerJoins.decide],
+  [/^\/api\/record-joins\/([0-9a-f-]{36})\/undo$/,         "POST", playerJoins.undo],
+  [/^\/api\/record-joins\/([0-9a-f-]{36})\/sort$/,         "POST", playerJoins.sort],
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
@@ -1170,6 +1183,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/school-umpires\/([^/]+)\/retire$/,    "POST", matchOfficials.retire],
   [/^\/api\/players\/([^/]+)\/emergency-contacts$/, "POST", contacts.add],
   [/^\/api\/emergency-contacts\/([^/]+)\/retire$/,   "POST", contacts.retire],
+  // db/238: a parent's link has ended, and the office has looked at whom to ring for him.
+  [/^\/api\/players\/([^/]+)\/emergency-contacts\/checked$/, "POST", contacts.checked],
   [/^\/api\/clearances$/,                           "POST", clearances.record],
   [/^\/api\/clearances\/([^/]+)\/revoke$/,          "POST", clearances.revoke],
   // Honours are awarded and withdrawn, never edited; a cap baseline is where
@@ -1992,9 +2007,13 @@ const NOT_PLATFORM_LOGGED = new Set([
   planner.workList, planner.workStaff,
   // The strips of a square and what was bowled on them (db/234): balls, dates and staff names; no child.
   planner.strips,
+  // How many numbers are still kept plain (db/238), to the owner alone: a count, and no child.
+  identityNumbers.onFile,
   // The school office's numbers to check, and two of its records side by side (db/232): the office's question
   // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
   identityNumbers.school, identityNumbers.beside,
+  // The school office's joins, and two records side by side before one (db/236): the same question.
+  playerJoins.list, playerJoins.beside,
   // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
   fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
@@ -2383,6 +2402,13 @@ server.on("close", () => resultAckSweep.stop());
 if (remindersOn(process.env)) {
   const availabilitySweep = startAvailabilitySweep(pool);
   server.on("close", () => availabilitySweep.stop());
+}
+// db/238 (Kameel 26 Dec 2026): what SCRBRD asks people for by itself, every fifteen
+// minutes, and missed lifts every five (notify/asks-sweep.mjs). Not on a dev-login
+// server unless SCRBRD_ASKS=on.
+if (asksOn(process.env)) {
+  const asksSweep = startAsksSweep(pool, { numbersKept: numbers.ready });
+  server.on("close", () => asksSweep.stop());
 }
 // db/202 (NOTIFICATIONS S3, Kameel 21 Dec 2026): each medium or high notice to
 // the phones of the people who may read it, after commit. Off, it tells the
