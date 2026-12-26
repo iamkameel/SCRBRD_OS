@@ -108,7 +108,8 @@ export function reminderWords(d) {
   const r = d.reminder;
   if (!r) return null;
   const tell = `Tell ${d.name} yourself: the time, the ground and who to report to.`;
-  const last = r.toldAt ? ` Last reminded ${new Date(r.toldAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" })}, ${r.toldWay === "email" ? "by email" : "inside SCRBRD"}.` : "";
+  const by = r.toldWay === "email" ? "by email" : "inside SCRBRD";
+  const last = r.toldAt ? ` Last reminded ${new Date(r.toldAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" })}, ${by}.` : "";
   if (r.way === "email") return { alert: false, text: `SCRBRD emails ${d.name} the day before, and again that morning.${last}` };
   const why = r.why === "came_back" ? `SCRBRD's email to ${d.email} came back. Check the address.` : r.why === "not_yet" ? "SCRBRD can't send email yet." : `SCRBRD can't email ${d.name}.`;
   return { alert: true, text: r.way === "notice" ? `${why} ${d.name} gets a notice inside SCRBRD the day before and that morning, and may not open it. ${tell}${last}` : `${why} ${tell}` };

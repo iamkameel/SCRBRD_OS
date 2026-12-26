@@ -449,7 +449,7 @@ try {
     select $1, 'first_aider_page', $2, 1, true, $3, (select id from app_user where email = 'dso@example.invalid') where not exists (select 1 from safeguarding_register where school_id = $1 and season = $2 and withdrawn_at is null)`, [HIL, season, SENTENCE]);
   ok("told once the day before", (await remind(0, "05:30")) === 0 && (await remind(0, "09:00")) === 1 && (await remind(0, "12:00")) === 0);
   f = await aider();
-  ok("signed in, they read it first: the match, the time, who to report to and the way in", await says(f.page, "no-school-notices", /You are the first-aider tomorrow[\s\S]* v Westville Boys' High, .+ at 14:00[\s\S]*Report to C Hendricks\. Your screen opens at 12:00/) && await says(f.page, "first-aid-door", /You are the first-aider[\s\S]*Your screen opens at 12:00/), await f.page.innerText("body"));
+  ok("signed in, they read it first: the match, the time, who to report to and the way in", await says(f.page, "no-school-notices", /You are the first-aider tomorrow[\s\S]* v Westville Boys' High.*, \w+ \d+ \w+ at 14:00[\s\S]*Report to C Hendricks\. Your screen opens at 12:00/) && await says(f.page, "first-aid-door", /You are the first-aider[\s\S]*Your screen opens at 12:00/), await f.page.innerText("body"));
   ok("no child, and nobody is he or she", !/Whitfield|Pillay|\b(he|she|his|her)\b/i.test(await text(tid(f.page, "no-school-notices"))), await text(tid(f.page, "no-school-notices")));
   await floors(f.page, "no-school-notices", "the reminder"); await shot(f.page, "7-reminder", "no-school-notices", true);
   await leave(f, "the first-aider");
