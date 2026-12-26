@@ -6066,7 +6066,7 @@ In this order:
 <!-- ── db/239: a first-aider, for one match ── -->
 #### A first-aider, for one match (db/239)
 
-`db/239_first_aider.sql`. Not pasted yet. `docs/design/FIRST_AIDER.md`, slice 1.
+`db/239_first_aider.sql` (#587). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. `docs/design/FIRST_AIDER.md`, slice 1.
 
 - **Off at every school until its own safeguarding officer agrees** to the page under Safeguarding,
   with the school's own sentence on a knock to the head in it. She takes it back there, at once.
@@ -6109,7 +6109,7 @@ In this order:
 <!-- ── db/240: the age rule ── -->
 #### The age rule: under 14 is not yet 14 when the year began (db/240)
 
-`db/240_age_rule.sql`. Not pasted yet. To be live before the first match of 2027.
+`db/240_age_rule.sql` (#587). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. To be live before the first match of 2027.
 
 - **At a school a boy's age group is the season's year less his year of birth** (Kameel, 26 Dec 2026):
   born in 2012, U15 for all of 2027. SCRBRD let him play U14. A fixture dated in 2026 is read as before,
