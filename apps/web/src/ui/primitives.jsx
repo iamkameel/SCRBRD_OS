@@ -36,9 +36,10 @@ const Card = ({ children, sx, className="card-hover", onClick, label, expanded, 
 // `icon` on a card or an empty state is a name from ui/icons.jsx.
 const KPICard = ({ label, value, sub, icon, color=D.indigo, trend }) => (
   <Card sx={{padding:"16px 18px",cursor:"default"}} data-testid="kpi-card">
+    {/* The label has the tile's whole width: beside the icon, half a phone broke "Rehabilitating" in the middle. */}
+    <div data-testid="kpi-label" style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:"8px",overflowWrap:"break-word"}}>{label}</div>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"}}>
       <div style={{minWidth:0}}>
-        <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:"8px",overflowWrap:"anywhere"}}>{label}</div>
         <div style={{fontFamily:D.mono,fontSize:"26px",fontWeight:500,color:textOn(color),lineHeight:1}}>{value}</div>
         {sub&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"5px"}}>{sub}</div>}
       </div>

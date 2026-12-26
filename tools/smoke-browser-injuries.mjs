@@ -126,6 +126,18 @@ const injuryRowsSent = async (reads) => (await Promise.all(reads)).filter((r) =>
 const allSent = async (reads) => (await Promise.all(reads)).map((r) => r.t).join("\n");
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
 const inner = (page, id) => tid(page, id).innerText({ timeout: 4000 }).catch(() => "");
+/** The tiles' labels at this width: any word drawn on two lines, or past its tile. */
+const brokenWords = (page) => page.evaluate(() => {
+  const out = [];
+  for (const el of document.querySelectorAll('[data-testid="kpi-label"]')) {
+    const t = el.firstChild, edge = el.closest('[data-testid="kpi-card"]').getBoundingClientRect().right;
+    for (const m of (t?.textContent ?? "").matchAll(/\S+/g)) {
+      const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+      if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1 || r.getBoundingClientRect().right > edge) out.push(`${m[0]} at ${innerWidth}`);
+    }
+  }
+  return out;
+});
 const main = async (page) => ((await tid(page, "os-main").count()) ? tid(page, "os-main").innerText() : page.$eval("body", (el) => el.innerText));
 const click = async (page, re, ms = 4000) => {
   const l = page.locator("button:not([disabled])", { hasText: re }).first();
@@ -419,6 +431,19 @@ try {
   }
 
   // ── 3. The principal: status and nature (READERS Q9, db/116) ─────
+  group("2b. The director on her phone: every tile's label whole");
+  const dp = await open({ phone: true });
+  ok("the director signs in on a phone", await signIn(dp.page, "sarah@example.invalid"));
+  ok("Who's out opens", await go(dp.page, "injuries"));
+  for (const width of [390, 360, 320]) {
+    await dp.page.setViewportSize({ width, height: 844 });
+    await dp.page.waitForTimeout(300);
+    const broken = await brokenWords(dp.page);
+    ok(`no word of a tile's label is broken at ${width}`, broken.length === 0 && /rehabilitating/i.test((await tid(dp.page, "kpi-label").allInnerTexts()).join()), broken.join());
+    if (process.env.WALK_SHOTS) await dp.page.screenshot({ path: `${process.env.WALK_SHOTS}/whos-out-${width}.png`, fullPage: true });
+  }
+  await dp.ctx.close();
+
   group("3. The principal reads status and nature, never the note");
   const pr = await open();
   const R = pr.page;
