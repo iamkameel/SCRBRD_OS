@@ -110,6 +110,7 @@ hand".
     staff, the boarding house
   - 25 Dec ("yes, we do need this feature, no doubt"): a player's own training
     from his own matches, and what of it may be paid for
+  - 26 Dec ("Yes to all five"): joining two records of one boy, never two boys
 - **The output is a design document** for Kameel's review. Opus builds from it.
   Fable does not build, run tests, write screens or search.
 - **One Fable agent at a time,** early in a usage window, with nothing else heavy

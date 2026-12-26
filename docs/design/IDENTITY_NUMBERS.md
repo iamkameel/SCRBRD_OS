@@ -197,6 +197,7 @@ Nothing else: not eligibility, analytics or a union export. A new use is a new d
 
 - The office records `none`, with no reason: a reason would be a record of a child's documents or his family's choice.
 - The office sees a count, "4 boys with no number on record". The family is asked once a season at most.
+- **Kameel, 26 Dec 2026, changes how the family is asked:** "if no id number on registration then a player has 30 days to provide and confirm it." On day 31 he still plays (his answer the same day; rule 6 stands). The 30 days run from the day he is added without a number. His linked parent is reminded on days 1, 14 and 28, in the app, with no number and no other child in the words; a boy with no linked parent is the office's to ask. From day 31 he is on the office's list as overdue, until a number is given and confirmed or the office records that the family has none, which ends the asking. "Confirmed" is the office's tick that it has seen the document. Nobody but the office and his parent sees that he has no number. The days start only once numbers can be kept (the three settings). Not built.
 - He is matched as today, on name, date of birth and the family list's six conditions.
 
 So "everyone should have some sort of number" becomes: everyone is asked, and every answer has a place, including none (Q5).
