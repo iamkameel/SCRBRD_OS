@@ -45,6 +45,8 @@ import { FollowedSchools } from "../follow/Followed.jsx";
 // What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
 // The one door of a person whose work is not a side's: the league, the news, the boards, the selection.
 const FirstDoors = lazy(() => import("./firstdoors.jsx").then((m) => ({ default: m.FirstDoors })));
+// What SCRBRD asks the reader for by itself (db/238), after the first screen: a chunk of its own.
+const AsksMine = lazy(() => import("./asksMine.jsx").then((m) => ({ default: m.AsksMine })));
 const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
@@ -721,7 +723,8 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
       // already live keeps its board above both.
       needsYouAfterNext={!!(signedIn() && next && isMatchDay(next, Date.now()) && cockpitGate(assignments, next))}
       needsYou={signedIn() ? <><GroundDecide matches={MATCHES} onOpen={openMatch}/><NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
-        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/></> : null}
+        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/>
+        {!fan && <Suspense fallback={null}><AsksMine role={role} onNav={onNav} onOpenPlayer={onOpenPlayer}/></Suspense>}</> : null}
       nextFold={signedIn() && next ? <MatchDayCard matches={MATCHES} onNav={onNav} only={next.id}/> : null}
       matchDay={signedIn() ? <MatchDayCard matches={MATCHES} onNav={onNav} skip={next?.id ?? null}/> : null}
       lastMatch={signedIn() ? <><LastMatch matches={MATCHES} role={role} onNav={onNav}/><RecentMatches matches={MATCHES} onNav={onNav}/></> : null}

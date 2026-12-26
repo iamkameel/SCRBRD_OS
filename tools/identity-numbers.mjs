@@ -22,15 +22,12 @@
  * matches nothing, and is on the office's list to ask the family about. The
  * plain column is not touched here; a later file drops it.
  */
-import { randomUUID } from "node:crypto";
-import { readIdentityNumber } from "@scrbrd/policy/identity-number";
-import { bornFromSaId } from "@scrbrd/policy/sa-id";
 import { readKeyRing } from "../services/api/crypto/key-ring.mjs";
+import { PURPOSE, printOf, sameKeys, sealOnFile, stop } from "../services/api/crypto/seal-on-file.mjs";
 import { ownerUrl } from "./db-url.mjs";
 import { createRequire } from "node:module";
 
 const pg = createRequire(new URL("../services/api/package.json", import.meta.url))("pg");
-const PURPOSE = "identity-number";
 const DO = ["seal", "reseal", "refingerprint", "check"];
 const [what, ...flags] = process.argv.slice(2);
 const commit = flags.includes("--commit");
@@ -44,11 +41,7 @@ if (!ring.ready) {
     : "✗ SEAL_KEYS, SEAL_KEY_CURRENT or FINGERPRINT_KEYS can't be read. Nothing was read.");
   process.exit(1);
 }
-/** What stops a run: said in words, everything undone. */
-const stop = (/** @type {string} */ words) => Object.assign(new Error(words), { said: true });
-const print = (/** @type {{ school: string, kind: string, country: string, number: string }} */ n) =>
-  ring.fingerprint(["1", n.school.toLowerCase(), n.kind, n.country, n.number]);
-const label = (/** @type {string} */ id) => id.split(".")[0];
+const print = (/** @type {{ school: string, kind: string, country: string, number: string }} */ n) => printOf(ring, n);
 
 const db = new pg.Client({ connectionString: ownerUrl() });
 await db.connect();
@@ -57,47 +50,8 @@ const used = (/** @type {string} */ school, /** @type {string} */ player, /** @t
   q(`insert into identity_number_use (school_id, player_id, why, result) values ($1, $2, $3, $4)`, [school, player, why, result]);
 
 async function seal() {
-  const rows = await q(`select p.id, p.school_id, p.id_number, to_char(p.born, 'YYYY-MM-DD') as born
-                          from player p left join player_identity_number n on n.player_id = p.id
-                         where p.id_number is not null and n.player_id is null order by p.id for update of p`);
-  const held = await q(`select player_id, school_id, fingerprint from player_identity_number where fingerprint is not null`);
-  /** @type {Map<string, string[]>} */ const boys = new Map();
-  const under = (/** @type {any} */ r) => print({ school: r.school_id, kind: "sa_id", country: "ZA", number: r.id_number }).toString("hex");
-  for (const r of rows) boys.set(under(r), [...(boys.get(under(r)) ?? []), r.id]);
-  const n = { "on file, not sealed yet": rows.length, sealed: 0, "check digit wrong": 0, "not his date of birth": 0, "one number, two boys": 0 };
-  /** @type {Map<string, string>} */ const groups = new Map();
-  for (const r of rows) {
-    const read = readIdentityNumber({ number: r.id_number });
-    const fp = under(r), already = held.find((h) => h.school_id === r.school_id && h.fingerprint.toString("hex") === fp);
-    const born = bornFromSaId(r.id_number);
-    let state = "passed", group = null;
-    if (!read?.ok) { state = "failed"; n["check digit wrong"]++; }
-    else if ((boys.get(fp) ?? []).length > 1 || already) {
-      state = "duplicate"; n["one number, two boys"]++;
-      if (!groups.has(fp)) groups.set(fp, randomUUID());
-      group = groups.get(fp);
-      if (already) {
-        // The boy whose number was written since: neither is matched until the office says whose it is.
-        await q(`update player_identity_number set check_state = 'duplicate', same_as = $2, fingerprint = null, fingerprint_key_id = null,
-                        seen_by = null, seen_at = null where player_id = $1 and check_state <> 'duplicate'`, [already.player_id, group]);
-      }
-    } else if (r.born && born !== r.born) { state = "disagrees"; n["not his date of birth"]++; }
-    const s = ring.seal(PURPOSE, r.id, r.id_number);
-    await q(`insert into player_identity_number (player_id, school_id, kind, country, sealed, key_id, fingerprint, fingerprint_key_id, shown,
-                                                 carries_born, check_state, same_as, given_by_kind)
-             values ($1, $2, 'sa_id', 'ZA', $3, $4, $5, $6, $7, $8, $9, $10, 'migration')`,
-      [r.id, r.school_id, s.sealed, s.keyId, state === "passed" ? Buffer.from(fp, "hex") : null, state === "passed" ? ring.fingerprintKeyId : null,
-       r.id_number.slice(0, 6), state === "passed" || state === "duplicate" ? born : null, state, group]);
-    const [back] = await q(`select sealed, key_id from player_identity_number where player_id = $1`, [r.id]);
-    if (ring.open(PURPOSE, r.id, back.key_id, back.sealed) !== r.id_number) throw stop("A number read back was not the one on file. Nothing was kept.");
-    await used(r.school_id, r.id, "sealing", "opened");
-    await q(`insert into player_id_number_change (player_id, school_id, how) values ($1, $2, 'migrated')`, [r.id, r.school_id]);
-    n.sealed++;
-  }
-  const [left] = await q(`select count(*)::int as n from player p where p.id_number is not null
-                           and not exists (select 1 from player_identity_number x where x.player_id = p.id)`);
-  if (left.n || n.sealed !== rows.length) throw stop(`${left.n} on file and not sealed. Nothing was kept.`);
-  return n;
+  const n = await sealOnFile(q, ring, null);
+  return { "on file, not sealed yet": n.onFile, sealed: n.sealed, "check digit wrong": n.checkDigit, "not his date of birth": n.birthday, "one number, two boys": n.twoBoys };
 }
 
 /** Every sealed number, opened, and what `each` does with it. @param {string} where @param {(r: any, number: string) => Promise<unknown>} each */
@@ -118,12 +72,7 @@ let failed = false;
 try {
   await db.query("begin");
   await db.query("set local lock_timeout = '10s'");
-  // Keys that aren't the ones in use would seal what the API can never match or open.
-  const keys = await q(`select distinct key_id, fingerprint_key_id from player_identity_number where kind <> 'none'`);
-  if (keys.some((k) => label(k.key_id) === label(ring.keyId) && k.key_id !== ring.keyId)
-      || (what !== "refingerprint" && keys.some((k) => k.fingerprint_key_id && k.fingerprint_key_id !== ring.fingerprintKeyId))) {
-    throw stop("These are not the keys the numbers on record were sealed and matched with. Nothing was changed.");
-  }
+  sameKeys(ring, await q(`select distinct key_id, fingerprint_key_id from player_identity_number where kind <> 'none'`), what !== "refingerprint");
   /** @type {Record<string, number>} */ let said;
   if (what === "seal") said = await seal();
   else if (what === "reseal") {

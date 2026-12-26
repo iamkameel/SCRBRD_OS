@@ -24,7 +24,7 @@
  * on the way back from a fixture), so a row goes when its record changes, on
  * this phone or any other, and nothing is kept on the device.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { readLive } from "../../lib/live.js";
@@ -109,7 +109,9 @@ export function useTodo({ child, matches, matchesRead, now, self = false, day = 
   // Nobody but his family and the office is answered, so a refusal is "not hers to do", not a failed read.
   const ownSignIn = useOnce(self || left ? null : `own_signin:${child.id}`, again,
     () => api(`/api/players/${child.id}/own-signin`).catch((e) => (e?.status === 403 || e?.status === 404 ? OFF : null)));
-  const t = todoOf({ child, matches: read, answers, now, self,
+  // db/238: his identity number, asked of his family. One read for all her children (api.js readShared).
+  const asks = useOnce(left ? null : "asks_mine", again, () => readLive("asks_mine"));
+  const t = todoOf({ child, matches: read, answers, now, self, asks,
     lifts: liftsOff ? OFF : lifts, requests: liftsOff ? OFF : requests,
     day: self || !day ? OFF : day, consents, publicName, ownSignIn, contacts });
   const record = self ? null : recordOf({ child, publicName, consents, now });
@@ -159,6 +161,8 @@ const rowTestId = (row) => (row.rule === "R1" || row.rule === "R2" ? `todo-row-$
 export function TodoCard({ todo, matches, onOpen, lead = null, onDayRetry, onDoor }) {
   const [showLater, setShowLater] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  // A row with no form of its own (R11) opens to what to do, under it.
+  const [how, setHow] = useState(/** @type {string | null} */ (null));
   const t = underLead(todo.t, lead);
   // Its one ask is the lead's, said above: the card would only count it, so it is not drawn (§2.4).
   const onlyTheLead = !!t.held && t.rows.length === 0 && !t.later.line && t.unread === 0;
@@ -180,13 +184,17 @@ export function TodoCard({ todo, matches, onOpen, lead = null, onDayRetry, onDoo
       document.querySelector(`[data-testid="lift-day-family-${d.offerId}"]`)?.scrollIntoView({ block: "center" });
       return;
     }
+    if (d.kind === "how") { setHow((h) => (h === row.id ? null : row.id)); return; }
     onDoor?.(d.kind);
   };
   const retry = (row) => { if (row.source === "lifts_day") onDayRetry?.(); todo.retry(); };
   const openRow = (row) => (
-    <OpenRow key={row.id} testid={rowTestId(row)} onClick={() => go(row)} aside={row.door.label}>
-      <Facts row={row}/>
-    </OpenRow>
+    <Fragment key={row.id}>
+      <OpenRow testid={rowTestId(row)} onClick={() => go(row)} aside={row.door.label}>
+        <Facts row={row}/>
+      </OpenRow>
+      {row.how && how === row.id && <Line testid={`todo-how-${row.rule}`}>{row.how}</Line>}
+    </Fragment>
   );
   const shown = showMore ? t.rows : t.rows.slice(0, SHOWN_ROWS);
   const more = t.rows.length - SHOWN_ROWS;

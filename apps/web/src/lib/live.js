@@ -32,6 +32,7 @@ import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
 import { asSideSeason } from "./sideSeasonRow.js";
+import { asAsk } from "./asks.js";
 import { demoReady, scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
 
 /** DB fixture status → the vocabulary the views filter on. */
@@ -1516,6 +1517,7 @@ const ADAPT = {
   readiness: asReadiness,
   emergency_contacts: asContact,
   emergency_contact_count: asContactCount,
+  asks_mine: asAsk,
   trip_contacts: asContact,
   trip_manifest_state: (/** @type {any} */ r) => ({ state: r.state, onSheet: r.on_sheet, nobodyToRing: r.nobody_to_ring, opensOn: r.opens_on }),
   school_drivers: (/** @type {any} */ r) => ({ id: r.id, name: r.name, school: r.school_id }),

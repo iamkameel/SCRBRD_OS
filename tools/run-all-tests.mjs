@@ -471,6 +471,8 @@ const SUITES = [
   ["transport-book", "apps/web/test/transport-book.test.mjs"],
   // Whom a concern may be shared with: no pupil, what each is, and the sentence before Share.
   ["share-with", "apps/web/test/share-with.test.mjs"],
+  // What SCRBRD asks people for by itself (db/238): the card on Today, the to-do row, the notice's door.
+  ["asks", "apps/web/test/asks.test.mjs"],
   ["load-entry", "apps/web/test/load-entry.test.mjs"],
   ["sign-out-everywhere", "apps/web/test/sign-out-everywhere.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The playing-conditions screen's words (SCRBRD-114): a figure and its unit,
@@ -622,6 +624,7 @@ const SUITES = [
   ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
   ["result-ack-sweep", "services/api/notify/result-ack-sweep.test.mjs"],
   ["availability-sweep", "services/api/notify/availability-sweep.test.mjs"],
+  ["asks-sweep", "services/api/notify/asks-sweep.test.mjs"],
   // Notifications S2 (D9, D11): a post's urgency is never high; withdrawing
   // one asks news_post_withdraw() (db/91).
   ["news-api", "services/api/write/news-api.test.mjs"],
