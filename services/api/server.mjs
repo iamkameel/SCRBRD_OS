@@ -1409,6 +1409,10 @@ const PLAYER_ROUTES = [
   [/^\/api\/ground-work\/([^/]+)\/undo$/,                    "POST", planner.workUndo],
   [/^\/api\/grounds\/([^/]+)\/work$/,                        "POST", planner.workRecord],
   [/^\/api\/grounds\/([^/]+)\/ground-staff$/,                "GET",  planner.workStaff],
+  // The strips of the square, and which one a match is on (db/234).
+  [/^\/api\/ground-strips$/,                                  "GET",  planner.strips],
+  [/^\/api\/grounds\/([^/]+)\/strips$/,                      "POST", planner.stripPut],
+  [/^\/api\/matches\/([^/]+)\/strip$/,                       "POST", planner.stripChoose],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
@@ -1986,6 +1990,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
 const NOT_PLATFORM_LOGGED = new Set([
   // The ground staff's log and the staff to enter it for (db/231): grounds, work and staff names; no child.
   planner.workList, planner.workStaff,
+  // The strips of a square and what was bowled on them (db/234): balls, dates and staff names; no child.
+  planner.strips,
   // The school office's numbers to check, and two of its records side by side (db/232): the office's question
   // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
   identityNumbers.school, identityNumbers.beside,
