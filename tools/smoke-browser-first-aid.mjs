@@ -415,8 +415,8 @@ try {
   let answer = () => {}; const held = new Promise((r) => { answer = () => r(null); }); let asked = 0;
   await f.page.route(`**/api/matches/${M}/first-aid`, async (r) => { asked++; const res = await r.fetch().catch(() => null); await held; await (res ? r.fulfill({ response: res }) : r.abort()).catch(() => {}); });
   await tid(f.page, "first-aid-open").click(); await until(async () => asked > 0); await back();
-  await tid(f.page, "header-account").click(); await tid(f.page, "header-signout").click();
-  ok("signed out, none is left", await until(async () => (await tid(f.page, "header-account").count()) === 0) && !(await named()));
+  await tid(f.page, "no-school-sign-out").click();
+  ok("signed out, none is left", await until(async () => (await tid(f.page, "no-school-sign-out").count()) === 0) && !(await named()));
   answer(); await afterReads(f.page, 1500);
   ok("nor does the answer that was on its way bring them back", asked > 0 && !(await named()));
   await leave(f, "the first-aider"); f = await aider();
