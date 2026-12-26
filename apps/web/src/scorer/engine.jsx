@@ -3901,14 +3901,14 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           bottom:`calc(${T.space.xs} + env(safe-area-inset-bottom))`,zIndex:150,width:`min(calc(100% - ${T.space.lg}), 440px)`,
           background:T.glass.film,backdropFilter:T.glass.blur,WebkitBackdropFilter:T.glass.blur,
           border:`1px solid ${T.glass.edge}`,borderRadius:T.radius.xl,padding:T.space.xs,
-          display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:T.space.xs,boxShadow:T.elevation.lg}}>
+          display:"grid",gridTemplateColumns:"repeat(4,minmax(min-content,1fr))",gap:T.space.xs,boxShadow:T.elevation.lg}}>
           {NAV.map(n=>{
             const active=activeTab===n.id;
             return (
               <button key={n.id} type="button" onClick={()=>setActiveTab(n.id)} className="pressBtn os-state"
                 aria-current={active?"page":undefined}
                 style={{minHeight:"44px",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"2px",
-                  padding:`0 ${T.space.xs}`,borderRadius:T.radius.lg,cursor:"pointer",border:"none",
+                  padding:"0 2px",borderRadius:T.radius.lg,cursor:"pointer",border:"none",
                   background:active?T.content.primary:"transparent",color:active?T.surface.canvas:T.content.secondary}}>
                 <span style={{fontSize:"16px",lineHeight:1}}><Icon name={n.icon}/></span>
                 <span style={{fontFamily:T.type.body,fontSize:"13px",fontWeight:600,lineHeight:1.2}}>{n.label}</span>
