@@ -20,7 +20,9 @@
 --      alone writes one, when one of them says so, and that takes the notices back.
 --    - Undone or put right on the pad, or he walks back in: taken back, quietly, as a
 --      correction (NOTIFICATIONS D18). The walking in itself undone: the same notice
---      returns, and no phone is told twice (D19).
+--      returns, and no phone is told twice (D19). Nor is a notice written twice: one
+--      stands for one person about one boy in one match, however often the pad says it.
+--      Retired again that day, the same notice returns.
 --    - Told within the hour or not at all: a pad that was out of signal does not send it
 --      hours after. The time is ours less how long the pad held it (app.sender_behind_ms,
 --      how far its clock is behind ours, as the server's route worked it out).
@@ -86,8 +88,8 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 /**
  * Make the notices of one match agree with its log. `p_new` is a retirement just taken, `p_off` when it was: that one
- * is told, and no other. For every boy who has retired hurt in it: he stands retired and nobody has said since, or his
- * notices are taken back.
+ * is told, and no other. For every boy who has retired hurt in it: he stands retired and nobody has said since he came
+ * off, or his notices are taken back.
  */
 CREATE OR REPLACE FUNCTION hurt_prompt_settle(p_match uuid, p_new text, p_off timestamptz) RETURNS void AS $$
 DECLARE m match%ROWTYPE; r record; t record; v uuid;
@@ -104,23 +106,26 @@ BEGIN
        WHERE b.match_id = p_match
          AND (b.kind = 'batters' OR (b.kind = 'retire' AND b.ball_type IS DISTINCT FROM 'W' AND b.payload ->> 'reason' = 'hurt'))
     )
-    SELECT p.id AS boy, p.school_id, s.idempotency_key AS key, s.server_ts AS since
+    SELECT p.id AS boy, p.school_id, s.idempotency_key AS key,
+           -- When he came off: for the one just taken, however long the pad kept it; for one before it, when it came in.
+           CASE WHEN s.idempotency_key = p_new THEN p_off ELSE s.server_ts END AS since
       FROM player p LEFT JOIN LATERAL (
         SELECT o.* FROM log o WHERE o.kind = 'retire' AND o.off = p.id::text AND o.counts
            AND NOT EXISTS (SELECT 1 FROM log i WHERE i.kind = 'batters' AND i.counts AND i.innings = o.innings AND i.seq > o.seq AND o.off = ANY (i.came_in))
          ORDER BY o.innings DESC, o.seq DESC LIMIT 1) s ON true
-     WHERE p.id::text IN (SELECT o.off FROM log o WHERE o.kind = 'retire')
+     -- By his key, not his text: a name typed on the pad is no key.
+     WHERE p.id = ANY (ARRAY(SELECT CASE WHEN o.off ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN o.off::uuid END FROM log o WHERE o.kind = 'retire'))
      ORDER BY p.id
   LOOP
     PERFORM pg_advisory_xact_lock(hashtextextended('hurt_off:' || p_match || r.boy, 0));     -- hurt_off_say()'s
     IF r.key IS NULL OR EXISTS (SELECT 1 FROM hurt_off h WHERE h.match_id = p_match AND h.player_id = r.boy
-                                   AND (h.received_at >= r.since OR (h.ended_at IS NULL AND h.back_at IS NULL))) THEN
+                                   AND (h.received_at >= r.since OR (h.back_at IS NULL AND (h.ended_at IS NULL OR h.ended_at >= r.since)))) THEN
       PERFORM hurt_prompt_done(p_match, r.boy);
     ELSIF r.key IS DISTINCT FROM p_new THEN
       -- He had walked back in, and that has been undone: what each of them was told is so again.
       FOR v IN SELECT DISTINCT ON (n.recipient_id) n.id FROM notification n
                 WHERE n.subject_person_id = r.boy AND n.subject_kind = 'match' AND n.subject_id = p_match AND n.kind = 'welfare'
-                  AND n.required_capability = 'medical.status.read' AND n.retracts_id IS NULL AND n.published_at >= r.since AND n.expires_at > now()
+                  AND n.required_capability = 'medical.status.read' AND n.retracts_id IS NULL AND n.retracted_at >= r.since AND n.expires_at > now()
                   AND NOT EXISTS (SELECT 1 FROM notification k WHERE k.subject_person_id = r.boy AND k.subject_kind = 'match' AND k.subject_id = p_match AND k.kind = 'welfare'
                                      AND k.required_capability = 'medical.status.read' AND k.retracts_id IS NULL AND k.retracted_at IS NULL AND k.recipient_id = n.recipient_id)
                 ORDER BY n.recipient_id, n.published_at DESC, n.id LOOP
@@ -145,6 +150,11 @@ BEGIN
          WHERE q.match_id = m.id AND q.player_id = r.boy AND NOT q.withdrawn AND e.school = r.school_id AND e.team IS NOT NULL
            AND NOT person_is_pupil(a.person_id) AND feature_enabled('injuries', e.school, a.person_id)
       LOOP
+        -- One a day for a person about a boy: the one that stands is left, and one taken back returns.
+        SELECT n.id INTO v FROM notification n WHERE n.subject_person_id = r.boy AND n.subject_kind = 'match' AND n.subject_id = m.id AND n.kind = 'welfare'
+           AND n.required_capability = 'medical.status.read' AND n.retracts_id IS NULL AND n.recipient_id = t.person_id AND n.expires_at > now()
+         ORDER BY n.retracted_at IS NOT NULL, n.published_at DESC, n.id LIMIT 1;
+        IF FOUND THEN PERFORM notification_unretract(v); CONTINUE; END IF;
         INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public,
                                   subject_kind, subject_id, subject_person_id, recipient_id, expires_at)
         VALUES (r.school_id, 'school', 'welfare', 'high', 'A batter came off hurt',
@@ -170,7 +180,7 @@ EXCEPTION WHEN OTHERS THEN
   -- A ball is never lost for want of a notice.
   RAISE WARNING 'hurt: a ball was saved without its notice (%)', SQLSTATE;
   RETURN NULL;
-END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp SET lock_timeout = '2s';   -- nor kept waiting for one
 CREATE OR REPLACE TRIGGER ball_event_hurt_prompt AFTER INSERT ON ball_event FOR EACH ROW
   WHEN (NEW.kind IN ('retire', 'batters', 'void')) EXECUTE FUNCTION hurt_prompt_watch();
 
@@ -235,3 +245,5 @@ BEGIN
     END IF;
   END LOOP;
 END $grants$;
+
+RESET lock_timeout;
