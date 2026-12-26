@@ -368,6 +368,11 @@ late for a match, confirming an address, and on from the start with a stop link.
 - **What it says.** That there is a notice, or how many, at which school, and
   whether one is about a match soon. D14's rule stands: no kind, title or child,
   and never which match.
+- **One email of another kind: a first-aider's** (db/243, Kameel, 26 Dec 2026: "Yes, by email the day before and that
+  morning, once the mail account exists"). It names the match, the ground, the time and an adult to report to, and no
+  child; and it goes to the address the school wrote down when it put them on, because most have no account. At most one
+  the day before and one on the day, unless the time or the ground changes. One refused for its
+  address, or that bounces, is told another way: a notice inside SCRBRD, and whoever put them on is asked to tell them.
 - **How many.** Everything a person has waiting goes in one email. An ordinary
   notice waits 15 minutes, then until 12 hours after her last email. A `high`
   one goes at once and takes the rest with it. After three days, never.

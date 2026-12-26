@@ -55,7 +55,8 @@ import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_SEEN, CORRECT_OWN_CHILD, previewWords, seenAsked } from "@scrbrd/policy/date-of-birth";
-import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { useSideChoices } from "../lib/useSides.js";
 import { WhoToRing } from "./family/childfile.jsx";
 import { PublicNameStaff } from "./publicname.jsx";
 import { GuardianLinks } from "./guardianlink.jsx";
@@ -218,9 +219,7 @@ function MoveSide({ player, teams, onMoved }) {
   const [to, setTo] = useState(player.team);
   const [said, setSaid] = useState({ text: "", bad: false });
   const [busy, setBusy] = useState(false);
-  const options = useMemo(
-    () => [...new Set([...teamsForLevel("school"), ...teams, player.team])].filter(Boolean).sort(compareTeams),
-    [teams, player.team]);
+  const options = useSideChoices(player.school, [...teams, player.team]);
   const move = async () => {
     setBusy(true); setSaid({ text: "", bad: false });
     try {
@@ -233,7 +232,7 @@ function MoveSide({ player, teams, onMoved }) {
     <div data-testid="edit-side">
       <label htmlFor={id} style={heading()}>Side</label>
       <select id={id} value={to} onChange={(e) => setTo(e.target.value)} style={field()} data-testid="edit-side-select">
-        {options.map((c) => <option key={c} value={c}>{teamLabel(c)}</option>)}
+        {options.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
       </select>
       <Go disabled={busy || to === player.team} onClick={move} testid="edit-side-save">Move him</Go>
       {said.text && <p role="alert" style={note(said.bad)}>{said.text}</p>}

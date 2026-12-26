@@ -8,7 +8,7 @@
  *   POST /api/first-aiders/:id/understood    first_aid_understood()
  *   POST /api/first-aiders/:id/take-off      first_aider_take_off()
  *   POST /api/first-aiders/:id/put-right    first_aider_put_right()   the safeguarding officer's: he may be put on again
- *   GET  /api/matches/:id/first-aiders       first_aiders_sheet()      who is down, to whoever puts one on
+ *   GET  /api/matches/:id/first-aiders       first_aiders_sheet()      who is down, to whoever puts one on; and how SCRBRD reminds each (db/243)
  *   POST /api/matches/:id/first-aiders       first_aider_put_on()      { schoolId, name, email, adult, reference?, issued?, expires?, seen? }
  *   GET  /api/schools/:id/first-aid-page     first_aid_page()          the safeguarding officer's page
  *   POST /api/schools/:id/first-aid-page     first_aid_page_answer()   { season, version, agree, sentence? }
@@ -80,7 +80,13 @@ export function firstAidRoutes({ pool, secret }) {
       return { ok: true };
     }),
     // Nobody else's to read, and said as an empty list: the page of a match asks for whoever might be one.
-    school: handle(async (client, req) => (await client.query("select first_aiders_sheet($1) as d", [id(req.params.id)])).rows[0]?.d ?? []),
+    school: handle(async (client, req) => {
+      const match = [id(req.params.id)];
+      const parts = (await client.query("select first_aiders_sheet($1) as d", match)).rows[0]?.d ?? [];
+      if (!parts.length) return parts;
+      const { rows } = await client.query(`select line_id as id, way, why, told_way as "toldWay", told_at as "toldAt" from first_aiders_reminded($1)`, match);
+      return parts.map((/** @type {any} */ s) => ({ ...s, down: s.down.map((/** @type {any} */ d) => ({ ...d, reminder: rows.find((/** @type {any} */ r) => r.id === d.id) ?? null })) }));
+    }),
     putOn: handle(async (client, req) => {
       const b = req.body || {};
       const r = (await client.query("select code, line_id from first_aider_put_on($1, $2, $3, $4, $5, $6, $7, $8, $9)",

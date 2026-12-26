@@ -12,6 +12,9 @@
  *      person confirms.
  *   4. An injury written while the two were one is on the list until she says whose.
  *   5. Add a player, refused for his number, now asks "Is this the same boy?".
+ *   6. One person in the office (db/243): she is told the principal is the second. It is
+ *      on his Today, from signing in, and he decides there and confirms the undo there. No
+ *      list or number of the office's opens to him. With no principal, she reads what is missing.
  *   Nothing past the edge, under 12px or tapped under 44px, in both themes. No page
  *   was sent a number, and no line of the server's holds one.
  *
@@ -151,6 +154,13 @@ const fits = async (page, what, roots) => {
   ok(`${what}: nothing past the edge, under 12px or tapped under 44px`, (await wide(page)) <= 0 && !f.small.length && !f.tiny.length, JSON.stringify([await wide(page), f]));
 };
 
+const until = async (f, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 200)); } return false; };
+/** Both themes, where the walk is asked for pictures ($WALK_SHOTS). */
+const shot = async (page, name, id) => {
+  if (!process.env.WALK_SHOTS) return;
+  await tid(page, id).first().evaluate((el) => el.scrollIntoView({ block: "start" })).catch(() => {});
+  await page.screenshot({ path: `${process.env.WALK_SHOTS}/${name}.png`, fullPage: false });
+};
 const cast = joinCast(q), I = cast.ids;
 const wait = (page, id, ms = 6000) => tid(page, id).first().waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
 const tap = async (page, id, n = 0) => { await tid(page, id).nth(n).click({ timeout: 5000 }); await page.waitForTimeout(600); };
@@ -246,6 +256,60 @@ try {
   ok("she picks his other record and reads the two", await wait(a.page, "join-ask") && (await tid(a.page, "same-number-record").count()) === 2);
   ok("and that his number has to be locked first", /SCRBRD has to lock this boy's number first/.test(await inner(a.page, "join-blocked")) && !(await tid(a.page, "join-send").count()), await inner(a.page, "join-blocked"));
   await fits(a.page, "from Add a player", '[data-testid="number-said"]');
+
+  group("6. One person in the office, and the principal");
+  await q(`alter table player disable trigger user`); await q(`update player set id_number = null where id = $1`, [I.old]); await q(`alter table player enable trigger user`);
+  await cast.inDoubt();
+  await q(`update role_assignment set active = false, valid_until = sa_today() where role = 'schooladmin' and person_id = (select id from app_user where email = $1)`, [SECOND]);
+  const HEAD = "principal@example.invalid";
+  /** Signed in afresh, as the next time the app is opened. */
+  const again = async (s, email) => { await s.page.reload({ waitUntil: "networkidle" }); await signIn(s.page, email); };
+  const asks = async () => {
+    await again(a, OFFICE); await numbers(a.page);
+    await row(a.page).getByText("See the two records").click(); await wait(a.page, "same-number"); await tap(a.page, "same-boy"); await wait(a.page, "join-ask");
+    await tap(a.page, "join-swap"); await a.page.waitForTimeout(800);
+    const said = await inner(a.page, "join-second");
+    await tid(a.page, "join-kept-name").fill("Admission form, Walker Dhlamini"); await tid(a.page, "join-kept-on").fill("2026-01-12");
+    await tid(a.page, "join-joined-name").fill("Admission form, W Dlamini 2025"); await tid(a.page, "join-joined-on").fill("2025-01-14");
+    await tap(a.page, "join-send"); await wait(a.page, "join-asked"); await afterReads(a.page, 800);
+    return said;
+  };
+  const first = await asks();
+  ok("she reads that the principal is the second person", /One person holds the office's job at your school on SCRBRD, so the principal is the second person\. SCRBRD asks the principal\./.test(first), first);
+  await fits(a.page, "asked, for the principal", '[data-testid="record-joins"]');
+  const h = await open({ theme: "daylight" }); sittings.push(h);
+  ok("the principal signs in", await signIn(h.page, HEAD));
+  ok("it is on Today", await wait(h.page, "ask-open-join_decide") && /Two records may be one boy: you decide[\s\S]*one person holds the office's job/.test(await inner(h.page, "asks-mine")), await inner(h.page, "asks-mine"));
+  await tap(h.page, "ask-open-join_decide"); await wait(h.page, "join-open"); await tap(h.page, "join-open");
+  ok("the two records, where he is", await wait(h.page, "join-decide") && await until(async () => (await tid(h.page, "same-number-record").count()) === 2), await inner(h.page, "joins-for-me"));
+  await type(h.page, "join-number-kept", HIS); await type(h.page, "join-number-joined", TWINS);
+  await tid(h.page, "join-seen-kept").check(); await tid(h.page, "join-seen-joined").check();
+  await fits(h.page, "the principal deciding", '[data-testid="asks-mine"]'); await shot(h.page, "principal-decides", "joins-for-me");
+  await tap(h.page, "join-yes"); await wait(h.page, "join-row-said");
+  ok("a twin's number is refused to him too", /cannot be joined/.test(await inner(h.page, "join-row-said")), await inner(h.page, "join-row-said"));
+  await type(h.page, "join-number-kept", HIS); await type(h.page, "join-number-joined", HIS); await tap(h.page, "join-yes");
+  ok("joined, and nothing waits for him", await wait(h.page, "joins-for-me-done") && /That is answered\.[\s\S]*Nothing waits for you here now/.test(await inner(h.page, "joins-for-me")), await inner(h.page, "joins-for-me"));
+  const his = async (path) => (await fetch(API + path, { headers: { authorization: `Bearer ${(await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: HEAD, deviceId: "device-join-head" }) })).json()).token}` } })).status;
+  ok("no list, number or pair of the office's opens to him", await his(`/api/schools/${SCHOOL}/identity-numbers`) === 403 && await his(`/api/players/${I.kept}/record-join?other=${I.old}`) === 403 && await his(`/api/players/${I.kept}/identity-number/beside?other=${I.old}`) === 403,
+    [await his(`/api/schools/${SCHOOL}/identity-numbers`), await his(`/api/players/${I.kept}/record-join?other=${I.old}`), await his(`/api/players/${I.kept}/identity-number/beside?other=${I.old}`)].join());
+  await again(a, OFFICE); await numbers(a.page);
+  ok("she reads who decided", /asked and .*Mkhize decided/.test(await inner(a.page, "join-stands")), await inner(a.page, "join-stands"));
+  await tap(a.page, "join-undo"); await tid(a.page, "join-undo-why").selectOption("not_sure"); await tap(a.page, "join-undo-ask"); await afterReads(a.page, 800);
+  ok("the undo waits for the principal too", /the principal is the second person/.test(await inner(a.page, "join-second")), await inner(a.page, "record-joins"));
+  await again(h, HEAD);
+  await wait(h.page, "ask-open-join_undo"); await tap(h.page, "ask-open-join_undo");
+  ok("he reads what an undo leaves", await wait(h.page, "join-undo-confirm") && /pick him again/.test(await inner(h.page, "join-not-put-back")));
+  await fits(h.page, "the principal undoing", '[data-testid="asks-mine"]'); await shot(h.page, "principal-undoes", "joins-for-me");
+  await tap(h.page, "join-undo-confirm");
+  ok("undone", await wait(h.page, "joins-for-me-done") && (await q(`select state from player_join where kept_id = $1 order by asked_at desc limit 1`, [I.kept]))[0].state === "undone");
+  await go(h.page, "staff");
+  ok("People shows him no identity numbers", (await tid(h.page, "identity-numbers").count()) === 0);
+  await q(`update app_user set active = false where email = $1`, [HEAD]);
+  try {
+    const none = await asks();
+    ok("one person in the office and no principal: she reads that it takes two, and who can add one", /Nobody else at your school can be the second person yet, and it always takes two[\s\S]*Ask SCRBRD's owner to add a second person to the office, or the principal/.test(none), none);
+    await fits(a.page, "nobody to decide", '[data-testid="record-joins"]'); await shot(a.page, "nobody-second", "record-joins");
+  } finally { await q(`update app_user set active = true where email = $1`, [HEAD]); }
 
   group("Nothing gave the number away");
   for (const s of sittings) {

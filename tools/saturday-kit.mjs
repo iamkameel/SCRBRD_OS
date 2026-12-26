@@ -110,6 +110,8 @@ export const onPurpose = [];
 /** The match, and the person whose job is running: read by the walks, set here alone. @type {any} */
 export let M = "", now = null;
 let shotN = 0;
+/** Somebody whose first sign-in is with a code the office or the owner gave: person -> { email, code }. A walk sets it before his first job. @type {Record<string, { email: string, code: string }>} */
+export const withCode = {};
 async function person(p) {
   if (P[p]) return P[p];
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: "Africa/Johannesburg", locale: "en-ZA", reducedMotion: "reduce" });
@@ -123,7 +125,8 @@ async function person(p) {
   await page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
   const start = page.locator("button:not([disabled])", { hasText: /Get Started|Log In/ }).first();
   if (await start.count()) await start.click().catch(() => {});
-  await page.locator("#login-email").fill(emailOf(p));
+  await page.locator("#login-email").fill(withCode[p]?.email ?? emailOf(p));
+  if (withCode[p]) await page.locator("#login-password").fill(withCode[p].code);
   await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click();
   await page.waitForSelector('[data-testid="os-main"]', { timeout: 25000 });
   await afterReads(page, 1200);

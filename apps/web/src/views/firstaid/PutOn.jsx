@@ -3,6 +3,7 @@ import { D, textOn } from "../../design/tokens.js";
 import { Btn, Card, Input } from "../../ui/primitives.jsx";
 import { api } from "../../lib/api.js";
 import { lockedAct } from "../../lib/secondStep.js";
+import { emailedWords, reminderWords } from "../../lib/firstAid.js";
 
 /**
  * "First-aider" on a fixture (db/239): an adult put on for this match, two at the most for each school, by the school's director of sport or sports
@@ -63,7 +64,7 @@ export function FirstAiders({ match, ask = false }) {
   };
   const off = async (/** @type {any} */ d) => {
     setBusy(true); setBad(""); setDone("");
-    try { await api(`/api/first-aiders/${d.id}/take-off`, { method: "POST", body: {} }); setDone(`${d.name} is off.`); setSure(""); await load(); }
+    try { await api(`/api/first-aiders/${d.id}/take-off`, { method: "POST", body: {} }); setDone(`${d.name} is off.${emailedWords(d)}`); setSure(""); await load(); }
     catch (/** @type {any} */ e) { setBad(refused(e?.code, d.name, "")); } finally { setBusy(false); }
   };
   const tick = (/** @type {string} */ key, /** @type {string} */ label) => (
@@ -98,6 +99,8 @@ export function FirstAiders({ match, ask = false }) {
                     : !d.certified ? <p style={words}>{`${d.name} has no first-aid certificate on record that is valid on ${last}, so can't open the screen. Take them off, and put them on again with a certificate that is.`}</p>
                       : <p style={words}>First-aid certificate runs out {dayWords(d.expires)}, seen by {d.seenBy}.</p>}
                 {d.usable && !d.moved && <p style={words}>{d.signedIn ? "Sees this match on their phone from two hours before the start." : `Tell them to sign in with Google, or an emailed link, as ${d.email}, on the phone they will carry. Their screen opens two hours before the start.`}</p>}
+                {(match.calledOff || match.status === "postponed") && emailedWords(d) && <p data-testid="first-aider-tell-off" style={{ ...words, fontWeight: 600 }}>The match is off.{emailedWords(d)}</p>}
+                {!s.over && d.usable && !d.moved && d.certified && reminderWords(d) && <p data-testid="first-aider-reminder" style={{ ...words, fontWeight: reminderWords(d)?.alert ? 600 : 400 }}>{reminderWords(d)?.text}</p>}
                 {!s.over && (sure === d.id
                   ? <div role="group" aria-label="Confirm" style={{ display: "grid", gap: "8px" }}><p style={words}>Take {d.name} off? The coach is told on the day.</p>
                       <div style={{ display: "flex", gap: "8px" }}><Btn size="sm" variant="ghost" disabled={busy} onClick={() => setSure("")}>Keep</Btn><Btn size="sm" disabled={busy} onClick={() => off(d)} data-testid="first-aider-off-yes">Take off</Btn></div></div>

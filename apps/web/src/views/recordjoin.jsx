@@ -2,12 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { NO_NUMBER, numberBody } from "../lib/identityNumber.js";
-import { boyWords, closingWords, entryWords, joinDay, joinSaid, leftToSort, lookAgainWords, notPutBack, standsWords, UNDO_WHY, UNDO_WORDS } from "../lib/recordJoin.js";
+import { boyWords, closingWords, entryWords, joinDay, joinSaid, leftToSort, lookAgainWords, notPutBack, secondWords, standsWords, UNDO_WHY, UNDO_WORDS, waitsForMe } from "../lib/recordJoin.js";
+import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
+import { Covered } from "../ui/covered.jsx";
 import { NUMBER_PARTS, NumberFields, RecordPair } from "./identitynumber.jsx";
 
 /**
  * Two records of one boy, on the office's screens (db/236). One person asks,
- * another decides with his document in her hand, and it can be undone. Nothing of
+ * another decides with his document in her hand, and it can be undone. Where the
+ * school has one office person its principal is the other (db/243), from Today and
+ * from nowhere else: JoinsForMe. Nothing of
  * his health, his conduct or a mark on his name is drawn, and no typed number is
  * kept past the send. Floors: 12px text, 44px taps.
  */
@@ -64,7 +68,7 @@ export function JoinAsk({ a, b = null, school = null, onAsked }) {
     api(`/api/players/${enc(keep)}/record-join?other=${enc(shut)}`).then((r) => { if (!off) setSheet(r); }).catch((e) => { if (!off) setSaid(joinSaid(e)); });
     return () => { off = true; };
   }, [keep, shut]);
-  if (done) return <p role="status" data-testid="join-asked" style={strong()}>Asked. A second person of the office must decide, with his document in front of them. It waits under Identity numbers for 14 days.</p>;
+  if (done) return <p role="status" data-testid="join-asked" style={strong()}>Asked. {secondWords(sheet?.second)} They need his document in front of them. It waits under Identity numbers for 14 days.</p>;
   if (!other) return <PickOther school={school} not={a} onPick={setOther}/>;
   if (!sheet) return said ? <p role="alert" style={note(true)}>{said}</p> : <p style={note()}>Reading the two records…</p>;
   const rec = sheet.records, blocked = sheet.blocked ? joinSaid({ code: sheet.blocked, data: { said: sheet.said } }) : null;
@@ -85,6 +89,7 @@ export function JoinAsk({ a, b = null, school = null, onAsked }) {
     {here.length !== 1 && <Act plain onClick={() => { setKeep(shut); setSaid(""); }} data-testid="join-swap">Keep the other one instead</Act>}
     {blocked ? <p role="alert" data-testid="join-blocked" style={note(true)}>{blocked}</p> : <>
       <p style={note()}>{closingWords(rec[1].fullName)}</p>
+      <p data-testid="join-second" style={note(sheet.second === "nobody")}>{secondWords(sheet.second)}</p>
       <p style={{ ...heading(), marginTop: "12px" }}>The paper for each record</p>
       <Line words={sheet.parentForm ? `${rec[0].fullName}: who signed the parent's form` : `${rec[0].fullName}: his admission form`} value={f.keptName} onChange={set("keptName")} testid="join-kept-name"/>
       <Line words="Signed on" type="date" value={f.keptOn} onChange={set("keptOn")} testid="join-kept-on"/>
@@ -177,9 +182,9 @@ function JoinRow({ j, school, onChanged }) {
     <p style={strong()}>{pair}</p>
     {j.state === "asked" && !over && <>
       <p style={note()}>{j.askedBy} asked on {joinDay(j.askedOn)}: are these one boy?</p>
-      {j.askedByMe ? <><p style={note()}>A second person of the office decides. Ask a colleague to open it on their own sign-in.</p>
+      {j.askedByMe ? <><p data-testid="join-second" style={note(j.second === "nobody")}>{secondWords(j.second)}</p>
         <Act plain disabled={busy} onClick={() => act("decide", { answer: "withdraw" })} data-testid="join-withdraw">Take it back</Act></>
-        : j.mayDecide ? !open && <Act onClick={() => setOpen(true)} data-testid="join-open">Decide</Act> : <p style={note()}>Another person of the office must decide this one.</p>}
+        : j.mayDecide ? !open && <Act onClick={() => setOpen(true)} data-testid="join-open">Decide</Act> : <p style={note()}>Another person must decide this one. {secondWords(j.second)}</p>}
       {open && <Decide j={j} school={school} act={act} busy={busy}/>}
     </>}
     {standing && <>
@@ -189,7 +194,7 @@ function JoinRow({ j, school, onChanged }) {
         <p style={note()}>{j.undo.by} asked to undo it: {String(UNDO_WHY[/** @type {keyof typeof UNDO_WHY} */ (j.undo.why)] ?? "").toLowerCase()}.</p>
         {j.mayDecide && !j.undo.mine && <><p style={note()}>{UNDO_WORDS}</p><NotPutBack j={j}/></>}
         {j.mayDecide && !j.undo.mine && <Act disabled={busy} onClick={() => act("undo", { confirm: true })} data-testid="join-undo-confirm">Undo the join</Act>}
-        {j.undo.mine && <p style={note()}>A second person of the office must confirm it.</p>}
+        {j.undo.mine && <p data-testid="join-second" style={note(j.second === "nobody")}>{j.second === "office" || !j.second ? "A second person of the office must confirm it. SCRBRD asks them." : secondWords(j.second)}</p>}
         {j.mayDecide && <> <Act plain disabled={busy} onClick={() => act("undo", { leave: true })} data-testid="join-undo-leave">Leave them joined</Act></>}
       </> : j.mayDecide && (open ? <>
         <label style={label()}>Why undo it?
@@ -225,5 +230,33 @@ export function RecordJoins({ school, player = null, nonce = 0, onChanged }) {
     <p style={{ ...strong(), marginTop: "12px" }}>{player ? "His two records" : "Two records, one boy"}</p>
     {!data.kept && <p data-testid="join-not-kept" style={note(true)}>{joinSaid({ code: "numbers_not_kept_yet" })}</p>}
     <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{all.map((/** @type {any} */ j) => <JoinRow key={`${j.id} ${j.state}`} j={j} school={school} onChanged={changed}/>)}</ul>
+  </div>;
+}
+
+/**
+ * What waits for the reader as the second person, on Today under "SCRBRD is asking you": of the office, or the principal
+ * where one person holds its job (db/243). The request, the two records and the answer, and no other screen of the office's.
+ * @param {{ school: string }} p
+ */
+export function JoinsForMe({ school }) {
+  const [state, setState] = useState(/** @type {{ joins?: any[], kept?: boolean, step?: any, bad?: boolean }} */ ({}));
+  const [turn, setTurn] = useState(0);
+  const [did, setDid] = useState(false);
+  useEffect(() => {
+    let off = false;
+    api(`/api/schools/${enc(school)}/record-joins`)
+      .then((r) => { if (!off) setState(isCovered(r) ? { step: stepOf(r) } : { joins: (r?.joins ?? []).filter(waitsForMe), kept: r?.kept }); })
+      // Not the reader's any more: somebody else has joined the office since, or it was answered.
+      .catch((e) => { if (!off) setState(stepNeeded(e) ? { step: stepNeeded(e) } : e?.status === 403 ? { joins: [] } : { bad: true }); });
+    return () => { off = true; };
+  }, [school, turn]);
+  if (state.step) return <Covered step={state.step} compact onRetry={() => setTurn((n) => n + 1)} testId="joins-for-me-covered"/>;
+  if (state.bad) return <p role="alert" style={note(true)}>This could not be read. Try again.</p>;
+  if (!state.joins) return <p style={note()}>Reading the request…</p>;
+  return <div data-testid="joins-for-me">
+    {did && <p role="status" data-testid="joins-for-me-done" style={strong()}>That is answered.</p>}
+    {!state.joins.length && <p style={note()}>Nothing waits for you here now.</p>}
+    {state.joins.length > 0 && state.kept === false && <p style={note(true)}>{joinSaid({ code: "numbers_not_kept_yet" })}</p>}
+    <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{state.joins.map((j) => <JoinRow key={`${j.id} ${j.state}`} j={j} school={school} onChanged={() => { setDid(true); setTurn((n) => n + 1); }}/>)}</ul>
   </div>;
 }

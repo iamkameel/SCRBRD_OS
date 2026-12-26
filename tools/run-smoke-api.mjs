@@ -437,6 +437,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-first-aid",
   // The same on a phone at 390: the parent, the office, the physio, the director and the owner.
   "browser-asks",
+  // A school asked for becomes a school (db/241): the owner adds it, its first office person signs in with the code.
+  "browser-new-school",
+  // The school's own sides (db/242): added several at once, a coach named, an empty side picked, one retired and brought back.
+  "browser-sides",
   // The age rule (db/240): the office moves a boy over his side's group, the coach is refused one in words, the pad says nothing.
   "browser-ages",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
@@ -1035,6 +1039,10 @@ const WEIGHTS = {
   "browser-first-aid": 200,
   // Not yet measured on CI: about 60 s locally (26 Dec 2026), six sign-ins.
   "browser-asks": 110,
+  // Not yet measured on CI: about 40 s locally (27 Dec 2026), three sign-ins.
+  "browser-new-school": 80,
+  // Not yet measured on CI: about 45 s locally (27 Dec 2026), four sign-ins.
+  "browser-sides": 90,
   // Not yet measured on CI: about 60 s locally (26 Dec 2026), five sign-ins.
   "browser-ages": 110,
   "browser-identity-number": 90,
