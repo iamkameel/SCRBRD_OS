@@ -159,7 +159,7 @@ const basicPad = async () => {
 const openMenu = async (item) => { await tap("pad-menu"); await tap(item); await page.waitForTimeout(300); };
 const closeSheet = async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(400); };
 /** A run key on the Basic pad, by its test id. */
-const score = async (v) => { await tap(`run-${v}`, 3000); await page.waitForTimeout(150); };
+const score = async (v) => { await tap((v ? `run-${v}` : "key-dot"), 3000); await page.waitForTimeout(150); };
 
 /** The Batting Order sheet: Michaelhouse is typed, as a real opposition is. */
 let batterNo = 0;

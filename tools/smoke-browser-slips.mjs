@@ -61,7 +61,7 @@ const tap = async (/** @type {string} */ id) => { await tid(id).first().tap({ ti
 const words = async (/** @type {RegExp | string} */ t, root = "") => { await page.locator(`${root} button:not([disabled])`, { hasText: t }).first().tap({ timeout: 6000 }); await page.waitForTimeout(450); };
 const sheet = (/** @type {RegExp | string} */ t) => words(t, '[role="dialog"]');
 const menu = async (/** @type {string} */ id) => { await tap("pad-menu"); await tap(id); if (await has("pad-menu-panel")) await tap("pad-menu"); };
-const runs = async (/** @type {number[]} */ ...ns) => { for (const n of ns) await tap(`run-${n}`); };
+const runs = async (/** @type {number[]} */ ...ns) => { for (const n of ns) await tap((n ? `run-${n}` : "key-dot")); };
 let shots = 0;
 const shot = async (/** @type {string} */ n) => { if (process.env.SLIPS_SHOTS) await page.screenshot({ path: join(process.env.SLIPS_SHOTS, `${String(++shots).padStart(2, "0")}-${n.replace(/\W+/g, "-")}.png`) }); };
 /** The book as the board has it: the score, the overs, both batters and who is on strike, the bowler, the over. A moment's flash is not the book. */
@@ -118,6 +118,7 @@ try {
     await sheet(`${o} A`); await sheet(`${o} B`); await sheet(`${b} A`);
     if (await has("bowler-confirm")) await tap("bowler-confirm");
   };
+  await tap("pad-menu");
   ok("the pad names it, before a ball", /Undo: the toss/.test(await tid("opening-back").first().innerText().catch(() => "")));
   await tap("opening-back"); await tap("opening-back-confirm");
   ok("the toss again, his answer in it", await tid("toss-won-home").getAttribute("aria-checked") === "true" && await tid("toss-decision-bat").getAttribute("aria-checked") === "true");
@@ -153,21 +154,20 @@ try {
   await tap("key-undo"); await tap("scoring-blocked-fix"); await sheet("Bravo C");
   ok("the wrong bowler: ...and the right one has the ball", /Bravo C 0\/0/.test(await book()), await book());
 
-  group("Three steps");
+  group("The shot, the place and the runs on one screen");
   await menu("pad-basic-scoring");
-  await tap("shot-drive"); await wayBack("the wrong shot", "key-undo", /Undo this ball/); await tap("key-undo");
-  ok("the wrong shot: ...and he is asked the shot again", await has("phase-shot"));
-  await slip("the wrong runs, runs only", "key-undo", /Undo 3 to Alpha A/, async () => { await tap("shot-runs-only"); await runs(3); });
+  await tap("shot-drive"); await wayBack("the wrong shot", "key-undo", /Undo[: ]+start this ball again, Drive|Undo\s+Drive/); await tap("key-undo");
+  ok("the wrong shot: ...and nothing is chosen", await tid("one-pad").getAttribute("data-ball") === "new");
+  await slip("the wrong runs, runs only", "key-undo", /Undo 3 to Alpha A/, async () => { await runs(3); });
 
   group("Full capture");
   await menu("pad-pro-mode");
-  await words(/Over the Wicket/);
-  await tap("pro-shot-skip");
-  await wayBack("Skip shot, at the foot of the list", "pro-undo", /Undo: Bravo C to bowl/);
+  await tid("pad-approach").locator("button").first().tap();
+  await wayBack("full capture, before the ball", "key-undo", /Undo:? Bravo C to bowl/);
   const field = async () => { const box = await page.locator(".pro-score-grid svg").evaluateAll((all) => { const r = all.map((s) => s.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0]; return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.4, in: r.top >= 0 && r.top < window.innerHeight }; });
     ok("...and the field it asks for next is there too", box.in, JSON.stringify(box)); await page.touchscreen.tap(box.x, box.y); await page.waitForTimeout(500); };
-  await slip("the wrong runs", "pro-undo", /Undo: 3 to Alpha A/, async () => { await field(); await tap("pro-run-3"); });
-  await slip("the wrong boy, from Bat Order", "pro-undo", /Undo: Alpha E in/, async () => { await words(/Bat Order/); await sheet("Alpha E"); });
+  await slip("the wrong runs", "key-undo", /Undo:? 3 to Alpha A/, async () => { await field(); await tap("run-3"); });
+  await slip("the wrong boy, from Bat Order", "key-undo", /Undo:? Alpha E in/, async () => { await tap("pad-more"); await words(/Bat Order/); await sheet("Alpha E"); });
 
   group("The chase");
   await menu("pad-pro-mode"); if (!(await has("basic-pad"))) await menu("pad-basic-scoring");

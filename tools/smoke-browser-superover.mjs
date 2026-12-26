@@ -182,7 +182,7 @@ async function ball(v) {
   await fillCrease();
   await basicPad();
   if (v === "W") { await tap("key-wicket"); await tap("wicket-confirm"); }
-  else await tap(`run-${v}`);
+  else await tap((v ? `run-${v}` : "key-dot"));
   await page.waitForTimeout(250);
 }
 const balls = async (vs) => { for (const v of vs) await ball(v); };

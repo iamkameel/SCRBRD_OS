@@ -317,8 +317,8 @@ function useGridFit() {
       if (document.documentElement.scrollHeight <= innerHeight + 1 || el.clientWidth < 7 * 44 + 6 * 2) return;
       el.setAttribute("data-tight", "");
       const word = document.createRange();
-      const near = (/** @type {Element} */ w) => { word.selectNodeContents(w); return word.getBoundingClientRect().width > w.clientWidth - 5; };
-      if ([...el.querySelectorAll(".shot-word")].some(near)) el.setAttribute("data-squeeze", "");
+      const fits = Math.min(...[...el.querySelectorAll(".shot-word")].map((w) => { word.selectNodeContents(w); return (w.clientWidth - 5) / word.getBoundingClientRect().width; }));
+      if (fits < 1) { el.setAttribute("data-squeeze", ""); el.style.setProperty("--squeeze", String(Math.max(0.72, fits))); }
     };
     fit();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;

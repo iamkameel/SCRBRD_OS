@@ -206,7 +206,7 @@ try {
   // Each pick is drawn before the next tap: the list shortens under the finger.
   for (const id of [A, B, ...mates]) {
     await at(c.page, `pick-xi-${id}`).tap({ timeout: 5000 });
-    await c.page.locator(`[data-testid="pick-xi-${id}"][aria-pressed="true"]`).waitFor({ timeout: 5000 });
+    await at(c.page, `pick-open-${id}`).waitFor({ timeout: 5000 });
   }
   await at(c.page, "pick-order").scrollIntoViewIfNeeded().catch(() => {});
   await shot(c.page, "coach-batting-order");

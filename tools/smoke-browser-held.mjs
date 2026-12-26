@@ -348,7 +348,7 @@ try {
   ok("Refused 3: the second bowler and both balls after him", /Refused 3/.test(await pill()), await pill());
   ok("...the five legal balls went through", (await serverLog()).ids.length === s2.ids.length + 5);
 
-  await tap("open-handover");
+  await tap("pad-menu"); await tap("open-handover");
   ok("the handover sheet warns that refused events are held", await tid("handover-held-warning").count() === 1);
   ok("...and does not block: the handover can still be armed", await page.locator('[data-testid="handover-arm"]:not([disabled])').count() === 1);
   await tap("handover-held-review");

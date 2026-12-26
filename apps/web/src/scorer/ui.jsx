@@ -13,9 +13,9 @@ export const padCss = () => `
        browser shows (dvh: 100vh on a phone is the height with its bars gone,
        so a page that tall always scrolls); the score tab's last box grows to
        fill it, and the grid of shots takes up what is spare. */
-    .pad-page{--pad-tabs-h:48px;--pad-row-gap:4px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
+    .pad-page{--pad-tabs-h:48px;--pad-foot:3px;--pad-row-gap:4px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
       padding-bottom:calc(var(--pad-tabs-h) + env(safe-area-inset-bottom))}
-    .pad-layout{flex:1 0 auto;width:100%;display:flex;flex-direction:column;gap:var(--pad-row-gap);padding:4px 8px 3px;max-width:640px;margin:0 auto}
+    .pad-layout{flex:1 0 auto;width:100%;display:flex;flex-direction:column;gap:var(--pad-row-gap);padding:4px 8px var(--pad-foot);max-width:640px;margin:0 auto}
     /* The board is pinned and always whole (DESIGN_DIRECTION §3.4 Flow B 1):
        under the title bar, over everything that scrolls, on every tab. The
        head's own box steps aside (display: contents) so the pin's sticky
@@ -69,7 +69,7 @@ export const padCss = () => `
     @media(max-width:389px){.one-grid{--shot-type:12px}}
     .one-grid[data-tight]{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;--shot-type:12px;--nowhere:1;letter-spacing:-.02em}
     /* Larger letters in seven columns: the words are set narrower, never cut, never smaller. */
-    .one-grid[data-squeeze] .shot-word{transform:scaleX(.84)}
+    .one-grid[data-squeeze] .shot-word{transform:scaleX(var(--squeeze,1))}
     /* On a field this small only its sides and its ends are named: the place itself is said under it, as the finger moves. */
     .one-field [data-rim]{display:none}
     @container (min-width:260px){.one-field [data-rim]{display:inline}}
@@ -82,10 +82,11 @@ export const padCss = () => `
        which has no height to give. */
     .pad-dock{display:grid;gap:var(--pad-row-gap)}
     @media(max-width:880px) and (min-height:481px){
-      .pad-dock{position:sticky;bottom:calc(var(--pad-tabs-h) + 3px + env(safe-area-inset-bottom));z-index:10;background:${T.surface.canvas};box-shadow:0 0 0 3px ${T.surface.canvas}}
+      .pad-dock{position:sticky;bottom:calc(var(--pad-tabs-h) + var(--pad-foot) + env(safe-area-inset-bottom));z-index:10;background:${T.surface.canvas};box-shadow:0 0 0 3px ${T.surface.canvas}}
     }
     /* Room to spare: every key takes some of it. */
     @media(min-height:720px){
+      .pad-page{--pad-foot:16px}
       .one-pad{--pad-key-h:48px;--pad-dot-h:54px;--pad-row-gap:6px}
       .one-runs .pressBtn{min-height:54px!important}
       .pad-score{padding:8px 14px}

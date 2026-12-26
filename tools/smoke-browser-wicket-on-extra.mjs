@@ -391,11 +391,11 @@ try {
   await tap("pad-menu"); await tap("pad-pro-mode");
   await page.waitForTimeout(500);
   const rowsAt = (await serverLog(0)).rows.length;
-  ok("the pro hub offers WIDE", await click(/^WIDE$/, 3000));
+  await tap("key-wide");
+  ok("full capture has the pad's own Wide", await tid("extra-panel").getAttribute("data-kind") === "Wd");
   ok("...which asks the runs taken and whether anyone was out, recording nothing yet",
-     await tid("wd-run-2").count() === 1 && await tid("wd-wicket-yes").count() === 1 && (await serverLog(0)).rows.length === rowsAt);
-  await tap("wd-run-2");
-  await tap("wd-confirm");
+     await tid("extra-run-2").count() === 1 && await tid("extra-wicket").count() === 1 && (await serverLog(0)).rows.length === rowsAt);
+  await tap("extra-run-2");
   const pw = await agree("after a Pro Mode wide with two runs");
   const pwRow = pw.rows.filter((r) => r.kind === "ball").at(-1);
   ok("the server stored the wide with its two runs, and no wicket", pwRow?.ball_type === "Wd" && pwRow?.value === 2 && !pwRow?.dismissal,
@@ -404,10 +404,9 @@ try {
      && pw.inn.extras.wide === st.inn.extras.wide + 3 && nel(pw.inn)?.runs === nel(st.inn).runs + 3 && nel(pw.inn)?.wides === nel(st.inn).wides + 1, boardOf(pw.inn));
 
   const out3 = pw.inn.striker;
-  ok("WIDE again", await click(/^WIDE$/, 3000));
-  await tap("wd-wicket-yes");
-  ok("...a wicket on it moves on to the wicket sheet", /Next: the wicket/.test(await tid("wd-confirm").innerText().catch(() => "")));
-  await tap("wd-confirm");
+  await tap("key-wide"); await tap("extra-wicket");
+  ok("...a wicket on it moves on to the wicket sheet", /then the wicket/.test(await tid("extra-run-0").getAttribute("aria-label") ?? ""));
+  await tap("extra-run-0");
   ok("the wicket sheet opens, off a wide", /Off a wide: /.test(await tid("wicket-off-extra").innerText().catch(() => "")));
   const proModes = await modesOffered();
   ok(`...offering only Law 22.9's ways out, as on the pad (${proModes})`, proModes === "hit_wicket,obstructing_field,run_out,stumped");
@@ -426,7 +425,7 @@ try {
      && /^st /.test(ps.inn.batsmen.find((b) => b.id === out3)?.dismissal ?? "") && nel(ps.inn)?.wickets === 2 && nel(ps.inn)?.wides === nel(st.inn).wides + 2,
      boardOf(ps.inn));
   ok("...the fall of wickets adds 8-3 at 0.2", ps.inn.fow.map((f) => `${f.runs}-${f.wickets}@${f.overs}`).join(" ") === "3-1@0.1 4-2@0.2 8-3@0.2", JSON.stringify(ps.inn.fow));
-  await click(/FOCUS MODE/i, 3000);
+  await tid("pad-menu").click({ timeout: 3000 }); await tid("pad-pro-mode").click({ timeout: 3000 }); await page.waitForTimeout(300);
   await page.locator("button", { hasText: /^\s*Cards$/ }).first().click({ timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(600);
   const proCards = await text();

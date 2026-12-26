@@ -270,7 +270,7 @@ try {
 
   group("The speaker button, on the scoring screen");
   const mute = await at("pad-sound");
-  const word = await a.tid("pad-sound").locator("span span").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const word = await a.tid("pad-sound").locator("span").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   ok("one key, 44 by 44 or more, its word 12px or more", mute.width >= 44 && mute.height >= 44 && word >= 12, JSON.stringify([mute, word]));
   ok("...named for a screen reader", (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: taps and voice. Change it");
   const roomy = () => a.page.evaluate(() => {
@@ -446,7 +446,7 @@ try {
 
   group("D. A handover: the phone that takes over");
   await b.page.setViewportSize({ width: 1280, height: 800 });
-  await b.tap("open-handover");
+  await b.tap("pad-menu"); await b.tap("open-handover");
   await b.tap("handover-arm");
   await b.tid("handover-code").waitFor({ timeout: 8000 });
   const code = (await b.tid("handover-code").innerText()).trim();

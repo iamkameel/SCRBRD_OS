@@ -286,6 +286,7 @@ try {
   ok("A holds the token", sess0?.state === "active");
 
   group("A arms the handover, closes the sheet, and loses its signal");
+  await tid(A.page, "pad-menu").click({ timeout: 3000 });
   await tid(A.page, "open-handover").first().click({ timeout: 3000 });
   await A.page.waitForTimeout(300);
   await tid(A.page, "handover-arm").click({ timeout: 3000 }).catch(() => {});

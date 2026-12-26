@@ -27,7 +27,7 @@ const startOf = async (m) => (await q(`select to_char(starts_at at time zone 'Af
 /** One run key, and its ball with the server. */
 async function ball(page, inn, r, n) {
   await padReady(page);
-  await tap(`#run-${r}`);
+  await tap((r ? `#run-${r}` : "#key-dot"));
   if (!(await until(async () => legal(await balls(), inn) === n))) throw new Error(`ball ${n} of innings ${inn + 1} did not reach the server`);
 }
 /** A list on the DSO's screen, by its label's id. */

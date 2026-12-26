@@ -369,13 +369,14 @@ try {
   await tap("practice-dedupe-0");
   ok("removing the repeats leaves twelve", (await tid("practice-count-0").innerText()).trim() === "12 of 15 names" && !(await tid("practice-next").isDisabled()));
   // Reorder: Alpha Three up one place; Alpha Twelve is the 12th man.
-  await page.locator('button[aria-label="Move Alpha Three up"]').click();
+  const open = async (/** @type {string} */ name) => { await page.locator('[data-testid="practice-squad-name"]', { hasText: new RegExp(`^${name}`) }).first().click(); await page.waitForTimeout(200); };
+  await open("Alpha Three"); await tap("move-up"); await page.keyboard.press("Escape"); await page.waitForTimeout(200);
   const rows1b = await page.$$eval('[data-testid="practice-squad-row"]', (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
   ok("a name moves up one place", /Alpha Three/.test(rows1b[1]) && /Alpha Two/.test(rows1b[2]), rows1b.slice(0, 3).join(" | "));
-  await page.locator('button[aria-label="Alpha Twelve is the 12th man"]').click();
-  ok("the twelfth man is marked and is not in the eleven", await page.locator('button[aria-label="Alpha Twelve is the 12th man"]').getAttribute("aria-pressed") === "true");
+  await open("Alpha Twelve"); await tap("move-twelfth");
+  ok("the twelfth man is marked and is not in the eleven", await page.locator('[data-testid="practice-squad-row"][data-place="12th"]', { hasText: "Alpha Twelve" }).count() === 1);
   const rows1c = await page.$$eval('[data-testid="practice-squad-row"]', (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
-  ok("...he reads \"12th man\"", /12th man/.test(rows1c[11]), rows1c[11]);
+  ok("...he reads \"12th\"", /^12th Alpha Twelve/.test(rows1c[11]), rows1c[11]);
   ok("every control on the squad screen is at least 44 × 44", await page.evaluate(() => [...document.querySelectorAll("main button, main input, main select, main textarea")]
     .filter((e) => e.offsetParent).every((e) => { const b = e.getBoundingClientRect(); return b.width >= 43.5 && b.height >= 43.5; })));
   ok("no sideways scroll at 390", await noSideways());
@@ -387,7 +388,7 @@ try {
   await tid("practice-paste-1").fill("alpha one");
   await tap("practice-add-1");
   ok("a name on both sides is refused in words", /on both sides/.test(await text()) && (await tid("practice-next").isDisabled()), (await text()).slice(-300));
-  await page.locator('button[aria-label="Remove alpha one"]').click();
+  await open("alpha one"); await tap("move-out");
   ok("...and taken off again", (await tid("practice-count-1").innerText()).trim() === "11 of 15 names" && !(await tid("practice-next").isDisabled()));
   await tap("practice-next");
 

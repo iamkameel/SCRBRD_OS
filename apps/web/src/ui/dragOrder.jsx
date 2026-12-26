@@ -136,8 +136,15 @@ export function useDragOrder({ onDrop, allow, onTap }) {
     if (zone === drag.zone && k >= drag.at) by += drag.h;                      // and room is made where he is
     return by;
   };
+  /** The place a row would have if he were let go now, so the numbers read as they will. */
+  const landing = (/** @type {string} */ id, /** @type {string} */ zone, /** @type {number} */ i) => {
+    if (!drag || drag.zone == null) return i;
+    if (drag.id === id) return drag.zone === zone ? drag.at : i;
+    const k = zone === drag.from && i > drag.was ? i - 1 : i;
+    return zone === drag.zone && k >= drag.at ? k + 1 : k;
+  };
   return {
-    dragging: drag?.id ?? null, over: drag?.zone ?? null, at: drag?.at ?? null, from: drag?.from ?? null,
+    landing, dragging: drag?.id ?? null, over: drag?.zone ?? null, at: drag?.at ?? null, from: drag?.from ?? null,
     zoneProps: (/** @type {string} */ name) => ({ ref: (/** @type {HTMLElement | null} */ el) => { if (el) zones.current.set(name, el); else zones.current.delete(name); }, "data-zone": name }),
     /** A row: `i` is its place in its zone. */
     rowProps: (/** @type {string} */ id, /** @type {string} */ zone, /** @type {number} */ i) => {

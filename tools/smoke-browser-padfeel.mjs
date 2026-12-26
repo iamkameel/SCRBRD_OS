@@ -3,7 +3,7 @@
  * The pad's premium feel (SCRBRD-100, "Left, on the pad"), in a real browser
  * against a real API and Postgres, at a phone's 390 × 844.
  *
- *   A  Dot and 1 are the biggest run keys, the lowest, next to the strip —
+ *   A  1 is the biggest run key and Dot the widest on the strip, the lowest, where the thumb is —
  *      on Basic Scoring and the three-phase outcome — and no key moves from
  *      one ball to the next.
  *   B  Every extra is two taps, its kind then its runs, with the likely runs
@@ -312,7 +312,7 @@ try {
   // G, first half: runs first. The seed's fixture declares nothing, and the
   // pad opens on one tap a ball without the scorer switching anything.
   ok("the pad is ready: openers in, A Nel to bowl, on one tap a ball without switching anything",
-     isReady && (await has("basic-pad")) && !(await has("three-phase-pad")) && !(await has("scoring-blocked")),
+     isReady && (await has("basic-pad")) && !(await has("one-pad")) && !(await has("scoring-blocked")),
      (await text()).slice(0, 400));
   if (!isReady) throw new Error("the pad never became ready");
   {
@@ -335,22 +335,22 @@ try {
   }
 
   // ── A ────────────────────────────────────────────────────────
-  group("A. Dot and 1: the biggest run keys, next to the strip, fixed ball to ball");
+  group("A. 1 and Dot: the biggest keys, next to the thumb, fixed ball to ball");
   const keys = () => page.evaluate(() => {
     const r = (id) => { const e = document.querySelector(`[data-testid="${id}"]`); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), a: Math.round(b.width * b.height) }; };
-    return Object.fromEntries(["run-0", "run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket", "key-dot", "key-undo", "key-wide", "pad-strip"].map((k) => [k, r(k)]));
+    return Object.fromEntries(["run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket", "key-dot", "key-undo", "key-wide", "pad-strip"].map((k) => [k, r(k)]));
   });
   const k0 = await keys();
   const runKeys = ["run-2", "run-3", "run-4", "run-6"];
-  ok(`dot and 1 are the biggest run keys (${k0["run-0"].w}×${k0["run-0"].h} and ${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h})`,
-     runKeys.every((k) => k0["run-0"].a > k0[k].a && k0["run-1"].a > k0[k].a && k0["run-0"].h > k0[k].h));
-  const gap = k0["pad-strip"].y - (k0["run-0"].y + k0["run-0"].h);
-  // The thumb's half: their centre below the middle of the screen. (Basic
-  // Scoring is top-anchored, so on a tall phone there is room below the
-  // strip; the keys follow the strip, not the bottom of the glass.)
-  const mid = k0["run-0"].y + k0["run-0"].h / 2;
-  ok(`...the lowest run keys, just above the strip (${gap}px), in the thumb's half of the screen (centre at ${mid} of 844)`,
-     runKeys.every((k) => k0["run-0"].y > k0[k].y) && gap >= 0 && gap <= 16 && mid > 844 / 2, JSON.stringify(k0));
+  ok(`1 is the biggest run key (${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h}), and Dot, the one key for no run, the widest on the strip (${k0["key-dot"].w}×${k0["key-dot"].h})`,
+     runKeys.every((k) => k0["run-1"].a > k0[k].a) && k0["key-dot"].w >= k0["run-1"].w && k0["key-dot"].h >= 56 && !(await has("run-1")));
+  ok(`the wicket is no bigger than a run, and 14px clear of the nearest (${k0["key-wicket"].w}×${k0["key-wicket"].h})`,
+     runKeys.every((k) => k0["key-wicket"].a <= k0[k].a) && k0["key-wicket"].x - (k0["run-6"].x + k0["run-6"].w) >= 14);
+  const gap = k0["pad-strip"].y - (k0["run-1"].y + k0["run-1"].h);
+  // The thumb's half: its centre below the middle of the screen.
+  const mid = k0["run-1"].y + k0["run-1"].h / 2;
+  ok(`...with the lowest run keys, just above the strip (${gap}px), in the thumb's half of the screen (centre at ${mid} of 844)`,
+     runKeys.every((k) => k0["run-1"].y >= k0[k].y) && gap >= 0 && gap <= 16 && mid > 844 / 2, JSON.stringify(k0));
   ok("...every key at least 44 × 44", Object.entries(k0).filter(([k]) => k !== "pad-strip").every(([, b]) => b && b.w >= 43.99 && b.h >= 43.99));
   await tap("run-1");
   await agree("a single");
@@ -358,7 +358,7 @@ try {
   // From one ball to the next within the over (the first ball of an over
   // adds the board's row of chips, which moves the whole pad once).
   const kA = await keys();
-  await tap("run-0");
+  await tap("key-dot");
   const s1b = await agree("a dot");
   const kB = await keys();
   const movedKeys = Object.keys(kA).filter((k) => JSON.stringify(kA[k]) !== JSON.stringify(kB[k]));
@@ -372,7 +372,7 @@ try {
   ok("...and focused, so one more press takes it", await page.evaluate(() => document.activeElement?.dataset?.testid) === "extra-run-0");
   ok("...Undo while it is asked says so", (await attr("key-undo", "aria-label")) === "Undo: start this ball again");
   await tap("extra-cancel");
-  ok("Cancel puts the pad back", !(await has("extra-panel")) && (await has("run-0")));
+  ok("Cancel puts the pad back", !(await has("extra-panel")) && (await has("run-1")));
   st = await extra("a wide", "key-wide", "extra-run-0", { kind: "Wd", before: st.inn, want: (b) => expected.commit(b, "Wd", 0) });
   ok("...one tick per ball", (await vibes()) === 3);
   st = await extra("a wide the batters ran two off", "key-wide", "extra-run-2", { kind: "Wd", before: st.inn, want: (b) => expected.commit(b, "Wd", 2) });
@@ -444,7 +444,7 @@ try {
   group("E. A refusal says its likely cause");
   // Legal so far: 1, a dot, the bye, the leg byes. Two dots end the over.
   const vBefore = await vibes();
-  for (let i = 0; i < 2; i++) { await tap("run-0"); await page.waitForTimeout(250); }
+  for (let i = 0; i < 2; i++) { await tap("key-dot"); await page.waitForTimeout(250); }
   const endOver = await agree("the over's last balls");
   ok("two dots, two ticks", (await vibes()) === vBefore + 2);
   ok("the pad closes the over and asks for the next bowler", /Over 1 Complete/i.test(await text()));
@@ -458,7 +458,7 @@ try {
      await tid("scoring-blocked").innerText().catch(() => ""));
   const delivered = endOver.inn.ballLog.filter((b) => b.over === 0).length;
   const rowsAt = (await serverLog(0)).rows.length;
-  await tap("run-0");
+  await tap("key-dot");
   await page.waitForTimeout(600);
   ok("a seventh ball is not recorded: the tap opens the fix", (await serverLog(0)).rows.length === rowsAt && /Over 1 Complete/i.test(await text()));
   await page.keyboard.press("Escape");
@@ -474,20 +474,20 @@ try {
   // ── Three-phase ──────────────────────────────────────────────
   group("B, C on the three-phase pad");
   await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
-  ok("the three-phase pad opens on the shot, the extras on its strip", (await attr("three-phase-pad", "data-phase")) === "1" && (await has("key-byes")));
+  ok("the shots, the field and the runs open together, nothing chosen, the extras on the strip", (await attr("one-pad", "data-ball")) === "new" && (await has("key-byes")));
   await tap("shot-drive");
-  ok(`mid-ball, undo says so ("${await attr("key-undo", "aria-label")}")`, (await attr("key-undo", "aria-label")) === "Undo: start this ball again");
+  ok(`mid-ball, undo says so ("${await attr("key-undo", "aria-label")}")`, (await attr("key-undo", "aria-label")) === "Undo: start this ball again, Drive");
   await tap("key-undo");
-  ok("...and starts the ball again, recording nothing", (await attr("three-phase-pad", "data-phase")) === "1");
+  ok("...and starts the ball again, recording nothing", (await attr("one-pad", "data-ball")) === "new");
   let tp = await serverLog(0);
   tp = await extra("a bye from the idle three-phase pad", "key-byes", "extra-run-2", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 2) });
   await tap("shot-pull"); await tap("area-none");
-  ok("the outcome phase", (await attr("three-phase-pad", "data-phase")) === "3");
+  ok("a shot and where it went, and the ball is begun", (await attr("one-pad", "data-ball")) === "begun");
   const kOut = await keys();
-  ok(`...dot and 1 the biggest run keys there too (${kOut["run-0"].w}×${kOut["run-0"].h})`,
-     runKeys.every((k) => kOut["run-0"].a > kOut[k].a && kOut["run-1"].a > kOut[k].a && kOut["run-0"].y > kOut[k].y));
+  ok(`...the runs are on the same screen, 44 at least, the wicket clear of them (${kOut["run-1"].w}×${kOut["run-1"].h})`,
+     ["run-1", ...runKeys, "key-dot", "key-wicket"].every((k) => kOut[k].w >= 43.99 && kOut[k].h >= 43.99) && kOut["key-wicket"].x - (kOut["run-6"].x + kOut["run-6"].w) >= 12);
   tp = await extra("a wide mid-ball drops the shot, as it always did", "key-wide", "extra-run-0", { kind: "Wd", before: tp.inn, want: (b) => expected.commit(b, "Wd", 0) });
-  ok("...and the pad starts the next ball", (await attr("three-phase-pad", "data-phase")) === "1");
+  ok("...and the pad starts the next ball", (await attr("one-pad", "data-ball")) === "new");
   await tap("shot-missed"); await tap("area-none");
   tp = await extra("a bye after a miss carries the shot", "key-byes", "extra-run-1", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 1, "missed", didNotTravel("missed")) });
   for (let i = 0; i < 4; i++) { await tap("key-dot"); await page.waitForTimeout(250); }
@@ -561,17 +561,16 @@ try {
   await tap("key-undo");
   ok("...and takes it back", sameBook(await agree("three steps: the wrong six gone"), right));
   await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(500);
-  await page.locator("button", { hasText: /^Over the wicket$/i }).first().click({ timeout: 4000 });
-  await tap("pro-shot-skip");
+  await tid("pad-approach").locator("button").first().click({ timeout: 4000 });
   const wheel = await tid("wagon-field").first().boundingBox();
   await tid("wagon-field").first().click({ position: { x: wheel.width * 0.7, y: wheel.height * 0.4 }, timeout: 4000 });
   await page.waitForTimeout(500);
-  await tap("pro-run-6");
-  ok(`full capture: Undo is in reach without scrolling, and names the six ("${(await tid("pro-undo").innerText().catch(() => "")).trim()}")`, (await inReach("pro-undo")) && /Undo: 6 to /.test(await tid("pro-undo").innerText()));
-  if (SHOTS) await page.screenshot({ path: join(SHOTS, "pro-undo.png") });
-  await tap("pro-undo");
+  await tap("run-6");
+  ok(`full capture: Undo is in reach without scrolling, and names the six ("${(await tid("key-undo").innerText().catch(() => "")).trim()}")`, (await inReach("key-undo")) && /^Undo: 6 to /.test(await attr("key-undo", "aria-label") ?? ""));
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "key-undo.png") });
+  await tap("key-undo");
   ok("...and takes it back", sameBook(await agree("full capture: the wrong six gone"), right));
-  await page.locator("button", { hasText: /^Over the wicket$/i }).first().click({ timeout: 4000 });   // kept from ball to ball: put back as it was
+  await tid("pad-approach").locator("button").first().click({ timeout: 4000 });   // kept from ball to ball: put back as it was
   await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(400);
   await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
 
@@ -579,7 +578,7 @@ try {
   group("F. The haptic tick: never under reduced motion, and a switch on the pad's menu");
   const v0 = await vibes();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await tap("run-0");
+  await tap("key-dot");
   ok("a ball under reduced motion: no buzz", (await vibes()) === v0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   // Redesign slice 22: the menu by what happened, at 390 × 667, and the switch one row down, in Display and feel.
@@ -623,18 +622,18 @@ try {
   ok("...Escape closes it, and focus is back on the menu's button",
      await page.locator('[role="dialog"]').count() === 0 && await page.evaluate(() => document.activeElement?.dataset.testid) === "pad-menu");
   await page.setViewportSize({ width: 390, height: 844 });
-  await tap("run-0");
+  await tap("key-dot");
   ok("switched off: no buzz", (await vibes()) === v0);
   ok("...remembered on this device", await page.evaluate(() => localStorage.getItem("scrbrd:haptic")) === "off");
   await tap("pad-menu"); await tap("pad-display"); await tap("pad-haptic"); await page.keyboard.press("Escape");
-  await tap("run-0");
+  await tap("key-dot");
   ok("back on: one buzz for the ball", (await vibes()) === v0 + 1);
   // ── G ────────────────────────────────────────────────────────
   group("G. Runs first: a whole over, one tap a ball");
   {
     // To the end of this over with dots, so the six taps are an over of their own.
     let g = await serverLog(0);
-    for (let i = g.inn.balls % 6; i > 0 && i < 6; i++) { await tap("run-0"); await page.waitForTimeout(250); }
+    for (let i = g.inn.balls % 6; i > 0 && i < 6; i++) { await tap("key-dot"); await page.waitForTimeout(250); }
     g = await agree("the over before, ended with dots");
     ok("the over is done and the pad asks for the next bowler", g.inn.balls % 6 === 0 && (await has("bowler-choice")));
     await page.locator('[data-testid="bowler-choice"]').first().click({ timeout: 3000 });
@@ -645,7 +644,7 @@ try {
     let before = start.inn, bad = [];
     for (const [k, v] of over.entries()) {
       const rows0 = (await serverLog(0)).rows.length;
-      await tap(`run-${v}`);
+      await tap((v ? `run-${v}` : "key-dot"));
       const s = await agree(`ball ${k + 1} of the over, ${v}`);
       const got = s.evs.at(-1);
       const cmp = same(expected.commit(before, "run", v), got);
@@ -690,12 +689,12 @@ try {
         const strip = r(document.querySelector('[data-testid="pad-strip"]'));
         const on = p && document.elementFromPoint((p.left + p.right) / 2, (p.top + p.bottom) / 2);
         return { y: Math.round(scrollY), say: pill?.innerText.trim() ?? "", px: parseFloat(getComputedStyle(pill?.lastElementChild ?? document.body).fontSize),
-          seen: !!on && pill.contains(on) && p.top >= board.bottom && p.bottom <= innerHeight, pin: pin && Math.round((pin.bottom - pin.top) * 10) / 10,
+          seen: !!on && pill.contains(on) && p.top >= 0 && p.bottom <= board.top, pin: pin && Math.round((pin.bottom - pin.top) * 10) / 10,
           clear: !strip || pin.bottom <= strip.top || pin.right <= strip.left, over: document.documentElement.scrollWidth > innerWidth,
           // The no-signal banner is its own row under the pinned block, and comes and goes with the signal, as it always has.
           banner: Math.round(document.querySelector('[data-testid="sync-banner"]')?.getBoundingClientRect().height ?? 0),
           // Where the pad's keys sit under whatever is above them: the pinned block, then the banner when there is one.
-          keys: [...document.querySelectorAll('[data-testid="basic-pad"] button')].filter((k) => !k.closest('[data-testid="pad-strip"]'))
+          keys: [...document.querySelectorAll('[data-testid="basic-pad"] button')]
             .map((k) => { const b = document.querySelector('[data-testid="sync-banner"]');
               const beside = pin.right <= k.getBoundingClientRect().left;   // a desktop: the pad has a column of its own
               return `${k.dataset.testid}@${Math.round(k.getBoundingClientRect().top + scrollY
@@ -731,9 +730,8 @@ try {
     const sent = await lines();
     for (const [i, [width]] of SIZES.entries()) for (const [word, m] of [["waiting", waiting[i]], ["sent", sent[i]]]) {
       const all = [m.top, m.end, m.cards], brief = JSON.stringify(all.map(({ keys: _, ...rest }) => rest));
-      ok(`@${width} ${word}: the line is on screen under the board, scrolled or not, on the pad and the scorecard`,
-         all.every((x) => x.seen && !x.over && x.px >= 12 && (word === "sent" ? x.say === "Sent" : /^No signal · 1 to send$/.test(x.say))) && m.cards.y > 0
-           && (width > 390 || m.end.y > 0), brief);
+      ok(`@${width} ${word}: the line is on screen in the title bar, scrolled or not, on the pad and the scorecard`,
+         all.every((x) => x.seen && !x.over && x.px >= 12 && (word === "sent" ? x.say === "Sent" : /^No signal · 1 to send$/.test(x.say))) && m.cards.y > 0, brief);
       ok(`@${width} ${word}: the pinned block leaves the strip clear`, m.top.clear && m.end.clear, brief);
     }
     // The same ball either side of the change, so only the words differ (a new over's first ball adds the board its row of balls).
@@ -741,15 +739,10 @@ try {
        SIZES.every((_, i) => { const w = waiting[i], s = sent[i];
          return w.top.keys !== "" && w.top.keys === s.top.keys && w.end.keys === s.end.keys && w.top.pin === s.top.pin; }),
        JSON.stringify([waiting, sent].map((s) => s.map((m) => [m.top.pin, m.top.banner, m.top.keys]))));
-    // Held sideways the line sits beside the board: on screen, and no height taken.
+    // Held sideways the line is where it is on every screen: in the title bar, the board under it.
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400);
-    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })); await page.waitForTimeout(250);
-    const side = await page.evaluate(() => {
-      const r = (q) => document.querySelector(q)?.getBoundingClientRect();
-      const b = r('[data-testid="pad-board"]'), p = r('[data-testid="pad-pin"]'), l = r('[data-testid="pad-state"] [aria-label^="Sync status:"]');
-      return { y: Math.round(scrollY), beside: l.left >= b.right && l.top >= p.top - 1 && l.bottom <= b.bottom && l.right <= innerWidth, extra: Math.round(p.height - b.height) };
-    });
-    ok(`held sideways, the line is beside the board and takes no height (${JSON.stringify(side)})`, side.y > 0 && side.beside && side.extra === 0);
+    const side = await line("end");
+    ok(`held sideways, the line is in the title bar (${JSON.stringify({ seen: side.seen, say: side.say, over: side.over })})`, side.seen && !side.over);
     // A small phone upright, scrolled to its end: every key whole between the pinned block, with the
     // ring that masks round it, and the bottom bar, and none under the strip's ring (half a pixel is a sticky box's rounding).
     const keysClear = () => page.evaluate(async () => {
@@ -758,7 +751,7 @@ try {
       const el = (id) => document.querySelector(`[data-testid="${id}"]`), box = (e) => e.getBoundingClientRect();
       const ring = (e) => Number(/ 0px 0px 0px (\d+)px/.exec(getComputedStyle(e).boxShadow)?.[1] ?? 0);
       const n = (x) => Math.round(x * 10) / 10;
-      const pin = el("pad-pin"), strip = el("pad-strip"), under = box(pin).bottom + ring(pin), bar = box(el("pad-tabs")).top;
+      const pin = el("pad-pin"), strip = el("pad-dock"), under = box(pin).bottom + ring(pin), bar = box(el("pad-tabs")).top;
       const keys = [...el("basic-pad").querySelectorAll("button")];
       const hidden = keys.filter((k) => { const b = box(k), x = (b.left + b.right) / 2;
         return b.top < under - 0.5 || b.bottom > bar || (!strip.contains(k) && b.bottom > box(strip).top - ring(strip) + 0.5)
@@ -767,16 +760,6 @@ try {
         under: n(under), wicket: n(box(el("key-wicket")).top), keys: keys.length, hidden: hidden.map((k) => k.dataset.testid),
         small: keys.filter((k) => box(k).height < 43.99).length };
     });
-    /** The line's own place: pinned (it does not move with the page), or let go (it does), with the board pinned either way. */
-    const lineState = () => page.evaluate(async () => {
-      const top = (q) => document.querySelector(q).getBoundingClientRect().top;
-      const at = async (y) => { scrollTo({ top: y, behavior: "instant" }); await new Promise((r) => setTimeout(r, 200)); return [scrollY, top('[data-testid="pad-state"]'), top('[data-testid="pad-board"]')]; };
-      const a = await at(10), b = await at(30);   // past where it pins, inside the little the page scrolls
-      scrollTo({ top: 0, behavior: "instant" });
-      return { rule: document.querySelector(".pad-layout").dataset.line ?? "pinned", scrolled: b[0] - a[0], line: Math.round(a[1] - b[1]), board: Math.round(a[2] - b[2]) };
-    });
-    const pinnedLine = (l) => l.rule === "pinned" && l.scrolled === 20 && l.line === 0 && l.board === 0;
-    const looseLine = (l) => l.rule === "loose" && l.scrolled === 20 && l.line === 20 && l.board === 0;
     await page.setViewportSize({ width: 390, height: 667 }); await page.waitForTimeout(400);
     // This fixture's sides take two lines in the title bar here; then as two short codes would take one.
     const wrapped = await keysClear();
@@ -791,22 +774,9 @@ try {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390x667-end.png") });
     await sides(names);
     ok(`390 × 667, scrolled to the end, short names: every key is whole and clear of the pinned block (${JSON.stringify(short)})`,
-       short.lines === 1 && short.keys === 13 && short.hidden.length === 0 && short.small === 0);
+       short.lines === 1 && short.keys === 12 && short.hidden.length === 0 && short.small === 0);
     ok(`...and with the names on two lines (${JSON.stringify(wrapped)})`,
-       wrapped.lines === 2 && wrapped.titleBar > short.titleBar && wrapped.keys === 13 && wrapped.hidden.length === 0 && wrapped.small === 0);
-    // The rule that lets the line go (pad.jsx fitPin): not at 390 × 667; where an extra's runs, or a key, need its room.
-    const idle = await lineState();
-    ok(`390 × 667: the line is pinned (${JSON.stringify(idle)})`, pinnedLine(idle));
-    await tap("key-noball");
-    const asked = await lineState();
-    ok(`...let go while a no-ball's runs need its room, the board still pinned (${JSON.stringify(asked)})`, looseLine(asked));
-    await tap("key-noball");
-    const again = await lineState();
-    ok(`...and pinned again when they close (${JSON.stringify(again)})`, pinnedLine(again));
-    await page.setViewportSize({ width: 320, height: 568 }); await page.waitForTimeout(400);
-    const tiny = await lineState();
-    ok(`320 × 568: no room for a key under both, so the line is let go (${JSON.stringify(tiny)})`, looseLine(tiny));
-
+       wrapped.lines === 2 && wrapped.titleBar > short.titleBar && wrapped.keys === 12 && wrapped.hidden.length === 0 && wrapped.small === 0);
     // Held sideways and scrolled, a refused ball's line is a whole 44 to tap, clear of the title bar. The server here
     // says no once (the answer is the walk's; browser-held provokes a real one), and the ball is discarded after.
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
@@ -827,11 +797,11 @@ try {
       await new Promise((r) => setTimeout(r, 250));
       const t = document.querySelector('[data-testid="held-open"]'), b = t.getBoundingClientRect(), x = b.left + 20;
       const bar = document.querySelector('[data-testid="pad-titlebar"]').getBoundingClientRect().bottom;
-      return { y: Math.round(scrollY), bar: Math.round(bar), top: Math.round(b.top), clear: Math.round(b.bottom - Math.max(b.top, bar)),
+      return { y: Math.round(scrollY), bar: Math.round(bar), top: Math.round(b.top), high: Math.round(b.height),
         hit: [b.top + 1, b.bottom - 1].every((y) => t.contains(document.elementFromPoint(x, y))) };
     });
-    ok(`held sideways and scrolled, the refused line is tapped at 44, clear of the title bar (${JSON.stringify(target)})`,
-       target.y > 0 && target.top >= target.bar && target.clear >= 44 && target.hit);
+    ok(`held sideways and scrolled, the refused line is tapped at 44, in the title bar (${JSON.stringify(target)})`,
+       target.hit && target.high >= 44);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-844x390-refused.png") });
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
@@ -852,20 +822,20 @@ try {
     await tap("pad-pro-mode");
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(500);
-    ok("Pro mode replaces the one-tap pad with the hub, asking the approach", !(await has("basic-pad")) && /Over the Wicket/i.test(await text()));
-    await click(/Over the Wicket/);
+    ok("Pro mode replaces the one-tap pad with the shots, the field and the approach", !(await has("basic-pad")) && (await has("pad-approach")));
+    await tid("pad-approach").locator("button").first().click();
     const cut = page.locator("button:not([disabled])", { hasText: /^Cut$/ });
     ok("...then the shot", (await cut.count()) > 0);
     await cut.first().click({ timeout: 3000 }).catch(() => {});
     await page.waitForTimeout(400);
     ok("...then the field", await has("wagon-wheel"));
-    await page.locator('[aria-label="Clear this ball\'s selection"]').first().click({ timeout: 3000 }).catch(() => {});
-    await click(/^Focus mode$/);
+    await tap("key-undo");
+    await tap("pad-more"); await click(/^Focus mode$/);
     ok("...and Focus mode comes back to one tap a ball", await has("basic-pad"));
     await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
-    ok("the switch off: the pad asks the shot first", (await attr("three-phase-pad", "data-phase")) === "1" && (await has("shot-drive")));
+    ok("the switch off: the pad has the shots, nothing chosen", (await attr("one-pad", "data-ball")) === "new" && (await has("shot-drive")));
     await tap("shot-drive");
-    ok("...then where it went, on the field", (await attr("three-phase-pad", "data-phase")) === "2" && (await has("area-field")));
+    ok("...then where it went, on the field", (await attr("one-pad", "data-ball")) === "begun" && (await has("area-field")));
     const field = await page.evaluate(() => {
       const r = (q) => document.querySelector(q)?.getBoundingClientRect();
       const b = r('[data-testid="pad-board"]'), f = r('[data-testid="area-field"]');
@@ -874,7 +844,7 @@ try {
     ok(`...the field clear of the pinned board (${JSON.stringify(field)})`, field.field != null && field.field >= field.board);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390-light-switch-off-field.png") });
     await tap("key-undo");
-    ok("...undo starts the ball again", (await attr("three-phase-pad", "data-phase")) === "1");
+    ok("...undo starts the ball again", (await attr("one-pad", "data-ball")) === "new");
     ok("opening Pro mode and the switch recorded nothing", (await serverLog(0)).rows.length === rowsPro);
     await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
     ok("...and back to one tap a ball", await has("basic-pad"));
@@ -970,9 +940,9 @@ try {
     await page.waitForTimeout(2500);
     await page.setViewportSize({ width: 390, height: 844 });
     const proReady = await ready();
-    ok("the pad is ready, and opens on the three phases, the shot first, without switching anything",
-       proReady && (await has("three-phase-pad")) && !(await has("basic-pad"))
-         && (await attr("three-phase-pad", "data-phase")) === "1" && (await has("shot-drive")),
+    ok("the pad is ready, and opens on the shots and the field, without switching anything",
+       proReady && (await has("one-pad")) && !(await has("basic-pad"))
+         && (await attr("one-pad", "data-ball")) === "new" && (await has("shot-drive")),
        (await text()).slice(0, 400));
     await settle();
     const startsOf = async (id) => {
@@ -985,10 +955,10 @@ try {
        pro.starts.length === 1 && pro.starts[0].capture_profile === "full" && pro.inn.declaredProfile === "full",
        JSON.stringify(pro.starts.map((r) => r.capture_profile)));
     await tap("shot-drive");
-    ok("...a shot, then where it went, on the field", (await attr("three-phase-pad", "data-phase")) === "2" && (await has("area-field")));
+    ok("...a shot, then where it went, on the field", (await attr("one-pad", "data-ball")) === "begun" && (await has("area-field")));
     await tap("key-undo");
     ok("...undo starts the ball again, and nothing was recorded",
-       (await attr("three-phase-pad", "data-phase")) === "1" && (await startsOf(PRO)).rows.length === pro.rows.length);
+       (await attr("one-pad", "data-ball")) === "new" && (await startsOf(PRO)).rows.length === pro.rows.length);
     await page.context().close();
 
     // The toss sheet (review S4): the scorer opens the second fixture, no toss yet, so the pad
@@ -1009,7 +979,7 @@ try {
     await page.waitForTimeout(1200);
     const lateReady = await ready();
     ok("the scorer answers the toss: the pad opens on the shot first, as the fixture asks now",
-       lateReady && (await has("three-phase-pad")) && !(await has("basic-pad")) && (await has("shot-drive")),
+       lateReady && (await has("one-pad")) && !(await has("basic-pad")) && (await has("shot-drive")),
        (await text()).slice(0, 400));
     await settle();
     const pro2 = await startsOf(PRO2);

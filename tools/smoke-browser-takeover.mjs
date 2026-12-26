@@ -293,8 +293,8 @@ async function fieldClear(page, label) {
     await page.waitForTimeout(500);
     const g = await page.evaluate(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect();
-      const field = box('[data-testid="phase-area"] [data-testid="wagon-field"]'), prompt = box('[data-testid="area-prompt"]');
-      const head = box('[data-testid="pad-titlebar"]'), strip = box('[data-testid="pad-strip"]');
+      const field = box('[data-testid="area-field"] [data-testid="wagon-field"]'), prompt = box('[data-testid="area-prompt"]');
+      const head = box('[data-testid="pad-titlebar"]'), strip = box('[data-testid="pad-dock"]');
       if (!field || !prompt || !head || !strip) return { missing: true };
       const at = (x, y) => document.elementFromPoint(x, y);
       const cx = field.left + field.width / 2, cy = field.top + field.height / 2, R = field.width / 2;
@@ -303,7 +303,7 @@ async function fieldClear(page, label) {
         const a = ((s * 30 + 15) * Math.PI) / 180;
         pts.push([cx + Math.sin(a) * R * r, cy - Math.cos(a) * R * r]);
       }
-      const off = pts.filter(([x, y]) => !at(x, y)?.closest('[data-testid="phase-area"] [data-testid="wagon-field"]'))
+      const off = pts.filter(([x, y]) => !at(x, y)?.closest('[data-testid="area-field"] [data-testid="wagon-field"]'))
         .map(([x, y]) => `${Math.round(x)},${Math.round(y)}:${at(x, y)?.closest("[data-testid]")?.getAttribute("data-testid") ?? "none"}`);
       return { n: pts.length, hit: pts.length - off.length, off: off.slice(0, 4), scrollY: Math.round(scrollY),
                field: [Math.round(field.top), Math.round(field.bottom)], prompt: [Math.round(prompt.top), Math.round(prompt.bottom)],
@@ -318,12 +318,12 @@ async function fieldClear(page, label) {
     await page.mouse.click(f.x + f.width * 0.3, f.y + f.height * 0.2);
     await page.waitForTimeout(1200);
     ok(`${label}, ${w}×${h}: a tap on the field places the ball and records nothing — no dot`,
-       (await tid(page, "three-phase-pad").getAttribute("data-phase")) === "3" && (await serverLog()).length === before
-       && ((await queued(page)) ?? []).length === kept, `phase ${await tid(page, "three-phase-pad").getAttribute("data-phase")}, log ${before} → ${(await serverLog()).length}`);
-    await tid(page, "step-1").click({ timeout: 3000 });
+       (await tid(page, "one-pad").getAttribute("data-ball")) === "begun" && (await serverLog()).length === before
+       && ((await queued(page)) ?? []).length === kept, `ball ${await tid(page, "one-pad").getAttribute("data-ball")}, log ${before} → ${(await serverLog()).length}`);
+    await tid(page, "key-undo").click({ timeout: 3000 });
     await page.waitForTimeout(400);
-    ok(`${label}, ${w}×${h}: ...and stepping back to the shot puts the page where the ball began`,
-       (await tid(page, "three-phase-pad").getAttribute("data-phase")) === "1" && Math.abs((await page.evaluate(() => scrollY)) - y0) <= 1,
+    ok(`${label}, ${w}×${h}: ...and Undo starts the ball again, the page where it began`,
+       (await tid(page, "one-pad").getAttribute("data-ball")) === "new" && Math.abs((await page.evaluate(() => scrollY)) - y0) <= 1,
        `scrollY ${await page.evaluate(() => scrollY)}, began at ${y0}`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });

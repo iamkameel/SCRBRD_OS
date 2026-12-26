@@ -222,7 +222,7 @@ const legalOf = (rows, inn) => rows.filter((r) => r.innings === inn && r.kind ==
 /** One run key on Basic Scoring, and the server's count of this innings' legal balls reaching `n`. */
 const run = async (page, runs, inn, n, id) => {
   await ready(page);
-  await tid(page, `run-${runs}`).first().click({ timeout: 4000 });
+  await tid(page, (runs ? `run-${runs}` : "key-dot")).first().click({ timeout: 4000 });
   await page.waitForTimeout(250);
   return waitFor(async () => legalOf(await balls(id), inn) >= n, 10000);
 };
@@ -344,7 +344,7 @@ try {
   group("5. The scorer's phone reloads mid-innings; he scores the match to its result");
   await P.reload({ waitUntil: "networkidle" });
   await afterReads(P, 1500);
-  ok("the pad comes back after the reload", await until(P, () => !!document.querySelector('[data-testid="basic-pad"], [data-testid="three-phase-pad"]'), 12000),
+  ok("the pad comes back after the reload", await until(P, () => !!document.querySelector('[data-testid="basic-pad"], [data-testid="one-pad"]'), 12000),
     (await text(P)).slice(0, 400));
   ok("...on Basic Scoring", await basic(P));
   // Reopened by the reload, not by him: nothing came before it, so its Back names the fixed parent, his Today.

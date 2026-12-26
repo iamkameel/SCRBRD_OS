@@ -2441,7 +2441,7 @@ async function walk(theme) {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(500);
     ok("Pro mode replaces the three-phase pad with the hub",
-       await page.evaluate(() => !document.querySelector('[data-testid="three-phase-pad"]') && !document.querySelector('[data-testid="basic-pad"]')));
+       await page.evaluate(() => !document.querySelector('[data-testid="one-pad"]') && !document.querySelector('[data-testid="basic-pad"]')));
     // The falsification: a 9px line, a 30px key and an emoji, planted on THIS
     // screen — proving the plumbing a "pro" ceiling relies on actually sees
     // what is on it, not only what the landing page's own probe (above)
@@ -2658,7 +2658,7 @@ async function padFit() {
         scrollTo(0, 0);
         const strip = document.querySelector('[data-testid="pad-strip"]').getBoundingClientRect();
         const bar = document.querySelector('[data-testid="pad-tabs"]').getBoundingClientRect();
-        const pad = document.querySelector('[data-testid="three-phase-pad"], [data-testid="basic-pad"]');
+        const pad = document.querySelector('[data-testid="one-pad"], [data-testid="basic-pad"]');
         const keys = [...pad.querySelectorAll("button")].filter((k) => !k.closest('[data-testid="pad-strip"]')).map((k) => k.getBoundingClientRect());
         return { clear: Math.round(bar.top - strip.bottom), stripBottom: Math.round(strip.bottom), barTop: Math.round(bar.top), scrollY: scrollY,
                  covered: keys.filter((k) => k.bottom > strip.top).length, chips: document.querySelectorAll('[data-testid="board-over"] [data-chip]').length };

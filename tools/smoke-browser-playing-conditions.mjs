@@ -235,8 +235,10 @@ try {
   }
   ok("the opening bowler is chosen", bowlerPicked);
   if (!(await has("basic-pad"))) { await tap("pad-menu").catch(() => {}); await tap("pad-basic-scoring").catch(() => {}); }
+  await tap("pad-menu");
   const words = await said("pad-conditions");
-  ok("the pad says the conditions: the version, no free hit (unconfirmed), one over a bowler",
+  await tap("pad-menu");
+  ok("the pad's menu says the conditions: the version, no free hit (unconfirmed), one over a bowler",
      /KZN Schools T20 2026\/27 v1/.test(words) && /No free hit in this match \(unconfirmed\)/.test(words) && /1 over a bowler/.test(words)
      && !/1 over a bowler \(unconfirmed\)/.test(words), words);
   ok("...and the bowler on against the cap", /T Bekker: Has 1 over left \(1 an innings\)/.test(await said("pad-bowler-cap")), await said("pad-bowler-cap"));

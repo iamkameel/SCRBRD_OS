@@ -277,7 +277,7 @@ function SideList({ i, name, players, onChange, repeated }) {
   const zone = !him ? "xi" : him.p.twelfth ? "twelfth" : groups.xi.includes(him) ? "xi" : "bench";
   const no = him ? groups[zone].indexOf(him) : -1;
   const row = (x, z, n) => {
-    const dup = repeated(x.p.name), tag = z === "xi" ? String(n + 1) : z === "twelfth" ? "12th" : "–";
+    const dup = repeated(x.p.name), tag = z === "xi" ? String(Math.min(11, drag.landing(x.id, z, n) + 1)) : z === "twelfth" ? "12th" : "–";
     const { style, ...rest } = drag.rowProps(x.id, z, n);
     return (
       <li key={x.id} data-testid="practice-squad-row" data-place={tag} {...rest} style={{ display: "flex", alignItems: "center", minHeight: "44px", borderRadius: T.radius.md, cursor: "pointer",

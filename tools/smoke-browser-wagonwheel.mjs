@@ -214,7 +214,7 @@ async function tapField(scope) {
 const threePhase = async () => {
   if (await has("basic-pad")) { await tap("pad-menu").catch(() => {}); await tap("pad-basic-scoring").catch(() => {}); }
   await page.waitForTimeout(300);
-  return has("three-phase-pad");
+  return has("one-pad");
 };
 /** A hex from a computed rgb(). */
 const hexOf = (rgb) => { const m = String(rgb).match(/\d+/g); return m ? `#${m.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}` : null; };
@@ -266,7 +266,7 @@ try {
   // ── A ────────────────────────────────────────────────────────
   group("A. A right-hander taps the screen's right, square: leg side, square leg");
   await tap("shot-flick");
-  ok("the Area step is on screen", await has("phase-area"));
+  ok("the Area step is on screen", await has("area-field"));
   const handA = await tid("field-labels").getAttribute("data-hand").catch(() => null);
   ok(`the field is laid out for the right-hander (${handA})`, handA === "R");
   ok("OFF on the left, LEG on the right", (await said("field-side-left")) === "OFF" && (await said("field-side-right")) === "LEG",
@@ -275,7 +275,7 @@ try {
     const t = await tid("field-end-batter").boundingBox({ timeout: 2000 }).catch(() => null), bw = await tid("field-end-bowler").boundingBox({ timeout: 2000 }).catch(() => null);
     return !!t && !!bw && t.y < bw.y && (await said("field-end-batter")) === "Batter" && (await said("field-end-bowler")) === "Bowler";
   })());
-  const rimR = await page.locator('[data-testid="phase-area"] [data-rim]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
+  const rimR = await page.locator('[data-testid="area-field"] [data-rim]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
     const r = e.getBoundingClientRect(), f = e.closest('[data-testid="wagon-wheel"]').getBoundingClientRect();
     return [e.getAttribute("data-rim"), { text: e.textContent, right: r.left + r.width / 2 > f.left + f.width / 2, size: parseFloat(getComputedStyle(e).fontSize) }];
   })));
@@ -284,11 +284,11 @@ try {
   ok("every word on the field is at least 12px", await page.locator('[data-testid="field-labels"] span').evaluateAll((els) =>
      els.every((e) => parseFloat(getComputedStyle(e).fontSize) >= 12 && e.getBoundingClientRect().height > 0)));
   await shoot("area-right-hander");
-  const a = await tapField('[data-testid="phase-area"]');
+  const a = await tapField('[data-testid="area-field"]');
   ok(`as the tap lands, the pad names it: "${a.pressed}"`, /square leg/i.test(a.pressed), a.pressed);
-  ok("...and it is one tap: the pad is on the outcome", await has("phase-outcome"));
-  const step2 = (await tid("step-2").getAttribute("aria-label").catch(() => "")) ?? "";
-  ok(`the stepper keeps the position (${step2})`, /Area: Deep square leg/.test(step2), step2);
+  ok("...and it is one tap: the runs are there to finish the ball", await has("pad-runs"));
+  const kept = await said("area-prompt");
+  ok(`the pad keeps the position under the field (${kept})`, /^Deep square leg$/.test(kept), kept);
   await tap("run-1");
   await settle();
   let balls = await serverBalls();
@@ -308,18 +308,18 @@ try {
   ok(`the field is laid out for the left-hander (${handB})`, handB === "L");
   ok("LEG on the left, OFF on the right, for him", (await said("field-side-left")) === "LEG" && (await said("field-side-right")) === "OFF",
      `${await said("field-side-left")} / ${await said("field-side-right")}`);
-  const rimL = await page.locator('[data-testid="phase-area"] [data-rim]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
+  const rimL = await page.locator('[data-testid="area-field"] [data-rim]').evaluateAll((els) => Object.fromEntries(els.map((e) => {
     const r = e.getBoundingClientRect(), f = e.closest('[data-testid="wagon-wheel"]').getBoundingClientRect();
     return [e.getAttribute("data-rim"), r.left + r.width / 2 > f.left + f.width / 2];
   })));
   ok("the rim is mirrored: cover and point on his right, mid-wicket on his left", rimL.cover && rimL.point && rimL.third && !rimL.mid_wicket && !rimL.square_leg, JSON.stringify(rimL));
-  const sp = await spokes('[data-testid="phase-area"]');
+  const sp = await spokes('[data-testid="area-field"]');
   ok("the right-hander's single to square leg is drawn on the left: HIS leg side", sp.length === 1 && sp[0].key === "1" && sp[0].side === "left", JSON.stringify(sp));
   const chipOne = await page.locator('[data-chip="one"]').first().evaluate((e) => getComputedStyle(e).backgroundColor).catch(() => null);
   ok(`the spoke for a 1 is the board's chip for a 1 (${sp[0]?.stroke} / ${hexOf(chipOne)})`,
      !!chipOne && sp[0]?.stroke?.toLowerCase() === hexOf(chipOne), `${sp[0]?.stroke} vs ${chipOne}`);
   await shoot("area-left-hander");
-  const b = await tapField('[data-testid="phase-area"]');
+  const b = await tapField('[data-testid="area-field"]');
   ok(`as the tap lands, the pad names his point: "${b.pressed}"`, /point/i.test(b.pressed) && !/square leg/i.test(b.pressed), b.pressed);
   await tap("run-2");
   await settle();
@@ -336,7 +336,7 @@ try {
   await tap("pad-menu"); await tap("pad-pro-mode");
   await page.waitForTimeout(600);
   await clearBlockers();
-  await click(/Over the Wicket/);
+  await tid("pad-approach").locator("button").first().click();
   const hubShot = page.locator("button:not([disabled])", { hasText: /^Cut$/ }).first();
   await hubShot.click({ timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(400);
@@ -359,7 +359,7 @@ try {
      hBall?.shot === lBall?.shot && hBall?.ball_type === lBall?.ball_type && hBall?.value === lBall?.value
        && (hBall?.payload?.bowlerApproach ?? null) !== null && (lBall?.payload?.bowlerApproach ?? null) === null,
      JSON.stringify({ hub: hBall?.payload, pad: lBall?.payload }));
-  await click(/^Focus mode$/);
+  await tap("pad-menu"); await tap("pad-pro-mode");
 
   // ── E (stored now, read in the Match Centre) ─────────────────
   // A ball as the pad of before recorded it: the screen's sector 3, standard,

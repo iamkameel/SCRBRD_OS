@@ -180,6 +180,11 @@ const side = async (match) => (await q(
 /** The batting order as drawn: each XI row's id and number. */
 const drawn = (page) => page.$$eval('[data-testid="pick-order"] li[data-picked="xi"]', (els) => els.map((e) => `${e.getAttribute("data-testid").replace("pick-", "")}@${e.getAttribute("data-no")}`));
 /** Drags one row of the order by its handle to the vertical middle of another's, with the mouse. */
+/** A boy of the XI tapped, so his moves by buttons are open under his row; then one of them pressed `times` times. */
+async function move(page, id, key, times = 1) {
+  if ((await tid(page, `pick-open-${id}`).getAttribute("aria-expanded")) !== "true") await tid(page, `pick-open-${id}`).click({ timeout: 4000 });
+  for (let i = 0; i < times; i++) await tid(page, key).click({ timeout: 4000 });
+}
 async function dragTo(page, id, ontoId, { at = 4, escape = false } = {}) {
   await tid(page, `pick-${ontoId}`).scrollIntoViewIfNeeded().catch(() => {});
   const h = await tid(page, `pick-drag-${id}`).boundingBox();
@@ -294,19 +299,24 @@ try {
   const long = await drawn(c.page);
   ok("dragged four places, number 1 lands at 5 and the four close up above him", long.slice(0, 6).join(" ") === [boy["02"], boy["03"], boy["04"], boy["05"], boy["01"], boy["06"]].map((x, i) => `${x}@${i + 1}`).join(" "),
     `${long.map((x) => { const [id, n] = x.split("@"); return `${Object.keys(boy).find((k) => boy[k] === id)}@${n}`; }).join(" ")} · save ${await tid(c.page, "pick-side-save").isDisabled() ? "disabled" : "enabled"}`);
-  ok("...and the drag is over: Save, Up and Down can be used", !(await tid(c.page, "pick-side-save").isDisabled()) && !(await tid(c.page, `pick-up-${boy["01"]}`).isDisabled())
-    && !(await tid(c.page, `pick-down-${boy["01"]}`).isDisabled()) && await c.page.locator('[data-testid^="pick-up-"]:disabled').count() === 1);
+  await tid(c.page, `pick-open-${boy["01"]}`).click();
+  ok("...and the drag is over: Save, Up and Down can be used", !(await tid(c.page, "pick-side-save").isDisabled()) && !(await tid(c.page, "move-up").isDisabled())
+    && !(await tid(c.page, "move-down").isDisabled()));
+  await tid(c.page, `pick-open-${boy["01"]}`).click();
   await dragTo(c.page, boy["01"], boy["02"], { escape: true });
   ok("Escape during a drag puts the row back, and the dialog stays open", JSON.stringify(await drawn(c.page)) === JSON.stringify(long) && await tid(c.page, "pick-side").count() === 1
     && !(await tid(c.page, "pick-side-save").isDisabled()), (await drawn(c.page)).join(" "));
   await c.page.setViewportSize({ width: 1280, height: 900 });
-  for (let i = 0; i < 4; i++) await tid(c.page, `pick-up-${boy["01"]}`).click({ timeout: 4000 }).catch(() => {});
+  await move(c.page, boy["01"], "move-up", 4);
   ok("tapped Up to the top, he is number 1 again, and focus moves to his Down (his Up is spent)", (await drawn(c.page))[0] === `${boy["01"]}@1`
-    && await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `pick-down-${boy["01"]}`, await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")));
+    && await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "move-down", await c.page.evaluate(() => document.activeElement?.getAttribute("data-testid")));
   ok("...and the order is the one he started with", (await drawn(c.page)).map((x) => x.split("@")[0]).join() === Array.from({ length: 11 }, (_, i) => boy[num(i + 1)]).join());
-  for (let i = 0; i < 10; i++) await tid(c.page, `pick-up-${boy["11"]}`).click({ timeout: 3000 }).catch(() => {});
-  ok("Up is disabled at the top, Down at the foot", await tid(c.page, `pick-up-${boy["11"]}`).isDisabled() && await tid(c.page, `pick-down-${boy["10"]}`).isDisabled());
-  for (let i = 0; i < 9; i++) await tid(c.page, `pick-down-${boy["01"]}`).click();
+  await move(c.page, boy["11"], "move-up", 10);
+  const spent = await tid(c.page, "move-up").isDisabled();
+  await tid(c.page, `pick-open-${boy["10"]}`).click();
+  ok("Up is disabled at the top, Down at the foot", spent && await tid(c.page, "move-down").isDisabled());
+  await move(c.page, boy["01"], "move-down", 9);
+  await tid(c.page, `pick-open-${boy["01"]}`).click();
   const afterTaps = await drawn(c.page);
   ok("tapped Up ten times and Down nine, number 11 bats at 1 and Pick 01 at 11: the single-pointer way does what a drag does", afterTaps[0] === `${boy["11"]}@1` && afterTaps[10] === `${boy["01"]}@11` && afterTaps[1] === `${boy["02"]}@2`, afterTaps.join(" "));
   ok("no two boys share a number", new Set(afterTaps.map((x) => x.split("@")[1])).size === 11);
@@ -369,7 +379,7 @@ try {
 
   group("3. A boy too old for the age group is refused in the trigger's words, beside him");
   const before = await side(M);
-  await tid(d.page, `pick-xi-${boy["03"]}`).click();                 // a place is freed
+  await move(d.page, boy["03"], `pick-xi-${boy["03"]}`);                 // a place is freed
   await tid(d.page, `pick-cannot-${boy.old}`).waitFor({ timeout: 8000 }).catch(() => {});
   ok("before he is picked the list says he can't be, and why, with no age", (await inner(d.page, `pick-cannot-${boy.old}`)) === "Can't be picked: too old for this side. The school office moves him");
   ok("...with a place free, neither button takes him", await tid(d.page, `pick-xi-${boy.old}`).isDisabled() && await tid(d.page, `pick-twelfth-${boy.old}`).isDisabled());
@@ -396,16 +406,17 @@ try {
   const after = await side(M);
   ok("the old side stands, row for row", JSON.stringify(after) === JSON.stringify(before), after.join(" ; "));
   ok("...and nothing was withdrawn along the way", (await q(`select count(*)::int n from match_squad where match_id = $1 and withdrawn`, [M]))[0].n === 0);
-  await tid(d.page, `pick-xi-${boy.old}`).click();
+  await move(d.page, boy.old, `pick-xi-${boy.old}`);
   ok("taking him out clears the words", await d.page.locator('[data-testid^="pick-note-"]').count() === 0 && await tid(d.page, "pick-side-said").count() === 0);
 
   group("4. The order is the list: Up and Down move a boy one place, and nothing is sent until Save");
   d.posts.length = 0;
   const was4 = await drawn(d.page);
-  await tid(d.page, `pick-up-${boy["05"]}`).click();
+  await move(d.page, boy["05"], "move-up");
   const up4 = await drawn(d.page);
   ok("Up: Pick 05 takes the place above, the boy there takes his", up4.indexOf(`${boy["05"]}@3`) >= 0 && up4.indexOf(`${boy["04"]}@4`) >= 0, up4.join(" "));
-  await tid(d.page, `pick-down-${boy["05"]}`).click();
+  await move(d.page, boy["05"], "move-down");
+  await tid(d.page, `pick-open-${boy["05"]}`).click();
   ok("Down puts him back", JSON.stringify(await drawn(d.page)) === JSON.stringify(was4));
   ok("...he keeps the captaincy as he moves", await tid(d.page, `pick-is-captain-${boy["05"]}`).count() === 1);
   ok("no two boys ever share a number", new Set((await drawn(d.page)).map((x) => x.split("@")[1])).size === (await drawn(d.page)).length);
@@ -572,8 +583,8 @@ try {
   ok("the U13 boy is in the list, in the XI, marked with his own side", await tid(u.page, `pick-${UP}`).getAttribute("data-picked") === "xi"
     && (await inner(u.page, `pick-from-${UP}`)).trim() === "from U13A");
   ok("...no availability is claimed for him", await tid(u.page, `pick-state-${UP}`).count() === 0 && /availability not shown/.test(await inner(u.page, `pick-nostate-${UP}`)));
-  ok("...the finder has closed, and focus is on his Pick button", await tid(u.page, "pick-other-search").count() === 0
-    && await u.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `pick-xi-${UP}`);
+  ok("...the finder has closed, and focus is on him in the order", await tid(u.page, "pick-other-search").count() === 0
+    && await u.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === `pick-open-${UP}`);
   ok("the team's own boys carry no mark", await tid(u.page, `pick-from-${boy["01"]}`).count() === 0);
   await tid(u.page, `pick-xi-${boy["01"]}`).click();
   await tid(u.page, "pick-side-save").click();
