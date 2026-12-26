@@ -32,8 +32,10 @@ const keys = (/** @type {string[]} */ roles) => dockKeys(navForRoles(roles)).joi
 group("§3.3, row by row: the slots each persona's roles reach");
 /** [the row, its roles (each a set, as held), the dock's words] */
 const ROWS = [
-  ["coach, assistant coach, team manager, transport coordinator", ["coach", "assistantcoach", "teammanager", "transportcoordinator"], "Today · Matches · Team · Logistics"],
-  ["scorer, official, competition admin, analyst, scout, medical, media", ["scorer", "official", "competitionadmin", "analyst", "scout", "medical", "media"], "Today · Matches · Team"],
+  ["coach, assistant coach, team manager", ["coach", "assistantcoach", "teammanager"], "Today · Matches · Team · Logistics"],
+  ["transport coordinator: no Team, which could hold nobody for him", ["transportcoordinator"], "Today · Matches · Logistics"],
+  ["scorer, analyst, medical, media", ["scorer", "analyst", "medical", "media"], "Today · Matches · Team"],
+  ["official, competition admin, scout: no Team, which could hold nobody for them", ["official", "competitionadmin", "scout"], "Today · Matches"],
   ["parent", ["guardian"], "Home · Matches · Notices · Family"],
   ["pupil", ["player"], "Home · Matches · Passport · Me"],
   ["spectator, signed in", ["spectator"], "Today · Matches"],

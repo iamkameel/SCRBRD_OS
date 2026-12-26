@@ -420,6 +420,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // The thin roles' other jobs that day (the assistant coach, the pupil, the scorer, the office, the director, the principal,
   // the DSO, the physio): a boy hurt, a wrong innings put right, a late change of time that everybody reads.
   "browser-saturday-more",
+  // A first screen that leads somewhere, for the people whose work is not a side's: the media officer, the league's
+  // organiser, the sponsorship lead, a union's selector, somebody shown one boy, the physio.
+  "browser-first-screen",
   // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
   "browser-coach-day",
   // Hurt, off the field (db/226): kept with no signal and sent, the manager, his mother, the physio, the director.
@@ -1002,6 +1005,7 @@ const WEIGHTS = {
   "browser-saturday": 200,
   // Not yet measured on CI: about 170 s locally (26 Dec 2026), twelve sign-ins and half a match.
   "browser-saturday-more": 220,
+  "browser-first-screen": 160,
   "browser-identity-number": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

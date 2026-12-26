@@ -1035,7 +1035,7 @@ export default function SCRBRD_OS() {
   const dashboardView = isDriverLanding ? <><DriverDayView role={role}/>{dsoLast}</>
     : isGroundskeeperLanding ? <><GroundskeeperDayView role={role} onOpenGround={(id)=>openThing("grounds", id)}/>{dsoLast}</>
     : isScorerLanding ? <><ScorerHomeView role={role} onNav={setPage} onOpenScorer={openScorer} onOpenPad={openPad}/>{dsoLast}</>
-    : <DashboardView role={role} onNav={setPage} onOpenScorer={openScorer}/>;
+    : <DashboardView role={role} onNav={setPage} onOpenScorer={openScorer} onOpenPlayer={(id)=>openFound("players", id)}/>;
   const VIEW_MAP = {
     dashboard:    dashboardView,
     matches:      <MatchCentreView   role={role} onOpenScorer={openScorer} onNav={setPage} onNavProfile={(id)=>openThing("players", id)}/>,

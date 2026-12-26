@@ -7,7 +7,8 @@ import { useDutyCoverage, useLive, useWeatherState } from "../lib/live.js";
 import { useNotifications } from "../lib/notifications.js";
 import { combineReads, isModuleOff, readState } from "../lib/readState.js";
 import { isOff, useFeatures, useNav } from "../lib/features.js";
-import { holdsAsHeld, onlyUmpires } from "../lib/held.js";
+import { heldRoles, holdsAsHeld, onlyUmpires } from "../lib/held.js";
+import { doorsOf, onlyOrganises, organises } from "../lib/firstDoors.js";
 import { EmptyState, ReadState } from "../ui/primitives.jsx";
 import { Bento, BentoCard } from "../ui/surfaces.jsx";
 import { Board } from "../ui/board.jsx";
@@ -42,6 +43,8 @@ import { useMatchCards } from "../lib/matchCards.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 
 // What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
+// The one door of a person whose work is not a side's: the league, the news, the boards, the selection.
+const FirstDoors = lazy(() => import("./firstdoors.jsx").then((m) => ({ default: m.FirstDoors })));
 const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
@@ -223,7 +226,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                     reads = null, onRetry, onNav, onOpenScorer, matchDay = null, held = true, off = {},
                     needsYou = null, needsYouAfterNext = false, nextFold = null, lastMatch = null, dso = null, chipDoor = null,
                     liveInnings = null, liveResult = null, liveConditions = null, nowLine = null, nowAction = null, nowAlso = null, openMatch = null,
-                    liveAt = null, lead = null, news = null }) {
+                    liveAt = null, lead = null, news = null, doors = null }) {
   // The roles the person HOLDS, as the menu is drawn from, not the one badge role: a coach who is also a
   // director of sport keeps the sections the second role reaches (GA-I07). Presentation only. A sheet drawn
   // for a role that is not the viewer's (the pitch deck's coach, `held` false) answers from that role alone.
@@ -313,10 +316,11 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
         {/* 1b. Needs you — what is waiting on this reader, each row landing on its fix (EXPERIENCE_PASS §1.3, §1.10).
             Drawn only for someone who can act on a row (Q17), and only when one is open. On his side's match day,
             before the toss, it follows the match instead (Kameel, 25 Nov; DESIGN_DIRECTION §3.3). */}
+        {doors?.drawn}
         {!needsYouAfterNext && needsYou}
 
         {/* 2. Today / next — the next fixture, ready or not. */}
-        {holds("fixture.read") && !fan && (
+        {holds("fixture.read") && !fan && !doors?.noNext && (
           <BentoCard level="b" title="Next fixture" data-testid="day-next">
             {next ? (
               <div data-testid={`next-fixture-${next.id}`}>
@@ -386,11 +390,14 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                     <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
                   </div>
                 ))}
-                {onNav && holds("medical.write") && (
-                  <button type="button" className="os-state" data-testid="out-look" onClick={() => onNav("injuries")} style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, justifySelf: "start", alignSelf: "flex-start",
-                    borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary, cursor: "pointer", ...T.role.control, fontWeight: 600 }}>{out.some((i) => i.hurt) ? "Look at who came off hurt" : "Open Who's out"}</button>
-                )}
               </div>
+            )}
+            {/* The physio's list is one tap away whoever is out: a boy back at play can still be due a look. The tap says
+                no number: how many are due is on her list alone (GA-I19 D5), which is read, and logged, when it opens. */}
+            {onNav && holds("medical.write") && (
+              <button type="button" className="os-state" data-testid="out-look" onClick={() => { if (!out.some((i) => i.hurt)) requestFix({ page: "injuries", find: ['[data-testid="reviews-due"]'] }); onNav("injuries"); }}
+                style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, marginTop: T.space.sm, borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary,
+                  cursor: "pointer", ...T.role.control, fontWeight: 600 }}>{out.some((i) => i.hurt) ? "Look at who came off hurt" : "Open the reviews due"}</button>
             )}
           </BentoCard>
         )}
@@ -529,7 +536,7 @@ function FanNews({ role, nonce, onNav }) {
   );
 }
 
-function DashboardView({ role, onNav, onOpenScorer }) {
+function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal, same as the KPI dashboard this replaces.
   //
@@ -539,7 +546,13 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   // of an injuries read that answered.
   const [nonce, setNonce] = useState(0);
   const matchesRead = useLive("matches", role, nonce);
-  const { rows: MATCHES, live: matchesAreLive } = matchesRead;
+  const { live: matchesAreLive } = matchesRead;
+  // Whose Today is a league's, or has one door of its own (lib/firstDoors.js). An organiser and nothing else is shown
+  // the league's matches and no side's: not its next friendly, its training or its ready chips.
+  const roles = heldRoles();
+  const leagueOnly = onlyOrganises(roles);
+  const led = signedIn() && (organises(roles) || doorsOf(roles).length > 0);
+  const MATCHES = leagueOnly ? matchesRead.rows.filter((m) => m.competitionId) : matchesRead.rows;
   const injuriesRead = useLive("injuries", role, nonce);
   const INJURIES = injuriesRead.rows;
   // Whose injury is open, or who came off hurt and has not been looked at (db/226): only the second is drawn from it.
@@ -559,7 +572,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const fan = isFan(role);
   const liveScore = useLiveScore(liveMatch?.id, fan && signedIn() ? liveRefreshMs() : 0);
 
-  const upcoming = MATCHES.filter((m) => m.status === "upcoming").sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
+  // One from an earlier day that nobody scored is not the next one: it is still "upcoming" on the record.
+  const upcoming = MATCHES.filter((m) => m.status === "upcoming" && (!m.date || m.date >= dateStr(today))).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
   const next = upcoming[0];
 
   // The bus for the next fixture — real trips when there is a session,
@@ -597,7 +611,7 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   // Today is his matches. News and the bell keep the posts; what is about a match is still said here.
   const umpire = onlyUmpires(role);
   const unread = NOTIFICATIONS.filter((n) => !n.read && n.type !== "safeguarding")
-    .filter((n) => !(umpire && n.type === "notice" && n.subjectKind !== "match"));
+    .filter((n) => !((umpire || (leagueOnly && n.team)) && n.type === "notice" && n.subjectKind !== "match"));
 
   // ── the board for "Now" ──
   // The whole board, from the fold: batters (the striker lit), the stand, the
@@ -627,7 +641,7 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const { features } = useFeatures();
   const off = {
     injuries: isOff(features, "injuries") || isModuleOff(injuriesRead),
-    training: umpire || isOff(features, "training") || isModuleOff(trainingRead),
+    training: umpire || leagueOnly || isOff(features, "training") || isModuleOff(trainingRead),
     logistics: isOff(features, "logistics"),
   };
 
@@ -695,6 +709,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
         {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} onNav={onNav}/></div></Suspense>}
       </>}
+      doors={led ? { noNext: leagueOnly, drawn: <Suspense fallback={null}><FirstDoors role={role} matches={MATCHES} matchesRead={matchesRead} day={dateStr(today)} onNav={onNav} onOpenPlayer={onOpenPlayer}
+        decided={liveMatch && decidedOn(liveMatch, liveInnings?.length ? { innings: liveInnings, result: liveScore.result, conditions: liveScore.conditions } : null) ? liveMatch.id : null}/></Suspense> } : null}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}
       reads={reads} off={off} onRetry={() => setNonce((n) => n + 1)}

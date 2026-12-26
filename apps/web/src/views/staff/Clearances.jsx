@@ -72,6 +72,7 @@ export function ClearanceRegister({ rows, role, onDone, fold = false, found = fa
   // Whoever is open stays in sight when his last gap is closed.
   const shown = !fold || everybody || found ? people
     : [...people].sort((a, b) => chase(b) - chase(a)).filter((p, i) => (chase(p) > 0 && i < FIRST) || p.id === who);
+  const rule = <p data-testid="clearance-rule" style={{ ...T.role.body, color: T.content.secondary, margin: `${fold ? T.space.md : 0} 0 ${T.space.md}`, maxWidth: "72ch" }}>{CSA_RULE}</p>;
   return (
     <Card sx={{ padding: T.space.lg, marginBottom: T.space.xl }} data-testid="clearance-register">
       <div style={{ display: "flex", alignItems: "center", gap: T.space.md, marginBottom: open ? T.space.md : 0, flexWrap: "wrap" }}>
@@ -83,7 +84,7 @@ export function ClearanceRegister({ rows, role, onDone, fold = false, found = fa
       </div>
       {open && (
         <>
-          <p data-testid="clearance-rule" style={{ ...T.role.body, color: T.content.secondary, margin: `0 0 ${T.space.md}`, maxWidth: "72ch" }}>{CSA_RULE}</p>
+          {!fold && rule}
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {shown.length === 0 && <li style={{ ...T.role.body, color: T.content.secondary }}>{found ? "Nobody on the register has that name." : "Every check on the register is current."}</li>}
             {shown.map((p) => (
@@ -120,6 +121,8 @@ export function ClearanceRegister({ rows, role, onDone, fold = false, found = fa
           {shown.length < people.length && (
             <Btn variant="ghost" data-testid="clearance-everybody" onClick={() => setEverybody(true)}>Show everybody on the register ({people.length})</Btn>
           )}
+          {/* On a phone the people come before the rule they are held to. */}
+          {fold && rule}
         </>
       )}
     </Card>

@@ -10,6 +10,7 @@ import { BAND_LABEL, bandOf, deskOf, kickerOf, longWhenSa, bodyParagraphs, readS
 import { FILTER_EMPTY, filtersOf, readerOf, underFilter } from "../lib/newsFilters.js";
 import { holdsCapability } from "../rbac/index.js";
 import { backTo, useCameFrom } from "../lib/backStack.js";
+import { clearReport, peekReport } from "../lib/firstDoors.js";
 
 /**
  * THE NEWSFEED.
@@ -76,7 +77,10 @@ const scrollBox = () => (typeof document === "undefined" ? null : document.getEl
 function NewsView({ role }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error: readError, status } = useLive("news", role, nonce);
-  const [composing, setComposing] = useState(false);
+  // Sent here to write a match's report (Today, lib/firstDoors.js): the form opens on that match, for the whole school.
+  const [report] = useState(peekReport);
+  useEffect(() => { clearReport(); }, []);
+  const [composing, setComposing] = useState(!!report);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
 
@@ -86,7 +90,7 @@ function NewsView({ role }) {
   const canPublish = tiers.length > 0;
   const schools = schoolsWhere("news.read");
 
-  const [post, setPost] = useState({ scope: "", schoolId: "", teamCode: "", title: "", body: "", phones: false });
+  const [post, setPost] = useState({ scope: report && tiers.some(([k]) => k === "school") ? "school" : "", schoolId: report?.schoolId ?? "", teamCode: report?.teamCode ?? "", title: report?.title ?? "", body: "", phones: false });
   const scope = post.scope || tiers[0]?.[0] || "";
 
   const send = async () => {

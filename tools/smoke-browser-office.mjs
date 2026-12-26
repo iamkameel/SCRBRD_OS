@@ -198,7 +198,7 @@ try {
     made.assignments.push(tca.id);
     const t = await open();
     await signIn(t.page, "office.walk.transport@example.invalid");
-    ok("the transport coordinator: Today · Matches · Squad · Logistics, and no School or Record", (await words(t.page)).join(" · ") === "Today · Matches · Squad · Logistics"
+    ok("the transport coordinator: Today · Matches · Logistics, and no School or Record", (await words(t.page)).join(" · ") === "Today · Matches · Logistics"
        && await tid(t.page, "nav-staff").count() === 0 && await tid(t.page, "nav-record").count() === 0, (await words(t.page)).join(" · "));
     await tap(t.page, "nav-logistics", 2500);
     ok("...and the lift purge is drawn for him on Logistics, Transport", await pageNow(t.page) === "logistics" && await tid(t.page, "logistics-lift-purge").count() === 1);
