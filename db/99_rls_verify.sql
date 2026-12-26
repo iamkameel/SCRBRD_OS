@@ -74364,15 +74364,23 @@ $m130$;
   --   (driver)    a parent who offers to drive is on the register for the three checks the school's lift policy asks, where
   --               it asks, for whoever may write it; a role that reads it learns neither that she drives nor her checks
   DECLARE
-    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    COACH uuid; PARENT uuid; BOY uuid; BOYU uuid;
     U14 constant uuid := '88888888-0000-0000-0000-00000000000b'; OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c';
-    WES constant uuid := '88888888-0000-0000-0000-00000000000d'; BOY constant uuid := 'aaaaaaaa-0000-0000-0000-000000000005';
-    BOYU constant uuid := '88888888-0000-0000-0000-000000000009';
+    WES constant uuid := '88888888-0000-0000-0000-00000000000d';
     sch constant uuid := '11111111-1111-1111-1111-111111111111';
     s1 uuid; s2 uuid; g1 uuid; g2 uuid; m1 uuid; m2 uuid; n0 int; v text; n int; who uuid;
     f_told constant text := 'SELECT count(*) FROM notification WHERE subject_kind = ''training'' AND subject_id = %L';
     f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY ctid DESC LIMIT 1';
   BEGIN
+    -- Its own coach, boy and parent: the seeded ones' roles and links are ended by sections before this one.
+    IF _v212_id('fdos') IS NULL THEN PERFORM _v212_role('fdos', 'directorofsport', sch); END IF;
+    PERFORM _v212_role('zcoach', 'coach', sch); COACH := _v212_id('zcoach');
+    BOY := _v219_boy('zboy', sch, '1XI'); PARENT := _v212_id('pzboy');
+    PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active, player_id) VALUES (%L, ''v212.szboy@example.invalid'', ''V212 Szboy'', ''none'', true, %L)', sch, BOY));
+    BOYU := _v212_id('szboy');
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''player'', %L, ''1XI'', sa_today() - 30)', BOYU, sch));
+    PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) SELECT %1$L, ''yes'', ''enrolled'', ''db/99 fixture'', %2$L
+                              WHERE NOT EXISTS (SELECT 1 FROM pupil_signin_consent c WHERE c.player_id = %1$L)', BOY, sch));
     PERFORM _as(COACH);
     INSERT INTO training_session (school_id, team_code, title, starts_at, duration_min, venue, session_type)
     VALUES (sch, '1XI', 'V230 nets for Thabo Named', date_trunc('hour', now()) + interval '3 days', 60, 'Nets 1-3', 'batting') RETURNING id INTO s1;
@@ -74591,7 +74599,7 @@ $m130$;
   END;
   DECLARE
     OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c'; WES constant uuid := '88888888-0000-0000-0000-00000000000d';
-    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := _v212_id('pzboy');
     sch constant uuid := '11111111-1111-1111-1111-111111111111'; HEAD uuid := (SELECT id FROM app_user WHERE email = 'principal@example.invalid');
     bus uuid := gen_random_uuid(); k text; r record; n int; c uuid;
     f_rec constant text := 'INSERT INTO adult_clearance (person_id, school_id, kind, issued_on, expires_on) VALUES (%L, ''11111111-1111-1111-1111-111111111111'', %L, sa_today() - 3, sa_today() + 300)';
