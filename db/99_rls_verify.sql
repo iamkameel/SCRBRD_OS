@@ -73816,8 +73816,7 @@ $m130$;
     PERFORM _assert(_v222_retire('umadmin', _v222_rec(HOME, 'V222 Umpire')) = 'ok'
                 AND _v212_sql(format('SELECT count(*) FROM school_official WHERE full_name = ''V222 Umpire'' AND email IS NULL AND phone IS NULL AND retired_at IS NOT NULL')) = '1', '§202 (put): retiring kept his contact');
     PERFORM _assert(_v222_add('umadmin', m, 'umpire', 'name', NULL, 'V222 Standin') = 'ok', '§202 (keeper): a stand-in can''t be named');
-    -- (not live any more; a finished one cannot be begun again, and the rest of this section needs it)
-    PERFORM _v212_do(format('UPDATE match SET status = ''scheduled'' WHERE id = %L', m));
+    PERFORM _v212_do(format('UPDATE match SET status = ''complete'' WHERE id = %L', m));
     PERFORM _assert(_v222_add('umadmin', m, 'umpire', 'name', NULL, 'V222 Late') = 'match_over' AND _v222_off('umadmin', m, 'V222 Standin') = 'match_over', '§202 (rules): the sheet of a finished match moves');
     PERFORM _assert(_v85_try('SELECT 1 FROM school_official') = '42501' AND _v85_try('SELECT match_official_link(NULL)') = '42501', '§202 (keeper): the application reads the register itself');
   END;
@@ -74620,8 +74619,7 @@ $m130$;
     PERFORM _as(_v212_id('xdriver'));
     PERFORM _assert((SELECT x.reason FROM trip_return_set(t, now() + interval '30 minutes') x) = 'not_departed', '§209 (back): moved before the bus has left');
     PERFORM _v212_do(format('ALTER TABLE trip DISABLE TRIGGER trip_vehicle_check; UPDATE trip SET vehicle_id = %L, departed_at = depart_at WHERE id = %L; ALTER TABLE trip ENABLE TRIGGER trip_vehicle_check', v1, t));
-    -- (not live any more; a finished one cannot be begun again, and the rest of this section needs it)
-    PERFORM _v212_do(format('UPDATE match SET status = ''scheduled'' WHERE id = %L', m));
+    PERFORM _v212_do(format('UPDATE match SET status = ''complete'' WHERE id = %L', m));
     PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m));
     FOREACH v IN ARRAY ARRAY['xcoach', 'xother', 'xfar', 'xaway', 'pxboy', 'sboy', 'xprincipal'] LOOP
       PERFORM _as(_v212_id(v));
