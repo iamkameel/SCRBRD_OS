@@ -221,7 +221,7 @@ After a join at Riverside:
 | who | sees |
 |---|---|
 | **his mother** | one Sipho, not two cards. A notice with the button "This is not my son's". His matches from both. Her action list: one item for each choice where the two differed ("Sipho's name on match pages: please answer once"). If she was linked on one only, her old terms and their date, carried |
-| **Sipho** | one record under his sign-in, his 2025 runs with this year's. The same notice, without the button's office wording: "Tell your parent or the office if something is not yours." Never his number |
+| **Sipho** | one record under his sign-in, his 2025 runs with this year's. The same notice, in his words: "Tell your parent or the office if something here is not yours." Never his number |
 | **his coach** | one boy on Squad, under the kept name and squad number. Career figures summed. "Two records joined on 3 Jan" for 30 days. If a coming sheet named the closed record: "Pick again." An injury or a limit that was open on the other record now stops selection, with the ordinary words and no mention of the join |
 | **the office** | the pair gone from "Numbers to check"; the join on his profile with both people's names, the day, and "Undo"; a list of anything left for a person: contacts to check, a second parent to phone |
 | **the DSO** | the notice of §6 |
