@@ -222,6 +222,7 @@ try {
   await q(`update match set format = 'T20', overs = 20 where id = $1`, [M]);
   await cert(-300, 300);
   ok("with one that does, he is down", await says(d.page, "first-aiders-done", /Invented Aider is down as first-aider\. The safeguarding officer has been told/) && await says(d.page, "first-aider-down", /runs out .+, seen by Sarah Mokoena\.[\s\S]*sign in with Google, or an emailed link, as walk\.aider@example\.invalid/), await text(tid(d.page, "first-aiders")));
+  ok("and the keeper reads that SCRBRD can't email yet, so must tell them", await says(d.page, "first-aider-reminder", /SCRBRD can't send email yet\. Tell Invented Aider yourself: the time, the ground and who to report to\./), await text(tid(d.page, "first-aider-down")));
   await put("Invented Second", "walk.second@example.invalid"); await tid(d.page, "first-aider-seen").check(); await cert(-20, 400);
   ok("a second, and no third", await until(async () => (await tid(d.page, "first-aider-down").count()) === 2) && (await tid(d.page, "first-aider-new").count()) === 0, await text(tid(d.page, "first-aiders")));
   await floors(d.page, "first-aiders", "two down"); await shot(d.page, "2-keeper-two", "first-aiders");
@@ -436,6 +437,29 @@ try {
   ok("no name is left on his phone", await f.page.evaluate(() => !/Whitfield|Pillay|Mkhize|Botha/.test(JSON.stringify({ ...localStorage }))));
   await leave(f, "the first-aider"); f = await aider();
   ok("nor the way in", await says(f.page, "first-aid-door", /has ended/) && (await tid(f.page, "first-aid-open").count()) === 0, await text(tid(f.page, "first-aid-door")));
+  await leave(f, "the first-aider");
+
+  group("7. The day before, and that morning (db/243)");
+  // Asked as at an hour of a day from today, whatever the hour is here.
+  const remind = async (days, hour) => (await q(`select first_aid_remind_at(((sa_today() + $1::int)::text || ' ' || $2)::timestamp at time zone 'Africa/Johannesburg') as n`, [days, hour]))[0].n;
+  const [day] = await q(`select (((sa_today() + 1)::text || ' 14:00')::timestamp at time zone 'Africa/Johannesburg') as at`);
+  await q(`update match set status = 'scheduled' where id = $1 and status <> 'scheduled'`, [M]);
+  await setMatch(day.at); await q(`update match_first_aider set for_day = sa_today() + 1 where taken_off_at is null and match_id = $1`, [M]);
+  for (const season of new Set([(await q(`select school_season_of($1) s`, [day.at]))[0].s])) await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by)
+    select $1, 'first_aider_page', $2, 1, true, $3, (select id from app_user where email = 'dso@example.invalid') where not exists (select 1 from safeguarding_register where school_id = $1 and season = $2 and withdrawn_at is null)`, [HIL, season, SENTENCE]);
+  ok("told once the day before", (await remind(0, "05:30")) === 0 && (await remind(0, "09:00")) === 1 && (await remind(0, "12:00")) === 0);
+  f = await aider();
+  ok("signed in, they read it first: the match, the time, who to report to and the way in", await says(f.page, "no-school-notices", /You are the first-aider tomorrow[\s\S]* v Westville Boys' High.*, \w+ \d+ \w+ at 14:00[\s\S]*Report to C Hendricks\. Your screen opens at 12:00/) && await says(f.page, "first-aid-door", /You are the first-aider[\s\S]*Your screen opens at 12:00/), await f.page.innerText("body"));
+  ok("no child, and nobody is he or she", !/Whitfield|Pillay|\b(he|she|his|her)\b/i.test(await text(tid(f.page, "no-school-notices"))), await text(tid(f.page, "no-school-notices")));
+  await floors(f.page, "no-school-notices", "the reminder"); await shot(f.page, "7-reminder", "no-school-notices", true);
+  await leave(f, "the first-aider");
+  const k = await as("sarah@example.invalid"); await atMatch(k.page);
+  ok("whoever put them on reads that it is a notice, not an email, and when it went", await says(k.page, "first-aider-reminder", /SCRBRD can't send email yet\. Invented Aider gets a notice inside SCRBRD the day before and that morning, and may not open it\. Tell Invented Aider yourself[\s\S]*Last reminded .+, inside SCRBRD\./), await text(tid(k.page, "first-aiders")));
+  await floors(k.page, "first-aiders", "how they are reminded"); await shot(k.page, "7-keeper", "first-aiders", true);
+  await leave(k, "the director");
+  await q(`update match set status = 'postponed' where id = $1`, [M]); await remind(0, "13:00");
+  f = await aider();
+  ok("called off: the reminder is gone, and none comes that morning", (await remind(1, "07:00")) === 0 && (await tid(f.page, "no-school-notices").count()) === 0, await text(tid(f.page, "no-school-notices")));
   await leave(f, "the first-aider");
 } catch (e) {
   ok(`the first-aid walk threw: ${String(e.message).slice(0, 300)}`, false, String(e.stack).split("\n").find((l) => /smoke-browser-first-aid/.test(l)));

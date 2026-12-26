@@ -20,7 +20,7 @@ import { longDate } from "./linkWords.js";
  * @typedef {{ id: string, name: string, team: string | null, dueOn: string | null }} AskedAbout
  * @typedef {{ kind: string, school: string, schoolName: string, why: string, n: number, dueOn: string | null,
  *             overdue: boolean, askedAt: string | null, children: AskedAbout[] }} Ask
- * @typedef {{ key: string, kind: string, fact: string, under: string, how: string, boys: AskedAbout[],
+ * @typedef {{ key: string, kind: string, school: string, here: boolean, fact: string, under: string, how: string, boys: AskedAbout[],
  *             door: { page: string, label: string, fix?: string } | null }} AskRow
  */
 
@@ -51,12 +51,19 @@ const SAYS = {
     how: "Move him to a side of his own age group, on his profile. SCRBRD moves nobody.", door: { page: "record", label: "Season", fix: "season" } }),
   moving_up: (a) => ({ fact: count(a.n, "A boy in your side moves up an age group", "boys in your side move up an age group"),
     how: "He is over your side's age group for the season, so he can't be picked for it. The school office moves him." }),
+  join_decide: (a) => ({ fact: count(a.n, "Two records may be one boy: you decide", "pairs of records may each be one boy: you decide"),
+    how: "It takes two people: somebody has asked, and you are the second. Have his identity document in your hand." }),
+  join_undo: (a) => ({ fact: count(a.n, "A join of two records is to be undone: yes or no?", "joins of two records are to be undone: yes or no?"),
+    how: "It takes two people: somebody has asked, and you are the second." }),
   age_sheet: (a) => ({ fact: count(a.n, "A boy is too old for a sheet he is on", "boys are too old for a sheet they are on"),
     how: "Open the coming fixture, change the side, and take him off it. Until then the side can't be changed." }),
 };
 
+/** Answered under its own row on Today (views/recordjoin.jsx), and on no other page. */
+const HERE = new Set(["join_decide", "join_undo"]);
+
 /** Why it has come to him, where it isn't plainly his. @param {Ask} a */
-const whyYou = (a) => (a.why === "owner" || a.why === "superadmin" ? "nobody at the school can" : a.why === "added" ? "you added him" : null);
+const whyYou = (a) => (a.why === "principal" && HERE.has(a.kind) ? "one person holds the office's job" : a.why === "owner" || a.why === "superadmin" ? "nobody at the school can" : a.why === "added" ? "you added him" : null);
 
 /** By when, as the server says it. @param {Ask} a */
 const when = (a) => (!a.dueOn ? null : a.kind.startsWith("clearance") ? (a.n === 1 ? longDate(a.dueOn) : `the first on ${longDate(a.dueOn)}`)
@@ -72,7 +79,7 @@ export function askRows(asks) {
   const many = new Set(mine.map((a) => a.school)).size > 1;
   return mine.map((a) => {
     const s = SAYS[a.kind](a);
-    return { key: `${a.kind}:${a.school}`, kind: a.kind, fact: s.fact, how: s.how, boys: a.children, door: s.door ?? null,
+    return { key: `${a.kind}:${a.school}`, kind: a.kind, school: a.school, here: HERE.has(a.kind), fact: s.fact, how: s.how, boys: a.children, door: s.door ?? null,
              under: [when(a), many ? a.schoolName : null, whyYou(a)].filter(Boolean).join(" · ") };
   });
 }
@@ -92,6 +99,10 @@ const NOTICE = Object.freeze([
   ["Boys in your side move up", "dashboard", "See who"],
   ["A boy is too old for a sheet", "dashboard", "See who"],
   ["Boys are too old for a sheet", "dashboard", "See who"],
+  ["Two records may be one boy", "dashboard", "Open it"],
+  ["Records that may be one boy", "dashboard", "Open them"],
+  ["A join of two records is to be undone", "dashboard", "Open it"],
+  ["Joins of two records are to be undone", "dashboard", "Open them"],
   ["No bus is booked", "logistics", "Open Transport"],
   ["A scorer or an umpire is not named", "officials", "Open Officials"],
   ["Playing conditions are not set", "competitions", "Open Competitions"],

@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { T } from "../design/tokens.js";
 import { useNav } from "../lib/features.js";
 import { askRows } from "../lib/asks.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { readLive } from "../lib/live.js";
 import { BentoCard } from "../ui/surfaces.jsx";
+
+// Two records of one boy, for whoever is the second person (db/243): fetched when it is opened.
+const JoinsForMe = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinsForMe })));
 
 /** How many boys a row shows before "Show all". */
 const SHOWN = 6;
@@ -13,7 +16,7 @@ const SHOWN = 6;
  * "SCRBRD IS ASKING YOU" (db/238): what the person signed in is owed to do, as
  * the server works it out now (lib/asks.js). Nothing asked draws nothing. A row
  * opens to what to do and the boys it is about; a boy opens his profile, where
- * it is done. No number is here, and nothing medical.
+ * it is done. A join of two records is answered under its own row. No number is here, and nothing medical.
  * @param {{ role: string, onNav: (page: string) => void, onOpenPlayer?: ((id: string) => void) | null }} p
  */
 export function AsksMine({ role, onNav, onOpenPlayer = null }) {
@@ -47,11 +50,12 @@ export function AsksMine({ role, onNav, onOpenPlayer = null }) {
                   <span data-testid="ask-fact" style={{ ...line, display: "block", fontWeight: 600, color: T.content.primary }}>{r.fact}</span>
                   {r.under && <span style={{ ...line, display: "block" }}>{r.under}</span>}
                 </span>
-                <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, whiteSpace: "nowrap" }}>{door ? <>{door.label} <span aria-hidden="true">›</span></> : on ? "Close" : r.boys.length ? "See who" : "What to do"}</span>
+                <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, whiteSpace: "nowrap" }}>{door ? <>{door.label} <span aria-hidden="true">›</span></> : on ? "Close" : r.here ? "Open" : r.boys.length ? "See who" : "What to do"}</span>
               </button>
               {on && !door && (
                 <div data-testid="ask-detail" style={{ display: "grid", gap: T.space.xs, padding: `0 0 ${T.space.sm}` }}>
                   <p style={line}>{r.how}</p>
+                  {r.here && <Suspense fallback={null}><JoinsForMe school={r.school}/></Suspense>}
                   {boys.map((b) => (onOpenPlayer
                     ? <button key={b.id} type="button" className="os-state" data-testid={`ask-boy-${b.id}`} onClick={() => onOpenPlayer(b.id)} style={{ ...box, ...T.role.body, color: T.content.primary }}>
                         {b.name}{b.team ? ` · ${b.team}` : ""} <span aria-hidden="true">›</span>

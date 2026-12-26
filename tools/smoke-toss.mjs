@@ -352,6 +352,8 @@ try {
                                           "hurt_off",
                                           // db/239, a first-aider for one match: his line, what was tapped, and the page the DSO signed.
                                           "match_first_aider", "hurt_off_step", "safeguarding_register",
+                                          // db/243: when a first-aider was reminded, how, and of what: db/243's definers alone.
+                                          "first_aid_reminder",
                                           // db/230: an email address put right, and from what: its own functions and the audit log's.
                                           "account_address_change",
                                           // db/232: a child's identity number, sealed, and who used it: db/232's definers alone.

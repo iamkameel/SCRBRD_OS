@@ -476,6 +476,7 @@ const SUITES = [
   ["asks", "apps/web/test/asks.test.mjs"],
   // Two records of one boy: the office's words, and db/236 shutting each function as it is made.
   ["record-join", "apps/web/test/record-join.test.mjs"],
+  ["first-aid-reminder", "apps/web/test/first-aid-reminder.test.mjs"],
 
   ["season-moves", "apps/web/test/season-moves.test.mjs"],
   ["load-entry", "apps/web/test/load-entry.test.mjs"],
