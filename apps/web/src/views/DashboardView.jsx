@@ -7,7 +7,8 @@ import { useDutyCoverage, useLive, useWeatherState } from "../lib/live.js";
 import { useNotifications } from "../lib/notifications.js";
 import { combineReads, isModuleOff, readState } from "../lib/readState.js";
 import { isOff, useFeatures, useNav } from "../lib/features.js";
-import { heldRoles, holdsAsHeld, onlyUmpires } from "../lib/held.js";
+import { holdsAsHeld, onlyUmpires } from "../lib/held.js";
+import { shownAs, shownAssignments, shownRoles } from "../lib/showAs.js";
 import { doorsOf, onlyOrganises, organises } from "../lib/firstDoors.js";
 import { EmptyState, ReadState } from "../ui/primitives.jsx";
 import { Bento, BentoCard } from "../ui/surfaces.jsx";
@@ -230,7 +231,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
   // The roles the person HOLDS, as the menu is drawn from, not the one badge role: a coach who is also a
   // director of sport keeps the sections the second role reaches (GA-I07). Presentation only. A sheet drawn
   // for a role that is not the viewer's (the pitch deck's coach, `held` false) answers from that role alone.
-  const holds = (capability) => holdsAsHeld(role, capability, held ? undefined : []);
+  const holds = (capability) => holdsAsHeld(role, capability, held ? shownRoles() : []);
   // Redesign slice 15 (DESIGN_DIRECTION §3.5): a signed-in spectator's Today, titled with the date, is matches and
   // results he can open, not a staff day sheet with the staff parts greyed. Drawn from the rows this sheet is
   // already given; it reads nothing more, and what a staff role sees is unchanged.
@@ -549,14 +550,17 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   const { live: matchesAreLive } = matchesRead;
   // Whose Today is a league's, or has one door of its own (lib/firstDoors.js). An organiser and nothing else is shown
   // the league's matches and no side's: not its next friendly, its training or its ready chips.
-  const roles = heldRoles();
+  const roles = shownRoles();
   const leagueOnly = onlyOrganises(roles);
   const led = signedIn() && (organises(roles) || doorsOf(roles).length > 0);
-  const MATCHES = leagueOnly ? matchesRead.rows.filter((m) => m.competitionId) : matchesRead.rows;
+  // Shown as one of his roles, the matches are its schools': not his child's at another school, on his Today as a coach.
+  const at = shownAs() ? shownAssignments().map((/** @type {any} */ a) => a.school) : [];
+  const his = !at.length || at.some((s) => !s) ? matchesRead.rows : matchesRead.rows.filter((m) => at.includes(m.schoolId) || at.includes(m.awaySchoolId));
+  const MATCHES = leagueOnly ? his.filter((m) => m.competitionId) : his;
   const injuriesRead = useLive("injuries", role, nonce);
   const INJURIES = injuriesRead.rows;
   // Whose injury is open, or who came off hurt and has not been looked at (db/226): only the second is drawn from it.
-  const hurtRead = useLive(signedIn() && holdsAsHeld(role, "medical.status.read") ? "injury_status" : null, role, nonce);
+  const hurtRead = useLive(signedIn() && holdsAsHeld(role, "medical.status.read", roles) ? "injury_status" : null, role, nonce);
   // The notices' one store (lib/notifications.js): the same rows and read
   // state every badge reads, so a notice opened in Notices leaves this list too.
   const { list: notificationsRead, rows: NOTIFICATIONS } = useNotifications(role, nonce, { fresh: true });
@@ -609,7 +613,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // a screen others glance at. The bell's one count carries it for the DSO, and the notice opens his inbox from there.
   // An umpire and nothing else (lib/held.js) is shown neither the school's training nor what its sides posted: his
   // Today is his matches. News and the bell keep the posts; what is about a match is still said here.
-  const umpire = onlyUmpires(role);
+  const umpire = onlyUmpires(role, roles);
   const unread = NOTIFICATIONS.filter((n) => !n.read && n.type !== "safeguarding")
     .filter((n) => !((umpire || (leagueOnly && n.team)) && n.type === "notice" && n.subjectKind !== "match"));
 
@@ -664,7 +668,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // team sheet on its Coach tab where the reader runs the side, else its duties; its trip on Logistics; its
   // officials on its duties; its ground on Fields. Only a screen this reader reaches (capability and module).
   const reach = useNav(role);
-  const assignments = signedIn() ? profile()?.assignments : null;
+  const assignments = signedIn() ? shownAssignments() : null;
   const chipDoor = (/** @type {string} */ key, /** @type {any} */ m) => {
     if (!m?.id) return null;
     const duties = reach.includes("matches") ? () => { requestDuties(m.id); onNav("matches"); } : null;

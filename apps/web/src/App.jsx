@@ -27,7 +27,8 @@ import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
-import { navOff, personaOf, resetFeatures, resetSports, useFeatures, useNav } from "./lib/features.js";
+import { navOff, resetFeatures, resetSports, shownPersonaOf, useFeatures, useNav } from "./lib/features.js";
+import { showAs, shownAs, shownRoles, useShownAs } from "./lib/showAs.js";
 import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
@@ -132,6 +133,7 @@ const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "No
 const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
 // What a phone kept signed in shows while nobody answers it; the words alone if that cannot be fetched.
 const Still = () => <main role="status" data-testid="opening" style={{padding:"24px",fontFamily:D.body,fontSize:"16px",color:D.textPrimary}}>You are still signed in.</main>;
+const ShowingAs = lazy(() => import("./shell/ShowingAs.jsx").then((m) => ({ default: m.ShowingAs })));
 const Opening = lazy(() => import("./shell/Opening.jsx").then((m) => ({ default: m.Opening }), () => ({ default: Still })));
 // The demonstration's rows (rbac/demo.js), asked for at once where somebody chose the demo here: a refresh in it.
 // The sign-in page has fetched them before it lets anybody in (auth/LoginPage.jsx).
@@ -217,7 +219,7 @@ const onPlatformAddress = () => /^\/app\/platform\/?$/.test(window.location.path
  * (superadmin, platformadmin: PLATFORM_CONTROLS §7, slice 5); else Today. Its Back's fixed parent too.
  * @param {string} r
  */
-const homeFor = (r) => { const p = personaOf(r); return p ? (PERSONA_NAV[p]?.bar?.[0] ?? "dashboard") : (ROLES[r]?.nav ?? []).includes("platform") ? "platform" : "dashboard"; };
+const homeFor = (r) => { const p = shownPersonaOf(r); return p ? (PERSONA_NAV[p]?.bar?.[0] ?? "dashboard") : (ROLES[r]?.nav ?? []).includes("platform") ? "platform" : "dashboard"; };
 
 export default function SCRBRD_OS() {
   // The theme (design/theme.js). Subscribing HERE, at the root, is what makes
@@ -338,6 +340,10 @@ export default function SCRBRD_OS() {
   // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
   const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
+  // The one role he asked to be shown, or null: everything. `drawn` is whose Today, dock and menu are laid out;
+  // `role` stays what he is, for every other screen.
+  const as = useShownAs();
+  const drawn = as?.key ?? role;
 
   const handleRoleChange = (r) => {
     setRole(r);
@@ -348,6 +354,13 @@ export default function SCRBRD_OS() {
     moveTo({ type: "forget" });
     const menu = ROLES[r]?.nav || [];
     if (!menu.includes(page)) replacePage(menu[0] ?? "dashboard");
+  };
+
+  /** Laid out as one of his roles, or as everything (null), from that role's first page (lib/showAs.js). */
+  const handleShow = (/** @type {string | null} */ key) => {
+    showAs(key);
+    moveTo({ type: "forget" });
+    replacePage(landingFor(navForRoles(shownRoles())));
   };
 
   // The door's hint is read once; it leaves the address so a reload or a
@@ -402,7 +415,7 @@ export default function SCRBRD_OS() {
     // The menu of the roles actually held, not of the one badge: a pupil who
     // is also appointed to score is badged "scorer" (primaryRole) and lands on
     // his own Home, the pupil's app (EXPERIENCE_PASS Q2).
-    const held = (p?.assignments ?? []).map((a) => a.role);
+    const held = shownAs()?.roles ?? (p?.assignments ?? []).map((a) => a.role);
     const menu = held.length ? navForRoles(held) : ROLES[r]?.nav || [];
     // Signed in: his first page, with nothing behind it (an address he arrived on may still move it, App below).
     // The platform's two roles land on the platform's home, not on Today (design/homes.js landingFor).
@@ -580,7 +593,7 @@ export default function SCRBRD_OS() {
     // Still signed in and only waiting for a signal: the page that says so (`opening`), which has the same way back.
     if (!inDemo() && !opening && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
     // A pad reopened by the restore goes to the page its Back named: Home.
-    if (padDirect && appState === "app") replacePage(homeFor(role));
+    if (padDirect && appState === "app") replacePage(homeFor(drawn));
     setPadDirect(false);
     setScorerOpen(false); setScorerResume(null); setScorerEntry(null);
   };
@@ -594,7 +607,7 @@ export default function SCRBRD_OS() {
   };
   const held = lastIn && canScore(role) && (!loginForPad || padLeft) && <HeldSlot onOpen={carryOnScoring}/>;
   // Where the pad's Back goes, by the menu's word for it: the page under the pad, or Home for one the restore reopened.
-  const padBackTo = pageName(padDirect ? homeFor(role) : page) ?? pageName(homeFor(role)) ?? "Today";
+  const padBackTo = pageName(padDirect ? homeFor(drawn) : page) ?? pageName(homeFor(drawn)) ?? "Today";
 
   // ── The sign-in ending while the page is open (lib/standing.js) ──
   // The pad waits for none of it: it scores into the phone, sends by its own key, and asks for a sign-in in its own
@@ -753,10 +766,11 @@ export default function SCRBRD_OS() {
   // Written out rather than imported: the entry graph has a ceiling.
   // The addresses are opened against the menu the person HOLDS (useNav: the assignments held, narrowed by module),
   // never the badge role's: a pupil or a parent appointed to score is badged "scorer", and his menu is still his
-  // persona's four (Q2). A persona's app opens no staff screen by address at all.
+  // persona's four (Q2), which hold no staff screen, so a persona's app opens none by address. Nor is it only the
+  // one role he asked to be shown (lib/showAs.js): a link still opens any page he may read.
   const reach = useNav(role);
   const reachKey = reach.join(",");
-  const reaches = (/** @type {string} */ k) => !personaOf(role) && reach.includes(k);
+  const reaches = (/** @type {string} */ k) => reach.includes(k);
   const atMatches = () => /^\/app\/matches(\/|$)/.test(window.location.pathname);
   const toApp = () => window.history.replaceState(window.history.state, "", "/app" + window.location.search);
   useEffect(() => {
@@ -1019,23 +1033,24 @@ export default function SCRBRD_OS() {
   // check names a role: a school that granted a groundskeeper transport.drive
   // as well, say, would land them on the driver screen, which is a person's
   // actual capability describing them more truly than a role label would.
-  const isDriverLanding = holdsCapability(role, "transport.drive");
+  // Of the one role he asked to be shown (`drawn`), or of everything he holds.
+  const isDriverLanding = holdsCapability(drawn, "transport.drive");
   const isGroundskeeperLanding = !isDriverLanding
-    && holdsCapability(role, "facility.manage") && !holdsCapability(role, "team.manage");
+    && holdsCapability(drawn, "facility.manage") && !holdsCapability(drawn, "team.manage");
   // The scorer's home (GA-I13): an account that may start scoring and neither
   // picks a side nor reads its roster — the scorer's bundle alone. Asked of
   // every role the person holds (GA-I07), so a scorer who also coaches keeps
   // the day sheet and its match-day card. Presentation only, like the two
   // above; the claim is decided in Postgres.
   const isScorerLanding = !isDriverLanding && !isGroundskeeperLanding
-    && scorerLanding((cap) => holdsAsHeld(role, cap));
+    && scorerLanding((cap) => holdsAsHeld(role, cap, shownRoles()));
   // The DSO card goes last on every Today (Q7; review S3): the day sheet draws its own, and the driver's, the
   // groundskeeper's and the scorer's Todays carry it under theirs. The same card for everyone at the school.
   const dsoLast = <div className="os-page" data-testid="today-dso-last" style={{ marginTop: "16px" }}><Suspense fallback={null}><DsoCard onRaise={() => setPage("safeguarding")}/></Suspense></div>;
   const dashboardView = isDriverLanding ? <><DriverDayView role={role}/>{dsoLast}</>
     : isGroundskeeperLanding ? <><GroundskeeperDayView role={role} onOpenGround={(id)=>openThing("grounds", id)}/>{dsoLast}</>
     : isScorerLanding ? <><ScorerHomeView role={role} onNav={setPage} onOpenScorer={openScorer} onOpenPad={openPad}/>{dsoLast}</>
-    : <DashboardView role={role} onNav={setPage} onOpenScorer={openScorer} onOpenPlayer={(id)=>openFound("players", id)}/>;
+    : <DashboardView role={drawn} onNav={setPage} onOpenScorer={openScorer} onOpenPlayer={(id)=>openFound("players", id)}/>;
   const VIEW_MAP = {
     dashboard:    dashboardView,
     matches:      <MatchCentreView   role={role} onOpenScorer={openScorer} onNav={setPage} onNavProfile={(id)=>openThing("players", id)}/>,
@@ -1095,11 +1110,11 @@ export default function SCRBRD_OS() {
   // a signed-in parent's or pupil's app without the staff's search; the
   // demonstration keeps the staff layout, whose role list is the only way to
   // leave a persona there.
-  const persona = personaOf(role);
+  const persona = shownPersonaOf(role);
   const personaHeader = persona && signedIn();
   // A persona that lands on a page it has no view for opens its own Home,
   // never the staff dashboard.
-  const home = homeFor(role);
+  const home = homeFor(drawn);
   const shown = VIEW_MAP[page] ? page : home;
   // Where he came from (slice 12b): the trail's last page, if it is one this shell draws, and the move back to it.
   // Nothing on a direct link or a fresh load: each screen's Back then names its fixed parent (lib/backStack.js).
@@ -1121,7 +1136,7 @@ export default function SCRBRD_OS() {
             nineteen entries long. Invisible until focused. */}
         <a href="#os-content" className="skip-link" data-testid="skip-link">Skip to content</a>
         <OffPageGuard page={page} home={home} onNav={replacePage}/>
-        {!isMobile&&<Sidebar role={role} active={page} onNav={navTo} collapsed={collapsed} onToggle={()=>setCollapsed(!collapsed)} notifCount={unreadCount} invites={invitesWaiting} userName={userName} onSignOut={handleSignOut} persona={persona} home={home}/>}
+        {!isMobile&&<Sidebar role={role} active={page} onNav={navTo} collapsed={collapsed} onToggle={()=>setCollapsed(!collapsed)} notifCount={unreadCount} invites={invitesWaiting} userName={userName} onSignOut={handleSignOut} persona={persona} home={home} onShow={handleShow}/>}
         <div style={{flex:1,display:"flex",flexDirection:"column",minWidth:0,overflow:"hidden"}}>
           {/* Said on every screen, not once on the login page. The shell can
               be reached without a session — the demo entry, a restored
@@ -1135,7 +1150,7 @@ export default function SCRBRD_OS() {
             </div>
           )}
           <AppHeader role={role} persona={personaHeader ? persona : null} wide={!isMobile} demo={!signedIn()} home={home}
-            onNav={navTo} onRoleChange={handleRoleChange} userName={userName} active={page} onSignOut={handleSignOut} onOpen={openFound}/>
+            onNav={navTo} onShow={handleShow} onRoleChange={handleRoleChange} userName={userName} active={page} onSignOut={handleSignOut} onOpen={openFound}/>
           <main id="os-content" tabIndex={-1} className="os-main" data-testid="os-main" data-page={shown} data-persona={persona ?? undefined} style={{flex:1,overflowY:"auto",outline:"none"}}>
             {/* One boundary round the routed view, keyed on the page: a view
                 that throws is replaced by a card in its own place, and the
@@ -1152,6 +1167,7 @@ export default function SCRBRD_OS() {
                     <HomeBar home={homeOf(shown)} role={role} section={shown} onSection={(k) => { if (thing) { setThing(null); toApp(); } navTo(k); }} onNav={navTo} scroll invites={invitesWaiting}/>
                   </div>
                 )}
+                {as && shown === home && <Suspense fallback={null}><ShowingAs role={role} onShow={handleShow}/></Suspense>}
                 {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
                 <BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider>
               </ErrorBoundary>

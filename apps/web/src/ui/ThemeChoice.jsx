@@ -46,7 +46,7 @@ function Choices({ choices, value, onChoose, testid, label, extra, tall = 44 }) 
 const note = () => ({ fontFamily: T.type.body, fontSize: "12px", lineHeight: 1.4, color: T.content.tertiary, marginTop: T.space.sm });
 
 /**
- * System / Daylight / Floodlit — the one control for the theme, drawn in
+ * Light, dark or the phone's own setting — the one control for the theme, drawn in
  * Settings and on the pad's menu (DESIGN_DIRECTION §3.1).
  *
  * It changes THIS device only (design/theme.js stores it locally): the office
@@ -60,7 +60,7 @@ export function ThemeChoice({ testid = "theme-choice", label = "Appearance", tal
         extra={{ "data-theme-in-use": theme }}/>
       <div style={note()}>
         {preference === "system"
-          ? `Following this device — ${theme === "daylight" ? "Daylight" : "Floodlit"} now.`
+          ? `Following this device: ${theme === "daylight" ? "light" : "dark"} now.`
           : "Kept on this device. The scoreboard stays black in both."}
       </div>
     </div>

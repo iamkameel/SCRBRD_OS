@@ -799,7 +799,7 @@ function Appearance() {
   return (
     <Panel data-testid="appearance">
       <CardHead title="Appearance"
-        sub="Daylight for the sun, Floodlit under lights. System follows this device's own light or dark setting, and changes with it."/>
+        sub="Light for the sun, dark under lights, or the same as this device's own setting, changing with it."/>
       <div style={{ maxWidth: "420px" }}><ThemeChoice/></div>
       {/* Colours sit beside the theme: the same device-only kind of choice, and one a person makes once. */}
       <div style={{ maxWidth: "420px", marginTop: T.space.lg }} data-testid="appearance-colours">
@@ -917,7 +917,7 @@ function StaffMe({ role, onSignOut, onNav }) {
         <EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>
         <HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>
       </> },
-    { id: "appearance", title: "Appearance", sub: "Daylight, Floodlit or System, and colours, on this device.",
+    { id: "appearance", title: "Appearance", sub: "Light, dark or the same as your phone, and colours, on this device.",
       page: <Appearance/> },
     // SCRBRD-140: the Google accounts on this account, and adding another.
     live && { id: "sign-in", title: "Ways to sign in", sub: "The code from your school office, and Google.",

@@ -1093,30 +1093,16 @@ button{touch-action:manipulation}
 }
 @media(max-width:640px){
   .os-shell{--g-2:1fr;--g-3:1fr}
-  /* The header on a phone (DESIGN_DIRECTION §2.1): the mark, the bell, "Raise a concern" and the name, closer up. */
+  /* The header on a phone (DESIGN_DIRECTION §2.1): the mark, the search, the bell and the Menu, closer up. */
   .os-hdr{gap:6px!important;padding:0 8px!important}
 }
-/* "Raise a concern" keeps its words on one line at every width: the name gives way to its initials first, where it
-   would be cut off (AppHeader.jsx useInitials), then the gaps close up, and on the staff's row, which carries the
-   search as well, the mark is the rail's small one (§2.1). */
-.os-hdr-init,.os-hdr-mark-glyph{display:none}
-.os-hdr-account[data-short="true"] .os-hdr-name{display:none}
-.os-hdr-account[data-short="true"] .os-hdr-init{display:inline}
-@media(max-width:379px){
-  .os-hdr{gap:4px!important}
-  .os-concern{padding:0 8px!important}
-  .os-hdr--staff .os-hdr-mark-word{display:none}
-  .os-hdr--staff .os-hdr-mark-glyph{display:flex}
-}
-@media(max-width:359px){
-  .os-hdr{gap:2px!important;padding:0 6px!important}
-  .os-concern{padding:0 6px!important;gap:4px!important}
-  .os-hdr-account{padding:0 6px!important}
-}
-/* A phone at 200% zoom is under 200px wide: the bars wrap into a second row rather than run off the screen, and the
-   page leaves room under the taller bottom bar (I32). */
+.os-hdr-mark-glyph{display:none}
+/* A phone at 200% zoom is under 200px wide: the header takes its small mark, and the bar at the foot wraps into a second
+   row rather than run off the screen; the page leaves room under the taller bottom bar (I32). */
 @media(max-width:300px){
-  .os-hdr{flex-wrap:wrap;padding:4px 8px!important;gap:4px 8px!important}
+  .os-hdr{gap:0!important;padding:0 4px!important}
+  .os-hdr-mark-word{display:none}
+  .os-hdr-mark-glyph{display:flex}
   .os-dock{flex-wrap:wrap;height:auto;left:4px;right:4px}
   .os-shell[data-dock] .os-main{padding-bottom:calc(172px + env(safe-area-inset-bottom))!important}
   /* A scorecard's six columns do not fit 188px: the table scrolls inside its own box instead of the names going to nothing. */

@@ -664,6 +664,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // on Today (Q7); the team, player and ground addresses (Q11); the director's
   // first Needs you row lands on the fix.
   "browser-homes",
+  // The phone's Menu (Kameel, 26 Dec 2026): the owner, a coach who is a parent, a pupil who scores, a scorer and a
+  // parent at 393 with text at 100 and 130 per cent and at 320: a place the dock does not show, light and dark, shown
+  // as one role and back with what waits under the others counted, Raise a concern in two taps, and signing out.
+  "browser-menu",
   // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
   // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
   // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.

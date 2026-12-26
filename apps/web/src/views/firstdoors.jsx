@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { useNav } from "../lib/features.js";
-import { heldRoles } from "../lib/held.js";
+import { shownRoles } from "../lib/showAs.js";
 import { useLive } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { dateStr, humanDate } from "../lib/format.js";
@@ -45,7 +45,7 @@ const Block = ({ title, testid, children }) => (
  * @param {{ role: string, matches: any[], matchesRead: any, day: string, decided?: string | null, onNav: (page: string, section?: string | null) => void, onOpenPlayer?: ((id: string) => void) | null }} p
  */
 export function FirstDoors({ role, matches, matchesRead, day, decided = null, onNav, onOpenPlayer = null }) {
-  const held = heldRoles().length ? heldRoles() : [role];
+  const held = shownRoles().length ? shownRoles() : [role];
   const reach = useNav(role);
   const doors = doorsOf(held);
   const has = (/** @type {string} */ d, /** @type {string} */ page) => doors.includes(/** @type {any} */ (d)) && reach.includes(page);

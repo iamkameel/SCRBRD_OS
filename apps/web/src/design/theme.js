@@ -31,11 +31,14 @@ import { T, applyTheme, themeName, visionName } from "./tokens.js";
 /** The localStorage key. index.html's boot script reads the same one. */
 export const THEME_KEY = "scrbrd:theme";
 
-/** What a person can choose, in the order it is offered. */
+/**
+ * What a person can choose, in the order it is offered: the same plain words everywhere it is (the Menu, Settings'
+ * Appearance, the pad's menu), with SCRBRD's own name for each beside them.
+ */
 export const THEME_CHOICES = [
-  { value: "system",   label: "System",   hint: "Follow this device" },
-  { value: "daylight", label: "Daylight", hint: "Light, for the sun" },
-  { value: "floodlit", label: "Floodlit", hint: "Dark, under lights" },
+  { value: "daylight", label: "Light (Daylight)", hint: "For the sun" },
+  { value: "floodlit", label: "Dark (Floodlit)",  hint: "Under lights" },
+  { value: "system",   label: "Same as my phone", hint: "Follow this device's own setting" },
 ];
 const CHOSEN = new Set(THEME_CHOICES.map((c) => c.value));
 

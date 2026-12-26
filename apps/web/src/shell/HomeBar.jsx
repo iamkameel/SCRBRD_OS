@@ -26,7 +26,7 @@ import { invitationsWords } from "../lib/invitationCount.js";
  * @returns {[string | null, (key: string) => void]}
  */
 export function useHomeSection(role, home, requested) {
-  const { sections } = useHome(role, home);
+  const { sections } = useHome(role, home, requested);
   const [chosen, setChosen] = useState(requested ?? null);
   useEffect(() => { if (requested) setChosen(requested); }, [requested]);
   const active = (sections.find((s) => s.key === chosen) ?? sections[0])?.key ?? null;
@@ -47,7 +47,7 @@ const pill = (on, tone) => ({
  *   three (the Team home's seven sections, EXPERIENCE_PASS §1.3)
  */
 export function HomeBar({ home, role, section = null, onSection, onNav, scroll = false, invites = 0 }) {
-  const { sections, links } = useHome(role, home);
+  const { sections, links } = useHome(role, home, section);
   const tone = D[HOMES[home].color];
   const title = HOMES[home].title;
   const shownLinks = onNav ? links : [];
