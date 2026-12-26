@@ -127,7 +127,7 @@ function ImportLive({ role }) {
         {" "}Write every date with the year first, like 2011-04-07 or 2011/04/07. A date like 07/04/2011 can be read two ways, so Check sends it back.
       </div>
 
-      <div style={{ display: "grid", gap: "16px", maxWidth: "620px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "16px", maxWidth: "620px" }}>
         {kinds.length > 1 && (
           <div>
             <label htmlFor="import-kind" style={LABEL()}>What are you importing</label>

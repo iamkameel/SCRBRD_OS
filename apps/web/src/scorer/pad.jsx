@@ -638,6 +638,30 @@ function pinnedBlock() {
 }
 
 /**
+ * The title bar where the phone's text is large, or the phone small: the match goes under the keys, on a line of its
+ * own the width of the screen, where that is the shorter bar, or where beside them its words would be cut in pieces.
+ * Found by measuring, each time the pad is drawn and when the screen or its letters change (`data-two`, ui.jsx).
+ * @returns {import("react").RefObject<HTMLElement | null>}
+ */
+export function useTitleRow() {
+  const ref = useRef(/** @type {HTMLElement | null} */ (null));
+  const fit = useRef(() => {
+    const bar = ref.current, title = /** @type {HTMLElement | null | undefined} */ (bar?.querySelector("[data-title]"));
+    if (!bar || !title) return;
+    bar.removeAttribute("data-two");
+    const cut = title.scrollWidth > title.clientWidth + 1 || bar.scrollWidth > bar.clientWidth + 1, one = bar.offsetHeight;
+    bar.setAttribute("data-two", "");
+    if (!cut && bar.offsetHeight >= one) bar.removeAttribute("data-two");
+  }).current;
+  useLayoutEffect(() => fit());
+  useEffect(() => {
+    addEventListener("resize", fit); document.fonts?.addEventListener?.("loadingdone", fit);
+    return () => { removeEventListener("resize", fit); document.fonts?.removeEventListener?.("loadingdone", fit); };
+  }, [fit]);
+  return ref;
+}
+
+/**
  * Pin the sync line with the board, unless that leaves no room to score in:
  * the tallest key over the docked strip, on the Area step the smallest field
  * over the bottom bar, or an extra's runs, which open upward from the strip. Then the board is pinned alone and the line scrolls with

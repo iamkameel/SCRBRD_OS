@@ -41,6 +41,7 @@ import { T } from "../apps/web/src/design/tokens.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { moreMenuKeys, pickTab } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { textAt } from "./walk-text.mjs";
 
 const WEB_PORT = port(5420);
 const API_PORT = port(8920);
@@ -158,18 +159,21 @@ try {
     scorer: { email: "scorer@example.invalid", screens: [["home", null]] },
     coach: { email: "coach@example.invalid", screens: [["dashboard", null], ["matches", "matches"]] },
   };
-  /** The runs: [label, width, scheme, zoom] */
+  /** The runs: [label, width, scheme, zoom, the size of the person's text] */
   const RUNS = [
     ["Daylight @320", 320, "light", 1], ["Daylight @375", 375, "light", 1], ["Daylight @414", 414, "light", 1],
     ["Floodlit @320", 320, "dark", 1], ["Daylight 200% of 375", 375, "light", 2],
+    // Kameel's own phone, 26 Dec 2026: 393 wide, its text a step above normal.
+    ["Daylight @393, text at 130", 393, "light", 1, 1.3],
   ];
 
-  for (const [label, width, scheme, zoom] of RUNS.filter(([l]) => !process.env.NARROW_ONLY || l.includes(process.env.NARROW_ONLY))) {
+  for (const [label, width, scheme, zoom, text = 1] of RUNS.filter(([l]) => !process.env.NARROW_ONLY || l.includes(process.env.NARROW_ONLY))) {
     group(`${label}`);
     for (const [who, p] of Object.entries(PERSONAS)) {
       const { ctx, page, errors } = await open({ width, scheme, zoom });
       try {
         await signIn(page, p.email);
+        if (text !== 1) await textAt(page, text);
         ok(`${label} ${who}: signs in`, await page.locator('[data-testid="os-main"]').count() === 1);
         for (const [screen, key] of p.screens) {
           if (key) await mnav(page, key);
@@ -219,6 +223,61 @@ try {
       }
     }
   }
+  // ── The pad, where the text is large or the phone small ──
+  // Its title bar keeps the way out, Hand over and the menu on the screen, the match whole under them or beside them;
+  // its four tabs keep each word inside its own tab.
+  group("The pad's bars at every width, with text at 100, 130 and 150");
+  if (!process.env.NARROW_ONLY) {
+    const { ctx, page, errors } = await open({ width: 393, scheme: "light" });
+    try {
+      await signIn(page, PERSONAS.coach.email);
+      await mnav(page, "matches");
+      await page.locator("main button", { hasText: /^\s*Resume scoring/ }).first().click({ timeout: 6000 });
+      await page.waitForSelector('[data-testid="pad-titlebar"]', { timeout: 10000 });
+      const take = page.locator("button", { hasText: /Take over scoring/ }).first();
+      await take.waitFor({ timeout: 6000 }).catch(() => {});
+      if (await take.count()) await take.click();
+      await page.waitForSelector('[data-testid="pad-tabs"]', { timeout: 10000 });
+      for (const text of [1, 1.3, 1.5]) {
+        for (const width of [320, 360, 393, 412]) {
+          await textAt(page, 1);
+          await page.setViewportSize({ width, height: 720 });
+          await textAt(page, text);
+          // Its letters changed under it: the bar asks again, as it does when it is next drawn.
+          await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+          await page.waitForTimeout(150);
+          const bad = await page.evaluate(() => {
+            const out = [], bar = document.querySelector('[data-testid="pad-titlebar"]'), tabs = document.querySelector('[data-testid="pad-tabs"]');
+            for (const b of [...bar.querySelectorAll("button"), ...tabs.querySelectorAll("button")]) {
+              const r = b.getBoundingClientRect();
+              if (r.left < 0 || r.right > window.innerWidth + 0.5) out.push(`${b.textContent} off the screen`);
+              if (r.height < 43.9 || r.width < 43.9) out.push(`${b.textContent} ${Math.round(r.width)}x${Math.round(r.height)}`);
+            }
+            for (const b of tabs.querySelectorAll("button")) {
+              const r = b.getBoundingClientRect(), w = b.lastElementChild.getBoundingClientRect();
+              if (w.left < r.left - 0.5 || w.right > r.right + 0.5) out.push(`${b.textContent} wider than its tab`);
+            }
+            const words = document.createTreeWalker(bar.querySelector("[data-title]"), NodeFilter.SHOW_TEXT);
+            for (let n; (n = words.nextNode());) {
+              if (!n.parentElement?.checkVisibility()) continue;
+              for (const m of n.data.matchAll(/\S+/g)) {
+                const g = document.createRange();
+                g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+                const r = g.getBoundingClientRect();
+                if (new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(`"${m[0]}" is cut in pieces`);
+                if (r.right > window.innerWidth) out.push(`"${m[0]}" off the screen`);
+              }
+            }
+            return out;
+          });
+          ok(`the pad at ${width}, text at ${text * 100}: every key and word of its bars whole and on the screen`, bad.length === 0, bad.join(" · "));
+        }
+      }
+      ok("the pad: no page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
+    } catch (e) { ok("the pad's bars: the walk threw", false, /** @type {any} */ (e).message); }
+    await ctx.close();
+  }
+
   // ── CRI-1.3: every tab in two taps at 360, with nothing cut ──
   // The coach has the most tabs (the six and his own). The strip and the menu are measured in the page, as
   // narrowAudit measures: each control inside the screen and its strip, its words not cut by its own box, 44px
