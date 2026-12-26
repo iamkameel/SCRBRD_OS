@@ -31305,6 +31305,98 @@ BEGIN
   END LOOP;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v234_dots(p_n integer) RETURNS text AS $$ SELECT coalesce(jsonb_agg('{"t": "run"}'::jsonb), '[]')::text FROM generate_series(1, p_n) $$ LANGUAGE sql IMMUTABLE;
+
+-- ┌── db/236 helpers ───────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION _v236_boy(p_name text, p_team text, p_born date, p_school uuid DEFAULT '11111111-1111-1111-1111-111111111111') RETURNS uuid AS $$
+DECLARE v uuid;
+BEGIN
+  INSERT INTO player (school_id, full_name, team_code, born, bowling_style, created_at) VALUES (p_school, 'V236 ' || p_name, p_team, p_born, 'M', now() - interval '90 days') RETURNING id INTO v;
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_match(p_team text, p_days integer, p_status text DEFAULT 'complete') RETURNS uuid AS $$
+DECLARE v uuid;
+BEGIN
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_team, 'V236 Parktown', now() + p_days * interval '1 day', 'cricket', 'T20', 20, p_status) RETURNING id INTO v;
+  RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- p_n whole overs of dots by one bowler, one of them a wicket caught by p_fielder. Received p_ago.
+CREATE OR REPLACE FUNCTION _v236_overs(p_match uuid, p_bowler uuid, p_n integer, p_ago interval DEFAULT '0', p_fielder uuid DEFAULT NULL) RETURNS void AS $$
+DECLARE i integer; v_seq integer := (SELECT coalesce(max(seq), 0) FROM ball_event WHERE match_id = p_match); v_who uuid := (SELECT u.id FROM app_user u WHERE u.email = 'scorer@example.invalid');
+BEGIN
+  FOR i IN 1..p_n * 6 LOOP
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, server_ts, kind, ball_type, value, dismissal, bowler_id, payload)
+    VALUES (p_match, '11111111-1111-1111-1111-111111111111', v_seq + i, 1, 0, v_who, 'v236', 'v236-' || p_match || '-' || (v_seq + i), v_seq + i, now(), now() - p_ago, 'ball', CASE WHEN i = 1 AND p_fielder IS NOT NULL THEN 'W' ELSE 'run' END,
+            CASE WHEN i = 1 AND p_fielder IS NOT NULL THEN NULL ELSE 0 END, CASE WHEN i = 1 AND p_fielder IS NOT NULL THEN 'caught' END, p_bowler,
+            CASE WHEN i = 1 AND p_fielder IS NOT NULL THEN jsonb_build_object('fielder', p_fielder) ELSE '{}'::jsonb END);
+  END LOOP;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_ask(p_tag text, p_kept uuid, p_joined uuid, p_form text DEFAULT 'admission', p_name text DEFAULT 'V236 form', p_name2 text DEFAULT 'V236 other form') RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT * INTO r FROM player_join_ask(p_kept, p_joined, p_form, p_name, sa_today(), p_name2, sa_today());
+  RETURN CASE WHEN r.ok THEN r.join_id::text ELSE r.reason END;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_decide(p_tag text, p_join text, p_n1 text, p_n2 text, p_seen1 boolean DEFAULT true, p_seen2 boolean DEFAULT true, p_answer text DEFAULT 'join', p_key text DEFAULT 'v232m.aa') RETURNS text AS $$
+DECLARE r record; s constant uuid := '11111111-1111-1111-1111-111111111111';
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT * INTO r FROM player_join_decide(p_join::uuid, p_answer, _v232_print(s, p_n1), _v232_print(s, p_n2), p_key, p_seen1, p_seen2);
+  RETURN CASE WHEN r.ok THEN 'ok' ELSE r.reason END;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_undo(p_tag text, p_join text, p_why text) RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag)); SELECT * INTO r FROM player_join_undo(p_join::uuid, p_why);
+  RETURN CASE WHEN r.undone THEN 'undone' WHEN r.ok THEN 'ok' ELSE r.reason END;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_sort(p_tag text, p_join text, p_kind text, p_entry uuid, p_whose uuid, p_with text DEFAULT 'V236 Physio') RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag)); SELECT * INTO r FROM player_join_sort(p_join::uuid, p_kind, p_entry, p_whose, p_with);
+  RETURN CASE WHEN r.ok THEN 'ok' ELSE r.reason END;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- What stops a boy, as the availability read asks it: his own open injuries that are his, the other record's, and hurt.
+CREATE OR REPLACE FUNCTION _v236_stopped(p_tag text, p_boy uuid) RETURNS text AS $$
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  RETURN concat_ws(' ', CASE WHEN EXISTS (SELECT 1 FROM injury_masked i WHERE i.player_id = p_boy AND i.restricted AND i.id NOT IN (SELECT s.injury_id FROM player_join_stops() s WHERE s.away AND s.player_id = p_boy))
+      OR EXISTS (SELECT 1 FROM player_join_stops() s WHERE s.player_id = p_boy AND s.restricted) THEN 'injured' END,
+    CASE WHEN EXISTS (SELECT 1 FROM hurt_off_now() h WHERE h.player_id = p_boy) THEN 'hurt' END);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_overs_on(p_tag text, p_boy uuid, p_on date) RETURNS text AS $$
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  RETURN (SELECT d.overs_today || '/' || coalesce(d.max_overs_per_day::text, 'none') || ' ' || w.overs_7d || ' ' || w.units_7d FROM bowler_day(p_on) d JOIN workload() w ON w.player_id = d.player_id WHERE d.player_id = p_boy);
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- The name on a page, as facts: marked, and how many yeses and noes stand.
+CREATE OR REPLACE FUNCTION _v236_name(p_boy uuid) RETURNS text AS $$
+  SELECT CASE WHEN (f ->> 'neverPublic')::boolean THEN 'marked ' ELSE '' END
+         || (SELECT count(*) FILTER (WHERE c ->> 'endedOn' IS NULL AND (c ->> 'competent')::boolean) || ' yes ' || count(*) FILTER (WHERE c ->> 'endedOn' IS NOT NULL) || ' no' FROM jsonb_array_elements(f -> 'consents') c)
+    FROM (SELECT public_name_facts(p_boy, NULL, sa_today(), 'card') AS f) x
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- A finished match, whole: every row of its book, its sheet, its result and the record signed under it.
+CREATE OR REPLACE FUNCTION _v236_book(p_match uuid) RETURNS text AS $$
+  SELECT md5((SELECT string_agg(to_jsonb(b)::text, '|' ORDER BY b.seq) FROM ball_event b WHERE b.match_id = p_match) || (SELECT string_agg(to_jsonb(s)::text, '|' ORDER BY s.player_id) FROM match_squad s WHERE s.match_id = p_match))
+         || ' ' || (SELECT r.result_hash FROM match_result_compute(p_match) r) || ' ' || (SELECT c.result_hash || coalesce(c.lapsed_reason, '') FROM match_result_confirmation c WHERE c.match_id = p_match)
+         || ' ' || md5(coalesce((SELECT string_agg(o::text, '|' ORDER BY o.over_no) FROM bowler_over o WHERE o.match_id = p_match), ''))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What a write answers: 'in', or the refusal.
+CREATE OR REPLACE FUNCTION _v236_try(p_sql text) RETURNS text AS $$
+BEGIN
+  BEGIN
+    EXECUTE p_sql; RAISE EXCEPTION 'v236 in';
+  EXCEPTION WHEN OTHERS THEN RETURN CASE SQLERRM WHEN 'v236 in' THEN 'in' ELSE SQLERRM END; END;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v236_app(p_sql text) RETURNS text AS $$
+BEGIN
+  BEGIN
+    EXECUTE p_sql; RAISE EXCEPTION 'v236 in';
+  EXCEPTION WHEN OTHERS THEN RETURN CASE SQLERRM WHEN 'v236 in' THEN 'in' ELSE SQLERRM END; END;
+END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
+-- └── db/236 helpers ───────────────────────────────────────────────
+
 -- └── db/234 (section 214) helpers ─────────────────────────────────────────
 
 -- ┌── db/222 (section 202) helpers ──────────────────────────────────────
@@ -75448,6 +75540,239 @@ $m130$;
     PERFORM _assert(_v234_choose('stman', f, ln) = 'no_such_strip/false' AND _v234_choose('stman', f, aw) = 'no_such_strip/false' AND _v234_choose('stman', rug, s1) = 'not_cricket/false' AND _v234_choose('stman', gen_random_uuid(), s1) = 'no_such_match/false', '§214 (fits): a lane, another school''s strip, a rugby match, or none');
   END;
   -- └── db/234 (section 214) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§216 Two records, one boy (db/236)');
+  -- ┌── db/236 (section 216) ─────────────────────────────────────────
+  -- 216. JOINING TWO RECORDS (docs/design/JOINING_TWO_RECORDS.md §9, slice 1).
+  --   (twins)  two boys who share six digits, a name and a birthday are never one: not on the
+  --            office's list alone, and not on the other's number typed for either record
+  --   (proof)  no number; one tick of two; a passport beside an ID; two birthdays, or none; another
+  --            school; both in one match, by sheet, by ball, or as a fielder inside one; a match in
+  --            play; a parent or a sign-in on the closed one; a second old record; a form missing
+  --   (two)    the asker never decides; nor the sport office, nor his own parent in the office
+  --   (shut)   the application reaches no table of it, no function of the owner's, and what it may
+  --            call never says a number or a fingerprint; no function of it names a concern
+  --   (closed) nothing new lands on the closed record, by any table of §11's "Closed"; a concern does,
+  --            and an injury there is still reviewed; a caller with no right hears only that
+  --   (one)    he is not "1 of 2" against himself, and is not entered a third time
+  --   (holds)  an injury, hurt off the field, overs and loads, the stricter limit, a no and a mark
+  --            on either record are his on both; his name waits for a new yes; a removed parent stays removed
+  --   (book)   a finished match, its result and its signed record are the same before, after, and after the undo
+  --   (again)  a book put right that brings the two together, or his number or birthday moved, sets the join
+  --            aside for two people; the ball stands, and nothing that protects him drops
+  --   (undo)   two people; everything reads as it did; what was written since holds on both until it is
+  --            sorted, and then on his own; a no since stays on both
+  DECLARE
+    HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES constant uuid := '22222222-2222-2222-2222-222222222222';
+    BORN constant date := '2013-03-04'; N1 constant text := '1303045800084'; N2 constant text := '1303045801082'; T constant date := sa_today() - 2;
+    K uuid; C uuid; TWA uuid; TWB uuid; W uuid; m1 uuid; m2 uuid; m3 uuid; m4 uuid; m5 uuid; j text; j2 text; got text; was text; book text; r record; i1 uuid; i2 uuid; h1 uuid; g text; HERS uuid; a_link uuid;
+  BEGIN
+    PERFORM _v232_clear();
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_role('o1', 'schooladmin', HIL), _v212_role('o2', 'schooladmin', HIL), _v212_role('sport', 'sportsadmin', HIL), _v212_role('head', 'principal', HIL),
+            _v212_role('doc', 'medical', HIL), _v212_role('dos', 'directorofsport', HIL), _v212_role('wo', 'schooladmin', WES), _v212_role('mum', 'guardian', HIL), _v212_role('gone', 'guardian', HIL);
+
+    -- (twins)
+    TWA := _v236_boy('Twin', '1XI', BORN); TWB := _v236_boy('Twin B', '2XI', BORN);
+    PERFORM _as(_v212_id('o1'));
+    PERFORM _assert(_v232_put(TWA, N1) = 'first' AND _v232_put(TWB, N2) = 'first', '§216 (twins): the numbers did not go in');
+    PERFORM _assert(_v236_ask('o1', TWA, TWB) = 'not_proved', '§216 (twins): two boys with a number each may be joined');
+    -- Entered under one number by a slip, then one put right: the list still pairs them (same_as).
+    PERFORM _v212_do(format('DELETE FROM player_identity_number WHERE player_id = %L', TWB));
+    PERFORM _v212_do(format($q$INSERT INTO player_identity_number (player_id, school_id, kind, country, sealed, key_id, shown, carries_born, check_state, same_as, given_by_kind)
+      VALUES (%L, %L, 'sa_id', 'ZA', decode(repeat('ab', 42), 'hex'), 'v232.aa', %L, %L, 'duplicate', %L, 'migration')$q$, TWB, HIL, left(N1, 6), BORN, TWA));
+    j := _v236_ask('o1', TWA, TWB);
+    PERFORM _assert(length(j) = 36, '§216 (twins): ' || j);
+    PERFORM _assert(_v236_decide('o2', j, N1, N2) = 'not_proved' AND _v236_decide('o2', j, N2, N1) = 'not_proved' AND _v236_decide('o2', j, N2, N2) = 'not_proved', '§216 (twins): joined on the list, or on the other twin''s number');
+    PERFORM _assert(_v232_uses(TWB) LIKE '%join:differs%' AND _v212_sql(format('SELECT player_kept(%L)', TWB)) = TWB::text, '§216 (twins): joined, or not in the log');
+    PERFORM _assert(_v236_decide('o1', j, N1, N1, true, true, 'withdraw') = 'ok', '§216 (twins): the asker can''t take it back');
+
+    -- (proof) A boy entered twice.
+    K := _v236_boy('Sipho Dhlamini', '2XI', BORN); C := _v236_boy('S Dlamini', '1XI', BORN);
+    PERFORM _v232_clear();
+    PERFORM _assert(_v236_ask('o1', K, C) = 'not_proved', '§216 (proof): asked with no number');
+    PERFORM _assert(_v232_put(K, N1) = 'first', '§216: his number');
+    -- A record from before a birthday was asked for.
+    PERFORM _v212_do('SET CONSTRAINTS ALL IMMEDIATE'); PERFORM _v212_do('ALTER TABLE player DROP CONSTRAINT player_born_required');
+    PERFORM _v212_do(format('UPDATE player SET born = NULL WHERE id = %L', C)); PERFORM _assert(_v236_ask('o1', K, C) = 'born_missing', '§216 (proof): a birthday missing');
+    PERFORM _v212_do(format('UPDATE player SET born = %L WHERE id = %L', BORN + 1, C)); PERFORM _assert(_v236_ask('o1', K, C) = 'born_differ', '§216 (proof): two birthdays');
+    PERFORM _v212_do(format('UPDATE player SET born = %L WHERE id = %L', BORN, C));
+    PERFORM _as(_v212_id('o1')); PERFORM _v232_put(C, 'AB123456', 'first', 'passport MZ');
+    PERFORM _assert(_v236_ask('o1', K, C) = 'not_proved', '§216 (proof): a passport beside an ID');
+    PERFORM _v212_do(format('DELETE FROM player_identity_number WHERE player_id = %L', C));
+    W := _v236_boy('Sipho West', '1XI', BORN, WES);
+    PERFORM _assert(_v236_ask('o1', K, W) = 'not_permitted' AND _v236_ask('wo', K, C) = 'not_permitted' AND _v236_ask('sport', K, C) = 'not_permitted', '§216 (proof): across two schools, or by who may not ask');
+    PERFORM _assert(_v236_ask('o1', K, C, 'admission', '') = 'forms_needed' AND _v236_ask('o1', K, C, 'admission', 'V236 form', '') = 'forms_needed'
+                    AND _v236_ask('o1', K, C, 'admission', 'form ' || N1) = 'no_number_in_words', '§216 (proof): a form missing, or a number kept in words');
+    -- In one match: on its sheet, in its balls, and as a fielder inside one.
+    m1 := _v236_match('1XI', -9); m2 := _v236_match('1XI', -10); m3 := _v236_match('1XI', -11);
+    PERFORM _v236_overs(m1, K, 1, '9 days', C);
+    PERFORM _assert(_v236_ask('o1', K, C) = 'in_one_match', '§216 (proof): a fielder inside a ball');
+    PERFORM _v212_do(format('ALTER TABLE ball_event DISABLE TRIGGER USER; DELETE FROM ball_event WHERE match_id = %L; ALTER TABLE ball_event ENABLE TRIGGER USER', m1));
+    PERFORM _v236_overs(m2, K, 1, '10 days'); PERFORM _v236_overs(m2, C, 1, '10 days');
+    PERFORM _assert(_v236_ask('o1', K, C) = 'in_one_match', '§216 (proof): both bowled in it');
+    PERFORM _v212_do(format('ALTER TABLE ball_event DISABLE TRIGGER USER; DELETE FROM ball_event WHERE match_id = %L; ALTER TABLE ball_event ENABLE TRIGGER USER', m2));
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) VALUES (%1$L, %2$L, ''home''), (%1$L, %3$L, ''home''); ALTER TABLE match_squad ENABLE TRIGGER USER', m3, K, C));
+    PERFORM _assert(_v236_ask('o1', K, C) = 'in_one_match', '§216 (proof): both on the sheet');
+    PERFORM _as(_v212_id('o1')); PERFORM _assert(player_join_holds(K, C) ->> 'blocked' = 'in_one_match' AND player_join_holds(K, C) #>> '{said,away}' = 'V236 Parktown', '§216 (proof): the sheet does not say which match');
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; DELETE FROM match_squad WHERE match_id = %L; ALTER TABLE match_squad ENABLE TRIGGER USER', m3));
+    m4 := _v236_match('1XI', 0, 'live');
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home''); ALTER TABLE match_squad ENABLE TRIGGER USER', m4, C));
+    PERFORM _assert(_v236_ask('o1', K, C) = 'in_play', '§216 (proof): in a match in play');
+    PERFORM _v212_do(format('UPDATE match SET status = ''complete'' WHERE id = %L', m4));
+    -- A parent, or a sign-in, on the one to be closed; and his mother's form on the one kept.
+    HERS := (SELECT _v212_id('mum'));
+    PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from)
+      SELECT a.id, %L, 'verified', %L, now() - interval '30 days', 'granted', 'v', now(), sa_today() - 30 FROM role_assignment a WHERE a.person_id = %L$q$, C, _v212_id('o1'), HERS));
+    PERFORM _assert(_v236_ask('o1', K, C) = 'not_yet', '§216 (proof): a parent on the closed one');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET player_id = %L WHERE player_id = %L', K, C));
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', C, _v212_id('gone')));
+    PERFORM _assert(_v236_ask('o1', K, C, 'parent') = 'not_yet', '§216 (proof): a sign-in on the closed one');
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = NULL WHERE id = %L', _v212_id('gone')));
+    PERFORM _assert(_v236_ask('o1', K, C) = 'parent_form_needed', '§216 (proof): his mother was not asked');
+    -- She was taken off the other record: a person settles that first.
+    PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, verification_state, verified_by, verified_at, valid_from)
+      SELECT a.id, %L, 'revoked', %L, now() - interval '30 days', sa_today() - 40 FROM role_assignment a WHERE a.person_id = %L$q$, C, _v212_id('o1'), HERS));
+    PERFORM _assert(_v236_ask('o1', K, C, 'parent') = 'settle_first', '§216 (proof): a parent removed on one and linked on the other');
+    PERFORM _v212_do(format('UPDATE assignment_subject g SET assignment_id = (SELECT a.id FROM role_assignment a WHERE a.person_id = %L) WHERE g.player_id = %L', _v212_id('gone'), C));
+
+    -- What each holds before: an injury and a no on the closed one, his mother's yes on the kept, overs on one day, and a finished match.
+    PERFORM _v212_do(format($q$INSERT INTO injury (school_id, player_id, injury_type, date_injured, created_at, recorded_by) VALUES (%L, %L, 'V236 ankle', sa_today() - 5, now() - interval '5 days', %L)$q$, HIL, C, _v212_id('doc')));
+    i1 := _v212_sql(format('SELECT id FROM injury WHERE player_id = %L', C));
+    PERFORM _v212_do(format($q$INSERT INTO public_name_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, recorded_by, recorded_at)
+      SELECT %L, 'guardian', g.assignment_id, g.id, 'v', sa_today(), %L, now() - interval '2 hours' FROM assignment_subject g WHERE g.player_id = %L$q$, K, HERS, K));
+    m1 := _v236_match('1XI', -2); m2 := _v236_match('2XI', -2);
+    m5 := _v236_match('1XI', -10); PERFORM _v236_overs(m5, C, 1, '10 days');
+    PERFORM _v236_overs(m1, C, 6, '2 days'); PERFORM _v236_overs(m2, K, 7, '2 days');
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home''), (%L, %L, ''home''); ALTER TABLE match_squad ENABLE TRIGGER USER', m1, C, m2, K));
+    PERFORM _v212_do(format('INSERT INTO match_result_confirmation (match_id, head_seq, result_hash, confirmed_by, confirmed_as, window_closes_at) SELECT m, 36, (SELECT r.result_hash FROM match_result_compute(m) r), %L, ''home_school'', now() + interval ''1 day'' FROM unnest(ARRAY[%L, %L]::uuid[]) m', _v212_id('o1'), m1, m2));
+    book := _v236_book(m1) || _v236_book(m2);
+    PERFORM _v212_do(format('UPDATE player SET bowling_style = ''S'' WHERE id = %L', K));
+    was := concat_ws('; ', _v236_stopped('dos', K), _v236_name(K), _v236_overs_on('dos', K, T), _v236_stopped('dos', C), _v236_overs_on('dos', C, T));
+    PERFORM _assert(_v236_name(K) = '1 yes 0 no' AND _v236_stopped('dos', K) = '' AND _v236_overs_on('dos', K, T) LIKE '7/none %' AND _v236_overs_on('dos', C, T) LIKE '6/%' AND _v236_stopped('dos', C) = 'injured', '§216: before: ' || was);
+
+    -- (two)
+    j := _v236_ask('o1', K, C, 'parent');
+    PERFORM _assert(length(j) = 36, '§216 (two): not asked: ' || j);
+    PERFORM _assert(_v236_ask('o1', K, TWA) = 'already_in_a_join' AND _v236_ask('o2', TWA, C) = 'already_in_a_join', '§216 (proof): a second old record for one kept');
+    PERFORM _assert(_v236_decide('o1', j, N1, N1) = 'second_person', '§216 (two): the asker decided');
+    PERFORM _assert(_v236_decide('sport', j, N1, N1) = 'not_permitted' AND _v236_decide('dos', j, N1, N1) = 'not_permitted' AND _v236_decide('wo', j, N1, N1) = 'not_permitted' AND _v236_decide('head', j, N1, N1) = 'not_permitted', '§216 (two): decided by who may not');
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (%L, ''guardian'', %L, sa_today() - 9)', _v212_id('o2'), HIL));
+    PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, verification_state) SELECT a.id, %L, 'pending' FROM role_assignment a WHERE a.person_id = %L AND a.role = 'guardian'$q$, K, _v212_id('o2')));
+    PERFORM _assert(_v236_decide('o2', j, N1, N1) = 'own_child', '§216 (two): his own parent in the office decided');
+    PERFORM _v212_do(format('DELETE FROM assignment_subject g USING role_assignment a WHERE a.id = g.assignment_id AND a.person_id = %L', _v212_id('o2')));
+    PERFORM _assert(_v236_decide('o2', j, N1, N1, true, false) = 'documents_not_seen' AND _v236_decide('o2', j, N1, N1, false, true) = 'documents_not_seen', '§216 (proof): one tick of two');
+    PERFORM _assert(_v236_decide('o2', j, N1, N2) = 'not_proved' AND _v236_decide('o2', j, N2, N1) = 'not_proved' AND _v236_decide('o2', j, N1, N1, true, true, 'join', 'other.aa') = 'key_wrong', '§216 (proof): another number for either record, or another key');
+    PERFORM _assert(_v236_stopped('dos', K) = '' AND _v212_sql(format('SELECT state FROM player_join WHERE id = %L', j)) = 'asked', '§216 (proof): a refusal changed something');
+    m3 := _v236_match('1XI', 3, 'scheduled');
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home''); ALTER TABLE match_squad ENABLE TRIGGER USER', m3, C));
+    got := _v236_decide('o2', j, N1, N1);
+    PERFORM _assert(got = 'ok', '§216 (two): not joined: ' || got);
+    PERFORM _assert(_v212_sql(format('SELECT withdrawn::text FROM match_squad WHERE match_id = %L', m3)) = 'true' AND _v212_sql(format('SELECT count(*) FROM notification WHERE subject_id = %L AND title = ''Pick your side again'' AND team_code = ''1XI''', m3)) = '1', '§216 (closed): still on a coming sheet, or his coach was not told');
+
+    -- (shut)
+    FOR g IN SELECT unnest(ARRAY['player_join', 'player_join_event', 'player_join_sorted', 'player_join_beside', 'player_join_entry', 'player_join_hold', 'player_join_away', 'bowler_over_counted', 'bowler_spell_counted', 'bowling_breach_counted', 'load_entry_counted']) LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', g, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE'), '§216 (shut): the application may reach ' || g);
+    END LOOP;
+    FOR g IN SELECT unnest(ARRAY['player_kept(uuid)', 'player_ids(uuid)', 'player_join_check(uuid,uuid,uuid)', 'player_join_suspend(uuid,text)', 'player_join_say(uuid,text,text)', 'public_name_facts_own(uuid,text,date,text)', 'player_join_breaches(uuid,uuid)', 'player_join_together(uuid,uuid)', 'player_linked(uuid)']) LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', g, 'EXECUTE'), '§216 (shut): the application may call ' || g);
+    END LOOP;
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^(player_join|player_kept$|player_ids$|player_linked$|player_pace)' AND p.prosrc ~* 'safeguarding'), '§216 (shut): a function of a join names a concern');
+    PERFORM _as(_v212_id('o1'));
+    got := player_join_holds(K, C)::text || (SELECT string_agg(x::text, '') FROM player_joins(HIL) x) || (SELECT string_agg(x::text, '') FROM player_joined_into(ARRAY[C]) x);
+    PERFORM _assert(strpos(got, N1) = 0 AND strpos(got, encode(_v232_print(HIL, N1), 'hex')) = 0 AND got !~* 'injur|ankle|safeguard|concern|never|consent|mark', '§216 (shut): the office reads a number, his health or a mark: ' || got);
+    PERFORM _as(_v212_id('dos')); PERFORM _assert(player_join_holds(K, C) IS NULL AND NOT EXISTS (SELECT 1 FROM player_joins(HIL)), '§216 (shut): the sport office reads the pair');
+    PERFORM _assert(_v236_try(format('UPDATE player_join SET kept_id = %L WHERE id = %L', TWA, j)) ~ 'only goes forward' AND _v236_try('DELETE FROM player_join') ~ 'append-only' AND _v236_try('UPDATE player_join_event SET why = NULL') ~ 'append-only' AND _v236_try('DELETE FROM player_join_event') ~ 'append-only', '§216 (shut): what was asked or done can be changed');
+
+    -- (closed)
+    PERFORM _assert(_v212_sql($q$SELECT string_agg(t.tgrelid::regclass::text, ' ' ORDER BY t.tgrelid::regclass::text COLLATE "C") FROM pg_trigger t WHERE t.tgname = 'aa_player_joined' AND t.tgenabled = 'O'$q$)
+      = 'access_request app_user assignment_subject boarder development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite_confirmation team_membership training_attendance',
+      '§216 (closed): the guard is not on every table');
+    FOR g IN SELECT unnest(ARRAY[
+        format('INSERT INTO injury (school_id, player_id, injury_type, date_injured) VALUES (%L, %L, ''knee'', sa_today())', HIL, C),
+        format('INSERT INTO hurt_off (id, school_id, player_id, match_id, team_code, off_at, recorded_by) VALUES (gen_random_uuid(), %L, %L, %L, ''1XI'', now(), %L)', HIL, C, m1, _v212_id('doc')),
+        format('INSERT INTO development_note (player_id, school_id, author_id, body) VALUES (%L, %L, %L, ''Good.'')', C, HIL, _v212_id('dos')),
+        format('INSERT INTO disciplinary_record (player_id, school_id, recorded_by, body) VALUES (%L, %L, %L, ''Late.'')', C, HIL, _v212_id('dos')),
+        format('INSERT INTO emergency_contact (player_id, school_id, priority, name, relationship, phone) VALUES (%L, %L, 1, ''V236'', ''other'', ''+27000000000'')', C, HIL),
+        format('INSERT INTO honour (player_id, school_id, kind, season_id) SELECT %L, %L, ''captain'', id FROM season LIMIT 1', C, HIL),
+        format('INSERT INTO training_attendance (session_id, player_id) SELECT id, %L FROM training_session WHERE school_id = %L LIMIT 1', C, HIL),
+        format('INSERT INTO assignment_subject (assignment_id, player_id) SELECT id, %L FROM role_assignment WHERE person_id = %L LIMIT 1', C, _v212_id('mum')),
+        format('INSERT INTO match_availability (match_id, player_id, school_id, status, declared_by) VALUES (%L, %L, %L, ''available'', %L)', m3, C, HIL, _v212_id('dos')),
+        format('UPDATE player SET team_code = ''3XI'' WHERE id = %L', C),
+        format('UPDATE app_user SET player_id = %L WHERE id = %L', C, _v212_id('gone'))]) LOOP
+      PERFORM _assert(_v236_try(g) = 'record_joined', '§216 (closed): ' || g || ': ' || _v236_try(g));
+    END LOOP;
+    PERFORM _as(_v212_id('mum'));
+    PERFORM _assert(_v236_app(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured) VALUES (%L, %L, ''knee'', sa_today())', HIL, C)) !~ 'joined', '§216 (closed): one with no right is told it was joined');
+
+    -- (one)
+    PERFORM _assert(_v212_sql(format('SELECT player_name_apart(%L)', K)) = 'V236 Sipho Dhlamini', '§216 (one): marked against himself');
+    PERFORM _v212_do(format('ALTER TABLE player DISABLE TRIGGER USER; UPDATE player SET full_name = ''V236 Sipho Dhlamini'' WHERE id = %L; ALTER TABLE player ENABLE TRIGGER USER', C));
+    PERFORM _assert(_v212_sql(format('SELECT player_name_apart(%L)', K)) = 'V236 Sipho Dhlamini', '§216 (one): marked "1 of 2" against his own closed record');
+    PERFORM _v212_do(format('ALTER TABLE player DISABLE TRIGGER USER; UPDATE player SET full_name = ''V236 S Dlamini'' WHERE id = %L; ALTER TABLE player ENABLE TRIGGER USER', C));
+    PERFORM _assert(_v236_try(format('INSERT INTO player (school_id, full_name, born) VALUES (%L, ''V236 S Dlamini'', %L)', HIL, BORN)) = 'same_name_same_birth', '§216 (one): entered a third time');
+    PERFORM _as(_v212_id('o1')); PERFORM _assert((SELECT x.into_id FROM player_joined_into(ARRAY[C]) x) = K, '§216 (one): Add a player can''t say into whom');
+
+    -- (holds)
+    PERFORM _assert(_v236_stopped('dos', K) = 'injured' AND _v236_stopped('dos', C) = 'injured', '§216 (holds): an injury on the other record does not stop him');
+    PERFORM _assert(_v236_overs_on('dos', K, T) ~ '^13/1[02] 13 78' AND _v236_overs_on('dos', C, T) ~ '^13/1[02] 13 78', '§216 (holds): overs, limit or load not both records'': ' || _v236_overs_on('dos', K, T));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM bowling_breach WHERE bowler_id = %L AND kind = ''day'' AND overs = 13', K)) = '1', '§216 (holds): over the limit by the sum, and nobody told');
+    PERFORM _assert(_v236_name(K) = '0 yes 0 no' AND _v236_name(C) = '0 yes 0 no', '§216 (holds): his name is still on a page: ' || _v236_name(K));
+    PERFORM _v212_do(format($q$INSERT INTO player_never_public (player_id, reason, set_on, set_by, set_at) VALUES (%L, 'V236', sa_today(), %L, now() - interval '3 days')$q$, C, _v212_id('o1')));
+    PERFORM _assert(_v236_name(K) LIKE 'marked %', '§216 (holds): a mark on one is not on both');
+    PERFORM _v212_do(format('UPDATE player_never_public SET ended_on = sa_today(), ended_at = now(), ended_by = set_by WHERE player_id = %L', C));
+    PERFORM _assert(_v212_sql(format('SELECT family_link_ended_on(%L, %L)', K, _v212_id('gone'))) IS NOT NULL, '§216 (holds): a parent removed on the other record may be linked by the list');
+    -- A bowling day with the other record's overs in it: told on the ball.
+    m4 := _v236_match('2XI', -2);
+    PERFORM _v212_do(format('DELETE FROM bowling_breach WHERE bowler_id = %L', K)); PERFORM _v236_overs(m4, K, 1);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM bowling_breach WHERE bowler_id = %L AND kind = ''day'' AND overs = 14', K)) = '1', '§216 (holds): an over past the summed limit, and nobody told');
+    -- Hurt since, and an injury since; and the old one reviewed on the closed record.
+    PERFORM _v212_do(format('INSERT INTO hurt_off (id, school_id, player_id, match_id, team_code, off_at, received_at, recorded_by) VALUES (gen_random_uuid(), %L, %L, %L, ''2XI'', now(), now(), %L)', HIL, K, m4, _v212_id('doc')));
+    h1 := _v212_sql(format('SELECT id FROM hurt_off WHERE player_id = %L', K));
+    PERFORM _assert(_v236_stopped('dos', K) = 'injured hurt', '§216 (holds): hurt since');
+    PERFORM _as(_v212_id('doc'));
+    SELECT x.* INTO r FROM injury_review_record(i1, 'cleared', false, NULL, NULL, 'V236 fit') x;
+    PERFORM _assert(_v212_sql(format('SELECT phase FROM injury WHERE id = %L', i1)) = 'cleared' AND _v236_stopped('dos', K) = 'hurt', '§216 (closed): an injury on the closed record can''t be cleared: ' || r::text);
+    PERFORM _v212_do(format('UPDATE injury_review SET reviewed_at = now() WHERE injury_id = %L', i1));
+    PERFORM _v212_do(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured, recorded_by) VALUES (%L, %L, ''V236 back'', sa_today(), %L)', HIL, K, _v212_id('doc')));
+    i2 := _v212_sql(format('SELECT id FROM injury WHERE player_id = %L', K));
+    PERFORM _as(_v212_id('dos'));
+    PERFORM _assert((SELECT x.ok FROM safeguarding_concern_raise(HIL, 'child', ARRAY['bullying'], 'suspicion', 'V236: something seen at the nets.', 'told', C) x), '§216 (closed): a concern naming the closed record is refused');
+
+    -- (book)
+    PERFORM _assert(_v236_book(m1) || _v236_book(m2) = book, '§216 (book): a finished match reads differently after the join');
+
+    -- (again)
+    PERFORM _v236_overs(m5, K, 1);
+    PERFORM _assert(_v212_sql(format('SELECT state FROM player_join WHERE id = %L', j)) = 'suspended' AND _v212_sql(format('SELECT count(*) FROM ball_event WHERE match_id = %L', m5)) = '12', '§216 (again): the two are in one match and the join stands, or the ball was refused');
+    PERFORM _assert(_v212_sql(format('SELECT player_kept(%L)', C)) = K::text AND _v236_stopped('dos', K) = 'injured hurt' AND _v236_stopped('dos', C) = 'injured' AND _v236_name(K) = '0 yes 0 no', '§216 (again): a protection dropped');
+    PERFORM _v212_do(format('ALTER TABLE ball_event DISABLE TRIGGER USER; DELETE FROM ball_event WHERE match_id = %L AND bowler_id = %L; ALTER TABLE ball_event ENABLE TRIGGER USER', m5, K));
+
+    -- (undo) A no since the join, then two people.
+    PERFORM _v212_do(format($q$INSERT INTO public_name_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, ended_on, end_reason, recorded_by, ended_by, ended_at, surface)
+      SELECT %L, 'guardian', g.assignment_id, g.id, 'v', sa_today(), sa_today(), 'refused', %L, %L, now(), 'card' FROM assignment_subject g WHERE g.player_id = %L$q$, K, HERS, HERS, K));
+    PERFORM _assert(_v236_undo('o1', j, NULL) = 'nobody_asked' AND _v236_undo('o1', j, 'tired') = 'reason_needed' AND _v236_undo('dos', j, 'two_boys') = 'not_permitted' AND _v236_undo('o1', j, 'two_boys') = 'ok'
+                    AND _v236_undo('o1', j, NULL) = 'second_person' AND _v236_sort('o1', j, 'injury', i2, K) = 'not_undone', '§216 (undo): not by two people, or with no reason');
+    PERFORM _assert(_v236_undo('o2', j, NULL) = 'undone', '§216 (undo): not undone');
+    PERFORM _assert(_v236_book(m1) || _v236_book(m2) = book, '§216 (book): a finished match reads differently after the undo');
+    PERFORM _assert(_v212_sql(format('SELECT team_code || '' '' || player_kept(id) FROM player WHERE id = %L', C)) = '1XI ' || C, '§216 (undo): the closed record is not open again on its side');
+    PERFORM _assert(_v236_stopped('dos', C) = 'injured hurt' AND _v236_stopped('dos', K) = 'injured hurt', '§216 (undo): a boy reads fit before anybody sorted it: ' || _v236_stopped('dos', C));
+    PERFORM _assert(_v236_name(C) = '0 yes 1 no', '§216 (undo): the no given since is not on both: ' || _v236_name(C));
+    PERFORM _assert(_v236_overs_on('dos', C, T) ~ '^7/' AND _v236_overs_on('dos', K, T) ~ '^8/none', '§216 (undo): his overs since are not on both, or from before are: ' || _v236_overs_on('dos', C, T));
+    PERFORM _assert(_v236_sort('o1', j, 'injury', i2, TWA) = 'no_such_entry' AND _v236_sort('o1', j, 'injury', i2, C, ' ') = 'who_said' AND _v236_sort('dos', j, 'injury', i2, C) = 'not_permitted' AND _v236_sort('o1', j, 'injury', i2, C) = 'ok', '§216 (undo): sorted by who may not, or for nobody');
+    PERFORM _assert(_v236_stopped('dos', K) = 'hurt' AND _v236_stopped('dos', C) = 'injured hurt', '§216 (undo): the injury said to be the other boy''s still stops this one: ' || _v236_stopped('dos', K));
+    PERFORM _assert(_v236_sort('o1', j, 'injury', i2, K) = 'ok' AND _v236_sort('o1', j, 'hurt_off', h1, K) = 'ok', '§216 (undo): not sorted again');
+    PERFORM _assert(_v236_stopped('dos', K) = 'injured hurt' AND _v236_stopped('dos', C) = 'injured', '§216 (undo): the one cleared while they were one reads fit: ' || _v236_stopped('dos', C));
+    PERFORM _assert(_v236_sort('o1', j, 'injury', i1, C) = 'ok' AND _v236_stopped('dos', C) = '', '§216 (undo): still stopped when everything is sorted');
+    PERFORM _assert(_v236_sort('o1', j, 'overs', m4, K) = 'ok' AND _v236_overs_on('dos', C, T) ~ '^6/', '§216 (undo): overs said to be the other boy''s still count');
+    PERFORM _as(_v212_id('o1')); PERFORM _assert((SELECT count(*) FROM player_joins(HIL) x, jsonb_array_elements(x -> 'entries') e WHERE x ->> 'id' = j AND e ->> 'whose' IS NOT NULL) = 4, '§216 (undo): the list does not say what is sorted');
+
+    -- (again) Joined afresh, and his number is put right, or his birthday.
+    j2 := _v236_ask('o2', K, C, 'parent');
+    PERFORM _assert(_v236_decide('o1', j2, N1, N1) = 'ok', '§216 (again): the pair can''t be joined again: ' || j2);
+    PERFORM _assert(_v232_put(K, N2, 'replace') = 'changed' AND _v212_sql(format('SELECT state FROM player_join WHERE id = %L', j2)) = 'suspended', '§216 (again): his number moved and the join stands');
+  END;
+  -- └── db/236 (section 216) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

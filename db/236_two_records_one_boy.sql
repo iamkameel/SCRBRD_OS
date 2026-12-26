@@ -340,6 +340,9 @@ INSERT INTO _db236_edit (fn, was, old, new) VALUES
   ('hurt_off_list(uuid)', '6839436baf286ba044db56632d62ea02', 't.player_id = h.player_id', 't.player_id = player_kept(h.player_id)'),
   ('hurt_off_end(uuid,text,uuid)', '84e6c0196e3f21dda1498a0084614eaa', 'i.player_id = h.player_id', 'i.player_id IN (SELECT player_ids(h.player_id))'),
   ('injury_write_refusal(uuid,uuid)', 'ce03c21f3e2dc4add6c29f3893cd157d', 'WHERE p.id = p_player', 'WHERE p.id = player_kept(p_player)'),
+  -- His injury reviewed there is told to the side he plays for; a boy on no side is the school's, and no longer an error.
+  ('notify_injury()', 'be071c262a051dab97c24245d1f0fd7c', 'WHERE id = NEW.player_id;', 'WHERE id = player_kept(NEW.player_id);'),
+  ('notify_injury()', 'be071c262a051dab97c24245d1f0fd7c', 'p.team_code, ''team'', ''injury'',', 'p.team_code, CASE WHEN p.team_code IS NULL THEN ''school'' ELSE ''team'' END, ''injury'','),
   ('player_name_mark(uuid)', 'e31ae4eccbc1b06ad2b2d297475379db', 'AND o.id <> me.id)', 'AND o.id <> me.id AND o.id = player_kept(o.id))'),
   ('identity_numbers_to_check(uuid)', '7734bc0661dbba1652e3384b868b6129', 'WHERE x.school_id = p_school AND', 'WHERE x.school_id = p_school AND p.id = player_kept(p.id) AND'),
   ('identity_number_counts(uuid)', 'a13e424e3255b3db278e012d2c2bc0f6', 'WHERE p.school_id = p_school AND', 'WHERE p.school_id = p_school AND p.id = player_kept(p.id) AND'),
@@ -366,7 +369,8 @@ END $bodies$;
 DROP TABLE _db236_edit;
 
 -- ── 7 · A closed record takes nothing new ──────────────────────────
--- After the row, so a caller row security refuses is told that and nothing else.
+-- After the row, so a caller row security refuses is told that and nothing else;
+-- and by its name first, before a notice about the row is written.
 -- The app says "his record was joined into another" (record_joined).
 CREATE OR REPLACE FUNCTION player_joined_guard() RETURNS trigger AS $$
 DECLARE v_id uuid := (to_jsonb(NEW) ->> TG_ARGV[0])::uuid;
@@ -399,7 +403,7 @@ BEGIN
       ('public_name_consent', 'player_id', 'INSERT', 'NEW.ended_on IS NULL'), ('health_monitoring_consent', 'player_id', 'INSERT', 'NEW.ended_on IS NULL'),
       ('player_scouting_consent', 'player_id', 'INSERT OR UPDATE', 'NEW.consent_state = ''granted'''),
       ('passport_consent', 'player_id', 'INSERT', 'NEW.withdrawn_at IS NULL'), ('pupil_signin_consent', 'player_id', 'INSERT', NULL)) v(tab, col, ev, only_when) LOOP
-    EXECUTE format('CREATE OR REPLACE TRIGGER zz_player_joined AFTER %s ON %I FOR EACH ROW %s EXECUTE FUNCTION player_joined_guard(%L)',
+    EXECUTE format('CREATE OR REPLACE TRIGGER aa_player_joined AFTER %s ON %I FOR EACH ROW %s EXECUTE FUNCTION player_joined_guard(%L)',
                    g.ev, g.tab, CASE WHEN g.only_when IS NOT NULL THEN 'WHEN (' || g.only_when || ')' ELSE '' END, g.col);
   END LOOP;
 END $guard$;
