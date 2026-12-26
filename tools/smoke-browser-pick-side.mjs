@@ -389,7 +389,7 @@ try {
   await afterReads(d.page, 1200);
   const refused = await inner(d.page, `pick-note-${boy.old}`);
   ok("the screen is still open", await tid(d.page, "pick-side").count() === 1);
-  ok("the trigger's own words are beside him", /Verify Pick Old (is \d+ on 1 January and cannot play U14A: the limit is 14|(was|turned) \d+ on 1 January \d{4}, so he (is U\d+ and )?cannot play U14A)/.test(refused), refused);
+  ok("the trigger's own words are beside him", /Verify Pick Old (is \d+ on 1 January and cannot play U14A: the limit is 14|was \d+ on 31 December \d{4}, so he (is U\d+ and )?cannot play U14A)/.test(refused), refused);
   ok("...and no other boy carries it", await d.page.locator('[data-testid^="pick-note-"]').count() === 1);
   ok("...and the foot says nothing was saved", /Nothing was saved/.test(await inner(d.page, "pick-side-said")));
   ok("one request was made, and it was refused", d.posts.length === 1);
@@ -467,7 +467,7 @@ try {
   // not name it, is a bare 403 and never the trigger's sentence with his name.
   for (const [who, tok] of [["the other coach", other], ["the parent", mum]]) {
     const probe = await call(`/api/matches/${M}/squad`, { method: "POST", token: tok, body: { side: "home", players: [{ playerId: boy.old, battingNo: 1 }] } });
-    ok(`${who}'s post of the too-old boy is a 403 that names nobody`, probe.status === 403 && !/Verify Pick Old|on 1 January/.test(JSON.stringify(probe)), JSON.stringify(probe));
+    ok(`${who}'s post of the too-old boy is a 403 that names nobody`, probe.status === 403 && !/Verify Pick Old|on 1 January|on 31 December/.test(JSON.stringify(probe)), JSON.stringify(probe));
   }
   const signedOut = await call(`/api/matches/${M}/squad`, { method: "POST", body: { side: "home", players: lineup } });
   ok("signed out, it is a 401", signedOut.status === 401, JSON.stringify(signedOut));

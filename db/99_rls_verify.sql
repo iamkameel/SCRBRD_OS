@@ -20753,12 +20753,12 @@ BEGIN
     M28a := _v177_fixture('U15A', '2028-10-14'); M28b := _v177_fixture('U16A', '2028-10-14');
     FOR b IN SELECT y.id, y.nm FROM (VALUES (L, 'Verify Leapday Sheet'), (O, 'Verify Leapday Sheetnext')) y(id, nm) LOOP
       got := _v177_pick(M27a, b.id);
-      PERFORM _assert(got = format('23514 %s was 14 on 1 January 2027, so he is U15 and cannot play U14A', b.nm),
+      PERFORM _assert(got = format('23514 %s was 14 on 31 December 2026, so he is U15 and cannot play U14A', b.nm),
                       format('§152 (sheet): %s, the 2027 U14A sheet answers %s', b.nm, got));
       got := _v177_pick(M27b, b.id);
       PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2027 U15A sheet answers %s', b.nm, got));
       got := _v177_pick(M28a, b.id);
-      PERFORM _assert(got = format('23514 %s was 15 on 1 January 2028, so he is U16 and cannot play U15A', b.nm),
+      PERFORM _assert(got = format('23514 %s was 15 on 31 December 2027, so he is U16 and cannot play U15A', b.nm),
                       format('§152 (sheet): %s, the 2028 U15A sheet answers %s', b.nm, got));
       got := _v177_pick(M28b, b.id);
       PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2028 U16A sheet answers %s', b.nm, got));
@@ -30229,7 +30229,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_guardians_of:0bd25408af702d985100061e8b7b0181 match_award_guardian_of:9212183e5005ad2aa45aa2b8244742f6
       notification_life:8ffb661610bde52fd90300a4d01b1da9'),
     ('internal', 'Follows a corrected date of birth, or a boy''s leaving, through his links and consents.',
-     'born_after_change:08df6ef153695bb1ead7380e8113c5d7 born_change_followthrough:a44e65816da6b8b6ec0561cc4003f742
+     'born_after_change:2104d03c05d9cfe4dfe0378f1182c90b born_change_followthrough:a44e65816da6b8b6ec0561cc4003f742
       born_item_superseded:88aea1e9c6ff862f84161c9b308f9601 born_own_child_ever:f6a8abef865f083afd356de5625ac48c born_reread:1a7466658596fe4b5ce431a1552810cf
       born_yeses:6287c1ded7f8183f87411701b887e575 family_register_due_on:1d176256494f69a66373e305eb23585e
       guardian_links_close_on_leaving:d69c69b51f69b74fb0ed37d72537fcb2 guardian_links_reopen_at_school:e45c9586e53b4f1ba735a0c0be50c205

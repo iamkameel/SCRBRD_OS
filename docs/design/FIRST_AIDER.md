@@ -194,7 +194,8 @@ tapped it. A wrong "Hurt, off": whoever recorded it (as built) **and whoever pic
 through a new door `first_aid_take_back()`; today a coach who tries gets `not_yours` from `hurt_off_say()`
 and a volunteer who has gone home leaves a mother with a false notice. **Anything already told is
 corrected:** an undo sends each person who was told a notice of its own (§5). Both versions are kept. After
-that day nobody edits: the physio ends the record with *injury* or *nothing*, and hers is the clinical
+that day nobody edits, but that the medical staff or the director of sport may take back a knock to the
+head, an ambulance or a hospital until the end of the next: the physio ends the record with *injury* or *nothing*, and hers is the clinical
 truth. A first-aider can never end one.
 
 **Who reads what he wrote.** The readers `hurt_off_list()` already has and no new one: the school's medical

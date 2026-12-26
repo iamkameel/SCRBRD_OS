@@ -120,7 +120,7 @@ try {
   const overAge = await pick(m.id, head, "home", [...squad, { playerId: P_1XI, battingNo: 4 }]);
   ok("the selection is refused", overAge.status === 400);
   ok("...and says the age and the limit",
-     /on 1 January( and cannot play U13A: the limit is 13| \d{4}, so he (is U\d+ and )?cannot play U13A)/.test(overAge.body?.detail ?? ""));
+     /on (1 January and cannot play U13A: the limit is 13|31 December \d{4}, so he (is U\d+ and )?cannot play U13A)/.test(overAge.body?.detail ?? ""));
   // The whole write is one transaction, so a side refused half-way leaves the
   // previous side standing rather than a side of three-and-a-bit.
   ok("...and the side that was already picked survives intact", (await live(m.id)).length === 3);
@@ -192,7 +192,7 @@ try {
     const probe = await pick(match, head, "home", [{ playerId: id, battingNo: 1 }]);
     ok(`another school's ${what}, posted by this school's director of sport, is a 403`, probe.status === 403);
     ok("...that names nobody and gives no age",
-       !/on 1 January|registered|Botha|Mkhize/.test(JSON.stringify(probe.body)));
+       !/on 1 January|on 31 December|registered|Botha|Mkhize/.test(JSON.stringify(probe.body)));
   }
   ok("...and the U13 side is untouched", JSON.stringify(await live(m.id)) === before);
   ok("no row for another school's boy was written",
@@ -215,7 +215,7 @@ try {
       await app.query("rollback");
       ok(`another school's ${what}, inserted under her own policy, is refused 42501`, e?.code === "42501", e?.code);
       ok("...in words that name nobody and give no age",
-         !!e && !/on 1 January|registered|consent|Botha|Mkhize|bbbbbbbb/.test(e.message));
+         !!e && !/on 1 January|on 31 December|registered|consent|Botha|Mkhize|bbbbbbbb/.test(e.message));
     }
   } finally {
     await app.end().catch(() => {});

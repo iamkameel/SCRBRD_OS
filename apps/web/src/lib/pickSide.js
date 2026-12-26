@@ -361,7 +361,7 @@ export function refusalWords(e, boys) {
     if (waits) return { words: `${waits[1]} can't be picked yet: no parent or guardian has agreed to the school's terms for him. A parent agrees in SCRBRD, or the office records a signed form. Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
     // db/240's words, and who can put it right.
-    const way = / on 1 January \d{4}, so he /.test(words) ? " The school office can move him, or correct his date of birth." : "";
+    const way = / on 31 December \d{4}, so he /.test(words) ? " The school office can move him, or correct his date of birth." : "";
     return { words: `${words} Nothing was saved.${way}`, boyId: boyNamed(e?.detail, boys) };
   }
   if (e?.status === 409) return { words: RACE_WORDS, boyId: null };

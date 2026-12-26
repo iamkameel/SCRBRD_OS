@@ -7,9 +7,10 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 const shelf = new Map();
-globalThis.localStorage = /** @type {any} */ ({
+// Object.keys() of it is what is kept, as a browser's is.
+globalThis.localStorage = /** @type {any} */ (new Proxy({
   getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); },
-});
+}, { ownKeys: (t) => [...Reflect.ownKeys(t), ...shelf.keys()], getOwnPropertyDescriptor: (t, k) => (shelf.has(k) ? { value: shelf.get(k), enumerable: true, configurable: true } : { ...Reflect.getOwnPropertyDescriptor(t, k), enumerable: false }) }));
 const { dropHurt, forgetHurtInHand, hurtKept, keepHurt, keepUndo, sendHurt, unrefuseHurt } = await import("../src/lib/hurtKept.js");
 const { hurtNow, lookWords, todayAt, whenWords } = await import("../src/lib/hurt.js");
 const { TAPS, dropUnless, heldWords, keepSheet, keptSheet, notSaved, sinceOff, stepsNow, tapWords, unsentCount } = await import("../src/lib/firstAid.js");
@@ -168,6 +169,15 @@ test("why a coach can't take a record back, and whom he asks", () => {
   const s = (/** @type {string} */ kind, /** @type {any} */ o = {}) => ({ kind, who: "An Aider", ...o });
   assert.equal(heldWords([s("off"), s("head"), s("ambulance", { undoneAt: "x" }), s("hospital", { who: "Himself", mayUndo: true })]),
     "An Aider recorded a knock to the head, so you can't take this back. If it is wrong, ask An Aider, the school's medical staff or the director of sport.");
+});
+test("he signs out: the names go from the phone, his and anybody's who had it before; nothing else of the phone's does", async () => {
+  const { signOut } = await import("../src/lib/session.js");
+  const sheet = { closesAt: new Date(Date.now() + 60000).toISOString(), sides: [{ side: "home", mine: true, boys: [{ id: "p1", name: "V Boy", no: 1 }] }] };
+  keepSheet(ME, "m1", sheet); keepSheet("somebody-else", "m2", sheet); shelf.set("scrbrd:theme", "dark");
+  assert.match(JSON.stringify([...shelf]), /V Boy/);
+  signOut();
+  assert.doesNotMatch(JSON.stringify([...shelf]), /V Boy|first-aid/); assert.equal(shelf.get("scrbrd:theme"), "dark");
+  shelf.clear();
 });
 test("the names go from the phone unless his screen is open for that match", () => {
   const sheet = { closesAt: new Date(Date.now() + 60000).toISOString(), sides: [] };

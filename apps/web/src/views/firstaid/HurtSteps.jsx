@@ -9,7 +9,7 @@ import { stepWords, tapRefusal } from "../../lib/firstAid.js";
  * is more to say than when he came off and went back on, which the line above it says already.
  *
  * `onUndone`: away from the match, for the medical staff and the director of sport, who may take back a knock to the head,
- * an ambulance or a hospital that somebody else tapped, or the whole record, that day. What each may take back is the
+ * an ambulance or a hospital that somebody else tapped, until the end of the next day, or the whole record, that day. What each may take back is the
  * server's to say (`mayUndo`).
  * @param {{ steps: any[], onUndone?: ((words: string) => void) | null }} props
  */

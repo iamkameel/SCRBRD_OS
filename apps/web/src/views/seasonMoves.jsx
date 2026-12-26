@@ -65,6 +65,7 @@ export function SeasonMoves({ schoolId, role }) {
     <section data-testid="season-moves" data-school={schoolId} aria-label="Season" style={{ marginTop: "12px", borderTop: `1px solid ${D.border}`, paddingTop: "12px", display: "grid", gap: "10px" }}>
       <h3 style={{ fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary, margin: 0 }}>Season</h3>
       <p style={line()}>A boy is &quot;under&quot; one more than his age on 1 January, and stays there all year. SCRBRD moves nobody: you do.</p>
+      {sides.length > 0 && data.over?.some((r) => r.ahead) && <p style={{ ...line(), color: D.textPrimary }} data-testid="season-ahead">This is about next year. This December each boy may still play as he does now.</p>}
       {data.over === null
         ? <p style={line(true)} data-testid="season-unread">Couldn&apos;t load who is over his side&apos;s age group. Try again in a moment.</p>
         : sides.length === 0 && <p style={line()} data-testid="season-none">Nobody is over his side&apos;s age group.</p>}
@@ -86,7 +87,7 @@ export function SeasonMoves({ schoolId, role }) {
       {(data.sheets ?? []).length > 0 && (
         <div data-testid="season-sheets">
           <p style={{ ...line(), color: D.textPrimary, fontWeight: 600 }}>On a coming sheet, and too old for it</p>
-          {(data.sheets ?? []).map((q) => <p key={q.matchId + q.playerId} style={line()}>{q.name} · U{q.group} · {teamLabel(q.team)}{q.opponent ? ` v ${q.opponent}` : ""}, {shortDate(q.startsAt)}. Take him off on the fixture.</p>)}
+          {(data.sheets ?? []).map((q) => <p key={q.matchId + q.playerId} style={line()}>{q.name}{q.group == null ? "" : ` · U${q.group}`} · {teamLabel(q.team)}{q.opponent ? ` v ${q.opponent}` : ""}, {shortDate(q.startsAt)}. Take him off on the fixture.</p>)}
         </div>
       )}
     </section>

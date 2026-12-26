@@ -15,8 +15,8 @@ import { NOT_YET, hurtRefusal, lookWords } from "../lib/hurt.js";
  *   who closes it    where the school has nobody medical: the director of sport, once his parents have been spoken to.
  *   everybody else   who reads an injury's status here: that he can't be picked yet, and nothing more.
  *
- * The first two may take back a knock to the head, an ambulance or a hospital tapped by mistake, that day (db/239), and
- * read what has ended.
+ * The first two may take back a knock to the head, an ambulance or a hospital tapped by mistake, until the end of the next day
+ * (db/239), and read what has ended.
  *
  * What each may do comes with the row (hurt_off_list()); the server refuses the rest whoever presses it.
  *

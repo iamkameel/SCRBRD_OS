@@ -407,6 +407,21 @@ try {
   await tid(f.page, "first-aid-open").click(); await tid(f.page, "first-aid-understood").click();
   ok("and his screen opens again", await says(f.page, "first-aid-side-ours", /James Whitfield/), await text(tid(f.page, "first-aid-screen")));
 
+  group("5c. He signs out");
+  const named = () => f.page.evaluate(() => /Whitfield|Pillay|Mkhize|Botha/.test(JSON.stringify({ ...localStorage })));
+  ok("the names are kept on his phone, for a ground with no signal", await named());
+  await back();
+  // His screen is read again, and the answer is still on its way when he signs out.
+  let answer = () => {}; const held = new Promise((r) => { answer = () => r(null); }); let asked = 0;
+  await f.page.route(`**/api/matches/${M}/first-aid`, async (r) => { asked++; const res = await r.fetch().catch(() => null); await held; await (res ? r.fulfill({ response: res }) : r.abort()).catch(() => {}); });
+  await tid(f.page, "first-aid-open").click(); await until(async () => asked > 0); await back();
+  await tid(f.page, "header-account").click(); await tid(f.page, "header-signout").click();
+  ok("signed out, none is left", await until(async () => (await tid(f.page, "header-account").count()) === 0) && !(await named()));
+  answer(); await afterReads(f.page, 1500);
+  ok("nor does the answer that was on its way bring them back", asked > 0 && !(await named()));
+  await leave(f, "the first-aider"); f = await aider();
+  await tid(f.page, "first-aid-open").click(); ok("signed in again, his screen opens", await says(f.page, "first-aid-side-ours", /James Whitfield/));
+
   group("6. His hours end");
   ok("still nothing on his phone that it shouldn't have", (await seen()).length === 0, (await seen()).join(" "));
   await back();

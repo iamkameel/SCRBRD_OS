@@ -85,9 +85,9 @@ Read on 1 January, a grade plays together and sides re-form once, in the week th
 
 | Place | Today | After slice 1 | For the boy |
 |---|---|---|---|
-| **Team sheet** (`match_squad_age_eligible()`, db/08 as db/177 left it) | refuses if his age on 1 Jan is over the side's number | refuses if he had reached the side's number before the season's day. Message: "*name* was 14 on 1 January 2027, so he is U15 and cannot play U14A" | a boy a year too old is no longer picked. Taking a boy off is always allowed. An unknown date is still refused. An open side has no limit. U17 and above still refused (§4) |
+| **Team sheet** (`match_squad_age_eligible()`, db/08 as db/177 left it) | refuses if his age on 1 Jan is over the side's number | refuses if he had reached the side's number before the season's day. Message: "*name* was 14 on 31 December 2026, so he is U15 and cannot play U14A": the same words for every boy of his group, and no birthday in them. Each end is judged by its own side | a boy a year too old is no longer picked. Taking a boy off is always allowed. An unknown date is still refused. An open side has no limit. U17 and above still refused (§4) |
 | **The check after a corrected date** (`born_over_age()`, db/188) | the old comparison | the new one, so a correction and a sheet never disagree | — |
-| **Squad screen** (`SquadView.jsx` 273–302) | "too old (turns 14)" beside a side he is over | "too old: 14 on 1 January, so U15 this year". The option is still named, never hidden | the office sees it when adding him, not on match day |
+| **Squad screen** (`SquadView.jsx` 273–302) | "too old (turns 14)" beside a side he is over | "too old: U15 this year"; in December, "too old next year: U15 from 1 January, though he may still play for it this December". The option is still named, never hidden | the office sees it when adding him, not on match day |
 | **`teams.mjs`** | `isEligible()` is `age <= number`; the header argues "U14 means fourteen and under" | he had not reached the number before the season's day; one function gives his own group; the header rewritten. The day comes from the one place in §1.3 | — |
 | **Moving-up notice** (`player_band_change_due`, `bandChangeAhead()`) | 30 days before each boy's birthday | his birthday no longer matters: every boy whose own group is his side's number moves when the season begins. One notice per side from 2 December ("9 boys in the U14A are U15 next year"), the Season screen's first list (SEASON_ROLLOVER §3 step 0) | told ahead; a person moves him. The notice's timing says nothing about his birthday |
 | **Next side suggested** (`nextBandUp()`) | one group up, same letter | his own group for the coming season, same letter. This once, some boys move two groups (§6) | suggested only |
@@ -268,8 +268,8 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 - Falsification: put `<=` back and §1.2 goes red; move the day in §1.3's one place and the bowling comparison stays green, because it does not read it.
 
 **Walk, slice 1, at 390 wide.**
-- *The office:* Squad → add a boy born 14 June 2012 → the list names "U14A · too old: 14 on 1 January, so U15 this year"; she picks U15A. Settings → School → Season: boys over their side's group, each with a suggested side, none moved without a tap.
-- *The coach:* adds a boy born 2012 to his U14A sheet and reads "*name* was 14 on 1 January 2027, so he is U15 and cannot play U14A", with the way to the office. He removes a boy; it works.
+- *The office:* Squad → add a boy born 14 June 2012 → the list names "U14A · too old: U15 this year"; she picks U15A. Settings → School → Season: boys over their side's group, each with a suggested side, none moved without a tap.
+- *The coach:* adds a boy born 2012 to his U14A sheet and reads "*name* was 14 on 31 December 2026, so he is U15 and cannot play U14A", with the way to the office. He removes a boy; it works.
 - *The scorer:* the pad shows a bowler's limit as overs, unchanged from the day before.
 
 **Proofs and walk, slice 2.** A name is refused when it reads as another side's code, repeats another's name or holds a player's name; a one-side coach is refused; a played match keeps the name of its day; search finds a side by either; no public response carries a boy's own group. Walk: the director names the `1XI` "First XI", sees it on the fixture list, the pad and the public page, renames it, and last week's scorecard still reads the old name.

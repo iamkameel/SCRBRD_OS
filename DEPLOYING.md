@@ -6079,24 +6079,27 @@ In this order:
   on, to midnight at the latest.
 - **The coach and team manager get the same buttons** on the record they already see, and may take
   back the first-aider's "Hurt, off" that day, but not over another adult's knock to the head,
-  ambulance or hospital: whoever said it, the medical staff or the director of sport may.
+  ambulance or hospital: whoever said it may that day, and the medical staff or the director of sport
+  until the end of the next.
 - **Taken off by the safeguarding officer,** he is off every match of the school's for the season and
   can't be put on again until she allows it, under Safeguarding.
 - **The server asks every five minutes** (`first_aid_watch()`, in the sweep of db/238, and off with it)
   whether somebody down for a match under way can still be its first-aider. If not, the director and
   the side's coach are told once.
 - **A record that has ended is still read,** with its steps, by whoever read it while it stood
-  (`hurt_off_past()`).
+  (`hurt_off_past()`): a side's coach those of this season, and older ones only of a boy in his side today.
 - Three tables, closed to the application: `safeguarding_register`, `match_first_aider`,
   `hurt_off_step`. One trigger on `hurt_off` keeps each going off and return; one on `auth_identity`
-  links him at his first sign-in. Two bodies change, each only from the body it knows:
-  `adult_clearance_stamp()` and `hurt_off_say()`. It writes a step for each `hurt_off` row there already. No capability, role or policy changes.
+  links him at his first sign-in. Four bodies change, each only from the body it knows:
+  `adult_clearance_stamp()`, `hurt_off_say()`, and `injury_writer_is_family()` and `hurt_off_carers()`,
+  which ask about family of both records of a boy entered twice (db/236). It writes a step for each `hurt_off` row there already. No capability, role or policy changes.
 - Its proof is db/99 §219 and `tools/smoke-browser-first-aid.mjs`.
 
 In this order:
 
-1. **Paste it after db/236, as the schema owner, as one run.** It does not lean on 237 or 238. It can
-   be pasted again. db/235 pasted again after it stops and changes nothing.
+1. **Paste it after db/236, as the schema owner, as one transaction, all of it or none:** the SQL Editor with the
+   whole file in one run, or `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time.
+   It does not lean on 237 or 238. It can be pasted again. db/235 pasted again after it stops and changes nothing.
 2. **The API**, whose `services/api/expected-migrations.json` lists 239.
 3. **The app** (the same deploy). An older app shows none of it.
 
@@ -6113,7 +6116,9 @@ In this order:
   and nothing already played is looked at again.
 - **Nobody is moved.** The paste says how many boys at each side are over its group. The office is asked
   each week, and moves them on School, Record, Season; the side's coach is told once. A boy already on a
-  coming sheet he is now too old for stays on it until a person takes him off, and the coach is asked to.
+  coming sheet he is now too old for stays on it until a person takes him off, and the coach of that side,
+  at home or away, is asked to. If he is its captain, the mark comes off with him.
+- **From 2 to 31 December the lists and the asks are about next year** and say so: he may still play this December.
 - **Names switched off by age group** are carried up one group, once, and the office is told in a notice.
   No name hidden today is shown.
 - **No bowling limit moves.** The file takes every boy's limits before and after, and stops if one differs.
@@ -6121,8 +6126,9 @@ In this order:
 
 In this order:
 
-1. **Paste it after db/238, as the schema owner, as one run**, outside a match. It can be pasted again.
-   After it, db/47, db/177, db/188 and db/238 are not to be pasted again.
+1. **Paste it after db/238, as the schema owner, outside a match, as one transaction, all of it or none:** the SQL Editor with the
+   whole file in one run, or `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time.
+   It can be pasted again. After it, db/47, db/177, db/188, db/190 and db/238 are not to be pasted again.
 2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 240. Until they are
    up, the old app reads the list of boys changing group and gets an error; no screen drew it.
 <!-- ── end db/240 ── -->

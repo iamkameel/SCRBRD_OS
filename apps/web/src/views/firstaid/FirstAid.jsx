@@ -109,7 +109,7 @@ function FirstAidScreen({ who, duty, onClose }) {
   const box = useRef(/** @type {HTMLElement | null} */ (null));
 
   const load = useCallback(() => api(`/api/matches/${matchId}/first-aid`)
-    .then((s) => { setLost(false); setShut(""); setSheet(s); if (s.understood) keepSheet(who, matchId, s); })
+    .then((s) => { setLost(false); setShut(""); setSheet(s); if (s.understood && profile()?.user?.id === who) keepSheet(who, matchId, s); })   // not once he has signed out: it may come back after
     .catch((/** @type {any} */ e) => {
       if (e?.status !== 403) { setLost(true); return; }
       // Not the first-aider now, whatever the reason: the names go from the phone.

@@ -37,6 +37,7 @@ try {
     await tap("#ask-open-over_age");
     ok("office: one tap from Today is the Season list", await seen(page, "season-moves"), await text(page));
     await shows("which side, how many, and what they are", new RegExp(`2 boys in the U14A are U15 ${when} \\(${Y}\\)`));
+    if (ahead) await shows("that it is about next year, and he may still play this December", /This is about next year\. This December each boy may still play as he does now\./);
     ok("office: nobody has been moved", await team(moved) === "U14A" && await team(over) === "U14A");
     await tap(/2 boys in the U14A/);
     ok("office: the side of his own group, the same letter, is suggested", await tid(page, `season-to-${moved}`).inputValue() === "U15A");
@@ -51,10 +52,10 @@ try {
     await form.getByLabel("Full Name").fill("N Gcaba"); await form.getByLabel("Date of birth").fill(BORN);
     const side = form.getByLabel("Team");
     const options = await side.locator("option").allInnerTexts();
-    ok("office: U14A, and why not", options.includes(`U14A · too old: 14 on 1 January, so U15 ${when}`), options.join(" | "));
+    ok("office: U14A, and why not", options.includes(ahead ? "U14A · too old next year: U15 from 1 January, though he may still play for it this December" : "U14A · too old: U15 this year"), options.join(" | "));
     ok("office: U15A, plain", options.includes("U15A") && options.includes("U16A"));
     await side.selectOption("U14A");
-    ok("office: the same words under it when she picks it", await until(async () => /too old: 14 on 1 January, so U15/.test(await tid(page, "age-eligibility-note").innerText().catch(() => ""))));
+    ok("office: the same words under it when she picks it", await until(async () => (ahead ? /too old next year: U15 from 1 January, though he may still play for it this December\. You may still add him here, but no sheet of this side will take him from 1 January\./ : /too old: U15 this year/).test(await tid(page, "age-eligibility-note").innerText().catch(() => ""))));
     await side.selectOption("U15A");
     ok("office: ...and none under the U15A", await until(async () => !(await tid(page, "age-eligibility-note").count())));
     await form.locator("button", { hasText: /^Add a player$/ }).click();
@@ -78,7 +79,7 @@ try {
     for (const b of [...fits, over]) await tap(`#pick-xi-${b}`);
     await tap("#pick-side-save");
     const note = async () => (await tid(page, `pick-note-${over}`).innerText().catch(() => ""));
-    ok("u14: why, and the way to the office", await until(async () => (await note()).includes(`O Ellis was 14 on 1 January ${Y}, so he is U15 and cannot play U14A. The school office can move him, or correct his date of birth.`) && /Nothing was saved/.test(await text(page))), `${await note()} ${await text(page)}`);
+    ok("u14: why, and the way to the office", await until(async () => (await note()).includes(`O Ellis was 14 on 31 December ${Y - 1}, so he is U15 and cannot play U14A. The school office can move him, or correct his date of birth.`) && /Nothing was saved/.test(await text(page))), `${await note()} ${await text(page)}`);
     await tap(`#pick-xi-${over}`);
     await tap("#pick-side-save");
     ok("u14: without him the side is saved", await until(async () => (await q(`select count(*)::int n from match_squad where match_id = $1 and not withdrawn`, [m.id]))[0].n === 4), await text(page));

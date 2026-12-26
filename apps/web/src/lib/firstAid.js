@@ -28,7 +28,7 @@ const REFUSED = /** @type {Record<string, string>} */ ({
   not_yours: "Somebody else recorded what happened, so you can't take this back. The school's medical staff or the director of sport can.",
   nothing_standing: "There is nothing recorded for him now. Tap \"Hurt, off\" first.",
   not_that_day: "That time isn't on the day of the match.",
-  too_late: "It can only be taken back on the same day.",
+  too_late: "It can only be taken back on the same day. The school's medical staff and the director of sport can take back a knock to the head, an ambulance or a hospital until the end of the next day.",
   closed: "The school has closed this record, so it stays as it is.",
   enough: "This is on his record three times already.",
   module_off: "The school has switched Injuries off.",

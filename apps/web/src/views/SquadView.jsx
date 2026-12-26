@@ -656,7 +656,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
           {npTooOld&&(
             <div role="alert" data-testid="age-eligibility-note" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.amber),
               background:D.amber+"14",border:`1px solid ${D.amber}33`,borderRadius:D.sm,padding:"8px 10px",marginTop:"-8px",marginBottom:"14px"}}>
-              {teamLabel(npTeam)}, {npTooOld}. You may still add him here, but no sheet of this side will take him.
+              {teamLabel(npTeam)}, {npTooOld}. You may still add him here, but no sheet of this side will take him{npSeason.ahead ? " from 1 January" : ""}.
             </div>
           )}
           {squadClash&&(
