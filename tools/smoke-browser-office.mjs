@@ -306,7 +306,7 @@ try {
   group("3b. A coach's Me is a list of rows, each opening its own page (slice 24d)");
   {
     // Each row, and the part its page draws, by the test id the part had on Me before.
-    const PARTS = [["clearances", "my-clearances"], ["appearance", "appearance"], ["sign-in", "sign-ins"],
+    const PARTS = [["clearances", "my-clearances"], ["appearance", "appearance"], ["pad-sound", "pad-sound-setting"], ["sign-in", "sign-ins"],
                    ["sign-out", "sign-out-everywhere"], ["alerts", "alert-prefs"], ["access", "settings-page-access"]];
     const measure = (page, sel) => page.evaluate((s) => {
       const small = [], tiny = [];
