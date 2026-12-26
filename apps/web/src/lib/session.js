@@ -242,6 +242,19 @@ export function reachesEverySchool(capability) {
 }
 
 /**
+ * Is this person a school's own office for this capability? The office's acts
+ * on a child (his birthday put right, his own sign-in, his parents linked by
+ * the office only, his leaving) and the physio's (an injury recorded or
+ * reviewed) are refused to anybody holding an assignment that names no school
+ * (app_is_platform_wide()): SCRBRD's own people hold the capability and are
+ * not a school's staff. What to offer; the server decides again.
+ * @param {string} capability
+ */
+export function officeHolds(capability) {
+  return schoolsWhere(capability).length > 0 && !(_profile?.assignments ?? []).some((a) => a.school == null);
+}
+
+/**
  * Which of this person's assignments could score this match.
  *
  * Used to decide whether to OFFER the scorer, not whether to allow it: the

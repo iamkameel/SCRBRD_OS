@@ -83,6 +83,8 @@ export function fixtureRefusal(e) {
   if (e.code === "23514" && e.constraint === "match_put_right_before_play") {
     return { status: 422, body: { error: "put_right_before_play", detail: e.message } };
   }
+  // db/230: a ground the school has retired takes nothing new.
+  if (e.code === "23514" && e.constraint === "ground_retired") return { status: 422, body: { error: "ground_retired", detail: e.message } };
   if (e.code === "23514") return { status: 422, body: { error: "invalid_fixture", detail: e.message } };
   // db/133 (decision 1): two fixtures on one ground at overlapping times. The
   // words name the clash — "U15A v Kearsney College is on No.1 Ground

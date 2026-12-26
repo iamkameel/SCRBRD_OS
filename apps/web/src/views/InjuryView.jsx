@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { D } from "../design/tokens.js";
 import { humanDay, pctDays, severityColor, today } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
+import { officeHolds } from "../lib/session.js";
 import { holds } from "../lib/family.js";
 import { Avatar, Badge, Card, KPICard, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { isCovered } from "../lib/secondStep.js";
@@ -65,7 +66,7 @@ function InjuryView({ role }) {
   const counts = injuryCounts(injV, { natureTier: seesNature, now: today });
   // The physio's three pieces. A courtesy to everybody else's screen, not a
   // gate: the functions behind the two forms refuse the same write from anyone.
-  const physio = signedIn() && holds(role, "medical.write");
+  const physio = signedIn() && holds(role, "medical.write") && officeHolds("medical.write");
 
   const nameOf = (id) => PLAYERS.find((p) => p.id === id)?.name ?? "Player";
 

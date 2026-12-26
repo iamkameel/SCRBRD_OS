@@ -13,7 +13,7 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsForPlayer } from "../lib/held.js";
+import { holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -71,7 +71,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const skillsRead = useSkills(role, nonce);
   const SKILLS_MATRIX = skillsRead.skills;
   const STAFF = useRows("staff", role);
-  const TRAINING_SESSIONS = useRows("training", role);
+  const TRAINING_SESSIONS = useRows("training", role).filter((s) => !s.cancelled);
   // How a boy is out, and how a bowler takes his wickets — one fetch, long
   // form, filtered per player where the career tab draws it. No mock
   // fallback exists for this resource (see up48): a signed-out session gets
@@ -841,6 +841,7 @@ function PassportCard({ playerId, role }) {
  * school named, his own coach), as it always was.
  */
 const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
+const OwnPassport = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.OwnPassport })));
 /**
  * What his coaches have written about him, to read and nothing else: the words, the day, the subject, the coach,
  * what it did to a rating, and whether it was shared or withdrawn. Read only when the tab is open, and logged as
@@ -882,7 +883,8 @@ function PassportConsentPart({ player, role }) {
       {open&&(
         <div style={{marginTop:"12px"}} data-testid="player-passport-consent">
           <Suspense fallback={<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Reading…</div>}>
-            <PassportTab role={role} only={[{ id: player.id, name: player.name }]}/>
+            {/* His own page: under eighteen he reads it, and his parent decides. */}
+            {ownRecordsOf().has(player.id) ? <OwnPassport role={role}/> : <PassportTab role={role} only={[{ id: player.id, name: player.name }]}/>}
           </Suspense>
         </div>
       )}

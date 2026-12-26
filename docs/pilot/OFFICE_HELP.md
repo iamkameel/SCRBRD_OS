@@ -22,7 +22,7 @@ At the top, **Google sign-ins waiting for you** lists people who signed in with 
 
 ## The Staff screen
 
-Tap **School**: it opens on **People**, which lists everyone who holds a staff role. **Everyone** and the role buttons filter it. Tap a card for the email, the sides and the last sign-in. **Clearance register** shows each adult's checks, and how many are still to chase. Tap **Hide** or **Show**. You cannot change anything in that list: add people under **Accounts**, below it.
+Tap **School**: it opens on **People**, which lists everyone who holds a staff role. **Everyone** and the role buttons filter it. Tap a card for the email, the sides and the last sign-in. **Clearance register** shows each adult's checks, and how many are still to chase. Tap **Record or correct** beside a name to add a check or put one right; somebody else records yours. Add people under **Accounts**, below.
 
 ## A parent's answer, and the never-public mark
 

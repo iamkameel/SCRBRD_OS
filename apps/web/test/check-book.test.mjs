@@ -34,6 +34,7 @@ ok("...and the other scorer is asked to confer", checkLine(r6, { party: "check" 
 ok("...while the one who said it reads it is for the umpires", checkLine(r6, { party: "pen" })?.words === "Over 2 · books differ · for the umpires");
 const r7 = { ...r2, flags: [{ innings: 0, over: 1, outcome: "settled", trigger: "over_end", pen: "settled", check: "settled" }] };
 ok("both said settled: settled", differences(r7)[0]?.status === "settled" && flaggedWords(r7) === null);
+ok("the check pad on another person's book says whose sign-in sends it", /someone else began it on this phone, and it goes when they sign in · 2 on this phone/.test(checkLine(r2, { party: "check", stopped: "not_yours", pending: 2 })?.words ?? ""));
 ok("the check pad stopped when its book is full", /the check book is full/.test(checkLine(r2, { party: "check", stopped: "check_book_full" })?.words ?? ""));
 ok("a waived over now agreeing is not flagged", flaggedWords({ overs: [agree], flags: [{ innings: 0, over: 0, outcome: "waived" }] }) === null);
 ok("the other book more than an over behind", checkLine({ books: 2, open: true, overs: [], waiting: true, current: { mineDone: 4, otherDone: 2 } }, { party: "pen" })?.words === "Over 4 · waiting for the other book");

@@ -98,8 +98,8 @@ let FROZEN_MS;
  * whether a real midnight falls in the middle of it. Only the no-argument
  * form is touched: `new Date(x)` still parses a real timestamp exactly as
  * given, which is what every trip and match card is drawn from. */
-async function open() {
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+async function open(width = 360) {
+  const ctx = await browser.newContext({ viewport: { width, height: 740 } });
   await offline(ctx);
   const page = await ctx.newPage();
   watchReads(page);
@@ -263,6 +263,15 @@ try {
   ok("not the other driver's bus at the same school",
      !/Bottom gate/.test(landing) && !/KZN\s?119\s?KP/.test(landing) && !/Other Driver XI/.test(landing));
   ok("...nor the other driver's second bus to his own fixture", !/Chapel steps/.test(landing));
+  ok("...and where he is going: the ground, by name (db/229)", /To Gordon Sherwood Oval/.test(await tid(driver.page, "driver-trip-ground").first().innerText()));
+  ok("no number is on the page until he asks", await driver.page.locator('a[href^="tel:"]').count() === 0);
+  await tid(driver.page, "bus-who").first().click();
+  await tid(driver.page, "bus-list").waitFor({ timeout: 8000 }).catch(() => {});
+  const bus = await tid(driver.page, "bus-list").innerText().catch(() => "");
+  const [who] = await dbq(`select p.full_name, c.phone from match_squad s join player p on p.id = s.player_id join emergency_contact c on c.player_id = p.id and c.active
+                            where s.match_id = $1 order by c.priority limit 1`, [matchId]);
+  ok("who is on his bus: the one boy on the team sheet, not the whole side", /1 boy is on the team sheet/.test(bus) && await tid(driver.page, "bus-boy").count() === 1 && bus.includes(who.full_name), bus);
+  ok("...and a number to ring for him, 44px to press", (await driver.page.locator('[data-testid="bus-boy"] a[href^="tel:"]').first().boundingBox())?.height >= 44 && bus.includes(who.phone));
   ok("no console errors for the driver", driver.errors.length === 0, driver.errors.join(" | "));
   await driver.ctx.close();
 
@@ -365,6 +374,24 @@ try {
 
   ok("no console errors for the groundskeeper", gk.errors.length === 0, gk.errors.join(" | "));
   await gk.ctx.close();
+
+  // ── 4b. Whoever else reads the fixture reads the ground's name ──────
+  group("4b. The umpire, the physio, the scorer and the driver at 390 wide: where");
+  const umpMail = `dayof-umpire-${stamp}@example.invalid`;
+  const [umpire] = await dbq(`insert into app_user (school_id, email, name, role) values ($1, $2, 'T Walk Umpire', 'none') returning id`, [HIL, umpMail]);
+  const [duty] = await dbq(`insert into role_assignment (person_id, role, school_id, fixture_id) values ($1, 'official', $2, $3) returning id`, [umpire.id, HIL, matchId]);
+  await dbq(`insert into match_official (match_id, school_id, duty, person_name, person_id, assignment_id) values ($1, $2, 'umpire', 'T Walk Umpire', $3, $4)`, [matchId, HIL, umpire.id, duty.id]);
+  for (const [who4, mail, where] of [["the umpire", umpMail, /Gordon Sherwood Oval/], ["the physio", "medical@example.invalid", /Gordon Sherwood Oval/],
+    ["the scorer", "scorer@example.invalid", /Gordon Sherwood Oval/], ["the driver", "driver@example.invalid", /To Gordon Sherwood Oval/]]) {
+    const p = await open(390);
+    ok(`${who4} signs in`, await signIn(p.page, mail));
+    await afterReads(p.page, 1500);
+    const home = await text(p.page);
+    ok(`${who4} reads the ground on the first screen`, where.test(home), home.replace(/\s+/g, " ").slice(0, 700));
+    ok("...and nothing runs off the side", await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    ok(`no console errors for ${who4}`, p.errors.length === 0, p.errors.join(" | "));
+    await p.ctx.close();
+  }
 
   // ── 5. Everyone else keeps the desktop dashboard ─────────────────────
   group("5. A role that is neither a driver nor a groundskeeper still gets the ordinary dashboard");

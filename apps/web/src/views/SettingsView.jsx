@@ -14,7 +14,7 @@ import { personaOf, sportsOn, useSports } from "../lib/features.js";
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
 import { holdsCapability } from "../rbac/index.js";
-import { ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/held.js";
+import { decidesFor, ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/held.js";
 import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
 import { ceilingWords } from "../lib/ceilingWords.js";
@@ -212,7 +212,7 @@ function OwnSettings({ role, onSignOut, onNav }) {
       )}
       <div {...(tabs.length > 1 ? { role: "tabpanel", "aria-labelledby": `settings-tab-${shown}` } : {})} id={`settings-panel-${shown}`}>
         {shown === "me" && <MeTab role={role} onSignOut={onSignOut} onNav={onNav}/>}
-        {shown === "passport" && <PassportTab role={role}/>}
+        {shown === "passport" && <OwnPassport role={role}/>}
       </div>
     </div>
   );
@@ -610,7 +610,7 @@ function PeopleTab({ role, users, players, noAccount, gapsRead, noDob, linkEnded
         <CardHead title="Accounts"
           sub="Everyone who can sign in at a school you manage, with every role they hold."
           aside={canEdit && <Btn size="sm" data-testid="enrol-person" onClick={onEnrol}>Enrol a person</Btn>}/>
-        <PeoplePanel role={role} players={players} showAddUser={false} refresh={refresh} onDirectoryChanged={onDirectoryChanged}/>
+        <PeoplePanel role={role} players={players} fold showAddUser={false} refresh={refresh} onDirectoryChanged={onDirectoryChanged}/>
       </Panel>
     </div>
   );
@@ -1083,8 +1083,9 @@ const SCOUTING_REFUSAL = {
   he_is_of_age: HE_IS_OF_AGE,
   not_a_consented_guardian: "Only his parent or guardian decides this, or the boy himself once he is eighteen. The school cannot decide it for a family.",
 };
-// `hisToSay` false: the reader is the boy, not yet eighteen. His standing is shown and no button he would be refused on.
-function ScoutingConsentSection({ role, players: offered, hisToSay = true }) {
+// `hisToSay` false: the reader is the boy, not yet eighteen, or one of the school's staff (`staff`). The standing is
+// shown with whose decision it is, and no button they would be refused on.
+function ScoutingConsentSection({ role, players: offered, hisToSay = true, staff = false }) {
   const [nudge, setNudge] = useState(0);
   const [said, setSaid] = useState("");
   const players = offered.filter((p) => readsScoutingOf(p));
@@ -1128,7 +1129,7 @@ function ScoutingConsentSection({ role, players: offered, hisToSay = true }) {
             );
           })}
       {!hisToSay && players.length > 0 && (
-        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{SCOUTING_REFUSAL.not_yet_eighteen}</div>
+        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{staff ? SCOUTING_REFUSAL.not_a_consented_guardian : SCOUTING_REFUSAL.not_yet_eighteen}</div>
       )}
     </Panel>
   );
@@ -1155,6 +1156,15 @@ const UNION_READS_NONE = "No union has opened his passport.";
 // The withdraw route answers 403 when nothing was withdrawn (db/122 §1d).
 export const PASSPORT_WITHDRAW_REFUSED = "That name was not taken back. Only his family, on a link the school has verified and that is still open, can take a school's name back, and it may already have been taken back.";
 
+// Settings → Passport is offered only to somebody whose own record it is (a boy outside the pupil's app, one who has
+// left): as his Me draws it, so under eighteen he reads it and is offered nothing the server would refuse him.
+function OwnPassport({ role }) {
+  const mine = [...ownRecordsOf()];
+  const { rows: consents } = useLive("consents", role);
+  return <PassportTab role={role} only={mine.map((id) => ({ id }))} self
+    ofAge={consents.some((c) => mine.includes(c.playerId) && c.relation === "self" && c.adult === true)}/>;
+}
+
 // `only` (step 4 P7d): the family app opens this on ONE child's Family card,
 // and narrows the players offered and the grants listed to that child. The
 // server decides as it always has; this only keeps a child's card about him.
@@ -1168,7 +1178,8 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
   const [playerId, setPlayerId] = useState(self ? only?.[0]?.id ?? "" : "");
   const [schoolId, setSchoolId] = useState("");
   const [said, setSaid] = useState("");
-  const hisToSay = !self || ofAge;
+  const staff = !!only && !only.some((c) => decidesFor(c.id));
+  const hisToSay = !staff && (!self || ofAge);
   const { rows: allPlayers } = useLive("players", role);
   const onlyIds = only ? new Set(only.map((c) => c.id)) : null;
   const players = onlyIds ? allPlayers.filter((p) => onlyIds.has(p.id)) : allPlayers;
@@ -1257,7 +1268,7 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
             {r.lapsed && <span data-testid={`passport-lapsed-${r.id}`} style={{ fontFamily: D.mono, fontSize: "12px", textTransform: "uppercase", color: D.textMuted }}>lapsed</span>}
             {r.withdrawnAt
               ? <span style={{ fontFamily: D.mono, fontSize: "12px", textTransform: "uppercase", color: D.textMuted }}>withdrawn</span>
-              : <Btn variant="ghost" onClick={() => withdraw(r.id)}>Withdraw</Btn>}
+              : decidesFor(r.playerId) && <Btn variant="ghost" onClick={() => withdraw(r.id)}>Withdraw</Btn>}
           </div>
         ))}
       {forFamily && (
@@ -1274,7 +1285,7 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
         </div>
       )}
       </Panel>
-      <ScoutingConsentSection role={role} players={players} hisToSay={hisToSay}/>
+      <ScoutingConsentSection role={role} players={players} hisToSay={hisToSay} staff={staff}/>
     </>
   );
 }
@@ -1665,4 +1676,4 @@ function RoadmapTab() {
 
 // PassportTab (with ScoutingConsentSection inside it) is reached from the
 // family app's Consents (step 4 P7d) as well as from here.
-export { PassportTab, SettingsView };
+export { OwnPassport, PassportTab, SettingsView };

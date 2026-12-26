@@ -239,6 +239,9 @@ try {
   {
     const p = P[0], S = o.page;
     await settingsTab(S, "me"); await settingsTab(S, "users");
+    // On a phone the accounts open folded.
+    await tid(S, "people-everyone").waitFor({ timeout: 10000 }).catch(() => {});
+    if (await tid(S, "people-everyone").count()) await tid(S, "people-everyone").click({ timeout: 5000 });
     const b = S.locator(`button[aria-label="How ${p.name} signs in"]`).first();
     await b.waitFor({ timeout: 10000 }).catch(() => {});
     await b.click({ timeout: 5000 }).catch(() => {});

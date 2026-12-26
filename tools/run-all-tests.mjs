@@ -461,6 +461,7 @@ const SUITES = [
   // work, D14 said before the tap, every refusal held to db/109.
   ["family-links-screen", "apps/web/test/family-links.test.mjs"],
   ["transport-book", "apps/web/test/transport-book.test.mjs"],
+  ["load-entry", "apps/web/test/load-entry.test.mjs"],
   ["sign-out-everywhere", "apps/web/test/sign-out-everywhere.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The playing-conditions screen's words (SCRBRD-114): a figure and its unit,
   // its source, "N of M confirmed", a version's standing, a refusal in words.
@@ -712,6 +713,8 @@ const SUITES = [
   // what each answer offers the log, and every GET route decided.
   ["platform-reads", "services/api/read/platform-reads.test.mjs"],
   ["imports",  "tools/check-imports.test.mjs"],
+  // Every route the server mounts has a screen that calls it, or a line saying why not.
+  ["doors",    "tools/check-doors.mjs"],
   ["guard",    "tools/hooks/guard.test.mjs"],
   // The Claude Code usage report and status line: each reply counted once, in
   // its tier and its Johannesburg day; an unfinished reply's output estimated.

@@ -495,7 +495,7 @@ try {
   // A trip. The coordinator cannot read the school's accounts, so no driver can be named.
   await tid(co.page, `trip-open-${M2}`).click();
   ok("the trip form opens for that fixture", await wait(co.page, `trip-form-${M2}`));
-  ok("the coordinator reads no driver accounts, and is told the trip goes without one", await tid(co.page, "trip-driver").count() === 0 && /no driver/i.test(await inner(co.page, "trip-no-drivers")), await inner(co.page, `trip-form-${M2}`));
+  ok("the coordinator is offered the school's drivers by name, and may leave it for later (db/229)", /No driver named yet/.test(await inner(co.page, "trip-driver")) && await tid(co.page, "trip-driver").locator("option").count() > 1 && await tid(co.page, "trip-no-drivers").count() === 0, await inner(co.page, `trip-form-${M2}`));
   const opts2 = await tid(co.page, "trip-vehicle").evaluate((el) => [...el.options].map((o) => o.textContent));
   ok("the vehicles offered are this school's own, with their seats and cover", opts2.some((t) => /SOLO WALK 1.* 16 seats · cover current/.test(t)) && opts2.some((t) => /SOLO WALK 2.*cover lapsed/.test(t)) && opts2.some((t) => /KZN 482 GP/.test(t)), JSON.stringify(opts2));
   await tid(co.page, "trip-book").click();
@@ -515,7 +515,7 @@ try {
   await co.page.route(`**/api/matches/${M2}/trip`, (route) => route.abort());
   await tid(co.page, "trip-book").click();
   const conf = await inner(co.page, "trip-confirm");
-  ok("it asks first, naming the vehicle and the fixture, and says a trip cannot be changed here yet", /Book SOLO WALK 1 for/.test(conf) && /Solo Walk Second XI/.test(conf) && /cannot be changed or cancelled here yet/.test(conf), conf);
+  ok("it asks first, naming the vehicle and the fixture, and says what of a trip can be changed", /Book SOLO WALK 1 for/.test(conf) && /Solo Walk Second XI/.test(conf) && /Its driver, its times and its vehicle can be changed afterwards/.test(conf), conf);
   await tid(co.page, "trip-yes").click();
   ok("a request that never arrives is a failure in words, not a refusal", await wait(co.page, "trip-failed") && /Could not reach SCRBRD/.test(await inner(co.page, "trip-failed")) && await tid(co.page, "trip-refused").count() === 0, await inner(co.page, `trip-form-${M2}`));
   ok("...no trip is written, and what was typed is kept", (await q(`select count(*)::int as n from trip where match_id = $1`, [M2]))[0].n === 0
@@ -547,12 +547,161 @@ try {
   const [trip] = await q(`select t.vehicle_id, t.driver_id, t.school_id, t.arranged_by, t.seats_taken, t.pickup, t.depart_at, t.return_at from trip t where t.match_id = $1`, [M2]);
   ok("the trip is in the database: this fixture, this vehicle, this school, this many seats, this pick-up", trip?.vehicle_id === v1.id && trip?.school_id === HIL && trip?.seats_taken === 14 && trip?.pickup === "Main gate", JSON.stringify(trip));
   ok("...arranged by the coordinator who booked it, with no driver named", trip?.arranged_by === COORD && trip?.driver_id === null);
-  ok("...and the departure is the minute typed", trip && Math.abs(new Date(trip.depart_at) - new Date(`${d2}T10:00`)) < 1000 && Math.abs(new Date(trip.return_at) - new Date(`${d2}T17:00`)) < 1000, JSON.stringify(trip));
+  ok("...and the departure is the minute typed", trip && Math.abs(new Date(trip.depart_at) - new Date(`${d2}T10:00:00+02:00`)) < 1000 && Math.abs(new Date(trip.return_at) - new Date(`${d2}T17:00:00+02:00`)) < 1000, JSON.stringify(trip));
   ok("the fixture has left the 'no bus yet' list", await tid(co.page, `trip-fixture-${M2}`).count() === 0);
   await co.page.waitForFunction(() => /SOLO WALK 1/.test(document.querySelector('[data-testid="os-main"]')?.innerText ?? ""), undefined, { timeout: 8000 }).catch(() => {});
   ok("...and its trip is on the page, from the server's re-read", /SOLO WALK 1/.test(await inner(co.page, "os-main")), (await inner(co.page, "os-main")).slice(0, 400));
   const dupe = await call(`/api/matches/${M2}/trip`, { method: "POST", token: await login(COORD_EMAIL, "device-solo-coord"), body: { vehicleId: v1.id, departAt: new Date().toISOString() } });
   ok("...forced, it is a 409 vehicle_already_on_this_fixture", dupe.status === 409 && dupe.body?.error === "vehicle_already_on_this_fixture", JSON.stringify(dupe));
+  // Named afterwards, on the trip itself, then taken off again.
+  const card = co.page.locator(`[data-testid="trip-card-${M2}"]`);
+  await card.locator('[data-testid="trip-driver-open"]').click();
+  ok("the driver is named on the trip afterwards", await wait(co.page, "trip-driver-pick"));
+  const [{ id: DRV, name: DRVNAME }] = await q(`select u.id, u.name from app_user u join role_assignment a on a.person_id = u.id where a.role = 'driver' and a.school_id = $1 and u.active and a.active order by u.name limit 1`, [HIL]);
+  await card.locator('[data-testid="trip-driver-pick"]').selectOption(DRV);
+  await card.locator('[data-testid="trip-driver-save"]').click();
+  ok("...it says who is driving", await wait(co.page, "driver-ok") && (await inner(co.page, "driver-ok")).includes(DRVNAME), await card.innerText());
+  await card.getByText(DRVNAME).first().waitFor({ timeout: 8000 }).catch(() => {});
+  ok("...it is written, and the coordinator reads his name on the trip", (await q(`select driver_id from trip where match_id = $1`, [M2]))[0].driver_id === DRV && (await card.innerText()).includes(DRVNAME) && !/isn't shown to this account/.test(await card.innerText()));
+  const coordTok = await login(COORD_EMAIL, "device-solo-coord"), [{ id: TRIP }] = await q(`select id from trip where match_id = $1`, [M2]);
+  const notHim = await call(`/api/trips/${TRIP}/driver`, { method: "POST", token: coordTok, body: { driverId: COORD } });
+  ok("...somebody who is not a driver there is refused", notHim.status === 403 && notHim.body?.error === "driver_not_offered", JSON.stringify(notHim));
+  await card.locator('[data-testid="bus-who"]').click();
+  ok("...who is on it: no sheet yet, and who makes one", await wait(co.page, "bus-list-why") && /coach or team manager picks the team/.test(await inner(co.page, "bus-list-why")), await card.innerText());
+  await card.locator('[data-testid="trip-driver-open"]').click();
+  await card.locator('[data-testid="trip-driver-pick"]').selectOption("");
+  await card.locator('[data-testid="trip-driver-save"]').click();
+  await co.page.waitForTimeout(1200);
+  ok("...and he can be taken off again", (await q(`select driver_id from trip where match_id = $1`, [M2]))[0].driver_id === null);
+
+  // Put right, on a phone: the time told to the side, the vehicle to the driver alone (db/229).
+  await call(`/api/trips/${TRIP}/driver`, { method: "POST", token: coordTok, body: { driverId: DRV } });
+  await q(`delete from notification where subject_id = $1`, [M2]);
+  await q(`update match set ground_id = $2 where id = $1`, [M3, "ffffffff-0000-0000-0000-000000000002"]);   // Westville Main
+  await co.page.setViewportSize({ width: 390, height: 800 });
+  await co.page.waitForTimeout(400);
+  await card.locator('[data-testid="trip-change-open"]').click();
+  ok("the trip's times and vehicle open as they are booked", await tid(co.page, "trip-change-departs").inputValue() === `${d2}T10:00` && await tid(co.page, "trip-change-returns").inputValue() === `${d2}T17:00` && await tid(co.page, "trip-change-vehicle").inputValue() === v1.id);
+  await keepsFloors("Changing a trip at 390", co.page, `trip-change-${TRIP}`);
+  await tid(co.page, "trip-change-save").click();
+  ok("nothing different is said so, and nothing is asked", await wait(co.page, "change-problem", 3000) && await tid(co.page, "trip-change-confirm").count() === 0);
+  await tid(co.page, "trip-change-departs").fill(`${d2}T09:30`);
+  await tid(co.page, "trip-change-save").click();
+  const askIt = await inner(co.page, "trip-change-confirm");
+  ok("it asks once: the new time, the old, and who is told", /09:30 \(it was .*10:00\)/.test(askIt) && /families/.test(askIt), askIt);
+  await tid(co.page, "trip-change-yes").click();
+  ok("...and says it is saved", await wait(co.page, "change-ok"), await card.innerText());
+  ok("...the new time is on the card", await co.page.waitForFunction((id) => /09:30/.test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? ""), M2, { timeout: 8000 }).then(() => true, () => false));
+  const [veh2] = await q(`insert into vehicle (school_id, registration, description, kind, capacity) values ($1, 'SOLO WALK 3', 'Walk bus', 'bus', 40) returning id`, [HIL]);
+  made.vehicles.push(veh2.id);
+  const swap = await call(`/api/trips/${TRIP}`, { method: "POST", token: coordTok, body: { vehicleId: veh2.id } });
+  const small = await call(`/api/trips/${TRIP}`, { method: "POST", token: coordTok, body: { vehicleId: v2.id } });
+  const driverTok = await login("driver@example.invalid", "device-solo-driver");
+  const notHis = await call(`/api/trips/${TRIP}`, { method: "POST", token: driverTok, body: { departAt: new Date().toISOString() } });
+  ok("the vehicle is changed; one whose cover has lapsed, and the driver's own change, are refused", swap.status === 200 && small.status === 422 && notHis.status === 403, JSON.stringify([swap, small, notHis]));
+  for (const [who, mail, sees, never] of [["a parent of the side", "parent.bekker@example.invalid", /The bus for 1XI v Solo Walk Second XI now leaves on .* at 09:30 \(it was 10:00\)\./, /SOLO WALK 3/],
+    ["the driver", (await q(`select email from app_user where id = $1`, [DRV]))[0].email, /You now drive SOLO WALK 3, Walk bus \(it was SOLO WALK 1\)/, /Bus time changed/]]) {
+    const p = await open({ width: 390, height: 800 }); all.push(p);
+    ok(`${who} signs in at 390`, await signIn(p.page, mail));
+    ok(`${who} opens the notices`, await go(p.page, "notifications"));
+    const rows = p.page.locator('[data-testid="notice-row"], [data-testid="notice"]');   // the staff's list, a parent's list
+    await rows.filter({ hasText: /Solo Walk/ }).first().waitFor({ timeout: 8000 }).catch(() => {});
+    let list = "";
+    for (const row of await rows.all()) {
+      if (!/Solo Walk/.test(await row.innerText())) continue;
+      await row.locator('[data-testid="notice-open"]').click();
+      await row.locator('[data-testid="notice-body"], [data-testid="notice-sentence"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+      list += `${await row.innerText()}\n`;
+    }
+    ok(`${who} is told, and no more than is his`, sees.test(list) && !never.test(list), list.slice(0, 900));
+    if (/parent/.test(who)) {
+      // The visiting family's ground, by name (db/229).
+      ok("her Matches open", await go(p.page, "fixtures"));
+      await tid(p.page, `fixture-row-${M3}`).first().click();
+      ok("a visiting parent reads the ground her son is going to", await wait(p.page, "fixture-detail") && /Westville Main/.test(await inner(p.page, "fixture-detail")), await inner(p.page, "os-main"));
+    }
+    await p.ctx.close();
+  }
+  // Called off and put back on, then the time it is back once it has left (db/229).
+  await q(`delete from notification where subject_id = $1`, [M2]);
+  const DRV_MAIL = (await q(`select email from app_user where id = $1`, [DRV]))[0].email;
+  const cardSays = (re) => co.page.waitForFunction(([id, src]) => new RegExp(src, "i").test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? ""), [M2, re.source], { timeout: 8000 }).then(() => true, () => false);
+  const asPhone = async (who, mail, then) => {
+    const p = await open({ width: 390, height: 800 }); all.push(p);
+    ok(`${who} signs in at 390`, await signIn(p.page, mail));
+    await then(p.page);
+    ok(`...with nothing running off the side`, await p.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.ctx.close();
+  };
+  const busOf = async (page) => { await go(page, "fixtures"); await tid(page, `fixture-row-${M2}`).first().click(); await wait(page, "bus-card"); return inner(page, "bus-card"); };
+  const noticesOf = async (page) => {
+    await go(page, "notifications");
+    const rows = page.locator('[data-testid="notice-row"], [data-testid="notice"]').filter({ hasText: /Solo Walk/ });
+    await rows.first().waitFor({ timeout: 8000 }).catch(() => {});
+    let list = "";
+    for (const row of await rows.all()) {
+      await row.locator('[data-testid="notice-open"]').click();
+      await row.locator('[data-testid="notice-body"], [data-testid="notice-sentence"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+      list += `${await row.innerText()}\n`;
+    }
+    return list;
+  };
+  await tid(co.page, `trip-off-${TRIP}`).locator('[data-testid="trip-off-open"]').click();
+  const offAsk = await inner(co.page, "trip-off-confirm");
+  ok("calling the bus off is asked once: when it was to leave, and who is told", /Call this bus off\? It was to leave .*09:30/.test(offAsk) && /families/.test(offAsk) && /so is the driver/.test(offAsk), offAsk);
+  await keepsFloors("Calling a bus off at 390", co.page, `trip-off-${TRIP}`);
+  ok("...and nothing is written yet", (await q(`select cancelled_at from trip where id = $1`, [TRIP]))[0].cancelled_at === null);
+  await tid(co.page, "trip-off-yes").click();
+  // The card's own badge, "Called off", comes with the re-read; the answer above it ("The bus is called off.") comes first.
+  ok("the bus is called off, and its card says so", await wait(co.page, "off-ok") && await card.getByText("Called off", { exact: true }).waitFor({ timeout: 8000 }).then(() => true, () => false), (await card.innerText()).replace(/\n/g, " | "));
+  ok("...its times can't be changed while it is off", await card.locator('[data-testid="trip-change-open"]').count() === 0);
+  const twice = await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } });
+  const his = await call(`/api/trips/${TRIP}/off`, { method: "POST", token: driverTok, body: { off: false } });
+  ok("called off twice is refused, and the driver may not put it back on", twice.status === 409 && his.status === 403, JSON.stringify([twice, his]));
+  await asPhone("a parent of the side", "parent.bekker@example.invalid", async (page) => {
+    const bus = await busOf(page); ok("she reads that the bus is called off", /The bus is called off/.test(bus), bus);
+    const told = await noticesOf(page); ok("...and is told, once", (told.match(/is called off\. It was to leave on .* at 09:30/g) ?? []).length === 1, told.slice(0, 600));
+  });
+  await asPhone("the driver", DRV_MAIL, async (page) => {
+    await wait(page, "dayof-driver", 8000);
+    ok("his day says the trip is called off", await wait(page, "driver-trip-off", 8000) && /called off/i.test(await inner(page, "driver-trip-off")), await inner(page, "os-main"));
+  });
+  await card.locator('[data-testid="trip-off-open"]').click();
+  await tid(co.page, "trip-off-yes").click();
+  ok("put back on, it is booked as it was", await co.page.waitForFunction((id) => !/called off/i.test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? "called off"), M2, { timeout: 8000 }).then(() => true, () => false)
+     && (await q(`select driver_id, cancelled_at from trip where id = $1`, [TRIP]))[0].driver_id === DRV);
+  // Its day: brought to today, so that he can leave.
+  await q(`update trip set depart_at = now() - interval '1 hour', return_at = now() + interval '20 minutes' where id = $1`, [TRIP]);
+  await q(`delete from notification where subject_id = $1`, [M2]);
+  const saBox = (ms) => new Date(Date.now() + 2 * 3600e3 + ms).toISOString().slice(0, 16);
+  const later = saBox(65 * 60e3), clock = later.slice(11);
+  await asPhone("the driver", DRV_MAIL, async (page) => {
+    await wait(page, "dayof-driver", 8000);
+    const trip = page.locator(`[data-testid="driver-trip"][data-trip-id="${TRIP}"]`);
+    await trip.waitFor({ timeout: 8000 }).catch(() => {});
+    ok("before he leaves he is offered no return time", await trip.locator('[data-testid="trip-return-open"]').count() === 0);
+    await trip.locator('[data-testid="driver-trip-departed"]').click();
+    await trip.locator('[data-testid="trip-return-open"]').click({ timeout: 8000 });
+    await tid(page, "trip-return-at").fill(later);
+    await tid(page, "trip-return-save").click();
+    const asked = await inner(page, "trip-return-ask");
+    ok("on the road he moves the time it is back, asked with the time it was", asked.includes(clock) && /it was /.test(asked) && /families/.test(asked), asked);
+    await keepsFloors("The return time at 390", page, `trip-return-${TRIP}`);
+    await tid(page, "trip-return-yes").click();
+    ok("...and is told it is saved", await wait(page, "return-ok"), await trip.innerText());
+  });
+  await asPhone("a parent of the side", "parent.bekker@example.invalid", async (page) => {
+    const bus = await busOf(page); ok("she reads when the bus is back", bus.includes(`Back about ${clock}`), bus);
+    const told = await noticesOf(page); ok("...and is told once, the new time and the old", (told.match(/is now back/g) ?? []).length === 1 && told.includes(clock) && /it was /.test(told), told.slice(0, 600));
+  });
+  await go(co.page, "notifications"); await go(co.page, "logistics");
+  ok("Logistics opens again for the coordinator, with the bus on the road", await wait(co.page, `trip-return-${TRIP}`, 8000), await inner(co.page, "os-main"));
+  await tid(co.page, "trip-return-open").click({ timeout: 5000 });
+  await tid(co.page, "trip-return-at").fill(saBox(95 * 60e3));
+  await tid(co.page, "trip-return-save").click(); await tid(co.page, "trip-return-yes").click();
+  ok("the coordinator moves it too, and can't call off a bus on the road", await wait(co.page, "return-ok") && await tid(co.page, `trip-off-${TRIP}`).count() === 0
+     && (await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } })).status === 409);
+  await co.page.setViewportSize({ width: 1280, height: 900 });
   ok("Logistics keeps the floors at desktop", (await floors(co.page, "transport-book")).small.length === 0);
 
   // The registrar holds the capability too, and can read the drivers.
@@ -664,6 +813,7 @@ try {
 } finally {
   const quiet = (p) => p.catch(() => {});
   await quiet(q(`delete from trip where match_id = any($1)`, [made.matches]));
+  await quiet(q(`delete from notification where subject_id = any($1)`, [made.matches]));
   // A fixture whose pen was claimed cannot be deleted (db/200): it is called off, never left live.
   for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   await quiet(q(`delete from vehicle where registration like 'SOLO WALK%'`));

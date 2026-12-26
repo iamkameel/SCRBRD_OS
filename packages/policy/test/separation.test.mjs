@@ -569,7 +569,7 @@ ok("§21.10  holding a commercial capability never carries a sensitive one with 
   // driver, facilities) went with its move onto the school's role assignments.
   // 6 → 2: the retired role-tile sign-up (OnboardingFlow.jsx, EXPERIENCE_PASS
   // Q13) took its four step-by-role checks with it.
-  const GATE_CEILING = 2;
+  const GATE_CEILING = 1;
   /** @type {(dir: string) => string[]} */
   const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);

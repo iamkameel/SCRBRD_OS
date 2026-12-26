@@ -684,6 +684,62 @@ jobs:
         if: ${{ matrix.shard == 1 }}
         run: pnpm smoke
 
+  # Every role, signed in at 390 and walked through every screen its menu gives
+  # it. An hour and a half of walking, so at night and by hand, not on a pull
+  # request; tools/check-doors.mjs is in the unit suites on every one.
+  role-tour:
+    name: Role tour (${{ matrix.shard }}/4)
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: scrbrd
+          POSTGRES_PASSWORD: scrbrd
+          POSTGRES_DB: scrbrd
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U scrbrd -d scrbrd"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install psql
+        run: |
+          if command -v psql >/dev/null; then psql --version; exit 0; fi
+          for i in 1 2 3; do
+            sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends postgresql-client && exit 0
+            sleep $((i * 20))
+          done
+          exit 1
+
+      - name: Install Chromium
+        run: |
+          v=$(node -p "require('playwright-core/package.json').version")
+          for i in 1 2; do
+            npx --yes "playwright@$v" install --with-deps chromium && exit 0
+            sleep $((i * 20))
+          done
+          echo "::warning::apt unreachable; installing Chromium without its system packages"
+          npx --yes "playwright@$v" install chromium
+
+      - name: Build the client
+        run: pnpm build
+
+      - name: Every role's screens (shard ${{ matrix.shard }}/4)
+        run: node tools/run-smoke-api.mjs --tour --shard ${{ matrix.shard }}/4 --no-rls-verify
+
   # The one check that stands for all four shards. Branch protection and our
   # tooling look for a check called exactly "Browser walks"; the matrix jobs
   # are named "Browser walks (i/4)" and would never satisfy it. `if: always()`

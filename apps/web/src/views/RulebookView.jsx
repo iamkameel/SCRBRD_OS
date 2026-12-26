@@ -150,7 +150,7 @@ function RulebookView({ role }) {
         <div style={{display:"flex",alignItems:"center",gap:"16px",flexWrap:"wrap"}}>
           <div style={{fontSize:"40px",color:D.amber}}><Icon name="book-open"/></div>
           <div>
-            <div style={{fontFamily:D.head,fontSize:"24px",fontWeight:800,color:D.textPrimary,lineHeight:1.1}}>SCRBRD Rulebook</div>
+            <h2 style={{margin:0,fontFamily:D.head,fontSize:"24px",fontWeight:800,color:D.textPrimary,lineHeight:1.1}}>SCRBRD Rulebook</h2>
             <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginTop:"4px"}}>The clauses the platform applies, and a summary of the Laws for reference</div>
           </div>
         </div>

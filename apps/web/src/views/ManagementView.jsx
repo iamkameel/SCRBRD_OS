@@ -68,7 +68,7 @@ function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
       {/* Header */}
       <div style={{display:"flex",alignItems:"center",gap:"16px",flexWrap:"wrap"}}>
         <div>
-          <div style={{fontFamily:D.head,fontSize:"22px",fontWeight:800,color:D.textPrimary}}>Management Tools</div>
+          <h2 style={{margin:0,fontFamily:D.head,fontSize:"22px",fontWeight:800,color:D.textPrimary}}>Management Tools</h2>
           <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginTop:"2px"}}>Role-specific admin controls · {ROLES[role]?.label}</div>
         </div>
         <div style={{marginLeft:"auto",padding:"5px 14px",borderRadius:D.pill,background:`${ROLES[role]?.color||D.indigo}18`,border:`1px solid ${ROLES[role]?.color||D.indigo}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:ROLES[role]?.color||D.indigo}}>
@@ -158,6 +158,8 @@ const AUDIT_KINDS = [
   // db/172: a boy's date of birth recorded, corrected or imported.
   ["dob", "Dates of birth"],
   ["name", "Names"],
+  // db/230: an address corrected before anybody signed in with it.
+  ["address", "Email addresses"],
 ];
 const AUDIT_PAGE = 25;
 // A row with nobody behind it. A grant made by a seed or a migration has no

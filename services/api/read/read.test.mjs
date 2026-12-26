@@ -736,7 +736,7 @@ group("A. Exports follow the policy's two lists (packages/policy/src/exports.mjs
   for (const r of ["availability_history", "emergency_contact_count", "my_clearances"])
     ok(`${r} (a level-2 table) is refused`, NOT_EXPORTED.has(r));
   for (const r of ["bowling_breaches", "availability", "consents", "scouting_consent", "career", "career_by_season",
-                   "matchups", "matchup_coverage", "workload", "bowler_day", "load", "load_weeks"])
+                   "matchups", "matchup_coverage", "workload", "bowler_day", "load", "load_weeks", "load_entries"])
     ok(`${r} (named) is refused`, NOT_EXPORTED.has(r));
   // Not on either list: refused too, because the allowlist is the door.
   for (const r of ["honours", "milestones", "notifications", "my_children", "access_log", "staff"]) {

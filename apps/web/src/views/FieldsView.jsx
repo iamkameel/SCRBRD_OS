@@ -10,6 +10,7 @@ import { schoolsWhere } from "../lib/session.js";
 import { Icon } from "../ui/icons.jsx";
 import { GroundOffers } from "./groundoffers.jsx";
 import { VenueParCard } from "./venuePar.jsx";   // SCRBRD-130 R3
+import { PutGroundRight, RetiredGrounds } from "./grounds/PutGroundRight.jsx";
 import { AddGroundButton, AddGroundForm } from "./addground.jsx";
 import { HomeBar } from "../shell/HomeBar.jsx";   // GA-I30
 import { sidesOf } from "../lib/matchCentre.js";
@@ -157,6 +158,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
       <SectionHeader title="Fields & Pitch Profiles" sub="Ground management, pitch preparation and surface data" color={D.teal} actions={addControl}/>
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addForm}
+      {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
       <EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" message="No grounds are in scope for you." />
     </div>
   );
@@ -198,6 +200,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
               </div>
             </button>
           ))}
+          {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
         </div>
 
         {/* Ground detail */}
@@ -212,6 +215,9 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
                   {selGround.lights&&<Badge color={D.amber}><Icon name="lightbulb"/> Lights</Badge>}
                   {selGround.homeTo?.map(t=><Badge key={t} color={D.sky}>{t}</Badge>)}
                 </div>
+                {signedIn()&&selGround.live&&addSchools.some((x)=>x.id===selGround.school)&&(
+                  <PutGroundRight key={selGround.id} ground={selGround}
+                    onDone={(sent)=>{ if (sent?.retired) setSelId(GROUNDS.find((g)=>g.id!==selGround.id)?.id); setGroundsNonce(n=>n+1); }}/>)}
                 {selGround.orientation&&<div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="compass"/> Orientation: {selGround.orientation}</div>}
                 {selGround.dimensions&&<div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="ruler"/> {selGround.dimensions.straight}m straight · {selGround.dimensions.squareLeg}m sq-leg · {selGround.dimensions.squareOff}m sq-off</div>}
               </div>

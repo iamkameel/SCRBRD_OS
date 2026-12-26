@@ -4,6 +4,7 @@ import { holdsCapability } from "../rbac/index.js";
 import { holdsAsHeld, onlyAsParentOf } from "../lib/held.js";
 import { signedIn } from "../lib/api.js";
 import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx";
+import { ChangeSession } from "./training/ChangeSession.jsx";
 import { D, T, px, textOn } from "../design/tokens.js";
 import { dateStr, humanDay, today } from "../lib/format.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
@@ -29,6 +30,7 @@ function TrainingView({ role }) {
   // principal. Importing the raw constant here would bypass both.
   const [sessionNonce, setSessionNonce] = useState(0);
   const COACHES = useRows("coaches", role);
+  const GROUNDS = useRows("grounds", role);   // offered as a session's place; any words will do
   const { rows: PLAYERS } = useLive("players", role);
   const trainingRead = useLive("training", role, sessionNonce);
   const TRAINING_SESSIONS = trainingRead.rows;
@@ -98,6 +100,7 @@ function TrainingView({ role }) {
 
   return (
     <div className="os-page">
+      <datalist id="training-places">{[...new Set(GROUNDS.map(g=>g.name))].map(n=><option key={n} value={n}/>)}</datalist>
       <SectionHeader title="Training" sub="The schedule, the drills and who was there" color={D.emerald}
         actions={
           <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
@@ -139,7 +142,7 @@ function TrainingView({ role }) {
             const typeCol = s.type==="batting"?D.sky:s.type==="bowling"||s.type==="skills"?D.violet:s.type==="fitness"?D.amber:D.emerald;
             const isToday = s.date===dateStr(today);
             return (
-              <Card key={s.id} sx={{border:`1px solid ${isToday?D.emerald+"33":D.border}`,background:isToday?D.emerald+"05":D.surf1}}>
+              <Card key={s.id} data-testid={`training-session-${s.id}`} sx={{border:`1px solid ${isToday?D.emerald+"33":D.border}`,background:isToday?D.emerald+"05":D.surf1}}>
                 <div style={{padding:"14px 16px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"10px"}}>
                     <div style={{width:"48px",textAlign:"center",flexShrink:0,padding:"6px",background:typeCol+"14",borderRadius:D.md,border:`1px solid ${typeCol}22`}}>
@@ -147,10 +150,11 @@ function TrainingView({ role }) {
                       <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,textTransform:"uppercase"}}>{new Date(s.date).toLocaleString("en",{month:"short"})}</div>
                     </div>
                     <div style={{flex:1}}>
-                      <div style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"3px"}}>
+                      <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",marginBottom:"3px"}}>
                         <span style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary}}>{s.title}</span>
                         {isToday&&<Badge color={D.emerald}>Today</Badge>}
                         <Badge color={typeCol}>{s.type}</Badge>
+                        {s.cancelled&&<Badge color={D.rose}>Cancelled</Badge>}
                       </div>
                       <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
                         {s.team} · {s.time} · {s.duration}min · {s.venue} · {coach?.name||"Coach"}
@@ -169,7 +173,7 @@ function TrainingView({ role }) {
                       return p?.name?<div key={pid} title={p.name}><Avatar name={p.name} size={24} color={D.emerald}/></div>:null;
                     })}
                   </div>
-                  {canRun&&(
+                  {canRun&&!s.cancelled&&(
                     <div style={{display:"flex",gap:"8px",flexWrap:"wrap",marginTop:"10px"}}>
                       <button type="button" data-testid={`plan-open-${s.id}`} className="pressBtn" onClick={()=>setPlanning(s)}
                         style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>Plan</button>
@@ -177,6 +181,7 @@ function TrainingView({ role }) {
                         style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>Register</button>
                     </div>
                   )}
+                  {signedIn()&&s.mayChange&&<ChangeSession s={s} places="training-places" onDone={()=>setSessionNonce(n=>n+1)}/>}
                 </div>
               </Card>
             );
@@ -185,7 +190,7 @@ function TrainingView({ role }) {
       )}
 
       {view==="register"&&seesRegister&&(
-        <RegisterPart sessions={TRAINING_SESSIONS} register={REGISTER} players={PLAYERS} canRun={canRun}
+        <RegisterPart sessions={TRAINING_SESSIONS.filter(s=>!s.cancelled)} register={REGISTER} players={PLAYERS} canRun={canRun}
           failed={registerFailed} said={registerSaid} onRetry={()=>setSessionNonce(n=>n+1)} onTake={setRegistering}/>
       )}
 
@@ -233,7 +238,7 @@ function TrainingView({ role }) {
             <Input label="Date" value={ns.date} onChange={(v)=>setNs(x=>({...x,date:v}))} type="date"/>
             <Input label="Time" value={ns.time} onChange={(v)=>setNs(x=>({...x,time:v}))} type="time"/>
             <Input label="Duration (min)" value={ns.durationMin} onChange={(v)=>setNs(x=>({...x,durationMin:v}))} type="number" placeholder="90"/>
-            <Select label="Venue" value={ns.venue} onChange={(v)=>setNs(x=>({...x,venue:v}))} options={["Nets 1-3","Nets 4-5","Nets 6-7","Main Field","No.1 Ground"]}/>
+            <Input label="Place" value={ns.venue} maxLength={60} list="training-places" onChange={(v)=>setNs(x=>({...x,venue:v}))}/>
           </div>
           <Input label="Notes" value={ns.notes} onChange={(v)=>setNs(x=>({...x,notes:v}))} placeholder="Session objectives and focus areas..."/>
           {nsSaid&&<div role="alert" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{nsSaid}</div>}

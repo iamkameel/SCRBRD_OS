@@ -8,7 +8,7 @@ import { doorsFor } from "./queueDoors.js";
 import { useLive } from "../lib/live.js";
 import { clockTime, headerWords } from "../lib/queue.js";
 import { readState } from "../lib/readState.js";
-import { navOff, useFeatures } from "../lib/features.js";
+import { isOff, navOff, useFeatures } from "../lib/features.js";
 import { profile } from "../lib/session.js";
 import { Card, EmptyState, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { humanDate, humanDay } from "../lib/format.js";
@@ -228,6 +228,7 @@ function ReadinessOverview({ role, onNav }) {
   // falls back to the fixture, as for a reader with no screen for it.
   const { features } = useFeatures();
   const nav = (ROLES[role]?.nav ?? []).filter((p) => !navOff(features, p));
+  const liftsOff = isOff(features, "lift_club");
   const byId = useMemo(() => new Map(matches.map((m) => [m.id, m])), [matches]);
   const schools = new Set((assignments ?? []).map((a) => a.school).filter(Boolean)).size;
 
@@ -357,7 +358,11 @@ function ReadinessOverview({ role, onNav }) {
                                       ))}
                                     </ul>
                                   ) : <p data-testid="queue-lifts-none" style={{ ...body, margin: 0, color: D.textSecondary }}>No lift exceptions today</p>}
-                                {nav.includes("squad") && (
+                                {/* A lift already on the road is seen through when lift clubs go off (db/76), so an exception keeps its
+                                    door. With none, the lift day screen would be empty: this says why, and who can change it. */}
+                                {liftsOff && !state.rows?.length ? (
+                                  <p data-testid="queue-lifts-off" style={{ ...body, margin: "6px 0 0", color: D.textSecondary }}>Lift clubs are off at this school. SCRBRD switches them on, and then the principal signs the school's lift policy.</p>
+                                ) : nav.includes("squad") && (
                                   <button type="button" className="os-state" data-testid="queue-lifts-open" onClick={() => onNav("squad")} style={{ ...tryBtn, margin: "8px 0 0" }}>Open the lift day screen</button>
                                 )}
                               </div>

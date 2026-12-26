@@ -329,8 +329,9 @@ export const TABLES = {
     // injury is, so a team-scoped coach reaches his own side and stops, and a
     // self-access assignment reaches one boy. NOT under the health consent:
     // a nets count is ordinary processing, like attendance (the design's Q5).
-    // Never updated — REVOKEd in db/60 — a correction is a new row naming the
-    // one it replaces.
+    // Never updated by the application (REVOKEd in db/60): a correction is a new
+    // row naming the one it replaces, and load_entry_take_back() (db/229) marks
+    // one taken back.
     read:  "player.workload.read",
     write: "player.workload.write",
     anchors: {

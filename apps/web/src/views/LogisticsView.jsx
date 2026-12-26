@@ -3,14 +3,17 @@ import { Suspense, lazy, useState } from "react";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { D } from "../design/tokens.js";
 import { dateStr, today, humanDay } from "../lib/format.js";
-import { Avatar, Badge, Btn, Card, KPICard, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
+import { saClock } from "../lib/saTime.js";
+import { Avatar, Badge, Btn, Card, EmptyState, KPICard, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useRows, useWeather } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { schoolsWhere } from "../lib/session.js";
 import { holdsCapability } from "../rbac/index.js";
-import { BookBus } from "./transportbook.jsx";
+import { BookBus, CallOffTrip, ChangeTrip, NameDriver } from "./transportbook.jsx";
+import { ReturnTime } from "./tripreturn.jsx";
+import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { textOn } from "../design/tokens.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
@@ -20,16 +23,9 @@ import { sidesLine } from "../lib/matchCentre.js";
 // school's Record for the office. Fetched only for a holder, so Transport reads and loads nothing of it for anyone else.
 const LiftPurgePanel = lazy(() => import("./lifts.jsx").then((m) => ({ default: m.LiftPurgePanel })));
 
-// A timestamp as a departure time. Absent renders as an em dash, never as a
-// time: a trip with no departure recorded has none, and "00:00" would be a
-// claim that the bus leaves at midnight.
-const clock = (ts) => {
-  if (!ts) return "—";
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime())
-    ? "—"
-    : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+// A timestamp as a departure time, on the school's clock. Absent renders as an em
+// dash, never as a time: "00:00" would be a claim that the bus leaves at midnight.
+const clock = (ts) => saClock(ts) ?? "—";
 
 // ══════════════════════════════════════════════════════
 //  LOGISTICS VIEW  — full overhaul
@@ -37,11 +33,9 @@ const clock = (ts) => {
 function LogisticsView({ role, section = null, onNav }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
-  const COACHES = useRows("coaches", role);
   const COMPETITIONS = useRows("competitions", role);
   const GROUNDS = useRows("grounds", role);
   const MATCHES = useRows("matches", role);
-  const { rows: PLAYERS } = useLive("players", role);
   const STAFF = useRows("staff", role);
   const WEATHER = useWeather(role);
   // The Transport home's sections (GA-I30): the trips, the kit register and
@@ -72,13 +66,14 @@ function LogisticsView({ role, section = null, onNav }) {
   // Offered by the capability the routes ask for, at a school where it is held;
   // the server decides again on every post. A demonstration is offered none.
   const mayBook = signedIn() && holdsCapability(role, "transport.manage") && schoolsWhere("transport.manage").length > 0;
-  const [manifest,  setManifest]  = useState(null);
 
-  const condColor = c => c==="Excellent"||c==="Stocked"||c==="Certified"?D.emerald:c==="Good"?D.sky:c==="Mixed"||c==="Fair"?D.amber:D.rose;
+  // The register keeps the condition in lower case (db/08); a bus in good order was drawn in red.
+  const condColor = said => { const c = said ? said[0].toUpperCase()+said.slice(1) : said; return c==="Excellent"||c==="Stocked"||c==="Certified"?D.emerald:c==="Good"?D.sky:c==="Mixed"||c==="Fair"?D.amber:D.rose; };
 
   // Fixtures with a trip arranged, joined on the fixture rather than read off
   // a field the match never had.
-  const tripFor = (id) => TRIPS.find(t=>t.matchId===id) ?? null;
+  // a bus that is on before one that was called off.
+  const tripFor = (id) => TRIPS.find(t=>t.matchId===id&&t.state!=="cancelled") ?? TRIPS.find(t=>t.matchId===id) ?? null;
   const upcomingTransport = MATCHES.filter(m=>tripFor(m.id));
 
   return (
@@ -97,7 +92,8 @@ function LogisticsView({ role, section = null, onNav }) {
           )}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"12px",marginBottom:"20px"}}>
             <KPICard label="Upcoming Away Trips" value={fig(upcomingTransport.length)} icon="bus" color={D.sky}/>
-            <KPICard label="Drivers Available"   value={STAFF.filter(s=>s.role==="driver"&&s.active).length} icon="user" color={D.lime}/>
+            {/* Counted from the staff list, so only for a reader of it: "0" to anybody else would be untrue. */}
+            {STAFF.length>0&&<KPICard label="Drivers Available"   value={STAFF.filter(s=>s.role==="driver"&&s.active).length} icon="user" color={D.lime}/>}
             <KPICard label="Vehicles In Service" value={fig(VEHICLES.filter(v=>v.active).length)} icon="van" color={D.teal}/>
             <KPICard label="Total Seats"         value={fig(VEHICLES.filter(v=>v.active).reduce((a,v)=>a+(v.capacity||0),0))} icon="armchair" color={D.violet}/>
             {/* Only vehicles with a recorded service date can be counted. A bus
@@ -114,9 +110,8 @@ function LogisticsView({ role, section = null, onNav }) {
           <div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
             {upcomingTransport.map(m=>{
               const trip     = tripFor(m.id);
-              // The driver's name comes from the trip row, resolved server-side
-              // — a reader who may not see the driver's account gets the trip
-              // without the name rather than no trip at all.
+              // The driver's name is on the trip row, for whoever may read the
+              // trip (db/229); the staff list adds his number where it is read.
               const driver   = trip?.driverId ? STAFF.find(s=>s.id===trip.driverId) : null;
               const vehicle  = trip?.vehicleId
                 ? VEHICLES.find(v=>v.id===trip.vehicleId) ?? {
@@ -124,7 +119,6 @@ function LogisticsView({ role, section = null, onNav }) {
                 : null;
               const comp     = COMPETITIONS.find(c=>c.id===m.competition);
               const w        = WEATHER[m.id];
-              const isManifest = manifest?.id===m.id;
               return (
                 <Card key={m.id} data-testid={`trip-card-${m.id}`} sx={{border:`1px solid ${D.border}`,overflow:"visible"}}>
                   <div style={{padding:"16px"}}>
@@ -139,7 +133,8 @@ function LogisticsView({ role, section = null, onNav }) {
                         <div style={{fontFamily:D.head,fontSize:"15px",fontWeight:700,color:D.textPrimary,marginBottom:"3px"}}>
                           {sidesLine(m)}
                         </div>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {humanDay(m.date)} · <Icon name="map-pin"/> {m.venue}</div>
+                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"2px"}}><Icon name="calendar"/> {humanDay(m.date)}{m.venue&&<> · <Icon name="map-pin"/> {m.venue}</>}</div>
+                        {trip?.pickup&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Picks up at {trip.pickup}</div>}
                       </div>
                       {/* Timing block */}
                       <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
@@ -167,7 +162,7 @@ function LogisticsView({ role, section = null, onNav }) {
                           <Avatar name={driver?.name??trip.driverName??"?"} size={32} color={D.lime}/>
                           <div>
                             <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>
-                              {driver?.name??trip.driverName??"No driver named yet"}
+                              {driver?.name??trip.driverName??(trip.driverId?"A driver is named, and his name isn't shown to this account":"No driver named yet")}
                             </div>
                             <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{driver?.phone??""}</div>
                           </div>
@@ -175,7 +170,7 @@ function LogisticsView({ role, section = null, onNav }) {
                         {/* Where the bus is, in the server's own word. */}
                         {trip.state!=="scheduled"&&(
                           <Badge color={trip.state==="arrived"?D.emerald:trip.state==="under_way"?D.sky:D.textMuted}>
-                            {trip.state==="under_way"?"On the road":trip.state==="arrived"?"Arrived":"Cancelled"}
+                            {trip.state==="under_way"?"On the road":trip.state==="arrived"?"Arrived":"Called off"}
                           </Badge>
                         )}
                         {vehicle&&(
@@ -183,55 +178,24 @@ function LogisticsView({ role, section = null, onNav }) {
                             <div style={{width:"1px",height:"32px",background:D.border}}/>
                             <div>
                               <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:700,color:textOn(D.lime)}}>{vehicle.reg}</div>
-                              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{vehicle.description} · {vehicle.capacity} seats{vehicle.condition?<> · <span style={{color:condColor(vehicle.condition)}}>{vehicle.condition}</span></>:null}</div>
+                              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{vehicle.description} · {vehicle.capacity} seats{vehicle.condition?<> · <span style={{color:textOn(condColor(vehicle.condition))}}>{vehicle.condition}</span></>:null}</div>
                             </div>
                           </>
                         )}
-                        <div style={{marginLeft:"auto",display:"flex",gap:"6px"}}>
-                          <Btn size="sm" variant="ghost" onClick={()=>setManifest(isManifest?null:m)}>
-                            {isManifest?"Close Manifest":<><Icon name="clipboard-list"/> Manifest</>}
-                          </Btn>
-                        </div>
                       </div>
                     )}
 
-                    {/* Passenger manifest */}
-                    {isManifest&&(()=>{
-                      const team = m.homeTeam.includes("1XI")?PLAYERS.filter(p=>p.team==="1XI"):m.homeTeam.includes("U15")?PLAYERS.filter(p=>p.team==="U15A"):PLAYERS.filter(p=>p.team==="U13A");
-                      const teamCoaches = COACHES.filter(c=>team.some(p=>c.team===p.team));
-                      const allPassengers = [...team.map(p=>({name:p.name,type:"Player",team:p.team})), ...teamCoaches.map(c=>({name:c.name,type:"Coach",team:c.team}))];
-                      const cap = vehicle?.capacity ?? null;
-                      return (
-                        <div style={{marginTop:"12px",padding:"14px",background:D.surf2,borderRadius:D.md,border:`1px solid ${D.teal}22`}}>
-                          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"12px"}}>
-                            <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.teal,letterSpacing:"0.08em"}}>TRAVEL MANIFEST — {allPassengers.length} PASSENGERS</div>
-                            {/* Against the VEHICLE's capacity, not against a
-                                seat count somebody typed. The bus holds what
-                                the bus holds, and the database refuses a trip
-                                that names more passengers than that — this is
-                                the same fact drawn early enough to be useful. */}
-                            <Badge color={cap==null?D.textMuted:allPassengers.length<=cap?D.emerald:D.rose}>
-                              {allPassengers.length}/{cap??"?"} seats
-                            </Badge>
-                          </div>
-                          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:"6px"}}>
-                            {allPassengers.map((p,i)=>(
-                              <div key={i} style={{display:"flex",alignItems:"center",gap:"7px",padding:"6px 8px",background:D.surf1,borderRadius:D.sm}}>
-                                <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,width:"16px"}}>{i+1}</span>
-                                <Avatar name={p.name} size={22} color={p.type==="Coach"?D.emerald:D.sky}/>
-                                <div>
-                                  <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary,lineHeight:1.2}}>{p.name.split(" ").slice(-1)[0]}</div>
-                                  <div style={{fontFamily:D.mono,fontSize:"12px",color:p.type==="Coach"?D.emerald:D.textMuted}}>{p.type}</div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                          <div style={{marginTop:"10px",fontFamily:D.body,fontSize:"12px",color:D.textMuted,fontStyle:"italic"}}>
-                            <Icon name="triangle-alert"/> All players must have signed indemnity forms. Medical kit carried by {STAFF.find(s=>s.role==="medical"&&s.active)?.name||"medical staff"}.
-                          </div>
-                        </div>
-                      );
-                    })()}
+                    {trip&&mayBook&&schoolsWhere("transport.manage").some(x=>x.id===trip.school)&&(
+                      <>
+                        {trip.state==="scheduled"&&<NameDriver trip={trip} role={role} onChanged={()=>setNonce(n=>n+1)}/>}
+                        {trip.state==="scheduled"&&<ChangeTrip trip={trip} vehicles={VEHICLES} onChanged={()=>setNonce(n=>n+1)}/>}
+                        {["scheduled","cancelled"].includes(trip.state)&&<CallOffTrip trip={trip} onChanged={()=>setNonce(n=>n+1)}/>}
+                        <ReturnTime trip={trip} onChanged={()=>setNonce(n=>n+1)}/>
+                      </>
+                    )}
+
+                    {/* Who is on it, as trip_contacts() answers this reader. */}
+                    {trip&&signedIn()&&<WhoIsOnTheBus trip={trip} role={role}/>}
                   </div>
                 </Card>
               );
@@ -260,6 +224,7 @@ function LogisticsView({ role, section = null, onNav }) {
       )}
 
       {/* ── GROUNDS SCHEDULE ── */}
+      {tab==="grounds"&&GROUNDS.length===0&&<EmptyState icon="map-pin" message="No ground is shown to this account. The grounds and what is on them are for the school's office, its coaches and the groundskeeper."/>}
       {tab==="grounds"&&(
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:"12px"}}>
           {GROUNDS.map(g=>{

@@ -3,8 +3,9 @@
  *
  *   Add a vehicle      POST /api/vehicles           (the school's fleet)
  *   Book a trip        POST /api/matches/:id/trip   (a bus to a fixture)
+ *   Put a trip right   POST /api/trips/:id          (its times and its vehicle)
  *
- * Both are `transport.manage`, written by transportRoutes() under the caller's
+ * All are `transport.manage`, written by transportRoutes() under the caller's
  * own policy; this panel is drawn only for a holder of it, at a school where
  * they hold it. The server decides again on every post.
  *
@@ -13,8 +14,8 @@
  * hosts. Only fixtures this school hosts are offered; the others are named in
  * one plain sentence. The vehicles offered are the host school's own.
  *
- * The routes insert and nothing more: a booked trip cannot be changed or
- * cancelled from here, and the confirmation says so before it is booked.
+ * A booked trip's driver, times and vehicle are changed on its own card below,
+ * and it is called off or put back on there, until the bus has left.
  *
  * Each write says "added" or "booked" only after the server has answered OK. A
  * refusal (the server said no, and why) and a failure (it did not answer) are
@@ -28,7 +29,7 @@ import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { schoolsWhere } from "../lib/session.js";
 import {
-  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripProblem,
+  VEHICLE_CONDITIONS, VEHICLE_KINDS, boxTime, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripOffWords, tripProblem,
   unbookedFixtures, vehicleBody, vehicleLabel, vehicleProblem, vehiclesFor, driversFor,
 } from "../lib/transportBook.js";
 import { DBtn, dField, dHead, dNote } from "./publicname.jsx";
@@ -177,7 +178,7 @@ function BookOne({ match, vehicles, drivers, driversLoading, onBooked, onClose }
                     ? <p data-testid="trip-drivers-loading" role="status" style={dNote()}>Reading the drivers…</p>
                     : (
                       <p data-testid="trip-no-drivers" style={dNote()}>
-                        No driver account is on the list you can read, so this trip is booked with no driver named. The school office can book a trip with one.
+                        This school has no driver on SCRBRD, so this trip is booked with no driver named. The school office invites one, and he can then be named here until the bus leaves.
                       </p>
                     )}
                 </div>
@@ -192,7 +193,7 @@ function BookOne({ match, vehicles, drivers, driversLoading, onBooked, onClose }
       {confirming && vehicle && (
         <div role="group" aria-label={`Book ${vehicle.reg} for ${line}?`} data-testid="trip-confirm" style={{ marginTop: "10px" }}>
           <p style={{ ...dNote(), color: D.textPrimary }}>
-            Book {vehicle.reg} for {line}? A booked trip cannot be changed or cancelled here yet.
+            Book {vehicle.reg} for {line}? Its driver, its times and its vehicle can be changed afterwards, until the bus leaves.
           </p>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <DBtn onClick={book} disabled={busy} testid="trip-yes">{busy ? "Booking…" : "Yes, book it"}</DBtn>
@@ -212,6 +213,159 @@ function BookOne({ match, vehicles, drivers, driversLoading, onBooked, onClose }
 }
 
 /**
+ * Who drives, on a trip already booked: named, changed or taken off until the
+ * bus has left. Offered to whoever books that school's buses; the route and the
+ * trip's own policy decide again.
+ */
+export function NameDriver({ trip, role, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const list = useLive("school_drivers", role);
+  const drivers = driversFor(list.rows, trip.school);
+  const now = trip.driverId ?? "";
+  const value = pick ?? now;
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setOutcome(null);
+    try {
+      await api(`/api/trips/${trip.id}/driver`, { method: "POST", body: { driverId: value || null } });
+      const name = drivers.find((d) => d.id === value)?.name;
+      setOutcome({ kind: "ok", text: name ? `Saved. ${name} is driving.` : "Saved. No driver is named." });
+      setOpen(false); setPick(null); onChanged();
+    } catch (e) { setOutcome(transportWords(e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div data-testid={`trip-driver-${trip.id}`} style={{ marginTop: "10px" }}>
+      {!open
+        ? <DBtn quiet onClick={() => { setOpen(true); setOutcome(null); }} testid="trip-driver-open">{now ? "Change the driver" : "Name a driver"}</DBtn>
+        : list.loading ? <p role="status" style={dNote()}>Reading the drivers…</p>
+          : list.error ? <p role="alert" style={dNote(true)}>The drivers couldn't be read just now. Close this and try again.</p>
+            : drivers.length === 0 ? <p data-testid="trip-driver-none" style={dNote()}>This school has no driver on SCRBRD. The school office invites one.</p>
+              : (
+                <Field label="Driver">{(id) => (
+                  <select id={id} value={value} onChange={(e) => setPick(e.target.value)} style={dField()} data-testid="trip-driver-pick">
+                    <option value="">No driver named</option>
+                    {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>)}</Field>
+              )}
+      {open && (
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          {drivers.length > 0 && <DBtn onClick={save} disabled={busy || value === now} testid="trip-driver-save">{busy ? "Saving…" : "Save the driver"}</DBtn>}
+          <DBtn quiet onClick={() => { setOpen(false); setPick(null); }} disabled={busy} testid="trip-driver-close">Close</DBtn>
+        </div>
+      )}
+      {said(outcome, "driver")}
+    </div>
+  );
+}
+
+/**
+ * A booked trip's times and vehicle put right until the bus has left, asked
+ * once with what it was, what it will be and who is told.
+ */
+export function ChangeTrip({ trip, vehicles, onChanged }) {
+  const [f, setF] = useState(null);
+  const [asking, setAsking] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const set = (k) => (e) => { setF((x) => ({ ...x, [k]: e.target.value })); setAsking(null); };
+  const offered = vehiclesFor(vehicles, trip.school);
+  const options = !trip.vehicleId || offered.some((v) => v.id === trip.vehicleId) ? offered
+    : [{ id: trip.vehicleId, reg: trip.reg, description: trip.vehicleDescription, capacity: trip.capacity, coverState: "unknown" }, ...offered];
+  const open = () => { setF({ vehicleId: trip.vehicleId ?? "", departAt: boxTime(trip.departAt), returnAt: boxTime(trip.returnAt) }); setOutcome(null); };
+  const close = () => { setF(null); setAsking(null); };
+  const check = () => {
+    const problem = tripProblem(f);
+    if (problem) { setOutcome({ kind: "problem", text: problem }); return; }
+    const change = tripChange(f, trip);
+    if (!Object.keys(change).length) { setOutcome({ kind: "problem", text: "Nothing is different yet." }); return; }
+    setOutcome(null); setAsking(change);
+  };
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setOutcome(null);
+    try {
+      await api(`/api/trips/${trip.id}`, { method: "POST", body: asking });
+      close(); setOutcome({ kind: "ok", text: "Saved. The trip is changed." }); onChanged();
+    } catch (e) { setOutcome(transportWords(e)); setAsking(null); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div data-testid={`trip-change-${trip.id}`} style={{ marginTop: "10px" }}>
+      {!f
+        ? <DBtn quiet onClick={open} testid="trip-change-open">Change the times or the vehicle</DBtn>
+        : (
+          <>
+            <div style={grid()}>
+              <Field label="Leaves">{(id) => <input id={id} type="datetime-local" value={f.departAt} onChange={set("departAt")} style={dField()} data-testid="trip-change-departs"/>}</Field>
+              <Field label="Returns">{(id) => <input id={id} type="datetime-local" value={f.returnAt} onChange={set("returnAt")} style={dField()} data-testid="trip-change-returns"/>}</Field>
+              <Field label="Vehicle">{(id) => (
+                <select id={id} value={f.vehicleId} onChange={set("vehicleId")} style={dField()} data-testid="trip-change-vehicle">
+                  {!trip.vehicleId && <option value="">Choose a vehicle…</option>}
+                  {options.map((v) => <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>)}
+                </select>)}</Field>
+            </div>
+            {asking && (
+              <div role="group" aria-label="Change this trip?" data-testid="trip-change-confirm">
+                <p style={{ ...dNote(), color: D.textPrimary }}>Change this trip? {tripChangeWords(asking, trip, options.find((v) => v.id === asking.vehicleId)?.reg)}</p>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {asking
+                ? <>
+                    <DBtn onClick={save} disabled={busy} testid="trip-change-yes">{busy ? "Saving…" : "Yes, change it"}</DBtn>
+                    <DBtn quiet onClick={() => setAsking(null)} disabled={busy} testid="trip-change-back">Back</DBtn>
+                  </>
+                : <>
+                    <DBtn onClick={check} testid="trip-change-save">Save the change</DBtn>
+                    <DBtn quiet onClick={() => { close(); setOutcome(null); }} testid="trip-change-close">Close</DBtn>
+                  </>}
+            </div>
+          </>
+        )}
+      {said(outcome, "change")}
+    </div>
+  );
+}
+
+/** A booked bus called off, or put back on, until it has left. Asked once: who is told is said first. */
+export function CallOffTrip({ trip, onChanged }) {
+  const off = trip.state !== "cancelled";
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setOutcome(null);
+    try {
+      const r = await api(`/api/trips/${trip.id}/off`, { method: "POST", body: { off } });
+      setOutcome({ kind: "ok", text: off ? "The bus is called off." : `The bus is on again.${trip.driverId && !r?.driver_id ? " Its driver may not drive for this school now, so none is named. Name one." : ""}` });
+      onChanged();
+    } catch (e) { setOutcome(transportWords(e)); }
+    finally { setBusy(false); setAsking(false); }
+  };
+  return (
+    <div data-testid={`trip-off-${trip.id}`} style={{ marginTop: "10px" }}>
+      {!asking
+        ? <DBtn quiet onClick={() => { setAsking(true); setOutcome(null); }} testid="trip-off-open">{off ? "Call this bus off" : "Put this bus back on"}</DBtn>
+        : (
+          <div role="group" aria-label={off ? "Call this bus off?" : "Put this bus back on?"} data-testid="trip-off-confirm">
+            <p style={{ ...dNote(), color: D.textPrimary }}>{tripOffWords(off, trip)}</p>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <DBtn onClick={save} disabled={busy} testid="trip-off-yes">{busy ? "Saving…" : off ? "Yes, call it off" : "Yes, put it back on"}</DBtn>
+              <DBtn quiet onClick={() => setAsking(false)} disabled={busy} testid="trip-off-back">Back</DBtn>
+            </div>
+          </div>
+        )}
+      {said(outcome, "off")}
+    </div>
+  );
+}
+
+/**
  * The panel. Mounted only for a holder of transport.manage at some school
  * (LogisticsView decides); it reads the drivers itself, so a reader who is not
  * offered it never asks.
@@ -224,7 +378,7 @@ export function BookBus({ role, matches, trips, vehicles, loading, readError, on
   const [ready, setReady] = useState(false);
   useEffect(() => { if (!loading) setReady(true); }, [loading]);
   const first = loading && !ready;
-  const accounts = useLive("users", role);
+  const accounts = useLive("school_drivers", role);
   const mySchools = schoolsWhere("transport.manage").map((s) => s.id);
   // A fixture just booked stays off the list until the trips are read again, so the
   // same fixture is not offered for a second booking in that moment.

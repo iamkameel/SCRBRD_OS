@@ -213,6 +213,7 @@ function asTraining(r) {
     drills: r.drills ?? [],
     notes: r.notes,
     cancelled: r.cancelled,
+    mayChange: r.may_change === true,
     // The register is a SEPARATE read behind player.profile.read, because it
     // is a list of named minors and this row is a noticeboard fact. Merging
     // them here would undo the split the schema exists to make: a parent could
@@ -783,6 +784,11 @@ function asLoad(r) {
            baselineWeek: n(r.baseline_week), baselineWeeksNeeded: r.baseline_weeks_needed,
            baselineDeviation: n(r.baseline_deviation), baselineWord: r.baseline_word,
            possiblyDoubled7d: r.possibly_doubled_7d, monitored: r.monitored, live: true };
+}
+/** One load a staff member recorded, to put right. `effort` is the word whose button wrote it. */
+function asLoadEntry(r) {
+  return { id: r.id, playerId: r.player_id, kind: r.kind, onDate: r.on_date, band: r.band ?? "", units: r.units == null ? "" : String(r.units),
+           effort: r.rpe == null ? "" : r.rpe <= 3 ? "low" : r.rpe <= 6 ? "medium" : "high", minutes: r.minutes == null ? "" : String(r.minutes), mine: r.mine === true, takenBack: r.taken_back === true };
 }
 /** One ISO week of his load, for the chart. */
 function asLoadWeek(r) {
@@ -1480,6 +1486,7 @@ const ADAPT = {
   // lib/familyLinks.js asChildLink(), which stays out of the entry chunk.
   child_links: (r) => r,
   grounds: asGround,
+  grounds_retired: (r) => ({ id: r.id, name: r.name, school: r.school_id }),
   training: asTraining,
   training_attendance: asAttendance,
   notifications: asNotification,
@@ -1506,6 +1513,8 @@ const ADAPT = {
   emergency_contacts: asContact,
   emergency_contact_count: asContactCount,
   trip_contacts: asContact,
+  trip_manifest_state: (/** @type {any} */ r) => ({ state: r.state, onSheet: r.on_sheet, nobodyToRing: r.nobody_to_ring, opensOn: r.opens_on }),
+  school_drivers: (/** @type {any} */ r) => ({ id: r.id, name: r.name, school: r.school_id }),
   clearance_register: asClearance,
   clearances: asClearance,
   my_clearances: asClearance,
@@ -1546,6 +1555,7 @@ const ADAPT = {
   workload: asWorkload,
   load: asLoad,
   load_weeks: asLoadWeek,
+  load_entries: asLoadEntry,
   consents: asConsent,
   bowling_spells: asSpell,
   bowler_day: asBowlerDay,

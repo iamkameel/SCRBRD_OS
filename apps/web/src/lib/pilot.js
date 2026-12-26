@@ -45,7 +45,7 @@ import { profile } from "./session.js";
 import { lineUp, practiceTeamName, oversOf, practiceRecord, summarise, playingSquads, isPosition } from "./practice.js";
 import { positionWords, pilotUnwire, holdsAName } from "./pilotWire.js";
 import { indexedDbStorage, padLogFrom, inningsInPlay } from "@scrbrd/sync";
-import { fromRow } from "@scrbrd/scoring";
+import { KIND, fromRow, standing } from "@scrbrd/scoring";
 import { deviceId } from "./device.js";
 import { homeRow } from "./boardOfLog.js";
 
@@ -221,6 +221,8 @@ export function pilotRecord(draft, id, p, now = Date.now(), { namesMayGo = false
     ...rec,
     pilot: {
       v: 1, slots: p.slots, roster: p.roster,
+      // Who started it, on this phone only: nobody else's sign-in sends it (lib/sync.js firstContact).
+      by: profile()?.user?.id ?? null,
       // Where it stands with the server: "pending" until pilot_create has
       // answered, "created", or "refused" (then it is a Practice Match).
       server: "pending", namesSent: false, namesMayGo, sides,
@@ -259,7 +261,7 @@ export function createBody(rec, { sidesMayGo = false } = {}) {
     }),
     slots: rec.pilot.slots,
     overs: rec.match.overs, format: null, startsAt: rec.match.starts_at,
-    toss: { wonBy: rec.match.toss.won_by, decision: rec.match.toss.decision },
+    toss: { wonBy: rec.match.toss?.won_by ?? null, decision: rec.match.toss?.decision ?? null },
     venueName: null,
     weather: w ? { condition: w.condition, temp_c: w.temp_c, humidity_pct: w.humidity_pct, wind_kph: w.wind_kph,
                    wind_dir: w.wind_dir, rain_chance_pct: w.rain_chance_pct, playable: w.playable } : null,
@@ -547,21 +549,25 @@ export async function restoreFromServer(uuidOfMatch, { call = api } = {}) {
     })),
     teams: { home: side("home").display_name ?? "Home", away: side("away").display_name ?? "Away" },
   };
+  const log = padLogFrom((served?.events ?? []).map((/** @type {any} */ r) => pilotUnwire(fromRow(r), roster)));
+  const starts = (/** @type {any[]} */ evs) => evs.filter((e) => e.kind === KIND.INNINGS_START).length;
+  const putRight = starts(log[0] ?? []) !== starts(standing(log[0] ?? []).map(({ ev }) => ev));
   const now = Date.now();
   const rec = {
     v: 1, id, createdAt: Date.parse(h.startsAt) || now, updatedAt: now, status: h.status === "live" ? "in_progress" : "complete",
     match: { id, practice: false, pilot: true, overs: h.overs, starts_at: h.startsAt,
              venue: { name: h.venueName ?? "", lat: null, lon: null, accuracy_m: null },
-             toss: { won_by: h.toss?.wonBy ?? null, decision: h.toss?.decision ?? null } },
+             // SCRBRD keeps the toss the match was made with. One put right since is in the log as the opening
+             // taken back, which says who bats and not who won it: unknown here, never the wrong one.
+             toss: putRight ? null : { won_by: h.toss?.wonBy ?? null, decision: h.toss?.decision ?? null } },
     teams: ["home", "away"].map((s) => ({ side: s, school: side(s).school ?? "", age_division: side(s).age_division ?? "",
                                           team_class: side(s).team_class ?? "", display_name: side(s).display_name ?? s })),
     players: (h.slots ?? []).map((/** @type {any} */ s) => ({ id: s.id, side: s.side, full_name: nameOf.get(s.id) ?? positionWords(s.side, s.list_no) })),
     match_squad: (h.slots ?? []).map((/** @type {any} */ s) => ({ side: s.side, player_id: s.id, batting_no: s.batting_no, twelfth: s.twelfth })),
     match_weather: null, weather_observation: null, weather_changes: [],
-    pilot: { v: 1, slots: h.slots ?? [], roster, server: "created", namesSent: true, namesMayGo: names.length > 0,
+    pilot: { v: 1, slots: h.slots ?? [], roster, by: profile()?.user?.id ?? null, server: "created", namesSent: true, namesMayGo: names.length > 0,
              sides: ["home", "away"], serverNamesPurgeAfter: h.namesPurgeAfter ?? null, restored: true },
   };
-  const log = padLogFrom((served?.events ?? []).map((/** @type {any} */ r) => pilotUnwire(fromRow(r), roster)));
   const cfg = { practice: true, pilot: true, matchId: id, team1: roster.teams.home, team2: roster.teams.away, overs: h.overs ?? 20 };
   if (!(await savePilot(rec))) throw new Error("not_saved");
   if (!(await saveMatch(id, { events: log, curIn: inningsInPlay(log), cfg, serverHas: log.map((evs) => evs.length) }))) throw new Error("not_saved");

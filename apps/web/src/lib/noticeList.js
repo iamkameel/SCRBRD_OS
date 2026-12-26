@@ -133,8 +133,8 @@ export function schoolOf(rows, names) {
  * Offered only where the reader's menu (useNav) already holds that destination; a parent's and a pupil's are only
  * ever their own app's, never a staff screen. Nothing for a notice with no subject, for the system's "A notice was
  * withdrawn" (it points at what was taken back), for a safeguarding notice (a DSO's has its own "Open the inbox")
- * or a "decided, confirm the result" notice (its own "Confirm the result"), and for the other subjects (training,
- * transport, a facility, skills, the system, a competition, a selection, welfare), which have no one screen to open.
+ * or a "decided, confirm the result" notice (its own "Confirm the result"), and for the other subjects
+ * (a session opens on staff's Training alone; transport, a facility, skills, the system, a competition, a selection, welfare), which have no one screen to open.
  * @param {any} n  a row from asNotification()
  * @param {Reader} reader
  * @returns {SubjectLink | null}
@@ -163,6 +163,7 @@ export function subjectLink(n, { persona, nav, kids = [], self = null }) {
   }
   if (kind === "match" && has("matches")) return { to: "matches", words: "See the fixture", match: n.subjectId };
   if (kind === "injury" && has("injuries")) return { to: "injuries", words: "See the injury", find: `[data-testid="injury-${n.subjectId}"]` };
+  if (kind === "training" && has("training")) return { to: "training", words: "See the session", find: `[data-testid="training-session-${n.subjectId}"]` };
   if (kind === "news" && has("news")) return { to: "news", words: "See the post" };
   return null;
 }

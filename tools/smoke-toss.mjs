@@ -346,6 +346,8 @@ try {
                                           "school_official", "fixture_day_call",
                                           // db/226: a boy who came off hurt, by its own four functions alone.
                                           "hurt_off",
+                                          // db/230: an email address put right, and from what: its own functions and the audit log's.
+                                          "account_address_change",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,
                                           // nothing granted to scrbrd_app, read by app_session_begin() and the gates' guard.
                                           "second_step_switch", "second_step_key", "second_step_confirmation",

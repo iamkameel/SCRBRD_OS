@@ -6,7 +6,9 @@
  * and in full capture. Also: the start of the 2nd innings taken back in those
  * two; what the coach's Match Centre and the public match page say between
  * the toss taken back and answered again; and the pen handed to a second
- * phone in that same gap.
+ * phone in that same gap. The same key in a Pilot Match, in all three ways of
+ * scoring, with signal and without, after the app was closed, and on a second
+ * phone; in the demonstration match; and in /app/demo.
  */
 import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
@@ -18,9 +20,10 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
-import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
 
 const WEB_PORT = port(5298);
 const API_PORT = port(8798);
@@ -63,6 +66,8 @@ const web = createServer(async (req, res) => {
 });
 await new Promise((r) => web.listen(WEB_PORT, r));
 
+// It turns the Pilot Match's switch on: only ever in a database on this machine.
+refuseUnlessLocal("smoke-browser-opening-back");
 const pool = new pg.Pool({ connectionString: DB });
 const dbq = async (text, params) => (await pool.query(text, params)).rows;
 
@@ -390,11 +395,169 @@ try {
   }
   await ctx2.close();
 
+  group("H. A Pilot Match: the same key, words and rule, in all three ways of scoring");
+  await pilotOn(dbq, ["scorer@example.invalid"]);
+  /** What the server holds of a Pilot Match, as the fold reads it. */
+  const pilotLog = async (id) => (await dbq(`select * from pilot.ball_event where match_id = $1 order by seq`, [id])).map(fromRow);
+  /** A phone of his own at 390, signed in and on Today; every request it makes to a fixture's routes is kept. */
+  const phoneOf = async (who) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await offline(c);
+    await c.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+    const p = await c.newPage(), wrote = [], name = `${who}: `;
+    watch(p, name);
+    p.on("request", (r) => { if (r.method() !== "GET" && /\/api\/matches\//.test(r.url())) wrote.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+    const t = (id) => p.locator(`[data-testid="${id}"]`);
+    const P = { c, p, t, wrote,
+      on: async (id) => { await t(id).first().click({ timeout: 8000 }); await p.waitForTimeout(400); },
+      says: (id) => t(id).first().innerText({ timeout: 1500 }).catch(() => ""),
+      has: async (id) => await t(id).count() > 0,
+      ticked: async (id) => (await t(id).first().getAttribute("aria-checked").catch(() => null)) === "true",
+      text: () => p.$eval("body", (el) => el.innerText),
+      word: async (re) => { await p.locator("button:not([disabled])", { hasText: re }).first().click({ timeout: 6000 }); await p.waitForTimeout(400); },
+      inSheet: async (name) => { await p.locator('[role="dialog"] button:not([disabled])', { hasText: name }).first().click({ timeout: 6000 }); await p.waitForTimeout(500); },
+      menu: async (id) => { await P.on("pad-menu"); await P.on(id); if (await P.has("pad-menu-panel")) await P.on("pad-menu"); },
+      out: async () => { await p.keyboard.press("Escape"); await p.waitForTimeout(300); await p.locator(".os-exit-scorer").first().click({ timeout: 4000 }); await p.waitForTimeout(1000); },
+      back: async () => { await P.on("opening-back"); await P.on("opening-back-confirm"); await p.waitForTimeout(600); },
+      again: async (won, chose, names) => {
+        await P.on(`toss-won-${won}`); await P.on(`toss-decision-${chose}`); await P.on("toss-confirm"); await p.waitForTimeout(600);
+        for (const n of names) await P.inSheet(n);
+        if (await P.has("bowler-confirm")) await P.on("bowler-confirm");
+      },
+      signIn: async () => {
+        await p.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
+        await p.locator("button", { hasText: /Get Started|Log In|Sign in to SCRBRD|^Sign in$/i }).first().click({ timeout: 5000 });
+        await P.login();
+      },
+      login: async () => {
+        await p.fill("#login-email", "scorer@example.invalid");
+        await p.locator("button", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
+        await afterReads(p, 2200);
+      },
+      record: (kind) => recordOn(p, kind),
+      start: () => startPilot(p) };
+    return P;
+  };
+  const inSoon = async (fn, ms = 20000) => { for (let i = 0; i < ms; i += 250) { if (await fn()) return true; await page.waitForTimeout(250); } return !!(await fn()); };
+  const kindsOf = (l) => l.map((e) => e.kind).join(" ");
+  const sideIn = (l) => standing(l).filter(({ ev }) => ev.kind === "innings_start" && !ev.innings).map(({ ev }) => ev.battingTeam).join();
+  const A = await phoneOf("pilot");
+  await A.signIn();
+  for (const mode of ["basic", "three", "full"]) {
+    // In three steps the whole of it is before first contact: the match is made on SCRBRD with the toss as put right.
+    if (mode === "three") await A.c.setOffline(true);
+    await A.start();
+    const rec = await A.record("pilot"), id = rec.id.slice("pilot-".length);
+    if (mode === "three" && await A.has("basic-pad")) await A.menu("pad-basic-scoring");
+    if (mode === "full") await A.menu("pad-pro-mode");
+    if (mode === "basic" && !(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");
+    const drawn = () => mode === "basic" ? A.has("basic-pad") : mode === "three" ? A.has("phase-shot") : A.p.locator(".pro-score-grid").count().then((n) => n > 0);
+    if (mode !== "three") ok(`${mode}: the match and its choosing are on SCRBRD`, await inSoon(async () => (await pilotLog(id)).length === 3), kindsOf(await pilotLog(id)));
+    ok(`${mode}: the pad has the key, 44px, before a ball`, await drawn() && /Undo: the toss/.test(await A.says("opening-back")) && (await A.t("opening-back").first().boundingBox())?.height >= 44, await A.text());
+    await A.on("opening-back");
+    ok(`${mode}: ...it is read back, with who goes with it`, /Undo: the toss\?/.test(await A.text()) && /Alpha One/.test(await A.says("opening-back-goes")) && /with your answer in it/.test(await A.says("opening-back-goes")), await A.says("opening-back-goes"));
+    await A.on("opening-back-confirm");
+    ok(`${mode}: ...the toss again, his answer in it`, await A.ticked("toss-won-home") && await A.ticked("toss-decision-bat"), await A.text());
+    if (mode === "basic") {
+      ok("...every entry is kept, and taken back by a void", await inSoon(async () => kindsOf(await pilotLog(id)) === "innings_start batters bowler void void void"), kindsOf(await pilotLog(id)));
+      // The app closed there, and opened again.
+      await A.p.reload({ waitUntil: "networkidle" }); await afterReads(A.p, 1500);
+      const card = await A.text();
+      ok("the app closed before he answers, and opened again: the match is there, with nobody in", /Hilton U13B v Kearsney U13B/.test(card) && !/0\/0/.test(card), card);
+      await A.on("practice-resume"); await A.p.waitForTimeout(1500);
+      ok("...and his pad asks the toss again, his answer in it", await A.ticked("toss-won-home") && await A.ticked("toss-decision-bat"), await A.text());
+    }
+    await A.again("away", "bat", [/Bravo One/, /Bravo Two/, /Alpha One/]);
+    if (mode === "basic" && !(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");   // the pad opened afresh asks as the match declares
+    ok(`${mode}: the other side is in, with its own boys, the pad still in that mode`, await drawn() && /Bravo One/.test(await A.text()) && /Kearsney/i.test(await A.says("pad-board")), await A.text());
+    ok(`${mode}: ...and the match's record says the new toss`, JSON.stringify((await A.record("pilot")).match.toss) === '{"won_by":"away","decision":"bat"}', JSON.stringify((await A.record("pilot")).match.toss));
+    if (mode === "three") await A.c.setOffline(false);
+    if (mode === "basic") {
+      // The opening left him signed out: he signs in, and his pad sends what he answered meanwhile.
+      await A.on("sync-signin"); await A.login();
+      await A.on("practice-resume"); await A.p.waitForTimeout(1500);
+    }
+    const tail = "innings_start batters bowler";
+    ok(`${mode}: SCRBRD has the new innings, after what was taken back`, await inSoon(async () => sideIn(await pilotLog(id)) === "away" && kindsOf(await pilotLog(id)).replace("batters batters", "batters").endsWith(tail)), kindsOf(await pilotLog(id)));
+    if (mode === "three") ok("three: made on SCRBRD with the toss as put right", JSON.stringify(await dbq(`select toss_won_by w, toss_decision d from pilot.match where id = $1`, [id])) === '[{"w":"away","d":"bat"}]');
+    if (mode === "full") await A.menu("pad-pro-mode");
+    if (!(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");
+    for (let i = 0; i < 6; i++) await A.on(i ? "run-0" : "run-1");
+    ok(`${mode}: a ball in it: no key`, !(await A.has("opening-back")));
+    await A.word(/That is right/); await A.p.waitForTimeout(600);
+    await A.word(/Start (the )?(chase|2nd innings)/i); await A.p.waitForTimeout(800);
+    if (!(await A.has("opening-back"))) { console.log("  (chase)", (await A.text()).slice(0, 500)); }
+    ok(`${mode}: the 2nd innings started too soon names itself`, /Undo: starting the 2nd innings/.test(await A.says("opening-back")), await A.text());
+    await A.back();
+    ok(`${mode}: ...and is back at the break, with its own Undo`, await A.has("take-back-close"), await A.text());
+    ok(`${mode}: ...SCRBRD has only the first innings standing`, await inSoon(async () => standing(await pilotLog(id)).every(({ ev }) => !ev.innings)), kindsOf(await pilotLog(id)));
+    await A.out();
+  }
+
+  group("I. The toss taken back and not yet answered, and the match opened on a second phone");
+  await A.start();
+  const left = (await A.record("pilot")).id.slice("pilot-".length);
+  await inSoon(async () => (await pilotLog(left)).length === 3);
+  await A.back(); await inSoon(async () => (await pilotLog(left)).length === 6);
+  await A.p.keyboard.press("Escape"); await A.out();
+  const today = await A.text();
+  ok("Today has the match, with nobody in", /Hilton U13B v Kearsney U13B/.test(today) && !/0 for 0/.test(today), today);
+  ok("no fixture was written to", A.wrote.length === 0, A.wrote.join(" | "));
+  await A.c.close();
+  await dbq(`update pilot.session set lease_until = now() - interval '1 second' where match_id = $1`, [left]);
+  /** The scorer's start screen, where My Pilot Matches and the demonstration match are. */
+  const startScreen = async (P) => {
+    await P.p.setViewportSize({ width: 1280, height: 800 });
+    await P.p.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }); await P.p.waitForTimeout(1200);
+    await P.word(/Practice match/); await P.p.waitForTimeout(1500);
+    await P.p.setViewportSize({ width: 390, height: 844 });
+  };
+  const Z = await phoneOf("second pilot phone");
+  await Z.signIn(); await startScreen(Z);
+  await Z.on("pilot-list-open"); await afterReads(Z.p, 1200);
+  await Z.p.locator(`[data-testid="pilot-server-row"][data-id="${left}"] [data-testid="pilot-open-here"]`).click({ timeout: 6000 }); await afterReads(Z.p, 2500);
+  ok("it does not say the toss that was taken back", (await Z.record("pilot"))?.id === `pilot-${left}` && (await Z.record("pilot")).match.toss === null, JSON.stringify((await Z.record("pilot"))?.match));
+  ok("the pen is asked for before the toss", await Z.has("sync-confirm-takeover") && !(await Z.has("toss-sheet")), await Z.text());
+  await Z.on("sync-confirm-takeover"); await afterReads(Z.p, 2000);
+  await Z.on("scoring-blocked-fix");
+  ok("then the toss, unanswered", await Z.has("toss-sheet") && !(await Z.ticked("toss-won-home")) && !(await Z.ticked("toss-won-away")), await Z.text());
+  await Z.again("home", "bowl", [/Away No\. 1/, /Away No\. 2/, /Home No\. 1/]);
+  if (!(await Z.has("basic-pad"))) await Z.menu("pad-basic-scoring");
+  await Z.on("run-4");
+  ok("the visitors are in, and the ball is on SCRBRD", await inSoon(async () => sideIn(await pilotLog(left)) === "away" && standing(await pilotLog(left)).at(-1)?.ev.kind === "ball"), kindsOf(await pilotLog(left)));
+  await Z.c.close();
+
+  group("J. The demonstration match, and /app/demo");
+  const D = await phoneOf("demonstration");
+  await D.signIn(); await startScreen(D);
+  await D.t("demo-team-0").selectOption("Australia"); await D.t("demo-team-1").selectOption("India");
+  await D.on("demo-next"); await D.on("demo-next");
+  await D.word(/^\s*Australia/); await D.p.locator("button[role=radio]", { hasText: /^Bat$/ }).click(); await D.on("toss-confirm");
+  const pick = async (n) => { await D.p.locator("button:not([disabled])", { hasText: n }).first().click({ timeout: 6000 }); await D.p.waitForTimeout(300); };
+  await pick(/David Warner/); await pick(/Travis Head|Steve Smith|Steven Smith|Marnus/); await D.on("openers-next"); await pick(/Bumrah/); await D.on("setup-start");
+  ok("the demonstration's pad has the key", await inSoon(async () => /Undo: the toss/.test(await D.says("opening-back")), 6000), await D.text());
+  await D.back();
+  ok("...the toss is asked again", await D.has("toss-sheet"), await D.text());
+  await D.on("toss-won-away"); await D.on("toss-decision-bat"); await D.on("toss-confirm"); await D.p.waitForTimeout(500);
+  ok("...and India's openers", /Rohit|Kohli|Gill/.test(await D.text()) && /Undo: the toss/.test(await D.says("opening-back")), await D.text());
+  await D.p.goto(`http://localhost:${WEB_PORT}/app/demo`, { waitUntil: "networkidle" });
+  await D.t("pad-board").first().waitFor({ timeout: 8000 });
+  let taps = 0;
+  for (; taps < 90 && !/the toss/.test(await D.t("key-undo").first().getAttribute("aria-label").catch(() => "") ?? ""); taps++) { await D.t("key-undo").first().click({ timeout: 6000 }); await D.p.waitForTimeout(60); if (await D.p.locator('[role="dialog"]').count()) await D.p.keyboard.press("Escape"); }
+  await D.p.waitForTimeout(400);
+  ok("/app/demo, taken back to its choosing: the same key", /the toss/.test(await D.t("key-undo").first().getAttribute("aria-label") ?? "") && /Undo: the toss/.test(await D.says("opening-back")), `${taps} taps · ${await D.text()}`);
+  await D.back();
+  await D.again("away", "bat", [/Penhaligon/, /Harcourt/, /Thorburn/]);
+  ok("...answered again: the visitors are in, with their own boys", /Penhaligon/.test(await D.text()) && /Visitors/i.test(await D.says("pad-board")), await D.text());
+  ok("neither wrote to a fixture", D.wrote.length === 0, D.wrote.join(" | "));
+  await D.c.close();
+
   ok("no errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok(`the browser walk threw: ${e.message?.slice(0, 160)}`, false);
   if (DEBUG) console.log(e.stack?.split("\n").slice(0, 6).join("\n"));
 } finally {
+  await pilotOff(dbq).catch(() => {});
   await ctx.close().catch(() => {});
   await browser.close();
   web.close();

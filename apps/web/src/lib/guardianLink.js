@@ -290,6 +290,7 @@ export function guardianLinkWords(e, { child, guardian }) {
     second_step_needed: LOCKED_ACT,
     not_permitted: `You may not do this for ${child}. Only the people at his school who look after guardian links may. Nothing was changed.`,
     guardian_link_yours: `You linked ${guardian} to ${child}, so somebody else checks it: the principal, or a colleague at the office, here on ${child}'s Edit Profile. Nothing was changed.`,
+    guardian_address_yours: `You corrected ${guardian}'s email address, so somebody else checks this link: the principal, or a colleague at the office, here on ${child}'s Edit Profile. Nothing was changed.`,
     guardian_own_family: `You are family of ${child}, so somebody else at the school checks this link. Nothing was changed.`,
     account_has_no_school: `${guardian}'s account isn't at any school yet, so it can't be linked by hand. Ask them to sign in and ask the school first. Nothing was changed.`,
     self_verified: "You cannot verify your own link. Ask a colleague at the office. Nothing was changed.",

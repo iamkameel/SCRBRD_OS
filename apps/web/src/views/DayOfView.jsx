@@ -32,9 +32,8 @@
  * So this view does no filtering that matters for access: the reads are
  * already his. It still keeps to trips naming him (a person who is also,
  * say, the transport coordinator reads every trip, and this screen is about
- * the ones he is driving). The venue is the one gap left, and it is said
- * rather than guessed: the ground's name is behind facility.read, which a
- * driver does not hold, so the card says "check with your coordinator".
+ * the ones he is driving). The ground's name comes with the fixture of a live
+ * trip that names him (db/229), and nothing else of the ground does.
  */
 import { useState } from "react";
 import { D, textOn } from "../design/tokens.js";
@@ -46,6 +45,9 @@ import { saClock, saDate } from "../lib/saTime.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { returnOpen } from "../lib/transportBook.js";
+import { WhoIsOnTheBus } from "./onthebus.jsx";
+import { ReturnTime } from "./tripreturn.jsx";
 import { GroundskeeperDayView } from "./grounds/keeperday.jsx";   // the ground staff's, slice 0 of docs/design/GROUND_STAFF.md
 
 // HH:MM and the day of an instant on the SA clock (lib/saTime.js), or an em
@@ -58,7 +60,7 @@ const dayOf = (ts) => saDate(ts);
  * A trip card: what the driver's own account can read about it, and the one
  * or two buttons trip_mark() actually accepts from this driver.
  */
-function TripCard({ trip, fixture, onMarked }) {
+function TripCard({ trip, fixture, role, onMarked }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   const mark = async (event) => {
@@ -88,8 +90,8 @@ function TripCard({ trip, fixture, onMarked }) {
           <div data-testid="driver-trip-fixture" style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
             <Icon name="stumps"/> <strong>{sidesLine(fixture)}</strong>
             {fixture.time ? ` · starts ${fixture.time}` : ""}{fixture.format ? ` · ${fixture.format}` : ""}
-            <div style={{ fontFamily: D.body, fontSize: "13px", color: D.textMuted }}>
-              {fixture.venue || "Venue: check with your coordinator"}
+            <div data-testid="driver-trip-ground" style={{ fontFamily: D.body, fontSize: "16px", fontWeight: 600, color: D.textPrimary, marginTop: "4px" }}>
+              <Icon name="map-pin"/> {fixture.venue ? `To ${fixture.venue}` : "No ground is set on this match yet. Ask your coordinator."}
             </div>
           </div>
         )}
@@ -113,6 +115,8 @@ function TripCard({ trip, fixture, onMarked }) {
         )}
       </div>
 
+      <div style={{ marginBottom: "14px" }}><WhoIsOnTheBus trip={trip} role={role}/></div>
+
       {said && <div role="alert" style={{ fontFamily: D.body, fontSize: "12px", color: textOn(D.rose), marginBottom: "10px" }}>{said}</div>}
 
       <div style={{ display: "flex", flexDirection: "column" }}>
@@ -127,6 +131,7 @@ function TripCard({ trip, fixture, onMarked }) {
           </Btn>
         )}
       </div>
+      <ReturnTime trip={trip} onChanged={onMarked}/>
     </Card>
   );
 }
@@ -138,9 +143,13 @@ function DriverDayView({ role }) {
   const { rows: fixtures } = useLive("matches", role);
   const fixtureOf = (t) => fixtures.find((m) => m.id === t.matchId) ?? null;
   const myId = profile()?.user?.id;
-  const mine = rawTrips.filter((t) => t.driverId === myId && t.state !== "cancelled" && t.departAt);
+  const his = rawTrips.filter((t) => t.driverId === myId && t.departAt);
+  const mine = his.filter((t) => t.state !== "cancelled");
   const todayStr = dateStr(today);
-  const todays = mine.filter((t) => dayOf(t.departAt) === todayStr)
+  // Called off since he was named: said, so a trip he knew of doesn't just go. Its match isn't his to read now.
+  const off = his.filter((t) => t.state === "cancelled" && dayOf(t.departAt) >= todayStr);
+  // Today's, and one still out from the day before: its return time is his to put right.
+  const todays = mine.filter((t) => dayOf(t.departAt) === todayStr || (dayOf(t.departAt) < todayStr && returnOpen(t, Date.now())))
     .sort((a, b) => (a.departAt < b.departAt ? -1 : 1));
   const upcoming = mine.filter((t) => dayOf(t.departAt) > todayStr)
     .sort((a, b) => (a.departAt < b.departAt ? -1 : 1)).slice(0, 5);
@@ -158,16 +167,27 @@ function DriverDayView({ role }) {
 
       {loading && <EmptyState loading what="your trips"/>}
       {!loading && error && <EmptyState error={error} what="your trips" onRetry={() => setNonce((n) => n + 1)}/>}
-      {!loading && !error && live && mine.length === 0 && (
+      {!loading && !error && live && mine.length === 0 && off.length === 0 && (
         <EmptyState icon="bus" message="No trips are arranged for you."/>
       )}
+
+      {off.map((t) => (
+        <Card key={t.id} data-testid="driver-trip-off" sx={{ padding: "12px 14px", marginBottom: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+            <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary }}>
+              {humanWhen(t.departAt)}{t.pickup ? `, from ${t.pickup}` : ""}
+            </div>
+            <Badge color={D.rose}>Called off</Badge>
+          </div>
+        </Card>
+      ))}
 
       {todays.length > 0 && (
         <>
           <div style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "8px" }}>
             Today
           </div>
-          {todays.map((t) => <TripCard key={t.id} trip={t} fixture={fixtureOf(t)} onMarked={() => setNonce((n) => n + 1)}/>)}
+          {todays.map((t) => <TripCard key={t.id} trip={t} fixture={fixtureOf(t)} role={role} onMarked={() => setNonce((n) => n + 1)}/>)}
         </>
       )}
 
@@ -184,7 +204,7 @@ function DriverDayView({ role }) {
                     {humanWhen(t.departAt)}
                   </div>
                   <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>
-                    {fixtureOf(t) ? `${sidesLine(fixtureOf(t))} · ` : ""}{t.pickup || "Pickup not recorded"}
+                    {fixtureOf(t) ? `${sidesLine(fixtureOf(t))}${fixtureOf(t).venue ? `, to ${fixtureOf(t).venue}` : ""} · ` : ""}{t.pickup || "Pickup not recorded"}
                   </div>
                 </div>
                 {t.reg && <Badge color={D.teal}>{t.reg}</Badge>}

@@ -1,8 +1,11 @@
 /** An innings' opening taken back on the pad (25 Dec 2026): scorer/openingBack.js. */
 import { batters, bowler, ball, deriveInningsList, inningsStart, undoLast, voidEvent } from "@scrbrd/scoring";
-import { answeredAgain, mirrorOf, openingAgain, openingName, openingSteps, swapOpenings } from "../src/scorer/openingBack.js";
+import { answeredAgain, mirrorOf, openingAgain, openingName, openingSteps, swapOpenings, tossToAsk } from "../src/scorer/openingBack.js";
 import { closeToTakeBack } from "../src/scorer/takeBack.js";
 import { inningsInPlay } from "@scrbrd/sync";
+import { demoMatch } from "../src/demo/match.js";
+import { boardOfLog } from "../src/lib/boardOfLog.js";
+import { summarise } from "../src/lib/practice.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : JSON.stringify(d)); } };
@@ -41,6 +44,12 @@ ok("the same side in again", openingAgain(start, { fixture, batsFirst: "home", h
 const [s0, s1] = swapOpenings(start, note);
 ok("a match set up on this phone: the two change places", s0.battingTeam === "Away 1XI" && s0.innings === 0 && s1.battingTeam === "Home 1XI" && s1.innings === 1 && s1.id === undefined);
 ok("the other innings of a note", mirrorOf(note).battingTeam === "Home 1XI" && mirrorOf(note).squad[0].id === "h1");
+ok("the toss is asked again: a log sent, and one kept on this phone", tossToAsk([back, [note]]) && tossToAsk([[], [note]]) && !tossToAsk([chosen, [note]]));
+ok("nobody is in between: no line on the list, no board on Today", summarise({ id: "m" }, { events: [back, [note]] }).lines.length === 0 && boardOfLog([back, [note]], { curIn: 0 }) === null
+  && summarise({ id: "m" }, { events: [chosen, [note]] }).lines.length === 2);
+const demo = demoMatch("Home 1XI").events, [opening] = demo;
+ok("the demonstration: the same rule, once its balls are taken back", openingSteps(demo, 0) === 0 && openingSteps([opening.slice(0, 3), demo[1]], 0) === 3);
+ok("...and its innings' closing too", closeToTakeBack([[...opening, id({ kind: "innings_end", reason: "declared", confirmed: {} }, "e")], demo[1]], 0) === 0);
 ok("its name", openingName(0) === "the toss" && openingName(1) === "starting the 2nd innings" && openingName(2, { superOver: true }) === "starting the super over");
 
 console.log(`\nOPENING BACK: ${pass} passed, ${fail} failed`);

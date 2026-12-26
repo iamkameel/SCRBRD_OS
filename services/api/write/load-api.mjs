@@ -19,6 +19,9 @@
  *                one transaction, one row per boy — all or nothing
  *     one:       { playerId, kind, onDate?, band | units, effort?, minutes?,
  *                  trainingSessionId?, supersedes? }
+ *   POST /api/load-entry/:id/take-back
+ *     a load on the wrong boy: the row is kept, marked with who and when, and
+ *     counts in no figure (load_entry_take_back(), db/229)
  *   POST /api/players/:id/consents/health
  *     { yes, version, guardianId?, formName?, formDate? }
  */
@@ -34,7 +37,7 @@ export const KINDS = Object.freeze(["nets", "training", "match_elsewhere"]);
 
 /** The stamp's refusals, by the word it raises; every other check violation is "refused". */
 const STAMP = new Set(["workload_monitoring_off", "unit_not_of_sport", "session_not_at_his_school",
-  "session_is_on_another_day", "load_entry_in_future", "supersedes_another_session", "no_date"]);
+  "session_is_on_another_day", "load_entry_in_future", "supersedes_another_session", "load_entry_taken_back", "no_date"]);
 
 /** @type {Record<string, number>} */
 const CONSENT_STATUS = {
@@ -147,6 +150,16 @@ export function loadRoutes({ pool, secret }) {
           return written;
         });
         res.json(group ? { rows: out } : out[0]);
+      } catch (/** @type {any} */ e) { fail(res, e); }
+    },
+
+    // POST /api/load-entry/:id/take-back — kept, marked, and in no figure.
+    takeBack: async (/** @type {ApiRequest} */ req, /** @type {ApiResponse} */ res) => {
+      try {
+        const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+          (await client.query(`select * from load_entry_take_back($1)`, [req.params.id])).rows[0]);
+        if (!out?.ok) throw err(out?.reason || "refused", { no_such_entry: 404, not_permitted: 403 }[/** @type {"no_such_entry"} */ (out?.reason)] ?? 409);
+        res.json({ ok: true });
       } catch (/** @type {any} */ e) { fail(res, e); }
     },
 

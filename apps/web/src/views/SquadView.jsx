@@ -14,6 +14,7 @@ import { cockpitGate } from "../lib/cockpit.js";
 import { clockWords } from "../lib/corrections.js";
 import { useOnline } from "../lib/useOnline.js";
 import { LoadSentence } from "../ui/loadChip.jsx";
+import { RecordLoad } from "./loadentry.jsx";
 import { readStateFor } from "../lib/readState.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
@@ -550,7 +551,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         )}
         {sideEmpty&&(
           <div data-testid="squad-empty" style={{display:"grid",gap:T.space.md}}>
-            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>No players in this side yet</p>
+            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>{PLAYERS.length===0&&!addButton?"No player is shown to this account. A side's names are for its coaches, its families and the school's office.":"No players in this side yet"}</p>
             {addButton}
           </div>
         )}
@@ -582,6 +583,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               <LoadSentence testid="squad-load-sentence"/>
               {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
             </div>}
+            {team&&!sideEmpty&&<RecordLoad key={`load:${team}`} role={role} players={players}/>}
             {/* At a desk the office's leavers sit under the list, and the side's own business under them (slice 28). */}
             {desk&&<div style={{display:"grid",gap:T.space.xl,minWidth:0}}>{leaving}{business}</div>}
           </div>

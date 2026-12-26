@@ -195,6 +195,7 @@ export const SIGN_IN_REFUSALS = {
   // child does not also confirm whose Google account opens hers.
   // db/215 (Kameel, 24 Dec 2026): the principal and the director of sport may, too.
   guardian_link_yours:    [403, "You listed this parent, so somebody else lets her in: the principal, the director of sport or a colleague at the office."],
+  guardian_address_yours: [403, "You corrected this parent's email address, so somebody else lets her in: the principal, the director of sport or a colleague at the office."],
   guardian_own_family:    [403, "This parent is linked to your own child, so you don't answer for them. Ask somebody who isn't family: a colleague at the office, the principal or the director of sport."],
   sign_in_removed_by_you: [403, "You removed a sign-in from this account, so somebody else confirms the next one: a colleague at the office or, for a parent, the principal or the director of sport."],
   guardian_has_sign_in:   [409, "This parent already signs in with a Google account. She can add another herself, on Me. If she has lost the first, the office removes it, and then somebody who did not list her confirms this one."],
@@ -220,6 +221,13 @@ export const SIGN_IN_REFUSALS = {
   name_unchanged:         [422, "That is already the name on record."],
   name_changed:           [409, "Somebody else has changed this name since you opened it. Check the name on record, and save again if yours is right."],
   name_in_use:            [409, "There is already somebody with that name here. Say why, and save again."],
+  // db/230: an address put right before anybody signs in.
+  cannot_correct_your_own:[403, "You cannot change your own email address here. Ask a colleague at the office."],
+  has_signed_in:          [409, "This account has signed in, so its email address stays. They can add another Google account themselves, under Ways to sign in on Me. If they can't get in any more, they sign in with the right address and ask to join the school from there; then disable this account."],
+  email_invalid:          [422, "That doesn't look like an email address. Check it."],
+  address_unchanged:      [422, "That is already the address on record."],
+  address_changed:        [409, "Somebody else has changed this address since you opened it. Check the one on record, and save again if yours is right."],
+  address_in_use:         [409, "That address is already on another account, so it can't go on this one. Check the spelling. If it is right, they may have signed in with it already: they can ask to join the school from there, and this account can be disabled."],
   // D21: a dead token's holder is told the same for every reason (db/85).
   session_revoked:        [401, "You were signed out. Sign in again."],
   refused:                [409, "The database refused this."],
@@ -245,6 +253,14 @@ export const RENAME_REFUSALS = {
   not_permitted:   `You cannot change this person's name here. ${WHO_RENAMES}`,
   superadmin_only: "This account belongs to the platform. Only SCRBRD can change its name.",
   other_school:    "This person also holds a role at another school, so only SCRBRD can change the name. Ask SCRBRD to correct it.",
+};
+
+/** The same, for an address (db/230): whoever corrects the name corrects the address. @type {Record<string, string>} */
+const ADDRESS_REFUSALS = {
+  not_permitted:   `You cannot change this person's email address here. ${WHO_RENAMES}`,
+  superadmin_only: "This account belongs to the platform. Only SCRBRD can change its address.",
+  other_school:    "This person also holds a role at another school, so only SCRBRD can change the address. Ask SCRBRD to correct it.",
+  office_only:     "This is a pupil's account. The school office or the principal corrects its address.",
 };
 
 /**
@@ -443,6 +459,27 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
       const { rows: [r] } = await client.query(`select * from account_rename_preview($1)`, [idOf(req)]);
       if (!r?.ok) return { ok: false, reason: r?.reason, detail: RENAME_REFUSALS[r?.reason] };
       return { ok: true, name: r.name, sheets: r.sheets };
+    }),
+
+    // GET /api/auth/users/:id/email — the address on record, for the form (db/230
+    // account_address_preview()). Refused as the act is: an account that has
+    // signed in is not changed, and is told what to do instead.
+    emailPreview: signedIn(async (req, client) => {
+      const { rows: [r] } = await client.query(`select * from account_address_preview($1)`, [idOf(req)]);
+      if (!r?.ok) return { ok: false, reason: r?.reason, detail: ADDRESS_REFUSALS[r?.reason] };
+      return { ok: true, email: r.email, parent: r.parent, checked: r.checked };
+    }),
+
+    // POST /api/auth/users/:id/email { email, from } — a mistyped address on an
+    // account nobody has signed in to (db/230 account_address_correct()), which
+    // decides who may, stops the old one everywhere, undoes the check of a
+    // parent's link and keeps the record.
+    correctEmail: signedIn(async (req, client) => {
+      const { rows: [r] } = await client.query(`select * from account_address_correct($1, $2, $3)`,
+                                               [idOf(req), typeof req.body?.email === "string" ? req.body.email : null,
+                                                typeof req.body?.from === "string" ? req.body.from : null]);
+      if (!r?.ok) return { ok: false, reason: r?.reason, detail: ADDRESS_REFUSALS[r?.reason] };
+      return { ok: true, email: r.email, was: r.was, parent: r.parent, lines: r.lines, unchecked: r.unchecked, unread: r.unread };
     }),
 
     // POST /api/auth/users/:id/name { name, from, reason? } — `from` is the

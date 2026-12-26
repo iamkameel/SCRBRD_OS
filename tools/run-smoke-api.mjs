@@ -401,6 +401,8 @@ const WALKS = [
 // browser-innings-end scores an innings to its end, which nothing else does:
 // browser-sync taps four deliveries of twenty overs, so the review gate between
 // the last ball and a closed innings was never exercised end to end.
+// The role tour takes an hour and a half, so it is cut into parts of about 400 s.
+const ROLE_TOUR = Array.from({ length: 14 }, (_, i) => `browser-role-tour:${i + 1}/14`);
 const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-dossier", "browser-handover", "browser-handover-offline", "browser-innings-end", "browser-quarantine", "browser-drs", "browser-dismissals", "browser-discipline", "browser-support", "browser-seasons", "browser-rulebook", "browser-duties", "browser-fixture-create", "browser-put-right", "browser-match-officials", "browser-held", "browser-toss", "browser-offline-undo", "browser-dayof",
   // SCRBRD-082 / SCRBRD-084: the Post-Match Report and the Season Awards tab.
   "browser-report", "browser-awards", "browser-grounds",
@@ -674,6 +676,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-injuries",
   // Stitch slice 33: Training as Schedule, Drills and Register, with the DD-19 load chip.
   "browser-training",
+  // Put right where the person stands (db/230): a training session, by its coach at 390.
+  "browser-put-right-here",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
   // league pre-filled from its conditions; the pad's words; the bowled after
   // a no-ball standing where the league says no free hit.
@@ -787,7 +791,7 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // likeliest slips in all three ways of scoring at 390, each with its way back on
   // the screen, saying what it takes back, and the book as it was after one tap.
   "browser-slips",
-  // The toss confirmed wrong, and the 2nd innings started too soon (25 Dec 2026).
+  // The toss confirmed wrong, and the 2nd innings started too soon (25 Dec 2026): a fixture, a Pilot Match and the demonstrations.
   "browser-opening-back",
   // The first run, slice 3a (EXPERIENCE_PASS §2.2–§2.8; Q6, Q13): the home
   // page's first screen in each state of the public read (the live board and its
@@ -902,6 +906,16 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // outcome and its effect where the next role reads it, the public page and
   // every view agreeing on the result, and matchday-check ready at the end.
   "browser-matchday-kit"];
+/** THE TOUR, a set of its own (`--tour`): CI runs it at night and by hand, never on a pull request, where its fourteen
+ *  parts added about twenty minutes to each browser group. tools/check-doors.mjs still runs on every one. */
+const TOUR_WALKS = [
+  // Every role in packages/policy/src/roles.mjs, signed in at 390 and walked
+  // through every screen, tab and first row its menu gives it, with something
+  // to do; what it presses is answered by a copy of the database. "walk:i/n"
+  // is the walk run for that part of its roles, so the shards can share it.
+  ...ROLE_TOUR];
+/** A walk's file and what it is handed: "browser-role-tour:1/14" is smoke-browser-role-tour.mjs with "1/14". */
+const fileOf = (/** @type {string} */ walk) => walk.split(":")[0];
 
 // Walks that need no database, run by `pnpm smoke` instead. Named here only so
 // the completeness check below knows they are accounted for.
@@ -920,7 +934,7 @@ const BY_HAND = ["demo-cast", "browser-panel-sweep"];
 const onDisk = readdirSync("tools")
   .filter((f) => /^smoke.*\.mjs$/.test(f))
   .map((f) => f.replace(/^smoke-?/, "").replace(/\.mjs$/, ""));
-const known = new Set([...WALKS, ...BROWSER_WALKS, ...NO_DB, ...BY_HAND]);
+const known = new Set([...WALKS, ...BROWSER_WALKS, ...TOUR_WALKS.map(fileOf), ...NO_DB, ...BY_HAND]);
 const unlisted = onDisk.filter((n) => !known.has(n));
 if (unlisted.length) {
   console.error(`\n✗ smoke walks exist that nothing runs: ${unlisted.map((n) => `smoke-${n}`).join(", ")}`);
@@ -956,17 +970,23 @@ const WEIGHTS = {
   "browser-field-tap": 400,
   // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
   "browser-whole-match": 220,
+  // Not yet measured on CI: 5,670 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
+  ...Object.fromEntries(ROLE_TOUR.map((w) => [w, 400])),
   // Not yet measured on CI: locally, 25 Dec 2026.
   "browser-names-apart": 120,
   // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
   "browser-training": 50,
+  "browser-put-right-here": 60,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,
   "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
   "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
   "browser-safeguarding": 50, "browser-playing-conditions": 50,
   "browser-innings-end": 40, "browser-toss": 40, "browser-dayof": 40,
-  "browser-opening-back": 250,
+  // Not yet measured on CI: 209 s locally, with the Pilot Match and the check book (25 Dec 2026).
+  "browser-self-send": 260,
+  // 250 on a fixture, and 160 s locally for the Pilot Match and the demonstrations (25 Dec 2026).
+  "browser-opening-back": 420,
   "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
   "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
   "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,
@@ -992,11 +1012,11 @@ const API_WEIGHTS = {
   "rating": 22, "summary": 22, "workload": 22,
 };
 /** @type {(pool: string[]) => (w: string) => number} */
-const weightIn = (pool) => (pool === BROWSER_WALKS
+const weightIn = (pool) => (pool !== WALKS
   ? (w) => /** @type {Record<string, number>} */ (WEIGHTS)[w] ?? DEFAULT_COST
   : (w) => API_WEIGHTS[w] ?? API_DEFAULT_COST);
 /** @type {[string, Record<string, number>, string[]][]} */
-const weightTables = [["WEIGHTS", WEIGHTS, BROWSER_WALKS], ["API_WEIGHTS", API_WEIGHTS, WALKS]];
+const weightTables = [["WEIGHTS", WEIGHTS, [...BROWSER_WALKS, ...TOUR_WALKS]], ["API_WEIGHTS", API_WEIGHTS, WALKS]];
 for (const [name, table, set] of weightTables) {
   const stale = Object.keys(table).filter((w) => !set.includes(w));
   if (stale.length) {
@@ -1030,6 +1050,7 @@ function shardOf(walks, i, n, weightOf) {
 // the separator; npm eats it). It is noise from the caller, not a walk name.
 let args = process.argv.slice(2).filter((a) => a !== "--");
 const wantBrowser = args.includes("--browser");
+const wantTour = args.includes("--tour");
 const listOnly = args.includes("--list");
 const noVerify = args.includes("--no-rls-verify");
 let shard = null;
@@ -1048,15 +1069,16 @@ let shard = null;
     args = args.filter((_, k) => k !== at && !(spaced && k === at + 1));
   }
 }
-const only = args.filter((a) => a !== "--browser" && a !== "--list" && a !== "--no-rls-verify");
-const pool = wantBrowser ? BROWSER_WALKS : WALKS;
+const only = args.filter((a) => a !== "--browser" && a !== "--tour" && a !== "--list" && a !== "--no-rls-verify");
+const pool = wantTour ? TOUR_WALKS : wantBrowser ? BROWSER_WALKS : WALKS;
 const weightOf = weightIn(pool);
-if (only.some((o) => !pool.includes(o))) {
-  console.error(`✗ unknown walk: ${only.filter((o) => !pool.includes(o)).join(", ")}`);
+const named = (/** @type {string} */ o) => pool.some((w) => w === o || fileOf(w) === o);
+if (only.some((o) => !named(o))) {
+  console.error(`✗ unknown walk: ${only.filter((o) => !named(o)).join(", ")}`);
   process.exit(1);
 }
 const slice = shard ? shardOf(pool, shard.i, shard.n, weightOf) : pool;
-const run = only.length ? slice.filter((w) => only.includes(w)) : slice;
+const run = only.length ? slice.filter((w) => only.includes(w) || only.includes(fileOf(w))) : slice;
 
 // One walk per line on stdout, the slice's weight on stderr, nothing run.
 if (listOnly) {
@@ -1127,7 +1149,7 @@ for (const walk of run) {
     allPass = false; summary.push({ walk, ok: false, passed: 0 });
     continue;
   }
-  const r = sh("node", [`tools/smoke-${walk}.mjs`], walkLimitMs(walk));
+  const r = sh("node", [`tools/smoke-${fileOf(walk)}.mjs`, ...walk.split(":").slice(1)], walkLimitMs(walk));
   const hung = r.error?.code === "ETIMEDOUT" || (r.status === null && r.signal === "SIGKILL");
   const out = (r.stdout || "") + (r.stderr || "") + (hung ? `\n✗ ${walk} did not finish in ${walkLimitMs(walk) / 60e3} minutes, and was stopped\n` : "");
   const m = out.match(/(\d+) passed, (\d+) failed/);

@@ -476,6 +476,21 @@ try {
   await sq.page.waitForTimeout(400);
   ok("Staff at 390 wide has no sideways scroll", await noSideways(sq.page));
   const staffPhone = await floors(sq.page, '[data-testid="staff-view"]');
+  // On a phone School > People opens on who there is to chase, and a search; everybody else is one tap away.
+  const tall = () => sq.page.evaluate(() => document.querySelector('[data-testid="os-main"]').scrollHeight);
+  const folded = await tall();
+  ok("on a phone the staff are folded away behind one button that counts them", await sq.page.locator('[data-testid="staff-card"]').count() === 0 && /\(\d+\)/.test(await tid(sq.page, "staff-everyone").innerText().catch(() => "")));
+  const lines = await sq.page.locator('[data-testid^="clearance-row-"]').allInnerTexts();
+  ok("...the register opens on people with something to chase, six at most", lines.length > 0 && lines.length <= 6 && lines.every((t) => /missing|expired|taken off|runs out soon/.test(t)), lines.join(" | "));
+  await tid(sq.page, "clearance-everybody").click({ timeout: 5000 });
+  ok("...one tap shows everybody on it", await sq.page.locator('[data-testid^="clearance-row-"]').count() > lines.length);
+  await tid(sq.page, "staff-find").fill("wyk");
+  const foundNames = await sq.page.locator('[data-testid="staff-name"]').allInnerTexts();
+  ok("...a search finds one person by name", foundNames.length === 1 && /van Wyk/.test(foundNames[0]), foundNames.join());
+  await tid(sq.page, "staff-find").fill("");
+  await tid(sq.page, "staff-everyone").click({ timeout: 5000 });
+  ok("...and everybody is one tap away", await sq.page.locator('[data-testid="staff-card"]').count() === shownNames.length);
+  ok("...and the whole page stays under 9,500 px (it was 20,000 and more)", folded < 9500, `${folded}px`);
   ok("...and is on the floors", staffPhone.small.length === 0 && staffPhone.taps.length === 0, staffPhone.small.concat(staffPhone.taps).slice(0, 5).join(" | "));
   ok("no console errors on Staff", sq.errors.length === 0, sq.errors.join(" | "));
   await sq.ctx.close();

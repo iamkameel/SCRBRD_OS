@@ -1,6 +1,7 @@
 {
   "about": "Each GET route that kept something shut for a person who has not passed the second sign-in step (db/209): the capabilities, the roles it happened to, and the component that says so on the screen (null until one does). Written by tools/smoke-second-step.mjs --write; the walk fails when it differs.",
   "routes": [
+    {"route":"/api/auth/users/:id/email","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountemail.jsx#CorrectEmailButton"},
     {"route":"/api/auth/users/:id/name","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountname.jsx#RenameSheet"},
     {"route":"/api/auth/users/:id/preview","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountactive.jsx#AccountSheet"},
     {"route":"/api/auth/users/:id/sign-ins","covered":["user.invite"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/accountsignins.jsx#SignInsSheet"},

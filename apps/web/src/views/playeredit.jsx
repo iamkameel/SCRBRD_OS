@@ -59,6 +59,7 @@ import { PublicNameStaff } from "./publicname.jsx";
 import { GuardianLinks } from "./guardianlink.jsx";
 import { FamilyLinks, mayFamilyLinks } from "./familylinks.jsx";
 import { LinkedByOffice } from "./parentLinks.jsx";
+import { officeHolds } from "../lib/session.js";
 import { OfficeOwnSignIn } from "./ownsignin.jsx";
 import { RecordLeaving } from "./playerleave.jsx";
 import { AfterCorrectionRows } from "./afteracorrection.jsx";
@@ -119,9 +120,9 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
         </div>
       )}
       {mayFamilyLinks(role) && <FamilyLinks role={role} player={player}/>}
-      {(holdsCapability(role, "guardian.link.manage") || holdsCapability(role, "safeguarding.concern.read")) && <LinkedByOffice player={player}/>}
+      {(officeHolds("guardian.link.manage") || holdsCapability(role, "safeguarding.concern.read")) && <LinkedByOffice player={player}/>}
       {holdsCapability(role, "guardian.link.manage") && <GuardianLinks role={role} player={player}/>}
-      {holdsCapability(role, "guardian.link.manage") && <OfficeOwnSignIn player={player}/>}
+      {officeHolds("guardian.link.manage") && <OfficeOwnSignIn player={player}/>}
       {mayPublicName(role) && <PublicNameStaff player={player}/>}
       {mayManage && <RecordLeaving key={`leave-${player.id}`} role={role} player={player} onLeft={onLeft}/>}
     </div>
@@ -261,10 +262,11 @@ function CaptureBirthday({ role, player }) {
 /**
  * The school office's three capabilities together (db/172's
  * player_born_office(), which the server asks again): the principal, the
- * director of sport and the sports administrator each lack one of them.
+ * director of sport and the sports administrator each lack one of them, and
+ * SCRBRD's own people are no school's office (lib/session.js officeHolds()).
  */
 export function mayCorrectBirthday(role) {
-  return signedIn() && ["player.profile.manage", "player.identity.read", "guardian.link.manage"]
+  return signedIn() && officeHolds("guardian.link.manage") && ["player.profile.manage", "player.identity.read", "guardian.link.manage"]
     .every((c) => holdsCapability(role, c));
 }
 

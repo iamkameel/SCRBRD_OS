@@ -474,12 +474,13 @@ export const READ_QUERIES = {
                   t.decision as toss_decision,
                   bats_first(t.won_by, t.decision) as bats_first,
                   t.called_at as toss_at,
-                  g.name as ground,
+                  -- The ground's row is read under facility.read. Whoever reads the
+                  -- fixture without it (an umpire, a scorer, a visiting family, a driver on
+                  -- his own trip) gets the name alone (db/229).
+                  coalesce(g.name, case when m.ground_id is not null then fixture_ground_name(m.id) end) as ground,
                   m.ground_id as ground_id,
-                  -- WHETHER a ground is set, apart from its name: the ground
-                  -- row is read under facility.read, which a scorer does not
-                  -- hold, so for him the name is null on every fixture. The
-                  -- scorer's home (GA-I13) must not read that as "no ground".
+                  -- WHETHER a ground is set, apart from its name: a name not given
+                  -- must not read as "no ground".
                   (m.ground_id is not null) as has_ground,
                   -- SCORER_MISSING D5 (db/195): an hour after the start, no ball
                   -- and no pen: "No live score for this match". Never why.
@@ -1020,6 +1021,16 @@ export const READ_QUERIES = {
     // end_a_name/end_b_name: the strip's two named ends, both or neither.
     text: `select id, school_id, name, surface, parent_id, end_a_name, end_b_name
              from ground
+            where retired_at is null
+            order by name`,
+  },
+  // The ones a school stopped using (db/230), for whoever may bring one back: in no list anybody chooses from.
+  grounds_retired: {
+    text: `select id, school_id, name, retired_at
+             from ground
+            where retired_at is not null
+              and app_can('facility.manage', school_id, '*', '00000000-0000-0000-0000-000000000000'::uuid,
+                          '00000000-0000-0000-0000-000000000000'::uuid)
             order by name`,
   },
 
@@ -1031,7 +1042,10 @@ export const READ_QUERIES = {
   training: {
     text: `select t.id, t.school_id, t.team_code, t.title, t.starts_at,
                   t.duration_min, t.venue, t.session_type, t.drills, t.notes,
-                  t.cancelled, c.name as coach_name
+                  t.cancelled, c.name as coach_name,
+                  -- whether this reader may move or cancel it: the update policy's own question
+                  app_can('team.manage', t.school_id, t.team_code, '00000000-0000-0000-0000-000000000000'::uuid,
+                          '00000000-0000-0000-0000-000000000000'::uuid) as may_change
              from training_session t
              left join coach c on c.id = t.coach_id
             order by t.starts_at`,
@@ -1651,7 +1665,7 @@ export const READ_QUERIES = {
              (case when my_feature_enabled('training')
                    then (select count(*)::int from training_session
                           where starts_at >= date_trunc('week', now())
-                            and starts_at <  date_trunc('week', now()) + interval '7 days')
+                            and starts_at <  date_trunc('week', now()) + interval '7 days' and not cancelled)
               end)                                                        as sessions_this_week,
              (select count(*)::int from match where status = 'scheduled') as upcoming_matches,
              (select count(*)::int from match)                            as scope_matches,
@@ -2107,15 +2121,15 @@ export const READ_QUERIES = {
    *
    * Scoped through the fixture like the officials and the conditions, so a
    * team-scoped coach sees their own side's transport. The driver's name comes
-   * through a join to app_user, which is itself row-scoped — a reader who may
-   * not see the driver's account gets the trip without the name rather than no
-   * trip, because knowing a bus is arranged is the useful half.
+   * from his account where the reader may read that, and otherwise from
+   * trip_driver_name() (db/229): his name alone, to whoever may read the trip.
    */
   trips: {
     text: `select t.id, t.match_id, t.school_id,
                   t.vehicle_id, v.registration, v.description as vehicle_description,
                   v.capacity, v.kind,
-                  t.driver_id, du.name as driver_name,
+                  t.driver_id,
+                  coalesce(du.name, case when t.driver_id is not null then trip_driver_name(t.id) end) as driver_name,
                   t.depart_at, t.return_at, t.pickup, t.seats_taken, t.notes,
                   t.departed_at, t.arrived_at, t.cancelled_at,
                   t.arranged_at,
@@ -2390,6 +2404,15 @@ export const READ_QUERIES = {
    * Nothing here is filtered a second time; if a row comes back, the function
    * decided this person may have it.
    */
+  /** Why that list is or isn't there (db/229 trip_manifest_state()): a word, two counts and a day, never a name. */
+  trip_manifest_state: {
+    text: `select state, on_sheet, nobody_to_ring, opens_on from trip_manifest_state($1::uuid)`,
+    params: q => [req(q, "tripId")],
+  },
+  /** Who may be named on a bus: the live drivers of the schools whose buses the caller books (db/229). */
+  school_drivers: {
+    text: `select school_id, id, name from school_drivers() order by name, id`,
+  },
   trip_contacts: {
     text: `select player_id, full_name, priority, name, relationship,
                   phone, phone_alt, email, note, school_id
@@ -2521,6 +2544,25 @@ export const READ_QUERIES = {
   load: {
     text: `select * from load_summary($1::uuid, coalesce($2::text, 'cricket'))`,
     params: q => [req(q, "playerId"), q?.sport || null],
+  },
+
+  /*
+   * WHAT THE STAFF RECORDED, to put right: the last fortnight's standing entries
+   * (a corrected one is not among them; one taken back is, marked so) of the boys the caller may record a load
+   * for. load_entry's own policy bounds it (player.workload.read, per boy); the
+   * write is asked as well, so a parent, who reads her son's load, gets none. By
+   * id: the screen has the names it may show. Level 2, not logged, as `load`.
+   */
+  load_entries: {
+    text: `select e.id, e.player_id, e.kind, e.on_date::text as on_date, e.band, e.units, e.rpe, e.minutes,
+                  (e.recorded_by = app_user_id()) as mine, (e.taken_back_at is not null) as taken_back
+             from load_entry e join player p on p.id = e.player_id
+            where e.recorded_as = 'staff' and e.training_session_id is null and e.on_date > sa_today() - 14
+              and app_can('player.workload.write', e.school_id, p.team_code, e.player_id, '00000000-0000-0000-0000-000000000000'::uuid)
+              and not exists (select 1 from load_entry n where n.supersedes = e.id)
+            order by e.on_date desc, e.recorded_at desc
+            limit 60`,
+    params: () => [],
   },
 
   /* His weekly totals for the chart, oldest first, with the 13- and 26-week means. */
@@ -4645,7 +4687,8 @@ function composeRatings(rows) {
 // "recognition" (db/142): the honours audit, joined into audit_log().
 // "dob" (db/172): every change to a boy's date of birth.
 // "name" (db/203): every correction of the name on an account, a pupil's by his initials.
-const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob", "name"]);
+// "address" (db/230): every email address put right before anybody signed in; a pupil's never said.
+const AUDIT_KINDS = new Set(["access", "scoring", "amendment", "scorebook", "support", "role", "duty", "recognition", "dob", "name", "address"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**

@@ -331,7 +331,17 @@ function SelfLifts({ upcoming }) {
   );
 }
 
-function LiftsForFixture({ match, upcoming, onPick, familySchool, office }) {
+/**
+ * Offers, seats and the office's counts, where lift clubs are on for this
+ * person. Off, they are not drawn and nothing is asked for: the server refuses
+ * every read of an arrangement (the day's own cards are never gated, db/76).
+ */
+function LiftsForFixture(props) {
+  const { features, ready } = useFeatures();
+  return !ready || isOff(features, "lift_club") ? null : <LiftsOnFixture {...props}/>;
+}
+
+function LiftsOnFixture({ match, upcoming, onPick, familySchool, office }) {
   const [nonce, setNonce] = useState(0);
   const [offers, setOffers] = useState([]);
   const [summary, setSummary] = useState([]);

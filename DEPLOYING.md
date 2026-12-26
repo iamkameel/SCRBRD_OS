@@ -5734,6 +5734,77 @@ lists 228 in `services/api/expected-migrations.json` goes after it. No app waits
 back,** nothing: the older API and app work with it.
 <!-- ── end db/228 ── -->
 
+<!-- ── db/229: where he is going, who drives, who is on the bus ── -->
+#### Where he is going, who drives, who is on the bus (db/229)
+
+`db/229_where_and_who_drives.sql` (#582). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
+
+- **The ground's name, and nothing else of it,** to whoever may read the fixture, a visiting boy
+  and his family included, and to the driver of a live trip to it.
+- **Whoever books a school's buses** is given its live drivers, by id and name, and names or
+  changes one on a booked trip until the bus has left. Whoever may read a trip, a parent
+  included, reads its driver's name.
+- **Who is on the bus** is `trip_contacts()`, unchanged: the same readers, the same days, the same
+  log. A new function says why there is no list: a word, two counts and a day, never a name.
+- **A booked trip put right** tells that side's families, boys and staff once of a new time, with
+  the old one beside it, and its driver by name of a new time or vehicle.
+- **A bus called off, and put back on,** by whoever books it, until it has left: the same people
+  are told once each way. Put back on, a driver who has left or whose clearance has lapsed is not on it.
+- **The return time after the bus has left,** by its driver or whoever books it, until six hours after
+  it was due back. The side is told once a change: "is now back at 18:30, it was 17:45".
+- **A bowling load on the wrong boy, taken back** by whoever recorded it or may record it for him. The
+  row is kept with who and when; `load_day`, which every figure of load reads, leaves it out.
+  `load_entry` gains two columns.
+- Six new functions for the application, two triggers on `trip` and one on `load_entry`, all pinned; one restrictive policy
+  on `notification`, so a bus's notice doesn't reach the school's other drivers. The view `load_day`
+  changes, and one existing function, `trip_vehicle_fits()`: a vehicle taken off the register no longer stops its trip being
+  called off. The file refuses to run over a body or a view it doesn't know. Its proof is db/99 §209.
+
+In this order:
+
+1. **Paste it after db/227 and db/228, as the schema owner, as one run.**
+   It needs nothing of db/228. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 229. It reads fixtures and trips
+   through the new functions, so it can't go before the paste.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The functions, the triggers and the policy can stay.
+<!-- ── end db/229 ── -->
+
+<!-- ── db/230: put right where the person stands ── -->
+#### Put right where the person stands (db/230)
+
+`db/230_put_right.sql` (#582). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
+
+- **A training session** can be cancelled, put back on, or moved to another day, time or place, by
+  whoever may schedule one for that side. The side is told once for each change, old and new, in a
+  notice that repeats nothing the coach wrote. One whose register is marked can be corrected and not
+  cancelled. A cancelled one takes no register and no load.
+- **A ground's name** can be corrected, and **a ground retired** or brought back, by whoever may add
+  one. Past matches keep it. One with a match or session still to come is not retired, and the refusal
+  names what is in the way. `ground` gains `retired_at` and `retired_by`.
+- **A mistyped email address** can be corrected on an account nobody has signed in to, by whoever may
+  correct the name on it; a pupil's by the office alone. The old address stops working at once: its
+  codes, a sign-in waiting to be confirmed, and its open lines on that school's two lists. An address
+  somebody already has is refused. For a parent, whoever corrected it neither confirms her first
+  sign-in nor checks her link. A link already checked goes back to waiting until a third person checks
+  it (not whoever made it, nor whoever corrected the address), and whoever had checked or read it is
+  told once. New table
+  `account_address_change`; the audit log gains "Email addresses"; the application may no longer write
+  `app_user.email` straight, as db/203 closed the name.
+- **Clearances.** Nobody records, corrects or takes off their own. A parent who offers to drive is on
+  the register for the three checks the school's lift policy asks of drivers, where it asks, and only
+  for whoever may write the register. One restrictive policy is added, `adult_clearance_family`.
+- Section 5 edits six functions in place (`guardian_signin_withheld`, `guardian_link_verify`,
+  `guardian_links_shown`, `guardian_links_unread_told`, `audit_log`, `clearance_register`) and stops if any is not the body
+  it was written against.
+- Its proof is db/99 §210; its walk is `browser-put-right-here`.
+
+**Paste it after db/229, as the schema owner, as one run, before the app that asks for it.** It can be
+pasted again. If db/229 or a later file edits one of those six functions, move the hash first. **To go back,** put the older API and app back. Bring back any retired ground first: the
+older app would offer it and be refused.
+<!-- ── end db/230 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

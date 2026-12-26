@@ -16,7 +16,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripProblem,
+  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripOffWords, returnAsk, returnInstant, returnOpen, boxTime, tripProblem,
   driversFor, unbookedFixtures, vehicleBody, vehicleLabel, vehicleProblem, vehiclesFor,
 } from "../src/lib/transportBook.js";
 
@@ -67,7 +67,7 @@ group("The trip form");
   ok("seats against the bus are the database's to refuse", tripProblem({ ...good, seatsTaken: "400" }) === null);
   const b = tripBody({ vehicleId: "v1", driverId: "", departAt: "2026-10-12T13:00", returnAt: "", pickup: "  ", seatsTaken: "" });
   ok("the body carries the vehicle and the departure as an instant", b.vehicleId === "v1" && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(b.departAt), JSON.stringify(b));
-  ok("the departure round-trips to the minute typed", new Date(b.departAt).getTime() === new Date("2026-10-12T13:00").getTime());
+  ok("the departure is the minute typed on the school's clock", new Date(b.departAt).getTime() === new Date("2026-10-12T13:00:00+02:00").getTime());
   ok("no driver, no return, no pick-up and no seats are left out, never sent as zero or empty", !("driverId" in b) && !("returnAt" in b) && !("pickup" in b) && !("seatsTaken" in b), JSON.stringify(b));
   const f = tripBody({ ...good, driverId: "d1", pickup: " Main gate " });
   ok("everything typed is sent", f.driverId === "d1" && f.pickup === "Main gate" && f.seatsTaken === 14 && typeof f.returnAt === "string");
@@ -97,17 +97,47 @@ group("Which fixtures are offered, and which vehicles");
   ];
   ok("only the host school's own vehicle in service can be named", vehiclesFor(vs, HIL).map((v) => v.id).join() === "1");
   const us = [
-    { id: "d1", name: "B Ngcobo", role: "driver", status: "active", school: HIL },
-    { id: "d0", name: "A Driver", role: "driver", status: "active", school: HIL },
-    { id: "d2", name: "Gone", role: "driver", status: "inactive", school: HIL },
-    { id: "d3", name: "Elsewhere", role: "driver", status: "active", school: WES },
-    { id: "c1", name: "A Coach", role: "coach", status: "active", school: HIL },
+    // Only live drivers come back at all: school_drivers(), db/99 §209 (driver).
+    { id: "d1", name: "B Ngcobo", school: HIL },
+    { id: "d0", name: "A Driver", school: HIL },
+    { id: "d3", name: "Elsewhere", school: WES },
   ];
-  ok("the drivers on offer are active driver accounts at the host school, in name order", driversFor(us, HIL).map((u) => u.id).join() === "d0,d1", driversFor(us, HIL).map((u) => u.id).join());
-  ok("a reader who may read no accounts is offered no driver, not an invented one", driversFor([], HIL).length === 0 && driversFor(undefined, HIL).length === 0);
+  ok("the drivers on offer are the host school's, in name order", driversFor(us, HIL).map((u) => u.id).join() === "d0,d1", driversFor(us, HIL).map((u) => u.id).join());
+  ok("a reader given no drivers is offered no driver, not an invented one", driversFor([], HIL).length === 0 && driversFor(undefined, HIL).length === 0);
   ok("a vehicle's line says its seats and its cover", vehicleLabel({ reg: "KZN 482 GP", description: "Quantum", capacity: 22, coverState: "current" }) === "KZN 482 GP, Quantum · 22 seats · cover current");
   ok("a lapse is said before the booking", /lapsed/.test(vehicleLabel({ reg: "X", capacity: 5, coverState: "expired" })));
   ok("...and an unrecorded date is not called current", /not recorded/.test(vehicleLabel({ reg: "X", capacity: 5, coverState: "unknown" })));
+}
+
+group("A booked trip put right");
+{
+  const trip = { vehicleId: "v1", reg: "OLD 1", departAt: "2099-01-05T06:00:00.000Z", returnAt: "2099-01-05T15:00:00.000Z", driverId: "d1" };
+  const f = { vehicleId: "v1", departAt: boxTime(trip.departAt), returnAt: boxTime(trip.returnAt) };
+  ok("an instant is in the box on the school's clock, whatever the phone's", f.departAt === "2099-01-05T08:00", f.departAt);
+  ok("nothing different sends nothing", Object.keys(tripChange(f, trip)).length === 0);
+  const early = tripChange({ ...f, departAt: "2099-01-05T07:30" }, trip);
+  ok("a new time sends that time alone", JSON.stringify(early) === JSON.stringify({ departAt: "2099-01-05T05:30:00.000Z" }), JSON.stringify(early));
+  const words = tripChangeWords(early, trip, null);
+  ok("...and says the new, the old and who is told", /It leaves .*07:30 \(it was .*08:00\)/.test(words) && /families, its boys and its staff are told once/.test(words) && /so is the driver/.test(words), words);
+  const van = tripChange({ ...f, vehicleId: "v2" }, trip);
+  ok("a new vehicle sends the vehicle alone, and only the driver is told", JSON.stringify(van) === '{"vehicleId":"v2"}' && /The vehicle is NEW 2 \(it was OLD 1\)\. Only the driver is told\.$/.test(tripChangeWords(van, trip, "NEW 2")), tripChangeWords(van, trip, "NEW 2"));
+  ok("...or nobody, where no driver is named", /nobody is told/.test(tripChangeWords(van, { ...trip, driverId: null }, "NEW 2")));
+  const open = tripChange({ ...f, returnAt: "" }, trip);
+  ok("a return time taken off is sent as none", open.returnAt === null && /no time to be back yet \(it was/.test(tripChangeWords(open, trip, null)));
+}
+
+group("A bus called off, and the time it is back");
+{
+  const trip = { departAt: "2026-03-07T06:00:00Z", returnAt: "2026-03-07T15:45:00Z", departedAt: "2026-03-07T06:05:00Z", driverId: "d1", state: "under_way" };
+  const at = (iso) => new Date(iso).getTime();
+  ok("calling off says when it was to leave, and who is told", /^Call this bus off\? It was to leave .*08:00\. The side's families, its boys and its staff are told once, and so is the driver\./.test(tripOffWords(true, trip)), tripOffWords(true, trip));
+  ok("putting it back on says when it leaves", /^Put this bus back on\? It leaves .*08:00\. .*told once\.$/.test(tripOffWords(false, { ...trip, driverId: null })), tripOffWords(false, { ...trip, driverId: null }));
+  const ask = returnAsk("2026-03-07T18:30", trip, at("2026-03-07T15:50:00Z"));
+  ok("the time it is back is asked with the time it was", /back .*18:30, it was .*17:45\?/.test(ask.text ?? ""), JSON.stringify(ask));
+  ok("...on the school's clock", returnInstant("2026-03-07T18:30") === "2026-03-07T16:30:00.000Z");
+  ok("the same time, a time gone by and no time are said so", ["2026-03-07T17:45", "2026-03-07T17:00", ""].every((v) => returnAsk(v, trip, at("2026-03-07T15:50:00Z")).problem));
+  ok("it moves from the bus leaving to six hours after it was due", returnOpen(trip, at("2026-03-07T21:45:00Z")) && !returnOpen(trip, at("2026-03-07T21:46:00Z")) && !returnOpen({ ...trip, departedAt: null }, at("2026-03-07T15:00:00Z")) && !returnOpen({ ...trip, state: "cancelled" }, at("2026-03-07T15:00:00Z")));
+  ok("...or eighteen after it left, where no time was given", returnOpen({ ...trip, returnAt: null }, at("2026-03-08T00:05:00Z")) && !returnOpen({ ...trip, returnAt: null }, at("2026-03-08T00:06:00Z")));
 }
 
 group("Every refusal has words");

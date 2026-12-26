@@ -135,11 +135,12 @@ const WHY = {
   toss_locked: "The toss on SCRBRD is not the one answered on this phone, so nothing was sent.",
   toss_conflict: "The toss on SCRBRD is not the one answered on this phone, so nothing was sent.",
   not_yours: "Someone else scored these, or nobody was signed in, so they do not go by themselves.",
+  theirs: "Someone else scored these. They go when that person signs in on this phone.",
   first_time: "SCRBRD does not have this match yet.",
   review: "Another phone scored this match too, so some balls went for someone to check.",
 };
 /** What a person reads about balls that wait for him. @param {string} why */
-export const whyWords = (why) => (WHY[why] ?? "SCRBRD did not take these.") + " Open the pad to settle it.";
+export const whyWords = (why) => (WHY[why] ?? "SCRBRD did not take these.") + (why === "theirs" ? "" : " Open the pad to settle it.");
 
 /** What stopped a match on this phone, in words, or null. @param {{matchId: string, checkBook?: boolean}} it */
 export const whyOfItem = (it) => { const w = whyWaits(it.checkBook ? `${it.matchId}#check` : it.matchId); return w ? whyWords(w) : null; };

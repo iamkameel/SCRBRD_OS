@@ -29,6 +29,7 @@ const err = (/** @type {string} */ code, status = 400) => Object.assign(new Erro
 const KINDS = ["police_clearance", "child_protection", "first_aid", "driving_permit", "coaching_accreditation",
                "sexual_offences_register", "safeguarding_awareness", "dso_training", "good_standing_declaration",
                "safeguarding_acknowledgement", "references_checked"];
+const OWN = "You can't record, correct or take off your own checks. The principal, the director of sport, the safeguarding officer or a colleague at the office does it.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isoDate = (/** @type {unknown} */ v, /** @type {string} */ code) => {
   if (v == null || String(v).trim() === "") return null;
@@ -48,6 +49,8 @@ export function clearanceRoutes({ pool, secret }) {
       // its message names which.
       if (e.code === "23514") return res.status(422).json({ error: "invalid_clearance", detail: e.message });
       if (e.code === "23503") return res.status(404).json({ error: "no_such_person" });
+      // db/230: a check is somebody else's word, so nobody writes their own.
+      if (e.constraint === "adult_clearance_not_own") return res.status(403).json({ error: "own_clearance", detail: OWN });
       const status = e.code === "42501" ? 403 : (e.status || 500);
       res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
     }

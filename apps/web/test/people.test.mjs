@@ -418,12 +418,20 @@ group("One account list: Settings' People draws this list, with what its table h
 
   const adult = { id: "a", email: "coach@example.invalid", school: "s1" };
   const pupil = { id: "p", email: null, school: "s1" };
-  ok("Sign-in code: signed in, may issue codes, and an email given", mayIssueCode(adult, { live: true, canInvite: true }) === true);
-  ok("...not on a pupil's row drawn without his email (db/118, db/122 §1d)", mayIssueCode(pupil, { live: true, canInvite: true }) === false);
-  ok("...not signed out (the demonstration)", mayIssueCode(adult, { live: false, canInvite: true }) === false);
-  ok("...not for a reader who may not issue codes", mayIssueCode(adult, { live: true, canInvite: false }) === false);
-  ok("...not on his own row (nobody issues himself a code)", mayIssueCode(adult, { live: true, canInvite: true, self: "a" }) === false);
-  ok("...not on a guardian's row: she signs in with Google (db/198)", mayIssueCode({ ...adult, roles: [{ role: "guardian", state: "live" }] }, { live: true, canInvite: true }) === false);
+  const as = (/** @type {string} */ role, school = "s1", id = "me") => ({ user: { id }, assignments: [{ role, school }] });
+  const office = as("schooladmin"), held = (/** @type {string} */ role, state = "live") => ({ ...adult, roles: [{ role, state, school: "s1" }] });
+  ok("Sign-in code: signed in, may issue codes, and an email given", mayIssueCode(adult, { live: true, me: office }) === true);
+  ok("...not on a pupil's row drawn without his email (db/118, db/122 §1d)", mayIssueCode(pupil, { live: true, me: office }) === false);
+  ok("...not signed out (the demonstration)", mayIssueCode(adult, { live: false, me: office }) === false);
+  ok("...not for a reader who may not issue codes", mayIssueCode(adult, { live: true, me: as("principal") }) === false);
+  ok("...not on his own row (nobody issues himself a code)", mayIssueCode(adult, { live: true, me: as("schooladmin", "s1", "a") }) === false);
+  ok("...not on a guardian's row: she signs in with Google (db/198)", mayIssueCode(held("guardian"), { live: true, me: office }) === false);
+  const dos = as("directorofsport");
+  ok("...a director: on a coach he could appoint, not on a spectator he could not (login_code_issue() asks the same)",
+     mayIssueCode(held("coach"), { live: true, me: dos }) === true && mayIssueCode(held("spectator"), { live: true, me: dos }) === false
+     && mayIssueCode(held("spectator"), { live: true, me: office }) === true);
+  ok("...nor on an account that is switched off, nor at another school",
+     mayIssueCode({ ...held("coach"), status: "inactive" }, { live: true, me: office }) === false && mayIssueCode(held("coach"), { live: true, me: as("schooladmin", "s2") }) === false);
   const box = (issued) => renderToStaticMarkup(h(IssuedCodeModal, { issued, onClose() {} })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const no = box({ code: null, refused: true, name: "Ann Parent", error: ENROL_MESSAGE.guardian_signs_in_with_google });
   ok("a refused code says it was refused, to whom and why, and never that an account was opened",

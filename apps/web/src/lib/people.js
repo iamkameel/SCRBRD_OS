@@ -192,16 +192,25 @@ export const mayRename = (person, me) => (mayActOn(person, me) || principalMayRe
   && !(person.roles ?? []).some((r) => r.role === "player" || r.role === "selfaccess");
 
 /**
- * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one
- * list keeps it, 2 Dec 2026). Signed in, a reader who holds user.invite (the
- * principal may assign roles and does not), another person's account, and an
- * account whose email this reader was given: a pupil's address is the office's
- * alone (db/118), and his code with it (db/122 §1d), so a row drawn without an
- * email offers no code. Nor does a guardian's: she signs in with Google
- * (db/198). login_code_issue() decides again on the server.
+ * Whether to offer "Correct the email" (db/230): to whoever may correct the name,
+ * and on a pupil's account to the office, who alone is given its address. An
+ * account that has signed in is offered it too, and the sheet says what to do
+ * instead. account_address_refusal() decides.
  */
-export const mayIssueCode = (person, { live, canInvite, self = null }) => !!(live && canInvite && person?.email)
-  && person.id !== self && !(person.roles ?? []).some((r) => r.role === "guardian" && r.state === "live");
+export const mayCorrectEmail = (person, me) => !!person?.email && (mayRename(person, me) || mayActOn(person, me));
+
+/**
+ * Whether a row offers "Sign-in code" (Settings' Accounts table had it; the one
+ * list keeps it, 2 Dec 2026). Signed in, on the terms login_code_issue() asks
+ * (mayActOn(): another person's account, user.invite at its school, and every
+ * role on it one this reader could grant), an account that is on, and one
+ * whose email this reader was given: a pupil's address is the office's alone
+ * (db/118), and his code with it (db/122 §1d), so a row drawn without an email
+ * offers no code. Nor does a guardian's: she signs in with Google (db/198).
+ * login_code_issue() decides again on the server.
+ */
+export const mayIssueCode = (person, { live, me }) => !!(live && person?.email) && person.status !== "inactive"
+  && mayActOn(person, me) && !(person.roles ?? []).some((r) => r.role === "guardian" && r.state === "live");
 
 /** The school's name for a row, only when the list spans more than one school. */
 export function schoolLabel(person, people, names) {

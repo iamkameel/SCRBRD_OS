@@ -93,10 +93,14 @@ const GROUND_REFUSAL = {
   surface_invalid: `The surface can be up to ${GROUND_SURFACE_MAX} characters.`,
   parent_invalid: "That field cannot hold a pitch. Choose another, or none.",
   ground_exists: "A ground with that name already exists at this school.",
+  ground_exists_retired: "A retired ground has that name. Bring it back into use instead, under Retired grounds on Fields.",
+  retired_required: "Say whether it is retired or back in use.",
+  ground_in_the_way: "Not retired. A match or session is still to come here. Give each another ground, or call it off, then retire this one.",
 };
 
 /** @param {any} e a thrown ApiError */
-export const groundRefusal = (e) => GROUND_REFUSAL[e?.code]
+export const groundRefusal = (e) => (e?.code === "ground_in_the_way" && e.detail
+  ? `Not retired. Still to come here: ${e.detail}. Give each another ground, or call it off, then retire this one.` : GROUND_REFUSAL[e?.code])
   ?? (e?.status ? `Nothing was added. The server said ${e.code || `HTTP ${e.status}`}.` : "Could not reach the server. Nothing was added.");
 
 /** The name as the route reads it: trimmed, runs of spaces collapsed. */

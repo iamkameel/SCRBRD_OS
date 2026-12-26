@@ -949,9 +949,13 @@ const MATCH_ROUTES = [
   // record data"). Logistics holds no child's own data, so a trip and the
   // driver's marks are stored while the module is off; the shell hides the
   // module and every read of it (apps/web/src/lib/features.js). Nothing here is
-  // sent to anybody.
+  // sent to anybody but one notice when a booked trip is put right or called off (db/229).
   [/^\/api\/matches\/([^/]+)\/trip$/,             "POST", trips.trip],
   [/^\/api\/trips\/([^/]+)\/mark$/,               "POST", trips.mark],
+  [/^\/api\/trips\/([^/]+)\/driver$/,             "POST", trips.driver],
+  [/^\/api\/trips\/([^/]+)\/off$/,                "POST", trips.off],
+  [/^\/api\/trips\/([^/]+)\/return$/,             "POST", trips.returns],
+  [/^\/api\/trips\/([^/]+)$/,                     "POST", trips.change],
   // The toss. Frozen by the database once a delivery exists.
   [/^\/api\/matches\/([^/]+)\/toss$/,              "POST", toss.record],
   // One match's toss, which is what the pad reads (not every fixture's).
@@ -1206,6 +1210,8 @@ const PLAYER_ROUTES = [
   // db/203: the office corrects an adult's name (a pupil's is /api/players/:id/name).
   [/^\/api\/auth\/users\/([^/]+)\/name$/,           "GET",  signIn.namePreview],
   [/^\/api\/auth\/users\/([^/]+)\/name$/,           "POST", signIn.rename],
+  [/^\/api\/auth\/users\/([^/]+)\/email$/,          "GET",  signIn.emailPreview],
+  [/^\/api\/auth\/users\/([^/]+)\/email$/,          "POST", signIn.correctEmail],
   [/^\/api\/auth\/claims\/([^/]+)\/confirm$/,        "POST", signIn.confirmClaim],
   [/^\/api\/auth\/claims\/([^/]+)\/decline$/,        "POST", signIn.declineClaim],
   [/^\/api\/requests$/,                             "POST", requests.request],
@@ -1299,6 +1305,7 @@ const PLAYER_ROUTES = [
   // coach for his group, the boy for himself. load_entry's policy and stamp
   // decide everything; the module gate is here and in the stamp.
   [/^\/api\/load-entry$/,                           "POST", load.entry, "workload_monitoring"],
+  [/^\/api\/load-entry\/([^/]+)\/take-back$/,       "POST", load.takeBack, "workload_monitoring"],
   // Health monitoring's own consent, for one child: his guardian, the office
   // from its forms, or he himself from eighteen. NOT module-gated, as the
   // scouting consent below is not: a withdrawal a school could switch off by
@@ -1328,6 +1335,7 @@ const PLAYER_ROUTES = [
   // could still schedule — the half-working setting smoke-modules.mjs
   // describes, found by making that walk try every module's write.
   [/^\/api\/training$/,                              "POST", training.schedule, "training"],
+  [/^\/api\/training\/([^/]+)\/change$/,          "POST", training.change, "training"],
   // GA-I26a A2 (db/105): a session's plan, keyed to the drill library and
   // replaced whole, and its register (never `injured`). Both under
   // team.training.run through the session (the team manager holds it, and
@@ -1382,6 +1390,8 @@ const PLAYER_ROUTES = [
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
   [/^\/api\/grounds\/([^/]+)\/parent$/,                         "POST", planner.parent],
+  [/^\/api\/grounds\/([^/]+)\/name$/,                           "POST", planner.rename],
+  [/^\/api\/grounds\/([^/]+)\/retire$/,                         "POST", planner.retire],
   [/^\/api\/grounds\/([^/]+)\/ends$/,                           "POST", planner.ends],
   // Making a league (SCRBRD-123, db/67 §8a–8c): the competition, its
   // entrants invited by the organiser and answered by the school, and its
@@ -1909,6 +1919,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
+  [signIn.emailPreview,       { resource: "account_address",     subject: "account" }],
   [results.result,            { resource: "match_result",        subject: "match" }],
   [results.official,          { resource: "match_official",      subject: "match" }],
   // db/222: the school's own umpires, with a phone and an email.
