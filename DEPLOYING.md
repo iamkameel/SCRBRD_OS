@@ -5941,7 +5941,7 @@ In this order:
 <!-- ── db/236: two records, one boy ── -->
 #### Two records, one boy: said to be one, and undone (db/236)
 
-`db/236_two_records_one_boy.sql`. Not pasted yet. Paste it after db/235 and before db/238, in number order; any of the
+`db/236_two_records_one_boy.sql` (#586). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Before it, on both, `bowling_breach_watch()` was put back to the text db/228 shipped: both held it with its comment lines taken out, which is all that differed, and this file asks for it word for word. Paste it after db/235 and before db/238, in number order; any of the
 three can be pasted again after the others. It stops, and changes nothing, if db/235 is not in.
 
 - **What it does** (docs/design/JOINING_TWO_RECORDS.md, slice 1). Where one boy was entered twice at
@@ -5971,7 +5971,7 @@ three can be pasted again after the others. It stops, and changes nothing, if db
 <!-- ── db/235: the assistant coach, and "retired hurt" told at once ── -->
 #### The assistant coach's strips and word, and "retired hurt" told at once (db/235)
 
-`db/235_hurt_told_at_once.sql`. Not pasted yet.
+`db/235_hurt_told_at_once.sql` (#586). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **An assistant coach reads the strips** as the coach does (Kameel, 26 Dec 2026): the strips and
   their overs, not who said it. This replaces db/234's line above.
@@ -6004,7 +6004,7 @@ ball_event;` if the notices are to stop.
 <!-- ── db/237: re-dating a boy, the records ── -->
 #### What answers for a corrected date of birth (db/237)
 
-`db/237_redating_records.sql`. Not pasted yet. The design is `docs/design/REDATING.md` §7, the last slice.
+`db/237_redating_records.sql` (#586). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. The design is `docs/design/REDATING.md` §7, the last slice.
 
 - **The family's pack.** `born_corrections_pack(player, school, held)` gives "Corrections to his date of
   birth": when, both dates, the reason as written, what was seen, what followed. Never who did it. A line
@@ -6036,7 +6036,7 @@ from player_born_change_item group by 1, 2;` is what the log will name.
 <!-- ── db/238: SCRBRD asks, by itself ── -->
 #### SCRBRD asks, by itself, and asks again until it is done (db/238)
 
-`db/238_scrbrd_asks.sql`. Not pasted yet.
+`db/238_scrbrd_asks.sql` (#586). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The server asks on its own clock** (Kameel, 26 Dec 2026), every fifteen minutes, and watches missed
   lifts every five. The file's header has the table: what is asked, of whom, and when. Nobody is asked
