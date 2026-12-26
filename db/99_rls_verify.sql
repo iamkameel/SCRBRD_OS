@@ -30298,6 +30298,9 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
      'hurt_off_carers:bbc33d3c920229db2c6f602042d01ed5 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
+    ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
+     'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:5cd72c39b2bd0d7c14747a5275660a8f
+      ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
