@@ -386,9 +386,9 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                     <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
                   </div>
                 ))}
-                {onNav && holds("medical.write") && out.some((i) => i.hurt) && (
+                {onNav && holds("medical.write") && (
                   <button type="button" className="os-state" data-testid="out-look" onClick={() => onNav("injuries")} style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, justifySelf: "start", alignSelf: "flex-start",
-                    borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary, cursor: "pointer", ...T.role.control, fontWeight: 600 }}>Look at who came off hurt</button>
+                    borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary, cursor: "pointer", ...T.role.control, fontWeight: 600 }}>{out.some((i) => i.hurt) ? "Look at who came off hurt" : "Open Who's out"}</button>
                 )}
               </div>
             )}
