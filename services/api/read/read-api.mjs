@@ -592,16 +592,27 @@ export const READ_QUERIES = {
    * his own family, whoever picks that side, and the person who ends it where the school has nobody medical. The
    * function decides who and what each may do; nobody else gets a row. No diagnosis is held, so none comes back.
    * `steps` (db/239): what was tapped about him, when, and who tapped it, the first-aider by name; one taken back is
-   * there and says so. `sentence`: the school's own on a knock to the head, where its first-aider page stands.
+   * there and says so. `sentence`: the school's own on a knock to the head, where its first-aider page stands. `held`:
+   * another adult's knock to the head, ambulance or hospital stands on it, so this reader can't take the whole of it back.
    */
   hurt_off: {
     text: `select id, match_id, player_id, school_id, name, team_code, off_at, back_at,
-                  medical_here, may_look, may_take_back, may_close, closes, parents_told, s.steps, s.sentence
+                  medical_here, may_look, may_take_back, may_close, closes, parents_told, s.steps, s.sentence, coalesce(s.held, false) as held
              from hurt_off_list($1::uuid)
-             left join (select hurt_id, max(sentence) as sentence,
+             left join (select hurt_id, max(sentence) as sentence, bool_or(held) as held,
                                jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'at', at, 'who', who, 'firstAider', first_aider,
                                                             'undoneAt', undone_at, 'undoneWho', undone_who, 'mayUndo', may_undo) order by at) as steps
                           from hurt_off_steps($1::uuid) group by hurt_id) s on s.hurt_id = hurt_off_list.id`,
+    params: (q) => [uuidParam(q, "matchId", false)],
+    noStore: true,
+  },
+  /**
+   * WHAT HAS ENDED OF IT (db/239), newest first, with every step: to whoever read the record while it stood, and nobody
+   * else. `mine`: the reader is one of those who look at it or close it.
+   */
+  hurt_off_past: {
+    text: `select id, match_id, player_id, school_id, name, team_code, off_at, back_at, ended_at, ended_how, mine, steps
+             from hurt_off_past($1::uuid)`,
     params: (q) => [uuidParam(q, "matchId", false)],
     noStore: true,
   },
@@ -4845,7 +4856,7 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   // The worklist: every row is why a named boy needs the physio, and when.
   injury_worklist: ["reason", "due_on"],
   // db/226: when a named boy came off hurt.
-  hurt_off: ["off_at"],
+  hurt_off: ["off_at"], hurt_off_past: ["off_at"],
   emergency_contacts: ["phone", "phone_alt", "email"],
   trip_contacts:      ["phone", "phone_alt", "email"],
   // A certificate's own number is enough to impersonate its holder at the
@@ -4910,7 +4921,7 @@ const pick = (/** @type {any} */ row, /** @type {string} */ path) =>
 /** Which id column identifies the CHILD a row is about, for the log. */
 /** @type {Record<string, string>} */
 const SUBJECT_ID = { players: "id", injuries: "player_id", skills: "player_id",
-                     injury_reviews: "player_id", injury_worklist: "player_id", hurt_off: "player_id",
+                     injury_reviews: "player_id", injury_worklist: "player_id", hurt_off: "player_id", hurt_off_past: "player_id",
                      emergency_contacts: "player_id", trip_contacts: "player_id",
                      // Not logged on an ordinary read (no contact comes back);
                      // named here so a platform-wide or support read of it,

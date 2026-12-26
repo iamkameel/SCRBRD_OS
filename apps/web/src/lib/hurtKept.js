@@ -13,11 +13,12 @@ import { profile } from "./session.js";
  * No child's name is kept here: the fixture's id, his, and one word.
  *
  * What is tapped of what happened (db/239) waits in the same line, so a "back on" never overtakes the knock before it:
- * `aid` goes to the first-aid door, and `undo` names the step it takes back.
+ * `aid` goes to the first-aid door, `undo` names the step it takes back, and `duty` marks a first-aider's own: one the
+ * server refuses is put before him until he tries it again or leaves it.
  */
 
 /** @typedef {"off" | "back_on" | "mistake" | "head" | "aid_given" | "parent_rung" | "ambulance" | "hospital" | "with_parent" | "not_off" | "not_ambulance" | "not_hospital" | "not_back_on" | "undo"} HurtWord */
-/** @typedef {{ key: string, matchId: string, playerId: string, word: HurtWord, at: number, aid?: boolean, step?: string, tried?: boolean, refused?: string }} HurtEntry */
+/** @typedef {{ key: string, matchId: string, playerId: string, word: HurtWord, at: number, aid?: boolean, duty?: boolean, step?: string, tried?: boolean, refused?: string }} HurtEntry */
 
 const KEY = (/** @type {string} */ who) => `scrbrd:hurt-unsent:${who}`;
 /** @type {Map<string, HurtEntry[]>} */
@@ -54,7 +55,7 @@ const his = (/** @type {{matchId: string, playerId: string}} */ b) => (/** @type
 /**
  * Keep one. A mistake about a boy whose "off" never left this phone takes back what is kept, and nothing is sent:
  * nobody was told. One that was tried may have landed with its answer lost, so the mistake is sent after it.
- * @param {string} who @param {{matchId: string, playerId: string, word: HurtWord, aid?: boolean}} w @param {number} at
+ * @param {string} who @param {{matchId: string, playerId: string, word: HurtWord, aid?: boolean, duty?: boolean}} w @param {number} at
  */
 export function keepHurt(who, w, at) {
   const now = hurtKept(who);
@@ -66,7 +67,7 @@ export function keepHurt(who, w, at) {
 /**
  * Take back one tap. One that never left this phone is dropped, and a "hurt, off" takes with it what was tapped after
  * it: nobody was told. Anything else is asked of the server, after whatever is still waiting.
- * @param {string} who @param {{matchId: string, playerId: string, step: string}} w @param {number} at
+ * @param {string} who @param {{matchId: string, playerId: string, step: string, duty?: boolean}} w @param {number} at
  */
 export function keepUndo(who, w, at) {
   const now = hurtKept(who);
@@ -76,7 +77,7 @@ export function keepUndo(who, w, at) {
     put(who, now.filter((e) => !gone.includes(e)));
     return;
   }
-  put(who, [...now, { key: crypto.randomUUID(), matchId: w.matchId, playerId: w.playerId, word: "undo", aid: true, step: w.step, at }]);
+  put(who, [...now, { key: crypto.randomUUID(), matchId: w.matchId, playerId: w.playerId, word: "undo", aid: true, ...(w.duty ? { duty: true } : {}), step: w.step, at }]);
 }
 
 /** Where one goes, and what with. @param {HurtEntry} e @param {number} heldMs @returns {[string, any]} */
@@ -112,6 +113,8 @@ export function sendHurt(who, post) {
           dropHurt(who, e.key); n++;
         } catch (/** @type {any} */ err) {
           if (!isNo(err)) return n;     // no signal: the rest would wait as long for the same answer
+          // A "no" to a question tells nobody anything: refused, there is nothing to say again.
+          if (e.word.startsWith("not_")) { dropHurt(who, e.key); continue; }
           put(who, hurtKept(who).map((x) => (x.key === e.key ? { ...x, refused: err.code || `http_${err.status}` } : x)));
         }
       }

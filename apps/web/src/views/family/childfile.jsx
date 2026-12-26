@@ -38,6 +38,7 @@ import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
+import { HurtPast } from "../firstaid/HurtPast.jsx";
 
 /** Roles that never belong in "who else can see this": the break-glass keys and the platform. */
 const NOT_A_PERSON_AT_SCHOOL = new Set(["superadmin", "platformadmin"]);
@@ -416,6 +417,7 @@ export function Health({ child, role, self = false }) {
   const [nonce, setNonce] = useState(0);
   const { rows, loading, error, disabled } = useLive("injuries", role, nonce);
   const hurts = useLive("hurt_off", role, nonce);
+  const ended = useLive("hurt_off_past", role, nonce);
   const mine = rows.filter((i) => i.player === child.id);
   const [open, setOpen] = useState(null);
   const [seen, setSeen] = useState(null);
@@ -423,7 +425,8 @@ export function Health({ child, role, self = false }) {
   if (loading && !rows.length) return <Line quiet>Reading the health record…</Line>;
   if (error) return <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/>;
   const hurt = hurts.rows.filter((h) => h.playerId === child.id);
-  if (!mine.length && !hurt.length) return hurts.error ? <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/> : <Line testid="health-none">No injury is on record.</Line>;
+  const past = <HurtPast rows={ended.rows.filter((h) => h.playerId === child.id)}/>;
+  if (!mine.length && !hurt.length) return hurts.error ? <Unread what="the health record" onRetry={() => setNonce((n) => n + 1)}/> : <><Line testid="health-none">No injury is on record.</Line>{past}</>;
   return (
     <div data-testid="health" style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}>
       {/* He came off hurt and nobody has looked at him yet (db/226). */}
@@ -453,6 +456,7 @@ export function Health({ child, role, self = false }) {
           </div>
         </div>
       ))}
+      {past}
     </div>
   );
 }

@@ -20,7 +20,7 @@ const REFUSED = /** @type {Record<string, string>} */ ({
   not_permitted: "The server says you can't record this for him. His side's coach, assistant coach or team manager can.",
   not_in_side: "He isn't on the team sheet for this match, so it wasn't recorded.",
   not_that_day: "That time isn't on the day of the match.",
-  not_yours: "Somebody else recorded this, so only they can take it back.",
+  not_yours: "Somebody else recorded this, or what happened to him, so you can't take it back. The school's medical staff or the director of sport can.",
   too_late: "It can only be taken back on the same day. The school's medical staff can close it.",
   nothing_standing: "There is nothing recorded for him now.",
   medical_ends_it: "The school has medical staff on SCRBRD now, so they close this.",

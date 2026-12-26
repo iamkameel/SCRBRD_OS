@@ -11,8 +11,8 @@ export const TAPS = /** @type {const} */ ([
   { word: "head", label: "Knock to the head" },
   { word: "aid_given", label: "First aid given" },
   { word: "parent_rung", label: "Rang his parent" },
-  { word: "ambulance", label: "Ambulance called", asks: "Tell his parents an ambulance was called?", yes: "Yes, tell them" },
-  { word: "hospital", label: "Gone to hospital", asks: "Tell his parents he has gone to hospital?", yes: "Yes, tell them" },
+  { word: "ambulance", label: "Ambulance called", asks: "Record that an ambulance was called? His parents, his coach and the school are told.", yes: "Yes, record it" },
+  { word: "hospital", label: "Gone to hospital", asks: "Record that he has gone to hospital? His parents, his coach and the school are told.", yes: "Yes, record it" },
   { word: "with_parent", label: "Left with his parent" },
   { word: "back_on", label: "Back on" },
 ]);
@@ -24,16 +24,34 @@ const NAMES = /** @type {Record<string, string>} */ ({ off: "Came off hurt", hea
 export const stepWords = (s) => `${saClock(s.at)} ${NAMES[s.kind] ?? s.kind}. ${s.firstAider ? `The first-aider, ${s.who}` : s.who}.${s.undoneAt ? ` Recorded by mistake, and taken back at ${saClock(s.undoneAt)}.` : ""}`;
 
 const REFUSED = /** @type {Record<string, string>} */ ({
-  not_permitted: "The server says this can't be recorded now. Tell his coach.",
-  not_yours: "Somebody else tapped this, so only they can take it back.",
+  not_permitted: "The server says this can't be recorded now.",
+  not_yours: "Somebody else recorded what happened, so you can't take this back. The school's medical staff or the director of sport can.",
   nothing_standing: "There is nothing recorded for him now. Tap \"Hurt, off\" first.",
   not_that_day: "That time isn't on the day of the match.",
   too_late: "It can only be taken back on the same day.",
   closed: "The school has closed this record, so it stays as it is.",
+  enough: "This is on his record three times already.",
   module_off: "The school has switched Injuries off.",
 });
 /** @param {string | undefined} code */
 export const tapRefusal = (code) => REFUSED[code ?? ""] ?? "That didn't save. Try again.";
+
+/** What one tap kept on the phone was. @param {{ word: string }} e */
+export const tapWords = (e) => TAPS.find((t) => t.word === e.word)?.label ?? (e.word === "undo" ? "Taking something back" : "Hurt, off");
+/** What a first-aider tapped here and the server refused. @param {import("./hurtKept.js").HurtEntry[]} kept @param {string | null} [matchId] */
+export const notSaved = (kept, matchId = null) => kept.filter((e) => e.duty && e.refused && (!matchId || e.matchId === matchId));
+
+const SERIOUS = /** @type {Record<string, string>} */ ({ head: "a knock to the head", ambulance: "an ambulance", hospital: "that he went to hospital" });
+/**
+ * Why whoever picks the side can't take a record back, and whom to ask: another adult's knock to the head, ambulance or
+ * hospital stands on it (db/239 hurt_off_held()). @param {any[]} steps
+ */
+export function heldWords(steps) {
+  const by = (steps ?? []).filter((s) => SERIOUS[s.kind] && !s.undoneAt && !s.mayUndo);
+  const who = [...new Set(by.map((s) => s.who))].join(" and ") || "Another adult";
+  const what = [...new Set(by.map((s) => SERIOUS[s.kind]))].join(" and ") || "what happened";
+  return `${who} recorded ${what}, so you can't take this back. If it is wrong, ask ${by.length ? who : "whoever recorded it"}, the school's medical staff or the director of sport.`;
+}
 
 /** @typedef {{ id: string, kind: string, at: string, mayUndo: boolean, waiting: boolean }} Step */
 
@@ -63,7 +81,7 @@ export function sinceOff(steps) {
  * His screen's boys who are hurt now, the server's with this phone's own laid over them. A boy whose "off" has not gone
  * is here at once; one whose whole record is being taken back is not.
  * @param {any} sheet @param {import("./hurtKept.js").HurtEntry[]} kept @param {string} matchId
- * @returns {{ playerId: string, name: string, steps: Step[], parentsTold: boolean | null }[]}
+ * @returns {{ playerId: string, name: string, steps: Step[], parentsTold: boolean | null, held: boolean }[]}
  */
 export function hurtOnSheet(sheet, kept, matchId) {
   const boys = (sheet?.sides ?? []).filter((/** @type {any} */ s) => s.mine).flatMap((/** @type {any} */ s) => s.boys);
@@ -71,7 +89,7 @@ export function hurtOnSheet(sheet, kept, matchId) {
   const ids = new Set([...held.map((/** @type {any} */ h) => h.playerId), ...kept.filter((e) => e.matchId === matchId && e.word === "off" && e.aid && !e.refused).map((e) => e.playerId)]);
   return [...ids].map((playerId) => {
     const h = held.find((/** @type {any} */ x) => x.playerId === playerId);
-    return { playerId, name: boys.find((/** @type {any} */ b) => b.id === playerId)?.name ?? "A boy on this side", steps: stepsNow(h?.steps ?? [], kept, matchId, playerId), parentsTold: h ? h.parentsTold : null };
+    return { playerId, name: boys.find((/** @type {any} */ b) => b.id === playerId)?.name ?? "A boy on this side", steps: stepsNow(h?.steps ?? [], kept, matchId, playerId), parentsTold: h ? h.parentsTold : null, held: h?.held === true };
   }).filter((b) => b.steps.some((s) => s.kind === "off")).sort((a, b) => Date.parse(a.steps[0].at) - Date.parse(b.steps[0].at));
 }
 
@@ -91,6 +109,10 @@ export function keepSheet(who, matchId, sheet) {
 }
 /** Let it go: his hours have ended, or he is not first-aider any more. @param {string} who */
 export function dropSheet(who) { try { localStorage.removeItem(KEY(who)); } catch { /* no store */ } }
+/** Let it go unless his screen is open for that match now: he was taken off, or the school's page was. @param {string} who @param {string[]} open  the matches it is open for */
+export function dropUnless(who, open) {
+  try { const k = JSON.parse(localStorage.getItem(KEY(who)) ?? "null"); if (k && !open.includes(k.matchId)) dropSheet(who); } catch { dropSheet(who); }
+}
 /** What was kept for this match, or null; whatever is past its hours goes, whichever match it was. @param {string} who @param {string | null} matchId */
 export function keptSheet(who, matchId) {
   try {

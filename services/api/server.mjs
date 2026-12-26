@@ -1367,6 +1367,7 @@ const PLAYER_ROUTES = [
   [/^\/api\/first-aid\/steps\/([^/]+)\/take-back$/,   "POST", firstAid.takeBack],
   [/^\/api\/first-aiders\/([^/]+)\/understood$/,      "POST", firstAid.understood],
   [/^\/api\/first-aiders\/([^/]+)\/take-off$/,        "POST", firstAid.takeOff],
+  [/^\/api\/first-aiders\/([^/]+)\/put-right$/,       "POST", firstAid.putRight],
   [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "GET",  firstAid.school],
   [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "POST", firstAid.putOn],
   [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "GET",  firstAid.page],

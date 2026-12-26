@@ -7,6 +7,7 @@
  *   POST /api/first-aid/steps/:id/take-back  first_aid_take_back()     { heldMs }
  *   POST /api/first-aiders/:id/understood    first_aid_understood()
  *   POST /api/first-aiders/:id/take-off      first_aider_take_off()
+ *   POST /api/first-aiders/:id/put-right    first_aider_put_right()   the safeguarding officer's: he may be put on again
  *   GET  /api/matches/:id/first-aiders       first_aiders_sheet()      who is down, to whoever puts one on
  *   POST /api/matches/:id/first-aiders       first_aider_put_on()      { schoolId, name, email, adult, reference?, issued?, expires?, seen? }
  *   GET  /api/schools/:id/first-aid-page     first_aid_page()          the safeguarding officer's page
@@ -30,7 +31,7 @@ const id = (/** @type {unknown} */ v) => { const s = String(v ?? ""); if (!UUID.
 /** @type {Record<string, number>} */
 const STATUS = {
   not_permitted: 403, cannot: 403, not_yours: 403, already_down: 409, two_down: 409, match_over: 409, page_not_agreed: 409, injuries_off: 409,
-  page_changed: 409, nothing_standing: 409, too_late: 409, closed: 409,
+  page_changed: 409, nothing_standing: 409, too_late: 409, closed: 409, enough: 409,
 };
 
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
@@ -72,6 +73,10 @@ export function firstAidRoutes({ pool, secret }) {
     }),
     takeOff: handle(async (client, req) => {
       said((await client.query("select first_aider_take_off($1) as code", [id(req.params.id)])).rows[0].code);
+      return { ok: true };
+    }),
+    putRight: handle(async (client, req) => {
+      said((await client.query("select first_aider_put_right($1) as code", [id(req.params.id)])).rows[0].code);
       return { ok: true };
     }),
     // Nobody else's to read, and said as an empty list: the page of a match asks for whoever might be one.

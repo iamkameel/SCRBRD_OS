@@ -6,9 +6,10 @@ import { saClock } from "../../lib/saTime.js";
 import { holdInView } from "../../lib/holdInView.js";
 import { hurtNow, hurtRefusal, todayAt, whenWords } from "../../lib/hurt.js";
 import { dropHurt, hurtKept, keepHurt, keepUndo, onHurtKept, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
-import { stepsNow } from "../../lib/firstAid.js";
+import { heldWords, stepsNow } from "../../lib/firstAid.js";
 import { AidTaps } from "../firstaid/AidTaps.jsx";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
+import { HurtPast } from "../firstaid/HurtPast.jsx";
 
 const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
 
@@ -21,7 +22,8 @@ const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((
  * because until it has gone his parents have not been told and he must ring them.
  *
  * Where the school's first-aider page stands (db/239), a record that has gone has the first-aider's buttons under it, and
- * who tapped what; and whoever picks the side may take back the first-aider's word as well as his own.
+ * who tapped what; and whoever picks the side may take back the first-aider's word as well as his own, but not over
+ * another adult's knock to the head, ambulance or hospital: then it says whom to ask. What has ended is under it.
  *
  * Its own chunk: loaded by the Coach tab on the day of the match.
  *
@@ -38,6 +40,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
   const [kept, setKept] = useState(() => hurtKept(who));
   const [nonce, setNonce] = useState(0);
   const read = useLive("hurt_off", role, nonce, { matchId: match.id });
+  const past = useLive("hurt_off_past", role, nonce, { matchId: match.id });
   const [form, setForm] = useState(false);
   const [boy, setBoy] = useState("");
   const [time, setTime] = useState("");
@@ -100,7 +103,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
     requestAnimationFrame(() => opener.current?.focus());
   };
 
-  if (!today && !rows.length) return null;
+  if (!today && !rows.length && !past.rows.length) return null;
   const p = { ...T.role.body, color: T.content.primary, margin: 0 };
   const quiet = { ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 };
   const btn = { minHeight: "44px", padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary, border: `1px solid ${T.line.strong}`,
@@ -138,7 +141,8 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
             const aid = today && !!r.row?.sentence;
             // Somebody else's word, by whoever picks the side: where the page stands, or a first-aider wrote it. Off, nothing here changes.
             const theirs = !!r.row && !r.row.mayTakeBack && r.row.steps.some((/** @type {any} */ s) => s.id === r.row.id && s.mayUndo && (aid || s.firstAider));
-            const mayUndo = r.row ? r.row.mayTakeBack || theirs : true;
+            const held = !!r.row?.held;
+            const mayUndo = r.row ? !held && (r.row.mayTakeBack || theirs) : true;
             return (
               <li key={r.playerId} data-testid={`hurt-${r.playerId}`} data-state={r.backAt ? "back" : "off"} data-sent={!r.waiting} style={{ display: "grid", gap: T.space.sm }}>
                 <span style={{ ...p, fontWeight: 600, overflowWrap: "anywhere" }}>{name}</span>
@@ -155,6 +159,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
                   )}
                 {r.row && <HurtSteps steps={r.row.steps}/>}
                 {aid && <AidTaps who={who} matchId={match.id} boy={{ playerId: r.playerId, name }} steps={stepsNow(r.row.steps, kept, match.id, r.playerId)} sentence={r.row.sentence} kept={kept} onOffAndOn={(w) => say(r.playerId, w)}/>}
+                {today && held && <p data-testid="hurt-held" style={p}>{heldWords(r.row.steps)}</p>}
                 <div style={row}>
                   {!r.waiting && r.row && (nobody || !r.row.parentsTold) && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
                   {today && !aid && (r.backAt
@@ -177,6 +182,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
         </ul>
       )}
 
+      <HurtPast rows={past.rows} names/>
       {today && !form && (squad.length
         ? <div style={rows.length ? { borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.md } : undefined}><button type="button" ref={opener} className="os-state" style={btn} data-testid="hurt-open" onClick={() => { setSaid(""); setTime(saClock(Date.now()) ?? ""); setForm(true); }}>{rows.length ? "Another boy is hurt" : "A boy is hurt"}</button></div>
         : <p style={quiet}>{sheet.current ? "Publish the team sheet first, and you can record it here if one of them is hurt." : "Reading the team sheet…"}</p>)}

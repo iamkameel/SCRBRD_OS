@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { T, inkOn } from "../../design/tokens.js";
 import { saClock } from "../../lib/saTime.js";
-import { TAPS, sinceOff, tapRefusal } from "../../lib/firstAid.js";
+import { TAPS, sinceOff, tapRefusal, tapWords } from "../../lib/firstAid.js";
 import { dropHurt, keepHurt, keepUndo, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
 
 /**
  * WHAT HAPPENED, one big button to a row (db/239): the first-aider's on his own screen, and the coach's on the record
  * he already sees. A tapped one shows its time and "Undo". An ambulance and a hospital are asked about first, because
- * the yes tells his parents; so is going back on after a knock to the head, under the school's own sentence. Nothing is
+ * the yes tells people at once, and "No" records nothing and says so; so is going back on after a knock to the head, under the school's own sentence. Nothing is
  * typed, and nothing says what is wrong with him.
  *
  * @param {{ who: string, matchId: string, boy: { playerId: string, name: string }, steps: import("../../lib/firstAid.js").Step[], sentence: string | null,
@@ -16,24 +16,29 @@ import { dropHurt, keepHurt, keepUndo, sendHurtSoon, unrefuseHurt } from "../../
  */
 export function AidTaps({ who, matchId, boy, steps, sentence, kept, onOffAndOn = null }) {
   const [asking, setAsking] = useState(/** @type {string | null} */ (null));
+  const [none, setNone] = useState(/** @type {string | null} */ (null));
   const yes = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const list = useRef(/** @type {HTMLDivElement | null} */ (null));
   useEffect(() => { if (asking) yes.current?.focus({ preventScroll: false }); }, [asking]);
   const now = sinceOff(steps);
   // A knock is not forgotten because he went on and came off again.
   const knock = [...steps].reverse().find((s) => s.kind === "head") ?? null;
-  const refused = kept.filter((e) => e.matchId === matchId && e.playerId === boy.playerId && e.aid && e.refused);
+  // A first-aider's own are above everything on his screen (NotSaved.jsx).
+  const refused = kept.filter((e) => e.matchId === matchId && e.playerId === boy.playerId && e.aid && !e.duty && e.refused);
+  const duty = !onOffAndOn;
 
   const say = (/** @type {any} */ word) => {
+    setNone(null);
     if (onOffAndOn && (word === "back_on" || word === "off")) onOffAndOn(word);
-    else { keepHurt(who, { matchId, playerId: boy.playerId, word, aid: true }, Date.now()); sendHurtSoon(); }
+    else { keepHurt(who, { matchId, playerId: boy.playerId, word, aid: true, ...(duty ? { duty } : {}) }, Date.now()); sendHurtSoon(); }
   };
   const answer = (/** @type {string} */ word, /** @type {boolean} */ is) => {
     say(is ? word : `not_${word}`);
+    if (!is) setNone(word);
     setAsking(null);
     requestAnimationFrame(() => /** @type {HTMLElement | null} */ (list.current?.querySelector(`[data-word="${word}"] button`))?.focus());
   };
-  const undo = (/** @type {string} */ step) => { keepUndo(who, { matchId, playerId: boy.playerId, step }, Date.now()); sendHurtSoon(); };
+  const undo = (/** @type {string} */ step) => { keepUndo(who, { matchId, playerId: boy.playerId, step, duty }, Date.now()); sendHurtSoon(); };
 
   const p = { ...T.role.body, color: T.content.primary, margin: 0 };
   const big = { minHeight: "56px", width: "100%", padding: `${T.space.sm} ${T.space.lg}`, background: T.surface.base, color: T.content.primary, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.md,
@@ -47,7 +52,7 @@ export function AidTaps({ who, matchId, boy, steps, sentence, kept, onOffAndOn =
       {knock && asking !== "back_on" && rule}
       {refused.map((e) => (
         <div key={e.key} role="alert" data-testid="aid-refused" style={{ display: "grid", gap: T.space.sm }}>
-          <p style={{ ...p, color: T.semantic.criticalText }}>Not saved: {TAPS.find((t) => t.word === e.word)?.label ?? (e.word === "undo" ? "the undo" : "Hurt, off")}, {saClock(e.at)}. {tapRefusal(e.refused)}</p>
+          <p style={{ ...p, color: T.semantic.criticalText }}>Not saved: {tapWords(e)}, {saClock(e.at)}. {tapRefusal(e.refused)}</p>
           <button type="button" className="os-state" style={plain} onClick={() => { unrefuseHurt(who, e.key); sendHurtSoon(); }}>Try again</button>
           <button type="button" className="os-state" style={plain} data-testid="aid-drop" onClick={() => dropHurt(who, e.key)}>Leave it</button>
         </div>
@@ -74,7 +79,8 @@ export function AidTaps({ who, matchId, boy, steps, sentence, kept, onOffAndOn =
             </div>
           );
         }
-        return <div key={t.word} data-word={t.word}><button type="button" className="os-state" style={big} data-testid={`aid-${t.word}`} onClick={() => (asks ? setAsking(t.word) : say(t.word))}>{t.label}</button></div>;
+        return <div key={t.word} data-word={t.word}><button type="button" className="os-state" style={big} data-testid={`aid-${t.word}`} onClick={() => { setNone(null); if (asks) setAsking(t.word); else say(t.word); }}>{t.label}</button>
+          {none === t.word && <p role="status" data-testid={`aid-none-${t.word}`} style={{ ...p, paddingTop: T.space.xs }}>Not recorded. Nobody was told.</p>}</div>;
       })}
       {now.of("back_on") && <button type="button" className="os-state" style={big} data-testid="aid-off-again" onClick={() => say("off")}>Off again</button>}
     </div>

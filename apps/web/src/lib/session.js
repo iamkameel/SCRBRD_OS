@@ -186,6 +186,8 @@ export function forgetPerson() {
   // own end whether or not that arrives (lib/pushLeave.js).
   leavePush();
   _profile = null;
+  // The names a first-aider's screen keeps for a ground with no signal (lib/firstAid.js).
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("scrbrd:first-aid:")) localStorage.removeItem(k); } catch { /* no store */ }
   resetApi();
   // The module switches too. They are one school's settings, and a shared
   // device that kept them would draw the previous person's menu.

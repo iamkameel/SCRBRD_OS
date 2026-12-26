@@ -1,4 +1,5 @@
 import { HurtSteps } from "./firstaid/HurtSteps.jsx";
+import { HurtPast } from "./firstaid/HurtPast.jsx";
 import { useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -14,6 +15,9 @@ import { NOT_YET, hurtRefusal, lookWords } from "../lib/hurt.js";
  *   who closes it    where the school has nobody medical: the director of sport, once his parents have been spoken to.
  *   everybody else   who reads an injury's status here: that he can't be picked yet, and nothing more.
  *
+ * The first two may take back a knock to the head, an ambulance or a hospital tapped by mistake, that day (db/239), and
+ * read what has ended.
+ *
  * What each may do comes with the row (hurt_off_list()); the server refuses the rest whoever presses it.
  *
  * @param {{ role: string, nonce: number, names: (id: string) => string, onRecord: (row: any) => void, onDone: (words: string) => void, onRetry: () => void }} p
@@ -21,6 +25,8 @@ import { NOT_YET, hurtRefusal, lookWords } from "../lib/hurt.js";
 export function HurtToLook({ role, nonce, names, onRecord, onDone, onRetry }) {
   const list = useLive("hurt_off", role, nonce);
   const status = useLive("injury_status", role, nonce);
+  const past = useLive("hurt_off_past", role, nonce);
+  const ended = past.rows.filter((r) => r.mine);
   const [sure, setSure] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState(/** @type {{id: string, words: string} | null} */ (null));
@@ -40,7 +46,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone, onRetry }) {
   };
 
   const failed = said.state === "failed";
-  if (!mine.length && !others.length && !failed && said.state !== "covered") return null;
+  if (!mine.length && !others.length && !ended.length && !failed && said.state !== "covered") return null;
   const p = { ...T.role.body, color: T.content.primary, margin: 0 };
   const btn = { minHeight: "44px", padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary, border: `1px solid ${T.line.strong}`,
     borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 };
@@ -57,7 +63,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone, onRetry }) {
             <li key={r.id} data-testid={`hurt-look-${r.playerId}`} style={{ display: "grid", gap: T.space.sm }}>
               <span style={{ ...p, fontWeight: 600, overflowWrap: "anywhere" }}>{r.name}</span>
               <span style={p}>{lookWords(r)}</span>
-              <HurtSteps steps={r.steps}/>
+              <HurtSteps steps={r.steps} onUndone={onDone}/>
               {r.mayLook ? (
                 <>
                   <div style={row}>
@@ -100,6 +106,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone, onRetry }) {
           ))}
         </ul>
       )}
+      <HurtPast rows={ended} names/>
     </section>
   );
 }

@@ -1215,8 +1215,10 @@ function asInjuryStatus(r) {
            leftSchool: r.left_school === true ? true : null, live: true };
 }
 
+/** One that has ended, with its steps (db/239 hurt_off_past()). */
+const asHurtPast = (r) => ({ id: r.id, matchId: r.match_id, playerId: r.player_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null, endedAt: r.ended_at, how: r.ended_how, mine: r.mine === true, steps: r.steps ?? [], live: true });
 /** A boy who came off hurt, and what this reader may do about it (db/226 hurt_off_list()). */
-const asHurtOff = (r) => ({ steps: r.steps ?? [], sentence: r.sentence ?? null, id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
+const asHurtOff = (r) => ({ steps: r.steps ?? [], held: r.held === true, sentence: r.sentence ?? null, id: r.id, matchId: r.match_id, playerId: r.player_id, school: r.school_id, name: r.name, team: r.team_code, offAt: r.off_at, backAt: r.back_at ?? null,
   medicalHere: r.medical_here === true, mayLook: r.may_look === true, mayTakeBack: r.may_take_back === true, mayClose: r.may_close === true, closes: r.closes ?? null, parentsTold: r.parents_told === true, live: true });
 
 /**
@@ -1593,6 +1595,7 @@ const ADAPT = {
   injury_reviews: asInjuryReview,
   injury_worklist: asWorkItem,
   hurt_off: asHurtOff,
+  hurt_off_past: asHurtPast,
   my_children: asChild,
   child_sheets: asChildSheet,
   my_links: asLink,

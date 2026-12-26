@@ -5,7 +5,8 @@ import { api } from "../../lib/api.js";
 /**
  * THE PAGE THE SAFEGUARDING OFFICER READS AND AGREES TO (docs/design/FIRST_AIDER.md §10, version 1), once a season, with
  * the school's own sentence on a knock to the head: until she has, nobody at the school can be put on as first-aider.
- * She takes it back here, at once, and takes any first-aider off with one tap.
+ * She takes it back here, at once, and takes any first-aider off with one tap. Taken off by her he is off at the school for
+ * the season, until she says here that he may be put on again.
  *
  * The words are version 1. A change to what a first-aider may do is a new page, a new number here and in the database
  * (first_aid_page_version()), and a new yes.
@@ -78,13 +79,13 @@ export function FirstAidPageCard({ school }) {
           {open === s.season && (
             <article data-testid="first-aid-page-words" style={{ display: "grid", gap: T.space.md, borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.md }}>
               <h3 style={{ ...p, fontWeight: 700 }}>What you are agreeing to (version {VERSION})</h3>
-              <p style={p}>{"The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer) as first-aider for one match. You are told each time, and can take that person off. Nobody can be named without a first-aid certificate that the school has seen and that is valid on the day."}</p>
+              <p style={p}>{"The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer) as first-aider for one match. You are told each time, and can take that person off, for the season, until you say otherwise. Nobody can be named without a first-aid certificate that the school has seen and that is valid on the day."}</p>
               <p style={{ ...p, fontWeight: 600 }}>From two hours before play to two hours after, on their own phone, they can:</p>
               <ul style={list}>
                 <li>see the names on both team sheets;</li>
                 <li>record that one of our boys is hurt and has come off, and tap what happened: a knock to the head, first aid given, rang his parent, ambulance called, gone to hospital, left with his parent, back on.</li>
               </ul>
-              <p style={p}><strong>They cannot</strong> type anything or record a diagnosis. They see no phone number, no health detail, no injury record, no address, date of birth or ID number, and nothing once the hours end.</p>
+              <p style={p}><strong>They cannot</strong> type anything or record a diagnosis. They see no phone number, no health detail, no injury record, no address, date of birth or ID number, and nothing once the hours end. While the match is still being scored, the hours go on.</p>
               <p style={p}><strong>They are told</strong> to stay in sight of another adult whenever they are with a boy. SCRBRD cannot check this.</p>
               <p style={p}><strong>When they record something, SCRBRD at once tells</strong>{" the boy's parents, his coach and the school's medical staff. You are told, with no name, when an ambulance is called for a boy, when a boy goes to hospital, or goes back on the field after a knock to the head. SCRBRD does not stop a boy going back on."}</p>
               <label htmlFor={ids.box} style={{ ...p, display: "grid", gap: T.space.sm }}>
@@ -109,7 +110,18 @@ export function FirstAidPageCard({ school }) {
           {page.down.map((/** @type {any} */ d) => (
             <div key={d.id} data-testid="first-aid-page-down" style={{ display: "grid", gap: T.space.sm }}>
               <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, {d.match}. Put on by {d.by}.</p>
-              <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Take ${d.name} off`} data-testid="first-aid-page-off" onClick={() => post(`/api/first-aiders/${d.id}/take-off`, {}, `${d.name} is off. The school has been told.`)}>Take off</button></div>
+              <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Take ${d.name} off`} data-testid="first-aid-page-off" onClick={() => post(`/api/first-aiders/${d.id}/take-off`, {}, `${d.name} is off, and can't be put on again until you say so. The school has been told.`)}>Take off</button></div>
+            </div>
+          ))}
+        </div>
+      )}
+      {page.out?.length > 0 && (
+        <div style={{ display: "grid", gap: T.space.md, borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.md }}>
+          <h3 style={{ ...p, fontWeight: 600 }}>Taken off by the safeguarding officer</h3>
+          {page.out.map((/** @type {any} */ d) => (
+            <div key={d.id} data-testid="first-aid-page-out" style={{ display: "grid", gap: T.space.sm }}>
+              <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, on {dayWords(d.at)}. The school can&apos;t put this person on again this season unless you allow it.</p>
+              <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Allow ${d.name} again`} data-testid="first-aid-page-right" onClick={() => post(`/api/first-aiders/${d.id}/put-right`, {}, `${d.name} can be put on again. The school has been told.`)}>Allow again</button></div>
             </div>
           ))}
         </div>
