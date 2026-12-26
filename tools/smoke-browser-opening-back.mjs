@@ -222,7 +222,7 @@ try {
   ok("and the match is live", (await dbq(`select status from match where id = $1`, [M]))[0].status === "live");
 
   group("D. The 2nd innings started too soon, taken back to the break, and the last one opened");
-  for (let i = 0; i < 5; i++) { await page.locator('[data-testid="run-0"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
+  for (let i = 0; i < 5; i++) { await page.locator('[data-testid="key-dot"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
   await click(/That is right/); await settle();
   await click(/Start (the )?(chase|2nd innings)/i); await settle();
   ok("the openers' sheet names it", /Undo: starting the 2nd innings/.test(await says("opening-back")), await text());
@@ -263,8 +263,8 @@ try {
     // The 2nd innings: the first is bowled out on Basic's keys, and the pad is back in the mode before the take-back.
     const id = (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opp]))[0].id;
     if (mode === "full") await menu("pad-pro-mode");   // out of full capture
-    if (!(await tid("run-0").count())) await menu("pad-basic-scoring");
-    for (let i = 0; i < 6; i++) { await page.locator('[data-testid="run-0"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
+    if (!(await tid("key-dot").count())) await menu("pad-basic-scoring");
+    for (let i = 0; i < 6; i++) { await page.locator('[data-testid="key-dot"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
     await click(/That is right/); await settle();
     await click(/Start (the )?(chase|2nd innings)/i); await settle();
     await page.keyboard.press("Escape"); await page.waitForTimeout(600);
@@ -482,7 +482,7 @@ try {
     if (mode === "three") ok("three: made on SCRBRD with the toss as put right", JSON.stringify(await dbq(`select toss_won_by w, toss_decision d from pilot.match where id = $1`, [id])) === '[{"w":"away","d":"bat"}]');
     if (mode === "full") await A.menu("pad-pro-mode");
     if (!(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");
-    for (let i = 0; i < 6; i++) await A.on(i ? "run-0" : "run-1");
+    for (let i = 0; i < 6; i++) await A.on(i ? "key-dot" : "run-1");
     ok(`${mode}: a ball in it: no key`, !(await A.has("opening-back")));
     await A.word(/That is right/); await A.p.waitForTimeout(600);
     await A.word(/Start (the )?(chase|2nd innings)/i); await A.p.waitForTimeout(800);

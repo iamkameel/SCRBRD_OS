@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { T } from "../design/tokens.js";
+import { T, inkOn } from "../design/tokens.js";
 import { SoundChoice } from "../ui/soundChoice.jsx";
 import { Sheet } from "./ui.jsx";
 
@@ -11,8 +11,7 @@ const TOLD_KEY = "scrbrd:sound-told", TOLD_MS = 6000;
  * The first time a pad opens on this phone with the sound off, the button says
  * so for a few seconds, and never again. A phone that is not saying the balls
  * is said here too, once, until it is tapped: the tests are one tap in. So is
- * a voice still being downloaded. The words hang under the button, over the
- * page, so nothing on the pad moves.
+ * a voice still being downloaded. Nothing on the pad moves for it, and nothing covers the score.
  * @param {{level: "off" | "taps" | "voice", speaks: boolean, loading: boolean, silent: boolean, onOpen: () => void}} props
  *   `speaks`: the voice was chosen and works here; `loading`: it is on its way; `silent`: it was chosen and does not
  */
@@ -37,9 +36,12 @@ export function SoundKey({ level, speaks, loading, silent, onOpen }) {
           <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/>
           {level === "off" ? <path d="M16 9.5l5 5M21 9.5l-5 5"/> : <path d={speaks ? "M15.5 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10" : "M15.5 9.5a4 4 0 0 1 0 5"}/>}
         </svg>
-      {/* The word is drawn only when there is something to be told: under the button, over the page, so nothing moves. */}
-      <span className={telling || warn ? undefined : "sr-only"} style={telling || warn ? { position: "absolute", top: "calc(100% + 2px)", right: 0, zIndex: 1, whiteSpace: "nowrap",
-        padding: "4px 10px", borderRadius: T.radius.pill, background: T.content.primary, color: T.surface.canvas, ...T.role.body, fontSize: "14px", fontWeight: 600, pointerEvents: "none" } : undefined}>{word}</span>
+      {/* Told once, beside the button and over the bar's empty end, so nothing moves and the score is never covered. A voice
+          that is not working stays marked on the button until it is tapped. */}
+      <span className={telling ? undefined : "sr-only"} style={telling ? { position: "absolute", top: "50%", right: "calc(100% + 4px)", transform: "translateY(-50%)", whiteSpace: "nowrap",
+        padding: "4px 10px", borderRadius: T.radius.pill, background: T.content.primary, color: T.surface.canvas, ...T.role.body, fontSize: "13px", fontWeight: 600, pointerEvents: "none" } : undefined}>{word}</span>
+      {warn && <span aria-hidden="true" data-testid="pad-sound-warn" style={{ position: "absolute", top: "3px", right: "3px", width: "16px", height: "16px", borderRadius: "50%",
+        display: "flex", alignItems: "center", justifyContent: "center", background: T.semantic.warning, color: inkOn(T.semantic.warning), fontFamily: T.type.body, fontSize: "12px", fontWeight: 700, lineHeight: 1 }}>!</span>}
       <span className="sr-only" role="status">{warn ? "This phone is not saying the balls aloud. The taps carry on. The sound button has a test." : ""}</span>
     </button>
   );

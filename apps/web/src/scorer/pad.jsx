@@ -85,14 +85,14 @@ export function ExitKey({ onExit, inBar = false, to = null }) {
  * No last-wicket row on the pad (CRI-1.1): it is the Match Centre's and the
  * public page's, and the scorer recorded that wicket himself.
  */
-export function PadBoard({ inn, match, target, flash = null, onFlashDone }) {
+export function PadBoard({ inn, match, target, place = null, limit = null, flash = null, onFlashDone }) {
   const nameSide = useSideName();
   const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20 });
   if (!props) return null;
   return (
     <div data-testid="pad-board" style={{ position: "relative" }}>
       {/* The batting side by its full name (sideNames.js); the innings keeps its key. */}
-      <PadScore {...props} team={nameSide(props.team)}/>
+      <PadScore {...props} team={nameSide(props.team)} place={place} limit={limit}/>
       <BoardFlash event={flash} onDone={onFlashDone}/>
     </div>
   );
@@ -100,12 +100,12 @@ export function PadBoard({ inn, match, target, flash = null, onFlashDone }) {
 
 /**
  * The pad's drawing of the board: the same black board, figures, chips and
- * words as ui/board.jsx, set closer so the pad fits one screen. Nothing on it
- * is lost: the batters on the left, the bowler and the stand across from
+ * words as ui/board.jsx, set closer so the pad fits one screen, with which
+ * innings it is and its overs, once in the title bar. Nothing on it is lost: the batters on the left, the bowler and the stand across from
  * them, his over on a row that is always there, so the first ball of an over
  * moves nothing.
  */
-function PadScore({ team, total, wickets, overs, sub, batters = [], partnership, bowler, thisOver = [] }) {
+function PadScore({ team, total, wickets, overs, sub, batters = [], partnership, bowler, thisOver = [], place = null, limit = null }) {
   const B = T.board, words = { fontFamily: T.type.body };
   const said = [team, `${total ?? 0} for ${wickets ?? 0}`, overs != null ? `${overs} overs` : null].filter(Boolean).join(", ");
   const marked = batters.some((b) => b.onStrike);
@@ -124,9 +124,10 @@ function PadScore({ team, total, wickets, overs, sub, batters = [], partnership,
       style={{ background: B.face, color: B.figure, border: `1px solid ${B.rule}`, borderRadius: T.radius.lg, fontFamily: T.type.mono, fontVariantNumeric: "tabular-nums" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: `0 ${T.space.sm}` }}>
         <div style={{ minWidth: 0, flex: "1 1 6em" }}>
-          <div style={{ ...T.role.label, lineHeight: 1.25, color: B.dim, overflowWrap: "anywhere" }}>{team}</div>
+          <div style={{ ...T.role.label, lineHeight: 1.25, color: B.dim, overflowWrap: "anywhere" }}>{team}
+            {place && <span data-testid="pad-innings" style={{ ...words, fontWeight: 400, letterSpacing: 0, textTransform: "none", whiteSpace: "nowrap" }}>{" "}· {place}</span>}</div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: T.space.sm }}>
-            {overs != null && <span style={{ fontSize: "18px", lineHeight: 1.1 }}><Figure value={overs} testid="board-overs"/></span>}
+            {overs != null && <span style={{ fontSize: "18px", lineHeight: 1.1 }}><Figure value={overs} testid="board-overs"/>{limit && <span data-testid="pad-limit" style={{ ...words, fontSize: "13px", color: B.dim }}> of {limit}</span>}</span>}
             {sub && <span data-testid="board-sub" style={{ ...words, fontSize: "13px", lineHeight: 1.25, color: B.dim }}><SubLine text={sub}/></span>}
           </div>
         </div>
@@ -347,7 +348,7 @@ function ShotsAndField({ inn, shot, area, onShot, onArea }) {
         <Key key={s.id} face={<span className="shot-word">{s.label}</span>} testid={`shot-${s.id}`} pressed={shot === s.id} onClick={() => onShot(shot === s.id ? null : s.id)}
           style={{ ...shotKey, ...(shot === s.id ? on : {}) }}/>
       ))}
-      <Key face={<span className="shot-word">Didn’t travel</span>} testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: blocked, or no stroke"
+      <Key face={<span className="shot-word one-line">Didn’t travel</span>} testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: blocked, or no stroke"
         onClick={() => onArea(area === NOWHERE ? null : NOWHERE)}
         style={{ ...shotKey, gridColumn: "span var(--nowhere,2)", border: `1px dashed ${T.content.secondary}`, boxShadow: "none", ...(area === NOWHERE ? on : {}) }}/>
     </div>
@@ -367,7 +368,6 @@ export const padCommit = (type, value, shot, area) => [type, value, shot, area?.
 // ── The outcome (Basic Scoring is this alone) ──
 
 const RUNS = [
-  { v: 0, say: "No run" },
   { v: 1, say: "One run" },
   { v: 2, say: "Two runs" },
   { v: 3, say: "Three runs" },
@@ -381,29 +381,24 @@ const runKey = (r, onRun, h, style) => (
 );
 
 /**
- * The run keys and the wicket key (SCRBRD-100 item 1). Dot and 1 are the
- * commonest balls in the game, so they are the biggest keys — two wide, 88
- * tall — and the lowest, next to the strip, where the thumb already is; 2, 3,
- * 4 and 6 are one row above them, and the wicket key, the rarest and the one
- * a stray tap must not reach, heads the block. Nothing moves from ball to
- * ball. Byes and leg byes are on the strip with the other extras (item 3).
+ * Basic Scoring's keys: the runs as large as the screen allows, the one, with
+ * the Dot in the strip under them, the biggest (SCRBRD-100 item 1: the
+ * commonest balls in the game), in the order the other pads have them. There
+ * is one key for no run: Dot, where it is on every pad. The wicket is at the
+ * far corner, no bigger than a run and clear of them (Kameel's one screen, 26
+ * Dec 2026). Nothing moves from ball to ball.
  */
-function OutcomeKeys({ onRun, onWicket }) {
+function BasicKeys({ onRun, onWicket }) {
+  const of = (v, size) => runKey(RUNS.find((r) => r.v === v), onRun, px(T.floor.target), { fontSize: size, minHeight: "56px" });
   return (
-    <div data-testid="basic-outcome" style={{ display: "grid", gap: rowGap() }}>
-      {/* The wicket's own colour, T.run.wicket — the board's W chip — not
-          critical: a wicket is not an error ("State, never sport", tokens.js).
-          Its icon, its place at the head of the block and its weight are
-          what set it apart (interface review, 11 Nov 2026). */}
-      <Key face={<><Icon name="bails-off"/> Wicket</>} say="Wicket" testid="key-wicket" h="64px" onClick={onWicket}
-        style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`,
-          fontSize: "18px", fontWeight: 700 }}/>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: T.space.sm }}>
-        {RUNS.filter((r) => r.v >= 2 && r.v !== 5).map((r) => runKey(r, onRun, "64px"))}
+    <div data-testid="pad-runs" role="group" aria-label="Runs" className="basic-runs">
+      <div>{of(4, "36px")}{of(6, "36px")}
+        {/* The wicket's own colour, T.run.wicket — the board's W chip — not
+            critical: a wicket is not an error ("State, never sport", tokens.js). */}
+        <Key face={<><Icon name="bails-off"/> Wicket</>} say="Wicket" testid="key-wicket" h="56px" onClick={onWicket}
+          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "18px", fontWeight: 700, marginLeft: "14px" }}/>
       </div>
-      <div data-testid="run-keys-big" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: T.space.sm }}>
-        {RUNS.filter((r) => r.v <= 1).map((r) => runKey(r, onRun, "88px", { fontSize: "40px" }))}
-      </div>
+      <div>{of(1, "44px")}{of(2, "36px")}{of(3, "36px")}</div>
     </div>
   );
 }
@@ -417,7 +412,7 @@ function OutcomeKeys({ onRun, onWicket }) {
 function RunRow({ onRun, onWicket, five = false }) {
   return (
     <div data-testid="pad-runs" role="group" aria-label="Runs" className="one-runs" style={{ "--runs": five ? 6 : 5 }}>
-      {RUNS.filter((r) => r.v > 0 && (five || r.v !== 5)).map((r) => runKey(r, onRun, px(T.floor.target), { fontSize: "24px", padding: 0, minWidth: 0 }))}
+      {RUNS.filter((r) => five || r.v !== 5).map((r) => runKey(r, onRun, px(T.floor.target), { fontSize: "24px", padding: 0, minWidth: 0 }))}
       <Key face={<><Icon name="bails-off"/><span>{five ? "Wkt" : "Wicket"}</span></>} say={five ? "Wkt: wicket" : "Wicket"} testid="key-wicket" onClick={onWicket}
         style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "13px", fontWeight: 700,
           flexDirection: "column", gap: 0, padding: 0, marginLeft: "var(--wicket-off,12px)" }}/>
@@ -582,12 +577,13 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, midWords, pan
         {onUndo && <Key testid="key-undo" h="var(--pad-dot-h,56px)" onClick={onUndo} say={label} style={{ justifyContent: "flex-start", padding: "0 8px" }}
           face={<>
             <Icon name="undo-2"/>
-            {/* Two lines are always kept for the words: they wrap rather than end in an ellipsis, and a key that grew or
-                shrank from one ball to the next would move under the thumb (browser-padfeel) (I32). */}
-            <span style={{ minWidth: 0, textAlign: "left", fontSize: "13px", lineHeight: 1.2, minHeight: "2.4em", display: "flex", alignItems: "center", overflowWrap: "anywhere" }}>
-              <span><b style={{ fontWeight: 600 }}>Undo</b>{" "}<span data-testid="key-undo-what" style={{ color: T.content.secondary }}>
+            {/* Two lines, always: the word, then what it takes back on one line. A long name ends in an ellipsis rather
+                than break in the middle; the whole of it is in the key's name, and nothing grows under the thumb. */}
+            <span style={{ minWidth: 0, flex: 1, display: "grid", textAlign: "left", lineHeight: 1.2 }}>
+              <span style={{ fontSize: "14px", fontWeight: 600 }}>Undo</span>
+              <span data-testid="key-undo-what" style={{ fontSize: "13px", color: T.content.secondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {midBall ? midWords : undoWhat ?? "nothing"}
-              </span></span>
+              </span>
             </span>
           </>}/>}
       </div>
@@ -769,7 +765,7 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     <div data-testid="basic-pad" className="basic-pad">
       {heldTap}
       <h2 className="sr-only">Basic Scoring</h2>
-      <div style={behind}><OutcomeKeys onRun={run} onWicket={wicket}/></div>
+      <div className="one-top" style={behind}><BasicKeys onRun={run} onWicket={wicket}/></div>
       <div data-testid="pad-dock" className="pad-dock">{strip}</div>
     </div>
   );

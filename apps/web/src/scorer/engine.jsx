@@ -3504,10 +3504,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               <span className="pad-sides-full">{nameSide(match?.team1)} v {nameSide(match?.team2)}</span>
               <span className="pad-sides-short">{codeSide(match?.team1)} v {codeSide(match?.team2)}</span>
             </h1>
-            <div className="pad-title-line" style={{color:T.content.secondary}}>
-              {isSuperOver(inn)?`${superOverTitle(inn.superOver)} · ${pairPlace(innings,curIn)} innings`
-                :chaseSlot?`${superOverTitle(innings[curIn-1].superOver)} · second innings`:`Innings ${curIn+1}`} · {inn?.overs??(chaseSlot?innings[curIn-1].overs:match?.overs)}ov{inn?.revised&&<span style={{color:T.semantic.warning}} title={`revised: ${inn.revised.reason}`}> (revised)</span>}
-            </div>
             {/* The state, in the title bar (Kameel, 26 Dec 2026): the SCRBRD-078 words, how a scorer knows the balls
                 are safe, on every tab and never off the screen. */}
             <div data-testid="pad-state" className="pad-state">{demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}</div>
@@ -3605,7 +3601,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
             <div className="pad-pin" data-testid="pad-pin">
-              {inn&&<PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/>}
+              {inn&&<PadBoard inn={inn} match={match} target={target2}
+                place={isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:chaseSlot?`${superOverTitle(innings[curIn-1].superOver)}, second innings`:`Innings ${curIn+1}`}
+                limit={(l=>l==null?null:`${l}${inn.revised?" (revised)":""}`)(inn.overs??(chaseSlot?innings[curIn-1].overs:match?.overs))} flash={eventOverlay} onFlashDone={onOverlayDone}/>}
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}

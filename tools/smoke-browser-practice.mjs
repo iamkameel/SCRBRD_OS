@@ -423,7 +423,7 @@ try {
   ok("...in 12px or more", (await tid("practice-weather-chip").evaluate((el) => parseFloat(getComputedStyle(el).fontSize)).catch(() => 0)) >= 12);
   ok("the pad is ready to score on the names typed", (await ensureBasic()) && !(await has("scoring-blocked")), (await text()).slice(0, 300));
   await tap("run-1");
-  await tap("run-0");
+  await tap("key-dot");
   await tap("run-4");
   const b3 = await board();
   ok("three balls scored: 5 for 0, 0.3 overs", b3 === "5 for 0, 0.3 overs", b3);
@@ -457,7 +457,7 @@ try {
   ok("undo after the reload takes back the four: 1 for 0, 0.2 overs", (await board()) === "1 for 0, 0.2 overs", await board());
   await tap("run-4");
   await tap("run-2");
-  await tap("run-0");
+  await tap("key-dot");
   await tap("run-1");
   // the over is done: the new-over prompt, then the next bowler.
   ok("six balls make an over: the pad asks for the next bowler, from Kearsney's eleven", await bowlNext("Bravo Two"));

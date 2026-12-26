@@ -249,7 +249,7 @@ try {
   await tap("wicket-confirm");
   await afterReads(page, 800);
   ok("the bowled after the no-ball stands: the next batter is asked for", await typeBatter());
-  for (let i = 0; i < 5; i++) { await tap("run-0", 3000); await page.waitForTimeout(150); }
+  for (let i = 0; i < 5; i++) { await tap("key-dot", 3000); await page.waitForTimeout(150); }
   await afterReads(page, 2800);
   const [live] = await dbq(`select wickets, legal_balls from match_live_score where match_id = $1 and innings = 0`, [MATCH]);
   ok("the API's live score has the wicket: no free hit in this league", Number(live?.wickets) === 1 && Number(live?.legal_balls) === 6, JSON.stringify(live));

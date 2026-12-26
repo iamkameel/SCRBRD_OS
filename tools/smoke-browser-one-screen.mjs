@@ -36,7 +36,7 @@ const reach = (/** @type {any} */ page) => page.evaluate(() => {
   for (const b of keys) {
     const r = b.getBoundingClientRect(), name = b.getAttribute("data-testid") || b.innerText;
     if (r.width < 43.9 || r.height < 43.9) bad.push(`${name} is ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
-    if (pad?.contains(b) && !b.querySelector("[data-chip]") && (b.scrollWidth > b.clientWidth + 2 || b.scrollHeight > b.clientHeight + 2)) bad.push(`${name}: its words do not fit`);
+    if (pad?.contains(b) && !b.querySelector("[data-chip]") && (b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight + 2)) bad.push(`${name}: its words do not fit`);
     for (const [x, y] of [[r.left + 6, r.top + 6], [r.right - 6, r.bottom - 6], [r.left + r.width / 2, r.top + r.height / 2]])
       if (!b.contains(document.elementFromPoint(x, y))) { bad.push(`${name} is covered or off the screen`); break; }
   }

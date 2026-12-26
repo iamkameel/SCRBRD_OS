@@ -24,7 +24,7 @@ export const padCss = () => `
        bar's height, measured (pad.jsx usePinnedBoard). Beside the pad at a
        desktop the head is its own sticky column again. */
     .pad-head{display:contents}
-    .pad-title-line{font-family:${T.type.body};font-size:12px;line-height:1.25}
+    .pad-title-line{font-family:${T.type.body};font-size:13px;line-height:1.25}
     .pad-state{display:flex;min-width:0}
     /* The sides in the title bar: by code on a phone, up to 480px (Kameel, 9 Dec 2026), in full above (engine.jsx codeSide). */
     .pad-sides-short{display:none}
@@ -49,10 +49,15 @@ export const padCss = () => `
     .pad-keys{display:contents}
     .pad-keys-off>*{opacity:.45}
     .one-pad,.basic-pad{position:relative;flex:1 0 auto;display:flex;flex-direction:column;gap:var(--pad-row-gap)}
-    .basic-pad{--pad-row-gap:6px;--pad-key-h:48px;--pad-dot-h:56px;justify-content:flex-end}
+    .basic-pad{--pad-row-gap:6px;--pad-key-h:50px;--pad-dot-h:62px}
     .one-pad{--pad-key-h:44px;--pad-dot-h:44px}
     .one-top{flex:1 0 auto;display:flex}
-    .shot-word{display:block}
+    /* Two words on two lines, so neither reaches the key's edge. */
+    .shot-word{display:block;word-spacing:100vw}
+    .one-grid:not([data-tight]) .shot-word.one-line{word-spacing:normal}
+    .basic-runs{flex:1;display:flex;flex-direction:column;gap:var(--pad-row-gap);max-height:300px;align-self:flex-end}
+    .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--pad-row-gap)}
+    .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}
     /* Six keys across: the field three wide and four deep, twelve shots
        beside it and twelve cells under it. A short phone has not six rows:
        seven across, the field four deep, sixteen beside it and one row under. */
