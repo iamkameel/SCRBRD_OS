@@ -46,7 +46,7 @@ group("First innings of a fixture");
   ok("...on when it is on", itemOf({ ...base, say: { on: true, voice: true } }, "pad-say").checked === true);
   const dumb = itemOf({ ...base, say: { on: false, voice: false } }, "pad-say");
   ok("...no voice of the phone's own: it stays off, says so, and is not a dead switch", !dumb.disabled && dumb.checked === false
-     && dumb.hint === "This phone has no English voice of its own. Tap for how to add one.");
+     && dumb.hint === "There is no voice of this phone's own to say them here. Tap for why.");
   ok("...and the demo has none", !itemOf({ ...base, demo: true }, "pad-say"));
   ok("...Display and feel is an action, not a switch", itemOf(base, "pad-display").checked === undefined);
 }

@@ -301,6 +301,7 @@ try {
   const before = (await a.said()).length;
   await a.run(1); await a.page.waitForTimeout(6200);
   are("the ball is asked for once more, by itself", (await a.said()).slice(before), ["One run. Seventeen for one.", "One run. Seventeen for one."]);
+  ok("...in the phone's other voice, then the network's never", (await a.all()).slice(-2).map((u) => u.voice).join() === "Phone GB,Phone US", JSON.stringify((await a.all()).slice(-2)));
   ok("...then the button says so, and a screen reader is told", /^No voice: test/.test(await a.tid("pad-sound").innerText()) && /This phone is not saying the balls aloud/.test(await a.tid("pad-sound").locator('[role="status"]').textContent()), await a.tid("pad-sound").innerText());
   ok("...moving no key, nothing over the edge", (await keysAt()) === keys0 && await roomy());
   ok("...the ball is in the book, and the score line is announced again", (await a.board()) === "17 for 1, 1.2 overs" && (await a.live()) === "polite", `${await a.board()} ${await a.live()}`);
@@ -329,7 +330,7 @@ try {
   ok("...the ball is recorded", (await a.board()) === "20 for 1, 1.5 overs", await a.board());
   await a.tap("pad-menu");
   ok("...the switch says so and reads off", (await a.tid("pad-say").getAttribute("aria-checked")) === "false"
-     && /no English voice of its own/.test(await a.tid("pad-say").innerText()), await a.tid("pad-say").innerText());
+     && /no voice of this phone's own/.test(await a.tid("pad-say").innerText()), await a.tid("pad-say").innerText());
   await a.shot("06-menu-no-voice");
   await a.tap("pad-say");
   ok("...never a dead switch: it opens the sound choice, which says why", /only English voices here speak over the internet/.test(await a.tid("sound-can").innerText()), await a.tid("sound-can").innerText());
@@ -372,7 +373,9 @@ try {
   group("Settings has the same choice");
   await a.page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   await a.narrow();
-  await a.settings();
+  await a.tap("header-account");
+  await a.tid("nav-settings").last().click({ timeout: 5000 });
+  await a.page.waitForTimeout(800);
   await a.click(/Sound on the scoring pad/, 6000);
   await a.tid("sound-choice").waitFor({ timeout: 6000 });
   ok("Taps, as the pad left it", (await a.tid("sound-taps").getAttribute("aria-checked")) === "true");

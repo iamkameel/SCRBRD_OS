@@ -16,7 +16,7 @@ The pad asks **Shot**, **Area**, **Outcome**: tap the runs on **Outcome**. For o
 
 Under the keys: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then its runs.
 
-**Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Pick bowlers the same way.
+**Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Bowlers the same way.
 
 **Undo**, beside **Dot**, takes back the last ball, even with no signal.
 

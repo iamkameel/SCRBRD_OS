@@ -35,9 +35,28 @@ const isEnglish = (v) => /^en(-|$)/.test(langOf(v));
 const isOwn = (v) => v?.localService === true && !/\b(network|online)\b/i.test(`${v.name} ${v.voiceURI}`);
 const voices = () => { try { return [...(globalThis.speechSynthesis?.getVoices?.() ?? [])]; } catch { return []; } };
 
-/** This phone's own English voice: South African, then British, then any. Null when it has none. */
-export function localVoice() {
-  return voices().filter((v) => isEnglish(v) && isOwn(v)).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+/** The voice that last began to speak on this device: a phone can list a voice it has not downloaded, so being listed proves nothing. */
+export const VOICE_KEY = "scrbrd:voice";
+const nameOf = (v) => String(v.voiceURI || v.name || langOf(v));
+const nameIn = (v) => v.name || langOf(v);
+const spoke = () => { try { return localStorage.getItem(VOICE_KEY); } catch { return null; } };
+/** Voices that were asked and said nothing since the page opened: tried last. @type {Set<string>} */
+const dumb = new Set();
+
+/**
+ * This phone's own English voices, in the order they are tried: the one that
+ * last spoke here, then South African, then British, then any; one that has
+ * said nothing goes to the back. THE choice of voice is made here and nowhere else.
+ */
+function ownVoices() {
+  const known = spoke(), at = (v) => (dumb.has(nameOf(v)) ? 100 : nameOf(v) === known ? -1 : rank(v));
+  return voices().filter((v) => isEnglish(v) && isOwn(v)).sort((a, b) => at(a) - at(b));
+}
+/** The one to speak in now. Null when the phone has none. */
+export const localVoice = () => ownVoices()[0] ?? null;
+function itSpoke(voice) {
+  dumb.delete(nameOf(voice));
+  try { if (spoke() !== nameOf(voice)) localStorage.setItem(VOICE_KEY, nameOf(voice)); } catch { /* private window */ }
 }
 
 const onAndroid = () => /android/i.test(globalThis.navigator?.userAgent ?? "");
@@ -46,8 +65,9 @@ const ADD_ONE = "Add one in Settings, General management, Text-to-speech.";
 /** Which voice this phone will say the balls in, or why it has none and what to do, in words. */
 export function voiceWords() {
   const v = localVoice();
-  if (v) return `This phone will use its own voice: ${v.name || langOf(v)}.`;
-  if (!globalThis.speechSynthesis) return "This browser cannot speak. The taps still sound.";
+  if (v) return `This phone will use its own voice: ${nameIn(v)}.`;
+  // Android's browsers all speak; a window inside another app (a WebView) has no speech at all.
+  if (!globalThis.speechSynthesis) return onAndroid() ? "This window can't speak. Open SCRBRD in Chrome to hear the words. The taps still sound here." : "This browser cannot speak. The taps still sound.";
   const what = voices().some(isEnglish)
     ? "The only English voices here speak over the internet, and SCRBRD never sends a match to one."
     : `Your ${onAndroid() ? "phone" : "device"} has no English voice of its own.`;
@@ -104,9 +124,10 @@ function utterance(words, voice, volume = 1) {
 /**
  * Say `words` now, over whatever was being said. False when it could not be:
  * no voice of this phone's own, or a browser that refused. A phone that takes
- * the words and never begins (an engine left stuck, or one that drops a word
- * spoken straight after a cancel) is stopped and asked once more, with a pause
- * between; if it still says nothing, `heard(false)` says so.
+ * the words and never begins, or whose voice fails (an engine left stuck, a
+ * word dropped straight after a cancel, a voice listed and not downloaded), is
+ * stopped and asked once more after a pause, in its next own English voice when
+ * it has one; if it still says nothing, `heard(false)` says so.
  * @param {string} words
  * @param {{heard?: (yes: boolean, why?: string) => void}} [opts]
  */
@@ -118,33 +139,38 @@ export function speakWords(words, { heard = () => {} } = {}) {
     if ((synth.speaking || synth.pending) && !held.primed) synth.cancel();
     held.primed = false;
     const tell = (yes, why) => { last.trouble = yes ? null : why; heard(yes, why); };
-    const say = (/** @type {boolean} */ again) => {
-      const u = utterance(words, voice);
+    const say = (/** @type {any} */ v, /** @type {boolean} */ again) => {
+      const u = utterance(words, v);
       held.words = u;
       // The newest words are still these: a later ball, or hush(), has not taken their place.
       const mine = () => held.words === u;
-      let begun = false;
-      const slow = setTimeout(() => {
-        if (!mine() || begun) return;
-        if (again) { tell(false, NEVER_BEGAN); return; }
+      let over = false;   // it began, or it was given up on
+      const silent = (/** @type {string} */ why) => {
+        if (over || !mine()) return;
+        over = true; clearTimeout(slow);
+        dumb.add(nameOf(v));
+        if (ownVoices().every((x) => dumb.has(nameOf(x)))) { dumb.clear(); if (!again) dumb.add(nameOf(v)); }
+        if (again) { tell(false, why); return; }
         try { synth.cancel(); } catch { /* asked again all the same */ }
         setTimeout(() => {
-          if (!mine() || begun) return;
-          try { say(true); } catch (e) { tell(false, failedWords(e)); }
+          if (!mine()) return;
+          try { say(localVoice() ?? v, true); } catch (e) { tell(false, failedWords(e)); }
         }, AGAIN_MS);
-      }, BEGIN_MS);
-      const began = () => { if (!begun) { begun = true; clearTimeout(slow); tell(true); } };
+      };
+      const slow = setTimeout(() => silent(NEVER_BEGAN), BEGIN_MS);
+      const began = () => { if (!over) { over = true; clearTimeout(slow); itSpoke(v); tell(true); } };
       u.onstart = began;
       u.onend = () => { began(); if (mine()) held.words = null; };
-      // Cut off by the next ball is no fault: that is how the newest words win.
       u.onerror = (e) => {
+        // Cut off by the next ball is no fault: that is how the newest words win.
         if (["interrupted", "canceled"].includes(e?.error)) return;
-        clearTimeout(slow);
-        if (mine()) { held.words = null; tell(false, refusalWords(e?.error)); }
+        // The browser's own no is the page's, not this voice's: another voice would be refused too.
+        if (e?.error === "not-allowed") { clearTimeout(slow); if (mine()) { over = true; held.words = null; tell(false, refusalWords(e.error)); } return; }
+        silent(refusalWords(e?.error));
       };
       synth.speak(u);
     };
-    say(false);
+    say(voice, false);
     return true;
   } catch (e) { last.trouble = failedWords(e); return false; }
 }
@@ -175,7 +201,7 @@ export async function testVoice(line = "Four. Twelve for one.") {
   const voice = localVoice();
   if (!voice) return { ok: false, words: voiceWords() };
   return new Promise((done) => {
-    const took = speakWords(line, { heard: (yes, why) => done(yes ? { ok: true, words: `Said it, in ${voice.name || langOf(voice)}. Heard nothing? Turn up the media volume, not the ringer.` } : { ok: false, words: why ?? NEVER_BEGAN }) });
+    const took = speakWords(line, { heard: (yes, why) => done(yes ? { ok: true, words: `Said it, in ${nameIn(localVoice() ?? voice)}. Heard nothing? Turn up the media volume, not the ringer.` } : { ok: false, words: why ?? NEVER_BEGAN }) });
     if (!took) done({ ok: false, words: last.trouble ?? voiceWords() });
   });
 }

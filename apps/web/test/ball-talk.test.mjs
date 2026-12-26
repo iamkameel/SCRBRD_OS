@@ -18,7 +18,7 @@ import {
 import { withoutEvents } from "@scrbrd/sync";
 import { SILENT_KINDS, ballTalk, logTalk, numberWords, scoreWords } from "../src/scorer/ballTalk.js";
 import { foldPad } from "../src/scorer/penalty.js";
-import { SAY_KEY, hush, keepSoundChoice, localVoice, onVoices, soundChoice, primeVoice, speakWords, testVoice, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
+import { SAY_KEY, VOICE_KEY, hush, keepSoundChoice, localVoice, onVoices, soundChoice, primeVoice, speakWords, testVoice, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -304,6 +304,25 @@ group("4. The voice: this phone's own, or none");
   speakWords("Four.", { heard: (y) => alarms.push(["Four.", y]) }); await new Promise((d) => setTimeout(d, 3200));
   ok("fast balls cut off the old words, with no false alarm", JSON.stringify(alarms) === '[["Four.",true]]' && calls.filter((c) => c[0] === "speak").length === 4, JSON.stringify([alarms, calls]));
   hush();
+  // Listed is not downloaded: the next own voice is tried, and the one that spoke is remembered.
+  {
+    const kept = new Map(), was = voices;
+    globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+    voices = [V("en-US", true, "English US network"), V("en-AU", true, "AU"), V("en-GB", true, "GB"), V("en-ZA", true, "ZA"), V("en-GB", false, "Cloud GB")];
+    const works = (...names) => { synth.speak = (u) => { say(u); setTimeout(() => (names.includes(u.voice.name) ? u.onstart() : u.voice.name === "GB" ? u.onerror({ error: "voice-unavailable" }) : 0), 1); }; };
+    const asked = () => calls.filter((c) => c[0] === "speak").map((c) => c[2]).join();
+    works("GB"); calls = []; speaking = false;
+    r = await testVoice();
+    ok("South African never begins: British is tried, and says so", r.ok && asked() === "ZA,GB" && /^Said it, in GB\./.test(r.words), JSON.stringify([asked(), r.words]));
+    ok("...remembered on this device, and first next time", kept.get(VOICE_KEY) === "GB" && localVoice().name === "GB");
+    calls = []; await testVoice(); ok("...so the next ball is said at once", asked() === "GB", asked());
+    works("AU"); calls = []; await testVoice(); const one = asked(); calls = []; await testVoice();
+    ok("two that fail: the third is reached on the next ball, never a network voice", one === "GB,AU" || (one === "GB,ZA" && asked() === "AU"), `${one} / ${asked()}`);
+    ok("...and it is the one kept", kept.get(VOICE_KEY) === "AU" && localVoice().name === "AU", kept.get(VOICE_KEY));
+    works(); calls = []; r = await testVoice();
+    ok("none of them speaks: said in words", !r.ok && voiceTrouble() === r.words, r.words);
+    delete globalThis.localStorage; voices = was;
+  }
   // The first touch: an iPhone's empty word, which is never something to cut off; nobody else gets one.
   const as = (userAgent) => Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent, maxTouchPoints: 5 } });
   synth.speak = say; calls = []; speaking = false;
@@ -321,6 +340,10 @@ group("4. The voice: this phone's own, or none");
   voices = [V("de-DE")];
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent: "Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/140" } });
   ok("no English voice on an Android phone: what to do", voiceWords() === "Your phone has no English voice of its own. Add one in Settings, General management, Text-to-speech.", voiceWords());
+  delete globalThis.speechSynthesis;
+  ok("a window inside another app, with no speech at all: what to do, and the taps carry on", voiceWords() === "This window can't speak. Open SCRBRD in Chrome to hear the words. The taps still sound here."
+     && (await testVoice()).words === voiceWords(), voiceWords());
+  globalThis.speechSynthesis = synth;
   voices = [V("en-ZA")];
 
   const store = new Map();
