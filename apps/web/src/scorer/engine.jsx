@@ -386,8 +386,8 @@ function SyncPill({ sync, storage, onOpenHeld, onOpenWait=null }) {
     <button type="button" onClick={open.on} className="pressBtn" data-testid={open.id}
       title={`${S.title} ${open.more}`}
       aria-label={`Sync status: ${S.label}. ${S.title} ${open.say}`}
-      // Tapped at 44: the words above and below it are the target's too, so the bar's height is not.
-      style={{display:"inline-flex",alignItems:"center",minHeight:"44px",minWidth:"44px",maxWidth:"100%",margin:"-15px 0",padding:0,
+      // Tapped at 44: the sides' names above it are the target's too, so the bar's height is not.
+      style={{display:"inline-flex",alignItems:"flex-end",minHeight:"44px",minWidth:"44px",maxWidth:"100%",boxSizing:"border-box",margin:"-24px 0 -5px",padding:"0 0 5px",
         background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
       {pill({}, true)}
     </button>

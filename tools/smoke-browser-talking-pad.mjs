@@ -275,7 +275,8 @@ try {
   ok("...named for a screen reader", (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: taps and voice. Change it");
   const roomy = () => a.page.evaluate(() => {
     const m = document.querySelector('[data-testid="pad-sound"]').getBoundingClientRect(), pill = document.querySelector('[data-testid="pad-state"] [aria-label^="Sync status"]').getBoundingClientRect();
-    return document.documentElement.scrollWidth <= window.innerWidth && m.right <= window.innerWidth && pill.right <= m.left;
+    // Beside the sound button, or, where the bar takes two lines (320), under it: never over it.
+    return document.documentElement.scrollWidth <= window.innerWidth && m.right <= window.innerWidth && pill.right <= window.innerWidth && (pill.right <= m.left || pill.top >= m.bottom - 1);
   });
   ok("...nothing over the edge or under it at 390", await roomy());
   await a.shot("03-pad-talking");

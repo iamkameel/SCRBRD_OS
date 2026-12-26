@@ -194,6 +194,8 @@ async function dragTo(page, id, ontoId, { at = 4, escape = false } = {}) {
   await page.mouse.down();
   const y = at < 1 ? t.y + t.height * at : t.y + at;
   for (let i = 1; i <= 8; i++) await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2 + (y - (h.y + h.height / 2)) * i / 8);
+  const mid = await page.$$eval('[data-testid^="pick-no-"]', (els) => els.map((e) => ({ y: e.getBoundingClientRect().top, no: Number(e.textContent) })).sort((a, b) => a.y - b.y).map((x) => x.no));
+  dragTo.halfway = mid;
   if (escape) await page.keyboard.press("Escape");
   await page.mouse.up();
   await page.waitForTimeout(200);
@@ -288,6 +290,7 @@ try {
   await dragTo(c.page, boy["02"], boy["01"]);
   const afterDrag = await drawn(c.page);
   ok("dragged by his handle, number 2 bats at 1 and number 1 at 2", afterDrag[0] === `${boy["02"]}@1` && afterDrag[1] === `${boy["01"]}@2` && afterDrag[10] === `${boy["11"]}@11`, afterDrag.join(" "));
+  ok("half way, the numbers read as the order will be", [...dragTo.halfway].sort((a, b) => a - b).join() === "1,2,3,4,5,6,7,8,9,10,11" && dragTo.halfway.slice(2).join() === "3,4,5,6,7,8,9,10,11", dragTo.halfway.join());
   await dragTo(c.page, boy["01"], boy["02"]);
   ok("...and dragged back", (await drawn(c.page))[0] === `${boy["01"]}@1` && (await drawn(c.page))[1] === `${boy["02"]}@2`, (await drawn(c.page)).join(" "));
   // A long drag: the row is moved in the list several times on the way, which

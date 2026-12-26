@@ -156,7 +156,7 @@ export function useDragOrder({ onDrop, allow, onTap }) {
         className: `drag-row${me ? " drag-lifted" : drag ? " drag-room" : ""}`,
         style: by ? { transform: `translateY(${by}px)${me ? " scale(1.02)" : ""}` } : undefined,
         onPointerDown: (/** @type {import("react").PointerEvent} */ e) => start(id, e.nativeEvent, false),
-        onClick: () => { if (performance.now() - tapped.current > 350) latest.current.onTap?.(id); },
+        onClick: () => { if (performance.now() - tapped.current > 150) latest.current.onTap?.(id); },
       };
     },
     handleProps: (/** @type {string} */ id) => ({ onPointerDown: (/** @type {import("react").PointerEvent} */ e) => { e.stopPropagation(); start(id, e.nativeEvent, true); } }),

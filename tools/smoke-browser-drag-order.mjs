@@ -79,6 +79,8 @@ try {
   await slide([140, from.y + 22], [140, to.y + 26]); await page.waitForTimeout(220);
   const room = await rows.evaluateAll((els) => els.map((e) => Math.round(new DOMMatrix(getComputedStyle(e).transform).f)));
   ok("the others make room", room.slice(2, 6).every((v) => v < -40) && room[0] === 0 && room[6] === 0 && room[1] > 150, room);
+  const reads = await rows.evaluateAll((els) => els.slice(0, 8).map((e) => e.firstElementChild?.textContent));
+  ok("the numbers read as the order will be if he is let go now", reads.join() === "1,6,2,3,4,5,7,8", reads);
   await shot("after-drag-half-way");
   await touch("touchEnd"); await page.waitForTimeout(250);
   const names = (/** @type {string[]} */ l) => l.map((x) => x.replace(/^\S+ /, "")), was = names(first);
