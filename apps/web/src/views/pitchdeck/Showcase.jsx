@@ -85,7 +85,7 @@ function Pad2({ phase }) {
   const d = demo();
   // A cover drive, run through the same point the pad's own field records.
   const area = useMemo(() => placementFromTap({ angle: 305, radius: 0.82 }), []);
-  const preset = phase === 3 ? { shot: "drive", area } : { shot: "cut" };
+  const preset = phase === 3 ? { step: 3, shot: "drive", area } : { step: 2, shot: "cut" };
   return (
     <div style={{ padding: T.space.md, display: "grid", gap: T.space.sm, alignContent: "start" }}>
       <style>{padCss()}</style>

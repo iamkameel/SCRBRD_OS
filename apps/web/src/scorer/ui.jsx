@@ -12,7 +12,7 @@ export const padCss = () => `
        scroll at any point"). The page is a column the height of what the
        browser shows (dvh: 100vh on a phone is the height with its bars gone,
        so a page that tall always scrolls); the score tab's last box grows to
-       fill it, and the grid of shots takes up what is spare. */
+       fill it, and the pad's one space takes up what is spare. */
     .pad-page{--pad-tabs-h:48px;--pad-foot:3px;--pad-row-gap:4px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
       padding-bottom:calc(var(--pad-tabs-h) + env(safe-area-inset-bottom))}
     .pad-layout{flex:1 0 auto;width:100%;display:flex;flex-direction:column;gap:var(--pad-row-gap);padding:4px 8px var(--pad-foot);max-width:640px;margin:0 auto}
@@ -48,63 +48,70 @@ export const padCss = () => `
     /* The keys' fieldset is for turning them all off at once; it has no box of its own, so the pad in it can fill the page. */
     .pad-keys{display:contents}
     .pad-keys-off>*{opacity:.45}
-    .one-pad,.basic-pad{position:relative;flex:1 0 auto;display:flex;flex-direction:column;gap:var(--pad-row-gap)}
-    .basic-pad{--pad-row-gap:6px;--pad-key-h:50px;--pad-dot-h:62px}
-    .one-pad{--pad-key-h:44px;--pad-dot-h:44px}
-    .one-top{flex:1 0 auto;display:flex}
-    .basic-pad .one-top{flex-direction:column;justify-content:flex-end}
+    .one-pad,.basic-pad{position:relative;flex:1 0 auto;display:flex;flex-direction:column;gap:6px;--pad-row-gap:6px;--pad-key-h:48px;--pad-dot-h:56px}
+    .step-strip{display:grid;gap:4px}
+    .step-value{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;font-weight:700;line-height:1.15}
+    /* The one space between the board and the foot. What is in it is sized by it, so it never makes the page longer. */
+    .step-space{flex:1 0 auto;min-height:182px;position:relative;outline:none}
+    .step-box{position:absolute;inset:0;display:flex;flex-direction:column;container-type:size}
+    .step-box>*{flex:1;min-height:0}
+    @keyframes stepOn{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
+    @keyframes stepBack{from{transform:translateX(-28px);opacity:0}to{transform:none;opacity:1}}
+    .step-on>*{animation:stepOn 160ms cubic-bezier(.2,0,0,1)}
+    .step-back>*{animation:stepBack 160ms cubic-bezier(.2,0,0,1)}
+    @media(prefers-reduced-motion:reduce){.step-on>*,.step-back>*{animation:none}}
+    /* The everyday shots are the lower half, larger; the rest are above them. */
+    .step-shots{display:flex;flex-direction:column;gap:10px}
+    .step-shots>div{display:grid;gap:6px;grid-auto-rows:1fr;min-height:0}
+    .shots-rest{flex:1;grid-template-columns:repeat(6,minmax(0,1fr))}
+    .shots-day{flex:1.35;grid-template-columns:repeat(5,minmax(0,1fr))}
+    @container (max-height:250px){.step-shots{gap:5px}.step-shots>div{gap:3px}}
     /* Two words on two lines, so neither reaches the key's edge. */
-    .shot-word{display:block;word-spacing:100vw}
-    .one-grid:not([data-tight]) .shot-word.one-line{word-spacing:normal}
-    .basic-runs{flex:1;display:flex;flex-direction:column;gap:var(--pad-row-gap);max-height:300px}
-    .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--pad-row-gap)}
+    .shot-word{display:block;width:100%;word-spacing:100vw;transform:scaleX(var(--squeeze,1))}
+    .step-field{display:flex;align-items:stretch;gap:10px;justify-content:center}
+    .one-wheel{width:min(100cqh,calc(100cqw - 100px));flex-shrink:0;align-self:center;container-type:inline-size}
+    .step-field-say{flex:1 1 84px;min-width:84px;max-width:150px;display:flex;flex-direction:column;justify-content:space-between;padding:6px 0}
+    /* A tall space: the field takes the whole width, and its words go under it. */
+    @container (max-aspect-ratio:1/1){
+      .step-field{flex-direction:column;justify-content:flex-start}
+      .one-wheel{width:min(100cqw,calc(100cqh - 80px))}
+      .step-field-say{flex:0 0 auto;max-width:none;flex-direction:row;align-items:center;gap:10px;padding:0}
+    }
+    /* On a small field only its sides and its ends are named: the place itself is said as the finger moves. */
+    .one-wheel [data-rim]{display:none}
+    @container (min-width:270px){.one-wheel [data-rim]{display:inline}}
+    .basic-runs{display:flex;flex-direction:column;gap:8px;max-height:400px}
+    .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
     .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}
-    /* Six keys across: the field three wide and four deep, twelve shots
-       beside it and twelve cells under it. A short phone has not six rows:
-       seven across, the field four deep, sixteen beside it and one row under. */
-    .one-grid{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(44px,1fr);gap:3px;max-height:420px}
-    .one-field{grid-column:span 3;grid-row:span 4;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center}
-    .one-wheel{width:min(100cqw,calc(100cqh - 18px));flex-shrink:0}
-    .one-where{margin:0;min-height:18px;font-family:${T.type.body};font-size:12px;line-height:18px;text-align:center;white-space:nowrap}
-    @media(max-width:389px){.one-grid{--shot-type:12px}}
-    .one-grid[data-tight]{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;--shot-type:12px;--nowhere:1;letter-spacing:-.02em}
-    /* Larger letters in seven columns: the words are set narrower, never cut, never smaller. */
-    .one-grid[data-squeeze] .shot-word{transform:scaleX(var(--squeeze,1))}
-    /* On a field this small only its sides and its ends are named: the place itself is said under it, as the finger moves. */
-    .one-field [data-rim]{display:none}
-    @container (min-width:260px){.one-field [data-rim]{display:inline}}
-    .one-runs{display:grid;grid-template-columns:repeat(var(--runs),minmax(0,1fr)) minmax(56px,1.25fr);gap:var(--pad-row-gap)}
+    .step-box:has(>.basic-runs){justify-content:flex-end}
     .pad-strip{position:relative;display:grid;gap:var(--pad-row-gap)}
     .pad-strip-last{display:grid;gap:var(--pad-row-gap)}
     /* The runs, the wicket, the extras, Dot and Undo stay put. Where the pad
        fits, docked is where they are; where it cannot (320 wide, larger
-       letters), the shots pass beneath them. Not on a phone held sideways,
+       letters), the space above passes beneath them. Not on a phone held sideways,
        which has no height to give. */
     .pad-dock{display:grid;gap:var(--pad-row-gap)}
     @media(max-width:880px) and (min-height:481px){
       .pad-dock{position:sticky;bottom:calc(var(--pad-tabs-h) + var(--pad-foot) + env(safe-area-inset-bottom));z-index:10;background:${T.surface.canvas};box-shadow:0 0 0 3px ${T.surface.canvas}}
     }
-    /* Room to spare: every key takes some of it. */
     @media(min-height:720px){
       .pad-page{--pad-foot:16px}
-      .one-pad{--pad-key-h:48px;--pad-dot-h:54px;--pad-row-gap:6px}
-      .one-runs .pressBtn{min-height:54px!important}
       .pad-score{padding:8px 14px}
       .pad-score-total{font-size:46px}
       .pad-score-who{font-size:14px;line-height:19px}
     }
-    @media(min-height:720px) and (min-width:600px){.one-grid{grid-auto-rows:minmax(62px,1fr);max-height:560px;--shot-type:16px}}
-    /* A phone held sideways: the board on the left, the keys on the right. */
+    @media(min-height:720px) and (min-width:600px){.step-space{min-height:380px}}
+    /* A phone held sideways: the board on the left, the keys on the right, the foot in one row. */
     @media(max-height:480px) and (min-width:560px){
-      .pad-layout{max-width:none;display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,3fr);align-items:start}
-      .pad-head{display:grid;gap:4px;min-width:0}
+      .pad-layout{max-width:none;display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,3fr)}
+      .pad-head{display:grid;gap:4px;min-width:0;align-content:start}
       .pad-pin{position:static;box-shadow:none}
       .pad-score-who{grid-template-columns:minmax(0,1fr)}
       .pad-score-who>:nth-child(even){text-align:left}
       .pad-score-over{justify-content:flex-start}
-      .one-grid,.one-grid[data-tight]{grid-template-columns:repeat(9,minmax(0,1fr));--shot-type:12px;--nowhere:2}
-      .one-pad .pad-dock{grid-template-columns:minmax(304px,1fr) minmax(0,1fr)}
-      .pad-strip{grid-template-columns:1fr}
+      .one-pad,.basic-pad{gap:4px;--pad-key-h:44px;--pad-dot-h:44px}
+      .pad-strip{grid-template-columns:minmax(0,4fr) minmax(0,3fr)}
+      .step-space{min-height:176px}
     }
     @media(min-width:1024px) and (min-height:481px){
       .pad-layout{max-width:1320px;padding:8px 16px}

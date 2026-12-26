@@ -19,14 +19,15 @@ import { isSecondTap, landedAt } from "./tapGuard.js";
  * with the state in one line under it (usePinnedBoard); then the pad asks. By
  * default it asks one tap a ball, BASIC SCORING: the outcome alone (redesign
  * slice 3, asksOneTap). An innings declared full or standard, the menu's
- * switch and full capture (Pro) ask the shot and where it went too, all on
- * ONE SCREEN (Kameel, 26 Dec 2026: "all the things between the shots played,
- * shot placement, and then runs, all in one easy to manage space without
- * having to scroll"): the field and every shot in one grid, then the runs, the
- * extras, Dot and the one Undo. They may be tapped in any order, or not at
- * all: a run key records the ball with whatever was chosen. On a phone held
- * upright the pad is exactly the height the screen leaves it (`.one-pad`,
- * ui.jsx), and the grid takes up what is spare.
+ * switch and full capture (Pro) ask in three steps, Shot › Field › Runs, in
+ * ONE SPACE THAT MOVES ON BY ITSELF (Kameel, 26 Dec 2026): a shot tapped
+ * brings the field, a place tapped brings the runs, the runs score the ball
+ * and bring the shots back. Three taps a ball. The strip over it says what was
+ * chosen and goes to any step, so a missed shot or place never holds a ball
+ * up. The board above it and the foot below it (the extras, Dot, the one
+ * Undo) are the same on every step and never move; on a phone held upright
+ * the pad is exactly the height the screen leaves it (`.one-pad`, ui.jsx), and
+ * nothing scrolls.
  *
  * WHAT THIS FILE DOES NOT DO: decide what a tap records. Every key calls the
  * engine's own handlers (engine.jsx) with the values the pad passed before
@@ -293,83 +294,106 @@ function Key({ face, say, onClick, h = px(T.floor.target), style, testid, presse
   );
 }
 
-// ── The shot and where it went, on one grid ─────────────────────
+// ── The steps: Shot › Field › Runs ──────────────────────────────
 
 const EMPTY = new Set();
 /** "It went nowhere": answered, not skipped. What it records (didNotTravel) is read with the shot in hand when the ball is. */
 const NOWHERE = Object.freeze({ nowhere: true });
+export const STEP = Object.freeze({ SHOT: 1, FIELD: 2, RUNS: 3 });
 
 /**
- * Six keys across, or seven where the screen has not the height for six rows
- * (a short phone, larger letters): found by measuring, before it is painted,
- * when the pad opens and when the screen, the board or the letters change;
- * never between one ball and the next for its own sake.
+ * The everyday shots, large and low, where the thumb is; the rest above them,
+ * smaller, in the catalogue's order. Every shot is on the step. The order on
+ * the screen is the order a keyboard and a screen reader have.
  */
-function useGridFit() {
-  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
-  useLayoutEffect(() => {
-    const el = ref.current;
-    // The pitch deck's frames have no page to fit.
-    if (!el?.closest(".pad-page")) return undefined;
-    const fit = () => {
-      el.removeAttribute("data-tight"); el.removeAttribute("data-squeeze");
-      // Seven keys of 44 and the gaps between them: under that, six and a scroll.
-      if (document.documentElement.scrollHeight <= innerHeight + 1 || el.clientWidth < 7 * 44 + 6 * 2) return;
-      el.setAttribute("data-tight", "");
-      const word = document.createRange();
-      const fits = Math.min(...[...el.querySelectorAll(".shot-word")].map((w) => { word.selectNodeContents(w); return (w.clientWidth - 5) / word.getBoundingClientRect().width; }));
-      if (fits < 1) { el.setAttribute("data-squeeze", ""); el.style.setProperty("--squeeze", String(Math.max(0.72, fits))); }
-    };
-    fit();
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
-    for (const id of ["pad-titlebar", "pad-pin", "pad-dock"]) { const n = document.querySelector(`[data-testid="${id}"]`); if (n) ro?.observe(n); }
-    addEventListener("resize", fit); document.fonts?.addEventListener?.("loadingdone", fit);
-    return () => { ro?.disconnect(); removeEventListener("resize", fit); document.fonts?.removeEventListener?.("loadingdone", fit); };
-  }, []);
-  return ref;
-}
+const EVERYDAY = ["fwd_def", "back_def", "padded", "missed", "sweep", "drive", "cut", "pull", "flick", "glance"];
 
-/**
- * The field and every shot, on one grid with no headings: the field is the
- * grid's top left corner, the shots run round it in the catalogue's order. The
- * columns and the field's place in them are ui.jsx's (`.one-grid`), by the
- * screen's size. A shot tapped again is let go; another takes its place.
- *
- * Where the ball went is a POINT, not a sector (SCRBRD-101): one tap on the
- * field, no snapping, through placementFromTap(). The field is laid out for
- * the striker's hand (OFF and LEG follow him), the position is named in the
- * engine's words while the finger is down and after, on a line that is always
- * there, and the point stays drawn until the ball is recorded.
- */
-function ShotsAndField({ inn, shot, area, onShot, onArea }) {
-  const [preview, setPreview] = useState(null);
-  const grid = useGridFit();
-  const placed = area && area !== NOWHERE ? area : null;
-  const words = preview ? placeWords(preview) : area === NOWHERE ? "Didn’t travel" : placed ? placeWords(placed) : null;
-  const on = { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 700 };
+/** The strip over the space: where the scorer is, what he chose, and the way to any step. */
+function StepStrip({ step, values, onStep, pro }) {
+  const key = (now) => ({ minHeight: px(T.floor.target), minWidth: 0, padding: "2px 6px", borderRadius: T.radius.md, cursor: "pointer", overflow: "hidden",
+    fontFamily: T.type.body, lineHeight: 1.2, textAlign: "center",
+    background: now ? T.content.primary : "transparent", color: now ? T.surface.canvas : T.content.primary, border: `1px solid ${now ? T.content.primary : T.line.normal}` });
   return (
-    <div ref={grid} className="one-grid" data-testid="pad-shots">
-      <div className="one-field" data-testid="area-field">
-        <div className="one-wheel">
-          <WagonWheel bare ballLog={inn.ballLog} selSeg={placed}
-            onPlace={(p) => { setPreview(null); onArea(p); }} onPlacing={setPreview}
-            batHand={batHandOf(inn)} handFor={(b) => batHandOf(inn, b.strikerId)}
-            viewMode="wagon" onViewMode={() => {}} hidden={EMPTY} onToggle={() => {}}/>
-        </div>
-        <p data-testid="area-prompt" aria-live="polite" className="one-where"
-          style={{ color: words ? T.content.primary : T.content.secondary, fontWeight: words ? 700 : 500 }}>{words ?? "Tap where it went"}</p>
-      </div>
-      {ALL_SHOTS_FLAT.map((s) => (
-        <Key key={s.id} face={<span className="shot-word">{s.label}</span>} testid={`shot-${s.id}`} pressed={shot === s.id} onClick={() => onShot(shot === s.id ? null : s.id)}
-          style={{ ...shotKey, ...(shot === s.id ? on : {}) }}/>
-      ))}
-      <Key face={<span className="shot-word one-line">Didn’t travel</span>} testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: blocked, or no stroke"
-        onClick={() => onArea(area === NOWHERE ? null : NOWHERE)}
-        style={{ ...shotKey, gridColumn: "span var(--nowhere,2)", border: `1px dashed ${T.content.secondary}`, boxShadow: "none", ...(area === NOWHERE ? on : {}) }}/>
+    <div className="step-strip" data-testid="pad-steps" style={{ gridTemplateColumns: `repeat(3,minmax(0,1fr))${pro ? " 50px 50px" : ""}` }}>
+      {["Shot", "Field", "Runs"].map((name, k) => {
+        const n = k + 1, now = step === n, said = values[k];
+        return (
+          <button key={name} type="button" className="pressBtn os-state" data-testid={`step-${n}`} aria-current={now ? "step" : undefined} onClick={() => onStep(n)}
+            aria-label={`Step ${n} of 3, ${name}${said ? `: ${said}. Change it` : now ? "" : ": go to it"}`} style={key(now)}>
+            {said && !now
+              ? <span data-testid={`step-${n}-value`} className="step-value">{said}</span>
+              : <span style={{ fontSize: "16px", fontWeight: now ? 700 : 500, color: now ? T.surface.canvas : T.content.secondary }}>{name}</span>}
+          </button>
+        );
+      })}
+      {pro && (
+        <button type="button" className="pressBtn os-state" data-testid="pad-approach" onClick={() => pro.onApproach(pro.approach === "Over the wicket" ? "Around the wicket" : "Over the wicket")}
+          aria-label={`Bowler ${pro.approach ? pro.approach.toLowerCase() : "over or around the wicket, not said"}. Change it`}
+          style={{ ...key(false), padding: 0, fontSize: "13px", fontWeight: 600, ...(pro.approach ? {} : { borderStyle: "dashed", color: T.content.secondary }) }}>
+          {pro.approach === "Over the wicket" ? "Over" : pro.approach === "Around the wicket" ? "Round" : "Over / round"}
+        </button>
+      )}
+      {pro && <button type="button" className="pressBtn os-state" data-testid="pad-more" onClick={pro.onMore} aria-label="More: the bowler, the order, penalty runs and the cards"
+        style={{ ...key(false), padding: 0, fontSize: "14px", fontWeight: 600 }}>More</button>}
     </div>
   );
 }
-const shotKey = { fontSize: "var(--shot-type,14px)", lineHeight: 1.1, padding: 0, minWidth: 0, minHeight: px(44) };
+
+/** Step 1. */
+function ShotStep({ shot, onShot }) {
+  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // Larger letters: a word too wide for its key is set narrower, never cut, never smaller. Measured before it is painted.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el?.closest(".pad-page")) return undefined;
+    const fit = () => {
+      el.style.removeProperty("--squeeze");
+      const word = document.createRange();
+      const fits = Math.min(...[...el.querySelectorAll(".shot-word")].map((w) => { word.selectNodeContents(w); return (w.clientWidth - 5) / word.getBoundingClientRect().width; }));
+      if (fits < 1) el.style.setProperty("--squeeze", String(Math.max(0.72, fits)));
+    };
+    fit();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    ro?.observe(el); document.fonts?.addEventListener?.("loadingdone", fit);
+    return () => { ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", fit); };
+  }, []);
+  const key = (s, size) => (
+    <Key key={s.id} face={<span className="shot-word">{s.label}</span>} testid={`shot-${s.id}`} pressed={shot === s.id} onClick={() => onShot(s.id)}
+      style={{ fontSize: size, fontWeight: size === "14px" ? 500 : 600, lineHeight: 1.1, padding: 0, minWidth: 0,
+        ...(shot === s.id ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 700 } : {}) }}/>
+  );
+  return (
+    <div ref={ref} className="step-shots" data-testid="pad-shots">
+      <div className="shots-rest">{ALL_SHOTS_FLAT.filter((s) => !EVERYDAY.includes(s.id)).map((s) => key(s, "14px"))}</div>
+      <div className="shots-day">{EVERYDAY.map((id) => key(ALL_SHOTS_FLAT.find((s) => s.id === id), "16px"))}</div>
+    </div>
+  );
+}
+
+/**
+ * Step 2. Where the ball went is a POINT, not a sector (SCRBRD-101): one tap
+ * on the field, no snapping, through placementFromTap(). The field is laid out
+ * for the striker's hand (OFF and LEG follow him), and the position is named,
+ * in the engine's words, while the finger is down; the strip keeps it after.
+ */
+function FieldStep({ inn, area, onArea }) {
+  const [preview, setPreview] = useState(null);
+  const placed = area && area !== NOWHERE ? area : null;
+  const words = preview ? placeWords(preview) : placed ? placeWords(placed) : null;
+  return (
+    <div className="step-field" data-testid="area-field">
+      <div className="one-wheel">
+        <WagonWheel bare ballLog={inn.ballLog} selSeg={placed} onPlace={(p) => { setPreview(null); onArea(p); }} onPlacing={setPreview}
+          batHand={batHandOf(inn)} handFor={(b) => batHandOf(inn, b.strikerId)} viewMode="wagon" onViewMode={() => {}} hidden={EMPTY} onToggle={() => {}}/>
+      </div>
+      <div className="step-field-say">
+        <p data-testid="area-prompt" aria-live="polite" style={{ margin: 0, fontFamily: T.type.body, fontSize: "15px", lineHeight: 1.25, color: words ? T.content.primary : T.content.secondary, fontWeight: words ? 700 : 500 }}>{words ?? "Tap where the ball went"}</p>
+        <Key face="Didn’t travel" testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: blocked, or no stroke" onClick={() => onArea(NOWHERE)} h="64px"
+          style={{ lineHeight: 1.15, ...(area === NOWHERE ? { background: T.content.primary, color: T.surface.canvas, fontWeight: 700 } : {}) }}/>
+      </div>
+    </div>
+  );
+}
 
 /**
  * What the pad hands the engine's onCommitDetailed for a ball: the area goes
@@ -380,7 +404,7 @@ const shotKey = { fontSize: "var(--shot-type,14px)", lineHeight: 1.1, padding: 0
  */
 export const padCommit = (type, value, shot, area) => [type, value, shot, area?.seg ?? null, area?.zone ?? null, area ?? undefined];
 
-// ── The outcome (Basic Scoring is this alone) ──
+// ── Step 3, and the whole of Basic Scoring: the runs ──
 
 const RUNS = [
   { v: 1, say: "One run" },
@@ -396,41 +420,26 @@ const runKey = (r, onRun, h, style) => (
 );
 
 /**
- * Basic Scoring's keys: the runs as large as the screen allows, the one, with
- * the Dot in the strip under them, the biggest (SCRBRD-100 item 1: the
- * commonest balls in the game), in the order the other pads have them. There
- * is one key for no run: Dot, where it is on every pad. The wicket is at the
- * far corner, no bigger than a run and clear of them (Kameel's one screen, 26
- * Dec 2026). Nothing moves from ball to ball.
+ * The runs, as large as the space allows: Basic Scoring's whole pad, and the
+ * third step of the others. The one, with the Dot in the foot under it, is the
+ * biggest (SCRBRD-100 item 1: the commonest balls in the game). There is one
+ * key for no run: Dot, in the foot. The wicket is at the far corner, no bigger
+ * than a run and clear of them. A five is full capture's (Pro), as it always
+ * was; elsewhere it is the menu's "Runs, not a boundary".
  */
-function BasicKeys({ onRun, onWicket }) {
-  const of = (v, size) => runKey(RUNS.find((r) => r.v === v), onRun, px(T.floor.target), { fontSize: size, minHeight: "56px" });
+function RunKeys({ onRun, onWicket, five = false, note = null }) {
+  const of = (v, size) => runKey(RUNS.find((r) => r.v === v), onRun, px(T.floor.target), { fontSize: size, minHeight: "56px", padding: 0, minWidth: 0 });
   return (
     <div data-testid="pad-runs" role="group" aria-label="Runs" className="basic-runs">
-      <div>{of(4, "36px")}{of(6, "36px")}
+      {note && <p data-testid="runs-note" style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.25, margin: 0, color: T.content.secondary }}>{note}</p>}
+      <div style={{ gridTemplateColumns: `repeat(${five ? 4 : 3},minmax(0,1fr))` }}>{of(4, "36px")}{five && of(5, "36px")}{of(6, "36px")}
         {/* The wicket's own colour, T.run.wicket — the board's W chip — not
             critical: a wicket is not an error ("State, never sport", tokens.js). */}
         <Key face={<><Icon name="bails-off"/> Wicket</>} say="Wicket" testid="key-wicket" h="56px" onClick={onWicket}
-          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "16px", fontWeight: 700, marginLeft: "14px" }}/>
+          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "16px", fontWeight: 700, marginLeft: "14px", padding: 0, minWidth: 0,
+            ...(five ? { flexDirection: "column", gap: "2px", fontSize: "15px" } : {}) }}/>
       </div>
       <div>{of(1, "44px")}{of(2, "36px")}{of(3, "36px")}</div>
-    </div>
-  );
-}
-
-/**
- * The runs on the one screen, in a row above the extras: 1 to 6, and the
- * wicket at the far end, its own colour and well clear of the last of them.
- * No run is Dot, in the strip under them. A five is full capture's (Pro), as
- * it always was; elsewhere it is the menu's "Runs, not a boundary".
- */
-function RunRow({ onRun, onWicket, five = false }) {
-  return (
-    <div data-testid="pad-runs" role="group" aria-label="Runs" className="one-runs" style={{ "--runs": five ? 6 : 5 }}>
-      {RUNS.filter((r) => five || r.v !== 5).map((r) => runKey(r, onRun, px(T.floor.target), { fontSize: "24px", padding: 0, minWidth: 0 }))}
-      <Key face={<><Icon name="bails-off"/><span>{five ? "Wkt" : "Wicket"}</span></>} say={five ? "Wkt: wicket" : "Wicket"} testid="key-wicket" onClick={onWicket}
-        style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "13px", fontWeight: 700,
-          flexDirection: "column", gap: 0, padding: 0, marginLeft: "var(--wicket-off,12px)" }}/>
     </div>
   );
 }
@@ -552,43 +561,32 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
 // ── The strip: on every phase, and under Basic Scoring ──────────
 
 /**
- * Two rows, the same in every way of scoring: the four extras' kinds
- * (SCRBRD-100 item 3), then Dot — with the wide, the ball a scorer records
- * most — and Undo, the pad's ONE undo, which says what it will take back
- * (item 5): the ball half chosen, by what was chosen, else the last thing in
- * the book. Full capture's row holds the bowler's approach between them, and
- * its extras' row the key for what is not needed for the ordinary ball.
+ * The foot: two rows, the same in every way of scoring and on every step — the
+ * four extras' kinds (SCRBRD-100 item 3), then Dot, with the wide the ball a
+ * scorer records most, and Undo, the pad's ONE undo, which says what it will
+ * take back (item 5): the last thing chosen for this ball, else the last thing
+ * in the book.
  */
-function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, midWords, panel = null, pro = null }) {
-  const label = midBall ? `Undo: start this ball again${midBall === true ? "" : `, ${midBall}`}` : undoWhat ? `Undo: ${undoWhat}` : "Undo: nothing to undo";
+function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall = null, panel = null }) {
+  const label = midBall ? `Undo: ${midBall}` : undoWhat ? `Undo: ${undoWhat}` : "Undo: nothing to undo";
   return (
     <div data-testid="pad-strip" className="pad-strip">
       {/* An extra's runs sit on the strip's top edge, over the keys above
           it: the strip never moves, docked or in its place. */}
       {panel && <div style={{ position: "absolute", left: 0, right: 0, bottom: `calc(100% + ${T.space.sm})` }}>{panel}</div>}
       <div data-testid="pad-extras" role="group" aria-label="Extras"
-        style={{ display: "grid", gridTemplateColumns: `repeat(${pro ? 5 : 4},minmax(0,1fr))`, gap: rowGap() }}>
+        style={{ display: "grid", gridTemplateColumns: `repeat(4,minmax(0,1fr))`, gap: rowGap() }}>
         {EXTRAS.map((x) => (
           <Key key={x.kind} face={x.label} say={x.label} h="var(--pad-key-h,48px)" pressed={extra === x.kind}
             testid={{ Wd: "key-wide", Nb: "key-noball", B: "key-byes", LB: "key-legbyes" }[x.kind]}
             onClick={() => onExtra(x.kind)}
-            style={{ ...(pro ? { fontSize: "14px" } : {}), ...(extra === x.kind ? { border: `2px solid ${T.content.primary}`, fontWeight: 600 } : {}) }}/>
+            style={{ ...(extra === x.kind ? { border: `2px solid ${T.content.primary}`, fontWeight: 600 } : {}) }}/>
         ))}
-        {pro && <Key face="More" say="More: the bowler, the order, penalty runs and the cards" testid="pad-more" h="var(--pad-key-h,48px)"
-          onClick={pro.onMore} style={{ fontSize: "14px" }}/>}
       </div>
       {/* No Undo on a match that has closed (padClosed.jsx): Dot takes the row. */}
-      <div className="pad-strip-last" style={{ gridTemplateColumns: `minmax(0,${pro ? 2 : 3}fr)${pro ? " auto" : ""}${onUndo ? ` minmax(0,${pro ? 5 : 3}fr)` : ""}` }}>
+      <div className="pad-strip-last" style={{ gridTemplateColumns: onUndo ? "1fr 1fr" : "1fr" }}>
         <Key face={<><span aria-hidden="true">·</span> Dot</>} say="Dot ball, no run" testid="key-dot" h="var(--pad-dot-h,56px)" onClick={onDot}
           style={{ fontSize: "18px", fontWeight: 600 }}/>
-        {pro && (
-          <div role="group" aria-label="Bowler’s approach" data-testid="pad-approach" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px" }}>
-            {[["Over the wicket", "Over"], ["Around the wicket", "Round"]].map(([a, w]) => (
-              <Key key={a} face={w} say={a} pressed={pro.approach === a} onClick={() => pro.onApproach(a)}
-                style={{ fontSize: "14px", padding: "0 4px", minWidth: "50px", ...(pro.approach === a ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 700 } : {}) }}/>
-            ))}
-          </div>
-        )}
         {onUndo && <Key testid="key-undo" h="var(--pad-dot-h,56px)" onClick={onUndo} say={label} style={{ justifyContent: "flex-start", padding: "0 8px" }}
           face={<>
             <Icon name="undo-2"/>
@@ -597,7 +595,7 @@ function Strip({ extra, onExtra, onDot, onUndo, undoWhat, midBall, midWords, pan
             <span style={{ minWidth: 0, flex: 1, display: "grid", textAlign: "left", lineHeight: 1.2 }}>
               <span style={{ fontSize: "14px", fontWeight: 600 }}>Undo</span>
               <span data-testid="key-undo-what" style={{ fontSize: "13px", color: T.content.secondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {midBall ? midWords : undoWhat ?? "nothing"}
+                {midBall ?? undoWhat ?? "nothing"}
               </span>
             </span>
           </>}/>}
@@ -675,11 +673,43 @@ function HeldTap({ runs, onCount }) {
   );
 }
 
+/** A tap this soon after the one that moved the pad on, and this near to it, is that tap's own second half, not a choice. */
+const SECOND_MS = 320, SECOND_PX = 28;
+
 /**
- * The pad. `basic` is Basic Scoring: the outcome keys alone. Otherwise the
- * shot, where it went and the runs are on one screen. Both end in the same
- * engine calls the pad has always made; an extra's second tap names its call
- * through extraCall() (extras.js).
+ * Escape and the phone's Back go back a step before they leave the match. One
+ * entry of the browser's history stands for the ball being asked about; the
+ * menu does the same (shell/HeaderMenu.jsx).
+ */
+function useStepBack(ref, step, back) {
+  const at = useRef({ step, back });
+  useEffect(() => { at.current = { step, back }; });
+  const ours = useRef(false);
+  useEffect(() => {
+    if (!ref.current?.closest(".pad-page")) return undefined;
+    const onPop = () => {
+      if (!ours.current || history.state?.padStep) return;
+      ours.current = false;
+      if (at.current.step > 1) at.current.back(); else history.back();   // nothing to go back from: the Back he meant
+    };
+    const onKey = (e) => {
+      if (e.key !== "Escape" || at.current.step <= 1 || e.defaultPrevented || document.querySelector('[role="dialog"], [data-testid="pad-menu-panel"]')) return;
+      e.preventDefault(); at.current.back();
+    };
+    addEventListener("popstate", onPop); addEventListener("keydown", onKey);
+    return () => { removeEventListener("popstate", onPop); removeEventListener("keydown", onKey); };
+  }, [ref]);
+  useEffect(() => {
+    if (step <= 1 || !ref.current?.closest(".pad-page")) return;
+    if (!history.state?.padStep) history.pushState({ ...history.state, padStep: true }, "");
+    ours.current = true;
+  }, [ref, step]);
+}
+
+/**
+ * The pad. `basic` is Basic Scoring: the runs alone. Otherwise the three steps.
+ * Both end in the same engine calls the pad has always made; an extra's second
+ * tap names its call through extraCall() (extras.js).
  *
  * `pro` is full capture: `{approach, onApproach, onMore}`. The engine hands it
  * its own onCommitDetailed, which adds the approach; it has a key for five;
@@ -692,22 +722,43 @@ function HeldTap({ runs, onCount }) {
 export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onWide, onNoBall, onExtraWicket = null, onUndo, guard, undoWhat = null, preset = null }) {
   // `preset` is where the pad opens, for the pitch deck's showcase (views/pitchdeck/):
   // a ball part-way through, drawn by this pad and not by a picture of it. The
-  // scorer never passes it, so every pad on a ground opens with nothing chosen.
+  // scorer never passes it, so every pad on a ground opens on Shot, nothing chosen.
+  const [step, setStep] = useState(preset?.step ?? STEP.SHOT);
+  const [back, setBack] = useState(false);   // the way the space last moved
   const [shot, setShot] = useState(preset?.shot ?? null);
   const [area, setArea] = useState(preset?.area ?? null);     // the point tapped, or NOWHERE | null (nothing said)
   const [extra, setExtra] = useState(preset?.extra ?? null);   // the kind whose runs are being asked
   const lastBallAt = useRef(/** @type {number | null} */ (null));   // when a run key last recorded a ball
   const [held, setHeld] = useState(/** @type {number | null} */ (null));   // the runs of a second tap, not recorded
+  const root = useRef(/** @type {HTMLDivElement | null} */ (null)), space = useRef(/** @type {HTMLDivElement | null} */ (null));
   useEffect(() => {
     if (held == null) return undefined;
     const t = setTimeout(() => setHeld(null), HELD_MS);
     return () => clearTimeout(t);
   }, [held]);
+  const go = (n) => { setBack(n < step); setStep(n); };
+  useStepBack(root, basic ? 1 : step, () => go(step - 1));
+  // Focus goes with the step, and a screen reader hears its name. Not on the first draw.
+  const drawn = useRef(step);
+  useEffect(() => { if (drawn.current !== step) { drawn.current = step; space.current?.focus({ preventScroll: true }); } }, [step]);
+  // The second half of a double tap lands where the first did, on the next step's key. It is not a choice.
+  const last = useRef({ x: -99, y: -99, t: -SECOND_MS, on: false });
+  const touched = (e) => { last.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false }; };
+  const second = (e) => {
+    if (e.type === "click" && e.detail === 0) return;   // a keyboard's press
+    const l = last.current;
+    // What began as the second half stays it, however long the finger stays down.
+    if (e.type === "pointerdown") l.on = e.timeStamp - l.t < SECOND_MS && Math.hypot(e.clientX - l.x, e.clientY - l.y) < SECOND_PX;
+    if (!l.on) return;
+    e.preventDefault(); e.stopPropagation();
+  };
+  const moved = useRef(/** @type {any} */ (null));   // the press now down in the space: the one a move on is made by
   if (!inn) return null;
 
-  const reset = () => { setShot(null); setArea(null); setExtra(null); };
+  const reset = () => { if (moved.current) { touched(moved.current); } setShot(null); setArea(null); setExtra(null); if (step !== STEP.SHOT) { setBack(false); setStep(STEP.SHOT); } };
+  const on = (n) => { if (moved.current) touched(moved.current); go(n); };
   // What the ball says of where it went. "Didn't travel" is read with the shot
-  // in hand now: which was tapped first changes nothing.
+  // in hand now: which was chosen first changes nothing.
   const place = area === NOWHERE ? didNotTravel(shot) : area;
   // Off the pads or the body are leg byes; beaten and ran are byes; otherwise
   // off the bat. Full capture has its own, older rule (above).
@@ -716,6 +767,8 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     if (shot === "hit_body" || (shot === "padded" && !pro)) return "LB";
     return shot === "missed" && !pro ? "B" : "run";
   };
+  const note = shot === "hit_body" || (shot === "padded" && !pro) ? "Runs off the pads or body are recorded as leg byes."
+    : shot === "missed" && !pro ? "Runs after a miss are recorded as byes." : null;
   // A second run key within a blink of a recorded ball is held, and said
   // (tapGuard.js); not one with a shot or a place chosen since, which is a ball.
   const run = (v, press = null) => {
@@ -761,18 +814,23 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     reset();
   };
 
-  // What is chosen, for the one Undo to name: in full to a screen reader; on the key the one thing, or "this ball",
-  // since the shot is lit and the place written under the field.
-  const chosen = [shot && ALL_SHOTS_FLAT.find((s) => s.id === shot)?.label, area === NOWHERE ? "didn’t travel" : area && placeWords(area)].filter(Boolean).join(", ");
+  const shotWord = shot ? ALL_SHOTS_FLAT.find((s) => s.id === shot)?.label ?? null : null;
+  const areaWord = area === NOWHERE ? "Didn’t travel" : area ? placeWords(area)?.split(" · ")[0] ?? "Placed" : null;
+  // Undo takes back one thing at a time: an extra being asked, where it went, the shot; then the last ball.
+  const takes = extra ? [extraOf(extra)?.label, () => setExtra(null)]
+    : areaWord ? [areaWord, () => { setArea(null); go(STEP.FIELD); }]
+    : shotWord ? [shotWord, () => { setShot(null); go(STEP.SHOT); }] : null;
   const runs = extra && <ExtraRuns key={extra} kind={extra} onRuns={recordExtra} onCancel={() => setExtra(null)}
     fourth={inn?.lawsEdition === 4} freeHits={inn?.freeHits !== false} wicketable={!!onExtraWicket} wins={winsOnCall(inn)}/>;
-  const strip = (
-    <Strip extra={extra} onExtra={openExtra} undoWhat={undoWhat} midBall={extra != null || chosen} midWords={extra == null && !(shot && area) && chosen ? chosen : "this ball"} panel={runs} pro={pro}
-      onDot={(e) => run(0, e?.nativeEvent)}
-      onUndo={onUndo ? () => { setHeld(null); if (extra != null || chosen) reset(); else onUndo(); } : null}/>
+  const foot = (
+    <div data-testid="pad-dock" className="pad-dock">
+      <Strip extra={extra} onExtra={openExtra} undoWhat={undoWhat} midBall={takes?.[0] ?? null} panel={runs}
+        onDot={(e) => run(0, e?.nativeEvent)}
+        onUndo={onUndo ? () => { setHeld(null); if (takes) takes[1](); else onUndo(); } : null}/>
+    </div>
   );
   // The other keys stay where they are, out of sight and out of reach, while
-  // an extra's runs are asked over them: the strip does not move.
+  // an extra's runs are asked over them: the foot does not move.
   const behind = extra ? { visibility: "hidden" } : undefined;
   const heldTap = held != null && <HeldTap runs={held} onCount={() => { lastBallAt.current = null; run(held); }}/>;
 
@@ -780,20 +838,29 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     <div data-testid="basic-pad" className="basic-pad">
       {heldTap}
       <h2 className="sr-only">Basic Scoring</h2>
-      <div className="one-top" style={behind}><BasicKeys onRun={run} onWicket={wicket}/></div>
-      <div data-testid="pad-dock" className="pad-dock">{strip}</div>
+      <div className="step-space" style={behind}><div className="step-box"><RunKeys onRun={run} onWicket={wicket}/></div></div>
+      {foot}
     </div>
   );
 
   return (
-    <div data-testid="one-pad" data-ball={chosen ? "begun" : "new"} className="one-pad">
+    <div ref={root} data-testid="one-pad" data-step={step} data-ball={shot || area ? "begun" : "new"} className="one-pad">
       {heldTap}
-      <h2 className="sr-only">{pro ? "Full capture" : "Shot, place and runs"}</h2>
-      <div className="one-top" style={behind}><ShotsAndField inn={inn} shot={shot} area={area} onShot={setShot} onArea={setArea}/></div>
-      <div data-testid="pad-dock" className="pad-dock">
-        <div style={behind}><RunRow onRun={run} onWicket={wicket} five={!!pro}/></div>
-        {strip}
+      <h2 className="sr-only">{pro ? "Full capture" : "Shot, field and runs"}</h2>
+      <div style={behind}><StepStrip step={step} values={[shotWord, areaWord, null]} onStep={go} pro={pro}/></div>
+      {/* One space. The step that is here is the only one drawn; it takes taps at once, while it is still sliding in. */}
+      <div ref={space} key={step} tabIndex={-1} role="group" aria-label={["Shot: which one?", "Field: where did it go?", "Runs"][step - 1]} data-testid="pad-space"
+        className={`step-space ${back ? "step-back" : "step-on"}`} style={behind}
+        onPointerDownCapture={(e) => { second(e); if (!e.isPropagationStopped()) moved.current = { clientX: e.clientX, clientY: e.clientY, timeStamp: e.timeStamp }; }}
+        onPointerUpCapture={(e) => { second(e); if (!e.isPropagationStopped()) moved.current = { clientX: e.clientX, clientY: e.clientY, timeStamp: e.timeStamp }; }}
+        onClickCapture={(e) => { second(e); if (!e.isPropagationStopped() && e.detail) moved.current = { clientX: e.clientX, clientY: e.clientY, timeStamp: e.timeStamp }; }}>
+        <div className="step-box">
+        {step === STEP.SHOT && <ShotStep shot={shot} onShot={(id) => { setShot(id); on(area ? STEP.RUNS : STEP.FIELD); }}/>}
+        {step === STEP.FIELD && <FieldStep inn={inn} area={area} onArea={(a) => { setArea(a); on(STEP.RUNS); }}/>}
+        {step === STEP.RUNS && <RunKeys onRun={run} onWicket={wicket} five={!!pro} note={note}/>}
+        </div>
       </div>
+      {foot}
     </div>
   );
 }

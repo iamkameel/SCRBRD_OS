@@ -65,5 +65,5 @@ export async function stage(name, webPort, apiPort) {
     };
     return { ctx, page, tid, word, tap, toSides, toPad };
   }
-  return { phone, errors, ORIGIN, close: async () => { await browser.close(); web.close(); api.kill(); } };
+  return { phone, errors, browser, ORIGIN, close: async () => { await browser.close(); web.close(); api.kill(); } };
 }
