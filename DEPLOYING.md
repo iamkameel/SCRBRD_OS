@@ -5808,7 +5808,7 @@ older app would offer it and be refused.
 <!-- ── db/231: the ground staff's log ── -->
 #### The ground staff's log (db/231)
 
-`db/231_ground_log.sql` (branch claude/wip-groundlog-1225). Not pasted yet.
+`db/231_ground_log.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** The ground staff record what they did to a ground, one tap each: watered,
   rolled, mown, covers, marked, repaired, fed or sprayed, rain; and tick the match-day list.
@@ -5839,7 +5839,7 @@ In this order:
 <!-- ── db/232: identity numbers sealed ── -->
 #### Identity numbers sealed, and one boy never on the roster twice (db/232)
 
-`db/232_identity_numbers_sealed.sql` (branch claude/wip-idnum-1225). Not pasted yet. The design is
+`db/232_identity_numbers_sealed.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. The design is
 `docs/design/IDENTITY_NUMBERS.md` (Kameel, 24 Dec).
 
 - **A child's number is sealed by the API** with a key the database never holds, in its own table,
@@ -5884,7 +5884,7 @@ recorded until this returns. Nothing is lost while the keys are kept.
 <!-- ── db/233: the boarding house ── -->
 #### Which boys board, and where (db/233)
 
-`db/233_boarding_house.sql` (branch claude/wip-board1-1225). Not pasted yet. Kameel, 25 Dec.
+`db/233_boarding_house.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Kameel, 25 Dec.
 
 - **What it does.** The school's office (the school administrator) writes down its boarding houses and
   which boys board in each, full or weekly, by dated rows, from Management, Boarding: one at a time or
@@ -5907,7 +5907,7 @@ recorded until this returns. Nothing is lost while the keys are kept.
 <!-- ── db/234: the strips of the square ── -->
 #### The strips of the square, and which one a match is on (db/234)
 
-`db/234_ground_strips.sql` (branch claude/wip-strips-1226). Not pasted yet.
+`db/234_ground_strips.sql` (#584). Pasted on the demo, then production, 26 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **What it does.** The ground staff put their square down once, strip by strip, and the lanes of
   their nets; say what each is (in use, being prepared, resting, under repair, winter rest); and
