@@ -36,11 +36,11 @@ const pid = (n) => `de300000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const gid = (n) => `de300000-0000-4000-9000-${String(n).padStart(12, "0")}`;   // parent account
 const aid = (n) => `de300000-0000-4000-a000-${String(n).padStart(12, "0")}`;   // guardian assignment
 
-/** Born so the boy fits his side today: an open side at about sixteen and a half, an Under-NN side NN-1 at 1 January. */
+/** Born so the boy fits his side today: an open side at about sixteen and a half, an Under-NN side NN-1 at 1 January (from 2 December the next one). */
 const born = (side, squad) => {
   const m = /^U(\d+)/.exec(side);
   if (!m) return `(current_date - interval '16 years' - interval '${squad % 11} months')::date`;
-  return `(make_date(extract(year from current_date)::int - ${Number(m[1])}, 2, 1) + ${squad * 9})`;
+  return `(make_date(extract(year from current_date + 30)::int - ${Number(m[1])}, 2, 1) + ${squad * 9})`;
 };
 
 export function local330Sql() {

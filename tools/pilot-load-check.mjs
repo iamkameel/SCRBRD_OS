@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { parseCsv, mapRows, asText, asEmail, asOneOf, asDate } from "../services/api/io/csv.mjs";
 import { IMPORTS, GUARDIAN_RELATIONSHIPS } from "../services/api/io/import-api.mjs";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
-import { parseTeam, isValidTeam, ageAtCutoff } from "@scrbrd/policy/teams";
+import { parseTeam, isValidTeam, ageAtCutoff, ageGroupOf as groupByBirth, seasonInHand } from "@scrbrd/policy/teams";
 import { ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, mayGrantRole } from "@scrbrd/policy/roles";
 
 /**
@@ -70,9 +70,9 @@ const PLATFORM = new Set(["superadmin", "platformadmin"]);
 const norm = (/** @type {unknown} */ s) => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
- * birth_age_group() (db/47) in JavaScript: the age on the season's cut-off
- * (teams.mjs, 1 January for school cricket), U9 for nine and under, U10–U16,
- * and 'open' from seventeen.
+ * birth_age_group() (db/240) in JavaScript: his age group for the season
+ * (teams.mjs: the season's year less his birth year), U9 at the least, and
+ * 'open' for a boy seventeen or over when the year began.
  * @param {string | null | undefined} born  YYYY-MM-DD
  * @param {Date | string} on
  * @returns {string | null}
@@ -80,9 +80,7 @@ const norm = (/** @type {unknown} */ s) => String(s ?? "").trim().replace(/\s+/g
 export function birthAgeGroup(born, on) {
   const a = ageAtCutoff(born, on, "school");
   if (a == null) return null;
-  if (a <= 9) return "U9";
-  if (a <= 16) return `U${a}`;
-  return "open";
+  return a > 16 ? "open" : `U${Math.max(9, groupByBirth(born, on, "school") ?? 9)}`;
 }
 
 /** YYYY-MM-DD of a Date or a date string. */
@@ -214,7 +212,7 @@ export function checkLoad(files, { on = new Date(), ageGroupOf } = {}) {
       if (age > t.age) {
         add("error", F, line, "team_code",
             `born ${born}, he is ${group} by birth, which is older than ${team}: ${team} is for ` +
-            `${t.age} and under on 1 January. Check the side or the year of birth.`);
+            `under ${t.age} when the year began. Check the side or the year of birth.`);
       } else if (t.age - age >= 3) {
         add("warning", F, line, "born",
             `born ${born}, he is ${group} by birth, ${t.age - age} years younger than ${team}. ` +
@@ -353,7 +351,7 @@ async function main(argv) {
   }
   const onArg = opt("--on");
   if (onArg && !/^\d{4}-\d{2}-\d{2}$/.test(onArg)) { console.error("--on takes a date like 2026-10-15"); return 2; }
-  const on = onArg ? new Date(onArg + "T00:00:00Z") : new Date();
+  const on = onArg ? new Date(onArg + "T00:00:00Z") : seasonInHand().ahead ? new Date(`${seasonInHand().season}-01-01T00:00:00Z`) : new Date();   // from 2 December, the season to come
 
   /** @type {{ players?: string, staff?: string, guardians?: string }} */
   const files = {};

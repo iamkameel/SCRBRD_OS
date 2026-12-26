@@ -20722,35 +20722,6 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION _v177_sheet_rows(p_boys uuid[]) RETURNS SETOF uuid AS $$
   SELECT s.match_id FROM match_squad s WHERE s.player_id = ANY (p_boys)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
--- The ageing-up list against db/08's arithmetic (make_date() of his birthday,
--- the CASE on 1 January), on today's day: every boy it could name who was not
--- born on 29 February, read as the owner. `compared`: the rows db/08's would
--- list; `differ`: the rows in one and not the other, either way.
-CREATE OR REPLACE FUNCTION _v177_unchanged(OUT compared bigint, OUT differ bigint) AS $$
-  WITH b AS (
-    SELECT p.id, p.born, substring(p.team_code FROM '^U([0-9]{1,2})')::int AS band,
-           extract(year FROM sa_today())::int AS y, extract(month FROM p.born)::int AS m, extract(day FROM p.born)::int AS dd
-      FROM player p
-     WHERE p.born IS NOT NULL AND p.team_code ~ '^U[0-9]{1,2}' AND NOT (to_char(p.born, 'MM-DD') = '02-29')),
-  nb AS (
-    SELECT b.*, make_date(CASE WHEN make_date(b.y, b.m, b.dd) < sa_today() THEN b.y + 1 ELSE b.y END, b.m, b.dd) AS nb FROM b),
-  want AS (
-    SELECT x.id, x.nb, extract(year FROM x.nb)::int - extract(year FROM x.born)::int AS turning, x.next_band,
-           (x.nb - sa_today())::int AS days
-      FROM (SELECT nb.*, extract(year FROM nb.nb)::int + 1 - extract(year FROM nb.born)::int
-                           - CASE WHEN make_date(extract(year FROM nb.nb)::int + 1, 1, 1)
-                                       < make_date(extract(year FROM nb.nb)::int + 1, nb.m, nb.dd) THEN 1 ELSE 0 END AS next_band
-              FROM nb) x
-     WHERE x.next_band > x.band AND x.nb >= sa_today() AND x.nb <= sa_today() + 30),
-  got AS (
-    SELECT v.player_id, v.next_birthday, v.turning, v.next_band, v.days_until
-      FROM player_band_change_due v JOIN player p ON p.id = v.player_id
-     WHERE NOT (to_char(p.born, 'MM-DD') = '02-29'))
-  SELECT (SELECT count(*) FROM want),
-         (SELECT count(*) FROM (SELECT * FROM want EXCEPT SELECT * FROM got) a)
-       + (SELECT count(*) FROM (SELECT * FROM got EXCEPT SELECT * FROM want) z)
-$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
-
 -- One case of section 152, run as scrbrd_app (an invoker) under each person's
 -- session.
 CREATE OR REPLACE FUNCTION _v177_case(p_case text) RETURNS void AS $$
@@ -20758,7 +20729,7 @@ DECLARE
   DOS uuid := '88888888-0000-0000-0000-000000000007';   -- Hilton's director of sport (player.age.read)
   L uuid; O uuid; L14 uuid; L15 uuid; O14 uuid;
   M27a uuid; M27b uuid; M28a uuid; M28b uuid;
-  b record; got text; j jsonb; d date; n bigint := 0; n2 bigint := 0; x record; v_bad text;
+  b record; got text; j jsonb; x record; v_bad text;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
 
@@ -20769,75 +20740,43 @@ BEGIN
     -- his sixteenth birthday, which 1 January still reads as 15.
     L := _v177_boy('sheet', '2012-02-29', 'U14A');
     O := _v177_boy('sheetnext', '2012-03-01', 'U14A');
-    M27a := _v177_fixture('U13A', '2027-02-20'); M27b := _v177_fixture('U14A', '2027-02-20');
-    M28a := _v177_fixture('U14A', '2028-10-14'); M28b := _v177_fixture('U15A', '2028-10-14');
+    M27a := _v177_fixture('U14A', '2027-02-20'); M27b := _v177_fixture('U15A', '2027-02-20');
+    M28a := _v177_fixture('U15A', '2028-10-14'); M28b := _v177_fixture('U16A', '2028-10-14');
     FOR b IN SELECT y.id, y.nm FROM (VALUES (L, 'Verify Leapday Sheet'), (O, 'Verify Leapday Sheetnext')) y(id, nm) LOOP
       got := _v177_pick(M27a, b.id);
-      PERFORM _assert(got = format('23514 %s is 14 on 1 January and cannot play U13A: the limit is 13', b.nm),
-                      format('§152 (sheet): %s, the 2027 U13A sheet answers %s', b.nm, got));
+      PERFORM _assert(got = format('23514 %s was 14 on 1 January 2027, so he is U15 and cannot play U14A', b.nm),
+                      format('§152 (sheet): %s, the 2027 U14A sheet answers %s', b.nm, got));
       got := _v177_pick(M27b, b.id);
-      PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2027 U14A sheet answers %s', b.nm, got));
+      PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2027 U15A sheet answers %s', b.nm, got));
       got := _v177_pick(M28a, b.id);
-      PERFORM _assert(got = format('23514 %s is 15 on 1 January and cannot play U14A: the limit is 14', b.nm),
-                      format('§152 (sheet): %s, the 2028 U14A sheet answers %s', b.nm, got));
+      PERFORM _assert(got = format('23514 %s was 15 on 1 January 2028, so he is U16 and cannot play U15A', b.nm),
+                      format('§152 (sheet): %s, the 2028 U15A sheet answers %s', b.nm, got));
       got := _v177_pick(M28b, b.id);
-      PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2028 U15A sheet answers %s', b.nm, got));
+      PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2028 U16A sheet answers %s', b.nm, got));
     END LOOP;
     PERFORM _assert((SELECT string_agg(r::text, ',' ORDER BY r::text) FROM _v177_sheet_rows(ARRAY[L, O]) r)
                       = (SELECT string_agg(r::text, ',' ORDER BY r::text) FROM unnest(ARRAY[M27b, M27b, M28b, M28b]) r),
-      '§152 (sheet): the sheets that took them are not the 2027 U14A and the 2028 U15A, each holding both');
+      '§152 (sheet): the sheets that took them are not the 2027 U15A and the 2028 U16A, each holding both');
 
   ELSIF p_case = 'due' THEN
-    -- (due) The ageing-up list, read whole as the API reads it (his school's
-    -- director, under her session) on pinned days. A boy born on 29 February
-    -- in the U14A, the same in the U15A, and the boy born the day after him
-    -- in the U14A.
+    -- (due) The list of boys over their side's group (db/240), read as his
+    -- school's director reads it, on pinned days: the same all year, and from
+    -- 2 December for the season to come. A birthday moves nothing.
     L14 := _v177_boy('due14', '2012-02-29', 'U14A');
     L15 := _v177_boy('due15', '2012-02-29', 'U15A');
     O14 := _v177_boy('duenext', '2012-03-01', 'U14A');
     FOR x IN SELECT * FROM (VALUES
-        -- 2027, before his birthday: 1 March, the day age() reads him 15; he
-        -- is 15 on 1 January 2028, so out of the U14A. Not out of the U15A.
-        (date '2027-02-10', '2027-03-01|15|15|19|U15A', NULL::text, '2027-03-01|15|15|19|U15A'),
-        -- 2027, on it.
-        (date '2027-03-01', '2027-03-01|15|15|0|U15A', NULL, '2027-03-01|15|15|0|U15A'),
-        -- 2027, after it: his next is 29 February 2028, not within 30 days.
-        (date '2027-03-05', NULL, NULL, NULL),
-        -- 2028, before it: 29 February; 16 on 1 January 2029, so out of both.
-        (date '2028-02-10', '2028-02-29|16|16|19|U15A', '2028-02-29|16|16|19|U16A', '2028-03-01|16|16|20|U15A'),
-        -- 2028, after it: his next is 1 March 2029, not within 30 days.
-        (date '2028-03-05', NULL, NULL, NULL)) v(on_, l14, l15, o14) LOOP
+        (date '2027-01-01', '15|2027|f|U15A', NULL::text), (date '2027-02-28', '15|2027|f|U15A', NULL), (date '2027-03-02', '15|2027|f|U15A', NULL),
+        (date '2027-12-01', '15|2027|f|U15A', NULL), (date '2027-12-02', '16|2028|t|U16A', '16|2028|t|U16A'), (date '2028-03-05', '16|2028|f|U16A', '16|2028|f|U16A')) v(on_, l14, l15) LOOP
       PERFORM _assert(_v128_clock((x.on_::timestamp + time '12:00') AT TIME ZONE 'Africa/Johannesburg') = x.on_,
                       format('§152 (due): the clock did not pin %s', x.on_));
       PERFORM _as(DOS);
-      BEGIN
-        SELECT jsonb_object_agg(v.player_id::text, concat_ws('|', v.next_birthday, v.turning, v.next_band, v.days_until,
-                                                             array_to_string(v.trial_for, ',')))
-          INTO j FROM player_band_change_due v;
-      EXCEPTION WHEN OTHERS THEN
-        PERFORM _assert(false, format('§152 (due): on %s the director cannot read the list: %s %s', x.on_, SQLSTATE, SQLERRM));
-      END;
-      PERFORM _assert(j->>L14::text IS NOT DISTINCT FROM x.l14 AND j->>L15::text IS NOT DISTINCT FROM x.l15
-                      AND j->>O14::text IS NOT DISTINCT FROM x.o14,
-        format('§152 (due): on %s the list reads the U14A boy %s (expected %s), the U15A boy %s (expected %s), the boy born the day after %s (expected %s)',
-               x.on_, coalesce(j->>L14::text, 'not listed'), coalesce(x.l14, 'not listed'),
-               coalesce(j->>L15::text, 'not listed'), coalesce(x.l15, 'not listed'),
-               coalesce(j->>O14::text, 'not listed'), coalesce(x.o14, 'not listed')));
+      SELECT jsonb_object_agg(v.player_id::text, concat_ws('|', v.next_band, v.season, v.ahead, array_to_string(v.trial_for, ','))) INTO j FROM player_band_change_due v;
+      PERFORM _assert(j->>L14::text IS NOT DISTINCT FROM x.l14 AND j->>L15::text IS NOT DISTINCT FROM x.l15 AND j->>O14::text IS NOT DISTINCT FROM x.l14,
+        format('§152 (due): on %s the list reads %s, %s and %s, not %s and %s', x.on_, j->>L14::text, j->>L15::text, j->>O14::text, x.l14, x.l15));
       PERFORM set_config('app.user_id', '', true);
     END LOOP;
     PERFORM _v128_clock(NULL);
-
-  ELSIF p_case = 'unchanged' THEN
-    -- (unchanged) Every other boy the list could name, on every seventh day
-    -- of 2027 and 2028: the rows db/08's arithmetic gives, and no others.
-    FOR d IN SELECT g::date FROM generate_series(date '2027-01-03', date '2028-12-31', interval '7 days') g LOOP
-      PERFORM _v128_clock((d::timestamp + time '12:00') AT TIME ZONE 'Africa/Johannesburg');
-      SELECT u.compared, u.differ INTO x FROM _v177_unchanged() u;
-      n := n + x.compared; n2 := n2 + x.differ;
-    END LOOP;
-    PERFORM _v128_clock(NULL);
-    PERFORM _assert(n > 0 AND n2 = 0,
-      format('§152 (unchanged): of %s rows db/08''s arithmetic lists over 2027 and 2028, %s differ from the list''s', n, n2));
 
   ELSIF p_case = 'body' THEN
     -- (body) The trigger still calls a definer with its path pinned; the view
@@ -64827,31 +64766,14 @@ $m130$;
   -- ── 152. A boy born on 29 February, on a team sheet and on the ageing-up list (db/177; Kameel, 26 Nov 2026: "count and fix") ──
   -- Each case stages its own boys and fixtures (as the owner) and runs as
   -- scrbrd_app (_v177_case, an invoker). Labels:
-  --   (sheet)     a boy born on 29 February and the boy born the day after
-  --               him, each on four sheets: in 2027 (no 29 February) the
-  --               U13A refuses him in words, 14 on 1 January, and the U14A
-  --               takes him; in 2028 (a leap year), a Term 4 sheet after his
-  --               sixteenth birthday, the U14A refuses him, 15 on 1 January,
-  --               and the U15A takes him. The same four answers for both
-  --   (due)       the ageing-up list read whole by his school's director, as
-  --               the API reads it, on pinned days: 2027 before, on and after
-  --               his birthday (1 March, the day age() reads him a year
-  --               older), 2028 before and after it (29 February); the boy
-  --               born the day after listed alike
-  --   (unchanged) every other boy the list could name, on every seventh day
-  --               of 2027 and 2028: the rows db/08's arithmetic gives
-  --   (body)      the trigger calls a definer with its path pinned; the
-  --               view's options and the application's read; no function or
-  --               view builds a birthday from a date of birth's day
-  -- Broken by hand (27 Nov 2026), each went red for its own reason:
-  --   the trigger's arithmetic as db/08 wrote it     → (sheet) red: the 2027 U13A sheet answers 22008, date field value out of range: 2027-02-29
-  --   the view as db/128 left it                    → (due) red: on 2027-02-10 the director cannot read the list (22008, 2027-02-29)
-  --   its next birthday alone as db/08 built it      → (due) red: the same, on 2027-02-10
-  --   its age after the birthday alone, db/08's      → (due) red: on 2028-02-10 the list cannot be read (22008, 2029-02-29)
-  --   that age read at the cut-off before the birthday → (unchanged) red, run alone: 48 rows differ from the 30 db/08's lists
+  --   (sheet)     a boy born on 29 February and the boy born the day after him, each on four sheets (as db/240 reads the group):
+  --               2027 the U14A refuses, 14 on 1 January, and the U15A takes him; 2028, after his birthday, the U15A refuses, the U16A takes him
+  --   (due)       the list of boys over their side's group, on pinned days: a birthday moves nothing; 1 January and 2 December do
+  --   (body)      the trigger calls a definer with its path pinned; the view's options and the application's read; nothing builds a
+  --               birthday from a date of birth's day
+  -- Broken by hand (27 Nov 2026): the trigger's arithmetic as db/08 wrote it → (sheet) red, 22008, 2027-02-29.
   PERFORM _v177_case('sheet');
   PERFORM _v177_case('due');
-  PERFORM _v177_case('unchanged');
   PERFORM _v177_case('body');
   PERFORM set_config('app.user_id', '', true);
   -- └── db/177 (section 152) ─────────────────────────────────────────
@@ -75823,6 +75745,119 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/238 (section 218) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§220 The age rule: under N is not yet N when the year began (db/240)');
+  -- ┌── db/240 (section 220) ─────────────────────────────────────────
+  --   (table)   AGE_GROUPS_AND_TEAMS §1.2, season 2027: ten dates of birth, each against the U13, U14 and U15 sides, in Terms 1 and 4
+  --   (births)  every day of birth 2005 to 2020, seasons 2027 to 2030: the year less his birth year
+  --   (before)  a fixture of 2026 is judged as it was; the first minute of 2027, in Johannesburg, the new way
+  --   (sheet)   the sheet's own words; playing up; an open side; no date; a U17 side; taking him off
+  --   (bowling) every one of those births has the band db/08's sum gives, and nothing that makes a limit reads the new day
+  --   (names)   whoever a "names off" hid by his old group is hidden by it or by the one above, which is what the file carried
+  --   (list)    over his side's group: his school's office and coach read it, with the side suggested; a pupil, a scorer and another school do not
+  --   (asks)    the office weekly, the side's coach once, the coach of a sheet; no name in a notice; moved, it goes
+  -- Broken by hand (26 Dec 2026):
+  --   ">" made ">=" of the old age, "14 or under"      → (table) red
+  --   the day moved to 1 July in age_group_day()       → (table) red, (bowling) green: a limit does not read it
+  --   age_band() made to read age_group_number()       → (bowling) red
+  DECLARE
+    sch uuid; oth uuid; one uuid; two uuid; m uuid; r record; t text; n int; y int := age_group_season(); k text;
+  BEGIN
+    -- (table)
+    FOR r IN SELECT * FROM (VALUES
+      (DATE '2012-01-01', 15, false, false, true), (DATE '2012-01-02', 15, false, false, true), (DATE '2012-02-29', 15, false, false, true), (DATE '2012-06-15', 15, false, false, true),
+      (DATE '2012-08-15', 15, false, false, true), (DATE '2012-12-31', 15, false, false, true), (DATE '2013-01-01', 14, false, true, true), (DATE '2013-01-02', 14, false, true, true),
+      (DATE '2013-12-31', 14, false, true, true), (DATE '2014-01-02', 13, true, true, true)) v(born, own, u13, u14, u15) LOOP
+      FOREACH t IN ARRAY ARRAY['2027-02-20', '2027-10-16'] LOOP
+        PERFORM _assert(_v212_sql(format('SELECT concat_ws(''|'', age_group_number(%1$L, %2$L), NOT born_over_age(%1$L, ''U13A'', %3$L), NOT born_over_age(%1$L, ''U14A'', %3$L), NOT born_over_age(%1$L, ''U15A'', %3$L), NOT born_over_age(%1$L, ''1XI'', %3$L))',
+            r.born, t, t || ' 12:00+02')) = concat_ws('|', r.own, r.u13, r.u14, r.u15, true), format('§220 (table): born %s, on %s', r.born, t));
+      END LOOP;
+    END LOOP;
+
+    -- (births), and a club's day
+    SELECT count(*) INTO n FROM generate_series(DATE '2005-01-01', DATE '2020-12-31', interval '1 day') b, generate_series(2027, 2030) s
+     WHERE age_group_number(b::date, make_date(s, 10, 1)) IS DISTINCT FROM s - extract(year FROM b)::int;
+    PERFORM _assert(n = 0, format('§220 (births): %s are not the year less the birth year', n));
+    PERFORM _assert(age_group_day('2026-10-01', 'club') = '2027-01-01' AND age_group_day('2027-02-01', 'club') = '2027-01-01' AND age_group_day('2027-10-01') = '2027-01-01', '§220 (births): the day');
+
+    -- (before)
+    PERFORM _assert(_v212_sql($q$SELECT concat_ws('|', born_over_age('2012-06-14', 'U14A', '2026-10-10 12:00+02'), born_over_age('2011-06-14', 'U13A', '2026-10-10 12:00+02'), born_over_age('2012-06-14', 'U14A', '2026-12-31 23:59+02'),
+        born_over_age('2012-06-14', 'U14A', '2027-01-01 00:01+02'))$q$) = 'f|t|f|t', '§220 (before): a sheet of 2026 judged by the new rule, or one of 2027 by the old');
+
+    -- (sheet)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V240 Home', 'v212-a9'), (gen_random_uuid(), 'V240 Away', 'v212-b9')$q$);
+    sch := _v212_school('a9'); oth := _v212_school('b9');
+    PERFORM _v212_role('goffice', 'schooladmin', sch), _v212_role('hoffice', 'schooladmin', oth), _v212_role('gscorer', 'scorer', sch);
+    PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, active) SELECT %1$L, 'v212.' || x || '@example.invalid', 'V212 ' || x, 'none', true FROM unnest(ARRAY['gcoach', 'gother']) x$q$, sch));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''coach'', %L, ''U14A'', sa_today() - 60), (%L, ''coach'', %L, ''U15A'', sa_today() - 60)', _v212_id('gcoach'), sch, _v212_id('gother'), sch));
+    one := _v219_boy('gone', sch, 'U14A'); two := _v219_boy('gtwo', sch, 'U14A');
+    PERFORM _v212_do(format('UPDATE player SET full_name = ''V240 Over'', born = make_date(%s, 6, 14) WHERE id = %L', y - 15, one));
+    PERFORM _v212_do(format('UPDATE player SET full_name = ''V240 Fits'', born = make_date(%s, 1, 1) WHERE id = %L', y - 14, two));
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) SELECT %L, c, ''V240 '' || c, (%L::date + time ''12:00'') AT TIME ZONE ''Africa/Johannesburg'', ''T20'', 20, ''scheduled'' FROM unnest(ARRAY[''U13A'', ''U14A'', ''U15A'', ''1XI'', ''U17A'']) c', sch, make_date(y + 1, 3, 1)));
+    -- (the season after: a coming fixture on whatever day this runs; so each is a year older than his group today)
+    k := '';
+    FOREACH t IN ARRAY ARRAY['U13A', 'U14A', 'U15A', '1XI', 'U17A'] LOOP
+      k := k || t || ' ' || CASE WHEN _v177_pick(_v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = %L', sch, t))::uuid, two) = 'ok' THEN 'takes, ' ELSE 'refuses, ' END;
+    END LOOP;
+    PERFORM _assert(k = 'U13A refuses, U14A refuses, U15A takes, 1XI takes, U17A refuses, ', format('§220 (sheet): %s', k));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = ''U14A''', sch))::uuid;
+    PERFORM _assert(_v177_pick(m, one) = format('23514 V240 Over was 15 on 1 January %s, so he is U16 and cannot play U14A', y + 1), format('§220 (sheet): %s', _v177_pick(m, one)));
+    PERFORM _assert(_v177_pick(m, two) = format('23514 V240 Fits turned 15 on 1 January %s, so he is U15 and cannot play U14A', y + 1), format('§220 (sheet): born on 1 January: %s', _v177_pick(m, two)));
+    PERFORM _v212_do(format('UPDATE player SET born = NULL WHERE id = %L', two));
+    PERFORM _assert(_v177_pick(m, two) LIKE '23514 cannot select V240 Fits for a U14A match: no date of birth on record%', '§220 (sheet): no date was let through');
+    -- On it while his date said he fitted; the date put right without the office's door, he is found, and may be taken off.
+    PERFORM _v212_do(format('UPDATE player SET born = make_date(%s, 5, 5) WHERE id = %L', y - 13, two));
+    PERFORM _assert(_v177_pick(m, two) = 'ok', '§220 (sheet): a boy of his own group is refused');
+    PERFORM _v212_do(format('ALTER TABLE player DISABLE TRIGGER USER; UPDATE player SET born = make_date(%s, 1, 1) WHERE id = %L; ALTER TABLE player ENABLE TRIGGER USER', y - 14, two));
+
+    -- (bowling)
+    SELECT count(*) INTO n FROM generate_series(DATE '2005-01-01', DATE '2020-12-31', interval '1 day') b, unnest(ARRAY[DATE '2026-12-26', DATE '2027-01-01', DATE '2027-10-01', DATE '2030-03-01']) d,
+      LATERAL (SELECT extract(year FROM age(make_date(extract(year FROM d)::int, 1, 1)::timestamp, b::timestamp))::int AS a) x
+     WHERE age_band(b::date, d) IS DISTINCT FROM CASE WHEN a <= 13 THEN 'U13' WHEN a <= 16 THEN 'U' || a ELSE 'open' END;
+    PERFORM _assert(n = 0, format('§220 (bowling): %s bands moved', n));
+    SELECT string_agg(p.proname, ', ') INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ 'age_group_(day|number|season)|birth_age_group'
+       AND p.proname IN ('season_for', 'season_cutoff', 'age_band', 'bowling_directive_for', 'born_limits', 'born_limits_band', 'born_limits_held');
+    PERFORM _assert(t IS NULL, format('§220 (bowling): %s reads the new day', t));
+
+    -- (names): db/47's group was his age on the day, 9 to 16, then open.
+    SELECT count(*) INTO n FROM generate_series(DATE '2005-01-01', DATE '2020-12-31', interval '1 day') b, unnest(ARRAY[DATE '2026-12-26', DATE '2027-01-01', DATE '2030-03-01']) d,
+      LATERAL (SELECT greatest(9, extract(year FROM age(make_date(extract(year FROM d)::int, 1, 1)::timestamp, b::timestamp))::int) AS a) x
+     WHERE NOT birth_age_group(b::date, d) = ANY (CASE WHEN a > 16 THEN ARRAY['open'] ELSE ARRAY['U' || a, 'U' || (a + 1)] END);
+    PERFORM _assert(n = 0, format('§220 (names): %s would be shown', n));
+    PERFORM _assert(birth_age_group('2014-01-02', '2027-03-01') = 'U13' AND birth_age_group('2020-01-02', '2027-03-01') = 'U9' AND birth_age_group('2010-01-02', '2027-03-01') = 'U17' AND birth_age_group(NULL) IS NULL, '§220 (names): the groups');
+
+    -- (list)
+    k := '';
+    FOREACH t IN ARRAY ARRAY['goffice', 'gcoach', 'hoffice', 'gscorer', 'pgone'] LOOP
+      PERFORM _v212_in(t);
+      SELECT k || t || ' ' || coalesce(string_agg(v.full_name || ' ' || v.current_team || '>' || array_to_string(v.trial_for, '/'), '+'), 'none') || ', ' INTO k FROM player_band_change_due v WHERE v.full_name LIKE 'V240 %';
+    END LOOP;
+    -- (a parent may read her own child's date, and so his group)
+    PERFORM _assert(k = 'goffice V240 Over U14A>U15A, gcoach V240 Over U14A>U15A, hoffice none, gscorer none, pgone V240 Over U14A>U15A, ', format('§220 (list): %s', k));
+    PERFORM _v212_in('gcoach'); SELECT string_agg(q.full_name || ' ' || q.own_group, ', ') INTO t FROM squad_over_age q WHERE q.full_name LIKE 'V240 %';
+    PERFORM _assert(t = 'V240 Fits 15', format('§220 (list): on a sheet he is too old for: %s', t));
+    PERFORM _v212_in('gscorer'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM squad_over_age q WHERE q.full_name LIKE 'V240 %'), '§220 (list): a scorer reads it');
+
+    -- (asks)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('UPDATE school SET archived_at = now() WHERE code NOT IN (''v212-a9'', ''v212-b9'')');
+    PERFORM _v212_do('UPDATE player SET created_at = now() - interval ''2 years'' WHERE full_name LIKE ''V240 %''');
+    FOR n IN 1..15 LOOP PERFORM _v238_sweep(n); END LOOP;
+    PERFORM _assert(_v238_asked('goffice') LIKE '%over_age 1 office%' AND _v238_times('goffice', 'over_age') IN (2, 3) AND _v238_times('gcoach', 'moving_up') = 1 AND _v238_asked('gcoach') LIKE '%age_sheet 1 coach, moving_up 1 coach%'
+        AND _v238_asked('gother') = 'nothing' AND _v238_asked('hoffice') NOT LIKE '%age%' AND _v238_asked('goffice') NOT LIKE '%age_sheet%',
+      format('§220 (asks): the office %s, %s times; the coach %s, %s times; the U15A coach %s', _v238_asked('goffice'), _v238_times('goffice', 'over_age'), _v238_asked('gcoach'), _v238_times('gcoach', 'moving_up'), _v238_asked('gother')));
+    PERFORM _assert(_v238_reads('goffice') LIKE '%One boy at V240 Home is over the age group of his side for % Open School, Record, Season%' AND _v238_reads('goffice') !~ 'V240 (Over|Fits)' AND _v238_reads('gcoach') !~ 'V240 (Over|Fits)', format('§220 (asks): %s', _v238_reads('goffice')));
+    PERFORM _assert(_v238_mine('gcoach') LIKE '%moving_up 1 V240 Over%', format('§220 (asks): the coach''s own list: %s', _v238_mine('gcoach')));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U15A'' WHERE id = %L', one));
+    PERFORM _v212_do(format('UPDATE match_squad SET withdrawn = true WHERE match_id = %L', m));
+    PERFORM _v238_sweep(16);
+    PERFORM _assert(_v238_asked('goffice') NOT LIKE '%over_age%' AND _v238_asked('gcoach') = 'nothing', format('§220 (asks): he is moved, and it stands: %s, %s', _v238_asked('goffice'), _v238_asked('gcoach')));
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'ask_age_groups(uuid)', 'EXECUTE') AND NOT has_function_privilege('scrbrd_app', 'born_over_age(date,text,timestamptz)', 'EXECUTE'), '§220 (asks): the application may call them');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/240 (section 220) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

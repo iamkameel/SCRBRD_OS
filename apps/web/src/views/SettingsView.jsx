@@ -49,6 +49,7 @@ import { AfterCorrectionPanel } from "./afteracorrection.jsx";
 import { mayCorrectBirthday } from "./playeredit.jsx";
 // SCRBRD-083 C4 (db/47): a school's names-off switch per age group.
 import { NamesOffPanel } from "./publicname.jsx";
+import { SeasonMoves } from "./seasonMoves.jsx";
 // SCRBRD-142 phase 2: the school lists its published matches on the home page.
 import { ListingPanel } from "./listing.jsx";
 // SCRBRD-124 (db/70): the principal's lift policy, and a parent's standing and declaration.
@@ -1350,6 +1351,8 @@ function SchoolTab({ role, users, players, staff, coaches, canAudit }) {
                   </div>
                 </div>
               )}
+              {/* The season (db/240): who is over his side's age group, and the side suggested. */}
+              {live && holdsCapability(role, "player.age.read") && <SeasonMoves schoolId={s.id} role={role}/>}
               {/* PUBLIC_DATA C4: names off per age group. Drawn only when the
                   read says this reader may change it (broadcast.publish,
                   school-wide); public_names_off_set() decides again. */}

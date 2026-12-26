@@ -4140,30 +4140,22 @@ export const READ_QUERIES = {
   },
 
   /**
-   * Who is about to age out of their side, and which side to trial them for.
-   *
-   * DERIVED, not delivered. There is no job publishing these and no row
-   * recording that anyone was told — it is arithmetic on a date that has been
-   * in the player row since the child was registered, and it is correct the
-   * moment it is asked.
-   *
-   * That is the same discipline as the live score and the career figures: a
-   * fact that can be derived is never materialised alongside the thing it is
-   * derived from, because the two then drift and nothing says which is right.
-   *
-   * An injury alert IS a notification, and stays one: an injury happens at a
-   * moment, and no amount of looking at the world afterwards tells you it was
-   * recorded on Tuesday. A birthday is not an event.
-   *
-   * Scoped by the same policy as everything else — the view is
-   * security_invoker, so a coach sees the children on their own school's
-   * roster and none anywhere else.
+   * WHO IS OVER HIS SIDE'S AGE GROUP this season, or from 2 December the next
+   * (db/240), and the side suggested. Worked out from his date as it is read,
+   * and nobody is moved by it. The view gives a row only to a reader who may
+   * read that boy's date of birth (player.age.read), and no birthday is in it.
    */
   band_changes: {
-    text: `select player_id, school_id, full_name, current_team, current_band,
-                  next_band, next_birthday, turning, days_until, trial_for
+    text: `select player_id, school_id, full_name, current_team, current_band, next_band, season, ahead, trial_for
              from player_band_change_due
-            order by next_birthday`,
+            order by current_team, full_name`,
+  },
+
+  /** A boy on the sheet of a coming fixture he is too old for (db/240): a person takes him off. The same readers. */
+  over_age_sheets: {
+    text: `select match_id, player_id, school_id, full_name, team_code, opponent, starts_at, own_group
+             from squad_over_age
+            order by starts_at, full_name`,
   },
 
   /**

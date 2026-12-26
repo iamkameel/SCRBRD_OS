@@ -1489,7 +1489,8 @@ export function whyNot(e) {
   if (e.constraint === "player_departed") return "left";
   if (/: not registered to play/.test(said)) return "terms";
   if (/: no date of birth on record/.test(said)) return "no_birthday";
-  if (/ on 1 January and cannot play /.test(said)) return "too_old";
+  // From 2027 "was 14 on 1 January 2027, so he is U15 and cannot play U14A" (db/240); a 2026 sheet keeps db/08's words.
+  if (/ on 1 January(?: \d{4}, so he(?: is U\d+ and)?| and) cannot play /.test(said)) return "too_old";
   return "other";
 }
 

@@ -16,7 +16,7 @@
  *   node tools/smoke-eligibility.mjs
  */
 import pg from "pg";
-import { ageAtCutoff, isEligible, cutoffFor } from "@scrbrd/policy/teams";
+import { ageGroupOf, isEligible, cutoffFor } from "@scrbrd/policy/teams";
 import { ownerUrl } from "./db-url.mjs";
 
 const DB = ownerUrl();
@@ -81,32 +81,20 @@ try {
   ok("...and the message names the player, the age and the limit",
      /is 14 on 1 January and cannot play U13A: the limit is 13/.test(tooOld.error ?? ""));
 
-  // ── Two cricket terms, one school year ───────────────────────
-  //
-  // The South African school year is the calendar year: four terms, January to
-  // December, cricket in TERM 1 (Jan–Mar) and TERM 4 (Oct–Dec) of the same one.
-  // That is what makes "the year of the match" a safe stand-in for "the school
-  // year", and it is the fact the arithmetic does not show.
-  //
-  // Asserted HERE as well as in the teams suite deliberately. The trigger
-  // derives the cut-off date by its own route, in SQL, from a different value
-  // — so the two could agree with each other while both were wrong, and only a
-  // case with a known right answer separates those.
-  group("Two cricket terms, one school year");
+  // The rule starts with the 2027 season (db/240): a sheet before it is judged,
+  // and refused, as it was.
+  group("From 2027, under 14 is not yet 14 when the year began");
   {
-    // Turns 14 in March 2026, so he is 13 on 1 January 2026 and U13 all year.
-    const B = "2012-03-15";
-    ok("Term 1, before his birthday, he is U13",
-       (await select(B, "U13A", 2026, 2)).accepted === true);
-    ok("Term 4, months after it, he is still U13",
-       (await select(B, "U13A", 2026, 10)).accepted === true);
-    // ...and the band DOES change between school years. This is the gap the
-    // thirty-day notice exists to cover: Term 4 and the following Term 1 are
-    // different age groups, so the U14 coaches must see him before December.
-    const nextYear = await select(B, "U13A", 2027, 2);
-    ok("the next school year moves him out of the side", nextYear.accepted === false);
-    ok("...and says so as an age, not as a date",
-       /is 14 on 1 January and cannot play U13A/.test(nextYear.error ?? ""));
+    const B = "2012-06-14";   // 14 on 1 January 2027: U15 all that year
+    const on = async (/** @type {string} */ team, /** @type {number} */ month) => (await select(B, team, 2027, month));
+    const t1 = await on("U14A", 2), t4 = await on("U14A", 10);
+    ok("Term 1 of 2027: refused for U14, in the design's words", / was 14 on 1 January 2027, so he is U15 and cannot play U14A$/.test(t1.error ?? ""), t1.error);
+    ok("Term 4, after his birthday: the same answer", t4.accepted === false && t4.error === t1.error, t4.error);
+    ok("U15 takes him in both", (await on("U15A", 2)).accepted === true && (await on("U15A", 10)).accepted === true);
+    ok("in 2026 he played U14, and U13 all that year", (await select(B, "U14A", 2026, 10)).accepted === true && (await select("2012-03-15", "U13A", 2026, 10)).accepted === true);
+    ok("born on 1 January 2012 he is U15 with his year, and it says he turned", / turned 15 on 1 January 2027, so he is U15 and cannot play U14A$/.test((await select("2012-01-01", "U14A", 2027, 2)).error ?? "")
+      && (await select("2012-01-01", "U15A", 2027, 2)).accepted === true);
+    ok("born on 29 February, the same as the boy born the next day", (await select("2012-02-29", "U15A", 2027, 2)).accepted === true && (await select("2012-02-29", "U14A", 2027, 2)).accepted === false);
   }
 
   // ── A level this fixture cannot speak for ────────────────────
@@ -127,7 +115,7 @@ try {
     ok("...and says the level is what is missing, not the age",
        /does not say what level it is/.test(rep.error ?? ""));
     // The bands a school does field are unaffected.
-    ok("U16 still answers normally", (await select("2010-05-01", "U16A", 2026)).accepted === true);
+    ok("U16 still answers normally", (await select("2011-05-01", "U16A", 2027)).accepted === true);
   }
 
   group("The boundaries, which is where an age rule goes wrong");
@@ -169,9 +157,9 @@ try {
   group("Born on 29 February, in a year without one and in a leap year");
   ok("13 on 1 January 2026, he may play U13", (await select("2012-02-29", "U13A", 2026)).accepted === true);
   {
-    const old = await select("2012-02-29", "U14A", 2028);
-    ok("15 on 1 January 2028, he may not play U14, and is told his age",
-       old.accepted === false && /is 15 on 1 January and cannot play U14A: the limit is 14/.test(old.error ?? ""));
+    const old = await select("2012-02-29", "U15A", 2028);
+    ok("15 on 1 January 2028, he is U16 and may not play U15",
+       old.accepted === false && /was 15 on 1 January 2028, so he is U16 and cannot play U15A/.test(old.error ?? ""));
   }
 
   group("An unknown age is not a pass");
@@ -185,14 +173,12 @@ try {
   // and unavoidable: the selection screen has to grey out an ineligible player
   // before the write, and the database has to refuse it regardless.
   for (const [born, team] of [
-    ["2011-03-14", "U13A"], ["2013-01-01", "U13A"], ["2012-12-31", "U13A"],
-    ["2011-12-31", "U13A"], ["2012-03-14", "U13A"],
-    ["2013-06-01", "U15A"], ["2009-06-01", "U15A"], ["2007-06-01", "1XI"],
-    ["2012-02-29", "U13A"], ["2011-02-28", "U13A"],
+    ["2012-01-01", "U14A"], ["2012-01-02", "U14A"], ["2012-12-31", "U14A"], ["2013-01-01", "U14A"], ["2013-01-02", "U13A"],
+    ["2014-01-02", "U13A"], ["2010-06-01", "U16A"], ["2011-06-01", "U16A"], ["2007-06-01", "1XI"], ["2012-02-29", "U14A"], ["2012-02-29", "U15A"],
   ]) {
-    const client = isEligible(ageAtCutoff(born, new Date("2026-06-01")), team);
-    const db = (await select(born, team)).accepted;
-    ok(`${born} for ${team}: client says ${client}, database says ${db}`, client === db);
+    const client = isEligible(ageGroupOf(born, "2027-06-01"), team);
+    const db = (await select(born, team, 2027)).accepted;
+    ok(`${born} for ${team} in 2027: client says ${client}, database says ${db}`, client === db);
   }
   ok("the cut-off is 1 January", cutoffFor(2026).toISOString().startsWith("2026-01-01"));
 } catch (e) {

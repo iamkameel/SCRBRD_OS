@@ -473,6 +473,7 @@ const SUITES = [
   ["share-with", "apps/web/test/share-with.test.mjs"],
   // What SCRBRD asks people for by itself (db/238): the card on Today, the to-do row, the notice's door.
   ["asks", "apps/web/test/asks.test.mjs"],
+  ["season-moves", "apps/web/test/season-moves.test.mjs"],
   ["load-entry", "apps/web/test/load-entry.test.mjs"],
   ["sign-out-everywhere", "apps/web/test/sign-out-everywhere.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The playing-conditions screen's words (SCRBRD-114): a figure and its unit,

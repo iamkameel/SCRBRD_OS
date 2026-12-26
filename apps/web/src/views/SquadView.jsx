@@ -42,25 +42,12 @@ const PlayerPage = lazy(() => import("./profiles/player.jsx"));
 import { clearAnswers, peekAnswers } from "../lib/cockpitNav.js";
 import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
-import { ageAtCutoff, compareTeams, isEligible, parseTeam, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
+import { tooOldFor } from "../lib/seasonMoves.js";
+import { ageGroupOf, compareTeams, seasonInHand, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
 
-// U13 through U16 is an upper bound only — "a gifted twelve-year-old plays
-// U14, and that is normal" (packages/policy/src/teams.mjs). So a school-age
-// band is read off the SAME cut-off isEligible() judges by, purely to tell a
-// parent or coach what it will say, never to gate the form: nothing here
-// blocks naming a boy to a side he is a year young for.
 // An age the reader has (a date of birth on record and his to read): a card
 // with none says nothing about it, rather than a bare "y".
 const hasAge = (age) => age != null && age !== "" && Number.isFinite(Number(age));
-
-function schoolBand(age) {
-  if (age == null) return null;
-  if (age <= 13) return "U13";
-  if (age <= 14) return "U14";
-  if (age <= 15) return "U15";
-  if (age <= 16) return "U16";
-  return "open";
-}
 
 /**
  * THE SIDE'S LOAD (redesign slice 19): the `workload` read, narrowed to the
@@ -270,9 +257,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const roleColor = r => r==="batter"?D.sky:r==="bowler"?D.violet:r==="allrounder"?D.emerald:D.amber;
 
   // ── Add Player: age, once a date of birth is on the form ──────────
-  // ageAtCutoff is the SAME function a match's own eligibility check calls
-  // (packages/policy/src/teams.mjs), so what this form tells a school
-  // administrator can never disagree with what team selection later enforces.
+  // The rule the team sheet enforces (teams.mjs, db/240), for the season in
+  // hand: from 2 December, the one about to begin.
   // Resolved as the office types, so "that ID number carries a different
   // birthday" lands beside the field rather than as a refusal after saving.
   const npDob = readTyped(np);
@@ -282,8 +268,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // The band is read from whichever of the two actually supplied the date —
   // an ID number typed with no birthday still names the age band.
   const npBornEffective = npDob?.ok ? npDob.born : np.born;
-  const npAge = npBornEffective ? ageAtCutoff(npBornEffective, new Date(), "school") : null;
-  const npBand = schoolBand(npAge);
+  const npSeason = seasonInHand();
+  const npGroup = npBornEffective ? ageGroupOf(npBornEffective, `${npSeason.season}-01-01`) : null;
 
   // Every team a school-level side can be, plus whatever is already on the
   // roster (a division the platform's own generator would not otherwise
@@ -293,13 +279,12 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const teamOptions = useMemo(() => {
     const codes = [...new Set([...teamsForLevel("school"), ...teams])].sort(compareTeams);
     return codes.map((code) => {
-      const t = parseTeam(code);
-      const eligible = npAge == null || !t ? true : isEligible(npAge, code);
-      return { value: code, label: eligible ? teamLabel(code) : `${teamLabel(code)} — too old (turns ${npAge})` };
+      const old = tooOldFor(npBornEffective, code, seasonInHand());
+      return { value: code, label: old ? `${teamLabel(code)} · ${old}` : teamLabel(code) };
     });
-  }, [teams, npAge]);
+  }, [teams, npBornEffective]);
 
-  const npEligible = npAge == null ? null : isEligible(npAge, npTeam);
+  const npTooOld = tooOldFor(npBornEffective, npTeam, npSeason);
 
   // A squad number is a real, visible clash on a team sheet, not a database
   // constraint — two boys can share one for a day while it gets sorted out —
@@ -614,7 +599,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               </div>
               <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginTop:"2px"}}>
                 {teamLabel(npTeam)}
-                {npAge!=null&&` · ${npAge}y (${npBand})`}
+                {npGroup!=null&&` · ${npGroup > 16 ? "open" : `U${Math.max(9, npGroup)}`}`}
                 {/* His role in words, as his row will say it (slice 20). */}
                 {` · ${roleWords({ role: np.playingRole, batHand: np.battingStyle,
                   bowlArm: showBowling ? np.bowlingArm : null, bowlStyle: showBowling ? np.bowlingStyle : null }) ?? np.playingRole}`}
@@ -633,9 +618,9 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                   form rather than later: it names the age band right where
                   the team is picked, instead of leaving a school to discover
                   a boy was ineligible only when he is selected for a match. */}
-              {npAge!=null&&(
+              {npGroup!=null&&(
                 <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"-8px",marginBottom:"12px"}}>
-                  {npAge} on the season's cut-off · school band <b style={{color:D.textSecondary}}>{npBand}</b>
+                  Age group in {npSeason.season}: <b style={{color:D.textSecondary}}>{npGroup > 16 ? "open" : `U${Math.max(9, npGroup)}`}</b>
                 </div>
               )}
               {/* EITHER of these two, not both. A South African ID number's
@@ -668,11 +653,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
           </div>
 
           <Select label="Team" value={npTeam} onChange={(v)=>setNp(n=>({...n,teamCode:v}))} options={teamOptions}/>
-          {npEligible===false&&(
+          {npTooOld&&(
             <div role="alert" data-testid="age-eligibility-note" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.amber),
               background:D.amber+"14",border:`1px solid ${D.amber}33`,borderRadius:D.sm,padding:"8px 10px",marginTop:"-8px",marginBottom:"14px"}}>
-              He turns {npAge} before the season's cut-off, which is too old for {teamLabel(npTeam)} — the office may still
-              enter him here, but he will not be eligible when this team is picked for a fixture.
+              {teamLabel(npTeam)}, {npTooOld}. He can still be added here, but he can&apos;t be picked for this side.
             </div>
           )}
           {squadClash&&(

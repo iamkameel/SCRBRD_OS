@@ -109,7 +109,7 @@ export function candidates(players, readiness, squad, { school, teamCode, end, m
 export const CANT_WORDS = Object.freeze({
   terms: "Can't be picked yet: his family hasn't agreed",
   no_birthday: "Can't be picked yet: no date of birth on record",
-  too_old: "Can't be picked: too old for this side",
+  too_old: "Can't be picked: too old for this side. The school office moves him",
   left: "Can't be picked: he has left the school",
   other: "Can't be picked for this fixture",
 });
@@ -359,7 +359,9 @@ export function refusalWords(e, boys) {
     const waits = /^cannot select (.+): not registered to play/.exec(String(e?.detail ?? ""));
     if (waits) return { words: `${waits[1]} can't be picked yet: no parent or guardian has agreed to the school's terms for him. A parent agrees in SCRBRD, or the office records a signed form. Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
-    return { words: `${words} Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
+    // db/240's words, and who can put it right.
+    const way = / on 1 January \d{4}, so he /.test(words) ? " The school office can move him, or correct his date of birth." : "";
+    return { words: `${words} Nothing was saved.${way}`, boyId: boyNamed(e?.detail, boys) };
   }
   if (e?.status === 409) return { words: RACE_WORDS, boyId: null };
   if (code && /** @type {Record<string, string>} */ (REFUSAL_WORDS)[code]) return { words: /** @type {Record<string, string>} */ (REFUSAL_WORDS)[code], boyId: null };

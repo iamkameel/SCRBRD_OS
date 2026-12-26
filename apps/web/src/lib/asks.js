@@ -47,6 +47,12 @@ const SAYS = {
     how: "Renew it and give the new one to the school, which records it. Nobody records their own." }),
   clearance_keep: (a) => ({ fact: a.overdue ? count(a.n, "A clearance has run out", "clearances have run out, or soon will") : count(a.n, "A clearance runs out soon", "clearances run out soon"),
     how: "", door: { page: "staff", label: "The register", fix: "register" } }),
+  over_age: (a) => ({ fact: count(a.n, "A boy is over his side's age group", "boys are over their side's age group"),
+    how: "Move him to a side of his own age group, on his profile. SCRBRD moves nobody.", door: { page: "record", label: "Season", fix: "season" } }),
+  moving_up: (a) => ({ fact: count(a.n, "A boy in your side moves up an age group", "boys in your side move up an age group"),
+    how: "He is over your side's age group for the season, so he can't be picked for it. The school office moves him." }),
+  age_sheet: (a) => ({ fact: count(a.n, "A boy is too old for a sheet he is on", "boys are too old for a sheet they are on"),
+    how: "Open the coming fixture, change the side, and take him off it. Until then the side can't be changed." }),
 };
 
 /** Why it has come to him, where it isn't plainly his. @param {Ask} a */
@@ -79,6 +85,12 @@ const NOTICE = Object.freeze([
   ["An injury is due to be looked at", "injuries", "Open Injuries"],
   ["Injuries are due to be looked at", "injuries", "Open Injuries"],
   ["A clearance ", "staff", "Open the register", "register"],
+  ["A boy is over his side's age group", "record", "Open Season", "season"],
+  ["Boys are over their side's age group", "record", "Open Season", "season"],
+  ["A boy in your side moves up", "dashboard", "See who"],
+  ["Boys in your side move up", "dashboard", "See who"],
+  ["A boy is too old for a sheet", "dashboard", "See who"],
+  ["Boys are too old for a sheet", "dashboard", "See who"],
   ["No bus is booked", "logistics", "Open Transport"],
   ["A scorer or an umpire is not named", "officials", "Open Officials"],
   ["Playing conditions are not set", "competitions", "Open Competitions"],

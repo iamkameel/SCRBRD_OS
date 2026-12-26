@@ -246,11 +246,12 @@ group("H. The template a school downloads is a file the importer accepts");
 
   // A birth year that does not fit the side is said at Check, and refuses nothing.
   const { sideAgeWarning } = await import("./import-api.mjs");
-  const warn = (/** @type {unknown} */ born, /** @type {unknown} */ team) => sideAgeWarning(born, team, "2026-12-24");
-  ok("born in 2021, in the U15A: said, with his age", /^2021-05-03 makes him 4 on 1 January 2026, which is young for the U15A\. Check the year/.test(warn("2021-05-03", "U15A") ?? ""));
-  ok("too old for his side: said", /makes him 16 on 1 January 2026, which is old for the U15A/.test(warn("2009-01-02", "U15A") ?? ""));
-  ok("his own age group, and two years up: nothing", ["2010-05-03", "2011-06-01", "2012-02-01"].every((b) => warn(b, "U15A") === null));
-  ok("an open side takes a school's boys, and not a four-year-old", warn("2009-02-02", "1XI") === null && /makes him 4 /.test(warn("2021-05-03", "1XI") ?? ""));
+  const warn = (/** @type {unknown} */ born, /** @type {unknown} */ team) => sideAgeWarning(born, team, "2027-02-24");
+  ok("born in 2021, in the U15A: said, with his age", /^2021-05-03 makes him 5 on 1 January 2027, which is young for the U15A\. Check the year/.test(warn("2021-05-03", "U15A") ?? ""));
+  ok("too old for his side: said", /makes him 15 on 1 January 2027, which is old for the U15A/.test(warn("2011-12-31", "U15A") ?? ""));
+  ok("his own age group, and two years up: nothing", ["2012-01-01", "2012-05-03", "2013-06-01", "2014-02-01"].every((b) => warn(b, "U15A") === null));
+  ok("from 2 December it is the season about to begin", sideAgeWarning("2012-06-14", "U14A", "2026-12-24")?.includes("14 on 1 January 2027, which is old for the U14A") === true && sideAgeWarning("2012-06-14", "U14A", "2026-11-24") === null);
+  ok("an open side takes a school's boys, and not a four-year-old", warn("2009-02-02", "1XI") === null && /makes him 5 /.test(warn("2021-05-03", "1XI") ?? ""));
   ok("no date, no side, or a side it cannot read: nothing", warn(null, "U15A") === null && warn("2021-05-03", null) === null && warn("2021-05-03", "x") === null);
 
   // db/117 (Kameel, 22 October 2026): the day a boy joined the side the row

@@ -131,6 +131,8 @@ export function fixFor(kind, { matchId = null, competitionId = null, requestId =
     case "claims":
       // School, People since Slice 6 (Settings' People part, EXPERIENCE_PASS §1.6).
       return { page: "staff", find: ['[data-testid="claims"]'] };
+    case "season":
+      return { page: "record", find: ['[data-testid="season-moves"]'], fallback: ['[data-testid="part-record"]'] };
     case "register":
       return { page: "staff", find: ['[data-testid="clearance-register"]'] };
     case "pupils":

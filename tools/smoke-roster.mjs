@@ -29,7 +29,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
-import { nextBandUp, bandChangeAhead, BAND_CHANGE_NOTICE_DAYS } from "@scrbrd/policy/teams";
+import { ageGroupOf, seasonInHand, sideForGroup } from "@scrbrd/policy/teams";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
@@ -103,43 +103,25 @@ try {
   ok("a spectator reaches no roster at all", (await read("players", watcher)).length === 0);
   ok("a guardian still sees only their own child", (await read("players", parent)).length === 1);
 
-  group("A boy about to age up — derived, not delivered");
-  // No job publishes this and no row records that anyone was told. It is
-  // arithmetic on a date that has been in the player row since the child was
-  // registered, and it is correct the moment it is asked. The first version
-  // was a scheduled function writing notification rows, which is the shape
-  // this codebase avoids everywhere else: a derived fact materialised beside
-  // the thing it is derived from is a fact that can drift.
-  const due = await read("band_changes", u14);
-  ok("the view names the boy who is ageing up", due.length === 1);
-  ok("...with the age he turns and when", Number(due[0]?.turning) === 14 && due[0]?.next_birthday);
-  ok("...inside the thirty-day window", Number(due[0]?.days_until) <= 30 && Number(due[0]?.days_until) >= 0);
-  ok("...and the side to trial him for", (due[0]?.trial_for ?? []).includes("U14A"));
-
-  // Same merit level. A U13A player is not a U14 player in general.
-  ok("the side named is A, not whichever has a space",
-     (due[0]?.trial_for ?? []).every((t) => /A$/.test(t)));
-
-  // The seed carries a second U13A player who turns 13, not 14 — he stays in
-  // the band. Without him "only the player ageing out appears" would pass by
-  // having nothing to reject.
-  ok("the boy who is NOT ageing out does not appear",
-     !due.some((d) => /Sithole/.test(d.full_name ?? "")));
-
-  // Asking twice is asking twice. There is no state to guard, which is the
-  // whole point: the idempotency machinery the job needed existed only because
-  // the job could re-run.
-  const again = await read("band_changes", u14);
-  ok("reading it again gives the same answer, with nothing accumulated",
-     again.length === due.length);
-  const notices = (await read("notifications", u14)).filter((n) => n.kind === "selection");
-  ok("and nothing was written to the notification table", notices.length === 0);
+  group("Who is over his side's age group: derived, not delivered (db/240)");
+  // Worked out from a date that has been in the player row since he was
+  // registered. Nothing is moved, and no birthday is in the row.
+  const SEASON = seasonInHand().season;
+  const over = (await q(`insert into player (school_id, team_code, full_name, playing_role, born) values ('11111111-1111-1111-1111-111111111111', 'U13B', 'Verify Over Group', 'batter', make_date($1::int - 14, 6, 14)) returning id`, [SEASON]))[0].id;
+  const due = await read("band_changes", u14), his = due.find((d) => d.player_id === over);
+  ok("the list names the boy who is over his side's group", !!his, JSON.stringify(due));
+  ok("...his group and the season", Number(his?.next_band) === 14 && Number(his?.season) === SEASON);
+  ok("...and the side suggested: his own group, the same letter", (his?.trial_for ?? []).join() === "U14B");
+  ok("no birthday, nor when it falls, is in it", Object.keys(his ?? {}).every((k) => !/birth|born|turning|days/.test(k)), Object.keys(his ?? {}).join());
+  ok("the seed's boys are all in sides of their own group", due.length === 1, JSON.stringify(due));
+  ok("reading it moved nobody", (await q(`select team_code from player where id = $1`, [over]))[0].team_code === "U13B");
 
   group("Scoped like every other read");
   ok("a coach at the school sees it", (await read("band_changes", second)).length === 1);
   ok("a spectator sees nothing", (await read("band_changes", watcher)).length === 0);
-  ok("a guardian sees only their own child, who is not ageing up",
-     (await read("band_changes", parent)).length === 0);
+  ok("a guardian does not see another family's boy", (await read("band_changes", parent)).length === 0);
+  await q(`delete from team_membership where player_id = $1`, [over]).catch(() => {});
+  await q(`delete from player where id = $1`, [over]);
 
   group("An injury is still an event, and still delivered");
   // The distinction this whole change rests on: a birthday is arithmetic on
@@ -149,17 +131,9 @@ try {
   ok("an injury alert is still a notification row", injuryAlerts.length > 0);
 
   group("The client and the database agree about the step up");
-  ok("U13A steps up to U14A", nextBandUp("U13A")[0] === "U14A");
-  ok("U13C steps up to U14C, not U14A", nextBandUp("U13C")[0] === "U14C");
-  // No letter maps honestly to a rank at the top of the age groups, so every
-  // open side is a candidate and the coaches sort it out.
-  ok("U16A steps up to every open side", nextBandUp("U16A").length === 3);
-  ok("an open side has nowhere further to step", nextBandUp("1XI").length === 0);
-  ok("the notice window is thirty days", BAND_CHANGE_NOTICE_DAYS === 30);
-  ok("a boy turning 13 in a U13 side is not ageing out",
-     bandChangeAhead("2013-10-20", "U13A", new Date("2026-09-04")) === null);
-  ok("...and one turning 14 is",
-     bandChangeAhead("2012-10-20", "U13A", new Date("2026-09-04"))?.nextBand === 14);
+  ok("U13C steps up to U14C, not U14A", sideForGroup(14, "U13C").join() === "U14C");
+  ok("U16A steps up to every open side", sideForGroup(17, "U16A").length === 3);
+  ok("the same group from the same date", ageGroupOf(`${SEASON - 14}-06-14`, `${SEASON}-03-01`) === 14);
 
   group("Correcting a boy's name: the office may, and only full_name moves");
   {

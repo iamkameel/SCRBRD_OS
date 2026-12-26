@@ -196,7 +196,7 @@ BEGIN
       INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
       VALUES (s.school_id, NULL, 'school', 'system', 'medium', 'Names are now also switched off for ' || v_groups,
               'SCRBRD now calls a boy "under" one more than his age when the year began, so his group is one number higher than it was. At ' || s.name
-                || ' names on public pages were off for some groups. So that no hidden name is shown, they are now off for ' || v_groups || ' as well. You can switch a group back on under Settings, School.',
+                || ' names on public pages were off for some groups. So that no hidden name is shown, they are now off for ' || v_groups || ' as well. You can switch a group back on under School, Record.',
               'news.read', false, 'system', gen_random_uuid(), p.person_id, now() + interval '45 days');
     END LOOP;
   END LOOP;
@@ -274,7 +274,7 @@ BEGIN
     ('ask_words(text,text,integer,date,timestamptz,text)', 'over_age', '    (''number_gone'', CASE WHEN one',
 $w$    ('over_age', CASE WHEN one THEN 'A boy is over his side''s age group' ELSE 'Boys are over their side''s age group' END,
       CASE WHEN one THEN 'One boy' ELSE p_n || ' boys' END || ' at ' || p_school || CASE WHEN one THEN ' is' ELSE ' are' END || ' over the age group of ' || CASE WHEN one THEN 'his side' ELSE 'their sides' END || ' for ' || age_group_season(sa_date(p_at))
-        || ', and can''t be picked for it. SCRBRD moves nobody. Open Settings, School, Season: each has a side suggested, and you move him.' || you),
+        || ', and can''t be picked for it. SCRBRD moves nobody. Open School, Record, Season: each has a side suggested, and you move him.' || you),
     ('moving_up', CASE WHEN one THEN 'A boy in your side moves up an age group' ELSE 'Boys in your side move up an age group' END,
       CASE WHEN one THEN 'One boy' ELSE p_n || ' boys' END || ' you coach at ' || p_school || CASE WHEN one THEN ' is' ELSE ' are' END || ' over your side''s age group for ' || age_group_season(sa_date(p_at))
         || ', and can''t be picked for it. The school office moves ' || CASE WHEN one THEN 'him' ELSE 'them' END || '.'),
