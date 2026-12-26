@@ -5936,6 +5936,38 @@ In this order:
 **To go back,** put the older API and app back. The strips stay, and nobody reads them.
 <!-- ── end db/234 ── -->
 
+<!-- ── db/235: the assistant coach, and "retired hurt" told at once ── -->
+#### The assistant coach's strips and word, and "retired hurt" told at once (db/235)
+
+`db/235_hurt_told_at_once.sql`. Not pasted yet.
+
+- **An assistant coach reads the strips** as the coach does (Kameel, 26 Dec 2026): the strips and
+  their overs, not who said it. This replaces db/234's line above.
+- **An assistant coach says that a boy of his side is hurt,** and takes back his own mistake that
+  day. He doesn't pick the side and closes nothing. Of what is recorded he reads his own word; of
+  the coach's, that it stands, as before. Both ask his appointment, not a new capability.
+- **"Retired hurt" on the pad tells his side's staff at once:** the coach, the assistant coach and
+  the team manager each get one notice, with one tap to "say he is hurt" on him. It records
+  nothing until one of them says so. Undone, or he walks back in, or somebody has said: it is
+  taken back. A pad out of signal for more than an hour sends none. Not his family, not the other
+  school, and no name on a lock screen.
+- Three bodies change, each only if it is the one the file names: `ground_strip_list()`,
+  `hurt_off_say()`, `hurt_off_list()`. One trigger is added to `ball_event`; it never refuses a
+  ball. No table, capability, role or policy changes.
+- Its proof is db/99 §215 and `tools/smoke-browser-hurt-told.mjs`.
+
+In this order:
+
+1. **Paste it after db/234, as the schema owner, as one run, with no match live:** the trigger
+   takes a short lock on `ball_event`. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 235. An older API runs on
+   the pasted schema; its pads' notices then go by the phone's own clock.
+3. **The app** (the same deploy). An older app shows the notice without its one tap.
+
+**To go back,** put the older API and app back, and `DROP TRIGGER ball_event_hurt_prompt ON
+ball_event;` if the notices are to stop.
+<!-- ── end db/235 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
