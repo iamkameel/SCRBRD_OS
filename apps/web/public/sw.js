@@ -168,7 +168,9 @@ self.addEventListener("fetch", (event) => {
     if (hit) return hit;
     try {
       const fresh = await fetch(request);
-      if (fresh.ok) (await caches.open(CACHE)).put(request, fresh.clone());
+      // A file that is gone is answered with the app's page (firebase.json): kept, that would be the file for ever.
+      const page = url.pathname.startsWith("/assets/") && /html/.test(fresh.headers.get("content-type") ?? "");
+      if (fresh.ok && !page) (await caches.open(CACHE)).put(request, fresh.clone());
       return fresh;
     } catch {
       return hit ?? Response.error();

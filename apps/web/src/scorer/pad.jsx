@@ -842,12 +842,14 @@ const HELD_MS = 6000;
 
 /**
  * A second tap that was not recorded (tapGuard.js), and the way to say it was
- * a ball. Drawn over the row above the keys: no key moves under the thumb.
+ * a ball. Drawn over the row above the keys: no key moves under the thumb. Over
+ * the pinned board's line too (`.pad-pin`, 20): the speaker button is there, and
+ * was taking the tap.
  */
 function HeldTap({ runs, onCount }) {
   const what = runs === 0 ? "dot" : runs === 1 ? "single" : String(runs);
   return (
-    <div role="status" data-testid="held-tap" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 20px)", zIndex: 5,
+    <div role="status" data-testid="held-tap" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 20px)", zIndex: 21,
       display: "flex", alignItems: "center", gap: T.space.sm, padding: `${T.space.xs} ${T.space.sm}`, borderRadius: T.radius.md,
       background: T.surface.raised, border: `1px solid ${T.line.strong}`, boxShadow: T.elevation.sm }}>
       <p style={{ ...T.role.body, fontSize: "14px", margin: 0, flex: 1, color: T.content.primary }}>Tapped twice? One ball is recorded.</p>

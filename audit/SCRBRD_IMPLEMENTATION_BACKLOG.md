@@ -1873,6 +1873,11 @@ already-correct. Risk LOW. Migration UNKNOWN until the audit.
   the phone's own voice or not at all; no sounds, no recordings, no dependency. `scorer/ballTalk.js` (the
   words), `scorer/voice.js`, `scorer/useTalkingPad.js`; `ball-talk` tests and the `browser-talking-pad` walk.
   Not proved: a real iPhone or Android phone, whose voices and first touch only a phone can show.
+  **The voice is now our own (26 Dec 2026, Kameel: "Yes, generated voice, send me a sample first", then "Use
+  the man").** On his Android phone a window inside another app has no speech at all. Recorded pieces of the
+  same words (`tools/pad-voice/`, `scorer/voice/`), joined by `scorer/voiceClips.js` and played through the
+  taps' own sound; downloaded once, when the voice is first chosen, then kept for no signal. The phone's own
+  voice is no longer used anywhere. Still not proved: a real iPhone or Android phone.
 - **SCRBRD-044** — Practice scoring sandbox, spotlight tour, readiness banner
   (`onboarding/PracticeScoringSandbox.tsx`, `SpotlightTour.tsx`, `OnboardingReadinessBanner.tsx`). §18
   lists training mode as a first-class item on the Scorer dashboard. `OnboardingFlow.jsx` is all that
