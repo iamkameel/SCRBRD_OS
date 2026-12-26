@@ -93,6 +93,8 @@ trigger sets when the writer leaves it null (D4).
 
 *Welfare row, 26 Dec 2026 (Kameel): "A batter came off hurt" (db/235), one to each of the boy's own side's coach, assistant coach and team manager by `recipient_id`, read with `medical.status.read`, high. It records nothing. Taken back as a correction, unsaid, when the retirement is undone, he walks back in, or one of them says he is hurt; it goes at the end of that day.*
 
+*System row, 26 Dec 2026 (Kameel: "our own system should be prompting for these things"): what SCRBRD asks a person for by itself (db/238), one notice a person, kind and school, with a count, naming no child. A later one takes the earlier back, and so does the thing being done, unsaid. Nothing is written between 21:00 and 06:00 but for a hurt boy on his match day and a lift. An injury to be looked at again is asked of the medical staff here too, which replaces GA-I19 Q10's "no notice from the worklist"; it is still never counted on Today (D5).*
+
 *Availability row: Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
 
 Three rules fall out of the table and are enforced, not promised:
