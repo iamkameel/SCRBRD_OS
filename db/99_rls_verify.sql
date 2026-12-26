@@ -74929,10 +74929,14 @@ $m130$;
   DECLARE
     HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES constant uuid := '22222222-2222-2222-2222-222222222222';
     OFFICE constant uuid := '88888888-0000-0000-0000-00000000000c'; WOFF constant uuid := '88888888-0000-0000-0000-00000000000d';
-    COACH constant uuid := '88888888-0000-0000-0000-000000000004'; PARENT constant uuid := '88888888-0000-0000-0000-000000000005';
+    COACH uuid; PARENT uuid;
     DOS constant uuid := '88888888-0000-0000-0000-000000000007';
     A uuid; B uuid; C uuid; W uuid; D date; NUM text; NUM2 text; r record; got text; k text; n int; U uuid; HERS uuid; ROW_ uuid;
   BEGIN
+    -- Its own coach, and a boy and his parent: the seeded ones' roles and links are ended by sections before this one.
+    IF _v212_id('fdos') IS NULL THEN PERFORM _v212_role('fdos', 'directorofsport', HIL); END IF;
+    PERFORM _v212_role('ycoach', 'coach', HIL); COACH := _v212_id('ycoach');
+    HERS := _v219_boy('yboy', HIL, '1XI'); PARENT := _v212_id('pyboy');
     PERFORM _v232_clear();
     PERFORM set_config('app.user_id', '', true);
     A := _v174_boy('v232a', 14); B := _v174_boy('v232b', 14); C := _v174_boy('v232c', 13); W := _v174_wes_boy('v232w');
@@ -75028,8 +75032,6 @@ $m130$;
     SELECT * INTO r FROM identity_number_lines() x WHERE x.player_id = A;
     PERFORM _assert(r.kind = 'sa_id' AND r.shown = left(NUM, 6) AND r.given_by_kind = 'office' AND r.doubt IS NULL, '§212 (lines): the office reads ' || coalesce(r::text, 'nothing'));
     PERFORM _assert((SELECT x.kind || x.country || coalesce(x.shown, '-') FROM identity_number_lines() x WHERE x.player_id = C) = 'passportZW-', '§212 (lines): the passport''s line');
-    HERS := (_v212_sql(format('SELECT s.player_id FROM assignment_subject s JOIN role_assignment a ON a.id = s.assignment_id WHERE a.person_id = %L AND a.role = ''guardian'' AND a.active LIMIT 1', PARENT)))::uuid;
-    PERFORM _v212_do(format('UPDATE assignment_subject g SET consent_state = ''granted'', consent_version = ''v232'', consent_at = now() FROM role_assignment a WHERE a.id = g.assignment_id AND a.person_id = %L AND a.role = ''guardian''', PARENT));
     PERFORM _v212_do(format('UPDATE player SET id_number = NULL WHERE id = %L', HERS));
     PERFORM _assert(_v232_put(HERS, to_char(_v174_born(HERS), 'YYMMDD') || '5003081') = 'first', '§212 (lines): the parent''s boy');
     PERFORM _as(PARENT);
