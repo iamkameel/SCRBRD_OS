@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { NO_NUMBER, numberBody } from "../lib/identityNumber.js";
-import { boyWords, closingWords, entryWords, joinDay, joinSaid, leftToSort, lookAgainWords, standsWords, UNDO_WHY } from "../lib/recordJoin.js";
+import { boyWords, closingWords, entryWords, joinDay, joinSaid, leftToSort, lookAgainWords, notPutBack, standsWords, UNDO_WHY, UNDO_WORDS } from "../lib/recordJoin.js";
 import { NUMBER_PARTS, NumberFields, RecordPair } from "./identitynumber.jsx";
 
 /**
@@ -150,23 +150,32 @@ function Sort({ j, act, busy }) {
   </div>;
 }
 
+/** What an undo leaves as it is, said before it is asked, before it is confirmed, and after. */
+function NotPutBack({ j }) {
+  return <div data-testid="join-not-put-back">
+    <p style={strong()}>An undo does not put these back:</p>
+    <ul style={{ ...note(), margin: "4px 0", paddingLeft: "18px" }}>{notPutBack(j).map((w) => <li key={w}>{w}</li>)}</ul>
+  </div>;
+}
+
 /** One pair, wherever it stands, and what this person may do about it. */
 function JoinRow({ j, school, onChanged }) {
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  const [over, setOver] = useState(false);
   const act = async (/** @type {string} */ what, /** @type {object} */ body) => {
     setBusy(true); setSaid("");
     try { await api(`/api/record-joins/${enc(j.id)}/${what}`, { method: "POST", body }); setOpen(false); onChanged(); }
-    catch (e) { setSaid(joinSaid(e)); }
+    catch (e) { setSaid(joinSaid(e)); if (["three_wrong", "lapsed", "already_answered"].includes(/** @type {any} */ (e)?.code)) setOver(true); }
     finally { setBusy(false); }
   };
   const pair = `${boyWords(j.kept)}, and ${boyWords(j.joined)}`;
   const standing = j.state === "joined" || j.state === "suspended";
   return <li data-testid="record-join" data-state={j.state} style={box()}>
     <p style={strong()}>{pair}</p>
-    {j.state === "asked" && <>
+    {j.state === "asked" && !over && <>
       <p style={note()}>{j.askedBy} asked on {joinDay(j.askedOn)}: are these one boy?</p>
       {j.askedByMe ? <><p style={note()}>A second person of the office decides. Ask a colleague to open it on their own sign-in.</p>
         <Act plain disabled={busy} onClick={() => act("decide", { answer: "withdraw" })} data-testid="join-withdraw">Take it back</Act></>
@@ -178,6 +187,7 @@ function JoinRow({ j, school, onChanged }) {
       {j.lookAgain && <p role="alert" data-testid="join-look-again" style={note(true)}>{lookAgainWords(j.lookAgain)}</p>}
       {j.undo ? <>
         <p style={note()}>{j.undo.by} asked to undo it: {String(UNDO_WHY[/** @type {keyof typeof UNDO_WHY} */ (j.undo.why)] ?? "").toLowerCase()}.</p>
+        {j.mayDecide && !j.undo.mine && <><p style={note()}>{UNDO_WORDS}</p><NotPutBack j={j}/></>}
         {j.mayDecide && !j.undo.mine && <Act disabled={busy} onClick={() => act("undo", { confirm: true })} data-testid="join-undo-confirm">Undo the join</Act>}
         {j.undo.mine && <p style={note()}>A second person of the office must confirm it.</p>}
         {j.mayDecide && <> <Act plain disabled={busy} onClick={() => act("undo", { leave: true })} data-testid="join-undo-leave">Leave them joined</Act></>}
@@ -186,11 +196,12 @@ function JoinRow({ j, school, onChanged }) {
           <select value={why} onChange={(e) => setWhy(e.target.value)} style={{ ...field(), marginTop: "4px" }} data-testid="join-undo-why">
             <option value="">Choose why</option>{Object.entries(UNDO_WHY).map(([k, w]) => <option key={k} value={k}>{w}</option>)}
           </select></label>
-        <p style={note()}>Both records read as they did before. What was written since holds for both boys until you say whose it is.</p>
+        <p style={note()}>{UNDO_WORDS}</p>
+        <NotPutBack j={j}/>
         <Act disabled={busy || !why} onClick={() => act("undo", { why })} data-testid="join-undo-ask">Ask to undo</Act> <Act plain onClick={() => setOpen(false)}>Leave it</Act>
       </> : <Act plain onClick={() => setOpen(true)} data-testid="join-undo">Undo</Act>)}
     </>}
-    {j.state === "undone" && <><p style={note()}>Undone on {joinDay(j.undoneOn)}. They are two records again.</p><Sort j={j} act={act} busy={busy}/></>}
+    {j.state === "undone" && <><p style={note()}>Undone on {joinDay(j.undoneOn)}. They are two records again.</p><NotPutBack j={j}/><Sort j={j} act={act} busy={busy}/></>}
     {said && <p role="alert" data-testid="join-row-said" style={note(true)}>{said}</p>}
   </li>;
 }

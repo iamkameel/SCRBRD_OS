@@ -5939,7 +5939,8 @@ In this order:
 <!-- ── db/236: two records, one boy ── -->
 #### Two records, one boy: said to be one, and undone (db/236)
 
-`db/236_two_records_one_boy.sql`. Not pasted yet. It needs db/234; it does not need db/235, and the two go in either order.
+`db/236_two_records_one_boy.sql`. Not pasted yet. Paste it after db/235 and before db/238, in number order; any of the
+three can be pasted again after the others. It stops, and changes nothing, if db/235 is not in.
 
 - **What it does** (docs/design/JOINING_TWO_RECORDS.md, slice 1). Where one boy was entered twice at
   one school, one of the school office asks to join his two records and a second decides, typing his
@@ -5947,14 +5948,16 @@ In this order:
   Nothing recorded moves: a finished match, its result and its signed record are untouched.
 - **What protects him holds on both** from that moment: his name off public pages until a parent
   says yes again, an open injury, hurt off the field, his overs and loads added together, the
-  stricter bowling limit, a parent who was removed. After an undo each entry written in between
+  stricter bowling limit, a parent who was removed. Staff read the two as one; his parents, and he
+  himself, read the record that is his as it was. After an undo each entry written in between
   holds for both until the office says whose it is.
-- **Refused:** no number, two birthdays, two schools, both in one match, a match in play, and, for
-  now, a closed record with a parent or a sign-in of its own.
+- **Refused:** no number, one that failed its check, one still kept as typed (the owner locks it first,
+  on Platform, db/238), two birthdays, two schools, both in one match, a match in play, and, for
+  now, a closed record with a parent or a sign-in of its own. The third wrong number ends the request.
 - **It needs the three Render settings** of db/232. Without them a join can't be decided, and the
   screen says so.
-- Three new tables, closed to the application; no new capability, role or policy. A guard trigger on
-  31 tables. Twenty functions and one view already in place are changed, each over the body the
+- Three new tables, closed to the application, and one index on `ball_event`; no new capability, role or
+  policy. A guard trigger on 31 tables: paste it when no match is being scored. Twenty functions and one view already in place are changed, each over the body the
   file knows: if one differs, the paste stops and changes nothing.
 - **Order with the code.** Paste it before the API that goes with it, which lists 236 in
   `services/api/expected-migrations.json`. An older API runs on it.
@@ -6049,7 +6052,7 @@ from player_born_change_item group by 1, 2;` is what the log will name.
 
 In this order:
 
-1. **Paste it after db/235, as the schema owner, as one run.** It can be pasted again. It stops, and
+1. **Paste it after db/236, as the schema owner, as one run.** It can be pasted again. It stops, and
    changes nothing, if a role that is not the schema owner's is a member of `scrbrd_app`; it says how to look.
 2. **The API**, whose `services/api/expected-migrations.json` lists 238. A dev-login server asks nothing
    unless `SCRBRD_ASKS=on`.

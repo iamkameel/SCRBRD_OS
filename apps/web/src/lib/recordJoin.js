@@ -12,6 +12,8 @@ export const joinDay = day;
 /** @type {Record<string, string | ((said: any) => string)>} */
 const SAID = {
   not_proved: PROOF,
+  number_not_locked: "SCRBRD has to lock this boy's number first. Ask SCRBRD's owner to do it on the Platform page, then ask again.",
+  three_wrong: "That was the third wrong number, so this request has ended. Look at his document again before anybody asks again.",
   not_permitted: "Only the school office can do this. Ask a colleague in the office.",
   second_person: "A second person of the office must do this one. Ask a colleague to open it on their own sign-in.",
   own_child: "This is your own child. Ask a colleague in the office.",
@@ -64,6 +66,16 @@ export const boyWords = (b) => `${b.fullName}, ${b.left ? "left the school" : b.
 
 /** What asking does. @param {string} name  the boy on the record to be closed */
 export const closingWords = (name) => `Nothing is moved. ${name}'s record will be closed: nothing new can go on it. What protects him on either record holds on both. His name comes off public pages until a parent says yes again. This can be undone.`;
+
+/** An undo moves nothing back, because nothing was moved; and what it does not put right by itself. */
+export const UNDO_WORDS = "They will be two records again. Injuries, overs and loads written since hold for both boys until you say whose each is.";
+/** @param {any} j @returns {string[]} */
+export const notPutBack = (j) => [
+  `${j.joined.fullName} stays off the coming team sheets he came off. Ask his coach to pick him again.`,
+  "His name stays off match pages on both records until a parent says yes for each.",
+  `Matches scored since the join stay on ${j.kept.fullName}'s record.`,
+  `A bowling-limit notice raised from the two together stays, and so does "document seen" on ${j.kept.fullName}'s number.`,
+];
 
 /** @param {any} j  a join that stands */
 export const standsWords = (j) => `Joined on ${day(j.joinedOn)}. ${j.askedBy} asked and ${j.decidedBy} decided. ${j.joined.fullName}'s record is closed. Use ${j.kept.fullName}'s.`;

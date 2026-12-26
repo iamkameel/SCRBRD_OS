@@ -79,10 +79,21 @@ try {
   ok("both in one match, and which", said(both) === "422 in_one_match" && both.said?.away === "Walk Parktown", JSON.stringify(both));
   await q(`delete from match_squad where match_id = $1 and player_id = $2`, [m.id, I.old]);
 
+  // His old record's number is still kept as it was typed: nothing is compared, or joined, until it is sealed.
+  const typed = async (/** @type {string | null} */ n, /** @type {string} */ id) => {
+    await q(`alter table player disable trigger user`); await q(`update player set id_number = $2 where id = $1`, [id, n]); await q(`alter table player enable trigger user`); };
+  await typed(TWINS, I.twin); await q(`update player set born = '2013-03-04' where id = $1`, [I.twin]);
+  is("a number not locked yet, on the one to close", await ask(OFFICE, I.twin), "422 number_not_locked");
+  is("or on the one to keep", await call(OFFICE, "POST", `/api/players/${I.twin}/record-join`, { other: I.old, ...FORMS }), "422 number_not_locked");
+  await typed(null, I.twin);
+  await q(`update player_identity_number set check_state = 'failed' where player_id = $1`, [I.old]);
+  is("a number that failed its check, on the one to close", await ask(OFFICE), "422 not_proved");
+  await q(`update player_identity_number set check_state = 'duplicate' where player_id = $1`, [I.old]);
+
   const asked = await ask(OFFICE);
   ok("asked", asked.status === 200 && asked.id, said(asked));
   is("asked twice", await ask(SECOND), "409 already_in_a_join");
-  const J = asked.id, decide = (/** @type {string} */ who, /** @type {string} */ a, /** @type {string} */ b, more = {}) =>
+  let J = asked.id; const decide = (/** @type {string} */ who, /** @type {string} */ a, /** @type {string} */ b, more = {}) =>
     call(who, "POST", `/api/record-joins/${J}/decide`, { answer: "join", schoolId: SCHOOL, kept: { kind: "sa_id", number: a }, joined: { kind: "sa_id", number: b }, seenKept: true, seenJoined: true, ...more });
   is("the one who asked may not decide", await decide(OFFICE, HIS, HIS), "403 second_person");
   is("nor the sport office", await decide(SPORT, HIS, HIS), "403 not_permitted");
@@ -91,7 +102,9 @@ try {
   is("a digit wrong", await decide(SECOND, HIS, HIS.slice(0, 12) + ((Number(HIS[12]) + 1) % 10)), "422 id_number_digit_wrong");
   is("a twin's number, which shares six digits", await decide(SECOND, HIS, TWINS), "422 not_proved");
   is("a twin's number for the other record", await decide(SECOND, TWINS, HIS), "422 not_proved");
-  is("a passport", await decide(SECOND, HIS, HIS, { joined: { kind: "passport", country: "MZ", number: "AB123456" } }), "422 not_proved");
+  is("a passport", await decide(SECOND, HIS, HIS, { joined: { kind: "passport", country: "MZ", number: "AB123456" } }), "409 three_wrong");
+  is("the third wrong number ended it", await decide(SECOND, HIS, HIS), "409 already_answered");
+  J = (await ask(OFFICE)).id;
   is("no answer", await call(SECOND, "POST", `/api/record-joins/${J}/decide`, {}), "422 no_answer");
   is("only the asker takes it back", await call(SECOND, "POST", `/api/record-joins/${J}/decide`, { answer: "withdraw" }), "403 not_permitted");
   await q(`insert into injury (school_id, player_id, injury_type, date_injured, created_at) values ($1, $2, 'Walk ankle', sa_today() - 5, now() - interval '5 days')`, [SCHOOL, I.old]);

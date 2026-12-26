@@ -210,10 +210,12 @@ try {
   await q(`insert into injury (school_id, player_id, injury_type, date_injured, recorded_by) select $1, $2, 'Walk back', sa_today(), id from app_user where email = 'walk.join.physio@example.invalid'`, [SCHOOL, I.kept]);
   await go(a.page, "squad"); await numbers(a.page);
   await tap(a.page, "join-undo"); await tid(a.page, "join-undo-why").selectOption("not_sure");
+  ok("she reads what an undo does not put back", /pick him again[\s\S]*until a parent says yes for each[\s\S]*stay on Walker Dhlamini's record[\s\S]*document seen/.test(await inner(a.page, "join-not-put-back")), await inner(a.page, "join-not-put-back"));
   await fits(a.page, "undoing", '[data-testid="record-joins"]');
   await tap(a.page, "join-undo-ask"); await afterReads(a.page, 800);
   ok("she can't confirm her own", /A second person of the office must confirm it/.test(await inner(a.page, "record-joins")) && !(await tid(a.page, "join-undo-confirm").count()));
   await go(b.page, "squad"); await numbers(b.page);
+  ok("and so does the one who confirms", /pick him again/.test(await inner(b.page, "join-not-put-back")));
   await tap(b.page, "join-undo-confirm"); await afterReads(b.page, 1200);
   ok("undone, and one entry to sort", /They are two records again/.test(await inner(b.page, "record-joins")) && (await tid(b.page, "join-entry").count()) === 1, await inner(b.page, "record-joins"));
   ok("the pair is back under Numbers to check", (await row(b.page).count()) === 1);
@@ -235,10 +237,14 @@ try {
   await afterReads(a.page, 1200);
   ok("refused, with who has it", await wait(a.page, "number-said") && /Walker Dhlamini/.test(await inner(a.page, "number-said")), await inner(a.page, "number-said"));
   ok("and it is not a dead end", /Is this the same boy\? Ask to join them\./.test(await inner(a.page, "number-said")));
+  // The other record's number is still kept as it was typed.
+  await q(`delete from player_identity_number where player_id = $1`, [I.old]);
+  await q(`alter table player disable trigger user`); await q(`update player set id_number = $2 where id = $1`, [I.old, HIS]); await q(`alter table player enable trigger user`);
   await tap(a.page, "same-boy");
   await tid(a.page, "join-pick-name").fill("dlamini"); await a.page.waitForTimeout(500);
   await tap(a.page, "join-pick-one");
   ok("she picks his other record and reads the two", await wait(a.page, "join-ask") && (await tid(a.page, "same-number-record").count()) === 2);
+  ok("and that his number has to be locked first", /SCRBRD has to lock this boy's number first/.test(await inner(a.page, "join-blocked")) && !(await tid(a.page, "join-send").count()), await inner(a.page, "join-blocked"));
   await fits(a.page, "from Add a player", '[data-testid="number-said"]');
 
   group("Nothing gave the number away");

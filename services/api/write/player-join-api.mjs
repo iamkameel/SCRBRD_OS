@@ -21,7 +21,7 @@ import { numberRefused, saidRefused } from "./identity-number-api.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** @type {Record<string, number>} */
-const STATUS = { not_permitted: 403, own_child: 403, second_person: 403, already_in_a_join: 409, already_answered: 409, not_joined: 409, undo_asked_already: 409, key_wrong: 503 };
+const STATUS = { not_permitted: 403, own_child: 403, second_person: 403, already_in_a_join: 409, already_answered: 409, three_wrong: 409, not_joined: 409, undo_asked_already: 409, key_wrong: 503 };
 
 const uuid = (/** @type {unknown} */ v) => {
   const s = String(v ?? "");
