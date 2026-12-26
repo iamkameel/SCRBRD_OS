@@ -344,11 +344,13 @@ try {
   ok("Taps is kept on this phone, and the button says it", (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === "taps" && (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: taps. Change it");
   /** `act`, and the taps it started: only those. */
   const sounds = async (act) => { const n = (await a.taps()).length; await act(); await a.page.waitForTimeout(400); return (await a.taps()).slice(n); };
+  // The over ends with the next ball, and asks for a bowler.
+  are("the last ball of an over", await sounds(() => a.run(0)), ["ball"]);
+  await a.page.locator('[data-testid="bowler-choice"][data-id="Zorilla A"]').first().click(); await a.page.waitForTimeout(500);
   are("basic: a dot, an undo, a four, an undo", await sounds(async () => { await a.run(0); await a.tap("key-undo"); await a.run(4); await a.tap("key-undo"); }), ["ball", "undo", "boundary", "undo"]);
   // The phone was locked: the browser has put the sound to sleep. The next tap wakes it.
   await a.page.evaluate(() => window.__talk.ctx.suspend());
   are("...after a lock, the next ball sounds", await sounds(() => a.run(2)), ["ball"]);
-  if (await a.has("bowler-choice")) { await a.tid("bowler-choice").first().click(); await a.page.waitForTimeout(400); }
   are("...a wicket, its own", await sounds(async () => { await a.tap("key-wicket"); await a.tap("wicket-mode-bowled"); await a.tap("wicket-confirm"); }), ["wicket"]);
   await a.tid("batter-choice").first().click(); await a.page.waitForTimeout(400);
   const face = async () => { const b = await at("pad-sound"), vw = a.page.viewportSize(); return !!b && b.width >= 44 && b.height >= 44 && b.x >= 0 && b.x + b.width <= vw.width && b.y >= 0 && b.y + b.height <= vw.height; };
@@ -371,8 +373,8 @@ try {
   await a.shot("13-tablet");
 
   group("Settings has the same choice");
-  await a.page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   await a.narrow();
+  await a.tap("exit-scorer"); await a.page.waitForTimeout(1200);
   await a.tap("header-account");
   await a.tid("nav-settings").last().click({ timeout: 5000 });
   await a.page.waitForTimeout(800);

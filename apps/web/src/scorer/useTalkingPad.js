@@ -70,7 +70,7 @@ export function useTalkingPad({ events, innings, off = false }) {
     if (!how) return;
     try {
       const words = logTalk(before, now, how);
-      if (words) setFailed(!speakWords(words, { heard: (yes) => setFailed(!yes) }));
+      if (words) setFailed(!speakWords(words, { onHeard: (yes) => setFailed(!yes) }));
     } catch { /* never in the way of the next ball */ }
   }, [events, innings, talking]);
 
@@ -91,7 +91,7 @@ export function useTalkingPad({ events, innings, off = false }) {
     /** A ball was taken back. */
     undone: () => { if (taps) tapSound("undo"); },
     hush,
-    /** Choose. It is heard at once: a tick, and for the voice a sample, which is also the touch a phone wants first. */
+    /** Choose. It sounds at once: a tick, and for the voice a sample, which is also the touch a phone wants first. */
     choose: (next, inn) => {
       keepSoundChoice(next); setLevel(next); setVoice(!!localVoice()); setFailed(false);
       if (next !== "off") tapSound("ball");
@@ -99,7 +99,7 @@ export function useTalkingPad({ events, innings, off = false }) {
       touched.current = true;
       let score = "";
       try { if (inn) score = ` ${asSentence(scoreWords(inn))}`; } catch { /* the sample does without */ }
-      setFailed(!speakWords(`This is how it will sound.${score}`, { heard: (yes) => setFailed(!yes) }));
+      setFailed(!speakWords(`This is how it will sound.${score}`, { onHeard: (yes) => setFailed(!yes) }));
     },
   };
 }

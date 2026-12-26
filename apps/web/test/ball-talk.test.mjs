@@ -277,7 +277,7 @@ group("4. The voice: this phone's own, or none");
   ok("the browser's refusal, in words", !r.ok && /would not let this page speak/.test(r.words) && voiceTrouble() === r.words, r.words);
   answers((u) => u.onerror({ error: "interrupted" }));
   const before = voiceTrouble(); let told = null;
-  speakWords("One run.", { heard: (y) => { told = y; } }); await new Promise((d) => setTimeout(d, 10));
+  speakWords("One run.", { onHeard: (y) => { told = y; } }); await new Promise((d) => setTimeout(d, 10));
   ok("words cut off by the next ball are no fault", told === null && voiceTrouble() === before);
   answers(() => {});
   calls = []; speaking = false;
@@ -299,9 +299,9 @@ group("4. The voice: this phone's own, or none");
   synth.cancel = cancel;
   // Fast balls: each cuts off the last, nobody is told the phone is silent, and no old ball is said again.
   answers(() => {}); calls = []; speaking = false; const alarms = [];
-  for (const w of ["One run.", "Two runs.", "Three runs."]) { speakWords(w, { heard: (y) => alarms.push([w, y]) }); await new Promise((d) => setTimeout(d, 900)); }
+  for (const w of ["One run.", "Two runs.", "Three runs."]) { speakWords(w, { onHeard: (y) => alarms.push([w, y]) }); await new Promise((d) => setTimeout(d, 900)); }
   answers((u) => { setTimeout(() => u.onstart(), 1); });
-  speakWords("Four.", { heard: (y) => alarms.push(["Four.", y]) }); await new Promise((d) => setTimeout(d, 3200));
+  speakWords("Four.", { onHeard: (y) => alarms.push(["Four.", y]) }); await new Promise((d) => setTimeout(d, 3200));
   ok("fast balls cut off the old words, with no false alarm", JSON.stringify(alarms) === '[["Four.",true]]' && calls.filter((c) => c[0] === "speak").length === 4, JSON.stringify([alarms, calls]));
   hush();
   // Listed is not downloaded: the next own voice is tried, and the one that spoke is remembered.

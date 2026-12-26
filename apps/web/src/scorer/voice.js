@@ -127,18 +127,18 @@ function utterance(words, voice, volume = 1) {
  * the words and never begins, or whose voice fails (an engine left stuck, a
  * word dropped straight after a cancel, a voice listed and not downloaded), is
  * stopped and asked once more after a pause, in its next own English voice when
- * it has one; if it still says nothing, `heard(false)` says so.
+ * it has one; if it still says nothing, `onHeard(false)` says so.
  * @param {string} words
- * @param {{heard?: (yes: boolean, why?: string) => void}} [opts]
+ * @param {{onHeard?: (yes: boolean, why?: string) => void}} [opts]
  */
-export function speakWords(words, { heard = () => {} } = {}) {
+export function speakWords(words, { onHeard = () => {} } = {}) {
   try {
     const synth = globalThis.speechSynthesis, voice = localVoice();
     if (!voice) return false;
     // Only when there is something to cut off: some phones drop a word spoken straight after an idle cancel.
     if ((synth.speaking || synth.pending) && !held.primed) synth.cancel();
     held.primed = false;
-    const tell = (yes, why) => { last.trouble = yes ? null : why; heard(yes, why); };
+    const tell = (yes, why) => { last.trouble = yes ? null : why; onHeard(yes, why); };
     const say = (/** @type {any} */ v, /** @type {boolean} */ again) => {
       const u = utterance(words, v);
       held.words = u;
@@ -201,7 +201,7 @@ export async function testVoice(line = "Four. Twelve for one.") {
   const voice = localVoice();
   if (!voice) return { ok: false, words: voiceWords() };
   return new Promise((done) => {
-    const took = speakWords(line, { heard: (yes, why) => done(yes ? { ok: true, words: `Said it, in ${nameIn(localVoice() ?? voice)}. Heard nothing? Turn up the media volume, not the ringer.` } : { ok: false, words: why ?? NEVER_BEGAN }) });
+    const took = speakWords(line, { onHeard: (yes, why) => done(yes ? { ok: true, words: `Said it, in ${nameIn(localVoice() ?? voice)}. Heard nothing? Turn up the media volume, not the ringer.` } : { ok: false, words: why ?? NEVER_BEGAN }) });
     if (!took) done({ ok: false, words: last.trouble ?? voiceWords() });
   });
 }

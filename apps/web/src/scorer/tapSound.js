@@ -21,7 +21,7 @@ export const SOUNDS = Object.freeze({
   wicket: { ms: 190, wave: "triangle", loud: 0.65, notes: [[0, 760], [90, 420]] },
   undo: { ms: 70, wave: "sine", loud: 0.45, notes: [[0, 1900], [34, 1100]] },
 });
-const LATE_MS = 300, QUIET_MS = 30_000;
+const LATE_MS = 300, SLEEP_MS = 30_000;
 
 /** @type {{ctx: any, quiet: any, last: {at: number, clock: number} | null}} */
 const phone = { ctx: null, quiet: null, last: null };
@@ -50,7 +50,7 @@ export function wakeSound() {
     // "suspended", or an iPhone's "interrupted".
     if (ctx.state !== "running") ctx.resume?.()?.catch?.(() => { if (phone.ctx === ctx) drop(); });
     clearTimeout(phone.quiet);
-    phone.quiet = setTimeout(() => { phone.last = null; try { ctx.suspend?.()?.catch?.(() => {}); } catch { /* gone */ } }, QUIET_MS);
+    phone.quiet = setTimeout(() => { phone.last = null; try { ctx.suspend?.()?.catch?.(() => {}); } catch { /* gone */ } }, SLEEP_MS);
     phone.quiet?.unref?.();
   } catch { /* a browser that refuses: no sound */ }
 }

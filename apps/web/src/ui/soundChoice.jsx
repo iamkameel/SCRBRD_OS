@@ -75,7 +75,7 @@ export function SoundChoice({ level, onChoose }) {
                 border: `${on ? 6 : 2}px solid ${on ? T.content.primary : T.line.strong}` }}/>
               <span style={{ minWidth: 0, display: "grid", gap: "2px" }}>
                 <span style={{ ...T.role.body, fontWeight: 600 }}>{c.label}</span>
-                <span style={{ ...T.role.label, color: T.content.secondary }}>{c.hint}</span>
+                <span style={{ ...T.role.body, fontSize: "13px", lineHeight: 1.35, color: T.content.secondary }}>{c.hint}</span>
               </span>
             </button>
           );

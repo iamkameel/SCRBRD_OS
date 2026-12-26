@@ -458,14 +458,17 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
 
         {/* A match whose day has gone by with no result, that he may score: one row to put each right (lib/queue.js). */}
         {oldOnes.length > 0 && (
-          <BentoCard level="b" title="Old matches to finish" data-testid="scorer-past">
+          <BentoCard level="b" title="Old matches with no result" data-testid="scorer-past">
             <div style={stack()}>
-              {oldOnes.slice(0, 3).map((r) => (
-                <div key={r.id} style={stack(T.space.xs)}>
-                  <p style={line()}>{r.fact}</p>
-                  <Act tone="secondary" testId={`scorer-past-${r.action?.matchId}`} label={`Finish it: ${r.fact}`} onClick={() => open(matchesRead.rows.find((m) => m.id === r.action?.matchId))}>Finish it</Act>
-                </div>
-              ))}
+              {oldOnes.slice(0, 3).map((r) => {
+                const m = matchesRead.rows.find((x) => x.id === r.action?.matchId), word = m?.status === "live" ? "Finish it" : "Score it";
+                return (
+                  <div key={r.id} style={stack(T.space.xs)}>
+                    <p style={line()}>{r.fact}</p>
+                    <Act tone="secondary" testId={`scorer-past-${r.action?.matchId}`} label={`${word}: ${r.fact}`} onClick={() => open(m)}>{word}</Act>
+                  </div>
+                );
+              })}
               <p style={line()}>{oldOnes.length > 3 ? `${oldOnes.length - 3} more are under Completed in Matches. ` : ""}Never played? The school office can call it off or give it a new date.</p>
             </div>
           </BentoCard>

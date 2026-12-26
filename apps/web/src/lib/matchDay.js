@@ -22,7 +22,7 @@ import { saDate } from "./saTime.js";
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 /** How long after midnight, or after its last ball, a match nobody closed is still being played. */
-export const QUIET_MS = 6 * HOUR;
+export const OVERNIGHT_MS = 6 * HOUR;
 
 /** How many days a format is played over (the spellings of @scrbrd/scoring's DECLARATION_FORMATS). @param {string | null | undefined} format */
 export function daysOf(format) {
@@ -56,7 +56,7 @@ export function kindOf(m, now = Date.now()) {
   // Its day has passed. Only a match in play carries on, that night and no longer.
   if (as === "live" && now - end < DAY) {
     const ball = Date.parse(m.lastBallAt ?? "");
-    if (now - (Number.isFinite(ball) ? ball : end) < QUIET_MS) return "live";
+    if (now - (Number.isFinite(ball) ? ball : end) < OVERNIGHT_MS) return "live";
   }
   return "completed";
 }
