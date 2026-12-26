@@ -572,7 +572,8 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const fan = isFan(role);
   const liveScore = useLiveScore(liveMatch?.id, fan && signedIn() ? liveRefreshMs() : 0);
 
-  const upcoming = MATCHES.filter((m) => m.status === "upcoming").sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
+  // One from an earlier day that nobody scored is not the next one: it is still "upcoming" on the record.
+  const upcoming = MATCHES.filter((m) => m.status === "upcoming" && (!m.date || m.date >= dateStr(today))).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
   const next = upcoming[0];
 
   // The bus for the next fixture — real trips when there is a session,
@@ -610,7 +611,7 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   // Today is his matches. News and the bell keep the posts; what is about a match is still said here.
   const umpire = onlyUmpires(role);
   const unread = NOTIFICATIONS.filter((n) => !n.read && n.type !== "safeguarding")
-    .filter((n) => !(umpire && n.type === "notice" && n.subjectKind !== "match"));
+    .filter((n) => !((umpire || (leagueOnly && n.team)) && n.type === "notice" && n.subjectKind !== "match"));
 
   // ── the board for "Now" ──
   // The whole board, from the fold: batters (the striker lit), the stand, the

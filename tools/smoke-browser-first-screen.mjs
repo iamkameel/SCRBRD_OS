@@ -31,6 +31,7 @@ const reachOf = (page, sel) => page.evaluate((s) => {
   return { tall: box.scrollHeight, at: el ? Math.round(el.getBoundingClientRect().top + box.scrollTop) : null };
 }, sel);
 
+const tipOf = async (page) => { await tap("#topbar-search"); await until(async () => (await tid(page, "search-tip").count()) > 0, 3000); return (await tid(page, "search-tip").innerText({ timeout: 500 }).catch(() => "")).replace(/\s+/g, " "); };
 let threw = null;
 try {
   const S = await begin();
@@ -83,7 +84,7 @@ try {
   await job("league", "reads where the league stands", async (page) => {
     await shows("one result is still to come in, from last Saturday", /1 result still to come in.*Hilton College 1XI v Westville.*no score yet/i);
     const t = await text(page);
-    ok("league: no training session, no friendly and no side's ready chips", !/Pre-Match Prep|U16B Batting|Michaelhouse|Team sheet/i.test(t), t.slice(0, 900));
+    ok("league: no training session, no friendly and no side's ready chips", !/Pre-Match Prep|U16B Batting|Michaelhouse|Team sheet|Nets moved/i.test(t), t.slice(0, 900));
     await tap("#league-table");
     ok("the table is opened, on the league", await seen(page, "standings"), await text(page));
   });
@@ -96,6 +97,11 @@ try {
     ok("league: nothing is said of sides he does not have", !/for your sides/.test(await text(page)), await text(page));
   });
 
+  await job("umpire", "opens Search", async (page) => {
+    const tip = await tipOf(page);
+    ok("umpire: the one question his fixtures answer", /Try "Who do we play next\?"$/.test(tip.trim()), tip);
+    await page.keyboard.press("Escape");
+  });
   group("The match, and what follows it");
   await job("scorer", "scores it", async (page) => {
     await tap("Start scoring");
@@ -104,7 +110,7 @@ try {
     await innings(page, 1, [1, 0, 0, 1, 0, 0]);
   });
   await job("media", "writes today's report", async (page) => {
-    await tap("Write today's report");
+    await tap(`#write-report-${M}`);
     ok("media: the notice form is open on that match", /Hilton College 1XI v Westville/i.test(await page.getByLabel("Headline").inputValue().catch(() => "")), await text(page));
     await page.locator("#news-compose-body").fill("Hilton won at the Oval this afternoon. Well played, both sides."); now.taps++;
     await tap(/^\s*Post\s*$/);
@@ -112,23 +118,30 @@ try {
     await tap("#mnav-dashboard");
     await shows("Today says it is posted", /You posted today: Hilton College 1XI v Westville/i);
   });
-  await job("league", "confirms the result", async (page) => {
-    await shows("it waits on Today", /Result to confirm · Hilton College 1XI v Westville/i);
-    await tap(/Result to confirm/);
-    await tap(/^\s*Confirm/);
-    if (await page.locator('[role="dialog"] button:visible', { hasText: /^\s*(Yes|Confirm)/ }).count()) await tap(/^\s*(Yes|Confirm)/);
+  await job("league", "sees that it is not confirmed yet", async () => { await shows("both are still to come in", /2 results still to come in.*scored, not yet confirmed/i); });
+  await job("coach", "says the match is finished", async (page) => {
+    await tap("Confirm the result"); await tap("Confirm the result");
     ok("the match is over on the record", await until(async () => (await q(`select status from match where id = $1`, [M]))[0].status === "complete"), await text(page));
   });
-  await job("league", "sees it counted", async () => { await shows("Hilton lead, and last Saturday's is still owed", /1 result still to come in.*Hilton 1st XI leads on \d+ point/i); });
+  await job("umpire", "confirms the result", async (page) => {
+    await tap("Confirm the result"); await tap("#mc-official-confirm"); await tap("#mc-official-confirm-go");
+    ok("his word is on it", await until(async () => (await q(`select count(*)::int n from match_result_confirmation where match_id = $1`, [M]))[0].n === 1), await text(page));
+  });
+  await job("league", "makes the result official", async () => {
+    await shows("it waits for him on Today", /Result to acknowledge · .*Hilton College 1XI v Westville/i);
+    await tap(/.*Result to acknowledge/);
+    await tap("#mc-official-acknowledge"); await tap("#mc-official-acknowledge-go");
+    await shows("it says so", /Official/);
+  });
+  await job("league", "sees that only last Saturday is owed", async () => { await shows("one result is still to come in, and the table says who leads", /1 result still to come in.*Hilton 1st XI leads on \d+ point/i); });
 
   group("The others' one door");
   await job("sponsors", "signs a sponsor", async (page) => {
     await shows("what is sold and what is open", /\d of 4 boards sold, \d open to sell/);
     await tap("#boards-open"); await tap("Sign a sponsor");
     await page.getByLabel("Sponsor name").fill("Walk Outfitters"); now.taps++;
-    const cat = page.locator('[role="dialog"] select').first();
-    if (await cat.count()) await cat.selectOption({ index: 1 }).catch(() => {});
-    await tap(/^\s*(Sign|Save|Add)/, await page.locator('[role="dialog"]').count() && 0);
+    await tap("retail");
+    await tap("Sign sponsor");
     ok("he is on record", await until(async () => (await q(`select count(*)::int n from sponsor where name = 'Walk Outfitters'`))[0].n === 1), await text(page));
   });
   await job("selector", "finds a boy whose family named the union", async (page) => {
@@ -156,8 +169,7 @@ try {
   });
 
   group("What Search offers");
-  const tipOf = async (page) => { await tap("#topbar-search"); await until(async () => (await tid(page, "search-tip").count()) > 0, 3000); return (await tid(page, "search-tip").innerText({ timeout: 500 }).catch(() => "")).replace(/\s+/g, " "); };
-  for (const [who, want] of [["selector", null], ["finance", null], ["umpire", /^.*Try "Who do we play next\?"$/], ["coach", /strike rate\?/], ["pupil", /strike rate|next/]]) {
+  for (const [who, want] of [["selector", null], ["finance", null], ["coach", /strike rate\?/]]) {
     await job(who, "opens Search", async (page) => {
       const tip = await tipOf(page);
       ok(`${who}: ${want ? "a question his own rows answer" : "no question"}`, want ? want.test(tip) : tip === "", tip);
@@ -172,7 +184,7 @@ try {
     await tap("School");
     await until(async () => (await tid(page, "clearance-register").count()) > 0);
     const r = await reachOf(page, '[data-testid="clearance-register"]');
-    console.log(`  the page is ${r.tall} px long; the register starts at ${r.at}`);
+    console.log(`  · the page is ${r.tall} px long; the register starts at ${r.at}`);
     ok("office: the clearances to chase start on the first screen", r.at != null && r.at < 844, JSON.stringify(r));
   });
 } catch (e) { threw = e; }

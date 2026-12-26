@@ -51,7 +51,7 @@ export const finishedToday = (matches, day, decided = null) => (matches ?? [])
   .sort((a, b) => (b.time ?? "").localeCompare(a.time ?? ""));
 
 /**
- * One league as its organiser needs it: the matches started and with no result yet (oldest first), who leads the
+ * One league as its organiser needs it: the matches started and with no confirmed result yet (oldest first), who leads the
  * table once anything has counted, and the next round, the next day any of its matches is on.
  * @param {{ matches: any[], ladder: any[], id: string, now: number }} o
  */
@@ -59,7 +59,7 @@ export function leagueOf({ matches, ladder, id, now }) {
   const mine = (matches ?? []).filter((m) => m.competitionId === id && m.startsAt && !m.calledOff)
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const started = (/** @type {any} */ m) => Date.parse(m.startsAt) <= now;
-  const owed = mine.filter((m) => started(m) && (m.status === "upcoming" || m.status === "live"));
+  const owed = mine.filter((m) => m.status === "live" || (started(m) && m.status === "upcoming"));
   const coming = mine.filter((m) => !started(m) && m.status === "upcoming");
   const table = (ladder ?? []).filter((r) => r.competition === id && r.played > 0)
     .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));

@@ -101,7 +101,7 @@ function League({ role, matches, matchesRead, onNav }) {
           <p data-testid="league-owed" style={{ ...words(), color: T.content.primary, fontWeight: 600 }}>
             {l.owed.length ? `${l.owed.length} result${l.owed.length === 1 ? "" : "s"} still to come in` : "Every match played has its result in"}
           </p>
-          {l.owed.slice(0, 5).map((m) => <Row key={m.id} testid={`league-owed-${m.id}`} fact={sidesLine(m)} under={`${humanDate(m.date)}${m.status === "live" ? " · being scored" : " · no score yet"}`} label="Open" go={open(m)}/>)}
+          {l.owed.slice(0, 5).map((m) => <Row key={m.id} testid={`league-owed-${m.id}`} fact={sidesLine(m)} under={`${humanDate(m.date)}${m.status === "live" ? " · scored, not yet confirmed" : " · no score yet"}`} label="Open" go={open(m)}/>)}
           {l.owed.length > 5 && <p style={words()}>And {l.owed.length - 5} more, on Matches.</p>}
           {ladder.error ? <p style={words()}>The table could not be read just now.</p>
             : c.type !== "knockout" && <Row testid="league-table" fact={leadWords(l.table)} label="The table" go={at(c.id, '[data-testid="standings"]')}/>}
