@@ -51,7 +51,7 @@ on:
 # A second push supersedes the first. The old run is telling you about a commit
 # nobody is looking at any more.
 env:
-  AT: "2027-01-09 08:00:00 UTC"
+  AT: "2026-12-28 19:40:00 UTC"
 
 concurrency:
   group: ci-${{ github.ref }}
