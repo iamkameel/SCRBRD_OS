@@ -16,7 +16,7 @@
  */
 import {
   HIL, BEKKER, PILLAY, PEOPLE, M, now, begin, finish, ok, group, q, tid, until, seen, text, tap, choose, type,
-  shows, job, balls, legal, padReady,
+  shows, home, job, balls, legal, padReady,
 } from "./saturday-kit.mjs";
 import { afterReads } from "./walk-wait.mjs";
 
@@ -32,6 +32,17 @@ async function ball(page, inn, r, n) {
 }
 /** A list on the DSO's screen, by its label's id. */
 const pick = async (id, label) => { await now.page.locator(`select#${id}:visible`).selectOption({ label }, { timeout: 6000 }); now.taps++; };
+/** A fixture's bus on Logistics, given another time to leave: in the card he was brought to. */
+async function busTo(m, when) {
+  const { page } = now, card = tid(page, `trip-card-${m}`), press = async (id) => { await card.locator(`[data-testid="${id}"]`).click({ timeout: 6000 }); now.taps++; await afterReads(page, 350); };
+  ok(`${now.who}: it opens on that match's bus`, await until(async () => (await card.getAttribute("data-fix").catch(() => null)) === "here" || (await card.locator('[data-fix="here"]').count()) > 0), await text(page));
+  await press("trip-change-open");
+  await card.locator('[data-testid="trip-change-departs"]').fill(when); now.taps++;
+  await press("trip-change-save"); await press("trip-change-yes");
+  ok("the bus leaves at the new time", await until(async () => (await busOf(m)).box === when), await text(page));
+}
+/** When a fixture's bus leaves, in South Africa: as the screen says it, and as the form's box holds it. */
+const busOf = async (m) => (await q(`select to_char(depart_at at time zone 'Africa/Johannesburg', 'HH24:MI') t, to_char(depart_at at time zone 'Africa/Johannesburg', 'YYYY-MM-DD"T"HH24:MI') box from trip where match_id = $1`, [m]))[0];
 /** The unread count a person's Home says, and the server's own of the same notices. */
 const cardCount = async (page) => Number((await tid(page, "notices-card").innerText().catch(() => "")).match(/(\d+) unread/i)?.[1] ?? -1);
 
@@ -46,6 +57,10 @@ try {
   await q(`insert into match_availability (match_id, player_id, school_id, status, declared_by, fixture_starts_at) select $1, p, $2, 'available', $3, starts_at from unnest($4::uuid[]) p, match where match.id = $1`, [M, HIL, S.who.coach, side]);
   await q(`insert into trip (match_id, school_id, vehicle_id, driver_id, depart_at, return_at, pickup, arranged_by)
     select $1, $2, '4e111111-0000-0000-0000-000000000001', $3, starts_at - interval '90 minutes', starts_at + interval '4 hours', 'Main gate', $4 from match where id = $1`, [M, HIL, S.who.driver, S.who.transport]);
+  // Tuesday's match at ten, so that two hours earlier is still Tuesday, and its bus an hour and a half before.
+  await q(`update match set starts_at = (sa_today() + 3 + time '10:00') at time zone 'Africa/Johannesburg' where id = $1`, [NEXT]);
+  await q(`delete from trip where match_id = $1`, [NEXT]);
+  await q(`insert into trip (match_id, school_id, vehicle_id, depart_at, return_at, arranged_by) select $1, $2, '4e111111-0000-0000-0000-000000000001', starts_at - interval '90 minutes', starts_at + interval '4 hours', $3 from match where id = $1`, [NEXT, HIL, S.who.transport]);
 
   const cele = (await q(`select id from player where full_name = 'M Cele' and school_id = $1`, [HIL]))[0].id;
   await q(`insert into emergency_contact (school_id, player_id, priority, name, relationship, phone) values ($1, $2, 1, 'N Cele', 'mother', '000 000 0000')`, [HIL, cele]);
@@ -83,9 +98,16 @@ try {
     await tap("#fixture-reschedule-open");
     ok("office: the form opens on the match's own time, so only the time is changed", (await page.getByLabel("New time").inputValue()) === await startOf(M) && !!(await page.getByLabel("New date").inputValue()));
     ok("...and nothing changed is nothing to save", await tid(page, "fixture-reschedule-save").isDisabled());
+    ok("...nor a word about the bus yet", !(await tid(page, "bus-before-move").count()));
     await page.getByLabel("New time").fill(at); now.taps++;
+    const { t: bus } = await busOf(M);
+    await shows("before he saves, that the bus keeps its old time", new RegExp(`The bus is still booked to leave at ${bus}\\. Change it too\\.`));
     await tap("#fixture-reschedule-save");
     ok("the match starts at the new time", await until(async () => (await startOf(M)) === at), await text(page));
+    await shows("and the bus is still as it was", new RegExp(`Saved\\. The bus is still booked to leave at ${bus}\\.`));
+    await tap("#bus-after-move-open");
+    const [{ box }] = await q(`select to_char((depart_at + interval '45 minutes') at time zone 'Africa/Johannesburg', 'YYYY-MM-DD"T"HH24:MI') box from trip where match_id = $1`, [M]);
+    await busTo(M, box);
   });
   for (const w of ["parent", "pupil", "assistant", "scorer", "umpire", "driver", "groundsman", "principal"]) {
     await job(w, "reads the new start", async () => { await shows("it is on the first screen", new RegExp(`${at}`)); });
@@ -125,6 +147,27 @@ try {
     await tid(page, "match-officials-who").selectOption(await tid(page, "match-officials-who").evaluate((e) => [...e.options].find((o) => /Ruan Botha/.test(o.label))?.value)); now.taps++;
     await tap("#match-officials-add");
     ok("he is on record for Tuesday", await until(async () => (await q(`select count(*)::int n from match_official where match_id = $1 and duty = 'scorer' and person_id = $2`, [NEXT, S.who.scorer]))[0].n === 1), await text(page));
+  });
+  let tuesday = "";
+  await job("director", "moves Tuesday's match earlier, and reads who changes its bus", async (page) => {
+    [{ t: tuesday }] = await q(`select to_char((starts_at - interval '2 hours') at time zone 'Africa/Johannesburg', 'HH24:MI') t from match where id = $1`, [NEXT]);
+    await tap(new RegExp("Open the Coach tab"), 1); await details();
+    await tap("#fixture-reschedule-open"); await page.getByLabel("New time").fill(tuesday); now.taps++;
+    await shows("the bus keeps its old time, and whom to ask", /The bus is still booked to leave at \d\d:\d\d\. Ask the transport coordinator or the school office to change it too\./);
+    await tap("#fixture-reschedule-save");
+    await shows("whom to tell, once it is saved", /Saved\. The bus is still booked to leave at \d\d:\d\d\. Tell the transport coordinator or the school office: they change it\./);
+    ok("director: ...and no button he could not use", !(await tid(page, "bus-after-move-open").count()) && (await startOf(NEXT)) === tuesday);
+  });
+  const wrongBus = async () => new RegExp(`The bus leaves at ${(await busOf(NEXT)).t}, after the match starts at ${tuesday}`);
+  await job("manager", "is told Tuesday's bus leaves after the start", async () => { await shows("both times, and who can change it", new RegExp(`${(await wrongBus()).source}.*the transport coordinator or the office can change it`)); });
+  await job("transport", "finds Tuesday's bus and changes it", async (page) => {
+    const row = await wrongBus();
+    await shows("both times on the first screen", row);
+    await tap(row);
+    const [{ box }] = await q(`select to_char((starts_at - interval '90 minutes') at time zone 'Africa/Johannesburg', 'YYYY-MM-DD"T"HH24:MI') box from match where id = $1`, [NEXT]);
+    await busTo(NEXT, box);
+    await home(page);
+    ok("transport: and it no longer asks", await until(async () => !/after the match starts/.test(await text(page)), 6000), await text(page));
   });
 
   group("The match");
@@ -201,10 +244,18 @@ try {
   });
   await job("dso", "tells the principal what he needs to know", async (page) => {
     await tap("#nav-safeguarding"); await tap(/SG-/);
-    await pick("sg-share-with", PEOPLE.principal.name);
+    const listed = () => page.locator("select#sg-share-with option").allInnerTexts();
+    await until(async () => (await listed()).length > 5);
+    const list = await listed();
+    const pupils = (await q(`select u.name from app_user u where u.player_id is not null or u.role = 'player' or exists (select 1 from role_assignment a where a.person_id = u.id and a.role in ('player', 'selfaccess') and a.active)`)).map((r) => r.name);
+    ok("dso: no pupil is on the list", pupils.length > 2 && !list.some((o) => pupils.some((n) => o.startsWith(`${n} ·`))), list.join(" | "));
+    ok("...everybody on it is said to be something, the principal first and a coach with his side", list.slice(1).every((o) => / · [A-Z]/.test(o)) && / · Principal$/.test(list[1]) && list.includes("Bongani Hadebe · Coach, 1st XI"), list.join(" | "));
+    ok("...and no parent, of a worry that names no child; how to tell one is said", !list.some((o) => / · (Parent|Guardian)/.test(o)) && /To tell a parent, phone or meet them, then add a "Parent contacted" note\./.test(await text(page)), await text(page));
+    await pick("sg-share-with", `${PEOPLE.principal.name} · Principal`);
     await page.getByLabel("What kind of concern, and when").check(); now.taps++;
     const [{ d }] = await q(`select to_char(sa_today() + 7, 'YYYY-MM-DD') d`);
     await page.locator("input#sg-share-until").fill(d); await page.locator("input#sg-share-why").fill("He speaks to the family on Monday."); now.taps += 2;
+    await shows("what will happen, before Share", /Helen Marais \(Principal\) is told now that you have shared something, and can read what kind of concern it is and when until the end of \w+day \d+ \w+\./);
     await tap(/^\s*Share\s*$/);
     await shows("who else knows", /Who else knows.*Helen Marais/);
   });
