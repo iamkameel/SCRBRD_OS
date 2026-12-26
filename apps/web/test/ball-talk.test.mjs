@@ -18,7 +18,7 @@ import {
 import { withoutEvents } from "@scrbrd/sync";
 import { SILENT_KINDS, ballTalk, logTalk, numberWords, scoreWords } from "../src/scorer/ballTalk.js";
 import { foldPad } from "../src/scorer/penalty.js";
-import { SAY_KEY, hush, localVoice, onVoices, speakWords, sayOn, setSayOn } from "../src/scorer/voice.js";
+import { SAY_KEY, hush, keepSoundChoice, localVoice, onVoices, soundChoice, speakWords, testVoice, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -266,13 +266,41 @@ group("4. The voice: this phone's own, or none");
   ok("...and the log is untouched", JSON.stringify(log) === was);
   broken = null;
 
+  // A silent phone is found out, and says why in words.
+  const say = synth.speak;
+  const answers = (how) => { synth.speak = (u) => { say(u); setTimeout(() => how(u), 1); }; };
+  answers((u) => { u.onstart(); u.onend(); });
+  let r = await testVoice();
+  ok("the test line is said, and the voice named", r.ok && r.words === "Said “Four. Twelve for one.” in en-ZA.", r.words);
+  answers((u) => u.onerror({ error: "not-allowed" }));
+  r = await testVoice();
+  ok("the browser's refusal, in words", !r.ok && /would not let this page speak/.test(r.words) && voiceTrouble() === r.words, r.words);
+  answers((u) => u.onerror({ error: "interrupted" }));
+  const before = voiceTrouble(); let told = null;
+  speakWords("One run.", { heard: (y) => { told = y; } }); await new Promise((d) => setTimeout(d, 10));
+  ok("words cut off by the next ball are no fault", told === null && voiceTrouble() === before);
+  answers(() => {});
+  r = await testVoice();
+  ok("a phone that takes the words and never speaks is said so", !r.ok && /never began to speak/.test(r.words), r.words);
+  synth.speak = say;
+  voices = []; setTimeout(() => { voices = [V("en-ZA")]; }, 300); answers((u) => u.onstart());
+  ok("voices that arrive late are waited for", (await testVoice()).ok);
+  synth.speak = say;
+  voices = [V("en-GB", false)];
+  ok("only a network voice: never used, and said so", /over the internet, and SCRBRD never sends/.test(voiceWords()) && !(await testVoice()).ok);
+  voices = [V("de-DE")];
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent: "Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/140" } });
+  ok("no English voice on an Android phone: what to do", voiceWords() === "Your phone has no English voice of its own. Add one in Settings, General management, Text-to-speech.", voiceWords());
+  voices = [V("en-ZA")];
+
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  ok("off until switched on", sayOn() === false);
-  setSayOn(true); ok("...kept on this phone", sayOn() && store.get(SAY_KEY) === "on");
-  setSayOn(false); ok("...and off leaves nothing behind", !sayOn() && store.size === 0);
+  ok("off until switched on", soundChoice() === "off");
+  keepSoundChoice("voice"); ok("...kept on this phone", soundChoice() === "voice" && store.get(SAY_KEY) === "on");
+  keepSoundChoice("taps"); ok("...the taps alone", soundChoice() === "taps");
+  keepSoundChoice("off"); ok("...and off leaves nothing behind", soundChoice() === "off" && store.size === 0);
   globalThis.localStorage = { getItem() { throw new Error("private"); }, setItem() { throw new Error("private"); }, removeItem() { throw new Error("private"); } };
-  let threw = false; try { setSayOn(true); ok("a private window reads off", sayOn() === false); } catch { threw = true; }
+  let threw = false; try { keepSoundChoice("voice"); ok("a private window reads off", soundChoice() === "off"); } catch { threw = true; }
   ok("...and throws nothing", !threw);
 }
 
