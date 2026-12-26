@@ -40,7 +40,7 @@ if (!DO.includes(what) || flags.some((f) => f !== "--commit") || (what === "chec
 }
 const ring = readKeyRing(process.env);
 if (!ring.ready) {
-  console.error(ring.why === "not_set" ? "✗ SEAL_KEYS, SEAL_KEY_CURRENT and FINGERPRINT_KEYS are not set. Nothing was read."
+  console.error(ring.why === "not_set" ? "✗ SEAL_KEYS and FINGERPRINT_KEYS are not set. Nothing was read."
     : "✗ SEAL_KEYS, SEAL_KEY_CURRENT or FINGERPRINT_KEYS can't be read. Nothing was read.");
   process.exit(1);
 }

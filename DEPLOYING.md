@@ -5857,10 +5857,12 @@ In this order:
   gain two arguments). Its proof is db/99 §212; its walks are `browser-identity-number`, and `identity-keys` for the
   sealing command (dry, real and again, each key rotated, a missing key).
 
-**Three settings on Render,** named here and never with a value: `SEAL_KEYS`, `SEAL_KEY_CURRENT`,
-`FINGERPRINT_KEYS`. Each key is `id:` and 32 random bytes in base64 (`openssl rand -base64 32`), with one key
-for sealing and a different one for fingerprints. The demo and CI have their own. Keep a paper copy of
-production's with two people: **a lost key loses every sealed number.** The server says at start whether it has them.
+**Settings on Render,** named here and never with a value: `SEAL_KEYS` and `FINGERPRINT_KEYS`, each 32 random
+bytes in base64 (`openssl rand -base64 32 | tr -d '\n' | pbcopy` makes one and copies it, unseen), and never the
+same. That is all while there is one of each. When a second key is added, both are given an id (`k1:` is the
+first's, then `k2:`), and `SEAL_KEY_CURRENT` names the one new numbers are sealed under. The demo and CI have their
+own. Keep a paper copy of production's with two people: **a lost key loses every sealed number.** The server says at
+start whether it has them and, if not, which setting to put right (`identity numbers:` in its log).
 
 **Without them the app works.** A typed number is refused in plain words, nothing is written, and a boy is added
 by his date of birth. The numbers already on file still read as six digits. A key that can't be read is the same
@@ -5870,8 +5872,8 @@ In this order:
 
 1. **Paste it after db/230, as the schema owner, as one run.** It needs nothing of db/231. It can be pasted again.
    Between the paste and the deploy, the older app is refused when it sends an ID number.
-2. **Set the three settings,** then **the API and the app** (one deploy).
-3. **Seal what is on file,** from a machine with the same three settings and the owner's `DATABASE_URL`:
+2. **Set the two settings,** then **the API and the app** (one deploy).
+3. **Seal what is on file,** from a machine with the same settings and the owner's `DATABASE_URL`:
    `node tools/identity-numbers.mjs seal` counts and undoes itself; write its counts in the build record; then
    `node tools/identity-numbers.mjs seal --commit`. The two counts must agree. It can be run again. Numbers that
    fail a check are on the office's list, People, "Identity numbers".
