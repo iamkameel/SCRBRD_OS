@@ -40,7 +40,7 @@ const group = (t) => console.log("\n" + t);
 // ── The school, the evening before ──────────────────────────────
 const HIL = "11111111-1111-1111-1111-111111111111";
 const OVAL = "ffffffff-0000-0000-0000-000000000001";
-const BEKKER = "aaaaaaaa-0000-0000-0000-000000000002", CELE = "aaaaaaaa-0000-0000-0000-000000000004", PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
+const BEKKER = "aaaaaaaa-0000-0000-0000-000000000002", PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
 const PEOPLE = {
   coach: { name: "Bongani Hadebe", role: "coach", team: "1XI" },
   assistant: { name: "Craig Venter", role: "assistantcoach", team: "1XI" },
@@ -387,13 +387,21 @@ try {
   });
   await job("coach", "awards the Player of the Match", async (page) => {
     await shows("the captain's choice waits for him on Today", /Player of the Match to decide/);
-    await page.locator('[data-testid^="needs-you-open-"]', { hasText: /./ }).first().click({ timeout: 5000 }); now.taps++; await afterReads(page, 500);
+    await page.locator('[data-testid^="needs-you-open-"]').first().click({ timeout: 5000 }); now.taps++; await afterReads(page, 500);
     await tap("#mc-potm-nomination-confirm"); await tap("#mc-potm-nomination-go");
     ok("the award is made", await until(async () => (await q(`select count(*)::int n from honour where match_id = $1 and withdrawn_at is null`, [M]))[0].n === 1), await text(page));
   });
   await job("parent", "reads the result", async () => { await shows("won, and the score", /Hilton College 1XI won by 11 runs/); });
-  await job("principal", "reads the result", async () => { await shows("the result", /LAST MATCH.*Kearsney College|Kearsney College.*won/i); });
-  await job("driver", "says when they are back", async (page) => { await tap("#trip-return-open"); await shows("the time to change", /back/i); });
+  await job("principal", "reads the result", async () => { await shows("the result", /Hilton College 1XI won by 11 runs/); });
+  await job("driver", "says when they are back", async (page) => {
+    const [{ was }] = await q(`select return_at was from trip where match_id = $1`, [M]);
+    await tap("#trip-return-open");
+    await type("trip-return-at", local(new Date(was.getTime() + 30 * 60e3)));
+    await tap("#trip-return-save"); await tap("#trip-return-yes");
+    await shows("the families are told", /Saved\. The side's families are told\./);
+    ok("the new time is on the trip", await until(async () => (await q(`select return_at > $2 later from trip where match_id = $1`, [M, was]))[0].later), await text(page));
+  });
+  await job("parent", "sees when to fetch him", async () => { const [{ t }] = await q(`select to_char(return_at at time zone 'Africa/Johannesburg', 'HH24:MI') t from trip where match_id = $1`, [M]); await tap("Notices"); await shows("the new time back", new RegExp(t)); });
 
 } catch (e) {
   console.error(e); fail++;
