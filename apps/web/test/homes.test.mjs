@@ -22,7 +22,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ROLES as POLICY_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { MODULE_OF_NAV } from "@scrbrd/policy/modules";
-import { NAV_CAPABILITY, NAV_META, NAV_ORDER, PERSONA_ONLY, ROLE_IDENTITY, ROLES, navGrants, personaFor } from "../src/design/roles.js";
+import { NAV_CAPABILITY, NAV_META, NAV_ORDER, PERSONA_ONLY, ROLE_IDENTITY, ROLES, navForRoles, navGrants, personaFor } from "../src/design/roles.js";
 import { FRAMED, HEADER, HOMES, HOME_OF, UNDER, collapseHomes, entryFor, entryLabel, homeOf, homeParts } from "../src/design/homes.js";
 import { HomeBar } from "../src/shell/HomeBar.jsx";
 import { useMenu } from "../src/lib/homeNav.js";
@@ -142,7 +142,7 @@ group("The menus of §1.7, after");
   say("platformadmin", ["Today", "Competitions", "School", "Platform", "Rulebook"]);
   say("finance", ["Today", "School", "Rulebook"]);
   // Review SF4: the lift purge (transport.lift.oversee) is on Logistics, Transport, so he keeps §1.8's menu.
-  say("transportcoordinator", ["Today", "Matches", "Squad", "Logistics"]);
+  say("transportcoordinator", ["Today", "Matches", "Logistics"]);
   ok("nobody at a school has more than five entries; only the superadmin's recovery key has six",
      STAFF_ROLES.every((r) => menu(r).length <= 5 || r === "superadmin"), STAFF_ROLES.filter((r) => menu(r).length > 5).join());
   const parts = (r, home) => homeParts(home, reachFor(r)).sections.map((s) => s.label);
@@ -165,7 +165,9 @@ group("The menus of §1.7, after");
   ok("a coach, a team manager, a scorer, a parent and a pupil reach no School and no Platform",
      ["coach", "teammanager", "scorer", "guardian", "player"].every((r) => !homeParts("staff", reachFor(r)).visible && !homeParts("platform", reachFor(r)).visible));
   ok("a union selector's Team is named by its one section, and keyed on it", menu("unionselector").includes("selection") && words("unionselector").includes("Selection") && !menu("unionselector").includes("squad"));
-  ok("a scout reaching only the squad is named Squad", words("scout").includes("Squad"));
+  ok("a home with one section reached is named by it", entryLabel("squad", ["dashboard", "squad"]) === "Squad");
+  ok("Team is off the menu of whoever reads a side and none of its boys", ["scout", "official", "competitionadmin", "transportcoordinator"].every((r) => !ROLES[r].nav.includes("squad")));
+  ok("...and stays for who also holds a role it serves", navForRoles(["official", "coach"]).includes("squad") && navForRoles(["scout", "scorer"]).includes("squad") && navForRoles(["competitionadmin", "guardian"]).includes("squad"));
   ok("a platform admin, with no Matches, keeps Competitions and the Rulebook", menu("platformadmin").includes("competitions") && menu("platformadmin").includes("rulebook"));
   ok("entryFor: a section lights its home, a page under a home lights that home, the header lights none",
      entryFor("training", menu("coach")) === "squad" && entryFor("leagues", menu("coach")) === "matches" && entryFor("fields", menu("coach")) === "logistics"

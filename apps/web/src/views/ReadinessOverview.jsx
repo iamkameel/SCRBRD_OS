@@ -5,6 +5,8 @@ import { api, signedIn } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { requestCorrections } from "../lib/cockpitNav.js";
 import { doorsFor } from "./queueDoors.js";
+import { onlyOrganises } from "../lib/firstDoors.js";
+import { heldRoles } from "../lib/held.js";
 import { useLive } from "../lib/live.js";
 import { clockTime, headerWords } from "../lib/queue.js";
 import { readState } from "../lib/readState.js";
@@ -379,7 +381,7 @@ function ReadinessOverview({ role, onNav }) {
             )}
             <div style={{ display: "grid", gap: "10px" }}>
               {q.days.length === 0 && q.later.total === 0 && (
-                <p data-testid="queue-no-fixtures" style={{ ...body, margin: 0, color: D.textSecondary }}>No fixtures in the coming week for your sides.</p>
+                <p data-testid="queue-no-fixtures" style={{ ...body, margin: 0, color: D.textSecondary }}>{onlyOrganises(heldRoles()) ? "Nothing else waits for you. The league itself, its table and its next round, is on Today." : "No fixtures in the coming week for your sides."}</p>
               )}
               <Days days={q.days} doorOf={doorOf} retry={q.retry}/>
               {q.later.total > 0 && (

@@ -5,8 +5,10 @@ import { api, signedIn } from "../lib/api.js";
 import { SCHOOLS_REGISTRY } from "../data/institution.js";
 import { ROLES } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
-import { useRows, useLive } from "../lib/live.js";
-import { navOff, useFeatures, useNav } from "../lib/features.js";
+import { usePlayersWithCareer, useRows } from "../lib/live.js";
+import { questionsFor } from "../lib/firstDoors.js";
+import { showsRankings } from "../lib/seasonAwards.js";
+import { heldRoles, navOff, useFeatures, useNav } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
 import { teamId, thingPath } from "../lib/things.js";
@@ -72,7 +74,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   // app: it matched every player, coach and staff member at every institution
   // regardless of who was searching. Scoped here, so a team coach finds their
   // own squad and a spectator finds nobody.
-  const { rows: ALL_PLAYERS }   = useLive("players", role);
+  const ALL_PLAYERS   = usePlayersWithCareer(role);
   const ALL_MATCHES   = useRows("matches", role);
   const ALL_COMPS     = useRows("competitions", role);
   const COACH_ROWS    = useRows("coaches", role);
@@ -164,6 +166,9 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   useEffect(() => {
     if (chosen) document.getElementById(optId(chosen))?.scrollIntoView({ block: "nearest" });
   }, [chosen?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The questions offered are ones this reader's own rows answer; none, and nothing is offered.
+  const tries = questionsFor({ players: ALL_PLAYERS, matches: ALL_MATCHES, ranks: showsRankings(heldRoles(role)) });
 
   const statKeywords = ["average","strike rate","wickets","runs","economy","best","career","form","stats","vs","against","how many","who is","top scorer","best bowler"];
   const looksLikeStat = q.length > 8 && statKeywords.some(k=>q.toLowerCase().includes(k));
@@ -281,10 +286,12 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
                 <button key={p} onClick={()=>{onNav(p);onClose();}} className="pressBtn" style={{display:"inline-flex",alignItems:"center",gap:"5px",padding:"6px 12px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:D.surf2,border:`1px solid ${D.border}`,fontFamily:D.head,fontSize:"12px",color:D.textMuted}}><Icon name={ic}/>{l}</button>
               ))}
             </div>
-            <div style={{marginTop:"14px",padding:"10px 14px",borderRadius:D.md,background:`${D.violet}08`,border:`1px solid ${D.violet}22`}}>
-              <span style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.violetText}}>✦ Stats-Magic tip: </span>
-              <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Try "What is James Whitfield's strike rate?" or "Who are the top bowlers this season?"</span>
-            </div>
+            {tries.length>0&&(
+              <div data-testid="search-tip" style={{marginTop:"14px",padding:"10px 14px",borderRadius:D.md,background:`${D.violet}08`,border:`1px solid ${D.violet}22`}}>
+                <span style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.violetText}}>✦ Stats-Magic tip: </span>
+                <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Try {tries.map((t)=>`"${t}"`).join(" or ")}</span>
+              </div>
+            )}
           </div>
         )}
 

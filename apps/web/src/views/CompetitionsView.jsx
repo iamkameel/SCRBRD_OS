@@ -196,8 +196,8 @@ function CompetitionsView({ role, homeBar = null }) {
             )}
             {/* Fixtures for this comp */}
             <SectionHeader title="Fixtures" color={D.amber}/>
-            <div style={{display:"flex",flexDirection:"column",gap:"8px"}}>
-              {MATCHES.filter(m=>m.competition===comp.id).map(m=>(
+            <div data-testid="competition-fixtures" style={{display:"flex",flexDirection:"column",gap:"8px"}}>
+              {MATCHES.filter(m=>(m.competitionId ?? m.competition)===comp.id).map(m=>(
                 <Card key={m.id} sx={{padding:"12px 16px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
                     <StatusDot status={m.status}/>
