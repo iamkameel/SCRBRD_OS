@@ -27,6 +27,7 @@ import { dropToken, keptToken } from "../lib/invites.js";
 // Q15: the terms, for a parent waiting on the office. Their own chunk, loaded only when she is waiting,
 // so the no-school home (and its signed-out screen) loads no faster or slower for anybody else.
 const WaitingTerms = lazy(() => import("../views/terms.jsx").then((m) => ({ default: m.WaitingTerms })));
+const FirstAidDoor = lazy(() => import("../views/firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
 const ScoringBlock = lazy(() => import("../views/ScoringBlock.jsx").then((m) => ({ default: m.ScoringBlock })));
 
 // ══════════════════════════════════════════════════════
@@ -593,6 +594,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     <div data-testid="pending-requests" style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "24px 16px", background: T.surface.canvas, boxSizing: "border-box" }}>
       <main style={{ maxWidth: "520px", width: "100%" }}>
         <h1 data-testid="no-school-title" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, color: T.content.primary }}>Hello {name || me?.name || "there"}</h1>
+        <Suspense fallback={null}><FirstAidDoor/></Suspense>
         <AnsweredNotices match/>
         <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
         <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>

@@ -41,7 +41,9 @@ export const hurtRefusal = (code) => REFUSED[code ?? ""] ?? "That didn't save. T
 export function hurtNow(rows, kept, matchId) {
   const out = new Map((rows ?? []).filter((r) => r.matchId === matchId).map((r) => [r.playerId,
     { playerId: r.playerId, name: r.name, offAt: r.offAt, backAt: r.backAt, row: r, waiting: false, tried: false, refused: null }]));
-  for (const e of kept.filter((x) => x.matchId === matchId)) {
+  // The whole record being taken back by the first-aid door (db/239): the coach's undo of the first-aider's word.
+  for (const e of kept) if (e.matchId === matchId && e.word === "undo" && !e.refused && out.get(e.playerId)?.row?.id === e.step) out.delete(e.playerId);
+  for (const e of kept.filter((x) => x.matchId === matchId && !x.aid)) {
     const iso = new Date(e.at).toISOString();
     const was = out.get(e.playerId);
     if (e.refused) {

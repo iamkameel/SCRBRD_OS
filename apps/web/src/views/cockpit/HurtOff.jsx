@@ -5,7 +5,10 @@ import { profile } from "../../lib/session.js";
 import { saClock } from "../../lib/saTime.js";
 import { holdInView } from "../../lib/holdInView.js";
 import { hurtNow, hurtRefusal, todayAt, whenWords } from "../../lib/hurt.js";
-import { dropHurt, hurtKept, keepHurt, onHurtKept, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
+import { dropHurt, hurtKept, keepHurt, keepUndo, onHurtKept, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
+import { stepsNow } from "../../lib/firstAid.js";
+import { AidTaps } from "../firstaid/AidTaps.jsx";
+import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 
 const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
 
@@ -16,6 +19,9 @@ const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((
  *
  * It is kept on the phone first and sent when there is signal (lib/hurtKept.js), and each line says which it is,
  * because until it has gone his parents have not been told and he must ring them.
+ *
+ * Where the school's first-aider page stands (db/239), a record that has gone has the first-aider's buttons under it, and
+ * who tapped what; and whoever picks the side may take back the first-aider's word as well as his own.
  *
  * Its own chunk: loaded by the Coach tab on the day of the match.
  *
@@ -129,7 +135,9 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
               );
             }
             const nobody = r.row && !r.row.medicalHere;
-            const mayUndo = r.row ? r.row.mayTakeBack : true;
+            const aid = today && !!r.row?.sentence;
+            const theirs = !!r.row && !r.row.mayTakeBack && r.row.steps.some((/** @type {any} */ s) => s.id === r.row.id && s.mayUndo);
+            const mayUndo = r.row ? r.row.mayTakeBack || theirs : true;
             return (
               <li key={r.playerId} data-testid={`hurt-${r.playerId}`} data-state={r.backAt ? "back" : "off"} data-sent={!r.waiting} style={{ display: "grid", gap: T.space.sm }}>
                 <span style={{ ...p, fontWeight: 600, overflowWrap: "anywhere" }}>{name}</span>
@@ -144,9 +152,11 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
                         : "The school's medical staff have him on their list. Until they've looked, he can't be picked."}</span>
                     </>
                   )}
+                {r.row && <HurtSteps steps={r.row.steps}/>}
+                {aid && <AidTaps who={who} matchId={match.id} boy={{ playerId: r.playerId, name }} steps={stepsNow(r.row.steps, kept, match.id, r.playerId)} sentence={r.row.sentence} kept={kept} onOffAndOn={(w) => say(r.playerId, w)}/>}
                 <div style={row}>
                   {!r.waiting && r.row && (nobody || !r.row.parentsTold) && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
-                  {today && (r.backAt
+                  {today && !aid && (r.backAt
                     ? <button type="button" className="os-state" style={btn} data-testid="hurt-off-again" onClick={() => say(r.playerId, "off")}>Off again</button>
                     : <button type="button" className="os-state" style={btn} data-testid="hurt-back-on" onClick={() => say(r.playerId, "back_on")}>He&apos;s back on</button>)}
                   {today && mayUndo && sure !== r.playerId && <button type="button" className="os-state" style={btn} data-testid="hurt-mistake" onClick={() => setSure(r.playerId)}>That was a mistake</button>}
@@ -155,7 +165,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
                   <div style={{ display: "grid", gap: T.space.sm }}>
                     <p style={p}>{r.waiting && !r.tried && !r.row ? "Take it back? Nothing has been sent." : r.row && !r.row.parentsTold ? "Take it back?" : `Take it back? His parents will be told that ${name} wasn't hurt.`}</p>
                     <div style={row}>
-                      <button type="button" className="os-state" style={main} data-testid="hurt-mistake-yes" onClick={() => { say(r.playerId, "mistake"); requestAnimationFrame(() => opener.current?.focus()); }}>He wasn&apos;t hurt</button>
+                      <button type="button" className="os-state" style={main} data-testid="hurt-mistake-yes" onClick={() => { if (theirs) { keepUndo(who, { matchId: match.id, playerId: r.playerId, step: r.row.id }, Date.now()); setSure(null); sendHurtSoon(); } else say(r.playerId, "mistake"); requestAnimationFrame(() => opener.current?.focus()); }}>He wasn&apos;t hurt</button>
                       <button type="button" className="os-state" style={btn} onClick={() => setSure(null)}>Keep it</button>
                     </div>
                   </div>

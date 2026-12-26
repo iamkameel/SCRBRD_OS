@@ -110,6 +110,8 @@ const TrainingView      = view(() => import("./views/TrainingView.jsx"),      "T
 // A side's page, opened by its address inside the Team home (EXPERIENCE_PASS Q11, lib/things.js).
 const TeamPage          = view(() => import("./views/TeamPage.jsx"),          "TeamPage");
 // The DSO card, last on the driver's, groundskeeper's and scorer's Todays (Q7); the day sheet draws its own.
+// A first-aider for one match (db/239): first on the home of whoever is down as one, whatever else he is.
+const FirstAidDoor      = view(() => import("./views/firstaid/FirstAid.jsx"), "FirstAidDoor");
 const DsoCard           = view(() => import("./views/family/dso.jsx"),       "DsoCard");
 // Redesign step 4, phase A: the family app and the pupil's app — two small
 // applications inside the same shell, each with its own four destinations.
@@ -1153,6 +1155,7 @@ export default function SCRBRD_OS() {
                   </div>
                 )}
                 {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
+                {shown === home && home !== "myhome" && signedIn() && <Suspense fallback={null}><FirstAidDoor page/></Suspense>}
                 <BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider>
               </ErrorBoundary>
             </Suspense>

@@ -1,3 +1,4 @@
+import { HurtSteps } from "./firstaid/HurtSteps.jsx";
 import { useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
@@ -56,6 +57,7 @@ export function HurtToLook({ role, nonce, names, onRecord, onDone, onRetry }) {
             <li key={r.id} data-testid={`hurt-look-${r.playerId}`} style={{ display: "grid", gap: T.space.sm }}>
               <span style={{ ...p, fontWeight: 600, overflowWrap: "anywhere" }}>{r.name}</span>
               <span style={p}>{lookWords(r)}</span>
+              <HurtSteps steps={r.steps}/>
               {r.mayLook ? (
                 <>
                   <div style={row}>

@@ -10,11 +10,14 @@ import { profile } from "./session.js";
  * is a wait at all. `at` is when it happened. Sent with how long ago that was, so the server works out the time from
  * its own clock and not from this phone's. The key makes a resend one record.
  *
- * No child's name is kept here: the fixture's id, his, and one of three words.
+ * No child's name is kept here: the fixture's id, his, and one word.
+ *
+ * What is tapped of what happened (db/239) waits in the same line, so a "back on" never overtakes the knock before it:
+ * `aid` goes to the first-aid door, and `undo` names the step it takes back.
  */
 
-/** @typedef {"off" | "back_on" | "mistake"} HurtWord */
-/** @typedef {{ key: string, matchId: string, playerId: string, word: HurtWord, at: number, tried?: boolean, refused?: string }} HurtEntry */
+/** @typedef {"off" | "back_on" | "mistake" | "head" | "aid_given" | "parent_rung" | "ambulance" | "hospital" | "with_parent" | "not_off" | "not_ambulance" | "not_hospital" | "not_back_on" | "undo"} HurtWord */
+/** @typedef {{ key: string, matchId: string, playerId: string, word: HurtWord, at: number, aid?: boolean, step?: string, tried?: boolean, refused?: string }} HurtEntry */
 
 const KEY = (/** @type {string} */ who) => `scrbrd:hurt-unsent:${who}`;
 /** @type {Map<string, HurtEntry[]>} */
@@ -51,7 +54,7 @@ const his = (/** @type {{matchId: string, playerId: string}} */ b) => (/** @type
 /**
  * Keep one. A mistake about a boy whose "off" never left this phone takes back what is kept, and nothing is sent:
  * nobody was told. One that was tried may have landed with its answer lost, so the mistake is sent after it.
- * @param {string} who @param {{matchId: string, playerId: string, word: HurtWord}} w @param {number} at
+ * @param {string} who @param {{matchId: string, playerId: string, word: HurtWord, aid?: boolean}} w @param {number} at
  */
 export function keepHurt(who, w, at) {
   const now = hurtKept(who);
@@ -59,6 +62,26 @@ export function keepHurt(who, w, at) {
   if (w.word === "mistake" && mine.some((e) => e.word === "off") && mine.every((e) => !e.tried)) { put(who, now.filter((e) => !mine.includes(e))); return; }
   put(who, [...now, { key: crypto.randomUUID(), ...w, at }]);
 }
+
+/**
+ * Take back one tap. One that never left this phone is dropped, and a "hurt, off" takes with it what was tapped after
+ * it: nobody was told. Anything else is asked of the server, after whatever is still waiting.
+ * @param {string} who @param {{matchId: string, playerId: string, step: string}} w @param {number} at
+ */
+export function keepUndo(who, w, at) {
+  const now = hurtKept(who);
+  const it = now.find((e) => e.key === w.step);
+  if (it && !it.tried) {
+    const gone = it.word === "off" && !now.some((e) => his(w)(e) && e.tried) ? now.filter((e) => his(w)(e) && e.at >= it.at) : [it];
+    put(who, now.filter((e) => !gone.includes(e)));
+    return;
+  }
+  put(who, [...now, { key: crypto.randomUUID(), matchId: w.matchId, playerId: w.playerId, word: "undo", aid: true, step: w.step, at }]);
+}
+
+/** Where one goes, and what with. @param {HurtEntry} e @param {number} heldMs @returns {[string, any]} */
+export const sentTo = (e, heldMs) => (e.word === "undo" ? [`/api/first-aid/steps/${e.step}/take-back`, { heldMs }]
+  : [`/api/matches/${e.matchId}/${e.aid ? "first-aid" : "hurt"}`, { key: e.key, playerId: e.playerId, word: e.word, heldMs }]);
 
 /** Let one go, unsent. @param {string} who @param {string} key */
 export function dropHurt(who, key) { put(who, hurtKept(who).filter((e) => e.key !== key)); }
@@ -85,7 +108,7 @@ export function sendHurt(who, post) {
         // Marked before it goes: a page that closes while it is on its way must not think it never left.
         if (!e.tried) put(who, hurtKept(who).map((x) => (x.key === e.key ? { ...x, tried: true } : x)));
         try {
-          await post(`/api/matches/${e.matchId}/hurt`, { key: e.key, playerId: e.playerId, word: e.word, heldMs: Math.max(0, Date.now() - e.at) });
+          await post(...sentTo(e, Math.max(0, Date.now() - e.at)));
           dropHurt(who, e.key); n++;
         } catch (/** @type {any} */ err) {
           if (!isNo(err)) return n;     // no signal: the rest would wait as long for the same answer

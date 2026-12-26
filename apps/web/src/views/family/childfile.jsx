@@ -37,6 +37,7 @@ import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
+import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 
 /** Roles that never belong in "who else can see this": the break-glass keys and the platform. */
 const NOT_A_PERSON_AT_SCHOOL = new Set(["superadmin", "platformadmin"]);
@@ -433,6 +434,7 @@ export function Health({ child, role, self = false }) {
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{h.medicalHere
             ? "The school's medical staff have been asked to look. This closes when they have."
             : "The school will speak to you. This closes when it has. If nobody has, ring the school."}</span>
+          <HurtSteps steps={h.steps}/>
         </div>
       ))}
       {mine.map((i) => (
