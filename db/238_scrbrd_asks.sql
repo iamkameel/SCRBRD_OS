@@ -75,6 +75,11 @@ BEGIN
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'notification'::regclass), 'MEMBER') THEN
     RAISE EXCEPTION 'db/238: run this as the schema owner (current_user is %), not as the application', current_user;
   END IF;
+  -- §8 is the application's under that one name, and the owner's. Whoever is a member of the owner is the owner already.
+  IF EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname <> 'scrbrd_app' AND pg_has_role(r.oid, 'scrbrd_app', 'MEMBER')
+                AND NOT pg_has_role(r.oid, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'player'::regclass), 'MEMBER')) THEN
+    RAISE EXCEPTION 'db/238: a role that is not the schema owner''s is a member of scrbrd_app; take it out before pasting (all of them: select member::regrole from pg_auth_members where roleid = ''scrbrd_app''::regrole)';
+  END IF;
 END $guard$;
 
 -- ── 1 · What is kept ───────────────────────────────────────────────
@@ -568,7 +573,9 @@ END $edits$;
 /** Why not, for this caller and this session; null where he may. */
 CREATE OR REPLACE FUNCTION identity_seal_refusal(p_session uuid) RETURNS text AS $$
   SELECT CASE
-    WHEN session_user <> 'scrbrd_app' AND app_user_id() IS NULL THEN NULL       -- the schema owner's own tool
+    -- The schema owner's own tool: signed in as whoever owns the roster, or a member of it, with nobody's session set.
+    WHEN app_user_id() IS NULL AND session_user <> 'scrbrd_app'
+      AND pg_has_role(session_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'player'::regclass), 'MEMBER') THEN NULL
     WHEN app_user_id() IS NULL OR app_pad_scoped() OR app_support_access_id() IS NOT NULL OR NOT app_is_platform_wide()
       OR NOT EXISTS (SELECT 1 FROM second_step_roles(app_user_id()) r WHERE r.role = 'superadmin' AND r.school_id IS NULL) THEN 'not_permitted'
     WHEN NOT coalesce(second_step_session(p_session), false) THEN 'not_permitted'

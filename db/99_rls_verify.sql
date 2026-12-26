@@ -17246,7 +17246,10 @@ BEGIN
     -- him has been agreed (pupil_signin_my_link(), agreed); answering him
     -- while his page is closed is Q10 by design (REDATING.md §5.2).
     -- §169 (family) proves it.
-    PERFORM _assert(v = 'auth_identity_sign_in(text,text,text,text),boarder_end(uuid,date),boarder_put_right(uuid,uuid,text,date,date),boarder_set(uuid,uuid,text,date),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
+    -- db/238 adds two, reviewed here: asks_mine() is what SCRBRD asks the caller, by the role or the link he holds; a
+    -- pupil is asked only about himself, and only while pupil_signin_open() says so (§218 (whom)).
+    -- identity_numbers_plain_count() is a count, and the platform owner's alone (app_is_platform_wide(), second_step_roles()).
+    PERFORM _assert(v = 'asks_mine(),auth_identity_sign_in(text,text,text,text),boarder_end(uuid,date),boarder_put_right(uuid,uuid,text,date,date),boarder_set(uuid,uuid,text,date),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
@@ -17265,7 +17268,7 @@ BEGIN
          || 'honour_stamp(),hurt_off_end(uuid,text,uuid),hurt_off_say(uuid,uuid,uuid,text,bigint),'
          -- db/232: both ask player_born_office(), through app_can(), before anything is read or written; app_user_id()
          -- only stamps who. §212 (office) and (seen) prove them.
-         || 'identity_number_put(uuid,text,text,bytea,text,bytea,text,text,date,text,text),identity_number_seen(uuid),'
+         || 'identity_number_put(uuid,text,text,bytea,text,bytea,text,text,date,text,text),identity_number_seen(uuid),identity_numbers_plain_count(),'
          || 'injury_record(uuid,text,text,date,boolean,date,date,boolean,text,uuid),'
          -- db/211: injury_review_record() asks app_can() itself now, so it left this list.
          || 'injury_writer_is_family(uuid),'
@@ -75805,6 +75808,7 @@ $m130$;
   --   (waiting) somebody waiting to be let in: daily; never the one who asks
   --   (records) a date of birth nobody has confirmed, of a boy of eighteen; a parent's link ended and nobody has looked at his contacts; a leaver's number gone, once
   --   (kept)    what was asked, of whom and when, cannot be changed, and the application reads none of it
+  --   (door)    with nobody signed in, the numbers still kept plain are the schema owner's alone, whatever a login is called
   DECLARE
     sch uuid; oth uuid; one uuid; two uuid; bare uuid; far uuid; i int; k text; t text; m uuid;
   BEGIN
@@ -75969,6 +75973,20 @@ $m130$;
     END LOOP;
     BEGIN PERFORM _v212_do('UPDATE ask_notice SET n = 9'); RAISE EXCEPTION '§218 (kept): changed'; EXCEPTION WHEN check_violation THEN NULL; END;
     BEGIN PERFORM _v212_do('DELETE FROM ask_item'); RAISE EXCEPTION '§218 (kept): deleted'; EXCEPTION WHEN check_violation THEN NULL; END;
+
+    -- (door): another login, that may call it and is not the owner's.
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _assert(identity_seal_refusal(NULL) IS NULL, '§218 (door): the schema owner''s own tool is refused');
+    IF _v172_super() THEN
+      k := 'v238_login_' || pg_backend_pid();
+      PERFORM _v212_do(format('CREATE ROLE %I NOLOGIN', k)), _v212_do(format('GRANT USAGE ON SCHEMA public TO %I', k)), _v212_do(format('GRANT EXECUTE ON FUNCTION identity_seal_refusal(uuid) TO %I', k));
+      EXECUTE format('SET SESSION AUTHORIZATION %I', k); t := coalesce(identity_seal_refusal(NULL), 'may');
+      SET SESSION AUTHORIZATION scrbrd_app; t := t || ' ' || coalesce(identity_seal_refusal(NULL), 'may');
+      RESET SESSION AUTHORIZATION; SET ROLE scrbrd_app;
+      PERFORM _assert(t = 'not_permitted not_permitted', format('§218 (door): another login, and the application: %s', t));
+    ELSE
+      RAISE NOTICE '§218 (door): skipped, this login cannot log in as another';
+    END IF;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/238 (section 218) ─────────────────────────────────────────
