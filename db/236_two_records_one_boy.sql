@@ -542,7 +542,11 @@ BEGIN
     IF player_named_in_match(j.joined_id, j.match_id) AND player_named_in_match(j.kept_id, j.match_id) THEN PERFORM player_join_suspend(j.id, 'one_match'); END IF;
   END LOOP;
   RETURN NULL;
-END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+EXCEPTION WHEN OTHERS THEN
+  -- A ball, or a sheet, is never lost for want of this.
+  RAISE WARNING 'player_join: a match was saved without looking at the joins again (%)', SQLSTATE;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp SET lock_timeout = '2s';   -- nor kept waiting
 REVOKE ALL ON FUNCTION player_join_look_again() FROM PUBLIC;
 CREATE OR REPLACE TRIGGER player_join_look_again AFTER INSERT ON ball_event REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION player_join_look_again();
 CREATE OR REPLACE TRIGGER player_join_look_again AFTER INSERT ON ball_event_rejudged REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION player_join_look_again();

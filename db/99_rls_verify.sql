@@ -75735,6 +75735,7 @@ $m130$;
     PERFORM _v212_do(format('ALTER TABLE ball_event DISABLE TRIGGER USER; DELETE FROM ball_event WHERE match_id = %L; ALTER TABLE ball_event ENABLE TRIGGER USER', m1));
     PERFORM _v236_overs(m2, K, 1, '10 days'); PERFORM _v236_overs(m2, C, 1, '10 days');
     PERFORM _assert(_v236_ask('o1', K, C) = 'in_one_match', '§216 (proof): both bowled in it');
+    PERFORM _assert((SELECT 'lock_timeout=2s' = ANY (p.proconfig) AND p.prosrc ~ 'EXCEPTION WHEN OTHERS THEN' FROM pg_proc p WHERE p.oid = 'player_join_look_again()'::regprocedure), '§216 (ball): a ball waits for, or is lost to, the look at the joins');
     PERFORM _v212_do(format('ALTER TABLE ball_event DISABLE TRIGGER USER; DELETE FROM ball_event WHERE match_id = %L; ALTER TABLE ball_event ENABLE TRIGGER USER', m2));
     PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) VALUES (%1$L, %2$L, ''home''), (%1$L, %3$L, ''home''); ALTER TABLE match_squad ENABLE TRIGGER USER', m3, K, C));
     PERFORM _assert(_v236_ask('o1', K, C) = 'in_one_match', '§216 (proof): both on the sheet');
