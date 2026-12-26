@@ -569,12 +569,12 @@ try {
   ok("...a code that is no line of his stops the pack", await packOf(ADULT, HIL, ["00000000.2"]).then(() => false, (e) => /no line of his/.test(e.message)));
   const WES = (await q(`select school_id from app_user where email = $1`, ["registrar.wes@example.invalid"]))[0]?.school_id;
   ok("another school's pack carries none of it", !!WES && WES !== HIL && (await packOf(ADULT, WES)).length === 0);
-  const said = await auditOf(principal);
+  const logged = await auditOf(principal);
   for (const action of ["Reopened a link after a correction", "Withdrew from a team sheet after a correction"]) {
-    ok(`the principal reads "${action}", by whom and about a pupil`, said.some((r) => r.action === action && r.actor === office && r.subjectKind === "pupil"),
-       JSON.stringify(said.map((r) => [r.action, r.actor, r.subject])).slice(0, 600));
+    ok(`the principal reads "${action}", by whom and about a pupil`, logged.some((r) => r.action === action && r.actor === office && r.subjectKind === "pupil"),
+       JSON.stringify(logged.map((r) => [r.action, r.actor, r.subject])).slice(0, 600));
   }
-  ok("...never the reason", !JSON.stringify(said).includes(WHY));
+  ok("...never the reason", !JSON.stringify(logged).includes(WHY));
   ok("...and a coach reads none of it", (await auditOf(coach)).length === 0);
 
 } catch (e) {
