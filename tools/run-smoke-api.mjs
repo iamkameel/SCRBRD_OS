@@ -74,7 +74,7 @@ const WALKS = [
   "owner-recovery",
   // Pre-match: who can play, naming the side, calling the toss, and the
   // conditions both sides play in.
-  "availability", "squad", "toss", "conditions", "ground-log",
+  "availability", "squad", "toss", "conditions", "ground-log", "ground-strips",
   // A parent who hasn't answered (PARENT_UNANSWERED step 2, db/201): the 72-
   // and 24-hour reminders to verified, agreed guardians and never the boy, an
   // answer stopping them, a move re-arming them, a fixture called off sending
@@ -413,6 +413,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-word",
   // The ground staff's log (GROUND_STAFF.md slice 2, db/231): ten things with no signal, undone, corrected, read by the director by name.
   "browser-ground-log",
+  // The strips of the square (GROUND_STAFF.md slice 3, db/234): added, chosen, an over counted on one, put right, retired.
+  "browser-ground-strips",
   // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
   "browser-coach-day",
   // Hurt, off the field (db/226): kept with no signal and sent, the manager, his mother, the physio, the director.
@@ -989,6 +991,8 @@ const WEIGHTS = {
   "browser-put-right-here": 60,
   // Not yet measured on CI: about 90 s locally (25 Dec 2026), fourteen sign-ins.
   "browser-ground-log": 120,
+  // Not yet measured on CI: about 80 s locally (26 Dec 2026), nine sign-ins.
+  "browser-ground-strips": 110,
   "browser-identity-number": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

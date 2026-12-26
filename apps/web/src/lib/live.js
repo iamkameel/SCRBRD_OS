@@ -85,6 +85,7 @@ export function asMatch(r) {
     // season history view and the database can never name a fixture into two
     // different years.
     season: r.season ?? null,
+    sport: r.sport ?? null,
     overs: r.overs,
     format: r.format,
     // What the fixture asks the pad to declare at the toss (db/170): "full"

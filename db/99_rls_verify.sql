@@ -31264,6 +31264,49 @@ CREATE OR REPLACE FUNCTION _v231_off(p_tag text, p_ground text DEFAULT 'V231 Ova
 $$ LANGUAGE sql;
 -- └── db/231 (section 211) helpers ─────────────────────────────────────────
 
+-- ┌── db/234 (section 214) helpers ─────────────────────────────────────────
+-- The strips. People are §190's kind, tags starting st, at schools of their own (v212-st, v212-stt).
+CREATE OR REPLACE FUNCTION _v234_ground(p_name text DEFAULT 'V234 Oval') RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM ground WHERE name = %L', p_name))::uuid $$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v234_put(p_tag text, p_id uuid, p_strip text, p_held interval DEFAULT '0', p_ground text DEFAULT 'V234 Oval') RETURNS text AS $$
+  SELECT _v212_in(p_tag); SELECT ground_strip_put(p_id, _v234_ground(p_ground), p_strip::jsonb, (extract(epoch FROM p_held) * 1000)::bigint)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v234_choose(p_tag text, p_match uuid, p_strip uuid, p_held interval DEFAULT '0', p_id uuid DEFAULT NULL) RETURNS text AS $$
+  SELECT _v212_in(p_tag); SELECT code || '/' || stands FROM match_strip_choose(coalesce(p_id, gen_random_uuid()), p_match, p_strip, (extract(epoch FROM p_held) * 1000)::bigint)
+$$ LANGUAGE sql;
+/** One strip as a person reads it: balls and matches this year, the last match's balls and days ago, the side it is down for, who said it. */
+CREATE OR REPLACE FUNCTION _v234_reads(p_tag text, p_strip uuid) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _v212_in(p_tag);
+  SELECT format('%s %s in %s, last %s %s ago, for %s, by %s', l.state, l.year_balls, l.year_matches, coalesce(l.last_balls::text, '-'), coalesce((sa_today() - l.last_on)::text, '-'), coalesce(l.next_side, '-'), coalesce(l.said_by, '-'))
+    INTO v FROM ground_strip_list(NULL) l WHERE l.id = p_strip;
+  RETURN coalesce(v, 'not shown');
+EXCEPTION WHEN insufficient_privilege THEN RETURN 'refused';
+END $$ LANGUAGE plpgsql;
+/** A match's choices as a person reads them, oldest first: the strip's number, who, and whether it stands. */
+CREATE OR REPLACE FUNCTION _v234_choices(p_tag text, p_match uuid) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT coalesce((SELECT string_agg(coalesce(_v212_sql(format('SELECT number FROM ground_strip WHERE id = %L', c.strip_id)), 'none') || ' ' || c.said_by || CASE WHEN c.stands THEN '*' ELSE '' END, ', ' ORDER BY c.ordinality DESC)
+    FROM match_strip_list(NULL) WITH ORDINALITY c WHERE c.match_id = p_match), 'nothing')
+$$ LANGUAGE sql;
+/** Rows of an innings, written as the owner after what is there: {t, p} is a ball and its payload; {void: n} takes the row of that number out. */
+CREATE OR REPLACE FUNCTION _v234_log(p_match uuid, p_innings integer, p_rows text) RETURNS void AS $$
+DECLARE m match%ROWTYPE; r jsonb; n integer;
+BEGIN
+  SELECT * INTO m FROM match WHERE id = p_match;
+  SELECT coalesce(max(seq), 0) INTO n FROM ball_event WHERE match_id = p_match;
+  FOR r IN SELECT '{"start": true}'::jsonb WHERE NOT EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = p_match AND b.innings = p_innings) UNION ALL SELECT * FROM jsonb_array_elements(p_rows::jsonb) LOOP
+    n := n + 1;
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, payload)
+    VALUES (m.id, m.school_id, n, 1, p_innings, _v212_id('stscorer'), 'v234', 'v234-' || m.id || '-' || n, n, now(),
+            CASE WHEN r ? 'start' THEN 'innings_start' WHEN r ? 'void' THEN 'void' ELSE 'ball' END, r ->> 't', CASE WHEN r ? 't' THEN 0 END,
+            CASE WHEN r ? 'start' THEN jsonb_build_object('battingTeam', m.opponent, 'bowlingTeam', m.team_code, 'overs', 20)
+                 WHEN r ? 'void' THEN jsonb_build_object('target', 'v234-' || m.id || '-' || (r ->> 'void')) ELSE coalesce(r -> 'p', '{}') END);
+  END LOOP;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v234_dots(p_n integer) RETURNS text AS $$ SELECT coalesce(jsonb_agg('{"t": "run"}'::jsonb), '[]')::text FROM generate_series(1, p_n) $$ LANGUAGE sql IMMUTABLE;
+-- └── db/234 (section 214) helpers ─────────────────────────────────────────
+
 -- ┌── db/222 (section 202) helpers ──────────────────────────────────────
 -- Umpires and a scorer on a match. Its people are §190's kind (_v212_role(), every tag
 -- here starting um). Each asks as the person named, and answers ok or the refusal.
@@ -75253,6 +75296,158 @@ $m130$;
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_boarding()), '§213 (leaves): his mother still reads a house');
   END;
   -- └── db/233 (section 213) ──────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§214 The strips of the square (db/234)');
+  --   (closed)  neither table is reached; and neither holds a child, a bowler, a place or a count
+  --   (who)     GROUND_STAFF.md §3, "Strip history, figures": the ground staff, the director, the office, the home coach and the
+  --             manager read; a scorer, an umpire, the visiting school, a parent and a pupil do not. Facility.manage writes,
+  --             nobody else; who said it, and every choice, is for the same
+  --   (once)    a strip or a choice sent twice is one
+  --   (number)  one number, one strip; a retired one gives it up
+  --   (count)   the overs are the log's legal balls: no wide or no-ball, not one undone, and an over the umpires called
+  --   (right)   a wrong choice put right: both kept, the overs move with it; one kept longer on a phone does not overtake it
+  --   (moved)   a match moved to another ground is on no strip of the old one; one on a pitch of the field is on the field's
+  --   (rest)    a resting strip closes nothing, refuses nothing and tells nobody
+  --   (retire)  not while a match to come is on it; then never chosen, its overs still read; brought back
+  --   (kept)    nothing deletes, and a choice is never written over, the owner's hand included
+  --   (fits)    what is no strip, and what is no cricket match
+  DECLARE
+    sch uuid; oth uuid; boy uuid; m uuid; p uuid; f uuid; vis uuid; rug uuid; s1 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); s3 uuid := gen_random_uuid(); ln uuid := gen_random_uuid(); aw uuid := gen_random_uuid();
+    a uuid := gen_random_uuid(); k text; v text; n int; was text;
+    MAN constant text := '{"kind":"strip","number":%s}';
+  BEGIN
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V234 Home', 'v212-st'), (gen_random_uuid(), 'V234 Away', 'v212-stt')$q$);
+    sch := _v212_school('st'); oth := _v212_school('stt');
+    PERFORM _v212_role('stman', 'facilities', sch), _v212_role('sttwo', 'facilities', sch), _v212_role('stdir', 'directorofsport', sch), _v212_role('stoffice', 'sportsadmin', sch), _v212_role('stadmin', 'schooladmin', sch),
+            _v212_role('stcoach', 'coach', sch), _v212_role('stscorer', 'scorer', sch), _v212_role('stump', 'official', sch), _v212_role('sthead', 'principal', sch), _v212_role('stmgr', 'spectator', sch),
+            _v212_role('stvman', 'facilities', oth), _v212_role('stvdir', 'directorofsport', oth), _v212_role('stvcoach', 'coach', oth);
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''teammanager'', %L, ''1XI'')', _v212_id('stmgr'), sch));
+    boy := _v219_boy('stmum', sch, '1XI'); PERFORM _v219_boy('stvmum', oth, '1XI');
+    PERFORM _v220_player('stboy', sch); PERFORM _v220_player('stvboy', oth);
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V234 Oval''), (%L, ''V234 Other''), (%L, ''V234 Away Oval'')', sch, sch, oth));
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name, parent_id) VALUES (%L, ''V234 Pitch'', %L)', sch, _v234_ground()));
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''sport_rugby'', %L, true, ''V234 winter on the same field'')', sch));
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status) VALUES
+        (%1$L, ''1XI'', %2$L, ''1XI'', ''V234 Today'', %3$L, now(), ''cricket'', ''T20'', 20, ''scheduled''), (%1$L, ''U15A'', NULL, NULL, ''V234 Before'', %3$L, now() - interval ''9 days'', ''cricket'', ''T20'', 20, ''scheduled''),
+        (%1$L, ''U15A'', %2$L, ''U15A'', ''V234 Soon'', %3$L, now() + interval ''3 days'', ''cricket'', ''T20'', 20, ''scheduled''), (%1$L, ''U14A'', NULL, NULL, ''V234 Rugby'', %3$L, now() + interval ''6 days'', ''rugby'', NULL, NULL, ''scheduled'')', sch, oth, _v234_ground()));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = ''1XI''', sch))::uuid; p := _v212_sql('SELECT id FROM match WHERE opponent = ''V234 Before''')::uuid;
+    f := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = ''U15A'' AND starts_at > now()', sch))::uuid; rug := _v212_sql('SELECT id FROM match WHERE opponent = ''V234 Rugby''')::uuid;
+
+    -- (closed)
+    FOREACH k IN ARRAY ARRAY['ground_strip', 'match_strip'] LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', k, 'SELECT, INSERT, UPDATE, DELETE'), format('§214 (closed): %s', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['match_strip_kept()', 'ground_strip_kept()', 'match_strip_standing(uuid[])'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§214 (closed): %s', k));
+    END LOOP;
+    SELECT string_agg(x.attname, ',') INTO v FROM pg_attribute x WHERE x.attrelid IN ('ground_strip'::regclass, 'match_strip'::regclass) AND x.attnum > 0 AND NOT x.attisdropped AND x.attname ~ '(player|bowler|batter|striker|lat|lon|lng|gps|missed|over|ball)';
+    PERFORM _assert(v IS NULL, format('§214 (closed): the strips hold a child, a place or a count (%s)', v));
+    SELECT proargnames::text INTO v FROM pg_proc WHERE proname = 'ground_strip_list';
+    PERFORM _assert(v !~ '(player|bowler|batter|striker)', '§214 (closed): the overs come with a name');
+
+    -- (once), (number)
+    PERFORM _assert(_v234_put('stman', s1, format(MAN, 1)) = 'done' AND _v234_put('stman', s1, format(MAN, 1)) = 'done' AND _v212_sql(format('SELECT count(*) FROM ground_strip WHERE ground_id = %L', _v234_ground())) = '1', '§214 (once): a strip sent twice');
+    PERFORM _assert(_v234_put('sttwo', s2, format(MAN, 1)) = 'number_taken' AND _v234_put('sttwo', s2, format(MAN, 2)) = 'done' AND _v234_put('sttwo', s2, '{"number":1}') = 'number_taken', '§214 (number): two strips of one number');
+    PERFORM _assert(_v234_put('stman', ln, '{"kind":"lane","number":1,"surface":"artificial"}') = 'done', '§214 (number): lane 1 is not strip 1');
+    PERFORM _assert(_v234_put('stvman', aw, format(MAN, 1), p_ground => 'V234 Away Oval') = 'done', '§214 (who): the visitors'' own square');
+
+    -- (count) six of the count, a wide and a no-ball: one over. One of the six undone: five balls. The umpires call that over: six again. Two more in the second innings.
+    PERFORM _assert(_v234_choose('stman', m, s1) = 'done/true' AND _v234_reads('stman', s1) = 'in_use 0 in 0, last - - ago, for 1XI, by V212 Stman', '§214 (count): before a ball: ' || _v234_reads('stman', s1));
+    PERFORM _v234_log(m, 0, '[{"t":"run"},{"t":"Wd"},{"t":"run"},{"t":"run"},{"t":"Nb"},{"t":"run"},{"t":"run"},{"t":"run"}]');
+    PERFORM _assert(_v234_reads('stman', s1) ~ '^in_use 6 in 1, last 6 0 ago, for ', '§214 (count): an over with a wide and a no-ball: ' || _v234_reads('stman', s1));
+    PERFORM _v234_log(m, 0, '[{"void":2}]');
+    PERFORM _assert(_v234_reads('stman', s1) ~ '^in_use 5 in 1, last 5 ', '§214 (count): one undone: ' || _v234_reads('stman', s1));
+    PERFORM _v234_log(m, 0, '[{"t":"run"},{"t":"run"},{"t":"run"},{"t":"run"},{"t":"run"},{"t":"run","p":{"overCall":"over"}}]');
+    PERFORM _v234_log(m, 1, _v234_dots(2));
+    PERFORM _assert(_v234_reads('stman', s1) ~ format('^in_use %s in 1, last %1$s ', _v212_sql(format('SELECT sum(legal_balls) FROM match_live_score WHERE match_id = %L', m))) AND _v234_reads('stman', s1) ~ '^in_use 14 in 1, last 14 ',
+      '§214 (count): an over called at five, and the second innings: ' || _v234_reads('stman', s1));
+    -- Nine days ago, on the same strip: the year's is both, the last is today's.
+    PERFORM _v234_log(p, 0, _v234_dots(12));
+    PERFORM _assert(_v234_choose('stman', p, s1) = 'done/true' AND _v234_reads('stman', s1) ~ CASE WHEN date_trunc('year', sa_today()) = date_trunc('year', sa_today() - 9) THEN '^in_use 26 in 2, last 14 0 ago' ELSE '^in_use 14 in 1, last 14 0 ago' END, '§214 (count): two matches: ' || _v234_reads('stman', s1));
+    PERFORM _assert(_v234_reads('stman', s2) ~ '^in_use 0 in 0, last - - ago', '§214 (count): a strip nobody played on');
+
+    -- (right) he chose the wrong one: both kept, and the overs are where they were bowled.
+    PERFORM _assert(_v234_choose('sttwo', m, s2, p_id => a) = 'done/true' AND _v234_choose('sttwo', m, s2, p_id => a) = 'already/true' AND _v234_choose('sttwo', m, s2) = 'already/true', '§214 (right): put right, and sent again');
+    PERFORM _assert(_v234_choices('stdir', m) = '1 V212 Stman, 2 V212 Sttwo*' AND _v234_reads('stdir', s2) ~ '^in_use 14 in 1, last 14 0 ago' AND _v234_reads('stdir', s1) !~ 'last 14 0 ago', '§214 (right): ' || _v234_choices('stdir', m) || ' / ' || _v234_reads('stdir', s2));
+    PERFORM _assert(_v234_choose('stman', m, s1, '1 hour') = 'done/false' AND _v234_choices('stdir', m) = '1 V212 Stman, 1 V212 Stman, 2 V212 Sttwo*', '§214 (right): one said before it, sent after it, overtook: ' || _v234_choices('stdir', m));
+    PERFORM _assert(_v234_choose('stman', m, s2, p_id => a) = 'choice_invalid/false', '§214 (once): another man''s key');
+    PERFORM _assert(_v234_choose('stman', m, NULL) = 'done/true' AND _v234_reads('stman', s2) ~ '^in_use 0 in 0' AND _v234_choices('stdir', m) ~ ', none V212 Stman\*$', '§214 (right): taken back: ' || _v234_choices('stdir', m));
+    PERFORM _assert(_v234_choose('stman', m, s2) = 'done/true', '§214 (right): and chosen again');
+    -- What somebody else has said of a strip since stands; his own next word is his.
+    PERFORM _assert(_v234_put('sttwo', s2, '{"state":"repair"}') = 'done' AND _v234_put('stman', s2, '{"state":"in_use"}', '1 hour') = 'later_word' AND _v234_put('stman', s2, '{"state":"in_use"}') = 'done', '§214 (right): an older word on a strip overtook');
+
+    -- (rest) his date is his; a resting strip closes nothing, and he can choose it.
+    PERFORM _assert(_v234_put('stman', s2, format('{"state":"resting","restUntil":"%s"}', sa_today() + 10)) = 'done', '§214 (rest): not taken');
+    was := _v212_sql(format('SELECT md5(string_agg(x::text, '''' ORDER BY x.id)) || (SELECT count(*) FROM notification) || ''/'' || (SELECT count(*) FROM ground_closure) || ''/'' || (SELECT count(*) FROM ground_word) FROM match x WHERE x.ground_id = %L', _v234_ground()));
+    PERFORM _assert(_v234_choose('stman', f, s2) = 'done/true' AND _v234_reads('stcoach', s2) = 'resting 14 in 1, last 14 0 ago, for U15A, by -', '§214 (rest): a resting strip refused a match: ' || _v234_reads('stcoach', s2));
+    PERFORM _assert(_v212_sql(format('SELECT md5(string_agg(x::text, '''' ORDER BY x.id)) || (SELECT count(*) FROM notification) || ''/'' || (SELECT count(*) FROM ground_closure) || ''/'' || (SELECT count(*) FROM ground_word) FROM match x WHERE x.ground_id = %L', _v234_ground())) = was,
+      '§214 (rest): it closed the ground, wrote the match, or told somebody');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = starts_at + interval ''1 day'' WHERE id = %L', f));
+    PERFORM _assert(_v212_sql(format('SELECT rest_until - sa_today() FROM ground_strip WHERE id = %L', s2)) = '10' AND _v234_put('stman', s2, '{"number":2}') = 'done' AND _v212_sql(format('SELECT rest_until - sa_today() FROM ground_strip WHERE id = %L', s2)) = '10'
+      AND _v234_put('stman', s2, '{"state":"in_use"}') = 'done' AND _v212_sql(format('SELECT rest_until IS NULL FROM ground_strip WHERE id = %L', s2)) = 'true', '§214 (rest): his date went, or outlived the rest');
+
+    -- (who) §3's row and its column, each "no" asked.
+    FOREACH k IN ARRAY ARRAY['stman', 'stdir', 'stoffice', 'stadmin'] LOOP
+      PERFORM _assert(_v234_reads(k, s2) = 'in_use 14 in 1, last 14 0 ago, for U15A, by V212 Stman' AND _v234_choices(k, f) = '2 V212 Stman*', format('§214 (who): %s reads %s, %s', k, _v234_reads(k, s2), _v234_choices(k, f)));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['stcoach', 'stmgr'] LOOP
+      PERFORM _assert(_v234_reads(k, s2) = 'in_use 14 in 1, last 14 0 ago, for U15A, by -' AND _v234_choices(k, f) = 'nothing', format('§214 (who): %s reads %s, %s', k, _v234_reads(k, s2), _v234_choices(k, f)));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['stscorer', 'stump', 'sthead', 'pstmum', 'stboy', 'pstvmum', 'stvboy'] LOOP
+      PERFORM _assert(_v234_reads(k, s2) = 'refused' AND _v234_choices(k, f) = 'nothing', format('§214 (who): %s reads the strips: %s, %s', k, _v234_reads(k, s2), _v234_choices(k, f)));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['stvman', 'stvdir', 'stvcoach'] LOOP
+      PERFORM _assert(_v234_reads(k, s2) = 'not shown' AND _v234_choices(k, f) = 'nothing' AND _v234_reads(k, aw) ~ '^in_use', format('§214 (who): the visiting school''s %s reads the strips: %s', k, _v234_reads(k, s2)));
+      PERFORM _v212_in(k);
+      BEGIN
+        PERFORM count(*) FROM ground_strip_list(_v234_ground());
+        PERFORM _assert(false, format('§214 (who): the visiting school''s %s asked for this ground, and was answered', k));
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['stcoach', 'stmgr', 'stscorer', 'stump', 'sthead', 'pstmum', 'stboy', 'stvman', 'stvdir', 'stvcoach', 'pstvmum', 'stvboy'] LOOP
+      PERFORM _assert(_v234_put(k, s3, format(MAN, 3)) = 'not_permitted' AND _v234_put(k, s2, '{"state":"retired"}') = 'not_permitted' AND _v234_choose(k, f, s1) = 'not_permitted/false', format('§214 (who): %s wrote on the square', k));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(ground_strip_put(s3, _v234_ground(), format(MAN, 3)::jsonb, 0) = 'no_such_ground' AND NOT EXISTS (SELECT 1 FROM match_strip_list(NULL)), '§214 (who): nobody signed in');
+    BEGIN PERFORM count(*) FROM ground_strip_list(NULL); PERFORM _assert(false, '§214 (who): nobody signed in, and answered');
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    -- (another school's fixture on this ground is his to put on a strip; its school reads nothing of it)
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status) VALUES (%L, ''1XI'', ''V234 Lent'', %L, now() + interval ''1 day'', ''cricket'', ''T20'', 20, ''scheduled'')', oth, _v234_ground()));
+    vis := _v212_sql('SELECT id FROM match WHERE opponent = ''V234 Lent''')::uuid;
+    PERFORM _assert(_v234_choose('stvdir', vis, s1) = 'not_permitted/false' AND _v234_choose('stman', vis, s1) = 'done/true' AND _v234_reads('stman', s1) ~ 'for V234 Away 1XI,' AND _v234_choices('stvdir', vis) = 'nothing' AND _v234_reads('stvdir', s1) = 'not shown',
+      '§214 (who): a fixture on a borrowed ground: ' || _v234_reads('stman', s1));
+
+    -- (retire)
+    PERFORM _assert(_v234_put('stman', s2, '{"state":"retired"}') = 'strip_chosen', '§214 (retire): with a match to come on it');
+    PERFORM _assert(_v234_choose('stman', f, NULL) = 'done/true' AND _v234_choose('stman', m, s2) = 'already/true', '§214 (retire): put right first');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = starts_at - interval ''2 days'' WHERE id = %L', m));
+    PERFORM _assert(_v234_put('stman', s2, '{"state":"retired"}') = 'done' AND _v234_reads('stdir', s2) ~ '^retired 14 in 1|^retired 0 in 0, last 14 ' AND _v234_choose('stman', f, s2) = 'strip_retired/false', '§214 (retire): ' || _v234_reads('stdir', s2));
+    PERFORM _assert(_v234_put('stman', s3, format(MAN, 2)) = 'done' AND _v234_put('stman', s2, '{"state":"in_use"}') = 'number_taken' AND _v234_put('stman', s2, '{"state":"in_use","number":4}') = 'done' AND _v234_choose('stman', f, s2) = 'done/true', '§214 (retire): brought back');
+
+    -- (moved)
+    PERFORM _v212_do(format('UPDATE match SET ground_id = %L WHERE id = %L', _v234_ground('V234 Other'), f));
+    PERFORM _assert(_v234_reads('stman', s2) ~ 'for -,' AND _v234_choices('stman', f) !~ '\*' AND _v234_choose('stman', f, s2) = 'no_such_strip/false', '§214 (moved): still on the old ground''s strip: ' || _v234_choices('stman', f));
+    PERFORM _v212_do(format('UPDATE match SET ground_id = %L WHERE id = %L', _v234_ground('V234 Pitch'), f));
+    PERFORM _assert(_v234_reads('stman', s2) ~ 'for U15A,' AND _v234_choose('stman', f, s3) = 'done/true', '§214 (moved): on a pitch of the field: ' || _v234_reads('stman', s2));
+
+    -- (kept)
+    FOREACH k IN ARRAY ARRAY['DELETE FROM ground_strip', 'UPDATE ground_strip SET ground_id = ' || quote_literal(_v234_ground('V234 Other')), 'UPDATE ground_strip SET kind = ''lane'' WHERE kind = ''strip''', 'DELETE FROM match_strip', 'TRUNCATE match_strip',
+                             'TRUNCATE ground_strip CASCADE', 'UPDATE match_strip SET strip_id = NULL', 'UPDATE match_strip SET said_at = now()'] LOOP
+      BEGIN
+        PERFORM _v212_do(k);
+        PERFORM _assert(false, format('§214 (kept): %s', k));
+      EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM LIKE '%(db/234)', format('§214 (kept): %s: %s', k, SQLERRM)); END;
+    END LOOP;
+
+    -- (fits)
+    FOREACH k IN ARRAY ARRAY['{}', '[]', '{"kind":"strip"}', '{"kind":"road","number":7}', '{"kind":"strip","number":0}', '{"kind":"strip","number":"three"}', '{"kind":"strip","number":7,"state":"fresh"}', '{"kind":"strip","number":7,"surface":"grass"}',
+                             '{"kind":"strip","number":7,"restUntil":"2099-01-01"}', '{"kind":"strip","number":7,"state":"resting","restUntil":"soon"}'] LOOP
+      PERFORM _assert(_v234_put('stman', gen_random_uuid(), k) = 'strip_invalid', format('§214 (fits): %s: %s', k, _v234_put('stman', gen_random_uuid(), k)));
+    END LOOP;
+    PERFORM _assert(_v234_put('stman', s1, '{"kind":"lane"}') = 'strip_invalid' AND _v234_put('stman', s1, '{"number":9}', p_ground => 'V234 Other') = 'strip_invalid' AND _v234_put('stman', s1, '{"number":9}', '32 days') = 'too_old', '§214 (fits): moved, made a lane, or a month old');
+    PERFORM _assert(_v234_choose('stman', f, ln) = 'no_such_strip/false' AND _v234_choose('stman', f, aw) = 'no_such_strip/false' AND _v234_choose('stman', rug, s1) = 'not_cricket/false' AND _v234_choose('stman', gen_random_uuid(), s1) = 'no_such_match/false', '§214 (fits): a lane, another school''s strip, a rugby match, or none');
+  END;
+  -- └── db/234 (section 214) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

@@ -49,6 +49,8 @@ import { safeErr } from "../log-safe.mjs";
 const WORD_STATUS = { not_permitted: 403, no_such_ground: 404, word_moved: 409 };
 /** The log's (db/231), the same. @type {Record<string, number>} */
 const WORK_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_entry: 404 };
+/** The strips' (db/234), the same. @type {Record<string, number>} */
+const STRIP_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_match: 404, no_such_strip: 404, number_taken: 409, strip_chosen: 409, later_word: 409 };
 /** What an entry may say (db/231 decides what fits which kind), and nothing else it is sent. */
 const WORK_WORDS = ["kind", "part", "method", "answer", "note", "byId", "byName", "corrects"];
 const WORK_NUMBERS = ["minutes", "mm", "weightKg", "heightMm", "agoMs"];
@@ -885,6 +887,64 @@ export function plannerRoutes({ pool, secret }) {
       return runAsPrincipal(pool, secret, as(req), async (client) => {
         const { rows } = await client.query(`select id, name from ground_work_staff($1)`, [id]);
         return { staff: rows };
+      });
+    }),
+
+    // GET /api/ground-strips[?groundId=] → { strips: [...], choices: [...] }
+    //   The square and the nets (db/234), for whoever keeps the ground or runs a side's training at its school: each
+    //   strip, what was last said of it, and what has been played on it, counted from the scoring log when asked. Balls
+    //   and dates; no bowler and no child. `choices`, and who said each thing, are for facility.manage alone.
+    //   Anybody else is refused: not_permitted.
+    strips: handle(async (req) => {
+      const ground = req.query?.groundId ? uuid(req.query.groundId) : null;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows } = await client.query(
+          `select id, ground_id as "groundId", kind, number, surface, state, state_since::text as "stateSince", rest_until::text as "restUntil", relaid_on::text as "relaidOn",
+                  said_by as "saidBy", said_at as "saidAt", last_on::text as "lastOn", last_balls as "lastBalls", year_balls as "yearBalls", year_matches as "yearMatches",
+                  next_match as "nextMatch", next_at as "nextAt", next_side as "nextSide" from ground_strip_list($1)`, [ground]);
+        const { rows: choices } = await client.query(
+          `select id, match_id as "matchId", strip_id as "stripId", said_by as "saidBy", said_at as "saidAt", stands as current from match_strip_list($1)`, [ground]);
+        return { strips: rows, choices };
+      });
+    }),
+
+    // POST /api/grounds/:id/strips { stripId, kind?, number?, surface?, state?, restUntil?, relaidOn?, heldMs } → { ok }
+    //   Add a strip of the square or a lane of the nets (its id is made on the phone, so a resend is one strip), or
+    //   change one: what is not sent stays as it is. A strip is retired, never deleted.
+    //   refusals: not_permitted, no_such_ground, strip_invalid, number_taken, strip_chosen, later_word, too_old
+    stripPut: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      if (!UUID.test(String(b.stripId ?? ""))) throw err("strip_invalid", 400);
+      /** @type {Record<string, any>} */ const said = {};
+      for (const k of ["kind", "surface", "state"]) if (b[k] != null) { if (typeof b[k] !== "string") throw err("strip_invalid", 400); said[k] = b[k]; }
+      if (b.number != null) { if (!Number.isInteger(b.number)) throw err("strip_invalid", 400); said.number = b.number; }
+      // A date taken off is sent as null; one not sent is left as it is.
+      for (const k of ["restUntil", "relaidOn"]) if (b[k] !== undefined) {
+        if (b[k] !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(b[k])) || Number.isNaN(Date.parse(b[k])))) throw err("strip_invalid", 400);
+        said[k] = b[k];
+      }
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select ground_strip_put($1, $2, $3, $4) as code`, [b.stripId, id, JSON.stringify(said), held]);
+        if (r.code !== "done") throw err(r.code, STRIP_STATUS[r.code] ?? 422);
+        return { ok: true };
+      });
+    }),
+
+    // POST /api/matches/:id/strip { key, stripId | null, heldMs } → { stands }
+    //   Which strip a match is on; null takes the last choice back. Every choice is kept. It never touches the match, and
+    //   a resting strip is his to choose. `key` is made on the phone, so a resend is one choice.
+    //   refusals: not_permitted, no_such_match, not_cricket, no_such_strip, strip_retired, choice_invalid, too_old
+    stripChoose: handle(async (req) => {
+      const id = idOf(req);
+      const b = req.body || {};
+      if (!UUID.test(String(b.key ?? "")) || (b.stripId !== null && !UUID.test(String(b.stripId ?? "")))) throw err("choice_invalid", 400);
+      const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: [r] } = await client.query(`select code, stands from match_strip_choose($1, $2, $3, $4)`, [b.key, id, b.stripId, held]);
+        if (r.code !== "done" && r.code !== "already") throw err(r.code, STRIP_STATUS[r.code] ?? 422);
+        return { stands: r.stands };
       });
     }),
 

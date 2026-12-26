@@ -12,8 +12,8 @@
  *    (localStorage, under the person's id, so the next person to sign in on a shared phone neither sees nor sends
  *    it) and sent when there is signal. Not lib/sync.js, which is the scorer's and tied to a match's lease.
  *    A closure is an insert, so before one is sent again the ground's closures are read and one already made is not
- *    made twice. An entry in the log (db/231) and a word (db/221) carry a key made here, so a resend is one row, and
- *    they are sent in the order he tapped.
+ *    made twice. An entry in the log (db/231), a word (db/221) and a strip or the choice of one (db/234) carry a key made
+ *    here, so a resend is one row, and they are sent in the order he tapped.
  *
  * Nothing here is about a child: grounds, fixtures' ids, and what a person says of a square.
  */
@@ -60,14 +60,14 @@ export function laidOver(keys, fresh, entry) {
 
 // ── The store ─────────────────────────────────────────────────────
 
-/** @typedef {{ v: number, at: number, changes?: Record<string, any>, base?: Record<string, any>, prior?: Record<string, any>[], from?: string, to?: string, reason?: string, refused?: string, tried?: boolean, groundId?: string, entry?: Record<string, any>, undo?: string }} Entry */
-/** @typedef {{ pitch: Record<string, Entry>, ground: Record<string, Entry>, closure: Record<string, Entry>, word: Record<string, Entry>, work: Record<string, Entry> }} Kept */
-/** @typedef {"pitch" | "ground" | "closure" | "word" | "work"} Kind */
+/** @typedef {{ v: number, at: number, changes?: Record<string, any>, base?: Record<string, any>, prior?: Record<string, any>[], from?: string, to?: string, reason?: string, refused?: string, tried?: boolean, groundId?: string, entry?: Record<string, any>, undo?: string, strip?: Record<string, any>, matchId?: string, stripId?: string | null }} Entry */
+/** @typedef {{ pitch: Record<string, Entry>, ground: Record<string, Entry>, closure: Record<string, Entry>, word: Record<string, Entry>, work: Record<string, Entry>, strip: Record<string, Entry> }} Kept */
+/** @typedef {"pitch" | "ground" | "closure" | "word" | "work" | "strip"} Kind */
 /** Every kind, in the order they are sent. */
-const KINDS = /** @type {Kind[]} */ (["word", "work", "closure", "ground", "pitch"]);
+const KINDS = /** @type {Kind[]} */ (["word", "work", "strip", "closure", "ground", "pitch"]);
 
 const KEY = (/** @type {string} */ who) => `scrbrd:ground-unsent:${who}`;
-const none = () => /** @type {Kept} */ ({ pitch: {}, ground: {}, closure: {}, word: {}, work: {} });
+const none = () => /** @type {Kept} */ ({ pitch: {}, ground: {}, closure: {}, word: {}, work: {}, strip: {} });
 /** @type {Map<string, Kept>} */
 const inHand = new Map();
 /** @type {Set<() => void>} */
@@ -105,11 +105,15 @@ function put(who, kind, id, entry) {
 /** Be told when what is kept changes. @param {() => void} f @returns {() => void} to stop */
 export function onKept(f) { listeners.add(f); return () => { listeners.delete(f); }; }
 
-/** The log's entries that have gone while this page was open, so one is never off the screen between leaving the phone and being read back. @type {Map<string, Record<string, Entry>>} */
+/** The log's entries, and what was said of the strips, that have gone while this page was open, so one is never off the screen between leaving the phone and being read back. @type {Map<string, Record<string, Entry>>} */
 const landed = new Map();
 const NOTHING = Object.freeze({});
-/** @param {string} who @returns {Record<string, Entry>} */
-export const landedFor = (who) => landed.get(who) ?? NOTHING;
+/** @param {string} who @param {"work" | "strip"} [kind] @returns {Record<string, Entry>} */
+export const landedFor = (who, kind = "work") => landed.get(`${kind}:${who}`) ?? NOTHING;
+/** The strips have been read again since these went: the read is the later word. @param {string} who @param {string[]} ids */
+export function readBack(who, ids) {
+  if (ids.length) landed.set(`strip:${who}`, Object.fromEntries(Object.entries(landedFor(who, "strip")).filter(([id]) => !ids.includes(id))));
+}
 
 /** For the tests: forget what is in hand, as a closed page does. */
 export function forgetInHand() { inHand.clear(); landed.clear(); }
@@ -146,6 +150,11 @@ export function undoWork(who, groundId, id, at) {
   for (const [k, c] of Object.entries(work)) if (c.entry?.corrects === id) dropKept(who, "work", k);
   dropKept(who, "work", id);
 }
+
+/** A strip added or changed, or taken out of use (db/234). @param {string} who @param {string} groundId @param {{ stripId: string, [k: string]: any }} strip @param {number} at */
+export function keepStrip(who, groundId, strip, at) { put(who, "strip", crypto.randomUUID(), { v: ++seq, at, groundId, strip }); }
+/** Which strip a match is on; none takes the last choice back. @param {string} who @param {string} groundId @param {string} matchId @param {string | null} stripId @param {number} at */
+export function keepChoice(who, groundId, matchId, stripId, at) { put(who, "strip", crypto.randomUUID(), { v: ++seq, at, groundId, matchId, stripId }); }
 
 /** Let an entry go, unsent. @param {string} who @param {Kind} kind @param {string} id */
 export function dropKept(who, kind, id) { put(who, kind, id, null); }
@@ -191,6 +200,11 @@ async function sendOne(kind, id, e, wire) {
     const row = await wire.post(`/api/ground-work/${e.undo}/undo`, { heldMs }).catch((err) => { if (err?.code === "no_such_entry") return null; throw err; });
     return { kind, id, row, stood: [] };
   }
+  if (kind === "strip") {
+    const heldMs = Math.max(0, Date.now() - e.at);
+    const row = e.matchId ? await wire.post(`/api/matches/${e.matchId}/strip`, { key: id, stripId: e.stripId ?? null, heldMs }) : await wire.post(`/api/grounds/${e.groundId}/strips`, { ...e.strip, heldMs });
+    return { kind, id, row, stood: [] };
+  }
   if (kind === "closure") {
     const there = (await wire.closures(id)).find((c) => c.reason === e.reason && Date.parse(c.from) === Date.parse(e.from ?? ""));
     const row = there ?? await wire.post(PATH.closure(id), { from: e.from, to: e.to, reason: e.reason });
@@ -211,7 +225,7 @@ async function sendAll(who, wire) {
       try {
         const sent = await sendOne(kind, id, e, wire);
         const now = keptFor(who)[kind][id];
-        if (now && kind === "work") landed.set(who, { ...landedFor(who), [id]: e });
+        if (now && (kind === "work" || kind === "strip")) landed.set(`${kind}:${who}`, { ...landedFor(who, kind), [id]: e });
         if (now?.v === e.v) dropKept(who, kind, id);
         // He opened the ground again while its closure was on its way: take back what landed.
         else if (!now && kind === "closure" && sent.row?.id) { await wire.post(`/api/ground-closures/${sent.row.id}/remove`).catch(() => out.push(sent)); continue; }

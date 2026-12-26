@@ -247,7 +247,7 @@ try {
   const shuts = async () => dbq(`select id, closed_from, closed_to, reason from ground_closure where ground_id = $1`, [GROUND_ID]);
 
   const k = await open(390, "/", { colorScheme: "light", isMobile: true, hasTouch: true });
-  const HIS = ["/api/read/matches", "/api/read/grounds", "/api/read/ground_conditions", "/api/read/pitch_report", "/api/read/ground_words", "/api/grounds/:id/closures", "/api/ground-work"];
+  const HIS = ["/api/read/matches", "/api/read/grounds", "/api/read/ground_conditions", "/api/read/pitch_report", "/api/read/ground_words", "/api/grounds/:id/closures", "/api/ground-work", "/api/ground-strips"];
   /** @type {{ path: string, text: string }[]} */ const payloads = [];
   /** @type {string[]} */ const reads = [];
   k.page.on("response", async (r) => {
@@ -405,11 +405,11 @@ try {
   await tap("gk-ready"); await settle();
   ok("he opens the ground again", (await shuts()).length === 0);
 
-  ok("in all of that the screen made its seven reads and no other", reads.length > 0 && reads.every((x) => HIS.includes(x)), [...new Set(reads)].join(", "));
+  ok("in all of that the screen made its eight reads and no other", reads.length > 0 && reads.every((x) => HIS.includes(x)), [...new Set(reads)].join(", "));
   const HIS_NAME = (await dbq(`select u.name from ground_word w join app_user u on u.id = w.said_by where w.ground_id = $1 limit 1`, [GROUND_ID]))[0].name;
   const people = (await dbq(`select full_name as n from player union select name from app_user`)).map((x) => x.n).filter((n) => n && n.length > 4);
   const named = payloads.flatMap((x) => people.filter((n) => x.text.includes(n) && !(["/api/read/ground_words", "/api/ground-work"].includes(x.path) && n === HIS_NAME)).map((n) => `${x.path}: ${n}`));
-  ok("all seven were read, and no payload holds a person's name but his own, on what he said himself", new Set(payloads.map((x) => x.path)).size === 7 && named.length === 0, `${[...new Set(payloads.map((x) => x.path))]} ${named.slice(0, 3).join("; ")}`);
+  ok("all eight were read, and no payload holds a person's name but his own, on what he said himself", new Set(payloads.map((x) => x.path)).size === 8 && named.length === 0, `${[...new Set(payloads.map((x) => x.path))]} ${named.slice(0, 3).join("; ")}`);
   ok("no console errors on his phone", k.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e)).length === 0, k.errors.join(" | "));
 
   // A ground with nothing on it is one line, and opens out to the same buttons.

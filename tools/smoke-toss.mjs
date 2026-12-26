@@ -344,6 +344,8 @@ try {
                                           "ground_word", "ground_word_stand", "ground_word_closure", "ground_word_notice",
                                           // db/231, the ground staff's log, and what it last wrote on the ground's own record;
                                           "ground_work", "ground_work_put",
+                                          // db/234, the strips of a square, and which one a match is on;
+                                          "ground_strip", "match_strip",
                                           // db/222, a school's own umpires; db/225, a coach's call on his friendly, on the day.
                                           "school_official", "fixture_day_call",
                                           // db/226: a boy who came off hurt, by its own four functions alone.
