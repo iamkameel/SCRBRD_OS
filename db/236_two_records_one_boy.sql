@@ -372,7 +372,10 @@ INSERT INTO _db236_edit (fn, was, old, new) VALUES
   -- An injury open on the closed record stays on the physio's list, and is not a leaver's.
   ('injury_worklist()', '0e1f8e337b34767d48befe2a907bfc1d', 'WHERE p.id = i.player_id)', 'WHERE p.id = injury_kept(i.id))'),
   ('injury_worklist()', '0e1f8e337b34767d48befe2a907bfc1d', 'm.player_id = i.player_id', 'm.player_id = injury_kept(i.id)'),
-  ('player_departed_from(uuid,uuid)', 'bacf67b66850525028b4c2d63301c922', 'm.player_id = p_player', 'm.player_id = player_kept(p_player)'),
+  -- Asked of every row of a leaver's reads, so only one who reads as left is looked up.
+  ('player_departed_from(uuid,uuid)', 'bacf67b66850525028b4c2d63301c922', 'SELECT EXISTS (SELECT 1', 'SELECT CASE WHEN EXISTS (SELECT 1'),
+  ('player_departed_from(uuid,uuid)', 'bacf67b66850525028b4c2d63301c922', '(m.left_on IS NULL OR m.left_on > sa_today()))',
+   '(m.left_on IS NULL OR m.left_on > sa_today())) THEN player_kept(p_player) = p_player OR player_departed_from(player_kept(p_player), p_school) ELSE false END'),
   ('player_name_mark(uuid)', 'e31ae4eccbc1b06ad2b2d297475379db', 'AND o.id <> me.id)', 'AND o.id <> me.id AND o.id = player_kept(o.id))'),
   ('identity_numbers_to_check(uuid)', '7734bc0661dbba1652e3384b868b6129', 'WHERE x.school_id = p_school AND', 'WHERE x.school_id = p_school AND p.id = player_kept(p.id) AND'),
   ('identity_number_counts(uuid)', 'a13e424e3255b3db278e012d2c2bc0f6', 'WHERE p.school_id = p_school AND', 'WHERE p.school_id = p_school AND p.id = player_kept(p.id) AND'),
