@@ -16,10 +16,14 @@
  *      no number given.
  *   7. The parent reads six digits on her child's file. The director of sport is
  *      asked for no number.
+ *   8. A parent on the school's family list joins on her phone: her child's
+ *      number with one digit wrong is refused in plain words and nothing is sent;
+ *      the right one links her at once. She agrees to the terms and reads six
+ *      digits of it, and no more, on his record.
  *   No answer the pages were sent, and no line of the server's, holds a number.
  *
  * Every number is invented. Leaves the database as it found it, but for the use
- * log, which nothing may empty.
+ * log, which nothing may empty, and the parent's account, shut.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-identity-number.mjs
@@ -165,12 +169,15 @@ const saId = (born, seq) => { const b = born.replace(/-/g, "").slice(2) + seq + 
 const Y = new Date().getUTCFullYear() - 14;
 const D1 = `${Y}-03-14`, D2 = `${Y}-09-02`;
 const N1 = saId(D1, "5821"), N2 = saId(D1, "5822"), N3 = saId(D2, "5823"), N4 = saId(D1, "5824"), PASS = "WALKPP7731";
+const MUM = `walk.idnumber.${Date.now().toString(36)}@example.invalid`;
 const NAMES = ["Walk Nokeys", "Walk Themba", "Walk T. Temba", "Walk Samename", "Walk Second"];
 const were = (await q(`select player_id from player_identity_number`)).map((r) => r.player_id);
 const cleanup = async () => {
   const ids = (await q(`select id from player where school_id = $1 and full_name = any ($2)`, [SCHOOL, NAMES])).map((r) => r.id);
   await q(`delete from team_membership where player_id = any ($1)`, [ids]);
+  await q(`delete from feature_grant where key = 'family_list_links' and school_id = $1 and note = 'the identity number walk'`, [SCHOOL]);
   await q(`delete from player where id = any ($1)`, [ids]);
+  await q(`update app_user set active = false where email = $1`, [MUM]);
   await q(`delete from player_identity_number where player_id <> all ($1::uuid[])`, [were]);
 };
 const boy = async (name) => (await q(`select p.id, p.id_number, to_char(p.born, 'YYYY-MM-DD') as born, n.kind, n.shown, n.sealed, n.check_state
@@ -293,6 +300,57 @@ try {
   await go(d.page, "squad"); await tid(d.page, "squad-add").click(); await afterReads(d.page, 900);
   ok("he adds a boy, and is asked for no number", await d.page.getByLabel("Full Name").count() === 1 && await tid(d.page, "add-player-number").count() === 0 && await tid(d.page, "add-player-number-not-kept").count() === 0);
   await d.ctx.close();
+
+  group("8. A parent types her child's number when she joins");
+  const [boyOne] = await boy(NAMES[1]);
+  await q(`insert into feature_grant (key, school_id, granted, note) values ('family_list_links', $1, true, 'the identity number walk')`, [SCHOOL]);
+  await q(`insert into family_register (school_id, player_id, email, kind, relationship, valid_until, uploaded_by, upload_id)
+           select $1, $2, $3, 'guardian', 'parent', sa_today() + 30, u.id, gen_random_uuid() from app_user u where u.email = $4`, [SCHOOL, boyOne.id, MUM, OFFICE]);
+  // Her own account, made by Google's sign-in, which browser-signup walks.
+  await q(`with u as (insert into app_user (email, name, role, active) values ($1, 'Walk Numbers Mum', 'none', true) returning id)
+           insert into auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) select u.id, 'google.com', $1, $1, 'new_account' from u`, [MUM]);
+  const m = await open({ phone: true }); everything.push(m.reads);
+  const M = m.page;
+  await signIn(M, MUM);
+  await tid(M, `join-school-${SCHOOL}`).click({ timeout: 10000 });
+  await tid(M, "join-kind-parent").click();
+  await tid(M, "join-child").fill(NAMES[1]);
+  await tid(M, "join-relationship").selectOption("Mother");
+  await tid(M, "join-born").fill(D1);
+  await tid(M, "join-number-value").waitFor({ timeout: 8000 });
+  ok("the form says what the number is for, and that it is not kept", /checked and not kept/.test(await inner(M, "join-number")), await inner(M, "join-number"));
+  await fits(M, "the join form with a number", '[data-testid="join-form-parent"]');
+  const asked = async () => (await q(`select r.state from role_request r join app_user u on u.id = r.person_id where u.email = $1`, [MUM])).length;
+  await tid(M, "join-number-value").fill(N1.slice(0, 12) + ((Number(N1[12]) + 1) % 10));
+  await tid(M, "join-send").click(); await afterReads(M, 900);
+  ok("one digit wrong is refused in plain words", (await inner(M, "join-problem")).trim() === "One digit of the identity number looks wrong. Check it, or leave it out.", await inner(M, "join-problem"));
+  ok("...nothing is sent, and what she typed is still there", (await asked()) === 0 && (await tid(M, "join-child").inputValue()) === NAMES[1]);
+  if (process.env.WALK_SHOTS) await M.screenshot({ path: `${process.env.WALK_SHOTS}/parent-digit.png`, fullPage: true });
+  await tid(M, "join-number-value").fill(`${N1.slice(0, 6)} ${N1.slice(6, 10)} ${N1.slice(10)}`);
+  ok("putting it right takes the words away", (await tid(M, "join-problem").count()) === 0);
+  await tid(M, "join-send").click();
+  await tid(M, "join-linked").waitFor({ timeout: 10000 }).catch(() => {});
+  ok("the right one, spaces and all, links her at once", /You're linked/.test(await inner(M, "join-linked")) && (await asked()) === 1, await M.$eval("body", (el) => el.innerText));
+  const shows = async () => (await M.$eval("body", (el) => el.innerText + [...el.querySelectorAll("input")].map((i) => i.value).join(" "))).replace(/\s/g, "");
+  ok("...and the number is gone from the screen", !(await shows()).includes(N1.slice(6)));
+  await tid(M, "join-linked-continue").click(); await afterReads(M, 1500);
+  await go(M, "family");
+  await M.locator('[data-testid$="-read"][data-testid*="gate"], [data-testid^="family-open-terms-"]').first().click({ timeout: 8000 });
+  await tid(M, "family-terms-text").waitFor({ timeout: 8000 });
+  await tid(M, "family-terms-text").evaluate((el) => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event("scroll")); });
+  await M.locator('[data-testid="family-terms-agree"]:not([disabled])').click({ timeout: 6000 });
+  await afterReads(M, 1500);
+  await go(M, "family");
+  await tid(M, `family-open-record-${boyOne.id}`).click({ timeout: 8000 }); await afterReads(M, 900);
+  const drawn = await tid(M, "record-id").locator('[aria-hidden="true"]').innerText({ timeout: 5000 }).catch(() => "");
+  ok("agreed, she reads six digits of it on his record", drawn === `${N1.slice(0, 6)}•••••••`, drawn);
+  ok("...and nowhere the other seven", !(await shows()).includes(N1.slice(6)));
+  if (process.env.WALK_SHOTS) await M.screenshot({ path: `${process.env.WALK_SHOTS}/parent-record.png`, fullPage: true });
+  ok("her request says nothing of the number, and what was compared is in the use log",
+    (await q(`select 1 from role_request r join app_user u on u.id = r.person_id where u.email = $1 and r.note like '%' || $2 || '%'`, [MUM, N1.slice(6)])).length === 0
+    && (await q(`select 1 from identity_number_use where player_id = $1 and why = 'family_list' and result = 'match'`, [boyOne.id])).length === 1);
+  ok("no errors on her pages", m.errors.length === 0, m.errors.join(" | "));
+  await m.ctx.close();
 
   group("No number leaves the server");
   const sent = (await Promise.all(everything.flat())).map((r) => r.t).join("\n") + apiOut.join("") + apiErr.join("");
