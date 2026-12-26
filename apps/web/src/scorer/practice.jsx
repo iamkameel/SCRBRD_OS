@@ -284,7 +284,7 @@ function SideList({ i, name, players, onChange, repeated }) {
         background: T.surface.interactive, border: `1px solid ${dup ? T.semantic.critical : T.line.normal}`, ...style }}>
         <span aria-hidden="true" style={{ ...T.role.figure.sm, width: "44px", textAlign: "center", color: T.content.secondary, flexShrink: 0 }}>{tag}</span>
         <button type="button" data-testid="practice-squad-name" aria-label={`${x.p.name}, ${z === "xi" ? `number ${n + 1}` : z === "twelfth" ? "twelfth man" : "on the bench"}${dup ? ", name repeated" : ""}. Move or take out`}
-          style={{ flex: 1, minWidth: 0, minHeight: "42px", padding: 0, background: "none", border: "none", textAlign: "left", cursor: "inherit", color: T.content.primary,
+          style={{ flex: 1, minWidth: 0, minHeight: "44px", padding: 0, background: "none", border: "none", textAlign: "left", cursor: "inherit", color: T.content.primary,
             fontFamily: T.type.body, fontSize: "16px", lineHeight: 1.2, fontWeight: 600, overflowWrap: "anywhere" }}>
           {x.p.name}{dup && <span style={{ fontSize: "13px", color: T.semantic.criticalText, fontWeight: 400 }}> (name repeated)</span>}
         </button>

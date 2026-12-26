@@ -28,7 +28,8 @@ export const padCss = () => `
        desktop the head is its own sticky column again. */
     .pad-head{display:contents}
     .pad-title-line{font-family:${T.type.body};font-size:13px;line-height:1.25}
-    .pad-state{display:flex;min-width:0}
+    .pad-state{display:flex;align-items:flex-end;min-width:0}
+    .pad-state>*{line-height:16px}
     /* The sides in the title bar: by code on a phone, up to 480px (Kameel, 9 Dec 2026), in full above (engine.jsx codeSide). */
     .pad-sides-short{display:none}
     @media(max-width:480px){.pad-sides-full{display:none}.pad-sides-short{display:inline}}

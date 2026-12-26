@@ -253,9 +253,14 @@ try {
 
   const line = await page.evaluate(() => {
     const h = (q) => document.querySelector(q)?.getBoundingClientRect();
-    return { target: Math.round(h('[data-testid="held-open"]').height), row: Math.round(h('[data-testid="pad-state"]').height) };
+    const line = document.querySelector('[data-testid="pad-state"]'), held = h('[data-testid="held-open"]').height, row = line.getBoundingClientRect().height;
+    // Any other word in its place, and the title bar's height with it.
+    const bar = h('[data-testid="pad-titlebar"]').height, was = [...line.children];
+    const word = document.createElement("span"); word.className = "pad-title-line"; word.textContent = "Sent"; line.replaceChildren(word);
+    const other = line.getBoundingClientRect().height, barThen = h('[data-testid="pad-titlebar"]').height; line.replaceChildren(...was);
+    return { target: Math.round(held), row: Math.round(row), other: Math.round(other), bar: [bar, barThen] };
   });
-  ok("the refused line is tapped at 44, and its row is the height it is for any other word (slice 22c)", line.target >= 44 && line.row === 28, JSON.stringify(line));
+  ok("the refused line is tapped at 44, and its row is the height it is for any other word (slice 22c)", line.target >= 44 && line.row === line.other && line.bar[0] === line.bar[1], JSON.stringify(line));
 
   await tap("held-open");
   ok("tapping the pill opens the sheet", await tid("held-sheet").count() === 1);

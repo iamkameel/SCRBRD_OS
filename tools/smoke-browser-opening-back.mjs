@@ -270,7 +270,7 @@ try {
     // The 2nd innings: the first is bowled out on Basic's keys, and the pad is back in the mode before the take-back.
     const id = (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opp]))[0].id;
     if (mode === "full") await menu("pad-pro-mode");   // out of full capture
-    if (!(await tid("key-dot").count())) await menu("pad-basic-scoring");
+    if (!(await tid("basic-pad").count())) await menu("pad-basic-scoring");
     for (let i = 0; i < 6; i++) { await page.locator('[data-testid="key-dot"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
     await click(/That is right/); await settle();
     await click(/Start (the )?(chase|2nd innings)/i); await settle();

@@ -387,7 +387,7 @@ function SyncPill({ sync, storage, onOpenHeld, onOpenWait=null }) {
       title={`${S.title} ${open.more}`}
       aria-label={`Sync status: ${S.label}. ${S.title} ${open.say}`}
       // Tapped at 44: the sides' names above it are the target's too, so the bar's height is not.
-      style={{display:"inline-flex",alignItems:"flex-end",minHeight:"44px",minWidth:"44px",maxWidth:"100%",boxSizing:"border-box",margin:"-24px 0 -5px",padding:"0 0 5px",
+      style={{display:"inline-flex",alignItems:"flex-end",minHeight:"44px",minWidth:"44px",maxWidth:"100%",boxSizing:"border-box",margin:"-23px 0 -5px",padding:"0 0 5px",
         background:"none",border:"none",textAlign:"left",cursor:"pointer"}}>
       {pill({}, true)}
     </button>
