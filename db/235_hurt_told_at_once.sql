@@ -161,7 +161,6 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 CREATE OR REPLACE FUNCTION hurt_prompt_watch() RETURNS trigger AS $$
 DECLARE v_held interval; v_behind text := coalesce(current_setting('app.sender_behind_ms', true), '');
 BEGIN
-  IF NEW.kind = 'retire' AND (NEW.ball_type = 'W' OR NEW.payload ->> 'reason' IS DISTINCT FROM 'hurt') THEN RETURN NULL; END IF;
   -- How long the pad kept it: by its own clock, put right by how far that is behind ours.
   v_held := greatest(now() - NEW.client_ts - make_interval(secs => CASE WHEN v_behind ~ '^-?[0-9]{1,12}$' THEN v_behind::numeric / 1000 ELSE 0 END), interval '0');
   PERFORM hurt_prompt_settle(NEW.match_id,

@@ -3,6 +3,7 @@ import { T, inkOn } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { profile } from "../../lib/session.js";
 import { saClock } from "../../lib/saTime.js";
+import { holdInView } from "../../lib/holdInView.js";
 import { hurtNow, hurtRefusal, todayAt, whenWords } from "../../lib/hurt.js";
 import { dropHurt, hurtKept, keepHurt, onHurtKept, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
 
@@ -63,12 +64,19 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
 
   // Sent here about one boy: the form is open on him, once, when the sheet is read and nobody's word about him stands.
   const asked = useRef(false);
+  const held = useRef(() => {});
+  const box = useRef(/** @type {HTMLElement | null} */ (null));
   const him = !!ask && today && !read.loading && choices.some((c) => c.playerId === ask);
   useEffect(() => {
     if (!him || asked.current) return;
     asked.current = true;
     setBoy(/** @type {string} */ (ask)); setTime(saClock(askAt && askAt <= Date.now() ? askAt : Date.now()) ?? ""); setForm(true);
+    // The rest of the tab is still arriving above it: the form is kept on the screen until he touches it.
+    let letGo = () => {};
+    const f = requestAnimationFrame(() => { if (box.current) letGo = holdInView(() => box.current, [box.current.parentElement ?? box.current]); });
+    held.current = () => { cancelAnimationFrame(f); letGo(); };
   }, [him, ask, askAt]);
+  useEffect(() => () => held.current(), []);
 
   const say = (/** @type {string} */ playerId, /** @type {"off" | "back_on" | "mistake"} */ word, at = Date.now()) => {
     keepHurt(who, { matchId: match.id, playerId, word }, at);
@@ -98,7 +106,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
   const row = { display: "flex", gap: T.space.sm, flexWrap: /** @type {const} */ ("wrap") };
 
   return (
-    <section data-testid="hurt-off" aria-labelledby={`${ids.who}-h`} style={{ display: "grid", gap: T.space.md, background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: T.space.lg }}>
+    <section ref={box} data-testid="hurt-off" aria-labelledby={`${ids.who}-h`} style={{ scrollMarginTop: "64px", display: "grid", gap: T.space.md, background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: T.space.lg }}>
       <h2 id={`${ids.who}-h`} style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Hurt, off the field</h2>
       <p role="status" data-testid="hurt-said" style={{ ...p, display: said ? "block" : "none" }}>{said}</p>
       {read.error && !read.loading && <p style={quiet}>Couldn&apos;t read what is already recorded. You can still record one.</p>}

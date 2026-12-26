@@ -75511,6 +75511,7 @@ $m130$;
     PERFORM _v212_role('fdos', 'directorofsport', oth);                     -- who verified the links
     PERFORM _v212_role('qcoach', 'coach', sch), _v212_role('qdos', 'directorofsport', sch), _v212_role('qnurse', 'medical', sch), _v212_role('qscorer', 'scorer', sch), _v212_role('qkeeper', 'facilities', sch), _v212_role('qvkeeper', 'facilities', oth);
     PERFORM _v235_staff('qasst', 'assistantcoach', sch, '1XI'), _v235_staff('qman', 'teammanager', sch, '1XI'), _v235_staff('qasst2', 'assistantcoach', sch, '2XI'), _v235_staff('qvasst', 'assistantcoach', oth, '1XI');
+    PERFORM _v235_staff('qasst2', 'scorer', sch, NULL), _v235_staff('qvasst', 'scorer', sch, NULL);       -- each scores here too, so reads the sides
     one := _v219_boy('qone', sch, '1XI'); two := _v219_boy('qtwo', sch, '1XI'); three := _v219_boy('qthree', sch, '1XI'); bench := _v219_boy('qbench', sch, '1XI'); guest := _v219_boy('qguest', sch, '1XI'); lad := _v219_boy('qlad', oth, '1XI');
     PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
       (%1$L, ''1XI'', %2$L, ''1XI'', ''V235 Away'', sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled''),
@@ -75539,8 +75540,8 @@ $m130$;
     -- (ended)
     n := 0;
     FOREACH v IN ARRAY ARRAY['valid_from = sa_today()', 'active = false', 'valid_until = sa_today()', 'expires_at = now() - interval ''1 minute''', 'valid_from = sa_today() + 1'] LOOP
-      n := n + 1; PERFORM _v235_staff('qgone' || n, 'assistantcoach', sch, '1XI');
-      PERFORM _v212_do(format('UPDATE role_assignment SET %s WHERE person_id = %L', v, _v212_id('qgone' || n)));
+      n := n + 1; PERFORM _v235_staff('qgone' || n, 'assistantcoach', sch, '1XI'), _v235_staff('qgone' || n, 'scorer', sch, NULL);
+      PERFORM _v212_do(format('UPDATE role_assignment SET %s WHERE role = ''assistantcoach'' AND person_id = %L', v, _v212_id('qgone' || n)));
       PERFORM _assert((_v226_say('qgone' || n, m, one, 'back_on') = 'not_permitted') = (n > 1) AND (_v235_strips('qgone' || n) = 'refused') = (n > 1), format('§215 (ended): %s: %s, %s', v, _v226_say('qgone' || n, m, one, 'back_on'), _v235_strips('qgone' || n)));
     END LOOP;
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('qgone1')));
@@ -75573,12 +75574,19 @@ $m130$;
     PERFORM _v235_hurt(m, two); PERFORM _assert(_v235_told(two) = ALL3 || ' of 6', format('§215 (undone): and retired after all: %s', _v235_told(two)));
     w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', one)); PERFORM _assert(_v235_told(one) = 'of 3' AND _v235_told(two) = ALL3 || ' of 6', format('§215 (undone): he walked back in: %s', _v235_told(one)));
     PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = ALL3 || ' of 3' AND _v235_told(two) = ALL3 || ' of 6', format('§215 (undone): he had not walked back in: %s, %s', _v235_told(one), _v235_told(two)));
+    -- (he comes back in and is retired out, by an old pad that marks no wicket: he is not hurt off the field)
+    w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', one)); v := _v235_log(m, 'retire', jsonb_build_object('batter', one, 'reason', 'out')); PERFORM _v235_log(m, 'batters', jsonb_build_object('striker', three));
+    PERFORM _assert(_v235_told(one) = 'of 3', format('§215 (undone): retired out, and asked about again: %s', _v235_told(one)));
+    PERFORM _v235_void(m, v); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = ALL3 || ' of 3', format('§215 (undone): and that undone: %s', _v235_told(one)));
 
     -- (said)
     PERFORM _assert(_v226_say('qasst', m, one, 'off') = 'done' AND _v235_told(one) = 'of 3' AND _v235_told(two) = ALL3 || ' of 6', format('§215 (said): %s', _v235_told(one)));
     w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', one)); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = 'of 3', '§215 (said): asked again about what is said');
     PERFORM _v235_void(m, k); PERFORM _assert((_v226_row(one)).ended_at IS NULL, '§215 (said): an undo on the pad closed what was said');
+    PERFORM _assert(_v226_say('qcoach', m, two, 'off') = 'done' AND _v226_say('qcoach', m, two, 'mistake') = 'done', '§215 (said): he was not hurt');
+    w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', two)); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(two) = 'of 6', format('§215 (said): asked again about a boy they have said is not hurt: %s', _v235_told(two)));
     PERFORM _assert(_v226_say('qman', m, three, 'off', '5 minutes') = 'done', '§215 (said): said first');
+    PERFORM _v212_do(format('UPDATE hurt_off SET received_at = received_at - interval ''1 minute'' WHERE player_id = %L', three));
     PERFORM _v235_hurt(m, three); PERFORM _assert(_v235_told(three) = 'of 0', '§215 (said): asked about a boy somebody has already said is hurt');
 
     -- (not), (late)
