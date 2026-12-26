@@ -3535,13 +3535,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               Take over
             </button>
           )}
-          {demo&&(
-            <button type="button" onClick={onStartAgain} className="pressBtn" data-testid="demo-start-again"
-              style={{flexShrink:0,minHeight:"44px",padding:`0 ${T.space.sm}`,borderRadius:T.radius.md,cursor:"pointer",background:"transparent",
-                border:`1px solid ${T.line.normal}`,fontFamily:T.type.body,fontSize:"14px",fontWeight:600,whiteSpace:"nowrap",color:T.content.primary}}>
-              Start again
-            </button>
-          )}
           {!demo&&<SoundKey level={talk.level} speaks={talk.talking} loading={talk.loading} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
           {/* The menu, ordered by what happened (redesign slice 22): its
               contents are padMenuGroups(), one pure function of the innings
@@ -3549,6 +3542,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           <PadMenu>{close=>{
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
+              "demo-start-again":()=>{close();onStartAgain?.();},
               "opening-back":()=>{close();askOpeningBack();},
               "open-handover":()=>{close();setModal("handover");},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},

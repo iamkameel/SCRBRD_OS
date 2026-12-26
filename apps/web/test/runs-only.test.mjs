@@ -1,8 +1,8 @@
 /**
  * Two small changes to the scorer pad (16 Dec 2026).
  *
- *   A  ONE SCREEN (Kameel, 26 Dec 2026). The shot, the field and the runs are
- *      on the pad together; they are tapped in any order, or not at all. Every
+ *   A  ONE SPACE, THREE STEPS (Kameel, 26 Dec 2026): Shot, Field, Runs. It moves
+ *      on by itself; any step may be gone to, or passed over. Every
  *      shot, with a point and with "Didn't travel", for every run, in both
  *      orders, in Full and in full capture (Pro), is built the way the pad
  *      built it before and the way it does now, and held to the same bytes.
@@ -157,21 +157,24 @@ const asPro = ([type, value, shot = null, , , placement]) =>
   ballEvent(deliveryOf({ type, value, shot, approach: "Over the wicket", freeHit: false, crease, seg: null, zone: null, placement }));
 const PRO = { approach: "Over the wicket", onApproach() {}, onMore() {} };
 
-group("A1. One screen: the shot, the field and the runs together, and nothing chosen");
+group("A1. One space that moves on by itself: Shot, Field, Runs");
 {
-  const { p } = padWith();
-  ok("all three at once, with the extras, the wicket, Dot and one Undo", ["pad-shots", "area-field", "run-1", "run-6", "key-wicket", "key-wide", "key-dot", "key-undo"].every((id) => p.has(id)));
-  ok("every shot is on it", SHOTS.length === 22 && SHOTS.every((s) => p.has(`shot-${s}`)));
-  ok("nothing chosen", p.attr("one-pad", "data-ball") === "new" && SHOTS.every((s) => p.attr(`shot-${s}`, "aria-pressed") === false));
+  const { p, calls } = padWith();
+  const foot = ["key-wide", "key-noball", "key-byes", "key-legbyes", "key-dot", "key-undo"], step = () => p.attr("one-pad", "data-step");
+  ok("it opens on the shot, every shot on it, nothing chosen", step() === 1 && SHOTS.length === 22 && SHOTS.every((s) => p.has(`shot-${s}`)) && p.attr("one-pad", "data-ball") === "new");
+  ok("...and only the shot: no field and no runs beside it", !p.has("area-field") && !p.has("pad-runs"));
   p.tap("shot-drive");
-  ok("a shot is lit, and Undo names it", p.attr("shot-drive", "aria-pressed") === true && p.text("key-undo-what") === "Drive");
-  p.tap("shot-cut");
-  ok("another takes its place", p.attr("shot-drive", "aria-pressed") === false && p.attr("shot-cut", "aria-pressed") === true);
+  ok("a shot brings the field, and the strip says it", step() === 2 && p.has("area-field") && !p.has("pad-shots") && p.text("step-1-value") === "Drive" && foot.every((k) => p.has(k)));
   p.tap("area-none");
-  ok("where it went is said under the field", p.text("area-prompt") === "Didn’t travel" && p.attr("area-none", "aria-pressed") === true);
-  ok("...and Undo says all of it aloud", /Cut, didn’t travel/.test(p.attr("key-undo", "aria-label")));
-  p.tap("shot-cut"); p.tap("area-none");
-  ok("each tapped again is let go", p.attr("one-pad", "data-ball") === "new");
+  ok("a place brings the runs, and the strip says both", step() === 3 && p.has("pad-runs") && !p.has("area-field") && p.text("step-1-value") === "Drive" && p.text("step-2-value") === "Didn’t travel" && foot.every((k) => p.has(k)));
+  p.tap("run-1");
+  ok("the runs score the ball and bring the shots back", calls.length === 1 && step() === 1 && p.attr("one-pad", "data-ball") === "new");
+  p.tap("step-3");
+  ok("ahead without choosing", step() === 3 && p.attr("one-pad", "data-ball") === "new");
+  p.tap("step-1"); p.tap("shot-cut"); p.tap("area-none"); p.tap("step-1"); p.tap("shot-pull");
+  ok("back to change the shot: what is answered is not asked again", step() === 3 && p.text("step-1-value") === "Pull" && p.text("step-2-value") === "Didn’t travel");
+  p.tap("key-undo");
+  ok("Undo takes back the last choice alone", step() === 2 && p.text("step-1-value") === "Pull" && !p.has("step-2-value") && calls.length === 1);
 }
 
 group("A2. The same choices, the same event, byte for byte, in either order");
@@ -180,27 +183,28 @@ group("A2. The same choices, the same event, byte for byte, in either order");
   const check = (name, got, want) => { n++; if (!same(got, want)) differ.push(name); };
   for (const kind of ["full", "pro"]) for (const shot of [null, ...SHOTS]) for (const place of ["point", "none"]) for (const first of ["shot", "place"]) for (const v of kind === "pro" ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 6]) {
     const { p, calls } = padWith(kind === "pro" ? { pro: PRO, preset: place === "point" ? { area: POINT } : null } : { preset: place === "point" ? { area: POINT } : null });
-    const put = () => { if (place === "none") p.tap("area-none"); };
-    if (first === "place") put();
+    // A point is in hand from the start (the field needs a screen to be tapped); "Didn't travel" is tapped where it is.
+    if (first === "place" && place === "none") { p.tap("step-2"); p.tap("area-none"); p.tap("step-1"); }
     if (shot) p.tap(`shot-${shot}`);
-    if (first === "shot") put();
-    p.tap(v === 0 ? "key-dot" : `run-${v}`);
+    if (first === "shot" && place === "none") { p.tap("step-2"); p.tap("area-none"); }
+    p.tap("step-3"); p.tap(v === 0 ? "key-dot" : `run-${v}`);
     const want = before[kind](shot, place === "point" ? POINT : didNotTravel(shot), v);
     check(`${kind} ${shot} ${place} ${first} ${v}`, (kind === "pro" ? asPro : asEngine)(calls[0][1]), want);
   }
   ok(`${n} balls, each the event it was`, n === 2 * 0 + 23 * 2 * 2 * 6 + 23 * 2 * 2 * 7 && differ.length === 0, differ.slice(0, 5));
   ok("the comparison can fail: a ball off the pads is not one off the bat", !same(before.full("padded", POINT, 1), before.pro("padded", POINT, 1)));
-  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith().p) && /onPlace=\{\(p\) => \{ setPreview\(null\); onArea\(p\); \}\}/.test(src("pad.jsx")));
+  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith({ preset: { step: 2 } }).p) && /onPlace=\{\(p\) => \{ setPreview\(null\); onArea\(p\); \}\}/.test(src("pad.jsx"))
+     && /onArea=\{\(a\) => \{ setArea\(a\); on\(STEP\.RUNS\); \}\}/.test(src("pad.jsx")));
 }
 {
   // Nothing chosen: Basic Scoring's ball.
   for (const [mine, basic] of [["run-1", "run-1"], ["run-4", "run-4"], ["run-6", "run-6"], ["key-dot", "key-dot"]]) {
-    const { p, calls } = padWith(); p.tap(mine);
+    const { p, calls } = padWith(); p.tap("step-3"); p.tap(mine);
     const e = asEngine(calls[0][1]);
     ok(`${mine} with nothing chosen is Basic's`, same(e, asEngine(basicCall(basic)[1])) && e.placementSource === null && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED && e.captureProfile === CAPTURE_PROFILE.QUICK, e);
   }
   // A shot and no place, or a place and no shot, blocks nothing.
-  const { p, calls } = padWith(); p.tap("shot-drive"); p.tap("run-2");
+  const { p, calls } = padWith(); p.tap("shot-drive"); p.tap("step-3"); p.tap("run-2");
   const e = asEngine(calls[0][1]);
   ok("a shot with no place is recorded, its place not required", calls.length === 1 && e.shot === "drive" && e.value === 2 && e.placementSource === null && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED, e);
   ok("...and the next ball starts with nothing chosen", p.attr("one-pad", "data-ball") === "new");
@@ -216,7 +220,7 @@ ok("...and full capture's with the bowler's approach", /const onProCommit=[^}]*c
 group("A3. The charts count it as not placed");
 {
   const { p, calls } = padWith();
-  for (const v of [1, 4]) { p.tap(`run-${v}`); await new Promise((r) => setTimeout(r, 450)); }   // two balls, not a double tap
+  for (const v of [1, 4]) { p.tap("step-3"); p.tap(`run-${v}`); await new Promise((r) => setTimeout(r, 450)); }   // two balls, not a double tap
   const log = [...start("full"), ...calls.map((c) => asEngine(c[1]))];
   const folded = deriveInnings(log);
   const balls = folded.ballLog.filter((b) => b.type === BALL_TYPE.RUN || b.type === "run");
@@ -238,16 +242,16 @@ group("A4. Undo, the double tap, the readiness gate");
 }
 {
   const { p, calls } = padWith();
-  p.tap("run-1"); p.tap("run-1");
-  ok("two taps in a blink are one ball, and it is said", calls.length === 1 && p.has("held-tap"));
+  p.tap("key-dot"); p.tap("key-dot");
+  ok("two Dots in a blink are one ball, and it is said", calls.length === 1 && p.has("held-tap"));
   p.tap("held-tap-count");
   ok("...it was another ball: one more tap", calls.length === 2 && !p.has("held-tap") && JSON.stringify(calls[0]) === JSON.stringify(calls[1]));
-  p.tap("shot-cut"); p.tap("run-1");
-  ok("a run after a shot is a ball, however quick", calls.length === 3 && calls[2][1][2] === "cut");
+  p.tap("shot-cut"); p.tap("key-dot");
+  ok("a Dot after a shot is a ball, however quick", calls.length === 3 && calls[2][1][2] === "cut");
 }
 {
   const { p: blocked, calls } = padWith({ guard: () => false });
-  blocked.tap("shot-drive"); blocked.tap("run-4");
+  blocked.tap("shot-drive"); blocked.tap("step-3"); blocked.tap("run-4");
   ok("a pad that cannot score records nothing, and keeps what was chosen", calls.length === 0 && blocked.attr("one-pad", "data-ball") === "begun");
 }
 

@@ -177,7 +177,7 @@ function WagonWheel({ballLog=[],selSeg,onSel,onPlace,onPlacing,viewMode,onViewMo
           {viewMode==="wagon"&&visLines.filter(b=>b.value>=4).map((b,i)=>{
             const{xy:[ex,ey]}=wagEnd(angleOf(b),b);
             const col=LK_COLS[lineKey(b)];
-            return(<circle key={`dt${i}`} cx={ex} cy={ey} r={b.value===6?5.5:4} fill={col} opacity="0.95"
+            return(<circle key={`dt${i}`} data-spoke-end="" cx={ex} cy={ey} r={b.value===6?5.5:4} fill={col} opacity="0.95"
               stroke={T.field.casing} strokeWidth="0.8"
               style={{pointerEvents:"none",filter:b.value===6?"url(#glow)":"none"}}/>);
           })}

@@ -394,7 +394,7 @@ try {
   await tid(d.page, "pick-side-close").click();
   await tid(d.page, "pick-side-entry").click();
   ok("with no answer to the question the screen opens and marks nobody", await dialog(d.page) && await d.page.locator('[data-testid^="pick-cannot-"]').count() === 0);
-  await tid(d.page, `pick-xi-${boy["03"]}`).click();
+  await move(d.page, boy["03"], `pick-xi-${boy["03"]}`);
   await tid(d.page, `pick-xi-${boy.old}`).click();                   // the twenty-year-old takes it, at the foot
   ok("he is in the draft at number 11", (await tid(d.page, `pick-${boy.old}`).getAttribute("data-no")) === "11");
   d.posts.length = 0;

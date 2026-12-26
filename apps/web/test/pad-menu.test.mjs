@@ -179,6 +179,7 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-practice-save": "{close();saveScorecard();}",
     "pad-say": 'talk.choose(talk.on?"taps":"voice",inn)',
     "pad-display": '{close();setModal("display");}',
+    "demo-start-again": "{close();onStartAgain?.();}",
     "opening-back": "{close();askOpeningBack();}",
     "open-handover": '{close();setModal("handover");}',
   };

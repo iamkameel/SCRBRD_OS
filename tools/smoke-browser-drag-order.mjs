@@ -127,7 +127,7 @@ try {
   ok("dragged to twelfth man: the old one takes his place in the order", now[11] === `12th ${tenth}` && now[9] === `10 ${drinks}`, now);
 
   // The other way: a tap, and the keyboard.
-  await rows.nth(11).tap(); await page.waitForTimeout(300);
+  await rows.nth(11).tap(); await page.waitForTimeout(600);   // a sheet ignores a tap that lands as it opens (tapGuard.js)
   ok("a tap opens his sheet", (await tid("move-place").innerText()).startsWith("Twelfth man"));
   await tid("move-to-1").tap(); await page.waitForTimeout(200);
   ok("...to number 1", (await order())[0] === `1 ${tenth}` && (await tid("move-place").innerText()).startsWith("Number 1"), await order());

@@ -14,7 +14,10 @@ export const padCss = () => `
        so a page that tall always scrolls); the score tab's last box grows to
        fill it, and the pad's one space takes up what is spare. */
     .pad-page{--pad-tabs-h:48px;--pad-foot:3px;--pad-row-gap:4px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
-      padding-bottom:calc(var(--pad-tabs-h) + env(safe-area-inset-bottom))}
+      padding-bottom:calc(var(--pad-tabs-h) + env(safe-area-inset-bottom));
+      /* A step slides in from beyond the edge. Unclipped, that widened the page for as long as it slid, a phone zoomed
+         out to fit it, and the tabs fixed to the foot dropped 34px. Clip, not hidden: hidden would undo every sticky box. */
+      overflow-x:clip}
     .pad-layout{flex:1 0 auto;width:100%;display:flex;flex-direction:column;gap:var(--pad-row-gap);padding:4px 8px var(--pad-foot);max-width:640px;margin:0 auto}
     /* The board is pinned and always whole (DESIGN_DIRECTION §3.4 Flow B 1):
        under the title bar, over everything that scrolls, on every tab. The
@@ -77,6 +80,8 @@ export const padCss = () => `
       .one-wheel{width:min(100cqw,calc(100cqh - 80px))}
       .step-field-say{flex:0 0 auto;max-width:none;flex-direction:row;align-items:center;gap:10px;padding:0}
     }
+    /* The balls before this one, well back: he is reading the names to say where this one went. */
+    .step-field [data-spoke],.step-field [data-spoke-end]{opacity:.14}
     /* On a small field only its sides and its ends are named: the place itself is said as the finger moves. */
     .one-wheel [data-rim]{display:none}
     @container (min-width:270px){.one-wheel [data-rim]{display:inline}}

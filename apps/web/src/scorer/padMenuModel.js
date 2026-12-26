@@ -87,6 +87,7 @@ export function padMenuGroups(s) {
     s.practice && { id: "pad-practice-save", label: "Save the scorecard", hint: "A file with the names in it. You choose where it goes." },
   ];
   const phone = [
+    s.demo && { id: "demo-start-again", label: "Start again", hint: "Puts the demo back to where it began." },
     { id: "pad-basic-scoring", label: "Basic Scoring", checked: !!s.basic, hint: s.basicHint },
     { id: "pad-pro-mode", label: "Pro mode — full capture", checked: !!s.pro, hint: "Approach, shot and the exact point, with the scorecards beside the pad." },
     !s.demo && { id: "pad-say", label: "Say each ball", checked: !!s.say?.on,
