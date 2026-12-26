@@ -99,6 +99,8 @@ Decided 24 Dec 2026 (Kameel): "The coach's notes remain the coach's notes. Paren
 
 25 Dec 2026, later: four merges recorded, from the PR bodies. #578 (merge d4720cb0): the database check runs on a pull request in six parts side by side; no assertion changed and no migration. #579 (merge 93d0a01e): records for 24 and 25 December and two designs (`docs/design/BOARDING_HOUSE.md`, `docs/design/FIND_A_GAME.md`). #580 (merge a9e47a10, db/215, 216, 218 to 223 and 225; 217 is unused): the principal or director of sport may let a listed parent in, every parent link takes two people, and the parents' terms open with what a parent says of herself; a fixture's side, opponent, format and overs can be put right until the first ball; a school's own umpires go on a match and the umpire confirms the result from his phone; the groundsman's word (Ready, Not yet, Can't play); a coach asks for a correction to a match he scored and calls off his own friendly; two boys with one name are never matched by name alone; the pad takes an over of five or seven balls and a side that isn't eleven; staying signed in, off until switched on. #581 (merge af95926b, db/224 and 226 to 228): a boy is marked as hurt off the field, his parents are told and he can't be picked until somebody has looked at him; an older ball is put right in its own place; a wrong toss or an innings started too soon is taken back on the pad while only the choosing stands; balls kept on a phone send themselves; the bowling watch reads one day's matches. DEPLOYING.md records db/215, 216 and 218 to 228 as pasted on the demo and production on 25 Dec and recorded in `db/SHIPPED.sha256`. Entries: SCRBRD-085 partly done; none is closed.
 
+26 Dec 2026: two merges recorded, from the PR bodies and DEPLOYING.md. #582 (merge 1f7849ef, db/229 and db/230): a visiting family and an umpire read the ground's name; the driver reads who is on the bus, and a trip can be changed, called off, put back on and said to be home late; a bowling load recorded for the wrong boy is taken back; a training session is moved or cancelled, a ground's name corrected or retired, a mistyped email address corrected before first sign-in, and a clearance recorded on screen. #584 (merge 8cc4f677, db/231 to db/234): the ground staff's log and strips; a child's identity number sealed, one number one boy (without the three Render settings a typed number is refused); the boarding house, slice 1, off until granted to a school. DEPLOYING.md records db/229 to db/234 as pasted on the demo and production on 26 Dec and recorded in `db/SHIPPED.sha256`. Entries: SCRBRD-085 and SCRBRD-116 updated; SCRBRD-075's toss conflict is still open in part; none is closed.
+
 
 ## Rules
 
@@ -3306,6 +3308,9 @@ server and pad agree.
   (or the server already has events) has no resolution on the pad. The pad keeps everything and sends
   nothing. Options: an explicit "record this pad's toss" (allowed by the server while it has no event), or a
   scoring amendment when it has.
+  **Partly done 2026-12-25** (#581, commit af95926b, db/227): while nothing but the choosing (openers, bowler,
+  keeper) stands, the scorer holding the pen takes the innings' opening back and records the toss again. Still open:
+  two different toss answers with play recorded on the pad, or standing on the server, still stop the pad from sending.
 - ~~**Incoming handover device mints its own `innings_start`**~~ **Closed 2026-09-25.** What happened, in the real
   flow (`smoke-browser-handover`, run on the old code): the incoming device hydrated with nothing saved, read
   the recorded toss and minted a first-innings `innings_start` under its own id; after the takeover its outbox
@@ -3581,7 +3586,10 @@ keys: after the upgrade a re-offered, already-acknowledged ball reads as unsent 
 - **SCRBRD-085 — Phone day-of views for drivers and groundskeepers.** **Partly done 2026-12-25:** the ground staff's
   screen, slice 0 of `docs/design/GROUND_STAFF.md` (#577, commit 6010dd85). Its slices 1 to 7 are not built. The
   driver's day view was not changed by that merge. **Partly done 2026-12-25:** slice 1, the ground staff's word
-  (#580, commit a9e47a10, db/221). Slices 2 to 7 are not built.
+  (#580, commit a9e47a10, db/221). Slices 2 to 7 are not built. **Partly done 2026-12-26:** slice 2, the log (db/231),
+  and slice 3, the strips (db/234), are live (#584, commit 8cc4f677), without logging work on one strip alone; slices 4
+  to 7 are not built. The driver reads the ground's name and who is on the bus, and can say he is home late (#582,
+  commit 1f7849ef, db/229).
 
 ### ~~SCRBRD-086~~ — CLOSED · Season awards need a season-scoped career read
 **Closed 2026-09-25** in `105e467` (#37): db/44 and the Awards season selector, as the build note below records. db/49 (`2534bda`, #38) later made the lifetime views one pass as well.
@@ -4682,6 +4690,8 @@ check. Each went red for the right reason, and the file's own proof block was fa
 **Not built:** the `dso` requirement rows (phase 1, when the role exists); a screen for recording a clearance (the
 office still records one through `POST /api/clearances`; there was no form before either); an advisory for legacy
 rows older than 24 months (the design leaves them to lapse on their own dates).
+**Partly done 2026-12-26:** the screen for recording a clearance, and putting one right, is live on People (#582,
+commit 1f7849ef), and parents who offer lifts are on the register (db/230).
 
 ### ~~SCRBRD-117~~ — BUILT · `player.fitness` is readable by anyone who reads a player's profile
 **Built 2026-09-28 (Opus), with safeguarding phase 1 (SCRBRD-119): `db/58_player_fitness_masked.sql`.** `tables.mjs`

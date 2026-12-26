@@ -37,7 +37,7 @@ export const UPGRADES = [
   { id: "up4",  category: "Comms",         priority: "high",   status: "shipped", title: "Parent Broadcast Alerts",
     desc: "Push to a registered device when something happens to their child. Delivery is per-person and permission-scoped; the prompt itself names nobody. Built, and switched off until it has been tried on real phones.", effort: "Medium", walk: ["push", "browser-push", "broadcast"] },
   { id: "up12", category: "Fitness",       priority: "medium", status: "shipped", title: "Medical Clearance Workflow",
-    desc: "Clearance requirements, adult clearances and a register a school can actually be audited against.", effort: "Medium", walk: ["clearance"] },
+    desc: "Clearance requirements, adult clearances and a register a school can actually be audited against. On People, a check is recorded, put right or taken off; nobody records their own.", effort: "Medium", walk: ["clearance", "browser-put-right-here"] },
   { id: "up15", category: "Fitness",       priority: "high",   status: "shipped", title: "Bowling Workload & Welfare",
     desc: "Spells, breaches and directives against age-group limits, on the Training screen, with a school's own Open-band ceiling set from School, Record. Each limit cites the rulebook clause it enforces, by code and title, and opens its text; the Rulebook draws the platform's clauses by category with severity, ages and the directive's figures.", effort: "Low", walk: ["workload", "browser-rulebook"] },
   { id: "up19", category: "Admin",         priority: "medium", status: "shipped", title: "Officials & Kit Registers",
