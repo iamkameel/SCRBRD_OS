@@ -1,4 +1,5 @@
 
+import { kindOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useState } from "react";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { D } from "../design/tokens.js";
@@ -233,7 +234,7 @@ function LogisticsView({ role, section = null, onNav }) {
           {GROUNDS.map(g=>{
             const gk = STAFF.find(s=>s.id===g.groundskeeper);
             const todayMatches = MATCHES.filter(m=>m.groundId===g.id&&m.date===dateStr(today));
-            const upcomingMatchesG = MATCHES.filter(m=>m.groundId===g.id&&m.status==="upcoming");
+            const upcomingMatchesG = MATCHES.filter(m=>m.groundId===g.id&&m.status==="upcoming"&&kindOf(m)==="upcoming");
             return (
               <Card key={g.id} sx={{padding:"16px"}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"10px"}}>

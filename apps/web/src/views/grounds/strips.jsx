@@ -3,7 +3,7 @@
  * one or two words on it, and a line for each. On the ground staff's day (keeperday.jsx) and on the ground's page.
  *
  * WHO MAY DO WHAT is Postgres's (db/234): facility.manage at the ground's school adds, changes, retires and chooses; the
- * coach and the manager there read the picture and its lines, without who said it. Nobody else is shown it, or asks.
+ * coach, the assistant coach (db/235) and the manager there read the picture and its lines, without who said it. Nobody else is shown it, or asks.
  *
  * WHO UNDOES WHAT: a strip put in wrong is changed or retired on its own form, and a retired one brought back there. A
  * wrong choice of strip for a match is put right on the fixture, here or on the ground's page: both are kept, and the
@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
-import { profile, schoolsWhere } from "../../lib/session.js";
+import { assistantCoachAt, profile, schoolsWhere } from "../../lib/session.js";
 import { saDate } from "../../lib/saTime.js";
 import { dayWords } from "../../lib/league.js";
 import { sidesLine } from "../../lib/matchCentre.js";
@@ -268,11 +268,11 @@ export function StripPicker({ match, ground, strips }) {
   );
 }
 
-/** The strips on the ground's page: for whoever keeps the ground, and for the coach and the manager to read. @param {{ ground: any, matches: any[] }} p */
+/** The strips on the ground's page: for whoever keeps the ground, and for the coaches and the manager to read. @param {{ ground: any, matches: any[] }} p */
 export function GroundStripsCard({ ground, matches }) {
   const at = (/** @type {string} */ capability) => schoolsWhere(capability).some((s) => s.id === ground?.school);
   const may = at("facility.manage");
-  if (!ground?.live || !(may || at("team.training.run"))) return null;
+  if (!ground?.live || !(may || at("team.training.run") || assistantCoachAt(ground.school))) return null;
   return <StripsCard key={ground.id} ground={ground} matches={matches} may={may}/>;
 }
 

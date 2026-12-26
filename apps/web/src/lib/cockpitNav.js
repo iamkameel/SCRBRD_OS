@@ -7,11 +7,14 @@
  * note here and the Match Centre takes it when it mounts. In memory only: a
  * reload forgets it, which is right.
  */
-/** @type {{matchId: string, drawer: boolean, view: "coach" | "duties" | "corrections" | "result"} | null} */
+/** @type {{matchId: string, drawer: boolean, view: "coach" | "duties" | "corrections" | "result", hurt?: string} | null} */
 let pending = null;
 
 /** @param {string} matchId @param {boolean} [drawer] */
 export function requestCoach(matchId, drawer = false) { pending = { matchId, drawer, view: "coach" }; }
+
+/** The Coach tab with "Hurt, off the field" open on this boy, from the notice that he retired hurt (db/235). @param {string} matchId @param {string} playerId */
+export function requestHurt(matchId, playerId) { pending = { matchId, drawer: false, view: "coach", hurt: playerId }; }
 
 /** The fixture's duties, in the Match Centre's details panel. @param {string} matchId */
 export function requestDuties(matchId) { pending = { matchId, drawer: false, view: "duties" }; }

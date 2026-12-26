@@ -24,7 +24,7 @@ export const NEEDS_YOU_SHOWN = 3;
 /**
  * The rows Today leads with, in the queue's own order: the office's lists,
  * then results to confirm and Player of the Match to decide, then the
- * fixtures by date and team. Open rows only: a weather line is information,
+ * fixtures by date and team, then the old matches nobody finished. Open rows only: a weather line is information,
  * not something that needs a person. Pure.
  *
  * The coach's queue (redesign slice 11, question 8): a fixture's rows that only
@@ -61,6 +61,7 @@ export function needsYouRows(q, assignments = null) {
         return { ...r, where: g.label, ...(named ? { fact: named, named: true } : {}), ...(contact ? { contact } : {}) };
       });
     }),
+    ...(q.past ? open(q.past.rows) : []),
   ];
 }
 

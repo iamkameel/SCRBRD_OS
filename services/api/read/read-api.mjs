@@ -485,6 +485,9 @@ export const READ_QUERIES = {
                   -- SCORER_MISSING D5 (db/195): an hour after the start, no ball
                   -- and no pen: "No live score for this match". Never why.
                   match_no_live_score(m.id) as no_live_score,
+                  -- When its last ball arrived, for a match in play alone: one that ran past midnight is still
+                  -- live while balls come (lib/matchDay.js). Under ball_event's own policy: null to a reader without it.
+                  case when m.status = 'live' then (select max(b.server_ts) from ball_event b where b.match_id = m.id) end as last_ball_at,
                   -- The ground's two named ends (db/67), both or neither.
                   g.end_a_name as ground_end_a, g.end_b_name as ground_end_b
              from match m
@@ -4375,6 +4378,16 @@ export const READ_QUERIES = {
    */
   my_terms_due: {
     text: `select link_id, player_id, full_name, school_id, school_name from my_terms_due()`,
+  },
+
+  /*
+   * WHAT SCRBRD IS ASKING THE READER FOR (db/238): worked out as it is read, so
+   * a thing done is gone from it. Each row is a kind, how many, by when, and the
+   * children it is about: his own, himself, or those whose record he keeps. Nothing
+   * medical is in it (GA-I19 D5), and no number.
+   */
+  asks_mine: {
+    text: `select kind, school_id, school_name, why, n, due_on::text as due_on, overdue, asked_at, children from asks_mine()`,
   },
 
   /*

@@ -15,7 +15,7 @@ import { phoneIsNext, phoneOpened, whoIsAsked } from "../lib/secondStep.js";
 import { personaOf, sportsOn, useFeatures, useSports } from "../lib/features.js";
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
-import { holdsCapability } from "../rbac/index.js";
+import { canScore, holdsCapability } from "../rbac/index.js";
 import { decidesFor, ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/held.js";
 import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
@@ -57,6 +57,7 @@ import { LiftClubMoved, LiftPolicyPanel, LiftPurgePanel } from "./lifts.jsx";
 import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
+const SoundChoice = lazy(() => import("../ui/soundChoice.jsx").then((m) => ({ default: m.SoundChoice })));
 const YourPhone = lazy(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
 
 // ══════════════════════════════════════════════════════
@@ -810,6 +811,16 @@ function Appearance() {
   );
 }
 
+/** Sound on the scoring pad: the pad's own choice (its speaker button), for whoever may score. It belongs to the device. */
+function PadSound() {
+  return (
+    <Panel data-testid="pad-sound-setting">
+      <CardHead title="Sound on the scoring pad" sub="What this phone plays as you score. The speaker button on the pad is the same choice."/>
+      <div style={{ maxWidth: "420px" }}><Suspense fallback={null}><SoundChoice/></Suspense></div>
+    </Panel>
+  );
+}
+
 /**
  * Ways to sign in for a pupil or a parent (DESIGN_DIRECTION §2.5): one line, then "More", which opens the list and
  * the way to add Google. Nothing is read until it is opened.
@@ -853,6 +864,7 @@ function PersonaMe({ role, onSignOut, onNav, persona }) {
   return (
     <div style={{ display: "grid", gap: "16px" }} data-testid="me-persona">
       <Appearance/>
+      {canScore(role) && <PadSound/>}
       <AlertsHere/>
       <EmailHere/>
       {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child, and the quiet hours. */}
@@ -919,6 +931,8 @@ function StaffMe({ role, onSignOut, onNav }) {
       </> },
     { id: "appearance", title: "Appearance", sub: "Daylight, Floodlit or System, and colours, on this device.",
       page: <Appearance/> },
+    canScore(role) && { id: "pad-sound", title: "Sound on the scoring pad", sub: "Off, taps, or taps and voice, on this device. Play a test sound.",
+      page: <PadSound/> },
     // SCRBRD-140: the Google accounts on this account, and adding another.
     live && { id: "sign-in", title: "Ways to sign in", sub: "The code from your school office, and Google.",
       page: <Panel><WaysToSignIn/></Panel> },

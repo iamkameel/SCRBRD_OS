@@ -77,7 +77,8 @@ group("His appointment: a scorer duty naming him, or an assignment narrowed to t
 
 group("Today and next");
 {
-  ok("live, whenever it started", isTodayOrNext(at("2026-10-01T08:00:00", { status: "live" }), NOW));
+  ok("live today", isTodayOrNext(at("2026-10-08T05:00:00", { status: "live" }), NOW));
+  ok("still live on the record from an earlier day is not: it is asked about apart (lib/matchDay.js)", !isTodayOrNext(at("2026-10-01T08:00:00", { status: "live" }), NOW));
   ok("still to be played today", isTodayOrNext(at("2026-10-08T12:00:00"), NOW));
   ok("earlier today, not yet started, is still today's", isTodayOrNext(at("2026-10-07T23:00:00"), NOW), saDay(Date.parse("2026-10-07T23:00:00Z")));
   ok("scheduled on an earlier day and never played is not", !isTodayOrNext(at("2026-10-06T08:00:00"), NOW));

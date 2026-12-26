@@ -5,6 +5,7 @@
  * destinations to their view components. Views read data through getData() in
  * rbac/, never from the mock constants directly.
  */
+import { pastOf } from "./lib/matchDay.js";
 import { Suspense, lazy, useState, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import { LoginPage } from "./auth/LoginPage.jsx";
 import { NAV_META, PERSONA_NAV, ROLES, navForRoles } from "./design/roles.js";
@@ -138,6 +139,7 @@ const Opening = lazy(() => import("./shell/Opening.jsx").then((m) => ({ default:
 if (inDemo()) void loadDemo();
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
+const OldMatchAsk = lazy(() => import("./views/pastMatch.jsx"));
 // The sign-in page's card for a match this phone holds: fetched where there is one, and beforehand for anybody who
 // can score (the prefetch below), since the moment it is for has no signal to fetch it with.
 const loadHeld = () => import("./auth/HeldMatches.jsx");
@@ -293,6 +295,8 @@ export default function SCRBRD_OS() {
   // for the rows afresh.
   const refreshDirectory = () => { setUserEdits(false); setUserNonce((n) => n + 1); };
   const [scorerOpen, setScorerOpen] = useState(false);
+  // An old match somebody tapped to score, asked about before the pad opens (views/pastMatch.jsx).
+  const [oldMatch, setOldMatch] = useState(/** @type {{match: any, asRole: string} | null} */ (null));
   const [profileTarget, setProfileTarget] = useState(null);
   // The thing an address named (/app/players/:id, /app/teams/:id, /app/grounds/:id; lib/things.js), while its
   // screen is open: { kind, id }, or null.
@@ -494,8 +498,11 @@ export default function SCRBRD_OS() {
   // the capability against the PREVIOUS role. The default role is superadmin,
   // which maps to platformadmin and cannot score, so the scorer silently
   // failed to reopen after a reload.
-  const openScorer = (m, asRole = role, { restored = false } = {}) => {
+  const openScorer = (m, asRole = role, { restored = false, old = false } = {}) => {
     if (!canScore(asRole)) return;   // RBAC: scoring is a write capability
+    // A match whose day has gone by is asked about first (Kameel, 26 Dec 2026). Not one the session brings back: he answered.
+    if (!restored && !old && m && pastOf(m)) { setOldMatch({ match: m, asRole }); return; }
+    setOldMatch(null);
     setScorerEntry(null);
     setPadDirect(restored);
     // What the pad opens on (lib/padOpen.js). A fixture that came from the
@@ -1114,6 +1121,8 @@ export default function SCRBRD_OS() {
     <>
       <style>{GLOBAL_CSS}</style>
       <SignalLine/>
+      {oldMatch && <Suspense fallback={null}><OldMatchAsk match={oldMatch.match} onClose={() => setOldMatch(null)}
+        onScore={() => openScorer(oldMatch.match, oldMatch.asRole, { old: true })} onPractice={() => openScorer(null, oldMatch.asRole)}/></Suspense>}
       <div key={sitting} className="os-shell" data-dock={dock ? "true" : undefined} style={{display:"flex",minHeight:"100vh",background:D.bg}}>
         {/* First in the document, so it is the first thing a keyboard reaches.
             Without it, getting to the content means tabbing past every

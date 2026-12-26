@@ -5963,6 +5963,101 @@ In this order:
 
 <!-- ── end db/236 ── -->
 
+<!-- ── db/235: the assistant coach, and "retired hurt" told at once ── -->
+#### The assistant coach's strips and word, and "retired hurt" told at once (db/235)
+
+`db/235_hurt_told_at_once.sql`. Not pasted yet.
+
+- **An assistant coach reads the strips** as the coach does (Kameel, 26 Dec 2026): the strips and
+  their overs, not who said it. This replaces db/234's line above.
+- **An assistant coach says that a boy of his side is hurt,** and takes back his own mistake that
+  day. He doesn't pick the side and closes nothing. Of what is recorded he reads his own word; of
+  the coach's, that it stands, as before. Both ask his appointment, not a new capability.
+- **"Retired hurt" on the pad tells his side's staff at once:** the coach, the assistant coach and
+  the team manager each get one notice, with one tap to "say he is hurt" on him. It records
+  nothing until one of them says so. Undone, or he walks back in, or somebody has said: it is
+  taken back. One stands for a person about a boy, however often the pad says it; retired again
+  that day, the same one returns. A pad out of signal for more than an hour sends none. Not his family, not the other
+  school, and no name on a lock screen.
+- Three bodies change, each only if it is the one the file names: `ground_strip_list()`,
+  `hurt_off_say()`, `hurt_off_list()`. One trigger is added to `ball_event`; it never refuses a
+  ball. No table, capability, role or policy changes.
+- Its proof is db/99 §215 and `tools/smoke-browser-hurt-told.mjs`.
+
+In this order:
+
+1. **Paste it after db/234, as the schema owner, as one run, with no match live:** the trigger
+   takes a short lock on `ball_event`. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 235. An older API runs on
+   the pasted schema; its pads' notices then go by the phone's own clock.
+3. **The app** (the same deploy). An older app shows the notice without its one tap.
+
+**To go back,** put the older API and app back, and `DROP TRIGGER ball_event_hurt_prompt ON
+ball_event;` if the notices are to stop.
+<!-- ── end db/235 ── -->
+
+<!-- ── db/237: re-dating a boy, the records ── -->
+#### What answers for a corrected date of birth (db/237)
+
+`db/237_redating_records.sql`. Not pasted yet. The design is `docs/design/REDATING.md` §7, the last slice.
+
+- **The family's pack.** `born_corrections_pack(player, school, held)` gives "Corrections to his date of
+  birth": when, both dates, the reason as written, what was seen, what followed. Never who did it. A line
+  the information officer holds back is left out by its code. The schema owner's alone, as the rest of
+  `tools/access-request-pack.sql` is.
+- **The audit log** says three more things under "Dates of birth": "Reopened a link after a correction",
+  "Left a link ended", "Withdrew from a team sheet after a correction". No date, no parent's name, never
+  the reason. It names past ones too, from the day db/188 was pasted.
+- One new function; `audit_log()` is patched in place, over db/230's body only. No table, capability, role
+  or policy changes, and nothing on record is rewritten.
+- Its proof is db/99 §217, and the walk `dob-gaps`, which runs the pack itself.
+
+In this order:
+
+1. **Paste it after db/234, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It needs nothing of db/235 or db/236. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 237. An older API runs on the
+   pasted schema unchanged. The app does not change.
+3. **`tools/access-request-pack.sql`** from this commit on needs the paste. If a family asks before it,
+   run the file as it was at the commit before.
+
+**To count first** (read only): `select count(*) from player_born_change where was is not null and became
+is distinct from was;` is how many corrections a pack could carry, and `select what, settled_how, count(*)
+from player_born_change_item group by 1, 2;` is what the log will name.
+
+**To go back,** put the older API back. The three lines stay in the log, and nothing else reads the function.
+<!-- ── end db/237 ── -->
+
+<!-- ── db/238: SCRBRD asks, by itself ── -->
+#### SCRBRD asks, by itself, and asks again until it is done (db/238)
+
+`db/238_scrbrd_asks.sql`. Not pasted yet.
+
+- **The server asks on its own clock** (Kameel, 26 Dec 2026), every fifteen minutes, and watches missed
+  lifts every five. The file's header has the table: what is asked, of whom, and when. Nobody is asked
+  between 21:00 and 06:00 but for a hurt boy on his match day and a lift. Nothing is stopped by an ask.
+- **The thirty days for an identity number** start on the first sweep of a server whose three keys are
+  read (`SEAL_KEYS`, `SEAL_KEY_CURRENT`, `FINGERPRINT_KEYS`). With no keys nobody is asked for one.
+- **The first day is a full one:** everything owed today is asked at the first sweep after 06:00, one
+  notice a person and kind, with a count.
+- **"Lock the 3 numbers on file"** is on the owner's Platform page while some are still kept as typed.
+  He needs his own phone set up and confirmed, and has just touched it. It does what
+  `tools/identity-numbers.mjs seal --commit` does, with the same code; that tool needs db/238 now.
+- Four tables, all read by functions only. Two bodies change, each by its own exact text:
+  `notification_retract()` and `lift_missed_watch()`. No capability, role or policy changes.
+- Its proof is db/99 §218, `tools/smoke-asks.mjs` and `tools/smoke-browser-asks.mjs`.
+
+In this order:
+
+1. **Paste it after db/235, as the schema owner, as one run.** It can be pasted again. It stops, and
+   changes nothing, if a role that is not the schema owner's is a member of `scrbrd_app`; it says how to look.
+2. **The API**, whose `services/api/expected-migrations.json` lists 238. A dev-login server asks nothing
+   unless `SCRBRD_ASKS=on`.
+3. **The app** (the same deploy). An older app shows the notices without their doors.
+
+**To stop it,** set `SCRBRD_ASKS=off` on the server and restart it. Notices already sent stay until they expire.
+<!-- ── end db/238 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

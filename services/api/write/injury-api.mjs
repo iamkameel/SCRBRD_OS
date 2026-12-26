@@ -20,8 +20,8 @@
  *     { phaseAfter, restrictedAfter?, rtwDateAfter?, nextReviewOn?, note? }
  *     → { ok: true, id }
  *
- * HURT, OFF THE FIELD (db/226). The coach's or the team manager's word from
- * the match, and how it ends. `hurtId` on POST /api/injuries is the one this
+ * HURT, OFF THE FIELD (db/226). The coach's, the assistant coach's (db/235) or
+ * the team manager's word from the match, and how it ends. `hurtId` on POST /api/injuries is the one this
  * injury is recorded from, and ends it in the same transaction.
  *
  *   POST /api/matches/:id/hurt

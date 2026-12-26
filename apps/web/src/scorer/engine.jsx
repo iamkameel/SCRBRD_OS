@@ -86,7 +86,7 @@ import { endOf, mayType, onlyNamedWords, sidesFor, sideWords } from "./side.js";
 import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl } from "./ui.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
-import { hapticTick } from "./haptic.js";
+import { SoundKey, SoundSheet } from "./soundKey.jsx";
 import { useTalkingPad } from "./useTalkingPad.js";
 import { undoWords, entry } from "./prompts.js";
 import { KeeperSheet } from "./keeperSheet.jsx";
@@ -392,19 +392,6 @@ function SyncPill({ sync, storage, onOpenHeld }) {
     </button>
   );
   return pill({ title: `${S.title}${storage ? ` · ${storage}` : ""}`, "aria-label": `Sync status: ${S.label}. ${S.title}` });
-}
-
-/** One tap to stop the pad talking (SCRBRD-043), there only while it is on. In the sync
- *  line, whose height it keeps: 28 drawn, tapped at 44, as the refused pill beside it is. */
-function MuteKey({ onMute }) {
-  return (
-    <button type="button" onClick={onMute} className="pressBtn" data-testid="pad-mute" aria-label="Mute: stop saying each ball"
-      style={{display:"inline-flex",alignItems:"center",flexShrink:0,minHeight:"44px",margin:`var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm} auto`,
-        padding:`0 0 0 ${T.space.sm}`,background:"none",border:"none",cursor:"pointer"}}>
-      <span style={{display:"inline-flex",alignItems:"center",minHeight:"28px",padding:`0 ${T.space.md}`,boxSizing:"border-box",borderRadius:T.radius.pill,
-        background:T.surface.raised,border:`1px solid ${T.line.strong}`,...T.role.body,lineHeight:"24px",fontWeight:600,color:T.content.primary}}>Mute</span>
-    </button>
-  );
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -2030,7 +2017,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const nb=noBallEvent({inn,nbType,runs,nbRuns,selShot,selSeg,notBoundary});
     emit(nb);
     setSelSeg(null);setModal(null);scoreKeyRef.current++;
-    hapticTick();
+    talk.felt(boundaryHit(nb)?"boundary":"ball");
   };
 
   // A wicket on a wide or a no-ball (Law 22.9, 21.17): the extra's own
@@ -2220,7 +2207,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(undone.action==="none")break;
     log=undone.log;acted=true;
     }
-    if(acted)setEvents(talk.own(log));
+    if(acted){setEvents(talk.own(log));talk.undone();}
     // The undone ball's moments go with it: a milestone still queued (a
     // four's FIFTY! behind its FOUR!) must not flash, or be said, for a ball
     // that is no longer there (Recognition R2 review, S1).
@@ -2440,7 +2427,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const lastBowlerId=before?.bowler||null; // cleared by the projection at over end
 
     emit(...evs);
-    hapticTick();
+    talk.felt(evs.some(e=>e.kind===KIND.BALL&&boundaryHit(e))?"boundary":"ball");
 
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setHubStage(0);setHubShot(null);
     scoreKeyRef.current++;
@@ -2535,7 +2522,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const stood=after.wickets>before.wickets; // a free hit can save the batter
 
     emit(ev);
-    hapticTick();
+    talk.felt(stood?"wicket":"ball");
 
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setModalCtx({});
     scoreKeyRef.current++;setHubStage(0);setHubShot(null);
@@ -2897,6 +2884,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // Display and feel (slice 22): the theme, the colours and the buzz, out
     // of the menu so it fits a phone. It records nothing.
     if(modal==="display")return <DisplaySheet onClose={()=>setModal(null)}/>;
+    if(modal==="sound")return <SoundSheet level={talk.level} onChoose={(l)=>talk.choose(l,inn)} onClose={()=>setModal(null)}/>;
 
     if(modal==="captains"&&fixtureLive)return (
       <CaptainSheet matchId={resume.cfg.matchId}
@@ -3586,7 +3574,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
-              "pad-say":()=>{talk.set(!talk.on,inn);},
+              "pad-say":()=>{if(talk.on)talk.choose("taps",inn);else if(talk.hasVoice())talk.choose("voice",inn);else{close();setModal("sound");}},
               "pad-display":()=>{close();setModal("display");},
               "pad-captains":()=>{close();setModal("captains");},
               "pad-play-stopped":()=>{close();setModal("stop");},
@@ -3649,7 +3637,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
                 {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
-                {talk.on&&<MuteKey onMute={()=>talk.set(false)}/>}
+                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the

@@ -23,6 +23,7 @@
  * the visitor cannot book a bus to a fixture another school hosts; it is
  * refused as not_permitted. Such a fixture is named, plainly, and not offered.
  */
+import { kindOf } from "./matchDay.js";
 import { humanWhen } from "./format.js";
 
 /** @type {readonly { value: string, label: string }[]} */
@@ -213,7 +214,7 @@ export function fixtureLine(m) {
  */
 export function unbookedFixtures({ matches, trips, mySchools }) {
   const withTrip = new Set((trips ?? []).filter((t) => t.state !== "cancelled").map((t) => t.matchId));
-  const open = (matches ?? []).filter((m) => m.status === "upcoming" && !withTrip.has(m.id));
+  const open = (matches ?? []).filter((m) => m.status === "upcoming" && kindOf(m) === "upcoming" && !withTrip.has(m.id));
   const mine = new Set(mySchools);
   // The soonest first: today's bus is the one still missing.
   open.sort((a, b) => String(a.startsAt ?? "").localeCompare(String(b.startsAt ?? "")));
