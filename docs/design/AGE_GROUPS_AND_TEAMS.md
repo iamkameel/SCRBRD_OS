@@ -16,9 +16,9 @@ Kameel, 26 Dec: "be able to track every age group under 16, under 17, under 18, 
 
 **SCRBRD is a year too generous today.** It reads his age on the right day, 1 January, and then lets a 14-year-old play U14. "Under 14" means not yet 14. Slice 1 fixes it before match 1.
 
-**Still open, asked of Kameel, not decided here:** which day a school season "begins" for this purpose. This design recommends 1 January and nothing else (§1.3). The day lives in one small place, so either answer can be built.
+**Decided (Kameel, 26 Dec: "January for ages"):** for schools his age is read on 1 January, "under N" is strict, and it holds for the whole calendar year. The July-to-June season is a way of reading a school's records, after the pilot (§1.3).
 
-**The one thing slice 1 must not do by accident is loosen a child's bowling limit.** The limits read the same age. Slice 1 leaves the bowling sum exactly as it is, and proves it. Changing limits is a separate decision by a person (§1.5, Q3).
+**The one thing slice 1 must not do by accident is loosen a child's bowling limit.** The limits read the same age. Slice 1 leaves the bowling sum exactly as it is, and proves it. Changing limits is a separate decision by a person (§1.5, Q2).
 
 **The same care for names hidden on public pages** (§1.6): no name hidden today is shown tomorrow because its group was renamed.
 
@@ -28,9 +28,7 @@ Kameel, 26 Dec: "be able to track every age group under 16, under 17, under 18, 
 
 **Slices.** 1: the age rule, small, before match 1. 2: own group past U16 and team names, after the pilot. 3: a school's own U17 to U19 side. 4: representative sides. 5: clubs, their own design.
 
-Seven questions at the end, each answerable with yes.
-
----
+Six questions at the end, each answerable with yes.
 
 ## 1 · Slice 1: the age rule
 
@@ -38,13 +36,13 @@ Seven questions at the end, each answerable with yes.
 
 > **His age group for a season is "under" one more than his age on the day the season began.** A U14 side takes a boy who was 13 or younger that day. It is read once, and holds until the next season begins.
 
-For a school the day is 1 January (recommended, §1.3). A coach may always play a boy up.
+For a school the day is 1 January (decided, §1.3). A coach may always play a boy up.
 
 The change from today is one comparison: the sheet lets through "14 or under" for U14 and must let through "under 14".
 
 ### 1.2 Worked table, season 2027, read on 1 January
 
-| Born | Age on 1 Jan 2027 | Today: may he play U14? | New: own group for 2027 | New: may he play U14? | If Term 4 were also a start (read again 1 July 2027) |
+| Born | Age on 1 Jan 2027 | Today: may he play U14? | New: own group for 2027 | New: may he play U14? | Considered, not chosen: read again on 1 July 2027 |
 |---|---|---|---|---|---|
 | 1 Jan 2012 | 15 | no | U16 | no | U16 |
 | 2 Jan 2012 | 14 | **yes** | U15 | **no** | U16 in Term 4 (15 by July) |
@@ -59,32 +57,25 @@ The change from today is one comparison: the sheet lets through "14 or under" fo
 
 What the table shows:
 - Every boy's group is one number higher than the one SCRBRD names today. The boys who lose a side are those who were exactly its number on 1 January.
-- **The boy born on 1 January** turns 15 on the day the season begins, so he is not "under 15": he is U16, one day apart from a year-mate who is U15. That is what "under" means read strictly, and it is SA Rugby's school rule. Kameel's first answer ("turns 15 during 2027 plays U15") read alone would keep him U15. It is part of Q2.
+- **The boy born on 1 January** turns 15 on the day the season begins, so he is not "under 15": he is U16, one day apart from a year-mate who is U15. That is "under" read strictly, and SA Rugby's school rule (Q1).
 - 29 February needs no special case: the age is read on 1 January as db/177 already reads it.
-- The last column is the only thing that differs if Term 4 also counts as a start.
 
 ### 1.3 The day the age is read, and what a season is called
 
-Two questions that sound like one.
-
-**(a) The day a boy's age group is read. Recommended: 1 January for schools, whatever the season is called. Not decided.**
-
-Take one Grade 8 class in 2026: boys born in 2012.
+**(a) The day a boy's age group is read. Decided: 1 January for schools, whatever the season is called.** Why, with one Grade 8 class in 2026, boys born in 2012:
 
 | Read on | Born January to June 2012 | Born July to December 2012 | The class |
 |---|---|---|---|
 | 1 January 2026 | 13, so U14 all year | 13, so U14 all year | together, Terms 1 and 4 |
 | 1 July 2026 (a July-to-June season) | 14, so **U15** in Term 4 | 13, so **U14** in Term 4 | split down the middle |
 
-Read on 1 July, half a grade changes side between Term 1 and Term 4 of one school year, with the same coach, the same classmates and matrics not yet gone. Read on 1 January, a grade plays together, sides re-form once, in the week the school re-forms them anyway. That also keeps Kameel's own protection: nobody's division changes inside a term, or inside a year.
+Read on 1 January, a grade plays together and sides re-form once, in the week the school re-forms them anyway. Considered and not chosen: moving a boy on his birthday except inside a term, or reading again for Term 4. Both split a grade, or change a side, in the middle of a school year.
 
-**One place.** A single function answers "on which day is the age read, for this fixture's day and this kind of tenant". It returns 1 January of the match's year for a school. If Kameel says Term 4 is a start too, that function alone changes; the table's last column is what follows. Bowling limits do **not** read it (§1.5).
+**One place.** A single function answers "on which day is the age read, for this fixture's day and this kind of tenant": 1 January of the match's year for a school. Bowling limits do **not** read it (§1.5).
 
 **For clubs: 1 January inside the season** (for 2026/27, 1 January 2027), as `teams.mjs` already reads it. Why: a club season runs July to June, and a read on 1 July would split school classes at the club exactly as above. Read on the 1 January inside it, a boy is in the same group at his club as at school in Term 1, and one birth year stays together. It is also the stricter day (boys read older), the right direction for a line that exists to stop an older child playing down. It is known before the season starts, so nobody changes side during it. **Not confirmed by any club union**; a competition that measures otherwise states its own day (§1.8).
 
-**(b) What a season is called, and what its records cover.** Kameel: "seasons are usually marked from the 1st of July to … 30th June. So it'll be the 2005-2006 season". True of club, provincial and national cricket, and `teams.mjs` already runs those July to June, named for two years. Only school is the calendar year.
-
-Should a school's figures also be readable as 2026/27 (Term 4 of 2026 with Term 1 of 2027)? **Yes, as a second way of looking at the same matches. Not a new key, and not before the pilot.**
+**(b) What a season is called, and what its records cover.** Kameel: "seasons are usually marked from the 1st of July to … 30th June. So it'll be the 2005-2006 season". `teams.mjs` already runs club, provincial and national seasons that way; only school is the calendar year. A school's figures become readable as 2026/27 (Term 4 of 2026 with Term 1 of 2027) **as a second way of looking at the same matches, not a new key, after the pilot** (slice 2b).
 
 - *What would change:* a boy's own career, averages and personal records gain a "cricket year" view, so his school summer lines up with his club summer and with how cricket people speak.
 - *What would not:* the school season stays "2027" wherever it is a key (roles, honours, captaincy, competitions). Sides re-form and matrics leave in January (SEASON_ROLLOVER), so "the U14A of 2026/27" is two different groups of boys. Team tables and a side's records stay by calendar year, or by the competition's own season.
@@ -128,10 +119,7 @@ Before the build, a map lists every caller of `age_band()`, `season_cutoff()`, `
 
 **Which mapping is right.** The figures follow the ECB's fast-bowling bands, which the ECB names by its own cut-off: a boy is in its U13 band if he was under 13 a few months before its season began. That is the same stage of growth as a boy under 13 on the day ours begins. So the like-for-like mapping is **new U-N to ECB U-N**, and today SCRBRD is one band stricter than the ECB for the boys who are 13, 15 and 16 on 1 January.
 
-**What is not certain**, and a person settles:
-- The ECB's figures above U16. Our table's note puts U16 in "the ECB's U17" band at 7 / 18; whether its U18 and U19 bands carry the same must be read from the published directive, not from this document.
-- Whether KZN schools follow the ECB's bands, CSA's (none published in what we hold) or their own. SCRBRD-114's A3 (no limit for open boys in a 1st XI) is unconfirmed.
-- The rulebook clauses beside a limit name bands in words written with the old meaning.
+**What is not certain**, and a person settles: the ECB's figures above U16 (our table's note puts U16 in "the ECB's U17" band; its U18 and U19 bands must be read from the published directive, not from this document); whether KZN schools follow the ECB's bands, CSA's (none published in what we hold) or their own (SCRBRD-114's A3 is unconfirmed); and the rulebook clauses beside a limit, which name bands in words written with the old meaning.
 
 **Until a person decides, the stricter one stands.** No child's limit moves in slice 1. A later migration (slice 1b) names each band it changes and is its own decision.
 
@@ -158,8 +146,6 @@ The cut-off is already a setting: `eligibility.age_on` in SCRBRD-114 (§1.2, §6
 - **What stays the platform's:** the boy's own group and the bowling limits (114 §6.2 says the same).
 - Until 114's phase 4 is built, the default is the only rule. That is right for the pilot.
 
----
-
 ## 2 · The boy's own age group
 
 **The ladder,** by his age on the season's day: 8 or younger is U9; then U10 to U19; 19 and 20 are U21; 21 and over is senior. There is no U20: cricket does not field one. Unknown date: no group, said plainly.
@@ -179,18 +165,15 @@ The cut-off is already a setting: `eligibility.age_on` in SCRBRD-114 (§1.2, §6
 
 **Never public:** his own group; a "playing up" or "over age" mark; the tell-apart mark by group; the moving-up list; any "youngest to …" record. An honour may say "U14A, 2027": that is the side. Past 18 the group is his own to show, not ours.
 
----
-
 ## 3 · The team: rule, rank, name
 
 ### 3.1 The key stays the code
 
 **`team_code` stays the key, with the name beside it.** The lead's instinct is right:
 
-1. `app_can()` compares it for equality on every decision. A typed name brings case, spaces, accents and look-alike letters into a permission check.
-2. Renaming a side would re-scope every assignment, honour, notice and membership pointing at it.
-3. Seven tables hold it under one closed list (db/09, a file that never moves). The list already admits U17 to U19 and twenty open sides; this design needs nothing wider.
-4. The code carries what software needs (the default rule, the rank). The name carries what people say.
+1. `app_can()` compares it for equality on every decision. A typed name brings case, spaces, accents and look-alike letters into a permission check, and renaming a side would re-scope every assignment, honour, notice and membership pointing at it.
+2. Seven tables hold it under one closed list (db/09, a file that never moves). The list already admits U17 to U19 and twenty open sides; this design needs nothing wider.
+3. The code carries what software needs (the default rule, the rank). The name carries what people say.
 
 A new table, one row per side a tenant fields: **(tenant, team code) → rule, name**. No row means today's behaviour.
 
@@ -228,8 +211,6 @@ Already in the code: the number of an open side, the letter of an age side. It o
 
 **The code is never read out of a name.** Permissions, scopes and eligibility read the code.
 
----
-
 ## 4 · Representative sides, and a real U17 school side
 
 **Refused today:** the sheet refuses any side above U16 because the fixture "does not say what level it is" (db/08); `isValidTeam('U17A', 'school')` is false and the picker does not offer it. The code list and the names-off switch already admit U17 to U19.
@@ -237,8 +218,6 @@ Already in the code: the number of an open side, the letter of an age side. It o
 **What opens a school's own U17 to U19 side (slice 3).** The trigger's worry was the calendar. Every fixture belongs to a tenant, and a tenant has a kind. For a tenant of kind school, the day is §1.3's and the rule answers for any number up to 19. `AGE_GROUPS.school` gains 17, 18, 19.
 
 **What opens a provincial side (slice 4),** none of it designed here: a union as a tenant fielding sides; a season across New Year with its competition's own day (unconfirmed); and a boy in his school's 1st XI and a province's U19 at once, with what the province may read of him (UNION_SELECTOR_FIND, consent). Until then it stays refused, in plain words.
-
----
 
 ## 5 · Clubs, later: only what slices 1 and 2 must not block
 
@@ -253,8 +232,6 @@ Already in the code: the number of an open side, the letter of an age side. It o
 
 Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a team.
 
----
-
 ## 6 · What moves
 
 **A school already on SCRBRD.**
@@ -267,14 +244,12 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 
 **Next year's side lists.** The Season screen and the December notice read the new rule. A boy with no date is listed first: he cannot be picked at all.
 
----
-
 ## 7 · Slices, smallest first
 
 | # | Slice | When | Tier |
 |---|---|---|---|
 | 1 | The age rule (§1): one migration, `teams.mjs`, the squad screen's words, the Season read. Bowling untouched; names-off carried; starts with 2027 | **before match 1** | Opus, after a map |
-| 1b | Bowling limits re-mapped, if a person confirms (Q3) | when confirmed | Opus |
+| 1b | Bowling limits re-mapped, if a person confirms (Q2) | when confirmed | Opus |
 | 2 | Own group past U16, and the team row: rule and name | after the pilot | Opus |
 | 2b | A boy's figures read by cricket year (§1.3 b) | after the pilot | Opus |
 | 3 | A school's own U17 to U19 sides | on a school's ask | Opus |
@@ -290,7 +265,7 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 - Every boy's names-off answer before and after: none from hidden to shown.
 - A 2026 sheet with a boy now "over" is not reported; a 2027 sheet is.
 - Unknown date refused; open side takes anyone; U17 side still refused; taking a boy off always allowed.
-- Falsification: put `<=` back and §1.2 goes red; move the day in §1.3's one place and the bowling comparison stays green (it does not read it) while the last column's rows change.
+- Falsification: put `<=` back and §1.2 goes red; move the day in §1.3's one place and the bowling comparison stays green, because it does not read it.
 
 **Walk, slice 1, at 390 wide.**
 - *The office:* Squad → add a boy born 14 June 2012 → the list names "U14A · too old: 14 on 1 January, so U15 this year"; she picks U15A. Settings → School → Season: boys over their side's group, each with a suggested side, none moved without a tap.
@@ -299,20 +274,15 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 
 **Proofs and walk, slice 2.** A name is refused when it reads as another side's code, repeats another's name or holds a player's name; a one-side coach is refused; a played match keeps the name of its day; search finds a side by either; no public response carries a boy's own group. Walk: the director names the `1XI` "First XI", sees it on the fixture list, the pad and the public page, renames it, and last week's scorecard still reads the old name.
 
----
-
 ## 8 · Questions for Kameel
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | A school boy's age group is read on 1 January and holds for the whole calendar year, Term 1 and Term 4, whatever the season is called? (Term 4 is not a second start; a grade stays together.) | Yes |
-| Q2 | "Under 15" is strict, so a boy born on 1 January is in the group above his year-mates; and the rule starts with the 2027 season, earlier sheets standing as judged? | Yes |
-| Q3 | No child's bowling limit changes in slice 1; limits are re-mapped only after a named person (the pilot school's director of cricket, or the union) confirms the bands? | Yes |
-| Q4 | Where names are switched off for an age group, the switch is carried up one group so no hidden name appears, and the office is told? | Yes |
-| Q5 | No per-school cut-off; a union that measures otherwise sets the day on its own competition? | Yes |
-| Q6 | `team_code` stays the key; a side's name sits beside it and is never used in a permission check? | Yes |
-| Q7 | Team names, own groups past U16, and reading a boy's figures by cricket year (2026/27) all wait until after the pilot; for clubs the age is read on the 1 January inside the season, until a union says otherwise? | Yes |
+| Q1 | A boy born on 1 January is in the group above his year-mates ("under 15" read strictly); and the rule starts with the 2027 season, earlier sheets standing as judged? | Yes |
+| Q2 | No child's bowling limit changes in slice 1; limits are re-mapped only after a named person (the pilot school's director of cricket, or the union) confirms the bands? | Yes |
+| Q3 | Where names are switched off for an age group, the switch is carried up one group so no hidden name appears, and the office is told? | Yes |
+| Q4 | No per-school cut-off; a union that measures otherwise sets the day on its own competition? | Yes |
+| Q5 | `team_code` stays the key; a side's name sits beside it and is never used in a permission check? | Yes |
+| Q6 | Team names and own groups past U16 wait until after the pilot; and for clubs the age is read on the 1 January inside the season, until a union says otherwise? | Yes |
 
-## 9 · What this does not reopen
-
-The closed list of team codes (db/09). The office alone correcting a date, and the held limit after it (REDATING). Nothing moving by the clock (SEASON_ROLLOVER §3). The bowling limits being the platform's, which a school may tighten and never loosen. A boy's own group being shown only as §2 says.
+**Not reopened:** the closed list of team codes (db/09); the office alone correcting a date, and the held limit after it (REDATING); nothing moving by the clock (SEASON_ROLLOVER §3); the bowling limits being the platform's.
