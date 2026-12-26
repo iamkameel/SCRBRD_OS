@@ -77049,7 +77049,10 @@ $m130$;
     PERFORM _as(_v212_id('jnhead')); PERFORM _assert(player_join_holds(K, C) IS NULL, '§223 (reads): two in the office, and he reads the pair');
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v238_sweep(7, '09:00'); PERFORM _assert(_v238_asked('jnhead') = 'nothing' AND _v238_asked('jntwo') LIKE '%join_decide 1 office%' AND _v238_asked('jnoff') NOT LIKE '%join%', format('§223 (asked): the principal %s, the second in the office %s', _v238_asked('jnhead'), _v238_asked('jntwo')));
-    PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = ANY (ARRAY[%L, %L]::uuid[]) AND role = ''schooladmin''', _v212_id('jntwo'), _v212_id('jnoff')));
+    -- She who asked has left the office: the one there now is asked, before the principal.
+    PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L AND role = ''schooladmin''', _v212_id('jnoff')));
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(a.role || '' '' || (a.person_id = %L), '','') FROM (SELECT o.why AS role, o.person_id FROM ask_joins(NULL) o WHERE o.school_id = %L) a', _v212_id('jntwo'), sch)) = 'office true', '§223 (asked): the principal is asked beside somebody of the office');
+    PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L AND role = ''schooladmin''', _v212_id('jntwo')));
     PERFORM _assert(_v243_decide('jnhead', j, N1, N1) = 'office_decides', '§223 (one): nobody in the office, and he decided');
     -- He is the one person in the office himself: he is not the principal of (1), and never the second to himself.
     PERFORM _v212_role('jnhead', 'schooladmin', sch); PERFORM _assert(_v212_sql(format('SELECT string_agg(role, '' '') FROM player_join_seconds(%L)', sch)) = 'office', '§223 (one): one person, twice');
@@ -77068,6 +77071,7 @@ $m130$;
 
     -- The undo: hers to ask, his to answer.
     PERFORM _assert(_v236_undo('jnhead', j, 'not_sure') = 'not_permitted' AND _v236_undo('jnhead', j, NULL) = 'nobody_asked' AND _v236_undo('jnoff', j, 'not_sure') = 'ok' AND _v236_undo('jnoff', j, NULL) = 'second_person', '§223 (one): the principal asked to undo, or she confirmed her own');
+    PERFORM _as(_v212_id('jnhead')); PERFORM _assert(player_join_holds(K, C) IS NULL AND identity_number_holds(K) IS NULL, '§223 (reads): the two records side by side are for a request to join, not for an undo');
     PERFORM _assert(_v243_joins('jnhead') = 'joined V236 Vusi Kept principal may', format('§223 (reads): the undo that waits for him: %s', _v243_joins('jnhead')));
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v238_sweep(0, '18:00'); PERFORM _assert(_v238_asked('jnhead') = 'join_undo 1 principal' AND _v238_reads('jnhead') LIKE 'A join of two records is to be undone. The office at V243 Small asked to undo a join of two records, and a second person must say yes or no. Open it on Today.%', format('§223 (asked): %s', _v238_reads('jnhead')));
