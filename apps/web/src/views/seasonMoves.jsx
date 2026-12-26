@@ -5,7 +5,8 @@ import { readLive } from "../lib/live.js";
 import { shortDate } from "../lib/cockpit.js";
 import { overBySide } from "../lib/seasonMoves.js";
 import { holdsCapability } from "../rbac/index.js";
-import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { useSideChoices } from "../lib/useSides.js";
 
 const line = (bad = false) => ({ fontFamily: D.body, fontSize: "13px", margin: 0, color: bad ? textOn(D.rose) : D.textSecondary, overflowWrap: /** @type {const} */ ("anywhere") });
 const box = () => ({ minHeight: "44px", padding: "9px 12px", background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.md, color: D.textPrimary, fontFamily: D.body, fontSize: T.role.control.fontSize });
@@ -29,7 +30,7 @@ function Boy({ boy, sides, onMoved }) {
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
         <select id={id} value={to} onChange={(e) => setTo(e.target.value)} data-testid={`season-to-${boy.id}`} style={{ ...box(), flex: "1 1 150px", minWidth: 0 }}>
           <option value="">Choose a side</option>
-          {sides.map((c) => <option key={c} value={c}>{teamLabel(c)}{boy.sides.length === 1 && boy.sides[0] === c ? " (suggested)" : ""}</option>)}
+          {sides.map((c) => <option key={c.code} value={c.code}>{boy.sides.length === 1 && boy.sides[0] === c.code ? `${teamLabel(c.code)} (suggested)` : c.label}</option>)}
         </select>
         <button type="button" className="pressBtn" disabled={busy || !to || to === boy.team} onClick={move} data-testid={`season-move-${boy.id}`}
           style={{ ...box(), padding: "8px 16px", fontWeight: 700, background: D.sky, color: inkOn(D.sky), border: "1px solid transparent", opacity: busy || !to || to === boy.team ? 0.45 : 1 }}>{busy ? "Moving…" : "Move him"}</button>
@@ -57,10 +58,10 @@ export function SeasonMoves({ schoolId, role }) {
       .then(([over, sheets, gaps]) => { if (!off) setData({ over: at(over), sheets: at(sheets), gaps: at(gaps) }); });
     return () => { off = true; };
   }, [schoolId, nonce]);
+  const codes = useSideChoices(schoolId);
   if (!data) return null;
   const sides = overBySide(data.over ?? []), mayMove = holdsCapability(role, "player.profile.manage");
   const noDate = (data.gaps ?? []).filter((g) => g.kind === "no_dob");
-  const codes = [...teamsForLevel("school")].sort(compareTeams);
   return (
     <section data-testid="season-moves" data-school={schoolId} aria-label="Season" style={{ marginTop: "12px", borderTop: `1px solid ${D.border}`, paddingTop: "12px", display: "grid", gap: "10px" }}>
       <h3 style={{ fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary, margin: 0 }}>Season</h3>

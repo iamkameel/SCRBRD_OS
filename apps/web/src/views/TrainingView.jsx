@@ -12,6 +12,7 @@ import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { api } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
+import { useSideChoices } from "../lib/useSides.js";
 import { Icon } from "../ui/icons.jsx";
 import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
 import { LOAD_NEEDS_STATUS, loadMarks, mayReadStatus, restrictedWords, trainingLoadOrder } from "../lib/loadChip.js";
@@ -81,6 +82,7 @@ function TrainingView({ role }) {
   const [addModal, setAddModal] = useState(false);
   const canEdit = holdsCapability(role,"team.manage");   // the training API writes under team.manage
   const [ns, setNs] = useState({ title:"", teamCode:"1XI", sessionType:"batting", date:"", time:"", durationMin:"90", venue:"Nets 1-3", notes:"" });
+  const nsSides = useSideChoices(ns.schoolId || drillSchools[0]?.id);
   const [nsSaid, setNsSaid] = useState("");
 
   const DRILLS_LIBRARY = [
@@ -233,7 +235,7 @@ function TrainingView({ role }) {
             options={drillSchools.map(s=>({value:s.id,label:s.name}))}/>}
           <Input label="Session Title" value={ns.title} onChange={(v)=>setNs(x=>({...x,title:v}))} placeholder="e.g. Pre-Match Batting Practice"/>
           <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"12px"}}>
-            <Select label="Team" value={ns.teamCode} onChange={(v)=>setNs(x=>({...x,teamCode:v}))} options={["1XI","U16A","U16B","U15A","U14A","U13A"]}/>
+            <Select label="Team" value={ns.teamCode} onChange={(v)=>setNs(x=>({...x,teamCode:v}))} options={nsSides.map((c)=>({value:c.code,label:c.label}))}/>
             <Select label="Type" value={ns.sessionType} onChange={(v)=>setNs(x=>({...x,sessionType:v}))} options={["batting","bowling","fielding","fitness","skills","technical"]}/>
             <Input label="Date" value={ns.date} onChange={(v)=>setNs(x=>({...x,date:v}))} type="date"/>
             <Input label="Time" value={ns.time} onChange={(v)=>setNs(x=>({...x,time:v}))} type="time"/>

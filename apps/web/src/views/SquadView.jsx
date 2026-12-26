@@ -18,6 +18,7 @@ import { RecordLoad } from "./loadentry.jsx";
 import { readStateFor } from "../lib/readState.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
+import { useSideChoices } from "../lib/useSides.js";
 import { sideSchool } from "../lib/sideSeason.js";
 import { holdsCapability } from "../rbac/index.js";
 import { injuredLine } from "../lib/injury.js";
@@ -43,7 +44,7 @@ import { clearAnswers, peekAnswers } from "../lib/cockpitNav.js";
 import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
 import { tooOldFor } from "../lib/seasonMoves.js";
-import { ageGroupOf, compareTeams, seasonInHand, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
+import { ageGroupOf, seasonInHand, teamLabel } from "@scrbrd/policy/teams";
 
 // An age the reader has (a date of birth on record and his to read): a card
 // with none says nothing about it, rather than a bare "y".
@@ -276,13 +277,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // offer, but a real school already fields). Age is an upper bound only —
   // ineligible options are named, never removed or disabled, because a
   // gifted boy playing up a band is normal cricket, not an error.
-  const teamOptions = useMemo(() => {
-    const codes = [...new Set([...teamsForLevel("school"), ...teams])].sort(compareTeams);
-    return codes.map((code) => {
-      const old = tooOldFor(npBornEffective, code, seasonInHand());
-      return { value: code, label: old ? `${teamLabel(code)} · ${old}` : teamLabel(code) };
-    });
-  }, [teams, npBornEffective]);
+  const npSides = useSideChoices(np.schoolId || addSchools[0]?.id, teams);
+  const teamOptions = useMemo(() => npSides.map(({ code, label }) => {
+    const old = tooOldFor(npBornEffective, code, seasonInHand());
+    return { value: code, label: old ? `${label} · ${old}` : label };
+  }), [npSides, npBornEffective]);
 
   const npTooOld = tooOldFor(npBornEffective, npTeam, npSeason);
 

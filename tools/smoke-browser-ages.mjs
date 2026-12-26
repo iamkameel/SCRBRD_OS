@@ -53,7 +53,9 @@ try {
     const side = form.getByLabel("Team");
     const options = await side.locator("option").allInnerTexts();
     ok("office: U14A, and why not", options.includes(ahead ? "U14A · too old next year: U15 from 1 January, though he may still play for it this December" : "U14A · too old: U15 this year"), options.join(" | "));
-    ok("office: U15A, plain", options.includes("U15A") && options.includes("U16A"));
+    // A side nobody is on yet says so (db/242), and says nothing of his age.
+    const plain = (/** @type {string} */ c) => options.some((o) => o === c || o === `${c} (not on your list yet)`);
+    ok("office: U15A, plain", plain("U15A") && plain("U16A"), options.join(" | "));
     await side.selectOption("U14A");
     ok("office: the same words under it when she picks it", await until(async () => (ahead ? /too old next year: U15 from 1 January, though he may still play for it this December\. You may still add him here, but no sheet of this side will take him from 1 January\./ : /too old: U15 this year/).test(await tid(page, "age-eligibility-note").innerText().catch(() => ""))));
     await side.selectOption("U15A");

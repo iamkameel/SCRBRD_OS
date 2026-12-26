@@ -228,5 +228,7 @@
   "237_redating_records.sql",
   "238_scrbrd_asks.sql",
   "239_first_aider.sql",
-  "240_age_rule.sql"
+  "240_age_rule.sql",
+  "241_school_added.sql",
+  "242_school_side.sql"
 ]

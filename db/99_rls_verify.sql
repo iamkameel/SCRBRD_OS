@@ -17302,7 +17302,11 @@ BEGIN
          || 'safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid),'
          -- db/213: safeguarding_union_phone() is dso_contacts()'s kind: the number his school's union
          -- publishes for safeguarding, which a closed account still reaches.
-         || 'safeguarding_share_open(uuid),safeguarding_union_phone(uuid),school_add_request_ask(text,text,text),scorebook_import_actors(uuid),'
+         || 'safeguarding_share_open(uuid),safeguarding_union_phone(uuid),school_add_request_ask(text,text,text),'
+         -- db/241: the platform owner's alone (identity_seal_refusal()), whose account no pupil holds. §221 (who) proves it.
+         || 'school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[],uuid),'
+         -- db/242: it refuses a pupil's account by name (person_is_pupil()), and says only whether he keeps the list. §222 (keeps) proves it.
+         || 'school_side_keeper(uuid),scorebook_import_actors(uuid),'
          -- db/195: scoring_sides() asks scoring_pen_can() where it asked app_can(); that is app_can()
          -- at the host, or the away pen, itself app_can() at the away school (scoring_away_pen_mine()),
          -- so the gate still closes it to a closed account. §172 (keeps) and (ended) prove it.
@@ -31662,6 +31666,36 @@ BEGIN
   RETURN v_close || E'\nThe fifteen slowest sections:\n' || v_out;
 END $v_summary$;
 -- └── Section timing ───────────────────────────────────────────────────
+
+-- ┌── db/241 (section 221) helpers ─────────────────────────────────────────
+/** A request, as somebody with no school wrote it. */
+CREATE OR REPLACE FUNCTION _v241_ask(p_name text, p_tag text DEFAULT 'aasks', p_days int DEFAULT 0) RETURNS uuid AS $$
+  INSERT INTO school_add_request (person_id, school_name, town, job, requested_at) VALUES (_v212_id(p_tag), p_name, 'V241 Town', 'sport', now() - make_interval(days => p_days)) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** Accepted by whoever is signed in: the reason, or `made`; and what it clashes with. */
+CREATE OR REPLACE FUNCTION _v241_accept(p_session uuid, p_request uuid, p_name text, p_email text, p_phoned boolean DEFAULT true, p_number text DEFAULT '033 555 0199', p_not uuid[] DEFAULT '{}', p_province text DEFAULT 'Gauteng', p_person uuid DEFAULT NULL) RETURNS text AS $$
+  SELECT coalesce(a.reason, 'made') || CASE WHEN a.reason = 'account_here' THEN ' ' || a.office_name ELSE '' END || coalesce(' ' || (SELECT string_agg(x ->> 'name', '+' ORDER BY x ->> 'name') FROM jsonb_array_elements(a.here) x), '')
+    FROM school_request_accept(p_session, p_request, p_name, p_province, p_phoned, p_number, 'V241 Clerk', p_email, p_not, p_person) a
+$$ LANGUAGE sql;
+/** Everything it writes, counted: a refusal leaves each as it was. */
+CREATE OR REPLACE FUNCTION _v241_all() RETURNS text AS $$
+  SELECT concat_ws(' ', (SELECT count(*) FROM school), (SELECT count(*) FROM school_start), (SELECT count(*) FROM app_user), (SELECT count(*) FROM role_assignment), (SELECT count(*) FROM role_request),
+    (SELECT count(*) FROM feature_grant), (SELECT count(*) FROM control_change), (SELECT count(*) FROM school_add_request WHERE state <> 'open'))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/241 (section 221) helpers ─────────────────────────────────────────
+
+-- ┌── db/242 (section 222) helpers ─────────────────────────────────────────
+/** The sides on a school's list, as they stand: a retired one with a minus. */
+CREATE OR REPLACE FUNCTION _v242_list(p_school uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(CASE WHEN x.retired_at IS NULL THEN '' ELSE '-' END || x.team_code || CASE WHEN x.added_by IS NULL THEN '' ELSE '*' END, ' ' ORDER BY x.team_code), 'none') FROM school_side x WHERE x.school_id = p_school
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v242_add(p_school uuid, p_codes text[]) RETURNS text AS $$ SELECT coalesce(a.reason, 'added ' || a.added) FROM school_side_add(p_school, p_codes) a $$ LANGUAGE sql;
+/** Retired, or what stands on it. */
+CREATE OR REPLACE FUNCTION _v242_retire(p_school uuid, p_code text) RETURNS text AS $$
+  SELECT CASE WHEN r.ok THEN 'retired' WHEN r.reason <> 'side_in_use' THEN r.reason ELSE concat_ws(' ', r.boys, (SELECT string_agg(x ->> 'name', '+' ORDER BY x ->> 'name') FROM jsonb_array_elements(r.people) x), (SELECT string_agg(x ->> 'opponent', '+' ORDER BY x ->> 'opponent') FROM jsonb_array_elements(r.fixtures) x)) END
+    FROM school_side_retire(p_school, p_code) r
+$$ LANGUAGE sql;
+-- └── db/242 (section 222) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
@@ -76949,6 +76983,186 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/240 (section 220) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§221 A school asked for becomes a school (db/241)');
+  --   (who)     the owner alone, his phone confirmed and touched just now: not a platform administrator, a school's office, a support hour, nor a tool with nobody named
+  --   (phone)   not without the tick, nor without a number he typed
+  --   (here)    one of much the same name is shown, and is another only when he names it
+  --   (barred)  an address switched off, stood down, a pupil's, or another school's: nothing is written
+  --   (whose)   an address with an account already is shown by the name on it, to nobody but him, and is the office only on his yes for that account; the yes is kept
+  --   (made)    the school, its office person, the answer, who phoned and the log, all together; nothing public, no other school's grant copied
+  --   (off)     every switch but the ones it keeps is off by its own row, with every platform default on; and stays so when one is turned on later
+  --   (twice)   the same request again makes nothing
+  --   (starts)  the owner sees whose office has not signed in, until it has; nobody else sees it
+  -- ┌── db/241 (section 221) ─────────────────────────────────────────
+  DECLARE
+    q uuid; q2 uuid; sc uuid; hil constant uuid := '11111111-1111-1111-1111-111111111111'; own uuid; plat uuid; off uuid; sup uuid; was text; t text; k text; n int;
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_role('aowner', 'superadmin', NULL), _v212_role('aplat', 'platformadmin', NULL), _v212_role('aoffice', 'schooladmin', hil), _v212_role('aoff', 'coach', hil), _v212_role('astood', 'coach', hil), _v212_role('akid', 'selfaccess', hil);
+    PERFORM _v212_do('INSERT INTO app_user (school_id, email, name, role) VALUES (NULL, ''v212.aasks@example.invalid'', ''V241 Asks'', ''none'')');
+    PERFORM _v212_do(format('UPDATE app_user SET active = false, school_id = NULL WHERE id = %L', _v212_id('aoff')));
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''boarding'', %L, true, ''V241: another school has it on'') ON CONFLICT (key, school_id) DO UPDATE SET granted = true, note = excluded.note', hil));
+    q := _v241_ask('Verify Alpha High School');
+
+    -- (who)
+    was := _v241_all();
+    PERFORM _assert((SELECT a.reason FROM school_request_accept(NULL, q, 'Verify Alpha', 'Gauteng', true, '033 555 0199', 'V241 Clerk', 'v241.clerk@example.invalid') a) = 'not_permitted', '§221 (who): nobody signed in');
+    own := _v212_in('aowner'); PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid') = 'not_confirmed', '§221 (who): the owner, no phone of his confirmed');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v212_key('aowner', 'superadmin', NULL, 'aoffice'), _v212_key('aplat', 'platformadmin', NULL, 'aowner'), _v212_key('aoffice', 'schooladmin', hil, 'aowner');
+    own := _v212_in('aowner'); PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid') = 'pass_first', '§221 (who): the owner, his phone not touched');
+    plat := _v212_fresh('aplat'); PERFORM _assert(_v241_accept(plat, q, 'Verify Alpha', 'v241.clerk@example.invalid') = 'not_permitted', '§221 (who): a platform administrator');
+    off := _v212_fresh('aoffice'); PERFORM _assert(_v241_accept(off, q, 'Verify Alpha', 'v241.clerk@example.invalid') = 'not_permitted', '§221 (who): a school''s office');
+    own := _v212_fresh('aowner');
+    PERFORM _assert(_v241_accept(off, q, 'Verify Alpha', 'v241.clerk@example.invalid') = 'not_permitted', '§221 (who): another person''s session');
+    PERFORM _assert((SELECT p.prosrc ~ 'identity_seal_refusal\(p_session\)' FROM pg_proc p WHERE p.proname = 'school_request_accept') AND (SELECT p.prosrc ~ 'app_support_access_id\(\) IS NOT NULL' AND p.prosrc ~ 'app_pad_scoped\(\)' FROM pg_proc p WHERE p.proname = 'identity_seal_refusal'),
+      '§221 (who): the check is not the one a support hour and a pad fail');
+
+    -- (phone), and the rest of what is typed
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid', false) = 'phone_first' AND _v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid', NULL) = 'phone_first', '§221 (phone): not ticked');
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid', true, '') = 'number_required' AND _v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid', true, '555 0199') = 'number_required', '§221 (phone): no number');
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v241.clerk@example.invalid', p_province => 'Natal') = 'province_required' AND _v241_accept(own, q, ' - ', 'v241.clerk@example.invalid') = 'name_required'
+      AND _v241_accept(own, q, U&'V\0435rify Alpha', 'v241.clerk@example.invalid') = 'name_letters' AND _v241_accept(own, q, 'Verify Alpha', 'nobody') = 'email_invalid', '§221 (phone): what else is asked');
+
+    -- (barred)
+    PERFORM _v212_do(format('INSERT INTO duty_suspension (duty_id, assignment_id, school_id, suspended_by, reason) SELECT (SELECT o.id FROM match_official o LIMIT 1), a.id, a.school_id, %L, ''V241 stood down'' FROM role_assignment a WHERE a.person_id = %L', _v212_id('aowner'), _v212_id('astood')));
+    FOREACH k IN ARRAY ARRAY['aoff', 'astood', 'akid'] LOOP
+      PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'V212.' || k || '@example.invalid') = 'account_barred', format('§221 (barred): %s', k));
+    END LOOP;
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v212.aoffice@example.invalid') = 'email_belongs_to_another_school' AND _v241_accept(own, q, 'Verify Alpha', 'v212.aowner@example.invalid') = 'not_yourself', '§221 (barred): another school''s, or his own');
+    PERFORM _assert(_v241_accept(own, _v241_ask('V241 Own', 'aowner'), 'V241 Own', 'v241.clerk@example.invalid') = 'own_request' AND _v241_accept(own, _v241_ask('V241 Old', 'aasks', 95), 'V241 Old', 'v241.clerk@example.invalid') = 'lapsed'
+      AND _v241_accept(own, gen_random_uuid(), 'Verify Alpha', 'v241.clerk@example.invalid') = 'no_such_request', '§221 (barred): a request that is not his to answer');
+    -- (whose): the one who asked has an account and no school, as any stranger may
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'V212.aasks@example.invalid') = 'account_here V241 Asks', '§221 (whose): not shown whose it is');
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha', 'v212.aasks@example.invalid', p_person => _v212_id('aplat')) = 'account_here V241 Asks', '§221 (whose): a yes for another account');
+    PERFORM _assert((SELECT a.office_name IS NULL AND a.office_id IS NULL FROM school_request_accept(own, q, 'Verify Alpha', 'Gauteng', true, '033 555 0199', 'V241 Clerk', 'v212.aoffice@example.invalid') a), '§221 (whose): another school''s person is named to him');
+    PERFORM _assert(_v241_all() = was, format('§221 (barred): a refusal wrote something: %s, and before %s', _v241_all(), was));
+
+    -- (made), with every platform default switched on
+    PERFORM _v212_do('UPDATE feature_flag SET enabled = true, reason = ''V241: on for everybody, but for this check'' WHERE NOT enabled AND NOT locked');
+    PERFORM _assert(_v241_accept(own, q, 'Verify Alpha High School', 'V241.Clerk@example.invalid') = 'made', '§221 (made): not made');
+    sc := _v212_sql('SELECT id FROM school WHERE name = ''Verify Alpha High School''')::uuid;
+    PERFORM _assert(_v212_sql(format($q$SELECT concat_ws(' ', c.code ~ '^[A-Z]{2,3}[0-9]*$', c.kind, c.province, c.born_confirm_only, s.phone_number, s.phoned_by = %L, u.email, u.school_id = c.id,
+        (SELECT string_agg(a.role, ',') FROM role_assignment a WHERE a.school_id = c.id), r.state, r.decided_by = s.phoned_by)
+      FROM school c JOIN school_start s ON s.school_id = c.id JOIN app_user u ON u.id = s.office_person JOIN school_add_request r ON r.id = s.request_id WHERE c.id = %L$q$, _v212_id('aowner'), sc))
+      = 't school Gauteng t 033 555 0199 t v241.clerk@example.invalid t schooladmin added t', '§221 (made): what was kept');
+    PERFORM _assert(_v212_sql(format('SELECT concat_ws('' '', bool_and(c.changed_by = %L), count(*) FILTER (WHERE c.kind = ''standing'' AND c.reason LIKE ''Phoned the school on 033 555 0199 first%%'' AND c.reason NOT LIKE ''%%account already%%''),
+        count(*) FILTER (WHERE c.kind = ''feature_grant'') = (SELECT count(*) FROM feature_flag f WHERE f.key <> ALL (school_starts_with()))) FROM control_change c WHERE c.school_id = %L', _v212_id('aowner'), sc)) = 't 1 t', '§221 (made): the log');
+    PERFORM _assert(_v212_sql(format('SELECT public_school_listed(%1$L) OR EXISTS (SELECT 1 FROM public_listing l WHERE l.school_id = %1$L) OR EXISTS (SELECT 1 FROM second_step_switch w WHERE w.school_id = %1$L)', sc)) = 'false', '§221 (made): it starts public');
+    -- (off)
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(f.key, '' '' ORDER BY f.key) FROM feature_flag f WHERE feature_enabled(f.key, %L, NULL)', sc)) = 'analytics competitions fields injuries leagues logistics officials skills sport_cricket staff training', '§221 (off): it starts with something else on');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM feature_flag f WHERE f.key IN (''lift_club'', ''boarding'', ''scorebook_import'', ''scorebook_reader'', ''workload_monitoring'', ''opposition'', ''family_list_links'', ''check_book'', ''broadcast'', ''scouting'') AND f.enabled AND NOT feature_enabled(f.key, %L, NULL)', sc)) = '10',
+      '§221 (off): the defaults were not on, so this proves nothing');
+    PERFORM _v212_do(format('UPDATE feature_grant SET granted = true, note = ''V241: the school asked for it'' WHERE key = ''scouting'' AND school_id = %L', sc)); PERFORM _assert(_v212_sql(format('SELECT feature_enabled(''scouting'', %L, NULL)', sc)) = 'true', '§221 (off): and cannot be granted');
+
+    -- (twice)
+    was := _v241_all(); PERFORM _assert(_v241_accept(own, q, 'Something Else', 'v241.other@example.invalid') = 'already' AND _v241_all() = was, '§221 (twice): made again');
+
+    -- (here)
+    q2 := _v241_ask('Verify Alpha Girls'); was := _v241_all();
+    PERFORM _assert(_v241_accept(own, q2, 'VERIFY  ALPHA GIRLS’ HIGH', 'v241.two@example.invalid') = 'seems_here Verify Alpha High School' AND _v241_all() = was, '§221 (here): not shown');
+    PERFORM _assert(_v241_accept(own, q2, 'Verify Alpha Girls'' High', 'v241.two@example.invalid', p_not => ARRAY[hil]) = 'seems_here Verify Alpha High School', '§221 (here): another school named instead');
+    PERFORM _assert(_v241_accept(own, q2, 'Verify Alpha Girls'' High', 'v241.two@example.invalid', p_not => ARRAY[sc]) = 'made', '§221 (here): he said it is another');
+    -- (whose), on his yes
+    k := _v241_ask('V241 Beta')::text;
+    PERFORM _assert(_v241_accept(own, k::uuid, 'V241 Beta', 'v212.aasks@example.invalid') = 'account_here V241 Asks' AND _v241_accept(own, k::uuid, 'V241 Beta', 'v212.aasks@example.invalid', p_person => _v212_id('aasks')) = 'made', '§221 (whose): his yes is not taken');
+    PERFORM _assert(_v212_sql(format('SELECT concat_ws('' '', s.office_named, s.office_yes_at IS NOT NULL, (SELECT count(*) FROM control_change c WHERE c.school_id = s.school_id AND c.kind = ''standing'' AND c.reason LIKE ''%%the owner said it is that person.''), (SELECT count(*) FROM school_start o WHERE o.office_yes_at IS NULL AND o.school_id = %L))
+      FROM school_start s WHERE s.request_id = %L', sc, k)) = 'V241 Clerk t 1 1', '§221 (whose): the yes was not kept');
+    PERFORM _assert(_v212_sql('SELECT count(DISTINCT c.code) FROM school c WHERE c.name LIKE ''Verify Alpha%''') = '2', '§221 (here): one code for two schools');
+
+    -- (starts)
+    PERFORM _assert((SELECT bool_and(x.no_dso) FROM school_starts() x), '§221 (starts): a new school has a safeguarding officer');
+    SELECT count(*) FILTER (WHERE x.school_id = sc), string_agg(x.office_email, ' ' ORDER BY x.office_email) INTO n, t FROM school_starts() x WHERE x.school_name LIKE 'Verify Alpha%';
+    PERFORM _assert(n = 1 AND t = 'v241.clerk@example.invalid v241.two@example.invalid', format('§221 (starts): the owner sees %s', t));
+    PERFORM _v212_do(format('INSERT INTO auth_session (user_id, device_id, epoch, expires_at) SELECT u.id, ''v241'', auth_epoch_of(u.id), now() + interval ''1 hour'' FROM app_user u WHERE u.email = ''v241.clerk@example.invalid'''));
+    SELECT string_agg(x.office_email, ' ') INTO t FROM school_starts() x WHERE x.school_name LIKE 'Verify Alpha%'; PERFORM _assert(t = 'v241.two@example.invalid', format('§221 (starts): she has signed in, and he sees %s', t));
+    PERFORM _v212_fresh('aplat'); SELECT count(*) INTO n FROM school_starts(); PERFORM _assert(n = 0, '§221 (starts): a platform administrator sees them');
+    PERFORM _v212_fresh('aoffice'); SELECT count(*) INTO n FROM school_starts(); PERFORM _assert(n = 0, '§221 (starts): a school''s office sees them');
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'school_start', 'SELECT') AND NOT has_table_privilege('scrbrd_app', 'school_start', 'INSERT'), '§221 (kept): the application reaches school_start');
+    BEGIN PERFORM _v212_do('UPDATE school_start SET phone_number = ''0000000000'''); RAISE EXCEPTION '§221 (kept): changed'; EXCEPTION WHEN check_violation THEN NULL; END;
+    BEGIN PERFORM _v212_do('UPDATE school_start SET office_person = NULL, office_named = ''Nobody'''); RAISE EXCEPTION '§221 (kept): a name changed'; EXCEPTION WHEN check_violation THEN NULL; END;
+    PERFORM _v212_do('UPDATE school_start SET office_person = NULL');  -- what erasing her account does
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/241 (section 221) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§222 The sides a school fields (db/242)');
+  --   (keeps)   the office, the director and the principal of that school, and nobody else, add and retire
+  --   (offers)  U9 to U16 with A to F, and 1st XI to 20th XI; several at once, all or none
+  --   (never)   a boy, a role or a coming fixture on a code nobody listed goes through, at either end, and the code joins by itself; so it does when the list cannot be written
+  --   (stands)  not retired while a boy, a coach or a coming fixture is on it, and the answer names them; a past fixture is nothing
+  --   (back)    a retired side something is put on comes back by itself; one brought back is the office's again
+  --   (reads)   whoever is enrolled at the school reads its codes, and no other school's
+  --   (asks)    a side that plays within the fortnight and has no coach: the director, else the office; not a side that has one
+  -- ┌── db/242 (section 222) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; far uuid; boy uuid; m uuid; k text; n int; hil constant uuid := '11111111-1111-1111-1111-111111111111';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V242 Home', 'v212-a42'), (gen_random_uuid(), 'V242 Away', 'v212-b42')$q$);
+    sch := _v212_school('a42'); far := _v212_school('b42');
+    PERFORM _v212_role('boffice', 'schooladmin', sch), _v212_role('bdos', 'directorofsport', sch), _v212_role('bhead', 'principal', sch), _v212_role('bmed', 'medical', sch), _v212_role('bfar', 'schooladmin', far);
+    PERFORM _assert(_v242_list(sch) = 'none' AND _v242_list(far) = 'none', '§222: a new school has a side');
+
+    -- (keeps), (offers)
+    PERFORM _v212_role('bcoach', 'coach', sch); PERFORM _assert(_v242_list(sch) = '1XI', format('§222 (never): a coach''s side: %s', _v242_list(sch)));
+    FOREACH k IN ARRAY ARRAY['bcoach', 'bmed', 'bfar'] LOOP
+      PERFORM _v212_in(k); PERFORM _assert(_v242_add(sch, ARRAY['U14A']) = 'not_permitted' AND _v242_retire(sch, '1XI') = 'not_permitted' AND (SELECT count(*) FROM school_side_list(sch)) = 0, format('§222 (keeps): %s', k));
+    END LOOP;
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _assert(_v242_add(sch, ARRAY['U14A']) = 'not_permitted', '§222 (keeps): nobody signed in');
+    PERFORM _assert(_v212_sql('SELECT p.prosrc ~ ''NOT app_pad_scoped'' AND p.prosrc ~ ''app_support_access_id\(\) IS NULL'' FROM pg_proc p WHERE p.proname = ''school_side_keeper''') = 'true', '§222 (keeps): a pad or a support hour');
+    PERFORM _v212_in('boffice'); PERFORM _assert(_v242_add(sch, ARRAY['U14A', 'U14B', 'U14C', 'U14A']) = 'added 3', '§222 (offers): the office');
+    PERFORM _v212_in('bdos'); PERFORM _assert(_v242_add(sch, ARRAY['2XI', 'U14A']) = 'added 1', '§222 (keeps): the director');
+    PERFORM _v212_in('bhead'); PERFORM _assert(_v242_add(sch, ARRAY['20XI', 'U9F']) = 'added 2', '§222 (keeps): the principal');
+    FOREACH k IN ARRAY ARRAY['U17A', 'U19', 'U14', 'U14G', '21XI', 'First', NULL] LOOP
+      PERFORM _assert(_v242_add(sch, ARRAY['U13A', k]) = 'side_not_offered', format('§222 (offers): %s', coalesce(k, 'nothing')));
+    END LOOP;
+    PERFORM _assert(_v242_add(sch, ARRAY[]::text[]) = 'side_required' AND _v242_list(sch) = '1XI 20XI* 2XI* U14A* U14B* U14C* U9F*' AND _v242_list(far) = 'none', format('§222 (offers): %s', _v242_list(sch)));
+
+    -- (never)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, ''V242 Boy'', ''U15D'', sa_today() - 4000)', sch));
+    boy := _v212_sql('SELECT id FROM player WHERE full_name = ''V242 Boy''')::uuid;
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U19B'' WHERE id = %L', boy));
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, status, sport, format, overs, created_at) VALUES (%L, ''3XI'', %L, ''U16F'', ''V242 Away'', now() + interval ''5 days'', ''scheduled'', ''cricket'', ''T20'', 20, now() - interval ''9 days'')', sch, far));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch))::uuid;
+    PERFORM _assert(_v242_list(sch) = '1XI 20XI* 2XI* 3XI U14A* U14B* U14C* U15D U19B U9F*' AND _v242_list(far) = 'U16F', format('§222 (never): %s, and %s', _v242_list(sch), _v242_list(far)));
+    PERFORM _v212_do('ALTER TABLE school_side ADD CONSTRAINT _v242_shut CHECK (team_code <> ''U12E'') NOT VALID');
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U12E'' WHERE id = %L', boy));
+    PERFORM _assert(_v212_sql(format('SELECT team_code FROM player WHERE id = %L', boy)) = 'U12E' AND _v242_list(sch) NOT LIKE '%U12E%', '§222 (never): the list could not be written, and the boy was refused or not moved');
+    PERFORM _v212_do('ALTER TABLE school_side DROP CONSTRAINT _v242_shut'); PERFORM _v212_do(format('UPDATE player SET team_code = ''U14A'' WHERE id = %L', boy));
+
+    -- (stands), (back)
+    PERFORM _v212_in('boffice');
+    PERFORM _assert(_v242_retire(sch, 'U14A') = '1' AND _v242_retire(sch, '1XI') = '0 V212 Bcoach' AND _v242_retire(sch, '3XI') = '0 V242 Away' AND _v242_retire(sch, 'U10A') = 'no_such_side', format('§222 (stands): %s; %s; %s', _v242_retire(sch, 'U14A'), _v242_retire(sch, '1XI'), _v242_retire(sch, '3XI')));
+    PERFORM _assert(_v242_retire(sch, 'U14C') = 'retired' AND _v242_retire(sch, 'U15D') = 'retired' AND _v242_retire(sch, 'U19B') = 'retired', '§222 (stands): nothing was on them'); PERFORM _assert(_v242_list(sch) LIKE '%-U14C*% -U15D -U19B %', format('§222 (stands): %s', _v242_list(sch)));
+    PERFORM _assert(_v242_add(sch, ARRAY['U14C', 'U19B']) = 'added 2', '§222 (back): not brought back'); PERFORM _assert(_v242_list(sch) LIKE '% U14C*%' AND _v242_list(sch) LIKE '% U19B*%', format('§222 (back): %s', _v242_list(sch)));
+    PERFORM _v212_in('bfar'); PERFORM _assert(_v242_retire(far, 'U16F') = '0 V242 Home', format('§222 (stands): the visiting side''s own fixture: %s', _v242_retire(far, 'U16F')));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U15D'' WHERE id = %L', boy)); PERFORM _assert(_v242_list(sch) LIKE '% U15D %', '§222 (back): a boy is on a retired side');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''5 days'' WHERE id = %L', m));
+    PERFORM _v212_in('boffice'); PERFORM _assert(_v242_retire(sch, '3XI') = 'retired', '§222 (stands): a fixture long past holds it');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''6 days'' WHERE id = %L', m)); PERFORM _assert(_v242_list(sch) LIKE '%-3XI%', '§222 (back): a past fixture brought it back');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() + interval ''5 days'' WHERE id = %L', m)); PERFORM _assert(_v242_list(sch) LIKE '% 3XI %', '§222 (back): its fixture is put off to a day to come');
+
+    -- (reads)
+    PERFORM _v212_in('bcoach'); SELECT count(*) FILTER (WHERE x.school_id = sch), count(*) FILTER (WHERE x.school_id <> sch) INTO n, k FROM school_side x; PERFORM _assert(n = 10 AND k = '0', format('§222 (reads): the coach reads %s and %s', n, k));
+    PERFORM _v212_in('bfar'); SELECT count(*) INTO n FROM school_side x WHERE x.school_id = sch; PERFORM _assert(n = 0, '§222 (reads): another school''s office');
+    PERFORM _v212_in('boffice'); SELECT string_agg(concat_ws(' ', l.team_code, l.boys, l.coaches ->> 0, l.next_on = sa_date(now() + interval '5 days')), ', ' ORDER BY l.team_code) INTO k FROM school_side_list(sch) l WHERE l.team_code IN ('1XI', '3XI', 'U15D');
+    PERFORM _assert(k = '1XI 0 V212 Bcoach, 3XI 0 t, U15D 1', format('§222 (reads): the list says %s', k));
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'school_side', 'INSERT, UPDATE, DELETE'), '§222 (reads): the application writes it');
+
+    -- (asks)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, status, sport, format, overs, created_at) VALUES (%1$L, ''1XI'', ''V242 Has one'', now() + interval ''6 days'', ''scheduled'', ''cricket'', ''T20'', 20, now() - interval ''9 days''), (%1$L, ''U14B'', ''V242 Later'', now() + interval ''20 days'', ''scheduled'', ''cricket'', ''T20'', 20, now() - interval ''9 days'')', sch));
+    PERFORM _v238_sweep(0);
+    PERFORM _assert(_v238_asked('bdos') LIKE '%side_coach 1 directorofsport%' AND _v238_times('boffice', 'side_coach') + _v238_times('bhead', 'side_coach') + _v238_times('bcoach', 'side_coach') = 0 AND _v238_asked('bfar') LIKE '%side_coach 1 schooladmin%', format('§222 (asks): the director %s, the visitors'' office %s', _v238_asked('bdos'), _v238_asked('bfar')));
+    PERFORM _assert(_v238_reads('bdos') LIKE '%A side has no coach. One side at V242 Home plays on % nobody coaches it on SCRBRD. Open School, Record, Sides and name a coach.%', format('§222 (asks): he reads %s', _v238_reads('bdos')));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''coach'', %L, ''3XI'')', _v212_id('bcoach'), sch));
+    PERFORM _v238_sweep(0, '09:00'); PERFORM _assert(_v238_asked('bdos') NOT LIKE '%side_coach%', '§222 (asks): named, and still asked');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/242 (section 222) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

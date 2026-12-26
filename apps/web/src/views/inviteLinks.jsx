@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
+import { useLive } from "../lib/live.js";
+import { sideChoices } from "../lib/schoolSides.js";
 import { qrMatrix, qrPath } from "../lib/qr.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { holdsAsHeld } from "../lib/held.js";
@@ -265,15 +267,18 @@ export function InvitePanel({ schoolId, schoolName = "your school", teams, team 
 export function InviteOffice({ role, players }) {
   const schools = schoolsWhere("team.invite");
   const [schoolId, setSchoolId] = useState(schools[0]?.id ?? null);
+  const { rows: listed } = useLive("school_sides", role);
   if (!schools.length) return <p data-testid="invite-no-school" style={lineSt()}>Your account holds no school to make links for.</p>;
   const school = schools.find((s) => s.id === schoolId) ?? schools[0];
   const mine = players.filter((p) => !p.school || p.school === school.id);
+  // Every side on the school's list (db/242), so a side with no boys yet can be sent its link.
+  const sides = sideChoices(listed, { school: school.id, extra: mine.map((p) => p.team), base: [] }).map((c) => c.code);
   return (
     <div style={{ display: "grid", gap: T.space.md }}>
       <p style={lineSt()}>One link for each side, to put in the team's WhatsApp group. It opens sign-up with the school and team filled in, and gives nobody access by itself.</p>
       {schools.length > 1 && <Select label="School" value={school.id} onChange={setSchoolId} options={schools.map((s) => ({ value: s.id, label: s.name }))}/>}
       <InvitePanel key={school.id} schoolId={school.id} schoolName={school.name} role={role} players={mine}
-        teams={[...new Set(mine.map((p) => p.team).filter(Boolean))].sort()}/>
+        teams={sides}/>
     </div>
   );
 }

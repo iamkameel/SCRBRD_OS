@@ -6133,6 +6133,57 @@ In this order:
    up, the old app reads the list of boys changing group and gets an error; no screen drew it.
 <!-- ── end db/240 ── -->
 
+<!-- ── db/241: a school asked for becomes a school ── -->
+#### A school asked for becomes a school (db/241)
+
+`db/241_school_added.sql`. Not pasted yet.
+
+- **The owner adds the school from its request** (Kameel, 26 Dec 2026), on Platform, School requests: he phones it, ticks
+  that he has, types the number he rang, and names its first office person. The school, that person's account and code,
+  the answer to the request and the log are written together or not at all. A platform administrator may only decline.
+- **His own phone must be confirmed and touched in the last fifteen minutes**, as for locking the numbers on file (db/238).
+  Until his phone is set up under Settings, Your phone, nobody can add a school.
+- **An address that has an account already is shown by the name on it,** and becomes the office only when the owner says it
+  is that person. His yes is kept, and is in the log.
+- **A new school starts closed.** Not on the public home page, no fixture published, no pupil named without his family's
+  yes. Every switch but the ones it keeps (`school_starts_with()`: cricket, injuries, staff, officials, grounds,
+  transport, training, skills, analytics, competitions, leagues) is written off for it by its own row, whatever the
+  platform's default is or becomes, so a switch added later starts off too. Grant them on Modules when the school asks.
+  Each is a line in the control log, so adding one school writes about twenty. The paste stops if a switch outside that
+  list is locked on for everybody.
+- **Platform shows a school whose office has not signed in yet**, with **Give a new code**, and whether it has named a
+  safeguarding officer. A code works for three days.
+- Nothing about a school that is here already changes. A school added by mistake is not removed from a screen: end its
+  office person's role on People, and the school stays, empty, and in the list people join from. The screen says so.
+- Its proof is db/99 §221 and `tools/smoke-browser-new-school.mjs`.
+
+In this order:
+
+1. **Paste it after db/240, as the schema owner, as one transaction**, as db/240 was. It can be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 241.
+<!-- ── end db/241 ── -->
+
+<!-- ── db/242: the sides a school fields ── -->
+#### The sides a school fields (db/242)
+
+`db/242_school_side.sql`. Not pasted yet. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
+
+- **The office, the director of sport and the principal keep one list of sides**, on School, Record: add several at once,
+  name a coach, retire a side nothing stands on, bring one back. Offered: U9 to U16 with A to F, and 1st XI onward.
+- **It refuses nothing that worked before.** The list decides nothing. A boy, a role or a coming fixture on a code that is
+  not on it goes through, and the code joins by itself, at the visiting school too. The paste fills it from the codes in use.
+- **Every place that picks a side offers the school's own first,** then what it offered before, marked as not on the list.
+- **SCRBRD asks for a coach** where a side plays within fourteen days and has none: the director, else the office, else the
+  principal, the next day and then weekly. The first sweep after the paste may ask about several.
+- Its proof is db/99 §222 and `tools/smoke-browser-sides.mjs`.
+
+In this order:
+
+1. **Paste it after db/241, as the schema owner, outside a match, as one transaction**, as db/240 was: it puts a trigger on
+   `player`, `role_assignment` and `match`. It can be pasted again. After it, db/238 and db/240 are not to be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 242.
+<!-- ── end db/242 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
