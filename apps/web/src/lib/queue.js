@@ -168,7 +168,7 @@ const HOUR = 3600e3;
  * @property {string | null} owner    a role word on the side, or "the office"
  * @property {Deadline | null} deadline
  * @property {string | null} age      "oldest 4 days" where the record has no deadline
- * @property {{kind: string, label: string, matchId?: string, school?: string, requestId?: string | null} | null} action   exactly one door
+ * @property {{kind: string, label: string, matchId?: string, team?: string | null, school?: string, requestId?: string | null} | null} action   exactly one door
  * @property {any[] | null} [items]   an adult's own clearance rows, for the register row only
  * @property {string} [read]      for a failed read: which
  * @property {string | null} [error]
@@ -495,7 +495,7 @@ export function fixtureRows({ match, gate, reads, now, errors = {} }) {
       // The one set (cockpit.js unanswered): the card's foot says the same number "to chase".
       const none = unanswered(readiness, team).length;
       if (none) rows.push(mk({ id: `${id}:S7`, rule: "S7", count: none, fact: `${none} ${none === 1 ? "has" : "have"} not answered`,
-        source: SOURCE.readiness, owner: sideOwner("S7", team), deadline: deadlineOf(deadlineAt("answers", match), now, base.start), action: go("side", "Open the side") }));
+        source: SOURCE.readiness, owner: sideOwner("S7", team), deadline: deadlineOf(deadlineAt("answers", match), now, base.start), action: { ...go("answers", "Open the answers"), team } }));
     }
     // S3 · on the sheet but may not play: counted by state (the physio's tier only for a reader who holds it).
     if (p.select && p.side && readiness) {
@@ -511,7 +511,7 @@ export function fixtureRows({ match, gate, reads, now, errors = {} }) {
     if (p.select && reads.squad && isSoon(match, now)) {
       const n = reads.squad.filter((/** @type {any} */ r) => r.side === gate.end && !r.twelfth).length;
       if (n < SIDE) rows.push(mk({ id: `${id}:S6`, rule: "S6", count: n, fact: n === 0 ? "The sheet is empty" : `${n} named · a side needs ${SIDE}`,
-        source: SOURCE.squad, owner: sideOwner("S6", team), deadline: deadlineOf(deadlineAt("sheet", match), now, base.start), action: go("side", "Open the side") }));
+        source: SOURCE.squad, owner: sideOwner("S6", team), deadline: deadlineOf(deadlineAt("sheet", match), now, base.start), action: go("pick", "Pick the side") }));
     }
     // The signals' own rules run over the same reads for S1, S8, S9 and S10: their words, their gates.
     const weather = reads.weatherRows ? reads.weatherRows.find((/** @type {any} */ w) => w.matchId === match.id) ?? null : null;

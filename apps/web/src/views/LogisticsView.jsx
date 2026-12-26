@@ -74,7 +74,10 @@ function LogisticsView({ role, section = null, onNav }) {
   // a field the match never had.
   // a bus that is on before one that was called off.
   const tripFor = (id) => TRIPS.find(t=>t.matchId===id&&t.state!=="cancelled") ?? TRIPS.find(t=>t.matchId===id) ?? null;
-  const upcomingTransport = MATCHES.filter(m=>tripFor(m.id));
+  // The soonest first, and a trip leaves the list the day after its match: last month's buses are not upcoming.
+  const since = today.getTime() - 86400000;
+  const upcomingTransport = MATCHES.filter(m=>tripFor(m.id)&&!(new Date(m.startsAt).getTime()<since))
+    .sort((a,b)=>String(a.startsAt??"").localeCompare(String(b.startsAt??"")));
 
   return (
     <div className="os-page">
@@ -91,7 +94,7 @@ function LogisticsView({ role, section = null, onNav }) {
               onChanged={()=>setNonce(n=>n+1)}/>
           )}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"12px",marginBottom:"20px"}}>
-            <KPICard label="Upcoming Away Trips" value={fig(upcomingTransport.length)} icon="bus" color={D.sky}/>
+            <KPICard label="Upcoming Trips" value={fig(upcomingTransport.length)} icon="bus" color={D.sky}/>
             {/* Counted from the staff list, so only for a reader of it: "0" to anybody else would be untrue. */}
             {STAFF.length>0&&<KPICard label="Drivers Available"   value={STAFF.filter(s=>s.role==="driver"&&s.active).length} icon="user" color={D.lime}/>}
             <KPICard label="Vehicles In Service" value={fig(VEHICLES.filter(v=>v.active).length)} icon="van" color={D.teal}/>

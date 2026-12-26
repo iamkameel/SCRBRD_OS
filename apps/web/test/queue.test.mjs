@@ -247,11 +247,11 @@ group("A fixture's rows: counts, each with its source, owner, the queue's clock 
   const by = (rule) => g.rows.filter((r) => r.rule === rule);
   ok("the rows come in the fixed order S7, S3, S6, S1, O4 (S8), S10, S9, O5: nothing ranked", rulesOf(g) === "S7,S3,S3,S6,S1,O4,S10,S9,O5", rulesOf(g));
   ok("S7 is a count in the source's words: '4 have not answered'", by("S7")[0]?.fact === "4 have not answered" && by("S7")[0].count === 4);
-  ok("...its source is the side read, its owner the side's coach or team manager (derived from the capability), its door the side",
-     by("S7")[0].source === "the side read" && by("S7")[0].owner === "the U15A coach, assistant coach or team manager" && by("S7")[0].action.kind === "side" && by("S7")[0].action.matchId === SAT.id, by("S7")[0]);
+  ok("...its source is the side read, its owner the side's coach or team manager (derived from the capability), its door the answers themselves, on Team",
+     by("S7")[0].source === "the side read" && by("S7")[0].owner === "the U15A coach, assistant coach or team manager" && by("S7")[0].action.kind === "answers" && by("S7")[0].action.team === "U15A" && by("S7")[0].action.matchId === SAT.id, by("S7")[0]);
   ok("S3 is two counts, never a name: '1 restricted boy on the sheet' and '1 marked unavailable on the sheet'", by("S3").map((r) => r.fact).join("|") === "1 restricted boy on the sheet|1 marked unavailable on the sheet", by("S3").map((r) => r.fact));
   ok("...its owner is the selector (derived: the team roles that hold team.select)", by("S3")[0].owner === "the U15A coach or team manager", by("S3")[0].owner);
-  ok("S6: '7 named · a side needs 11', the sheet read", by("S6")[0].fact === "7 named · a side needs 11" && by("S6")[0].source === "the sheet read");
+  ok("S6: '7 named · a side needs 11', the sheet read", by("S6")[0].fact === "7 named · a side needs 11" && by("S6")[0].source === "the sheet read" && by("S6")[0].action.kind === "pick");
   ok("S1 is the signals' own sentence, 'lifts not counted' for a reader who holds no lift capability, on the trip's clock",
      by("S1")[0].fact === "Bus seats 4 · 7 named (lifts not counted)" && by("S1")[0].deadline.words === "by the bus's departure (Sat 06:30)" && by("S1")[0].deadline.clock === "bus", by("S1")[0]);
   ok("O4 (S8's rule): 'No scorer on record for 10 Oct', the office's, to the first ball; the conditions are the organiser's",
@@ -260,7 +260,7 @@ group("A fixture's rows: counts, each with its source, owner, the queue's clock 
   ok("O5: the answers to ask again, the only on-record trace of a move", by("O5")[0].fact === "Moved: 2 answers to ask again" && by("O5")[0].source === "the side read");
   ok("the group counts its open rows (not the information): 8 to resolve, nothing failed", g.open === 8 && g.failed === 0 && g.line === "8 to resolve" && !g.clear, [g.open, g.line]);
   ok("every row has one door or none, and the doors are the design's: side, bus, duties, conditions, fixture",
-     g.rows.every((r) => r.action === null || ["side", "bus", "duties", "conditions", "fixture"].includes(r.action.kind)));
+     g.rows.every((r) => r.action === null || ["side", "answers", "pick", "bus", "duties", "conditions", "fixture"].includes(r.action.kind)));
   ok("the group names the fixture, ours first", g.label === "U15A v Kearsney" && g.start === SAT_AT);
 }
 

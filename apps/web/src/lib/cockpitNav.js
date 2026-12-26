@@ -27,3 +27,11 @@ export const peekCoach = () => pending;
 
 /** The note has been acted on. */
 export function clearCoach() { pending = null; }
+
+/** @type {{ matchId: string, team: string | null } | null} */
+let squad = null;
+/** Open Team on this side, about this fixture: who has answered, and who has not. @param {string} matchId @param {string | null} team */
+export function requestAnswers(matchId, team) { squad = { matchId, team }; }
+/** What Team was asked to open on, without taking it. */
+export const peekAnswers = () => squad;
+export function clearAnswers() { squad = null; }

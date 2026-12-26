@@ -351,6 +351,11 @@ try {
   // ══ 2 · The doors ═══════════════════════════════════════════════════════
   group("A row's exact next action opens the right screen");
   await tid(d.page, `queue-open-${A}:S7`).click({ timeout: 4000 });
+  await tid(d.page, "squad-lead").waitFor({ timeout: 15000 }).catch(() => {});
+  ok("the unanswered row opens Team on THAT fixture (A, Kearsney), with the boys to chase", await tid(d.page, "os-main").getAttribute("data-page") === "squad"
+     && /QA Kearsney XI/.test(await inner(d.page, "squad-lead")) && /^Chase \d+$/.test(await inner(d.page, "squad-lead-action")), await inner(d.page, "squad-lead"));
+  await queue(d.page);
+  await tid(d.page, `queue-open-${A}:S3:restricted`).click({ timeout: 4000 });
   await d.page.waitForFunction(() => document.querySelector('[data-testid="mc-coach"]'), null, { timeout: 15000 }).catch(() => {});
   const mv = await inner(d.page, "match-view");
   ok("the side row opens THAT fixture's Coach tab (A, Kearsney)", await tid(d.page, "mc-coach").count() === 1 && /QA Kearsney XI/.test(mv) && !/QA Michaelhouse/.test(mv), mv.slice(0, 200));
