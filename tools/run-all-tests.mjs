@@ -497,9 +497,11 @@ const SUITES = [
   // batter first; undo in words; dot and 1 the biggest keys; the haptic tick.
   ["pad-feel", "apps/web/test/pad-feel.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The talking pad (SCRBRD-043): the words for every kind of event, from the
-  // fold; undo and a corrected ball; no name, ever; and a voice that is this
-  // phone's own or none, and harmless when it is broken.
+  // fold; undo and a corrected ball; no name, ever; and a recorded voice that is
+  // harmless when it is missing or broken.
   ["ball-talk", "apps/web/test/ball-talk.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // ...and every line it can say has its recordings, none of them a name.
+  ["voice-clips", "apps/web/test/voice-clips.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The Shot step's Runs only (16 Dec 2026): two taps to the outcome, Basic
   // Scoring's ball byte for byte, no placement; and a live fixture's honest
   // opening ("Opening … v …", Try again) in place of the start screen.

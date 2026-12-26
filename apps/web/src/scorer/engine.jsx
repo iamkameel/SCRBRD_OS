@@ -3573,7 +3573,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             const act={
               "pad-basic-scoring":()=>{toggleBasic();close();},
               "pad-pro-mode":()=>{setUiMode(m=>m==="pro"?"focus":"pro");setActiveTab("score");close();},
-              "pad-say":()=>{if(talk.on)talk.choose("taps",inn);else if(talk.hasVoice())talk.choose("voice",inn);else{close();setModal("sound");}},
+              "pad-say":()=>talk.choose(talk.on?"taps":"voice",inn),
               "pad-display":()=>{close();setModal("display");},
               "pad-captains":()=>{close();setModal("captains");},
               "pad-play-stopped":()=>{close();setModal("stop");},
@@ -3597,7 +3597,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             };
             return padMenuGroups({inn,superOver:isSuperOver(inn),stopped:!!stopped,demo,practice:practiceMode,pilot:pilotMode,
               fixture:fixtureLive&&!checkBook,bookFlagged,keeper:keeperNow?.name??null,offStrike:inn?.striker&&inn.nonStriker?foldName(inn,inn.nonStriker,"the other batter"):null,suspensions:suspensions.length,overCall:!!calls.over,oneMoreBall:!!calls.oneMore,
-              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint,say:{on:talk.on,voice:talk.hasVoice()}}).map(g=>(
+              basic:basic&&uiMode==="focus",pro:uiMode==="pro",basicHint,say:{on:talk.on,trouble:talk.trouble}}).map(g=>(
               <MenuSection key={g.title} title={g.title}>
                 {g.items.map(it=>(
                   <MenuItem key={it.id} testid={it.id} label={it.label} hint={it.hint} checked={it.checked}
@@ -3636,7 +3636,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
                 {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
-                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
+                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} loading={talk.loading} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the

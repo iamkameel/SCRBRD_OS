@@ -2,7 +2,8 @@
  * The pad's tap sounds: made on the phone (Web Audio), no file, nothing
  * fetched. One soft tick for a ball in the book, and three that can be told
  * apart without looking: a boundary rises, a wicket falls low and longer, an
- * undo falls short and high.
+ * undo falls short and high. The recorded words (voice.js) play through the
+ * same sound.
  *
  *   - A phone lets a page make a sound only from a touch, and for a finger
  *     that is the finger coming up, not going down. `wakeSound()` runs at both,
@@ -23,12 +24,12 @@ export const SOUNDS = Object.freeze({
 });
 const LATE_MS = 300, SLEEP_MS = 30_000;
 
-/** @type {{ctx: any, quiet: any, last: {at: number, clock: number} | null}} */
-const phone = { ctx: null, quiet: null, last: null };
+/** @type {{ctx: any, quiet: any, last: {at: number, clock: number} | null, until: number}}  `until`: when the last tap falls quiet, on its clock */
+const phone = { ctx: null, quiet: null, last: null, until: 0 };
 
 function drop() {
   const old = phone.ctx;
-  phone.ctx = null; phone.last = null;
+  phone.ctx = null; phone.last = null; phone.until = 0;
   try { old?.close?.()?.catch?.(() => {}); } catch { /* gone already */ }
 }
 
@@ -69,6 +70,32 @@ function sound(ctx, { ms, wave, loud, notes }, after = 0) {
   osc.connect(gain); gain.connect(ctx.destination);
   osc.start(t); osc.stop(end);
   phone.last = { at: Date.now(), clock: ctx.currentTime };
+  phone.until = Math.max(phone.until, end);
+}
+
+/**
+ * The phone's sound, for the words (voice.js): the same one the taps play
+ * through, so whatever lets a tap be heard lets a word be. `run` is given it
+ * and the moment the last tap falls quiet; `no` is called instead when the
+ * browser refuses, or takes longer than `late` ms to wake.
+ * @param {(ctx: any, from: number) => void} run  @param {{late: number, no: () => void}} opts
+ */
+export function withSound(run, { late, no }) {
+  try {
+    wakeSound();
+    const ctx = phone.ctx;
+    if (!ctx) { no(); return; }
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      try { run(ctx, Math.max(ctx.currentTime + 0.02, phone.until)); phone.last = { at: Date.now(), clock: ctx.currentTime }; } catch { no(); }
+    };
+    if (ctx.state === "running") { go(); return; }
+    // A refusal is often no answer at all, so the wait has an end of its own.
+    setTimeout(() => { if (!done) { done = true; no(); } }, late);
+    ctx.resume?.()?.then?.(go)?.catch?.(() => {});
+  } catch { no(); }
 }
 
 /** One sound now, or none. @param {keyof typeof SOUNDS} kind */
