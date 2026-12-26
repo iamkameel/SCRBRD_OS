@@ -20,7 +20,7 @@ Below: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then 
 
 **Undo**, beside **Dot**, takes back your last choice, then the last ball.
 
-Sound: top speaker, **Taps** or **Taps and voice** (first on wifi).
+Sound: the speaker, **Taps** or **Taps and voice** (first on wifi).
 
 ## The sync pill (top of the screen)
 

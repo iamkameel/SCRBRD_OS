@@ -881,7 +881,7 @@ function CustomBatEntry({onSend:sendIn,people=[],side=[],inAlready=[]}){
         <input value={name} onChange={e=>setName(e.target.value)} placeholder="Player name…" aria-label="Player name"
           style={{flex:1,minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
             color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,fontWeight:500,padding:"10px 14px"}}
-          onKeyDown={e=>{if(e.key==="Enter"&&name.trim()){
+          onKeyDown={e=>{if(e.key==="Enter"&&name.trim()){/* The rest of this press is not the next control's: closing the sheet gives the keyboard back to the button that opened it, and Enter then pressed that. */ e.preventDefault();
             // The sheet closes on this keydown and focus goes back to the key that opened it
             // (the Wicket key, after a wicket): the rest of this key press would press it.
             e.preventDefault();onSend(name.trim());}}}/>
@@ -1317,7 +1317,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             style={{flex:1,minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
               color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,fontWeight:500,padding:"10px 14px"}}
             onFocus={e=>e.target.style.borderColor=D.amber+"66"} onBlur={e=>e.target.style.borderColor=D.border}
-            onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim()))bowlTyped(name.trim());}}/>
+            onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim())){e.preventDefault();bowlTyped(name.trim());}}}/>
           <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&bowlTyped(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
         {asking(name.trim())&&<WhichOfTheName name={name.trim()} people={people} side={(bowlingSquad||[]).map(entry)} may={canBowl} onPick={onConfirm}/>}

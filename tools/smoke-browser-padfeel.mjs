@@ -561,7 +561,7 @@ try {
   await tap("key-undo");
   ok("...and takes it back", sameBook(await agree("three steps: the wrong six gone"), right));
   await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(500);
-  await tap("pad-approach");
+  await tap("pad-approach"); await tap("step-2");
   const wheel = await tid("wagon-field").first().boundingBox();
   await tid("wagon-field").first().click({ position: { x: wheel.width * 0.7, y: wheel.height * 0.4 }, timeout: 4000 });
   await page.waitForTimeout(500);

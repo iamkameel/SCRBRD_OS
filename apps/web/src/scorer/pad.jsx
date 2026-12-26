@@ -740,9 +740,10 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
   }, [held]);
   const go = (n) => { setBack(n < step); setStep(n); };
   useStepBack(root, basic ? 1 : step, () => go(step - 1));
-  // Focus goes with the step, and a screen reader hears its name. Not on the first draw.
+  // Focus goes with the step, and a screen reader hears its name. Not on the first draw. Where a banner has left the page
+  // longer than the screen, that brings the step clear of the board and the foot; otherwise nothing moves.
   const drawn = useRef(step);
-  useEffect(() => { if (drawn.current !== step) { drawn.current = step; space.current?.focus({ preventScroll: true }); } }, [step]);
+  useEffect(() => { if (drawn.current !== step) { drawn.current = step; space.current?.focus({ preventScroll: document.documentElement.scrollHeight <= innerHeight + 1 }); } }, [step]);
   // The second half of a double tap lands where the first did, on the next step's key. It is not a choice.
   const last = useRef({ x: -99, y: -99, t: -SECOND_MS, on: false });
   const touched = (e) => { last.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false }; };

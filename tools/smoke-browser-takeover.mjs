@@ -325,6 +325,10 @@ async function fieldClear(page, label) {
     ok(`${label}, ${w}×${h}: ...and stepping back to the shot puts the page where the ball began`,
        (await tid(page, "one-pad").getAttribute("data-step")) === "1" && Math.abs((await page.evaluate(() => scrollY)) - y0) <= 1,
        `scrollY ${await page.evaluate(() => scrollY)}, began at ${y0}`);
+    // The place and the shot are still chosen: Undo takes back one, then the other, and the next size starts a new ball.
+    for (let k = 0; k < 2; k++) { await tid(page, "key-undo").click({ timeout: 3000 }); await page.waitForTimeout(300); }
+    ok(`${label}, ${w}×${h}: ...and Undo takes back the place, then the shot, and no ball`,
+       (await tid(page, "one-pad").getAttribute("data-ball")) === "new" && (await serverLog()).length === before);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
