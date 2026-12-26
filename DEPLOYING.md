@@ -5936,6 +5936,38 @@ In this order:
 **To go back,** put the older API and app back. The strips stay, and nobody reads them.
 <!-- ── end db/234 ── -->
 
+<!-- ── db/237: re-dating a boy, the records ── -->
+#### What answers for a corrected date of birth (db/237)
+
+`db/237_redating_records.sql`. Not pasted yet. The design is `docs/design/REDATING.md` §7, the last slice.
+
+- **The family's pack.** `born_corrections_pack(player, school, held)` gives "Corrections to his date of
+  birth": when, both dates, the reason as written, what was seen, what followed. Never who did it. A line
+  the information officer holds back is left out by its code. The schema owner's alone, as the rest of
+  `tools/access-request-pack.sql` is.
+- **The audit log** says three more things under "Dates of birth": "Reopened a link after a correction",
+  "Left a link ended", "Withdrew from a team sheet after a correction". No date, no parent's name, never
+  the reason. It names past ones too, from the day db/188 was pasted.
+- One new function; `audit_log()` is patched in place, over db/230's body only. No table, capability, role
+  or policy changes, and nothing on record is rewritten.
+- Its proof is db/99 §217, and the walk `dob-gaps`, which runs the pack itself.
+
+In this order:
+
+1. **Paste it after db/234, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It needs nothing of db/235 or db/236. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 237. An older API runs on the
+   pasted schema unchanged. The app does not change.
+3. **`tools/access-request-pack.sql`** from this commit on needs the paste. If a family asks before it,
+   run the file as it was at the commit before.
+
+**To count first** (read only): `select count(*) from player_born_change where was is not null and became
+is distinct from was;` is how many corrections a pack could carry, and `select what, settled_how, count(*)
+from player_born_change_item group by 1, 2;` is what the log will name.
+
+**To go back,** put the older API back. The three lines stay in the log, and nothing else reads the function.
+<!-- ── end db/237 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

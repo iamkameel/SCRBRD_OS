@@ -28,12 +28,17 @@
  *      save does and writes nothing; the family's and the boy's day; the
  *      coach's sheet; bowling limits held until the office's tap; a duty
  *      held by a closed pupil's account reads so to the office alone
+ *   8. db/237: the family's access-request pack, run as SCRBRD runs it
+ *      (tools/access-request-pack.sql), carries each correction with its
+ *      reason and no staff name, less a line held back; the audit log says
+ *      what followed, to the principal and not to a coach, never the reason
  *
  *   node tools/migrate.mjs --reset --seed
  *   node tools/smoke-dob-gaps.mjs
  */
 import { sealedNumber, walkKeys } from "./walk-keys.mjs";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { bornFromSaId } from "@scrbrd/policy/sa-id";
 import { majorityOn as majorityOf, correctedWords, shortDay } from "@scrbrd/policy/date-of-birth";
@@ -545,6 +550,32 @@ try {
   ok("...and his date stands", (await q(`select to_char(born,'YYYY-MM-DD') b from player where id = $1`, [P_U13]))[0].b === "2011-04-07");
   ok("the refusals wrote nothing to his record of changes",
      (await q(`select count(*)::int n from player_born_change where player_id = $1 and how = 'correction'`, [P_U13]))[0].n === 0);
+
+  // ── db/237: what answers for a correction afterwards ──
+  group("db/237: the family's pack and the audit log");
+  const PACK = readFileSync(new URL("./access-request-pack.sql", import.meta.url), "utf8");
+  const TITLE = "Corrections to his date of birth";
+  const packOf = async (boy, school, held = []) => (await q(PACK.replace("<his id>", boy).replace("<asker''s account id, or empty>", "")
+    .replace("<the school''s id>", school).replace("'{}'::text[] held", `'{${held.join(",")}}'::text[] held`))).filter((r) => r.part === TITLE).map((r) => r.line);
+  const lines = await packOf(ADULT, HIL);
+  const office = (await q(`select name from app_user where id = $1`, [REGISTRAR]))[0]?.name;
+  ok("the pack carries his correction: both dates, the reason as written, what was seen, what followed",
+     lines.length === 4 && /^[0-9a-f]{8}\.1 changed from .+ to .+$/.test(lines[0]) && lines[1].endsWith(`.2 the reason, as written: ${WHY}`)
+       && /\.3 what was seen: /.test(lines[2]) && /\.4 what followed: .*and the office reopened it/.test(lines[3]), JSON.stringify(lines));
+  ok("...and no name of who corrected it", !!office && !lines.join(" ").includes(office), office);
+  const less = await packOf(ADULT, HIL, [lines[1]?.split(" ")[0]]);
+  ok("a line held back is absent, and the other three stay", less.length === 3 && !less.join(" ").includes(WHY)
+     && JSON.stringify(less) === JSON.stringify(lines.filter((_, i) => i !== 1)), JSON.stringify(less));
+  ok("...a code that is no line of his stops the pack", await packOf(ADULT, HIL, ["00000000.2"]).then(() => false, (e) => /no line of his/.test(e.message)));
+  const WES = (await q(`select school_id from app_user where email = $1`, ["registrar.wes@example.invalid"]))[0]?.school_id;
+  ok("another school's pack carries none of it", !!WES && WES !== HIL && (await packOf(ADULT, WES)).length === 0);
+  const said = await auditOf(principal);
+  for (const action of ["Reopened a link after a correction", "Withdrew from a team sheet after a correction"]) {
+    ok(`the principal reads "${action}", by whom and about a pupil`, said.some((r) => r.action === action && r.actor === office && r.subjectKind === "pupil"),
+       JSON.stringify(said.map((r) => [r.action, r.actor, r.subject])).slice(0, 600));
+  }
+  ok("...never the reason", !JSON.stringify(said).includes(WHY));
+  ok("...and a coach reads none of it", (await auditOf(coach)).length === 0);
 
 } catch (e) {
   fail++; console.log("\n  ✗ threw:", e.message);

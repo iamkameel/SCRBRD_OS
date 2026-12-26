@@ -30191,7 +30191,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'Its user.role.assign half reads the staff list; its guardian.link.manage half still asks app_can().',
      'assignment_subject.assignment_subject_read:95508578573a69b72c6335ff935f169a'),
     ('named', 'A listing of who holds which role: held. audit_log()''s safeguarding rows are not in it for anybody.',
-     'assignment_suspended:47dc99eb781121713612f94e1dc90dca official_conflict:75e910f4a80b3d8a35d9a2946e087806 audit_log:652d181d98f2eb4a2ebe1f632e6f89a3'),
+     'assignment_suspended:47dc99eb781121713612f94e1dc90dca official_conflict:75e910f4a80b3d8a35d9a2946e087806 audit_log:08349d137a1f68285bc2f9885cd0acd1'),
     ('named', 'An address put right (db/230): it asks account_address_refusal() before it reads anything, and again once the row is its own; that asks app_can(''user.invite''). account_address_checks() is asked by it and by the preview alone, after that.',
      'account_address_correct:2b501211e8ac6df92937ed03b9b89513 account_address_checks:bcb6b88854bb8983fefda8b8d577bd12'),
     ('named', 'Recording a new injury never waits for the step: a refusal, then an id. injury_review_record() asks for itself.',
@@ -31306,6 +31306,26 @@ BEGIN
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v234_dots(p_n integer) RETURNS text AS $$ SELECT coalesce(jsonb_agg('{"t": "run"}'::jsonb), '[]')::text FROM generate_series(1, p_n) $$ LANGUAGE sql IMMUTABLE;
 -- └── db/234 (section 214) helpers ─────────────────────────────────────────
+
+-- ┌── db/237 (section 217) helpers ─────────────────────────────────────────
+-- What the family's pack carries of his corrections, as the owner who runs it: "code line", a line each.
+CREATE OR REPLACE FUNCTION _v237_pack(p_boy uuid, p_school uuid, p_held text[] DEFAULT '{}') RETURNS text AS $$
+  SELECT coalesce(string_agg(substr(c.code, 10) || ' ' || c.line, E'\n'), '') FROM born_corrections_pack(p_boy, p_school, p_held) c
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- The code of line p_n of his latest correction.
+CREATE OR REPLACE FUNCTION _v237_code(p_boy uuid, p_n int) RETURNS text AS $$
+  SELECT left(c.id::text, 8) || '.' || p_n FROM player_born_change c WHERE c.player_id = p_boy AND c.how <> 'confirmed' ORDER BY c.at DESC LIMIT 1
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v237_items(p_boy uuid) RETURNS uuid[] AS $$
+  SELECT array_agg(i.id) FROM player_born_change_item i WHERE i.player_id = p_boy
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- What the caller's audit log says followed for him, oldest first: "action|actor|subject|detail".
+CREATE OR REPLACE FUNCTION _v237_followed(p_boy uuid, p_school uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(concat_ws('|', a.action, a.actor, a.subject_kind, a.subject, a.detail), E'\n' ORDER BY a.at, a.action), '')
+    FROM audit_log(p_school, ARRAY['dob'], NULL, NULL, NULL, 200) a
+   WHERE a.key IN (SELECT 'dob:' || x || ':followed' FROM unnest(_v237_items(p_boy)) x)
+$$ LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp;
+-- └── db/237 (section 217) helpers ─────────────────────────────────────────
 
 -- ┌── db/222 (section 202) helpers ──────────────────────────────────────
 -- Umpires and a scorer on a match. Its people are §190's kind (_v212_role(), every tag
@@ -75448,6 +75468,114 @@ $m130$;
     PERFORM _assert(_v234_choose('stman', f, ln) = 'no_such_strip/false' AND _v234_choose('stman', f, aw) = 'no_such_strip/false' AND _v234_choose('stman', rug, s1) = 'not_cricket/false' AND _v234_choose('stman', gen_random_uuid(), s1) = 'no_such_match/false', '§214 (fits): a lane, another school''s strip, a rugby match, or none');
   END;
   -- └── db/234 (section 214) ─────────────────────────────────────────
+
+  -- ┌── db/237 (section 217) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§217 Re-dating a boy, slice 5: what answers for a correction (db/237)');
+  --   (closed)  the application may not ask for the pack's lines, and the function reads as its caller
+  --   (pack)    the two dates, the reason as written, what was seen, what followed; and no staff name, no
+  --             parent's name, no date a link ends, nor why one was left ended
+  --   (held)    a line the information officer holds back is absent and the other three stay; a code that is
+  --             no line of his stops the pack
+  --   (only)    a first date and a confirmation are no correction
+  --   (log)     the three events, in words, by whom and about whose initials; no date and never the reason
+  --   (readers) a coach, a parent and another school's office read none of them
+  --   (moved)   his new school's office reads no old school's reasons: not in its pack, its list or its log
+  DECLARE
+    HIL uuid := '11111111-1111-1111-1111-111111111111'; WES uuid := '22222222-2222-2222-2222-222222222222';
+    REG uuid := '88888888-0000-0000-0000-00000000000c'; WESOFF uuid := '88888888-0000-0000-0000-00000000000d';
+    COACH uuid := '88888888-0000-0000-0000-000000000004'; OWNER uuid := '88888888-0000-0000-0000-000000000022';
+    WHY constant text := 'Verify 217: his birth certificate, brought in by his aunt';
+    LEFT_WHY constant text := 'Verify 217: she asked us to leave it';
+    D16 date := (sa_today() - make_interval(years => 16, months => 6))::date; D18 date := (sa_today() - make_interval(years => 18, months => 6))::date;
+    D13 date := make_date(extract(year FROM sa_today() + 20)::int - 13, 1, 1);   -- thirteen on 1 January of the fixture's year
+    a record; z record; b uuid; c uuid; f uuid; v text; w text; r record; k int; staff text; mum text; one text; two text;
+  BEGIN
+    staff := _v212_sql(format('SELECT name FROM app_user WHERE id = %L', REG));
+    -- (closed)
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'born_corrections_pack(uuid,uuid,text[])', 'EXECUTE')
+                    AND _v212_sql($q$SELECT NOT p.prosecdef AND NOT has_function_privilege('public', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = 'born_corrections_pack(uuid,uuid,text[])'::regprocedure$q$)::boolean,
+                    '§217 (closed): the application, or anybody, may ask for the pack''s lines');
+    BEGIN PERFORM count(*) FROM born_corrections_pack(REG, HIL); PERFORM _assert(false, '§217 (closed): it answered the application');
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+    -- (pack) One boy whose mother's link had ended, reopened; another's left ended.
+    SELECT * INTO a FROM _v188_stage_ended('packed');
+    SELECT * INTO z FROM _v188_stage_ended('leftso');
+    PERFORM _as(REG);
+    PERFORM _assert(_v237_followed(a.boy, HIL) = '' AND _v237_pack(a.boy, HIL) ~ 'had ended by the old date, and waits for the office', '§217 (log): before anybody has acted: ' || _v237_followed(a.boy, HIL));
+    SELECT x.ok, x.reason INTO r FROM born_link_reopen(_v188_item(a.boy, 'link_to_reopen')) x;
+    PERFORM _assert(r.ok, '§217 (stage): reopened: ' || coalesce(r.reason, ''));
+    SELECT x.ok, x.reason INTO r FROM born_item_settle(_v188_item(z.boy, 'link_to_reopen'), 'left_ended', LEFT_WHY) x;
+    PERFORM _assert(r.ok, '§217 (stage): left ended: ' || coalesce(r.reason, ''));
+    v := _v237_pack(a.boy, HIL);
+    PERFORM _assert(v ~ format('^1 changed from %s to %s\n2 the reason, as written: Verify 188: birth certificate seen\n3 what was seen: nothing was ticked\n4 what followed: .*a parent''s link had ended by the old date, and the office reopened it(;|$)',
+                               to_char(D18, 'FMDD Mon YYYY'), to_char(D16, 'FMDD Mon YYYY')), '§217 (pack): ' || v);
+    w := _v237_pack(z.boy, HIL);
+    PERFORM _assert(w ~ 'and the office left it ended' AND position(LEFT_WHY IN w) = 0, '§217 (pack): left ended: ' || w);
+    -- A boy too old for the side whose sheet names him, with what was seen; his reason as the office wrote it.
+    b := _v188_boy('sheet217', D13, 'U14A'); f := _v188_fixture('U14A', now() + interval '20 days', 'Pack');
+    PERFORM _v188_mum(b, 'sheet217', sa_today() - 400, 'popia-2026-01');
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%L, %L, ''home'')', f, b));
+    PERFORM _as(REG);
+    SELECT x.ok, x.reason INTO r FROM player_born_correct(b, (D13 - interval '2 years')::date, WHY, 'birth_certificate') x;
+    PERFORM _assert(r.ok AND _v188_sheet(f, b) = 'withdrawn', '§217 (stage): the sheet: ' || coalesce(r.reason, _v188_sheet(f, b)));
+    w := _v237_pack(b, HIL);
+    PERFORM _assert(position('2 the reason, as written: ' || WHY IN w) > 0 AND position('3 what was seen: a birth certificate' IN w) > 0
+                    AND position('he was taken off a team sheet, being too old for that side' IN w) > 0, '§217 (pack): ' || w);
+    mum := _v212_sql(format('SELECT name FROM app_user WHERE id = %L', a.mum));
+    v := v || _v237_pack(z.boy, HIL) || w;
+    PERFORM _assert(length(staff) > 3 AND length(mum) > 3 AND position(staff IN v) = 0 AND position(REG::text IN v) = 0 AND position(mum IN v) = 0
+                    AND NOT EXISTS (SELECT 1 FROM regexp_split_to_table(staff, '\s+') q WHERE length(q) > 2 AND q <> 'Verify' AND v ~* ('\m' || q || '\M')),
+                    format('§217 (pack): it names somebody (%s, %s): %s', staff, mum, v));
+    PERFORM _assert(position(_v212_sql(format('SELECT to_char(g.valid_until, ''FMDD Mon YYYY'') FROM assignment_subject g WHERE g.id = %L', z.link)) IN v) = 0, '§217 (pack): it gives the day a link ended: ' || v);
+
+    -- (held)
+    one := _v237_pack(b, HIL, ARRAY[_v237_code(b, 2)]);
+    PERFORM _assert(position(WHY IN one) = 0 AND one !~ '(^|\n)2 ' AND one ~ '^1 changed from .*\n3 what was seen: a birth certificate\n4 what followed: ', '§217 (held): ' || one);
+    two := _v237_pack(b, HIL, ARRAY[_v237_code(b, 1), _v237_code(b, 4)]);
+    PERFORM _assert(two = '2 the reason, as written: ' || WHY || E'\n3 what was seen: a birth certificate', '§217 (held): two: ' || two);
+    FOREACH v IN ARRAY ARRAY[_v237_code(b, 5), _v237_code(a.boy, 2), 'the reason'] LOOP
+      BEGIN PERFORM _v237_pack(b, HIL, ARRAY[v]); PERFORM _assert(false, format('§217 (held): %s is no line of his, and the pack came out whole', v));
+      EXCEPTION WHEN raise_exception THEN PERFORM _assert(SQLERRM LIKE 'born_corrections_pack: no line of his%', '§217 (held): ' || SQLERRM); END;
+    END LOOP;
+
+    -- (only)
+    c := _v188_boy('only217', D16, 'U16A');
+    PERFORM _as(REG); PERFORM player_born_confirm(c);
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(how, '' '' ORDER BY at) FROM player_born_change WHERE player_id = %L', c)) = 'owner confirmed' AND _v237_pack(c, HIL) = '',
+                    '§217 (only): ' || _v237_pack(c, HIL));
+    PERFORM _v188_owner_born(c, D16 - 1);
+    PERFORM _assert(_v237_pack(c, HIL) ~ '^1 changed from .*\n2 no reason was written down\n3 what was seen: nothing was ticked\n4 ', '§217 (only): the owner''s own: ' || _v237_pack(c, HIL));
+
+    -- (log)
+    PERFORM _as(REG);
+    PERFORM _assert(_v237_followed(a.boy, HIL) = format('Reopened a link after a correction|%s|pupil|V R Packed|{}', staff), '§217 (log): ' || _v237_followed(a.boy, HIL));
+    PERFORM _assert(_v237_followed(z.boy, HIL) = format('Left a link ended|%s|pupil|V R Leftso|{}', staff), '§217 (log): ' || _v237_followed(z.boy, HIL));
+    PERFORM _assert(_v237_followed(b, HIL) = format('Withdrew from a team sheet after a correction|%s|pupil|V R Sheet217|{}', staff), '§217 (log): ' || _v237_followed(b, HIL));
+    SELECT string_agg(to_jsonb(x)::text, ' ') INTO v FROM audit_log(HIL, ARRAY['dob'], now() - interval '1 day', NULL, NULL, 200) x;
+    PERFORM _assert(position(WHY IN v) = 0 AND position(LEFT_WHY IN v) = 0 AND position('Verify 188' IN v) = 0, '§217 (log): a reason is on it');
+
+    -- (readers)
+    FOREACH c IN ARRAY ARRAY[COACH, a.mum, WESOFF] LOOP
+      PERFORM _as(c);
+      PERFORM _assert(_v237_followed(a.boy, HIL) = '' AND _v237_followed(b, HIL) = '', format('§217 (readers): %s reads %s', c, _v237_followed(a.boy, HIL)));
+    END LOOP;
+
+    -- (moved)
+    PERFORM set_config('app.user_id', '', true); PERFORM _v172_move(b, WES);
+    PERFORM _as(WESOFF);
+    PERFORM _assert(_v237_pack(b, WES) = '' AND (SELECT count(*) FROM player_born_changes(b)) = 0 AND _v237_followed(b, WES) = '',
+                    format('§217 (moved): his new school''s: %s, %s rows, %s', _v237_pack(b, WES), (SELECT count(*) FROM player_born_changes(b)), _v237_followed(b, WES)));
+    PERFORM _as(OWNER);   -- who may read both schools' logs: each says only its own
+    PERFORM _assert(_v237_followed(b, HIL) <> '' AND _v237_followed(b, WES) = '', format('§217 (moved): Hilton''s log says %s, Westville''s %s', _v237_followed(b, HIL), _v237_followed(b, WES)));
+    PERFORM _as(WESOFF);
+    SELECT x.ok, x.reason INTO r FROM player_born_correct(b, D13, 'Verify 217: Westville''s own words', 'passport') x;
+    v := _v237_pack(b, WES);
+    PERFORM _assert(r.ok AND position('Westville''s own words' IN v) > 0 AND position('aunt' IN v) = 0 AND (SELECT string_agg(x.reason, ' ') FROM player_born_changes(b) x) = 'Verify 217: Westville''s own words', '§217 (moved): ' || coalesce(r.reason, v));
+    PERFORM _assert(_v237_pack(b, HIL) = w, '§217 (moved): the school that made it answers for it as before: ' || _v237_pack(b, HIL));
+    PERFORM _as(REG);
+  END;
+  -- └── db/237 (section 217) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

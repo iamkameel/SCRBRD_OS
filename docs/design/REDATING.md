@@ -1,6 +1,6 @@
 # What re-dating a boy changes: the design (slices 2 to 5)
 
-**Status:** decided. Written by Fable, 2 Dec 2026; Kameel answered the five questions in §9 on 2 Dec 2026: "All as recommended". It replaces the design of 25 Nov, its slice 2 addendum and its slice 4 audit, which were lost with a container on 30 Nov. Kameel's answers were kept on the Build Board; this document is rebuilt to agree with every one (§8) and with what is live (db/172, db/173, db/176, db/177). Where the rebuilt text could not be made certain from the answers and the code, it is a question in §9 and nothing is chosen.
+**Status:** decided. Written by Fable, 2 Dec 2026; Kameel answered the five questions in §9 on 2 Dec 2026: "All as recommended". It replaces the design of 25 Nov, its slice 2 addendum and its slice 4 audit, which were lost with a container on 30 Nov. Kameel's answers were kept on the Build Board; this document is rebuilt to agree with every one (§8) and with what is live (db/172, db/173, db/176, db/177). **Live:** slices 1 to 4 (db/172, db/173, db/176, db/177, db/188, db/190, db/206), on production. **Built, waiting to be pasted:** slice 5 (§7, db/237), the last. Where the rebuilt text could not be made certain from the answers and the code, it is a question in §9 and nothing is chosen.
 
 **Section numbers the code cites are kept:** §3.2 (guardian links) and §3.5 (the log), and the question numbers Q2 to Q10 of the 25 Nov card.
 
@@ -227,7 +227,12 @@ Stamp; seat; health; cache; `adult_on()` into the doors; db/99. Opus.
 
 **Scope.** What answers for a correction afterwards.
 
-**24 Dec 2026:** the records of slices 2 to 4 (backlog, this document) are up to date, and DEPLOYING carries the paste notes for db/206. The access-request pack's section, the audit log's event names and this slice's db/99 proofs are not built.
+**24 Dec 2026:** the records of slices 2 to 4 (backlog, this document) are up to date, and DEPLOYING carries the paste notes for db/206.
+
+**26 Dec 2026: built (db/237).** The pack's section is `born_corrections_pack()`, read by `tools/access-request-pack.sql`: each correction is four lines with a code each (the two dates, the reason, what was seen, what followed), and the information officer holds back a line by its code. It carries the corrections made at the school that answers. The three events are in `audit_log()`, under "Dates of birth". db/99 §217 proves both.
+
+- **Minimising** is not built, so its line is in ACCOUNT_LIFECYCLE §6.5.
+- **GUARDIAN_TERMS, checked, not edited.** Its trace row 36 ("the record through the office, with evidence") is what db/172 and db/188 do. Row 35 (a copy of his record, asked for in writing) now takes in the corrections and their reasons. No sentence is untrue, and no new version is needed.
 
 - **Access-request pack:** a section "Corrections to his date of birth": when, both dates, the reason as written, what was seen, what followed. The information officer's hold-back applies per line. The office person's name is not in the pack.
 - **Audit log:** names the new events ("Reopened a link after a correction", "Left a link ended", "Withdrew from a team sheet after a correction"), under §3.5's readers. Never the reason.
