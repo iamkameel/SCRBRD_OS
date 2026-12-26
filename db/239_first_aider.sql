@@ -785,7 +785,7 @@ BEGIN
     CONTINUE WHEN v_off AND l.match_id::text || l.school_id = ANY (v_said);  -- both of a school's: said once
     PERFORM first_aider_gone(l.id, CASE WHEN v_off THEN 'First-aiders on SCRBRD are off at the school now.'
       WHEN l.for_day <> sa_date(m.starts_at) THEN l.full_name || ' was put down for another day, before this match was moved.'
-      WHEN NOT first_aider_certified(l.id) THEN l.full_name || ' has no first-aid certificate on record that covers this match, so he can''t be its first-aider.'
+      WHEN NOT first_aider_certified(l.id) THEN l.full_name || ' has no first-aid certificate on record that covers this match, so can''t be its first-aider.'
       ELSE l.full_name || ' can''t be first-aider for this match now.' END);
     v_said := v_said || (l.match_id::text || l.school_id); n := n + 1;
   END LOOP;
@@ -807,7 +807,7 @@ BEGIN
   IF v_how IS NULL THEN RETURN 'not_permitted'; END IF;
   IF l.taken_off_at IS NOT NULL THEN RETURN 'already'; END IF;
   UPDATE match_first_aider x SET taken_off_at = now(), taken_off_by = app_user_id(), taken_off_how = v_how WHERE x.id = l.id;
-  PERFORM first_aider_gone(l.id, l.full_name || CASE v_how WHEN 'left' THEN ' has said he is leaving.' WHEN 'safeguarding' THEN ' was taken off by the safeguarding officer.' ELSE ' was taken off.' END);
+  PERFORM first_aider_gone(l.id, l.full_name || CASE v_how WHEN 'left' THEN ' has left.' WHEN 'safeguarding' THEN ' was taken off by the safeguarding officer.' ELSE ' was taken off.' END);
   PERFORM first_aid_log('take_off', ARRAY[l.id, l.match_id], ARRAY[v_how], l.school_id);
   IF v_how = 'safeguarding' THEN
     FOR r IN UPDATE match_first_aider x SET taken_off_at = now(), taken_off_by = app_user_id(), taken_off_how = v_how FROM match m
@@ -829,7 +829,7 @@ BEGIN
   UPDATE match_first_aider x SET put_right_at = now(), put_right_by = app_user_id()
    WHERE x.school_id = l.school_id AND x.taken_off_how = 'safeguarding' AND x.put_right_at IS NULL AND (x.email = l.email OR x.person_id = l.person_id);
   PERFORM first_aid_send(array_remove(first_aid_staff(l.school_id, NULL, NULL, ARRAY['directorofsport', 'sportsadmin']), app_user_id()), l.school_id, l.id, NULL, 'A first-aider can be put on again',
-                         'The safeguarding officer says ' || l.full_name || ' can be put on as first-aider again. He is down for no match until you put him on.', 'medium');
+                         'The safeguarding officer says ' || l.full_name || ' can be put on as first-aider again, and is down for no match until you do that.', 'medium');
   PERFORM first_aid_log('put_right', ARRAY[l.id], ARRAY['line'], l.school_id);
   RETURN 'done';
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -955,7 +955,7 @@ BEGIN
        AND NOT app_pad_scoped() AND app_support_access_id() IS NULL AND NOT first_aider_certified(x.id) FOR UPDATE OF x;
     IF l.id IS NOT NULL THEN
       UPDATE match_first_aider x SET gone_told_at = now() WHERE x.id = l.id;
-      PERFORM first_aider_gone(l.id, l.full_name || ' has no first-aid certificate on record that covers this match, so he can''t be its first-aider.');
+      PERFORM first_aider_gone(l.id, l.full_name || ' has no first-aid certificate on record that covers this match, so can''t be its first-aider.');
     ELSIF EXISTS (SELECT 1 FROM match_first_aider x WHERE x.match_id = p_match AND x.person_id = app_user_id() AND x.taken_off_at IS NULL) AND NOT app_pad_scoped() AND app_support_access_id() IS NULL THEN
       PERFORM first_aid_watch(p_match, NULL);
     END IF;
