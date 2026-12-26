@@ -17284,6 +17284,9 @@ BEGIN
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
          || 'my_lifts(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+          -- db/236: player_join_may_decide() asks player_born_office() and app_can('guardian.link.manage'); app_user_id()
+          -- only tells the asker from the decider, and stamps who. §216 (two) proves it.
+          || 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean),'
          || 'player_return(uuid,date,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
@@ -30195,7 +30198,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'An address put right (db/230): it asks account_address_refusal() before it reads anything, and again once the row is its own; that asks app_can(''user.invite''). account_address_checks() is asked by it and by the preview alone, after that.',
      'account_address_correct:2b501211e8ac6df92937ed03b9b89513 account_address_checks:bcb6b88854bb8983fefda8b8d577bd12'),
     ('named', 'Recording a new injury never waits for the step: a refusal, then an id. injury_review_record() asks for itself.',
-     'injury_write_refusal:1b62a11cbf4975ac6c113f8fef1c1186 injury_record:d460c5ed8f1d07c8713cb4429e478866'),
+     'injury_write_refusal:def6d8e42501c9853585f0fdbb497b21 injury_record:d460c5ed8f1d07c8713cb4429e478866'),
     ('named', 'Raising a concern never waits for the step: it answers a reference, and opens nothing.',
      'safeguarding_concern_raise:a58c1b92db6e1feb390331ac21f7fe41 safeguarding_authority_held:abcda61ca1b6f7d5640d2f4f9fd26dc7
       safeguarding_upward_held:d624220b9ebe58beef61022d8b38bb7d'),
@@ -30210,7 +30213,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'What the step hides from the caller: yes or no. No title, name or id.',
      'second_step_hides_notice:9349c72c974d2bb905f3af2a85aae032'),
     ('named', 'Answers yes and no, and the initials rule, for the public pages, which nobody signs in to.',
-     'public_name_facts:371a6a574c770980398380af78461b06'),
+     'public_name_facts:c721303411d3179d74052c627d578475'),
     ('named', 'player_born_office() asks for the office: which links and consents a corrected date of birth touches.',
      'born_followups:ce5b3f7b983ee66965e62841257d8b0e born_item_settle:c225de0b173f409a4accb32dc59b9e15 born_link_reopen:1da9a47a4de50ab92f0af2913cd34b4c
       born_links_to_review:f20a252c74253f60611ace30e5048df2 player_born_correct_preview:728c99e705a3232c8e3709f49e80a807'),
@@ -30220,6 +30223,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
      'passport_union_list:4864bbe2b1767570292078469fc24ede'),
+    ('named', 'player_born_office() asks for the office, or the functions of a join that ask it call these: whether a parent is linked, and who wrote an entry, never what it says (db/236).',
+     'player_join_check:cee73914e6c1af985fedceab948bc43b player_joins:06832ae08549c6cdc6845829b9dbc7ca player_linked:3d73fe00e255e9efd5a52132596606fc'),
+    ('named', 'public_name_facts() (db/155) as it was, asked by it alone: the facts a public page is drawn from (db/236).',
+     'public_name_facts_own:ccdaff38f049a4c4c65b47408ed48d4a'),
     ('named', 'player_born_office() asks for the office: how many parents a record has, for two under one number to be read side by side (db/232).',
      'identity_number_holds:0fe6191712cf58daa27fc701bcd33f42'),
     ('named', 'Three counts of a boy''s links, and nobody''s name.',
@@ -30247,9 +30254,9 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       scouting_consent_set:a353a663e67bb5d393aaebee4f0745ea family_register_claim:7799c3f2388f63f10c9a22406d1f9310
       born_corrected_on:3ae3c6053c0ff719b2da7e289f1681aa'),
     ('named', 'Ends a record of a boy who came off hurt (db/226): injury_write_refusal() asks app_can() for medical.write first, and the director''s way reads no guarded record.',
-     'hurt_off_end:1a3fb24397c66145c8d2d49bb744f897'),
+     'hurt_off_end:f67ae34b7fe01f63093d321dde860cee'),
     ('trigger', 'Writes a notice, or counts serious injuries for one: the capability it names says who may read it.',
-     'notify_injury:3c59819bd5edc75570fb669497239279 injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
+     'notify_injury:f895430ed2b7880f76e668216ae159df injury_serious_watch:c0266da33737dde11d834ed6ae31f5a9'),
     ('trigger', 'Tells a parent and the principal of a new link, or files an officer''s read of a log under its safeguarding name (db/210).',
      'guardian_link_told:c06bf0a6fc25d68cb2b82fea72323976 access_log_dso_filed:9273fd84237b4e5b14152a9606896ce7'),
     ('trigger', 'A withdrawn note takes its shared copy back with it (db/208).',
@@ -30295,7 +30302,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
      'hurt_off_carers:bbc33d3c920229db2c6f602042d01ed5 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
-     'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
+     'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:105c2d3054527ca13694d2b10df4700b
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
       guardian_signin_boys:629d2766869edcb9e3b7f172adc667ac guardian_signin_withheld:df0338e514b9989853afbe90ff1e7831
       guardian_link_stands_besides:e5545e926cc7c080860c725e23457b4f lift_acting_for:8c957dc2527684a5554915180875b045
