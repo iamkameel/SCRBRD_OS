@@ -200,6 +200,11 @@ ${actAs(q(WES.office) + "::uuid")}
      AND pl.id::text LIKE 'de300000-0000-4000-8000-%';
   IF pid IS NULL THEN RAISE EXCEPTION 'No WES ${p.side} boy with squad number ${p.squad} among the 330. Nothing was changed.'; END IF;
 ${enrolSql({ email: p.email, nameSql: "pname", role: "player", school: WES, team: p.side, by: "office" }, "pid")}
+  -- Under 18 his roles open nothing until a yes is on record (db/169): the office's tick, "The signed consent form is on file".
+  SELECT * INTO y FROM pupil_signin_office_set(pid, true, 'Demo parent of ' || pname, sa_today());
+  IF NOT y.ok AND y.reason IS DISTINCT FROM 'player_is_an_adult' OR y.held IS NOT NULL THEN
+    RAISE EXCEPTION 'Could not open % to sign in: %. Nothing was changed.', ${q(p.email)}, coalesce(y.reason, y.held);
+  END IF;
   pupils := pupils || jsonb_build_object(${q(p.email)}, pid);`).join("\n\n");
 
 const dated = FIXTURES.map((f) => {
@@ -266,6 +271,7 @@ DECLARE
   fx     jsonb := '{}';   -- side -> fixture id
   r      record;          -- enrol_person()'s answer
   l      record;          -- duty_link()'s answer
+  y      record;          -- pupil_signin_office_set()'s answer
   pid    uuid;
   pname  text;
   m      uuid;
