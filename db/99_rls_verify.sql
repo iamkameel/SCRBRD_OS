@@ -75751,7 +75751,7 @@ $m130$;
   --   (table)   AGE_GROUPS_AND_TEAMS §1.2, season 2027: ten dates of birth, each against the U13, U14 and U15 sides, in Terms 1 and 4
   --   (births)  every day of birth 2005 to 2020, seasons 2027 to 2030: the year less his birth year
   --   (before)  a fixture of 2026 is judged as it was; the first minute of 2027, in Johannesburg, the new way
-  --   (sheet)   the sheet's own words; playing up; an open side; no date; a U17 side; taking him off
+  --   (sheet)   the sheet's own words; playing up; an open side; a U17 side (no date: tools/smoke-eligibility.mjs)
   --   (bowling) every one of those births has the band db/08's sum gives, and nothing that makes a limit reads the new day
   --   (names)   whoever a "names off" hid by his old group is hidden by it or by the one above, which is what the file carried
   --   (list)    over his side's group: his school's office and coach read it, with the side suggested; a pupil, a scorer and another school do not
@@ -75788,10 +75788,10 @@ $m130$;
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V240 Home', 'v212-a9'), (gen_random_uuid(), 'V240 Away', 'v212-b9')$q$);
     sch := _v212_school('a9'); oth := _v212_school('b9');
-    PERFORM _v212_role('goffice', 'schooladmin', sch), _v212_role('hoffice', 'schooladmin', oth), _v212_role('gscorer', 'scorer', sch);
-    PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, active) SELECT %1$L, 'v212.' || x || '@example.invalid', 'V212 ' || x, 'none', true FROM unnest(ARRAY['gcoach', 'gother']) x$q$, sch));
-    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''coach'', %L, ''U14A'', sa_today() - 60), (%L, ''coach'', %L, ''U15A'', sa_today() - 60)', _v212_id('gcoach'), sch, _v212_id('gother'), sch));
-    one := _v219_boy('gone', sch, 'U14A'); two := _v219_boy('gtwo', sch, 'U14A');
+    PERFORM _v212_role('agoff', 'schooladmin', sch), _v212_role('agoth', 'schooladmin', oth), _v212_role('agsco', 'scorer', sch);
+    PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, active) SELECT %1$L, 'v212.' || x || '@example.invalid', 'V212 ' || x, 'none', true FROM unnest(ARRAY['agcch', 'agc15']) x$q$, sch));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''coach'', %L, ''U14A'', sa_today() - 60), (%L, ''coach'', %L, ''U15A'', sa_today() - 60)', _v212_id('agcch'), sch, _v212_id('agc15'), sch));
+    one := _v219_boy('agone', sch, 'U14A'); two := _v219_boy('agtwo', sch, 'U14A');
     PERFORM _v212_do(format('UPDATE player SET full_name = ''V240 Over'', born = make_date(%s, 6, 14) WHERE id = %L', y - 15, one));
     PERFORM _v212_do(format('UPDATE player SET full_name = ''V240 Fits'', born = make_date(%s, 1, 1) WHERE id = %L', y - 14, two));
     PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) SELECT %L, c, ''V240 '' || c, (%L::date + time ''12:00'') AT TIME ZONE ''Africa/Johannesburg'', ''T20'', 20, ''scheduled'' FROM unnest(ARRAY[''U13A'', ''U14A'', ''U15A'', ''1XI'', ''U17A'']) c', sch, make_date(y + 1, 3, 1)));
@@ -75804,8 +75804,6 @@ $m130$;
     m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = ''U14A''', sch))::uuid;
     PERFORM _assert(_v177_pick(m, one) = format('23514 V240 Over was 15 on 1 January %s, so he is U16 and cannot play U14A', y + 1), format('§220 (sheet): %s', _v177_pick(m, one)));
     PERFORM _assert(_v177_pick(m, two) = format('23514 V240 Fits turned 15 on 1 January %s, so he is U15 and cannot play U14A', y + 1), format('§220 (sheet): born on 1 January: %s', _v177_pick(m, two)));
-    PERFORM _v212_do(format('UPDATE player SET born = NULL WHERE id = %L', two));
-    PERFORM _assert(_v177_pick(m, two) LIKE '23514 cannot select V240 Fits for a U14A match: no date of birth on record%', '§220 (sheet): no date was let through');
     -- On it while his date said he fitted; the date put right without the office's door, he is found, and may be taken off.
     PERFORM _v212_do(format('UPDATE player SET born = make_date(%s, 5, 5) WHERE id = %L', y - 13, two));
     PERFORM _assert(_v177_pick(m, two) = 'ok', '§220 (sheet): a boy of his own group is refused');
@@ -75829,31 +75827,31 @@ $m130$;
 
     -- (list)
     k := '';
-    FOREACH t IN ARRAY ARRAY['goffice', 'gcoach', 'hoffice', 'gscorer', 'pgone'] LOOP
+    FOREACH t IN ARRAY ARRAY['agoff', 'agcch', 'agoth', 'agsco', 'pagone'] LOOP
       PERFORM _v212_in(t);
       SELECT k || t || ' ' || coalesce(string_agg(v.full_name || ' ' || v.current_team || '>' || array_to_string(v.trial_for, '/'), '+'), 'none') || ', ' INTO k FROM player_band_change_due v WHERE v.full_name LIKE 'V240 %';
     END LOOP;
     -- (a parent may read her own child's date, and so his group)
-    PERFORM _assert(k = 'goffice V240 Over U14A>U15A, gcoach V240 Over U14A>U15A, hoffice none, gscorer none, pgone V240 Over U14A>U15A, ', format('§220 (list): %s', k));
-    PERFORM _v212_in('gcoach'); SELECT string_agg(q.full_name || ' ' || q.own_group, ', ') INTO t FROM squad_over_age q WHERE q.full_name LIKE 'V240 %';
+    PERFORM _assert(k = 'agoff V240 Over U14A>U15A, agcch V240 Over U14A>U15A, agoth none, agsco none, pagone V240 Over U14A>U15A, ', format('§220 (list): %s', k));
+    PERFORM _v212_in('agcch'); SELECT string_agg(q.full_name || ' ' || q.own_group, ', ') INTO t FROM squad_over_age q WHERE q.full_name LIKE 'V240 %';
     PERFORM _assert(t = 'V240 Fits 15', format('§220 (list): on a sheet he is too old for: %s', t));
-    PERFORM _v212_in('gscorer'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM squad_over_age q WHERE q.full_name LIKE 'V240 %'), '§220 (list): a scorer reads it');
+    PERFORM _v212_in('agsco'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM squad_over_age q WHERE q.full_name LIKE 'V240 %'), '§220 (list): a scorer reads it');
 
     -- (asks)
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do('UPDATE school SET archived_at = now() WHERE code NOT IN (''v212-a9'', ''v212-b9'')');
     PERFORM _v212_do('UPDATE player SET created_at = now() - interval ''2 years'' WHERE full_name LIKE ''V240 %''');
     FOR n IN 1..15 LOOP PERFORM _v238_sweep(n); END LOOP;
-    PERFORM _assert(_v238_asked('goffice') LIKE '%over_age 1 office%' AND _v238_times('goffice', 'over_age') IN (2, 3) AND _v238_times('gcoach', 'moving_up') = 1 AND _v238_asked('gcoach') LIKE '%age_sheet 1 coach, moving_up 1 coach%'
-        AND _v238_asked('gother') = 'nothing' AND _v238_asked('hoffice') NOT LIKE '%age%' AND _v238_asked('goffice') NOT LIKE '%age_sheet%',
-      format('§220 (asks): the office %s, %s times; the coach %s, %s times; the U15A coach %s', _v238_asked('goffice'), _v238_times('goffice', 'over_age'), _v238_asked('gcoach'), _v238_times('gcoach', 'moving_up'), _v238_asked('gother')));
-    PERFORM _assert(_v238_reads('goffice') LIKE '%One boy at V240 Home is over the age group of his side for % Open School, Record, Season%' AND _v238_reads('goffice') !~ 'V240 (Over|Fits)' AND _v238_reads('gcoach') !~ 'V240 (Over|Fits)', format('§220 (asks): %s', _v238_reads('goffice')));
-    PERFORM _assert(_v238_mine('gcoach') LIKE '%moving_up 1 V240 Over%', format('§220 (asks): the coach''s own list: %s', _v238_mine('gcoach')));
+    PERFORM _assert(_v238_asked('agoff') LIKE '%over_age 1 office%' AND _v238_times('agoff', 'over_age') IN (2, 3) AND _v238_times('agcch', 'moving_up') = 1 AND _v238_asked('agcch') LIKE '%age_sheet 1 coach, moving_up 1 coach%'
+        AND _v238_asked('agc15') = 'nothing' AND _v238_asked('agoth') NOT LIKE '%age%' AND _v238_asked('agoff') NOT LIKE '%age_sheet%',
+      format('§220 (asks): the office %s, %s times; the coach %s, %s times; the U15A coach %s', _v238_asked('agoff'), _v238_times('agoff', 'over_age'), _v238_asked('agcch'), _v238_times('agcch', 'moving_up'), _v238_asked('agc15')));
+    PERFORM _assert(_v238_reads('agoff') LIKE '%One boy at V240 Home is over the age group of his side for % Open School, Record, Season%' AND _v238_reads('agoff') !~ 'V240 (Over|Fits)' AND _v238_reads('agcch') !~ 'V240 (Over|Fits)', format('§220 (asks): %s', _v238_reads('agoff')));
+    PERFORM _assert(_v238_mine('agcch') LIKE '%moving_up 1 V240 Over%', format('§220 (asks): the coach''s own list: %s', _v238_mine('agcch')));
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do(format('UPDATE player SET team_code = ''U15A'' WHERE id = %L', one));
     PERFORM _v212_do(format('UPDATE match_squad SET withdrawn = true WHERE match_id = %L', m));
     PERFORM _v238_sweep(16);
-    PERFORM _assert(_v238_asked('goffice') NOT LIKE '%over_age%' AND _v238_asked('gcoach') = 'nothing', format('§220 (asks): he is moved, and it stands: %s, %s', _v238_asked('goffice'), _v238_asked('gcoach')));
+    PERFORM _assert(_v238_asked('agoff') NOT LIKE '%over_age%' AND _v238_asked('agcch') = 'nothing', format('§220 (asks): he is moved, and it stands: %s, %s', _v238_asked('agoff'), _v238_asked('agcch')));
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'ask_age_groups(uuid)', 'EXECUTE') AND NOT has_function_privilege('scrbrd_app', 'born_over_age(date,text,timestamptz)', 'EXECUTE'), '§220 (asks): the application may call them');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);

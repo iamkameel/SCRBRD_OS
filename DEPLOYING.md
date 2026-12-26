@@ -5997,6 +5997,30 @@ In this order:
 **To stop it,** set `SCRBRD_ASKS=off` on the server and restart it. Notices already sent stay until they expire.
 <!-- ── end db/238 ── -->
 
+<!-- ── db/240: the age rule ── -->
+#### The age rule: under 14 is not yet 14 when the year began (db/240)
+
+`db/240_age_rule.sql`. Not pasted yet. To be live before the first match of 2027.
+
+- **At a school a boy's age group is the season's year less his year of birth** (Kameel, 26 Dec 2026):
+  born in 2012, U15 for all of 2027. SCRBRD let him play U14. A fixture dated in 2026 is read as before,
+  and nothing already played is looked at again.
+- **Nobody is moved.** The paste says how many boys at each side are over its group. The office is asked
+  each week, and moves them on School, Record, Season; the side's coach is told once. A boy already on a
+  coming sheet he is now too old for stays on it until a person takes him off, and the coach is asked to.
+- **Names switched off by age group** are carried up one group, once, and the office is told in a notice.
+  No name hidden today is shown.
+- **No bowling limit moves.** The file takes every boy's limits before and after, and stops if one differs.
+- Its proof is db/99 §220, `tools/smoke-eligibility.mjs` and `tools/smoke-browser-ages.mjs`.
+
+In this order:
+
+1. **Paste it after db/238, as the schema owner, as one run**, outside a match. It can be pasted again.
+   After it, db/47, db/177, db/188 and db/238 are not to be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 240. Until they are
+   up, the old app reads the list of boys changing group and gets an error; no screen drew it.
+<!-- ── end db/240 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

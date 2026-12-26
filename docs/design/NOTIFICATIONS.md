@@ -95,6 +95,8 @@ trigger sets when the writer leaves it null (D4).
 
 *System row, 26 Dec 2026 (Kameel: "our own system should be prompting for these things"): what SCRBRD asks a person for by itself (db/238), one notice a person, kind and school, with a count, naming no child. A later one takes the earlier back, and so does the thing being done, unsaid. Nothing is written between 21:00 and 06:00 but for a hurt boy on his match day and a lift. An injury to be looked at again is asked of the medical staff here too, which replaces GA-I19 Q10's "no notice from the worklist"; it is still never counted on Today (D5).*
 
+*System row, 26 Dec 2026 (AGE_GROUPS_AND_TEAMS §1.4, §1.7; db/240): three more things SCRBRD asks. The office, weekly from 3 December: how many boys are over their side's age group for the season, with the door to School, Record, Season. That side's coach, once. The coach of a coming sheet with a boy on it who is too old for it, else the office, weekly. One notice a person with a count, not one a side: the list has the sides. No child and no birthday in any. And one notice to the office, once, naming the age groups its names-off switches were carried up to.*
+
 *Availability row: Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
 
 Three rules fall out of the table and are enforced, not promised:

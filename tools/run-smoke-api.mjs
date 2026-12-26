@@ -433,6 +433,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-hurt-told",
   // The same on a phone at 390: the parent, the office, the physio, the director and the owner.
   "browser-asks",
+  // The age rule (db/240): the office moves a boy over his side's group, the coach is refused one in words, the pad says nothing.
+  "browser-ages",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -1016,6 +1018,8 @@ const WEIGHTS = {
   "browser-hurt-told": 130,
   // Not yet measured on CI: about 60 s locally (26 Dec 2026), six sign-ins.
   "browser-asks": 110,
+  // Not yet measured on CI: about 60 s locally (26 Dec 2026), five sign-ins.
+  "browser-ages": 110,
   "browser-identity-number": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
