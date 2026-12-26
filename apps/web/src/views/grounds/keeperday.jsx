@@ -2,11 +2,12 @@
  * The ground staff's own screen (docs/design/GROUND_STAFF.md §2.1, slice 0): the week on his grounds, "Can't be played
  * on" and "Open again", the ground now, and the pitch report, in taps, on a phone, with one bar of signal.
  *
- * SEVEN READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, the log
- * (/api/ground-work), and pitch_report for a fixture whose report he opens. None of them holds a player. A fixture is
+ * EIGHT READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, the log
+ * (/api/ground-work), the strips (/api/ground-strips), and pitch_report for a fixture whose report he opens. None of them holds a player. A fixture is
  * its sides and its time.
  *
- * SEVEN WRITES: an entry in the log and its undo (db/231; worklog.jsx), his word (db/221), and four that stood before
+ * NINE WRITES: an entry in the log and its undo (db/231; worklog.jsx), a strip and the choice of one for a match
+ * (db/234; strips.jsx), his word (db/221), and four that stood before
  * them: a closure made and removed, the ground's standing record, the pitch report. facility.manage at the ground's
  * school decides each, in Postgres; the buttons are left off where he does not hold it, as a courtesy. What he taps is
  * kept on the phone first and then sent (kept.jsx, lib/groundKept.js). For the ground's record and the pitch report,
@@ -17,7 +18,7 @@
  * The screen says that the school sees what he records, with his name (Kameel, 25 Dec 2026).
  *
  * WHO UNDOES WHAT: an entry in the log, by him until midnight, and after it corrected, here or on the ground's
- * page; a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open
+ * page; a strip or a match's strip, by saying it again (strips.jsx); a word, by saying another here (which also opens what "Can't play" closed); any other closure, by "Open
  * again" here or "Remove" on the ground's page (Fixture slots); the ground's record and a pitch report, by saving
  * again, here or, for the report, on the desk form (FieldsView).
  */
@@ -37,6 +38,7 @@ import { lookAgain, useGroundWords, wordAt } from "../../lib/groundWord.js";
 import { dropKept, keepChanges, keepClosure, keepWord, tapped, unrefuse } from "../../lib/groundKept.js";
 import { Where, useKept } from "./kept.jsx";
 import { MatchReady, WorkLog, useWorkLog } from "./worklog.jsx";
+import { SquareFolded, StripPicker, useStrips } from "./strips.jsx";
 import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./groundday.jsx";
 import { BIG_TARGET, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
@@ -157,6 +159,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const day = picked && picked >= today ? picked : today;
   const keeps = signedIn() ? schoolsWhere("facility.manage").map((s) => s.id) : [];
   const work = useWorkLog(keeping, { nonce, on: keeps.length > 0 });
+  const strips = useStrips(keeping, { nonce, matches: MATCHES, on: keeps.length > 0 });
   // What was logged is on the ground's record too: last rolled, last mown.
   useEffect(() => { if (logged) setConditionNonce((n) => n + 1); }, [logged]);
   const mayKeep = (/** @type {string | null | undefined} */ school) => !keeps.length || !school || keeps.includes(school);
@@ -224,6 +227,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       onRetry={() => { unrefuse(who, kind, id); send(); }} onDrop={() => dropKept(who, kind, id)}/>
   );
 
+  const groundOf = (/** @type {any} */ m) => GROUNDS.find((g) => onGround(g, m)) ?? null;
   const fixtureCard = (/** @type {any} */ m) => (
     <Card key={m.id} data-testid="gk-fixture" data-match-id={m.id} sx={{ padding: "16px", marginBottom: "12px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "10px" }}>
@@ -233,7 +237,8 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         </div>
         {m.format && <Badge color={D.indigo}>{m.format}</Badge>}
       </div>
-      {!GROUNDS.some((g) => onGround(g, m)) && <p style={sayStyle()}><Picture name="map-pin" size={16}/> {m.venue || "Ground not recorded"}</p>}
+      {!groundOf(m) && <p style={sayStyle()}><Picture name="map-pin" size={16}/> {m.venue || "Ground not recorded"}</p>}
+      {groundOf(m) && mayKeep(groundOf(m).school) && <StripPicker match={m} ground={groundOf(m)} strips={strips}/>}
       {where("pitch", m.id, "gk-pitch")}
       {is("pitch", m.id)
         ? <PitchTaps match={m} role={role} entry={kept.pitch[m.id]} sent={gone.pitch[m.id]} onSave={keep("pitch", m.id)} onClose={() => setOpen(null)}/>
@@ -318,6 +323,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         )}
         {may && day === today && <WorkLog ground={g} work={work} today={today} now={nowMs}/>}
         {may && day <= /** @type {string} */ (saDate(nowMs + 86400000)) && fixtures.some((m) => !isOff(m)) && <MatchReady ground={g} work={work} day={day} now={nowMs}/>}
+        {may && keeps.length > 0 && <SquareFolded ground={g} strips={strips} today={today}/>}
         {trouble?.id === g.id && <p role="alert" data-testid="gk-trouble" style={sayStyle({ color: textOn(D.rose) })}>{trouble.words}</p>}
         {clashesOn(g, ctx).map((c) => (
           <p key={c} role="status" data-testid="gk-clash" style={sayStyle({ fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {c}</p>

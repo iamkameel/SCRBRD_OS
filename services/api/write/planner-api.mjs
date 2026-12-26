@@ -903,7 +903,7 @@ export function plannerRoutes({ pool, secret }) {
                   said_by as "saidBy", said_at as "saidAt", last_on::text as "lastOn", last_balls as "lastBalls", year_balls as "yearBalls", year_matches as "yearMatches",
                   next_match as "nextMatch", next_at as "nextAt", next_side as "nextSide" from ground_strip_list($1)`, [ground]);
         const { rows: choices } = await client.query(
-          `select id, match_id as "matchId", strip_id as "stripId", said_by as "saidBy", said_at as "saidAt", stands from match_strip_list($1)`, [ground]);
+          `select id, match_id as "matchId", strip_id as "stripId", said_by as "saidBy", said_at as "saidAt", stands as current from match_strip_list($1)`, [ground]);
         return { strips: rows, choices };
       });
     }),
