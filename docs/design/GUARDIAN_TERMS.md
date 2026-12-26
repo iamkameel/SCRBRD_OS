@@ -146,6 +146,8 @@
 
 *25 Nov 2026:* slice 5, the parent's terms screen, merged (#380, merge 12699232; no migration).
 
+*Kameel, 25 Dec 2026:* yes, the terms open with "I am {name}'s parent or legal guardian, and this is my own Google account." (built in #580).
+
 The version stays `popia-2026-01`: the text above, with Q2 and Q5, is that version. Any later edit is a new version (§4).
 
 ---
