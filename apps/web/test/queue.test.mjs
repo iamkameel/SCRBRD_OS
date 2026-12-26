@@ -18,6 +18,7 @@ import { panelsOf } from "../src/lib/cockpit.js";
 import { FORBIDDEN_FIELDS, NEVER_ON_THE_COCKPIT } from "../src/lib/cockpitNever.js";
 import { isSoon, sideFoot, sideRows, unanswered } from "../src/lib/cockpit.js";
 import { nameList, namedFact, ownSide } from "../src/lib/queueNames.js";
+import { stillBooked, stillBookedWords } from "../src/lib/busFit.js";
 import { CLOCK, SHOWN, WINDOW_DAYS, chooseFixtures, chooseSchoolFixtures, countOf, deadlineAt, entersQueue, fixtureRows, groupByDay, headerOf, headerWords, isDue,
   isQueueReader, liftExceptionRows, needsYouWords, officeAt, officeOnly, officeReader, organiserAt, organiserOnly, officeRows, queueGate, splitForReader, tossWords, unreadOf, verbOf } from "../src/lib/queue.js";
 
@@ -263,6 +264,40 @@ group("A fixture's rows: counts, each with its source, owner, the queue's clock 
   ok("every row has one door or none, and the doors are the design's: side, bus, duties, conditions, fixture",
      g.rows.every((r) => r.action === null || ["side", "answers", "pick", "bus", "duties", "conditions", "fixture"].includes(r.action.kind)));
   ok("the group names the fixture, ours first", g.label === "U15A v Kearsney" && g.start === SAT_AT);
+}
+
+group("The bus when a match moves (lib/busFit.js): only what is plainly wrong, both times in the words, one door");
+{
+  const bus = (leaves, o = {}) => ({ school: HIL, state: "scheduled", capacity: 20, seatsTaken: 0, departAt: new Date(leaves).toISOString(), ...o });
+  const rowsFor = (trips, o = {}) => fixtureRows({ match: SAT, gate: DIRECTOR_G, reads: answered({ trips }), now: NOW, ...o }).rows.filter((r) => r.rule === "O8");
+  const early = SAT_AT - 2 * H, DAY = 24 * H;
+  const late = rowsFor([bus(SAT_AT + 45 * 60e3)]);
+  ok("a bus that leaves after the match starts is a row, with both times", late.length === 1 && late[0].fact === "The bus leaves at 09:45, after the match starts at 09:00", late);
+  ok("...its one door is the bus, its owner whoever books the buses", late[0]?.action.kind === "bus" && late[0].action.matchId === SAT.id && late[0].owner === "the transport coordinator or the office" && verbOf(late[0]) === "Check the bus");
+  ok("a bus on another day than the match is a row, with both days and times",
+     rowsFor([bus(early + DAY)])[0]?.fact === "The bus leaves Sun 11 Oct at 07:00; the match starts Sat 10 Oct at 09:00"
+     && rowsFor([bus(early - DAY, { returnAt: new Date(SAT_AT - DAY + 5 * H).toISOString() })])[0]?.fact === "The bus leaves Fri 9 Oct at 07:00; the match starts Sat 10 Oct at 09:00", rowsFor([bus(early + DAY)]));
+  ok("a bus that leaves before the start is no row, however close or however early that day: no guess about the road",
+     rowsFor([bus(early)]).length === 0 && rowsFor([bus(SAT_AT - 60e3)]).length === 0 && rowsFor([bus(SAT_AT)]).length === 0 && rowsFor([bus(SAT_AT - 8 * H)]).length === 0);
+  ok("...nor one that leaves the day before and is still out when the match starts", rowsFor([bus(early - DAY, { returnAt: new Date(SAT_AT + 6 * H).toISOString() })]).length === 0);
+  ok("...nor the second day's bus beside one that is right", rowsFor([bus(early), bus(early + DAY)]).length === 0);
+  ok("...nor one called off, one that has left, another school's, or no bus at all",
+     rowsFor([bus(SAT_AT + H, { state: "cancelled" }), bus(SAT_AT + H, { state: "under_way" }), bus(SAT_AT + H, { departedAt: new Date(SAT_AT + H).toISOString() }), bus(SAT_AT + H, { school: KES }), bus(SAT_AT + H, { departAt: null })]).length === 0 && rowsFor([]).length === 0);
+  ok("two wrong are one row that counts them", rowsFor([bus(SAT_AT + H), bus(SAT_AT + 2 * H)]).map((r) => `${r.count} ${r.fact}`).join() === "2 The bus leaves at 10:00, after the match starts at 09:00 · 2 buses to change");
+  ok("a trips read that failed is said, and is no bus row", rowsFor(null).length === 0 && fixtureRows({ match: SAT, gate: DIRECTOR_G, reads: answered({ trips: null }), now: NOW }).unread.some((r) => r.read === "trips"));
+  const mineOf = (assignments, role, team = null) => {
+    const g = fixtureRows({ match: SAT, gate: gateOf(role, team), reads: answered({ trips: [bus(SAT_AT + H)] }), now: NOW });
+    const s = splitForReader(g, assignments);
+    return s.mine.some((r) => r.rule === "O8") ? "his" : s.office.some((r) => r.rule === "O8") ? "the office's" : "none";
+  };
+  ok("it needs the coordinator, the office and the side's manager",
+     mineOf([A("transportcoordinator", HIL)], "transportcoordinator") === "his" && mineOf([A("schooladmin", HIL)], "schooladmin") === "his" && mineOf([A("teammanager", HIL, "U15A")], "teammanager", "U15A") === "his");
+  ok("...a coach reads it on the fixture as the office's, and another side's manager is not asked",
+     mineOf([A("coach", HIL, "U15A")], "coach", "U15A") === "the office's" && mineOf([A("coach", HIL, "U15A"), A("teammanager", HIL, "U14B")], "coach", "U15A") === "the office's" && mineOf([A("coach", HIL, "U15A"), A("teammanager", HIL, "U15A")], "coach", "U15A") === "his");
+  ok("the form's words: the time, and its day where the match is on another; two buses said as two",
+     stillBookedWords(stillBooked([bus(early)], HIL), SAT_AT) === "The bus is still booked to leave at 07:00"
+     && stillBookedWords(stillBooked([bus(early)], HIL), SAT_AT + DAY) === "The bus is still booked to leave at 07:00 on Sat 10 Oct"
+     && stillBookedWords(stillBooked([bus(SAT_AT), bus(early)], HIL), SAT_AT) === "2 buses are still booked, the first to leave at 07:00");
 }
 
 group("The school-wide rows carry counts and no name, no player id, no return date, no reason (§5, D8)");

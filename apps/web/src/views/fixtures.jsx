@@ -7,6 +7,7 @@ import { mode, reachesEverySchool } from "../lib/session.js";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { AGE_GROUP_CHOICES, EMPTY_SIDE, awaySchoolChoices, homeSchoolIdFor, pickSide, sideComplete, teamsIn } from "../lib/fixtureSides.js";
 import { Icon } from "../ui/icons.jsx";
+import { BusStillBooked } from "./busStillBooked.jsx";
 
 /**
  * SCRBRD — arranging a fixture, in the client's own words.
@@ -370,6 +371,9 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
  * once, so each asks once more before it is sent; going back on tells them
  * too. Which moves are allowed is the database's rule, and its refusal is
  * shown in its own words, as a ground clash is.
+ *
+ * A NEW START LEAVES THE BUS WHERE IT WAS (views/busStillBooked.jsx): said
+ * before it is saved, and after it with one tap to the bus.
  */
 const STATUS_ASK = {
   postponed: { q: "Postpone this fixture? It stays on the calendar with no date, and the side's parents and pupils are told now.", yes: "Yes, postpone it" },
@@ -377,7 +381,7 @@ const STATUS_ASK = {
   abandoned: { q: "Call this fixture off? It will not be played, and the side's parents and pupils are told now.", yes: "Yes, call it off" },
 };
 
-function RescheduleFixture({ match, grounds, onChanged }) {
+function RescheduleFixture({ match, role, grounds, onChanged, onNav = null }) {
   const postponed = match.status === "postponed";
   // Called off (db/133: abandoned): the web reads it as "complete" with
   // calledOff. A finished match has calledOff false and is never offered this.
@@ -390,6 +394,8 @@ function RescheduleFixture({ match, grounds, onChanged }) {
   const [busy, setBusy] = useState(false);
   // The status this form is asking to confirm, or null.
   const [asking, setAsking] = useState(null);
+  // The start just saved (ms), so its bus is said until the form is opened again.
+  const [movedTo, setMovedTo] = useState(null);
 
   const close = () => { setOpen(false); setSaid(""); setAsking(null); setDate(""); setTime(""); setGroundId(""); };
   const amend = async (body) => {
@@ -397,14 +403,17 @@ function RescheduleFixture({ match, grounds, onChanged }) {
     try {
       await api(`/api/fixtures/${match.id}`, { method: "POST", body });
       close();
+      if (body.startsAt) setMovedTo(Date.parse(body.startsAt));
       onChanged();
     } catch (e) { setSaid(fixtureRefusal(e)); setAsking(null); }
     finally { setBusy(false); }
   };
 
   // A fixture still to be played opens on its own day and time, so a late change of time is the time alone.
-  const openIt = () => { if (match.status === "upcoming") { setDate(match.date ?? ""); setTime(match.time ?? ""); } setOpen(true); };
+  const openIt = () => { setMovedTo(null); if (match.status === "upcoming") { setDate(match.date ?? ""); setTime(match.time ?? ""); } setOpen(true); };
   const moved = !postponed && !!date && !!time && (date !== match.date || time !== match.time);
+  // The status another act gave it: the form opened on the old one is shut. The start just saved is still said.
+  useEffect(() => { close(); }, [match.status, match.calledOff]);
 
   const save = () => {
     const body = {};
@@ -419,11 +428,15 @@ function RescheduleFixture({ match, grounds, onChanged }) {
     amend(body);
   };
 
-  if (!open) return (
+  if (!open) return (<>
+    {movedTo != null && <BusStillBooked saved match={match} role={role} start={movedTo} onNav={onNav}/>}
     <Btn size="sm" variant="ghost" onClick={openIt} data-testid="fixture-reschedule-open">
       {calledOff ? "Put this match back on" : postponed ? "Give it a new date" : "Reschedule or postpone"}
     </Btn>
-  );
+  </>);
+  // A new start is typed: its bus, before it is saved.
+  const start = date && time && (postponed || calledOff || moved) ? new Date(`${date}T${time}`).getTime() : NaN;
+  const bus = Number.isFinite(start) ? <BusStillBooked match={match} role={role} start={start}/> : null;
 
   const ask = asking ? STATUS_ASK[asking] : null;
   if (calledOff) {
@@ -447,6 +460,7 @@ function RescheduleFixture({ match, grounds, onChanged }) {
         </div>
         <Select label="New venue" value={groundId} onChange={setGroundId}
           options={[{value:"",label:"Leave as is"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
+        {bus}
         {said&&<div role="alert" data-testid="fixture-reschedule-refused" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{said}</div>}
         {asking ? (
           <div role="group" aria-label="Confirm" data-testid="fixture-status-ask" style={{display:"grid",gap:"8px"}}>
@@ -481,6 +495,7 @@ function RescheduleFixture({ match, grounds, onChanged }) {
       </div>
       <Select label="New venue" value={groundId} onChange={setGroundId}
         options={[{value:"",label:"Leave as is"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
+      {bus}
       {said&&<div role="alert" data-testid="fixture-reschedule-refused" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{said}</div>}
       {ask ? (
         <div role="group" aria-label="Confirm" data-testid="fixture-status-ask" style={{display:"grid",gap:"8px"}}>
