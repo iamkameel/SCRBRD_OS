@@ -567,6 +567,14 @@ BEGIN
     IF length(v) - length(replace(v, v_a, '')) <> length(v_a) THEN RAISE EXCEPTION 'db/238: notification_retract() is not as db/201 left it; read what changed it before pasting'; END IF;
     EXECUTE replace(v, v_a, v_a || ' AND NOT EXISTS (SELECT 1 FROM ask_notice a WHERE a.notice_id = n.id)');
   END IF;
+  -- Somebody medical for one side is nobody medical for a boy of another: his director may close it, as he is asked to (§3).
+  v := pg_get_functiondef('hurt_off_carers(uuid,uuid,text[])'::regprocedure);
+  IF strpos(v, 'a.fixture_id IS NULL') = 0 THEN
+    v_a := 'person_live_at(a.person_id, p_school, ARRAY[a.role])';
+    IF length(v) - length(replace(v, v_a, '')) <> length(v_a) THEN RAISE EXCEPTION 'db/238: hurt_off_carers() is not as db/226 left it; read what changed it before pasting'; END IF;
+    EXECUTE replace(v, v_a, v_a || '
+     AND (a.role <> ''medical'' OR (a.fixture_id IS NULL AND (a.team_code IS NULL OR a.team_code = (SELECT p.team_code FROM player p WHERE p.id = p_player))))');
+  END IF;
   -- The lift watch's work, for a clock of the server's own; the route keeps its key.
   v := pg_get_functiondef('lift_missed_watch()'::regprocedure);
   IF strpos(v, 'lift_missed_told') = 0 THEN

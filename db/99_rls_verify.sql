@@ -30297,7 +30297,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Whether a person is or was the boy''s parent, or is the boy: it only narrows who keeps, hears of or decides (db/216).',
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
-     'hurt_off_carers:bbc33d3c920229db2c6f602042d01ed5 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
+     'hurt_off_carers:2a8561148a8bf4f54e706c885ef6fcab hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:5cd72c39b2bd0d7c14747a5275660a8f
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
@@ -75640,9 +75640,17 @@ $m130$;
     PERFORM _assert(_v235_told(one) = 'of 3', format('§215 (undone): retired out, and asked about again: %s', _v235_told(one)));
     PERFORM _v235_void(m, v); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = ALL3 || ' of 3', format('§215 (undone): and that undone: %s', _v235_told(one)));
 
+    -- (again) he walks back in, bats on, and goes off hurt a second time: that is news, with its own time; and sent twice or
+    -- undone and sent again it is the same news. Then the second is undone, and he is out there where he was.
+    v := _v235_log(m, 'batters', jsonb_build_object('nonStriker', one)); w := _v235_hurt(m, one, '3 minutes');
+    PERFORM _assert(_v235_told(one) = ALL3 || ' of 6' AND _v212_sql(format('SELECT bool_and(x.body LIKE ''%%retired hurt at '' || to_char((now() - interval ''3 minutes'') AT TIME ZONE ''Africa/Johannesburg'', ''HH24:MI'') || ''%%'') FROM notification x WHERE x.subject_person_id = %L AND x.subject_kind = ''match'' AND x.retracted_at IS NULL', one)) = 'true',
+      format('§215 (again): hurt a second time: %s', _v235_told(one)));
+    v := _v235_hurt(m, one, '3 minutes'); PERFORM _v235_void(m, v); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = 'of 6', format('§215 (again): undone: %s', _v235_told(one)));
+    w := _v235_hurt(m, one, '3 minutes'); PERFORM _assert(_v235_told(one) = ALL3 || ' of 6', format('§215 (again): undone and sent again: %s', _v235_told(one)));
+
     -- (said)
-    PERFORM _assert(_v226_say('qasst', m, one, 'off') = 'done' AND _v235_told(one) = 'of 3' AND _v235_told(two) = ALL3 || ' of 3', format('§215 (said): %s', _v235_told(one)));
-    w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', one)); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = 'of 3', '§215 (said): asked again about what is said');
+    PERFORM _assert(_v226_say('qasst', m, one, 'off') = 'done' AND _v235_told(one) = 'of 6' AND _v235_told(two) = ALL3 || ' of 3', format('§215 (said): %s', _v235_told(one)));
+    w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', one)); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(one) = 'of 6', '§215 (said): asked again about what is said');
     PERFORM _v235_void(m, k); PERFORM _assert((_v226_row(one)).ended_at IS NULL, '§215 (said): an undo on the pad closed what was said');
     PERFORM _assert(_v226_say('qcoach', m, two, 'off') = 'done' AND _v226_say('qcoach', m, two, 'mistake') = 'done', '§215 (said): he was not hurt');
     w := _v235_log(m, 'batters', jsonb_build_object('nonStriker', two)); PERFORM _v235_void(m, w); PERFORM _assert(_v235_told(two) = 'of 3', format('§215 (said): asked again about a boy they have said is not hurt: %s', _v235_told(two)));
@@ -75922,6 +75930,8 @@ $m130$;
     PERFORM _v212_do(format('UPDATE role_assignment SET fixture_id = %L WHERE person_id = %L', m, _v212_id('zmatch')));
     PERFORM _v238_sweep(4); PERFORM _assert(_v238_asked('zside') = 'hurt 1 medical' AND _v238_asked('zmatch') = 'nothing' AND _v238_asked('zhead') = 'hurt 1 principal' AND _v238_asked('zdos') NOT LIKE '%hurt%',
       format('§218 (side): the 2XI''s %s, the one for a match %s, the principal %s, the director %s', _v238_asked('zside'), _v238_asked('zmatch'), _v238_asked('zhead'), _v238_asked('zdos')));
+    PERFORM _assert(_v212_sql(format('SELECT (hurt_off_heads(%1$L, %3$L) = ARRAY[%4$L::uuid])::text || '' '' || (hurt_off_heads(%2$L, %3$L) = ''{}'')::text', one, two, sch, _v212_id('zhead'))) = 'true true',
+      '§218 (side): whoever is asked is whoever may close it: the principal for the 1XI''s boy, and nobody but the 2XI''s own for theirs');
     PERFORM _assert(_v212_sql(format('SELECT count(*) || '' '' || count(i.player_id) FROM ask_item i JOIN ask_notice a ON a.id = i.ask_id WHERE a.kind = ''hurt'' AND a.school_id = %L', sch)) ~ '^[1-9][0-9]* 0$', '§218 (side): what is kept of a medical question names the boy');
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id IN (%L, %L, %L)', _v212_id('zside'), _v212_id('zhead'), _v212_id('zdos')));
     PERFORM _v212_role('zowner', 'superadmin', NULL);

@@ -92,7 +92,7 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
  * off, or his notices are taken back.
  */
 CREATE OR REPLACE FUNCTION hurt_prompt_settle(p_match uuid, p_new text, p_off timestamptz) RETURNS void AS $$
-DECLARE m match%ROWTYPE; r record; t record; v uuid;
+DECLARE m match%ROWTYPE; r record; t record; v uuid; v_all integer;
 BEGIN
   SELECT * INTO m FROM match x WHERE x.id = p_match;
   FOR r IN
@@ -108,7 +108,10 @@ BEGIN
     )
     SELECT p.id AS boy, p.school_id, s.idempotency_key AS key,
            -- When he came off: for the one just taken, however long the pad kept it; for one before it, when it came in.
-           CASE WHEN s.idempotency_key = p_new THEN p_off ELSE s.server_ts END AS since
+           CASE WHEN s.idempotency_key = p_new THEN p_off ELSE s.server_ts END AS since,
+           -- How many times he has gone off hurt, as it stands: sent twice with no coming in between is once.
+           (SELECT count(DISTINCT (o.innings, coalesce((SELECT max(i.seq) FROM log i WHERE i.kind = 'batters' AND i.counts AND i.innings = o.innings AND i.seq < o.seq AND o.off = ANY (i.came_in)), 0)))
+              FROM log o WHERE o.kind = 'retire' AND o.counts AND o.off = p.id::text) AS times
       FROM player p LEFT JOIN LATERAL (
         SELECT o.* FROM log o WHERE o.kind = 'retire' AND o.off = p.id::text AND o.counts
            AND NOT EXISTS (SELECT 1 FROM log i WHERE i.kind = 'batters' AND i.counts AND i.innings = o.innings AND i.seq > o.seq AND o.off = ANY (i.came_in))
@@ -150,11 +153,13 @@ BEGIN
          WHERE q.match_id = m.id AND q.player_id = r.boy AND NOT q.withdrawn AND e.school = r.school_id AND e.team IS NOT NULL
            AND NOT person_is_pupil(a.person_id) AND feature_enabled('injuries', e.school, a.person_id)
       LOOP
-        -- One a day for a person about a boy: the one that stands is left, and one taken back returns.
-        SELECT n.id INTO v FROM notification n WHERE n.subject_person_id = r.boy AND n.subject_kind = 'match' AND n.subject_id = m.id AND n.kind = 'welfare'
+        -- The same retirement sent again: the one that stands is left, and one taken back returns. A boy who has come
+        -- in to bat since and is hurt a second time is told afresh, with its own time; three a person about a boy, at most.
+        SELECT n.id, count(*) OVER () INTO v, v_all FROM notification n WHERE n.subject_person_id = r.boy AND n.subject_kind = 'match' AND n.subject_id = m.id AND n.kind = 'welfare'
            AND n.required_capability = 'medical.status.read' AND n.retracts_id IS NULL AND n.recipient_id = t.person_id AND n.expires_at > now()
          ORDER BY n.retracted_at IS NOT NULL, n.published_at DESC, n.id LIMIT 1;
-        IF FOUND THEN PERFORM notification_unretract(v); CONTINUE; END IF;
+        IF FOUND AND v_all >= least(r.times, 3) THEN PERFORM notification_unretract(v); CONTINUE; END IF;
+        IF FOUND THEN PERFORM notification_retract(v, 'correction', false); END IF;
         INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public,
                                   subject_kind, subject_id, subject_person_id, recipient_id, expires_at)
         VALUES (r.school_id, 'school', 'welfare', 'high', 'A batter came off hurt',
