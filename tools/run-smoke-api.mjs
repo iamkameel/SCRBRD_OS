@@ -415,6 +415,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-ground-log",
   // The strips of the square (GROUND_STAFF.md slice 3, db/234): added, chosen, an over counted on one, put right, retired.
   "browser-ground-strips",
+  // Every role's Saturday on a phone: sixteen people, one fixture, each job done from the first screen and proved by its outcome.
+  "browser-saturday",
   // What a coach needs on the day (db/225): a correction asked for, his friendly called off, whom to ring.
   "browser-coach-day",
   // Hurt, off the field (db/226): kept with no signal and sent, the manager, his mother, the physio, the director.
@@ -993,6 +995,8 @@ const WEIGHTS = {
   "browser-ground-log": 120,
   // Not yet measured on CI: about 80 s locally (26 Dec 2026), nine sign-ins.
   "browser-ground-strips": 110,
+  // Not yet measured on CI: about 150 s locally (26 Dec 2026), sixteen sign-ins and a match.
+  "browser-saturday": 200,
   "browser-identity-number": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

@@ -188,12 +188,13 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   // as partnerships are reported, and legal balls — while both of the pair
   // are in. Between a wicket and the next batter there is no pair, and no row.
   const cp = inn.curPartner;
-  const partnership = st && ns && cp ? { runs: cp.runs, balls: cp.balls } : undefined;
+  // An innings that is closed has nobody on strike and no stand being made, on whichever screen still shows it.
+  const partnership = st && ns && cp && !inn.complete ? { runs: cp.runs, balls: cp.balls } : undefined;
   return {
     team: inn.battingTeam, total: inn.runs, wickets: inn.wickets, overs: fmtOv(inn.balls), sub,
     // The id travels so a screen can key a row by the boy, not his name: two
     // batters shown by position are both "Batter" (PUBLIC_BY_TERMS §2.5).
-    batters: [st, ns].filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker })),
+    batters: [st, ns].filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker && !inn.complete })),
     partnership,
     bowler: bw ? { name: bw.name, wickets: bw.wickets, runs: bw.runs, overs: fmtOv(bw.balls) } : undefined,
     thisOver: thisOver.map(boardBall),

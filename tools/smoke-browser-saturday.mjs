@@ -317,7 +317,7 @@ try {
   await job("parent", "tells the DSO something is wrong", async (page) => {
     await tap("#nav-safeguarding"); await tap(/^\s*Raise a concern\s*$/); await tap("#sg-about-child");
     await shows("the kinds", /bullying/i);
-    await tap("#sg-nature-bullying"); await tap("#sg-certainty-suspicion");
+    await tap("#sg-nature-bullying"); await tap("#sg-certainty-suspicion"); await tap("#sg-how-told");
     await type("sg-account", "An invented worry for the Saturday walk, about nobody.");
     await tap(/^Send to the DSO/);
     ok("parent: it says it went, with its number", await seen(page, "sg-reference"), await text(page));
@@ -329,7 +329,7 @@ try {
     await shows("her account, word for word", /An invented worry for the Saturday walk/);
     await type("sg-note-body", "Phoned her at eight. Seeing the boy on Monday.");
     await tap(/^Add to the record$/);
-    ok("the note is on record", await until(async () => (await q(`select count(*)::int n from safeguarding_concern_note`))[0].n === 1), await text(page));
+    ok("the note is on record", await until(async () => (await q(`select count(*)::int n from safeguarding_concern_note where body like 'Phoned her%'`))[0].n === 1), await text(page));
   });
 
   group("The morning");
@@ -374,11 +374,23 @@ try {
   });
   await job("director", "makes the result official", async (page) => {
     await shows("the result waits for him on Today", /NEEDS YOU.*Kearsney College/);
-    await tap(`#needs-you-open-result:${M}`);
+    await page.locator(`[data-testid^="needs-you-open-"][data-testid*="${M}"]`).first().click({ timeout: 5000 }); now.taps++; await afterReads(page, 500);
     await tap("#mc-official-acknowledge"); await tap("#mc-official-acknowledge-go");
     await shows("it says so", /Official/);
   });
-  await job("captain", "names the Player of the Match", async () => { await tap("Open v Kearsney College"); await shows("the choice is his", /Player of the Match/i); });
+  await job("captain", "names the Player of the Match", async (page) => {
+    await tap("Open v Kearsney College"); await tap("#mc-more"); await tap("#mc-tab-captain");
+    await shows("the choice is his, and who decides", /Nominate one team-mate\. .* decides\./);
+    await page.locator('[data-testid="mc-captain-potm-suggestions"] label').first().click(); now.taps++;
+    await tap("#mc-captain-potm-nominate"); await tap("#mc-captain-potm-confirm-go");
+    ok("his choice is on record", await until(async () => (await q(`select count(*)::int n from recognition_nomination where match_id = $1`, [M]))[0].n === 1), await text(page));
+  });
+  await job("coach", "awards the Player of the Match", async (page) => {
+    await shows("the captain's choice waits for him on Today", /Player of the Match to decide/);
+    await page.locator('[data-testid^="needs-you-open-"]', { hasText: /./ }).first().click({ timeout: 5000 }); now.taps++; await afterReads(page, 500);
+    await tap("#mc-potm-nomination-confirm"); await tap("#mc-potm-nomination-go");
+    ok("the award is made", await until(async () => (await q(`select count(*)::int n from honour where match_id = $1 and withdrawn_at is null`, [M]))[0].n === 1), await text(page));
+  });
   await job("parent", "reads the result", async () => { await shows("won, and the score", /Hilton College 1XI won by 11 runs/); });
   await job("principal", "reads the result", async () => { await shows("the result", /LAST MATCH.*Kearsney College|Kearsney College.*won/i); });
   await job("driver", "says when they are back", async (page) => { await tap("#trip-return-open"); await shows("the time to change", /back/i); });
