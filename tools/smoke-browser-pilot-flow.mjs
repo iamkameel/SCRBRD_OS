@@ -203,6 +203,12 @@ const serverBalls = (match) => q(`select seq, innings, kind, ball_type, value, s
 const timings = { wheel: [], basic: [], extra: [] };
 const tapsPer = { wheel: 3, basic: 1, extra: 2 };
 /** A tap with no pause after it, for the timed balls: the walk adds nothing to the clock. */
+/**
+ * Between the steps of a ball the scorer looks at what is now in front of him.
+ * A second tap within 320 ms and 28 px of the last is taken as the other half
+ * of a double tap (scorer/pad.jsx, SECOND_MS), so no tap here comes sooner.
+ */
+const looks = (page) => page.waitForTimeout(340);
 const press = (page, id) => tid(page, id).first().click({ timeout: 4000 });
 /**
  * Record one ball, timed: `taps` is the scorer's taps for it, and the clock
@@ -425,7 +431,9 @@ try {
     let where = "";
     const moved = await timed(P, "wheel", async () => {
       await press(P, `shot-${shot}`);
+      await looks(P);
       where = await tapField(P, fx, fy);
+      await looks(P);
       await press(P, (runs ? `run-${runs}` : "key-dot"));
     });
     ok(`${shot} for ${runs}: the field named "${where}" and the board moved (${await board(P)})`, moved && where.length > 0, where);
@@ -878,7 +886,7 @@ console.log("board showing the ball. They measure what the app costs per ball, n
 console.log(`  with the wagon wheel (shot, field, outcome; ${tapsPer.wheel} taps): ${stat(timings.wheel)}`);
 console.log(`  without it (one key on Basic Scoring; ${tapsPer.basic} tap):        ${stat(timings.basic)}`);
 console.log(`  extras (kind, then runs; ${tapsPer.extra} taps):                    ${stat(timings.extra)}`);
-console.log("  (The wheel's figure includes the walk reading the field's prompt while the finger is down.)");
+console.log("  (The wheel's figure includes the walk reading the field's prompt while the finger is down, and 340 ms of looking before the field and before the runs.)");
 if (fail && apiErr.length) console.log("\nAPI stderr:\n" + apiErr.join("").split("\n").slice(0, 12).join("\n"));
 console.log(`\n${"─".repeat(52)}\nBROWSER PILOT FLOW SMOKE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

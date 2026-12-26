@@ -325,7 +325,7 @@ try {
   ok("the pad opens on the toss", await openFixture("Elmsworth Academy") && await tid("toss-sheet").count() > 0, await text());
   await page.waitForTimeout(500); await answer("home", "bat");
   await choose("One"); await choose("Two"); await choose("Three"); await settle();
-  await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+  await inMenu("opening-back"); await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
   // The take-back's undos go one send at a time, as in D.
   for (let i = 0; i < 48 && standing(await serverEvents(SHOWN)).length; i++) await page.waitForTimeout(250);
   ok("taken back: the server has no innings", standing(await serverEvents(SHOWN)).length === 0);
@@ -358,7 +358,7 @@ try {
   ok("the pad opens on the toss", await openFixture("Quarrymead College") && await tid("toss-sheet").count() > 0, await text());
   await page.waitForTimeout(500); await answer("home", "bat");
   await choose("One"); await choose("Two"); await choose("Three"); await settle();
-  await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+  await inMenu("opening-back"); await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
   await page.keyboard.press("Escape"); await page.waitForTimeout(600);
   await inMenu("open-handover");
   ok("the toss closed unanswered, the pad offers Hand over", !(await tid("toss-sheet").count()) && await tid("open-handover").count() > 0, await text());
@@ -493,10 +493,12 @@ try {
     if (mode === "three") ok("three: made on SCRBRD with the toss as put right", JSON.stringify(await dbq(`select toss_won_by w, toss_decision d from pilot.match where id = $1`, [id])) === '[{"w":"away","d":"bat"}]');
     if (mode === "full") await A.menu("pad-pro-mode");
     if (!(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");
-    for (let i = 0; i < 6; i++) await A.on(i ? "key-dot" : "run-1");
+    // Asked after the first ball: after the sixth the innings' review is over the pad, and its menu with it.
+    await A.on("run-1");
     await A.look("opening-back");
     ok(`${mode}: a ball in it: no key`, await A.has("pad-menu-panel") && !(await A.has("opening-back")));
     await A.on("pad-menu");
+    for (let i = 1; i < 6; i++) await A.on("key-dot");
     await A.word(/That is right/); await A.p.waitForTimeout(600);
     await A.word(/Start (the )?(chase|2nd innings)/i); await A.p.waitForTimeout(800);
     if (!(await A.has("opening-back"))) { console.log("  (chase)", (await A.text()).slice(0, 500)); }
