@@ -166,9 +166,10 @@ async function openSheet(page, team, boy) {
 
 const dayBack = async (years, months) => (await q(`select to_char(sa_today() - make_interval(years => $1, months => $2), 'YYYY-MM-DD') d`, [years, months]))[0].d;
 /** A Hilton boy on a side with a date of birth, written as the owner. */
-const boyAt = async (tag, team, years) => (await q(
+/** @param {string} [born] a SQL date in place of `years` and a half: the boy a sheet takes must be of its age group for the season (db/240). */
+const boyAt = async (tag, team, years, born = "(sa_today() - make_interval(years => $4::int, months => 6))::date") => (await q(
   `insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
-   values ($1, $2, $3, 190, 'batter', (sa_today() - make_interval(years => $4, months => 6))::date) returning id`,
+   values ($1, $2, $3, 190, 'batter', ${born}) returning id`,
   [HIL, team, `Walk Redate ${tag} ${RUN}`, years]))[0].id;
 /** His own account (his roster link), holding a player's role on his side, as the seed's pupils do. */
 const accountOf = async (boy, tag) => {
@@ -213,7 +214,7 @@ try {
   group("Set the stage: four boys, their mothers, a coming sheet, an office mother");
   // PREV: sixteen and a half, left school ten days ago, his own account, his
   // mother's link (ends on his 18th birthday), on a coming U16A sheet.
-  const PREV = await boyAt("Prev", "U16A", 16);
+  const PREV = await boyAt("Prev", "U16A", 16, "make_date(age_group_season() - $4::int, 1, 2)");
   await accountOf(PREV, "prev");
   await motherOf(PREV, "Prev");
   await q(`update team_membership set joined_on = least(joined_on, sa_today() - 40), left_on = sa_today() - 10 where player_id = $1 and left_on is null`, [PREV]);

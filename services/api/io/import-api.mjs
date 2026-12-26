@@ -22,7 +22,7 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { createHash } from "node:crypto";
 import { resolveBirthDate, BIRTH_DATE_MESSAGE, BORN_REFUSED_BY_DB, isEighteenOn, majorityOn } from "@scrbrd/policy/date-of-birth";
-import { ageAtCutoff, parseTeam } from "@scrbrd/policy/teams";
+import { ageAtCutoff, ageGroupOf, parseTeam, seasonInHand } from "@scrbrd/policy/teams";
 import { IDENTITY_KINDS, IDENTITY_MESSAGE, numberTwiceWords } from "@scrbrd/policy/identity-number";
 /** @import { IdentityKeeper, OtherBoy } from "../write/identity-number-api.mjs" */
 /** @import { IdentityNumber } from "@scrbrd/policy/identity-number" */
@@ -128,7 +128,7 @@ const ABOUT_THE_LINE = new Set(["player_is_an_adult", "player_date_of_birth_requ
 export const unusableAddress = (email) =>
   `${email} cannot be used for this guardian. Leave this line out, or ask the school office.`;
 
-/** How many years under a side's limit a boy may be before the date is worth a second look: playing up two is ordinary. */
+/** How many groups under a side's a boy may be before the date is worth a second look: playing up two is ordinary. */
 const YOUNG_BY = 3;
 /** The ages an open side (1XI) is drawn from, a prep school's included. */
 const OPEN_AGES = Object.freeze({ min: 10, max: 19 });
@@ -141,12 +141,14 @@ const OPEN_AGES = Object.freeze({ min: 10, max: 19 });
  */
 export function sideAgeWarning(born, team, today) {
   const t = parseTeam(team);
-  const year = today.slice(0, 4);
-  const age = t && born ? ageAtCutoff(String(born), today, "school") : null;
+  // The season in hand: from 2 December the one about to begin, as the Season list has it.
+  const year = seasonInHand(today).season;
+  const age = t && born ? ageAtCutoff(String(born), `${year}-01-01`, "school") : null;
   if (!t || age === null) return null;
-  const { min, max } = t.kind === "open" ? OPEN_AGES : { min: t.age - YOUNG_BY + 1, max: t.age };
-  if (age >= min && age <= max) return null;
-  return `${born} makes him ${age < 1 ? "under 1" : age} on 1 January ${year}, which is ${age > max ? "old" : "young"} for the ${team}. `
+  const group = ageGroupOf(String(born), `${year}-01-01`, "school") ?? age;
+  const [is, { min, max }] = t.kind === "open" ? [age, OPEN_AGES] : [group, { min: t.age - YOUNG_BY + 1, max: t.age }];
+  if (is >= min && is <= max) return null;
+  return `${born} makes him ${age < 1 ? "under 1" : age} on 1 January ${year}, which is ${is > max ? "old" : "young"} for the ${team}. `
     + "Check the year and the side. It is not refused.";
 }
 

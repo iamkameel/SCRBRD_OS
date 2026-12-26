@@ -120,7 +120,7 @@ try {
   const overAge = await pick(m.id, head, "home", [...squad, { playerId: P_1XI, battingNo: 4 }]);
   ok("the selection is refused", overAge.status === 400);
   ok("...and says the age and the limit",
-     /on 1 January and cannot play U13A: the limit is 13/.test(overAge.body?.detail ?? ""));
+     /on 1 January( and cannot play U13A: the limit is 13| \d{4}, so he (is U\d+ and )?cannot play U13A)/.test(overAge.body?.detail ?? ""));
   // The whole write is one transaction, so a side refused half-way leaves the
   // previous side standing rather than a side of three-and-a-bit.
   ok("...and the side that was already picked survives intact", (await live(m.id)).length === 3);
