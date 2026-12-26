@@ -21,6 +21,23 @@ transfer basis against your own reading of POPIA, or with counsel, before you si
 > remove it from your account, or ask your school office for a sign-in code instead at any time.
 > Pupils under 13 sign in with a code from the school office, not with Google.
 
+## The line shown first (26 December 2026)
+
+Kameel saw the whole paragraph fill his phone's sign-in screen, and asked for "a single link with that
+information in it". What is shown first, directly under the Google button and in Settings where another way
+to sign in is added, is exactly:
+
+> Google confirms your email address. Nothing about your school, your cricket or your health is sent to Google. How it works
+
+**How it works** opens the paragraph above, word for word as signed on 2 October 2026, and closes it again. The
+paragraph is unchanged, and nothing of it shows until it is tapped.
+
+**Approved:** Kameel (information officer) **Date:** 2026-12-26 ("Yes, use that line")
+
+## For counsel
+
+1. Is a two-sentence line, with the full notice one tap behind it, enough at sign-in?
+
 ## Why this wording (for the record, not for the notice)
 
 | point | where it comes from |

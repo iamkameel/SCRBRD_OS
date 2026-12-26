@@ -4,7 +4,7 @@ import { api, setToken } from "../lib/api.js";
 import { addSignIn, googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { profile } from "../lib/session.js";
 import { describeSignIn, isLastLive, ordered, signInWords } from "../lib/signins.js";
-import { SIGNIN_NOTICE, SIGNIN_NOTICE_TITLE } from "../lib/signinNotice.js";
+import { SigninNotice } from "../ui/signinNotice.jsx";
 
 // ══════════════════════════════════════════════════════
 //  WAYS TO SIGN IN  (Settings → Me; SCRBRD-140 §3.4, §3.7)
@@ -156,10 +156,8 @@ export function WaysToSignIn({ post = api, getToken = googleIdToken, available =
           : <div data-testid="sign-in-add-off" style={sub()}>Google sign-in is not switched on for this site, so there is nothing to add yet.</div>}
       </div>
 
-      {/* The paragraph Kameel signed, where the choice is made (§7.5). */}
-      <div data-testid="sign-ins-notice" style={{ ...sub(), marginTop: "16px", paddingTop: "12px", borderTop: `1px solid ${D.border}` }}>
-        <strong style={{ color: D.textPrimary }}>{SIGNIN_NOTICE_TITLE}</strong> {SIGNIN_NOTICE}
-      </div>
+      {/* What Kameel approved, where the choice is made (§7.5), and the whole notice one tap behind it. */}
+      <SigninNotice testid="sign-ins-notice" style={{ ...sub(), marginTop: "16px", paddingTop: "12px", borderTop: `1px solid ${D.border}` }}/>
     </div>
   );
 }

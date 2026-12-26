@@ -57,7 +57,7 @@ import { join, extname } from "node:path";
 import { generateKeyPairSync, createSign } from "node:crypto";
 import pg from "pg";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
-import { SIGNIN_NOTICE } from "../apps/web/src/lib/signinNotice.js";
+import { SIGNIN_NOTICE, SIGNIN_NOTICE_SHORT } from "../apps/web/src/lib/signinNotice.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
 
@@ -250,8 +250,23 @@ try {
        head.h1.length === 1 && head.h1[0] === "Sign in to SCRBRD" && !/Welcome back/i.test(head.body), JSON.stringify(head.h1));
     ok("...the New here line leads, under the title and above Google and the code form",
        head.order && /^New here\? Tap Continue with Google\./.test((await tid(h.page, "login-new-here").innerText().catch(() => "")).trim()));
-    const shown = sentence(await tid(h.page, "google-notice").innerText());
-    ok("the privacy paragraph Kameel signed is on the screen, word for word", shown.includes(sentence(SIGNIN_NOTICE)), shown.slice(0, 120));
+    // The line Kameel approved on 26 Dec 2026, directly under the button, and the paragraph he signed one tap behind it.
+    const notice = tid(h.page, "google-notice"), how = tid(h.page, "google-notice-how");
+    const first = sentence(await notice.innerText());
+    ok("the approved line is on the screen, word for word, and nothing of the paragraph is", first === sentence(`${SIGNIN_NOTICE_SHORT} How it works`), first.slice(0, 200));
+    ok("...directly under the Google button", await h.page.evaluate(() => {
+      const b = document.querySelector('[data-testid="google-button"]')?.getBoundingClientRect(), n = document.querySelector('[data-testid="google-notice"]')?.getBoundingClientRect();
+      return !!b && !!n && n.top >= b.bottom && n.top - b.bottom < 24;
+    }));
+    await h.ctx.setOffline(true);
+    await how.focus(); await h.page.keyboard.press("Enter");
+    const shown = sentence(await tid(h.page, "google-notice-full").innerText().catch(() => ""));
+    ok("How it works opens the paragraph Kameel signed, word for word, with no signal", shown.includes(sentence(SIGNIN_NOTICE)) && await how.getAttribute("aria-expanded") === "true", shown.slice(0, 120));
+    const opened = await floors(h.page, '[data-testid="google-signin"]');
+    ok("...open, nothing under 12px, nothing under 44px", opened.small.length === 0 && opened.tiny.length === 0, [...opened.small, ...opened.tiny].join(" | "));
+    await tid(h.page, "google-notice-close").click();
+    ok("...and Close shuts it, with focus on How it works again", await tid(h.page, "google-notice-full").count() === 0 && await h.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "google-notice-how");
+    await h.ctx.setOffline(false);
     ok("the code form is still there, for anyone without Google", (await h.page.locator("#login-email").count()) === 1 && (await h.page.locator("#login-password").count()) === 1);
     ok("the Firebase Auth SDK has NOT been fetched before the button is pressed", (await sdkScripts(h)).length === 0, await sdkScripts(h));
     const fl = await floors(h.page, '[data-testid="google-signin"]');
@@ -397,7 +412,10 @@ try {
     await h.page.waitForSelector('[data-testid="sign-ins"]', { timeout: 6000 }).catch(() => {});
     await afterReads(h.page, 800);
     ok("Me carries Ways to sign in, with her Google account and no uid", (await tid(h.page, "sign-in-live").count()) === 1 && (await tid(h.page, "sign-in-email").first().innerText()) === NEW_EMAIL && !(await tid(h.page, "sign-ins").innerText()).includes(NEW_UID));
-    ok("...and the signed paragraph, word for word", sentence(await tid(h.page, "sign-ins-notice").innerText()).includes(sentence(SIGNIN_NOTICE)));
+    ok("...and the approved line, word for word", sentence(await tid(h.page, "sign-ins-notice").innerText()) === sentence(`${SIGNIN_NOTICE_SHORT} How it works`));
+    await tid(h.page, "sign-ins-notice-how").click();
+    ok("...with the signed paragraph one tap behind it", sentence(await tid(h.page, "sign-ins-notice-full").innerText()).includes(sentence(SIGNIN_NOTICE)));
+    await tid(h.page, "sign-ins-notice-how").click();
 
     // A stale Google sign-in is refused in the server's words.
     h.next = idToken(ALT_UID, ALT_EMAIL, { auth_time: Math.floor(Date.now() / 1000) - 600 });

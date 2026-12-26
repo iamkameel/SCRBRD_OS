@@ -28,7 +28,7 @@ export function OwnerStep() {
     <section aria-labelledby={id} data-testid="platform-part-second-step" data-on={on}
       style={{ background: D.surf1, border: `1px solid ${D.border}`, borderRadius: D.lg, padding: "14px 16px", minWidth: 0, display: "grid", gap: "12px" }}>
       <h3 id={id} style={{ fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary, margin: 0 }}>The touch before children's private records</h3>
-      {!mine.setUp && <p style={P()} data-testid="owner-step-no-phone">Set up your own phone first: your name, Settings, Your phone.</p>}
+      {!mine.setUp && <p style={P()} data-testid="owner-step-no-phone">Set up your own phone first: Settings, then Your phone.</p>}
       {mine.setUp && mine.waiting && <Secret onDone={read}/>}
       {mine.setUp && !mine.waiting && <TurnOn platformOn={on} onTurned={read}/>}
     </section>
