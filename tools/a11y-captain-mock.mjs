@@ -15,6 +15,7 @@
  * what is drawn. Every name is invented.
  */
 import { toRow } from "@scrbrd/scoring";
+import { todayAt } from "./walk-fixture.mjs";
 import { captainLogs, PLAY, SOURCES } from "./fixture-captain.mjs";
 
 const HIL = "11111111-1111-1111-1111-111111111111";
@@ -65,8 +66,8 @@ export function captainApi() {
   });
   const matches = [
     match(MATCH.day, "scheduled", tomorrow),
-    match(MATCH.bat, "live", "2026-10-02T08:00:00.000Z"),
-    match(MATCH.field, "live", "2026-10-02T07:00:00.000Z"),
+    match(MATCH.bat, "live", todayAt("10:00")),
+    match(MATCH.field, "live", todayAt("09:00")),   // today: a live match of another day is an old one (lib/matchDay.js)
     match(MATCH.played, "complete", "2026-09-26T07:00:00.000Z"),
   ];
   const squad = (id) => ORDER.map((k, i) => ({ match_id: id, player_id: IDS[k], side: "home", batting_no: i + 1, twelfth: false, full_name: NAMES[k] }));
