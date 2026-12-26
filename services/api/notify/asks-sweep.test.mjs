@@ -16,20 +16,20 @@ const timers = () => {
   const t = { fn: () => null, ms: 0, cleared: false, unrefd: false };
   return { t, setInterval: (/** @type {() => any} */ fn, /** @type {number} */ ms) => { t.fn = fn; t.ms = ms; return { unref() { t.unrefd = true; } }; }, clearInterval: () => { t.cleared = true; } };
 };
-const LIFTS = "lift_missed_told()", ASKS = "asks_told($1)", AID = "first_aid_watch()";
+const LIFTS = "lift_missed_told()", ASKS = "asks_told($1)", AID = "first_aid_watch()", REMIND = "first_aid_remind()";
 
 {
   /** @type {[string, any[] | undefined][]} */ const asked = [];
   const pool = { query: async (/** @type {string} */ text, /** @type {any[] | undefined} */ params = undefined) => { asked.push([text, params]); return { rows: [{ n: text.includes(LIFTS) ? 1 : 4 }] }; } };
   const w = timers(), s = startAsksSweep(pool, { numbersKept: true, setInterval: w.setInterval, clearInterval: w.clearInterval, log: () => {} });
   const first = await s.first;
-  ok("at the start: the lifts, the first-aiders, then everything else", first?.lifts === 1 && first?.aid === 4 && first?.asks === 4 && asked.length === 3 && asked[0][0].includes(LIFTS) && asked[1][0].includes(AID) && asked[2][0].includes(ASKS), JSON.stringify(asked));
-  ok("...saying that numbers can be kept", asked[2][1]?.[0] === true);
+  ok("at the start: the lifts, the first-aiders, their reminders, then everything else", first?.lifts === 1 && first?.aid === 4 && first?.reminded === 4 && first?.asks === 4 && asked.length === 4 && asked[0][0].includes(LIFTS) && asked[1][0].includes(AID) && asked[2][0].includes(REMIND) && asked[3][0].includes(ASKS), JSON.stringify(asked));
+  ok("...saying that numbers can be kept", asked[3][1]?.[0] === true);
   ok("every five minutes, and it never keeps the process up", w.t.ms === TURN_MS && TURN_MS === 300_000 && w.t.unrefd);
   await w.t.fn(); await w.t.fn();
-  ok("the two turns after ask about lifts and first-aiders alone", asked.length === 7 && asked.slice(3).every(([q], i) => q.includes(i % 2 ? AID : LIFTS)));
+  ok("the two turns after ask about lifts and first-aiders alone", asked.length === 10 && asked.slice(4).every(([q], i) => q.includes([LIFTS, AID, REMIND][i % 3])));
   await w.t.fn();
-  ok("and the next asks everything again: fifteen minutes", ASKS_EVERY_TURNS === 3 && asked.length === 10 && asked[9][0].includes(ASKS));
+  ok("and the next asks everything again: fifteen minutes", ASKS_EVERY_TURNS === 3 && asked.length === 14 && asked[13][0].includes(ASKS));
   s.stop(); ok("stop() clears it", w.t.cleared);
 }
 {

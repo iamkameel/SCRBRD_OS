@@ -12,11 +12,15 @@
  * minutes; one that is this email's own is tried five times more at the same
  * waits. Nothing older than three days is sent (db/214).
  *
+ * FIRST-AIDERS GO FIRST (db/243): the day before a match and that morning, an
+ * email of their own, worked out by the database as it is asked and written
+ * down as sent before it leaves. One Postmark certainly did not take is due again.
+ *
  * Logged: a code, never a person, an address or a notice.
  */
 import { randomUUID } from "node:crypto";
 import { withPrincipal, AuthError } from "../auth/auth.mjs";
-import { emailFor } from "./email.mjs";
+import { emailFor, firstAiderEmail } from "./email.mjs";
 import { pushDecision, recipientAs } from "./push-decision.mjs";
 import { BACKOFF_MS, POLL_MS, retryAt } from "./worker.mjs";
 /** @import { Pool, Db } from "../api-types.mjs" */
@@ -94,10 +98,8 @@ export function startEmailWorker({ pool, email, pollMs = POLL_MS, now = () => ne
     const v = await /** @type {NonNullable<EmailSettings["transport"]>} */ (email.transport).send({ to: took.address,
       ...emailFor({ origin: email.origin, schools: took.schools, urgent: took.urgent, soon: took.soon, latest: took.latest, stop: took.stop_token }) });
     if (v.outcome === "unavailable") {
-      const wait = BACKOFF_MS[Math.min(faults++, BACKOFF_MS.length - 1)];
-      quietUntil = Date.now() + wait;
       await settle("unavailable", v.code);
-      log(`email: Postmark did not take one (${v.code}); tried again in ${wait / 60_000} min`);
+      wait(v.code);
       return false;
     }
     faults = 0;
@@ -109,10 +111,31 @@ export function startEmailWorker({ pool, email, pollMs = POLL_MS, now = () => ne
     return true;
   };
 
+  /** Postmark took none, for a fault that is everybody's: wait. @param {string | undefined} code */
+  const wait = (code) => {
+    const ms = BACKOFF_MS[Math.min(faults++, BACKOFF_MS.length - 1)];
+    quietUntil = Date.now() + ms;
+    log(`email: Postmark did not take one (${code}); tried again in ${ms / 60_000} min`);
+  };
+
+  /** Whoever is a match's first-aider tomorrow or today. False: stop the round. */
+  const remindFirstAiders = async () => {
+    for (;;) {
+      if (stopped) return false;
+      const [r] = await q(`select id, address, facts from first_aid_email_next()`);
+      if (!r) return true;
+      const v = await /** @type {NonNullable<EmailSettings["transport"]>} */ (email.transport).send({ to: r.address, ...firstAiderEmail({ origin: email.origin, address: r.address, facts: r.facts }) });
+      await q(`select first_aid_email_settle($1, $2)`, [r.id, v.outcome]);
+      if (v.outcome === "unavailable") { wait(v.code); return false; }
+      faults = 0;
+    }
+  };
+
   const round = async () => {
     if (!told) { await q(`select email_delivery($1)`, [on]); told = true; }
     if (!on) return stop();
     if (Date.now() < quietUntil) return;
+    if (!(await remindFirstAiders())) return;
     for (let n = 1; n > 0;) n = (await q(`select email_fan_out() as n`))[0].n;
     for (;;) {
       if (stopped) return;

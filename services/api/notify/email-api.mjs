@@ -144,7 +144,10 @@ export function emailRoutes({ pool, secret, email, readRaw, trustProxyHops = 0, 
     try { body = JSON.parse((await readRaw(req, HOOK_MAX)).toString("utf8")); }
     catch (/** @type {any} */ e) { if (e?.status === 413) throw e; return json(res, 400, { error: "invalid_json" }); }
     const said = hookSays(body);
-    if (said) await pool.query(`select email_address_failed($1, $2)`, [said.address, said.reason]);
+    if (said) {
+      await pool.query(`select email_address_failed($1, $2)`, [said.address, said.reason]);
+      await pool.query(`select first_aid_email_failed($1)`, [said.address]);   // a first-aider's may be nobody's account (db/243)
+    }
     return json(res, 200, { ok: true });
   }
 

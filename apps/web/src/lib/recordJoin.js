@@ -16,6 +16,7 @@ const SAID = {
   three_wrong: "That was the third wrong number, so this request has ended. Look at his document again before anybody asks again.",
   not_permitted: "Only the school office can do this. Ask a colleague in the office.",
   second_person: "A second person of the office must do this one. Ask a colleague to open it on their own sign-in.",
+  office_decides: "The principal is the second person only while exactly one person holds the office's job at the school on SCRBRD. That isn't so now, so the office does this one.",
   own_child: "This is your own child. Ask a colleague in the office.",
   born_missing: "One of the two has no date of birth. Fill it in on his profile first.",
   born_differ: "Their dates of birth differ. Correct the date first.",
@@ -63,6 +64,18 @@ export const entryWords = (e) => ({
 
 /** @param {{ fullName: string, teamCode?: string | null, left?: boolean }} b */
 export const boyWords = (b) => `${b.fullName}, ${b.left ? "left the school" : b.teamCode ?? "no side"}`;
+
+/**
+ * Who the second person is (db/243), to whoever asked or can't be it. Always another person; the principal only while one
+ * person holds the office's job. @param {"office" | "principal" | "nobody" | null | undefined} second
+ */
+export const secondWords = (second) => (second === "principal"
+  ? "One person holds the office's job at your school on SCRBRD, so the principal is the second person. SCRBRD asks the principal."
+  : second === "nobody"
+    ? "Nobody else at your school can be the second person yet, and it always takes two: one asks, and another reads his document and decides. Ask SCRBRD's owner to add a second person to the office, or the principal. A request waits 14 days."
+    : "A second person of the office decides. SCRBRD asks them, and they open it on their own sign-in.");
+/** Does this one wait for the reader? @param {any} j */
+export const waitsForMe = (j) => j.mayDecide === true && ((j.state === "asked" && !j.askedByMe) || ((j.state === "joined" || j.state === "suspended") && !!j.undo && !j.undo.mine));
 
 /** What asking does. @param {string} name  the boy on the record to be closed */
 export const closingWords = (name) => `Nothing is moved. ${name}'s record will be closed: nothing new can go on it. What protects him on either record holds on both. His name comes off public pages until a parent says yes again. This can be undone.`;

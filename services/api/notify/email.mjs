@@ -6,8 +6,10 @@
  * notice, or how many, at which school, whether one is urgent or about a match
  * soon, and where to open it. Never its title, its kind, which match or a
  * child's name. emailFor() is given a count, a school's name and those two
- * yeses, so it could not. confirmEmail() is the other one there is: the link
- * that confirms an address, and it is given the link alone.
+ * yeses, so it could not. confirmEmail() is the link that confirms an address,
+ * and it is given the link alone. firstAiderEmail() is the one that names a
+ * match, to the adult who is its first-aider and nobody else (db/243): the
+ * sides, the ground, the time and an adult to report to. No child, nothing medical.
  *
  * OFF UNTIL EVERY SETTING IS THERE. POSTMARK_SERVER_TOKEN unset is off. With
  * it but without EMAIL_FROM, POSTMARK_WEBHOOK_SECRET or an https WEB_ORIGIN it
@@ -152,4 +154,21 @@ export function confirmEmail({ origin, token }) {
   const not = "If it wasn't you, do nothing, and we won't email you about notices.";
   return { subject, text: `${line}\n\nConfirm this address:\n${url}\n\n${on}\n\n${not}\n`,
            html: pageOf({ subject, line, href: url, button: "Confirm this address", small: [esc(on), esc(not)] }) };
+}
+
+/**
+ * The day before a match and that morning, to its first-aider (db/243, Kameel 26 Dec 2026): which match, where, when, who
+ * to report to and the way in. It is written to the address the school wrote down, so it says whose word that is.
+ * @param {{ origin: string, address: string, facts: { sides: string, day: string, clock: string, ground: string | null, report_to: string,
+ *           opens: string | null, school: string, today: boolean, changed: boolean, signsIn: boolean, putOnBy: string } }} o
+ */
+export function firstAiderEmail({ origin, address, facts: f }) {
+  const subject = `${f.changed ? "Changed: you are" : "You are"} the first-aider ${f.today ? "today" : "tomorrow"}, ${f.clock}`;
+  const line = `${f.sides}, ${f.day} at ${f.clock}${f.ground ? `, at ${f.ground}` : ""}. Report to ${f.report_to}.`;
+  const open = `${origin}/app`;
+  const how = `Open SCRBRD on the phone you will carry${f.signsIn ? "" : `, and sign in as ${address} with Google or an emailed link`}. Your first-aid screen ${f.opens ? `opens at ${f.opens}` : "is open now"}.`;
+  const cannot = f.signsIn ? `If you can't do it, open SCRBRD and say so there, or tell ${f.putOnBy}.` : `If you can't do it, tell ${f.putOnBy}.`;
+  const why = `You get this because ${f.putOnBy} at ${f.school} put you down as first-aider for this match. If that isn't you, do nothing.`;
+  return { subject, text: `${line}\n\n${how}\n${open}\n\n${cannot}\n\n${why}\n`,
+           html: pageOf({ subject, line: `${line} ${how}`, href: open, button: "Open SCRBRD", small: [esc(cannot), esc(why)] }) };
 }

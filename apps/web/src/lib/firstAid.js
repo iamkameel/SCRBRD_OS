@@ -100,6 +100,20 @@ export const unsentCount = (kept, matchId) => kept.filter((e) => e.matchId === m
 export const hourWords = (iso) => (saDate(Date.parse(iso)) === saDate(Date.now()) ? saClock(iso)
   : `${saClock(iso)} on ${new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Johannesburg" })}`);
 
+/**
+ * How SCRBRD reminds one of them, the day before and that morning (db/243), and what is left for whoever put them on. Until the
+ * mail account is there it emails nobody, and says so. @param {{ name: string, email: string, signedIn: boolean, reminder: any }} d
+ */
+export function reminderWords(d) {
+  const r = d.reminder;
+  if (!r) return null;
+  const tell = `Tell ${d.name} yourself: the time, the ground and who to report to.`;
+  const last = r.toldAt ? ` Last reminded ${new Date(r.toldAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" })}, ${r.toldWay === "email" ? "by email" : "inside SCRBRD"}.` : "";
+  if (r.way === "email") return { alert: false, text: `SCRBRD emails ${d.name} the day before, and again that morning.${last}` };
+  const why = r.why === "came_back" ? `SCRBRD's email to ${d.email} came back. Check the address.` : r.why === "not_yet" ? "SCRBRD can't send email yet." : `SCRBRD can't email ${d.name}.`;
+  return { alert: true, text: r.way === "notice" ? `${why} ${d.name} gets a notice inside SCRBRD the day before and that morning, and may not open it. ${tell}${last}` : `${why} ${tell}` };
+}
+
 // ── The sheet kept on his phone, for a ground with no signal ───────
 const KEY = (/** @type {string} */ who) => `scrbrd:first-aid:${who}`;
 
