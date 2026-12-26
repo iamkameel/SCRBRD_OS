@@ -14,7 +14,9 @@
  *
  * FIRST-AIDERS GO FIRST (db/243): the day before a match and that morning, an
  * email of their own, worked out by the database as it is asked and written
- * down as sent before it leaves. One Postmark certainly did not take is due again.
+ * down as sent before it leaves. One refused for its address is told another way
+ * and holds up nobody; one the whole service did not take waits as every email
+ * does, three times at the most (db/243).
  *
  * Logged: a code, never a person, an address or a notice.
  */
@@ -118,7 +120,7 @@ export function startEmailWorker({ pool, email, pollMs = POLL_MS, now = () => ne
     log(`email: Postmark did not take one (${code}); tried again in ${ms / 60_000} min`);
   };
 
-  /** Whoever is a match's first-aider tomorrow or today. False: stop the round. */
+  /** Whoever is a match's first-aider tomorrow or today. False: stop the round, nobody's would go. */
   const remindFirstAiders = async () => {
     for (;;) {
       if (stopped) return false;
@@ -127,6 +129,7 @@ export function startEmailWorker({ pool, email, pollMs = POLL_MS, now = () => ne
       const v = await /** @type {NonNullable<EmailSettings["transport"]>} */ (email.transport).send({ to: r.address, ...firstAiderEmail({ origin: email.origin, address: r.address, facts: r.facts }) });
       await q(`select first_aid_email_settle($1, $2)`, [r.id, v.outcome]);
       if (v.outcome === "unavailable") { wait(v.code); return false; }
+      if (v.outcome === "refused") log(`email: a first-aider's was refused (${v.code}); they are told another way`);
       faults = 0;
     }
   };
@@ -135,7 +138,8 @@ export function startEmailWorker({ pool, email, pollMs = POLL_MS, now = () => ne
     if (!told) { await q(`select email_delivery($1)`, [on]); told = true; }
     if (!on) return stop();
     if (Date.now() < quietUntil) return;
-    if (!(await remindFirstAiders())) return;
+    // Whatever goes wrong with theirs in the database, everybody else's still goes.
+    if (!(await remindFirstAiders().catch((e) => { log(`email: the first-aiders' reminders stopped (${codeOf(e)}); they run again within a minute`); return true; }))) return;
     for (let n = 1; n > 0;) n = (await q(`select email_fan_out() as n`))[0].n;
     for (;;) {
       if (stopped) return;

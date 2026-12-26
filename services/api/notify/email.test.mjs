@@ -41,8 +41,10 @@ ok("200: sent", await said(res(200, { ErrorCode: 0 })) === "sent");
   ok("one with nothing to stop offers no stop", JSON.parse(calls[0].init.body).Headers.length === 0);
 }
 ok("406: the address is no good", await said(res(422, { ErrorCode: 406, Message: "a@example.invalid is inactive" })) === "bad_address");
+ok("an account waiting for approval may not write to that address: this email's own, and nobody waits behind it", await said(res(422, { ErrorCode: 412 })) === "refused");
+ok("too large: this email's own", await said(res(413, {})) === "refused");
 ok("another 422: this email's own", await said(res(422, { ErrorCode: 300 })) === "refused");
-for (const [s, c] of [[401, 10], [422, 412], [422, 405], [429, undefined], [500, 500], [503, undefined]]) ok(`${s}/${c}: everybody's`, await said(res(Number(s), { ErrorCode: c })) === "unavailable");
+for (const [s, c] of [[401, 10], [422, 413], [422, 405], [429, undefined], [500, 500], [503, undefined]]) ok(`${s}/${c}: everybody's`, await said(res(Number(s), { ErrorCode: c })) === "unavailable");
 ok("never connected: tried again", await said(Object.assign(new Error("x"), { cause: { code: "ECONNREFUSED" } })) === "unavailable");
 ok("no answer in time: never twice", await said(Object.assign(new Error("x"), { name: "TimeoutError" })) === "unknown");
 ok("a verdict says nothing of the address", !JSON.stringify(await wire(res(422, { ErrorCode: 406, Message: mail.to })).send(mail)).includes(mail.to));

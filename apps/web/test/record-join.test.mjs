@@ -18,7 +18,7 @@ ok("every refusal has its words", reasons.size > 20 && !none.length, [reasons.si
 ok("a number not locked yet, plainly, and who does it", /^SCRBRD has to lock this boy's number first\. .*owner/.test(joinSaid({ code: "number_not_locked" })));
 ok("the third wrong number", /third wrong number.*ended/.test(joinSaid({ code: "three_wrong" })));
 
-ok("the principal, refused: when he may, and that it isn't so now", /only while exactly one person holds the office's job.*the office does this one/.test(joinSaid({ code: "office_decides" })));
+ok("the principal, refused: when he may, and that it isn't so now", /only while one person holds the office's job.*what that person asked.*the office does this one/.test(joinSaid({ code: "office_decides" })));
 ok("who the second person is: the office, the principal, or nobody and who can add one", /second person of the office/.test(secondWords("office")) && /the principal is the second person/.test(secondWords("principal"))
   && /always takes two.*SCRBRD's owner/.test(secondWords("nobody")) && secondWords(undefined) === secondWords("office"));
 const W = (/** @type {any} */ o) => waitsForMe({ mayDecide: true, state: "asked", askedByMe: false, undo: null, ...o });

@@ -76992,6 +76992,7 @@ $m130$;
   --   (aid)    a first-aider is told the day before and that day until the start, once each, from 06:00 to 21:00: match, day, time, ground, an adult to report to, and no child
   --   (truth)  a time or a ground changed is told again; another day, called off, taken off or no certificate is not told, and what was told goes
   --   (mail)   once email is on, by email and once; one that certainly did not go is due again; refused, or come back, is told another way; a stopped one is not written to
+  --   (refused) an email refused for its address is final, one the service did not take is tried three times; then a notice, and whoever put them on told once
   --   (who)    whoever put them on reads how each is reached; a volunteer with no role there reads the notice; the doors are the server's
   DECLARE
     BORN constant date := '2013-03-04'; N1 constant text := '1303045800084'; N2 constant text := '1303045801082';
@@ -77043,7 +77044,9 @@ $m130$;
     PERFORM _assert(player_join_holds(C, K) IS NULL AND player_join_holds(K, X) IS NULL AND player_join_holds(X, Z) IS NULL AND identity_number_holds(X) IS NULL AND NOT player_born_office(sch), '§223 (reads): another pair opens, or the office does');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM identity_numbers_to_check(sch)) AND NOT EXISTS (SELECT 1 FROM identity_number_lines() l WHERE l.player_id IN (K, C)) AND (SELECT NOT s.ok AND s.reason = 'not_permitted' FROM identity_number_seen(K) s) AND (SELECT p.id_number IS NULL FROM player_masked p WHERE p.id = K), '§223 (reads): a number, or the list of them, opens to the principal');
 
-    -- (one) the count at the moment of the tap
+    -- (one) the count at the moment of the tap; a support hour is nobody in the office
+    PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%1$L, ''v212.jnhelp@example.invalid'', ''V212 Jnhelp'', ''none'', true); INSERT INTO role_assignment (person_id, role, school_id, valid_from, expires_at) SELECT id, ''schooladmin'', %1$L, sa_today(), now() + interval ''1 hour'' FROM app_user WHERE email = ''v212.jnhelp@example.invalid''', sch));
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(role, '' '' ORDER BY role) FROM player_join_seconds(%L)', sch)) = 'office principal' AND _v243_joins('jnhead') LIKE 'asked %may', '§223 (one): a support hour counts as somebody in the office');
     PERFORM _v212_role('jntwo', 'schooladmin', sch);
     PERFORM _assert(_v243_decide('jnhead', j, N1, N1) = 'office_decides' AND _v243_joins('jnhead') = 'nothing' AND _v243_joins('jnoff') = 'asked V236 Vusi Kept office may', format('§223 (one): two in the office: %s, %s', _v243_decide('jnhead', j, N1, N1), _v243_joins('jnoff')));
     PERFORM _as(_v212_id('jnhead')); PERFORM _assert(player_join_holds(K, C) IS NULL, '§223 (reads): two in the office, and he reads the pair');
@@ -77052,6 +77055,7 @@ $m130$;
     -- She who asked has left the office: the one there now is asked, before the principal.
     PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L AND role = ''schooladmin''', _v212_id('jnoff')));
     PERFORM _assert(_v212_sql(format('SELECT string_agg(a.role || '' '' || (a.person_id = %L), '','') FROM (SELECT o.why AS role, o.person_id FROM ask_joins(NULL) o WHERE o.school_id = %L) a', _v212_id('jntwo'), sch)) = 'office true', '§223 (asked): the principal is asked beside somebody of the office');
+    PERFORM _assert(_v243_decide('jnhead', j, N1, N1) = 'office_decides' AND _v243_joins('jnhead') = 'nothing', '§223 (one): one in the office, and he decided what somebody else asked');
     PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L AND role = ''schooladmin''', _v212_id('jntwo')));
     PERFORM _assert(_v243_decide('jnhead', j, N1, N1) = 'office_decides', '§223 (one): nobody in the office, and he decided');
     -- He is the one person in the office himself: he is not the principal of (1), and never the second to himself.
@@ -77064,6 +77068,7 @@ $m130$;
     PERFORM _v212_do(format('ALTER TABLE player_join DISABLE TRIGGER ALL; UPDATE player_join SET asked_by = %L WHERE id = %L; ALTER TABLE player_join ENABLE TRIGGER ALL', _v212_id('jnoff'), j));
     got := _v243_decide('jnhead', j, N1, N1);
     PERFORM _assert(got = 'ok' AND _v212_sql(format('SELECT player_kept(%L)', C)) = K::text AND _v212_sql(format('SELECT asked_by <> decided_by AND decided_by = %L FROM player_join WHERE id = %L', _v212_id('jnhead'), j)) = 'true', '§223 (one): not joined: ' || got);
+    PERFORM _assert(_v212_sql(format('SELECT why FROM player_join_event WHERE join_id = %L AND what = ''decided''', j)) = 'principal', '§223 (one): the log does not say it was the principal');
     PERFORM _assert(_v232_uses(C) LIKE '%join:match%', '§223 (one): not in the use log');
     PERFORM _as(_v212_id('jnhead')); PERFORM _assert(player_join_holds(K, C) IS NULL AND identity_number_holds(K) IS NULL AND _v243_joins('jnhead') = 'nothing', '§223 (reads): it is answered, and he still reads it');
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
@@ -77158,6 +77163,35 @@ $m130$;
     PERFORM _assert(first_aid_email_failed('V212.rmnew@example.invalid ') = 1 AND _v243_mail(1, '09:00') = 'none' AND _v243_remind(1, '09:00') = 1 AND _v243_reads('jndos') LIKE '%SCRBRD''s email to V212 Rmnew came back, so tell V212 Rmnew yourself%', format('§223 (mail): it came back: %s', _v243_reads('jndos')));
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _assert(_v243_mail(2, '07:00', 'refused') = 'rmaid today 14:00, ' AND _v243_mail(2, '07:05') = 'none' AND _v243_remind(2, '07:05') = 1 AND _v243_reads('rmaid') LIKE '%You are the first-aider today%', '§223 (mail): refused, and told no other way');
+    -- (refused) For its address, at once and for good; the whole service, three times. Theirs become a notice, whoever put them on is told once, and nobody waits behind them.
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('DELETE FROM first_aid_reminder'); PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m));
+    PERFORM _assert(_v243_mail(1, '08:00', 'refused') ~ '^(rmaid tomorrow 14:00, |rmnew tomorrow 14:00, ){2}$' AND _v243_mail(1, '08:01') = 'none' AND _v243_remind(1, '08:05') = 2 AND _v243_remind(1, '08:10') = 0, '§223 (refused): tried again, or told no other way');
+    PERFORM _assert(_v243_reads('rmaid') LIKE 'You are the first-aider tomorrow. %' AND _v243_reads('jndos') LIKE '%V212 Rmaid is down as %SCRBRD could not email V212 Rmaid, so tell V212 Rmaid yourself%' AND _v243_reads('jndos') LIKE '%SCRBRD could not email V212 Rmnew, so tell V212 Rmnew yourself%', format('§223 (refused): whoever put them on reads %s', _v243_reads('jndos')));
+    PERFORM _as(_v212_id('jndos')); PERFORM _assert((SELECT string_agg(concat_ws(' ', r.way, r.why), ', ' ORDER BY r.way) FROM first_aiders_reminded(m) r) = 'keeper failed, notice failed', '§223 (refused): the screen says it emails them');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('UPDATE first_aid_reminder SET at = at - interval ''20 hours''');
+    PERFORM _assert(_v243_mail(2, '07:00') = 'none' AND _v243_remind(2, '07:00') = 1 AND _v212_sql(format('SELECT count(*) FROM notification WHERE subject_id = %L AND body LIKE ''%%could not email V212 Rmaid%%''', m)) = '1', '§223 (refused): emailed again that morning, or whoever put them on is told twice');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('DELETE FROM first_aid_reminder'); PERFORM _v212_do(format('DELETE FROM notification WHERE subject_id = %L', m));
+    FOR n IN 1..3 LOOP
+      PERFORM _assert(_v243_remind(1, '08:00') = 0, '§223 (refused): told another way before the third try');
+      PERFORM _v243_mail(1, '08:00', 'unavailable');
+    END LOOP;
+    PERFORM _assert(_v212_sql('SELECT string_agg(state || '' '' || tries, '', '') FROM first_aid_reminder') = 'gave_up 3' AND _v243_remind(1, '08:20') = 1 AND _v212_sql(format('SELECT count(*) FROM notification WHERE subject_id = %L AND body LIKE ''%%could not email%%''', m)) = '1', format('§223 (refused): the service away three times: %s', _v212_sql('SELECT string_agg(state || '' '' || tries, '', '') FROM first_aid_reminder')));
+    PERFORM _assert(_v243_mail(1, '08:25') ~ '^rm(aid|new) tomorrow 14:00, $', '§223 (refused): the other waits behind it');
+    -- An address that came back is written to again after thirty days; and with nobody at the school to ask, it is due until there is.
+    PERFORM _v212_do('DELETE FROM first_aid_reminder'); PERFORM _v243_mail(1, '08:30'); PERFORM first_aid_email_failed('v212.rmnew@example.invalid'), first_aid_email_failed('v212.rmaid@example.invalid');
+    PERFORM _assert(_v243_mail(1, '09:00') = 'none', '§223 (mail): written to after it came back');
+    PERFORM _v212_do('UPDATE first_aid_reminder SET at = at - interval ''31 days'''); PERFORM _assert(_v243_mail(1, '09:00') <> 'none', '§223 (mail): an address mended is never written to again');
+    PERFORM _v212_do('DELETE FROM first_aid_reminder'); PERFORM _v212_do('UPDATE email_delivery_switch SET is_on = false');
+    PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = ANY (ARRAY[%L, %L]::uuid[])', _v212_id('jndos'), _v212_id('jnadm')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false, valid_until = sa_today() WHERE person_id = %L', _v212_id('jndos')));
+    PERFORM _assert(_v243_remind(1, '08:00') = 1 AND _v212_sql('SELECT count(*) FROM first_aid_reminder WHERE way = ''keeper''') = '0', '§223 (aid): nobody to ask, and it is written down as asked');
+    PERFORM _v212_do(format('UPDATE app_user SET active = true WHERE id = ANY (ARRAY[%L, %L]::uuid[])', _v212_id('jndos'), _v212_id('jnadm')));
+    PERFORM _assert(_v243_remind(1, '08:30') = 1 AND _v243_reads('jnadm') LIKE 'Tell your first-aider about tomorrow. %', '§223 (aid): somebody is there now, and is not asked');
+    PERFORM _v212_role('jndos', 'directorofsport', sch); PERFORM _v212_do('UPDATE email_delivery_switch SET is_on = true');
+
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do('DELETE FROM first_aid_reminder'); PERFORM _v212_do(format('INSERT INTO email_person (person_id, stopped_at) VALUES (%L, now()) ON CONFLICT (person_id) DO UPDATE SET stopped_at = now()', _v212_id('rmaid')));
     PERFORM _assert(_v243_mail(1, '08:00') = 'rmnew tomorrow 14:00, ' AND _v243_remind(1, '08:00') = 1, '§223 (mail): written to after stopping emails');
@@ -77167,7 +77201,7 @@ $m130$;
     FOREACH got IN ARRAY ARRAY['SELECT first_aid_remind()', 'SELECT first_aid_email_next()', 'SELECT first_aid_email_settle(gen_random_uuid(), ''sent'')', 'SELECT first_aid_email_failed(''x'')'] LOOP
       BEGIN EXECUTE got; RAISE EXCEPTION '§223 (who): a person asked %', got; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     END LOOP;
-    FOREACH got IN ARRAY ARRAY['first_aid_remind_at(timestamptz)', 'first_aid_email_next_at(timestamptz)', 'first_aid_way(uuid)', 'first_aid_reminder_words(uuid)', 'first_aid_reminders_due(timestamptz)', 'first_aid_reminder_put(uuid,text,timestamptz,uuid,text)'] LOOP
+    FOREACH got IN ARRAY ARRAY['first_aid_remind_at(timestamptz)', 'first_aid_email_next_at(timestamptz)', 'first_aid_way(uuid)', 'first_aid_came_back(uuid)', 'first_aid_reminder_words(uuid)', 'first_aid_reminders_due(timestamptz)', 'first_aid_reminder_put(uuid,text,timestamptz,uuid,text)'] LOOP
       PERFORM _assert(NOT has_function_privilege('scrbrd_app', got, 'EXECUTE'), '§223 (who): the application may call ' || got);
     END LOOP;
     PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'first_aid_reminder', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE'), '§223 (who): the application reaches the table');

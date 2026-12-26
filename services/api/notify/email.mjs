@@ -65,8 +65,11 @@ export function emailFromEnv(env, { origin, production, fetchImpl = fetch }) {
   return { state: "on", origin: at, webhookSecret, transport: postmark({ url, token, from, fetchImpl }) };
 }
 
-/** Postmark's codes for a fault that is the account's, not this email's. */
-const ACCOUNT_CODES = new Set([10, 100, 400, 401, 405, 412, 413]);
+/**
+ * Postmark's codes, all of them 422, for a fault that is the account's and would stop every email. Not 412: an account still
+ * waiting for approval may write to its own domain alone, so that is a refusal of the one address, and nobody waits behind it.
+ */
+const ACCOUNT_CODES = new Set([10, 100, 400, 401, 405, 413]);
 /** The connection was never made, so nothing can have been sent. */
 const NEVER_LEFT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
 
@@ -95,6 +98,7 @@ export function postmark({ url, token, from, fetchImpl }) {
       const said = /** @type {any} */ (await res.json().catch(() => null));
       const n = Number.isInteger(said?.ErrorCode) ? said.ErrorCode : null;
       const code = `postmark_${res.status}${n === null ? "" : `_${n}`}`;
+      if (res.status === 413) return { outcome: "refused", code };              // too large: this email's own
       if (res.status !== 422) return { outcome: "unavailable", code };
       if (n === 406) return { outcome: "bad_address", code };
       return { outcome: ACCOUNT_CODES.has(n) ? "unavailable" : "refused", code };

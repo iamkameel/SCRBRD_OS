@@ -304,7 +304,7 @@ try {
     values ($1, $2, 'Walk Aider', 'walk.firstaid@example.invalid', sa_today() + 1, $3, 'WALK-1', sa_today() - 9, sa_today() + 300)`, [aidMatch.id, HIL, director]);
   const aids = () => box.filter((m) => m.To === "walk.firstaid@example.invalid");
   reply = () => [503, {}]; await aidWorker.run();
-  ok("Postmark down: it is not written down as sent", aids().length === 0 && (await q(`select 1 from first_aid_reminder`)).length === 0);
+  ok("Postmark down: it is not written down as sent", aids().length === 0 && (await q(`select state from first_aid_reminder`)).map((r) => r.state).join() === "again");
   reply = () => [200, {}]; aidWorker.stop();
   const again = startEmailWorker({ pool: noon, pollMs: 3600_000, log: (m) => logged.push(m), email: emailFromEnv(SETTINGS, { origin: BASE, production: false }) });
   await again.first; await again.run();
@@ -320,7 +320,25 @@ try {
   await q(`select first_aid_remind_at(${at})`);
   const [tell] = await q(`select n.body, u.email from notification n join app_user u on u.id = n.recipient_id where n.title = 'Tell your first-aider about tomorrow'`);
   ok("and whoever put them on is asked to tell them", tell?.email === "sarah@example.invalid" && /SCRBRD's email to Walk Aider came back, so tell Walk Aider yourself/.test(tell.body), tell);
-  again.stop();
+
+  // An address Postmark will not take (412: an account waiting for approval) is the first in the queue, and nobody waits behind it.
+  await q(`delete from first_aid_reminder`); await q(`delete from notification where title like '%first-aider%' and subject_id = $1`, [aidMatch.id]); await q(`update match_first_aider set email = 'walk.refused@example.invalid' where match_id = $1`, [aidMatch.id]);
+  const picky = (m) => (/^(walk\.refused|parent)@/.test(m.To) ? [422, { ErrorCode: 412 }] : [200, {}]);
+  reply = picky; await later(); await q(`delete from email_outbox where sent_at is null`);
+  await q(`delete from email_bad_address`); await q(`update email_person set stopped_at = null, attempts = 0`);
+  for (const [id, address] of [[mum, "parent@example.invalid"], [coach, "coach@example.invalid"]]) await q(`insert into email_confirmed (person_id, address_hash) values ($1, email_address_hash($2)) on conflict (person_id) do update set address_hash = excluded.address_hash`, [id, address]);
+  await q(`update auth_identity set revoked_at = now() where user_id = $1 and provider_uid like 'walk-%'`, [mum]);
+  await notice({ urgency: "high", to: mum, kind: "system" }); await notice({ urgency: "high", to: coach, kind: "system" });
+  n = box.length; const from = logged.length; await again.run();
+  const went = box.slice(n).map((m) => m.To);
+  ok("a first-aider's refused, and a parent's refused: the coach's email goes in the same minute", went.join() === "coach@example.invalid", [went, logged.slice(from)]);
+  ok("theirs is final; hers is counted and tried later, as any refused for its own sake", (await q(`select state from first_aid_reminder`)).map((r) => r.state).join() === "refused"
+    && (await q(`select attempts, last_error, retry_at > now() as later from email_person where person_id = $1`, [mum])).map((r) => `${r.attempts} ${r.last_error} ${r.later}`).join() === "1 postmark_422_412 true", await q(`select attempts, last_error, retry_at from email_person where person_id = $1`, [mum]));
+  ok("...and nothing about it stops the next round", !logged.slice(from).some((m) => /did not take one/.test(m)), logged.slice(from));
+  await q(`select first_aid_remind_at(${at})`);
+  const said = await q(`select n.body from notification n where n.title = 'Tell your first-aider about tomorrow' and n.expires_at > now()`);
+  ok("whoever put them on reads that SCRBRD could not email them, and to tell them", said.length === 1 && /SCRBRD could not email Walk Aider, so tell Walk Aider yourself/.test(said[0].body), said);
+  reply = () => [200, {}]; again.stop();
 
   const words = logged.join("\n") + server.said;
   ok("no address, notice or token is in a log", !/@example|Walk:|walk-not-a-key/.test(words) && !words.includes(token), words.match(/.*(@example|Walk:|walk-not-a-key).*/)?.[0]);

@@ -100,6 +100,9 @@ export const unsentCount = (kept, matchId) => kept.filter((e) => e.matchId === m
 export const hourWords = (iso) => (saDate(Date.parse(iso)) === saDate(Date.now()) ? saClock(iso)
   : `${saClock(iso)} on ${new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Johannesburg" })}`);
 
+/** An email can't be taken back: to whoever takes them off, or sees the match called off. @param {{ name: string, reminder?: any }} d */
+export const emailedWords = (d) => (d.reminder?.toldWay === "email" ? ` SCRBRD had emailed ${d.name}, and doesn't email that it is off: tell ${d.name}.` : "");
+
 /**
  * How SCRBRD reminds one of them, the day before and that morning (db/243), and what is left for whoever put them on. Until the
  * mail account is there it emails nobody, and says so. @param {{ name: string, email: string, signedIn: boolean, reminder: any }} d
@@ -111,7 +114,7 @@ export function reminderWords(d) {
   const by = r.toldWay === "email" ? "by email" : "inside SCRBRD";
   const last = r.toldAt ? ` Last reminded ${new Date(r.toldAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" })}, ${by}.` : "";
   if (r.way === "email") return { alert: false, text: `SCRBRD emails ${d.name} the day before, and again that morning.${last}` };
-  const why = r.why === "came_back" ? `SCRBRD's email to ${d.email} came back. Check the address.` : r.why === "not_yet" ? "SCRBRD can't send email yet." : `SCRBRD can't email ${d.name}.`;
+  const why = r.why === "came_back" ? `SCRBRD's email to ${d.email} came back. Check the address.` : r.why === "failed" ? `SCRBRD could not email ${d.name}.` : r.why === "not_yet" ? "SCRBRD can't send email yet." : `SCRBRD can't email ${d.name}.`;
   return { alert: true, text: r.way === "notice" ? `${why} ${d.name} gets a notice inside SCRBRD the day before and that morning, and may not open it. ${tell}${last}` : `${why} ${tell}` };
 }
 

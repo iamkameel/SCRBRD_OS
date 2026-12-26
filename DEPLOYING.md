@@ -6139,8 +6139,8 @@ In this order:
 `db/243_second_person_and_reminders.sql`. Not pasted yet.
 
 - **Joining two records at a school with one office person** (Kameel, 26 Dec 2026). While exactly one person
-  holds the office's job there today, its principal may decide a join she asked for, or confirm an undo she
-  asked for. With two in the office, or none, he is refused, in words. Two different people and his identity
+  holds the office's job there today, its principal may decide a join that person asked for, or confirm an undo
+  that person asked for. A support hour does not count, and the log says when it was the principal. With two in the office, or none, he is refused, in words. Two different people and his identity
   number, always. He reads the one request that waits for him, on Today, and nothing else of the office's.
 - **SCRBRD asks the second person,** in the office or the principal, the same day and every third day until it is
   answered. A school with one office person and no principal reads that it takes two, and who can add one.
@@ -6150,6 +6150,9 @@ In this order:
 - **By email once the mail account exists,** and that needs no new build: setting `POSTMARK_SERVER_TOKEN` and the
   settings beside it (db/214) turns it on. Until then it is a notice inside SCRBRD for whoever has an account, and
   whoever put them on reads that SCRBRD can't email yet and is asked to tell them.
+- **An email refused for its address is final,** and one the whole service did not take is tried three times. Then it is
+  a notice inside SCRBRD, and whoever put them on is told that SCRBRD could not email them. No email of anybody's waits
+  behind a refused address, an account still waiting for Postmark's approval (its code 412) included.
 - One table, closed to the application: `first_aid_reminder`. One policy on `notification`, so that a first-aider
   with no role at the school reads their own reminder. Eight bodies change, each only from the body it knows:
   `player_join_decide()`, `player_join_undo()`, `player_join_holds()`, `player_joins()`, `identity_number_holds()`,
@@ -6158,8 +6161,9 @@ In this order:
 
 In this order:
 
-1. **Paste it after db/240, as the schema owner, as one transaction, all of it or none:** the SQL Editor with the
-   whole file in one run, or `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time. It can be pasted again.
+1. **Paste it after db/240, with no match live (it holds the notices for a moment), as the schema owner, as one
+   transaction, all of it or none:** the SQL Editor with the whole file in one run, or
+   `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time. It can be pasted again.
    After it, db/232, db/236, db/238 and db/240 are not to be pasted again.
 2. **The API**, whose `services/api/expected-migrations.json` lists 243.
 3. **The app** (the same deploy). An older app shows the principal the notice without its door.
