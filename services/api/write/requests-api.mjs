@@ -115,7 +115,7 @@ export const SCHOOL_DECIDE_STATUS = {
 export const SCHOOL_ACCEPT_STATUS = {
   not_permitted: 403, not_confirmed: 403, pass_first: 403, own_request: 403, not_yourself: 403,
   no_such_request: 404,
-  already_decided: 409, lapsed: 409, seems_here: 409, account_barred: 409, email_belongs_to_another_school: 409,
+  already_decided: 409, lapsed: 409, seems_here: 409, account_here: 409, account_barred: 409, email_belongs_to_another_school: 409,
 };
 // The job list, as db/158's CHECK has it. Refused here too, so a typo is a
 // 422 before the database is asked.
@@ -385,13 +385,15 @@ export function requestRoutes({ pool, secret, numbers }) {
     },
 
     // POST /api/school-requests/:id/accept
-    //   { name, province, phoned: true, number, officeName, officeEmail, notThese?: uuid[] }
+    //   { name, province, phoned: true, number, officeName, officeEmail, notThese?: uuid[], person?: uuid }
     //
     // THE SCHOOL, MADE (db/241; Kameel, 26 Dec 2026). The owner alone, his
     // phone touched just now. school_request_accept() makes the school, names
     // its first office person through enrol_person(), answers the request and
     // keeps who phoned; the code is issued here as the enrol route issues one,
     // in the same transaction, and shown once. A code refused undoes all of it.
+    // An address with an account already is answered `account_here` with the
+    // name on it, and nothing else of it; `person` is his yes, by its id.
     // A person with a sign-in of his own is given none: he signs in as he does.
     // The same request again answers `already`, with no code: a new one is
     // given from GET /api/platform/school-starts' list.
@@ -403,9 +405,9 @@ export function requestRoutes({ pool, secret, numbers }) {
       const not = Array.isArray(b.notThese) ? b.notThese.map(String).filter((/** @type {string} */ x) => UUID.test(x)).slice(0, 50) : [];
       try {
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client, principal) => {
-          const { rows: [r] } = await client.query(`select * from school_request_accept($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid[])`,
-            [String(principal.sessionId), id, text(b.name), text(b.province), b.phoned === true, text(b.number), text(b.officeName), text(b.officeEmail), not]);
-          if (!r?.ok) return { no: r?.reason ?? "refused", here: r?.here ?? null };
+          const { rows: [r] } = await client.query(`select * from school_request_accept($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid[], $10::uuid)`,
+            [String(principal.sessionId), id, text(b.name), text(b.province), b.phoned === true, text(b.number), text(b.officeName), text(b.officeEmail), not, UUID.test(String(b.person ?? "")) ? b.person : null]);
+          if (!r?.ok) return { no: r?.reason ?? "refused", here: r?.here ?? (r?.reason === "account_here" ? { id: r.office_id, name: r.office_name } : null) };
           const made = { schoolId: r.school_id, schoolName: r.school_name, officeId: r.office_id, officeName: r.office_name };
           if (r.reason === "already") return { ...made, already: true };
           if (r.own_signin) return { ...made, ownSignin: true };
@@ -423,7 +425,7 @@ export function requestRoutes({ pool, secret, numbers }) {
     // GET /api/platform/school-starts: the schools added, whose office has not signed in yet. The owner's; empty to anybody else.
     schoolStarts: handle(async (req) => runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => ({
       rows: (await client.query(`select * from school_starts()`)).rows.map((r) => ({ schoolId: r.school_id, schoolName: r.school_name, officeId: r.office_id, officeName: r.office_name,
-        officeEmail: r.office_email, addedAt: r.added_at, number: r.phone_number, codeUntil: r.code_until, ownSignin: r.own_signin })) }))),
+        officeEmail: r.office_email, addedAt: r.added_at, number: r.phone_number, codeUntil: r.code_until, ownSignin: r.own_signin, noDso: r.no_dso })) }))),
 
     // POST /api/requests/:id/decide { grant: boolean, note?, playerId?, teamCode?, teamCodes?, formOnFile?, formSignedBy?, formSignedOn? }
     //

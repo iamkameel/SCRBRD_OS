@@ -5,7 +5,7 @@ import { humanWhen } from "../lib/format.js";
 import { onStep } from "../lib/secondStep.js";
 import { schoolDecideWords } from "../lib/schoolAsk.js";
 import {
-  OFFICE_WORDS, PHONED_KEPT, PHONED_LABEL, PHONE_WORDS, PROVINCES, STARTS_WORDS, acceptWords, addedWords, codeWords, fieldWords, stillToAdd,
+  MISTAKE, NO_DSO, OFFICE_WORDS, PHONED_KEPT, PHONED_LABEL, PHONE_WORDS, PROVINCES, STARTS_WORDS, acceptWords, accountWords, addedWords, codeWords, fieldWords, stillToAdd,
 } from "../lib/schoolAdd.js";
 import { Modal } from "../ui/primitives.jsx";
 import { StepAsk, StepSaid } from "../ui/stepAsk.jsx";
@@ -29,20 +29,23 @@ export function AcceptSheet({ request, onClose, onAdded, onHere }) {
   const tick = useId();
   const [f, setF] = useState({ name: request.schoolName, province: "", number: "", phoned: false, officeName: "", officeEmail: "" });
   const [here, setHere] = useState(/** @type {{ id: string, name: string, province: string | null }[]} */ ([]));
+  const [whose, setWhose] = useState(/** @type {{ id: string, name: string } | null} */ (null));
   const [busy, setBusy] = useState(false), [said, setSaid] = useState(""), [first, setFirst] = useState(false);
-  const set = (/** @type {string} */ k) => (/** @type {any} */ v) => { setF((p) => ({ ...p, [k]: v })); if (k === "name") setHere([]); };
+  const set = (/** @type {string} */ k) => (/** @type {any} */ v) => { setF((p) => ({ ...p, [k]: v })); if (k === "name") { setHere([]); setOthers([]); } if (k.startsWith("office")) setWhose(null); };
   useEffect(() => onStep((n) => { if (n === "passed") { setFirst(false); setSaid(""); } }), []);
 
-  const send = async (/** @type {string[]} */ notThese = []) => {
+  const [others, setOthers] = useState(/** @type {string[]} */ ([]));
+  const send = async (/** @type {string[]} */ notThese = others, /** @type {string | undefined} */ person = undefined) => {
     if (busy) return;
     const lack = stillToAdd(f);
     if (lack) { setSaid(fieldWords(lack)); return; }
-    setBusy(true); setSaid(""); setFirst(false);
+    setBusy(true); setSaid(""); setFirst(false); setOthers(notThese);
     try {
-      onAdded(await api(`/api/school-requests/${request.id}/accept`, { method: "POST", body: { ...f, notThese } }));
+      onAdded(await api(`/api/school-requests/${request.id}/accept`, { method: "POST", body: { ...f, notThese, person } }));
       return;
     } catch (/** @type {any} */ e) {
       setHere(e?.code === "seems_here" ? (Array.isArray(e?.detail) ? e.detail : []) : []);
+      setWhose(e?.code === "account_here" ? e.detail : null);
       setFirst(e?.code === "pass_first");
       setSaid(acceptWords(e));
     }
@@ -87,9 +90,15 @@ export function AcceptSheet({ request, onClose, onAdded, onHere }) {
             <p style={{ ...P(), margin: 0 }}>If it is another, put the town in its name first, so people can tell the two apart.</p>
           </div>
         )}
+        {whose && (
+          <div data-testid="accept-whose" style={{ margin: "12px 0", padding: "12px", border: `1px solid ${D.borderMed}`, borderRadius: D.md, display: "grid", gap: "10px" }}>
+            <p style={{ ...P(), margin: 0, fontSize: "14px", color: D.textPrimary, overflowWrap: "anywhere" }}>{accountWords(f.officeName, whose.name)}</p>
+            <span><FormBtn variant="ghost" onClick={() => send(others, whose.id)} disabled={busy} data-testid="accept-yes-person">Yes, this is the person: add the school</FormBtn></span>
+          </div>
+        )}
         <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap", marginTop: "14px" }}>
           <FormBtn variant="ghost" onClick={onClose}>Cancel</FormBtn>
-          {here.length === 0 && <FormBtn onClick={() => send()} disabled={busy} data-testid="accept-send">{busy ? "Adding…" : "Add the school"}</FormBtn>}
+          {here.length === 0 && !whose && <FormBtn onClick={() => send()} disabled={busy} data-testid="accept-send">{busy ? "Adding…" : "Add the school"}</FormBtn>}
         </div>
       </div>
     </Modal>
@@ -125,13 +134,13 @@ export function SchoolStarts({ nudge }) {
       {rows.map((s) => (
         <div key={s.schoolId} data-testid={`school-start-${s.schoolId}`} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px", padding: "8px 0", borderTop: `1px solid ${D.border}` }}>
           <div style={{ flex: "1 1 200px", minWidth: 0, fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textSecondary, overflowWrap: "anywhere" }}>
-            <strong style={{ color: D.textPrimary }}>{s.schoolName}</strong><br/>{s.officeName}, {s.officeEmail}<br/>{codeWords(s, (iso) => humanWhen(iso))} You rang {s.number}.
+            <strong style={{ color: D.textPrimary }}>{s.schoolName}</strong><br/>{s.officeName}, {s.officeEmail}<br/>{codeWords(s, (iso) => humanWhen(iso))} You rang {s.number}.{s.noDso ? ` ${NO_DSO}` : ""}
           </div>
           {!s.ownSignin && <FormBtn variant="ghost" onClick={() => again(s)} disabled={busy === s.schoolId} data-testid={`school-start-code-${s.schoolId}`}>Give a new code</FormBtn>}
         </div>
       ))}
       <StepSaid testId="school-starts-said">{said}</StepSaid>
-      <p style={{ ...P(), margin: "8px 0 0" }}>A wrong address is put right on People, and another person is named there.</p>
+      <p style={{ ...P(), margin: "8px 0 0" }}>{MISTAKE}</p>
       {issued && <IssuedCodeModal issued={issued} onClose={() => setIssued(null)}/>}
     </section>
   );

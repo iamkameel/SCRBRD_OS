@@ -6143,13 +6143,18 @@ In this order:
   the answer to the request and the log are written together or not at all. A platform administrator may only decline.
 - **His own phone must be confirmed and touched in the last fifteen minutes**, as for locking the numbers on file (db/238).
   Until his phone is set up under Settings, Your phone, nobody can add a school.
+- **An address that has an account already is shown by the name on it,** and becomes the office only when the owner says it
+  is that person. His yes is kept, and is in the log.
 - **A new school starts closed.** Not on the public home page, no fixture published, no pupil named without his family's
-  yes. Broadcast and scouting are switched off for it, though the platform's default is on, because each shows a pupil
-  outside his school: grant them on Modules when the school asks. What is off by default stays off. No setting is copied
-  from another school.
-- **Platform shows a school whose office has not signed in yet**, with **Give a new code**. A code works for three days.
+  yes. Every switch but the ones it keeps (`school_starts_with()`: cricket, injuries, staff, officials, grounds,
+  transport, training, skills, analytics, competitions, leagues) is written off for it by its own row, whatever the
+  platform's default is or becomes, so a switch added later starts off too. Grant them on Modules when the school asks.
+  Each is a line in the control log, so adding one school writes about twenty. The paste stops if a switch outside that
+  list is locked on for everybody.
+- **Platform shows a school whose office has not signed in yet**, with **Give a new code**, and whether it has named a
+  safeguarding officer. A code works for three days.
 - Nothing about a school that is here already changes. A school added by mistake is not removed from a screen: end its
-  office person's role on People, and the school stays, empty.
+  office person's role on People, and the school stays, empty, and in the list people join from. The screen says so.
 - Its proof is db/99 §221 and `tools/smoke-browser-new-school.mjs`.
 
 In this order:

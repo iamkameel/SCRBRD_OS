@@ -22,7 +22,7 @@ try {
   await account("platform", "Dana Fourie", "platformadmin", null);
   const [{ name: HERE }] = await q(`select name from school where id = $1`, [HIL]);
   const ask = async (name) => (await q(`insert into school_add_request (person_id, school_name, town, job) values ($1, $2, 'Howick', 'sport') returning id`, [asker, name]))[0].id;
-  const one = await ask("Northfield Boys High"), two = await ask(`${HERE.split(" ")[0]} High School`), three = await ask("Verify Nowhere");
+  const one = await ask("Northfield Boys High"), two = await ask(`${HERE.split(" ")[0]} High School`), three = await ask("Verify Nowhere"), four = await ask("Verify Valley");
   const schools = async () => (await q(`select count(*)::int n from school`))[0].n, before = await schools();
   const EMAIL = "first.office@northfield.example.invalid";
   // Asked for on purpose, and refused in words on the sheet.
@@ -70,6 +70,18 @@ try {
     ok("owner: no second school", (await schools()) === before + 1);
   });
 
+  await job("owner", "is shown whose account an address is, before it runs a school", async (page) => {
+    await tap(/^\s*Platform/); await tap(`#school-request-add-${four}`);
+    await choose("accept-province", "KwaZulu-Natal"); await type("accept-number", "033 555 0144"); await tid(page, "accept-phoned").check(); await type("accept-office-name", "Lindiwe Cele"); await type("accept-office-email", "saturday.asker@example.invalid");
+    await tap("#accept-send");
+    await shows("the names differ, plainly", /The names differ\. You typed Lindiwe Cele\. The account is in the name Sizwe Mthembu/);
+    ok("owner: nothing is made without his yes, and there is no other way on", (await schools()) === before + 1 && (await tid(page, "accept-send").count()) === 0);
+    await type("accept-office-email", "lindiwe.cele@example.invalid"); ok("owner: another address, and the question goes", await until(async () => (await tid(page, "accept-whose").count()) === 0 && (await tid(page, "accept-send").count()) === 1));
+    await type("accept-office-name", "Sizwe Mthembu"); await type("accept-office-email", "saturday.asker@example.invalid"); await tap("#accept-send"); await shows("the same name", /The account is in the name Sizwe Mthembu\. Is that the person/);
+    await tap("#accept-yes-person"); ok("owner: his yes makes it", await seen(page, "issued-code") && (await schools()) === before + 2, await text(page));
+    await page.keyboard.press("Escape");
+    await shows("what is still owed, and what to do about a mistake", /No safeguarding officer is named yet.*Added by mistake\? End the person's role on People/);
+  });
   await job("owner", "finds her on People, where a wrong address is put right", async (page) => {
     await tap(/^\s*School/); await tap(/^\s*People/);
     await type("people-search", "Lerato");
@@ -80,7 +92,7 @@ try {
   group("What was kept");
   const [made] = await q(`select s.id, s.kind, s.province, s.born_confirm_only, x.phone_number, x.phoned_by from school s join school_start x on x.school_id = s.id where s.name = $1`, ["Northfield Boys' High"]);
   ok("who phoned, and the number he typed", made?.phone_number === "033 555 0142" && made?.phoned_by === own && made?.kind === "school" && made?.born_confirm_only === true, JSON.stringify(made));
-  ok("broadcast and scouting off, nothing public", (await q(`select feature_enabled('broadcast', $1, null) or feature_enabled('scouting', $1, null) or public_school_listed($1) as on`, [made.id]))[0].on === false);
+  ok("broadcast, scouting and the lift club off, nothing public", (await q(`select feature_enabled('broadcast', $1, null) or feature_enabled('scouting', $1, null) or feature_enabled('lift_club', $1, null) or public_school_listed($1) as on`, [made.id]))[0].on === false);
 
   group("Its first office person");
   await job("first", "signs in with the code, and is led through the first evening", async (page) => {
@@ -91,7 +103,8 @@ try {
   await job("first", "finds where pupils come in", async () => { await tap(/Open Import/); await shows("the import", /Import/); });
   await job("owner", "sees her gone from the list once she is in", async (page) => {
     await tap(/^\s*Platform/);
-    ok("owner: nobody is waited for", await until(async () => (await tid(page, "school-requests-none").count()) + (await tid(page, "school-requests-panel").count()) > 0) && (await tid(page, "school-starts").count()) === 0, await text(page));
+    ok("owner: nobody at that school is waited for", await until(async () => (await tid(page, "school-requests-none").count()) + (await tid(page, "school-requests-panel").count()) > 0) && (await tid(page, `school-start-${made.id}`).count()) === 0, await text(page));
+    await tap("#platform-log-more");
     await shows("the control log keeps it", /A school's standing.*Northfield Boys' High.*Phoned the school on 033 555 0142/);
   });
   ok("signed out, the join list has it", (await fetch(`${BASE}/api/schools`).then((r) => r.json())).rows.some((s) => s.id === made.id));

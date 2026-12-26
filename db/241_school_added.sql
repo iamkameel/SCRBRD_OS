@@ -31,6 +31,11 @@
 --                    punctuation and endings like "Boys' High". The answer
 --                    names it; he says it is another school by its id
 --                    (p_not), so one that appears meanwhile is asked again.
+--   name_letters     a letter outside the Latin alphabet: a name in look-alike
+--                    letters would not be known for the school it copies
+--   account_here     the address has an account already. The answer gives the
+--                    name on it and nothing else; he says yes, this is the
+--                    person, by its id (p_person), and the yes is kept
 --   account_barred   the address is an account that is switched off, stood
 --                    down, or a pupil's. Never which.
 --   and enrol_person()'s own words, and the request's (db/158).
@@ -43,20 +48,22 @@
 --     a child's name         shown only on his family's yes, initial and surname
 --     a date of birth        counts at 18 only once confirmed (the column's
 --                            default, and its trigger's word)
---     lift club, boarding, scorebook import and its reader, workload, the other
---     schools' form, family list links, check book, other sports
---                            off until the platform grants them to this school
 --     the second sign-in step
 --                            off until the school turns it on: on from the
 --                            first evening it would shut out an office that
 --                            has no phone confirmed yet
---   switched off here, because the platform's default is on:
---     broadcast              puts live names on a stream outside the school
---     scouting               shows a child's record to people outside it
---   left on: what the school uses inside its own walls. Injuries stays on, so
---     a boy who is hurt can be recorded from the first match.
+--   switched off by a row of its own, whatever the platform's default is or
+--   becomes: every switch in feature_flag but the ones school_starts_with()
+--   keeps, so one added later starts off too. Among them broadcast (live names
+--   on a stream outside the school), scouting (a child's record to people
+--   outside it), the lift club, boarding, workload and the scorebook's photos.
+--   A switch the platform has locked is the platform's word for every school.
+--   kept, for the school's own use inside its walls, as the platform has them:
+--     cricket, injuries (a boy who is hurt can be recorded from the first
+--     match), staff, officials, grounds, transport, training, skills, analytics,
+--     competitions and leagues.
 --
--- WHAT IT CHANGES ON A LIVE DATABASE: one table (empty), four functions, their
+-- WHAT IT CHANGES ON A LIVE DATABASE: one table (empty), five functions, their
 -- grants. No existing function, policy, capability or row moves. The answer
 -- without a school (school_add_request_decide()) stays: it is how a request for
 -- a school that is here already is answered.
@@ -85,7 +92,10 @@ CREATE TABLE IF NOT EXISTS school_start (
   phoned_by      uuid NOT NULL REFERENCES app_user(id),
   phoned_at      timestamptz NOT NULL DEFAULT now(),
   phone_number   text NOT NULL CHECK (phone_number ~ '^\+?[0-9][0-9 ]{7,19}$'),
-  office_person  uuid NOT NULL REFERENCES app_user(id),
+  office_person  uuid REFERENCES app_user(id) ON DELETE SET NULL,
+  -- The name he typed; and, where the address had an account already, when he said that it is this person's.
+  office_named   text NOT NULL,
+  office_yes_at  timestamptz,
   -- The schools of much the same name he said it was not.
   not_these      uuid[] NOT NULL DEFAULT '{}'
 );
@@ -94,6 +104,8 @@ ALTER TABLE school_start ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION school_start_kept() RETURNS trigger AS $$
 BEGIN
+  -- An account erased leaves the rest of the row standing.
+  IF NEW.office_person IS NULL AND to_jsonb(NEW) - 'office_person' = to_jsonb(OLD) - 'office_person' THEN RETURN NEW; END IF;
   RAISE EXCEPTION 'school_start is never changed (db/241)' USING ERRCODE = 'check_violation';
 END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE TRIGGER school_start_kept BEFORE UPDATE ON school_start FOR EACH ROW EXECUTE FUNCTION school_start_kept();
@@ -110,9 +122,14 @@ CREATE OR REPLACE FUNCTION school_name_key(p_name text) RETURNS text AS $$
   SELECT CASE WHEN replace(b.k, ' ', '') = '' THEN replace(b.w, ' ', '') ELSE replace(b.k, ' ', '') END FROM b
 $$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
 
+/** The switches a new school keeps as the platform has them; every other one it starts without. */
+CREATE OR REPLACE FUNCTION school_starts_with() RETURNS text[] AS $$
+  SELECT ARRAY['sport_cricket', 'injuries', 'staff', 'officials', 'fields', 'logistics', 'training', 'skills', 'analytics', 'competitions', 'leagues']
+$$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 3 · Accept ─────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION school_request_accept(p_session uuid, p_request uuid, p_name text, p_province text, p_phoned boolean, p_number text,
-    p_office_name text, p_office_email text, p_not uuid[] DEFAULT '{}')
+    p_office_name text, p_office_email text, p_not uuid[] DEFAULT '{}', p_person uuid DEFAULT NULL)
 RETURNS TABLE (ok boolean, reason text, school_id uuid, school_name text, office_id uuid, office_name text, own_signin boolean, here jsonb) AS $$
 #variable_conflict use_column
 DECLARE
@@ -121,7 +138,7 @@ DECLARE
   v_number text := btrim(regexp_replace(coalesce(p_number, ''), '[\s()\u00A0-]+', ' ', 'g'));
   v_email  text := lower(btrim(coalesce(p_office_email, '')));
   v_why    text; v_here jsonb; v_school uuid; v_user uuid; v_code text; v_base text; i integer := 1;
-  q school_add_request; s school_start; d record;
+  q school_add_request; s school_start; d record; w record;
 BEGIN
   -- identity_seal_refusal() lets the schema owner's own tool through with nobody signed in: here a person is always named.
   v_why := CASE WHEN v_me IS NULL THEN 'not_permitted' ELSE identity_seal_refusal(p_session) END;
@@ -131,7 +148,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(241, 1);
   SELECT * INTO s FROM school_start x WHERE x.request_id = p_request;
   IF FOUND THEN
-    RETURN QUERY SELECT true, 'already'::text, c.id, c.name, u.id, u.name, NULL::boolean, NULL::jsonb FROM school c, app_user u WHERE c.id = s.school_id AND u.id = s.office_person;
+    RETURN QUERY SELECT true, 'already'::text, c.id, c.name, u.id, u.name, NULL::boolean, NULL::jsonb FROM school c LEFT JOIN app_user u ON u.id = s.office_person WHERE c.id = s.school_id;
     RETURN;
   END IF;
   SELECT * INTO q FROM school_add_request r WHERE r.id = p_request FOR UPDATE;
@@ -142,6 +159,7 @@ BEGIN
     WHEN school_add_request_shown(q.state, q.requested_at) = 'lapsed' THEN 'lapsed'
     WHEN char_length(v_name) NOT BETWEEN 2 AND 80 OR v_name !~ '[[:alnum:]].*[[:alnum:]]'
       OR v_name ~ '[[:cntrl:]\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]' THEN 'name_required'
+    WHEN v_name ~ '[^\u0020-\u024F\u2018\u2019\u2013]' THEN 'name_letters'
     WHEN p_province IS NULL OR p_province <> ALL (ARRAY['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape']) THEN 'province_required'
     WHEN p_phoned IS NOT TRUE THEN 'phone_first'
     WHEN v_number !~ '^\+?[0-9][0-9 ]{7,19}$' OR char_length(regexp_replace(v_number, '[^0-9]', '', 'g')) < 9 THEN 'number_required'
@@ -158,6 +176,14 @@ BEGIN
     FROM school c WHERE school_name_key(c.name) = school_name_key(v_name) AND NOT (c.id = ANY (coalesce(p_not, '{}')));
   IF v_here IS NOT NULL THEN RETURN QUERY SELECT false, 'seems_here'::text, NULL::uuid, NULL::text, NULL::uuid, NULL::text, NULL::boolean, v_here; RETURN; END IF;
 
+  -- Somebody's already: another school's, or his own; or an account he is shown the name on, and says it is the person.
+  SELECT u.id, u.name, u.school_id INTO w FROM app_user u WHERE lower(u.email) = v_email;
+  v_why := CASE WHEN w.id = v_me THEN 'not_yourself' WHEN w.school_id IS NOT NULL THEN 'email_belongs_to_another_school'
+                WHEN w.id IS NOT NULL AND w.id IS DISTINCT FROM p_person THEN 'account_here' END;
+  IF v_why IS NOT NULL THEN
+    RETURN QUERY SELECT false, v_why, NULL::uuid, NULL::text, CASE v_why WHEN 'account_here' THEN w.id END, CASE v_why WHEN 'account_here' THEN w.name::text END, NULL::boolean, NULL::jsonb; RETURN;
+  END IF;
+
   BEGIN
     -- Its short code: the first letters of its name, and a number where another school has them.
     v_base := upper(left(regexp_replace(school_name_key(v_name), '[^a-z0-9]', '', 'g'), 3));
@@ -166,24 +192,26 @@ BEGIN
     WHILE EXISTS (SELECT 1 FROM school c WHERE upper(c.code) = v_code) LOOP i := i + 1; v_code := v_base || i; END LOOP;
     INSERT INTO school (code, name, kind, province) VALUES (v_code, v_name, 'school', p_province) RETURNING id INTO v_school;
 
-    -- On by the platform's default, and each shows a child outside his school: off here until the platform grants it.
+    -- Every switch but the ones it keeps, off by a row of its own: what the platform's default is, or becomes, never opens one here.
     INSERT INTO feature_grant (key, school_id, granted, note, changed_by)
-    SELECT f.key, v_school, false, w.why, v_me
-      FROM (VALUES ('broadcast', 'A new school starts with broadcast off: it shows names on a stream outside the school.'),
-                   ('scouting', 'A new school starts with scouting off: it shows a pupil''s record to people outside the school.')) w(key, why)
-      JOIN feature_flag f ON f.key = w.key;
+    SELECT f.key, v_school, false, 'A new school starts with ' || f.label || ' off, until the platform grants it.', v_me
+      FROM feature_flag f WHERE f.key <> ALL (school_starts_with());
 
     SELECT e.ok, e.reason, e.user_id INTO d FROM enrol_person(v_email, btrim(p_office_name), 'schooladmin', v_school, NULL, NULL, 'Named by SCRBRD as the first office person when the school was added.') e;
-    IF NOT coalesce(d.ok, false) THEN RAISE EXCEPTION 'school_refused:%', CASE d.reason WHEN 'own_request' THEN 'not_yourself' ELSE coalesce(d.reason, 'refused') END USING ERRCODE = 'P0241'; END IF;
+    -- Its own words pass; anything else it answers is not one for a screen.
+    IF NOT coalesce(d.ok, false) THEN RAISE EXCEPTION 'school_refused:%', CASE WHEN d.reason ~ '^[a-z_]+$' THEN d.reason ELSE 'refused' END USING ERRCODE = 'P0241'; END IF;
     v_user := d.user_id;
+    -- Somebody signed up at that address this very moment: he has been shown nobody, so nobody is let in.
+    IF w.id IS NULL AND (SELECT u.created_at FROM app_user u WHERE u.id = v_user) <> now() THEN RAISE EXCEPTION 'school_refused:refused' USING ERRCODE = 'P0241'; END IF;
 
     SELECT x.ok, x.reason INTO d FROM school_add_request_decide(p_request, 'added') x;
     IF NOT coalesce(d.ok, false) THEN RAISE EXCEPTION 'school_refused:%', coalesce(d.reason, 'refused') USING ERRCODE = 'P0241'; END IF;
 
-    INSERT INTO school_start (school_id, request_id, phoned_by, phone_number, office_person, not_these)
-    VALUES (v_school, p_request, v_me, v_number, v_user, coalesce(p_not, '{}'));
-    INSERT INTO control_change (kind, school_id, before, after, reason, changed_by)
-    VALUES ('standing', v_school, NULL, jsonb_build_object('standing', 'added'), 'Phoned the school on ' || v_number || ' first, then added it and named its first office person.', v_me);
+    INSERT INTO school_start (school_id, request_id, phoned_by, phone_number, office_person, office_named, office_yes_at, not_these)
+    VALUES (v_school, p_request, v_me, v_number, v_user, btrim(p_office_name), CASE WHEN w.id IS NOT NULL THEN now() END, coalesce(p_not, '{}'));
+    INSERT INTO control_change (kind, school_id, before, after, reason, changed_by, changed_at)
+    VALUES ('standing', v_school, NULL, jsonb_build_object('standing', 'added'), 'Phoned the school on ' || v_number || ' first, then added it and named its first office person.'
+      || CASE WHEN w.id IS NOT NULL THEN ' The address had an account already; shown the name on it, the owner said it is that person.' ELSE '' END, v_me, clock_timestamp());
   EXCEPTION WHEN SQLSTATE 'P0241' THEN
     RETURN QUERY SELECT false, substring(SQLERRM FROM 'school_refused:(.*)'), NULL::uuid, NULL::text, NULL::uuid, NULL::text, NULL::boolean, NULL::jsonb; RETURN;
   END;
@@ -195,10 +223,11 @@ END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, 
 -- ── 4 · The schools whose office has not signed in yet ─────────────
 /** For the owner alone: until somebody of the school's office has signed in since it was added, so a lost or lapsed code is seen and given again. */
 CREATE OR REPLACE FUNCTION school_starts()
-RETURNS TABLE (school_id uuid, school_name text, office_id uuid, office_name text, office_email text, added_at timestamptz, phone_number text, code_until timestamptz, own_signin boolean) AS $$
+RETURNS TABLE (school_id uuid, school_name text, office_id uuid, office_name text, office_email text, added_at timestamptz, phone_number text, code_until timestamptz, own_signin boolean, no_dso boolean) AS $$
   SELECT c.id, c.name, u.id, u.name, u.email, s.phoned_at, s.phone_number,
          (SELECT max(l.expires_at) FROM login_code l WHERE l.user_id = u.id AND l.used_at IS NULL AND l.expires_at > now()),
-         EXISTS (SELECT 1 FROM auth_identity k WHERE k.user_id = u.id AND k.revoked_at IS NULL)
+         EXISTS (SELECT 1 FROM auth_identity k WHERE k.user_id = u.id AND k.revoked_at IS NULL),
+         NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.school_id = c.id AND a.role = 'dso' AND a.active)
     FROM school_start s JOIN school c ON c.id = s.school_id AND c.archived_at IS NULL JOIN app_user u ON u.id = s.office_person
    WHERE app_is_platform_wide() AND NOT app_pad_scoped() AND app_support_access_id() IS NULL
      AND EXISTS (SELECT 1 FROM second_step_roles(app_user_id()) r WHERE r.role = 'superadmin' AND r.school_id IS NULL)
@@ -211,8 +240,8 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[])', 'school_starts()'];
-  own constant text[] := ARRAY['school_name_key(text)', 'school_start_kept()'];
+  app constant text[] := ARRAY['school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[],uuid)', 'school_starts()'];
+  own constant text[] := ARRAY['school_name_key(text)', 'school_start_kept()', 'school_starts_with()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
@@ -228,7 +257,9 @@ BEGIN
       RAISE EXCEPTION 'db/241: % is not pinned, or not callable by exactly who it should be', f;
     END IF;
   END LOOP;
-  IF (SELECT count(*) FROM feature_flag WHERE key IN ('broadcast', 'scouting')) <> 2 THEN RAISE EXCEPTION 'db/241: the broadcast or scouting switch is missing'; END IF;
+  IF EXISTS (SELECT 1 FROM unnest(school_starts_with()) k WHERE NOT EXISTS (SELECT 1 FROM feature_flag f WHERE f.key = k)) THEN RAISE EXCEPTION 'db/241: a switch a new school keeps is missing'; END IF;
+  -- A locked switch is read before a school's own row: one locked on would be on at a new school too.
+  IF EXISTS (SELECT 1 FROM feature_flag f WHERE f.locked AND f.enabled AND f.key <> ALL (school_starts_with())) THEN RAISE EXCEPTION 'db/241: a switch is locked on for every school, so a new school cannot start without it: unlock it, or keep it in school_starts_with()'; END IF;
 END $grants$;
 
 RESET lock_timeout;

@@ -15,7 +15,7 @@ export const PHONED_LABEL = "I have phoned the school on this number, and it wan
 export const PHONED_KEPT = "Your name, the time and this number are kept.";
 export const OFFICE_WORDS = "The person the school named when you rang. They let everybody else in, so be sure of the address.";
 /** What db/241 starts a school with. */
-export const STARTS_WORDS = "It starts closed. Nothing of it is public, no pupil's name shows without his family's yes, and broadcast and scouting are off until you grant them on Modules. Nothing is copied from another school.";
+export const STARTS_WORDS = "It starts closed. Nothing of it is public, no pupil's name shows without his family's yes, and and everything it can do without is off until you grant it on Modules: broadcast, scouting, the lift club, boarding and more. Nothing is copied from another school.";
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const digits = (/** @type {string} */ s) => s.replace(/[^0-9]/g, "").length;
@@ -36,6 +36,9 @@ export function stillToAdd(f) {
 /** @type {Record<string, string>} */
 const WORDS = {
   name_required: "Type the school's name, as the school writes it.",
+  name_letters: "One of the letters in that name is not from our alphabet, though it may look right. Clear it, and type the name yourself.",
+  refused: "SCRBRD could not open an account for that address. Nothing was added. Check it, or ask the school for another.",
+  account_here: "That address already has a SCRBRD account. Look at the name on it before you go on.",
   province_required: "Choose the school's province.",
   number_required: "Type the number you rang, with its area code.",
   phone_first: "Phone the school first, then tick that you have.",
@@ -67,6 +70,15 @@ export function addedWords(r) {
     : `Give ${r.officeName} the code: they type it with their address on the sign-in screen, where it says Sign-in code.`;
   return `${r.schoolName} is added. The person who asked can find it and ask to join. ${next}`;
 }
+
+const same = (/** @type {string} */ a, /** @type {string} */ b) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+/** Whose account the address is, and where the name differs from the one typed. @param {string} typed @param {string} on */
+export const accountWords = (typed, on) => (same(typed, on) ? `The account is in the name ${on}. Is that the person the school named?`
+  : `The names differ. You typed ${typed.trim()}. The account is in the name ${on}. Is ${on} the person the school named? If not, check the address: this person would run the school's office.`);
+
+/** Beside a school whose office has not signed in yet. */
+export const NO_DSO = "No safeguarding officer is named yet. Ask the school who it is.";
+export const MISTAKE = "Put a wrong address right on People, or name another person there. Added by mistake? End the person's role on People: the school stays, empty, and its name stays in the list people join from.";
 
 /** Whether the code still works. @param {{ codeUntil: string | null, ownSignin: boolean }} s @param {(iso: string) => string} when */
 export const codeWords = (s, when) => (s.ownSignin ? "They sign in as they always do." : s.codeUntil ? `Their code works until ${when(s.codeUntil)}.` : "Their code has run out. Ring them and give them a new one.");

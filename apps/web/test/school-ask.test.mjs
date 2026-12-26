@@ -19,7 +19,7 @@ import {
   ANSWER_DAYS, ASK_STATE_WORDS, ASK_WORDS, DECIDE_WORDS, JOBS, askAge, NAME_MAX, OPEN_DAYS, OPEN_MAX, TOWN_MAX,
   askSentWords, askWords, buildAsk, schoolDecideWords, schoolDecidedWords,
 } from "../src/lib/schoolAsk.js";
-import { PHONE_WORDS, PROVINCES, acceptWords, fieldWords, stillToAdd } from "../src/lib/schoolAdd.js";
+import { PHONE_WORDS, PROVINCES, acceptWords, accountWords, fieldWords, stillToAdd } from "../src/lib/schoolAdd.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -129,8 +129,10 @@ group("Adding the school (db/241)");
     ["phoned", false, "phone_first"], ["officeName", "", "office_name_required"], ["officeEmail", "office", "email_invalid"]]) ok(`${k} = ${JSON.stringify(v)}: ${want}, in words`, stillToAdd({ ...f, [k]: v }) === want && plain(fieldWords(want)));
   const sql = read_("../../../db/241_school_added.sql"), route = read_("../../../services/api/write/requests-api.mjs");
   const said = [...sql.slice(sql.indexOf("v_why := CASE\n"), sql.indexOf("THEN 'account_barred'") + 24).matchAll(/THEN '([a-z_]+)'/g)].map((m) => m[1]);
-  ok("the door's own refusals were read (eleven)", said.length === 11, said);
-  for (const c of [...said, "seems_here", "not_yourself", "email_belongs_to_another_school", "pass_first", "not_confirmed", "not_permitted"]) ok(`${c}: a sentence of its own`, plain(fieldWords(c)) && acceptWords({ status: 409, code: c }) === fieldWords(c), fieldWords(c));
+  ok("the door's own refusals were read (twelve)", said.length === 12, said);
+  for (const c of [...said, "seems_here", "account_here", "refused", "not_yourself", "email_belongs_to_another_school", "pass_first", "not_confirmed", "not_permitted"]) ok(`${c}: a sentence of its own`, plain(fieldWords(c)) && acceptWords({ status: 409, code: c }) === fieldWords(c), fieldWords(c));
+  ok("an address with an account: the name on it, and said plainly where it differs from the one typed", /^The account is in the name Lerato Molefe\. Is that/.test(accountWords(" lerato  molefe", "Lerato Molefe"))
+     && /^The names differ\. You typed Lerato Molefe\. The account is in the name S Stranger\./.test(accountWords("Lerato Molefe", "S Stranger")));
   ok("the provinces are the database's", PROVINCES.every((p) => sql.includes(`'${p}'`)) && PROVINCES.length === 9);
   ok("the number is typed by the owner: the sheet starts it empty, and says why", /number: ""/.test(read("../src/views/schoolAccept.jsx")) && /Don't use one from the request/.test(PHONE_WORDS));
   ok("the route answers a clash with the schools it clashes with", /seems_here: 409/.test(route) && /out\.here \? \{ detail: out\.here \}/.test(route));
