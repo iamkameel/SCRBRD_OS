@@ -152,7 +152,7 @@ CREATE OR REPLACE FUNCTION player_ids(p_player uuid) RETURNS SETOF uuid AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- Each pair that is or was one, seen from each side.
-CREATE OR REPLACE VIEW player_join_beside AS
+CREATE OR REPLACE VIEW player_join_beside WITH (security_invoker = true) AS
   SELECT j.id AS join_id, w.player_id, w.other_id, j.undone_at IS NULL AS standing, j.joined_at AS from_at, j.undone_at AS to_at
     FROM player_join j CROSS JOIN LATERAL (VALUES (j.kept_id, j.joined_id), (j.joined_id, j.kept_id)) w(player_id, other_id)
    WHERE j.joined_at IS NOT NULL;
@@ -160,7 +160,7 @@ CREATE OR REPLACE VIEW player_join_beside AS
 -- Everything that protects him, by the record it is written on. `during`: written
 -- while the two were one. `closed_then`: his from before, and ended while they were
 -- one, perhaps for the other boy; it holds again until it is sorted.
-CREATE OR REPLACE VIEW player_join_entry AS
+CREATE OR REPLACE VIEW player_join_entry WITH (security_invoker = true) AS
   WITH j AS (SELECT x.id AS join_id, w.src, x.joined_at AS a, coalesce(x.undone_at, 'infinity') AS b
                FROM player_join x CROSS JOIN LATERAL (VALUES (x.kept_id), (x.joined_id)) w(src) WHERE x.joined_at IS NOT NULL)
   SELECT j.join_id, j.src, 'injury'::text AS kind, i.id AS entry_id, i.created_at >= j.a AND i.created_at <= j.b AS during,
@@ -186,7 +186,7 @@ CREATE OR REPLACE FUNCTION player_join_whose(p_join uuid, p_kind text, p_entry u
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- What counts for a boy beside what is on his own record. `again`: count it as open.
-CREATE OR REPLACE VIEW player_join_hold AS
+CREATE OR REPLACE VIEW player_join_hold WITH (security_invoker = true) AS
   SELECT b.player_id, b.other_id AS src, e.kind, e.entry_id, NOT b.standing AND e.closed_then AS again
     FROM player_join_beside b JOIN player_join_entry e ON e.join_id = b.join_id AND e.src = b.other_id
     CROSS JOIN LATERAL (SELECT player_join_whose(b.join_id, e.kind, e.entry_id) AS whose) w
@@ -197,34 +197,34 @@ CREATE OR REPLACE VIEW player_join_hold AS
    WHERE NOT b.standing AND e.closed_then AND player_join_whose(b.join_id, e.kind, e.entry_id) IS NULL;
 
 -- What is on his record and was said to be the other boy's.
-CREATE OR REPLACE VIEW player_join_away AS
+CREATE OR REPLACE VIEW player_join_away WITH (security_invoker = true) AS
   SELECT b.player_id, e.kind, e.entry_id
     FROM player_join_beside b JOIN player_join_entry e ON e.join_id = b.join_id AND e.src = b.player_id
    WHERE NOT b.standing AND e.during AND player_join_whose(b.join_id, e.kind, e.entry_id) = b.other_id;
 
 -- ── 3 · His overs and loads, both records' ─────────────────────────
 -- Each as the view it stands on, with the other record's rows under his id.
-CREATE OR REPLACE VIEW bowler_over_counted AS
+CREATE OR REPLACE VIEW bowler_over_counted WITH (security_invoker = true) AS
   SELECT o.match_id, o.innings, o.bowler_id, o.school_id, o.over_no, o.bowled_on, o.legal_balls, o.deliveries FROM bowler_over o
    WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'overs' AND a.player_id = o.bowler_id AND a.entry_id = o.match_id)
   UNION ALL
   SELECT o.match_id, o.innings, h.player_id, o.school_id, o.over_no, o.bowled_on, o.legal_balls, o.deliveries FROM player_join_hold h
    CROSS JOIN LATERAL (SELECT * FROM bowler_over x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) o WHERE h.kind = 'overs';
 
-CREATE OR REPLACE VIEW bowler_spell_counted AS
+CREATE OR REPLACE VIEW bowler_spell_counted WITH (security_invoker = true) AS
   SELECT s.match_id, s.bowler_id, s.overs, s.bowled_on FROM bowler_spell s
    WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'overs' AND a.player_id = s.bowler_id AND a.entry_id = s.match_id)
   UNION ALL
   SELECT s.match_id, h.player_id, s.overs, s.bowled_on FROM player_join_hold h
    CROSS JOIN LATERAL (SELECT * FROM bowler_spell x WHERE x.match_id = h.entry_id AND x.bowler_id = h.src OFFSET 0) s WHERE h.kind = 'overs';
 
-CREATE OR REPLACE VIEW bowling_breach_counted AS
+CREATE OR REPLACE VIEW bowling_breach_counted WITH (security_invoker = true) AS
   SELECT x.id, x.bowler_id, x.bowled_on, x.retracted_at FROM bowling_breach x
    WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'breach' AND a.player_id = x.bowler_id AND a.entry_id = x.id)
   UNION ALL
   SELECT x.id, h.player_id, x.bowled_on, x.retracted_at FROM player_join_hold h JOIN bowling_breach x ON x.id = h.entry_id WHERE h.kind = 'breach';
 
-CREATE OR REPLACE VIEW load_entry_counted AS
+CREATE OR REPLACE VIEW load_entry_counted WITH (security_invoker = true) AS
   SELECT e.id, e.school_id, e.player_id, e.sport_code, e.unit_code, e.kind, e.training_session_id, e.on_date, e.band, e.units, e.rpe, e.minutes,
          e.recorded_by, e.recorded_as, e.recorded_at, e.supersedes, e.taken_back_at FROM load_entry e
    WHERE NOT EXISTS (SELECT 1 FROM player_join_away a WHERE a.kind = 'load' AND a.player_id = e.player_id AND a.entry_id = e.id)
