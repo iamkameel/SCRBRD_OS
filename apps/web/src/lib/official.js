@@ -89,7 +89,7 @@ export const PENDING_WORDS = Object.freeze({
 
 /** What a provisional result waits on, for staff (D6's blockers). */
 export const BLOCK_WORDS = Object.freeze({
-  innings_unsealed: "an innings is not sealed by the scorer",
+  innings_unsealed: "the scorer has not closed an innings yet",
   amendment_pending: "a correction is awaiting approval",
   ball_held: "a late ball is held for a decision",
 });

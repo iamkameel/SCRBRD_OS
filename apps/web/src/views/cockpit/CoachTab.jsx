@@ -244,7 +244,7 @@ function TheDay({ match, gate, reads, terms, sheet, headerWeather }) {
   return (
     <Part label="The day" testid="coach-day">
       {words.length > 0 && <p data-testid="coach-day-conditions" style={body()}>{words.join(" · ")}</p>}
-      {band_ && <p data-testid="coach-day-band" style={body()}>{band_}{directive?.clauseCode ? ` · ${directive.clauseCode}` : ""}</p>}
+      {band_ && <p data-testid="coach-day-band" style={body()}>{band_}</p>}
       {pitch && <p style={quiet()}>Pitch: {pitch}</p>}
       {weather && !headerWeather && <p style={quiet()}>Weather: {weather}{observedStamp(reads.weather, { status: match.status }) ? ` · ${observedStamp(reads.weather, { status: match.status }).text}` : ""}</p>}
       <p style={quiet()}>Umpires: {umpires.length ? umpires.join(", ") : "none on record"}{scorerOnRecord || scorers?.line ? "" : " · no scorer on record"}</p>
@@ -331,7 +331,7 @@ function TheWeek({ reads, marks, sheet, onRetry }) {
                     ? <LoadChip chip={mark.chip} testid={`coach-week-chip-${r.id}`}/>
                     // No word the database gives: his count alone, no chip (review, 9 Dec).
                     : <span data-testid={`coach-week-count-${r.id}`} style={fig()}>{weekCount(r.overs)}</span>}
-                {limitWords(r) && <span style={{ ...quiet(), flexBasis: "100%" }}>{limitWords(r)}{r.clause ? ` · ${r.clause}` : ""}</span>}
+                {limitWords(r) && <span style={{ ...quiet(), flexBasis: "100%" }}>{limitWords(r)}</span>}
               </li>
             );
           })}

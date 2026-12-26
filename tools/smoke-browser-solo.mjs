@@ -731,7 +731,7 @@ try {
   ok("the director of sport signs in", await signIn(dir2.page, "sarah@example.invalid"));
   ok("Logistics opens (director)", await go(dir2.page, "logistics"));
   await afterReads(dir2.page, 800);
-  ok("the director sees the transport page and is not offered Book a bus", await tid(dir2.page, "os-main").count() === 1 && /upcoming away trips/i.test(await inner(dir2.page, "os-main")) && await tid(dir2.page, "transport-book").count() === 0 && await tid(dir2.page, "transport-add-vehicle-open").count() === 0);
+  ok("the director sees the transport page and is not offered Book a bus", await tid(dir2.page, "os-main").count() === 1 && /upcoming trips/i.test(await inner(dir2.page, "os-main")) && await tid(dir2.page, "transport-book").count() === 0 && await tid(dir2.page, "transport-add-vehicle-open").count() === 0);
   const dirToken = await login("sarah@example.invalid", "device-solo-dir");
   const forcedVehicle = await call("/api/vehicles", { method: "POST", token: dirToken, body: { schoolId: HIL, registration: "SOLO FORCED", description: "x", kind: "minibus", capacity: 10 } });
   ok("a forced vehicle by the director is refused, and writes nothing", forcedVehicle.status === 403 && (await q(`select count(*)::int as n from vehicle where registration = 'SOLO FORCED'`))[0].n === 0, JSON.stringify(forcedVehicle));

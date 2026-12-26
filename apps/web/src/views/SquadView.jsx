@@ -39,6 +39,7 @@ import { ColoursPanel } from "./colours.jsx";
 const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 // Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
+import { clearAnswers, peekAnswers } from "../lib/cockpitNav.js";
 import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
 import { ageAtCutoff, compareTeams, isEligible, parseTeam, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
@@ -188,7 +189,9 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // on an empty roster (GA-I07). Derived rather than set in an effect, so the
   // rows arriving late, or the chosen team leaving them, cannot strand it.
   const teams = teamsOf(PLAYERS);
-  const [chosenTeam, setChosenTeam] = useState(null);
+  const [asked] = useState(() => peekAnswers());
+  useEffect(() => clearAnswers(), []);
+  const [chosenTeam, setChosenTeam] = useState(asked?.team ?? null);
   const team = pickTeam({ teams, held: heldTeams(), chosen: chosenTeam });
   const [selectedId, setSelectedId] = useState(null);
   // The panel's player is looked up in the CURRENT side, so changing side, or a
@@ -207,7 +210,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
     if (followed && followed.team !== follow.from) { setFollow(null); chooseTeam(followed.team); }
   }, [followed, follow]);
   // The fixture the lead is about: the side's next, unless he picked another of its coming ones.
-  const [pickedFixture, setPickedFixture] = useState("");
+  const [pickedFixture, setPickedFixture] = useState(asked?.matchId ?? "");
   // Which of the player panel's two actions is open: "edit" | "availability".
   const [act, setAct]             = useState(null);
   const [addModal, setAddModal]   = useState(false);

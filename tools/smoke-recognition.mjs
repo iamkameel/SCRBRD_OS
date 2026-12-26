@@ -412,7 +412,7 @@ try {
     const early = await potm(M, coach);
     ok("before the match is finished the coach is told it waits", early.status === 200 && early.body?.sides?.length === 1
        && early.body.sides[0].side === "home" && early.body.sides[0].mayAward === false && early.body.sides[0].refusal === "not_verified"
-       && /once the match is finished and the scorer has sealed every innings/.test(early.body.sides[0].refusalWords ?? ""), JSON.stringify(early.body));
+       && /once the match is finished and the scorer has closed every innings/.test(early.body.sides[0].refusalWords ?? ""), JSON.stringify(early.body));
     const head0 = early.body?.sides?.[0]?.headSeq;
     const e1 = await give(M, coach, BEKKER, head0);
     ok("...and an award is refused, not_verified", e1.status === 422 && e1.body?.error === "not_verified", JSON.stringify(e1.body));
@@ -631,7 +631,7 @@ try {
     const early = await nom(M, pupil);
     ok("before the match is finished the captain has no pick, and is told it waits", early.status === 200 && early.body?.captain?.length === 1
        && early.body.captain[0].mayNominate === false && early.body.captain[0].refusal === "not_verified" && early.body.captain[0].sheet.length === 0
-       && early.body.captain[0].refusalWords === "You can nominate once the scorer has sealed the match.", JSON.stringify(early.body));
+       && early.body.captain[0].refusalWords === "You can nominate once the scorer has closed the last innings.", JSON.stringify(early.body));
     ok("...and a nomination is refused, not_verified", (await pickOne(M, pupil, BEKKER, early.body?.captain?.[0]?.headSeq)).body?.error === "not_verified");
     await q(`update match set status = 'complete' where id = $1`, [M]);
 

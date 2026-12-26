@@ -72,7 +72,7 @@ export function SidesList({ role, school, players, held, onOpenTeam }) {
     if (rows === null) return "Couldn't load its season";
     const { open } = seasonOptions(rows);
     const r = sideRecord(seasonPoints(rows, open));
-    return r.words ? `${r.words} · ${open}, from ${r.played} completed` : "No completed match that this account can read";
+    return r.words ? `${r.words} · ${open}, from ${r.played} completed` : "No completed match that you can see";
   };
   const playing = (/** @type {string} */ c) => {
     const m = live[c];

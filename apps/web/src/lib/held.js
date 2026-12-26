@@ -21,6 +21,14 @@ export function heldRoles() {
   return [...new Set((profile()?.assignments ?? []).map((a) => a.role).filter(Boolean))];
 }
 
+/**
+ * An umpire and nothing else: every role he holds is a match official's. His Today is his matches, so a school's
+ * training sessions and what its sides posted are not drawn on it. One who also coaches keeps both.
+ * @param {string} role  the badge role (the demo's answer)
+ * @param {string[]} [held]
+ */
+export const onlyUmpires = (role, held = heldRoles()) => (held.length ? held.every((r) => r === "official") : role === "official");
+
 /** The teams of the signed-in person's assignments, in the order they hold them; empty in the demo. */
 export function heldTeams() {
   return [...new Set((profile()?.assignments ?? []).map((a) => a.team).filter(Boolean))];

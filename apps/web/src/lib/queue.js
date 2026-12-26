@@ -21,7 +21,7 @@
  *   queueGate()       who enters the school-wide screen, and by which single
  *                     assignment: the cockpit's entry or any office capability.
  *   chooseSchoolFixtures()  the fixtures it draws: seven days, then "Later".
- *   fixtureRows()     one fixture's rows (S7, S3, S6, S1, S8/O4, S10, S9, O5),
+ *   fixtureRows()     one fixture's rows (S7, S3, S6, S1, O8, S8/O4, S10, S9, O5),
  *                     each a COUNT with its source, owner, the queue's clock
  *                     and one door; a failed read is a row that says so.
  *   officeReader() / officeRows()   the office list O1, O2, O3, and the
@@ -46,6 +46,7 @@
  */
 import { SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { busOf, cockpitGate, endCovered, entersAs, isMatchDay, isSoon, isWithin, liftCounts, onSheetAs, panelsOf, saDay, shortDate, startMs, unanswered } from "./cockpit.js";
+import { busesWrong } from "./busFit.js";
 import { sidesOf } from "./matchCentre.js";
 import { keptWords, couldNotRead, readsFailed } from "./readState.js";
 import { RULES, SIDE, ruleS1, ruleS4b, ruleS8, ruleS9, ruleS10 } from "./signals.js";
@@ -160,7 +161,7 @@ const HOUR = 3600e3;
 /**
  * @typedef {object} Row
  * @property {string} id
- * @property {string} rule        "S7" | "S3" | "S6" | "S1" | "O4" | "S10" | "S9" | "O5" | "O1" | "O2" | "O3" | "O6" | "O7" | "read"
+ * @property {string} rule        "S7" | "S3" | "S6" | "S1" | "O4" | "S10" | "S9" | "O5" | "O1" | "O2" | "O3" | "O6" | "O7" | "O8" | "read"
  * @property {"open" | "info" | "could_not_read"} state   a failed read is a row that says so (I08); `info` is drawn and counted as none
  * @property {string} fact        one sentence in the source's own words, with its count
  * @property {number} count
@@ -168,7 +169,7 @@ const HOUR = 3600e3;
  * @property {string | null} owner    a role word on the side, or "the office"
  * @property {Deadline | null} deadline
  * @property {string | null} age      "oldest 4 days" where the record has no deadline
- * @property {{kind: string, label: string, matchId?: string, school?: string, requestId?: string | null} | null} action   exactly one door
+ * @property {{kind: string, label: string, matchId?: string, team?: string | null, school?: string, requestId?: string | null} | null} action   exactly one door
  * @property {any[] | null} [items]   an adult's own clearance rows, for the register row only
  * @property {string} [read]      for a failed read: which
  * @property {string | null} [error]
@@ -256,6 +257,8 @@ const ROLE_WORD = /** @type {Record<string, string>} */ ({ coach: "coach", assis
 /** Everything that is not a side's: the school's office (the holders of a school-scoped capability). */
 export const OFFICE = "the office";
 const ORGANISER = "the competition's organiser";
+/** Whoever books the school's buses (transport.manage): the coordinator, or the office. */
+const BUSES = "the transport coordinator or the office";
 
 /**
  * The side's staff who hold what the rule needs, said as role words:
@@ -271,12 +274,12 @@ export function sideOwner(rule, team) {
   return `the ${team ? `${team} ` : ""}${list}`;
 }
 
-/** What each read is called on a row ("from the side read"), for ADR 0001's "why am I seeing this". */
+/** Where each row comes from, as a teacher would say it ("from the boys' answers"), for ADR 0001's "why am I seeing this". */
 export const SOURCE = Object.freeze({
-  readiness: "the side read", squad: "the sheet read", trips: "the bus read", duties: "the duties read",
-  conditions: "the playing-conditions read", weather: "the weather read",
-  requests: "the requests read", claims: "the sign-ins read", register: "the clearance register",
-  pupils: "the pupil claims read", parentLinks: "the parent links read",
+  readiness: "the boys' answers", squad: "the team sheet", trips: "the bus booking", duties: "the duties",
+  conditions: "the playing conditions", weather: "the weather",
+  requests: "the requests to join", claims: "the sign-ins", register: "the clearance register",
+  pupils: "the pupils' accounts", parentLinks: "the parent links",
 });
 
 // ── Who enters (§1.1) ───────────────────────────────────────────────────
@@ -321,7 +324,7 @@ export function resultsReader(assignments) {
 
 /** What a blocked result waits on, said on its row (D6). */
 const RESULT_BLOCK = Object.freeze({
-  innings_unsealed: "an innings is not sealed by the scorer",
+  innings_unsealed: "the scorer has not closed an innings yet",
   amendment_pending: "a correction is awaiting approval",
   ball_held: "a late ball is held for a decision",
   you_wrote_this_log: "your hand is on its scorecard, so somebody else confirms it",
@@ -453,7 +456,7 @@ function unreadRow(id, key, label, error = null, school) {
 
 /**
  * One fixture's rows for the school-wide screen, in the fixed order of §2.5
- * (S7, S3, S6, S1, S8 as O4, S10, S9, then O5). Every school row is a COUNT:
+ * (S7, S3, S6, S1, O8, S8 as O4, S10, S9, then O5). Every school row is a COUNT:
  * it carries no child's name and no id of one (§5, D8), only what the side
  * read, the sheet, the bus, the duties and the conditions say in numbers; a
  * name is one tap deeper, inside the fixture his gate admits. Reads are the
@@ -495,7 +498,7 @@ export function fixtureRows({ match, gate, reads, now, errors = {} }) {
       // The one set (cockpit.js unanswered): the card's foot says the same number "to chase".
       const none = unanswered(readiness, team).length;
       if (none) rows.push(mk({ id: `${id}:S7`, rule: "S7", count: none, fact: `${none} ${none === 1 ? "has" : "have"} not answered`,
-        source: SOURCE.readiness, owner: sideOwner("S7", team), deadline: deadlineOf(deadlineAt("answers", match), now, base.start), action: go("side", "Open the side") }));
+        source: SOURCE.readiness, owner: sideOwner("S7", team), deadline: deadlineOf(deadlineAt("answers", match), now, base.start), action: { ...go("answers", "Open the answers"), team } }));
     }
     // S3 · on the sheet but may not play: counted by state (the physio's tier only for a reader who holds it).
     if (p.select && p.side && readiness) {
@@ -511,7 +514,7 @@ export function fixtureRows({ match, gate, reads, now, errors = {} }) {
     if (p.select && reads.squad && isSoon(match, now)) {
       const n = reads.squad.filter((/** @type {any} */ r) => r.side === gate.end && !r.twelfth).length;
       if (n < SIDE) rows.push(mk({ id: `${id}:S6`, rule: "S6", count: n, fact: n === 0 ? "The sheet is empty" : `${n} named · a side needs ${SIDE}`,
-        source: SOURCE.squad, owner: sideOwner("S6", team), deadline: deadlineOf(deadlineAt("sheet", match), now, base.start), action: go("side", "Open the side") }));
+        source: SOURCE.squad, owner: sideOwner("S6", team), deadline: deadlineOf(deadlineAt("sheet", match), now, base.start), action: go("pick", "Pick the side") }));
     }
     // The signals' own rules run over the same reads for S1, S8, S9 and S10: their words, their gates.
     const weather = reads.weatherRows ? reads.weatherRows.find((/** @type {any} */ w) => w.matchId === match.id) ?? null : null;
@@ -524,9 +527,14 @@ export function fixtureRows({ match, gate, reads, now, errors = {} }) {
       conditions: reads.conditions ?? { state: "failed", cap: null, freeHit: null }, notices: null, matchups: null, fielding: [], capFor: null });
     for (const c of ruleS1(ctx)) rows.push(mk({ id: `${id}:S1`, rule: "S1", count: c.count, fact: c.lines[0], source: SOURCE.trips, owner: sideOwner("S1", team),
       deadline: deadlineOf(deadlineAt("bus", match, reads.trips, gate.school), now, base.start), action: go("bus", "Open the bus") }));
+    // O8 · the bus does not fit the start (lib/busFit.js): it leaves after it, or the match is on another day.
+    const wrong = p.bus ? busesWrong(reads.trips, gate.school, base.start) : null;
+    if (wrong) rows.push(mk({ id: `${id}:O8`, rule: "O8", count: wrong.count, fact: wrong.fact, source: SOURCE.trips, owner: BUSES,
+      deadline: deadlineOf(deadlineAt("firstBall", match), now, base.start), action: go("bus", "Open the bus") }));
     for (const c of ruleS8(ctx)) rows.push(mk({ id: `${id}:${c.base}`, rule: "O4", count: 1, fact: c.lines[0], source: SOURCE.duties, owner: OFFICE,
       deadline: deadlineOf(deadlineAt("firstBall", match), now, base.start), action: go("duties", "Open the duties") }));
-    for (const c of ruleS10(ctx)) rows.push(mk({ id: `${id}:S10`, rule: "S10", count: 1, fact: c.lines[0], source: SOURCE.conditions, owner: ORGANISER,
+    // A friendly has no competition, so no organiser and no conditions anybody could set: nothing to resolve.
+    if (match.competitionId) for (const c of ruleS10(ctx)) rows.push(mk({ id: `${id}:S10`, rule: "S10", count: 1, fact: c.lines[0], source: SOURCE.conditions, owner: ORGANISER,
       deadline: deadlineOf(deadlineAt("firstBall", match), now, base.start), action: go("conditions", "Open the conditions") }));
     for (const c of ruleS9(ctx)) rows.push(mk({ id: `${id}:S9`, rule: "S9", state: "info", count: 0, fact: c.lines.join(" · "), source: SOURCE.weather }));
     // O5 · the fixture moved: the only on-record trace is the answers asked again (the amend route writes no `amended_at`, phase B).
@@ -726,8 +734,8 @@ export function headerOf(groups, offices = []) {
   return { open, failed, fixtures: groups.length, loading: groups.filter((g) => g.loading).length };
 }
 
-/** "5 open · 1 read failed · 7 fixtures". @param {ReturnType<typeof headerOf>} h */
-export const headerWords = (h) => `${h.open} open · ${readsFailed(h.failed)} · ${h.fixtures} ${plural(h.fixtures, "fixture")}`;
+/** "5 open · 1 could not be read · 7 fixtures"; with every read answered, "5 open · 7 fixtures". @param {ReturnType<typeof headerOf>} h */
+export const headerWords = (h) => `${h.open} open${h.failed ? ` · ${readsFailed(h.failed)}` : ""} · ${h.fixtures} ${plural(h.fixtures, "fixture")}`;
 
 // ════════════════════════════════════════════════════════════════════════
 //  THE COACH'S QUEUE (redesign slice 11; DESIGN_DIRECTION §2.6, §3.3, question 8)
@@ -758,6 +766,16 @@ export function officeAt(assignments, school) {
     && (a.subjects?.length ?? 0) === 0 && !SUBJECT_SCOPED_ROLES.includes(a.role) && CLEARS_OFFICE_ROWS.some((c) => roleGrants(a.role, c)));
 }
 
+/** A row whoever books the buses clears: a bus that does not fit the start (O8). @param {Row} row */
+export const busesOnly = (row) => row.owner === BUSES;
+
+/**
+ * Is this reader the side's manager: the bus that does not fit is his to chase, though the office changes it.
+ * @param {Parameters<typeof cockpitGate>[0]} assignments  @param {Pick<FixtureGroup, "school" | "team">} group
+ */
+const managesSide = (assignments, group) => (assignments ?? []).some((/** @type {any} */ a) => a?.role === "teammanager" && a.school === group.school
+  && (a.team == null || a.team === group.team) && !a.fixture && (a.subjects?.length ?? 0) === 0);
+
 /** A row whose owner is the competition's organiser: no playing conditions set (S10). @param {Row} row */
 export const organiserOnly = (row) => row.owner === ORGANISER;
 
@@ -776,13 +794,14 @@ export function organiserAt(assignments, school) {
  * One fixture's open rows split for this reader: `mine`, on his "Needs you"; `office`, the rows only the office can
  * clear (question 8, 19 Nov); and `organiser`, the rows only the competition's organiser can (S10; Kameel, 25 Nov).
  * The last two are shown to him on the fixture as the office's and the organiser's, and are his own where he holds
- * that right there.
- * @param {Pick<FixtureGroup, "rows" | "school">} group  @param {Parameters<typeof cockpitGate>[0]} assignments
+ * that right there. A bus that does not fit the start (O8) is the coordinator's, the office's and the side's
+ * manager's; to anybody else on the side it is the office's.
+ * @param {Pick<FixtureGroup, "rows" | "school" | "team">} group  @param {Parameters<typeof cockpitGate>[0]} assignments
  * @returns {{mine: Row[], office: Row[], organiser: Row[]}}
  */
 export function splitForReader(group, assignments) {
   const open = (group.rows ?? []).filter((r) => r.state === "open");
-  const office = officeAt(assignments, group.school) ? [] : open.filter(officeOnly);
+  const office = officeAt(assignments, group.school) ? [] : open.filter((r) => officeOnly(r) || (busesOnly(r) && !managesSide(assignments, group)));
   const organiser = organiserAt(assignments, group.school) ? [] : open.filter(organiserOnly);
   return { mine: open.filter((r) => !office.includes(r) && !organiser.includes(r)), office, organiser };
 }
@@ -797,7 +816,7 @@ export function verbOf(row) {
     case "S7": return "Chase";
     case "S3": return row.count === 1 ? "Swap him" : "Swap them";
     case "S6": return "Pick the side";
-    case "S1": return "Check the bus";
+    case "S1": case "O8": return "Check the bus";
     case "O4": return "Appoint";
     case "S10": return "Set the conditions";
     default: return null;

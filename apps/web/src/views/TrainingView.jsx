@@ -312,11 +312,11 @@ function LoadPanel({ rows, role }) {
               {r.clause&&<button type="button" data-testid={`load-clause-${r.playerId}`}
                 aria-expanded={openClause===r.playerId}
                 onClick={()=>setOpenClause(openClause===r.playerId?null:r.playerId)}
-                title={`${r.clause.code} — ${r.clause.title}`}
+                title={r.clause.title}
                 // §3.5: 44px to tap (T.floor.target). The chip keeps its size; the button around it is the 44px.
                 style={{marginLeft:"6px",display:"inline-flex",alignItems:"center",minHeight:px(T.floor.target),verticalAlign:"middle",padding:0,cursor:"pointer",
                   border:"none",background:"transparent",fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>
-                <span style={{padding:"1px 6px",borderRadius:D.pill,border:`1px solid ${D.border}`}}>{r.clause.code} · {r.clause.title}</span></button>}
+                <span style={{padding:"1px 6px",borderRadius:D.pill,border:`1px solid ${D.border}`}}>{r.clause.title}</span></button>}
             </span>
             {mark?.restricted&&<span data-testid={`load-status-${r.playerId}`} style={{fontFamily:D.body,fontSize:"14px",color:D.textPrimary,fontWeight:600}}>
               {restrictedWords(mark.back,(d)=>humanDay(d),mark.said)}</span>}
@@ -329,7 +329,7 @@ function LoadPanel({ rows, role }) {
           {r.clause&&openClause===r.playerId&&(
             <li data-testid={`load-clause-text-${r.playerId}`} style={{padding:"4px 0 10px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5}}>
               <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary}}>
-                {r.clause.code} · {r.clause.title} <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,fontWeight:400}}>{r.clause.severity}</span></div>
+                {r.clause.title} <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,fontWeight:400}}>{r.clause.severity}</span></div>
               <div style={{marginTop:"2px"}}>{r.clause.body}</div>
             </li>
           )}

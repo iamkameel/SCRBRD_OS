@@ -46,21 +46,23 @@ const linkStyle = () => ({
  */
 export function OnwardLinks({ match, sides, matches, onOpenFixture, onTeamResults }) {
   const today = new Date().toISOString().slice(0, 10);
-  const homeNext = nextFixtureOf(matches ?? [], { label: sides.home.full, excludeId: match.id, today });
-  const awayNext = nextFixtureOf(matches ?? [], { label: sides.away.full, excludeId: match.id, today });
+  // No way to open it here (a pupil's own match page): no link, and no heading over nothing.
+  const nextOf = (/** @type {string} */ label) => (onOpenFixture ? nextFixtureOf(matches ?? [], { label, excludeId: match.id, today }) : null);
+  const homeNext = nextOf(sides.home.full);
+  const awayNext = nextOf(sides.away.full);
   const homeIsTenant = sides.home.full === match?.homeLabel;
   const awayIsTenant = sides.away.full === match?.awayLabel;
   const anyLink = homeNext || awayNext || (homeIsTenant && onTeamResults) || (awayIsTenant && onTeamResults);
   if (!anyLink) return null;
   return (
     <Panel testid="mc-onward">
-      <CardHead icon="arrow-up-right">Onward</CardHead>
+      <CardHead icon="arrow-up-right">Next match and results</CardHead>
       <div style={{ padding: T.space.md, display: "grid", gap: T.space.sm }}>
         {[["home", sides.home, homeNext, homeIsTenant], ["away", sides.away, awayNext, awayIsTenant]].map(([key, side, next, tenant]) => (
           (next || (tenant && onTeamResults)) && (
             <div key={key} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: T.space.sm }}>
               <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, minWidth: 0 }}><SideName side={side}/></span>
-              {next && onOpenFixture && (
+              {next && (
                 <button type="button" data-testid={`mc-onward-next-${key}`} onClick={() => onOpenFixture(next)} className="pressBtn os-state" style={linkStyle()}>
                   <Icon name="calendar"/> Next: {next.date ? humanDateTime(next.date, next.time ?? null) : "TBC"}
                 </button>

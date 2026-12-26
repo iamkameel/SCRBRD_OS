@@ -170,8 +170,8 @@ try {
   // The directive's limit in words (Stitch slice 33): never "5/10", which reads as a load out of a limit.
   ok("B Khumalo's row reads U13 · 5 overs a spell, 10 a day", /B Khumalo/.test(row) && /U13 · 5 overs a spell, 10 a day/.test(row) && !/\d+\s*\/\s*\d+/.test(row), row);
   const cite = tid(dos.page, `load-clause-${KHUMALO}`);
-  ok("...with PACE-U13 and its title beside it",
-     (await cite.innerText().catch(() => "")).trim() === "PACE-U13 · Pace bowling limits: U13");
+  ok("...with its clause named beside it, and no code",
+     (await cite.innerText().catch(() => "")).trim() === "Pace bowling limits: U13");
   ok("...its text closed until asked for", await tid(dos.page, `load-clause-text-${KHUMALO}`).count() === 0);
   await cite.click();
   await dos.page.waitForTimeout(300);

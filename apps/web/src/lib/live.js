@@ -835,8 +835,7 @@ function asBowlerDay(r) {
   return { playerId: r.player_id, name: r.full_name, team: r.team_code, school: r.school_id,
            bowledOn: r.bowled_on ? String(r.bowled_on).slice(0, 10) : null,
            oversToday: r.overs_today, matchesToday: r.matches_today,
-           ageBand: r.age_band, pace: r.pace, maxSpell: r.max_overs_per_spell, maxDay: r.max_overs_per_day,
-           clauseCode: r.clause_code ?? null, live: true };
+           ageBand: r.age_band, pace: r.pace, maxSpell: r.max_overs_per_spell, maxDay: r.max_overs_per_day, live: true };
 }
 function asBreach(r) {
   return { id: r.id, matchId: r.match_id, opponent: r.opponent, innings: r.innings, bowlerId: r.bowler_id,
@@ -844,7 +843,7 @@ function asBreach(r) {
            ageBand: r.age_band, bowledOn: r.bowled_on ? String(r.bowled_on).slice(0, 10) : null,
            noticedAt: r.noticed_at, live: true };
 }
-function asDirective(r) { return { ageBand: r.age_band, maxSpell: r.max_overs_per_spell, maxDay: r.max_overs_per_day, clauseCode: r.clause_code ?? null, live: true }; }
+function asDirective(r) { return { ageBand: r.age_band, maxSpell: r.max_overs_per_spell, maxDay: r.max_overs_per_day, live: true }; }
 /** A rulebook clause (db/32). The limits are bowling_directive's, joined by the server. */
 function asClause(r) {
   return { code: r.code, title: r.title, body: r.body, category: r.category, severity: r.severity,

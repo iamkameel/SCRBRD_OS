@@ -215,6 +215,8 @@ export function unbookedFixtures({ matches, trips, mySchools }) {
   const withTrip = new Set((trips ?? []).filter((t) => t.state !== "cancelled").map((t) => t.matchId));
   const open = (matches ?? []).filter((m) => m.status === "upcoming" && !withTrip.has(m.id));
   const mine = new Set(mySchools);
+  // The soonest first: today's bus is the one still missing.
+  open.sort((a, b) => String(a.startsAt ?? "").localeCompare(String(b.startsAt ?? "")));
   return {
     bookable: open.filter((m) => m.schoolId && mine.has(m.schoolId)),
     elsewhere: open.filter((m) => !m.schoolId || !mine.has(m.schoolId)),

@@ -501,10 +501,10 @@ export function ruleS10(c) {
   if (!c.gate.panels.day || c.conditions?.state !== "defaults" || !isSoon(c.match, c.now)) return [];
   const { cap, freeHit } = c.conditions;
   return [card("S10", "S10", `S10:${cap ?? "x"}:${freeHit}`, [
-    "No playing conditions are set for this fixture: the pad will use the platform defaults",
+    "No playing conditions are set for this fixture, so the pad scores it by the usual rules",
     [cap == null ? "no cap on a bowler's overs" : `${plural(cap, "over")} a bowler`,
       freeHit === true ? "a free hit after a no-ball" : freeHit === false ? "no free hit" : null].filter(Boolean).join(" · "),
-  ], 1, { figures: [fig("conditions", "the platform defaults"), cap == null ? fig("cap", "none") : fig("cap", cap, `${per(cap, "over")} a bowler`),
+  ], 1, { figures: [fig("conditions", "the usual rules"), cap == null ? fig("cap", "none") : fig("cap", cap, `${per(cap, "over")} a bowler`),
     fig("free hit", yesNo(freeHit))] })];
 }
 

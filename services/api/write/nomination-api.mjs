@@ -62,7 +62,7 @@ export const CAPTAIN_WORDS = Object.freeze({
   not_on_sheet: "You are not on this match's sheet, so the coach decides.",
   nominee_not_on_sheet: "Choose a team-mate on this match's sheet.",
   cannot_nominate_yourself: "You cannot choose yourself.",
-  not_verified: "You can nominate once the scorer has sealed the match.",
+  not_verified: "You can nominate once the scorer has closed the last innings.",
   already_awarded: "Player of the Match is decided.",
   window_closed: "The time to nominate has passed. The coach decides.",
   already_nominated: "Your nomination is with the coach.",

@@ -16,6 +16,7 @@ import { HOMES, homeParts } from "../src/design/homes.js";
 import { forgetSetup, learnSetup, setupKey, setupLearned } from "../src/lib/setupLearned.js";
 import { setupLines } from "../src/lib/setupList.js";
 import { fixFor } from "../src/lib/fixNote.js";
+import { onlyUmpires } from "../src/lib/held.js";
 import { doorsFor } from "../src/views/queueDoors.js";
 import { officeTiles, tileSchools } from "../src/lib/officeTiles.js";
 import { officeReader, officeRows, resultRows } from "../src/lib/queue.js";
@@ -256,6 +257,9 @@ group("The Safeguarding Officer's route (Q7): Today, then the bell's notice, the
      notes.indexOf('data-testid="notice-open-inbox"') > notes.indexOf("{liftable(n)") && !/isOpen && dso/.test(notes));
   ok("Today's alerts and Home's notices never list a safeguarding notice", /NOTIFICATIONS\.filter\(\(n\) => !n\.read && n\.type !== "safeguarding"\)/.test(src("../src/views/DashboardView.jsx"))
      && /mine\.filter\(\(n\) => !n\.read && n\.type !== "safeguarding"\)/.test(src("../src/views/family/cards.jsx")));
+  // An umpire who holds no other role: no training, no squad's news. One who also coaches keeps both.
+  ok("an umpire and nothing else is told apart from one who also coaches", onlyUmpires("official", ["official"]) && !onlyUmpires("official", ["official", "coach"]) && !onlyUmpires("coach", ["coach"])
+     && onlyUmpires("official", []) && !onlyUmpires("scorer", []));
   ok("the DSO card is still drawn last on Today", /dso && <div style=\{\{ marginTop: T\.space\.lg \}\}>\{dso\}<\/div>\}\s*<\/div>/.test(src("../src/views/DashboardView.jsx")));
 }
 
@@ -283,8 +287,8 @@ group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, 
   const t = Object.fromEntries(office.map((x) => [x.key, x]));
   ok("each count is the queue's own row's count", t.parents.count === 2 && t.requests.count === 1 && t.signins.count === 1 && t.pupils.count === 1,
     office.map((x) => `${x.key}=${x.count}`).join());
-  ok("...with its source, its owner, and no deadline but its age (GA-I09 §2.4)", t.parents.source === "from the requests read" && t.signins.source === "from the sign-ins read"
-     && t.pupils.source === "from the pupil claims read" && office.every((x) => x.owner === "the office") && t.parents.when === "no deadline · oldest 3 days", JSON.stringify(t.parents));
+  ok("...with its source, its owner, and no deadline but its age (GA-I09 §2.4)", t.parents.source === "from the requests to join" && t.signins.source === "from the sign-ins"
+     && t.pupils.source === "from the pupils' accounts" && office.every((x) => x.owner === "the office") && t.parents.when === "no deadline · oldest 3 days", JSON.stringify(t.parents));
   ok("...and one door each: the parents' lands on the oldest request, the others on their list", t.parents.action?.kind === "requests" && t.parents.action?.requestId === "r1"
      && t.requests.action?.kind === "requests" && t.signins.action?.kind === "claims" && t.pupils.action?.kind === "pupils");
   const doors = doorsFor({ nav: ["management", "staff"], byId: new Map(), assignments: [], onNav: () => {} });

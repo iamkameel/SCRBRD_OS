@@ -109,7 +109,7 @@ export const viewOf = (rows) => (rows ?? []).find((r) => r?.view)?.view ?? null;
 export function boardEmptyWords(b) {
   if (!b) return null;
   if (b.state === "no_minimum") return "Off until the school publishes a minimum number of balls for it.";
-  if (b.state === "awaiting") return "Awaiting verification: the scorer has not sealed these matches yet.";
+  if (b.state === "awaiting") return "Awaiting verification: the scorer has not confirmed these matches yet.";
   if (b.state === "not_enough") {
     return b.minBalls ? `Not enough eligible data yet: nobody has reached the minimum of ${b.minBalls} ${UNIT[b.metric] ?? "balls"}.`
                       : "Not enough eligible data yet.";

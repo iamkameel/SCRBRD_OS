@@ -40,7 +40,7 @@ group("The two sides' meetings");
   ok("as the visitors, the opponent is the host", meetings([{ opponent: "Hilton College 1XI", result: "won", startsAt: "2026-10-01T08:00:00Z" }], home, "away").words === "Met once, in 2026: won 1, lost 0.");
   ok("a school not on SCRBRD is met by its typed name", meetings(rows, { awayLabel: null, awayTeam: "Glenwood" }, "home").met === 1);
   const never = meetings(rows, { awayTeam: "Clifton" }, "home");
-  ok("none read is said as what this account reads, not as never met", never.met === 0 && never.words === "No completed limited-overs match between the two that this account can read.", never);
+  ok("none read is said as what this account reads, not as never met", never.met === 0 && never.words === "No completed limited-overs match between the two that you can see.", never);
 }
 
 group("The table");

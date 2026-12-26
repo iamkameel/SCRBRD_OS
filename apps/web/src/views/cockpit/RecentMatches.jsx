@@ -113,7 +113,7 @@ function SideCard({ side, named, onNav }) {
                     <MatchCard size="row" last={i === n - 1} match={match} ownEnd={gate.end} fold={fold} resultSaid={resultSaidOf(rows[i]?.route)}
                       statusTestid="recent-result"
                       line={!l.resultRead ? "Couldn't load the result just now. That doesn't mean there is none."
-                        : l.ours == null && l.theirs == null ? "No innings on the log." : null}
+                        : l.ours == null && l.theirs == null ? "No score was recorded for this match." : null}
                       lineTestid={!l.resultRead ? "recent-unread" : "recent-totals"}
                       action={{ label: openWords(match, gate.end), aria: `Open the match against ${opp}`, testid: `recent-open-${match.id}`, onClick: () => open(match.id) }}>
                       {l.correctedAt != null && <p data-testid="recent-corrected" style={quiet()}>Corrected {clockWords(l.correctedAt)}: the figures here are the corrected ones.</p>}

@@ -37,7 +37,7 @@ export const OFFICIAL_REFUSALS = Object.freeze({
   not_permitted: "You may not do this for this match.",
   support_session: "A support session does not make a result official.",
   not_finished: "The match is not finished.",
-  innings_unsealed: "An innings is not sealed by the scorer yet.",
+  innings_unsealed: "The scorer has not closed an innings yet.",
   amendment_pending: "A correction is awaiting approval: decide it first.",
   ball_held: "A late ball is held for a decision: decide it first.",
   already_official: "It is already official.",

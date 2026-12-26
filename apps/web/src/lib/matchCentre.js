@@ -1168,8 +1168,8 @@ export function replayAgrees(innings, server) {
 }
 
 /**
- * The stamp under the scores (Stitch Adopt 11): "Ball log #312 · replay
- * verified". `head` is the log's head (ball_event.seq, numbered per match),
+ * The stamp under the scores (Stitch Adopt 11): "Scorebook entry 312 · score
+ * checked". `head` is the log's head (ball_event.seq, numbered per match),
  * the entry the figures on screen were replayed up to.
  *
  * "Replay verified" is claimed only for an answer read at this very log:
@@ -1192,7 +1192,7 @@ export function logStamp({ head = null, innings = null, server = null, at = null
   const current = seenAt === at;
   if (!current && last?.verified) return last;
   const verified = current && replayAgrees(innings, server);
-  return { head: h, verified, text: `Ball log #${h}${verified ? " · replay verified" : ""}` };
+  return { head: h, verified, text: `Scorebook entry ${h}${verified ? " · score checked" : ""}` };
 }
 
 /**

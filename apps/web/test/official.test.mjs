@@ -198,7 +198,7 @@ group("The red-team's calls (Kameel, 3 Dec 2026, \"All as recommended\"; db/182)
 {
   // F4: where a blocker stands the words say it, never Pending.
   const held = st({ state: "pending", blockedBy: "innings_unsealed" });
-  ok("F4: a blocker's words, not Pending", held?.kind === "provisional" && held.why === "an innings is not sealed by the scorer", JSON.stringify(held));
+  ok("F4: a blocker's words, not Pending", held?.kind === "provisional" && held.why === "the scorer has not closed an innings yet", JSON.stringify(held));
   const umpHeld = st({ state: "provisional", umpireConfirmedAt: AT, blockedBy: "amendment_pending" });
   ok("F4: the umpire's confirmation with a correction awaiting approval says so",
      umpHeld?.why === "confirmed by the umpire, 20:15, 11 Oct · a correction is awaiting approval", JSON.stringify(umpHeld));
