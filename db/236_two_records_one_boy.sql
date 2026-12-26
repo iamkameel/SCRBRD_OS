@@ -13,7 +13,7 @@
 --   + player_join, player_join_event, player_join_sorted   no policy and no
 --       privilege: functions only. The last two are append-only.
 --   + player_join_ask(), player_join_decide(), player_join_undo(), player_join_sort()
---   + player_join_holds(), player_joins(), player_joined_into(), player_join_stops()
+--   + player_join_holds(), player_joins(), player_joined_into(), player_join_stops(), injury_kept()
 --   + player_kept(), player_ids()   who stands for him, and every id that is him.
 --   + a guard, on each table something new could land on, that refuses a row naming
 --       a closed record. NOT on a ball (none is ever refused), an injury's review,
@@ -305,6 +305,12 @@ RETURNS TABLE (player_id uuid, school_id uuid, injury_id uuid, rtw_date date, re
      AND app_can('medical.status.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- Whose list an injury is on: the kept boy's, to somebody who keeps his medical record; as written, to anyone else.
+CREATE OR REPLACE FUNCTION injury_kept(p_injury uuid) RETURNS uuid AS $$
+  SELECT CASE WHEN app_can('medical.write', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid) THEN p.id ELSE i.player_id END
+    FROM injury i JOIN player p ON p.id = player_kept(i.player_id) WHERE i.id = p_injury
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 DO $hurt$
 DECLARE v text;
 BEGIN
@@ -343,6 +349,11 @@ INSERT INTO _db236_edit (fn, was, old, new) VALUES
   -- His injury reviewed there is told to the side he plays for; a boy on no side is the school's, and no longer an error.
   ('notify_injury()', 'be071c262a051dab97c24245d1f0fd7c', 'WHERE id = NEW.player_id;', 'WHERE id = player_kept(NEW.player_id);'),
   ('notify_injury()', 'be071c262a051dab97c24245d1f0fd7c', 'p.team_code, ''team'', ''injury'',', 'p.team_code, CASE WHEN p.team_code IS NULL THEN ''school'' ELSE ''team'' END, ''injury'','),
+  ('injury_review_record(uuid,text,boolean,date,date,text)', 'f2690d7f218f9d53d88d654dff427346', 'WHERE p.id = i.player_id)', 'WHERE p.id = player_kept(i.player_id))'),
+  -- An injury open on the closed record stays on the physio's list, and is not a leaver's.
+  ('injury_worklist()', '0e1f8e337b34767d48befe2a907bfc1d', 'WHERE p.id = i.player_id)', 'WHERE p.id = injury_kept(i.id))'),
+  ('injury_worklist()', '0e1f8e337b34767d48befe2a907bfc1d', 'm.player_id = i.player_id', 'm.player_id = injury_kept(i.id)'),
+  ('player_departed_from(uuid,uuid)', 'bacf67b66850525028b4c2d63301c922', 'm.player_id = p_player', 'm.player_id = player_kept(p_player)'),
   ('player_name_mark(uuid)', 'e31ae4eccbc1b06ad2b2d297475379db', 'AND o.id <> me.id)', 'AND o.id <> me.id AND o.id = player_kept(o.id))'),
   ('identity_numbers_to_check(uuid)', '7734bc0661dbba1652e3384b868b6129', 'WHERE x.school_id = p_school AND', 'WHERE x.school_id = p_school AND p.id = player_kept(p.id) AND'),
   ('identity_number_counts(uuid)', 'a13e424e3255b3db278e012d2c2bc0f6', 'WHERE p.school_id = p_school AND', 'WHERE p.school_id = p_school AND p.id = player_kept(p.id) AND'),
@@ -763,7 +774,7 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['player_join_ask(uuid,uuid,text,text,date,text,date)', 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean)', 'player_join_undo(uuid,text)',
-    'player_join_sort(uuid,text,uuid,uuid,text)', 'player_join_holds(uuid,uuid)', 'player_joins(uuid)', 'player_joined_into(uuid[])', 'player_join_stops()',
+    'player_join_sort(uuid,text,uuid,uuid,text)', 'player_join_holds(uuid,uuid)', 'player_joins(uuid)', 'player_joined_into(uuid[])', 'player_join_stops()', 'injury_kept(uuid)',
     'hurt_off_now()', 'public_name_facts(uuid,text,date,text)'];
   own constant text[] := ARRAY['player_join_log_kept()', 'player_join_forward()', 'player_join_say(uuid,text,text)', 'player_kept(uuid)', 'player_ids(uuid)',
     'player_join_whose(uuid,text,uuid)', 'player_pace_beside(uuid)', 'player_name_held_since(uuid)', 'public_name_facts_own(uuid,text,date,text)', 'player_joined_guard()',

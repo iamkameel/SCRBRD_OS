@@ -5936,6 +5936,33 @@ In this order:
 **To go back,** put the older API and app back. The strips stay, and nobody reads them.
 <!-- ── end db/234 ── -->
 
+<!-- ── db/236: two records, one boy ── -->
+#### Two records, one boy: said to be one, and undone (db/236)
+
+`db/236_two_records_one_boy.sql`. Not pasted yet. It needs db/234; it does not need db/235, and the two go in either order.
+
+- **What it does** (docs/design/JOINING_TWO_RECORDS.md, slice 1). Where one boy was entered twice at
+  one school, one of the school office asks to join his two records and a second decides, typing his
+  identity number from the document against each. One record is kept; the other takes nothing new.
+  Nothing recorded moves: a finished match, its result and its signed record are untouched.
+- **What protects him holds on both** from that moment: his name off public pages until a parent
+  says yes again, an open injury, hurt off the field, his overs and loads added together, the
+  stricter bowling limit, a parent who was removed. After an undo each entry written in between
+  holds for both until the office says whose it is.
+- **Refused:** no number, two birthdays, two schools, both in one match, a match in play, and, for
+  now, a closed record with a parent or a sign-in of its own.
+- **It needs the three Render settings** of db/232. Without them a join can't be decided, and the
+  screen says so.
+- Three new tables, closed to the application; no new capability, role or policy. A guard trigger on
+  31 tables. Twenty functions and one view already in place are changed, each over the body the
+  file knows: if one differs, the paste stops and changes nothing.
+- **Order with the code.** Paste it before the API that goes with it, which lists 236 in
+  `services/api/expected-migrations.json`. An older API runs on it.
+- **To go back,** put the older API and app back. A standing join still holds; undo it first.
+- **Proof.** db/99 §216, and the walks `record-joins` and `browser-join-records`.
+
+<!-- ── end db/236 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

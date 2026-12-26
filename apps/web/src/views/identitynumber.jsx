@@ -13,21 +13,24 @@ import { humanDob } from "../lib/format.js";
  * one in; what is read back is six digits of an SA ID, and nothing of a passport.
  * Floors: 12px text, 44px taps.
  */
-export const note = (bad = false) => ({ fontFamily: D.body, fontSize: "13px", lineHeight: 1.45, margin: "6px 0 0", color: bad ? textOn(D.rose) : D.textSecondary, overflowWrap: /** @type {const} */ ("anywhere") });
-export const label = () => ({ ...note(), display: "block" });
-export const field = () => ({ width: "100%", minWidth: 0, minHeight: "44px", padding: "9px 12px", background: D.surf2, boxSizing: /** @type {const} */ ("border-box"),
+const note = (bad = false) => ({ fontFamily: D.body, fontSize: "13px", lineHeight: 1.45, margin: "6px 0 0", color: bad ? textOn(D.rose) : D.textSecondary, overflowWrap: /** @type {const} */ ("anywhere") });
+const label = () => ({ ...note(), display: "block" });
+const field = () => ({ width: "100%", minWidth: 0, minHeight: "44px", padding: "9px 12px", background: D.surf2, boxSizing: /** @type {const} */ ("border-box"),
   border: `1px solid ${D.border}`, borderRadius: D.md, color: D.textPrimary, fontFamily: D.body, fontSize: T.role.control.fontSize });
-export const heading = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: /** @type {const} */ ("uppercase"), margin: "0 0 6px" });
+const heading = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: /** @type {const} */ ("uppercase"), margin: "0 0 6px" });
 
 // Joining two records of one boy (db/236): the office's, and fetched only when there is one.
 const JoinAsk = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinAsk })));
 const RecordJoins = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.RecordJoins })));
 
-export function Act({ children, plain = false, ...p }) {
+function Act({ children, plain = false, ...p }) {
   return <button type="button" className="pressBtn" {...p} style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: p.disabled ? "not-allowed" : "pointer",
     background: plain ? "transparent" : D.sky, border: `1px solid ${plain ? D.border : "transparent"}`, color: plain ? D.textPrimary : inkOn(D.sky),
     fontFamily: D.head, fontSize: "13px", fontWeight: 700, opacity: p.disabled ? 0.45 : 1, marginTop: "8px" }}>{children}</button>;
 }
+
+/** The same parts, for the screens that say two records are one boy (recordjoin.jsx). */
+export const NUMBER_PARTS = { note, label, field, heading, Act };
 
 /**
  * Can this school's numbers be kept, and what is on its list? The office's

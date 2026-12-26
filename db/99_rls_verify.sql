@@ -75572,6 +75572,9 @@ $m130$;
     PERFORM _v212_role('o1', 'schooladmin', HIL), _v212_role('o2', 'schooladmin', HIL), _v212_role('sport', 'sportsadmin', HIL), _v212_role('head', 'principal', HIL),
             _v212_role('doc', 'medical', HIL), _v212_role('dos', 'directorofsport', HIL), _v212_role('wo', 'schooladmin', WES), _v212_role('mum', 'guardian', HIL), _v212_role('gone', 'guardian', HIL);
 
+    -- The physio keeps the 2nd XI alone: the kept boy's side.
+    PERFORM _v212_do(format('ALTER TABLE role_assignment DISABLE TRIGGER USER; UPDATE role_assignment SET team_code = ''2XI'' WHERE person_id = %L; ALTER TABLE role_assignment ENABLE TRIGGER USER', _v212_id('doc')));
+
     -- (twins)
     TWA := _v236_boy('Twin', '1XI', BORN); TWB := _v236_boy('Twin B', '2XI', BORN);
     PERFORM _as(_v212_id('o1'));
@@ -75734,8 +75737,12 @@ $m130$;
     h1 := _v212_sql(format('SELECT id FROM hurt_off WHERE player_id = %L', K));
     PERFORM _assert(_v236_stopped('dos', K) = 'injured hurt', '§216 (holds): hurt since');
     PERFORM _as(_v212_id('doc'));
+    PERFORM _v212_role('doc2', 'medical', HIL); PERFORM _as(_v212_id('doc2'));
+    PERFORM _assert(EXISTS (SELECT 1 FROM injury_worklist() w WHERE w.injury_id = i1), '§216 (closed): an injury open there fell off the physio''s list');
+    PERFORM _as(_v212_id('doc'));
     SELECT x.* INTO r FROM injury_review_record(i1, 'cleared', false, NULL, NULL, 'V236 fit') x;
     PERFORM _assert(_v212_sql(format('SELECT phase FROM injury WHERE id = %L', i1)) = 'cleared' AND _v236_stopped('dos', K) = 'hurt', '§216 (closed): an injury on the closed record can''t be cleared: ' || r::text);
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(team_code, '' '') FROM notification WHERE subject_id = %L AND title = ''Cleared to play''', i1)) = '2XI', '§216 (closed): his clearance was not told to the side he plays for');
     PERFORM _v212_do(format('UPDATE injury_review SET reviewed_at = now() WHERE injury_id = %L', i1));
     PERFORM _v212_do(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured, recorded_by) VALUES (%L, %L, ''V236 back'', sa_today(), %L)', HIL, K, _v212_id('doc')));
     i2 := _v212_sql(format('SELECT id FROM injury WHERE player_id = %L', K));

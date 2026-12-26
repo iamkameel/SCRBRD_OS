@@ -63,8 +63,9 @@ ok("each trigger's refusal is one word for the picker", whyNot(pgErr("23514", un
   && whyNot(pgErr("23514", undefined, "cannot select B Dummy: not registered to play (unlinked). A minor needs")) === "terms"
   && whyNot(pgErr("23514", undefined, "cannot select B Dummy for a U13A match: no date of birth on record, so")) === "no_birthday"
   && whyNot(pgErr("23514", "player_departed", "B Dummy left the school on 3 May")) === "left"
+  && whyNot(pgErr("23514", "player_joined", "record_joined")) === "joined"
   && whyNot(pgErr("23514", undefined, "cannot check eligibility for a U17 fixture")) === "other");
-ok("...and the screen has words for each, with no code in them", Object.keys(CANT_WORDS).sort().join() === "left,no_birthday,other,terms,too_old" && Object.values(CANT_WORDS).every((w) => /^Can't be picked/.test(w) && !/_/.test(w)));
+ok("...and the screen has words for each, with no code in them", Object.keys(CANT_WORDS).sort().join() === "joined,left,no_birthday,other,terms,too_old" && Object.values(CANT_WORDS).every((w) => /^Can't be picked/.test(w) && !/_/.test(w)));
 ok("an answer the screen did not get marks nobody", cannotPick(null).size === 0 && cannotPick({ cannot: [{ playerId: "a", why: "new" }] }).get("a") === CANT_WORDS.other);
 
 group("The pad's one tap (POST /matches/:id/captain, db/194): the body, before the door");

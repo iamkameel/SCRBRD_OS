@@ -3,7 +3,7 @@ import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { NO_NUMBER, numberBody } from "../lib/identityNumber.js";
 import { boyWords, entryWords, joinDay, joinSaid, LOOK_AGAIN, UNDO_WHY } from "../lib/recordJoin.js";
-import { Act, field, heading, label, note, NumberFields, RecordPair } from "./identitynumber.jsx";
+import { NUMBER_PARTS, NumberFields, RecordPair } from "./identitynumber.jsx";
 
 /**
  * Two records of one boy, on the office's screens (db/236). One person asks,
@@ -11,6 +11,7 @@ import { Act, field, heading, label, note, NumberFields, RecordPair } from "./id
  * his health, his conduct or a mark on his name is drawn, and no typed number is
  * kept past the send. Floors: 12px text, 44px taps.
  */
+const { note, label, field, heading, Act } = NUMBER_PARTS;
 const enc = encodeURIComponent;
 const strong = () => ({ ...note(), fontWeight: 600, color: D.textPrimary });
 const box = () => ({ marginTop: "10px", padding: "12px", border: `1px solid ${D.border}`, borderRadius: D.md, background: D.surf1, minWidth: 0 });
