@@ -45,8 +45,7 @@ export const padCss = () => `
     .pad-score-total{font-size:38px;line-height:1;font-weight:500}
     .pad-score-who{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto);justify-content:space-between;gap:1px 8px;margin-top:3px;padding-top:3px;font-size:13px;line-height:17px}
     .pad-score-who>:nth-child(even){text-align:right}
-    .pad-score-over{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 4px;min-height:20px;margin-top:2px}
-    .pad-score-over>[data-chip]{min-width:20px!important;height:20px!important;font-size:13px!important}
+    .pad-score-over{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 4px;min-height:24px;margin-top:2px}
     /* The pad moves nothing by itself: no scroll anchoring either. */
     .pad-main{min-width:0;flex:1 0 auto;display:flex;flex-direction:column;overflow-anchor:none}
     /* The keys' fieldset is for turning them all off at once; it has no box of its own, so the pad in it can fill the page. */
@@ -56,7 +55,7 @@ export const padCss = () => `
     .step-strip{display:grid;gap:4px}
     .step-value{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;font-weight:700;line-height:1.15}
     /* The one space between the board and the foot. What is in it is sized by it, so it never makes the page longer. */
-    .step-space{flex:1 0 auto;min-height:140px;scroll-margin:196px 0 180px;position:relative;outline:none}
+    .step-space{flex:1 0 auto;min-height:136px;scroll-margin:196px 0 180px;position:relative;outline:none}
     .step-box{position:absolute;inset:0;display:flex;flex-direction:column;container-type:size;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
     /* A small screen (320 wide), or a banner that must be answered: what is in the space keeps its size and scrolls in it. The foot is never over it. */
     .step-box>*{flex:1 0 auto;min-height:0}
@@ -73,8 +72,8 @@ export const padCss = () => `
     @container (max-height:250px){.step-shots{gap:5px}.step-shots>div{gap:3px}}
     /* Two words on two lines, so neither reaches the key's edge. */
     .shot-word{display:block;width:100%;word-spacing:100vw;transform:scaleX(var(--squeeze,1))}
-    .step-field{min-height:140px!important;display:flex;align-items:stretch;gap:10px;justify-content:center}
-    .one-wheel{width:min(max(100cqh,140px),calc(100cqw - 100px));flex-shrink:0;align-self:center;container-type:inline-size}
+    .step-field{min-height:136px!important;display:flex;align-items:stretch;gap:10px;justify-content:center}
+    .one-wheel{width:min(max(100cqh,136px),calc(100cqw - 100px));flex-shrink:0;align-self:center;container-type:inline-size}
     .step-field-say{flex:1 1 84px;min-width:84px;max-width:150px;display:flex;flex-direction:column;justify-content:space-between;padding:6px 0}
     /* A tall space: the field takes the whole width, and its words go under it. */
     @container (max-aspect-ratio:1/1){

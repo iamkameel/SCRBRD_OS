@@ -1009,7 +1009,20 @@ async function cockpitWalk(theme) {
     await page.keyboard.press("Enter");
     await page.waitForSelector('[data-testid="pick-side"] [data-testid^="pick-xi-"]', { timeout: 6000 }).catch(() => {});
     ok("Enter on Change the side opens the dialog, and focus moves into it", await tid("pick-side").count() === 1 && await page.evaluate(() => !!document.activeElement?.closest('[data-testid="pick-side"]')));
-    ok("...every boy is a row with a name, a Pick button and a twelfth-man button", await page.evaluate(() => { const r = [...document.querySelectorAll('[data-testid="pick-side"] li')]; return r.length > 0 && r.every((x) => x.querySelectorAll("button").length >= 2 && x.innerText.trim().length > 5); }));
+    // A boy in the XI is one line under his name's own button, which opens his moves; the rest keep Pick and Twelfth man in the row.
+    ok("...every boy is a row with his name: in the XI a button that opens his moves, otherwise Pick and Twelfth man", await page.evaluate(() => {
+      const r = [...document.querySelectorAll('[data-testid="pick-side"] li[data-picked]')];
+      return r.length > 0 && r.every((x) => x.innerText.trim().length > 5 && (x.dataset.picked === "xi"
+        ? /: move him or take him out$/.test(x.querySelector('button[aria-expanded="false"]')?.getAttribute("aria-label") ?? "") : x.querySelectorAll("button").length >= 2)); }));
+    await check("pickside", '[data-testid="pick-side"]');
+    if (await page.locator('[data-testid="pick-side"] li[data-picked="xi"]').count()) {
+      const first = page.locator('[data-testid="pick-side"] li[data-picked="xi"]').first();
+      await first.locator('button[aria-expanded]').focus();
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
+      ok("...and Enter on his name opens them: Twelfth man and Take out", await first.locator('button[aria-expanded="true"]').count() === 1
+         && await first.locator('[data-testid^="pick-twelfth-"]').count() === 1 && await first.locator('[data-testid^="pick-xi-"]').count() === 1);
+    }
     await check("pickside", '[data-testid="pick-side"]');
     for (let i = 0; i < 60; i++) await page.keyboard.press("Tab");
     ok("Tab stays inside the open dialog", await page.evaluate(() => !!document.activeElement?.closest('[data-testid="pick-side"]')));
@@ -2440,8 +2453,9 @@ async function walk(theme) {
     await page.locator('[data-testid="pad-pro-mode"]').click({ timeout: 2500 });
     await page.keyboard.press("Escape");
     await page.waitForTimeout(500);
-    ok("Pro mode replaces the three-phase pad with the hub",
-       await page.evaluate(() => !document.querySelector('[data-testid="one-pad"]') && !document.querySelector('[data-testid="basic-pad"]')));
+    // The same three steps, with full capture's own keys beside them (26 Dec 2026).
+    ok("Pro mode adds full capture's own keys to the three steps: over or round the wicket, and More",
+       await page.evaluate(() => !!document.querySelector('[data-testid="one-pad"] [data-testid="pad-approach"]') && !!document.querySelector('[data-testid="one-pad"] [data-testid="pad-more"]') && !document.querySelector('[data-testid="basic-pad"]')));
     // The falsification: a 9px line, a 30px key and an emoji, planted on THIS
     // screen — proving the plumbing a "pro" ceiling relies on actually sees
     // what is on it, not only what the landing page's own probe (above)
