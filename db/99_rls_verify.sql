@@ -30227,8 +30227,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
      'passport_union_list:4864bbe2b1767570292078469fc24ede'),
-    ('named', 'player_born_office() asks for the office, or the functions of a join that ask it call these: whether a parent is linked, and who wrote an entry, never what it says (db/236).',
-     'player_join_check:cee73914e6c1af985fedceab948bc43b player_joins:06832ae08549c6cdc6845829b9dbc7ca player_linked:3d73fe00e255e9efd5a52132596606fc'),
+    ('named', 'player_born_office() asks for the office, or the functions of a join that ask it call these: whether a parent is linked, whether a number is still kept as typed, and who wrote an entry, never what any says (db/236).',
+     'player_join_check:976e9a738c3232fff74c9563f2865097 player_joins:06832ae08549c6cdc6845829b9dbc7ca player_linked:3d73fe00e255e9efd5a52132596606fc'),
     ('named', 'public_name_facts() (db/155) as it was, asked by it alone: the facts a public page is drawn from (db/236).',
      'public_name_facts_own:ccdaff38f049a4c4c65b47408ed48d4a'),
     ('named', 'player_born_office() asks for the office: how many parents a record has, for two under one number to be read side by side (db/232).',
@@ -30304,12 +30304,12 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Whether a person is or was the boy''s parent, or is the boy: it only narrows who keeps, hears of or decides (db/216).',
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
-     'hurt_off_carers:2a8561148a8bf4f54e706c885ef6fcab hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
+     'hurt_off_carers:5397ef7daa7d325af3afceb642f88c14 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
-     'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:5cd72c39b2bd0d7c14747a5275660a8f
+     'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
-     'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:105c2d3054527ca13694d2b10df4700b
+     'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:2b7bb11ae9173fb6ffd93304b422097e
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
       guardian_signin_boys:629d2766869edcb9e3b7f172adc667ac guardian_signin_withheld:df0338e514b9989853afbe90ff1e7831
       guardian_link_stands_besides:e5545e926cc7c080860c725e23457b4f lift_acting_for:8c957dc2527684a5554915180875b045
@@ -70719,7 +70719,7 @@ $m130$;
     got := _v207_askers();
     PERFORM _assert(got = 'bowler_day bowling_breach.bowling_breach_read bowling_breach_watch bowling_ceiling_open.bowling_ceiling_open_read '
                        || 'development_target.development_target_read disciplinary_record.disciplinary_record_read load_entry.load_entry_read '
-                       || 'load_entry_take_back load_summary load_weeks note_share note_share_family_reads notification.notification_as_he_reads_it player_scouting_consent.player_scouting_consent_read '
+                       || 'load_entry_take_back load_summary load_weeks note_share note_share_family_reads notification.notification_as_he_reads_it player_join_reads player_scouting_consent.player_scouting_consent_read '
                        || 'player_skill.player_skill_read register_role_over_ceiling scouting_consent_in_force second_step_hides_notice training_register_taken workload',
       format('§185 (askers): the three are asked for by %s', got));
   END;

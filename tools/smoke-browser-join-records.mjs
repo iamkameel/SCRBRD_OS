@@ -242,7 +242,7 @@ try {
   await q(`alter table player disable trigger user`); await q(`update player set id_number = $2 where id = $1`, [I.old, HIS]); await q(`alter table player enable trigger user`);
   await tap(a.page, "same-boy");
   await tid(a.page, "join-pick-name").fill("dlamini"); await a.page.waitForTimeout(500);
-  await tap(a.page, "join-pick-one");
+  await tid(a.page, "join-pick-one").filter({ hasText: "W Dlamini" }).first().click({ timeout: 5000 }); await a.page.waitForTimeout(600);
   ok("she picks his other record and reads the two", await wait(a.page, "join-ask") && (await tid(a.page, "same-number-record").count()) === 2);
   ok("and that his number has to be locked first", /SCRBRD has to lock this boy's number first/.test(await inner(a.page, "join-blocked")) && !(await tid(a.page, "join-send").count()), await inner(a.page, "join-blocked"));
   await fits(a.page, "from Add a player", '[data-testid="number-said"]');

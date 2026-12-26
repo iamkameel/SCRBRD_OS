@@ -224,10 +224,10 @@ REVOKE ALL ON player_join_away FROM PUBLIC, scrbrd_app;
 -- Who reads the two as one: staff, by the capability itself. His own family, and he
 -- himself, read the record that is his as it was. A ball's own count (in a trigger)
 -- and SCRBRD's own work read both, whoever holds the pad.
-CREATE OR REPLACE FUNCTION player_join_reads(p_player uuid, p_capability text) RETURNS boolean AS $$
+CREATE OR REPLACE FUNCTION player_join_reads(p_player uuid, p_kind text) RETURNS boolean AS $$
   SELECT pg_trigger_depth() > 0 OR app_user_id() IS NULL OR NOT (injury_writer_is_family(p_player) OR EXISTS (SELECT 1 FROM app_user u WHERE u.id = app_user_id() AND u.player_id = p_player))
       -- About nobody named: a link to a child never answers this, and a post at the school does.
-      OR coalesce((SELECT app_can(p_capability, p.school_id, p.team_code, NULL::uuid, '00000000-0000-0000-0000-000000000000'::uuid) FROM player p WHERE p.id = player_kept(p_player)), false)
+      OR coalesce((SELECT app_can(CASE WHEN p_kind IN ('injury', 'hurt_off') THEN 'medical.status.read' ELSE 'player.workload.read' END, p.school_id, p.team_code, NULL::uuid, '00000000-0000-0000-0000-000000000000'::uuid) FROM player p WHERE p.id = player_kept(p_player)), false)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION player_join_reads(uuid,text) FROM PUBLIC;
 
@@ -238,7 +238,7 @@ CREATE OR REPLACE FUNCTION player_join_moved(p_kind text) RETURNS TABLE (player_
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM player_join j WHERE j.joined_at IS NOT NULL) THEN RETURN; END IF;
   RETURN QUERY WITH h AS MATERIALIZED (SELECT x.player_id, x.src, x.entry_id, x.again FROM player_join_hold x WHERE x.kind = p_kind),
-         w AS MATERIALIZED (SELECT x.player_id, player_join_reads(x.player_id, CASE WHEN p_kind IN ('injury', 'hurt_off') THEN 'medical.status.read' ELSE 'player.workload.read' END) AS may
+         w AS MATERIALIZED (SELECT x.player_id, player_join_reads(x.player_id, p_kind) AS may
                               FROM (SELECT DISTINCT h.player_id FROM h) x)
          SELECT h.player_id, h.src, h.entry_id, h.again, false FROM h JOIN w ON w.player_id = h.player_id AND w.may
      UNION ALL SELECT a.player_id, a.player_id, a.entry_id, false, true FROM player_join_away a WHERE a.kind = p_kind;
@@ -304,7 +304,7 @@ END $load$;
 -- call, because bowling_directive_for() runs as its caller; it says yes or no.
 CREATE OR REPLACE FUNCTION player_pace_beside(p_player uuid) RETURNS boolean AS $$
   SELECT EXISTS (SELECT 1 FROM player_join_beside b JOIN player o ON o.id = b.other_id
-                  WHERE b.player_id = p_player AND b.standing AND player_join_reads(p_player, 'player.workload.read') AND (o.bowling_style IS NULL OR o.bowling_style IN ('F', 'M')))
+                  WHERE b.player_id = p_player AND b.standing AND player_join_reads(p_player, 'overs') AND (o.bowling_style IS NULL OR o.bowling_style IN ('F', 'M')))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON FUNCTION player_pace_beside(uuid) FROM PUBLIC; GRANT EXECUTE ON FUNCTION player_pace_beside(uuid) TO scrbrd_app;
 
