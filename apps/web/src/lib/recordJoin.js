@@ -51,7 +51,7 @@ export function joinSaid(e) {
 }
 
 export const UNDO_WHY = Object.freeze({ two_boys: "They are two different boys", not_sure: "We are not sure any more", by_mistake: "It was done by mistake" });
-export const LOOK_AGAIN = Object.freeze(/** @type {Record<string, string>} */ ({
+const LOOK_AGAIN = Object.freeze(/** @type {Record<string, string>} */ ({
   one_match: "Both records are now in one match.", number_changed: "His identity number was changed.", born_changed: "A date of birth was changed." }));
 
 /** One entry written while the two were one, for a person to say whose it is. @param {any} e */
@@ -61,3 +61,17 @@ export const entryWords = (e) => ({
 
 /** @param {{ fullName: string, teamCode?: string | null, left?: boolean }} b */
 export const boyWords = (b) => `${b.fullName}, ${b.left ? "left the school" : b.teamCode ?? "no side"}`;
+
+/** What asking does. @param {string} name  the boy on the record to be closed */
+export const closingWords = (name) => `Nothing is moved. ${name}'s record will be closed: nothing new can go on it. What protects him on either record holds on both. His name comes off public pages until a parent says yes again. This can be undone.`;
+
+/** @param {any} j  a join that stands */
+export const standsWords = (j) => `Joined on ${day(j.joinedOn)}. ${j.askedBy} asked and ${j.decidedBy} decided. ${j.joined.fullName}'s record is closed. Use ${j.kept.fullName}'s.`;
+
+/** @param {string} why */
+export const lookAgainWords = (why) => `Look at this again. ${LOOK_AGAIN[why] ?? ""} If they are two boys, undo it. If they are one, put that right, undo it and ask again. Until then everything that protects him holds on both.`;
+
+/** @param {number} n  entries nobody has said whose */
+export const leftToSort = (n) => (n
+  ? `${n === 1 ? "1 entry was" : `${n} entries were`} written while the two were one. Each holds for both boys until you say whose it is. Ask the physio or the coach who wrote it.`
+  : "Every entry written while the two were one has been sorted.");

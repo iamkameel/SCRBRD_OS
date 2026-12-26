@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { NO_NUMBER, numberBody } from "../lib/identityNumber.js";
-import { boyWords, entryWords, joinDay, joinSaid, LOOK_AGAIN, UNDO_WHY } from "../lib/recordJoin.js";
+import { boyWords, closingWords, entryWords, joinDay, joinSaid, leftToSort, lookAgainWords, standsWords, UNDO_WHY } from "../lib/recordJoin.js";
 import { NUMBER_PARTS, NumberFields, RecordPair } from "./identitynumber.jsx";
 
 /**
@@ -84,7 +84,7 @@ export function JoinAsk({ a, b = null, school = null, onAsked }) {
     {sheet.sameDays?.length > 0 && <p style={{ ...note(), color: textOn(D.amber) }}>Both played on {sheet.sameDays.map(joinDay).join(", ")}, in different matches. Make sure this is one boy.</p>}
     {here.length !== 1 && <Act plain onClick={() => { setKeep(shut); setSaid(""); }} data-testid="join-swap">Keep the other one instead</Act>}
     {blocked ? <p role="alert" data-testid="join-blocked" style={note(true)}>{blocked}</p> : <>
-      <p style={note()}>Nothing is moved. {rec[1].fullName}&apos;s record will be closed: nothing new can go on it. What protects him on either record holds on both. His name comes off public pages until a parent says yes again. This can be undone.</p>
+      <p style={note()}>{closingWords(rec[1].fullName)}</p>
       <p style={{ ...heading(), marginTop: "12px" }}>The paper for each record</p>
       <Line words={sheet.parentForm ? `${rec[0].fullName}: who signed the parent's form` : `${rec[0].fullName}: his admission form`} value={f.keptName} onChange={set("keptName")} testid="join-kept-name"/>
       <Line words="Signed on" type="date" value={f.keptOn} onChange={set("keptOn")} testid="join-kept-on"/>
@@ -133,7 +133,7 @@ function Sort({ j, act, busy }) {
   const [who, setWho] = useState("");
   const left = j.entries.filter((/** @type {any} */ e) => !e.whose).length;
   return <div data-testid="join-sort">
-    <p style={note()}>{left ? `${left === 1 ? "1 entry was" : `${left} entries were`} written while the two were one. Each holds for both boys until you say whose it is. Ask the physio or the coach who wrote it.` : "Every entry written while the two were one has been sorted."}</p>
+    <p style={note()}>{leftToSort(left)}</p>
     {j.mayDecide && <Line words="The physio or coach you asked" value={who} onChange={setWho} testid="join-sort-who"/>}
     <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{j.entries.map((/** @type {any} */ e) => {
       const his = e.whose === j.kept.playerId ? j.kept : e.whose === j.joined.playerId ? j.joined : null;
@@ -143,7 +143,7 @@ function Sort({ j, act, busy }) {
         <span style={{ ...note(), color: D.textPrimary }}>{entryWords(e)}{his ? ` ${his.fullName}'s.` : ""}</span>
         {j.mayDecide && <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
           {may.filter((b) => b !== his).map((b) => <Act key={b.playerId} plain disabled={busy || who.trim().length < 2} data-testid="join-entry-his"
-            onClick={() => act("sort", { kind: e.kind, entry: e.id, whose: b.playerId, checkedWith: who })}>{e.endedThen ? "It was right to end it" : `${boyWords(b)}`}</Act>)}
+            onClick={() => act("sort", { kind: e.kind, "entry": e.id, whose: b.playerId, checkedWith: who })}>{e.endedThen ? "It was right to end it" : `${boyWords(b)}`}</Act>)}
         </div>}
       </li>;
     })}</ul>
@@ -162,7 +162,8 @@ function JoinRow({ j, school, onChanged }) {
     catch (e) { setSaid(joinSaid(e)); }
     finally { setBusy(false); }
   };
-  const pair = `${boyWords(j.kept)}, and ${boyWords(j.joined)}`, standing = j.state === "joined" || j.state === "suspended";
+  const pair = `${boyWords(j.kept)}, and ${boyWords(j.joined)}`;
+  const standing = j.state === "joined" || j.state === "suspended";
   return <li data-testid="record-join" data-state={j.state} style={box()}>
     <p style={strong()}>{pair}</p>
     {j.state === "asked" && <>
@@ -173,8 +174,8 @@ function JoinRow({ j, school, onChanged }) {
       {open && <Decide j={j} school={school} act={act} busy={busy}/>}
     </>}
     {standing && <>
-      <p data-testid="join-stands" style={note()}>Joined on {joinDay(j.joinedOn)}. {j.askedBy} asked and {j.decidedBy} decided. {j.joined.fullName}&apos;s record is closed; use {j.kept.fullName}&apos;s.</p>
-      {j.lookAgain && <p role="alert" data-testid="join-look-again" style={note(true)}>Look at this again. {LOOK_AGAIN[j.lookAgain] ?? ""} If they are two boys, undo it. If they are one, put that right, undo it and ask again. Until then everything that protects him holds on both.</p>}
+      <p data-testid="join-stands" style={note()}>{standsWords(j)}</p>
+      {j.lookAgain && <p role="alert" data-testid="join-look-again" style={note(true)}>{lookAgainWords(j.lookAgain)}</p>}
       {j.undo ? <>
         <p style={note()}>{j.undo.by} asked to undo it: {String(UNDO_WHY[/** @type {keyof typeof UNDO_WHY} */ (j.undo.why)] ?? "").toLowerCase()}.</p>
         {j.mayDecide && !j.undo.mine && <Act disabled={busy} onClick={() => act("undo", { confirm: true })} data-testid="join-undo-confirm">Undo the join</Act>}
