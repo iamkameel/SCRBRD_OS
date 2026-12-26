@@ -107,17 +107,17 @@ try {
   // Worked out from a date that has been in the player row since he was
   // registered. Nothing is moved, and no birthday is in the row.
   const SEASON = seasonInHand().season;
-  const over = (await q(`insert into player (school_id, team_code, full_name, playing_role, born) values ('11111111-1111-1111-1111-111111111111', 'U13B', 'Verify Over Group', 'batter', make_date($1::int - 14, 6, 14)) returning id`, [SEASON]))[0].id;
+  const over = (await q(`insert into player (school_id, team_code, full_name, playing_role, born) values ('11111111-1111-1111-1111-111111111111', 'U14A', 'Verify Over Group', 'batter', make_date($1::int - 15, 6, 14)) returning id`, [SEASON]))[0].id;
   const due = await read("band_changes", u14), his = due.find((d) => d.player_id === over);
   ok("the list names the boy who is over his side's group", !!his, JSON.stringify(due));
-  ok("...his group and the season", Number(his?.next_band) === 14 && Number(his?.season) === SEASON);
-  ok("...and the side suggested: his own group, the same letter", (his?.trial_for ?? []).join() === "U14B");
+  ok("...his group and the season", Number(his?.next_band) === 15 && Number(his?.season) === SEASON);
+  ok("...and the side suggested: his own group, the same letter, to his own side's coach", (his?.trial_for ?? []).join() === "U15A");
   ok("no birthday, nor when it falls, is in it", Object.keys(his ?? {}).every((k) => !/birth|born|turning|days/.test(k)), Object.keys(his ?? {}).join());
   ok("the seed's boys are all in sides of their own group", due.length === 1, JSON.stringify(due));
-  ok("reading it moved nobody", (await q(`select team_code from player where id = $1`, [over]))[0].team_code === "U13B");
+  ok("reading it moved nobody", (await q(`select team_code from player where id = $1`, [over]))[0].team_code === "U14A");
 
   group("Scoped like every other read");
-  ok("a coach at the school sees it", (await read("band_changes", second)).length === 1);
+  ok("another side's coach, who may not read his date of birth, does not", (await read("band_changes", second)).length === 0);
   ok("a spectator sees nothing", (await read("band_changes", watcher)).length === 0);
   ok("a guardian does not see another family's boy", (await read("band_changes", parent)).length === 0);
   await q(`delete from team_membership where player_id = $1`, [over]).catch(() => {});
