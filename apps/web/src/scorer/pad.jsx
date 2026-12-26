@@ -45,26 +45,39 @@ import { isSecondTap, landedAt } from "./tapGuard.js";
  * the pad, which the shell passes as `to` (App.jsx). In the pad's title bar it
  * is the first key, 44 tall and at least 44 wide, on one line; where the bar is
  * narrow the glyph goes and the word stays (`os-exit-glyph`, GLOBAL_CSS),
- * never a bare glyph. On the setup and result screens, which have no bar, it
- * floats where it always did. One class either way (`os-exit-scorer`), which
- * the walks and GLOBAL_CSS know it by. Its accessible name starts with the
- * words it shows.
- * @param {{ onExit?: (() => void) | null, inBar?: boolean, to?: string | null }} p
+ * never a bare glyph. The screens round the pad have a bar of their own for it
+ * (ExitBar): it never floats over anything (Kameel, 26 Dec 2026: it covered the
+ * wordmark, then the team's name). One class either way (`os-exit-scorer`),
+ * which the walks and GLOBAL_CSS know it by. Its accessible name starts with
+ * the words it shows.
+ * @param {{ onExit?: (() => void) | null, to?: string | null }} p
  */
-export function ExitKey({ onExit, inBar = false, to = null }) {
+export function ExitKey({ onExit, to = null }) {
   if (!onExit) return null;
   const words = to || "Back";
   return (
     <button type="button" className="os-exit-scorer pressBtn" onClick={onExit} data-testid="exit-scorer"
       aria-label={`${words}: leave the scorer`} title="Leave the scorer"
-      style={inBar ? { position: "static", top: "auto", left: "auto", zIndex: "auto", flexShrink: 0,
+      style={{ position: "static", top: "auto", left: "auto", zIndex: "auto", flexShrink: 0,
         minWidth: px(T.floor.target), height: px(T.floor.target), padding: `0 ${T.space.sm}`, gap: T.space.xs,
         justifyContent: "center", borderRadius: T.radius.md, whiteSpace: "nowrap",
         background: "transparent", border: `1px solid ${T.line.normal}`, boxShadow: "none",
         backdropFilter: "none", WebkitBackdropFilter: "none", color: T.content.primary,
-        fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, lineHeight: 1 } : undefined}>
-      <span aria-hidden="true" className="os-exit-glyph" style={inBar ? { fontSize: "22px", fontWeight: 400 } : undefined}>‹</span>{words}
+        fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, lineHeight: 1 }}>
+      <span aria-hidden="true" className="os-exit-glyph" style={{ fontSize: "22px", fontWeight: 400 }}>‹</span>{words}
     </button>
+  );
+}
+
+/** The bar over a screen that is not the pad: the way back at its start, then the screen's own words. It takes its height; nothing is under it. */
+export function ExitBar({ onExit = null, to = null, back = null, children = null }) {
+  if (!onExit && !back) return null;
+  return (
+    <header className="exit-bar" data-testid="exit-bar" style={{ position: "sticky", top: 0, zIndex: 100, display: "flex", alignItems: "center", gap: T.space.sm,
+      minHeight: "52px", boxSizing: "border-box", padding: `3px ${T.space.sm}`, background: T.surface.base, borderBottom: `1px solid ${T.line.normal}` }}>
+      {back ?? <ExitKey onExit={onExit} to={to}/>}
+      {children && <div style={{ minWidth: 0 }}>{children}</div>}
+    </header>
   );
 }
 
@@ -303,7 +316,9 @@ function useGridFit() {
       // Seven keys of 44 and the gaps between them: under that, six and a scroll.
       if (document.documentElement.scrollHeight <= innerHeight + 1 || el.clientWidth < 7 * 44 + 6 * 2) return;
       el.setAttribute("data-tight", "");
-      if ([...el.querySelectorAll("button")].some((b) => b.scrollWidth > b.clientWidth)) el.setAttribute("data-squeeze", "");
+      const word = document.createRange();
+      const near = (/** @type {Element} */ w) => { word.selectNodeContents(w); return word.getBoundingClientRect().width > w.clientWidth - 5; };
+      if ([...el.querySelectorAll(".shot-word")].some(near)) el.setAttribute("data-squeeze", "");
     };
     fit();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
@@ -396,7 +411,7 @@ function BasicKeys({ onRun, onWicket }) {
         {/* The wicket's own colour, T.run.wicket — the board's W chip — not
             critical: a wicket is not an error ("State, never sport", tokens.js). */}
         <Key face={<><Icon name="bails-off"/> Wicket</>} say="Wicket" testid="key-wicket" h="56px" onClick={onWicket}
-          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "18px", fontWeight: 700, marginLeft: "14px" }}/>
+          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "16px", fontWeight: 700, marginLeft: "14px" }}/>
       </div>
       <div>{of(1, "44px")}{of(2, "36px")}{of(3, "36px")}</div>
     </div>

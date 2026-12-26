@@ -51,23 +51,24 @@ const S = {
 export const setupStyles = S;
 
 /**
- * The four steps as buttons, each a 44px target with its word inside it.
+ * The four steps as buttons on one line at any width, each a 44px target with
+ * its number over its word.
  * Going back changes the screen only, never what the pad records.
  * @param {{at: number, onGo: (i: number) => void}} p
  */
 export function SetupSteps({ at, onGo }) {
   return (
-    <ol data-testid="setup-steps" aria-label="Set-up steps" style={{ display: "flex", flexWrap: "wrap", gap: T.space.xs, listStyle: "none", padding: 0, margin: 0 }}>
+    <ol data-testid="setup-steps" aria-label="Set-up steps" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: T.space.xs, listStyle: "none", padding: 0, margin: 0 }}>
       {SETUP_STEPS.map((s, i) => (
         <li key={s}>
           <button type="button" data-testid={`setup-step-${i}`} className="pressBtn"
             aria-label={`Step ${i + 1} of ${SETUP_STEPS.length}: ${s}${i < at ? ", done" : ""}`}
             aria-current={i === at ? "step" : undefined} disabled={i > at}
             onClick={() => i < at && onGo(i)}
-            style={{ display: "flex", alignItems: "center", gap: T.space.xs, minHeight: "44px", minWidth: "44px", padding: `0 ${T.space.sm} 0 ${T.space.xs}`,
-              background: "none", border: "none", borderRadius: T.radius.pill, cursor: i < at ? "pointer" : "default" }}>
+            style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "2px", minHeight: "44px", minWidth: "44px", padding: 0,
+              background: "none", border: "none", borderRadius: T.radius.md, cursor: i < at ? "pointer" : "default" }}>
             <span aria-hidden="true" style={{
-              width: "28px", height: "28px", borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+              width: "24px", height: "24px", borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
               ...T.role.figure.sm, fontSize: "12px",
               background: i === at ? T.content.primary : i < at ? T.surface.overlay : "transparent",
               color: i === at ? T.surface.base : i < at ? T.content.primary : T.content.secondary,

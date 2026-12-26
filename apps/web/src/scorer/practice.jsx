@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { T, inkOn } from "../design/tokens.js";
+import { DragHandle, MoveButtons, dragCss, useDragOrder } from "../ui/dragOrder.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { Sheet } from "./ui.jsx";
 import { OpenersStep, SetupSteps, SetupToss, WhatToRecord } from "./matchSetup.jsx";
@@ -12,7 +13,7 @@ import {
 import {
   CLASSES, DIVISIONS, MAX_OVERS, MAX_SQUAD, MIN_SQUAD, OVERS_PRESETS, WEATHER_ATTRIBUTION, WEATHER_CONDITIONS, WEATHER_SOURCE, WEATHER_UNAVAILABLE,
   addNames, applyHint, blankDraft, chooseCondition, conditionLabel, dropHint, fetchWeather, clearDraft, deleteAllPractice, deletePractice, isRepeated, lineUp, listPractice, loadDraft, loadPractice,
-  locate, moveAt, newPracticeId, oversOf, parseSquadText, practiceCfg, practiceRecord, removeAt, saveDraft, savedWords,
+  locate, placeAt, newPracticeId, oversOf, parseSquadText, practiceCfg, practiceRecord, removeAt, saveDraft, savedWords,
   sharedNames, sameTeam, practiceTeamName, teamProblems, toggleTwelfth, validateSquad, weatherChange, weatherChangeWords, weatherRecord, weatherStartWords,
   withoutDuplicates, positionSquad, hasTypedNames, playingSquads,
 } from "../lib/practice.js";
@@ -206,16 +207,23 @@ export function SquadEditor({ i, name, players, onChange, paste = "", onPaste = 
   const none = players.length === 0;
   const positions = !none && !hasTypedNames(players);
   const crossBad = shared.length > 0;
-  let xi = 0, shownDivider = false;
   const add = () => {
     if (!typedNow.names.length) return;
     // A name typed takes the positions' place (Q5, addNames): positions are not names.
     onChange(addNames(players, typedNow.names));
     onPaste("");
   };
+  const count = (
+      <h3 style={{ ...S.label(), textTransform: "none", letterSpacing: 0, fontSize: "13px" }} data-testid={`practice-count-${i}`}>
+        {none || positions ? `By position: ${side} No. 1 to 11` : `${players.length} of ${MAX_SQUAD} names`}
+      </h3>
+  );
   return (
-    <section style={S.card()} aria-labelledby={`pm-squad-${i}`} data-testid={`setup-side-${i}`}>
-      <h2 id={`pm-squad-${i}`} style={S.h2()}>{name}</h2>
+    <section style={{ ...S.card(), padding: T.space.sm, gap: T.space.sm }} aria-labelledby={`pm-squad-${i}`} data-testid={`setup-side-${i}`}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: `0 ${T.space.sm}` }}>
+        <h2 id={`pm-squad-${i}`} style={S.h2()}>{name}</h2>
+        {!typing && count}
+      </div>
       {typing && (
         <>
           <p style={S.body()}>
@@ -232,50 +240,11 @@ export function SquadEditor({ i, name, players, onChange, paste = "", onPaste = 
           </Row>
         </>
       )}
-      <h3 style={{ ...S.label(), textTransform: "none", letterSpacing: 0, fontSize: "13px" }} data-testid={`practice-count-${i}`}>
-        {none || positions ? `By position: ${side} No. 1 to 11` : `${players.length} of ${MAX_SQUAD} names`}
-      </h3>
+      {typing && count}
       {none && <p style={S.body()} data-testid={`practice-none-${i}`}>{`No names yet. With none, this side plays as ${side} No. 1 to 11.`}</p>}
       {positions && <p style={S.body()} data-testid={`practice-by-position-${i}`}>This side plays by position. Type or paste names above to use names instead.</p>}
       {!none && !positions && (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.xs }} data-testid={`practice-squad-${i}`}>
-          {players.map((p, k) => {
-            const inXi = !p.twelfth && xi < 11;
-            if (inXi) xi += 1;
-            const reserve = !p.twelfth && !inXi;
-            const divider = reserve && !shownDivider;
-            if (divider) shownDivider = true;
-            const dup = isRepeated(v, p.name);
-            const tag = p.twelfth ? "12th" : inXi ? String(xi) : "R";
-            return [
-              divider && <li key={`d${k}`} style={{ ...S.body(), padding: `${T.space.sm} 0 0`, fontSize: "13px" }}>Reserves, not in the XI. Move a name up to bring it in.</li>,
-              <li key={`${k}:${p.name}`} data-testid="practice-squad-row" style={{
-                display: "flex", flexWrap: "wrap", alignItems: "center", gap: T.space.xs, padding: `${T.space.xs} ${T.space.xs} ${T.space.xs} ${T.space.md}`,
-                borderRadius: T.radius.md, background: T.surface.interactive, border: `1px solid ${dup ? T.semantic.critical : T.line.normal}`,
-              }}>
-                <span aria-hidden="true" style={{ ...T.role.figure.sm, width: "36px", color: T.content.secondary, flexShrink: 0 }}>{tag}</span>
-                <span style={{ flex: "1 1 120px", minWidth: 0, overflowWrap: "anywhere", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 }}>
-                  {p.name}
-                  {p.twelfth && <span style={{ ...S.body(), fontWeight: 400 }}>{" (12th man)"}</span>}
-                  {dup && <span style={{ ...S.body(), color: T.semantic.criticalText, fontWeight: 400 }}>{" (name repeated)"}</span>}
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", marginLeft: "auto" }}>
-                  <button type="button" className="pressBtn" style={S.icon()} disabled={k === 0} aria-label={`Move ${p.name} up`} onClick={() => onChange(moveAt(players, k, -1))}>
-                    <Icon name="chevron-down" size={20} style={{ transform: "rotate(180deg)" }}/>
-                  </button>
-                  <button type="button" className="pressBtn" style={S.icon()} disabled={k === players.length - 1} aria-label={`Move ${p.name} down`} onClick={() => onChange(moveAt(players, k, 1))}>
-                    <Icon name="chevron-down" size={20}/>
-                  </button>
-                  <button type="button" className="pressBtn" aria-pressed={p.twelfth} aria-label={`${p.name} is the 12th man`} onClick={() => onChange(toggleTwelfth(players, k))}
-                    style={{ ...S.chip(p.twelfth), minWidth: "56px", borderRadius: T.radius.md }}>12th</button>
-                  <button type="button" className="pressBtn" style={S.icon()} aria-label={`Remove ${p.name}`} onClick={() => onChange(removeAt(players, k))}>
-                    <Icon name="trash-2" size={20}/>
-                  </button>
-                </span>
-              </li>,
-            ];
-          })}
-        </ul>
+        <SideList i={i} name={name} players={players} onChange={onChange} repeated={(n) => isRepeated(v, n)}/>
       )}
       {!none && !positions && (v.problems.length > 0 || crossBad) && (
         <div role="status" data-testid={`practice-problems-${i}`} style={{ display: "grid", gap: T.space.xs }}>
@@ -287,6 +256,70 @@ export function SquadEditor({ i, name, players, onChange, paste = "", onPaste = 
         <button type="button" className="pressBtn" style={S.secondary()} data-testid={`practice-dedupe-${i}`} onClick={() => onChange(withoutDuplicates(players))}>Remove the repeated names</button>
       )}
     </section>
+  );
+}
+
+/**
+ * A side in its order: the eleven, the twelfth man, the bench, a player to a
+ * line. Held and dragged from any of them to any other (ui/dragOrder.jsx), or
+ * tapped for the same moves by buttons, and to be taken out.
+ */
+function SideList({ i, name, players, onChange, repeated }) {
+  const [open, setOpen] = useState(/** @type {string | null} */ (null));
+  // A name is not always his alone here (repeated ones are pointed out, not refused), so a row is known by its place.
+  const keyed = players.map((p, k) => ({ p, k, id: `${k}:${p.name}` }));
+  const plain = keyed.filter((x) => !x.p.twelfth);
+  const groups = { xi: plain.slice(0, 11), twelfth: keyed.filter((x) => x.p.twelfth), bench: plain.slice(11) };
+  const at = (id) => keyed.find((x) => x.id === id) ?? null;
+  const go = (k, zone, n) => { const next = placeAt(players, k, zone, n), him = players[k]; onChange(next); return `${next.findIndex((p) => p.name === him.name && p.twelfth === (zone === "twelfth"))}:${him.name}`; };
+  const drag = useDragOrder({ onDrop: (id, zone, n) => { const x = at(id); if (x) go(x.k, zone, n); }, onTap: setOpen });
+  const him = open ? at(open) : null;
+  const zone = !him ? "xi" : him.p.twelfth ? "twelfth" : groups.xi.includes(him) ? "xi" : "bench";
+  const no = him ? groups[zone].indexOf(him) : -1;
+  const row = (x, z, n) => {
+    const dup = repeated(x.p.name), tag = z === "xi" ? String(n + 1) : z === "twelfth" ? "12th" : "–";
+    const { style, ...rest } = drag.rowProps(x.id, z, n);
+    return (
+      <li key={x.id} data-testid="practice-squad-row" data-place={tag} {...rest} style={{ display: "flex", alignItems: "center", minHeight: "44px", borderRadius: T.radius.md, cursor: "pointer",
+        background: T.surface.interactive, border: `1px solid ${dup ? T.semantic.critical : T.line.normal}`, ...style }}>
+        <span aria-hidden="true" style={{ ...T.role.figure.sm, width: "44px", textAlign: "center", color: T.content.secondary, flexShrink: 0 }}>{tag}</span>
+        <button type="button" data-testid="practice-squad-name" aria-label={`${x.p.name}, ${z === "xi" ? `number ${n + 1}` : z === "twelfth" ? "twelfth man" : "on the bench"}${dup ? ", name repeated" : ""}. Move or take out`}
+          style={{ flex: 1, minWidth: 0, minHeight: "42px", padding: 0, background: "none", border: "none", textAlign: "left", cursor: "inherit", color: T.content.primary,
+            fontFamily: T.type.body, fontSize: "16px", lineHeight: 1.2, fontWeight: 600, overflowWrap: "anywhere" }}>
+          {x.p.name}{dup && <span style={{ fontSize: "13px", color: T.semantic.criticalText, fontWeight: 400 }}> (name repeated)</span>}
+        </button>
+        <DragHandle testid="practice-squad-handle" {...drag.handleProps(x.id)}/>
+      </li>
+    );
+  };
+  const group = (z, title, empty) => (
+    <div {...drag.zoneProps(z)} data-over={drag.over === z || undefined} style={{ display: "grid", gap: "2px", borderRadius: T.radius.md, outline: drag.dragging && drag.over === z && z !== "xi" ? `2px dashed ${T.content.secondary}` : "none" }}>
+      {title && <p id={`pm-${z}-${i}`} style={{ ...S.body(), fontSize: "13px", paddingTop: "6px" }}>{title}</p>}
+      <ul aria-label={z === "xi" ? `${name}, in batting order` : title} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "2px", minHeight: groups[z].length ? undefined : "44px" }}>
+        {groups[z].map((x, n) => row(x, z, n))}
+        {!groups[z].length && <li style={{ ...S.body(), display: "flex", alignItems: "center", minHeight: "42px", paddingLeft: "44px", border: `1px dashed ${T.line.strong}`, borderRadius: T.radius.md }}>{empty}</li>}
+      </ul>
+    </div>
+  );
+  return (
+    <div data-testid={`practice-squad-${i}`} style={{ display: "grid", gap: "2px" }}>
+      <style>{dragCss()}</style>
+      {group("xi")}
+      {group("twelfth", "Twelfth man", "None. Drag a player here, or tap him.")}
+      {(groups.bench.length > 0 || drag.dragging) && group("bench", "On the bench", "Nobody")}
+      {him && (
+        <Sheet title={him.p.name} onClose={() => setOpen(null)}>
+          <MoveButtons place={zone === "xi" ? `Number ${no + 1} for ${name}.` : zone === "twelfth" ? `Twelfth man for ${name}.` : `On the bench for ${name}.`}
+            count={Math.min(11, plain.length + (zone === "twelfth" ? 1 : 0))} no={zone === "xi" ? no + 1 : null}
+            onUp={zone === "xi" && no > 0 ? () => setOpen(go(him.k, "xi", no - 1)) : zone === "bench" ? () => setOpen(no > 0 ? go(him.k, "bench", no - 1) : go(him.k, "xi", 10)) : null}
+            onDown={zone === "xi" && (no < groups.xi.length - 1) ? () => setOpen(go(him.k, "xi", no + 1)) : zone === "bench" && no < groups.bench.length - 1 ? () => setOpen(go(him.k, "bench", no + 1)) : null}
+            onPlace={(n) => setOpen(go(him.k, "xi", n - 1))}>
+            <button type="button" className="pressBtn" data-testid="move-twelfth" aria-pressed={him.p.twelfth} onClick={() => { onChange(him.p.twelfth ? toggleTwelfth(players, him.k) : placeAt(players, him.k, "twelfth", 0)); setOpen(null); }} style={S.secondary()}>{him.p.twelfth ? "Not twelfth man" : "Twelfth man"}</button>
+            <button type="button" className="pressBtn" data-testid="move-out" onClick={() => { onChange(removeAt(players, him.k)); setOpen(null); }} style={{ ...S.secondary(), color: T.semantic.criticalText }}>Take out of the side</button>
+          </MoveButtons>
+        </Sheet>
+      )}
+    </div>
   );
 }
 

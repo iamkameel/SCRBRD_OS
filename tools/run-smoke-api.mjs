@@ -852,6 +852,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // The pad on one screen (26 Dec 2026): in every way of scoring, at four phones
   // and with larger letters, nothing scrolls; a whole over by touch, undone.
   "browser-one-screen",
+  // A side put in order by holding and dragging, with a finger, a tap and the
+  // keyboard; and the set-up's screens, where nothing covers anything.
+  "browser-drag-order",
   // Pilot Match phase 2, slice 3 (db/151): the phone sends a granted account's
   // match with no name in a ball; an ungranted one stays on the phone, in words.
   "browser-pilot",

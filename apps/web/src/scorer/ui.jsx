@@ -52,10 +52,11 @@ export const padCss = () => `
     .basic-pad{--pad-row-gap:6px;--pad-key-h:50px;--pad-dot-h:62px}
     .one-pad{--pad-key-h:44px;--pad-dot-h:44px}
     .one-top{flex:1 0 auto;display:flex}
+    .basic-pad .one-top{align-items:stretch}
     /* Two words on two lines, so neither reaches the key's edge. */
     .shot-word{display:block;word-spacing:100vw}
     .one-grid:not([data-tight]) .shot-word.one-line{word-spacing:normal}
-    .basic-runs{flex:1;display:flex;flex-direction:column;gap:var(--pad-row-gap);max-height:300px;align-self:flex-end}
+    .basic-runs{flex:1;display:flex;flex-direction:column;gap:var(--pad-row-gap);max-height:380px}
     .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--pad-row-gap)}
     .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}
     /* Six keys across: the field three wide and four deep, twelve shots
@@ -68,7 +69,7 @@ export const padCss = () => `
     @media(max-width:389px){.one-grid{--shot-type:12px}}
     .one-grid[data-tight]{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;--shot-type:12px;--nowhere:1;letter-spacing:-.02em}
     /* Larger letters in seven columns: the words are set narrower, never cut, never smaller. */
-    .one-grid[data-squeeze] .shot-word{transform:scaleX(.8)}
+    .one-grid[data-squeeze] .shot-word{transform:scaleX(.84)}
     /* On a field this small only its sides and its ends are named: the place itself is said under it, as the finger moves. */
     .one-field [data-rim]{display:none}
     @container (min-width:260px){.one-field [data-rim]{display:inline}}
@@ -163,6 +164,8 @@ const GS = () => (
       font-family:${T.type.body};font-size:13px;font-weight:600;line-height:1.2}
     .pro-score-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
     .sc-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+    /* A screen under its own bar is the rest of the screen, not the whole of it again. */
+    .exit-bar + *{min-height:calc(100dvh - 52px)!important}
     @media(max-width:900px){.sc-grid-2{grid-template-columns:1fr}}
     @media(max-width:900px){.pro-score-grid{grid-template-columns:minmax(0,1fr);align-items:stretch}}
     .pressBtn:disabled{cursor:not-allowed!important;opacity:.38!important}

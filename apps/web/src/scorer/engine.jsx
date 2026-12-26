@@ -49,7 +49,7 @@ import { retireHurtEvent, resumeChoices, consentChoices } from "./retire.js";
 import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords, suspensionsInMatch } from "./suspension.js";
 import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { padMenuGroups } from "./padMenuModel.js";
-import { ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
+import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
 import { SyncBanner, clockOf } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
@@ -3261,7 +3261,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
 
   // N4: before any screen that would show a score this pad cannot work out.
-  if(mustUpdate&&(screen==="match"||screen==="result"))return (<><GS/><PadUpdate/><ExitKey onExit={onExit} to={backTo}/></>);
+  if(mustUpdate&&(screen==="match"||screen==="result"))return (<><GS/><ExitBar onExit={onExit} to={backTo}/><PadUpdate/></>);
 
   /* ── Result ── */
   if(screen==="result"){
@@ -3289,9 +3289,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const voided=voidedIds(events.flat().filter(Boolean));
     const ballsHere=events.flat().filter(e=>e?.kind==="ball"&&!voided.has(e.id)).length;
     return (<SideNameContext.Provider value={nameSide}>
+      <ExitBar onExit={onExit} to={backTo}/>
       <div style={{minHeight:"100vh",background:D.base,padding:"24px",display:"flex",flexDirection:"column",alignItems:"center"}}>
         <GS/>
-        <ExitKey onExit={onExit} to={backTo}/>
         {renderModal()}
         <div style={{width:"100%",maxWidth:"920px"}}>
           {demo&&<div style={{marginBottom:"16px",textAlign:"center"}}><DemoLabel/></div>}
@@ -3378,19 +3378,19 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   }
 
   // SCORER_MISSING D3: a late check book waits for the over in play to end, then joins from the next.
-  if(joinWait&&screen!=="match")return (<><GS/><div role="status" data-testid="check-join-wait" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",textAlign:"center",background:T.surface.canvas,color:T.content.primary,...T.role.body}}>
-    {`Check book · joining from the start of over ${joinWait}. The over in play is the pen's; yours starts with the next.`}</div><ExitKey onExit={onExit} to={backTo}/></>);
+  if(joinWait&&screen!=="match")return (<><GS/><ExitBar onExit={onExit} to={backTo}/><div role="status" data-testid="check-join-wait" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",textAlign:"center",background:T.surface.canvas,color:T.content.primary,...T.role.body}}>
+    {`Check book · joining from the start of over ${joinWait}. The over in play is the pen's; yours starts with the next.`}</div></>);
   // A live fixture while hydration reads it (audit slice 2), or saying it could not.
-  if(screen==="opening")return (<><GS/><PadOpening cfg={resume?.cfg} failed={openFailed} backTo={backTo} onExit={onExit}
-    onRetry={()=>{setOpenFailed(false);setOpenTry(t=>t+1);}}/>{!openFailed&&<ExitKey onExit={onExit} to={backTo}/>}</>);
+  if(screen==="opening")return (<><GS/>{!openFailed&&<ExitBar onExit={onExit} to={backTo}/>}<PadOpening cfg={resume?.cfg} failed={openFailed} backTo={backTo} onExit={onExit}
+    onRetry={()=>{setOpenFailed(false);setOpenTry(t=>t+1);}}/></>);
   if(screen==="practice")return (<><GS/><PracticeSetup onStart={startPractice} onCancel={homeOnly?()=>onExit?.():()=>setScreen("setup")} pilot={pilotNow}/></>);
   // homeOnly: never the start screen (above); a match still opening, or on its way home.
-  if(screen==="setup"&&homeOnly)return (<><GS/><div role="status" data-testid="pad-opening" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:T.surface.canvas,color:T.content.secondary,...T.role.body}}>Opening…</div><ExitKey onExit={onExit} to={backTo}/></>);
+  if(screen==="setup"&&homeOnly)return (<><GS/><ExitBar onExit={onExit} to={backTo}/><div role="status" data-testid="pad-opening" style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:T.surface.canvas,color:T.content.secondary,...T.role.body}}>Opening…</div></>);
   if(screen==="practice-list")return (<><GS/><PracticeList onBack={()=>setScreen("setup")} onResume={resumePractice}/></>);
   if(screen==="pilot-list")return (<><GS/><PilotList onBack={()=>setScreen("setup")} onResume={resumePractice}/></>);
   if(screen==="setup")return (<><GS/><SetupScreen onStart={startMatch}
     practice={{offer:practiceOffer,onStart:()=>setScreen("practice"),onList:()=>setScreen("practice-list"),onResume:resumePractice,
-      onPilotList:(pilotNow?.sync||pilotHere>0)?()=>setScreen("pilot-list"):null}}/><ExitKey onExit={onExit} to={backTo}/></>);
+      onPilotList:(pilotNow?.sync||pilotHere>0)?()=>setScreen("pilot-list"):null}} exit={<ExitKey onExit={onExit} to={backTo}/>}/></>);
 
   // Slice 13 (Flow E): one screen, before any toss sheet. The toss sheet the
   // opening set waits behind it; only the handover sheet is drawn over it.
@@ -3496,7 +3496,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         <header ref={titleRow} data-testid="pad-titlebar" style={{position:"sticky",top:0,zIndex:100,minHeight:"52px",
           display:"flex",alignItems:"center",gap:T.space.sm,padding:`1px ${T.space.sm}`,
           background:T.surface.base,borderBottom:`1px solid ${T.line.normal}`}}>
-          <ExitKey onExit={onExit} inBar to={backTo}/>
+          <ExitKey onExit={onExit} to={backTo}/>
           <div data-title="" style={{flex:1,minWidth:0}}>
             {/* The two sides' names wrap on a narrow phone rather than end in an ellipsis: which match this is matters more than one line (I32).
                 Never in the middle of a word: where one does not fit, the match goes under the keys (pad.jsx useTitleRow). */}
