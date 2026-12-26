@@ -638,6 +638,30 @@ function pinnedBlock() {
 }
 
 /**
+ * The title bar where the phone's text is large, or the phone small: the match goes under the keys, on a line of its
+ * own the width of the screen, where that is the shorter bar, or where beside them its words would be cut in pieces.
+ * Found by measuring, each time the pad is drawn and when the screen or its letters change (`data-two`, ui.jsx).
+ * @returns {import("react").RefObject<HTMLElement | null>}
+ */
+export function useTitleRow() {
+  const ref = useRef(/** @type {HTMLElement | null} */ (null));
+  const fit = useRef(() => {
+    const bar = ref.current, title = /** @type {HTMLElement | null | undefined} */ (bar?.querySelector("[data-title]"));
+    if (!bar || !title) return;
+    bar.removeAttribute("data-two");
+    const cut = title.scrollWidth > title.clientWidth + 1 || bar.scrollWidth > bar.clientWidth + 1, one = bar.offsetHeight;
+    bar.setAttribute("data-two", "");
+    if (!cut && bar.offsetHeight >= one) bar.removeAttribute("data-two");
+  }).current;
+  useLayoutEffect(() => fit());
+  useEffect(() => {
+    addEventListener("resize", fit); document.fonts?.addEventListener?.("loadingdone", fit);
+    return () => { removeEventListener("resize", fit); document.fonts?.removeEventListener?.("loadingdone", fit); };
+  }, [fit]);
+  return ref;
+}
+
+/**
  * Pin the sync line with the board, unless that leaves no room to score in:
  * the tallest key over the docked strip, on the Area step the smallest field
  * over the bottom bar, or an extra's runs, which open upward from the strip. Then the board is pinned alone and the line scrolls with
@@ -818,12 +842,14 @@ const HELD_MS = 6000;
 
 /**
  * A second tap that was not recorded (tapGuard.js), and the way to say it was
- * a ball. Drawn over the row above the keys: no key moves under the thumb.
+ * a ball. Drawn over the row above the keys: no key moves under the thumb. Over
+ * the pinned board's line too (`.pad-pin`, 20): the speaker button is there, and
+ * was taking the tap.
  */
 function HeldTap({ runs, onCount }) {
   const what = runs === 0 ? "dot" : runs === 1 ? "single" : String(runs);
   return (
-    <div role="status" data-testid="held-tap" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 20px)", zIndex: 5,
+    <div role="status" data-testid="held-tap" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 20px)", zIndex: 21,
       display: "flex", alignItems: "center", gap: T.space.sm, padding: `${T.space.xs} ${T.space.sm}`, borderRadius: T.radius.md,
       background: T.surface.raised, border: `1px solid ${T.line.strong}`, boxShadow: T.elevation.sm }}>
       <p style={{ ...T.role.body, fontSize: "14px", margin: 0, flex: 1, color: T.content.primary }}>Tapped twice? One ball is recorded.</p>

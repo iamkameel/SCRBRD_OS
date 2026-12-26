@@ -74,6 +74,8 @@ group("The trip form");
   ok("zero seats taken is sent as 0", tripBody({ ...good, seatsTaken: "0" }).seatsTaken === 0);
 }
 
+// A fixture whose day has gone by needs no bus (lib/matchDay.js): this is the week before it.
+Date.now = () => Date.parse("2026-10-08T09:00:00+02:00");
 group("Which fixtures are offered, and which vehicles");
 {
   const m = (id, over) => ({ id, status: "upcoming", schoolId: HIL, homeTeam: "1XI", awayTeam: "Kearsney", date: "2026-10-12", ...over });

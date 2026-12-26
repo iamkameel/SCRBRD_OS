@@ -11,7 +11,7 @@
  *   4. Two boys of one name go in with two numbers, one birthday apart at first
  *      and then on the same birthday, asked once.
  *   5. A boy entered twice: the number is refused on his second record, and she
- *      reads the two side by side.
+ *      reads the two side by side, and may ask to join them (db/236).
  *   6. She corrects a number, ticks the document as seen, records a passport, and
  *      no number given.
  *   7. The parent reads six digits on her child's file. The director of sport is
@@ -263,7 +263,7 @@ try {
   ok("the number is refused, with who has it", (await inner(P, "number-said")).includes(NAMES[1]), await inner(P, "number-said"));
   await tid(P, "number-said-beside").click(); await afterReads(P, 900);
   const both = await inner(P, "same-number");
-  ok("the two records are side by side, and what each holds", await tid(P, "same-number-record").count() === 2 && both.includes(NAMES[4]) && both.includes(NAMES[1]) && /Matches/.test(both) && /can't join two records yet/.test(both), both);
+  ok("the two records are side by side, and what each holds", await tid(P, "same-number-record").count() === 2 && both.includes(NAMES[4]) && both.includes(NAMES[1]) && /Matches/.test(both) && /Is this the same boy\? Ask to join them\./.test(both), both);
   await fits(P, "the two records", '[data-testid="edit-number"]');
   if (process.env.WALK_SHOTS) await P.screenshot({ path: `${process.env.WALK_SHOTS}/beside.png`, fullPage: true });
 

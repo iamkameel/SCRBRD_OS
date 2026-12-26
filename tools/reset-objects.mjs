@@ -54,6 +54,15 @@ const KINDS = /** @type {const} */ ({
  */
 export const PROJECT_SCHEMAS = Object.freeze(["pilot"]);
 
+/**
+ * Functions a migration makes by editing the text of an older one and running
+ * it, so that no CREATE in any file spells their names: db/238 cuts the lift
+ * watch's work out of its route's function, db/236 keeps the old body of
+ * public_name_facts() under another name. One joins this list in the same
+ * change as its migration; tools/smoke-reset-objects.mjs finds any that has not.
+ */
+const MADE_FROM_ANOTHER = Object.freeze(["lift_missed_told", "public_name_facts_own"]);
+
 /** `public.foo` → foo; `"Foo"` → Foo; bare → lower case; another schema → null. */
 const nameOf = (/** @type {string} */ raw) => {
   const parts = raw.split(/\s*\.\s*/);
@@ -73,7 +82,7 @@ const stripComments = (/** @type {string} */ sql) => sql.replace(/\/\*[\s\S]*?\*
  */
 export function projectObjects(dbDir) {
   /** @type {Record<string, Set<string>>} */
-  const found = { tables: new Set(["schema_migration"]), views: new Set(), routines: new Set(), types: new Set(), sequences: new Set() };
+  const found = { tables: new Set(["schema_migration"]), views: new Set(), routines: new Set(MADE_FROM_ANOTHER), types: new Set(), sequences: new Set() };
   for (const f of migrationFiles(dbDir)) {
     const sql = stripComments(readFileSync(join(dbDir, f), "utf8"));
     for (const [kind, re] of Object.entries(KINDS)) {

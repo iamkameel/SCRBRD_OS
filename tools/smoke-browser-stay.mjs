@@ -131,6 +131,9 @@ try {
   await signIn(owner, OWNER);
   if (!(await see(owner, "platform-part-stay", 4000))) { const l = await destLocator(owner, "platform"); await l.click().catch(() => {}); }
   ok("he sees that it is off", await see(owner, "platform-part-stay") && /^Off\./.test(await tid(owner, "stay-state").innerText()));
+  // Directly after Health, and nothing before it that is only to come later (Kameel, 26 Dec 2026: he could not find it).
+  const order = await owner.$$eval('[data-testid^="platform-part-"]', (els) => els.map((e) => (e.getAttribute("data-testid") ?? "").slice(14)));
+  ok("...directly after Health, the first thing on the page he can act on", order.slice(0, 2).join() === "health,stay" && order.indexOf("frozen") > order.indexOf("roadmap"), order.join());
   await tid(owner, "stay-turn").click();
   ok("one press turns nothing on", (await q("select 1 from stay_switch")).length === 0);
   await tid(owner, "stay-sure").click();

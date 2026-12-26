@@ -163,11 +163,14 @@ try {
     await shows("it says so", /Official/);
   });
   await job("captain", "names the Player of the Match", async (page) => {
-    await tap("Open v Kearsney College"); await tap("#mc-more"); await tap("#mc-tab-captain");
+    await shows("his Home says he may, and until when", /You may name the Player of the Match v Kearsney College.*You have until/);
+    await tap("Name him");
+    ok("captain: his page is in the strip, not under More", (await tid(page, "mc-tab-captain").getAttribute("aria-selected")) === "true" && (await page.locator('[data-testid^="mc-tab-"]:visible').evaluateAll((e) => e.map((x) => x.dataset.testid.slice(7)))).join() === "summary,captain,scorecard");
     await shows("the choice is his, and who decides", /Nominate one team-mate\. .* decides\./);
     await page.locator('[data-testid="mc-captain-potm-suggestions"] label').first().click(); now.taps++;
     await tap("#mc-captain-potm-nominate"); await tap("#mc-captain-potm-confirm-go");
     ok("his choice is on record", await until(async () => (await q(`select count(*)::int n from recognition_nomination where match_id = $1`, [M]))[0].n === 1), await text(page));
+    await tap("Home"); ok("captain: ...and Home no longer says it", await until(async () => !(await tid(page, "captain-names").count())), await text(page));
   });
   await job("coach", "awards the Player of the Match", async (page) => {
     await shows("the captain's choice waits for him on Today", /Player of the Match to decide/);

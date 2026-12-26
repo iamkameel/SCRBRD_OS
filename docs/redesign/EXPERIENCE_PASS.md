@@ -79,6 +79,23 @@ all in the same file and the same shape, none of which names a role:
    "Raise a concern" in a parent's and a pupil's header. Staff get the same header: the
    bell, "Raise a concern" and their own name. Those three leave the menu. *In plain words: the same three things sit at the top of
    every screen for everyone, so nobody hunts for them in a menu.*
+
+   **Changed 26 Dec 2026, on a phone.** Kameel, on his own phone: "I can't find any hamburger menus or settings
+   options. I'm feeling a little bit lost in terms of how to navigate some of these areas, like wanting to turn dark
+   mode and light mode on, switching user roles if I'm signed in as a user with multiple user roles." His name had also
+   run off the edge of the header at his text size. So the header's last button is one **Menu** (three lines, 44px,
+   for staff, a parent and a pupil alike), and the name leads what it opens (`shell/HeaderMenu.jsx`), in this order:
+   who he is and what he is here; "Raise a concern"; every home he reaches, with what is in each one tap beneath it;
+   light, dark, or the same as his phone; which of his roles SCRBRD is shown as; Settings, Lock now, Sign out. Of "Raise
+   a concern" in the header he said "it's taken up too much space in a prime property", and then "Move it for everyone":
+   on a phone it is the Menu's first line for everybody, two taps from any screen, and stays on the card on every Today
+   and Home. The header on a phone is the mark, the search (staff), the bell and the Menu. A laptop keeps its rail and
+   its header as they were, and the rail's foot gains the same light, dark and role choices.
+
+   **Show SCRBRD as** is offered only to a person who holds more than one role. Everything is what it was; one role
+   lays out Today, the dock and the menu as that role's alone (`lib/showAs.js`). It is never a permission and is sent
+   to nobody: a link to any page he may read still opens, the bell is untouched, and Today says what waits under the
+   others ("3 more under Everything"). It is kept on his phone for his account and forgotten when he signs out.
 4. **Things** (`THINGS`): a match, a player, a team, a ground. Each is a page with an
    address, and a list of links in the shape `homes.js` uses now (`{ to, section, label,
    from }`), drawn by the same `HomeBar`, each offered only where the reader reaches its
@@ -180,9 +197,9 @@ running `roles.js`).
 | 29 | `passport` Passport (Yours) | persona | Pupil's bar, unchanged | Decided. |
 | 30 | `me` Me (Yours) | persona | Pupil's bar, unchanged | Decided. |
 | 31 | `notifications` Alerts (You) | 28 | The header's bell, on every screen; unread ones last on Today | The bell is already there (`shell/TopBar.jsx:66`). One place, one count. |
-| 32 | `safeguarding` Safeguarding (You) | 28 | The header, on every screen; and the DSO card last on every Today and Home (`SAFEGUARDING_DSO.md` §2.5). A Safeguarding Officer lands on Today like everyone else; his inbox is one tap from the bell (Q7) | "You may raise a concern from any screen" is in the terms a parent agrees to (`lib/guardianLink.js`, Safeguarding). It must never be in a drawer. |
-| 33 | `settings` Settings (You) | 28 | The header, under the person's own name, and only what is theirs (§1.6) | A person's settings are about that person. |
-| 34 | `rulebook` Rulebook (You) | 28 | The Matches bar, and from a match's playing conditions; under the person's name for a reader with no Matches | Reference, found from the match it governs. |
+| 32 | `safeguarding` Safeguarding (You) | 28 | On a phone the first line of the Menu, on every screen (**changed 26 Dec 2026**, Kameel: "it's taken up too much space in a prime property", "Move it for everyone"); on a laptop the header. And the DSO card last on every Today and Home (`SAFEGUARDING_DSO.md` §2.5). A Safeguarding Officer lands on Today like everyone else; his inbox is one tap from the bell (Q7) | "You may raise a concern from any screen" is in the terms a parent agrees to (`lib/guardianLink.js`, Safeguarding). It must never be in a drawer. (The Menu is on every screen, and this is its first line, in words: two taps.) |
+| 33 | `settings` Settings (You) | 28 | The Menu on a phone, the rail's foot beside the person's name on a laptop, and only what is theirs (§1.6) | A person's settings are about that person. |
+| 34 | `rulebook` Rulebook (You) | 28 | The Matches bar, and from a match's playing conditions; in the Menu for a reader with no Matches | Reference, found from the match it governs. |
 
 None is lost. Six become menu words (Today, Matches, Team, Logistics, School, Platform),
 eight stay the two persona bars, three move to the header, and seventeen become a section
@@ -199,7 +216,7 @@ of a home or a link from a thing, with their routes kept.
 | Roles: what each role may do (`:597-688`) | Whoever grants roles | School, Access, as its reference |
 | School: the record, names-off and listing switches, "who read what" (`:1179-1305`, audit `:1318`) | The office, the director, the principal | School, Record |
 | Passport: where a boy's record may travel, scouting consent (`:990-1178`) | The office, for one boy; a family, for their child | The player page (office); Family, on the child's file (parent) |
-| Me: appearance, ways to sign in, sign out everywhere, my access, boundaries, alert choices, my clearances (`:723-947`) | The person | The header, under their name. This is all that "Settings" is after |
+| Me: appearance, ways to sign in, sign out everywhere, my access, boundaries, alert choices, my clearances (`:723-947`) | The person | The Menu on a phone, the rail's foot on a laptop. This is all that "Settings" is after |
 | Me: health-monitoring consent, the eighteen card (`:745`, `:799`) | A parent, for a child; a pupil at eighteen | Family, on the child's file, beside the terms and the public-name switches that are already there; the pupil's Me |
 | Roadmap (`:1516-1561`) | Kameel and the platform | Platform, What's built |
 | Support access (`:306`) | Platform support | Platform |
@@ -212,7 +229,8 @@ also what the terms tell her ("Family shows his file").
 
 "Before" is what the shell draws today (computed). "After" is the homes each persona
 reaches. After, three more things are in the header on every screen for everyone: the
-bell, "Raise a concern" and their own name. Before, those were menu entries and are in
+bell, "Raise a concern" and their own name (since 26 Dec 2026, on a phone: the bell and
+the Menu, which holds the other two; §1.2 rule 3). Before, those were menu entries and are in
 the count.
 
 | Persona (role) | Before | After |

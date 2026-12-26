@@ -37,6 +37,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { todayAt } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5379);
 const API_PORT = port(8879);
@@ -46,7 +47,7 @@ const DEBUG = !!process.env.BROWSER_LAWS4_DEBUG;
 const SHOTS = process.env.LAWS4_SHOTS || null;
 const DIST = process.env.LAWS4_DIST || "apps/web/dist";
 const MATCH = "77777777-0000-0000-0000-000000000002";   // 1XI v Michaelhouse: nothing scored in the seed
-const STARTS = "2026-10-03T08:00:00Z";                    // 10:00 SAST, 3 October 2026: the 4th Edition
+const STARTS = todayAt();                                // the 4th Edition, in force since 1 October 2026
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 
 let pass = 0, fail = 0;

@@ -1,3 +1,4 @@
+import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
@@ -408,7 +409,7 @@ const COACH_TAB = { id: "coach", label: "Coach" };
  * not one this reader may open (§2.1 P4). Everything else is the Match Centre
  * as every signed-in reader has it.
  */
-function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null, details = null }) {
+function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, initialHurt = null, route = null, onChanged = null, details = null }) {
   useTheme();
   const COMPETITIONS = useRows("competitions", role);
   const { rows: PLAYERS } = useLive("players", role);
@@ -422,7 +423,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const staff = useMemo(() => (signedIn() && !captain && !focus?.length ? withSwitches(cockpitGate(profile()?.assignments, match), features) : null),
     [match, captain, focus, features]);
   // The tabs this reader has: the six, and his own where he holds one: the captain's after the Summary, the
-  // coach's first (slice 10).
+  // coach's first (slice 10). Neither is under More on a phone (lib/matchTabs.js).
   const tabs = captain ? [TABS[0], CAPTAIN_TAB, ...TABS.slice(1)] : staff ? [COACH_TAB, ...TABS] : TABS;
   // Slice 10 (question 7): the page's default tab, the Coach tab until the first ball, then the Summary. Settled
   // once the log has answered and then kept for as long as the page is open, so a first ball arriving on the poll
@@ -449,7 +450,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const home = settledHome.current?.key === homeKey ? settledHome.current.tab : homeTab(tabs, match.status !== "upcoming");
   // CRI-1.3: where the Match Centre gives the fixture an address (`route`, MatchCentreView), the tab is the
   // address's and choosing one is a new history entry; elsewhere (a family's screen) it is this view's own.
-  const [ownTab, setOwnTab] = useState(initialTab === "coach" && staff ? "coach" : null);
+  const [ownTab, setOwnTab] = useState(initialTab === "captain" || (initialTab === "coach" && staff) ? initialTab : null);
   const tab = tabOr(tabs, route ? route.tab : ownTab, home);
   // The default tab is the fixture's bare address; any other, the Summary included, its own segment.
   const setTab = route ? (/** @type {string} */ t) => route.setTab(t, home) : setOwnTab;
@@ -558,7 +559,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // demonstration's innings are a reconstruction, so its sentence is the fixture's own, as the card's is.
   // §3.3: a live Summary says it under its board, so the header does not; its boundary keeps it if the panel fails.
   const summarySays = tab === "summary" && !log.loading && !log.error && !summaryIsResult({ match, innings: played, result, settled });
-  const status = statusSentence(match, log.demo ? null : { innings: played, result: log.result, conditions: log.fold?.conditions }, { result });
+  const status = statusSentence(match, log.demo ? null : { innings: played, result: log.result, conditions: log.fold?.conditions }, { result, now: Date.now() });
   // Stitch batch 1 (Adopt 3 and 11), the parent's and the spectator's reading: the band of labelled figures, and
   // the log entry the figures were replayed up to, "verified" where the server's own fold of the log agrees.
   // The band gives way on a live Summary, whose Board says the same rates under it (SCRBRD-133 §3.3: said once).
@@ -627,6 +628,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // actually carries, off the innings the board is showing.
   const notice = revisionNotice(boardInn);
   const isLive = match.status === "live";
+  // Its day gone by with no result (lib/matchDay.js): "Not finished" or "No score was kept", never "Live".
+  const past = pastOf(match);
   // Slice 4 (DESIGN_DIRECTION Q2): a live fixture whose log has decided it is the coach's to confirm, and until
   // then it reads "Provisional" to everyone, here as on every card. A super over in play is not decided.
   // The coach's answer, held here and not in the panel: a confirm re-reads the fixture, which comes back complete,
@@ -726,7 +729,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     status,
     focus: focus?.length ? new Set(focus) : null, focusLabel, venueLine, rainLine, par, fold: log.fold, settled,
     captain, terms: captain || staff ? termsOf(log.fold) : null,
-    staff, eventCount: log.events?.length ?? 0, initialDrawer,
+    staff, eventCount: log.events?.length ?? 0, initialDrawer, initialHurt,
     // The coach's evidence trail (GA-I27 §4.1): the log's head seq and when it was read, its "Updated · refresh", and where a card's link goes.
     head: log.events ? log.head : null, okAt: log.okAt, log: log.demo ? null : { stale: log.stale, refreshing: log.refreshing, failed: log.failed, okAt: log.okAt, refresh: log.refresh },
     onNav, onOpenDuties,
@@ -804,10 +807,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           {/* The log decides the match before anyone finalises it (match.status
               moves only through scoring.finalise), so a result the fold has
               reached is the header's word: it never says Live over a result. */}
-          <span data-testid="mc-status" style={{ ...T.role.label, color: isLive && !(log.result && !liveSO) ? T.brand.accentText : T.content.secondary,
+          <span data-testid="mc-status" style={{ ...T.role.label, color: isLive && !past && !(log.result && !liveSO) ? T.brand.accentText : T.content.secondary,
             display: "inline-flex", alignItems: "center", gap: T.space.xs }}>
-            {isLive && !(log.result && !liveSO) && <span className="live-dot" aria-hidden="true"/>}
-            {provisional ? "Provisional" : (log.result && !liveSO) || (server && server.outcome !== "in_progress" && !liveSO) || match.status === "complete" || confirmedSaid ? "Result" : isLive ? "Live" : "Fixture"}
+            {isLive && !past && !(log.result && !liveSO) && <span className="live-dot" aria-hidden="true"/>}
+            {provisional ? "Provisional" : (log.result && !liveSO) || (server && server.outcome !== "in_progress" && !liveSO) || match.status === "complete" || confirmedSaid ? "Result" : past ? PAST_WORDS[past].state : isLive ? "Live" : "Fixture"}
           </span>
           {log.demo && <StateLabel kind="demo" compact/>}
         </div>

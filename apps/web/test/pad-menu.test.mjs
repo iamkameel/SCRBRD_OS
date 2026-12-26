@@ -42,11 +42,11 @@ group("First innings of a fixture");
   ok("...with none named, the question", itemOf({ ...base, keeper: null }, "pad-keeper").hint === "Who is keeping wicket? A stumping is his alone.");
   ok("...the two ways of scoring are switches, Basic on", itemOf(base, "pad-basic-scoring").checked === true && itemOf(base, "pad-pro-mode").checked === false);
   ok("...Basic Scoring's hint is the pad's own", itemOf(base, "pad-basic-scoring").hint === "One tap a ball.");
-  ok("...Say each ball is a switch, off", itemOf(base, "pad-say").checked === false && itemOf(base, "pad-say").disabled === false);
+  ok("...Say each ball is a switch, off", itemOf(base, "pad-say").checked === false && !itemOf(base, "pad-say").disabled);
   ok("...on when it is on", itemOf({ ...base, say: { on: true, voice: true } }, "pad-say").checked === true);
   const dumb = itemOf({ ...base, say: { on: false, voice: false } }, "pad-say");
-  ok("...no voice of the phone's own: it stays off, and says so", dumb.disabled === true && dumb.checked === false
-     && dumb.hint === "This phone has no English voice of its own, so it cannot say the balls.");
+  ok("...no voice of the phone's own: it stays off, says so, and is not a dead switch", !dumb.disabled && dumb.checked === false
+     && dumb.hint === "There is no voice of this phone's own to say them here. Tap for why.");
   ok("...and the demo has none", !itemOf({ ...base, demo: true }, "pad-say"));
   ok("...Display and feel is an action, not a switch", itemOf(base, "pad-display").checked === undefined);
 }
@@ -178,7 +178,7 @@ group("engine.jsx: every item has its handler, and each handler is the one it ha
     "pad-suspend-report": '{close();setModal("suspendReport");}',
     "pad-practice-weather": '{close();setModal("practiceWeather");}',
     "pad-practice-save": "{close();saveScorecard();}",
-    "pad-say": "{talk.set(!talk.on,inn);}",
+    "pad-say": '{if(talk.on)talk.choose("taps",inn);else if(talk.hasVoice())talk.choose("voice",inn);else{close();setModal("sound");}}',
     "pad-display": '{close();setModal("display");}',
   };
   for (const [id, h] of Object.entries(HANDLERS)) ok(`${id}: ${h}`, body.includes(`"${id}":()=>${h},`));

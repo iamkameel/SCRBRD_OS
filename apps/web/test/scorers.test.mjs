@@ -64,6 +64,8 @@ const e = lateStart(end, deriveInnings);
 ok("two overs done: he joins from over 3 at once, from the log's last seq", e?.waiting === false && e.over === 3 && e.fromSeq === end[end.length - 1].seq, e);
 
 // ── D5: no live score, on the card the public page and the families draw ──
+// The card goes by the day (lib/matchDay.js): this is that morning.
+Date.now = () => Date.parse("2026-12-16T11:30:00+02:00");
 const fixture = { id: "m1", status: "upcoming", date: "2026-12-16", time: "10:00", homeTeam: "1XI", awayTeam: "Away", venue: "The Oval" };
 ok("an hour after the start, no ball, no pen: 'No live score for this match', never why",
    cardModel({ match: { ...fixture, noLiveScore: true } }).sentence.text === NO_LIVE_SCORE && NO_LIVE_SCORE === "No live score for this match");

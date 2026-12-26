@@ -134,6 +134,8 @@ const words = (w) => (w instanceof RegExp ? w : new RegExp(`^\\s*${w.replace(/[.
  */
 export async function tap(what, nth = 0) {
   const { page } = now;
+  // On a phone Raise a concern and Settings are in the header's Menu: the first of his two taps opens it.
+  if (["#nav-safeguarding", "#nav-settings"].includes(what) && !(await page.locator(`[data-testid="${what.slice(1)}"]:visible`).count()) && (await tid(page, "header-account").count())) await tap("#header-account");
   const l = what instanceof RegExp || !what.startsWith("#")
     ? page.locator('button:visible, a:visible, summary:visible, [role="tab"]:visible, [role="button"]:visible', { hasText: words(what) })
     : page.locator(`[data-testid="${what.slice(1)}"]:visible`);

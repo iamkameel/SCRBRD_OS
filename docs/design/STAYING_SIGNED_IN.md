@@ -55,7 +55,7 @@ Only a named refusal from the server ends a sign-in. No signal, a timeout, "too 
 
 - **The person:** Sign out, and Sign out everywhere, on Me.
 - **The office:** a new code ends the person's other devices; disabling the account ends all of them.
-- **The owner:** Platform page, "Staying signed in", on and off.
+- **The owner:** Platform page, "Staying signed in", directly under Health, on and off.
 
 ## Limits to know
 

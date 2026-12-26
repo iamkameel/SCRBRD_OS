@@ -22,6 +22,7 @@
  *   - The sentence is statusSentence()'s (lib/matchCentre.js), the one
  *     function there is.
  */
+import { PAST_WORDS, pastOf } from "./matchDay.js";
 import { humanDate } from "./format.js";
 import { inningsSides, sideOfTeam, sidesOf, statusSentence } from "./matchCentre.js";
 
@@ -180,12 +181,16 @@ export function startsIn(match, now) {
  * @param {any} match
  * @param {{state: string}} sentence  statusSentence()'s
  * @param {"provisional" | "official" | "review" | null} [official]  the result's state, where the screen has read it
- * @returns {{kind: "live" | "upcoming" | "provisional" | "result" | "postponed" | "off", words: string}}
+ * @param {number} [now]
+ * @returns {{kind: "live" | "upcoming" | "provisional" | "result" | "postponed" | "off" | "past", words: string}}  "past":
+ *   its day has gone by with no result (lib/matchDay.js): "Not finished", or "No score was kept"
  */
-export function stateOf(match, sentence, official = null) {
+export function stateOf(match, sentence, official = null, now = Date.now()) {
   const status = match?.status;
   if (status === "postponed") return { kind: "postponed", words: "Postponed" };
   if (match?.calledOff || status === "abandoned") return { kind: "off", words: "Called off" };
+  const past = sentence?.state === "result" ? null : pastOf(match, now);
+  if (past) return { kind: "past", words: PAST_WORDS[past].state };
   if (status === "live") {
     // A result on the pad, not yet confirmed: provisional, never "Live" (§2.2).
     return sentence?.state === "result" ? { kind: "provisional", words: "Provisional" } : { kind: "live", words: "Live" };
@@ -228,12 +233,12 @@ export function decidedOn(match, fold) {
  * }} p
  */
 export function cardModel({ match, fold = null, innings = null, resultSaid = null, scores = null, ownEnd = null, official = null, now = Date.now() }) {
-  const sentence = statusSentence(match, fold && fold.innings?.length ? fold : null, { result: resultSaid });
-  const said = stateOf(match, sentence, official);
+  const sentence = statusSentence(match, fold && fold.innings?.length ? fold : null, { result: resultSaid, now });
+  const said = stateOf(match, sentence, official, now);
   // One "Provisional" (slice 4): for a live match, exactly decidedOn()'s. A tie whose super over is still to be
   // played is in play, not a result waiting for the coach.
   const state = said.kind === "provisional" && match?.status === "live" && fold?.innings?.length && !decidedOn(match, fold)
-    ? { kind: /** @type {const} */ ("live"), words: "Live" }
+    ? (pastOf(match, now) ? { kind: /** @type {const} */ ("past"), words: PAST_WORDS.unfinished.state } : { kind: /** @type {const} */ ("live"), words: "Live" })
     // A match over with no result on record is not labelled one: "To confirm", over "Result to confirm" (Kameel,
     // 17 Dec 2026: rows said "RESULT" above "Result to confirm").
     : said.kind === "result" && sentence.state === "complete" ? { kind: said.kind, words: "To confirm" }

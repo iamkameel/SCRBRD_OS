@@ -703,7 +703,7 @@ try {
       });
     };
     const says = async (re, ms = 20000) => {
-      for (let t = 0; t < ms; t += 250) { if (re.test(await tid("pad-state").innerText().catch(() => ""))) return true; await page.waitForTimeout(250); }
+      for (let t = 0; t < ms; t += 250) { if (re.test(await tid("pad-state").locator('[aria-label^="Sync status"]').first().innerText({ timeout: 2000 }).catch(() => ""))) return true; await page.waitForTimeout(250); }
       return false;
     };
     const SIZES = [[390, 667], [1366, 768]];
@@ -724,10 +724,10 @@ try {
     const sentAt0 = await says(/^Sent$/);
     await page.context().setOffline(true);
     await tap("run-1");
-    ok("a ball with no signal: the line says it is waiting", sentAt0 && await says(/^No signal · 1 to send$/), await tid("pad-state").innerText().catch(() => ""));
+    ok("a ball with no signal: the line says it is waiting", sentAt0 && await says(/^No signal · 1 to send$/), await tid("pad-state").locator('[aria-label^="Sync status"]').first().innerText({ timeout: 2000 }).catch(() => ""));
     const waiting = await lines();
     await page.context().setOffline(false);
-    ok("...the signal back, it says Sent", await says(/^Sent$/, 60000), await tid("pad-state").innerText().catch(() => ""));
+    ok("...the signal back, it says Sent", await says(/^Sent$/, 60000), await tid("pad-state").locator('[aria-label^="Sync status"]').first().innerText({ timeout: 2000 }).catch(() => ""));
     const sent = await lines();
     for (const [i, [width]] of SIZES.entries()) for (const [word, m] of [["waiting", waiting[i]], ["sent", sent[i]]]) {
       const all = [m.top, m.end, m.cards], brief = JSON.stringify(all.map(({ keys: _, ...rest }) => rest));
@@ -819,7 +819,7 @@ try {
         body: JSON.stringify({ accepted: [], duplicates: [], refused: sent.map((e) => ({ idempotencyKey: e.idempotencyKey, reason: "no_bowler" })) }) });
     });
     await tap("run-1");
-    ok("a ball the server refuses: the line says so, and opens its list", await says(/^Refused 1$/) && (await has("held-open")), await tid("pad-state").innerText().catch(() => ""));
+    ok("a ball the server refuses: the line says so, and opens its list", await says(/^Refused 1$/) && (await has("held-open")), await tid("pad-state").locator('[aria-label^="Sync status"]').first().innerText({ timeout: 2000 }).catch(() => ""));
     await page.unroute(post);
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400);
     const target = await page.evaluate(async () => {
@@ -839,7 +839,7 @@ try {
     await page.locator('[data-testid^="held-discard-"]').filter({ hasText: /^Discard$/ }).first().click({ timeout: 3000 });
     await tap("held-confirm-yes"); await page.waitForTimeout(600);
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
-    ok("...and, discarded, the line says Sent", await says(/^Sent$/) && !(await has("held-sheet")), await tid("pad-state").innerText().catch(() => ""));
+    ok("...and, discarded, the line says Sent", await says(/^Sent$/) && !(await has("held-sheet")), await tid("pad-state").locator('[aria-label^="Sync status"]').first().innerText({ timeout: 2000 }).catch(() => ""));
     await agree("the ball sent when the signal came back");
 
     // Pro mode, and the switch, still offer the shot and where it went.

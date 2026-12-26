@@ -766,7 +766,7 @@ export class PadSync {
       if (!batch.length) return { accepted: [], duplicates: [], quarantined: [], conflicts: [], refused: kept };
     }
     let res;
-    try { res = await this.call(`${this.base}/events`, { method: "POST", body: { events: batch } }); }
+    try { res = await this.call(`${this.base}/events`, { method: "POST", body: { events: batch, sentAt: Date.now() } }); }
     catch (e) {
       const why = failureReason(e);
       // The session has ended, or the resume credential has: nothing will

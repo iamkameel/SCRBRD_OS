@@ -239,6 +239,13 @@ export async function sessionProfile(pool, secret, bearer) {
 
 // ── Per-request: verify token, run the query under the person's identity ──
 /**
+ * A record closed into the boy's other one takes nothing new (db/236). Said one
+ * way by every door: 409 record_joined, whichever table refused.
+ * @param {any} e
+ */
+const recordJoined = (e) => (e?.code === "23514" && e.constraint === "player_joined" ? Object.assign(new Error("record_joined"), { status: 409 }) : e);
+
+/**
  * Use this from route handlers instead of touching the pool directly.
  *
  * `fn` receives (client, principal). The connection is dedicated for the
@@ -275,11 +282,13 @@ export async function runAsPrincipal(pool, secret, bearer, fn) {
   // joins the unit's transaction instead of committing on its own.
   const unit = units.getStore();
   if (unit && unit.state.open && unit.pool === pool && typeof bearer === "string" && bearer === unit.bearer) {
-    return unit.nest((/** @type {Db} */ c) => fn(c, principal));
+    return unit.nest((/** @type {Db} */ c) => fn(c, principal)).catch((/** @type {any} */ e) => { throw recordJoined(e); });
   }
   const client = await pool.connect();          // one dedicated connection
   try {
     return await withPrincipal(client, principal, (c) => fn(c, principal));
+  } catch (/** @type {any} */ e) {
+    throw recordJoined(e);
   } finally {
     noteStep(principal);
     client.release();

@@ -75,7 +75,10 @@ export async function sameName(client, { schoolId, name, born, except = null, di
     [rows.map((/** @type {any} */ r) => r.player_id), id.kind, id.country])).rows.map((/** @type {any} */ r) => r.p) : []);
   const asked = rows.filter((/** @type {any} */ r) => !known.has(r.player_id) || r.same_birth === true);
   if (!asked.length) return false;
-  const others = asked.map((/** @type {any} */ r) => ({ playerId: r.player_id, teamCode: r.team_code, squadNo: r.squad_no, bornYear: r.born_year, left: r.has_left }));
+  // A record closed into his other one (db/236): she is told which to use.
+  const into = new Map((await client.query(`select player_id, into_name, into_team from player_joined_into($1::uuid[])`, [asked.map((/** @type {any} */ r) => r.player_id)])).rows
+    .map((/** @type {any} */ r) => [r.player_id, [r.into_name, r.into_team].filter(Boolean).join(", ")]));
+  const others = asked.map((/** @type {any} */ r) => ({ playerId: r.player_id, teamCode: r.team_code, squadNo: r.squad_no, bornYear: r.born_year, left: r.has_left, ...(into.has(r.player_id) ? { joinedInto: into.get(r.player_id) } : {}) }));
   const say = (/** @type {string} */ code, status = 422) => Object.assign(err(code, status), { others });
   if (asked.some((/** @type {any} */ r) => r.same_birth === true && !known.has(r.player_id))) throw say("same_boy");
   if (!different) throw say("same_name", 409);

@@ -31,7 +31,7 @@ import { readFileSync } from "node:fs";
 import { GRANTABLE_ROLES, SUBJECT_SCOPED_ROLES, SELF_REGISTRABLE_ROLES, SELF_REGISTRABLE_STAFF_ROLES } from "@scrbrd/policy/roles";
 import { exchangeGoogle, exchangeState, EXCHANGE_WORDS, CLAIM_STEPS, CLAIM_MEANWHILE } from "../src/lib/signin.js";
 import { googleConfig, signInConfig, googleFailure, GOOGLE_FAILURE_WORDS, addSignIn, authReady } from "../src/lib/google.js";
-import { SIGNIN_NOTICE, SIGNIN_NOTICE_TITLE } from "../src/lib/signinNotice.js";
+import { SIGNIN_NOTICE, SIGNIN_NOTICE_HOW, SIGNIN_NOTICE_SHORT, SIGNIN_NOTICE_TITLE } from "../src/lib/signinNotice.js";
 import { FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords } from "../src/lib/ownSignin.js";
 import {
   KINDS, STAFF_ROLES, RELATIONSHIPS, JOIN_WORDS, NOTE_MAX, BORN_FIELD, buildRequest, bornField, familyWords, joinWords, parentNote, sentWords, spectatorAsk,
@@ -40,6 +40,7 @@ import {
   CLAIM_FORM, CLAIM_WORDS, OFFICE_INTRO, OFFICE_STATE_WORDS, OFFICE_WORDS, REMOVE_WORDS, buildClaim, claimWords, clearWords,
   dayWords, keepWords, officeWords, rosterMatches, stateWords,
 } from "../src/lib/pupilClaim.js";
+import { SigninNotice } from "../src/ui/signinNotice.jsx";
 import { PupilBasic } from "../src/auth/PupilBasic.jsx";
 import { PupilClaimRow } from "../src/views/pupilClaims.jsx";
 import { describeSignIn, describeClaim, claimsToAnswer, isLastLive, ordered, signInWords, HOW_WORDS, CLAIM_DONE, CLAIM_WITHHELD } from "../src/lib/signins.js";
@@ -150,16 +151,20 @@ group("Google's side: config from the environment, failures in words");
   ok("the test hook is gated on the build-time constant", /typeof __SCRBRD_TEST_HOOKS__ !== "undefined" && __SCRBRD_TEST_HOOKS__\) \{\s*if \(typeof window\.__SCRBRD_TEST_GOOGLE__/.test(code));
 }
 
-group("The privacy paragraph is the one Kameel signed");
+group("The privacy paragraph is the one Kameel signed, and the line before it the one he approved");
 {
   const md = readFileSync(new URL("../../../docs/policy/SIGNIN_PRIVACY_NOTICE.md", import.meta.url), "utf8");
-  const quoted = md.split("## The paragraph (goes into the privacy notice as written)")[1].split("## Why this wording")[0]
+  const under = (/** @type {string} */ heading) => (md.split(heading)[1] ?? "").split("\n## ")[0]
     .split("\n").filter((l) => l.startsWith(">")).map((l) => l.replace(/^>\s?/, "")).join(" ").trim();
+  const quoted = under("## The paragraph (goes into the privacy notice as written)"), first = under("## The line shown first");
   ok("title and body are the signed words, exactly", quoted === `**${SIGNIN_NOTICE_TITLE}** ${SIGNIN_NOTICE}`, quoted.slice(0, 80));
   ok("it still says under 13 sign in with a code", /Pupils under 13 sign in with a code/.test(SIGNIN_NOTICE));
+  ok("the line shown first is the approved words, exactly, then How it works", first === `${SIGNIN_NOTICE_SHORT} ${SIGNIN_NOTICE_HOW}`, first);
   const login = src("../src/auth/LoginPage.jsx");
-  ok("the sign-in screen draws it", /SIGNIN_NOTICE/.test(login) && /SIGNIN_NOTICE_TITLE/.test(login));
-  ok("...and so does Me", /SIGNIN_NOTICE/.test(src("../src/views/signins.jsx")));
+  ok("the sign-in screen draws the line, with the paragraph behind it", /<SigninNotice /.test(login) && !/SIGNIN_NOTICE/.test(login));
+  ok("...and so does Me", /<SigninNotice /.test(src("../src/views/signins.jsx")));
+  const drawn = renderToStaticMarkup(h(SigninNotice, { testid: "n", style: {} }));
+  ok("nothing of the paragraph shows until it is tapped, and the control says it is shut", drawn.replace(/<[^>]+>/g, "") === first && /<button[^>]*aria-expanded="false"/.test(drawn), drawn);
   ok("...but the Google button is drawn only against a live server with Google configured", /googleOn\s*=\s*live\s*===\s*true\s*&&\s*googleAvailable\(\)/.test(login));
 }
 

@@ -5,7 +5,7 @@ import { T, clr } from "../design/tokens.js";
 import { mode as apiMode, signIn, signInWithCode, signInWithToken, devLoginAvailable, makeKey, stayOf } from "../lib/session.js";
 import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { exchangeGoogle, CLAIM_MEANWHILE, CLAIM_STEPS, EXCHANGE_WORDS } from "../lib/signin.js";
-import { SIGNIN_NOTICE, SIGNIN_NOTICE_TITLE } from "../lib/signinNotice.js";
+import { SigninNotice } from "../ui/signinNotice.jsx";
 import { usedForReal } from "../lib/standing.js";
 import { loadDemo } from "../rbac/index.js";
 import { primaryRole } from "../lib/primaryRole.js";
@@ -250,8 +250,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   ];
 
   return (
-    <div style={{minHeight:"100vh",background:T.surface.canvas,display:"flex",alignItems:"center",justifyContent:"center",padding:"24px"}}>
-      <div style={{width:"100%",maxWidth:"420px"}}>
+    <div style={{minHeight:"100dvh",boxSizing:"border-box",background:T.surface.canvas,display:"flex",padding:"24px"}}>
+      {/* In the middle where there is room, and from its top where there is not: never under the browser's bar. */}
+      <div style={{width:"100%",maxWidth:"420px",margin:"auto"}}>
         {held}
         <div style={{textAlign:"center",marginBottom:"32px"}}>
           <img src={SCRBRD_LOGO} alt="SCRBRD" style={{height:"30px",objectFit:"contain",filter:"brightness(1.15)",marginBottom:"16px"}}/>
@@ -314,8 +315,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
 
           {/* Continue with Google (SCRBRD-140). Only against a live server in a
               build that has the project's web config (lib/google.js); the
-              privacy paragraph the information officer signed is on the
-              screen where the choice is made, not behind a link. */}
+              two sentences the information officer approved are on the
+              screen where the choice is made, and the whole notice he signed
+              is one tap behind them (Kameel, 26 Dec 2026). */}
           {googleOn && (
             <div data-testid="google-signin" style={{marginBottom:"20px"}}>
               <button type="button" onClick={handleGoogle} disabled={google.phase==="working"} data-testid="google-button" className="pressBtn"
@@ -346,9 +348,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
                 </div>
               )}
 
-              <div data-testid="google-notice" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",lineHeight:1.55,color:T.content.secondary,marginTop:"14px"}}>
-                <strong style={{color:T.content.primary}}>{SIGNIN_NOTICE_TITLE}</strong> {SIGNIN_NOTICE}
-              </div>
+              <SigninNotice testid="google-notice" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",lineHeight:1.55,color:T.content.secondary,marginTop:"14px"}}/>
 
               <div style={{display:"flex",alignItems:"center",gap:"10px",marginTop:"18px"}}>
                 <div style={{flex:1,height:"1px",background:T.fill.track}}/>

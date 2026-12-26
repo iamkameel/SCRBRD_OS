@@ -17,6 +17,7 @@
  *
  * NO SEASON IS WORKED OUT FROM A DATE: the reads carry the server's label.
  */
+import { kindOf } from "./matchDay.js";
 
 const byText = (a, b) => String(a ?? "").localeCompare(String(b ?? ""));
 const lower = (s) => String(s ?? "").trim().toLowerCase();
@@ -207,7 +208,7 @@ export function groundsOf(grounds, conditions, matches, school) {
     const hosted = here.filter((x) => x.status === "complete");
     const seasons = new Map();
     for (const x of hosted) if (x.season) seasons.set(x.season, (seasons.get(x.season) ?? 0) + 1);
-    const next = here.filter((x) => x.status === "upcoming" || x.status === "live").sort((a, b) => byText(a.startsAt, b.startsAt))[0] ?? null;
+    const next = here.filter((x) => x.status !== "postponed" && kindOf(x) !== "completed").sort((a, b) => byText(a.startsAt, b.startsAt))[0] ?? null;
     return { ground: g, condition: cond.get(g.id) ?? null, hosted: hosted.length,
              bySeason: [...seasons.entries()].map(([season, n]) => ({ season, n })).sort((a, b) => byText(b.season, a.season)), next };
   }).sort((a, b) => b.hosted - a.hosted || byText(a.ground.name, b.ground.name));

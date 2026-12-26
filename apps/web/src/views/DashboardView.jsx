@@ -1,3 +1,4 @@
+import { kindOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
@@ -7,7 +8,8 @@ import { useDutyCoverage, useLive, useWeatherState } from "../lib/live.js";
 import { useNotifications } from "../lib/notifications.js";
 import { combineReads, isModuleOff, readState } from "../lib/readState.js";
 import { isOff, useFeatures, useNav } from "../lib/features.js";
-import { heldRoles, holdsAsHeld, onlyUmpires } from "../lib/held.js";
+import { holdsAsHeld, onlyUmpires } from "../lib/held.js";
+import { shownAs, shownAssignments, shownRoles } from "../lib/showAs.js";
 import { doorsOf, onlyOrganises, organises } from "../lib/firstDoors.js";
 import { EmptyState, ReadState } from "../ui/primitives.jsx";
 import { Bento, BentoCard } from "../ui/surfaces.jsx";
@@ -45,6 +47,8 @@ import { FollowedSchools } from "../follow/Followed.jsx";
 // What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
 // The one door of a person whose work is not a side's: the league, the news, the boards, the selection.
 const FirstDoors = lazy(() => import("./firstdoors.jsx").then((m) => ({ default: m.FirstDoors })));
+// What SCRBRD asks the reader for by itself (db/238), after the first screen: a chunk of its own.
+const AsksMine = lazy(() => import("./asksMine.jsx").then((m) => ({ default: m.AsksMine })));
 const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
@@ -109,7 +113,8 @@ export { READY_SLOTS, chipOrder };
 export function weekOf(matches, day) {
   const monday = dateStr(addDays(day, -((day.getDay() + 6) % 7)));
   const todayStr = dateStr(day), end = dateStr(addDays(day, 6));
-  const played = (m) => m.status === "complete" || m.status === "abandoned" || m.status === "postponed" || !!m.calledOff;
+  const now = day.getTime();
+  const played = (m) => m.status === "postponed" || kindOf(m, now) === "completed";
   return (matches ?? []).filter((m) => m.date && ((played(m) && m.date >= monday && m.date <= todayStr)
       || (m.status === "upcoming" && m.date >= todayStr && m.date <= end)))
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
@@ -230,7 +235,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
   // The roles the person HOLDS, as the menu is drawn from, not the one badge role: a coach who is also a
   // director of sport keeps the sections the second role reaches (GA-I07). Presentation only. A sheet drawn
   // for a role that is not the viewer's (the pitch deck's coach, `held` false) answers from that role alone.
-  const holds = (capability) => holdsAsHeld(role, capability, held ? undefined : []);
+  const holds = (capability) => holdsAsHeld(role, capability, held ? shownRoles() : []);
   // Redesign slice 15 (DESIGN_DIRECTION §3.5): a signed-in spectator's Today, titled with the date, is matches and
   // results he can open, not a staff day sheet with the staff parts greyed. Drawn from the rows this sheet is
   // already given; it reads nothing more, and what a staff role sees is unchanged.
@@ -252,7 +257,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
   const liveDecided = decidedOn(liveMatch, liveFold);
   // A fixture of the week as the match card's row (slice 1): played ones say their result, those to come their start.
   const weekRow = (m, last = false) => {
-    const played = m.status !== "upcoming";
+    const played = m.status !== "upcoming" || kindOf(m) === "completed";
     return (
       <div key={m.id} data-testid={`week-fixture-${m.id}`} data-played={played ? "true" : "false"}>
         <MatchCard size="row" last={last} match={m} statusTestid={`week-said-${m.id}`}
@@ -267,10 +272,10 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
   };
   // The spectator's lists (§2.3): matches still to come under "Today" and "This week", and the results, newest first.
   const dayNow = dateStr(today);
-  const fanComing = fan ? weekMatches.filter((m) => m.status === "upcoming") : [];
+  const fanComing = fan ? weekMatches.filter((m) => m.status === "upcoming" && kindOf(m) === "upcoming") : [];
   const fanToday = fanComing.filter((m) => m.date === dayNow);
   const fanLater = fanComing.filter((m) => m.date !== dayNow);
-  const fanResults = fan ? weekMatches.filter((m) => m.status !== "upcoming")
+  const fanResults = fan ? weekMatches.filter((m) => m.status !== "upcoming" || kindOf(m) === "completed")
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || (b.time ?? "").localeCompare(a.time ?? "")) : [];
   const fanMatchesSaid = fan ? said(reads?.matches) : null;
   const groupHead = { ...T.role.label, color: T.content.secondary, margin: `0 0 ${T.space.xs}` };
@@ -549,14 +554,17 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   const { live: matchesAreLive } = matchesRead;
   // Whose Today is a league's, or has one door of its own (lib/firstDoors.js). An organiser and nothing else is shown
   // the league's matches and no side's: not its next friendly, its training or its ready chips.
-  const roles = heldRoles();
+  const roles = shownRoles();
   const leagueOnly = onlyOrganises(roles);
   const led = signedIn() && (organises(roles) || doorsOf(roles).length > 0);
-  const MATCHES = leagueOnly ? matchesRead.rows.filter((m) => m.competitionId) : matchesRead.rows;
+  // Shown as one of his roles, the matches are its schools': not his child's at another school, on his Today as a coach.
+  const at = shownAs() ? shownAssignments().map((/** @type {any} */ a) => a.school) : [];
+  const his = !at.length || at.some((s) => !s) ? matchesRead.rows : matchesRead.rows.filter((m) => at.includes(m.schoolId) || at.includes(m.awaySchoolId));
+  const MATCHES = leagueOnly ? his.filter((m) => m.competitionId) : his;
   const injuriesRead = useLive("injuries", role, nonce);
   const INJURIES = injuriesRead.rows;
   // Whose injury is open, or who came off hurt and has not been looked at (db/226): only the second is drawn from it.
-  const hurtRead = useLive(signedIn() && holdsAsHeld(role, "medical.status.read") ? "injury_status" : null, role, nonce);
+  const hurtRead = useLive(signedIn() && holdsAsHeld(role, "medical.status.read", roles) ? "injury_status" : null, role, nonce);
   // The notices' one store (lib/notifications.js): the same rows and read
   // state every badge reads, so a notice opened in Notices leaves this list too.
   const { list: notificationsRead, rows: NOTIFICATIONS } = useNotifications(role, nonce, { fresh: true });
@@ -567,13 +575,13 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   const weatherRead = useWeatherState(role, nonce);
   const WEATHER = weatherRead.weather;
 
-  const liveMatch = MATCHES.find((m) => m.status === "live");
+  const liveMatch = MATCHES.find((m) => m.status === "live" && kindOf(m) === "live");
   // A spectator's lead re-reads every 15 seconds and says so (slice 15, Q14); nobody else's page changes.
   const fan = isFan(role);
   const liveScore = useLiveScore(liveMatch?.id, fan && signedIn() ? liveRefreshMs() : 0);
 
   // One from an earlier day that nobody scored is not the next one: it is still "upcoming" on the record.
-  const upcoming = MATCHES.filter((m) => m.status === "upcoming" && (!m.date || m.date >= dateStr(today))).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
+  const upcoming = MATCHES.filter((m) => m.status === "upcoming" && kindOf(m) === "upcoming").sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
   const next = upcoming[0];
 
   // The bus for the next fixture — real trips when there is a session,
@@ -609,7 +617,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // a screen others glance at. The bell's one count carries it for the DSO, and the notice opens his inbox from there.
   // An umpire and nothing else (lib/held.js) is shown neither the school's training nor what its sides posted: his
   // Today is his matches. News and the bell keep the posts; what is about a match is still said here.
-  const umpire = onlyUmpires(role);
+  const umpire = onlyUmpires(role, roles);
   const unread = NOTIFICATIONS.filter((n) => !n.read && n.type !== "safeguarding")
     .filter((n) => !((umpire || (leagueOnly && n.team)) && n.type === "notice" && n.subjectKind !== "match"));
 
@@ -664,7 +672,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // team sheet on its Coach tab where the reader runs the side, else its duties; its trip on Logistics; its
   // officials on its duties; its ground on Fields. Only a screen this reader reaches (capability and module).
   const reach = useNav(role);
-  const assignments = signedIn() ? profile()?.assignments : null;
+  const assignments = signedIn() ? shownAssignments() : null;
   const chipDoor = (/** @type {string} */ key, /** @type {any} */ m) => {
     if (!m?.id) return null;
     const duties = reach.includes("matches") ? () => { requestDuties(m.id); onNav("matches"); } : null;
@@ -721,7 +729,8 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
       // already live keeps its board above both.
       needsYouAfterNext={!!(signedIn() && next && isMatchDay(next, Date.now()) && cockpitGate(assignments, next))}
       needsYou={signedIn() ? <><GroundDecide matches={MATCHES} onOpen={openMatch}/><NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
-        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/></> : null}
+        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/>
+        {!fan && <Suspense fallback={null}><AsksMine role={role} onNav={onNav} onOpenPlayer={onOpenPlayer}/></Suspense>}</> : null}
       nextFold={signedIn() && next ? <MatchDayCard matches={MATCHES} onNav={onNav} only={next.id}/> : null}
       matchDay={signedIn() ? <MatchDayCard matches={MATCHES} onNav={onNav} skip={next?.id ?? null}/> : null}
       lastMatch={signedIn() ? <><LastMatch matches={MATCHES} role={role} onNav={onNav}/><RecentMatches matches={MATCHES} onNav={onNav}/></> : null}

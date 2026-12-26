@@ -11,6 +11,7 @@ import { useQueue } from "./cockpit/useQueue.js";
 import { doorsFor } from "./queueDoors.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { holdsAsHeld } from "../lib/held.js";
+import { shownAssignments, shownRoles } from "../lib/showAs.js";
 import { setupLines } from "../lib/setupList.js";
 import { officeTiles } from "../lib/officeTiles.js";
 import { OfficeTiles } from "./officeTiles.jsx";
@@ -24,7 +25,7 @@ export const NEEDS_YOU_SHOWN = 3;
 /**
  * The rows Today leads with, in the queue's own order: the office's lists,
  * then results to confirm and Player of the Match to decide, then the
- * fixtures by date and team. Open rows only: a weather line is information,
+ * fixtures by date and team, then the old matches nobody finished. Open rows only: a weather line is information,
  * not something that needs a person. Pure.
  *
  * The coach's queue (redesign slice 11, question 8): a fixture's rows that only
@@ -61,6 +62,7 @@ export function needsYouRows(q, assignments = null) {
         return { ...r, where: g.label, ...(named ? { fact: named, named: true } : {}), ...(contact ? { contact } : {}) };
       });
     }),
+    ...(q.past ? open(q.past.rows) : []),
   ];
 }
 
@@ -126,7 +128,8 @@ function SetupList({ lines, onNav }) {
 /** @param {{ role: string, reach: string[], matches: any[], onNav: (page: string, section?: string | null) => void, matchesAnswered: boolean, players: any[] }} p */
 function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players }) {
   const now = useMemo(() => Date.now(), []);
-  const assignments = profile()?.assignments ?? null;
+  // Of the one role shown, where he chose one; what waits under the others is counted above (shell/ShowingAs.jsx).
+  const assignments = shownAssignments();
   // "Contact the parent": the fixture and the boys of the row whose door was tapped, while its sheet is open.
   const [contacting, setContacting] = useState(/** @type {{matchId: string, boys: {id: string, name: string}[]} | null} */ (null));
   // Stable, so the dialog's own effect (focus in, Escape) runs once while the queue's reads re-draw Today behind it.
@@ -141,7 +144,7 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
   const failed = q.header.failed ?? 0;
   // The set-up list (Slice 6): only for a school with no fixtures, and only once the fixtures read has answered.
   const officeRowsOpen = q.offices.flatMap((o) => o.rows ?? []).filter((r) => r.state === "open");
-  const setup = setupLines({ reach, mayDo: (c) => holdsAsHeld(role, c),
+  const setup = setupLines({ reach, mayDo: (c) => holdsAsHeld(role, c, shownRoles()),
     matches: { answered: matchesAnswered, count: matches.length }, players,
     parentsWaiting: officeRowsOpen.filter((r) => /:O1P$/.test(r.id)).reduce((n, r) => n + r.count, 0),
     claimsWaiting: officeRowsOpen.filter((r) => r.rule === "O2").reduce((n, r) => n + r.count, 0),

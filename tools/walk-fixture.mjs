@@ -38,3 +38,19 @@ export async function pickFixtureSide(scope, which, { school, ageGroup, team }) 
     return false;
   }
 }
+
+/** Today, by South Africa's day, at this time there: an instant. A walk's match is played on the day it runs, or the app says its day has passed (lib/matchDay.js). */
+export const todayAt = (hhmm = "10:00") => `${new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
+
+/**
+ * A match dated in the past on purpose (an older edition of the Laws), scored from the scorer's own Today: the list
+ * offers no pad for one, Today asks about it, and the app asks once more before it opens. Whether it was offered.
+ * @param {any} page  on Today  @param {string} id
+ */
+export async function scoreOldMatch(page, id) {
+  const tap = async (/** @type {string} */ t) => {
+    const b = page.locator(`[data-testid="${t}"]`).first();
+    try { await b.waitFor({ timeout: 8000 }); await b.click({ timeout: 4000 }); return true; } catch { return false; }
+  };
+  return (await tap(`scorer-past-${id}`)) && (await tap("old-match-score"));
+}

@@ -271,6 +271,9 @@ try {
     ids.past = (await dbq(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
       values ($1, '1XI', 'Today Walk Past XI', $2, date_trunc('day', now() at time zone 'Africa/Johannesburg') - interval '8 days' + interval '14 hours', 'T20', 20, 'scheduled')
       returning id`, [HIL, GROUND]))[0].id;
+    ids.half = (await dbq(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
+      values ($1, '1XI', 'Today Walk Half XI', $2, date_trunc('day', now() at time zone 'Africa/Johannesburg') - interval '90 days' + interval '14 hours', 'T20', 20, 'live')
+      returning id`, [HIL, GROUND]))[0].id;
     ids.future = (await dbq(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
       values ($1, '1XI', 'Today Walk Future XI', $2, now() + interval '2 days', 'T20', 20, 'scheduled') returning id`, [HIL, GROUND]))[0].id;
     ids.over = (await dbq(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
@@ -293,21 +296,66 @@ try {
     const fut = await S.inner(`fixture-${ids.future}`);
     ok(`${at}: 9. a fixture to come does not say Not started twice`, fut.length > 0 && (fut.match(/Not started/g) ?? []).length <= 1, fut);
 
+    // SCRBRD asks: one row for each old one he may score, and the pad asks before it opens on it.
+    const old = await S.inner("scorer-past");
+    ok(`${at}: Today asks him about the old ones, the latest first`, /No score was kept · .*Today Walk Past XI[\s\S]*Not finished · .*Today Walk Half XI/.test(old), old);
+    await S.tid(`scorer-past-${ids.half}`).first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...Finish it asks first: the day, and a practice match beside it`, await S.until(async () => (await S.tid("old-match-ask").count()) === 1)
+       && /This match was on \w+ \d+ \w+( \d{4})?\. Score it anyway\?/.test(await S.inner("old-match-ask")) && /Score a practice match/.test(await S.inner("old-match-ask")), await S.inner("old-match-ask"));
+    await S.shot("old-match-asked");
+    await S.page.keyboard.press("Escape");
+    ok(`${at}: ...and closing it opens nothing`, await S.until(async () => (await S.tid("old-match-ask").count()) === 0) && (await S.tid("pad-titlebar").count()) === 0 && (await S.tid("scorer-home").count()) === 1);
+    await S.tid(`scorer-past-${ids.past}`).first().click({ timeout: 4000 }).catch(() => {});
+    await S.tid("old-match-practice").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...Score a practice match opens the pad's practice start`, await S.until(async () => (await S.tid("start-practice").count()) === 1, 10000), (await S.text()).slice(0, 200));
+    await S.tid("exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+    await S.until(async () => (await S.tid("scorer-home").count()) === 1);
+    await afterReads(S.page, 800);
+    await S.tid(`scorer-past-${ids.past}`).first().click({ timeout: 4000 }).catch(() => {});
+    await S.tid("old-match-score").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...Score it anyway opens that fixture at the toss`, await S.until(async () => (await S.tid("toss-sheet").count()) === 1, 10000) && /Today Walk Past XI/.test(await S.text()), (await S.text()).slice(0, 300));
+    await S.page.keyboard.press("Escape");
+    await S.tid("exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+    await S.until(async () => (await S.tid("scorer-home").count()) === 1);
+
     await S.nav("Matches");
     ok(`${at}: Matches`, await S.until(async () => (await S.tid("mc-list").count()) === 1), (await S.text()).slice(0, 200));
     await afterReads(S.page, 1500);
     await S.shot("signed-in-matches");
     const sec = async (k) => S.page.locator(`[data-testid="mc-section-${k}"] [data-testid="match-card-${ids.past}"]`).count();
     ok(`${at}: 2. a fixture whose day has passed is not under Coming up`, (await sec("coming")) === 0, await S.inner("mc-section-coming"));
-    ok(`${at}: 2. ...it is under Needs an outcome`, (await sec("unplayed")) === 1, await S.inner("mc-section-unplayed"));
-    const unp = await S.inner("mc-section-unplayed");
-    ok(`${at}: 2. ...which says what is needed and whose it is`, /Needs an outcome/i.test(unp) && /school office/.test(unp), unp.slice(0, 300));
+    // Kameel, 26 Dec 2026: old is completed, whatever the record says, and the card says what became of it.
+    ok(`${at}: 2. ...it is under Completed, in words, and is not offered to score from the list`,
+       (await sec("results")) === 1 && /No score was kept/i.test(await S.inner(`match-card-${ids.past}`)) && (await S.tid(`mc-score-${ids.past}`).count()) === 0, await S.inner(`match-card-${ids.past}`));
+    ok(`${at}: 2. ...one scored and never closed too: Not finished, never Live`,
+       /Not finished/i.test(await S.inner(`match-card-${ids.half}`)) && !/\bLive\b/i.test(await S.inner(`match-card-${ids.half}`)) && (await S.page.locator(`[data-testid="mc-section-live"] [data-testid="match-card-${ids.half}"]`).count()) === 0, await S.inner(`match-card-${ids.half}`));
     const overState = await S.page.locator(`[data-testid="match-card-${ids.over}"] [data-part="state"]`).first().innerText().catch(() => "");
     ok(`${at}: 3. a match over with no result is not labelled Result: To confirm`, /^\s*To confirm\s*$/i.test(overState), overState);
     await S.tid(`mc-score-${ids.future}`).first().click({ timeout: 4000 }).catch(() => {});
     ok(`${at}: 1. signed in, Start scoring on a scheduled fixture opens it at the toss`, await S.until(async () => (await S.tid("toss-sheet").count()) === 1, 10000), (await S.text()).slice(0, 300));
     ok(`${at}: 1. ...for that fixture`, /Today Walk Future XI/.test(await S.text()), (await S.text()).slice(0, 300));
     await S.ctx.close();
+
+    // ── E: the director puts one right, from the row that asks him ──
+    const R = await open({ demo: false, width, height: wide ? 900 : 844 });
+    group(`E. The director, asked about an old match, at ${at}`);
+    await R.click(/Get Started|Log In/, 5000);
+    await R.click(/Director of Sport/, 4000);
+    await R.click(/^Sign In$/, 5000);
+    await R.until(async () => (await R.tid("nav").count()) > 0 || (await R.text()).length > 200);
+    await afterReads(R.page, 2500);
+    await R.tid("home-dashboard-section-readiness").first().click({ timeout: 6000 }).catch(() => {});
+    ok(`${at}: To resolve has the row`, await R.until(async () => /No score was kept · .*Today Walk Past XI/.test(await R.inner("queue-past")), 10000), await R.inner("queue-past"));
+    await R.shot("to-resolve-old");
+    await R.tid("queue-past").locator("li", { hasText: "Today Walk Past XI" }).locator("button").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...one tap to the match, which says what to do`, await R.until(async () => /This match was on .*Nothing was scored on SCRBRD/.test(await R.inner("past-match")), 10000), await R.inner("past-match"));
+    await R.tid("fixture-reschedule-open").first().click({ timeout: 4000 }).catch(() => {});
+    await R.tid("fixture-call-off").first().click({ timeout: 4000 }).catch(() => {});
+    await R.shot("call-off-old");
+    await R.tid("fixture-status-confirm").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...called off, on the record`, await R.until(async () => (await dbq(`select status from match where id = $1`, [ids.past]))[0].status === "abandoned", 8000), await R.inner("fixture-reschedule"));
+    ok(`${at}: ...and the match asks no more`, await R.until(async () => (await R.tid("past-match").count()) === 0));
+    await R.ctx.close();
     // This width's fixtures go before the next width's are written (one ground, one time).
     await retireMade();
   }

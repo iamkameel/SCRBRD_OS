@@ -24,6 +24,7 @@ import { api, signedIn } from "./api.js";
 import { MODULE_OF_NAV } from "@scrbrd/policy/modules";
 import { ROLES, navForRoles, personaFor } from "../design/roles.js";
 import { profile } from "./session.js";
+import { shownAs, useShownAs } from "./showAs.js";
 import { useEffect, useState } from "react";
 
 // key → boolean, or null before the first answer. Module-level rather than
@@ -124,6 +125,7 @@ export function useFeatures() {
  */
 export function useNav(role) {
   const { features } = useFeatures();
+  const as = useShownAs();
   // A signed-in person's menu comes from the assignments they actually hold
   // — a pupil is `player` and `selfaccess`, a coach who is also a parent is
   // both — not from the one role the shell chose to badge them with. The
@@ -132,7 +134,29 @@ export function useNav(role) {
   // person may not read what is behind it.
   const held = profile()?.assignments?.map((a) => a.role) ?? [];
   const nav = held.length ? navForRoles([...new Set(held)]) : (ROLES[role]?.nav ?? []);
-  return nav.filter((k) => !navOff(features, k));
+  // Shown as one of his roles (lib/showAs.js), he still opens everything he could: a pupil shown as the scorer he
+  // also is reaches the scorer's own screens beside his four.
+  const also = as ? navForRoles(as.roles).filter((k) => !nav.includes(k)) : [];
+  return [...nav, ...also].filter((k) => !navOff(features, k));
+}
+
+/**
+ * What the dock, the menu and the rail draw: the destinations of the one role he asked to be shown (lib/showAs.js),
+ * or useNav's, which is everything. Never wider than useNav.
+ * @param {string} role
+ */
+export function useShownNav(role) {
+  const all = useNav(role);
+  const as = useShownAs();
+  if (!as) return all;
+  const his = navForRoles(as.roles);
+  return his.filter((k) => all.includes(k));
+}
+
+/** Which app is laid out: personaOf(), for the one role shown where he chose one. @param {string} role */
+export function shownPersonaOf(role) {
+  const as = shownAs();
+  return as ? personaFor(as.roles) : personaOf(role);
 }
 
 /**

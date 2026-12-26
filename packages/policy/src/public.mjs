@@ -427,6 +427,10 @@ export const NEVER_PUBLIC = Object.freeze({
   // db/233: which house a boy boards in, and from when. The office's and his
   // family's, by functions alone; never public as a whole.
   boarder: "N4",
+  // db/238: what SCRBRD asked a person for, about which child, and when; and that
+  // the office looked at whom to ring for him. By functions alone; never public as a whole.
+  ask_item: "N4",
+  contact_check: "N4",
 });
 
 /**

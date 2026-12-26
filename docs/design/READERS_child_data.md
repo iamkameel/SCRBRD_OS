@@ -131,6 +131,19 @@ Nobody else. Agreed everywhere.
 | DSO | **no**, by standing | reaches a family only through `safeguarding_family()` on an open concern, logged; the age band is computed inside the referral | `SAFEGUARDING_DSO.md:142-148, 499-505`; `roles.mjs:517-519` |
 | other school, analyst, media, scorer, spectator, public | never | N1, N4 | `PUBLIC_DATA.md:73-78`; `SCRBRD-136-137_away_visibility.md:154` |
 
+**A corrected date of birth, and what followed it** (`player_born_change`, db/172; the item table, `player_born_change_item`, db/188). Both tables are closed: read only through the doors named here. REDATING §3.5.
+
+| reader | the correction | what followed (the items: links, sheets, consents, a lift seat, bowling limits) | the reason, and why a link was left ended |
+|---|---|---|---|
+| office | both dates, who, when, what was seen; its own school's changes, while he is its boy | the list "After a correction", each with its act; nobody acts on her own child's | the reason for the correction. Why a link was left ended is kept on the item, and no screen shows it; where that ended a live link it is also K3's revocation reason |
+| `audit.read` holders (principal, director, office) | that it happened, by whom, his initials; both dates only with `player.age.read`, while he is at that school and has not left | three events, in words: a link reopened, a link left ended, withdrawn from a team sheet. No date and no parent's name (db/237) | never |
+| parent, and the pupil | told that it was corrected, and the day; no date in the notice | what touches them, in the notice that says so | only in the access-request pack, as written, less what the information officer holds back; never why a link was left ended |
+| coach, team manager | no | whom to replace on a sheet | never |
+| a new school's office | none of the old school's | none of the old school's | never the old school's |
+| another family, other school, scorer, public | never | never | never |
+
+The pack never names who corrected it (redating-calls Q7).
+
 Agreed everywhere. One thing undecided: the pupil reading his **own** ID number on his phone (G12).
 
 *28 Oct 2026 (Kameel, R4):* a pupil's **login email** is the office's alone, as A4 says: `guardian.link.manage` at his school (the office and the principal) and the pupil himself. The director of sport and the platform account, who hold `user.role.assign`, read his account with no email on it (db/118 `app_user_email_seen()`).

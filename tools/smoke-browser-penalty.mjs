@@ -45,6 +45,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { scoreOldMatch } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5341);
 const API_PORT = port(8841);
@@ -313,18 +314,8 @@ try {
   await click(/^Sign In$/, 5000);
   await afterReads(page, 2200);
   ok("a seeded scorer gets in", (await page.locator('[data-testid="os-main"]').count()) > 0);
-  await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
-  await afterReads(page, 1200);
-  const opened = await page.evaluate(() => {
-    const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
-    for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
-      let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
-      if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return true; }
-    }
-    return false;
-  });
-  ok("the 1XI fixture offers the scorer", opened);
+  // Dated before the 4th Edition on purpose, so its day has passed.
+  ok("the 1XI fixture offers the scorer", await scoreOldMatch(page, MATCH));
   await page.waitForTimeout(2500);
   await page.setViewportSize({ width: 390, height: 844 });
   await clearBlockers();

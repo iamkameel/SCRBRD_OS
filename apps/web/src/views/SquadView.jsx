@@ -709,7 +709,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             </div>
           )}
 
-          <NumberSaid said={npNumber}/>
+          <NumberSaid said={npNumber} school={np.schoolId || addSchools[0]?.id}/>
           {npSame&&<SameName said={npSame} onDifferent={()=>addPlayer(true)}/>}
           {npSaid&&<div role="alert" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{npSaid}</div>}
           <div style={{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"8px"}}>

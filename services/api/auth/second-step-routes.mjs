@@ -27,6 +27,7 @@ export const GUARDED = {
   "/api/parent-links/:id": { covers: ["guardian.link.manage", "safeguarding.concern.read"] },
   "/api/players/:id/date-of-birth/changes": { covers: ["guardian.link.manage"] },
   "/api/players/:id/identity-number/beside": { covers: ["guardian.link.manage"] },
+  "/api/players/:id/record-join": { covers: ["guardian.link.manage"] },
   "/api/players/:id/leave-preview": { covers: ["guardian.link.manage"] },
   "/api/players/:id/own-signin": { covers: ["guardian.link.manage"] },
   "/api/players/:id/public-name": { covers: ["guardian.link.manage", "player.public.withhold"] },
@@ -68,6 +69,7 @@ export const GUARDED = {
   "/api/safeguarding/shares/:id": { covers: ["safeguarding.concern.read"], byName: true },
   "/api/schools/:id/coming-of-age": { covers: ["guardian.link.manage"] },
   "/api/schools/:id/identity-numbers": { covers: ["guardian.link.manage"] },
+  "/api/schools/:id/record-joins": { covers: ["guardian.link.manage"] },
   "/api/schools/:id/date-of-birth/followups": { covers: ["guardian.link.manage"] },
   "/api/schools/:id/date-of-birth/links": { covers: ["guardian.link.manage"] },
 };

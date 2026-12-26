@@ -90,10 +90,10 @@ function engine(st) {
     guardReady: () => true,
     setModal: (m) => { out.modal = m; },
     setModalCtx: (c) => { out.modalCtx = c; },
-    setSelSeg() {}, setFreeHit() {}, hapticTick() {}, scoreKeyRef: { current: 0 },
+    setSelSeg() {}, setFreeHit() {}, talk: { felt() {} }, scoreKeyRef: { current: 0 },
     project: () => ({ freeHit: false }),
     emit: (...evs) => out.events.push(...evs),
-    noBallEvent,
+    noBallEvent, boundaryHit: () => null,
     inn: st.inn, selShot: st.selShot, selSeg: st.selSeg, hubApproach: st.hubApproach,
     // commitBall's events: deliveryEvents with the engine's own state (pad-feel.test proves the wiring).
     commitBall: (type, value, shot, seg, zone, approach, placement) =>

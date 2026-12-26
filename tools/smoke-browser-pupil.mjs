@@ -794,7 +794,7 @@ try {
     [[PILLAY, WHITFIELD, BEKKER, NAIDOO, SEVEN, SIX]])).map((r) => [r.id, r.full_name]));
   const ids = { pillay: PILLAY, whitfield: WHITFIELD, bekker: BEKKER, naidoo: NAIDOO, seven: SEVEN, six: SIX };
   const names = { pillay: nm[PILLAY], whitfield: nm[WHITFIELD], bekker: nm[BEKKER], naidoo: nm[NAIDOO], seven: nm[SEVEN], six: nm[SIX] };
-  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES, fieldAt: ago(3), batAt: ago(2) });
+  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES, fieldAt: new Date(CLOCK.now - 3 * 60e3).toISOString(), batAt: new Date(CLOCK.now - 2 * 60e3).toISOString() });
   // Tomorrow: with the day's terms, a report, a sheet, and a team-mate's answer and injury he must not learn.
   const DAY = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
@@ -983,8 +983,8 @@ try {
   await tid(c.page, `live-row-${FIELD}`).click({ timeout: 4000 }).catch(() => {});
   await afterReads(c.page, 2200);
   const tabs = await tabIds(c.page);
-  // CRI-1.3: on a phone the strip is Summary, Scorecard, Commentary; his tab leads the More menu.
-  ok("the Match Centre has a Captain tab, leading the More menu", tabs.join() === "summary,scorecard,commentary,captain,partnerships,analytics,details", tabs.join());
+  // Kameel, 26 Dec 2026: on a phone the strip is Summary, Captain, Scorecard; his tab is not under More.
+  ok("the Match Centre has a Captain tab, second in the strip", tabs.join() === "summary,captain,scorecard,commentary,partnerships,analytics,details", tabs.join());
   await pickTab(c.page, "captain").catch(() => {});
   await afterReads(c.page, 1500);
   const field = await c.page.$eval('[data-testid="mc-panel-captain"]', (e) => e.innerText).catch(() => "");

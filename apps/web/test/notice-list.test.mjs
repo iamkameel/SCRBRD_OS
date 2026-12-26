@@ -15,7 +15,8 @@
 import { readFileSync } from "node:fs";
 import { byDay, dayBefore, dayWords, followSubject, schoolNames, schoolOf, subjectLink, timeWords } from "../src/lib/noticeList.js";
 import { fixtureDoorTo, peekFixtureDoor, takeDoor, takeFixtureDoor } from "../src/lib/family.js";
-import { clearCoach, peekCoach } from "../src/lib/cockpitNav.js";
+import { HURT_ASK_TITLE, asksIfHurt } from "../src/lib/notifications.js";
+import { clearCoach, peekCoach, requestHurt } from "../src/lib/cockpitNav.js";
 import { peekFix, requestFix } from "../src/lib/fixNote.js";
 import { NAV_META } from "../src/design/roles.js";
 
@@ -119,6 +120,13 @@ group("The subject's link: never on a withdrawn notice, a safeguarding notice, o
   ok("a safeguarding notice has none (a DSO's has Open the inbox)", subjectLink(N({ type: "safeguarding", subjectKind: "match" }), coach) === null);
   ok("\"…is decided. Confirm the result.\" has none (it has Confirm the result)",
      subjectLink(N({ title: "U13E v Westville Boys' High 1XI is decided. Confirm the result." }), coach) === null);
+  // db/235: "Say he is hurt" is its one way on, to that boy in that match.
+  const hurt = { type: "welfare", title: HURT_ASK_TITLE, subjectKind: "match", subjectId: "m1", subjectPerson: "p9" };
+  ok("\"A batter came off hurt\" has none (it has Say he is hurt), and says which boy and which match",
+     subjectLink(N(hurt), coach) === null && JSON.stringify(asksIfHurt(N(hurt))) === JSON.stringify({ matchId: "m1", playerId: "p9" }));
+  ok("...another welfare notice about a boy in a match is no such question", asksIfHurt(N({ ...hurt, title: "Bowling directive exceeded" })) === null && asksIfHurt(N({ ...hurt, subjectPerson: null })) === null && asksIfHurt(null) === null);
+  ok("...in the words the database writes", src("../../../db/235_hurt_told_at_once.sql").includes(`'${HURT_ASK_TITLE}'`));
+  requestHurt("m1", "p9"); ok("following it asks for the Coach tab, on him", peekCoach()?.view === "coach" && peekCoach()?.hurt === "p9" && peekCoach()?.matchId === "m1"); clearCoach();
   ok("a notice with no subject, or a subject with no id, has none", subjectLink(N({ subjectKind: null }), coach) === null && subjectLink(N({ subjectId: null }), coach) === null);
   ok("nothing at all for no notice", subjectLink(null, coach) === null);
   const views = ["../src/views/NotificationsView.jsx", "../src/views/family/family.jsx"].map(src);

@@ -18,15 +18,19 @@
  *        { kind: "none" }, with replace: true to put right the one on record
  *   POST /api/players/:id/identity-number/seen      "document seen"
  *   GET  /api/players/:id/identity-number/beside?other=   two records, side by side
+ *   GET  /api/platform/identity-numbers             the owner's: are the keys read, and
+ *        how many numbers written before them are still kept plain
+ *   POST /api/platform/identity-numbers/seal        seals those, all or none. He has just
+ *        touched his own confirmed phone, or it is refused (db/238)
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
+import { PURPOSE, printOf, sealOnFile } from "../crypto/seal-on-file.mjs";
 import { readIdentityNumber } from "@scrbrd/policy/identity-number";
 /** @import { RouteDeps, Handler, Db } from "../api-types.mjs" */
 /** @import { KeyRing, NoKeyRing } from "../crypto/key-ring.mjs" */
 /** @import { IdentityNumber } from "@scrbrd/policy/identity-number" */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const PURPOSE = "identity-number";
 
 /** @typedef {{ playerId: string, fullName: string, teamCode: string | null, left: boolean }} OtherBoy */
 /** @typedef {Error & { status: number, other?: OtherBoy }} NumberRefused */
@@ -47,7 +51,7 @@ const boyOf = (/** @type {any} */ r) => ({ playerId: r.player_id, fullName: r.fu
 export function identityKeeper(ring) {
   /** What two numbers are matched by. The school is inside it, so no two schools' can meet (§6). */
   const print = (/** @type {KeyRing} */ keys, /** @type {string} */ school, /** @type {IdentityNumber} */ id) =>
-    keys.fingerprint(["1", school.toLowerCase(), id.kind, id.country, id.number]);
+    printOf(keys, { school, kind: id.kind, country: id.country, number: id.number });
 
   return {
     ready: ring.ready,
@@ -136,8 +140,11 @@ export async function lapseIdentityNumbers(pool, log = (/** @type {string} */ m)
   catch (/** @type {any} */ e) { log(`identity numbers: the sweep failed (${e?.code || "error"}); it runs again within the hour`); return null; }
 }
 
-/** @param {RouteDeps & { numbers: IdentityKeeper }} deps @returns {Record<string, Handler>} */
-export function identityNumberRoutes({ pool, secret, numbers }) {
+/** Why the owner's seal is refused, by db/238's word. @type {Record<string, number>} */
+const SEAL_STATUS = { not_permitted: 403, not_confirmed: 403, pass_first: 403, numbers_not_kept_yet: 503, key_wrong: 503 };
+
+/** @param {RouteDeps & { numbers: IdentityKeeper, ring: KeyRing | NoKeyRing }} deps @returns {Record<string, Handler>} */
+export function identityNumberRoutes({ pool, secret, numbers, ring }) {
   const fail = (/** @type {any} */ res, /** @type {any} */ e) => {
     if (saidRefused(res, e)) return;
     const status = e.code === "42501" ? 403 : (e.status || 500);
@@ -149,6 +156,35 @@ export function identityNumberRoutes({ pool, secret, numbers }) {
     return s;
   };
   return {
+    onFile: async (req, res) => {
+      try {
+        const n = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => (await client.query(`select identity_numbers_plain_count() as n`)).rows[0]?.n);
+        if (n == null) return res.status(404).json({ error: "not_found" });
+        res.json({ kept: ring.ready, notSealed: n });
+      } catch (/** @type {any} */ e) { fail(res, e); }
+    },
+
+    seal: async (req, res) => {
+      const no = (/** @type {string} */ why) => res.status(SEAL_STATUS[why] ?? 403).json({ error: why });
+      try {
+        if (!ring.ready) return no("numbers_not_kept_yet");
+        const keys = ring;
+        const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client, principal) => {
+          const session = String(principal.sessionId);
+          const [{ why }] = (await client.query(`select identity_seal_refusal($1::uuid) as why`, [session])).rows;
+          if (why) return { why };
+          return { n: await sealOnFile(async (text, params) => (await client.query(text, params)).rows, keys, session) };
+        });
+        if (out.why || !out.n) return no(out.why ?? "not_permitted");
+        // Counts, never a number: how many were sealed, and how many of them the office must ask a family about.
+        res.json({ sealed: out.n.sealed, toCheck: out.n.checkDigit + out.n.birthday + out.n.twoBoys });
+      } catch (/** @type {any} */ e) {
+        // sealOnFile()'s own words are counts and a sentence; everything it did is undone.
+        if (e?.said) return no("key_wrong");
+        fail(res, e);
+      }
+    },
+
     school: async (req, res) => {
       try {
         const school = uuid(req.params.id);

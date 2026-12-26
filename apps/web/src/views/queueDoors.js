@@ -43,6 +43,8 @@ export function doorsFor({ nav, byId, assignments, onNav }) {
       case "bus": return page("logistics", "Open the bus", "transport") ?? fixture;
       case "conditions": return (m?.competition ? page("competitions", "Open the conditions", "competitions") : null) ?? fixture;
       case "fixture": return fixture;
+      // An old match with no result: its Match details, landed on what to do about it (views/pastMatch.jsx).
+      case "putright": return fixture && { label: a.label, go: () => { requestFix({ page: "matches", find: ['[data-testid="past-match"]'] }); fixture.go(); } };
       case "requests": return page("management", "Decide");
       case "claims": return page("staff", "Confirm");
       case "pupils": return page("staff", "Open");

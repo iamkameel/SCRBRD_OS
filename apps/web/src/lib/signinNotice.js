@@ -1,8 +1,16 @@
 /**
+ * What a person choosing Google reads first (ui/signinNotice.jsx): two sentences, and the control that opens the whole
+ * notice below. Approved by Kameel, as information officer, on 26 Dec 2026, in the same policy page; held to it by the
+ * same test.
+ */
+export const SIGNIN_NOTICE_SHORT = "Google confirms your email address. Nothing about your school, your cricket or your health is sent to Google.";
+export const SIGNIN_NOTICE_HOW = "How it works";
+
+/**
  * The privacy-notice paragraph for signing in with Google (SCRBRD-140 §7.5),
  * word for word as Kameel, as information officer, signed it on 2026-10-02
- * (docs/policy/SIGNIN_PRIVACY_NOTICE.md). It is shown where a person chooses to
- * sign in with Google (the sign-in screen) and where they add another way to
+ * (docs/policy/SIGNIN_PRIVACY_NOTICE.md). It is one tap behind the short line
+ * where a person chooses to sign in with Google (the sign-in screen) and where they add another way to
  * (Me). apps/web/test/signin.test.mjs holds this text equal to the signed one,
  * so an edit here that the information officer has not signed fails a test.
  */

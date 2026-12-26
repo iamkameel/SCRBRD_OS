@@ -13,7 +13,8 @@ import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ROLE_IDENTITY, ROLES, navForRoles } from "../src/design/roles.js";
-import { collapseHomes } from "../src/design/homes.js";
+import { HEADER, collapseHomes } from "../src/design/homes.js";
+import { placesOf } from "../src/lib/homeNav.js";
 import { DOCK_MAX, dockActive, dockKeys, dockLeftOut, dockSlots } from "../src/lib/dock.js";
 import { T } from "../src/design/tokens.js";
 import { Dock } from "../src/shell/Dock.jsx";
@@ -99,19 +100,27 @@ ok("on Fields, under Logistics, Logistics", dockActive("fields", coach) === "log
 ok("on the header's pages, none", dockActive("settings", coach) === null && dockActive("notifications", coach) === null);
 ok("a SuperAdmin on Team: none, rather than a slot that is not where he is", dockActive("squad", dockKeys(navForRoles(["superadmin"]))) === null);
 
-group("What the dock leaves out is under the person's name on a phone (nothing the More drawer offered is lost)");
+group("What the dock leaves out is in the header's Menu on a phone, which lists every home (nothing the More drawer offered is lost)");
 const out = (/** @type {string[]} */ roles) => dockLeftOut(navForRoles(roles)).join(" · ");
 ok("a staff parent (Sarah): Logistics and Family", out(["directorofsport", "guardian"]) === "logistics · family", out(["directorofsport", "guardian"]));
 ok("a coach who is a parent: Family", out(["coach", "guardian"]) === "family");
 ok("SuperAdmin: Team and Logistics", out(["superadmin"]) === "squad · logistics");
 ok("a driver, finance, a union selector, the platform's admin: the Rulebook", ["driver", "finance", "unionselector", "platformadmin"].every((r) => out(held(r)) === "rulebook"));
 ok("a coach, a parent, a pupil, a director: nothing", ["coach", "guardian", "player", "directorofsport"].every((r) => out(held(r)) === ""));
-ok("for every role and pair, the dock and the name's list together are the whole menu, once each",
+ok("for every role and pair, the dock and what it leaves out together are the whole menu, once each",
    pairs.every((set) => { const m = collapseHomes(navForRoles(set)); const both = [...dockKeys(navForRoles(set)), ...dockLeftOut(navForRoles(set))];
      return m.length === 0 || (both.length === m.length && m.every((k) => both.includes(k))) || dockKeys(navForRoles(set)).length === 0; }));
-const sheetSrc = readFileSync(new URL("../src/shell/AppHeader.jsx", import.meta.url), "utf8");
-ok("the header lists them on a phone only, each as nav-<key>, named in the name's button", /const extra = wide \? \[\] : leftOut\.map/.test(sheetSrc)
-   && /data-testid=\{`nav-\$\{e\.key\}`\}/.test(sheetSrc) && /extra\.map\(\(e\) => `\$\{e\.word\}, `\)/.test(sheetSrc));
+const sheetSrc = readFileSync(new URL("../src/shell/HeaderMenu.jsx", import.meta.url), "utf8");
+const places = (/** @type {string[]} */ roles) => placesOf(navForRoles(roles));
+ok("the Menu lists each as nav-<key>", /usePlaces\(role\)/.test(sheetSrc) && /data-testid=\{`nav-\$\{p\.key\}`\}/.test(sheetSrc));
+ok("for every role and pair, the Menu's homes are the whole menu, in its order", pairs.every((set) => places(set).map((p) => p.key).join() === collapseHomes(navForRoles(set)).join()));
+const beneath = (/** @type {string[]} */ roles, /** @type {string} */ k) => places(roles).find((p) => p.key === k)?.under.map((u) => u.word).join(" · ");
+ok("beneath Matches: Calendar, Officials, Competitions with its Leagues, and the Rulebook", beneath(["superadmin"], "matches") === "Calendar · Officials · Competitions · Leagues · Rulebook", beneath(["superadmin"], "matches"));
+ok("beneath Logistics: its three parts and the fields", beneath(["superadmin"], "logistics") === "Transport · Equipment · Grounds · Fields & pitch profiles", beneath(["superadmin"], "logistics"));
+ok("for every role and pair, each place beneath a home is one the person reaches, and every place he reaches is in the Menu or the header",
+   pairs.every((set) => { const reach = navForRoles(set), all = places(set), to = all.flatMap((p) => [p.key, ...p.under.map((u) => u.to)]);
+     return to.every((k) => reach.includes(k)) && reach.every((k) => HEADER.includes(k) || to.includes(k)); }),
+   pairs.map((set) => { const reach = navForRoles(set), to = places(set).flatMap((p) => [p.key, ...p.under.map((u) => u.to)]); return `${set}: ${reach.filter((k) => !HEADER.includes(k) && !to.includes(k))} ${to.filter((k) => !reach.includes(k))}`; }).find((x) => !/: $/.test(x)) ?? "");
 
 group("Who gets a dock");
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");

@@ -123,6 +123,7 @@ The classes are READERS §1's. "Parent" is a live verified consented guardian; "
 |---|---|---|---|---|---|
 | A | roster identity: name, team, role, styles, age group | in | in | — | `player.profile.read`, both hold it |
 | A2 | date of birth | in | in | — | `player.age.read`, both |
+| A2c | **corrections to his date of birth** (REDATING §3.5; built 26 Dec 2026, db/237) | in: when, both dates, the reason **as written**, what was seen, what followed; who corrected it **out** | the same | the information officer may hold back a line naming another person | Kameel, redating-calls Q7 (REDATING §8); the one recorded reason a pack carries |
 | A3 | ID number | **last three digits**; "the office confirms in person" | the same | — | READERS Q16; a file on a phone is the breach the register is for |
 | A4 | contact, home, boarding house, login email | in | in | — | `player.pii.read`, both; the login email is his own (R4) |
 | A5 | height, weight | in | in | — | `player.biometric.read`, both |

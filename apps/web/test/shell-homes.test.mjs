@@ -25,7 +25,8 @@ import { formLetter, teamResults } from "../src/views/TeamPage.jsx";
 import { SportSwitcher } from "../src/shell/MobileNav.jsx";
 import { Dock } from "../src/shell/Dock.jsx";
 import { readFileSync } from "node:fs";
-import { AppHeader, RoleOptions, initialsOf } from "../src/shell/AppHeader.jsx";
+import { AppHeader } from "../src/shell/AppHeader.jsx";
+import { RoleOptions } from "../src/shell/HeaderMenu.jsx";
 import { ROLE_FAMILIES } from "../src/design/roles.js";
 
 let pass = 0, fail = 0;
@@ -198,19 +199,18 @@ group("The shell, drawn signed out (the demo)");
     userName: "A Coach", active: "dashboard", onSignOut: () => {}, ...p }));
   const has = (/** @type {string} */ html, /** @type {string} */ id) => html.includes(`data-testid="${id}"`);
   const top = header({});
-  ok("the staff header on a phone: the mark, the bell, Raise a concern and the person's name, in that order",
-     ["header-mark", "topbar-alerts", "nav-safeguarding", "header-account"].every((id) => has(top, id))
-     && ["header-mark", "topbar-alerts", "nav-safeguarding", "header-account"].map((id) => top.indexOf(`data-testid="${id}"`)).every((at, i, a) => i === 0 || at > a[i - 1])
-     && /data-testid="nav-safeguarding"[^>]*aria-label="Raise a concern"|aria-label="Raise a concern"[^>]*data-testid="nav-safeguarding"/.test(top)
-     && top.includes("A Coach"), top.slice(0, 300));
-  ok("...the name opens a short sheet (a menu button), not a page", /<button[^>]*data-testid="header-account"[^>]*aria-haspopup="menu"/.test(top) && !/data-testid="nav-settings"/.test(top));
-  ok("...and shortens to initials, drawn beside it for the narrow rows", top.includes(">AC</span>") && initialsOf("A Coach") === "AC" && initialsOf("Sarah") === "S" && initialsOf("  ") === "");
-  ok("...and no mark beside Raise a concern", !/nav-safeguarding[^]*?badge/.test(top.slice(top.indexOf("nav-safeguarding"), top.indexOf("header-account"))));
+  // Kameel, 26 Dec 2026: the Menu in the place of the name, and Raise a concern inside it, for everyone on a phone.
+  const row = ["header-mark", "topbar-search", "topbar-alerts", "header-account"];
+  ok("the staff header on a phone: the mark, the search, the bell and the Menu, in that order, and nothing else",
+     (top.match(/<button[^>]*data-testid="([a-z-]+)"/g) ?? []).map((m) => /data-testid="([a-z-]+)"/.exec(m)?.[1]).join() === row.join(), top.slice(0, 300));
+  ok("...the Menu is named so, and opens a menu, not a page", /<button[^>]*data-testid="header-account"[^>]*aria-haspopup="menu"[^>]*aria-label="Menu"/.test(top) && !/data-testid="nav-settings"/.test(top));
+  ok("...Raise a concern and the name are not in the row on a phone", !has(top, "nav-safeguarding") && !top.includes("A Coach"));
   ok("...no bare sign-out glyph, no role chip, and no Switch Role in a real session",
      !has(top, "persona-signout") && !has(top, "topbar-signout") && !has(top, "topbar-role") && !/Switch role/i.test(top) && !has(top, "topbar-live"));
   ok("every control in it at least 44px", (top.match(/min-height:(\d+)px/g) ?? []).every((m) => parseInt(m.slice(11), 10) >= 44));
-  ok("\"Raise a concern\" is set on one line: it never wraps", /class="os-concern-text"[^>]*white-space:nowrap/.test(top));
   const wide = header({ wide: true });
+  ok("\"Raise a concern\", in a laptop's header, is set on one line: it never wraps", /class="os-concern-text"[^>]*white-space:nowrap/.test(wide));
+  ok("...and no mark beside it", !/badge|count/.test(wide.slice(wide.indexOf("nav-safeguarding"))));
   ok("at 1366 the header repeats neither the mark, the name nor the way out: the rail holds them",
      !has(wide, "header-mark") && !has(wide, "header-account") && !has(wide, "nav-settings") && !/Sign out/.test(wide)
      && has(wide, "topbar-alerts") && has(wide, "nav-safeguarding"));
@@ -221,14 +221,15 @@ group("The shell, drawn signed out (the demo)");
   const listed = (roles.match(/data-testid="role-option-([a-z0-9]+)"/g) ?? []).map((m) => m.slice(25, -1));
   ok("the demonstration's role list names each role once", listed.length === Object.values(ROLE_FAMILIES).flat().length && new Set(listed).size === listed.length, listed.join());
   const persona = header({ persona: "family", userName: "A Parent", active: "children" });
-  ok("the parent's header is the same header: the mark, the bell, Raise a concern and her name",
-     has(persona, "persona-bar") && ["header-mark", "topbar-alerts", "nav-safeguarding", "header-account"].every((id) => has(persona, id)) && persona.includes("A Parent"));
+  ok("the parent's header is the same header: the mark, the bell and the Menu",
+     has(persona, "persona-bar") && ["header-mark", "topbar-alerts", "header-account"].every((id) => has(persona, id)) && !has(persona, "nav-safeguarding"));
   ok("...with no search, and no sign-out glyph", !has(persona, "topbar-search") && !has(persona, "persona-signout"));
   ok("...and her bell is named for her Notices", /data-testid="topbar-alerts"[^>]*aria-label="Notices"|aria-label="Notices"[^>]*data-testid="topbar-alerts"/.test(persona));
   const pupil = header({ persona: "pupil", userName: "R Pillay", active: "myhome", role: "player" });
   ok("the pupil gets the bell too (Player 5)", has(pupil, "topbar-alerts") && has(pupil, "header-account"));
-  // Glossary review item 1: "Raise a concern" in words beside its icon, on every header, its name starting with them.
-  for (const [who, html] of [["the staff header", top], ["the parent's header", persona], ["the pupil's header", pupil]]) {
+  // Glossary review item 1: "Raise a concern" in words beside its icon, on every laptop's header, its name starting with
+  // them. On a phone it is the Menu's first line (tools/smoke-browser-menu.mjs opens it).
+  for (const [who, html] of [["the staff header", wide], ["the parent's header", header({ wide: true, persona: "family" })], ["the pupil's header", header({ wide: true, persona: "pupil", role: "player" })]]) {
     const btn = html.match(/<button[^>]*data-testid="nav-safeguarding"[^>]*>([^]*?)<\/button>/);
     const words = (btn?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/\u00a0|&nbsp;|&#160;/g, " ").trim();
     const name = btn?.[0].match(/aria-label="([^"]*)"/)?.[1] ?? "";

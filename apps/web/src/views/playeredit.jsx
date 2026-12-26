@@ -50,7 +50,7 @@ import { SameName } from "./samename.jsx";
 import { useEffect, useId, useMemo, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
-import { useLive } from "../lib/live.js";
+import { readLive, useLive } from "../lib/live.js";
 import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { holdsCapability } from "../rbac/index.js";
@@ -67,6 +67,32 @@ import { RecordLeaving } from "./playerleave.jsx";
 import { AfterCorrectionRows } from "./afteracorrection.jsx";
 import { holds } from "../lib/family.js";
 import { NAME_MAX, nameSaveable, tidyName } from "../lib/playerName.js";
+
+/**
+ * A parent's link to him has ended, and nobody has looked at his list since: SCRBRD asks the office, each week, until
+ * somebody says it is right (db/238). Drawn only for whoever is asked. Changing or removing a number is the list's own,
+ * under it; nothing is removed by SCRBRD.
+ */
+function ContactsAsked({ player }) {
+  const [asked, setAsked] = useState(false), [said, setSaid] = useState("");
+  useEffect(() => { let off = false; readLive("asks_mine").then((a) => { if (!off) setAsked(!!a?.some((x) => x.kind === "contacts" && x.children.some((c) => c.id === player.id))); }); return () => { off = true; }; }, [player.id]);
+  const right = async () => {
+    setSaid("");
+    try { await api(`/api/players/${player.id}/emergency-contacts/checked`, { method: "POST" }); setAsked(false); setSaid("Recorded. SCRBRD stops asking."); }
+    catch (e) { setSaid(actWords(e, "Not recorded. Try again.")); }
+  };
+  if (!asked) return said ? <p role="status" data-testid="contacts-asked-said" style={{ ...T.role.body, color: T.content.primary, margin: "0 0 8px" }}>{said}</p> : null;
+  return (
+    <div data-testid="contacts-asked" style={{ border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, padding: "12px", margin: "0 0 12px", display: "grid", gap: "8px" }}>
+      <p style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>A parent&apos;s link to {bareName(player.name)} has ended. Is every number here still somebody to ring if he is hurt? Remove any that isn&apos;t.</p>
+      <button type="button" className="pressBtn" data-testid="contacts-asked-right" onClick={() => { void right(); }}
+        style={{ ...T.role.body, fontWeight: 600, minHeight: "44px", padding: "0 16px", justifySelf: "start", borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: T.content.primary, cursor: "pointer" }}>
+        These are right
+      </button>
+      {said && <p role="alert" style={{ ...T.role.body, color: T.semantic.criticalText, margin: 0 }}>{said}</p>}
+    </div>
+  );
+}
 
 /** Does this person hold anything Edit Profile could offer? Signed out: nothing. */
 export function mayEditProfile(role) {
@@ -119,6 +145,7 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
       {mayContacts && (
         <div data-testid="edit-contacts">
           <p style={heading()}>Who to ring</p>
+          <ContactsAsked player={player}/>
           <WhoToRing child={{ id: player.id, name: player.name }} role={role}/>
         </div>
       )}

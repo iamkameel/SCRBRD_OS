@@ -474,8 +474,8 @@ ok("the engine listens for the system setting changing", /addEventListener\("cha
   ok("with nothing stored and no device setting, the preference is System", theme.readPreference() === "system");
   ok("...which resolves to Floodlit", theme.resolveTheme("system") === "floodlit");
   ok("an override resolves to itself", theme.resolveTheme("daylight") === "daylight" && theme.resolveTheme("floodlit") === "floodlit");
-  ok("the three choices are System, Daylight, Floodlit",
-     theme.THEME_CHOICES.map((c) => c.label).join() === "System,Daylight,Floodlit");
+  ok("the three choices are Light (Daylight), Dark (Floodlit), Same as my phone",
+     theme.THEME_CHOICES.map((c) => `${c.value}:${c.label}`).join() === "daylight:Light (Daylight),floodlit:Dark (Floodlit),system:Same as my phone");
   theme.setPreference("daylight");
   ok("setting Daylight switches the tokens", themeName() === "daylight" && T.surface.canvas === DAYLIGHT.surface.canvas);
   theme.setPreference("system");

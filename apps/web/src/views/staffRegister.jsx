@@ -183,7 +183,7 @@ function Upload({ role, school, onListed }) {
   );
 
   return (
-    <div style={{ display: "grid", gap: "16px", maxWidth: "620px", marginBottom: "24px" }} data-testid="register-upload">
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "16px", maxWidth: "620px", marginBottom: "24px" }} data-testid="register-upload">
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }} role="group" aria-label="How to list people">
         {modeBtn("file", "From a file")}
         {modeBtn("person", "One person")}

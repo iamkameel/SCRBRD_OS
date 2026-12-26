@@ -44,10 +44,13 @@
  * Pure, so it is proved under plain node: no DOM, no database, no clock (the
  * caller passes `now`).
  */
+import { PAST_WORDS, dayOfMatch, pastOf } from "./matchDay.js";
+import { mayChangeFixture, mayEnterScoring } from "./enterScoring.js";
 import { SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { busOf, cockpitGate, endCovered, entersAs, isMatchDay, isSoon, isWithin, liftCounts, onSheetAs, panelsOf, saDay, shortDate, startMs, unanswered } from "./cockpit.js";
 import { busesWrong } from "./busFit.js";
-import { sidesOf } from "./matchCentre.js";
+import { sidesLine, sidesOf } from "./matchCentre.js";
+import { humanDate } from "./format.js";
 import { keptWords, couldNotRead, readsFailed } from "./readState.js";
 import { RULES, SIDE, ruleS1, ruleS4b, ruleS8, ruleS9, ruleS10 } from "./signals.js";
 
@@ -320,6 +323,22 @@ export function isQueueReader(assignments) {
 export function resultsReader(assignments) {
   return (assignments ?? []).some((/** @type {any} */ a) => !!a?.role && !a.fixture && (a.subjects?.length ?? 0) === 0
     && roleGrants(a.role, "result.confirm"));
+}
+
+/**
+ * The matches whose day has gone by with no result (lib/matchDay.js), for whoever may put each right: he may score
+ * it, or give it a new date or call it off. The latest first; one row each, by itself until the record says what
+ * happened. A match among the results to confirm (`shown`) has its row there. Sides and a day only: no child.
+ * @param {{matches: any[] | null | undefined, assignments: any[] | null | undefined, now: number, shown?: Set<string>}} o
+ * @returns {{rows: Row[], unread: Row[], open: number, failed: number}}
+ */
+export function pastRows({ matches, assignments, now, shown = new Set() }) {
+  const out = (matches ?? []).filter((m) => m?.id && !shown.has(String(m.id)) && pastOf(m, now)
+      && (mayEnterScoring(assignments, m, now) || mayChangeFixture(assignments, m, now)))
+    .sort((a, b) => String(b.startsAt ?? b.date ?? "").localeCompare(String(a.startsAt ?? a.date ?? "")))
+    .map((m) => mk({ id: `past:${m.id}`, rule: "P1", fact: `${PAST_WORDS[/** @type {"unfinished" | "unscored"} */ (pastOf(m, now))].state} · ${sidesLine(m)} · ${humanDate(dayOfMatch(m))}`,
+      source: "the fixtures", owner: "you", action: { kind: "putright", label: "Put it right", matchId: m.id } }));
+  return { rows: out, unread: [], open: out.length, failed: 0 };
 }
 
 /** What a blocked result waits on, said on its row (D6). */

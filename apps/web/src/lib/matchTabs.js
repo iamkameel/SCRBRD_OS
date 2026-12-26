@@ -4,9 +4,9 @@
  * pages' bundle (src/public/) and the signed-in Match Centre share it.
  *
  * ON A PHONE the strip is Summary, Scorecard and Commentary, and a More
- * control holding the rest in the order the wide strip has them: the reader's
- * own tab (Captain) where he has one, then Partnerships, Analytics and
- * Match details. Every tab is two taps away at most. Wider, every tab shows.
+ * control holding the rest in the order the wide strip has them. A captain's is
+ * Summary, Captain and Scorecard (Kameel, 26 Dec 2026), the rest under More.
+ * Every tab is two taps away at most. Wider, every tab shows.
  *
  * THE COACH'S PAGE (redesign slice 10; DESIGN_DIRECTION §2.5 and question 7,
  * Kameel, 19 Nov: "All as recommended"). For a reader with the Coach tab it is
@@ -30,6 +30,9 @@ export const STRIP_TABS = Object.freeze(["summary", "scorecard", "commentary"]);
 /** The three a phone shows for a reader whose first tab is the Coach tab (§2.5: "Coach: Coach, Summary, Scorecard"). */
 export const COACH_STRIP_TABS = Object.freeze(["coach", "summary", "scorecard"]);
 
+/** The three for a boy who captains the side: his own tab after the Summary, never under More. */
+export const CAPTAIN_STRIP_TABS = Object.freeze(["summary", "captain", "scorecard"]);
+
 /** The match page's own phone breakpoint (MatchView's `phone`, `.mc-short`). */
 export const NARROW_PX = 640;
 
@@ -43,7 +46,7 @@ export const NARROW_PX = 640;
  */
 export function splitTabs(tabs, narrow) {
   if (!narrow) return { strip: [...tabs], more: [] };
-  const three = tabs[0]?.id === "coach" ? COACH_STRIP_TABS : STRIP_TABS;
+  const three = tabs[0]?.id === "coach" ? COACH_STRIP_TABS : tabs[1]?.id === "captain" ? CAPTAIN_STRIP_TABS : STRIP_TABS;
   const strip = three.map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
   // A menu of one is a tab that would fit: never seen with today's tabs, but
   // the rule holds whatever a later reader's tab list is.

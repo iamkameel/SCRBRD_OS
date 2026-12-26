@@ -8,7 +8,7 @@ import { boardInnings, sidesOf, teamOf } from "../../lib/matchCentre.js";
 import { matchChaseOf } from "../../lib/superOver.js";
 import { bandLine, bandOfTeam, bowlerRows, matchupTypes, matchupWords, notYetBowled, overStory, pitchWords, sheetOf } from "../../lib/captain.js";
 import {
-  busOf, limitWords, liftCounts, ourInnings, saDay, saTime, shortDate, sideFoot, sideRows, spellLines, weatherWords, weekOrder, weekRows,
+  busOf, limitWords, liftCounts, ourInnings, saDay, saysHurt, saTime, shortDate, sideFoot, sideRows, spellLines, weatherWords, weekOrder, weekRows,
 } from "../../lib/cockpit.js";
 import { LOAD_NEEDS_STATUS, dayLimitOf, limitChips, restrictedWords, weekCount } from "../../lib/loadChip.js";
 import { clockWords } from "../../lib/corrections.js";
@@ -32,7 +32,7 @@ import { saDate } from "../../lib/saTime.js";
 import { useBowlerDay, useCockpit, useFeed } from "./useCockpit.js";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
 
-// Hurt, off the field (db/226): its own chunk, on the day and for whoever picks the side.
+// Hurt, off the field (db/226): its own chunk, on the day, for whoever picks the side and its assistant coach (db/235).
 const HurtOff = lazy(() => import("./HurtOff.jsx"));
 
 /**
@@ -83,7 +83,7 @@ const btn = () => ({ minHeight: "44px", padding: `0 ${T.space.lg}`, background: 
 /** A panel's line when its read did not answer: said, never a blank that reads as "nothing". */
 const Unread = ({ what }) => <p style={quiet()}>Couldn't load {String(what).toLowerCase()} just now. That doesn't mean there is nothing.</p>;
 
-export function CoachTab({ match, role, innings, result, commentary, overs, phone, staff, terms, shownRuns, venueLine, eventCount, initialDrawer = false, weather = null,
+export function CoachTab({ match, role, innings, result, commentary, overs, phone, staff, terms, shownRuns, venueLine, eventCount, initialDrawer = false, initialHurt = null, events = null, weather = null,
   head = null, okAt = null, log = null, setTab = null, onNav = null, onNavProfile = null, onOpenDuties = null }) {
   const gate = staff;
   const panels = gate.panels;
@@ -117,7 +117,9 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
   const { features } = useFeatures();
   const today = saDate(match.startsAt ?? match.date) === saDate(Date.now()) || match.status === "live";
   // After the day it draws only what still stands, and nothing where nothing does.
-  const mayHurt = panels.select && !!match.live && (today || match.status === "complete") && !isOff(features, "injuries");
+  const mayHurt = saysHurt(gate) && !!match.live && (today || match.status === "complete") && !isOff(features, "injuries");
+  // He was sent here about one boy (db/235): when the scorer retired him is when he came off.
+  const hurtAt = useMemo(() => (initialHurt ? (events ?? []).flat().filter((/** @type {any} */ e) => e?.kind === "retire" && e.batter === initialHurt).at(-1)?.clientTs ?? null : null), [initialHurt, events]);
   const mayPick = panels.select && match.status === "upcoming";
 
   // Where a card's link goes (GA-I27 §5.2, C-D3): an existing screen, and only
@@ -173,7 +175,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
       {/* Before the loading line, not behind it: a boy is hurt whether or not the day has been read. */}
       {mayHurt && (
         <Suspense fallback={null}>
-          <HurtOff match={match} role={role} today={today} squad={reads.squad?.filter((r) => r.side === gate.end) ?? null} onChanged={cockpit.reload}/>
+          <HurtOff match={match} role={role} today={today} ask={initialHurt} askAt={hurtAt} squad={reads.squad?.filter((r) => r.side === gate.end) ?? null} onChanged={cockpit.reload}/>
         </Suspense>
       )}
 

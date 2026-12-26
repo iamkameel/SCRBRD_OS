@@ -1,4 +1,5 @@
 
+import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { useState } from "react";
 import { D, T, inkOn, px, textOn } from "../design/tokens.js";
 import { dateStr, today } from "../lib/format.js";
@@ -78,7 +79,10 @@ function CalendarView({ role, onNav }) {
   const byDate = {};
   MATCHES.forEach(m => {
     if (!byDate[m.date]) byDate[m.date] = [];
-    byDate[m.date].push({ kind:"match", ...m });
+    // By the day, not the record (lib/matchDay.js): one whose day has gone by is completed, and says what became of it.
+    const past = pastOf(m), kind = kindOf(m);
+    byDate[m.date].push({ ...m, kind:"match", shown: kind==="completed" ? "complete" : m.status,
+      said: past ? PAST_WORDS[past].state : m.calledOff ? "called off" : kind==="completed" ? "completed" : m.status });
   });
   TRAINING_SESSIONS.filter(s => !s.cancelled).forEach(s => {
     if (!byDate[s.date]) byDate[s.date] = [];
@@ -154,7 +158,7 @@ function CalendarView({ role, onNav }) {
               const events = byDate[ds] || [];
               const isToday = ds === todayStr;
               const isSel   = ds === selDay;
-              const hasLive = events.some(e=>e.status==="live");
+              const hasLive = events.some(e=>e.shown==="live");
               return (
                 <div key={day} onClick={()=>setSelDay(isSel?null:ds)}
                   style={{
@@ -173,7 +177,7 @@ function CalendarView({ role, onNav }) {
                   <div style={{display:"flex",flexDirection:"column",gap:"2px"}}>
                     {events.slice(0,3).map((ev,i)=>{
                       const col = ev.kind==="match"
-                        ? (ev.status==="live"?D.emerald:ev.status==="complete"?D.textMuted:D.sky)
+                        ? (ev.shown==="live"?D.emerald:ev.shown==="complete"?D.textMuted:D.sky)
                         : D.violet;
                       const label = ev.kind==="match"
                         ? ev.awayTeam.split(" ").slice(-2).join(" ")
@@ -216,9 +220,9 @@ function CalendarView({ role, onNav }) {
               if (ev.kind==="match") {
                 const w = WEATHER[ev.id];
                 return (
-                  <div key={i} style={{marginBottom:"12px",padding:"12px",background:ev.status==="live"?D.emerald+"0a":D.surf2,borderRadius:D.md,border:`1px solid ${ev.status==="live"?D.emerald+"33":D.border}`}}>
+                  <div key={i} style={{marginBottom:"12px",padding:"12px",background:ev.shown==="live"?D.emerald+"0a":D.surf2,borderRadius:D.md,border:`1px solid ${ev.shown==="live"?D.emerald+"33":D.border}`}}>
                     <div style={{display:"flex",gap:"6px",marginBottom:"8px",flexWrap:"wrap"}}>
-                      <Badge color={ev.status==="live"?D.emerald:ev.status==="complete"?D.textMuted:D.sky}>{ev.status}</Badge>
+                      <Badge color={ev.shown==="live"?D.emerald:ev.shown==="complete"?D.textMuted:D.sky}>{ev.said}</Badge>
                       <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="stumps"/> Match</span>
                     </div>
                     <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,marginBottom:"3px"}}>{sidesOf(ev).home.full}</div>

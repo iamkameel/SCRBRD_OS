@@ -32,6 +32,7 @@ import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
 import { asNotification } from "./notifications.js";
 import { asSideSeason } from "./sideSeasonRow.js";
+import { asAsk } from "./asks.js";
 import { demoReady, scoped, scopedSkills, scopedWeather, demoSummary } from "../rbac/index.js";
 
 /** DB fixture status → the vocabulary the views filter on. */
@@ -71,6 +72,8 @@ export function asMatch(r) {
     // SCORER_MISSING D5 (db/195): an hour after the start with no ball and no
     // pen held, the match card says "No live score for this match", never why.
     noLiveScore: r.no_live_score === true,
+    // When the last ball of a match in play arrived: which kind of match it is today (lib/matchDay.js) asks.
+    lastBallAt: r.last_ball_at ?? null,
     // 'abandoned' is read as "complete" above, so a fixture called off before it
     // was played cannot be told from one that was: the match-day queue's O5
     // (called off with work still on record) asks, and only for this.
@@ -1516,6 +1519,7 @@ const ADAPT = {
   readiness: asReadiness,
   emergency_contacts: asContact,
   emergency_contact_count: asContactCount,
+  asks_mine: asAsk,
   trip_contacts: asContact,
   trip_manifest_state: (/** @type {any} */ r) => ({ state: r.state, onSheet: r.on_sheet, nobodyToRing: r.nobody_to_ring, opensOn: r.opens_on }),
   school_drivers: (/** @type {any} */ r) => ({ id: r.id, name: r.name, school: r.school_id }),

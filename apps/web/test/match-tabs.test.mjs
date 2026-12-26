@@ -1,8 +1,8 @@
 /**
  * CRI-1.3: the match page's tabs on a phone and one address per tab
  * (lib/matchTabs.js, views/matchcentre/tabStrip.jsx). The split — Summary,
- * Scorecard and Commentary in the strip, the rest under More, the reader's own
- * tab first among them — the addresses both ways for the signed-in Match
+ * Scorecard and Commentary in the strip, the rest under More, a coach's or a
+ * captain's own tab in the strip — the addresses both ways for the signed-in Match
  * Centre and the public page, and the strip's markup: a tablist, More as a
  * menu button naming the tab chosen under it, and the menu's motion taken away
  * under reduced motion.
@@ -11,7 +11,7 @@
  */
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { APP_MATCHES, COACH_STRIP_TABS, NARROW_PX, PUBLIC_LIVE_TABS, STRIP_TABS, appPath, homeTab, parseAppPath, parsePublicPath, publicPath, splitTabs, tabOr } from "../src/lib/matchTabs.js";
+import { APP_MATCHES, CAPTAIN_STRIP_TABS, COACH_STRIP_TABS, NARROW_PX, PUBLIC_LIVE_TABS, STRIP_TABS, appPath, homeTab, parseAppPath, parsePublicPath, publicPath, splitTabs, tabOr } from "../src/lib/matchTabs.js";
 import { menuCss, TabStrip, panelLabel } from "../src/views/matchcentre/tabStrip.jsx";
 import { GLOBAL_CSS, T } from "../src/design/tokens.js";
 
@@ -38,8 +38,9 @@ group("The split");
   ok("...seven tabs, each once", [...coach.strip, ...coach.more].length === 7 && new Set(ids([...coach.strip, ...coach.more]).split(",")).size === 7);
   ok("a Coach tab anywhere but first keeps the reader's strip as everyone's", ids(splitTabs(withRole("coach", "Coach"), true).strip) === STRIP_TABS.join(","));
   const cap = splitTabs(withRole("captain", "Captain"), true);
-  ok("a captain's phone: Summary, Scorecard, Commentary in the strip", ids(cap.strip) === STRIP_TABS.join(","), ids(cap.strip));
-  ok("...and the captain's the same way", ids(cap.more) === "captain,partnerships,analytics,details", ids(cap.more));
+  // Kameel, 26 Dec 2026: "the captain's page comes out from under More". It led that menu until then.
+  ok("a captain's phone: Summary, Captain, Scorecard in the strip", ids(cap.strip) === CAPTAIN_STRIP_TABS.join(",") && ids(cap.strip) === "summary,captain,scorecard", ids(cap.strip));
+  ok("...and Commentary first under More, then the rest", ids(cap.more) === "commentary,partnerships,analytics,details", ids(cap.more));
   const plain = splitTabs(SIX, true);
   ok("a reader with no tab of his own: three under More", ids(plain.more) === "partnerships,analytics,details", ids(plain.more));
   ok("every tab is in the strip or under More, once", [...plain.strip, ...plain.more].length === 6 && new Set(ids([...plain.strip, ...plain.more]).split(",")).size === 6);
