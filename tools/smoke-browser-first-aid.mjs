@@ -230,7 +230,7 @@ try {
   await (await destByWord(o.page, "Safeguarding")).click(); await afterReads(o.page, 600);
   await shot(o.page, "2-officer-down", "first-aid-page-down");
   await tid(o.page, "first-aid-page-down").filter({ hasText: "Invented Second" }).locator('[data-testid="first-aid-page-off"]').click();
-  ok("she takes the second off, with one tap", await says(o.page, "first-aid-page-said", /Invented Second is off, and can't be put on again until you say so\. The school has been told/) && await until(async () => (await tid(o.page, "first-aid-page-down").count()) === 1), await text(tid(o.page, "first-aid-page")));
+  ok("she takes the second off, with one tap", await says(o.page, "first-aid-page-said", /Invented Second is off, and stays off until you say so\. The school has been told/) && await until(async () => (await tid(o.page, "first-aid-page-down").count()) === 1), await text(tid(o.page, "first-aid-page")));
   ok("the school hears who is still down", (await q(`select body from notification where title = 'One first-aider now'`)).every((r) => /Invented Second was taken off by the safeguarding officer\. Invented Aider is still down as first-aider for /.test(r.body)) && /sarah/.test(await told("One first-aider now")), await told("One first-aider now"));
   await leave(o, "the officer"); await leave(d, "the director");
 
@@ -382,7 +382,7 @@ try {
   await boy("James Whitfield"); await f.ctx.setOffline(true);
   await tid(f.page, "first-aid-off").click(); await tid(f.page, "first-aid-off-yes").click(); await tap("head");
   o = await as("dso@example.invalid"); await (await destByWord(o.page, "Safeguarding")).click(); await afterReads(o.page, 600);
-  ok("the officer sees the one she took off before", await says(o.page, "first-aid-page-out", /Invented Second, on .+\. The school can't put this person on again this season unless you allow it\./), await text(tid(o.page, "first-aid-page")));
+  ok("the officer sees the one she took off before", await says(o.page, "first-aid-page-out", /Invented Second, on .+\. Off for this season at this school unless you allow it\./), await text(tid(o.page, "first-aid-page")));
   await tid(o.page, "first-aid-page-off").click();
   ok("and takes him off", await until(async () => (await tid(o.page, "first-aid-page-out").count()) === 2) && (await tid(o.page, "first-aid-page-down").count()) === 0, await text(tid(o.page, "first-aid-page")));
   await floors(o.page, "first-aid-page", "whom she took off"); await shot(o.page, "5b-officer-out", "first-aid-page-out");

@@ -110,7 +110,7 @@ export function FirstAidPageCard({ school }) {
           {page.down.map((/** @type {any} */ d) => (
             <div key={d.id} data-testid="first-aid-page-down" style={{ display: "grid", gap: T.space.sm }}>
               <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, {d.match}. Put on by {d.by}.</p>
-              <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Take ${d.name} off`} data-testid="first-aid-page-off" onClick={() => post(`/api/first-aiders/${d.id}/take-off`, {}, `${d.name} is off, and can't be put on again until you say so. The school has been told.`)}>Take off</button></div>
+              <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Take ${d.name} off`} data-testid="first-aid-page-off" onClick={() => post(`/api/first-aiders/${d.id}/take-off`, {}, `${d.name} is off, and stays off until you say so. The school has been told.`)}>Take off</button></div>
             </div>
           ))}
         </div>
@@ -120,7 +120,7 @@ export function FirstAidPageCard({ school }) {
           <h3 style={{ ...p, fontWeight: 600 }}>Taken off by the safeguarding officer</h3>
           {page.out.map((/** @type {any} */ d) => (
             <div key={d.id} data-testid="first-aid-page-out" style={{ display: "grid", gap: T.space.sm }}>
-              <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, on {dayWords(d.at)}. The school can&apos;t put this person on again this season unless you allow it.</p>
+              <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, on {dayWords(d.at)}. Off for this season at this school unless you allow it.</p>
               <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Allow ${d.name} again`} data-testid="first-aid-page-right" onClick={() => post(`/api/first-aiders/${d.id}/put-right`, {}, `${d.name} can be put on again. The school has been told.`)}>Allow again</button></div>
             </div>
           ))}
