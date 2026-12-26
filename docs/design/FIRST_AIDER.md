@@ -149,9 +149,7 @@ button at least 56px tall (the floor is 44); no typing, no dropdown, no swipe.
 └───────────────────────────────┘   │ [ parent ]   [ Back on ]        │
                                     └─────────────────────────────────┘
 ```
-(The buttons are one to a row, full width; the sketch folds them to save lines.)
-
-Two taps to record a boy: his name, then **Hurt, off** (a confirm sheet, so a slip of the thumb is not a
+The buttons are one to a row, full width; the sketch folds them. Two taps to record a boy: his name, then **Hurt, off** (a confirm sheet, so a slip of the thumb is not a
 notice to his mother). Then one tap per button. A tapped button shows its time and "Undo" for the rest of
 the day.
 
