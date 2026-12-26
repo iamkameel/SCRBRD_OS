@@ -390,6 +390,8 @@ const WALKS = [
   // db/232: the command that seals the numbers on file and rotates their keys
   // (tools/identity-numbers.mjs), run as the lead runs it with keys made then.
   "identity-keys",
+  // Two records of one boy (db/236): every refusal over HTTP, and the one way through.
+  "record-joins",
 ];
 
 // Walks that drive a real browser AND need a database. They need two things
@@ -696,6 +698,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // Identity numbers (db/232): the office at 390 adds a boy with one, is refused a second record under it, and
   // without the keys still adds a boy.
   "browser-identity-number",
+  // Two records of one boy (db/236): one of the office asks, another decides, both undo it and one sorts, at 390.
+  "browser-join-records",
   // Which boys board, and where (BOARDING_HOUSE.md slice 1, db/233): the office at 390, his parent, not his coach, and off.
   "browser-boarding",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
@@ -1007,6 +1011,7 @@ const WEIGHTS = {
   "browser-saturday-more": 220,
   "browser-first-screen": 160,
   "browser-identity-number": 90,
+  "browser-join-records": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,

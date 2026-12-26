@@ -543,8 +543,8 @@ BEGIN
      OR coalesce(length(btrim(p_joined_form_name)), 0) NOT BETWEEN 2 AND 120 OR p_kept_form_on IS NULL OR p_joined_form_on IS NULL THEN
     RETURN QUERY SELECT false, 'forms_needed'::text, NULL::jsonb, NULL::uuid; RETURN;
   END IF;
-  -- A number is never kept in words.
-  IF (p_kept_form_name || ' ' || p_joined_form_name) ~ '[0-9]{4}' THEN RETURN QUERY SELECT false, 'no_number_in_words'::text, NULL::jsonb, NULL::uuid; RETURN; END IF;
+  -- A number is never kept in words. A year may be.
+  IF (p_kept_form_name || ' ' || p_joined_form_name) ~ '[0-9]{5}' THEN RETURN QUERY SELECT false, 'no_number_in_words'::text, NULL::jsonb, NULL::uuid; RETURN; END IF;
   IF p_kept_form_on > sa_today() OR p_joined_form_on > sa_today() THEN RETURN QUERY SELECT false, 'form_in_future'::text, NULL::jsonb, NULL::uuid; RETURN; END IF;
   IF player_linked(p_kept) AND p_kept_form <> 'parent' THEN RETURN QUERY SELECT false, 'parent_form_needed'::text, NULL::jsonb, NULL::uuid; RETURN; END IF;
   INSERT INTO player_join (school_id, kept_id, joined_id, asked_by, kept_form, kept_form_name, kept_form_on, joined_form_name, joined_form_on)
@@ -690,7 +690,7 @@ BEGIN
   IF j.state <> 'undone' THEN RETURN QUERY SELECT false, 'not_undone'::text; RETURN; END IF;
   IF player_born_own_child(j.kept_id) OR player_born_own_child(j.joined_id) THEN RETURN QUERY SELECT false, 'own_child'::text; RETURN; END IF;
   IF coalesce(length(btrim(p_with)), 0) NOT BETWEEN 2 AND 120 THEN RETURN QUERY SELECT false, 'who_said'::text; RETURN; END IF;
-  IF p_with ~ '[0-9]{4}' THEN RETURN QUERY SELECT false, 'no_number_in_words'::text; RETURN; END IF;
+  IF p_with ~ '[0-9]{5}' THEN RETURN QUERY SELECT false, 'no_number_in_words'::text; RETURN; END IF;
   IF p_whose IS NULL OR p_whose NOT IN (j.kept_id, j.joined_id) OR NOT EXISTS (SELECT 1 FROM player_join_entry e
        WHERE e.join_id = j.id AND e.kind = p_kind AND e.entry_id = p_entry AND (e.during OR e.closed_then AND e.src = p_whose)) THEN
     RETURN QUERY SELECT false, 'no_such_entry'::text; RETURN;

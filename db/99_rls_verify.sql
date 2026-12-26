@@ -75599,6 +75599,9 @@ $m130$;
     PERFORM _v212_do(format('UPDATE player SET born = %L WHERE id = %L', BORN, C));
     PERFORM _as(_v212_id('o1')); PERFORM _v232_put(C, 'AB123456', 'first', 'passport MZ');
     PERFORM _assert(_v236_ask('o1', K, C) = 'not_proved', '§216 (proof): a passport beside an ID');
+    -- And one in doubt, which has no fingerprint to compare.
+    PERFORM _v212_do(format('UPDATE player_identity_number SET fingerprint = NULL, fingerprint_key_id = NULL, check_state = ''failed'' WHERE player_id = %L', C));
+    PERFORM _assert(_v236_ask('o1', K, C) = 'not_proved', '§216 (proof): a passport in doubt beside an ID');
     PERFORM _v212_do(format('DELETE FROM player_identity_number WHERE player_id = %L', C));
     W := _v236_boy('Sipho West', '1XI', BORN, WES);
     PERFORM _assert(_v236_ask('o1', K, W) = 'not_permitted' AND _v236_ask('wo', K, C) = 'not_permitted' AND _v236_ask('sport', K, C) = 'not_permitted', '§216 (proof): across two schools, or by who may not ask');
@@ -75751,7 +75754,7 @@ $m130$;
     -- (undo) A no since the join, then two people.
     PERFORM _v212_do(format($q$INSERT INTO public_name_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, ended_on, end_reason, recorded_by, ended_by, ended_at, surface)
       SELECT %L, 'guardian', g.assignment_id, g.id, 'v', sa_today(), sa_today(), 'refused', %L, %L, now(), 'card' FROM assignment_subject g WHERE g.player_id = %L$q$, K, HERS, HERS, K));
-    PERFORM _assert(_v236_undo('o1', j, NULL) = 'nobody_asked' AND _v236_undo('o1', j, 'tired') = 'reason_needed' AND _v236_undo('dos', j, 'two_boys') = 'not_permitted' AND _v236_undo('o1', j, 'two_boys') = 'ok'
+    PERFORM _assert(_v236_undo('o1', j, NULL) = 'nobody_asked' AND _v236_undo('o1', j, 'tired') = 'reason_needed' AND _v236_undo('dos', j, 'two_boys') = 'not_permitted' AND _v236_undo('head', j, 'two_boys') = 'not_permitted' AND _v236_undo('o1', j, 'two_boys') = 'ok'
                     AND _v236_undo('o1', j, NULL) = 'second_person' AND _v236_sort('o1', j, 'injury', i2, K) = 'not_undone', '§216 (undo): not by two people, or with no reason');
     PERFORM _assert(_v236_undo('o2', j, NULL) = 'undone', '§216 (undo): not undone');
     PERFORM _assert(_v236_book(m1) || _v236_book(m2) = book, '§216 (book): a finished match reads differently after the undo');

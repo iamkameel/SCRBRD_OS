@@ -97,7 +97,7 @@ export function RecordPair({ rows, words = null }) {
 }
 
 /** Two records under one number, what each holds, and the way to say they are one boy. */
-export function SideBySide({ a, b }) {
+export function SideBySide({ a, b, onAsked = undefined }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
   const [bad, setBad] = useState(/** @type {any} */ (false));
   const [nonce, setNonce] = useState(0);
@@ -117,7 +117,7 @@ export function SideBySide({ a, b }) {
       <p style={{ ...note(), fontWeight: 600, color: D.textPrimary }}>The same number</p>
       <RecordPair rows={rows}/>
       <p style={note()}>Nothing about either record was changed. If they are two boys, correct the number that is wrong on that boy&apos;s profile.</p>
-      {join ? <Suspense fallback={null}><JoinAsk a={a} b={b}/></Suspense>
+      {join ? <Suspense fallback={null}><JoinAsk a={a} b={b} onAsked={onAsked}/></Suspense>
         : <Act plain onClick={() => setJoin(true)} data-testid="same-boy">Is this the same boy? Ask to join them.</Act>}
     </div>
   );
@@ -221,7 +221,7 @@ export function SchoolNumbers({ school }) {
               <span style={{ ...note(), color: D.textPrimary }}><b>{r.fullName}</b>, {r.teamCode ?? (r.left ? "left the school" : "no side")} · {identityLine({ kind: "sa_id", shown: r.shown })}</span>
               <p style={note()}>{DOUBT_WORDS[/** @type {keyof typeof DOUBT_WORDS} */ (r.why)]} Correct it on his profile, under Identity number.</p>
               {r.sameAs.length > 0 && open !== r.playerId && <Act plain onClick={() => setOpen(r.playerId)}>See the two records</Act>}
-              {open === r.playerId && r.sameAs.map((/** @type {string} */ o) => <SideBySide key={o} a={r.playerId} b={o}/>)}
+              {open === r.playerId && r.sameAs.map((/** @type {string} */ o) => <SideBySide key={o} a={r.playerId} b={o} onAsked={() => setNonce((n) => n + 1)}/>)}
             </li>
           ))}
         </ul>
