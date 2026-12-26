@@ -34,8 +34,8 @@ ok("nothing about the reporter reaches the list: it takes none, and the form pas
 
 const head = a.staff[0];
 ok("the sentence before Share says whom, what and until when",
-   shareWords({ who: head, what: ["summary"], until: "2026-10-10" }) === "N head (Principal) is told now that you have shared something, and can read what kind of concern it is and when until the end of Saturday 10 October.", shareWords({ who: head, what: ["summary"], until: "2026-10-10" }));
-ok("...all of it, in the form's order", /can read what kind of concern it is and when, the child's name and what has been done until/.test(shareWords({ who: head, what: ["actions", "child", "summary"], until: "2026-10-10" }) ?? ""));
+   shareWords({ who: head, what: ["summary"], until: "2026-10-10" }) === "N head (Principal) is told now that you have shared something, and can read what kind of concern it is and when it happened, until the end of Saturday 10 October.", shareWords({ who: head, what: ["summary"], until: "2026-10-10" }));
+ok("...all of it, in the form's order", /can read what kind of concern it is and when it happened, the child's name and what has been done, until/.test(shareWords({ who: head, what: ["actions", "child", "summary"], until: "2026-10-10" }) ?? ""));
 ok("...and says nothing until all three are chosen", [{ who: null, what: ["summary"], until: "2026-10-10" }, { who: head, what: [], until: "2026-10-10" }, { who: head, what: ["summary"], until: "" }].every((o) => shareWords(o) === null));
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -43,7 +43,7 @@ export function shareList({ users, school, me = null, named = null, guardians = 
 
 /** What each part lets a person read, inside the sentence. @type {Record<string, string>} */
 const PART = {
-  summary: "what kind of concern it is and when",
+  summary: "what kind of concern it is and when it happened",
   child: "the child's name",
   account: "the account as it was written",
   actions: "what has been done",
@@ -58,5 +58,5 @@ export function shareWords({ who, what, until }) {
   if (!who || !parts.length || !/^\d{4}-\d{2}-\d{2}$/.test(until)) return null;
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   const day = new Date(`${until}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "");
-  return `${who.name} (${who.is}) is told now that you have shared something, and can read ${list} until the end of ${day}.`;
+  return `${who.name} (${who.is}) is told now that you have shared something, and can read ${list}, until the end of ${day}.`;
 }

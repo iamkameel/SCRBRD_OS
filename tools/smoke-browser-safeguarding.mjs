@@ -221,6 +221,44 @@ try {
   const fd = await floors(dso.page, "sg-concern");
   ok("the concern page has no type under 12px and no control under 44px", fd.small.length === 0 && fd.tiny.length === 0,
      [...fd.small, ...fd.tiny].slice(0, 4).join(" · "));
+
+  // A concern that names a child: his own verified parents join the list, on a tap that is logged, and are sent
+  // with their link. The parent it is shared with here is the one who raised it: he is listed as any other is.
+  group("The DSO tells the child's parent");
+  const son = (await pool.query(`select g.player_id from assignment_subject g join role_assignment a on a.id = g.assignment_id join app_user u on u.id = a.person_id
+    where u.email = 'parent@example.invalid' and g.verification_state = 'verified' limit 1`)).rows[0].player_id;
+  const { token } = await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "parent@example.invalid", deviceId: "b-sg-2" }) }).then((r) => r.json());
+  const raised = await fetch(`${API}/api/safeguarding/concerns`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ schoolId: "11111111-1111-1111-1111-111111111111", aboutKind: "child", subjectPlayerId: son, nature: ["bullying"], certainty: "suspicion", howLearned: "told", namedOk: false, account: ACCOUNT }) }).then((r) => r.json());
+  await dso.page.setViewportSize({ width: 390, height: 844 });
+  await tid(dso.page, "sg-concern").locator("button").first().click(); // back to her inbox
+  await afterReads(dso.page, 1200);
+  await dso.page.locator(`[data-testid="sg-inbox-row"][data-reference="${raised.reference}"]`).click();
+  await afterReads(dso.page, 1500);
+  const shareList = async () => (await dso.page.locator("select#sg-share-with option").allInnerTexts()).slice(1);
+  const parentsOn = (/** @type {string[]} */ l) => l.filter((o) => / · (Parent|Guardian|Grandparent|Brother or sister)$/.test(o));
+  const looks = async () => (await pool.query(`select count(*)::int n from access_log where resource = 'safeguarding_family'`)).rows[0].n;
+  const before = await shareList(), looked = await looks();
+  ok("the list is staff, each with what he is, and no parent yet", before.length > 5 && before.every((o) => / · [A-Z]/.test(o)) && parentsOn(before).length === 0, before.join(" | "));
+  await tid(dso.page, "sg-share-parents").click(); await afterReads(dso.page, 1000);
+  const after = await shareList();
+  const verified = (await pool.query(`select u.name from assignment_subject g join role_assignment a on a.id = g.assignment_id and a.role = 'guardian' and a.active join app_user u on u.id = a.person_id
+    where g.player_id = $1 and g.verification_state = 'verified'`, [son])).rows.map((r) => r.name).sort();
+  ok("one tap adds the child's verified parents and nobody else's, after the staff", parentsOn(after).map((o) => o.split(" · ")[0]).sort().join() === verified.join() && verified.includes("D Pillay") && after.slice(0, before.length).join() === before.join(), after.join(" | "));
+  ok("...and that look is on the record", (await looks()) === looked + 1);
+  const pupils = (await pool.query(`select name from app_user where player_id is not null or role = 'player'`)).rows.map((r) => r.name);
+  ok("no pupil is on it", pupils.length > 0 && !after.some((o) => pupils.some((n) => o.startsWith(`${n} ·`))), after.join(" | "));
+  await dso.page.locator("select#sg-share-with").selectOption({ label: "D Pillay · Parent" });
+  await dso.page.locator("input#sg-share-why").fill("He asked what the school is doing.");
+  const will = await tid(dso.page, "sg-share-will").innerText().catch(() => "");
+  ok("one sentence says whom, what and until when, before Share", /^D Pillay \(Parent\) is told now that you have shared something, and can read what kind of concern it is and when it happened, until the end of \w+ \d+ \w+\.$/.test(will), will);
+  const fs = await floors(dso.page, "sg-concern");
+  ok("at 390 the form keeps its floors and nothing runs off the side", fs.small.length === 0 && fs.tiny.length === 0 && await dso.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), [...fs.small, ...fs.tiny].slice(0, 4).join(" · "));
+  if (process.env.SATURDAY_SHOTS) await tid(dso.page, "sg-shares").screenshot({ path: join(process.env.SATURDAY_SHOTS, "share-parent.png") });
+  await click(dso.page, /^Share$/); await afterReads(dso.page, 1200);
+  ok("he is on the concern as knowing", /D Pillay · What kind of concern, and when/.test((await tid(dso.page, "sg-shares").innerText()).replace(/\s+/g, " ")), await tid(dso.page, "sg-shares").innerText());
+  const [sh] = (await pool.query(`select sh.with_link_id, g.player_id from safeguarding_share sh join safeguarding_concern c on c.id = sh.concern_id left join assignment_subject g on g.id = sh.with_link_id where c.reference = $1`, [raised.reference])).rows;
+  ok("...shared through his verified link to the boy", !!sh?.with_link_id && sh.player_id === son, JSON.stringify(sh));
   ok("no page error for the DSO", dso.errors.length === 0, dso.errors.join(" | "));
   await dso.ctx.close();
 

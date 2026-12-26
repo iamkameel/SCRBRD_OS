@@ -255,7 +255,7 @@ try {
     await page.getByLabel("What kind of concern, and when").check(); now.taps++;
     const [{ d }] = await q(`select to_char(sa_today() + 7, 'YYYY-MM-DD') d`);
     await page.locator("input#sg-share-until").fill(d); await page.locator("input#sg-share-why").fill("He speaks to the family on Monday."); now.taps += 2;
-    await shows("what will happen, before Share", /Helen Marais \(Principal\) is told now that you have shared something, and can read what kind of concern it is and when until the end of \w+day \d+ \w+\./);
+    await shows("what will happen, before Share", /Helen Marais \(Principal\) is told now that you have shared something, and can read what kind of concern it is and when it happened, until the end of \w+day \d+ \w+\./);
     await tap(/^\s*Share\s*$/);
     await shows("who else knows", /Who else knows.*Helen Marais/);
   });
