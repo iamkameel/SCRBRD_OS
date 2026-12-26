@@ -1,12 +1,17 @@
 -- Rows about ONE child that no office screen shows, for a family's access request
 -- (docs/pilot/ACCESS_REQUEST_RUNBOOK.md section 6). Read only. Run by SCRBRD at the school's written ask;
 -- the school notes the read in the request's entry.
--- Put in the child's id, and the asker's account id ('' if he or she has no account).
+-- Put in the child's id, the asker's account id ('' if he or she has no account), and the id of the
+-- school that was asked. Needs db/237 on the database it is run on.
+-- `held`: the lines about his date of birth the information officer holds back, by the code each carries in
+-- the draft: '{a1b2c3d4.2}', or '{a1b2c3d4.2,a1b2c3d4.4}'. Such a line is left out; a code that is none of
+-- his stops the run.
 -- It leaves out, on purpose: safeguarding, coaching notes, targets, skill scores, conduct, nets load
--- (shown only where shared), notices sent to anybody but the asker, and every recorded reason.
+-- (shown only where shared), notices sent to anybody but the asker, and every recorded reason but one: the
+-- reason his date of birth was corrected is in, as written (Kameel), and never who corrected it.
 -- For an asker with no live, verified link: leave out 'contact', and any line dated from today on.
--- The free text it does return (an availability note, a notice) can name others: read each line.
-with ask as (select '<his id>'::uuid boy, '<asker''s account id, or empty>' asker)
+-- The free text it does return (an availability note, a notice, that reason) can name others: read each line.
+with ask as (select '<his id>'::uuid boy, '<asker''s account id, or empty>' asker, '<the school''s id>'::uuid school, '{}'::text[] held)
 select x.* from ask, lateral (
   select 'notice' part, n.published_at::date "on", n.title || coalesce(': ' || n.body, '') line from notification n
     where n.subject_person_id = boy and n.required_capability not like 'safeguarding%'
@@ -33,6 +38,7 @@ select x.* from ask, lateral (
   union all select 'own sign-in', p.given_at::date, p.answer from pupil_signin_consent p where p.player_id = boy
   union all select 'bowling limit passed', b.bowled_on, concat_ws(' ', b.kind, b.overs, 'of', b.allowed) from bowling_breach b where b.bowler_id = boy and b.retracted_at is null
   union all select 'kit', e.issued_on, k.label || coalesce(', returned ' || e.returned_on, '') from equipment_issue e join equipment k on k.id = e.equipment_id where e.player_id = boy
+  union all select 'Corrections to his date of birth', c.on_day, c.code || ' ' || c.line from born_corrections_pack(boy, school, held) c
   union all select 'name or ID corrected', c.at::date, 'ID number, ' || c.how from player_id_number_change c where c.player_id = boy
   -- db/232: never the number, which nobody reads: its kind, its country, its first six, who gave it, and each use.
   union all select 'ID number', n.given_at::date, concat_ws(', ', case n.kind when 'sa_id' then 'South African ID' when 'none' then 'no number given' else n.kind end,
@@ -40,4 +46,4 @@ select x.* from ask, lateral (
   union all select 'ID number used', u.at::date, concat_ws(', ', replace(u.why, '_', ' '), u.result) from identity_number_use u where u.player_id = boy
   union all select 'name or ID corrected', c.changed_at::date, 'account name' from account_name_change c where c.player_id = boy
   union all select 'left the school', d.left_on, d.kind from player_departure d where d.player_id = boy
-) x order by 1, 2;
+) x order by 1, 2, 3;
