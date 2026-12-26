@@ -178,7 +178,7 @@ try {
     await tap("#opening-back"); await tap("#opening-back-confirm");
     await tap("#toss-won-home"); await tap("#toss-decision-bat"); await tap("#toss-confirm");
     ok("scorer: the pad is ready", await padReady(page));
-    ok("scorer: ...with Hilton batting", /HILTON COLLEGE 1XI \| 0\.0.*T Bekker/i.test(await text(page)), await text(page));
+    ok("scorer: ...with Hilton batting", /HILTON COLLEGE 1XI · Innings 1 \| 0\.0.*T Bekker/i.test(await text(page)), await text(page));
   });
   await job("scorer", "sends a hurt batter off, not out", async (page) => {
     await tap("Resume scoring");

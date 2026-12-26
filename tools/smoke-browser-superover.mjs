@@ -333,7 +333,9 @@ try {
 
   // ── C ────────────────────────────────────────────────────────
   group("C. The first innings of the pair: the board's block, and two wickets end it");
-  ok("the header says which innings this is", /Super over 1 · first innings · 1ov/.test(await said("pad-titlebar")), (await said("pad-titlebar")).slice(0, 120));
+  // Which innings, and its length, sit on the board, in one place.
+  const placeSays = `${await said("pad-innings")} | ${await said("pad-limit")}`;
+  ok("the board says which innings this is, and that it is one over", /Super over 1, first innings \| of 1$/.test(placeSays), placeSays.slice(0, 120));
   await tap("pad-menu");
   ok("a super over is not shortened: Revise is shut, with the reason beside it",
      (await tid("revise-innings").getAttribute("aria-disabled")) === "true" && /A super over is not shortened/.test(await said("revise-innings")), await said("revise-innings"));

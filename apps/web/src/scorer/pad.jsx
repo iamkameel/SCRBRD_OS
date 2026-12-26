@@ -115,9 +115,10 @@ export function PadBoard({ inn, match, target, place = null, limit = null, flash
 /**
  * The pad's drawing of the board: the same black board, figures, chips and
  * words as ui/board.jsx, set closer so the pad fits one screen, with which
- * innings it is and its overs, once in the title bar. Nothing on it is lost: the batters on the left, the bowler and the stand across from
- * them, his over on a row that is always there, so the first ball of an over
- * moves nothing.
+ * innings it is and how many overs, said here and not again in the title bar.
+ * Nothing on it is lost: the batters on the left, the bowler and the stand
+ * across from them, his over on a row that is always there, so the first ball
+ * of an over moves nothing.
  */
 function PadScore({ team, total, wickets, overs, sub, batters = [], partnership, bowler, thisOver = [], place = null, limit = null }) {
   const B = T.board, words = { fontFamily: T.type.body };
