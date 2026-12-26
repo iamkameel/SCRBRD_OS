@@ -394,12 +394,12 @@ try {
 
     await ctx.setOffline(false);
     ok("the signal is back: he is signed in, with nothing typed", await see(page, "os-main", 25000) && await until(async () => (await pageKept(page))?.page === at), JSON.stringify([at, (await pageKept(page))?.page]));
-    // The pad is what sends: his home holds the match with what is still to send, and one tap resumes it.
-    ok("his home says what is still to send", await until(async () => (await tid(page, `p0-queue-${match}`).innerText().catch(() => "")).startsWith(`${queued} to send`), 15000), await body());
-    await tap(`p0-queue-${match}-open`, 2500);
-    ok("one tap, and the pad is up on the same score", await until(async () => (await board()) === boardWas, 10000), `${await board()} v ${boardWas}`);
-    ok(`all ${queued} are sent, each once`, await until(async () => { const s = await sent(); return s.n === queued && s.d === queued; }, 30000), JSON.stringify([await sent(), await unsent()]));
+    // His balls go by themselves while SCRBRD is open (scorer/heldSend.js); nothing is asked of him.
+    ok(`all ${queued} are sent without a tap, each once`, await home() && await until(async () => { const s = await sent(); return s.n === queued && s.d === queued; }, 30000), JSON.stringify([await sent(), await unsent()]));
     ok("and nothing is left to send", await until(async () => (await unsent()) === 0, 8000), await unsent());
+    ok("his home asks him for nothing", await until(async () => (await tid(page, `p0-queue-${match}`).count()) === 0, 15000), await body());
+    await tid(page, `resume-${match}-open`).first().click({ timeout: 15000 }); await page.waitForTimeout(2500);
+    ok("one tap, and the pad is up on the same score", await until(async () => (await board()) === boardWas, 10000), `${await board()} v ${boardWas}`);
     await page.waitForTimeout(5000);   // past the pad's own retry (4 s): nothing goes again
     ok("and none again after", (await sent()).n === queued && (await sent()).d === queued, JSON.stringify(await sent()));
     await exitPad();
