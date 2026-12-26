@@ -277,8 +277,8 @@ Tick: Medical, steps 3, 10.
 
 `dso.wes`, window L7. Nothing is raised in the kit. Do not raise a real concern.
 
-- *Step 7, transport.* On a lift, **Other (the DSO knows)** is the reason that sends a lift concern to you. Tap **Safeguarding**. See **Inbox** is empty: "Nothing yet."
-- *Step 10, during play.* Rehearse the route as `parent.001`: tap the hand icon, **Raise a concern**, pick a kind, and send it with **Send to the DSO**, using only an invented example. Then sign in as `dso.wes` and see it in **Inbox**. Close it with **Close the concern**.
+- *Step 7, transport.* On a lift, **Other (the DSO knows)** is the reason that sends a lift concern to you. Tap **Menu**, then **Raise a concern**. See **Inbox** is empty: "Nothing yet."
+- *Step 10, during play.* Rehearse the route as `parent.001`: tap **Menu** (three lines, top right), **Raise a concern**, pick a kind, and send it with **Send to the DSO**, using only an invented example. Then sign in as `dso.wes` and see it in **Inbox**. Close it with **Close the concern**.
 
 Tick: DSO, steps 7, 10.
 

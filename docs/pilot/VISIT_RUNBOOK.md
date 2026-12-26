@@ -68,7 +68,7 @@ The principal and the first safeguarding officer also bring a list of phone numb
 | 1 | Three settings on Render, as `DEPLOYING.md` §3c and §3d say: `SECOND_STEP_RP_ID`, `SECOND_STEP_ORIGINS`, and `OWNER_KEY_SECRET_HASH`. The secret itself goes on paper only | 15 |
 | 2 | Open `https://app.scrbrd.co.za/api/health`. It must say `"second_step":"configured"` | 1 |
 | 3 | Put the union's safeguarding number in (`DEPLOYING.md`, db/213). No screen does this. It is what an officer sees when she is locked out | 5 |
-| 4 | His own phone: sign in, then his initials at the top (on a computer, the cog beside his name), **Settings**, **Your phone**, **Set up this phone**. Don't sign out, refresh or close the page | 3 |
+| 4 | His own phone: sign in, then **Menu** (three lines, top right; on a computer, the cog beside his name), **Settings**, **Your phone**, **Set up this phone**. Don't sign out, refresh or close the page | 3 |
 | 5 | On the same page, straight away: **Platform**, type the secret from the paper, **Confirm my phone** | 2 |
 | 6 | **Your phone** again: **Show eight codes to print**, then write them down or print them, then **I have them** | 3 |
 | 7 | Make a new secret and put its hash on Render. The old one is used up, and without a new one his next lost phone has no way back | 15 |
@@ -95,7 +95,7 @@ Two can go at once if Kameel and the principal are both free.
 ### What the person does
 
 1. Opens `https://app.scrbrd.co.za` on their own phone and signs in with Google.
-2. Taps their initials at the top, **Settings**, **Your phone**.
+2. Taps **Menu** (three lines, top right), **Settings**, **Your phone**.
 3. Taps **Set up this phone** and uses the same fingerprint, face or PIN that unlocks the phone.
 4. Sees six numbers, good for 15 minutes. Stay on that page. If it closes, sign in again and tap **Show new digits**.
 5. Waits to be rung, and reads the numbers out only to a voice they know.
@@ -163,7 +163,7 @@ Only Kameel can. **There is no off button.**
 | 3 | Choose the school, press **See who is ready** | "Everybody there has a confirmed phone." | 1 |
 | 4 | If it names anybody, stop. Finish their phone, or be sure they can wait. They are locked out until it is confirmed | No surprises on the list | |
 | 5 | Type the school's name as shown, press **Turn it on** | "It is on for" the school | 1 |
-| 6 | The office and the principal wait until 15 minutes have passed, or press **Lock now**, beside or under their name. Each opens **School**, **Access** | "Locked. Touch your phone to open this." They touch, and it opens | 5 |
+| 6 | The office and the principal wait until 15 minutes have passed, or press **Lock now**, in the **Menu** (on a computer, under their name). Each opens **School**, **Access** | "Locked. Touch your phone to open this." They touch, and it opens | 5 |
 
 It refuses a school whose principal or two safeguarding officers aren't confirmed.
 
@@ -194,7 +194,7 @@ Good is: the lost phone switched off within 2 minutes, and she is working again 
 | # | Who | Step |
 |---|---|---|
 | 1 | The office | **Raise a concern**. About: **I'm not sure**. In the words: "This is a drill. Nobody is hurt." Name nobody, and answer the other questions with anything. **Send to the DSO** |
-| 2 | First officer | Puts her phone away. Opens **Safeguarding**. She sees that it is locked, that safeguarding notices may be waiting (it says that always, and never how many), and the union's number |
+| 2 | First officer | Puts her phone away. Opens **Raise a concern** (in the **Menu** on a phone), which is **Safeguarding**. She sees that it is locked, that safeguarding notices may be waiting (it says that always, and never how many), and the union's number |
 | 3 | First officer | **Use a printed code**. The concern opens. She can read it. Notes, sharing and closing want the phone, and the page says so |
 | 4 | Second officer | Meanwhile opens the same concern on her own phone. This is why there are two |
 | 5 | Second officer | Now the first has no codes either. **Settings**, **Your phone**, **Somebody rang to say a phone is lost**, and switches the first one's phone off |

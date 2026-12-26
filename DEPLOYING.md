@@ -5506,7 +5506,7 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 220. An older API runs
    on the pasted schema unchanged.
 3. **The app** (the same deploy, where the API serves it). `/api/health` says `stay`: `off`.
-4. **The switch:** Platform page, "Staying signed in", Turn it on. If the second step is on
+4. **The switch:** Platform page, "Staying signed in" (directly under Health), Turn it on. If the second step is on
    for the platform, touch your own phone first. `/api/health` then says `stay`: `on`.
    Whoever is signed in signs in once more, and is kept from then on.
 

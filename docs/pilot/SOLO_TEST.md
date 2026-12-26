@@ -22,7 +22,7 @@ If a paste stops with an error, nothing was changed. Read the first line of the 
 
 ## How to switch role
 
-1. Tap **Sign out** (your name, or the foot of the menu).
+1. Tap **Sign out** (in the **Menu** on a phone, at the foot of the rail on a laptop).
 2. On the sign-in screen, type the person's address in **Email**.
 3. Leave **Sign-in code** empty. Tap **Sign In**.
 
@@ -250,8 +250,8 @@ Then `pupil.wes.u16b`: no captain card. **Me** is his own record only.
 
 ### 9. The DSO
 
-1. As `manager.wes.u14a`: tap **Raise a concern** (the hand icon). Write an invented account that names nobody. Tap **Send to the DSO**. Note the reference.
-2. As `dso.wes`: **Safeguarding**, **Inbox**. The concern is there with its clock. Open it. Add a note.
+1. As `manager.wes.u14a`: tap **Menu**, then **Raise a concern** (on a laptop it is at the top). Write an invented account that names nobody. Tap **Send to the DSO**. Note the reference.
+2. As `dso.wes`: **Raise a concern** again, which opens **Safeguarding**, then **Inbox**. The concern is there with its clock. Open it. Add a note.
 3. As `dso.kea`, `dos.wes`, `principal.wes`, `registrar.wes` and `coach.wes.1xi`: **Safeguarding** shows no concern.
 4. As `manager.wes.u14a` again: **What you have raised** shows the reference and nothing more.
 

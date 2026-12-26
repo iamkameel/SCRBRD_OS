@@ -663,7 +663,7 @@ every screen shows minors' data.
 | Item | Where |
 |---|---|
 | **G12** persona menus | `design/roles.js`: `PERSONA_NAV`, `personaFor()`, `navForRoles()`. A person who holds `guardian` and nothing else gets **Home · Matches · Notices · Family** (`children`, `fixtures`, `notices`, `family`); one who holds `player` and `selfaccess` and nothing else gets **Home · Matches · Passport · Me** (`myhome`, `mymatches`, `passport`, `me`). Four items, no drawer; each still checked against a capability its roles hold. The persona is decided by the **set** of roles held (`lib/features.js` `personaOf()`), never one badge. |
-| The persona header | `shell/PersonaBar.jsx`: the person's name (→ Settings), raise a concern (→ Safeguarding), sign out. `nav-settings` and `nav-safeguarding` are destinations; the rail drops the sport switcher. |
+| The persona header | `shell/PersonaBar.jsx`: the person's name (→ Settings), raise a concern (→ Safeguarding), sign out. `nav-settings` and `nav-safeguarding` are destinations; the rail drops the sport switcher. **Changed 26 Dec 2026** (Kameel: "I can't find any hamburger menus or settings options"; of "Raise a concern", "it's taken up too much space in a prime property", "Move it for everyone"): on a phone the header is the mark, the bell and one **Menu**, the same as staff's. "Raise a concern" is its first line, and stays on the card on her Home and his. |
 | **P1** Home, one child | `views/family/family.jsx` `FamilyHome`, cards in `views/family/cards.jsx`: next fixture (when, where, home or away, bus, weather, her child's answer with "said by", Change → P3, the team-sheet line); the board only while his side is live; the last match in words; this season and his latest milestone; unread notices about him or nobody. |
 | **P2** Matches | `views/family/matches.jsx` `ChildMatches`: coming up (his answer per row), played (the result and his line, folded per match — G7 accepted, cached). |
 | **P3** Fixture | `FixtureDetail`: the match line, the ground with a map search, the umpires (umpiring duties only — a scorer can be a pupil), weather, the bus card, the declaration (three 56px keys, the table's own `reason_kind` list, a 280-character note, "Tell the coach"; one tap "Still available" when the fixture moved, SCRBRD-122), the team-sheet line. |
@@ -729,7 +729,8 @@ every screen shows minors' data.
 2. **A parent who is also staff** (Sarah) keeps the staff menu and gains the family's Home and Family beside it — the
    only way the two-school guardian of the seed can reach the switcher; Notices stays the staff Alerts for her.
 3. **Raise a concern** sits in the persona header beside Settings and Sign out: since db/57 it is everyone's, and four
-   items left no room on the bar.
+   items left no room on the bar. *(Since 26 Dec 2026 all three are in the header's Menu on a phone, Raise a concern
+   first.)*
 4. **P1's board names only her child.** The design's sketch showed the other batter; §3.1 says nothing on the screen
    names another child, and the full board is one tap away in P4 (§9 Q4 keeps names there).
 5. **His line names nobody**: the method ("34 off 40, caught"), never the fold's "c Bekker b Naidoo". Catches are not
