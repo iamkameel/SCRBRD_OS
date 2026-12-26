@@ -54,7 +54,7 @@
     {"route":"/api/schools/:id/coming-of-age","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/comingofage.jsx#SchoolComingOfAge"},
     {"route":"/api/schools/:id/date-of-birth/followups","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/afteracorrection.jsx#AfterCorrectionRows"},
     {"route":"/api/schools/:id/date-of-birth/links","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"none: no screen asks for it"},
-    {"route":"/api/schools/:id/identity-numbers","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/identitynumber.jsx#SchoolNumbers"}
+    {"route":"/api/schools/:id/identity-numbers","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/identitynumber.jsx#SchoolNumbers"},
     {"route":"/api/schools/:id/record-joins","covered":["guardian.link.manage"],"roles":["principal","schooladmin"],"component":"apps/web/src/views/identitynumber.jsx#SchoolNumbers"}
   ]
 }
