@@ -608,7 +608,7 @@ try {
       const t = got.find((x) => x.key === k);
       ok(`...${k}: the tile's count is the database's for the office (${want[k]})`, !!t && Number(t.count) === want[k] && t.state === (want[k] > 0 ? "open" : "none"), JSON.stringify(t));
     }
-    ok("...each says its source and its owner", got.every((t) => /from the ((requests|sign-ins|pupil claims) read|family links)/.test(t.text) && /the office/.test(t.text)));
+    ok("...each says its source and its owner", got.every((t) => /from the (requests to join|sign-ins|pupils' accounts|family links)/.test(t.text) && /the office/.test(t.text)));
     ok("...a list with something in it says no deadline, and its age", /no deadline · oldest 3 days/.test(got.find((t) => t.key === "parents")?.text ?? ""));
     ok("...and no tile names a child or a parent", ![/Pillay|Office Tiles|U13/, ...terms.map((x) => new RegExp(x.full_name))].some((re) => re.test(got.map((t) => t.text).join(" "))));
     const order = await s.page.evaluate(() => {
