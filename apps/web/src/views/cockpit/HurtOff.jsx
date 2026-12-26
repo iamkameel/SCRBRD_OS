@@ -9,7 +9,8 @@ import { dropHurt, hurtKept, keepHurt, onHurtKept, sendHurtSoon, unrefuseHurt } 
 const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
 
 /**
- * HURT, OFF THE FIELD (db/226; Kameel, 24 Dec 2026): the coach's or the team manager's word from the match. Who, and
+ * HURT, OFF THE FIELD (db/226; Kameel, 24 Dec 2026): the word of the side's coach, assistant
+ * coach (db/235) or team manager from the match. Who, and
  * when; then "back on", or "that was a mistake". Never what is wrong with him: there is nowhere to write it.
  *
  * It is kept on the phone first and sent when there is signal (lib/hurtKept.js), and each line says which it is,
@@ -17,10 +18,11 @@ const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((
  *
  * Its own chunk: loaded by the Coach tab on the day of the match.
  *
- * @param {{ match: any, role: string, squad: {playerId: string, name: string}[] | null, today: boolean, onChanged?: () => void }} p
+ * @param {{ match: any, role: string, squad: {playerId: string, name: string}[] | null, today: boolean, ask?: string | null, askAt?: number | null, onChanged?: () => void }} p
+ *   `ask`: the boy a notice sent him here about, chosen for him; `askAt`: when the scorer retired him.
  *   `squad`: our end of the sheet, the twelfth with them; null until it is read. `today`: may one still be recorded.
  */
-export default function HurtOff({ match, role, squad: read0, today, onChanged }) {
+export default function HurtOff({ match, role, squad: read0, today, ask = null, askAt = null, onChanged }) {
   // The sheet as last read stands: with no signal a later read of it fails, and that is when he needs it.
   const sheet = useRef(read0);
   if (read0) sheet.current = read0;
@@ -58,6 +60,15 @@ export default function HurtOff({ match, role, squad: read0, today, onChanged })
   const nameOf = (/** @type {{playerId: string, name: string | null}} */ r) => r.name ?? squad.find((s) => s.playerId === r.playerId)?.name ?? "A boy on this side";
   const out = new Set(rows.filter((r) => !r.refused).map((r) => r.playerId));
   const choices = squad.filter((s) => !out.has(s.playerId));
+
+  // Sent here about one boy: the form is open on him, once, when the sheet is read and nobody's word about him stands.
+  const asked = useRef(false);
+  const him = !!ask && today && !read.loading && choices.some((c) => c.playerId === ask);
+  useEffect(() => {
+    if (!him || asked.current) return;
+    asked.current = true;
+    setBoy(/** @type {string} */ (ask)); setTime(saClock(askAt && askAt <= Date.now() ? askAt : Date.now()) ?? ""); setForm(true);
+  }, [him, ask, askAt]);
 
   const say = (/** @type {string} */ playerId, /** @type {"off" | "back_on" | "mistake"} */ word, at = Date.now()) => {
     keepHurt(who, { matchId: match.id, playerId, word }, at);

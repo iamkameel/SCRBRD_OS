@@ -17,7 +17,7 @@ export const whenWords = (h) => (h.backAt ? `Came off at ${saClock(h.offAt)} and
 export const lookWords = (h) => `Came off hurt on ${dayWords(h.offAt)} at ${saClock(h.offAt)}${h.team ? `, playing for the ${h.team}` : ""}. ${h.backAt ? `Went back on at ${saClock(h.backAt)}.` : "Did not go back on."}`;
 
 const REFUSED = /** @type {Record<string, string>} */ ({
-  not_permitted: "The server says you can't record this for him. Whoever picks his side can.",
+  not_permitted: "The server says you can't record this for him. His side's coach, assistant coach or team manager can.",
   not_in_side: "He isn't on the team sheet for this match, so it wasn't recorded.",
   not_that_day: "That time isn't on the day of the match.",
   not_yours: "Somebody else recorded this, so only they can take it back.",

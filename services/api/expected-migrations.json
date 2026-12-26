@@ -222,5 +222,6 @@
   "231_ground_log.sql",
   "232_identity_numbers_sealed.sql",
   "233_boarding_house.sql",
-  "234_ground_strips.sql"
+  "234_ground_strips.sql",
+  "235_hurt_told_at_once.sql"
 ]

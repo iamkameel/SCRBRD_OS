@@ -176,6 +176,13 @@ export function sideCoachOf(assignments, school, teamCode) {
     && a.school === school && a.team != null && a.team === teamCode && roleGrants(a.role, "player.workload.read"));
 }
 
+/**
+ * Who is offered "Hurt, off the field": whoever picks the side, and its assistant coach. The second is asked by his
+ * appointment, as the server asks it (db/235 hurt_off_says): he holds no capability of the first's.
+ * @param {{role: string, panels: Panels} | null | undefined} gate
+ */
+export const saysHurt = (gate) => !!gate && (gate.panels.select || gate.role === "assistantcoach");
+
 // ── The fixture's clock ────────────────────────────────
 
 const HOUR = 3600e3;

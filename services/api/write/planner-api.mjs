@@ -891,7 +891,7 @@ export function plannerRoutes({ pool, secret }) {
     }),
 
     // GET /api/ground-strips[?groundId=] → { strips: [...], choices: [...] }
-    //   The square and the nets (db/234), for whoever keeps the ground or runs a side's training at its school: each
+    //   The square and the nets (db/234), for whoever keeps the ground or runs a side's training at its school, and an assistant coach there (db/235): each
     //   strip, what was last said of it, and what has been played on it, counted from the scoring log when asked. Balls
     //   and dates; no bowler and no child. `choices`, and who said each thing, are for facility.manage alone.
     //   Anybody else is refused: not_permitted.

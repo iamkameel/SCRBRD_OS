@@ -327,6 +327,7 @@ export const FINGERPRINT_OF = `ball_event_fingerprint(jsonb_populate_record(null
  *   principal (auth-db.mjs who())
  * @param {string} matchId
  * @param {IncomingEvent[]} events  the batch: one device's queue, in order
+ * @param {unknown} [sentAt]  the phone's own time as it sent them, ms
  * @returns {Promise<AppendResult>}
  *
  * Every event in the batch lands in exactly one bucket. `conflicts` and
@@ -334,10 +335,14 @@ export const FINGERPRINT_OF = `ball_event_fingerprint(jsonb_populate_record(null
  * so the device must keep its own and show it to a person (packages/sync
  * holds them durably, apart from the outbox, for exactly that).
  */
-export async function appendEvents(pool, secret, bearer, matchId, events) {
+export async function appendEvents(pool, secret, bearer, matchId, events, sentAt) {
   checkBatch(events);
-  return runAsPrincipal(pool, secret, bearer, (client, principal) =>
-    appendBatch(client, principal, FIXTURE_STORE, matchId, events));
+  // How far the phone's clock is behind ours, for "retired hurt" alone (db/235): when he came off, whatever it reads.
+  const behind = typeof sentAt === "number" && Number.isFinite(sentAt) && events.some((ev) => ev.payload?.kind === "retire") ? Math.round(Date.now() - sentAt) : null;
+  return runAsPrincipal(pool, secret, bearer, async (client, principal) => {
+    if (behind !== null) await client.query("select set_config('app.sender_behind_ms', $1, true)", [String(behind)]);
+    return appendBatch(client, principal, FIXTURE_STORE, matchId, events);
+  });
 }
 
 /**
@@ -801,12 +806,12 @@ export async function quarantinedHere(pool, secret, bearer, matchId) {
 /** @param {RouteDeps} deps @returns {Record<string, IdHandler>}  both are /matches/:id/events */
 export function eventRoutes({ pool, secret }) {
   return {
-    // POST /matches/:id/events  { events: [...] }
+    // POST /matches/:id/events  { events: [...], sentAt? }
     append: async (req, res) => {
       try {
         // who(): a pad resume credential's principal (its match, its device)
         // when the dispatcher verified one, else the Authorization header.
-        const out = await appendEvents(pool, secret, who(req), req.params.id, req.body?.events || []);
+        const out = await appendEvents(pool, secret, who(req), req.params.id, req.body?.events || [], req.body?.sentAt);
         res.json(out);
       } catch (/** @type {any} */ e) {
         // 42501: the database refused the caller (no scoring.edit here). Every

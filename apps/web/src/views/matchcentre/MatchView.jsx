@@ -408,7 +408,7 @@ const COACH_TAB = { id: "coach", label: "Coach" };
  * not one this reader may open (§2.1 P4). Everything else is the Match Centre
  * as every signed-in reader has it.
  */
-function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, route = null, onChanged = null, details = null }) {
+function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDuties = null, onOpenScorer, onKeepCheckBook = null, canScoreIt, matches, onOpenFixture, onTeamResults, focus = null, focusLabel = null, backLabel = "Matches", captain = null, initialTab = null, initialDrawer = false, initialCorrections = false, initialHurt = null, route = null, onChanged = null, details = null }) {
   useTheme();
   const COMPETITIONS = useRows("competitions", role);
   const { rows: PLAYERS } = useLive("players", role);
@@ -422,7 +422,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const staff = useMemo(() => (signedIn() && !captain && !focus?.length ? withSwitches(cockpitGate(profile()?.assignments, match), features) : null),
     [match, captain, focus, features]);
   // The tabs this reader has: the six, and his own where he holds one: the captain's after the Summary, the
-  // coach's first (slice 10).
+  // coach's first (slice 10). Neither is under More on a phone (lib/matchTabs.js).
   const tabs = captain ? [TABS[0], CAPTAIN_TAB, ...TABS.slice(1)] : staff ? [COACH_TAB, ...TABS] : TABS;
   // Slice 10 (question 7): the page's default tab, the Coach tab until the first ball, then the Summary. Settled
   // once the log has answered and then kept for as long as the page is open, so a first ball arriving on the poll
@@ -449,7 +449,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const home = settledHome.current?.key === homeKey ? settledHome.current.tab : homeTab(tabs, match.status !== "upcoming");
   // CRI-1.3: where the Match Centre gives the fixture an address (`route`, MatchCentreView), the tab is the
   // address's and choosing one is a new history entry; elsewhere (a family's screen) it is this view's own.
-  const [ownTab, setOwnTab] = useState(initialTab === "coach" && staff ? "coach" : null);
+  const [ownTab, setOwnTab] = useState(initialTab === "captain" || (initialTab === "coach" && staff) ? initialTab : null);
   const tab = tabOr(tabs, route ? route.tab : ownTab, home);
   // The default tab is the fixture's bare address; any other, the Summary included, its own segment.
   const setTab = route ? (/** @type {string} */ t) => route.setTab(t, home) : setOwnTab;
@@ -726,7 +726,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
     status,
     focus: focus?.length ? new Set(focus) : null, focusLabel, venueLine, rainLine, par, fold: log.fold, settled,
     captain, terms: captain || staff ? termsOf(log.fold) : null,
-    staff, eventCount: log.events?.length ?? 0, initialDrawer,
+    staff, eventCount: log.events?.length ?? 0, initialDrawer, initialHurt,
     // The coach's evidence trail (GA-I27 §4.1): the log's head seq and when it was read, its "Updated · refresh", and where a card's link goes.
     head: log.events ? log.head : null, okAt: log.okAt, log: log.demo ? null : { stale: log.stale, refreshing: log.refreshing, failed: log.failed, okAt: log.okAt, refresh: log.refresh },
     onNav, onOpenDuties,
