@@ -249,7 +249,7 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 | # | Slice | When | Tier |
 |---|---|---|---|
 | 1 | The age rule (§1): one migration, `teams.mjs`, the squad screen's words, the Season read. Bowling untouched; names-off carried; starts with 2027 | **before match 1** | Opus, after a map |
-| 1b | Bowling limits re-mapped, if a person confirms (Q2) | when confirmed | Opus |
+| 1b | Bowling limits re-mapped, if a person confirms (Q2). **Set aside (Kameel, 26 Dec):** "I'm not too concerned about bowling limits situation right now. I'd like to see all the other things that are more important being completed." What is live stays as it is; nobody is asked for figures before the pilot | after the pilot, on his word | Opus |
 | 2 | Own group past U16, and the team row: rule and name | after the pilot | Opus |
 | 2b | A boy's figures read by cricket year (§1.3 b) | after the pilot | Opus |
 | 3 | A school's own U17 to U19 sides | on a school's ask | Opus |
