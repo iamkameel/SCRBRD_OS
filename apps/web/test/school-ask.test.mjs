@@ -19,7 +19,7 @@ import {
   ANSWER_DAYS, ASK_STATE_WORDS, ASK_WORDS, DECIDE_WORDS, JOBS, askAge, NAME_MAX, OPEN_DAYS, OPEN_MAX, TOWN_MAX,
   askSentWords, askWords, buildAsk, schoolDecideWords, schoolDecidedWords,
 } from "../src/lib/schoolAsk.js";
-import { PHONE_WORDS, PROVINCES, acceptWords, fieldWords, missing } from "../src/lib/schoolAdd.js";
+import { PHONE_WORDS, PROVINCES, acceptWords, fieldWords, stillToAdd } from "../src/lib/schoolAdd.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 240)}` : ""); } };
@@ -124,9 +124,9 @@ group("Every state says what happens next");
 group("Adding the school (db/241)");
 {
   const f = { name: "Verify High", province: "Gauteng", number: "011 555 0100", phoned: true, officeName: "V Clerk", officeEmail: "office@example.invalid" };
-  ok("all of it filled in: nothing is missing", missing(f) === null, missing(f));
+  ok("all of it filled in: nothing is missing", stillToAdd(f) === null, stillToAdd(f));
   for (const [k, v, want] of [["name", " ", "name_required"], ["province", "Natal", "province_required"], ["number", "555", "number_required"], ["number", "011 555 0100 ext", "number_required"],
-    ["phoned", false, "phone_first"], ["officeName", "", "office_name_required"], ["officeEmail", "office", "email_invalid"]]) ok(`${k} = ${JSON.stringify(v)}: ${want}, in words`, missing({ ...f, [k]: v }) === want && plain(fieldWords(want)));
+    ["phoned", false, "phone_first"], ["officeName", "", "office_name_required"], ["officeEmail", "office", "email_invalid"]]) ok(`${k} = ${JSON.stringify(v)}: ${want}, in words`, stillToAdd({ ...f, [k]: v }) === want && plain(fieldWords(want)));
   const sql = read_("../../../db/241_school_added.sql"), route = read_("../../../services/api/write/requests-api.mjs");
   const said = [...sql.slice(sql.indexOf("v_why := CASE\n"), sql.indexOf("THEN 'account_barred'") + 24).matchAll(/THEN '([a-z_]+)'/g)].map((m) => m[1]);
   ok("the door's own refusals were read (eleven)", said.length === 11, said);

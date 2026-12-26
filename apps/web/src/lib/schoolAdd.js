@@ -1,5 +1,5 @@
 /**
- * SCRBRD: a school asked for becomes a school (db/241), in words.
+ * A school asked for becomes a school (db/241), in words.
  *
  * Kameel, 26 Dec 2026: "Only you, with your phone's second step, after you
  * tick that you've phoned the school. You name its first office person."
@@ -23,7 +23,7 @@ const digits = (/** @type {string} */ s) => s.replace(/[^0-9]/g, "").length;
 /** @typedef {{ name: string, province: string, number: string, phoned: boolean, officeName: string, officeEmail: string }} Draft */
 
 /** The first thing still to do, as the server would say it; null when it can be sent. @param {Draft} f @returns {string | null} */
-export function missing(f) {
+export function stillToAdd(f) {
   if (f.name.trim().length < 2) return "name_required";
   if (!PROVINCES.includes(f.province)) return "province_required";
   if (digits(f.number) < 9 || !/^[+0-9][0-9 ()-]*$/.test(f.number.trim())) return "number_required";
@@ -63,9 +63,9 @@ export const fieldWords = (code) => WORDS[code] ?? "";
 /** What the owner reads once it is there. @param {{ schoolName: string, officeName: string, already?: boolean, ownSignin?: boolean }} r */
 export function addedWords(r) {
   if (r.already) return `${r.schoolName} was added already, with ${r.officeName} as its first office person. Nothing was added twice.`;
-  return `${r.schoolName} is on SCRBRD, and the person who asked can find it and ask to join. ${r.ownSignin
-    ? `${r.officeName} has a sign-in already: tell them to sign in as they always do.`
-    : `Give ${r.officeName} the code: they type it with their address where SCRBRD asks for a code.`}`;
+  const next = r.ownSignin ? `${r.officeName} has a sign-in already: tell them to sign in as they always do.`
+    : `Give ${r.officeName} the code: they type it with their address on the sign-in screen, where it says Sign-in code.`;
+  return `${r.schoolName} is added. The person who asked can find it and ask to join. ${next}`;
 }
 
 /** Whether the code still works. @param {{ codeUntil: string | null, ownSignin: boolean }} s @param {(iso: string) => string} when */

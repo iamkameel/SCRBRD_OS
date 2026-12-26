@@ -5,7 +5,7 @@ import { humanWhen } from "../lib/format.js";
 import { onStep } from "../lib/secondStep.js";
 import { schoolDecideWords } from "../lib/schoolAsk.js";
 import {
-  OFFICE_WORDS, PHONED_KEPT, PHONED_LABEL, PHONE_WORDS, PROVINCES, STARTS_WORDS, acceptWords, addedWords, codeWords, fieldWords, missing,
+  OFFICE_WORDS, PHONED_KEPT, PHONED_LABEL, PHONE_WORDS, PROVINCES, STARTS_WORDS, acceptWords, addedWords, codeWords, fieldWords, stillToAdd,
 } from "../lib/schoolAdd.js";
 import { Modal } from "../ui/primitives.jsx";
 import { StepAsk, StepSaid } from "../ui/stepAsk.jsx";
@@ -35,7 +35,7 @@ export function AcceptSheet({ request, onClose, onAdded, onHere }) {
 
   const send = async (/** @type {string[]} */ notThese = []) => {
     if (busy) return;
-    const lack = missing(f);
+    const lack = stillToAdd(f);
     if (lack) { setSaid(fieldWords(lack)); return; }
     setBusy(true); setSaid(""); setFirst(false);
     try {

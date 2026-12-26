@@ -6133,6 +6133,31 @@ In this order:
    up, the old app reads the list of boys changing group and gets an error; no screen drew it.
 <!-- ── end db/240 ── -->
 
+<!-- ── db/241: a school asked for becomes a school ── -->
+#### A school asked for becomes a school (db/241)
+
+`db/241_school_added.sql`. Not pasted yet.
+
+- **The owner adds the school from its request** (Kameel, 26 Dec 2026), on Platform, School requests: he phones it, ticks
+  that he has, types the number he rang, and names its first office person. The school, that person's account and code,
+  the answer to the request and the log are written together or not at all. A platform administrator may only decline.
+- **His own phone must be confirmed and touched in the last fifteen minutes**, as for locking the numbers on file (db/238).
+  Until his phone is set up under Settings, Your phone, nobody can add a school.
+- **A new school starts closed.** Not on the public home page, no fixture published, no pupil named without his family's
+  yes. Broadcast and scouting are switched off for it, though the platform's default is on, because each shows a pupil
+  outside his school: grant them on Modules when the school asks. What is off by default stays off. No setting is copied
+  from another school.
+- **Platform shows a school whose office has not signed in yet**, with **Give a new code**. A code works for three days.
+- Nothing about a school that is here already changes. A school added by mistake is not removed from a screen: end its
+  office person's role on People, and the school stays, empty.
+- Its proof is db/99 §221 and `tools/smoke-browser-new-school.mjs`.
+
+In this order:
+
+1. **Paste it after db/240, as the schema owner, as one transaction**, as db/240 was. It can be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 241.
+<!-- ── end db/241 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
