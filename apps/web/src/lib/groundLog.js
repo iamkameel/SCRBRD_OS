@@ -71,6 +71,9 @@ export function whenWords(at, now) {
 /** "Sprayed Tue 15:00: keep off until Wed 15:00.", as everybody else at the school reads it. @param {Work} e @param {number} now */
 export const keepOffWords = (e, now) => `${workWords({ kind: e.kind, method: e.method })} ${whenWords(e.doneAt, now)}${e.keepOffUntil ? `: keep off until ${whenWords(e.keepOffUntil, now)}.` : ". Ask the groundsman before using this field."}`;
 
+/** The same to the groundsman himself: he is the one everybody else is told to ask. @param {Work} e @param {number} now */
+export const keepOffOwnWords = (e, now) => e.keepOffUntil ? keepOffWords(e, now) : `${workWords({ kind: e.kind, method: e.method })} ${whenWords(e.doneAt, now)}. You gave no time to keep off until.`;
+
 /** Is it read: not undone, and not replaced? @param {Work} e */
 export const stands = (e) => !e.undoneAt && !e.correctedBy && !e.refused && e.kind !== "none";
 

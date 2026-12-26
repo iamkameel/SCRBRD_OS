@@ -387,6 +387,9 @@ const WALKS = [
   // two children at two schools kept apart, a pending request and an ended
   // link that read no child.
   "family-todo",
+  // db/232: the command that seals the numbers on file and rotates their keys
+  // (tools/identity-numbers.mjs), run as the lead runs it with keys made then.
+  "identity-keys",
 ];
 
 // Walks that drive a real browser AND need a database. They need two things

@@ -5854,7 +5854,8 @@ In this order:
 - The application may no longer write `player.id_number`. The column stays until a later file drops it.
 - Four functions are replaced over a body the file knows, and it stops at one it doesn't:
   `player_id_number_record`, `player_same_boy_twice`, `family_register_try`, `family_register_claim` (the last two
-  gain two arguments). Its proof is db/99 §212; its walk is `browser-identity-number`.
+  gain two arguments). Its proof is db/99 §212; its walks are `browser-identity-number`, and `identity-keys` for the
+  sealing command (dry, real and again, each key rotated, a missing key).
 
 **Three settings on Render,** named here and never with a value: `SEAL_KEYS`, `SEAL_KEY_CURRENT`,
 `FINGERPRINT_KEYS`. Each key is `id:` and 32 random bytes in base64 (`openssl rand -base64 32`), with one key

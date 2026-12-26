@@ -18,7 +18,7 @@ import { saClock, saDate } from "../../lib/saTime.js";
 import { dayWords } from "../../lib/league.js";
 import { minutesWords } from "../../lib/groundsDay.js";
 import { dropKept, keepWork, undoWork, unrefuse } from "../../lib/groundKept.js";
-import { KINDS, sameAgain, keepOffWords, keepingOff, kindOf, laidLog, oneTap, readyLines, stands, whenWords, workWords, yesterdays } from "../../lib/groundLog.js";
+import { KINDS, sameAgain, keepOffOwnWords, keepOffWords, keepingOff, kindOf, laidLog, oneTap, readyLines, stands, whenWords, workWords, yesterdays } from "../../lib/groundLog.js";
 import { Where } from "./kept.jsx";
 import { BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
@@ -210,7 +210,7 @@ export function WorkLog({ ground, work, today, now, forWhom = null }) {
     <div data-testid="gk-log" role="group" aria-label={`The log of ${ground.name}`} style={{ marginBottom: "16px" }}>
       {off.map((e) => (
         <div key={e.id} data-testid="gk-keep-off" style={{ marginBottom: "12px" }}>
-          <p role="status" style={sayStyle({ fontSize: "16px", fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {keepOffWords(e, now)}</p>
+          <p role="status" style={sayStyle({ fontSize: "16px", fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {(forWhom ? keepOffWords : keepOffOwnWords)(e, now)}</p>
           <BigButton data-testid="gk-safe-now" onClick={() => work.say(ground.id, [{ kind: "feed_spray", ...(e.method ? { method: e.method } : {}), ...(e.note ? { note: e.note } : {}), safeNow: true, corrects: e.id }])}>Children may walk on it now</BigButton>
         </div>
       ))}

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const shelf = new Map();
 globalThis.localStorage = /** @type {any} */ ({ getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); } });
-const { KINDS, LINES, sameAgain, keepOffWords, keepingOff, laidLog, oneTap, readyLines, stands, workWords, yesterdays } = await import("../src/lib/groundLog.js");
+const { KINDS, LINES, sameAgain, keepOffOwnWords, keepOffWords, keepingOff, laidLog, oneTap, readyLines, stands, workWords, yesterdays } = await import("../src/lib/groundLog.js");
 const { dropKept, forgetInHand, keepWork, keptFor, sendKept, undoWork } = await import("../src/lib/groundKept.js");
 beforeEach(() => { shelf.clear(); forgetInHand(); });
 
@@ -62,6 +62,9 @@ test("keep off, in the server's own sentence, until its time passes or he says i
   const now = Date.parse(at("22T16:00")), s = e("22T15:00", "feed_spray", { method: "sprayed" });
   assert.equal(keepOffWords(s, now), "Sprayed Tue 15:00. Ask the groundsman before using this field.");
   assert.equal(keepOffWords({ ...s, keepOffUntil: at("23T15:00") }, now), "Sprayed Tue 15:00: keep off until Wed 15:00.");
+  // The groundsman is not told to ask himself.
+  assert.equal(keepOffOwnWords(s, now), "Sprayed Tue 15:00. You gave no time to keep off until.");
+  assert.equal(keepOffOwnWords({ ...s, keepOffUntil: at("23T15:00") }, now), "Sprayed Tue 15:00: keep off until Wed 15:00.");
   assert.equal(keepingOff([s], now).length, 1);
   assert.equal(keepingOff([{ ...s, keepOffUntil: at("22T15:30") }], now).length, 0);
   assert.equal(keepingOff([{ ...s, correctedBy: "x" }], now).length, 0);

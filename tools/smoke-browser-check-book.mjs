@@ -303,6 +303,8 @@ try {
   await afterReads(B.page, 3000);
   await clearBlockers(B);
   const [book] = await dbq(`select keeper_id, side from match_check_book where match_id = $1 and closed_at is null`, [MATCH]);
+  ok("A, who holds the scoring, is offered Hand over", await until(A.page, async () => (await tid(A.page, "open-handover").count()) === 1 && /Hand over/.test(await tid(A.page, "open-handover").innerText())));
+  ok("...and B, whose book is his own, is not", (await tid(B.page, "pad-titlebar").count()) === 1 && (await tid(B.page, "open-handover").count()) === 0);
   ok("the check book is open, Westville's, kept by B", book?.side === "away" && book?.keeper_id === wes.id, JSON.stringify(book));
   ok("B's pad never claimed the pen", (await dbq(`select holder_user_id from scoring_session where match_id = $1`, [MATCH]))[0]?.holder_user_id !== wes.id);
 

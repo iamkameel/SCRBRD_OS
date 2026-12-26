@@ -157,7 +157,8 @@ function InjuryView({ role }) {
         </div>
       )}
 
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"12px",marginBottom:"24px"}}>
+      {/* 156px holds "Rehabilitating" whole. At 320 two of them do not fit, so each tile has its own row. */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,156px),1fr))",gap:"12px",marginBottom:"24px"}}>
         {seesNature
           ? <KPICard label="Injured"        value={n(injAnswered, counts.injured)} icon="bandage" color={D.rose}/>
           : <KPICard label="Out"            value={n(injAnswered, counts.out)}     icon="bandage" color={D.rose}/>}
