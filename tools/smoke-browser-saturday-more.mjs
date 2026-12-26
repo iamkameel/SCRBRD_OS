@@ -93,7 +93,8 @@ try {
   group("The start is moved");
   let at = "";
   await job("office", "moves the start by three quarters of an hour", async (page) => {
-    [{ at }] = await q(`select to_char(least(starts_at + interval '45 minutes', (sa_today() + time '23:59') at time zone 'Africa/Johannesburg') at time zone 'Africa/Johannesburg', 'HH24:MI') at from match where id = $1`, [M]);
+    // Late at night there is no room for that before midnight: a quarter of an hour sooner, then, so that it does move.
+    [{ at }] = await q(`select to_char(case when sa_date(starts_at + interval '45 minutes') = sa_date(starts_at) then starts_at + interval '45 minutes' else starts_at - interval '15 minutes' end at time zone 'Africa/Johannesburg', 'HH24:MI') at from match where id = $1`, [M]);
     await tap("Matches"); await tap(`#mc-open-${M}`); await details();
     await tap("#fixture-reschedule-open");
     ok("office: the form opens on the match's own time, so only the time is changed", (await page.getByLabel("New time").inputValue()) === await startOf(M) && !!(await page.getByLabel("New date").inputValue()));

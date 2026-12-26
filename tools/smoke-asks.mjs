@@ -54,7 +54,10 @@ try {
   } else console.log("  (it is night in Johannesburg: the server asked nothing, as it should)");
   // Two at once, as two servers would: on a day each has something to ask.
   const at = `(sa_today() + 15 + time '10:00') at time zone 'Africa/Johannesburg'`;
-  const both = await Promise.all([0, 1].map(async () => { const c = new pg.Client({ connectionString: ownerUrl() }); await c.connect(); const { rows } = await c.query(`select asks_told_at(${at}, true) as n`); await c.end(); return rows[0].n; }));
+  // The server's own first sweep may still hold the turn, and then neither gets it: ask the pair again once it is done.
+  const pair = () => Promise.all([0, 1].map(async () => { const c = new pg.Client({ connectionString: ownerUrl() }); await c.connect(); const { rows } = await c.query(`select asks_told_at(${at}, true) as n`); await c.end(); return rows[0].n; }));
+  let both = await pair();
+  await until(async () => both.some((n) => n > 0) || (both = await pair()).some((n) => n > 0));
   const twice = await q(`select kind, person_id, school_id, count(*)::int n from ask_notice where at = ${at} group by 1, 2, 3 having count(*) > 1`);
   ok("two sweeps at once ask each person once", both.reduce((a, b) => a + b, 0) > 0 && twice.length === 0, { both, twice });
 

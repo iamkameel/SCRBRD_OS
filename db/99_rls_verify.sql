@@ -24942,7 +24942,8 @@ BEGIN
     -- (player.roster.read) and the sheet says so until he is picked again;
     -- no parent, pupil or other side's coach reads either; neither says a
     -- date was corrected.
-    B := _v188_boy('tsheet', D14, 'U14A');
+    -- db/240: U14 for the season in hand, so on a U14A sheet in either year.
+    B := _v188_boy('tsheet', make_date(age_group_season() - 14, 1, 2), 'U14A');
     U := _v188_account(B, 'tsheet');
     M := _v188_mum(B, 'tsheet', sa_today() - 1000, 'popia-2026-01');
     F1 := _v188_fixture('U14A', now() + interval '5 days', 'sheet190');
@@ -24976,7 +24977,7 @@ BEGIN
     -- The correction undone, he is still off the sheet (nothing widens by
     -- itself) and the line stays; picked again, it goes.
     PERFORM _as(REG);
-    PERFORM player_born_correct(B, D14, RS, NULL);
+    PERFORM player_born_correct(B, make_date(age_group_season() - 14, 1, 2), RS, NULL);
     PERFORM _assert(_v188_sheet(F1, B) = 'withdrawn' AND (SELECT count(*) FROM born_sheet_taken_off(F1)) = 1,
                     '§169 (sheet): undone, the sheet or its line moved');
     PERFORM _v190_named(F1, B);
@@ -25163,7 +25164,7 @@ BEGIN
   ELSIF p_case = 'away' THEN
     -- A boy of the other school on the sheet: his own school's staff are
     -- told, by his own side; the host's are not.
-    B := _v190_wes_boy('taway', D14, 'U14A');
+    B := _v190_wes_boy('taway', make_date(age_group_season() - 14, 1, 2), 'U14A');   -- db/240, as 'tsheet'
     M := _v190_wes_mum(B, 'taway');
     F1 := _v190_away_fixture('U14A', now() + interval '5 days', 'away190');
     PERFORM _v190_named_away(F1, B);
@@ -26266,7 +26267,7 @@ BEGIN
     -- with db/77's row; the sheet says which before the tap. While he is
     -- scoring a live match the leaving waits, by name, and writes nothing.
     -- A return gives back `player` alone.
-    z := _v180_stage('roles', 16, 'U16A'); b := (z->>'b')::uuid;
+    z := _v180_stage('roles', 15, 'U16A'); b := (z->>'b')::uuid;
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v180_grant((z->>'u')::uuid, 'scorer');
     fm := _v180_live('U16A', (z->>'u')::uuid);
