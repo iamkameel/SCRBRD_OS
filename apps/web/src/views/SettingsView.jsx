@@ -800,7 +800,7 @@ function Appearance() {
   return (
     <Panel data-testid="appearance">
       <CardHead title="Appearance"
-        sub="Daylight for the sun, Floodlit under lights. System follows this device's own light or dark setting, and changes with it."/>
+        sub="Light for the sun, dark under lights, or the same as this device's own setting, changing with it."/>
       <div style={{ maxWidth: "420px" }}><ThemeChoice/></div>
       {/* Colours sit beside the theme: the same device-only kind of choice, and one a person makes once. */}
       <div style={{ maxWidth: "420px", marginTop: T.space.lg }} data-testid="appearance-colours">
@@ -929,7 +929,7 @@ function StaffMe({ role, onSignOut, onNav }) {
         <EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>
         <HealthConsentSection role={role} selfOnly nonce={consentNonce} onChanged={consentChanged}/>
       </> },
-    { id: "appearance", title: "Appearance", sub: "Daylight, Floodlit or System, and colours, on this device.",
+    { id: "appearance", title: "Appearance", sub: "Light, dark or the same as your phone, and colours, on this device.",
       page: <Appearance/> },
     canScore(role) && { id: "pad-sound", title: "Sound on the scoring pad", sub: "Off, taps, or taps and voice, on this device. Play a test sound.",
       page: <PadSound/> },
@@ -990,7 +990,7 @@ function StaffMe({ role, onSignOut, onNav }) {
       <Panel>
         <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
           <Avatar name={me?.user?.name || ROLES[role]?.label || "You"} size={48} color={ROLES[role]?.color || D.violet}/>
-          <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ minWidth: 0, flex: "1 1 auto", maxWidth: "calc(100% - 62px)", overflowWrap: "anywhere" }}>
             <div style={{ ...H(), fontSize: "15px" }}>{me?.user?.name || (live ? "Signed in" : "Not signed in")}</div>
             <div style={MONO()}>{me?.user?.email || (live ? "" : "Nothing on these screens is yours, and nothing is saved.")}</div>
           </div>

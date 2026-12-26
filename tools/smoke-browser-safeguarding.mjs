@@ -111,6 +111,8 @@ async function signIn(page, email) {
 }
 async function toSafeguarding(page) {
   const l = tid(page, "nav-safeguarding").first();
+  // On a phone it is the first line of the header's Menu.
+  if (!(await l.count()) && (await tid(page, "header-account").count())) { await tid(page, "header-account").click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(250); }
   if (!(await l.count())) return false;
   try { await l.click({ timeout: 6000 }); } catch { return false; }
   await afterReads(page, 1500);

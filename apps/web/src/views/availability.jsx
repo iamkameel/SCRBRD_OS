@@ -184,7 +184,9 @@ export function AnswerKeys({ id, name = null, answer, onAnswer, disabled = false
     minHeight: "44px", padding: `0 ${T.space.sm}`, borderRadius: T.radius.pill, cursor: disabled ? "default" : "pointer",
     background: on ? T.surface.interactive : "transparent", color: T.content.primary,
     border: `1px solid ${on ? T.content.secondary : T.line.strong}`, ...T.role.control, fontWeight: on ? 700 : 500,
-    opacity: disabled ? 0.55 : 1, overflowWrap: "anywhere", lineHeight: 1.2,
+    opacity: disabled ? 0.55 : 1, lineHeight: 1.2,
+    // As wide as its word at the least: three to a row where they fit, and never a word in two.
+    flex: "1 1 auto",
   });
   const again = answer?.needsReconfirming === true && answer?.saidStatus;
   return (
@@ -195,7 +197,7 @@ export function AnswerKeys({ id, name = null, answer, onAnswer, disabled = false
           Still {word(answer.saidStatus)}
         </button>
       )}
-      <div role="group" aria-label={name ? `${name}'s answer` : "His answer"} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.sm }}>
+      <div role="group" aria-label={name ? `${name}'s answer` : "His answer"} style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
         {ANSWERS.map(([v, l]) => {
           const on = !answer?.needsReconfirming && answer?.status === v;
           return (

@@ -388,6 +388,9 @@ section that is empty collapses to one grey line so the first red thing is at th
    *Built 4 Dec 2026 (#446, merge b63f650d):* the Overview shows the log newest first, paged, read
    under RLS through `GET /api/platform/control-log`; roles and school names only, no person's name.
    Frozen now (1) and Clocks running (2) are not built.
+   *26 Dec 2026:* while those two hold nothing they are drawn last, and lead again the day either holds something.
+   The owner's own two switches (staying signed in, and the touch before private records) stand directly after
+   Health: Kameel could not find the first at the foot of the page.
 
 Never on it: a child's name, a concern or its count, a reason a school gave for a hide (that is the
 school's), the content of any record. The home renders no child's data, but it is complex frontend code

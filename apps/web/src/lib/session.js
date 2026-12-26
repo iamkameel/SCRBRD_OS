@@ -18,6 +18,7 @@ import { forgetAllPadCredentials } from "./padKeyStore.js";
 import { leavePush } from "./pushLeave.js";
 import { resetFeatures, resetSports } from "./features.js";
 import { resetNotifications } from "./notifications.js";
+import { showAs } from "./showAs.js";
 import { SECOND_STEP } from "@scrbrd/policy/capabilities";
 import { SECOND_STEP_EXEMPT, roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
 import { deviceId } from "./device.js";
@@ -169,6 +170,8 @@ export function signOut() {
   forgetAllPadCredentials().catch(() => {});
   // The phone's own key goes with the token (resetApi, below): at once, signal or none.
   leftDemo();
+  // The one role he had SCRBRD show is this sitting's; an ending he did not ask for keeps it, for him alone.
+  showAs(null);
   forgetPerson();
 }
 

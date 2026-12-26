@@ -282,7 +282,7 @@ group("The menu the shell draws (useMenu, which Sidebar and MobileNav both read)
   ok("a groundskeeper's has Fields and neither Competitions nor Logistics", gk.includes("fields") && !gk.includes("competitions") && !gk.includes("logistics"), gk.join());
   const ca = drawn("competitionadmin");
   ok("a competition admin's has Matches and no Competitions, Leagues, Logistics or Fields entry", ca.includes("matches") && !["competitions", "leagues", "logistics", "fields"].some((k) => ca.includes(k)), ca.join());
-  ok("the phone's dock reads the same reach (lib/homeNav.js useDock, from useNav)", /useDock/.test(readFileSync(new URL("../src/shell/Dock.jsx", import.meta.url), "utf8")) && /export function useDock[^]*?useNav\(role\)/.test(readFileSync(new URL("../src/lib/homeNav.js", import.meta.url), "utf8")) && /useMenu/.test(readFileSync(new URL("../src/shell/Sidebar.jsx", import.meta.url), "utf8")));
+  ok("the phone's dock reads the same reach (lib/homeNav.js useDock, from useShownNav, never wider than useNav)", /useDock/.test(readFileSync(new URL("../src/shell/Dock.jsx", import.meta.url), "utf8")) && /export function useDock[^]*?useShownNav\(role\)/.test(readFileSync(new URL("../src/lib/homeNav.js", import.meta.url), "utf8")) && /useMenu/.test(readFileSync(new URL("../src/shell/Sidebar.jsx", import.meta.url), "utf8")));
 }
 
 group("The home module imports nothing, so the public graph does not grow");

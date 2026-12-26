@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { signedIn } from "../../lib/api.js";
-import { profile } from "../../lib/session.js";
+import { shownAssignments } from "../../lib/showAs.js";
 import { requestCoach } from "../../lib/cockpitNav.js";
 import { busOf, isMatchDay, sideFoot, sideRows, unanswered, withSwitches } from "../../lib/cockpit.js";
 import { useFeatures } from "../../lib/features.js";
@@ -42,7 +42,7 @@ import { useCockpit, useFeed } from "./useCockpit.js";
  */
 export function MatchDayCard({ matches, onNav, only = null, skip = null }) {
   const now = useMemo(() => Date.now(), []);
-  const assignments = signedIn() ? profile()?.assignments : null;
+  const assignments = signedIn() ? shownAssignments() : null;
   // A panel whose module is switched off for this person is not drawn (lib/cockpit.js withSwitches).
   const { features } = useFeatures();
   // Folding takes one card out of the list and leaves the list as it was: the same first few and the same Later,
@@ -88,7 +88,7 @@ export function MatchDayCard({ matches, onNav, only = null, skip = null }) {
 }
 
 /** The session's own assignments, read when drawn. */
-const assignmentsOf = () => (signedIn() ? profile()?.assignments ?? null : null);
+const assignmentsOf = () => (signedIn() ? shownAssignments() : null);
 
 // A function, not a constant: the theme's tokens are read when drawn, never at import.
 const btn = () => ({ minHeight: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary,
