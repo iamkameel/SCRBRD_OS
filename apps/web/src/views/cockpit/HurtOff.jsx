@@ -136,7 +136,8 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
             }
             const nobody = r.row && !r.row.medicalHere;
             const aid = today && !!r.row?.sentence;
-            const theirs = !!r.row && !r.row.mayTakeBack && r.row.steps.some((/** @type {any} */ s) => s.id === r.row.id && s.mayUndo);
+            // Somebody else's word, by whoever picks the side: where the page stands, or a first-aider wrote it. Off, nothing here changes.
+            const theirs = !!r.row && !r.row.mayTakeBack && r.row.steps.some((/** @type {any} */ s) => s.id === r.row.id && s.mayUndo && (aid || s.firstAider));
             const mayUndo = r.row ? r.row.mayTakeBack || theirs : true;
             return (
               <li key={r.playerId} data-testid={`hurt-${r.playerId}`} data-state={r.backAt ? "back" : "off"} data-sent={!r.waiting} style={{ display: "grid", gap: T.space.sm }}>
