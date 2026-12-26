@@ -159,7 +159,7 @@ const fieldStyle = () => ({ width: "100%", minHeight: "44px", boxSizing: "border
   background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.md, color: D.textPrimary,
   fontFamily: D.body, fontSize: T.role.control.fontSize });
 
-function TextField({ label, value, onChange, type = "text", placeholder, readOnly, ...rest }) {
+export function TextField({ label, value, onChange, type = "text", placeholder, readOnly, ...rest }) {
   const id = useId();
   return (
     <div style={{ marginBottom: "14px" }}>
@@ -172,7 +172,7 @@ function TextField({ label, value, onChange, type = "text", placeholder, readOnl
   );
 }
 
-function SelectField({ label, value, onChange, options, ...rest }) {
+export function SelectField({ label, value, onChange, options, ...rest }) {
   const id = useId();
   return (
     <div style={{ marginBottom: "14px" }}>

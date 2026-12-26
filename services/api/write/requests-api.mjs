@@ -106,6 +106,17 @@ export const SCHOOL_DECIDE_STATUS = {
   already_decided: 409,
   lapsed:          409,
 };
+/**
+ * Accept, which makes the school (db/241): what cannot be done yet, and its
+ * status. Everything else it says is a field to fix, 422. `seems_here` carries
+ * the schools of much the same name, so the owner can say it is another.
+ * @type {Record<string, number>}
+ */
+export const SCHOOL_ACCEPT_STATUS = {
+  not_permitted: 403, not_confirmed: 403, pass_first: 403, own_request: 403, not_yourself: 403,
+  no_such_request: 404,
+  already_decided: 409, lapsed: 409, seems_here: 409, account_barred: 409, email_belongs_to_another_school: 409,
+};
 // The job list, as db/158's CHECK has it. Refused here too, so a typo is a
 // 422 before the database is asked.
 export const SCHOOL_ASK_JOBS = Object.freeze(["coach", "teacher", "sport", "office", "head", "parent", "other"]);
@@ -354,8 +365,8 @@ export function requestRoutes({ pool, secret, numbers }) {
     // POST /api/school-requests/:id/decide { state: "added" | "declined" }
     //
     // The platform's answer (platform.tenant.manage), once. It writes the
-    // answer, who gave it and when; adding the school itself is the existing
-    // path, by a person.
+    // answer, who gave it and when, and makes no school: "added" here says the
+    // school is on SCRBRD already. Making one is schoolAccept, below.
     schoolDecide: async (req, res) => {
       const id = String(req.params?.id ?? "");
       if (!UUID.test(id)) return res.status(404).json({ error: "no_such_request" });
@@ -372,6 +383,47 @@ export function requestRoutes({ pool, secret, numbers }) {
         return res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
       }
     },
+
+    // POST /api/school-requests/:id/accept
+    //   { name, province, phoned: true, number, officeName, officeEmail, notThese?: uuid[] }
+    //
+    // THE SCHOOL, MADE (db/241; Kameel, 26 Dec 2026). The owner alone, his
+    // phone touched just now. school_request_accept() makes the school, names
+    // its first office person through enrol_person(), answers the request and
+    // keeps who phoned; the code is issued here as the enrol route issues one,
+    // in the same transaction, and shown once. A code refused undoes all of it.
+    // A person with a sign-in of his own is given none: he signs in as he does.
+    // The same request again answers `already`, with no code: a new one is
+    // given from GET /api/platform/school-starts' list.
+    schoolAccept: async (req, res) => {
+      const id = String(req.params?.id ?? "");
+      if (!UUID.test(id)) return res.status(404).json({ error: "no_such_request" });
+      const b = req.body || {};
+      const text = (/** @type {unknown} */ v) => (typeof v === "string" ? v.slice(0, 300) : "");
+      const not = Array.isArray(b.notThese) ? b.notThese.map(String).filter((/** @type {string} */ x) => UUID.test(x)).slice(0, 50) : [];
+      try {
+        const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client, principal) => {
+          const { rows: [r] } = await client.query(`select * from school_request_accept($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::uuid[])`,
+            [String(principal.sessionId), id, text(b.name), text(b.province), b.phoned === true, text(b.number), text(b.officeName), text(b.officeEmail), not]);
+          if (!r?.ok) return { no: r?.reason ?? "refused", here: r?.here ?? null };
+          const made = { schoolId: r.school_id, schoolName: r.school_name, officeId: r.office_id, officeName: r.office_name };
+          if (r.reason === "already") return { ...made, already: true };
+          if (r.own_signin) return { ...made, ownSignin: true };
+          const { code, expiresAt } = await issueLoginCode(client, secret, { userId: r.office_id });
+          return { ...made, code, expiresAt };
+        });
+        if ("no" in out) return res.status(SCHOOL_ACCEPT_STATUS[out.no] ?? 422).json({ error: out.no, ...(out.here ? { detail: out.here } : {}) });
+        res.json(out);
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : status >= 500 ? "error" : (e.message || "error") });
+      }
+    },
+
+    // GET /api/platform/school-starts: the schools added, whose office has not signed in yet. The owner's; empty to anybody else.
+    schoolStarts: handle(async (req) => runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => ({
+      rows: (await client.query(`select * from school_starts()`)).rows.map((r) => ({ schoolId: r.school_id, schoolName: r.school_name, officeId: r.office_id, officeName: r.office_name,
+        officeEmail: r.office_email, addedAt: r.added_at, number: r.phone_number, codeUntil: r.code_until, ownSignin: r.own_signin })) }))),
 
     // POST /api/requests/:id/decide { grant: boolean, note?, playerId?, teamCode?, teamCodes?, formOnFile?, formSignedBy?, formSignedOn? }
     //
