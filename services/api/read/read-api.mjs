@@ -584,11 +584,17 @@ export const READ_QUERIES = {
    * HURT, OFF THE FIELD (db/226): what stands, when, and off or back on, to the school's medical staff (their list),
    * his own family, whoever picks that side, and the person who ends it where the school has nobody medical. The
    * function decides who and what each may do; nobody else gets a row. No diagnosis is held, so none comes back.
+   * `steps` (db/239): what was tapped about him, when, and who tapped it, the first-aider by name; one taken back is
+   * there and says so. `sentence`: the school's own on a knock to the head, where its first-aider page stands.
    */
   hurt_off: {
     text: `select id, match_id, player_id, school_id, name, team_code, off_at, back_at,
-                  medical_here, may_look, may_take_back, may_close, closes, parents_told
-             from hurt_off_list($1::uuid)`,
+                  medical_here, may_look, may_take_back, may_close, closes, parents_told, s.steps, s.sentence
+             from hurt_off_list($1::uuid)
+             left join (select hurt_id, max(sentence) as sentence,
+                               jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'at', at, 'who', who, 'firstAider', first_aider,
+                                                            'undoneAt', undone_at, 'undoneWho', undone_who, 'mayUndo', may_undo) order by at) as steps
+                          from hurt_off_steps($1::uuid) group by hurt_id) s on s.hurt_id = hurt_off_list.id`,
     params: (q) => [uuidParam(q, "matchId", false)],
     noStore: true,
   },

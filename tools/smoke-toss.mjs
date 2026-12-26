@@ -350,6 +350,8 @@ try {
                                           "school_official", "fixture_day_call",
                                           // db/226: a boy who came off hurt, by its own four functions alone.
                                           "hurt_off",
+                                          // db/239, a first-aider for one match: his line, what was tapped, and the page the DSO signed.
+                                          "match_first_aider", "hurt_off_step", "safeguarding_register",
                                           // db/230: an email address put right, and from what: its own functions and the audit log's.
                                           "account_address_change",
                                           // db/232: a child's identity number, sealed, and who used it: db/232's definers alone.

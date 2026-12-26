@@ -212,7 +212,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 /** Does his line's certificate cover this match: his record's, or the one held on the line until it joins it? */
 CREATE OR REPLACE FUNCTION first_aider_certified(p_line uuid) RETURNS boolean AS $$
   SELECT first_aid_certified(l.person_id, l.school_id, h.first_day, h.last_day)
-      OR (l.put_on_by IS DISTINCT FROM l.person_id AND l.cert_issued <= h.first_day AND l.cert_expires >= h.last_day)
+      OR (l.put_on_by IS DISTINCT FROM l.person_id AND coalesce(l.cert_issued <= h.first_day AND l.cert_expires >= h.last_day, false))
     FROM match_first_aider l CROSS JOIN LATERAL first_aid_hours(l.match_id, now()) h WHERE l.id = p_line
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -565,7 +565,7 @@ END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION first_aider_put_on(p_match uuid, p_school uuid, p_name text, p_email text, p_adult boolean,
                                               p_reference text, p_issued date, p_expires date, p_seen boolean) RETURNS TABLE (code text, line_id uuid) AS $$
 DECLARE
-  m match%ROWTYPE; hrs record; v_code text; v_person uuid; v_id uuid; o match_first_aider%ROWTYPE; c record;
+  m match%ROWTYPE; hrs record; v_code text; v_person uuid; v_id uuid; o match_first_aider%ROWTYPE; c match_first_aider%ROWTYPE;
   v_name text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
   v_email text := lower(btrim(coalesce(p_email, '')));
   v_ref text := nullif(btrim(coalesce(p_reference, '')), '');
@@ -601,16 +601,16 @@ BEGIN
 
   IF v_person IS NULL THEN
     -- Seen already for another match of this school's.
-    SELECT x.cert_reference, x.cert_issued, x.cert_expires INTO c FROM match_first_aider x
+    SELECT x.* INTO c FROM match_first_aider x
      WHERE x.school_id = p_school AND x.email = v_email AND x.person_id IS NULL AND x.taken_off_how IS DISTINCT FROM 'safeguarding'
        AND x.cert_issued <= hrs.first_day AND x.cert_expires >= hrs.last_day ORDER BY x.cert_expires DESC LIMIT 1;
   END IF;
-  IF (v_person IS NOT NULL AND NOT first_aid_certified(v_person, p_school, hrs.first_day, hrs.last_day)) OR (v_person IS NULL AND NOT FOUND) THEN
+  IF (v_person IS NOT NULL AND NOT first_aid_certified(v_person, p_school, hrs.first_day, hrs.last_day)) OR (v_person IS NULL AND c.id IS NULL) THEN
     v_code := CASE WHEN v_ref IS NULL OR p_issued IS NULL OR p_expires IS NULL OR p_seen IS NOT TRUE THEN 'certificate_needed'
                    WHEN length(v_ref) NOT BETWEEN 3 AND 60 OR p_issued > sa_today() OR p_expires <= p_issued OR p_expires > p_issued + 1827 THEN 'certificate_dates'
                    WHEN p_expires < hrs.last_day OR p_issued > hrs.first_day THEN 'certificate_short' END;
     IF v_code IS NOT NULL THEN RETURN QUERY SELECT v_code, NULL::uuid; RETURN; END IF;
-    SELECT v_ref AS cert_reference, p_issued AS cert_issued, p_expires AS cert_expires INTO c;
+    c.cert_reference := v_ref; c.cert_issued := p_issued; c.cert_expires := p_expires;
     IF v_person IS NOT NULL THEN
       INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on) VALUES (v_person, p_school, 'first_aid', v_ref, p_issued, p_expires);
     END IF;

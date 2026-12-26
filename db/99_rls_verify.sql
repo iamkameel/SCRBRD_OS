@@ -17257,6 +17257,9 @@ BEGIN
          -- guardian_link_mark_keeper(), and the week's three guardian_links_reader(): each is that office
          -- question or safeguarding_reader(), so the gate closes all seven. §196 (mark), (hidden), (unread) and (week) prove them.
          || 'family_register_claim(uuid,date,bytea,text),family_register_line(uuid),family_register_redact_due(uuid),family_register_rows(uuid,text),'
+         -- db/239: his screen and leaving it are his own line's, by account. Opened, first_aider_at() asks person_is_pupil()
+         -- of him each time (first_aider_barred()); a pupil is never put on. §219 (barred) and (hours) prove both.
+         || 'first_aid_sheet(uuid),first_aider_take_off(uuid),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
          -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
@@ -30295,6 +30298,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
      'hurt_off_carers:bbc33d3c920229db2c6f602042d01ed5 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
+    ('internal', 'Whether an adult may not be first-aider for a match, yes or no, for four doors that say who asks; and the sending of what a tap or the DSO''s page tells (db/239). Neither answers a caller.',
+     'first_aider_barred:34a2dfe8d85c30802eccdfcd03aec7be first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:9b59258f5a542d9094e18414d5021352
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -31346,6 +31351,65 @@ BEGIN
 EXCEPTION WHEN insufficient_privilege THEN RETURN 'refused';
 END $$ LANGUAGE plpgsql;
 -- └── db/235 (section 215) helpers ─────────────────────────────────────────
+
+-- ┌── db/239 (section 219) helpers ──────────────────────────────────────
+-- A first-aider for one match. Its people are §190's kind (every tag here starting fa); each asks as the person named.
+CREATE OR REPLACE FUNCTION _v239_page(p_tag text, p_school uuid, p_agree boolean, p_words text DEFAULT 'He does not go back on, and a doctor sees him.', p_day timestamptz DEFAULT now()) RETURNS text AS $$
+  SELECT _as(_v212_id(p_tag)); SELECT first_aid_page_answer(p_school, extract(year FROM sa_date(p_day))::text, 1, p_agree, p_words)
+$$ LANGUAGE sql;
+/** Put one on: `p_cert` is "from to" in days from today, or NULL where none is typed. */
+CREATE OR REPLACE FUNCTION _v239_on(p_tag text, p_match uuid, p_school uuid, p_who text, p_cert text DEFAULT NULL, p_seen boolean DEFAULT true) RETURNS text AS $$
+  SELECT _as(_v212_id(p_tag));
+  SELECT r.code FROM first_aider_put_on(p_match, p_school, 'V212 ' || initcap(p_who), 'v212.' || p_who || '@example.invalid', true,
+    CASE WHEN p_cert IS NOT NULL THEN 'FA-' || p_who END, sa_today() + split_part(p_cert, ' ', 1)::int, sa_today() + split_part(p_cert, ' ', 2)::int, p_seen) r
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v239_line(p_match uuid, p_school uuid) RETURNS uuid AS $$
+  SELECT l.id FROM match_first_aider l WHERE l.match_id = p_match AND l.school_id = p_school AND l.taken_off_at IS NULL
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v239_off(p_tag text, p_line uuid) RETURNS text AS $$ SELECT _as(_v212_id(p_tag)); SELECT first_aider_take_off(p_line) $$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v239_say(p_tag text, p_match uuid, p_boy uuid, p_word text, p_ago interval DEFAULT '0', p_key uuid DEFAULT gen_random_uuid()) RETURNS text AS $$
+  SELECT _as(_v212_id(p_tag)); SELECT r.code FROM first_aid_say(p_key, p_match, p_boy, p_word, (extract(epoch FROM p_ago) * 1000)::bigint) r
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v239_undo(p_tag text, p_step uuid, p_ago interval DEFAULT '0') RETURNS text AS $$
+  SELECT _as(_v212_id(p_tag)); SELECT first_aid_take_back(p_step, (extract(epoch FROM p_ago) * 1000)::bigint)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v239_hours(p_match uuid, p_at timestamptz) RETURNS TABLE (opens timestamptz, closes timestamptz) AS $$ SELECT h.opens, h.closes FROM first_aid_hours(p_match, p_at) h $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** His screen, in a word: closed, asked (he has not said he understands), or how many names, with his school's hurt boys and the state on his own list. */
+CREATE OR REPLACE FUNCTION _v239_screen(p_tag text, p_match uuid) RETURNS text AS $$
+DECLARE j jsonb;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  j := first_aid_sheet(p_match);
+  RETURN CASE WHEN j IS NULL THEN 'closed' WHEN NOT (j ->> 'understood')::boolean THEN 'asked' || CASE WHEN j ? 'sides' THEN ' names' ELSE '' END
+              ELSE (SELECT sum(jsonb_array_length(x -> 'boys')) FROM jsonb_array_elements(j -> 'sides') x) || ' names ' || jsonb_array_length(j -> 'hurt') || ' hurt' END
+         || coalesce('/' || (SELECT string_agg(f.state, '+' ORDER BY f.starts_at) FROM my_first_aid() f WHERE f.match_id = p_match), '');
+END $$ LANGUAGE plpgsql;
+/** Who holds a notice with this title since the last count, by tag, each as many times as he holds it. A DSO's names no boy, or says so here. */
+CREATE OR REPLACE FUNCTION _v239_told(p_title text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  SELECT string_agg(split_part(split_part(u.email, '@', 1), '.', 2) || CASE WHEN n.subject_person_id IS NULL AND n.body ILIKE '%V219%' THEN '!named' ELSE '' END, ' ' ORDER BY u.email) INTO v
+    FROM notification n JOIN app_user u ON u.id = n.recipient_id WHERE n.title = p_title AND u.email ~ '^v212[.]p?fa';
+  DELETE FROM notification n USING app_user u WHERE u.id = n.recipient_id AND n.title = p_title AND u.email ~ '^v212[.]p?fa';
+  RETURN coalesce(v, 'nobody');
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v239_body(p_title text, p_tag text) RETURNS text AS $$
+  SELECT n.body FROM notification n WHERE n.title = p_title AND n.recipient_id = _v212_id(p_tag) ORDER BY n.published_at DESC LIMIT 1
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The steps of a boy's records that stand, in order. */
+CREATE OR REPLACE FUNCTION _v239_steps(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(s.kind, ' ' ORDER BY s.at, s.received_at), '') || ' of ' || (SELECT count(*) FROM hurt_off h WHERE h.player_id = p_boy AND h.ended_at IS NULL)
+    FROM hurt_off_step s JOIN hurt_off h ON h.id = s.hurt_id WHERE h.player_id = p_boy AND s.undone_at IS NULL
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v239_step(p_boy uuid, p_kind text) RETURNS uuid AS $$
+  SELECT s.id FROM hurt_off_step s JOIN hurt_off h ON h.id = s.hurt_id WHERE h.player_id = p_boy AND s.kind = p_kind AND s.undone_at IS NULL ORDER BY s.at DESC LIMIT 1
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The steps as a reader of the record has them, and how many he may take back. */
+CREATE OR REPLACE FUNCTION _v239_reads(p_tag text, p_match uuid) RETURNS text AS $$
+  SELECT _as(_v212_id(p_tag));
+  SELECT count(*) || ' steps ' || count(*) FILTER (WHERE s.may_undo) || ' undo' || CASE WHEN bool_or(s.first_aider) THEN ' by ' || max(s.who) FILTER (WHERE s.first_aider) ELSE '' END FROM hurt_off_steps(p_match) s
+$$ LANGUAGE sql;
+-- └── db/239 (section 219) helpers ──────────────────────────────────────
 
 -- ┌── db/222 (section 202) helpers ──────────────────────────────────────
 -- Umpires and a scorer on a match. Its people are §190's kind (_v212_role(), every tag
@@ -36114,7 +36178,9 @@ BEGIN
     -- fixture_ground_name, trip_driver_name, trip_manifest_state (db/229): each refused outright
     -- under pad scope before it asks (NOT app_pad_scoped()); one name, one name, a word and two
     -- counts, and no write. §209 (ground), (driver), (list) and (pad).
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,fixture_ground_name,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
+    -- first_aid_send (db/239): writes the word on a notice about a first-aider that names no boy; it asks nothing, and is
+    -- the owner's own to call.
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,first_aid_send,fixture_ground_name,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
                              || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_driver_name,trip_fixture_driver_only,trip_manifest_state',
@@ -75615,6 +75681,220 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/235 (section 215) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§219 A first-aider, for one match (db/239)');
+  --   (page)   nothing before the school's own safeguarding officer agrees, with a sentence; hers alone to give, for one season, and to take back at once
+  --   (on)     put on by the school's keeper, never himself; the principal only where there is no second keeper; one for each school
+  --   (barred) a pupil, a disabled or suspended adult, the umpire, an ended, pending or marked link to a boy on either sheet: one answer for all
+  --   (cert)   no certificate, a short one, one run out by the match or on its last day, withdrawn, seen by another school or by himself: refused, or shut
+  --   (joins)  one seen before he has an account is held on his line, and joins his record at his first sign-in, with the name of who saw it
+  --   (hours)  two hours before to two hours after, each day; nothing before, after, on another match, once off, once moved, or under support
+  --   (one)    one record of a boy whoever says it first; a resend is one row; off, on, off again are three steps
+  --   (told)   who hears each step, once; the safeguarding officer without a name; nobody before "yes"
+  --   (head)   back on after a knock to the head is told once for each return, whichever tap arrives first
+  --   (undo)   a tap taken back is told once to each person who was told; whoever picks the side takes back the first-aider's word; nobody else
+  --   (reads)  a visiting boy writes nothing; a team-mate, the other school, the scorer and the tables themselves read nothing
+  DECLARE
+    sch uuid; oth uuid; m uuid; m2 uuid; two_day uuid; one uuid; two uuid; three uuid; lad uuid; ln uuid; k uuid; s uuid; v text; w text; r record; n int;
+    TOO constant text := 'V212 Faaid';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V239 Home', 'v212-fa'), (gen_random_uuid(), 'V239 Away', 'v212-fav'), (gen_random_uuid(), 'V239 Elsewhere', 'v212-fax')$q$);
+    sch := _v212_school('fa'); oth := _v212_school('fav');
+    PERFORM _v212_role('fdos', 'directorofsport', oth);                     -- who verified the links
+    PERFORM _v212_role('fadir', 'directorofsport', sch), _v212_role('faadm', 'sportsadmin', sch), _v212_role('faprin', 'principal', sch), _v212_role('facoach', 'coach', sch), _v212_role('fanurse', 'medical', sch),
+            _v212_role('fascorer', 'scorer', sch), _v212_role('favcoach', 'coach', oth), _v212_role('favprin', 'principal', oth);
+    PERFORM _v235_staff('faman', 'teammanager', sch, '1XI'), _v235_staff('faasst', 'assistantcoach', sch, '1XI'), _v235_staff('faother', 'coach', sch, '2XI');
+    PERFORM _v212_role('fadso', 'dso', sch, _v212_id('faprin')), _v212_role('favdso', 'dso', oth, _v212_id('favprin'));
+    one := _v219_boy('faone', sch, '1XI'); two := _v219_boy('fatwo', sch, '1XI'); three := _v219_boy('fathree', sch, '1XI'); lad := _v219_boy('falad', oth, '1XI');
+    PERFORM _v235_staff('faboy', 'player', sch, '1XI'); PERFORM _v212_role('faaid', 'fitness', _v212_school('fax')), _v212_role('famum', 'guardian', oth), _v212_role('faump', 'official', oth), _v212_role('faoff', 'fitness', oth), _v212_role('fasus', 'official', oth);
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
+      (%1$L, ''1XI'', %2$L, ''1XI'', ''V239 Away'', now() - interval ''1 hour'', ''cricket'', ''T20'', 20, ''scheduled''),
+      (%1$L, ''1XI'', NULL, NULL, ''V239 Later'', now() + interval ''3 days'', ''cricket'', ''T20'', 20, ''scheduled''),
+      (%1$L, ''1XI'', NULL, NULL, ''V239 Long'', (sa_today() + 10)::timestamp AT TIME ZONE ''Africa/Johannesburg'' + interval ''10 hours'', ''cricket'', ''Two-day'', NULL, ''scheduled'')', sch, oth));
+    m := _v212_sql(format('SELECT id FROM match WHERE away_school_id = %L', oth))::uuid; m2 := _v212_sql('SELECT id FROM match WHERE opponent = ''V239 Later''')::uuid; two_day := _v212_sql('SELECT id FROM match WHERE opponent = ''V239 Long''')::uuid;
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%1$L, %2$L, ''home''), (%1$L, %3$L, ''home''), (%1$L, %4$L, ''home''), (%1$L, %5$L, ''away'')', m, one, two, three, lad));
+
+    -- (page)
+    PERFORM _assert(_v239_on('fadir', m, sch, 'faaid', '-10 300') = 'page_not_agreed' AND _v239_on('fadir', m, sch, 'faaid', '-10 300') = 'page_not_agreed' AND _v239_told('A page to read: first-aiders') = 'fadso', '§219 (page): put on before she agreed, or she was not asked');
+    PERFORM _assert(_v239_page('fadso', sch, true, 'Too short') = 'sentence_required' AND _v239_page('fadso', sch, true, NULL) = 'sentence_required', '§219 (page): agreed without a sentence');
+    PERFORM _assert(_v239_page('fadir', sch, true) = 'not_permitted' AND _v239_page('faprin', sch, true) = 'not_permitted' AND _v239_page('favdso', sch, true) = 'not_permitted' AND _v239_page('fadso', oth, true) = 'not_permitted', '§219 (page): signed by somebody who is not this school''s officer');
+    PERFORM _as(_v212_id('fadso')); PERFORM _assert(first_aid_page_answer(sch, '2001', 1, true, 'He does not go back on today.') = 'season_invalid' AND first_aid_page_answer(sch, extract(year FROM sa_today())::text, 9, true, 'He does not go back on today.') = 'page_changed', '§219 (page): another season, or another page');
+    PERFORM _assert(_v239_page('fadso', sch, false) = 'done' AND _v239_told('First-aiders: not agreed') = 'faadm fadir' AND _v239_on('fadir', m, sch, 'faaid', '-10 300') = 'page_not_agreed' AND _v239_told('A page to read: first-aiders') = 'nobody', '§219 (page): refused, and asked again');
+    PERFORM _assert(_v239_page('fadso', sch, true) = 'done' AND _v239_told('First-aiders: agreed') = 'faadm fadir', '§219 (page): agreed');
+    IF extract(year FROM sa_date(now() + interval '10 days')) <> extract(year FROM sa_today()) THEN
+      PERFORM _assert(_v239_on('fadir', two_day, sch, 'faaid', '-10 300') = 'page_not_agreed' AND _v239_page('fadso', sch, true, p_day => now() + interval '10 days') = 'done', '§219 (page): one season''s yes is not the next''s');
+    END IF;
+    PERFORM _v212_do('UPDATE safeguarding_register SET signed_at = signed_at - interval ''2 days'' WHERE agreed AND withdrawn_at IS NULL');
+    PERFORM _as(_v212_id('facoach')); PERFORM _assert(first_aid_page(sch) IS NULL AND first_aiders_sheet(m) IS NULL, '§219 (page): the coach reads the page, or who may be put on');
+
+    -- (on)
+    PERFORM _assert(_v239_on('facoach', m, sch, 'faaid', '-10 300') = 'not_permitted' AND _v239_on('faprin', m, sch, 'faaid', '-10 300') = 'not_permitted' AND _v239_on('fadir', m, oth, 'faaid', '-10 300') = 'not_permitted' AND _v239_on('fdos', m, sch, 'faaid', '-10 300') = 'not_permitted' AND _v239_on('fadso', m, sch, 'faaid', '-10 300') = 'not_permitted', '§219 (on): somebody who may not put one on');
+    PERFORM _assert(_v239_on('fadir', m, sch, 'fadir', '-10 300') = 'cannot' AND _v239_on('fdos', m, oth, 'faaid', '-10 300') = 'page_not_agreed', '§219 (on): himself, or a school whose page is not agreed');
+
+    -- (barred)
+    PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, appointed_by) VALUES (%L, %L, ''umpire'', ''V212 Faump'', %L, %L)', m, sch, _v212_id('faump'), _v212_id('fadir')));
+    PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('faoff')));
+    PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, appointed_by) VALUES (%L, %L, ''umpire'', ''V212 Fasus'', %L, %L)', m2, sch, _v212_id('fasus'), _v212_id('fadir')));
+    PERFORM _v212_do(format('INSERT INTO duty_suspension (duty_id, assignment_id, school_id, suspended_by, reason) SELECT o.id, a.id, %L, %L, ''v239'' FROM match_official o JOIN role_assignment a ON a.person_id = o.person_id WHERE o.match_id = %L', sch, _v212_id('fadir'), m2));
+    FOREACH v IN ARRAY ARRAY['faboy', 'faoff', 'faump', 'fasus'] LOOP
+      PERFORM _assert(_v239_on('fadir', m, sch, v, '-10 300') = 'cannot', format('§219 (barred): %s was put on: %s', v, _v239_on('fadir', m, sch, v, '-10 300')));
+    END LOOP;
+    -- Her link to the visitors' boy: rejected, ended, pending, and the boy marked; then standing.
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, verification_state) SELECT a.id, %L, ''pending'' FROM role_assignment a WHERE a.person_id = %L', lad, _v212_id('famum')));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'famum', '-10 300') = 'cannot', '§219 (barred): a pending link');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''verified'', verified_by = %L, verified_at = now(), consent_state = ''granted'', consent_version = ''popia-2026-01'', consent_at = now(), valid_from = sa_today() - 9, valid_until = sa_today() - 1 WHERE player_id = %L AND assignment_id IN (SELECT id FROM role_assignment WHERE person_id = %L)', _v212_id('fdos'), lad, _v212_id('famum')));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'famum', '-10 300') = 'cannot', '§219 (barred): an ended link');
+    PERFORM _v212_do(format('UPDATE assignment_subject SET valid_until = NULL WHERE player_id = %L', lad));
+    PERFORM _v212_do(format('INSERT INTO guardian_link_mark (player_id, set_on, set_by) VALUES (%L, sa_today(), %L)', lad, _v212_id('fdos')));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'famum', '-10 300') = 'cannot', '§219 (barred): a marked link');
+    PERFORM _v212_do(format('DELETE FROM guardian_link_mark WHERE player_id = %L', lad));
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM match_first_aider WHERE email LIKE ''v212.%''') = '0' AND _v212_sql(format('SELECT count(*) FROM adult_clearance WHERE school_id = %L', sch)) = '0', '§219 (barred): a refusal left a row');
+
+    -- (cert)
+    PERFORM _assert(_v239_on('fadir', m, sch, 'faaid') = 'certificate_needed' AND _v239_on('fadir', m, sch, 'faaid', '-10 300', false) = 'certificate_needed' AND _v239_on('fadir', m, sch, 'faaid', '-300 -2') = 'certificate_short' AND _v239_on('fadir', two_day, sch, 'faaid', '-300 10') = 'certificate_short'
+      AND _v239_on('fadir', m, sch, 'faaid', '-10 2000') = 'certificate_dates' AND _v239_on('fadir', m, sch, 'faaid', '5 100') = 'certificate_dates', '§219 (cert): none, not seen, run out, run out on the second day, six years, or not issued yet');
+    -- Another school saw it; and one with nobody's name on it.
+    PERFORM _as(NULL); PERFORM _v212_do(format('SELECT set_config(''app.user_id'', %L, true)', _v212_id('fdos')));
+    PERFORM _v212_do(format('INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on) VALUES (%L, %L, ''first_aid'', ''FA-OTHER'', sa_today() - 5, sa_today() + 300)', _v212_id('faaid'), oth));
+    PERFORM set_config('app.user_id', '', true); PERFORM _v212_do(format('INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on) VALUES (%L, %L, ''first_aid'', ''FA-NOBODY'', sa_today() - 5, sa_today() + 300)', _v212_id('faaid'), sch));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'faaid') = 'certificate_needed', '§219 (cert): one another school saw, or one nobody says he saw');
+    PERFORM set_config('app.user_id', '', true); PERFORM _v212_do(format('INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on, verified_by, verified_at) VALUES (%L, %L, ''first_aid'', ''FA-OWN'', sa_today() - 5, sa_today() + 300, %1$L, now())', _v212_id('faaid'), sch));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'faaid') = 'certificate_needed', '§219 (cert): one he recorded himself');
+    PERFORM _v212_do(format('DELETE FROM adult_clearance WHERE school_id = %L', sch));
+    PERFORM _assert(_v239_on('fadir', m, sch, 'faaid', '-10 300') = 'done' AND _v212_sql(format('SELECT string_agg(reference || '' '' || (verified_by = %L), '','') FROM adult_clearance WHERE school_id = %L', _v212_id('fadir'), sch)) = 'FA-faaid true', '§219 (cert): recorded and seen');
+    PERFORM _assert(_v239_told('A first-aider is down') = 'fadso' AND _v239_on('faadm', m, sch, 'famum', '-10 300') = 'already_down' AND _v239_on('faadm', m2, sch, 'faaid') = 'done', '§219 (on): told, one for the school, and the certificate asked for once');
+    PERFORM _v239_told('A first-aider is down');
+    ln := _v239_line(m, sch);
+    PERFORM _v212_do('UPDATE match_first_aider SET put_on_at = put_on_at - interval ''1 day''');
+
+    -- (hours)
+    PERFORM _assert(_v239_screen('faaid', m) = 'asked/open' AND _v239_say('faaid', m, one, 'off') = 'not_permitted', format('§219 (hours): names, or a tap, before "I understand": %s', _v239_screen('faaid', m)));
+    PERFORM _as(_v212_id('famum')); PERFORM _assert(NOT first_aid_understood(ln), '§219 (hours): somebody else understood for him');
+    PERFORM _as(_v212_id('faaid')); PERFORM _assert(first_aid_understood(ln), '§219 (hours): he understood');
+    PERFORM _assert(_v239_screen('faaid', m) = '4 names 0 hurt/open' AND _v239_screen('faaid', m2) = 'closed/before' AND _v239_screen('facoach', m) = 'closed' AND _v239_screen('famum', m) = 'closed', format('§219 (hours): %s, the later match %s', _v239_screen('faaid', m), _v239_screen('faaid', m2)));
+    FOR r IN SELECT * FROM (VALUES ('121 minutes', 'closed/before'), ('119 minutes', '4 names 0 hurt/open'), ('-299 minutes', '4 names 0 hurt/open'), ('-301 minutes', 'closed/ended')) x(starts, reads) LOOP
+      PERFORM _v212_do(format('UPDATE match SET starts_at = now() + interval %L WHERE id = %L', r.starts, m)); PERFORM _v212_do(format('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)'));
+      PERFORM _assert(_v239_screen('faaid', m) = r.reads, format('§219 (hours): a start %s from now reads %s', r.starts, _v239_screen('faaid', m)));
+    END LOOP;
+    -- After them a tap made inside them still arrives; one made outside does not.
+    PERFORM _assert(_v239_say('faaid', m, one, 'off') = 'not_permitted' AND _v239_say('faaid', m, one, 'off', '2 hours') = 'done' AND _v239_steps(one) = 'off of 1', '§219 (hours): kept on the phone');
+    PERFORM _v212_do(format('DELETE FROM hurt_off WHERE match_id = %L', m)); PERFORM _v212_do('DELETE FROM notification WHERE title = ''Hurt, off the field''');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''1 hour'' WHERE id = %L', m)); PERFORM _v212_do('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)');
+    PERFORM _assert((SELECT string_agg(to_char(h.opens AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') || '-' || to_char(h.closes AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI'), ' ' ORDER BY d.n)
+                       FROM generate_series(0, 1) d(n), LATERAL _v239_hours(two_day, ((sa_today() + 10 + d.n)::timestamp AT TIME ZONE 'Africa/Johannesburg') + interval '9 hours') h) = '08:00-00:00 08:00-00:00', '§219 (hours): each day of a two-day match, and nothing overnight');
+    FOR r IN SELECT * FROM (VALUES
+        ('off the day he was asked for', 'UPDATE match_first_aider SET for_day = for_day - 7 WHERE id = $1', 'UPDATE match_first_aider SET for_day = for_day + 7 WHERE id = $1'),
+        ('taken off', 'UPDATE match_first_aider SET taken_off_at = now(), taken_off_by = put_on_by, taken_off_how = ''school'' WHERE id = $1', 'UPDATE match_first_aider SET taken_off_at = NULL, taken_off_by = NULL, taken_off_how = NULL WHERE id = $1'),
+        ('the match postponed', 'UPDATE match SET status = ''postponed'' WHERE id = (SELECT match_id FROM match_first_aider WHERE id = $1)', 'UPDATE match SET status = ''scheduled'', starts_at = starts_at - interval ''1 second'' WHERE id = (SELECT match_id FROM match_first_aider WHERE id = $1)'),
+        ('an ended link since', 'UPDATE assignment_subject SET valid_until = sa_today() - 1, assignment_id = (SELECT a.id FROM role_assignment a, match_first_aider l WHERE l.id = $1 AND a.person_id = l.person_id) WHERE id = (SELECT g.id FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id JOIN app_user u ON u.id = a.person_id WHERE u.email = ''v212.famum@example.invalid'')',
+                                'UPDATE assignment_subject SET valid_until = NULL, assignment_id = (SELECT a.id FROM role_assignment a JOIN app_user u ON u.id = a.person_id WHERE u.email = ''v212.famum@example.invalid'') WHERE assignment_id = (SELECT a.id FROM role_assignment a, match_first_aider l WHERE l.id = $1 AND a.person_id = l.person_id)'),
+        ('the certificate withdrawn', 'UPDATE adult_clearance SET revoked_at = now(), revoked_reason = ''not his'' WHERE reference = ''FA-faaid'' AND $1 IS NOT NULL', 'INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on, verified_by, verified_at) SELECT person_id, school_id, ''first_aid'', ''FA-again'', sa_today() - 9, sa_today() + 300, put_on_by, now() FROM match_first_aider WHERE id = $1'),
+        ('a certificate that ran out before the match', 'WITH u AS (UPDATE adult_clearance SET revoked_at = now(), revoked_reason = ''v239'' WHERE reference = ''FA-again'' RETURNING person_id, school_id) INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on, verified_by, verified_at) SELECT u.person_id, u.school_id, ''first_aid'', ''FA-short'', sa_today() - 99, sa_today() - 2, l.put_on_by, now() FROM u, match_first_aider l WHERE l.id = $1',
+                                'INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on, verified_by, verified_at) SELECT person_id, school_id, ''first_aid'', ''FA-longer'', sa_today() - 9, sa_today() + 300, put_on_by, now() FROM match_first_aider WHERE id = $1'),
+        ('Injuries switched off', 'INSERT INTO feature_suppression (key, school_id) SELECT ''injuries'', school_id FROM match_first_aider WHERE id = $1', 'DELETE FROM feature_suppression WHERE key = ''injuries'' AND school_id = (SELECT school_id FROM match_first_aider WHERE id = $1)')
+      ) x(what, does, undoes) LOOP
+      PERFORM set_config('app.user_id', '', true); PERFORM _v212_do(replace(r.does, '$1', quote_literal(ln)));
+      v := _v239_screen('faaid', m); w := _v239_say('faaid', m, one, 'off');
+      PERFORM _assert(v LIKE 'closed/%' AND w = 'not_permitted', format('§219 (hours): %s: his screen reads %s, and his tap is %s', r.what, v, w));
+      PERFORM set_config('app.user_id', '', true); PERFORM _v212_do(replace(r.undoes, '$1', quote_literal(ln)));
+      PERFORM _assert(_v239_screen('faaid', m) = '4 names 0 hurt/open', format('§219 (hours): and put right, %s, it reads %s', r.what, _v239_screen('faaid', m)));
+    END LOOP;
+    PERFORM _assert(_v239_told('No first-aider now') = 'faadm facoach fadir faman', '§219 (cert): a certificate that no longer covers the match is told once, to the keepers and the side');
+    -- She takes the page back: shut at once. And says yes again.
+    PERFORM _assert(_v239_page('fadso', sch, false) = 'done' AND _v239_screen('faaid', m) LIKE 'closed/%' AND _v239_say('faaid', m, one, 'off') = 'not_permitted', '§219 (page): taken back, at once');
+    PERFORM _assert(_v239_page('fadso', sch, true) = 'done', '§219 (page): and given again'); PERFORM _v212_do('UPDATE safeguarding_register SET signed_at = signed_at - interval ''2 days'' WHERE agreed AND withdrawn_at IS NULL');
+    PERFORM _v239_told('First-aiders: not agreed'), _v239_told('First-aiders: agreed');
+
+    -- (told), (one)
+    k := gen_random_uuid();
+    PERFORM _assert(_v239_say('faaid', m, one, 'not_off') = 'done' AND _v239_steps(one) = ' of 0' AND _v239_say('faaid', m, one, 'off', '9 minutes', k) = 'done' AND _v239_say('faaid', m, one, 'off', '9 minutes', k) = 'already', '§219 (one): "no", then off, and sent again');
+    PERFORM _assert(_v239_body('Hurt, off the field', 'facoach') LIKE 'V219 Faone came off hurt at __:__. The first-aider, V212 Faaid, is with him. Stay in sight, or send an adult.' AND _v239_told('Hurt, off the field') = 'facoach faman fanurse pfaone', '§219 (told): off');
+    PERFORM _assert(_v226_say('facoach', m, one, 'off') = 'already' AND _v239_steps(one) = 'off of 1' AND _v239_screen('faaid', m) = '4 names 1 hurt/open', '§219 (one): the coach after him is a second record');
+    PERFORM _assert(_v226_say('facoach', m, two, 'off', '9 minutes') = 'done' AND _v239_say('faaid', m, two, 'off', '8 minutes') = 'already' AND _v239_steps(two) = 'off of 1' AND _v239_say('faaid', m, two, 'aid_given', '8 minutes') = 'done' AND _v239_say('faman', m, two, 'aid_given', '7 minutes') = 'already', '§219 (one): he after the coach');
+    PERFORM _v239_told('Hurt, off the field');
+    PERFORM _assert(_v239_say('faaid', m, one, 'not_ambulance') = 'done' AND _v239_told('An ambulance was called') = 'nobody' AND _v239_steps(one) = 'off of 1', '§219 (told): an ambulance told before the yes');
+    PERFORM _assert(_v239_say('faaid', m, one, 'ambulance', '6 minutes') = 'done', '§219 (told): the ambulance');
+    PERFORM _assert(_v239_body('An ambulance was called', 'pfaone') LIKE 'An ambulance was called for V219 Faone at __:__. Ring V212 Facoach at the ground.' AND _v239_body('An ambulance was called', 'fadso') = 'An ambulance was called for a boy at a school match today. Open SCRBRD.'
+      AND _v239_told('An ambulance was called') = 'facoach fadir fadso faman fanurse pfaone', '§219 (told): the ambulance, and to whom');
+    PERFORM _assert(_v239_say('faaid', m, one, 'parent_rung', '5 minutes') = 'done' AND _v239_say('faaid', m, one, 'with_parent', '4 minutes') = 'done' AND _v239_told('Left with his parent') = 'facoach faman fanurse', '§219 (told): with his parent');
+    PERFORM _assert(_v239_say('facoach', m, one, 'hospital', '3 minutes') = 'done' AND _v239_told('Gone to hospital') = 'fadir fadso faman fanurse pfaone', '§219 (told): the coach''s own tap');
+    -- three goings: off, on, off again
+    PERFORM _assert(_v226_say('facoach', m, two, 'back_on', '5 minutes') = 'done' AND _v226_say('facoach', m, two, 'off') = 'done' AND _v239_steps(two) = 'off aid_given back_on off of 1' AND _v239_say('faaid', m, two, 'aid_given') = 'done', format('§219 (one): off, on and off again by the coach: %s', _v239_steps(two)));
+    PERFORM _assert(_v239_say('faaid', m, one, 'back_on', '2 minutes') = 'done' AND _v239_say('faaid', m, one, 'off', '1 minute') = 'done' AND _v239_steps(one) = 'off ambulance parent_rung with_parent hospital back_on off of 1' AND (_v226_row(one)).back_at IS NULL, format('§219 (one): and by him: %s', _v239_steps(one)));
+    PERFORM _v239_told('Hurt, off the field'), _v239_told('Back on the field');
+
+    -- (head) the knock arrives after the return it came before; then a second return
+    PERFORM _assert(_v239_say('faaid', m, three, 'off', '9 minutes') = 'done' AND _v239_say('facoach', m, three, 'back_on', '5 minutes') = 'word_invalid' AND _v226_say('facoach', m, three, 'back_on', '5 minutes') = 'done' AND _v239_told('Back on after a knock to the head') = 'nobody', '§219 (head): no knock, no word');
+    PERFORM _assert(_v239_say('faaid', m, three, 'head', '8 minutes') = 'done' AND _v239_body('A knock to the head', 'pfathree') LIKE 'V219 Fathree had a knock to the head at __:__. He does not go back on, and a doctor sees him.' AND _v239_told('A knock to the head') = 'facoach faman fanurse pfathree', '§219 (head): the knock');
+    PERFORM _assert(_v239_body('Back on after a knock to the head', 'facoach') LIKE 'V219 Fathree went back on at __:__ after a knock to the head at __:__. He does not go back on, and a doctor sees him.' AND _v239_told('Back on after a knock to the head') = 'facoach fadir fadso faman fanurse pfathree', '§219 (head): told when the late tap arrived');
+    PERFORM _assert(_v239_say('faaid', m, three, 'aid_given', '7 minutes') = 'done' AND _v239_told('Back on after a knock to the head') = 'nobody', '§219 (head): told twice of one return');
+    PERFORM _assert(_v239_say('faaid', m, three, 'off', '3 minutes') = 'done' AND _v239_say('faaid', m, three, 'back_on', '2 minutes') = 'done' AND _v239_told('Back on after a knock to the head') = 'facoach fadir fadso faman fanurse pfathree', '§219 (head): and of the next');
+    PERFORM _v212_do('DELETE FROM notification WHERE title IN (''Hurt, off the field'', ''Back on the field'')');
+
+    -- (undo)
+    PERFORM _assert(_v239_reads('pfalad', m) = '0 steps 0 undo' AND _v239_reads('pfathree', m) = '6 steps 0 undo by V212 Faaid' AND _v239_reads('fanurse', m) LIKE '% steps 0 undo by V212 Faaid' AND _v239_reads('faother', m) = '0 steps 0 undo' AND _v239_reads('favcoach', m) = '0 steps 0 undo' AND _v239_reads('fascorer', m) = '0 steps 0 undo' AND _v239_reads('fadso', m) = '0 steps 0 undo' AND _v239_reads('faaid', m) = '0 steps 0 undo', format('§219 (reads): his mother reads %s, the physio %s', _v239_reads('pfathree', m), _v239_reads('fanurse', m)));
+    s := _v239_step(one, 'ambulance');
+    PERFORM _assert(_v239_undo('facoach', s, '6 minutes') = 'not_yours' AND _v239_undo('favcoach', s, '6 minutes') = 'not_permitted' AND _v239_undo('pfaone', s, '6 minutes') = 'not_permitted' AND _v239_undo('faaid', s, '5 minutes') = 'done' AND _v239_undo('faaid', s, '5 minutes') = 'already' AND _v239_say('faaid', m, one, 'ambulance', '6 minutes', s) = 'already', '§219 (undo): his own tap, by himself alone');
+    -- (the titles were counted above, so the notices are gone with them: said again, and taken back)
+    PERFORM _assert(_v239_say('faaid', m, one, 'ambulance') = 'done' AND _v239_undo('faaid', _v239_step(one, 'ambulance')) = 'done', '§219 (undo): and again');
+    PERFORM _assert(_v239_body('Recorded by mistake', 'pfaone') LIKE 'The message that an ambulance was called for V219 Faone at __:__ was a mistake, and has been taken back.' AND _v239_body('Recorded by mistake', 'fadso') = 'The notice about an ambulance called for a boy today was a mistake.' AND _v239_told('Recorded by mistake') = 'facoach fadir fadso faman fanurse pfaone', '§219 (undo): each person told, once');
+    PERFORM _v239_told('An ambulance was called');
+    -- a return taken back: he is off again, and it is not a new going off
+    s := _v239_step(three, 'back_on'); w := _v239_steps(three);
+    PERFORM _assert(_v239_undo('faaid', s, '2 minutes') = 'done' AND _v239_steps(three) = 'off head aid_given back_on off of 1' AND (_v226_row(three)).back_at IS NULL, format('§219 (undo): a return: %s, then %s', w, _v239_steps(three)));
+    PERFORM _v239_told('Recorded by mistake');
+    -- the knock itself: whoever was told of it, or of the return after it
+    PERFORM _assert(_v239_undo('faaid', _v239_step(three, 'head'), '7 minutes') = 'done' AND _v239_say('faaid', m, three, 'head', '6 minutes') = 'done' AND _v239_told('Back on after a knock to the head') <> 'nobody', '§219 (undo): a knock tapped again');
+    PERFORM _v239_told('Recorded by mistake'), _v239_told('A knock to the head'), _v212_do('DELETE FROM notification WHERE title = ''Hurt, off the field''');
+    -- the whole record, by the coach, though the first-aider made it; by nobody who does not pick the side
+    s := (_v226_row(one)).id;
+    PERFORM _assert(_v226_say('facoach', m, one, 'mistake') = 'not_yours' AND _v239_undo('faother', s, '8 minutes') = 'not_permitted' AND _v239_undo('faasst', s, '8 minutes') = 'not_permitted' AND _v239_undo('facoach', s, '8 minutes') = 'done' AND _v239_steps(one) = ' of 0' AND _v239_told('Not hurt: recorded by mistake') = 'pfaone', '§219 (undo): the coach takes back his word');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM hurt_off_step WHERE undone_at IS NOT NULL AND undone_by = %L', _v212_id('facoach'))) = '6', '§219 (undo): both versions are kept');
+    PERFORM _assert(_v239_say('faaid', m, one, 'aid_given') = 'nothing_standing' AND _v239_say('faaid', m, one, 'off') = 'done' AND _v239_told('Hurt, off the field') = 'facoach faman fanurse pfaone', '§219 (undo): and hurt after all');
+    PERFORM _assert(_v239_undo('faman', (_v226_row(one)).id) = 'done' AND _v239_told('Recorded by mistake') = 'nobody', '§219 (undo): what was counted above is told of no more');
+    -- closed by the physio: nobody edits it, and what was tapped before it was still arrives
+    PERFORM _assert(_v226_end('fanurse', (_v226_row(two)).id, 'nothing') = 'done' AND _v239_undo('faaid', _v239_step(two, 'aid_given')) = 'closed' AND _v239_say('faaid', m, two, 'parent_rung', '1 minute') = 'done' AND _v239_say('faaid', m, two, 'back_on') = 'already', '§219 (undo): closed');
+
+    -- (reads) the visitors' boy, another match, under support, and the tables
+    PERFORM _assert(_v239_say('faaid', m, lad, 'off') = 'not_permitted' AND _v239_say('faaid', m2, one, 'off') = 'not_permitted' AND _v212_sql(format('SELECT count(*) FROM hurt_off WHERE player_id = %L', lad)) = '0' AND _v239_told('Hurt, off the field') = 'nobody', '§219 (reads): a visiting boy, or another match');
+    PERFORM _as(_v212_id('faaid')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM match WHERE id = m) AND NOT EXISTS (SELECT 1 FROM player_masked p WHERE p.id IN (one, two, three)) AND NOT EXISTS (SELECT 1 FROM hurt_off_list() l) AND NOT EXISTS (SELECT 1 FROM injury_masked i WHERE i.school_id = sch), '§219 (reads): another door opened to him');
+    v := first_aid_sheet(m)::text; PERFORM _assert(v !~* 'phone|born|@|address|id_number' AND v LIKE '%V212 Favcoach%', '§219 (reads): his screen carries more than names');
+    FOREACH v IN ARRAY ARRAY['safeguarding_register', 'match_first_aider', 'hurt_off_step'] LOOP
+      PERFORM _assert(NOT has_any_column_privilege('scrbrd_app', v, 'SELECT,INSERT,UPDATE') AND NOT has_table_privilege('scrbrd_app', v, 'DELETE'), format('§219 (reads): the application reaches %s itself', v));
+    END LOOP;
+    FOREACH v IN ARRAY ARRAY['first_aider_at(uuid,timestamptz,boolean)', 'first_aid_send(uuid[],uuid,uuid,uuid,text,text,text)', 'first_aider_barred(uuid,uuid)', 'first_aid_staff(uuid,text,uuid,text[])', 'first_aid_certified(uuid,uuid,date,date)'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', v, 'EXECUTE'), format('§219 (reads): anybody may call %s', v));
+    END LOOP;
+    PERFORM _v212_do(format('INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) SELECT %1$L, a.school_id, a.role, ''v239 under support'', a.id, now() + interval ''1 hour'' FROM role_assignment a WHERE a.person_id = %1$L', _v212_id('faaid')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET expires_at = now() + interval ''1 hour'' WHERE person_id = %L', _v212_id('faaid')));
+    PERFORM _assert(_v239_screen('faaid', m) = 'closed' AND _v239_say('faaid', m, one, 'off') = 'not_permitted' AND _v239_undo('faaid', _v239_step(three, 'head')) = 'not_permitted', '§219 (reads): under support');
+    PERFORM _v212_do(format('UPDATE support_access SET ended_at = now() WHERE actor_id = %L', _v212_id('faaid')));
+
+    -- He leaves; the officer takes one off; and the rest of what is logged.
+    PERFORM _assert(_v239_off('famum', ln) = 'not_permitted' AND _v239_off('facoach', ln) = 'not_permitted' AND _v239_off('favdso', ln) = 'not_permitted' AND _v239_off('faaid', ln) = 'done' AND _v239_off('faaid', ln) = 'already' AND _v239_screen('faaid', m) LIKE 'closed/%', '§219 (on): he is leaving');
+    PERFORM _assert(_v239_told('No first-aider now') = 'faadm facoach fadir faman' AND _v239_off('fadso', _v239_line(m2, sch)) = 'done' AND _v239_told('No first-aider now') = 'faadm fadir', '§219 (on): said to the school, and on the day to the side');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT resource, '' '' ORDER BY resource) FROM access_log WHERE school_id = %L AND resource LIKE ''first_aid.%%''', sch)) = 'first_aid.asked first_aid.page first_aid.put_on first_aid.sheet first_aid.step first_aid.take_off first_aid.understood first_aid.undo', '§219 (reads): something is not logged');
+
+    -- (joins) nobody has signed in with this address yet
+    PERFORM _assert(_v239_on('fadir', two_day, sch, 'fanew', '-10 300') = 'done' AND _v239_on('fadir', m2, sch, 'fanew') = 'done' AND _v212_id('fanew') IS NULL, '§219 (joins): put on with no account, and asked for his certificate once');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do('INSERT INTO app_user (email, name, role) VALUES (''v212.fanew@example.invalid'', ''V212 Fanew'', ''none'')');
+    PERFORM _v212_do(format('INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) VALUES (%L, ''google.com'', ''v239-new'', ''V212.fanew@example.invalid'', ''new_account'')', _v212_id('fanew')));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) || '' '' || bool_and(verified_by = %L) FROM adult_clearance WHERE person_id = %L AND school_id = %L AND kind = ''first_aid''', _v212_id('fadir'), _v212_id('fanew'), sch)) = '1 true' AND _v212_sql(format('SELECT count(*) FROM match_first_aider WHERE person_id = %L AND cert_issued IS NULL', _v212_id('fanew'))) = '2' AND _v239_screen('fanew', m2) = 'closed/before', '§219 (joins): at his first sign-in');
+    -- The application cannot give a certificate somebody else's name.
+    PERFORM _as(_v212_id('fadir')); INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on, verified_by) VALUES (_v212_id('famum'), sch, 'first_aid', 'FA-FORGED', sa_today() - 5, sa_today() + 300, _v212_id('faadm'));
+    PERFORM _assert(_v212_sql('SELECT verified_by::text FROM adult_clearance WHERE reference = ''FA-FORGED''') = _v212_id('fadir')::text, '§219 (joins): somebody else''s name on a certificate');
+
+    -- (on) one keeper left: the principal may; and the visitors' school puts on its own, for its own boys
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('faadm')));
+    PERFORM _assert(_v239_on('faprin', m, sch, 'fadir', '-10 300') = 'done' AND _v239_page('favdso', oth, true, 'Off for the day, and his parents fetch him.') = 'done' AND _v239_on('fdos', m, oth, 'famum', '-10 300') = 'done', '§219 (on): the principal for the only keeper, and the visitors'' own');
+    PERFORM _v212_do('UPDATE match_first_aider SET put_on_at = put_on_at - interval ''1 day'', understood_at = now()'); PERFORM _v212_do('UPDATE safeguarding_register SET signed_at = signed_at - interval ''2 days'' WHERE agreed AND withdrawn_at IS NULL');
+    PERFORM _assert(_v239_say('famum', m, lad, 'off') = 'done' AND _v239_say('famum', m, one, 'off') = 'not_permitted' AND _v239_screen('famum', m) = '4 names 1 hurt/open', '§219 (on): the visitors'' first-aider, her own son''s side alone');
+    n := 0;
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/239 (section 219) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

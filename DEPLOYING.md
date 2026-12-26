@@ -5968,6 +5968,37 @@ In this order:
 ball_event;` if the notices are to stop.
 <!-- ── end db/235 ── -->
 
+<!-- ── db/239: a first-aider, for one match ── -->
+#### A first-aider, for one match (db/239)
+
+`db/239_first_aider.sql`. Not pasted yet. `docs/design/FIRST_AIDER.md`, slice 1.
+
+- **Off at every school until its own safeguarding officer agrees** to the page under Safeguarding,
+  with the school's own sentence on a knock to the head in it. She takes it back there, at once.
+- **The director of sport or sports administrator puts one adult down for one match,** from "People
+  at this match". Nobody goes on without a first-aid certificate the school has seen that covers
+  every day of it. The principal may where the school has fewer than two of them.
+- **From two hours before play to two hours after,** he reads the names on both sheets and taps what
+  happened to a boy of that school. "Hurt, off" is the same record the coach makes (db/226). No
+  words, no diagnosis, no phone number. He holds no role.
+- **The coach and team manager get the same buttons** on the record they already see, and may take
+  back the first-aider's "Hurt, off" that day.
+- Three tables, closed to the application: `safeguarding_register`, `match_first_aider`,
+  `hurt_off_step`. One trigger on `hurt_off` keeps each going off and return; one on `auth_identity`
+  links him at his first sign-in. One body changes: `adult_clearance_stamp()`. It writes a step for
+  each `hurt_off` row there already. No capability, role or policy changes.
+- Its proof is db/99 §219 and `tools/smoke-browser-first-aid.mjs`.
+
+In this order:
+
+1. **Paste it after db/235, as the schema owner, as one run.** It does not lean on 236, 237 or 238.
+   It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 239.
+3. **The app** (the same deploy). An older app shows none of it.
+
+**To go back,** put the older API and app back. The coach's own tap goes on as before.
+<!-- ── end db/239 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

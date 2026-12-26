@@ -134,9 +134,12 @@ export function injuryRoutes({ pool, secret }) {
         const b = req.body || {};
         if (![b.key, b.playerId, req.params.id].every((v) => UUID.test(String(v ?? "")))) throw err("bad_request");
         const held = Number.isFinite(b.heldMs) ? Math.min(Math.max(0, Math.round(b.heldMs)), 7 * 86400000) : 0;
-        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
-          (await client.query(`select code, hurt_id, medical_here from hurt_off_say($1, $2, $3, $4, $5)`,
-            [b.key, req.params.id, b.playerId, text(b.word), held])).rows[0]);
+        const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          // db/239: "off again" is a step of its own, kept with the time it was said.
+          await client.query("select set_config('app.hurt_held_ms', $1, true)", [String(held)]);
+          return (await client.query(`select code, hurt_id, medical_here from hurt_off_say($1, $2, $3, $4, $5)`,
+            [b.key, req.params.id, b.playerId, text(b.word), held])).rows[0];
+        });
         if (r.code !== "done" && r.code !== "already") return res.status(STATUS[r.code] ?? 422).json({ error: r.code });
         res.json({ ok: true, id: r.hurt_id, medicalHere: r.medical_here });
       } catch (/** @type {any} */ e) { fail(res, e); }
