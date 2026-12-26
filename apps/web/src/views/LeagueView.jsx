@@ -1,3 +1,4 @@
+import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
 import { D } from "../design/tokens.js";
@@ -123,7 +124,9 @@ function LeagueView({ role, homeBar = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doneKey]);
   const sideNames = (m) => sidesLine(m);
-  const resultOf = (m) => (live ? resultsSaid[m.id] ?? null : m.result ?? null);
+  // A match whose day has gone by with no result is with the completed ones, and says so (lib/matchDay.js). The table reads the record.
+  const resultOf = (m) => { const past = pastOf(m); return past ? PAST_WORDS[past].state : live ? resultsSaid[m.id] ?? null : m.result ?? null; };
+  const done = compMatches.filter((m) => kindOf(m) === "completed");
 
   // Top performers from squad: the demonstration's own school; in a live
   // session the read is already this reader's school, so every row of it.
@@ -323,10 +326,10 @@ function LeagueView({ role, homeBar = null }) {
           {/* ── FIXTURES ── */}
           {tab==="fixtures"&&(
             <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-              {compMatches.filter(m=>m.status==="upcoming").length===0&&(
+              {compMatches.filter(m=>m.status==="upcoming"&&kindOf(m)==="upcoming").length===0&&(
                 <Card sx={{padding:"32px",textAlign:"center"}}><div style={{color:D.textMuted,fontFamily:D.body,fontSize:"13px"}}>No upcoming fixtures in this competition.</div></Card>
               )}
-              {compMatches.filter(m=>m.status==="upcoming").map(m=>{
+              {compMatches.filter(m=>m.status==="upcoming"&&kindOf(m)==="upcoming").map(m=>{
                 const w = WEATHER[m.id];
                 return (
                   <Card key={m.id} sx={{padding:"14px 16px"}}>
@@ -348,10 +351,10 @@ function LeagueView({ role, homeBar = null }) {
           {/* ── RESULTS ── */}
           {tab==="results"&&(
             <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-              {compMatches.filter(m=>m.status==="complete").length===0&&(
+              {done.length===0&&(
                 <Card sx={{padding:"32px",textAlign:"center"}}><div style={{color:D.textMuted,fontFamily:D.body,fontSize:"13px"}}>No results yet.</div></Card>
               )}
-              {compMatches.filter(m=>m.status==="complete").map(m=>(
+              {done.map(m=>(
                 <Card key={m.id} sx={{padding:"14px 16px",border:`1px solid ${live?D.border:m.result?.includes("Hilton")?D.emerald+"22":D.rose+"11"}`}}>
                   <div style={{display:"flex",gap:"12px",alignItems:"center",flexWrap:"wrap"}}>
                     {/* W or L is the demonstration's school's; a live result is said in words below. */}

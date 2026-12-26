@@ -12,13 +12,15 @@ Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume
 
 ## Score a ball
 
-The pad asks **Shot**, **Area**, **Outcome**: tap the runs on **Outcome**. For one tap a ball, switch on **Basic Scoring** in the **Pad menu** (three dots, title bar).
+The pad asks **Shot**, **Area**, **Outcome**: tap the runs on **Outcome**. For one tap a ball: **Pad menu** (three dots), **Basic Scoring**.
 
 Under the keys: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then its runs.
 
-**Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Pick each new bowler the same way.
+**Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Bowlers the same way.
 
 **Undo**, beside **Dot**, takes back the last ball, even with no signal.
+
+Sound: the speaker under the board, then **Taps** or **Play a test sound**.
 
 ## The sync pill (under the scoreboard)
 

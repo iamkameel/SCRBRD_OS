@@ -252,11 +252,12 @@ group("The call-off goes only after the seal it rests on (review B2)");
 group("This week: the next seven days of his list");
 {
   const at = (days, o = {}) => ({ match: { id: `d${days}`, status: "upcoming", startsAt: new Date(NOW + days * 864e5).toISOString(), ...o }, state: "not_started" });
-  const items = [at(6), at(0), at(7), at(13), { match: { id: "live", status: "live", startsAt: new Date(NOW - 30 * 864e5).toISOString() }, state: "live" },
+  const items = [at(6), at(0), at(7), at(13), { match: { id: "live", status: "live", startsAt: new Date(NOW - 36e5).toISOString() }, state: "live" },
                  { match: { id: "nodate", status: "upcoming" }, state: "not_started" }];
   const { week, later } = weekOf({ items, shown: items }, NOW);
-  ok(`within ${WEEK_DAYS} SA days, a live one whenever it started, one with no date (it says so)`,
+  ok(`within ${WEEK_DAYS} SA days, a live one, one with no date (it says so)`,
     week.map((i) => i.match.id).join() === "d6,d0,live,nodate", week.map((i) => i.match.id));
+  ok("one still live on the record from a month ago is not this week's (lib/matchDay.js)", weekOf({ items: [], shown: [{ match: { id: "x", status: "live", startsAt: new Date(NOW - 30 * 864e5).toISOString() } }] }, NOW).week.length === 0);
   ok("the rest are counted, for the Match Centre", later === 2, later);
   ok("his order is kept (appointed first, as lib/scorerHome.js sorted it)", week[0].match.id === "d6");
   ok("none: none", weekOf({ items: [], shown: [] }, NOW).week.length === 0);

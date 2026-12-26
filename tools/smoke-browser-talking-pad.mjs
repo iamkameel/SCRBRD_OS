@@ -4,10 +4,13 @@
  * the browser's speech replaced by one that writes down what it is told.
  *
  *   A  A practice match. Off until switched on: a ball is scored and nothing
- *      is said, not a word, and nothing is kept on the phone. The switch,
+ *      is said, not a word, no tap sounds, and nothing is kept on the phone; the
+ *      button says "Sound is off" once. The switch,
  *      "Say each ball" in the pad's menu, says a sample. A whole over with an
- *      undo and a wicket: what was said, word for word. Undo twice. Mute, one
- *      tap from the scoring screen, moves no key and stops it. While it talks
+ *      undo and a wicket: what was said, word for word. Undo twice. The
+ *      speaker button opens Off, Taps, Taps and voice, with test buttons that
+ *      say what happened; a phone that never speaks is said on the button; the
+ *      taps, counted, in each way of scoring; the same choice in Settings. While it talks
  *      the screen reader's own score line is not announced too. No name.
  *   B  A voice that throws records the ball all the same; a phone with only
  *      network voices says so in the menu, and its switch stays off.
@@ -72,17 +75,22 @@ const browser = await chromium.launch({ ...launchOptions() });
 /** The browser's speech, replaced: every utterance kept, with the voice it asked for. `__talk` drives it. */
 const stubSpeech = () => {
   const V = (name, lang, localService) => ({ name, lang, localService, voiceURI: name, default: false });
-  const talk = window.__talk = { said: [], cancels: 0, broken: false, now: null,
+  const talk = window.__talk = { said: [], cancels: 0, broken: false, deny: null, now: null, taps: [],
     voices: [V("Cloud ZA", "en-ZA", false), V("Phone US", "en-US", true), V("Phone GB", "en-GB", true)] };
   const heard = new EventTarget();
   window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.volume = 1; } };
   Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
     getVoices: () => talk.voices,
     get speaking() { return !!talk.now; }, pending: false,
-    speak(u) { if (talk.broken) throw new Error("the voice is broken"); talk.now = u; talk.said.push({ text: u.text, volume: u.volume, voice: u.voice?.name ?? null }); },
+    speak(u) { if (talk.broken) throw new Error("the voice is broken"); talk.now = u; talk.said.push({ text: u.text, volume: u.volume, voice: u.voice?.name ?? null });
+      if (talk.deny !== "dumb") setTimeout(() => (talk.deny ? u.onerror?.({ error: talk.deny }) : u.onstart?.()), 0); },
     cancel() { if (talk.now) talk.cancels += 1; talk.now = null; },
     addEventListener: (...a) => heard.addEventListener(...a), removeEventListener: (...a) => heard.removeEventListener(...a),
   } });
+  // The taps: the real Web Audio, each oscillator written down by how long it lasts (tapSound.js SOUNDS).
+  const start = OscillatorNode.prototype.start, stop = OscillatorNode.prototype.stop;
+  OscillatorNode.prototype.start = function (t) { this.__t = t; talk.ctx = this.context; return start.call(this, t); };
+  OscillatorNode.prototype.stop = function (t) { const ms = Math.round((t - this.__t) * 1000); talk.taps.push({ 40: "ball", 78: "boundary", 190: "wicket", 70: "undo" }[ms] ?? `${ms} ms`); return stop.call(this, t); };
   talk.setVoices = (v) => { talk.voices = v; heard.dispatchEvent(new Event("voiceschanged")); };
 };
 
@@ -117,6 +125,8 @@ async function phone({ on = false } = {}) {
     live: () => page.locator('[role="status"][aria-atomic="true"]').filter({ hasText: / for \d+, / }).first().getAttribute("aria-live"),
     /** Everything said aloud (the silent first touch apart). */
     said: () => page.evaluate(() => window.__talk.said.filter((u) => u.text && u.volume > 0).map((u) => u.text)),
+    /** Every tap sound started, by name. */
+    taps: () => page.evaluate(() => window.__talk.taps),
     all: () => page.evaluate(() => window.__talk.said),
     shot: async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) }); },
     signIn: async (who) => {
@@ -195,15 +205,20 @@ try {
   await a.tap("openers-next");
   await a.click(/Zorilla A/);
   await a.tap("setup-start");
-  await a.page.waitForTimeout(1000);
+  await a.tid("pad-sound").waitFor({ timeout: 5000 });
+  ok("the first pad on this phone says so in passing: Sound is off", (await a.tid("pad-sound").innerText()).trim() === "Sound is off", await a.tid("pad-sound").innerText());
+  await a.shot("00-sound-is-off");
+  await a.page.waitForTimeout(6300);
+  ok("...then the button alone, and it is not said again", (await a.tid("pad-sound").innerText()).trim() === "Off" && (await a.page.evaluate(() => localStorage.getItem("scrbrd:sound-told"))) === "1"
+     && (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: off. Change it");
   await a.basic();
 
   await a.run(1);
   ok("a ball is scored", (await a.board()) === "1 for 0, 0.1 overs", await a.board());
   are("...and with the switch off nothing is said, not even silently", (await a.all()).map((u) => u.text), []);
   ok("...the screen reader's score line is announced, as ever", (await a.live()) === "polite");
-  ok("...nothing is kept on the phone, and there is nothing to mute",
-     (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === null && !(await a.has("pad-mute")));
+  ok("...nothing is kept on the phone, and no tap sounded",
+     (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === null && (await a.taps()).length === 0);
 
   await a.tap("pad-menu");
   const sw = a.tid("pad-say");
@@ -243,13 +258,13 @@ try {
   const bowler = a.page.locator('[data-testid="bowler-choice"][data-id="Zorilla B"]');
   are("the next bowler is chosen without a word", await a.hears(async () => { await bowler.first().click(); await a.page.waitForTimeout(300); }), []);
 
-  group("Mute, from the scoring screen");
-  const mute = await at("pad-mute");
-  const word = await a.tid("pad-mute").locator("span").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  group("The speaker button, on the scoring screen");
+  const mute = await at("pad-sound");
+  const word = await a.tid("pad-sound").locator("span span").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   ok("one key, 44 by 44 or more, its word 12px or more", mute.width >= 44 && mute.height >= 44 && word >= 12, JSON.stringify([mute, word]));
-  ok("...named for a screen reader", (await a.tid("pad-mute").getAttribute("aria-label")) === "Mute: stop saying each ball");
+  ok("...named for a screen reader", (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: taps and voice. Change it");
   const roomy = () => a.page.evaluate(() => {
-    const m = document.querySelector('[data-testid="pad-mute"]').getBoundingClientRect(), pill = document.querySelector('[data-testid="pad-state"] [aria-label^="Sync status"]').getBoundingClientRect();
+    const m = document.querySelector('[data-testid="pad-sound"]').getBoundingClientRect(), pill = document.querySelector('[data-testid="pad-state"] [aria-label^="Sync status"]').getBoundingClientRect();
     return document.documentElement.scrollWidth <= window.innerWidth && m.right <= window.innerWidth && pill.right <= m.left;
   });
   ok("...nothing over the edge or under it at 390", await roomy());
@@ -262,12 +277,45 @@ try {
   await a.narrow();
   await a.run(4);
   const keys0 = await keysAt();
-  await a.tap("pad-mute");
-  ok("no key moves as it goes", (await keysAt()) === keys0, `${await keysAt()} / ${keys0}`);
-  ok("one tap stops it mid-word", (await a.page.evaluate(() => window.__talk.now)) === null && !(await a.has("pad-mute")));
-  are("...the next ball is silent", await a.hears(() => a.run(1)), []);
+  await a.tap("pad-sound");
+  ok("one tap opens the three, and stops it mid-word", (await a.page.evaluate(() => window.__talk.now)) === null
+     && (await a.tid("sound-choice").locator('[role="radio"]').allInnerTexts()).map((t) => t.split("\n")[0]).join() === "Off,Taps,Taps and voice"
+     && (await a.tid("sound-voice").getAttribute("aria-checked")) === "true", await a.tid("sound-choice").innerText());
+  ok("...the media volume, not the ringer, in one line", /media volume, not the ringer\. Kept on this phone/.test(await a.tid("pad-sound-sheet").innerText()));
+  ok("...and the voice it will use, by name", /its own voice: Phone GB/.test(await a.tid("sound-can").innerText()), await a.tid("sound-can").innerText());
+  await a.shot("08-sound-sheet");
+  await a.tap("sound-test-voice");
+  ok("Say something: one line, and what happened", (await a.said()).at(-1) === "Four. Twelve for one." && (await a.tid("sound-said").innerText()) === "Said it, in Phone GB. Heard nothing? Turn up the media volume, not the ringer.", await a.tid("sound-said").innerText());
+  let n0 = (await a.taps()).length;
+  await a.tap("sound-test-taps"); await a.page.waitForTimeout(3200);
+  are("Play a test sound: the four", (await a.taps()).slice(n0), ["ball", "boundary", "wicket", "undo"]);
+  ok("...and it says so, and what to do if nothing was heard", /^Played four.*Heard nothing\? Turn up the media volume, not the ringer/.test(await a.tid("sound-said").innerText()), await a.tid("sound-said").innerText());
+  await a.shot("09-sound-played");
+  await a.page.evaluate(() => { window.__talk.deny = "not-allowed"; });
+  await a.tap("sound-test-voice");
+  ok("a browser that refuses the words: its refusal, in plain ones", /would not let this page speak/.test(await a.tid("sound-said").innerText()), await a.tid("sound-said").innerText());
+  await a.page.evaluate(() => { window.__talk.deny = "dumb"; });
+  await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
+
+  group("A phone that takes the words and never speaks");
+  const before = (await a.said()).length;
+  await a.run(1); await a.page.waitForTimeout(6200);
+  are("the ball is asked for once more, by itself", (await a.said()).slice(before), ["One run. Seventeen for one.", "One run. Seventeen for one."]);
+  ok("...in the phone's other voice, then the network's never", (await a.all()).slice(-2).map((u) => u.voice).join() === "Phone GB,Phone US", JSON.stringify((await a.all()).slice(-2)));
+  ok("...then the button says so, and a screen reader is told", /^No voice: test/.test(await a.tid("pad-sound").innerText()) && /This phone is not saying the balls aloud/.test(await a.tid("pad-sound").locator('[role="status"]').textContent()), await a.tid("pad-sound").innerText());
+  ok("...moving no key, nothing over the edge", (await keysAt()) === keys0 && await roomy());
+  ok("...the ball is in the book, and the score line is announced again", (await a.board()) === "17 for 1, 1.2 overs" && (await a.live()) === "polite", `${await a.board()} ${await a.live()}`);
+  await a.shot("15-no-voice-test");
+  await a.tap("pad-sound");
+  ok("...one tap from there to why, and the tests", /last ball was not said aloud\. The phone took the words and never began/.test(await a.tid("sound-trouble").innerText()) && (await a.has("sound-test-voice")));
+  await a.page.evaluate(() => { window.__talk.deny = null; });
+  await a.tap("sound-off"); await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
+  ok("no key moves whichever it says", (await keysAt()) === keys0, `${await keysAt()} / ${keys0}`);
+  await a.tap("key-undo");
+  n0 = (await a.taps()).length;
+  are("off: the next ball is silent", await a.hears(() => a.run(1)), []);
   ok("...recorded all the same, and announced as before", (await a.board()) === "17 for 1, 1.2 overs" && (await a.live()) === "polite", `${await a.board()} ${await a.live()}`);
-  ok("...and nothing is left on the phone", (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === null);
+  ok("...not a tap either, and nothing is left on the phone", (await a.taps()).length === n0 && (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === null);
 
   group("B. A voice that is broken, or not the phone's own");
   await a.tap("pad-menu"); await a.tap("pad-say"); await a.page.keyboard.press("Escape");
@@ -281,10 +329,66 @@ try {
   are("only network voices left: silent, never one of those", await a.hears(() => a.run(1)), []);
   ok("...the ball is recorded", (await a.board()) === "20 for 1, 1.5 overs", await a.board());
   await a.tap("pad-menu");
-  await a.tid("pad-say").click({ force: true });
-  ok("...the switch says so and stays off", (await a.tid("pad-say").getAttribute("aria-checked")) === "false"
-     && /no English voice of its own/.test(await a.tid("pad-say").innerText()), await a.tid("pad-say").innerText());
+  ok("...the switch says so and reads off", (await a.tid("pad-say").getAttribute("aria-checked")) === "false"
+     && /no voice of this phone's own/.test(await a.tid("pad-say").innerText()), await a.tid("pad-say").innerText());
   await a.shot("06-menu-no-voice");
+  await a.tap("pad-say");
+  ok("...never a dead switch: it opens the sound choice, which says why", /only English voices here speak over the internet/.test(await a.tid("sound-can").innerText()), await a.tid("sound-can").innerText());
+  const told = (await a.all()).length;
+  await a.tap("sound-test-voice");
+  ok("...and the test says the same and sends nothing", /over the internet/.test(await a.tid("sound-said").innerText()) && (await a.all()).length === told, await a.tid("sound-said").innerText());
+  await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
+
+  group("The taps, in each way of scoring");
+  await a.tap("pad-sound"); await a.tap("sound-taps"); await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
+  ok("Taps is kept on this phone, and the button says it", (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === "taps" && (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: taps. Change it");
+  /** `act`, and the taps it started: only those. */
+  const sounds = async (act) => { const n = (await a.taps()).length; await act(); await a.page.waitForTimeout(400); return (await a.taps()).slice(n); };
+  // The over ends with the next ball, and asks for a bowler.
+  are("the last ball of an over", await sounds(() => a.run(0)), ["ball"]);
+  await a.page.locator('[data-testid="bowler-choice"][data-id="Zorilla A"]').first().click(); await a.page.waitForTimeout(500);
+  are("basic: a dot, an undo, a four, an undo", await sounds(async () => { await a.run(0); await a.tap("key-undo"); await a.run(4); await a.tap("key-undo"); }), ["ball", "undo", "boundary", "undo"]);
+  // The phone was locked: the browser has put the sound to sleep. The next tap wakes it.
+  await a.page.evaluate(() => window.__talk.ctx.suspend());
+  are("...after a lock, the next ball sounds", await sounds(() => a.run(2)), ["ball"]);
+  are("...a wicket, its own", await sounds(async () => { await a.tap("key-wicket"); await a.tap("wicket-mode-bowled"); await a.tap("wicket-confirm"); }), ["wicket"]);
+  await a.tid("batter-choice").first().click(); await a.page.waitForTimeout(400);
+  const face = async () => { const b = await at("pad-sound"), vw = a.page.viewportSize(); return !!b && b.width >= 44 && b.height >= 44 && b.x >= 0 && b.x + b.width <= vw.width && b.y >= 0 && b.y + b.height <= vw.height; };
+  ok("basic: the button is on the pad's face", await face());
+  await a.tap("pad-menu"); await a.tap("pad-basic-scoring"); await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
+  ok("focus (Shot, Area, Outcome): the button is there", await face());
+  await a.shot("10-focus");
+  await a.tap("pad-menu"); await a.tap("pad-pro-mode"); await a.page.waitForTimeout(500);
+  ok("full capture on the phone: the button is there", await face());
+  await a.shot("11-full");
+  for (const [w, h, name] of [[844, 390, "a phone held sideways"], [820, 1180, "a tablet upright"], [1180, 820, "a tablet on its side"]]) {
+    await a.page.setViewportSize({ width: w, height: h }); await a.page.waitForTimeout(400);
+    ok(`full capture, ${name}: the button is there`, await face(), JSON.stringify(await at("pad-sound")));
+    if (w !== 844) await a.shot(`12-full-${w}`);
+  }
+  await a.tap("pad-menu"); await a.tap("pad-pro-mode"); await a.page.waitForTimeout(400);
+  await a.basic(); await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
+  ok("a tablet, one tap a ball: the button is there", await face());
+  are("...and a six is heard there", await sounds(() => a.run(6)), ["boundary"]);
+  await a.shot("13-tablet");
+
+  group("Settings has the same choice");
+  await a.narrow();
+  await a.tap("exit-scorer"); await a.page.waitForTimeout(1200);
+  await a.tap("header-account");
+  await a.tid("nav-settings").last().click({ timeout: 5000 });
+  await a.page.waitForTimeout(800);
+  await a.click(/Sound on the scoring pad/, 6000);
+  await a.tid("sound-choice").waitFor({ timeout: 6000 });
+  ok("Taps, as the pad left it", (await a.tid("sound-taps").getAttribute("aria-checked")) === "true");
+  const m0 = (await a.taps()).length;
+  await a.tap("sound-test-taps"); await a.page.waitForTimeout(3200);
+  are("...the test plays the four here too", (await a.taps()).slice(m0), ["ball", "boundary", "wicket", "undo"]);
+  ok("...and says so", /^Played four/.test(await a.tid("sound-said").innerText()), await a.tid("sound-said").innerText());
+  ok("...within 390, every button 44 or more", await a.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[data-testid="sound-choice"] button')].every((b) => b.getBoundingClientRect().height >= 44)));
+  await a.shot("14-settings");
+  await a.tap("sound-off");
+  ok("...Off here is off on the pad", (await a.page.evaluate(() => localStorage.getItem("scrbrd:say"))) === null);
   await a.ctx.close();
 
   group("C. A real fixture: no signal, and a ball the server refused");
@@ -296,7 +400,7 @@ try {
   await b.narrow();
   await b.basic();
   are("nothing is said as it is set up", await b.said(), []);
-  ok("...but the first tap was the touch a phone wants, said at no volume", (await b.all()).length === 1 && (await b.all())[0].volume === 0, JSON.stringify(await b.all()));
+  ok("...and no empty word is given to the phone's voice, which could leave it stuck", (await b.all()).length === 0, JSON.stringify(await b.all()));
   are("a four", await b.hears(() => b.run(4)), ["Four. Four for nought."]);
   // The server refuses the next ball: its answer is the real one with that ball taken out of what it is sent.
   let refuse = null;

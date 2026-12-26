@@ -10,6 +10,9 @@ import { inningsStart, batters, bowler, ball, deriveInnings } from "@scrbrd/scor
 import { cardModel, decidedOn, demoScore, demoScores, openWords, oversWords, paceWords, resultSaidOf, scoreWords, scoresOf, startsIn, stateOf } from "../src/lib/matchCard.js";
 import { statusSentence } from "../src/lib/matchCentre.js";
 
+// The fixtures here are of 21 Nov 2026, and the card goes by the day (lib/matchDay.js): this is that morning.
+Date.now = () => Date.parse("2026-11-21T09:00:00+02:00");
+
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
 const group = (t) => console.log("\n" + t);

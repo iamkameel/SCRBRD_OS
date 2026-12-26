@@ -117,6 +117,10 @@ group("A super over being played");
        "super_over", "Match tied; super over 1 in progress");
 }
 
+group("Its day gone by with no result (lib/matchDay.js)");
+says("balls scored and nobody closed it, whatever was in play", statusSentence({ ...M, status: "live" }, { innings: [inn1Live] }, { now: Date.parse("2026-12-01T09:00:00+02:00") }), "unfinished", "It was scored, and nobody finished it");
+says("no ball at all", statusSentence({ ...M, status: "upcoming" }, null, { now: Date.parse("2026-12-01T09:00:00+02:00") }), "unscored", "Nothing was scored on SCRBRD");
+
 group("Every state has its test, and the list and the header ask the one function");
 ok(`every state is said: ${STATUS_STATE.join(", ")}`, STATUS_STATE.every((s) => seen.has(s)), STATUS_STATE.filter((s) => !seen.has(s)));
 {

@@ -1,3 +1,4 @@
+import { pastRows } from "../lib/queue.js";
 import { useEffect, useMemo, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
@@ -214,6 +215,9 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
     [matchesRead.rows, assignments, officialsRead.rows, userId, coverage, decided, now]);
   // A fixture the coach has confirmed today reads as the result, from the result read (slice 4).
   const said = useResultsSaid(list.items.filter((i) => i.match.status === "complete" && !i.match.calledOff).map((i) => i.match.id), nonce);
+
+  // Not one whose balls already decide it: the coach confirms that, and there is nothing left to score.
+  const oldOnes = useMemo(() => pastRows({ matches: matchesRead.rows, assignments, now, shown: decided }).rows, [matchesRead.rows, assignments, now, decided]);
 
   // ── the phone's own state, first ──
   // Balls this phone holds go by themselves (scorer/heldSend.js): each time some do, or cannot, count again.
@@ -448,6 +452,24 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
             <div style={stack(T.space.lg)}>
               {discardSaid && <p role="status" data-testid="scorer-discard-said" style={line()}>{discardSaid}</p>}
               {unfinished.map((it) => phoneItem(it, { discard: true }))}
+            </div>
+          </BentoCard>
+        )}
+
+        {/* A match whose day has gone by with no result, that he may score: one row to put each right (lib/queue.js). */}
+        {oldOnes.length > 0 && (
+          <BentoCard level="b" title="Old matches with no result" data-testid="scorer-past">
+            <div style={stack()}>
+              {oldOnes.slice(0, 3).map((r) => {
+                const m = matchesRead.rows.find((x) => x.id === r.action?.matchId), word = m?.status === "live" ? "Finish it" : "Score it";
+                return (
+                  <div key={r.id} style={stack(T.space.xs)}>
+                    <p style={line()}>{r.fact}</p>
+                    <Act tone="secondary" testId={`scorer-past-${r.action?.matchId}`} label={`${word}: ${r.fact}`} onClick={() => open(m)}>{word}</Act>
+                  </div>
+                );
+              })}
+              <p style={line()}>{oldOnes.length > 3 ? `${oldOnes.length - 3} more are under Completed in Matches. ` : ""}Never played? The school office can call it off or give it a new date.</p>
             </div>
           </BentoCard>
         )}

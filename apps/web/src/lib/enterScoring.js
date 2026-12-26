@@ -65,6 +65,17 @@ export function mayEnterScoring(assignments, match, at = new Date()) {
 }
 
 /**
+ * May he give this fixture a new date or call it off: fixture.update at its home side. Presentation, as above: the
+ * database decides.
+ * @param {import("@scrbrd/policy/authorize").Assignment[] | null | undefined} assignments
+ * @param {any} match  @param {Date | string | number} [at]
+ */
+export function mayChangeFixture(assignments, match, at = new Date()) {
+  const resource = scoringResource(match);
+  return !!resource && authorize({ assignments: assignments ?? [], capability: "fixture.update", resource, at }).allowed;
+}
+
+/**
  * Is he scoring this fixture (redesign slice 10; DESIGN_DIRECTION question 7,
  * Kameel, 19 Nov: "'Open scorer' only for whoever is scoring")? Asked only of a
  * reader whose page leads with the Coach tab: every coach may score his own

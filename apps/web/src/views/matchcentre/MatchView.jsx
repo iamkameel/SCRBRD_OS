@@ -1,3 +1,4 @@
+import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
@@ -558,7 +559,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // demonstration's innings are a reconstruction, so its sentence is the fixture's own, as the card's is.
   // §3.3: a live Summary says it under its board, so the header does not; its boundary keeps it if the panel fails.
   const summarySays = tab === "summary" && !log.loading && !log.error && !summaryIsResult({ match, innings: played, result, settled });
-  const status = statusSentence(match, log.demo ? null : { innings: played, result: log.result, conditions: log.fold?.conditions }, { result });
+  const status = statusSentence(match, log.demo ? null : { innings: played, result: log.result, conditions: log.fold?.conditions }, { result, now: Date.now() });
   // Stitch batch 1 (Adopt 3 and 11), the parent's and the spectator's reading: the band of labelled figures, and
   // the log entry the figures were replayed up to, "verified" where the server's own fold of the log agrees.
   // The band gives way on a live Summary, whose Board says the same rates under it (SCRBRD-133 §3.3: said once).
@@ -627,6 +628,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // actually carries, off the innings the board is showing.
   const notice = revisionNotice(boardInn);
   const isLive = match.status === "live";
+  // Its day gone by with no result (lib/matchDay.js): "Not finished" or "No score was kept", never "Live".
+  const past = pastOf(match);
   // Slice 4 (DESIGN_DIRECTION Q2): a live fixture whose log has decided it is the coach's to confirm, and until
   // then it reads "Provisional" to everyone, here as on every card. A super over in play is not decided.
   // The coach's answer, held here and not in the panel: a confirm re-reads the fixture, which comes back complete,
@@ -804,10 +807,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           {/* The log decides the match before anyone finalises it (match.status
               moves only through scoring.finalise), so a result the fold has
               reached is the header's word: it never says Live over a result. */}
-          <span data-testid="mc-status" style={{ ...T.role.label, color: isLive && !(log.result && !liveSO) ? T.brand.accentText : T.content.secondary,
+          <span data-testid="mc-status" style={{ ...T.role.label, color: isLive && !past && !(log.result && !liveSO) ? T.brand.accentText : T.content.secondary,
             display: "inline-flex", alignItems: "center", gap: T.space.xs }}>
-            {isLive && !(log.result && !liveSO) && <span className="live-dot" aria-hidden="true"/>}
-            {provisional ? "Provisional" : (log.result && !liveSO) || (server && server.outcome !== "in_progress" && !liveSO) || match.status === "complete" || confirmedSaid ? "Result" : isLive ? "Live" : "Fixture"}
+            {isLive && !past && !(log.result && !liveSO) && <span className="live-dot" aria-hidden="true"/>}
+            {provisional ? "Provisional" : (log.result && !liveSO) || (server && server.outcome !== "in_progress" && !liveSO) || match.status === "complete" || confirmedSaid ? "Result" : past ? PAST_WORDS[past].state : isLive ? "Live" : "Fixture"}
           </span>
           {log.demo && <StateLabel kind="demo" compact/>}
         </div>

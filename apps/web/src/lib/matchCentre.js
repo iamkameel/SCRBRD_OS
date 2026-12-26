@@ -7,6 +7,8 @@
  * (@scrbrd/scoring's deriveMatch), and a thing the fold does not have is left
  * out rather than guessed.
  */
+import { saDate } from "./saTime.js";
+import { PAST_WORDS, kindOf, pastOf } from "./matchDay.js";
 import { boundaryHit, runsOffBat, resultWords, isWicketBall, formatKind, describeResult, rateText } from "@scrbrd/scoring";
 import { parseTeam, teamLabel } from "@scrbrd/policy/teams";
 import { humanDateTime } from "./format.js";
@@ -762,7 +764,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  *   postponed      "Postponed": called off before play, to be replayed on a new date (db/133)
  */
 export const STATUS_STATE = Object.freeze(["upcoming", "toss", "live", "first_innings", "stopped", "innings_break", "chase", "lead",
-  "super_over", "result", "abandoned", "complete", "postponed"]);
+  "super_over", "result", "abandoned", "complete", "postponed", "unfinished", "unscored"]);
 
 /**
  * Has play started under a match page that holds the fixture as still to be
@@ -812,23 +814,26 @@ export const offersCheckBook = (asked, answer) => !!asked && !!answer?.may && an
  * @param {any} match  a fixture row (lib/live.js asMatch, publicLog.js asPublicMatch, or a demo one)
  * @param {{innings?: any[], result?: any, conditions?: any} | null} [fold]  deriveMatch()'s, where the screen
  *   has the log, with the fold's `conditions` (two innings a side, `format.innings_per_side`, is read from them)
- * @param {{result?: string | null}} [o]  `result`: the screen's own words for a decided match (the
- *   server's, SCRBRD-114 phase 3a), which stand before the fold's
+ * @param {{result?: string | null, now?: number | null}} [o]  `result`: the screen's own words for a decided match (the
+ *   server's, SCRBRD-114 phase 3a), which stand before the fold's; `now`: the clock, for a match whose day has gone
+ *   by with no result (lib/matchDay.js), which is said in place of what was in play
  * @returns {{state: string, text: string}}
  */
-export function statusSentence(match, fold = null, { result = null } = {}) {
+export function statusSentence(match, fold = null, { result = null, now = null } = {}) {
   // Each innings by the side that batted it, even where both share a name ("1XI" v "1XI").
   const innings = withSides(match, (fold?.innings ?? []).filter(Boolean));
   const status = match?.status;
   // Postponed (db/133): no result and no figures, whatever else is on record.
   if (status === "postponed") return { state: "postponed", text: "Postponed" };
   // A super over being played: the match is level, not yet decided.
-  const so = liveSuperOverLine(innings, status);
+  const past = pastOf(match, now);
+  const so = past ? null : liveSuperOverLine(innings, status);
   if (so) return { state: "super_over", text: so };
   const words = result ?? resultText(match, fold?.result ?? null, { innings })
     ?? (status !== "live" && typeof match?.result === "string" ? match.result : null);
   if (match?.calledOff || status === "abandoned") return words ? { state: "result", text: words } : { state: "abandoned", text: "Match abandoned" };
   if (words) return { state: "result", text: words };
+  if (past) return { state: past, text: PAST_WORDS[past].text };
   if (status === "complete") return { state: "complete", text: "Match over" };
   const toss = tossWords(match);
   const played = innings.filter((i) => i.superOver == null);
@@ -957,11 +962,11 @@ export function revisionNotice(inn) {
  * read's own order, which is newest-first across every status.
  * @param {any[]} matches  @param {{limit?: number}} [o]
  */
-export function upcomingAndRecent(matches = [], { limit = 3 } = {}) {
+export function upcomingAndRecent(matches = [], { limit = 3, now = Date.now() } = {}) {
   const key = (m) => `${m.date ?? ""}T${m.time ?? "00:00"}`;
-  const upcoming = matches.filter((m) => m.status === "upcoming" && m.date)
+  const upcoming = matches.filter((m) => m.status !== "postponed" && kindOf(m, now) === "upcoming" && m.date)
     .sort((a, b) => key(a).localeCompare(key(b))).slice(0, limit);
-  const recent = matches.filter((m) => m.status === "complete" && m.date)
+  const recent = matches.filter((m) => kindOf(m, now) === "completed" && m.date)
     .sort((a, b) => key(b).localeCompare(key(a))).slice(0, limit);
   return { upcoming, recent };
 }
@@ -972,51 +977,39 @@ export function upcomingAndRecent(matches = [], { limit = 3 } = {}) {
  *
  *   live      in play now, the first to start first
  *   today     still to be played, on today's SA day (never a postponed one)
- *   unplayed  still marked to be played, and its SA day has passed: it is not
- *             coming up, and nobody has said what happened (Kameel, 17 Dec
- *             2026: a fixture eight days gone sat under Coming up). Latest
- *             first. UNPLAYED_NOTE says what is needed and whose it is
  *   coming    still to be played after today, soonest first; a postponed
- *             fixture is always here, whatever its old day says; one with no
- *             day yet goes last
- *   results   played, called off or abandoned: the latest first
+ *             fixture is always here, waiting for its new day; one with no day
+ *             to go by goes last
+ *   results   "Completed": played, called off, or its day gone by whatever the
+ *             record says (lib/matchDay.js; Kameel, 26 Dec 2026), whose card
+ *             says in words what became of it. The latest first
  *
  * A section with nothing in it is left out. Ties keep the read's order. The
  * filter chips narrow `matches` before this; it only groups and orders.
- * Pure: `today` is the SA day ("YYYY-MM-DD", lib/saTime.js saDate), never UTC's.
- * @param {any[]} matches  @param {string | null} [today]
- * @returns {{key: "live" | "today" | "unplayed" | "coming" | "results", label: string, rows: any[]}[]}
+ * Pure: the day is SA's, never UTC's.
+ * @param {any[]} matches  @param {number | null} [now]
+ * @returns {{key: "live" | "today" | "coming" | "results", label: string, rows: any[]}[]}
  */
-export function listSections(matches = [], today = null) {
+export function listSections(matches = [], now = null) {
+  const today = now == null ? null : saDate(now);
   const key = (/** @type {any} */ m) => `${m.date ?? ""}T${m.time ?? "00:00"}`;
-  const toPlay = (/** @type {any} */ m) => m.status === "upcoming" || m.status === "postponed";
   // A postponed fixture is not on today, whatever day it was first set for: it waits for a new one.
-  const isToday = (/** @type {any} */ m) => !!today && m.date === today && m.status !== "postponed";
-  // Its day gone by, still marked to be played, and not postponed (a postponed one waits for its new day).
-  const gone = (/** @type {any} */ m) => !!today && !!m.date && m.date < today && m.status === "upcoming";
+  const started = (/** @type {any} */ m) => !!today && !!m.date && m.date <= today && m.status !== "postponed";
   /** @type {Record<string, {m: any, i: number}[]>} */
-  const by = { live: [], today: [], unplayed: [], coming: [], results: [] };
+  const by = { live: [], today: [], coming: [], results: [] };
   matches.forEach((m, i) => {
-    const at = m.status === "live" ? "live"
-      : toPlay(m) && !m.calledOff ? (isToday(m) ? "today" : gone(m) ? "unplayed" : "coming")
-      : "results";
-    by[at].push({ m, i });
+    const kind = kindOf(m, now);
+    by[kind === "live" ? "live" : kind === "completed" ? "results" : started(m) ? "today" : "coming"].push({ m, i });
   });
-  // Soonest first, and a fixture with no day yet after every dated one (it is not the soonest, it is unknown).
+  // Soonest first, and one with no day to go by (none yet, or postponed off a day now past) after every dated one.
+  const dayless = (/** @type {any} */ m) => (!m.date || (m.status === "postponed" && !!today && m.date < today) ? 1 : 0);
   const soonest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) =>
-    (a.m.date ? 0 : 1) - (b.m.date ? 0 : 1) || key(a.m).localeCompare(key(b.m)) || a.i - b.i;
+    dayless(a.m) - dayless(b.m) || key(a.m).localeCompare(key(b.m)) || a.i - b.i;
   const latest = (/** @type {{m: any, i: number}} */ a, /** @type {{m: any, i: number}} */ b) => key(b.m).localeCompare(key(a.m)) || a.i - b.i;
-  /** @type {[("live" | "today" | "unplayed" | "coming" | "results"), string, typeof soonest][]} */
-  const order = [["live", "Live", soonest], ["today", "Today", soonest], ["unplayed", "Needs an outcome", latest],
-                 ["coming", "Coming up", soonest], ["results", "Results", latest]];
+  /** @type {[("live" | "today" | "coming" | "results"), string, typeof soonest][]} */
+  const order = [["live", "Live", soonest], ["today", "Today", soonest], ["coming", "Coming up", soonest], ["results", "Completed", latest]];
   return order.map(([k, label, sort]) => ({ key: k, label, rows: by[k].sort(sort).map((x) => x.m) })).filter((s) => s.rows.length > 0);
 }
-
-/**
- * Under "Needs an outcome": what is needed, and whose it is. A new date or a call-off is the school office's
- * (fixture.update, as lib/scorerHome.js OWNER says it); a match played on paper comes in through the scorebook.
- */
-export const UNPLAYED_NOTE = "Its day has passed and nothing was scored on SCRBRD. The school office records what happened: a new date, called off, or the paper scorebook.";
 
 // ── The full-time screen links onward (SCRBRD-100 item 4) ──
 
@@ -1207,9 +1200,9 @@ export function logStamp({ head = null, innings = null, server = null, at = null
  * In the read's order, at most `limit`.
  * @param {any[] | null | undefined} matches  @param {any} match  @param {{limit?: number, school?: string | null}} [o]
  */
-export function otherLiveGames(matches, match, { limit = 6, school = undefined } = {}) {
+export function otherLiveGames(matches, match, { limit = 6, school = undefined, now = Date.now() } = {}) {
   const ours = new Set((school !== undefined ? [school] : [match?.schoolId, match?.awaySchoolId]).filter(Boolean));
   if (!ours.size) return [];
-  return (matches ?? []).filter((m) => m && m.id !== match?.id && m.status === "live"
+  return (matches ?? []).filter((m) => m && m.id !== match?.id && kindOf(m, now) === "live"
     && (ours.has(m.schoolId) || (m.awaySchoolId != null && ours.has(m.awaySchoolId)))).slice(0, limit);
 }

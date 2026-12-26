@@ -794,7 +794,7 @@ try {
     [[PILLAY, WHITFIELD, BEKKER, NAIDOO, SEVEN, SIX]])).map((r) => [r.id, r.full_name]));
   const ids = { pillay: PILLAY, whitfield: WHITFIELD, bekker: BEKKER, naidoo: NAIDOO, seven: SEVEN, six: SIX };
   const names = { pillay: nm[PILLAY], whitfield: nm[WHITFIELD], bekker: nm[BEKKER], naidoo: nm[NAIDOO], seven: nm[SEVEN], six: nm[SIX] };
-  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES, fieldAt: ago(3), batAt: ago(2) });
+  const { field: FIELD, bat: BAT } = await buildCaptainFixtures(q, { school: HIL, ids, names, westville: WES, fieldAt: new Date(CLOCK.now - 3 * 60e3).toISOString(), batAt: new Date(CLOCK.now - 2 * 60e3).toISOString() });
   // Tomorrow: with the day's terms, a report, a sheet, and a team-mate's answer and injury he must not learn.
   const DAY = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)

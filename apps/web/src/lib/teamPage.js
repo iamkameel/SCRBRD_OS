@@ -6,6 +6,7 @@
  * Every figure here carries what it was worked out from, and a rate under the floor (COMPARE_FLOOR legal balls) is
  * not drawn: the count is, with the words the rest of the app uses.
  */
+import { kindOf } from "./matchDay.js";
 import { childRate } from "./compare.js";
 import { saDate } from "./saTime.js";
 
@@ -25,8 +26,8 @@ export function endOfSide(m, school, code) {
 }
 
 /** The side's matches being played, the first to start first. @param {any[]} matches @param {string} school @param {string} code */
-export const liveOfSide = (matches, school, code) => (matches ?? [])
-  .filter((m) => m?.status === "live" && endOfSide(m, school, code))
+export const liveOfSide = (matches, school, code, now = Date.now()) => (matches ?? [])
+  .filter((m) => kindOf(m, now) === "live" && endOfSide(m, school, code))
   .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
 
 /** The side's next fixture still to be played, or null. @param {any[]} matches @param {string} school @param {string} code @param {number} now */
