@@ -354,6 +354,8 @@ try {
                                           "account_address_change",
                                           // db/232: a child's identity number, sealed, and who used it: db/232's definers alone.
                                           "player_identity_number", "identity_number_use",
+                                          // db/236: two records said to be one boy, its log and its sorting: db/236's definers alone.
+                                          "player_join", "player_join_event", "player_join_sorted",
                                           // db/233, a school's boarding houses and which boys board in each.
                                           "boarding_house", "boarder",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,

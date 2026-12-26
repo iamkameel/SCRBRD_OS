@@ -146,6 +146,7 @@ import { injuryRoutes } from "./write/injury-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
 import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
 import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
+import { playerJoinRoutes } from "./write/player-join-api.mjs";
 import { trainingRoutes } from "./write/training-api.mjs";
 import { officialRegisterRoutes } from "./write/officials-register-api.mjs";
 import { publicationRoutes } from "./write/publication-api.mjs";
@@ -651,6 +652,7 @@ const fixtures = fixtureRoutes({ pool, secret: SECRET });
 const roster   = rosterRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const dobCapture = dobCaptureRoutes({ pool, secret: SECRET, numbers });
 const identityNumbers = identityNumberRoutes({ pool, secret: SECRET, numbers });
+const playerJoins = playerJoinRoutes({ pool, secret: SECRET, numbers });
 const support = supportAccessRoutes({ pool, secret: SECRET });
 // SCRBRD-034: a duty linked to the assignment it rests on, and the pause.
 const duties = dutyAuthorityRoutes({ pool, secret: SECRET });
@@ -1141,6 +1143,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([0-9a-f-]{36})\/identity-number$/,    "POST", identityNumbers.put],
   [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/seen$/, "POST", identityNumbers.seen],
   [/^\/api\/players\/([0-9a-f-]{36})\/identity-number\/beside$/, "GET", identityNumbers.beside],
+  // Two records of one boy (db/236): asked by one of the school office, decided by another.
+  [/^\/api\/schools\/([0-9a-f-]{36})\/record-joins$/,      "GET",  playerJoins.list],
+  [/^\/api\/players\/([0-9a-f-]{36})\/record-join$/,       "GET",  playerJoins.beside],
+  [/^\/api\/players\/([0-9a-f-]{36})\/record-join$/,       "POST", playerJoins.ask],
+  [/^\/api\/record-joins\/([0-9a-f-]{36})\/decide$/,       "POST", playerJoins.decide],
+  [/^\/api\/record-joins\/([0-9a-f-]{36})\/undo$/,         "POST", playerJoins.undo],
+  [/^\/api\/record-joins\/([0-9a-f-]{36})\/sort$/,         "POST", playerJoins.sort],
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
@@ -1995,6 +2004,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The school office's numbers to check, and two of its records side by side (db/232): the office's question
   // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
   identityNumbers.school, identityNumbers.beside,
+  // The school office's joins, and two records side by side before one (db/236): the same question.
+  playerJoins.list, playerJoins.beside,
   // Whether a coach may call his friendly off today, and whom to ring: a fixture and staff names; no child (db/225).
   fixtures.onTheDay,
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.

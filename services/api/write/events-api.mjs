@@ -1454,6 +1454,8 @@ export function squadRefusal(e) {
   if (e?.code === "23514" && /^match_squad_(captain|keeper)_plays$/.test(e.constraint ?? "")) {
     return { status: 400, body: { error: "twelfth_man_cannot_captain_or_keep" } };
   }
+  // His record was joined into his other one (db/236): the coach picks that one.
+  if (e?.status === 409 && e.message === "record_joined") return { status: 409, body: { error: "record_joined" } };
   // 23514 is one of the two triggers. Its message names the player and
   // says why, which is the only useful thing to put in front of a coach.
   if (e?.code === "23514") return { status: 400, body: { error: "not_eligible", detail: e.message } };
@@ -1482,6 +1484,7 @@ const CHECK_LIMIT = 100;
 export function whyNot(e) {
   const said = String(e.message ?? "");
   if (e.constraint === "player_departed") return "left";
+  if (e.constraint === "player_joined") return "joined";
   if (/: not registered to play/.test(said)) return "terms";
   if (/: no date of birth on record/.test(said)) return "no_birthday";
   if (/ on 1 January and cannot play /.test(said)) return "too_old";

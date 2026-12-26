@@ -111,6 +111,7 @@ export const CANT_WORDS = Object.freeze({
   no_birthday: "Can't be picked yet: no date of birth on record",
   too_old: "Can't be picked: too old for this side",
   left: "Can't be picked: he has left the school",
+  joined: "Can't be picked: the office keeps one record of him now. Pick that one",
   other: "Can't be picked for this fixture",
 });
 
