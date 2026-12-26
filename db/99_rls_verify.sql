@@ -17304,7 +17304,9 @@ BEGIN
          -- publishes for safeguarding, which a closed account still reaches.
          || 'safeguarding_share_open(uuid),safeguarding_union_phone(uuid),school_add_request_ask(text,text,text),'
          -- db/241: the platform owner's alone (identity_seal_refusal()), whose account no pupil holds. §221 (who) proves it.
-         || 'school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[],uuid),scorebook_import_actors(uuid),'
+         || 'school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[],uuid),'
+         -- db/242: it refuses a pupil's account by name (person_is_pupil()), and says only whether he keeps the list. §222 (keeps) proves it.
+         || 'school_side_keeper(uuid),scorebook_import_actors(uuid),'
          -- db/195: scoring_sides() asks scoring_pen_can() where it asked app_can(); that is app_can()
          -- at the host, or the away pen, itself app_can() at the away school (scoring_away_pen_mine()),
          -- so the gate still closes it to a closed account. §172 (keeps) and (ended) prove it.

@@ -6163,6 +6163,27 @@ In this order:
 2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 241.
 <!-- ── end db/241 ── -->
 
+<!-- ── db/242: the sides a school fields ── -->
+#### The sides a school fields (db/242)
+
+`db/242_school_side.sql`. Not pasted yet. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
+
+- **The office, the director of sport and the principal keep one list of sides**, on School, Record: add several at once,
+  name a coach, retire a side nothing stands on, bring one back. Offered: U9 to U16 with A to F, and 1st XI onward.
+- **It refuses nothing that worked before.** The list decides nothing. A boy, a role or a coming fixture on a code that is
+  not on it goes through, and the code joins by itself, at the visiting school too. The paste fills it from the codes in use.
+- **Every place that picks a side offers the school's own first,** then what it offered before, marked as not on the list.
+- **SCRBRD asks for a coach** where a side plays within fourteen days and has none: the director, else the office, else the
+  principal, the next day and then weekly. The first sweep after the paste may ask about several.
+- Its proof is db/99 §222 and `tools/smoke-browser-sides.mjs`.
+
+In this order:
+
+1. **Paste it after db/241, as the schema owner, outside a match, as one transaction**, as db/240 was: it puts a trigger on
+   `player`, `role_assignment` and `match`. It can be pasted again. After it, db/238 and db/240 are not to be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 242.
+<!-- ── end db/242 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

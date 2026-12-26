@@ -3,7 +3,7 @@
  * The sides a school fields, on phones at 390 (db/242): the office adds three at once and names a coach for one; an empty
  * side is offered where one is picked; a side something stands on is not retired, and says what does and where; an empty one is,
  * and is brought back; the director is asked for a coach where a fixture is coming; a coach sees the codes and no buttons;
- * and a boy put on a code that is not on the list goes on it, and the code joins by itself. Then at 320 with larger text.
+ * and a boy put on a code that is not on the list goes on it, and the code joins by itself. Then at 320, in both themes, and with no signal.
  *
  *   pnpm build && node tools/smoke-browser-sides.mjs      SATURDAY_SHOTS=<dir> for pictures
  */
@@ -65,17 +65,21 @@ try {
   await job("director", "finds the list his to keep", async (page) => { await record(); ok("director: with the way to name one", await seen(page, "side-coach-U14C") && /Plays/.test(await tid(page, "side-U14C").innerText()), await text(page)); });
   await job("scorer", "has no list to change", async (page) => { ok("scorer: nothing to add or retire", (await tid(page, "sides-add").count()) === 0); });
 
-  group("At 320, with larger text, in both themes");
+  group("At 320, in both themes, and with no signal");
   await job("office", "reads it on a small phone", async (page) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await record(); await tap("#sides-add"); await choose("sides-group", "U14"); await tap("#side-more-1XI"); await tap("#side-retire-1XI"); await seen(page, "side-stands-1XI");
-    for (const [name, size] of [["320", "100%"], ["320-large", "150%"]]) {
-      await page.evaluate((z) => { document.documentElement.style.fontSize = z; }, size);
+    for (const name of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: /** @type {"light" | "dark"} */ (name), reducedMotion: "reduce" });
       const over = await tid(page, "school-sides").evaluate((e) => [document.documentElement.scrollWidth - innerWidth, e.scrollWidth - e.clientWidth, Math.min(...[...e.querySelectorAll("*")].filter((x) => x.childElementCount === 0 && x.textContent.trim()).map((x) => parseFloat(getComputedStyle(x).fontSize)))]);
-      ok(`office: ${name}: nothing runs off the side, nothing under 12px`, over[0] <= 0 && over[1] <= 0 && over[2] >= 12, over.join());
+      ok(`office: 320, ${name}: nothing runs off the side, nothing under 12px`, over[0] <= 0 && over[1] <= 0 && over[2] >= 12, over.join());
       if (process.env.SATURDAY_SHOTS) await tid(page, "school-sides").screenshot({ path: join(process.env.SATURDAY_SHOTS, `sides-${name}.png`) });
     }
+    await page.context().setOffline(true);
+    await tid(page, "sides-tick-U14E").locator("input").check(); await tap("#sides-add-go");
+    await shows("no signal: said, and the list stays as it was last read", /SCRBRD can't be reached\. This is the list as it was last read.*Could not reach SCRBRD\. Nothing was changed.*1st XI/);
+    await page.context().setOffline(false);
+    ok("office: ...and nothing was added", (await listed("U14E")) === null);
   });
   ok("nobody signed in reads the list", (await fetch(`${BASE}/api/schools/${HIL}/sides`)).status === 401);
 } catch (e) { threw = e; }

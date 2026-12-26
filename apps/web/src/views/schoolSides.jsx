@@ -15,7 +15,7 @@ const H = () => ({ margin: 0, fontFamily: D.head, fontSize: "14px", fontWeight: 
 
 /**
  * SCHOOL, RECORD, SIDES (db/242): one list by age, each side with how many boys and who coaches it. The office, the
- * director and the principal add several at once, name a coach, retire a side nothing inUse on and bring one back. The
+ * director and the principal add several at once, name a coach, retire a side nothing stands on and bring one back. The
  * server says whose list it is: nobody else is drawn anything here but the codes, which the caller passes.
  * @param {{ live: boolean, schoolId: string, role: string, players: any[], onNav?: (page: string) => void, fallback?: import("react").ReactNode }} p
  */
@@ -38,7 +38,7 @@ export function SchoolSides({ live, schoolId, role, players, onNav, fallback = n
     try { const w = await f(); await ask(); tell(true, w); }
     catch (/** @type {any} */ e) {
       if (e?.code === "side_in_use") setInUse({ code: what, lines: standsWords(what, e.detail, { role: (r) => ROLES[r]?.label ?? r, day: humanDay }) });
-      else tell(false, sideRefused(e));
+      else { tell(false, sideRefused(e)); if (e?.status == null) setRead("stale"); }
     }
     setBusy("");
   };
@@ -107,8 +107,8 @@ export function SchoolSides({ live, schoolId, role, players, onNav, fallback = n
                     {inUse?.code === s.code && (
                       <div role="alert" data-testid={`side-stands-${s.code}`} style={{ display: "grid", gap: "8px" }}>
                         <p style={{ ...P(), color: textOn(D.rose) }}>{sideRefused({ status: 409, code: "side_in_use" })}</p>
-                        {inUse.lines.map((l) => <div key={l.words} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px" }}>
-                          <p style={{ ...P(), flex: "1 1 180px" }}>{l.words}</p>{go(l.to) && <StepButton onClick={go(l.to)}>{l.door}</StepButton>}</div>)}
+                        {inUse.lines.map((l, i) => <div key={l.words} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px" }}>
+                          <p style={{ ...P(), flex: "1 1 180px" }}>{l.words}</p>{go(l.to) && inUse.lines[i + 1]?.to !== l.to && <StepButton onClick={go(l.to)}>{l.door}</StepButton>}</div>)}
                       </div>
                     )}
                   </div>
