@@ -1,7 +1,8 @@
 # The first-aider, for one match
 
-**Status:** design for Kameel's review, 26 Dec 2026, corrected the same day after a fresh-eyes review.
-Nothing here is built. **Decided (Kameel, 24 Dec):** a first-aider, for one match, before match 2, and only
+**Status:** decided, 26 Dec 2026 (§9). Nothing here is built. Corrected the same day after a fresh-eyes
+review. Kameel answered question 3 with **"should be required"**: a first-aider holds a first-aid certificate
+that is valid on the day, and nobody goes on without one. He corrected no other answer. **Decided (Kameel, 24 Dec):** a first-aider, for one match, before match 2, and only
 after the school's safeguarding officer (DSO) agrees. **26 Dec:** "our own system should be prompting for
 these things": SCRBRD asks whoever owes something, and keeps asking.
 **Stands on:** `db/226`, `GA-I19_medical_review.md`, `SAFEGUARDING_DSO.md` §2 to 4 and K5, `READERS_child_data.md`
@@ -14,7 +15,8 @@ F and L, ADR 0001 and 0003, `db/222`, `trip_contacts()` (`db/116` §8), `NOTIFIC
 SCRBRD gives him nowhere to write what he did. Only the coach can record "hurt, off" (`db/226`).
 
 **For match 2.** A school puts one named adult down as **first-aider for one match**. On his own phone,
-from two hours before to two hours after, he gets one screen:
+from two hours before to two hours after, he gets one screen. **He goes on only with a first-aid certificate on
+record that is valid on the day of the match.**
 
 1. **His school's team sheet and the visitors'**, names only: what the scorer already sees.
 2. **Tap one of his school's boys, tap "Hurt, off".** That writes the *same* record the coach's tap writes.
@@ -40,7 +42,7 @@ head with it.** No page, no first-aider. When SCRBRD later does more, it is a ne
 **No first-aider down for a match?** The director of sport gets one list a day of the matches without one,
 and the coach is told that morning. **Nothing stops.** The coach records, as now.
 
-**Seven questions** are in §9; each can be answered yes.
+**The seven answers** are in §9.
 
 ## 1 · Who may be one, and who says so
 
@@ -51,9 +53,27 @@ and the coach is told that morning. **Nothing stops.** The coach records, as now
 | **Never alone with a boy** | CSA's principle (`CSA_SAFEGUARDING_CHECK.md` p34 rule 6, p35): he treats a boy in sight of another adult. SCRBRD cannot see the boundary, so it says it: on his first screen, on the DSO's page, and to the coach when a boy is recorded ("stay in sight, or send an adult"). |
 | **Who puts him on** | The keeper of `db/222`: the director of sport or the sports administrator **of the school he acts for**, from the same "People at this match" sheet. Not a coach, a league or the platform. **Nobody adds himself** (`db/222` refuses it): a director who will carry the bag is added by the sports administrator, or by the principal where the school has no second keeper (the one case the principal may). |
 | **Which school** | The line names one school, the one that put him on, and he records that school's boys. Each school in the match may put on its own, at most two. |
-| **Certificate** | Recorded, shown, **not required** (Q3): "First-aid certificate seen by {keeper}, valid until {date}" or "No certificate recorded". SCRBRD keeps no copy. |
+| **Certificate** | **Required** (Q3, Kameel: "should be required"). See "The certificate" below. |
 | **The DSO hears** | Each time anyone is put on: "{Adult} is down as first-aider for {match}." She can take him off with one tap. |
 | **Role or not** | Not a role (Q1). ADR 0003: a first-aid volunteer is "a fixture-scoped assignment of an existing role, and if … no existing role fits, it passes test one". None fits: a fixture-scoped `medical` could write a clinical record; a fixture-scoped `coach` picks the side. A new role costs the matrix, `db/99` and a paste, and still cannot say "only these hours" (`role_assignment` is boxed by date) or "only the boy who is down" (a capability opens every row in its scope). So he is ADR 0003's second shape, **a record of its own**: `match_first_aider`, read by closed functions. |
+
+**The certificate.** The record the school already keeps for a coach: `adult_clearance`, kind `first_aid`,
+with its number, the day it was issued, the day it runs out, and who saw it.
+
+- **No certificate that covers every day of the match, no first-aider.** The keeper is told this one reason
+  plainly, because it is his to fix: "{Name} has no first-aid certificate on record that is valid on
+  Saturday. Record it, or choose someone else." The other refusals above keep their one sentence.
+- **Whoever records it has seen it.** The keeper does so on the same sheet: number, issued, runs out, "I have
+  seen it". **Nobody records his own.** SCRBRD keeps no copy or photograph, and cannot tell a true
+  certificate from a false one; the screens say "seen by {keeper}", never "checked by SCRBRD".
+- **Asked once.** It stands for every match until it runs out. A volunteer with no account yet has it held on
+  his line, and it joins his record at his first sign-in. A check one school made is not one another school
+  may lean on (`db/08`), so each school sees it for itself.
+- **It is looked at again each time he opens the screen.** Run out, withdrawn, or a match moved past its last
+  day: he is not first-aider, and the keeper and the coach are told at once.
+- **What counts as one** (the level, the issuer, how long it lasts) is the school's to say; SCRBRD
+  uses the dates printed on it and sets no level of its own. **Marked:** whether the law or CSA asks for a certain level at a school match
+  has not been checked by this design.
 
 **What the DSO agrees to.** One page, once per school per season, and again whenever the page's version
 changes: a `safeguarding_register` line, kind `first_aider_page`, by `safeguarding.authorise` (the K5
@@ -81,7 +101,7 @@ Worked out from the match each time he asks, never stored.
 | **Opens** | 2 hours before the start. |
 | **Closes** | `fixture_ends_at()` plus 2 hours (what `db/226` measures a match day by), whether or not a result is in. A match of more than one day opens and closes **each day** by that day's start and end; nothing is open overnight. |
 | **A match that moves** | His line does not travel silently. He is asked: "The match is now Sunday 09:00. Can you still do it? Yes / No", and the keeper sees "not yet answered" until he does. No answer by the new start: he is off, and §7 applies. |
-| **Ends early** | The keeper or the DSO takes him off; the match is called off; the DSO takes back the page; his account is disabled or he is suspended; a link of his to a boy on either sheet ends or is marked; he taps **"I'm leaving"** (the keeper and the coach are told there is now no first-aider). |
+| **Ends early** | The keeper or the DSO takes him off; the match is called off; the DSO takes back the page; his account is disabled or he is suspended; his certificate runs out or is withdrawn; a link of his to a boy on either sheet ends or is marked; he taps **"I'm leaving"** (the keeper and the coach are told there is now no first-aider). |
 | **After it closes** | He reads nothing. A tap kept on his phone with no signal is still accepted for 7 days if the moment it was made falls inside his hours (`db/226`'s `p_held_ms` rule): writes arrive, reads don't. |
 
 ## 3 · What he reads
@@ -248,15 +268,16 @@ each step with its time. The guardian's terms gain one sentence at their next ve
 
 ## 7 · A match with no first-aider, and what else SCRBRD asks for
 
-**Nothing stops** (Q7): not the fixture, not selection, not the pad. SCRBRD cannot see who is standing at
+The certificate rule decides who may be first-aider; it stops no match. **Nothing stops** (Q7): not the fixture, not selection, not the pad. SCRBRD cannot see who is standing at
 the ground, schools play today with a teacher and a bag, and a block would be answered with a false tick.
 
 | who owes it | asked | words | until |
 |---|---|---|---|
-| **Keeper** | **one list a day**, 06:30, on the operations home (GA-I09–I11) and as one notice: every match of his school in the next 7 days with no first-aider, soonest first | "3 matches have no first-aider. Sat: 1st XI v Visitors · …" Each row: **Put one on** · **There will be one, not on SCRBRD** (kept, with his name) | each row is answered or the match is off |
+| **Keeper** | **one list a day**, 06:30, on the operations home (GA-I09–I11) and as one notice: every match of his school in the next 7 days with no first-aider, soonest first | "3 matches have no first-aider. Sat: 1st XI v Visitors · …" Each row: **Put one on** · **There will be one with a certificate, not on SCRBRD** (kept, with his name and who saw it) | each row is answered or the match is off |
 | **Coach and team manager** | 06:30 on the day, and at once if the first-aider leaves or is taken off | "No first-aider is down for today. If a boy is hurt, you record it on the match page, as now." | told once |
 | **DSO** | when the keeper first tries and the page is not agreed; then every 3 days | "The school wants a first-aider on SCRBRD. One page to read, one sentence to give." | agreed, or refused with one tap (the keeper is told) |
 | **The first-aider** | the day before and that morning; and when the match moves (§2) | "Open this on the phone you will carry on Saturday." | signed in; answered |
+| **Keeper, and the first-aider** | 30 and 7 days before his certificate runs out, then weekly; at once if a match he is down for falls after its last day | "{Name}'s first-aid certificate runs out on {date}. He is down for {n} matches after it." | a new one is recorded, or he is taken off |
 | **Medical staff**; with no physio, the director | as `db/226` and the worklist already do | | the record is ended |
 | **Office** (with slice 3) | when a parent's link ends: weekly | "Check whom to ring for {Boy}: a link has ended." | checked |
 
@@ -271,7 +292,7 @@ and the coach's own tap stay as the fallback.
 | # | what | proofs |
 |---|---|---|
 | **0** | The DSO reads §10, gives the head-knock sentence and agrees, for the pilot school. | the register line |
-| **1 · match 2** | One `db/NN`: `match_first_aider`, `hurt_off_step`, the register kind `first_aider_page` with its sentence, `first_aider_put_on/take_off()`, `first_aid_sheet()`, `first_aid_say()`, `first_aid_take_back()`, §2's hours, §5's notices and corrections. The row in "People at this match". Email sign-in. The screen, the buttons, the two "ask first" sheets, the offline queue; the coach gets the same buttons. A visiting boy: "Tell his coach". **No number.** | `db/99`: refused outside his hours, on another match, taken off, suspended, a pupil's account, under support, **with an ended, pending or marked link to a boy on either sheet**, adding himself, the page or its sentence missing: each in the same words. One standing record whoever taps first, both orders; a resend is one row; off, on, off again leaves three steps; a head step arriving after the "back on" it preceded raises the alert once; ambulance tells nobody before the yes; an undo sends one correction to each person told; the coach takes back the first-aider's "hurt, off" that day; a visiting boy writes nothing; no push names a boy. **Walk A**, signal on, 390: email, "I understand", tap boy, Hurt off, Knock to the head (sentence shown), Back on (sentence shown again); read each notice as parent, coach, physio; as DSO, a notice with no name; as a team-mate, nothing. **Walk B**, network off before the first tap: times and "not sent"; network on: one record, right times, each notice once. |
+| **1 · match 2** | One `db/NN`: `match_first_aider`, `hurt_off_step`, the register kind `first_aider_page` with its sentence, `first_aider_put_on/take_off()`, `first_aid_sheet()`, `first_aid_say()`, `first_aid_take_back()`, the certificate rule (§1) with its place on the sheet, §2's hours, §5's notices and corrections. The row in "People at this match". Email sign-in. The screen, the buttons, the two "ask first" sheets, the offline queue; the coach gets the same buttons. A visiting boy: "Tell his coach". **No number.** | `db/99`: refused outside his hours, on another match, taken off, suspended, a pupil's account, under support, **with an ended, pending or marked link to a boy on either sheet**, adding himself, the page or its sentence missing: each in the same words. **No certificate, one that runs out the day before the match or mid-match, one withdrawn, one another school saw, one he recorded himself: refused, with the certificate's own sentence;** one recorded before he has an account joins him at sign-in. One standing record whoever taps first, both orders; a resend is one row; off, on, off again leaves three steps; a head step arriving after the "back on" it preceded raises the alert once; ambulance tells nobody before the yes; an undo sends one correction to each person told; the coach takes back the first-aider's "hurt, off" that day; a visiting boy writes nothing; no push names a boy. **Walk A**, signal on, 390: email, "I understand", tap boy, Hurt off, Knock to the head (sentence shown), Back on (sentence shown again); read each notice as parent, coach, physio; as DSO, a notice with no name; as a team-mate, nothing. **Walk B**, network off before the first tap: times and "not sent"; network on: one record, right times, each notice once. |
 | **2** | §7: the keeper's daily list, the coach's morning line, the DSO's and first-aider's askings; a moved match asks him again. | a clock-driven test of each asking and each stop; the walk as director, DSO, coach |
 | **3** | The number (§3): a new DSO page and yes; the person's yes or recorded live checks; the contact check after a link ends; the harvesting notices; "who was shown my number"; the printed-list words. | `db/99`: no number before the tap, after the record ends, after his hours, without the yes, for the other school's boy, for a boy whose contacts await checking, with a queued tap; each number shown is one log row; the third boy and the read-then-undo each tell the DSO once. Walk at 390, once with no signal. |
 | **Later, each on its own say** | a volunteer who turns up on the day (a code the coach confirms); a visiting boy recorded on his own coach's yes; "where is he now?" asked of the first-aider; the principal told when a keeper's list goes unanswered; a health line a parent writes | — |
@@ -279,13 +300,14 @@ and the coach's own tap stay as the fallback.
 **Needs before slice 1:** a DSO on SCRBRD at the pilot school and Injuries switched on (`db/226` answers
 `module_off` otherwise); the lead's map of the "People at this match" sheet and the coach's offline queue.
 
-## 9 · Questions for Kameel
+## 9 · Decided (Kameel, 26 Dec 2026)
 
-Each is recommended, and each can be answered yes.
+Seven questions, each recommended. He changed the third and corrected no other.
 
 1. **A line on the match, not a role:** no capability, no row in the permission table; two hours either side of each day's play.
 2. **The DSO agrees once a season to one page; a new page and a new yes each time SCRBRD does more.** She hears of each person put on and can take him off.
-3. **A first-aid certificate is recorded and shown, not required.** Requiring one is the school's rule to make.
+3. **A first-aid certificate is required.** "Should be required." It was recommended as recorded and shown
+   only; he decided otherwise. The rule is in §1.
 4. **No phone number at match 2: the coach rings.** The number comes in slice 3, only after the tap, with the DSO's yes for the person.
 5. **A knock to the head: the school's own sentence first, before the DSO can agree; shown at the tap and at "Back on"; a return is recorded, never blocked, and his coach, the physio, the director and (no name) the DSO are told.**
 6. **Every step names who really tapped it**, so a record the coach agreed to still shows the first-aider saw it; and at match 2 a visiting boy is only "Tell his coach".
@@ -296,8 +318,8 @@ Each is recommended, and each can be answered yes.
 > **First-aiders on SCRBRD: what you are agreeing to** (version 1)
 >
 > The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer)
-> as first-aider for one match. You are told each time, and can take that person off. SCRBRD shows whether
-> the school has seen a first-aid certificate; it does not require one.
+> as first-aider for one match. You are told each time, and can take that person off. Nobody
+> can be named without a first-aid certificate that the school has seen and that is valid on the day.
 >
 > **From two hours before play to two hours after, on their own phone, they can:**
 > - see the names on both team sheets;
