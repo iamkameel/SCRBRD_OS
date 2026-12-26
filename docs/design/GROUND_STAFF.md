@@ -164,6 +164,8 @@ A line not ok that is not about the surface (no water in the changing rooms) doe
 | Parents and pupils of either side | reads | reads | as today | no | the keep-off time only | no |
 | The public, signed out | for a published fixture | the public subset | no | no | no | no |
 
+*Strip history, 26 Dec 2026 (Kameel): the home assistant coach reads the strips and their overs too, as the coach does (db/235).*
+
 Two changes to what stands follow and need Opus and a migration; Kameel said yes to the first (call 3), and the second is still to be asked: notes held back from the away school's read of the pitch report, and `ground_condition.notes` no longer read under the bare floor.
 
 **The ground's public page** (no sign-in, no child): name, school, surface, the two ends, parking and the gate to use, toilets, shade, drinking water, changing rooms, first-aid point, the status of a published fixture. Which facilities are public is fixed by the platform, so nobody can publish a note by mistake.

@@ -177,10 +177,10 @@ export function CaptainCardView({ cap, next, me, named, plan, onOpen, place = "c
 
 // ── Player of the Match, while he may name him ─────────
 
-/** A match of his side's whose window can still be open: played, or being closed, and begun in the last five days. @param {any[]} matches @param {any} me @param {number} now */
+/** A match of his side's whose window can still be open: live or played, and no older than five days. @param {any[]} matches @param {any} me @param {number} now */
 export function namesFor(matches, me, now) {
   const { live, played } = fixturesOf(matches, me, now);
-  return [...live, ...played.filter((m) => m.status === "complete")].filter((m) => startOf(m) <= now && now - startOf(m) < 5 * 24 * 3600e3).slice(0, 2);
+  return [...live, ...played.filter((m) => m.status === "complete")].filter((m) => now - startOf(m) < 5 * 24 * 3600e3).slice(0, 2);
 }
 
 /**

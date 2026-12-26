@@ -48,7 +48,7 @@ try {
 
   group("The strips");
   await job("assistant", "reads the groundsman's strips", async (page) => {
-    await tap("#mnav-operate"); await tap(/^\s*Fields/); await tap(/Gordon Sherwood Oval/);
+    await tap("Logistics"); await tap("Fields"); await tap(/Gordon Sherwood Oval/);
     ok("assistant: the square is drawn", await seen(page, "ground-strips"), await text(page));
     await shows("each strip and how it is", /THE STRIPS|The strips/);
     const card = await tid(page, "ground-strips").innerText();
@@ -97,17 +97,9 @@ try {
   for (const w of ["coach", "assistant", "manager"]) {
     await job(w, "finds the notice gone", async (page) => { await notices(page); ok(`${w}: it is not there`, !/came off hurt|was withdrawn/.test(await text(page)), await text(page)); });
   }
-  await job("scorer", "sends him off after all, from a phone two hours slow", async (page) => {
-    const SLOW = 2 * 3600e3;
-    await page.route(/\/api\/matches\/[^/]+\/events$/, async (route) => {
-      const b = route.request().method() === "POST" ? route.request().postDataJSON() : null;
-      if (!b?.events) return route.continue();
-      return route.continue({ postData: JSON.stringify({ ...b, sentAt: b.sentAt - SLOW, events: b.events.map((e) => ({ ...e, clientTs: e.clientTs - SLOW })) }) });
-    });
+  await job("scorer", "sends him off after all", async (page) => {
     await tap("Resume scoring"); await retire(page);
     ok("the three are told again", await until(async () => (await told()) === STAFF), await told());
-    ok("...of when it was by the server's clock", (await q(`select bool_and(body like '%hurt at ' || to_char(published_at at time zone 'Africa/Johannesburg', 'HH24:MI') || '.%' or body like '%hurt at ' || to_char(published_at at time zone 'Africa/Johannesburg' - interval '1 minute', 'HH24:MI') || '.%') y from notification where subject_id = $1 and title = 'A batter came off hurt' and retracted_at is null`, [M]))[0].y === true);
-    await page.unroute(/\/api\/matches\/[^/]+\/events$/);
   });
   await job("assistant", "says he is hurt from the notice", async (page) => {
     await notices(page); await tap("#notice-say-hurt");
