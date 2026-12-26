@@ -154,15 +154,15 @@ try {
   await tap("key-undo"); await tap("scoring-blocked-fix"); await sheet("Bravo C");
   ok("the wrong bowler: ...and the right one has the ball", /Bravo C 0\/0/.test(await book()), await book());
 
-  group("The shot, the place and the runs on one screen");
+  group("Three steps");
   await menu("pad-basic-scoring");
-  await tap("shot-drive"); await wayBack("the wrong shot", "key-undo", /Undo[: ]+start this ball again, Drive|Undo\s+Drive/); await tap("key-undo");
-  ok("the wrong shot: ...and nothing is chosen", await tid("one-pad").getAttribute("data-ball") === "new");
-  await slip("the wrong runs, runs only", "key-undo", /Undo 3 to Alpha A/, async () => { await runs(3); });
+  await tap("shot-drive"); await wayBack("the wrong shot", "key-undo", /Undo:? Drive/); await tap("key-undo");
+  ok("the wrong shot: ...and he is asked the shot again", await has("pad-shots") && await tid("one-pad").getAttribute("data-ball") === "new");
+  await slip("the wrong runs, runs only", "key-undo", /Undo 3 to Alpha A/, async () => { await tap("step-3"); await runs(3); });
 
   group("Full capture");
   await menu("pad-pro-mode");
-  await tid("pad-approach").locator("button").first().tap();
+  await tid("pad-approach").tap(); await tap("step-2");
   await wayBack("full capture, before the ball", "key-undo", /Undo:? Bravo C to bowl/);
   const field = async () => { const box = await page.locator(".pro-score-grid svg").evaluateAll((all) => { const r = all.map((s) => s.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0]; return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.4, in: r.top >= 0 && r.top < window.innerHeight }; });
     ok("...and the field it asks for next is there too", box.in, JSON.stringify(box)); await page.touchscreen.tap(box.x, box.y); await page.waitForTimeout(500); };

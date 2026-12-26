@@ -353,7 +353,7 @@ group("4. The pad as drawn");
      && /data-testid="key-undo-what"[^>]*>4 to R Pillay</.test(basic));
   ok("with nothing to undo it says so", /aria-label="Undo: nothing to undo"/.test(html({ basic: true })));
   const three = html({ basic: false, undoWhat: "4 to R Pillay" });
-  ok("the shot, the field and the runs are on one pad, with the same strip", /data-testid="pad-shots"/.test(three) && /data-testid="area-field"/.test(three) && /data-testid="pad-runs"/.test(three) && /data-testid="pad-extras"/.test(three)
+  ok("the three-step pad opens on the shot alone, with the same foot", /data-testid="pad-shots"/.test(three) && !/data-testid="area-field"/.test(three) && !/data-testid="pad-runs"/.test(three) && /data-testid="pad-extras"/.test(three)
      && /data-testid="key-dot"/.test(three));
   const small = [...three.matchAll(/font-size:(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
   ok("nothing on it under 12px", small.length === 0, small.join());

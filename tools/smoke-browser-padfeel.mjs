@@ -17,7 +17,7 @@
  *      the board, the server's fold and the API's live score agree after
  *      each. The strip does not move while the runs are asked.
  *   C  Undo says what it will take back ("Undo: 4 to R Pillay", "Undo: 3 leg
- *      byes"), and mid-ball "Undo: start this ball again"; it takes back
+ *      byes"), and mid-ball the last choice ("Undo: Drive"); it takes back
  *      what it said.
  *   D  The new-over prompt lists the likely bowler first — the one who bowled
  *      the over before last — with the last over's bowler unavailable in
@@ -370,7 +370,7 @@ try {
   await tap("key-wide");
   ok("the wide's runs: 0 is the likely one, marked", (await attr("extra-run-0", "data-likely")) === "true" && /the usual/.test(await attr("extra-run-0", "aria-label") ?? ""));
   ok("...and focused, so one more press takes it", await page.evaluate(() => document.activeElement?.dataset?.testid) === "extra-run-0");
-  ok("...Undo while it is asked says so", (await attr("key-undo", "aria-label")) === "Undo: start this ball again");
+  ok("...Undo while it is asked says so", (await attr("key-undo", "aria-label")) === "Undo: Wide");
   await tap("extra-cancel");
   ok("Cancel puts the pad back", !(await has("extra-panel")) && (await has("run-1")));
   st = await extra("a wide", "key-wide", "extra-run-0", { kind: "Wd", before: st.inn, want: (b) => expected.commit(b, "Wd", 0) });
@@ -474,20 +474,20 @@ try {
   // ── Three-phase ──────────────────────────────────────────────
   group("B, C on the three-phase pad");
   await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
-  ok("the shots, the field and the runs open together, nothing chosen, the extras on the strip", (await attr("one-pad", "data-ball")) === "new" && (await has("key-byes")));
+  ok("the three-step pad opens on the shot, the extras on its strip", (await attr("one-pad", "data-step")) === "1" && (await has("key-byes")));
   await tap("shot-drive");
-  ok(`mid-ball, undo says so ("${await attr("key-undo", "aria-label")}")`, (await attr("key-undo", "aria-label")) === "Undo: start this ball again, Drive");
+  ok(`mid-ball, undo says so ("${await attr("key-undo", "aria-label")}")`, (await attr("key-undo", "aria-label")) === "Undo: Drive");
   await tap("key-undo");
-  ok("...and starts the ball again, recording nothing", (await attr("one-pad", "data-ball")) === "new");
+  ok("...and starts the ball again, recording nothing", (await attr("one-pad", "data-step")) === "1");
   let tp = await serverLog(0);
   tp = await extra("a bye from the idle three-phase pad", "key-byes", "extra-run-2", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 2) });
   await tap("shot-pull"); await tap("area-none");
-  ok("a shot and where it went, and the ball is begun", (await attr("one-pad", "data-ball")) === "begun");
+  ok("a shot, then where it went: the pad has moved on to the runs", (await attr("one-pad", "data-step")) === "3");
   const kOut = await keys();
   ok(`...the runs are on the same screen, 44 at least, the wicket clear of them (${kOut["run-1"].w}×${kOut["run-1"].h})`,
      ["run-1", ...runKeys, "key-dot", "key-wicket"].every((k) => kOut[k].w >= 43.99 && kOut[k].h >= 43.99) && kOut["key-wicket"].x - (kOut["run-6"].x + kOut["run-6"].w) >= 12);
   tp = await extra("a wide mid-ball drops the shot, as it always did", "key-wide", "extra-run-0", { kind: "Wd", before: tp.inn, want: (b) => expected.commit(b, "Wd", 0) });
-  ok("...and the pad starts the next ball", (await attr("one-pad", "data-ball")) === "new");
+  ok("...and the pad starts the next ball", (await attr("one-pad", "data-step")) === "1");
   await tap("shot-missed"); await tap("area-none");
   tp = await extra("a bye after a miss carries the shot", "key-byes", "extra-run-1", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 1, "missed", didNotTravel("missed")) });
   for (let i = 0; i < 4; i++) { await tap("key-dot"); await page.waitForTimeout(250); }
@@ -561,7 +561,7 @@ try {
   await tap("key-undo");
   ok("...and takes it back", sameBook(await agree("three steps: the wrong six gone"), right));
   await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(500);
-  await tid("pad-approach").locator("button").first().click({ timeout: 4000 });
+  await tap("pad-approach");
   const wheel = await tid("wagon-field").first().boundingBox();
   await tid("wagon-field").first().click({ position: { x: wheel.width * 0.7, y: wheel.height * 0.4 }, timeout: 4000 });
   await page.waitForTimeout(500);
@@ -570,7 +570,7 @@ try {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "key-undo.png") });
   await tap("key-undo");
   ok("...and takes it back", sameBook(await agree("full capture: the wrong six gone"), right));
-  await tid("pad-approach").locator("button").first().click({ timeout: 4000 });   // kept from ball to ball: put back as it was
+  await tap("pad-approach");   // kept from ball to ball: put back as it was
   await tap("pad-menu"); await tap("pad-pro-mode"); await page.waitForTimeout(400);
   await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
 
@@ -822,8 +822,8 @@ try {
     await tap("pad-pro-mode");
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(500);
-    ok("Pro mode replaces the one-tap pad with the shots, the field and the approach", !(await has("basic-pad")) && (await has("pad-approach")));
-    await tid("pad-approach").locator("button").first().click();
+    ok("Pro mode replaces the one-tap pad with the three steps and the approach", !(await has("basic-pad")) && (await has("pad-approach")));
+    await tap("pad-approach");
     const cut = page.locator("button:not([disabled])", { hasText: /^Cut$/ });
     ok("...then the shot", (await cut.count()) > 0);
     await cut.first().click({ timeout: 3000 }).catch(() => {});
@@ -833,9 +833,9 @@ try {
     await tap("pad-more"); await click(/^Focus mode$/);
     ok("...and Focus mode comes back to one tap a ball", await has("basic-pad"));
     await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
-    ok("the switch off: the pad has the shots, nothing chosen", (await attr("one-pad", "data-ball")) === "new" && (await has("shot-drive")));
+    ok("the switch off: the pad asks the shot first", (await attr("one-pad", "data-step")) === "1" && (await has("shot-drive")));
     await tap("shot-drive");
-    ok("...then where it went, on the field", (await attr("one-pad", "data-ball")) === "begun" && (await has("area-field")));
+    ok("...then where it went, on the field", (await attr("one-pad", "data-step")) === "2" && (await has("area-field")));
     const field = await page.evaluate(() => {
       const r = (q) => document.querySelector(q)?.getBoundingClientRect();
       const b = r('[data-testid="pad-board"]'), f = r('[data-testid="area-field"]');
@@ -844,7 +844,7 @@ try {
     ok(`...the field clear of the pinned board (${JSON.stringify(field)})`, field.field != null && field.field >= field.board);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390-light-switch-off-field.png") });
     await tap("key-undo");
-    ok("...undo starts the ball again", (await attr("one-pad", "data-ball")) === "new");
+    ok("...undo starts the ball again", (await attr("one-pad", "data-step")) === "1");
     ok("opening Pro mode and the switch recorded nothing", (await serverLog(0)).rows.length === rowsPro);
     await tap("pad-menu"); await tap("pad-basic-scoring"); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
     ok("...and back to one tap a ball", await has("basic-pad"));
@@ -942,7 +942,7 @@ try {
     const proReady = await ready();
     ok("the pad is ready, and opens on the shots and the field, without switching anything",
        proReady && (await has("one-pad")) && !(await has("basic-pad"))
-         && (await attr("one-pad", "data-ball")) === "new" && (await has("shot-drive")),
+         && (await attr("one-pad", "data-step")) === "1" && (await has("shot-drive")),
        (await text()).slice(0, 400));
     await settle();
     const startsOf = async (id) => {
@@ -955,10 +955,10 @@ try {
        pro.starts.length === 1 && pro.starts[0].capture_profile === "full" && pro.inn.declaredProfile === "full",
        JSON.stringify(pro.starts.map((r) => r.capture_profile)));
     await tap("shot-drive");
-    ok("...a shot, then where it went, on the field", (await attr("one-pad", "data-ball")) === "begun" && (await has("area-field")));
+    ok("...a shot, then where it went, on the field", (await attr("one-pad", "data-step")) === "2" && (await has("area-field")));
     await tap("key-undo");
     ok("...undo starts the ball again, and nothing was recorded",
-       (await attr("one-pad", "data-ball")) === "new" && (await startsOf(PRO)).rows.length === pro.rows.length);
+       (await attr("one-pad", "data-step")) === "1" && (await startsOf(PRO)).rows.length === pro.rows.length);
     await page.context().close();
 
     // The toss sheet (review S4): the scorer opens the second fixture, no toss yet, so the pad

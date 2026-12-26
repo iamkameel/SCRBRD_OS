@@ -407,7 +407,7 @@ try {
   ok("the pad is ready: the openers in, the opening bowler named", await ready(sc.page, "G Oakes"), (await text(sc.page)).slice(0, 500));
   if (DEBUG) console.log("[debug] after ready:\n" + (await text(sc.page)).slice(0, 600));
   if (await has(sc.page, "basic-pad")) { await tap(sc.page, "pad-menu"); await tap(sc.page, "pad-basic-scoring"); await sc.page.keyboard.press("Escape"); }
-  ok("the pad is the three-phase pad (shot, area, outcome)", await has(sc.page, "one-pad"));
+  ok("the pad is the three-step pad (shot, field, runs)", await has(sc.page, "one-pad"));
   await beat(sc.page);
 
   const P = sc.page;

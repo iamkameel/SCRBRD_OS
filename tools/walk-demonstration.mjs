@@ -1,7 +1,7 @@
 /**
  * The demonstration match on a phone, from signing in to the pad: a server,
  * the built app and a scorer's thumbs. Used by the walks of the pad's own
- * layout (smoke-browser-one-screen.mjs), which need a pad and no fixture.
+ * layout (smoke-browser-pad-steps.mjs), which need a pad and no fixture.
  */
 import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";

@@ -55,9 +55,10 @@ export const padCss = () => `
     .step-strip{display:grid;gap:4px}
     .step-value{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;font-weight:700;line-height:1.15}
     /* The one space between the board and the foot. What is in it is sized by it, so it never makes the page longer. */
-    .step-space{flex:1 0 auto;min-height:182px;position:relative;outline:none}
-    .step-box{position:absolute;inset:0;display:flex;flex-direction:column;container-type:size}
-    .step-box>*{flex:1;min-height:0}
+    .step-space{flex:1 0 auto;min-height:120px;position:relative;outline:none}
+    .step-box{position:absolute;inset:0;display:flex;flex-direction:column;container-type:size;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+    /* A small screen (320 wide), or a banner that must be answered: what is in the space keeps its size and scrolls in it. The foot is never over it. */
+    .step-box>*{flex:1 0 auto;min-height:0}
     @keyframes stepOn{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
     @keyframes stepBack{from{transform:translateX(-28px);opacity:0}to{transform:none;opacity:1}}
     .step-on>*{animation:stepOn 160ms cubic-bezier(.2,0,0,1)}
@@ -65,14 +66,14 @@ export const padCss = () => `
     @media(prefers-reduced-motion:reduce){.step-on>*,.step-back>*{animation:none}}
     /* The everyday shots are the lower half, larger; the rest are above them. */
     .step-shots{display:flex;flex-direction:column;gap:10px}
-    .step-shots>div{display:grid;gap:6px;grid-auto-rows:1fr;min-height:0}
+    .step-shots>div{display:grid;gap:6px;grid-auto-rows:minmax(44px,1fr)}
     .shots-rest{flex:1;grid-template-columns:repeat(6,minmax(0,1fr))}
     .shots-day{flex:1.35;grid-template-columns:repeat(5,minmax(0,1fr))}
     @container (max-height:250px){.step-shots{gap:5px}.step-shots>div{gap:3px}}
     /* Two words on two lines, so neither reaches the key's edge. */
     .shot-word{display:block;width:100%;word-spacing:100vw;transform:scaleX(var(--squeeze,1))}
-    .step-field{display:flex;align-items:stretch;gap:10px;justify-content:center}
-    .one-wheel{width:min(100cqh,calc(100cqw - 100px));flex-shrink:0;align-self:center;container-type:inline-size}
+    .step-field{min-height:160px!important;display:flex;align-items:stretch;gap:10px;justify-content:center}
+    .one-wheel{width:min(max(100cqh,160px),calc(100cqw - 100px));flex-shrink:0;align-self:center;container-type:inline-size}
     .step-field-say{flex:1 1 84px;min-width:84px;max-width:150px;display:flex;flex-direction:column;justify-content:space-between;padding:6px 0}
     /* A tall space: the field takes the whole width, and its words go under it. */
     @container (max-aspect-ratio:1/1){
@@ -116,7 +117,6 @@ export const padCss = () => `
       .pad-score-over{justify-content:flex-start}
       .one-pad,.basic-pad{gap:4px;--pad-key-h:44px;--pad-dot-h:44px}
       .pad-strip{grid-template-columns:minmax(0,4fr) minmax(0,3fr)}
-      .step-space{min-height:176px}
     }
     @media(min-width:1024px) and (min-height:481px){
       .pad-layout{max-width:1320px;padding:8px 16px}

@@ -346,7 +346,9 @@ function ShotStep({ shot, onShot }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el?.closest(".pad-page")) return undefined;
+    // Where not every shot fits (320 wide), the everyday ones are the ones in view; the rest are a scroll up.
     const fit = () => {
+      if (el.parentElement) el.parentElement.scrollTop = el.parentElement.scrollHeight;
       el.style.removeProperty("--squeeze");
       const word = document.createRange();
       const fits = Math.min(...[...el.querySelectorAll(".shot-word")].map((w) => { word.selectNodeContents(w); return (w.clientWidth - 5) / word.getBoundingClientRect().width; }));
@@ -354,7 +356,7 @@ function ShotStep({ shot, onShot }) {
     };
     fit();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
-    ro?.observe(el); document.fonts?.addEventListener?.("loadingdone", fit);
+    ro?.observe(el); if (el.parentElement) ro?.observe(el.parentElement); document.fonts?.addEventListener?.("loadingdone", fit);
     return () => { ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", fit); };
   }, []);
   const key = (s, size) => (

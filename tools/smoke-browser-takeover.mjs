@@ -318,12 +318,12 @@ async function fieldClear(page, label) {
     await page.mouse.click(f.x + f.width * 0.3, f.y + f.height * 0.2);
     await page.waitForTimeout(1200);
     ok(`${label}, ${w}×${h}: a tap on the field places the ball and records nothing — no dot`,
-       (await tid(page, "one-pad").getAttribute("data-ball")) === "begun" && (await serverLog()).length === before
-       && ((await queued(page)) ?? []).length === kept, `ball ${await tid(page, "one-pad").getAttribute("data-ball")}, log ${before} → ${(await serverLog()).length}`);
-    await tid(page, "key-undo").click({ timeout: 3000 });
+       (await tid(page, "one-pad").getAttribute("data-step")) === "3" && (await serverLog()).length === before
+       && ((await queued(page)) ?? []).length === kept, `step ${await tid(page, "one-pad").getAttribute("data-step")}, log ${before} → ${(await serverLog()).length}`);
+    await tid(page, "step-1").click({ timeout: 3000 });
     await page.waitForTimeout(400);
-    ok(`${label}, ${w}×${h}: ...and Undo starts the ball again, the page where it began`,
-       (await tid(page, "one-pad").getAttribute("data-ball")) === "new" && Math.abs((await page.evaluate(() => scrollY)) - y0) <= 1,
+    ok(`${label}, ${w}×${h}: ...and stepping back to the shot puts the page where the ball began`,
+       (await tid(page, "one-pad").getAttribute("data-step")) === "1" && Math.abs((await page.evaluate(() => scrollY)) - y0) <= 1,
        `scrollY ${await page.evaluate(() => scrollY)}, began at ${y0}`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
