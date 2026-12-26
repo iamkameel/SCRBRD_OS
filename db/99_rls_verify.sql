@@ -24942,7 +24942,7 @@ BEGIN
     -- (player.roster.read) and the sheet says so until he is picked again;
     -- no parent, pupil or other side's coach reads either; neither says a
     -- date was corrected.
-    B := _v188_boy('tsheet', D14, 'U14A');
+    B := _v188_boy('tsheet', make_date(age_group_season() - 14, 1, 2), 'U14A');
     U := _v188_account(B, 'tsheet');
     M := _v188_mum(B, 'tsheet', sa_today() - 1000, 'popia-2026-01');
     F1 := _v188_fixture('U14A', now() + interval '5 days', 'sheet190');
@@ -25163,7 +25163,7 @@ BEGIN
   ELSIF p_case = 'away' THEN
     -- A boy of the other school on the sheet: his own school's staff are
     -- told, by his own side; the host's are not.
-    B := _v190_wes_boy('taway', D14, 'U14A');
+    B := _v190_wes_boy('taway', make_date(age_group_season() - 14, 1, 2), 'U14A');
     M := _v190_wes_mum(B, 'taway');
     F1 := _v190_away_fixture('U14A', now() + interval '5 days', 'away190');
     PERFORM _v190_named_away(F1, B);

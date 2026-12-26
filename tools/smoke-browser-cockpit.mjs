@@ -1442,8 +1442,8 @@ try {
   ok("the team manager's live tab has the same cap sentences", (await tid(lm.page, `coach-cap-${NAIDOO}`).first().innerText({ timeout: 1500 }).catch(() => "")).trim() === "Has bowled his 4 overs");
   ok("...and no spell line against the directive", await lm.page.$$eval('[data-testid^="coach-spell-"]', (e) => e.length) === 0);
   await lm.ctx.close();
-  // SLICE 19: the limit as a second chip, in the match, at each state. The U15 directive's day is set, for
-  // this block only, to Whitfield's overs today, so one render holds all three: Whitfield at his limit,
+  // SLICE 19: the limit as a second chip, in the match, at each state. The directive's day for the two boys' own
+  // bands (U15 or U16, by the year) is set, for this block only, to Whitfield's overs today, so one render holds all three: Whitfield at his limit,
   // Bekker (more overs) past it, and Seven (Open: the competition's day) under it. Restored after.
   {
     const coachTok = await login("coach@example.invalid");
@@ -1455,8 +1455,10 @@ try {
     const d0 = await dayOf();
     const wf = d0[WHITFIELD]?.overs_today ?? 0, bk = d0[BEKKER]?.overs_today ?? 0, sv = d0[SEVEN]?.overs_today ?? 0;
     ok(`the stage: Whitfield ${wf}, Bekker ${bk} and Seven ${sv} overs today, Bekker the most`, wf >= 1 && bk > wf && sv >= 1, JSON.stringify({ wf, bk, sv }));
-    const u15 = (await q(`select max_overs_per_day from bowling_directive where age_band = 'U15'`))[0].max_overs_per_day;
-    await q(`update bowling_directive set max_overs_per_day = $1 where age_band = 'U15'`, [wf]);
+    const bands = [...new Set([d0[WHITFIELD]?.age_band, d0[BEKKER]?.age_band])];
+    const before = await q(`select age_band, max_overs_per_day from bowling_directive where age_band = any($1)`, [bands]);
+    ok(`...each on a school band with a day of its own (${bands})`, before.length === bands.length && bands.every((b) => /^U1[3-6]$/.test(b)), JSON.stringify(before));
+    await q(`update bowling_directive set max_overs_per_day = $1 where age_band = any($2)`, [wf, bands]);
     try {
       const d1 = await dayOf();
       // The day's limit written again: the directive's (a pace bowler's) against the competition's for his band, the lower.
@@ -1545,7 +1547,7 @@ try {
       ok(`the physio: her tab's chip reads "${phChip}", and her drawer has no S2c (the side's coaches only)`, phChip === `Past his limit · ${bk} of ${wf}` && phS2c.length === 0, JSON.stringify({ phChip, phOpened, n: phS2c.length }));
       await ph.ctx.close();
     } finally {
-      await q(`update bowling_directive set max_overs_per_day = $1 where age_band = 'U15'`, [u15]);
+      for (const b of before) await q(`update bowling_directive set max_overs_per_day = $1 where age_band = $2`, [b.max_overs_per_day, b.age_band]);
     }
   }
   // After the match: the spells as recorded, and the cap's past-the-cap sentence.
