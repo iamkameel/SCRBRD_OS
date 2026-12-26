@@ -71,7 +71,7 @@ try {
   ok("a lane is not a strip for a match", (await choose(him, lane)).status === 404);
 
   group("An over is scored, and it is on the strip");
-  const over = await scoreAnOver(api, scorer, match);
+  const over = await scoreAnOver(api, scorer, match, "ground-strips");
   ok("the scorer's over goes in: a wide, one undone, and six", over.accepted === over.sent, over.said);
   const [{ today }] = await q(`select sa_today()::text as today`);
   const after = await one(him, s1);
@@ -94,7 +94,9 @@ try {
 
   group("Retired, and never deleted");
   ok("not while a match to come is on it", (await put(him, s2, { state: "retired" })).body?.error === "strip_chosen");
-  ok("put that match elsewhere, and it is retired", (await choose(him, s1, later)).status === 200 && (await put(him, s2, { state: "retired" })).status === 200);
+  ok("...nor while today's is", (await choose(him, s1, later)).status === 200 && (await put(him, s2, { state: "retired" })).body?.error === "strip_chosen");
+  await q(`update match set starts_at = starts_at - interval '1 day' where id = $1`, [match]);
+  ok("with none to come on it, it is retired", (await put(him, s2, { state: "retired" })).status === 200);
   ok("...with what was played on it", (await one(director, s2)).state === "retired" && (await one(director, s2)).lastBalls === 6);
   ok("...and is not chosen", (await choose(him, s2, later)).body?.error === "strip_retired");
   ok("brought back", (await put(him, s2, { state: "in_use" })).status === 200);

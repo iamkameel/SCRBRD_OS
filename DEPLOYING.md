@@ -5903,6 +5903,38 @@ recorded until this returns. Nothing is lost while the keys are kept.
 
 <!-- ── end db/233 ── -->
 
+<!-- ── db/234: the strips of the square ── -->
+#### The strips of the square, and which one a match is on (db/234)
+
+`db/234_ground_strips.sql` (branch claude/wip-strips-1226). Not pasted yet.
+
+- **What it does.** The ground staff put their square down once, strip by strip, and the lanes of
+  their nets; say what each is (in use, being prepared, resting, under repair, winter rest); and
+  choose the strip a match is on. The overs on a strip are counted from the scoring log each time
+  they are asked for, and are kept nowhere. Balls and dates: no bowler, and no child.
+- **Who reads it** (GROUND_STAFF.md §3). Whoever keeps the ground (the ground staff, the director,
+  the office) reads all of it, with who said it. The home coach and the team manager read the
+  strips and their overs, with no name. A scorer, an umpire, a parent, a pupil and the visiting
+  school read nothing. An assistant coach does not either: §3 names the coach and the manager.
+- **A resting strip closes nothing** and refuses nothing. He is told, and it is his to choose. The
+  app gives no figure of its own for rest.
+- **Put right.** A wrong choice is chosen again, and both are kept. A strip is retired, not
+  deleted, and can be brought back; not while a match to come is on it.
+- Two new tables, both closed to the application; no new capability, role or policy; no
+  existing function changes.
+- Its proof is db/99 §214, `tools/smoke-ground-strips.mjs` and `tools/smoke-browser-ground-strips.mjs`.
+
+In this order:
+
+1. **Paste it after db/231, as the schema owner, as one run** (`psql -1 -v ON_ERROR_STOP=1
+   -f`, or the SQL Editor's single run). It locks nothing in use. It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 234. An older API runs on
+   the pasted schema unchanged.
+3. **The app** (the same deploy).
+
+**To go back,** put the older API and app back. The strips stay, and nobody reads them.
+<!-- ── end db/234 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

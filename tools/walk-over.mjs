@@ -8,9 +8,9 @@ const P = ["aaaaaaaa-0000-0000-0000-000000000001", "aaaaaaaa-0000-0000-0000-0000
 
 /**
  * @param {(path: string, token: string, body: any) => Promise<{ status: number, body: any }>} post @param {string} token the scorer's
- * @param {string} match @returns {Promise<{ sent: number, accepted: number, said: string }>}
+ * @param {string} match @param {string} device the one her sign-in named @returns {Promise<{ sent: number, accepted: number, said: string }>}
  */
-export async function scoreAnOver(post, token, match, device = "walk-over") {
+export async function scoreAnOver(post, token, match, device) {
   const claim = await post(`/api/matches/${match}/session/claim`, token, { device });
   const squad = P.map((id, i) => ({ id, name: `Player ${i + 1}` }));
   const wrong = ball({ type: BALL_TYPE.RUN, value: 0 });

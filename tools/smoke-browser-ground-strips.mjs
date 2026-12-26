@@ -176,7 +176,7 @@ try {
   await tap("gk-strip-cancel");
   // Match day comes.
   await dbq(`update match set starts_at = now() where id = $1`, [match]);
-  const over = await scoreAnOver(post, await tokenOf("scorer@example.invalid"), match);
+  const over = await scoreAnOver(post, await tokenOf("scorer@example.invalid"), match, "ground-strips");
   ok("the scorer's over: a wide, one undone, and six", over.accepted === over.sent, over.said);
   await p.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   ok("he signs in on match day", await signIn(p, HIS));

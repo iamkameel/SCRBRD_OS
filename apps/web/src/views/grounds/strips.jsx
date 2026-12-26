@@ -29,7 +29,7 @@ import { BigButton, Picture, PictureRow, Stepper, sayStyle } from "./big.jsx";
 const DAY = 86400000;
 const NONE = { strips: /** @type {Strip[]} */ ([]), choices: /** @type {import("../../lib/groundStrips.js").Choice[]} */ ([]) };
 const H3 = () => ({ fontFamily: D.head, fontSize: "18px", fontWeight: 800, color: D.textPrimary, margin: "0 0 6px" });
-const TONE = () => ({ green: D.emerald, amber: D.amber, blue: D.sky, grey: T.content.tertiary });
+const TONE = () => ({ green: D.emerald, amber: D.amber, blue: D.sky, grey: D.textMuted });
 
 /**
  * The strips this person may read, with what this phone holds laid over them. Asked again every minute while the screen
@@ -92,7 +92,7 @@ function Waiting({ entries, strips }) {
 function Tile({ s, today, on = false, onOpen = null }) {
   const { word, tone } = stripFace(s, today), colour = TONE()[tone];
   const style = /** @type {import("react").CSSProperties} */ ({ flex: "1 0 72px", minWidth: "72px", maxWidth: "120px", minHeight: "128px", padding: "8px 4px", borderRadius: D.sm, boxSizing: "border-box",
-    border: `2px solid ${on ? D.textPrimary : colour}`, borderTopWidth: "8px", borderBottomWidth: "8px", background: on ? D.textPrimary : D.surf2, color: on ? T.surface.canvas : D.textPrimary,
+    border: `2px solid ${on ? D.textPrimary : colour}`, background: on ? D.textPrimary : `${colour}22`, color: on ? T.surface.canvas : D.textPrimary,
     display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", fontFamily: D.body, fontSize: "14px", fontWeight: 600, lineHeight: 1.2, textAlign: "center" });
   const face = <><span style={{ fontFamily: D.head, fontSize: "24px", fontWeight: 800 }}>{s.number}</span><span>{word}</span></>;
   return onOpen
