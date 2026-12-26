@@ -75801,6 +75801,10 @@ $m130$;
   --   (asleep)  a server asleep for a month sends one; twice in the hour sends one; nothing at night
   --   (hurt)    the medical staff at once, again at three hours, at night on the match day, then daily; closed: it goes
   --   (none)    nobody medical: the director, told why; never his own parent, who is asked as nobody
+  --   (side)    somebody medical for one side, of that side's boys alone, and the director of the others; for one match, of nobody
+  --   (owner)   nobody at the school who can: the owner is asked to find somebody, and is told neither who nor how many
+  --   (once)    a match between two sides of one school, and a driver who is also the side's staff, are one question each
+  --   (apart)   a notice that cannot be written costs the others nothing
   --   (review)  an injury whose day has come; not one still to come, nor a cleared one; on nobody's list of Today
   --   (clear)   30 days, 7 days, then weekly: the holder and the office; the office's own goes to the safeguarding officer
   --   (terms)   a parent who has not agreed: she alone; agreed: it goes
@@ -75908,8 +75912,24 @@ $m130$;
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('znurse')));
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, verification_state, valid_from) VALUES (%L, %L, ''pending'', sa_today())', _v212_role('zdos', 'guardian', sch), one));
     PERFORM _v238_sweep(3); PERFORM _assert(_v238_asked('znurse') = 'nothing' AND _v238_times('zdos', 'hurt') = 0 AND _v238_asked('zhead') = 'hurt 1 principal' AND _v238_reads('zhead') LIKE '%You are asked because V238 Home has nobody medical on SCRBRD who can.%', format('§218 (none): the director is his father, so the principal: %s, %s', _v238_asked('zdos'), _v238_reads('zhead')));
+    -- (side), (owner): his record is in the 1XI's; the other boy's in the 2XI's.
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''2XI'' WHERE id = %L', two));
+    PERFORM _v212_do(format('INSERT INTO hurt_off (id, school_id, player_id, match_id, team_code, off_at, recorded_by) VALUES (gen_random_uuid(), %L, %L, %L, ''1XI'', %L, %L)', sch, two, m, _v238_at(0, '19:00'), _v212_id('zcoach')));
+    PERFORM _v235_staff('zside', 'medical', sch, '2XI'), _v235_staff('zmatch', 'medical', sch, NULL);
+    PERFORM _v212_do(format('UPDATE role_assignment SET fixture_id = %L WHERE person_id = %L', m, _v212_id('zmatch')));
+    PERFORM _v238_sweep(4); PERFORM _assert(_v238_asked('zside') = 'hurt 1 medical' AND _v238_asked('zmatch') = 'nothing' AND _v238_asked('zhead') = 'hurt 1 principal' AND _v238_asked('zdos') NOT LIKE '%hurt%',
+      format('§218 (side): the 2XI''s %s, the one for a match %s, the principal %s, the director %s', _v238_asked('zside'), _v238_asked('zmatch'), _v238_asked('zhead'), _v238_asked('zdos')));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) || '' '' || count(i.player_id) FROM ask_item i JOIN ask_notice a ON a.id = i.ask_id WHERE a.kind = ''hurt'' AND a.school_id = %L', sch)) ~ '^[1-9][0-9]* 0$', '§218 (side): what is kept of a medical question names the boy');
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id IN (%L, %L, %L)', _v212_id('zside'), _v212_id('zhead'), _v212_id('zdos')));
+    PERFORM _v212_role('zowner', 'superadmin', NULL);
+    PERFORM _v238_sweep(5); PERFORM _assert(_v238_asked('zowner') LIKE '%hurt 2 superadmin%' AND _v238_reads('zowner') LIKE '%Nobody can close an injury. V238 Home has nobody on SCRBRD who can close an injury. Give somebody there the medical role on People.%'
+      AND _v238_reads('zowner') !~ '(hurt|[0-9] boys?|came off|can''t be picked)', format('§218 (owner): %s: %s', _v238_asked('zowner'), _v238_reads('zowner')));
+    PERFORM _assert(_v212_sql('SELECT count(*) FROM ask_words(''review'', ''superadmin'', 3, NULL, now(), ''Home'') w WHERE w.title = ''Nobody can close an injury'' AND w.body !~ ''[0-9]''') = '1', '§218 (owner): an injury to be looked at');
+    PERFORM _v212_role('zhead', 'principal', sch), _v212_role('zdos', 'directorofsport', sch); PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('zowner')));
+    PERFORM _v212_do(format('DELETE FROM hurt_off WHERE player_id = %L', two)); PERFORM _v212_do(format('UPDATE player SET team_code = ''1XI'' WHERE id = %L', two));
+    PERFORM _v238_sweep(6); PERFORM _assert(_v238_asked('zowner') = 'nothing' AND _v238_asked('zhead') = 'hurt 1 principal', format('§218 (owner): somebody can again: %s, %s', _v238_asked('zowner'), _v238_asked('zhead')));
     PERFORM _v212_do(format('UPDATE hurt_off SET ended_at = now(), ended_by = %L, ended_how = ''parents_spoken'' WHERE player_id = %L', _v212_id('zhead'), one));
-    PERFORM _v238_sweep(3, '09:00'); PERFORM _assert(_v238_asked('zhead') = 'nothing', '§218 (hurt): closed, and still asked');
+    PERFORM _v238_sweep(6, '09:00'); PERFORM _assert(_v238_asked('zhead') = 'nothing', '§218 (hurt): closed, and still asked');
     -- (review)
     PERFORM _v212_role('znurse', 'medical', sch);
     PERFORM _v212_do(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured, phase, restricted, next_review_on) VALUES (%1$L, %2$L, ''V238 knee'', sa_today() - 9, ''active'', true, sa_today() + 2), (%1$L, %3$L, ''V238 hand'', sa_today() - 9, ''cleared'', false, sa_today() - 3)', sch, one, two));
@@ -75946,6 +75966,25 @@ $m130$;
     PERFORM _v212_do(format('UPDATE trip SET cancelled_at = NULL WHERE match_id = %L', m));
     PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name) VALUES (%1$L, %2$L, ''scorer'', ''V238 S''), (%1$L, %2$L, ''umpire'', ''V238 U'')', m, sch));
     PERFORM _v238_sweep(9, '11:00'); PERFORM _assert(_v238_asked('zsports') = 'nothing', format('§218 (fixture): booked and named: %s', _v238_asked('zsports')));
+
+    -- (once): the school's own two sides, at the other school's ground.
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status, ground_id) SELECT %1$L, ''1XI'', %1$L, ''2XI'', ''V238 Ours'', %2$L, ''cricket'', ''T20'', 20, ''scheduled'', g.id FROM ground g WHERE g.name = ''V238 Their Oval''', sch, _v238_at(20, '09:00')));
+    PERFORM _v238_sweep(17); PERFORM _assert(_v238_asked('zsports') = 'bus 1 sportsadmin, duties 1 sportsadmin', format('§218 (once): two sides of one school: %s', _v238_asked('zsports')));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM ask_fixture(%L) f WHERE f.kind = ''bus'' AND f.person_id = %L', _v238_at(17), _v212_id('zsports'))) = '1' AND (SELECT p.prosrc ~ 'DISTINCT ON \(i\.item_id\)' FROM pg_proc p WHERE p.oid = 'asks_told_at(timestamptz,boolean)'::regprocedure), '§218 (once): one question, answered twice for one person');
+    -- (apart): the bus cannot be written, and the officials are asked for all the same.
+    PERFORM _v212_do('CREATE FUNCTION _v238_no_bus() RETURNS trigger LANGUAGE plpgsql AS $n$ BEGIN IF NEW.kind = ''bus'' THEN RAISE EXCEPTION ''no'' USING ERRCODE = ''unique_violation''; END IF; RETURN NEW; END $n$');
+    PERFORM _v212_do('CREATE TRIGGER _v238_no_bus BEFORE INSERT ON ask_notice FOR EACH ROW EXECUTE FUNCTION _v238_no_bus()');
+    i := _v238_sweep(19); PERFORM _assert(i = 1 AND _v238_times('zsports', 'bus') = 3 AND _v238_times('zsports', 'duties') = 4 AND _v238_asked('zsports') = 'bus 1 sportsadmin, duties 1 sportsadmin', format('§218 (apart): %s written; %s', i, _v238_asked('zsports')));
+    PERFORM _v212_do('DROP TRIGGER _v238_no_bus ON ask_notice');
+    PERFORM _v238_sweep(19, '10:00'); PERFORM _assert(_v238_times('zsports', 'bus') = 4, '§218 (apart): not asked at the next turn');
+    -- (once): the driver is the side's coach too, and has not said that he has left.
+    PERFORM _v212_do(format('WITH d AS (INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
+        VALUES (%1$L, %2$L, ''V238 blue estate'', ''V238 GP'', 3, true, true, true, true, true, 1, sa_today() + 300) RETURNING id)
+      INSERT INTO lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at) SELECT %2$L, %3$L, ''1XI'', ''out'', %1$L, d.id, 3, ''school'', now(), now() FROM d', _v212_id('zcoach'), sch, m));
+    PERFORM _v212_do(format('INSERT INTO lift_seat (offer_id, player_id, consent_by, guardian_assignment_id, guardian_link_id, requested_by, state, handover_kind, missed_alerted_at)
+      SELECT o.id, %1$L, ''guardian'', s.assignment_id, s.id, %2$L, ''confirmed'', ''received'', now() FROM lift_offer o, assignment_subject s WHERE o.match_id = %3$L AND s.player_id = %1$L AND s.verification_state = ''verified''', two, _v212_id('pztwo'), m));
+    PERFORM _v238_sweep(1, '02:00'); PERFORM _assert(_v212_sql(format('SELECT string_agg(l.why, '' '') FROM ask_lift() l WHERE l.person_id = %L', _v212_id('zcoach'))) = 'driver' AND _v238_asked('zcoach') = 'lift 1 driver' AND _v238_asked('pztwo') = 'lift 1 parent', format('§218 (once): the driver %s, his mother %s', _v238_asked('zcoach'), _v238_asked('pztwo')));
+    PERFORM _v212_do(format('DELETE FROM lift_offer WHERE match_id = %L', m)); PERFORM _v212_do('DELETE FROM match WHERE opponent = ''V238 Ours'''); PERFORM _v238_sweep(1, '02:30');
 
     -- (waiting)
     PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (NULL, ''v212.zasks@example.invalid'', ''V238 Asks'', ''none'', true)'));

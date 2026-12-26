@@ -5949,7 +5949,8 @@ In this order:
 - **"Retired hurt" on the pad tells his side's staff at once:** the coach, the assistant coach and
   the team manager each get one notice, with one tap to "say he is hurt" on him. It records
   nothing until one of them says so. Undone, or he walks back in, or somebody has said: it is
-  taken back. A pad out of signal for more than an hour sends none. Not his family, not the other
+  taken back. One stands for a person about a boy, however often the pad says it; retired again
+  that day, the same one returns. A pad out of signal for more than an hour sends none. Not his family, not the other
   school, and no name on a lock screen.
 - Three bodies change, each only if it is the one the file names: `ground_strip_list()`,
   `hurt_off_say()`, `hurt_off_list()`. One trigger is added to `ball_event`; it never refuses a
@@ -6021,7 +6022,8 @@ from player_born_change_item group by 1, 2;` is what the log will name.
 
 In this order:
 
-1. **Paste it after db/235, as the schema owner, as one run.** It can be pasted again.
+1. **Paste it after db/235, as the schema owner, as one run.** It can be pasted again. It stops, and
+   changes nothing, if a role that is not the schema owner's is a member of `scrbrd_app`; it says how to look.
 2. **The API**, whose `services/api/expected-migrations.json` lists 238. A dev-login server asks nothing
    unless `SCRBRD_ASKS=on`.
 3. **The app** (the same deploy). An older app shows the notices without their doors.

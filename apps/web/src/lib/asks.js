@@ -78,6 +78,7 @@ const NOTICE = Object.freeze([
   ["A boy hurt in a match is still open", "injuries", "Open Injuries"],
   ["An injury is due to be looked at", "injuries", "Open Injuries"],
   ["Injuries are due to be looked at", "injuries", "Open Injuries"],
+  ["Nobody can close an injury", "staff", "Open People"],
   ["A clearance ", "staff", "Open the register", "register"],
   ["No bus is booked", "logistics", "Open Transport"],
   ["A scorer or an umpire is not named", "officials", "Open Officials"],

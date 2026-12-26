@@ -17,8 +17,9 @@
 --                    linked, whoever added him, or the office  two weeks from day 31 (§6)
 --   identity_seen    the office: a number whose document       the next day, then weekly
 --                    nobody has seen
---   hurt             the medical staff; none, the director,    10 minutes, 3 hours, then daily
---                    then the principal
+--   hurt             the medical staff of the school or of     10 minutes, 3 hours, then daily
+--                    his side; none, the director, then the
+--                    principal; none, the owner, to find one
 --   review           the same: an injury to be looked at       that day, then every third day
 --   lift             his parents, the driver and the side's    an hour after the first alert,
 --                    staff: a lift still not answered for      then hourly, twice more
@@ -107,7 +108,7 @@ CREATE TABLE IF NOT EXISTS ask_item (
   stage      integer NOT NULL CHECK (stage > 0),
   PRIMARY KEY (ask_id, item_id)
 );
-COMMENT ON TABLE ask_item IS 'db/238: what each ask was about: the record, the child where there is one, when the question began, and which asking of it this was. Append-only.';
+COMMENT ON TABLE ask_item IS 'db/238: what each ask was about: the record, the child where there is one and it is not a medical matter, when the question began, and which asking of it this was. Append-only.';
 CREATE INDEX IF NOT EXISTS ask_item_asked ON ask_item (kind, item_id, person_id, armed);
 CREATE INDEX IF NOT EXISTS ask_item_player ON ask_item (player_id) WHERE player_id IS NOT NULL;
 
@@ -173,13 +174,16 @@ CREATE OR REPLACE FUNCTION ask_gap(p_kind text) RETURNS integer AS $$
               WHEN p_kind IN ('hurt', 'lift') THEN 0 ELSE 1 END
 $$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
 
-/** The first of these roles that somebody holds at the school today, and everybody who does; else the owner. Never `p_not`, nor a pupil. */
-CREATE OR REPLACE FUNCTION ask_first(p_school uuid, p_roles text[], p_not uuid[]) RETURNS TABLE (person_id uuid, role text) AS $$
+/**
+ * The first of these roles that somebody holds at the school today, and everybody who does; else the owner. Never `p_not`,
+ * nor a pupil. For the whole school, but for somebody medical, who may be one side's: then for `p_team`, that side, alone.
+ */
+CREATE OR REPLACE FUNCTION ask_first(p_school uuid, p_roles text[], p_not uuid[], p_team text DEFAULT NULL) RETURNS TABLE (person_id uuid, role text) AS $$
   WITH who AS (
     SELECT DISTINCT a.person_id, a.role, coalesce(array_position(p_roles, a.role), 99) AS o
       FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
      WHERE (CASE WHEN a.role = 'superadmin' THEN a.school_id IS NULL
-                 ELSE a.school_id = p_school AND a.role = ANY (p_roles) AND (a.role = 'medical' OR (a.team_code IS NULL AND a.fixture_id IS NULL)) END)
+                 ELSE a.school_id = p_school AND a.role = ANY (p_roles) AND a.fixture_id IS NULL AND (a.team_code IS NULL OR (a.role = 'medical' AND a.team_code = p_team)) END)
        AND a.active
        AND (a.valid_from  IS NULL OR a.valid_from  <= sa_today())
        AND (a.valid_until IS NULL OR a.valid_until >  sa_today())
@@ -280,23 +284,25 @@ CREATE OR REPLACE FUNCTION ask_medical() RETURNS SETOF ask_row AS $$
                                      WHEN i.restricted THEN sa_date(coalesce((SELECT max(r.reviewed_at) FROM injury_review r WHERE r.injury_id = i.id), i.created_at)) + 14 END AS on_day) w
      WHERE i.phase <> 'cleared' AND w.on_day IS NOT NULL)
   SELECT x.kind, x.id, f.person_id, x.school_id, x.player_id, x.armed, x.due_on, f.role, NULL::integer
-    FROM x JOIN school s ON s.id = x.school_id AND s.archived_at IS NULL
-   CROSS JOIN LATERAL ask_first(x.school_id, ARRAY['medical', 'directorofsport', 'principal'], ask_family(x.player_id)) f
+    FROM x JOIN school s ON s.id = x.school_id AND s.archived_at IS NULL JOIN player p ON p.id = x.player_id
+   -- By the side his record is in, which is what medical.write is asked over.
+   CROSS JOIN LATERAL ask_first(x.school_id, ARRAY['medical', 'directorofsport', 'principal'], ask_family(x.player_id), p.team_code) f
    WHERE EXISTS (SELECT 1 FROM team_membership t WHERE t.player_id = x.player_id AND t.school_id = x.school_id AND t.left_on IS NULL)
      AND feature_enabled('injuries', x.school_id, f.person_id)
 $$ LANGUAGE sql STABLE ROWS 50 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** A lift that was missed: his people were alerted once (db/76), and nobody has said he is safe. */
 CREATE OR REPLACE FUNCTION ask_lift() RETURNS SETOF ask_row AS $$
-  SELECT DISTINCT 'lift', s.id, w.person_id, s.school_id, s.player_id, s.missed_alerted_at, NULL::date, w.why, NULL::integer
+  -- One answer a person: a parent first, then the driver, then the side's staff.
+  SELECT DISTINCT ON (s.id, w.person_id) 'lift', s.id, w.person_id, s.school_id, s.player_id, s.missed_alerted_at, NULL::date, w.why, NULL::integer
     FROM lift_seat s JOIN lift_offer o ON o.id = s.offer_id
    CROSS JOIN LATERAL (
-      SELECT g AS person_id, 'parent'::text AS why FROM lift_guardians_of(s.player_id) g
-      UNION SELECT o.driver_id, 'driver' WHERE o.departed_at IS NULL AND NOT EXISTS (SELECT 1 FROM lift_guardians_of(s.player_id) g WHERE g = o.driver_id)
-      UNION SELECT r, 'staff' FROM lift_staff(s.school_id, s.team_code, 'transport.lift.receive') r WHERE s.leg = 'out' AND s.handover_kind = 'received'
-                                        AND NOT EXISTS (SELECT 1 FROM lift_guardians_of(s.player_id) g WHERE g = r)) w
+      SELECT g AS person_id, 'parent'::text AS why, 1 AS ord FROM lift_guardians_of(s.player_id) g
+      UNION ALL SELECT o.driver_id, 'driver', 2 WHERE o.departed_at IS NULL
+      UNION ALL SELECT r, 'staff', 3 FROM lift_staff(s.school_id, s.team_code, 'transport.lift.receive') r WHERE s.leg = 'out' AND s.handover_kind = 'received') w
    WHERE s.missed_alerted_at IS NOT NULL AND s.acknowledged_at IS NULL AND s.resolved_at IS NULL AND s.state = 'confirmed'
      AND o.state IN ('open', 'closed') AND lift_in_day(o.meet_at) AND (o.departed_at IS NULL OR s.handover_kind = 'received')
+   ORDER BY s.id, w.person_id, w.ord
 $$ LANGUAGE sql STABLE ROWS 50 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** A clearance that runs out within thirty days, or has: whose it is, and whoever records it. Nobody records his own. */
@@ -332,9 +338,9 @@ CREATE OR REPLACE FUNCTION ask_fixture(p_at timestamptz) RETURNS SETOF ask_row A
     SELECT m.*, sa_date(m.starts_at) AS on_day, now() AS seen FROM match m
      WHERE m.status = 'scheduled' AND m.promoted_from IS NULL AND sa_date(m.starts_at) BETWEEN sa_date(p_at) + 1 AND sa_date(p_at) + 3),
   owed AS (
-    -- A side that travels: the ground is another school's. Only where the school books its buses here at all.
+    -- A side that travels: the ground is another school's. Only where the school books its buses here at all. Two sides of one school: once.
     SELECT 'bus'::text AS kind, fx.id, e.school_id, fx.on_day, ARRAY['transportcoordinator', 'sportsadmin', 'schooladmin'] AS roles
-      FROM fx CROSS JOIN LATERAL (VALUES (fx.school_id), (fx.away_school_id)) e(school_id)
+      FROM fx CROSS JOIN LATERAL (VALUES (fx.school_id), (nullif(fx.away_school_id, fx.school_id))) e(school_id)
       JOIN ground g ON g.id = fx.ground_id AND g.school_id <> e.school_id
      WHERE e.school_id IS NOT NULL AND feature_enabled('logistics', e.school_id, NULL)
        AND EXISTS (SELECT 1 FROM trip t WHERE t.school_id = e.school_id)
@@ -409,6 +415,11 @@ DECLARE
                          WHEN 'superadmin' THEN ' You are asked because nobody at ' || p_school || ' can do it on SCRBRD.'
                          WHEN 'added' THEN ' You are asked because you added ' || CASE WHEN one THEN 'him' ELSE 'them' END || '.' ELSE '' END;
 BEGIN
+  -- A hurt boy, and nobody at the school who can act: the owner can't either. He is asked for somebody who can, and is told no more, nor how many.
+  IF p_kind IN ('hurt', 'review') AND p_why = 'superadmin' THEN
+    RETURN QUERY SELECT 'Nobody can close an injury', p_school || ' has nobody on SCRBRD who can close an injury. Give somebody there the medical role on People.';
+    RETURN;
+  END IF;
   RETURN QUERY SELECT v.t, v.b FROM (VALUES
     ('identity', CASE WHEN late THEN 'An identity number is overdue' ELSE 'An identity number is needed' END,
       CASE WHEN p_why = 'parent' THEN 'SCRBRD has no identity number for ' || CASE WHEN one THEN 'your child' ELSE p_n || ' of your children' END
@@ -477,7 +488,7 @@ BEGIN
   END LOOP;
 
   FOR r IN
-    SELECT o.kind, o.person_id, o.school_id, s.name AS school, count(*)::integer AS n, min(o.due_on) AS due_on, min(o.why) AS why, array_agg(o) AS items
+    SELECT o.kind, o.person_id, o.school_id, s.name AS school, count(DISTINCT o.item_id)::integer AS n, min(o.due_on) AS due_on, min(o.why) AS why, array_agg(o) AS items
       FROM unnest(v_open) o JOIN school s ON s.id = o.school_id
      WHERE o.stage > 0
      GROUP BY o.kind, o.person_id, o.school_id, s.name
@@ -486,21 +497,27 @@ BEGIN
        AND ((v_hour >= 6 AND v_hour < 21) OR o.kind = 'lift' OR (o.kind = 'hurt' AND bool_or(sa_date(o.armed) = sa_date(p_at))))
      ORDER BY o.kind, s.name, o.person_id
   LOOP
-    SELECT * INTO w FROM ask_words(r.kind, r.why, r.n, r.due_on, p_at, r.school);
-    v_ask := gen_random_uuid();
-    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
-    VALUES (r.school_id, NULL, 'school', 'system', CASE WHEN r.kind IN ('hurt', 'lift') THEN 'high' WHEN r.kind = 'number_gone' THEN 'low' ELSE 'medium' END,
-            w.title, w.body, 'news.read', false, 'system', v_ask, r.person_id, greatest(p_at, now()) + interval '45 days')
-    RETURNING id INTO v_id;
-    -- The one before it gives way: one stands at a time.
-    FOR w IN SELECT a.notice_id FROM ask_notice a JOIN notification t ON t.id = a.notice_id AND t.retracted_at IS NULL
-              WHERE a.kind = r.kind AND a.person_id = r.person_id AND a.school_id = r.school_id LOOP
-      PERFORM notification_retract(w.notice_id, 'superseded', false);
-    END LOOP;
-    INSERT INTO ask_notice (id, kind, person_id, school_id, why, n, notice_id, at) VALUES (v_ask, r.kind, r.person_id, r.school_id, r.why, r.n, v_id, p_at);
-    INSERT INTO ask_item (ask_id, kind, item_id, person_id, player_id, armed, stage)
-    SELECT v_ask, i.kind, i.item_id, i.person_id, i.player_id, i.armed, i.stage FROM unnest(r.items) i;
-    n := n + 1;
+    BEGIN
+      SELECT * INTO w FROM ask_words(r.kind, r.why, r.n, r.due_on, p_at, r.school);
+      v_ask := gen_random_uuid();
+      INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, expires_at)
+      VALUES (r.school_id, NULL, 'school', 'system', CASE WHEN r.kind IN ('hurt', 'lift') THEN 'high' WHEN r.kind = 'number_gone' THEN 'low' ELSE 'medium' END,
+              w.title, w.body, 'news.read', false, 'system', v_ask, r.person_id, greatest(p_at, now()) + interval '45 days')
+      RETURNING id INTO v_id;
+      -- The one before it gives way: one stands at a time.
+      FOR w IN SELECT a.notice_id FROM ask_notice a JOIN notification t ON t.id = a.notice_id AND t.retracted_at IS NULL
+                WHERE a.kind = r.kind AND a.person_id = r.person_id AND a.school_id = r.school_id LOOP
+        PERFORM notification_retract(w.notice_id, 'superseded', false);
+      END LOOP;
+      INSERT INTO ask_notice (id, kind, person_id, school_id, why, n, notice_id, at) VALUES (v_ask, r.kind, r.person_id, r.school_id, r.why, r.n, v_id, p_at);
+      INSERT INTO ask_item (ask_id, kind, item_id, person_id, player_id, armed, stage)
+      SELECT DISTINCT ON (i.item_id) v_ask, i.kind, i.item_id, i.person_id, CASE WHEN i.kind NOT IN ('hurt', 'review') THEN i.player_id END, i.armed, i.stage
+        FROM unnest(r.items) i ORDER BY i.item_id, i.stage DESC;
+      n := n + 1;
+    EXCEPTION WHEN OTHERS THEN
+      -- One that cannot be written never costs the others theirs.
+      RAISE WARNING 'asks: % of % at % was not asked (%)', r.kind, r.person_id, r.school_id, SQLSTATE;
+    END;
   END LOOP;
   RETURN n;
 END $$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -639,7 +656,7 @@ DECLARE
   app constant text[] := ARRAY['asks_told(boolean)', 'asks_mine()', 'contacts_checked(uuid)', 'lift_missed_told()',
     'identity_seal_refusal(uuid)', 'identity_numbers_plain_count()', 'identity_numbers_plain(uuid)', 'identity_numbers_held(uuid)',
     'identity_number_seal_on_file(uuid,uuid,bytea,text,bytea,text,date,text,uuid,uuid)'];
-  own constant text[] := ARRAY['ask_kept()', 'ask_stage(text,timestamptz,date,timestamptz)', 'ask_gap(text)', 'ask_first(uuid,text[],uuid[])', 'ask_schools(uuid)', 'ask_parents(uuid)', 'ask_family(uuid)',
+  own constant text[] := ARRAY['ask_kept()', 'ask_stage(text,timestamptz,date,timestamptz)', 'ask_gap(text)', 'ask_first(uuid,text[],uuid[],text)', 'ask_schools(uuid)', 'ask_parents(uuid)', 'ask_family(uuid)',
     'ask_identity(uuid)', 'ask_identity_seen(uuid)', 'ask_medical()', 'ask_lift()', 'ask_clearance(uuid)', 'ask_terms()', 'ask_fixture(timestamptz)', 'ask_waiting()', 'ask_records(uuid)',
     'ask_open(timestamptz,uuid)', 'ask_words(text,text,integer,date,timestamptz,text)', 'asks_told_at(timestamptz,boolean)'];
 BEGIN
@@ -653,7 +670,8 @@ BEGIN
     SELECT * INTO p FROM pg_proc x WHERE x.oid = f::regprocedure;
     IF NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig), false)
        OR NOT (p.prosecdef OR f LIKE 'ask_stage%' OR f LIKE 'ask_gap%' OR f LIKE 'ask_words%')
-       OR has_function_privilege('scrbrd_app', f, 'EXECUTE') <> (f = ANY (app)) THEN
+       OR has_function_privilege('scrbrd_app', f, 'EXECUTE') <> (f = ANY (app))
+       OR EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee NOT IN (p.proowner, 'scrbrd_app'::regrole)) THEN
       RAISE EXCEPTION 'db/238: % is not pinned, or not callable by exactly who it should be', f;
     END IF;
   END LOOP;

@@ -30,6 +30,7 @@ ok("nothing asked, or not read yet, is no row", askRows([]).length === 0 && askR
 const N = (/** @type {string} */ title, /** @type {any} */ o = {}) => ({ id: "n", type: "system", subjectKind: "system", subjectId: "a1", title, ...o });
 const staff = { persona: null, nav: ["dashboard", "injuries", "staff", "logistics", "officials"] };
 ok("a hurt boy: Injuries", askLink(N("A boy hurt in a match is still open"), staff)?.to === "injuries" && subjectLink(N("An injury is due to be looked at"), staff)?.to === "injuries");
+ok("nobody who can close one: People, to give somebody the role", askLink(N("Nobody can close an injury"), staff)?.to === "staff");
 ok("a clearance: the register", askLink(N("A clearance runs out soon"), staff)?.fix === "register");
 ok("a page his menu has not got is not offered", askLink(N("No bus is booked"), { persona: null, nav: ["dashboard"] }) === null);
 ok("another of the system's notices is not an ask", askLink(N("A parent or guardian's link was ended"), staff) === null && askLink(N("A clearance runs out soon", { type: "notice" }), staff) === null);
