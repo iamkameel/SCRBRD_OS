@@ -131,7 +131,7 @@ group("A groundsperson: his school's grounds, latest report, matches hosted");
     [{ id: "g1", name: "Oval", school: "S" }, { id: "g2", name: "Back field", school: "S" }, { id: "g3", name: "Strip 1", school: "S", parentId: "g1" }, { id: "g9", name: "Theirs", school: "T" }],
     [{ groundId: "g1", moisturePct: 18, grassMm: 6, roller: "heavy", outfield: "fast", drainageMin: 45 }],
     [{ venue: "Oval", schoolId: "S", status: "complete", season: "2026" }, { venue: "Oval", schoolId: "S", status: "complete", season: "2025" },
-     { venue: "Oval", schoolId: "S", status: "upcoming", startsAt: "2026-12-10T08:00:00Z" }, { venue: "Oval", schoolId: "T", status: "complete", season: "2026" }],
+     { venue: "Oval", schoolId: "S", status: "upcoming", startsAt: new Date(Date.now() + 864e5).toISOString() }, { venue: "Oval", schoolId: "T", status: "complete", season: "2026" }],
     "S");
   ok("his school's grounds only, a pitch on a field not listed as a ground", g.map((x) => x.ground.id).join() === "g1,g2");
   ok("matches hosted by season, another school's fixture at a same-named ground not counted", g[0].hosted === 2 && g[0].bySeason.map((b) => b.season).join() === "2026,2025");

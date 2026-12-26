@@ -280,6 +280,18 @@ function ReadinessOverview({ role, onNav }) {
               </section>
             </Card>
           )}
+          {q.past && (
+            <Card sx={{ padding: 0, marginBottom: "10px" }} data-testid="queue-past">
+              <section aria-labelledby="queue-past-head">
+                <header style={{ padding: "12px 16px" }}>
+                  <h2 id="queue-past-head" style={{ margin: 0, fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: D.textMuted }}>
+                    Old matches with no result
+                  </h2>
+                </header>
+                <ul style={{ margin: 0, padding: 0 }}>{q.past.rows.map((r) => <Row key={r.id} row={r} door={doorOf(r)}/>)}</ul>
+              </section>
+            </Card>
+          )}
           {q.potm && (q.potm.loading || q.potm.rows.length > 0 || q.potm.unread.length > 0) && (
             // RECOGNITION R7 (db/144, D18): the captain's nominations this reader may decide, and R10 (db/148, D19) the
             // awards a scorecard correction moved, to review. Drawn only when there is one, or a read failed: nothing to

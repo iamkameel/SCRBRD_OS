@@ -1,3 +1,4 @@
+import { kindOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { T, GLOBAL_CSS } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
@@ -372,7 +373,7 @@ export function PublicMatch({ matchId, view }) {
   const notice = revisionNotice(boardInn);
   // Q14 (Kameel, 19 Nov: "Updates every 15 seconds"): the pace this page reads at, said while it is live. In Low
   // data the switch's own line says it ("about once a minute"), so it is not said twice.
-  const playing = isLive && !(story?.settled ?? false);
+  const playing = isLive && kindOf(match) === "live" && !(story?.settled ?? false);
   const pace = playing && !low.on ? paceWords(Math.max(5000, liveRefreshMs())) : null;
   // GA-I36 §5: the "Corrected" chip, beside the side whose innings moved (or the latest), never a second figure.
   const chip = fx && fixes ? <fx.CorrectedChip at={fixes.at} lines={() => [fixes.line]}/> : null;

@@ -9,6 +9,7 @@
  * also on the staff reads her school's whole side, and "nothing on the screen
  * names another child" (§3.1, DESIGN_DIRECTION §6) has to hold for her too.
  */
+import { kindOf } from "./matchDay.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { PERSONA_NAV, ROLES } from "../design/roles.js";
 import { profile } from "./session.js";
@@ -143,19 +144,17 @@ const startKey = (m) => m.startsAt ? String(m.startsAt) : `${m.date ?? ""}T${m.t
  */
 export function fixturesOf(matches, child, now) {
   const mine = (matches ?? []).filter((m) => isTheirs(m, child));
-  const t = (m) => Date.parse(m.startsAt ?? `${m.date}T${m.time ?? "00:00"}Z`);
-  // A fixture still marked scheduled whose day has gone by is not "coming
-  // up": it was played and not yet closed, or not played. It is listed with
-  // the played ones, where its scorecard (or the lack of one) says which.
-  const gone = (m) => m.status === "upcoming" && t(m) < now - 6 * 3600e3;
+  // Whose day has gone by is with the played ones, whatever its record says
+  // (lib/matchDay.js); its card says in words what became of it.
+  const kind = (m) => kindOf(m, now);
   // A postponed fixture (db/133) is listed apart: still to come, whatever day
   // it was set for, but not the next fixture anybody travels to or answers for.
   return {
-    live: mine.filter((m) => m.status === "live"),
+    live: mine.filter((m) => kind(m) === "live"),
     postponed: mine.filter((m) => m.status === "postponed").sort((a, b) => startKey(a).localeCompare(startKey(b))),
-    upcoming: mine.filter((m) => m.status === "upcoming" && !gone(m))
+    upcoming: mine.filter((m) => m.status !== "postponed" && kind(m) === "upcoming")
                   .sort((a, b) => startKey(a).localeCompare(startKey(b))),
-    played: mine.filter((m) => m.status === "complete" || gone(m)).sort((a, b) => startKey(b).localeCompare(startKey(a))),
+    played: mine.filter((m) => kind(m) === "completed").sort((a, b) => startKey(b).localeCompare(startKey(a))),
   };
 }
 

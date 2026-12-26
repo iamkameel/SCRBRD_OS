@@ -30,6 +30,7 @@
  *   the provisional one  anyone who reads the fixture, while its log decides
  *                        it and the coach has not yet confirmed it
  */
+import { kindOf } from "./matchDay.js";
 import { SCORE_CAPABILITY, scorerLanding } from "./scorerLanding.js";
 import { pendingWords } from "./scorerHome.js";
 
@@ -47,7 +48,7 @@ export const LIST_FILTERS = Object.freeze([
   { key: "all", label: "All" },
   { key: "live", label: "Live" },
   { key: "upcoming", label: "Upcoming" },
-  { key: "complete", label: "Complete" },
+  { key: "complete", label: "Completed" },
 ]);
 
 /** Does this reader get the scorer's desk: a scorer's bundle, and the fixtures read. @param {(cap: string) => boolean} holds */
@@ -63,17 +64,20 @@ export const filtersFor = (holds) => (isDeskReader(holds) ? DESK_FILTERS : LIST_
  *   live      in play, and not yet decided on the pad
  *   setup     still to come, and he may score it (its set-up is the pad's, as it stands until DD-21)
  *   verify    decided on the pad, waiting for the coach to confirm it, and his: appointed, or his to score
- * The list's own keys (all, live, upcoming, complete) keep their meaning.
+ * Live, upcoming and completed are by the day (lib/matchDay.js), as the list's own keys are.
  * @param {string} key  @param {any} m
- * @param {{ appointed?: boolean, scores?: boolean, decided?: boolean }} o
+ * @param {{ appointed?: boolean, scores?: boolean, decided?: boolean, now?: number }} o
  */
-export function inFilter(key, m, { appointed = false, scores = false, decided = false } = {}) {
+export function inFilter(key, m, { appointed = false, scores = false, decided = false, now = Date.now() } = {}) {
+  const kind = kindOf(m, now);
   switch (key) {
     case "all": return true;
-    case "assigned": return appointed && m?.status !== "complete" && m?.status !== "abandoned" && !m?.calledOff;
-    case "live": return m?.status === "live" && !decided;
-    case "setup": return m?.status === "upcoming" && scores && !m?.calledOff;
+    case "assigned": return appointed && kind !== "completed";
+    case "live": return kind === "live" && !decided;
+    case "setup": return m?.status === "upcoming" && kind === "upcoming" && scores;
     case "verify": return m?.status === "live" && decided && (appointed || scores);
+    case "upcoming": return m?.status === "upcoming" && kind === "upcoming";
+    case "complete": return kind === "completed";
     default: return m?.status === key;
   }
 }

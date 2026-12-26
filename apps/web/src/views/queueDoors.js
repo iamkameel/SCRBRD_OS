@@ -42,7 +42,8 @@ export function doorsFor({ nav, byId, assignments, onNav }) {
       case "duties": return m ? { label: "Open the duties", go: () => { requestDuties(m.id); onNav("matches"); } } : null;
       case "bus": return page("logistics", "Open the bus", "transport") ?? fixture;
       case "conditions": return (m?.competition ? page("competitions", "Open the conditions", "competitions") : null) ?? fixture;
-      case "fixture": return fixture;
+      case "putright":
+      case "fixture": return fixture && { ...fixture, label: a.kind === "putright" ? a.label : fixture.label };
       case "requests": return page("management", "Decide");
       case "claims": return page("staff", "Confirm");
       case "pupils": return page("staff", "Open");

@@ -23,6 +23,7 @@
  * PURE. No React, no DOM, no storage, no clock of its own: `now` is passed in.
  * apps/web/test/scorer-home.test.mjs holds it.
  */
+import { kindOf } from "./matchDay.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { couldNotRead } from "./readState.js";
 import { outboxIdOf } from "./deviceMatches.js";
@@ -102,14 +103,14 @@ export function appointmentOf(m, { assignments = [], officials = [], userId = nu
 }
 
 /**
- * Is the fixture one for "Today and next"? Live, whenever it started; still to
+ * Is the fixture one for "Today and next"? Live (lib/matchDay.js); still to
  * be played from today on (the SA day); finished today. A fixture still
  * "scheduled" from an earlier day was not played and is not today's.
  * @param {any} m @param {number} now
  */
 export function isTodayOrNext(m, now) {
   if (!m?.id) return false;
-  if (m.status === "live") return true;
+  if (m.status === "live") return kindOf(m, now) === "live";
   const t = startOf(m);
   const today = saDay(now);
   if (m.status === "complete") return t != null && saDay(t) === today;

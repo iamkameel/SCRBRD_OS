@@ -97,7 +97,7 @@ group("Staff Settings as a list of rows (DESIGN_DIRECTION_SLICES §9 24d): each 
   const staff = settings.slice(settings.indexOf("function StaffMe("), settings.indexOf("// What each school holds on ME"));
   const ids = [...staff.matchAll(/\{ id: "([a-z-]+)", title: "([^"]+)"/g)].map((m) => m[1]);
   // "Your phone" is the second sign-in step's own row: only for a role it is for, and only where the server has an address set.
-  ok("one row a part, in the order the parts were drawn", ids.join() === "clearances,health,appearance,sign-in,phone,sign-out,alerts,access", ids.join());
+  ok("one row a part, in the order the parts were drawn", ids.join() === "clearances,health,appearance,pad-sound,sign-in,phone,sign-out,alerts,access", ids.join());
   ok("Your phone's row waits for both", /phones && \{ id: "phone"/.test(staff) && /if \(asked\) import\("\.\.\/lib\/phoneStep\.js"\)\.then\(\(m\) => m\.addressSet\(\)\)/.test(staff));
   ok("...each part the one Me drew before, whole",
      ["<MyClearancesSection role={role}/>", "<EighteenCard role={role} nonce={consentNonce} onChanged={consentChanged}/>",

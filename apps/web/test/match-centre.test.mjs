@@ -12,7 +12,7 @@ import {
 import {
   nameCode, sideName, sidesOf, sideOfTeam, teamOf, inningsPhase, ageGroupOf, matchLine, nameBook, fowLines,
   didNotBat, extrasOf, runCounts, dismissalKey, inningsBreak, commentaryByOver, oversOf, boardInnings,
-  resultText, revisionNotice, upcomingAndRecent, listSections, UNPLAYED_NOTE, nextFixtureOf, keepersOfSide,
+  resultText, revisionNotice, upcomingAndRecent, listSections, nextFixtureOf, keepersOfSide,
   inningsSides, withSides, fieldingTeamOf, winnerSideOf, teamNamer, statusSentence, namedInnings, shownName, isUnnamed,
   figureBand, replayAgrees, logStamp, otherLiveGames, playStartedUnder, checkBookAsked, offersCheckBook,
 } from "../src/lib/matchCentre.js";
@@ -132,7 +132,8 @@ const MS = [
   { id: "c1", status: "complete", date: "2026-09-01" }, { id: "c2", status: "complete", date: "2026-09-20" },
   { id: "l1", status: "live", date: "2026-09-27" },
 ];
-const ur = upcomingAndRecent(MS, { limit: 3 });
+const MS_NOW = Date.parse("2026-09-27T12:00:00+02:00");
+const ur = upcomingAndRecent(MS, { limit: 3, now: MS_NOW });
 ok("upcoming, soonest first", ur.upcoming.map((m) => m.id).join() === "u2,u1");
 ok("recent results, latest first", ur.recent.map((m) => m.id).join() === "c2,c1");
 
@@ -411,37 +412,34 @@ group("The Matches list in sections: Live, Today, Coming up, Results (the list r
     { id: "overdue", status: "upcoming", date: "2026-12-10", time: "09:00" },
     { id: "r-today", status: "complete", date: T0, time: "08:00" },
   ];
-  const s = listSections(rows, T0);
+  const NOON = Date.parse(`${T0}T12:00:00+02:00`);
+  const s = listSections(rows, NOON);
   const ids = (k) => (s.find((x) => x.key === k)?.rows ?? []).map((m) => m.id);
-  ok("five sections, in order, each with its words", JSON.stringify(s.map((x) => [x.key, x.label])) === JSON.stringify([["live", "Live"], ["today", "Today"], ["unplayed", "Needs an outcome"], ["coming", "Coming up"], ["results", "Results"]]));
+  ok("four sections, in order, each with its words", JSON.stringify(s.map((x) => [x.key, x.label])) === JSON.stringify([["live", "Live"], ["today", "Today"], ["coming", "Coming up"], ["results", "Completed"]]));
   ok("Live: in play, the first to start first", JSON.stringify(ids("live")) === JSON.stringify(["l-1", "l-2"]));
   ok("Today: still to play today, soonest first", JSON.stringify(ids("today")) === JSON.stringify(["t-early", "t-late"]));
-  // Kameel, 17 Dec 2026: a fixture whose day has passed is not coming up. Its own section, which says what is needed.
+  // Kameel, 26 Dec 2026: a fixture whose day has passed is completed, whatever its record says (lib/matchDay.js).
   ok("Coming up: soonest first, a postponed fixture among them, and no day passed",
      JSON.stringify(ids("coming")) === JSON.stringify(["c-near", "p", "c-far"]), ids("coming"));
-  ok("Needs an outcome: still to be played, its SA day gone by", JSON.stringify(ids("unplayed")) === JSON.stringify(["overdue"]), ids("unplayed"));
-  ok("...the latest first", JSON.stringify(listSections([{ id: "o1", status: "upcoming", date: "2026-12-01" }, { id: "o2", status: "upcoming", date: "2026-12-09" }], T0)
-     .find((x) => x.key === "unplayed")?.rows.map((m) => m.id)) === JSON.stringify(["o2", "o1"]));
   ok("...by the SA day, never UTC's: yesterday 23:30 SA is yesterday, today 00:30 SA is today",
-     listSections([{ id: "y", status: "upcoming", date: "2026-12-15", time: "23:30" }, { id: "z", status: "upcoming", date: T0, time: "00:30" }], T0)
-       .map((x) => `${x.key}:${x.rows.map((m) => m.id)}`).join(" ") === "today:z unplayed:y");
+     listSections([{ id: "y", status: "upcoming", date: "2026-12-15", time: "23:30" }, { id: "z", status: "upcoming", date: T0, time: "00:30" }], NOON)
+       .map((x) => `${x.key}:${x.rows.map((m) => m.id)}`).join(" ") === "today:z results:y");
   ok("...a postponed fixture whose old day has passed waits for its new one, under Coming up",
-     listSections([{ id: "pp-old", status: "postponed", date: "2026-12-01" }], T0)[0]?.key === "coming");
-  ok("...what is needed, and whose it is", /school office/.test(UNPLAYED_NOTE) && /new date|called off|scorebook/.test(UNPLAYED_NOTE));
-  ok("Results: the latest first, called off among them, a match finished today too",
-     JSON.stringify(ids("results")) === JSON.stringify(["r-today", "r-new", "off", "r-old"]), ids("results"));
+     listSections([{ id: "pp-old", status: "postponed", date: "2026-12-01" }], NOON)[0]?.key === "coming");
+  ok("Completed: the latest first, called off and one whose day has gone by among them, a match finished today too",
+     JSON.stringify(ids("results")) === JSON.stringify(["r-today", "r-new", "off", "overdue", "r-old"]), ids("results"));
   ok("every row once", s.reduce((n, x) => n + x.rows.length, 0) === rows.length);
-  ok("an empty section is left out", JSON.stringify(listSections(rows.filter((m) => m.status === "complete"), T0).map((x) => x.key)) === JSON.stringify(["results"]));
-  ok("nothing: no section", listSections([], T0).length === 0);
+  ok("an empty section is left out", JSON.stringify(listSections(rows.filter((m) => m.status === "complete"), NOON).map((x) => x.key)) === JSON.stringify(["results"]));
+  ok("nothing: no section", listSections([], NOON).length === 0);
   ok("no day known: still to play is Coming up, never Today", listSections(rows, null).every((x) => x.key !== "today"));
-  const pp = listSections([{ id: "pp-today", status: "postponed", date: T0, time: "10:00" }, { id: "up-today", status: "upcoming", date: T0, time: "11:00" }], T0);
+  const pp = listSections([{ id: "pp-today", status: "postponed", date: T0, time: "10:00" }, { id: "up-today", status: "upcoming", date: T0, time: "11:00" }], NOON);
   ok("a fixture postponed today is Coming up, not Today",
      JSON.stringify(pp.map((x) => [x.key, x.rows.map((m) => m.id)])) === JSON.stringify([["today", ["up-today"]], ["coming", ["pp-today"]]]), pp);
   const nd = listSections([{ id: "no-day", status: "upcoming", date: null, time: null }, { id: "late", status: "upcoming", date: "2027-01-30", time: "09:00" },
-    { id: "soon", status: "upcoming", date: "2026-12-20", time: "09:00" }, { id: "no-day-2", status: "postponed", date: null }], T0);
+    { id: "soon", status: "upcoming", date: "2026-12-20", time: "09:00" }, { id: "no-day-2", status: "postponed", date: null }], NOON);
   ok("a fixture with no day yet goes last in Coming up, in the read's order",
      JSON.stringify(nd[0].rows.map((m) => m.id)) === JSON.stringify(["soon", "late", "no-day", "no-day-2"]), nd[0].rows.map((m) => m.id));
-  ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], T0)[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
+  ok("ties keep the read's order", JSON.stringify(listSections([{ id: "a", status: "complete", date: T0 }, { id: "b", status: "complete", date: T0 }], NOON)[0].rows.map((m) => m.id)) === JSON.stringify(["a", "b"]));
 }
 
 group("A match page opened before play, left open through it (the match-day bug of 16 Dec 2026)");

@@ -71,6 +71,8 @@ export function asMatch(r) {
     // SCORER_MISSING D5 (db/195): an hour after the start with no ball and no
     // pen held, the match card says "No live score for this match", never why.
     noLiveScore: r.no_live_score === true,
+    // When the last ball of a match in play arrived: which kind of match it is today (lib/matchDay.js) asks.
+    lastBallAt: r.last_ball_at ?? null,
     // 'abandoned' is read as "complete" above, so a fixture called off before it
     // was played cannot be told from one that was: the match-day queue's O5
     // (called off with work still on record) asks, and only for this.

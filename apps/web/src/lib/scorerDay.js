@@ -33,6 +33,7 @@
  * PURE. No React, no DOM, no storage, no clock of its own: `now` is passed in.
  * apps/web/test/scorer-day.test.mjs holds it.
  */
+import { kindOf } from "./matchDay.js";
 import { boardOfLog, foldOfLog } from "./boardOfLog.js";
 export { boardOfLog };
 import { saDate } from "./saTime.js";
@@ -123,13 +124,13 @@ export function phoneCardMatch(it) {
 /**
  * Now is today's work; anything older that this phone is part-way through is "Unfinished on this phone" (Kameel,
  * 17 Dec 2026: a practice match saved on 11 Dec and one saved on 27 Nov sat under Now). Today is the SA day. A
- * fixture the server says is live stays in Now whenever this phone last saved it: it is being played.
+ * fixture that is live today (lib/matchDay.js) stays in Now whenever this phone last saved it: it is being played.
  * @param {ReturnType<typeof nowItems>} items  @param {number} now
  * @returns {{now: ReturnType<typeof nowItems>, unfinished: ReturnType<typeof nowItems>}}
  */
 export function splitNow(items, now) {
   const today = saDate(now);
-  const isToday = (/** @type {any} */ i) => (i.kind === "fixture" && i.match?.status === "live")
+  const isToday = (/** @type {any} */ i) => (i.kind === "fixture" && !!i.match && kindOf(i.match, now) === "live")
     || (i.savedAt != null && saDate(i.savedAt) === today);
   const list = items ?? [];
   return { now: list.filter(isToday), unfinished: list.filter((i) => !isToday(i)) };
@@ -334,11 +335,11 @@ export function lastRecord({ practices = [], pilots = [], pending = null, held =
  * this phone to resume" over them further down. From scorerFixtures()'s
  * items, which are the fixtures he may score.
  * @param {any[]} items  scorerFixtures().items
- * @param {ReturnType<typeof nowItems>} now  what this phone holds
+ * @param {ReturnType<typeof nowItems>} now  what this phone holds  @param {number} [at]  the clock
  */
-export function liveOffPhone(items, now) {
+export function liveOffPhone(items, now, at = Date.now()) {
   const here = new Set((now ?? []).filter((i) => i.kind === "fixture").map((i) => i.matchId));
-  return (items ?? []).filter((i) => i?.match?.id && i.match.status === "live" && !here.has(i.match.id));
+  return (items ?? []).filter((i) => i?.match?.id && kindOf(i.match, at) === "live" && !here.has(i.match.id));
 }
 
 // ── This week: the fixtures he may score ─────────────────────────────
@@ -359,7 +360,7 @@ export function weekOf(list, now, { above = null } = {}) {
   const drawn = (/** @type {any} */ i) => !!above?.has?.(i?.match?.id);
   const inWeek = (/** @type {any} */ i) => {
     if (drawn(i)) return false;
-    if (i?.match?.status === "live") return true;
+    if (i?.match?.status === "live") return kindOf(i.match, now) === "live";
     const t = startOf(i?.match);
     return t == null || saDay(t) < end;
   };

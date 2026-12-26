@@ -485,6 +485,9 @@ export const READ_QUERIES = {
                   -- SCORER_MISSING D5 (db/195): an hour after the start, no ball
                   -- and no pen: "No live score for this match". Never why.
                   match_no_live_score(m.id) as no_live_score,
+                  -- When its last ball arrived, for a match in play alone: one that ran past midnight is still
+                  -- live while balls come (lib/matchDay.js). Under ball_event's own policy: null to a reader without it.
+                  case when m.status = 'live' then (select max(b.server_ts) from ball_event b where b.match_id = m.id) end as last_ball_at,
                   -- The ground's two named ends (db/67), both or neither.
                   g.end_a_name as ground_end_a, g.end_b_name as ground_end_b
              from match m

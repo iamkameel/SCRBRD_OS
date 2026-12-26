@@ -1,3 +1,4 @@
+import { kindOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
@@ -109,7 +110,8 @@ export { READY_SLOTS, chipOrder };
 export function weekOf(matches, day) {
   const monday = dateStr(addDays(day, -((day.getDay() + 6) % 7)));
   const todayStr = dateStr(day), end = dateStr(addDays(day, 6));
-  const played = (m) => m.status === "complete" || m.status === "abandoned" || m.status === "postponed" || !!m.calledOff;
+  const now = day.getTime();
+  const played = (m) => m.status === "postponed" || kindOf(m, now) === "completed";
   return (matches ?? []).filter((m) => m.date && ((played(m) && m.date >= monday && m.date <= todayStr)
       || (m.status === "upcoming" && m.date >= todayStr && m.date <= end)))
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
@@ -252,7 +254,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
   const liveDecided = decidedOn(liveMatch, liveFold);
   // A fixture of the week as the match card's row (slice 1): played ones say their result, those to come their start.
   const weekRow = (m, last = false) => {
-    const played = m.status !== "upcoming";
+    const played = m.status !== "upcoming" || kindOf(m) === "completed";
     return (
       <div key={m.id} data-testid={`week-fixture-${m.id}`} data-played={played ? "true" : "false"}>
         <MatchCard size="row" last={last} match={m} statusTestid={`week-said-${m.id}`}
@@ -267,10 +269,10 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
   };
   // The spectator's lists (§2.3): matches still to come under "Today" and "This week", and the results, newest first.
   const dayNow = dateStr(today);
-  const fanComing = fan ? weekMatches.filter((m) => m.status === "upcoming") : [];
+  const fanComing = fan ? weekMatches.filter((m) => m.status === "upcoming" && kindOf(m) === "upcoming") : [];
   const fanToday = fanComing.filter((m) => m.date === dayNow);
   const fanLater = fanComing.filter((m) => m.date !== dayNow);
-  const fanResults = fan ? weekMatches.filter((m) => m.status !== "upcoming")
+  const fanResults = fan ? weekMatches.filter((m) => m.status !== "upcoming" || kindOf(m) === "completed")
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || (b.time ?? "").localeCompare(a.time ?? "")) : [];
   const fanMatchesSaid = fan ? said(reads?.matches) : null;
   const groupHead = { ...T.role.label, color: T.content.secondary, margin: `0 0 ${T.space.xs}` };
@@ -567,13 +569,13 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   const weatherRead = useWeatherState(role, nonce);
   const WEATHER = weatherRead.weather;
 
-  const liveMatch = MATCHES.find((m) => m.status === "live");
+  const liveMatch = MATCHES.find((m) => m.status === "live" && kindOf(m) === "live");
   // A spectator's lead re-reads every 15 seconds and says so (slice 15, Q14); nobody else's page changes.
   const fan = isFan(role);
   const liveScore = useLiveScore(liveMatch?.id, fan && signedIn() ? liveRefreshMs() : 0);
 
   // One from an earlier day that nobody scored is not the next one: it is still "upcoming" on the record.
-  const upcoming = MATCHES.filter((m) => m.status === "upcoming" && (!m.date || m.date >= dateStr(today))).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
+  const upcoming = MATCHES.filter((m) => m.status === "upcoming" && kindOf(m) === "upcoming").sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || (a.time ?? "").localeCompare(b.time ?? ""));
   const next = upcoming[0];
 
   // The bus for the next fixture — real trips when there is a session,

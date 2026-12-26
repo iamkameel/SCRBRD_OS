@@ -1,3 +1,5 @@
+import { kindOf } from "../lib/matchDay.js";
+import { PastMatchCard } from "./pastMatch.jsx";
 import { useEffect, useRef, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
@@ -6,7 +8,7 @@ import { useLive } from "../lib/live.js";
 import { canScore, holdsCapability } from "../rbac/index.js";
 import { DayCall } from "./dayCall.jsx";
 import { couldAskProMode, profile, schoolsWhere } from "../lib/session.js";
-import { ENTERABLE, mayEnterScoring } from "../lib/enterScoring.js";
+import { ENTERABLE, mayEnterScoring, mayChangeFixture } from "../lib/enterScoring.js";
 import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
 import { appointmentOf } from "../lib/scorerHome.js";
 import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
@@ -16,8 +18,7 @@ import { useLiveFolds } from "../lib/liveFolds.js";
 import { MatchView } from "./matchcentre/MatchView.jsx";
 import { Inspector } from "./matchcentre/inspector/Inspector.jsx";
 import { SideName } from "./matchcentre/bits.jsx";
-import { UNPLAYED_NOTE, listSections, sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
-import { saDate } from "../lib/saTime.js";
+import { listSections, sidesOf, upcomingAndRecent } from "../lib/matchCentre.js";
 import { holdInView } from "../lib/holdInView.js";
 import { PostMatchReport } from "./postmatch.jsx";
 import { OppositionDossier } from "./dossier.jsx";
@@ -226,13 +227,14 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   const inFilter = (m) => (desk ? inDeskFilter(filter, m, deskSays(m))
     : filter === "all" ? true
     : filter === "selection" || filter === "review" ? inCoachFilter(filter, m, { gate: gateOf(m), sheetOnRecord: sheetOnRecord(m), now: nowMs })
-    : m.status === filter);
+    : filter === "complete" ? kindOf(m, nowMs) === "completed"
+    : m.status === filter && kindOf(m, nowMs) === filter);
   const filtered = MATCHES.filter(inFilter)
     .filter(m=>!teamFilter || sidesOf(m).home.full===teamFilter || sidesOf(m).away.full===teamFilter);
   // The list rework (16 Dec 2026): what the filter keeps, in sections, Live, Today, Coming up (soonest first) and
-  // Results (latest first), each left out when it has nothing (lib/matchCentre.js listSections). A phone opened on
+  // Completed (latest first; one whose day has gone by is there, whatever its record says), each left out when it has nothing (lib/matchCentre.js listSections). A phone opened on
   // match day finds the live card at the top, not under every fixture of the next fortnight.
-  const sections = listSections(filtered, saDate(nowMs));
+  const sections = listSections(filtered, nowMs);
   // A finished match's result in words, from the same route the match's own
   // page reads (GET /api/matches/:id/result): without it every finished card
   // said only "Match over". Asked once per match, for the cards on screen. The same answer carries each
@@ -281,6 +283,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
       {fresh.live&&<DayCall key={`day-${fresh.id}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>}
       <Inspector match={fresh} role={role} nonce={matchesNonce} scores={enters} decided={decidedOn(fresh, fold)}
         onArrange={()=>setScheduleOpen(true)} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
+        {/* Its day gone by with no result: what the record says, and what he can do about it. */}
+        {signedIn()&&fresh.live&&<PastMatchCard match={fresh} scores={enters} mayChange={mayChangeFixture(profile()?.assignments, fresh)} onOpenPad={onOpenScorer?()=>onOpenScorer(fresh):null}/>}
         {/* Rescheduling and calling off — fixture.update, at the HOST's
             own school. amendSchools is a courtesy filter, not the gate:
             match_update() in db/09 refuses an away school's attempt
@@ -404,8 +408,6 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             {sections.map((sec)=>(
               <div key={sec.key} data-testid={`mc-section-${sec.key}`} style={{display:"grid",gap:T.space.sm}}>
                 <h3 id={`mc-section-${sec.key}-h`} style={{...T.role.label,color:T.content.secondary,margin:0}}>{sec.label}</h3>
-                {/* A fixture whose day has gone by, still marked to be played: what is needed, and whose it is. */}
-                {sec.key==="unplayed"&&<p data-testid="mc-section-unplayed-note" style={{...T.role.body,color:T.content.secondary,margin:0}}>{UNPLAYED_NOTE}</p>}
                 <div role="list" aria-labelledby={`mc-section-${sec.key}-h`}
                   style={{background:T.surface.raised,border:`1px solid ${T.line.normal}`,borderRadius:T.radius.lg,overflow:"hidden"}}>
                   {sec.rows.map((m,n)=>{
@@ -421,7 +423,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                     // take over: its row is "Provisional" (the fold says so) and the tap opens it.
                     const fold = liveFolds[m.id]?.innings?.length ? liveFolds[m.id] : null;
                     const decided = decidedOn(m, fold);
-                    const scoring = (isLive||m.status==="upcoming")&&!decided&&scoresHere(m)
+                    // One whose day has gone by is opened first, never scored from the list by accident (Kameel, 26 Dec).
+                    const scoring = (isLive||m.status==="upcoming")&&kindOf(m,nowMs)!=="completed"&&!decided&&scoresHere(m)
                       ? { label: isLive ? "Resume scoring" : "Start scoring", testid: `mc-score-${m.id}`, onClick: () => onOpenScorer&&onOpenScorer(m) } : null;
                     return (
                       <div key={m.id} role="listitem" style={{padding:`0 ${T.space.lg}`}}>
@@ -459,7 +462,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
  * list already read; never a second fetch, and never a blank panel.
  */
 /** The filter pills' words (slice 26 adds the coach's two). */
-const FILTER_WORDS = { all: "All", live: "Live", upcoming: "Upcoming", complete: "Complete", selection: "Selection due", review: "To review" };
+const FILTER_WORDS = { all: "All", live: "Live", upcoming: "Upcoming", complete: "Completed", selection: "Selection due", review: "To review" };
 
 function NoMatchesPanel({ matches, filter, teamFilter, onOpen }) {
   const { upcoming, recent } = upcomingAndRecent(matches, { limit: 3 });
