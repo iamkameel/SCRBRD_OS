@@ -90,6 +90,13 @@ try {
   r = await seal(); ok("confirmed, and not touched just now: refused", r.status === 403 && r.body.error === "pass_first", r);
   ok("...and nothing was changed", (await call("/api/platform/identity-numbers", { token: own })).body.notSealed === plain);
   await q(`update auth_session set step_by = 'key', step_at = now() where user_id = $1`, [owner.id]);
+  // What a ball's foreign key asks of each boy's row, while the numbers are being locked.
+  const [sealing, ball] = await Promise.all([0, 1].map(async () => { const c = new pg.Client({ connectionString: ownerUrl() }); await c.connect(); await c.query("begin"); return c; }));
+  const held = (await sealing.query("select player_id from identity_numbers_plain(null)")).rows.length;
+  const row = (/** @type {string} */ lock) => ball.query(`savepoint s; select 1 from player where id = '${lone.id}' for ${lock} nowait; rollback to s`).then(() => true, async (e) => { await ball.query("rollback to s"); return e.code === "55P03" ? false : e.code; });
+  const lets = [await row("key share"), await row("no key update")];
+  await sealing.query("rollback"); await ball.query("rollback"); await sealing.end(); await ball.end();
+  ok("while they are being locked a ball that names him goes in, and a number put right waits", held === plain && lets[0] === true && lets[1] === false, { held, lets });
   r = await seal(); ok("touched: every one is locked, and only counts come back", r.status === 200 && r.body.sealed === plain && Object.keys(r.body).sort().join() === "sealed,toCheck" && !JSON.stringify(r.body).match(/\d{6}/), r);
   ok("it opens again to what was on file", (await sealedNumber(q, lone.id)) === "1204055000085");
   ok("it is recorded: who, and that it was moved", (await q(`select 1 from player_id_number_change where player_id = $1 and how = 'migrated' and by_id = $2`, [lone.id, owner.id])).length === 1);
