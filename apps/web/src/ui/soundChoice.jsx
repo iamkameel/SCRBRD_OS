@@ -11,8 +11,8 @@ const CHOICES = [
 ];
 /** An iPhone's silent switch stops a page's sounds; an Android's ringer does not. */
 const volumeWords = () => (/iphone|ipad/i.test(navigator.userAgent)
-  ? "They follow the media volume. An iPhone on silent stays silent."
-  : "They follow the phone's media volume, not the ringer.");
+  ? "Both follow the media volume. An iPhone on silent stays silent."
+  : "Both follow the phone's media volume, not the ringer.");
 
 const line = () => ({ ...T.role.body, margin: 0, color: T.content.secondary, overflowWrap: "anywhere" });
 

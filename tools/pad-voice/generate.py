@@ -20,9 +20,15 @@ for path, want in zip(sys.argv[1:3], (MODEL, VOICES)):
 opts = ort.SessionOptions(); opts.intra_op_num_threads = 2
 kokoro = Kokoro.from_session(ort.InferenceSession(sys.argv[1], opts, providers=["CPUExecutionProvider"]), sys.argv[2])
 
+# On its own the voice mumbles this one (a speech recogniser hears "the thorn"); after a score and a pause it is clear.
+AFTER = {"for four.": "sixty-two, "}
+
 def clip(text):
     """One piece: trimmed to its words, 10 ms in and out, levelled."""
-    a, _ = kokoro.create(text, voice=VOICE, speed=SPEED, lang=LANG)
+    a, _ = kokoro.create(AFTER.get(text, "") + text, voice=VOICE, speed=SPEED, lang=LANG)
+    if text in AFTER:   # what follows the longest pause
+        heard = np.where(np.convolve(np.abs(a), np.ones(240) / 240, "same") > .006)[0]
+        a = a[heard[np.argmax(np.diff(heard)) + 1] - int(SR * .015):]
     loud = np.where(np.convolve(np.abs(a), np.ones(240) / 240, "same") > .006)[0]
     a = a[max(0, loud[0] - int(SR * .012)):loud[-1] + int(SR * .05)].copy()
     n = int(SR * .01); a[:n] *= np.linspace(0, 1, n); a[-n:] *= np.linspace(1, 0, n)
