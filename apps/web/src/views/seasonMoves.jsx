@@ -68,7 +68,7 @@ export function SeasonMoves({ schoolId, role }) {
       {data.over === null
         ? <p style={line(true)} data-testid="season-unread">Couldn&apos;t load who is over his side&apos;s age group. Try again in a moment.</p>
         : sides.length === 0 && <p style={line()} data-testid="season-none">Nobody is over his side&apos;s age group.</p>}
-      {noDate.length > 0 && <p style={line()} data-testid="season-no-date">{noDate.length === 1 ? "One boy has" : `${noDate.length} boys have`} no date of birth, and no age-group side will take a boy without one: {noDate.map((g) => g.name).join(", ")}.</p>}
+      {noDate.length > 0 && <p style={line()} data-testid="season-no-date">{noDate.length === 1 ? "One boy has" : `${noDate.length} boys have`} no date of birth, which every age-group side needs: {noDate.map((g) => g.name).join(", ")}.</p>}
       {sides.map((s) => (
         <div key={s.team} data-testid={`season-side-${s.team}`}>
           <button type="button" className="pressBtn" aria-expanded={open === s.team} onClick={() => setOpen(open === s.team ? null : s.team)}
