@@ -51,7 +51,7 @@
  *  15. Stitch batch 1, the spectator's reading (9 Dec 2026): the other games on
  *      now above the header, each opening its match; the band of labelled
  *      figures (the fold's own, in the header on every tab but a live Summary,
- *      whose Board says them); the stamp "Ball log #N · replay verified",
+ *      whose Board says them); the stamp "Scorebook entry N · score checked",
  *      N the log's head; live and after full time, at 390 and 1366, in both
  *      themes, on the 12px and 44px floors and never wider than the screen.
  *  17. Stitch slice 27 (tools/walk-scorer-desk.mjs): the scorer's desk's filters and blocks.
@@ -1282,7 +1282,7 @@ try {
       await tid(P, "mc-log-stamp").waitFor({ timeout: 8000 }).catch(() => {});
       await until(P, () => document.querySelector('[data-testid="mc-log-stamp"]')?.getAttribute("data-verified") === "true", 8000);
       const stamp = (await tid(P, "mc-log-stamp").innerText().catch(() => "")).trim();
-      ok(`the stamp: "Ball log #${head} · replay verified", the log's head, the server's fold agreeing (${tag})`, stamp === `Ball log #${head} · replay verified`, stamp);
+      ok(`the stamp: "Scorebook entry ${head} · score checked", the log's head, the server's fold agreeing (${tag})`, stamp === `Scorebook entry ${head} · score checked`, stamp);
       // The other games on now: the U16A, live at Hilton too; never this one.
       await tid(P, `mc-game-${fx.brk}`).waitFor({ timeout: 8000 }).catch(() => {});
       const games = await P.locator('[data-testid^="mc-game-"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid").slice(8)));
@@ -1336,15 +1336,15 @@ try {
     ok("...and opens the U16A at its break", await openMatch(P, fx.brk));
     await pickTab(P, "scorecard");
     const h0 = await headOf(fx.brk);
-    await until(P, (w) => document.querySelector('[data-testid="mc-log-stamp"]')?.textContent === w, 8000, `Ball log #${h0} · replay verified`);
-    ok(`before: "Ball log #${h0} · replay verified"`, (await tid(P, "mc-log-stamp").innerText().catch(() => "")).trim() === `Ball log #${h0} · replay verified`);
+    await until(P, (w) => document.querySelector('[data-testid="mc-log-stamp"]')?.textContent === w, 8000, `Scorebook entry ${h0} · score checked`);
+    ok(`before: "Scorebook entry ${h0} · score checked"`, (await tid(P, "mc-log-stamp").innerText().catch(() => "")).trim() === `Scorebook entry ${h0} · score checked`);
     const before = [{ label: "Target", value: "58" }, { label: "Overs", value: "5" }, { label: "Required rate", value: "11.60" }];
     ok("...the band: Target 58 · Overs 5 · Required rate 11.60", JSON.stringify(await bandOf(P)) === JSON.stringify(before), JSON.stringify(await bandOf(P)));
     const wide = fx.events[fx.brk].filter((e) => e.kind === "ball" && e.type === BALL_TYPE.WIDE);
     ok("the U16A's innings has one wide", wide.length === 1, JSON.stringify(wide));
     await writeEvents(q, fx.brk, [{ ...voidEvent({ target: wide[0].id, reason: "amendment" }), amendment: "mc-spectator-1", innings: 0,
       id: "amendment:mc-spectator-1", clientTs: Date.now() }], h0);
-    const after = `Ball log #${h0 + 1} · replay verified`;
+    const after = `Scorebook entry ${h0 + 1} · score checked`;
     ok(`after the void: "${after}", the server's fold agreeing with the replay`,
        await until(P, (w) => document.querySelector('[data-testid="mc-log-stamp"]')?.textContent === w, 15000, after),
        await tid(P, "mc-log-stamp").innerText().catch(() => ""));

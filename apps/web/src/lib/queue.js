@@ -271,12 +271,12 @@ export function sideOwner(rule, team) {
   return `the ${team ? `${team} ` : ""}${list}`;
 }
 
-/** What each read is called on a row ("from the side read"), for ADR 0001's "why am I seeing this". */
+/** Where each row comes from, as a teacher would say it ("from the boys' answers"), for ADR 0001's "why am I seeing this". */
 export const SOURCE = Object.freeze({
-  readiness: "the side read", squad: "the sheet read", trips: "the bus read", duties: "the duties read",
-  conditions: "the playing-conditions read", weather: "the weather read",
-  requests: "the requests read", claims: "the sign-ins read", register: "the clearance register",
-  pupils: "the pupil claims read", parentLinks: "the parent links read",
+  readiness: "the boys' answers", squad: "the team sheet", trips: "the bus booking", duties: "the duties",
+  conditions: "the playing conditions", weather: "the weather",
+  requests: "the requests to join", claims: "the sign-ins", register: "the clearance register",
+  pupils: "the pupils' accounts", parentLinks: "the parent links",
 });
 
 // ── Who enters (§1.1) ───────────────────────────────────────────────────
@@ -321,7 +321,7 @@ export function resultsReader(assignments) {
 
 /** What a blocked result waits on, said on its row (D6). */
 const RESULT_BLOCK = Object.freeze({
-  innings_unsealed: "an innings is not sealed by the scorer",
+  innings_unsealed: "the scorer has not closed an innings yet",
   amendment_pending: "a correction is awaiting approval",
   ball_held: "a late ball is held for a decision",
   you_wrote_this_log: "your hand is on its scorecard, so somebody else confirms it",
@@ -526,7 +526,8 @@ export function fixtureRows({ match, gate, reads, now, errors = {} }) {
       deadline: deadlineOf(deadlineAt("bus", match, reads.trips, gate.school), now, base.start), action: go("bus", "Open the bus") }));
     for (const c of ruleS8(ctx)) rows.push(mk({ id: `${id}:${c.base}`, rule: "O4", count: 1, fact: c.lines[0], source: SOURCE.duties, owner: OFFICE,
       deadline: deadlineOf(deadlineAt("firstBall", match), now, base.start), action: go("duties", "Open the duties") }));
-    for (const c of ruleS10(ctx)) rows.push(mk({ id: `${id}:S10`, rule: "S10", count: 1, fact: c.lines[0], source: SOURCE.conditions, owner: ORGANISER,
+    // A friendly has no competition, so no organiser and no conditions anybody could set: nothing to resolve.
+    if (match.competitionId) for (const c of ruleS10(ctx)) rows.push(mk({ id: `${id}:S10`, rule: "S10", count: 1, fact: c.lines[0], source: SOURCE.conditions, owner: ORGANISER,
       deadline: deadlineOf(deadlineAt("firstBall", match), now, base.start), action: go("conditions", "Open the conditions") }));
     for (const c of ruleS9(ctx)) rows.push(mk({ id: `${id}:S9`, rule: "S9", state: "info", count: 0, fact: c.lines.join(" · "), source: SOURCE.weather }));
     // O5 · the fixture moved: the only on-record trace is the answers asked again (the amend route writes no `amended_at`, phase B).
@@ -726,8 +727,8 @@ export function headerOf(groups, offices = []) {
   return { open, failed, fixtures: groups.length, loading: groups.filter((g) => g.loading).length };
 }
 
-/** "5 open · 1 read failed · 7 fixtures". @param {ReturnType<typeof headerOf>} h */
-export const headerWords = (h) => `${h.open} open · ${readsFailed(h.failed)} · ${h.fixtures} ${plural(h.fixtures, "fixture")}`;
+/** "5 open · 1 could not be read · 7 fixtures"; with every read answered, "5 open · 7 fixtures". @param {ReturnType<typeof headerOf>} h */
+export const headerWords = (h) => `${h.open} open${h.failed ? ` · ${readsFailed(h.failed)}` : ""} · ${h.fixtures} ${plural(h.fixtures, "fixture")}`;
 
 // ════════════════════════════════════════════════════════════════════════
 //  THE COACH'S QUEUE (redesign slice 11; DESIGN_DIRECTION §2.6, §3.3, question 8)

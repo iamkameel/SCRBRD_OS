@@ -39,7 +39,7 @@ import { sidesLine } from "../lib/matchCentre.js";
 //     fixture the reader's own gate admits (§5, D8).
 //   • A read that failed is a row that says so, never an empty group; zero
 //     blockers and a failed read do not look alike (I08). The header always
-//     draws its three numbers, so "0 open · 1 read failed" is never "all clear".
+//     draws its three numbers, so "0 open · 1 could not be read" is never "all clear".
 //
 // Every row is a whole-row tap of at least 44px; its words are at least 12px;
 // colour is never the only word. Presentation only: the reads are the
@@ -254,7 +254,7 @@ function ReadinessOverview({ role, onNav }) {
             {header.loading ? "Reading the week…" : headerWords(header)}
           </p>
           <p data-testid="queue-clock-note" style={{ ...body, margin: "0 0 16px", color: D.textMuted, maxWidth: "70ch" }}>
-            Deadlines are the queue's clock, worked from each fixture's start, not the school's rule. A row goes when its record changes; nobody closes one by hand.
+            The by-when times are SCRBRD's own, counted back from each match's start: they are not the school's rule. A line goes once the thing is done; nobody ticks it off.
           </p>
           <CorrectionsWaiting role={role} matches={matches} onOpen={openCorrections}/>
           {q.results && (
@@ -324,7 +324,7 @@ function ReadinessOverview({ role, onNav }) {
                                     <ul data-testid="queue-register-items" style={{ margin: 0, padding: 0 }}>
                                       {r.items.slice(0, 5).map((c) => (
                                         <li key={c.personId ?? c.id} style={{ ...small(false), listStyle: "none" }}>
-                                          {c.name} · {c.role} · {c.kindLabel}: {c.status}{c.expiresOn ? ` ${c.expiresOn}` : ""}
+                                          {c.name} · {ROLES[c.role]?.label ?? c.role} · {c.kindLabel}: {c.status}{c.expiresOn ? ` ${c.expiresOn}` : ""}
                                         </li>
                                       ))}
                                       {r.items.length > 5 && <li style={{ ...small(true), listStyle: "none" }}>and {r.items.length - 5} more in the register</li>}
@@ -355,7 +355,7 @@ function ReadinessOverview({ role, onNav }) {
                                         <li key={r.id} data-testid="queue-lift" data-rule="O6" style={{ listStyle: "none", padding: "6px 0", borderTop: `1px solid ${D.border}` }}>
                                           <span style={{ display: "block", fontFamily: D.body, fontSize: "14px", fontWeight: 600, color: D.textPrimary }}>{r.fact}</span>
                                           {r.detail && <span style={small(false)}>{r.detail}</span>}
-                                          <span style={small(true)}>the office, by resolving it · from the lift exceptions read</span>
+                                          <span style={small(true)}>the office, by resolving it · from the lifts</span>
                                         </li>
                                       ))}
                                     </ul>

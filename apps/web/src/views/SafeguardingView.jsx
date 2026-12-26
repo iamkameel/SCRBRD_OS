@@ -362,7 +362,7 @@ function SafeguardingLive({ role }) {
 
 function GuardianLink({ url }) {
   const s = useStyles();
-  if (!url) return <span style={s.meta} data-testid="sg-guardian-unset">The Guardian's app link has not been set on this platform yet.</span>;
+  if (!url) return <span style={s.meta} data-testid="sg-guardian-unset">SCRBRD does not have the link to The Guardian's app yet.</span>;
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" style={s.secondary} data-testid="sg-guardian">
       Report anonymously <Icon name="arrow-up-right"/>

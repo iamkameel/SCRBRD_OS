@@ -13,7 +13,7 @@ import { Icon } from "../ui/icons.jsx";
 //  code, title, text, severity and the age bands each applies to, with the
 //  figures a clause enforces joined from bowling_directive rather than typed
 //  into its text. These are the rules SCRBRD applies, and the workload monitor
-//  on the Training screen cites them by code beside each boy's limit.
+//  on the Training screen names them beside each boy's limit.
 //
 //  THE LAWS SUMMARY below them is a reference crib kept in this file, as it
 //  always was. Nothing stores it and nothing cites it.

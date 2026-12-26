@@ -7,7 +7,7 @@ import { useDutyCoverage, useLive, useWeatherState } from "../lib/live.js";
 import { useNotifications } from "../lib/notifications.js";
 import { combineReads, isModuleOff, readState } from "../lib/readState.js";
 import { isOff, useFeatures, useNav } from "../lib/features.js";
-import { holdsAsHeld } from "../lib/held.js";
+import { holdsAsHeld, onlyUmpires } from "../lib/held.js";
 import { EmptyState, ReadState } from "../ui/primitives.jsx";
 import { Bento, BentoCard } from "../ui/surfaces.jsx";
 import { Board } from "../ui/board.jsx";
@@ -213,7 +213,7 @@ function useWeekResults(ids) {
  *   off          the modules switched off for this person: { injuries, training, logistics }.
  *                Switched off is HIDDEN, not drawn as a refusal or a dash (Kameel,
  *                13 Nov 2026): no "Who is out" without Injuries, no session in
- *                "This week" without Training, no bus or Transport chip without
+ *                "This week" without Training (nor for an umpire who is nothing else), no bus or Transport chip without
  *                Logistics. Presentation only; the reads decide what comes back.
  *   onRetry      the one Retry: it re-runs these reads, the same ones, with the same role
  *   onNav, onOpenScorer         the two buttons' handlers
@@ -593,7 +593,11 @@ function DashboardView({ role, onNav, onOpenScorer }) {
 
   // A safeguarding notice is never listed on Today (EXPERIENCE_PASS Q7, Slice 6): its title says a concern exists, on
   // a screen others glance at. The bell's one count carries it for the DSO, and the notice opens his inbox from there.
-  const unread = NOTIFICATIONS.filter((n) => !n.read && n.type !== "safeguarding");
+  // An umpire and nothing else (lib/held.js) is shown neither the school's training nor what its sides posted: his
+  // Today is his matches. News and the bell keep the posts; what is about a match is still said here.
+  const umpire = onlyUmpires(role);
+  const unread = NOTIFICATIONS.filter((n) => !n.read && n.type !== "safeguarding")
+    .filter((n) => !(umpire && n.type === "notice" && n.subjectKind !== "match"));
 
   // ── the board for "Now" ──
   // The whole board, from the fold: batters (the striker lit), the stand, the
@@ -623,7 +627,7 @@ function DashboardView({ role, onNav, onOpenScorer }) {
   const { features } = useFeatures();
   const off = {
     injuries: isOff(features, "injuries") || isModuleOff(injuriesRead),
-    training: isOff(features, "training") || isModuleOff(trainingRead),
+    training: umpire || isOff(features, "training") || isModuleOff(trainingRead),
     logistics: isOff(features, "logistics"),
   };
 

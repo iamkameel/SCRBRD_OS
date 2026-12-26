@@ -400,9 +400,9 @@ group("The screens draw it");
 group("One wording for the list modules: todo.js and queue.js take it from here");
 {
   ok("couldNotRead is the failed sentence without its full stop", couldNotRead("the fixtures") === "Couldn't load the fixtures" && sentenceFor("failed", "the fixtures") === `${couldNotRead("the fixtures")}.`);
-  ok("readsFailed counts in the To-do card's words", readsFailed(1) === "1 read failed" && readsFailed(2) === "2 reads failed");
+  ok("readsFailed counts in the To-do card's words", readsFailed(1) === "1 could not be read" && readsFailed(2) === "2 could not be read");
   const todo = src("../src/lib/todo.js"), queue = src("../src/lib/queue.js");
-  ok("todo.js builds its failed row and its '· N read failed' with them", /fact: couldNotRead\(label\)/.test(todo) && /readsFailed\(unread\)/.test(todo) && /from "\.\/readState\.js"/.test(todo));
+  ok("todo.js builds its failed row and its '· N could not be read' with them", /fact: couldNotRead\(label\)/.test(todo) && /readsFailed\(unread\)/.test(todo) && /from "\.\/readState\.js"/.test(todo));
   ok("queue.js builds its 'Couldn't load X' with it", /text: couldNotRead\(r\.label\)/.test(queue) && /from "\.\/readState\.js"/.test(queue));
   ok("...and neither keeps a private copy of the sentence", !/`Couldn't load \$\{/.test(todo) && !/`Couldn't load \$\{/.test(queue));
 }

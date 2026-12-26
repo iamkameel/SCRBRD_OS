@@ -73,7 +73,7 @@ ok("the pupil's card draws the holders and the former holder",
 ok("...the equalled one says so", /equalled/.test(pupil));
 ok("...no ordered list for a pupil", !/data-testid="record-boards-season"/.test(pupil) && !/<ol/.test(pupil) && !/staff only/.test(pupil));
 ok("...never a rank word", !/\b(\d+(st|nd|rd|th)|rank(ed)?|place)\b/i.test(pupil.replace(/<[^>]+>/g, " ")));
-ok("...the awaiting count is said", /Awaiting verification: 1 match the scorer has not sealed yet/.test(text(pupil)));
+ok("...the awaiting count is said", /Awaiting verification: 1 match the scorer has not confirmed yet/.test(text(pupil)));
 ok("...and the filter offers Friendly Records", /record-boards-group-friendly/.test(pupil) && /aria-pressed="true"/.test(pupil));
 const staff = renderToStaticMarkup(h(RecordBoardsView, { rows: staffRows, side: "U15A", group: "school_records" }));
 ok("staff read this season's list, labelled and ordered", /This season · ordered by highest innings · staff only/.test(staff)

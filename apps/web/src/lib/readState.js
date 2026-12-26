@@ -120,12 +120,12 @@ export function agoWords(ms) {
 /**
  * The two phrases the list modules (lib/todo.js, lib/queue.js) put inside a
  * row or a count, with no full stop, in the forms this file's sentences use:
- * "Couldn't load the fixtures" and "2 reads failed". One wording, here.
+ * "Couldn't load the fixtures" and "2 could not be read". One wording, here.
  * @param {string} what
  */
 export const couldNotRead = (what) => `Couldn't load ${lower(what) || "this"}`;
 /** @param {number} n */
-export const readsFailed = (n) => `${n} read${n === 1 ? "" : "s"} failed`;
+export const readsFailed = (n) => `${n} could not be read`;
 
 /** Passed with a printed code, and only the phone opens this. */
 export const CODE_CANT = "A printed code can't do this. Touch your phone.";

@@ -60,7 +60,7 @@ export const POTM_WORDS = Object.freeze({
   cannot_award_yourself: "You cannot award yourself.",
   guardian_conflict_directorofsport: "You are his guardian, so the director of sport decides.",
   guardian_conflict_principal: "You are his guardian, so the principal decides.",
-  not_verified: "Player of the Match is decided once the match is finished and the scorer has sealed every innings.",
+  not_verified: "Player of the Match is decided once the match is finished and the scorer has closed every innings.",
   already_awarded: "This side's Player of the Match is already decided.",
   no_season: "The school calendar holds no season for this match's date.",
   stale: "The scorecard changed while you were deciding. The suggestions are read again: look, then decide.",

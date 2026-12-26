@@ -447,7 +447,7 @@ group("GA-I27 · Every card's evidence trail: the rule's own inputs, its time fr
   ok("S7: counts, never a name and never the roster", figs("S7") === want(["not answered", 1], ["to answer again", 0]), figs("S7"));
   ok("S8: the empty slot and the day", figs("S8") === want(["slot", "scorer"], ["on record", "nobody"], ["the day", "2 Oct"]), figs("S8"));
   ok("S9: the read's forecast, the chance in 100 (never a percent), playable", figs("S9") === want(["forecast", "Rain likely from 14:00"], ["chance of rain", 70, "in 100"], ["playable", "yes"]), figs("S9"));
-  ok("S10: what the document says", figs("S10") === want(["conditions", "the platform defaults"], ["cap", "none"], ["free hit", "yes"]), figs("S10"));
+  ok("S10: what the document says", figs("S10") === want(["conditions", "the usual rules"], ["cap", "none"], ["free hit", "yes"]), figs("S10"));
   ok("S11: the overs, the word, whether it is an estimate; never a ratio", figs("S11") === want(["overs this week", 6, "overs"], ["the word", "rising"], ["an estimate", "no"]), figs("S11"));
   ok("S12: the notice's kind; the notice itself is the record", figs("S12") === want(["kind", "notice"]), figs("S12"));
 
@@ -498,7 +498,7 @@ group("The static check: the rules read none of what they must not, and touch no
   const adapter = (() => { const live = readFileSync(new URL("../src/lib/live.js", import.meta.url), "utf8"); return live.slice(live.indexOf("function asBowlerDay"), live.indexOf("function asBreach")); })();
   ok("...and its adapter carries none of them either, nor another match's id", adapter.length > 100 && !/load_?word|monitored|open_?flag|acwr|ewma|units|match_id|opponent/i.test(adapter.replace(/\/\*\*[\s\S]*?\*\//, "")));
   const lines = ["Boy 1 v pace · 48 balls · 31 runs · out 3 times", "Bus seats 22 · 25 named, 2 by lift → 23 travelling", "R Pillay · restricted · back 14 Oct", "Has 1 over left (4 an innings)", "10 named · a side needs 11",
-    "No playing conditions are set for this fixture: the pad will use the platform defaults", "Rain likely from 14:00", "1 lift not marked as leaving", "J Smith · 6 overs this week · rising (estimate)"];
+    "No playing conditions are set for this fixture, so the pad scores it by the usual rules", "Rain likely from 14:00", "1 lift not marked as leaving", "J Smith · 6 overs this week · rising (estimate)"];
   ok("the cards' own sentences pass the never-words", lines.every((l) => !NEVER_ON_THE_COCKPIT.test(l)), lines.filter((l) => NEVER_ON_THE_COCKPIT.test(l)));
   ok("no refused signal (§4.4) has a title: no risk, no flag, no guideline, no win chance", Object.values(RULES).every((r) => !NEVER_ON_THE_COCKPIT.test(r.title) && !/discipl|safeguard|clearance|fees|invoice|injury/i.test(r.title)));
 

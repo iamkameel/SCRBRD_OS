@@ -149,7 +149,7 @@ function TeamBody({ role, school, code, onNav }) {
           {/* Beside the longer season panel it stays in view as that scrolls; alone in its row on a phone, it does nothing. */}
           <Section title="Results" testid="team-results" sx={{ position: "sticky", top: T.space.lg }}>
             {!settled(said) ? <ReadState read={said} compact testId="team-results-read" onRetry={retry}/>
-              : results.shown.length === 0 ? <p data-testid="team-results-none" style={line()}>No completed match of this side's that this account can read. A match it cannot read is not listed, and is not counted as none.</p>
+              : results.shown.length === 0 ? <p data-testid="team-results-none" style={line()}>No completed match of this side's that you can see. A match it cannot read is not listed, and is not counted as none.</p>
               : (
                 <>
                   {results.form && <p data-testid="team-form" style={strong()}>Form {results.form}</p>}
@@ -175,7 +175,7 @@ function TeamBody({ role, school, code, onNav }) {
         <Phases {...season} rows={results.shown.map((p) => read.rows.find((r) => r.matchId === p.matchId))}/>
         <div data-testid="team-records-section" style={{ minWidth: 0 }}>
           <RecordBoards role={role} school={school} side={code} testid="team-records"
-            none="No record on this side's boards that this account can read. A record appears once a match of the side is verified."/>
+            none="No record on this side's boards that you can see. A record appears once a match of the side is verified."/>
         </div>
         <NextOpponent matches={matches} read={fixtures} onRetryMatches={retryMatches} school={school} code={code} season={season} rows={read.rows} onOpen={openMatch}/>
       </div>
@@ -196,7 +196,7 @@ function NowPlaying({ matches, read, onRetry, onOpen }) {
   const { folds, failed } = useLiveFoldsRead(ids, tick);
   const said = readState(read, { what: "the side’s fixtures" });
   if (!settled(said)) return <Section title="Now" testid="team-now"><ReadState read={said} compact testId="team-now-read" onRetry={onRetry}/></Section>;
-  if (!matches.length) return <p data-testid="team-now-none" style={line()}>No match of this side that this account can read is being played now.</p>;
+  if (!matches.length) return <p data-testid="team-now-none" style={line()}>No match of this side that you can see is being played now.</p>;
   return (
     <Section title="Now" testid="team-now">
       {matches.map((m, i) => (
@@ -213,7 +213,7 @@ function SeasonRecord({ said, open, points, onRetry }) {
   return (
     <Section title={open ? `Record, ${open}` : "Record"} testid="team-record">
       {!settled(said) ? <ReadState read={said} compact testId="team-record-read" onRetry={onRetry}/>
-        : !record.words ? <p data-testid="team-record-none" style={line()}>No completed match that this account can read to count yet.</p>
+        : !record.words ? <p data-testid="team-record-none" style={line()}>No completed match that you can see to count yet.</p>
         : (
           <>
             <p data-testid="team-record-words" style={strong()}>{record.words}</p>
@@ -259,7 +259,7 @@ function Phases({ said, open, rows, onRetry }) {
   return (
     <Section title="Phases" testid="team-phases">
       {!settled(said) ? <ReadState read={said} compact testId="team-phases-read" onRetry={onRetry}/>
-        : !rows.length ? <p data-testid="team-phases-none" style={line()}>No completed match that this account can read to split into phases.</p>
+        : !rows.length ? <p data-testid="team-phases-none" style={line()}>No completed match that you can see to split into phases.</p>
         : one.state !== "ok" ? <ReadState read={one} compact testId="team-phases-read" onRetry={again}/>
         : (
           <>
@@ -311,7 +311,7 @@ function NextOpponent({ matches, read, onRetryMatches, school, code, season, row
   return (
     <Section title="Next opponent" testid="team-next">
       {!settled(said) ? <ReadState read={said} compact testId="team-next-read" onRetry={onRetryMatches}/>
-        : !next ? <p data-testid="team-next-none" style={line()}>No fixture to come that this account can read.</p>
+        : !next ? <p data-testid="team-next-none" style={line()}>No fixture to come that you can see.</p>
         : (
           <>
             <p data-testid="team-next-name" style={strong()}>{sidesOf(next)[end === "home" ? "away" : "home"].full}</p>

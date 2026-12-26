@@ -120,7 +120,7 @@ function HelpLine() {
         ? <div style={text(14)}>You do not need a school to speak up.
             <a href={url} target="_blank" rel="noopener noreferrer" data-testid="no-school-guardian"
                style={{ display: "flex", alignItems: "center", minHeight: px(T.floor.target), color: T.brand.blueText, fontWeight: 600, fontSize: "14px" }}>Report anonymously with The Guardian's app</a></div>
-        : <div style={text(14)} data-testid="no-school-guardian-unset">The Guardian's app link has not been set on this platform yet.</div>}
+        : <div style={text(14)} data-testid="no-school-guardian-unset">SCRBRD does not have the link to The Guardian's app yet.</div>}
       <div style={{ ...text(14), marginTop: "6px" }} data-testid="no-school-danger">If a child is in danger now, phone SAPS on 10111 or Childline on 116.</div>
     </div>
   );

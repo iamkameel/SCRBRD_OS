@@ -283,8 +283,8 @@ group("The office's tiles (Stitch wave 5, XP-6 follow-up): a count, its source, 
   const t = Object.fromEntries(office.map((x) => [x.key, x]));
   ok("each count is the queue's own row's count", t.parents.count === 2 && t.requests.count === 1 && t.signins.count === 1 && t.pupils.count === 1,
     office.map((x) => `${x.key}=${x.count}`).join());
-  ok("...with its source, its owner, and no deadline but its age (GA-I09 §2.4)", t.parents.source === "from the requests read" && t.signins.source === "from the sign-ins read"
-     && t.pupils.source === "from the pupil claims read" && office.every((x) => x.owner === "the office") && t.parents.when === "no deadline · oldest 3 days", JSON.stringify(t.parents));
+  ok("...with its source, its owner, and no deadline but its age (GA-I09 §2.4)", t.parents.source === "from the requests to join" && t.signins.source === "from the sign-ins"
+     && t.pupils.source === "from the pupils' accounts" && office.every((x) => x.owner === "the office") && t.parents.when === "no deadline · oldest 3 days", JSON.stringify(t.parents));
   ok("...and one door each: the parents' lands on the oldest request, the others on their list", t.parents.action?.kind === "requests" && t.parents.action?.requestId === "r1"
      && t.requests.action?.kind === "requests" && t.signins.action?.kind === "claims" && t.pupils.action?.kind === "pupils");
   const doors = doorsFor({ nav: ["management", "staff"], byId: new Map(), assignments: [], onNav: () => {} });

@@ -61,7 +61,7 @@ function GuardianAnon({ url, testId }) {
   return url
     ? <a href={url} target="_blank" rel="noopener noreferrer" data-testid={testId}
          style={{ display: "flex", alignItems: "center", minHeight: "44px", color: T.brand.blueText, fontWeight: 600, fontSize: "14px", fontFamily: FONT.body }}>Report anonymously with The Guardian's app</a>
-    : <div style={text(14)} data-testid={`${testId}-unset`}>The Guardian's app link has not been set on this platform yet.</div>;
+    : <div style={text(14)} data-testid={`${testId}-unset`}>SCRBRD does not have the link to The Guardian's app yet.</div>;
 }
 
 /**

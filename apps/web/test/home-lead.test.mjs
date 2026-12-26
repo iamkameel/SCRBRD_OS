@@ -74,7 +74,7 @@ group("underLead: the answer in the lead is not asked again under it; one count"
   const one = underLead(todoOf({ child: ME, matches: [soon], answers: { soon: silent("soon") }, now: NOW }), "soon");
   ok("one owed, and it is the lead's: '1 to do: the answer above', and no row", one.line === "1 to do: the answer above" && one.rows.length === 0, one.line);
   const failed = underLead(todoOf({ child: ME, matches: [soon, soon2], answers: { soon: silent("soon"), soon2: null }, now: NOW }), "soon");
-  ok("a failed read is still counted and said", failed.line === "1 to do: the answer above · 1 read failed" && failed.rows.length === 1 && failed.rows[0].state === "could_not_read", failed.line);
+  ok("a failed read is still counted and said", failed.line === "1 to do: the answer above · 1 could not be read" && failed.rows.length === 1 && failed.rows[0].state === "could_not_read", failed.line);
   ok("no lead, or a lead with nothing owed: the list as it was", underLead(t, null).line === t.line && underLead(t, null).rows.length === 2 && underLead(t, "nope").rows.length === 2);
   const far = fx("2026-12-20T08:00:00", { id: "far" });
   const tl = todoOf({ child: ME, matches: [far], answers: { far: silent("far") }, now: NOW });

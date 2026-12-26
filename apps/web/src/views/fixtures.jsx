@@ -402,9 +402,13 @@ function RescheduleFixture({ match, grounds, onChanged }) {
     finally { setBusy(false); }
   };
 
+  // A fixture still to be played opens on its own day and time, so a late change of time is the time alone.
+  const openIt = () => { if (match.status === "upcoming") { setDate(match.date ?? ""); setTime(match.time ?? ""); } setOpen(true); };
+  const moved = !postponed && !!date && !!time && (date !== match.date || time !== match.time);
+
   const save = () => {
     const body = {};
-    if (date && time) body.startsAt = new Date(`${date}T${time}`).toISOString();
+    if (postponed ? date && time : moved) body.startsAt = new Date(`${date}T${time}`).toISOString();
     if (groundId) body.groundId = groundId;
     if (postponed) {
       // Back on is a new date, said whole: the day and the time.
@@ -416,7 +420,7 @@ function RescheduleFixture({ match, grounds, onChanged }) {
   };
 
   if (!open) return (
-    <Btn size="sm" variant="ghost" onClick={()=>setOpen(true)} data-testid="fixture-reschedule-open">
+    <Btn size="sm" variant="ghost" onClick={openIt} data-testid="fixture-reschedule-open">
       {calledOff ? "Put this match back on" : postponed ? "Give it a new date" : "Reschedule or postpone"}
     </Btn>
   );
@@ -498,7 +502,7 @@ function RescheduleFixture({ match, grounds, onChanged }) {
           </div>
           <div style={{display:"flex",gap:"8px"}}>
             <Btn size="sm" variant="ghost" disabled={busy} onClick={close}>Cancel</Btn>
-            <Btn size="sm" disabled={busy||(postponed ? !(date&&time) : (!date&&!groundId))} onClick={save} data-testid="fixture-reschedule-save">
+            <Btn size="sm" disabled={busy||(postponed ? !(date&&time) : (!moved&&!groundId))} onClick={save} data-testid="fixture-reschedule-save">
               {postponed ? "Put it back on" : "Save"}
             </Btn>
           </div>

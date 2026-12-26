@@ -337,8 +337,8 @@ group("The spectator's header (Stitch batch 1): the band of labelled figures, th
   ok("the replay agrees with the server's fold: same innings, runs, wickets, balls", replayAgrees(fc.innings, srv));
   ok("...not when a ball differs", !replayAgrees(fc.innings, srv.map((x, k) => (k === 1 ? { ...x, balls: x.balls + 1 } : x))));
   ok("...not when an innings is missing, or the server has none", !replayAgrees(fc.innings, srv.slice(0, 1)) && !replayAgrees(fc.innings, null) && !replayAgrees([], []));
-  ok("the stamp: \"Ball log #44 · replay verified\" where they agree", logStamp({ head: 44, innings: fc.innings, server: srv })?.text === "Ball log #44 · replay verified");
-  ok("...the log entry alone where they do not (no claim on half an answer)", logStamp({ head: 44, innings: fc.innings, server: null })?.text === "Ball log #44"
+  ok("the stamp: \"Scorebook entry 44 · score checked\" where they agree", logStamp({ head: 44, innings: fc.innings, server: srv })?.text === "Scorebook entry 44 · score checked");
+  ok("...the log entry alone where they do not (no claim on half an answer)", logStamp({ head: 44, innings: fc.innings, server: null })?.text === "Scorebook entry 44"
      && logStamp({ head: 44, innings: fc.innings, server: null })?.verified === false);
   ok("...and nothing with no log", logStamp({ head: 0 }) === null && logStamp({}) === null);
 
@@ -371,13 +371,13 @@ group("The spectator's header (Stitch batch 1): the band of labelled figures, th
   ok("...not when the server has not yet got the super over", !replayAgrees(withSo, srvSo.slice(0, 3)));
   // The flicker (review 1): a ball arrives, the log moves, and the server's answer is one log behind.
   const v44 = logStamp({ head: 44, innings: fc.innings, server: srv, at: 44, seenAt: 44 });
-  ok("an answer for this very log that agrees: verified", v44?.verified === true && v44.text === "Ball log #44 · replay verified");
+  ok("an answer for this very log that agrees: verified", v44?.verified === true && v44.text === "Scorebook entry 44 · score checked");
   const behind = logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 44, last: v44 });
   ok("an answer one log behind keeps the last verified stamp, never drops it", behind === v44, behind);
   ok("...and with no verified stamp before it, the log entry alone: no \"verified\" across two heads, even where the totals agree",
-     logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 44 })?.text === "Ball log #45");
-  ok("this log's answer arrives and agrees: the new head, verified", logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 45, last: v44 })?.text === "Ball log #45 · replay verified");
-  ok("...and one that disagrees: the log entry alone, the old stamp not kept", logStamp({ head: 45, innings: fc.innings, server: srv.slice(0, 1), at: 45, seenAt: 45, last: v44 })?.text === "Ball log #45");
+     logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 44 })?.text === "Scorebook entry 45");
+  ok("this log's answer arrives and agrees: the new head, verified", logStamp({ head: 45, innings: fc.innings, server: srv, at: 45, seenAt: 45, last: v44 })?.text === "Scorebook entry 45 · score checked");
+  ok("...and one that disagrees: the log entry alone, the old stamp not kept", logStamp({ head: 45, innings: fc.innings, server: srv.slice(0, 1), at: 45, seenAt: 45, last: v44 })?.text === "Scorebook entry 45");
 
   const list = [fx, { ...fx, id: "u16", homeTeam: "U16A", schoolId: "s-hil", awaySchoolId: null },
     { ...fx, id: "u14", status: "upcoming", schoolId: "s-hil" }, { ...fx, id: "other", schoolId: "s-dhs", awaySchoolId: "s-mic" },

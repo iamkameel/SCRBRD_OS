@@ -135,7 +135,7 @@ export function rainNote(points) {
  */
 export function spokenSummary(points) {
   const n = points.length;
-  if (n === 0) return "No completed matches in this season that this account can read.";
+  if (n === 0) return "No completed matches in this season that you can see.";
   const noun = `${n} completed match${n === 1 ? "" : "es"}`;
   const last = points[n - 1];
   if (n < MIN_MATCHES) {

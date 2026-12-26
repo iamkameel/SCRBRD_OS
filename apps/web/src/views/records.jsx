@@ -101,7 +101,7 @@ function Board({ b, side, group, full, testid }) {
       ))}
       {b.awaiting > 0 && b.state !== "awaiting" && (
         <p style={{ ...smallStyle() }} data-testid={`${testid}-awaiting`}>
-          Awaiting verification: {b.awaiting} {b.awaiting === 1 ? "match" : "matches"} the scorer has not sealed yet.
+          Awaiting verification: {b.awaiting} {b.awaiting === 1 ? "match" : "matches"} the scorer has not confirmed yet.
         </p>
       )}
       <p style={smallStyle()} data-testid={`${testid}-coverage`}>{coverageWords(b)}</p>
