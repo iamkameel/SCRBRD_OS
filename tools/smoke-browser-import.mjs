@@ -44,6 +44,7 @@ import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
 import { roleGrants } from "../packages/policy/src/roles.mjs";
+import { seasonInHand } from "../packages/policy/src/teams.mjs";
 import { IMPORTS } from "../services/api/io/import-api.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
@@ -175,10 +176,13 @@ const HEADER = IMPORTS.players.template.join(",");
 const RUN = Date.now().toString(36).toUpperCase().slice(-4);
 const NAMES = [`Walktest Alpha ${RUN}`, `Walktest Bravo ${RUN}`, `Walktest Charlie ${RUN}`];
 const rowFor = (name, born) => `${name},U14A,,batter,R,R,M,${born},,,,`;
-const CLEAN = [HEADER, rowFor(NAMES[0], "2012-05-05"), rowFor(NAMES[1], "2012-08-09"), rowFor(NAMES[2], "2012-11-23")].join("\r\n") + "\r\n";
+// Boys of the side's own age group, whatever year the walk runs in: U14 is the season's year less fourteen (db/240).
+const SEASON = seasonInHand(new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)).season;
+const U14 = SEASON - 14, YOUNG = SEASON - 6;
+const CLEAN = [HEADER, rowFor(NAMES[0], `${U14}-05-05`), rowFor(NAMES[1], `${U14}-08-09`), rowFor(NAMES[2], `${U14}-11-23`)].join("\r\n") + "\r\n";
 // Line 3 (the second boy) has a birthday in the day/month order the importer will not guess.
-const BAD = [HEADER, rowFor(NAMES[0], "2012-05-05"), rowFor(NAMES[1], "09/08/2012"), rowFor(NAMES[2], "2012-11-23")].join("\r\n") + "\r\n";
-const OTHER = [HEADER, rowFor(`Walktest Delta ${RUN}`, "2012-02-02")].join("\r\n") + "\r\n";
+const BAD = [HEADER, rowFor(NAMES[0], `${U14}-05-05`), rowFor(NAMES[1], `09/08/${U14}`), rowFor(NAMES[2], `${U14}-11-23`)].join("\r\n") + "\r\n";
+const OTHER = [HEADER, rowFor(`Walktest Delta ${RUN}`, `${U14}-02-02`)].join("\r\n") + "\r\n";
 const file = (name, csv) => ({ name, mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
 const boysNamed = () => q(`select full_name from player where full_name like $1 order by full_name`, [`Walktest % ${RUN}`]);
 
@@ -250,12 +254,12 @@ try {
 
   // ── 3b. The file a South African Excel saves ─────────────────────
   group("Semicolons and slashes, with a birth year that does not fit the side: clean, and said");
-  await tid(off.page, "import-file").setInputFiles(file("excel.csv", "\uFEFF" + [HEADER, rowFor(NAMES[0], "2021/05/05"), rowFor(NAMES[1], "2012/08/09")].map((l) => l.replaceAll(",", ";")).join("\r\n") + "\r\n"));
+  await tid(off.page, "import-file").setInputFiles(file("excel.csv", "\uFEFF" + [HEADER, rowFor(NAMES[0], `${YOUNG}/05/05`), rowFor(NAMES[1], `${U14}/08/09`)].map((l) => l.replaceAll(",", ";")).join("\r\n") + "\r\n"));
   await tid(off.page, "import-check").click();
   await tid(off.page, "import-clean").waitFor({ timeout: 10000 }).catch(() => {});
   ok("it says 2 rows clean", /^2 rows clean \(2 new\)\./.test((await tid(off.page, "import-clean").innerText().catch(() => "")).trim()));
   const oddWords = (await tid(off.page, "import-warnings").innerText().catch(() => "")).trim();
-  ok("...one line worth a second look, with his age, and Import is offered", /^Line 2, born: 2021-05-05 makes him \d+ on 1 January \d{4}, which is young for the /.test(oddWords) && !/Line 3/.test(oddWords) && await tid(off.page, "import-run").isEnabled(), oddWords);
+  ok("...one line worth a second look, with his age, and Import is offered", oddWords.startsWith(`Line 2, born: ${YOUNG}-05-05 makes him 5 on 1 January ${SEASON}, which is young for the U14A.`) && !/Line 3/.test(oddWords) && await tid(off.page, "import-run").isEnabled(), oddWords);
   if (process.env.SHOTS) {
     const was = off.page.viewportSize();
     await off.page.setViewportSize({ width: 390, height: 844 });
