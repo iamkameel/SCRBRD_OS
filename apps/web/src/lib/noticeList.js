@@ -18,7 +18,7 @@
  */
 import { saClock, saDate } from "./saTime.js";
 import { humanDate, humanDay } from "./format.js";
-import { confirmsResult } from "./notifications.js";
+import { asksIfHurt, confirmsResult } from "./notifications.js";
 import { profile } from "./session.js";
 import { requestResult } from "./cockpitNav.js";
 import { requestFix } from "./fixNote.js";
@@ -133,7 +133,8 @@ export function schoolOf(rows, names) {
  * Offered only where the reader's menu (useNav) already holds that destination; a parent's and a pupil's are only
  * ever their own app's, never a staff screen. Nothing for a notice with no subject, for the system's "A notice was
  * withdrawn" (it points at what was taken back), for a safeguarding notice (a DSO's has its own "Open the inbox")
- * or a "decided, confirm the result" notice (its own "Confirm the result"), and for the other subjects
+ * a "decided, confirm the result" notice (its own "Confirm the result") or "a batter came off hurt" (its own "Say he
+ * is hurt"), and for the other subjects
  * (a session opens on staff's Training alone; transport, a facility, skills, the system, a competition, a selection, welfare), which have no one screen to open.
  * @param {any} n  a row from asNotification()
  * @param {Reader} reader
@@ -141,7 +142,7 @@ export function schoolOf(rows, names) {
  */
 export function subjectLink(n, { persona, nav, kids = [], self = null }) {
   if (!n || !n.subjectKind || !n.subjectId) return null;
-  if (n.retracts || n.type === "safeguarding" || confirmsResult(n)) return null;
+  if (n.retracts || n.type === "safeguarding" || confirmsResult(n) || asksIfHurt(n)) return null;
   const has = (/** @type {string} */ k) => (nav ?? []).includes(k);
   const kind = n.subjectKind;
   if (persona === "family") {

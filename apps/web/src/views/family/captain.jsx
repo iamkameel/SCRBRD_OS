@@ -22,6 +22,7 @@ import { careerAverage, childRate } from "../../lib/compare.js";
 import { oversOf } from "../../lib/matchCentre.js";
 import { endOf, fixturesOf, opponentOf } from "../../lib/family.js";
 import { bandLine, bandOfTeam, captaincyOf, currentSchoolSeason, fixtureCaptaincyOf, ordinal, pitchWords, planLine, planOf, planRead, sheetOf, termsOf } from "../../lib/captain.js";
+import { dayTime } from "../../lib/nomination.js";
 import { conditionsWords } from "../../scorer/conditionsLine.jsx";
 import { Action, Card, Line, whenOf } from "./parts.jsx";
 import { MatchCard } from "../../ui/matchCard.jsx";
@@ -172,6 +173,47 @@ export function CaptainCardView({ cap, next, me, named, plan, onOpen, place = "c
     );
   }
   return <Card label={label} testid="captain-card" weight={place === "lead" ? "lead" : "standard"}>{body}</Card>;
+}
+
+// ── Player of the Match, while he may name him ─────────
+
+/** A match of his side's whose window can still be open: live or played, and no older than five days. @param {any[]} matches @param {any} me @param {number} now */
+export function namesFor(matches, me, now) {
+  const { live, played } = fixturesOf(matches, me, now);
+  return [...live, ...played.filter((m) => m.status === "complete")].filter((m) => now - startOf(m) < 5 * 24 * 3600e3).slice(0, 2);
+}
+
+/**
+ * "You may name the Player of the Match", on his Home, while he may (RECOGNITION D17; Kameel, 26 Dec 2026). Drawn by
+ * the server's own answer (mayNominate), the one his Captain tab's picker is drawn by, and by nothing the phone works
+ * out: anybody else is answered nothing, and is shown nothing.
+ * @param {{ me: any, matches: any[], now: number, onOpen: (m: any) => void }} p
+ */
+export function CaptainNames({ me, matches, now, onOpen }) {
+  const about = namesFor(matches, me, now);
+  const key = about.map((m) => `${m.id}:${m.status}`).join();
+  const [may, setMay] = useState(/** @type {{ id: string, coachName: string | null, closesAt: string | null }[]} */ ([]));
+  useEffect(() => {
+    if (!signedIn() || !key) { setMay([]); return undefined; }
+    let cancelled = false;
+    Promise.all(key.split(",").map((k) => k.split(":")[0]).map((id) => api(`/api/matches/${id}/player-of-match/nomination`)
+      .then((d) => (d?.captain ?? []).filter((/** @type {any} */ s) => s.mayNominate).map((/** @type {any} */ s) => ({ id, coachName: s.coachName ?? null, closesAt: s.closesAt ?? null })))
+      .catch(() => [])))
+      .then((r) => { if (!cancelled) setMay(r.flat()); });
+    return () => { cancelled = true; };
+  }, [key]);
+  return may.map((s) => {
+    const m = about.find((x) => x.id === s.id);
+    if (!m) return null;
+    const until = dayTime(s.closesAt, now);
+    return (
+      <Card key={s.id} testid="captain-names">
+        <Line strong testid="captain-names-match">You may name the Player of the Match v {opponentOf(m, me)}</Line>
+        <Line quiet testid="captain-names-how">One of your team-mates, and {s.coachName ?? "your coach"} decides.{until ? ` You have until ${until}.` : ""}</Line>
+        <div><Action testid="captain-names-open" primary onClick={() => onOpen(m)}>Name him</Action></div>
+      </Card>
+    );
+  });
 }
 
 // ── C2 · The fixture's Captain section ─────────────────

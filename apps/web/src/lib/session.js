@@ -227,6 +227,9 @@ export function schoolsWhere(capability) {
   return [...seen.values()];
 }
 
+/** Is he an assistant coach at this school? What he alone is offered there is asked by the appointment, as the server asks it (db/235). @param {string | null | undefined} schoolId */
+export const assistantCoachAt = (schoolId) => !!schoolId && (_profile?.assignments ?? []).some((a) => a.role === "assistantcoach" && a.school === schoolId);
+
 /**
  * Does this person hold the capability on an assignment that names NO school?
  *

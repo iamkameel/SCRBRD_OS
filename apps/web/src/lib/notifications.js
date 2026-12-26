@@ -57,6 +57,15 @@ export const confirmsResult = (n) =>
   n?.type === "fixture" && n?.subjectKind === "match" && !!n?.subjectId && typeof n?.title === "string" && n.title.endsWith(DECIDED_TITLE_END);
 
 /**
+ * "A batter came off hurt" (db/235): the scorer retired one of the side hurt, and its coach, assistant coach and team
+ * manager are each asked to say so. Nothing is recorded until one of them does.
+ */
+export const HURT_ASK_TITLE = "A batter came off hurt";
+/** The boy and the match it asks about, or null. @param {{ type?: string, title?: string, subjectKind?: string | null, subjectId?: string | null, subjectPerson?: string | null, retracts?: string | null } | null | undefined} n */
+export const asksIfHurt = (n) => (n?.type === "welfare" && n.subjectKind === "match" && n.subjectId && n.subjectPerson && n.title === HURT_ASK_TITLE && !n.retracts
+  ? { matchId: n.subjectId, playerId: n.subjectPerson } : null);
+
+/**
  * The two availability notices of db/201 (PARENT_UNANSWERED decisions 4 to 6),
  * by their titles, which the database writes word for word: the reminder, 72
  * and 24 hours before a fixture nobody has answered for, and the notice that

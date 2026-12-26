@@ -983,8 +983,8 @@ try {
   await tid(c.page, `live-row-${FIELD}`).click({ timeout: 4000 }).catch(() => {});
   await afterReads(c.page, 2200);
   const tabs = await tabIds(c.page);
-  // CRI-1.3: on a phone the strip is Summary, Scorecard, Commentary; his tab leads the More menu.
-  ok("the Match Centre has a Captain tab, leading the More menu", tabs.join() === "summary,scorecard,commentary,captain,partnerships,analytics,details", tabs.join());
+  // Kameel, 26 Dec 2026: on a phone the strip is Summary, Captain, Scorecard; his tab is not under More.
+  ok("the Match Centre has a Captain tab, second in the strip", tabs.join() === "summary,captain,scorecard,commentary,partnerships,analytics,details", tabs.join());
   await pickTab(c.page, "captain").catch(() => {});
   await afterReads(c.page, 1500);
   const field = await c.page.$eval('[data-testid="mc-panel-captain"]', (e) => e.innerText).catch(() => "");

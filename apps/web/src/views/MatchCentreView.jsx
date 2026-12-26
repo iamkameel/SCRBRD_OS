@@ -79,7 +79,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     if (want.view === "corrections") { setCoachOn({ tab: null, drawer: false, corrections: true }); setOpenM(m); return; }
     // OFFICIAL_RESULT: a results row opens the fixture, where its Official result panel is.
     if (want.view === "result") { setCoachOn({ tab: null, drawer: false }); setOpenM(m); return; }
-    setCoachOn({ tab: "coach", drawer: want.drawer });
+    setCoachOn({ tab: "coach", drawer: want.drawer, hurt: want.hurt ?? null });
     setOpenM(m, "coach");
     // Taken once the fixtures have loaded: the handlers it calls are this render's, and need not re-run it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,7 +152,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   const [sbOpen,   setSbOpen]   = useState(null);
   // The Dashboard's match-day card sends the coach to a fixture's Coach tab
   // (SCRBRD-136): taken once the fixtures have loaded, then forgotten.
-  const [coachOn, setCoachOn] = useState(/** @type {{tab: string | null, drawer: boolean, corrections?: boolean} | null} */ (null));
+  const [coachOn, setCoachOn] = useState(/** @type {{tab: string | null, drawer: boolean, corrections?: boolean, hurt?: string | null} | null} */ (null));
   useEffect(() => {
     const id = route?.matchId ?? null;
     if (id === (openM?.id ?? null)) return;
@@ -330,7 +330,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     return (
       <>
       <MatchView match={fresh} role={role} onClose={back.go} backLabel={back.name} canScoreIt={enters}
-        initialTab={coachOn?.tab ?? null} initialDrawer={coachOn?.drawer ?? false} initialCorrections={coachOn?.corrections ?? false}
+        initialTab={coachOn?.tab ?? null} initialDrawer={coachOn?.drawer ?? false} initialCorrections={coachOn?.corrections ?? false} initialHurt={coachOn?.hurt ?? null}
         // The fixture's bare address is its default tab (slice 10: the Coach tab until the first ball, for its coach).
         route={{ tab: route?.matchId === fresh.id ? route.tab : null, setTab: (t, home) => navigate(appPath(fresh.id, t, home)) }}
         onOpenScorer={onOpenScorer} onNavProfile={onNavProfile} onNav={onNav} onOpenDuties={openDuties}

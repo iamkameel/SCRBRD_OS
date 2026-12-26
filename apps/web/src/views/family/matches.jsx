@@ -260,12 +260,12 @@ export function FixtureDetail({ match, child, role, self = false, onBack, backLa
 }
 
 /** P4 · The match, live or past: the Match Centre in family mode (G13). */
-export function MatchFor({ match, child, role, self = false, matches, onBack, backLabel = pageName("fixtures") }) {
+export function MatchFor({ match, child, role, self = false, matches, onBack, backLabel = pageName("fixtures"), tab = null }) {
   // SCRBRD-138: the Captain tab, for the pupil himself while he is this match's captain of the day (db/194).
   const { cap } = useFixtureCaptaincy(self ? child : null, match);
   return (
     <MatchView match={match} role={role} onClose={onBack} matches={matches}
       focus={[child.id]} focusLabel={self ? "You" : "Your child"} backLabel={backLabel}
-      captain={cap ? { label: cap.label, me: child } : null}/>
+      captain={cap ? { label: cap.label, me: child } : null} initialTab={tab}/>
   );
 }

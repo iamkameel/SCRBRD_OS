@@ -91,6 +91,8 @@ trigger sets when the writer leaves it null (D4).
 | `lift` | db/70:782, db/76:179-260 | `transport.*` as db/70 and db/76 draw them | `recipient_id` (the asker, the driver, each live guardian) | seat medium; day-safety high | yes; preference allowed for medium; high always | no (a changed seat writes a new notice, SCRBRD-124 decision 13) | the lift's `meet_at` + 1 day |
 | `notice` | **only** the `news_post` trigger (D10); never a route | `news.read`, forced | team, school or competition; **no** `subject_person_id`, **no** `recipient_id` | low or medium, the author's choice; never high | low: no; medium: yes; preference allowed | yes, by the author or a `news.publish.school` holder, through the post's withdrawal | 60 days |
 
+*Welfare row, 26 Dec 2026 (Kameel): "A batter came off hurt" (db/235), one to each of the boy's own side's coach, assistant coach and team manager by `recipient_id`, read with `medical.status.read`, high. It records nothing. Taken back as a correction, unsaid, when the retirement is undone, he walks back in, or one of them says he is hurt; it goes at the end of that day.*
+
 *Availability row: Superseded for availability reminders, 18 Dec 2026 (Kameel): a parent's answer takes them back (PARENT_UNANSWERED (b), db/201). Unanswered ones still expire at the start.*
 
 Three rules fall out of the table and are enforced, not promised:
