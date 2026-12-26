@@ -610,10 +610,10 @@ BEGIN
     RETURN QUERY SELECT 'number_not_locked'::text, NULL::jsonb; RETURN;
   END IF;
   -- P1 to P3, as far as the records say. same_as is not asked: twins can share it. One
-  -- on the closed record that failed its check says he may be another boy.
+  -- on the closed record that failed a check says he may be another boy.
   SELECT * INTO nk FROM player_identity_number WHERE player_id = p_kept; SELECT * INTO no FROM player_identity_number WHERE player_id = p_joined;
   IF nk.fingerprint IS NULL OR nk.check_state NOT IN ('passed', 'not_checkable') OR nk.carries_born <> k.born OR no.carries_born <> k.born
-     OR no.check_state = 'failed' OR no.fingerprint <> nk.fingerprint OR no.shown <> nk.shown OR (no.kind <> 'none' AND (no.kind, no.country) IS DISTINCT FROM (nk.kind, nk.country)) THEN
+     OR no.check_state IN ('failed', 'disagrees') OR no.fingerprint <> nk.fingerprint OR no.shown <> nk.shown OR (no.kind <> 'none' AND (no.kind, no.country) IS DISTINCT FROM (nk.kind, nk.country)) THEN
     RETURN QUERY SELECT 'not_proved'::text, NULL::jsonb; RETURN;
   END IF;
   -- Before the ball log is read.
