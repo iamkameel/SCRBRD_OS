@@ -64,7 +64,8 @@ export function onVoices(fn) {
 }
 
 // Held so the browser cannot collect it mid-word (a long-standing Chrome bug).
-const held = { words: null };
+// `primed`: the engine was last given primeVoice()'s empty word, which is never something to cut off.
+const held = { words: null, primed: false };
 
 /** The phone's own refusals (SpeechSynthesisErrorEvent), in words. */
 const REFUSED = {
@@ -80,40 +81,87 @@ const refusalWords = (/** @type {string | undefined} */ why) => {
   const said = (why && REFUSED[why]) ?? `The phone's voice failed${why ? `. It said: ${why}` : ""}.`;
   return onAndroid() && /unavailable|failed/.test(`${why} ${said}`) ? `${said} Look in Settings, General management, Text-to-speech.` : said;
 };
-const NEVER_BEGAN = "The phone took the words and never began to speak.";
-const BEGIN_MS = 4000;
+const NEVER_BEGAN = "The phone took the words and never began to speak, twice.";
+/** How long a phone may take to begin before it is asked again, and the pause between stopping it and asking. */
+const BEGIN_MS = 2500, AGAIN_MS = 250;
 
 /** Why the last words were not said, in words, for the sound screen; null when they were, or nothing was tried. */
 const last = { trouble: null };
 export const voiceTrouble = () => last.trouble;
 
 /**
+ * How an utterance is given its voice: the ONE place, so a phone that will not
+ * speak in a voice named this way is put right here. The voice is always one
+ * of this phone's own (localVoice()). The language is written as the web
+ * writes it, en-ZA: Android's list says en_ZA, which is not a language tag.
+ */
+function utterance(words, voice, volume = 1) {
+  const u = new globalThis.SpeechSynthesisUtterance(words);
+  u.voice = voice; u.lang = String(voice.lang).replace("_", "-"); u.volume = volume;
+  return u;
+}
+
+/**
  * Say `words` now, over whatever was being said. False when it could not be:
  * no voice of this phone's own, or a browser that refused. A phone that takes
- * the words and says nothing is heard of later, through `heard(false)`.
+ * the words and never begins (an engine left stuck, or one that drops a word
+ * spoken straight after a cancel) is stopped and asked once more, with a pause
+ * between; if it still says nothing, `heard(false)` says so.
  * @param {string} words
- * @param {{volume?: number, heard?: (yes: boolean, why?: string) => void}} [opts]
+ * @param {{heard?: (yes: boolean, why?: string) => void}} [opts]
  */
-export function speakWords(words, { volume = 1, heard = () => {} } = {}) {
+export function speakWords(words, { heard = () => {} } = {}) {
   try {
     const synth = globalThis.speechSynthesis, voice = localVoice();
     if (!voice) return false;
     // Only when there is something to cut off: some phones drop a word spoken straight after an idle cancel.
-    if (synth.speaking || synth.pending) synth.cancel();
-    const u = new globalThis.SpeechSynthesisUtterance(words);
-    u.voice = voice; u.lang = voice.lang; u.volume = volume;
-    held.words = u;
-    let begun = false;
-    const done = (yes, why) => { last.trouble = yes ? null : why; heard(yes, why); };
-    const began = () => { if (!begun) { begun = true; clearTimeout(slow); done(true); } };
-    const slow = setTimeout(() => { if (held.words === u && !begun) done(false, NEVER_BEGAN); }, BEGIN_MS);
-    u.onstart = began;
-    u.onend = () => { began(); if (held.words === u) held.words = null; };
-    // Cut off by the next ball is no fault: that is how the newest words win.
-    u.onerror = (e) => { clearTimeout(slow); if (held.words === u && !["interrupted", "canceled"].includes(e?.error)) { held.words = null; done(false, refusalWords(e?.error)); } };
-    synth.speak(u);
+    if ((synth.speaking || synth.pending) && !held.primed) synth.cancel();
+    held.primed = false;
+    const tell = (yes, why) => { last.trouble = yes ? null : why; heard(yes, why); };
+    const say = (/** @type {boolean} */ again) => {
+      const u = utterance(words, voice);
+      held.words = u;
+      // The newest words are still these: a later ball, or hush(), has not taken their place.
+      const mine = () => held.words === u;
+      let begun = false;
+      const slow = setTimeout(() => {
+        if (!mine() || begun) return;
+        if (again) { tell(false, NEVER_BEGAN); return; }
+        try { synth.cancel(); } catch { /* asked again all the same */ }
+        setTimeout(() => {
+          if (!mine() || begun) return;
+          try { say(true); } catch (e) { tell(false, failedWords(e)); }
+        }, AGAIN_MS);
+      }, BEGIN_MS);
+      const began = () => { if (!begun) { begun = true; clearTimeout(slow); tell(true); } };
+      u.onstart = began;
+      u.onend = () => { began(); if (mine()) held.words = null; };
+      // Cut off by the next ball is no fault: that is how the newest words win.
+      u.onerror = (e) => {
+        if (["interrupted", "canceled"].includes(e?.error)) return;
+        clearTimeout(slow);
+        if (mine()) { held.words = null; tell(false, refusalWords(e?.error)); }
+      };
+      synth.speak(u);
+    };
+    say(false);
     return true;
-  } catch (e) { last.trouble = `The phone's voice failed. It said: ${e?.message ?? "nothing"}.`; return false; }
+  } catch (e) { last.trouble = failedWords(e); return false; }
+}
+const failedWords = (/** @type {any} */ e) => `The phone's voice failed. It said: ${e?.message ?? "nothing"}.`;
+
+/**
+ * An iPhone lets a page speak only once it has spoken from a touch, so the
+ * first touch says an empty word. No other phone is given one: any tap will do
+ * there, and an empty word may never end and leave the engine stuck.
+ */
+export function primeVoice() {
+  try {
+    const nav = globalThis.navigator, voice = localVoice();
+    if (!voice || !(/iphone|ipad|ipod/i.test(nav.userAgent) || (/macintosh/i.test(nav.userAgent) && nav.maxTouchPoints > 1))) return;
+    held.primed = true;
+    globalThis.speechSynthesis.speak(utterance("", voice, 0));
+  } catch { /* the first ball tries for itself */ }
 }
 
 /**
@@ -127,7 +175,7 @@ export async function testVoice(line = "Four. Twelve for one.") {
   const voice = localVoice();
   if (!voice) return { ok: false, words: voiceWords() };
   return new Promise((done) => {
-    const took = speakWords(line, { heard: (yes, why) => done(yes ? { ok: true, words: `Said “${line}” in ${voice.name || langOf(voice)}.` } : { ok: false, words: why ?? NEVER_BEGAN }) });
+    const took = speakWords(line, { heard: (yes, why) => done(yes ? { ok: true, words: `Said it, in ${voice.name || langOf(voice)}. Heard nothing? Turn up the media volume, not the ringer.` } : { ok: false, words: why ?? NEVER_BEGAN }) });
     if (!took) done({ ok: false, words: last.trouble ?? voiceWords() });
   });
 }

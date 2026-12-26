@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { logTalk, scoreWords, asSentence } from "./ballTalk.js";
 import { hapticTick } from "./haptic.js";
 import { tapSound, wakeSound } from "./tapSound.js";
-import { hush, keepSoundChoice, localVoice, onVoices, soundChoice, speakWords } from "./voice.js";
+import { hush, keepSoundChoice, localVoice, onVoices, primeVoice, soundChoice, speakWords } from "./voice.js";
 
 /**
  * The talking pad (SCRBRD-043): after each thing the scorer records, the pad
@@ -36,17 +36,19 @@ export function useTalkingPad({ events, innings, off = false }) {
   own.current ??= new WeakMap();
   const talking = !off && on && voice;
 
-  // After a reload an iPhone wants a touch before the first word: the first
-  // tap on the pad says nothing, out loud. Not on Android, where any tap on the
-  // page will do and an empty word can swallow the real one after it. Turning the switch on is that
-  // touch, so a tap after it does not cut the sample off.
+  // After a reload an iPhone wants a touch before the first word. Turning the
+  // switch on is that touch, so a tap after it does not cut the sample off.
   const touched = useRef(false);
   useEffect(() => {
-    if (!talking || touched.current || /android/i.test(navigator.userAgent)) return;
-    const first = () => { if (!touched.current) { touched.current = true; speakWords("", { volume: 0 }); } };
+    if (!talking || touched.current) return undefined;
+    const first = () => { if (!touched.current) { touched.current = true; primeVoice(); } };
     document.addEventListener("click", first, { capture: true, once: true });
     return () => document.removeEventListener("click", first, { capture: true });
   }, [talking]);
+
+  // A voice that has not arrived a few seconds after the pad opened is a missing one.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaited(true), 5000); return () => clearTimeout(t); }, []);
 
   // The finger readies the taps: a phone allows sound only from a touch, and puts it to sleep when it locks.
   // It looks for the voice again too: some phones never say that theirs has arrived.
@@ -76,6 +78,8 @@ export function useTalkingPad({ events, innings, off = false }) {
     /** Is it saying the balls aloud? The live regions that say the same step aside while it is. */
     talking: talking && !failed,
     on: talking,
+    /** The voice was chosen and this phone is not saying the balls: the speaker button says so (soundKey.jsx). */
+    silent: !off && on && (failed || (!voice && waited)),
     /** Asked as the menu opens: some phones never say that their voices have arrived. */
     hasVoice: () => !!localVoice(),
     /** Mark a log as the scorer's own act. @template L @param {L} log @param {"act" | "back"} [how] @returns {L} */
@@ -95,7 +99,7 @@ export function useTalkingPad({ events, innings, off = false }) {
       touched.current = true;
       let score = "";
       try { if (inn) score = ` ${asSentence(scoreWords(inn))}`; } catch { /* the sample does without */ }
-      speakWords(`This is how it will sound.${score}`);
+      setFailed(!speakWords(`This is how it will sound.${score}`, { heard: (yes) => setFailed(!yes) }));
     },
   };
 }

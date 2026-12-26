@@ -10,10 +10,13 @@ const TOLD_KEY = "scrbrd:sound-told", TOLD_MS = 6000;
  * scoring: what the pad's sound is, and one tap to change it. Drawn 28 and
  * tapped at 44, as the refused pill beside it is, so the line keeps its height.
  * The first time a pad opens on this phone with the sound off, the button says
- * so for a few seconds, and never again.
- * @param {{level: "off" | "taps" | "voice", speaks: boolean, onOpen: () => void}} props  `speaks`: the voice was chosen and works here
+ * so for a few seconds, and never again. A phone that is not saying the balls
+ * is said here too, once, until it is tapped: the tests are one tap in. The
+ * words are in the button, so nothing on the pad moves.
+ * @param {{level: "off" | "taps" | "voice", speaks: boolean, silent: boolean, onOpen: () => void}} props
+ *   `speaks`: the voice was chosen and works here; `silent`: it was chosen and does not
  */
-export function SoundKey({ level, speaks, onOpen }) {
+export function SoundKey({ level, speaks, silent, onOpen }) {
   const [telling, setTelling] = useState(() => {
     try { return level === "off" && localStorage.getItem(TOLD_KEY) === null; } catch { return false; }
   });
@@ -22,10 +25,12 @@ export function SoundKey({ level, speaks, onOpen }) {
     const t = setTimeout(() => { setTelling(false); try { localStorage.setItem(TOLD_KEY, "1"); } catch { /* said again next time */ } }, TOLD_MS);
     return () => clearTimeout(t);
   }, [telling]);
-  const word = level === "off" ? (telling ? "Sound is off" : "Off") : speaks ? "Voice" : "Taps";
+  const [seen, setSeen] = useState(false);
+  const warn = silent && !seen;
+  const word = warn ? "No voice: test" : level === "off" ? (telling ? "Sound is off" : "Off") : speaks ? "Voice" : "Taps";
   const said = level === "off" ? "Sound: off." : speaks ? "Sound: taps and voice." : level === "voice" ? "Sound: taps only. The voice is not working." : "Sound: taps.";
   return (
-    <button type="button" onClick={onOpen} className="pressBtn" data-testid="pad-sound" aria-label={`${said} Change it`}
+    <button type="button" onClick={() => { if (silent) setSeen(true); onOpen(); }} className="pressBtn" data-testid="pad-sound" aria-label={`${said} Change it`}
       style={{ display: "inline-flex", alignItems: "center", flexShrink: 0, minHeight: "44px", minWidth: "44px", margin: `var(--pad-held-up,-${T.space.sm}) 0 -${T.space.sm} auto`,
         padding: `0 0 0 ${T.space.sm}`, background: "none", border: "none", cursor: "pointer" }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: T.space.xs, minHeight: "28px", padding: `0 ${T.space.sm}`, boxSizing: "border-box", borderRadius: T.radius.pill,
@@ -36,6 +41,7 @@ export function SoundKey({ level, speaks, onOpen }) {
         </svg>
         <span>{word}</span>
       </span>
+      <span className="sr-only" role="status">{warn ? "This phone is not saying the balls aloud. The taps carry on. The sound button has a test." : ""}</span>
     </button>
   );
 }

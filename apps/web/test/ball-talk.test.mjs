@@ -18,7 +18,7 @@ import {
 import { withoutEvents } from "@scrbrd/sync";
 import { SILENT_KINDS, ballTalk, logTalk, numberWords, scoreWords } from "../src/scorer/ballTalk.js";
 import { foldPad } from "../src/scorer/penalty.js";
-import { SAY_KEY, hush, keepSoundChoice, localVoice, onVoices, soundChoice, speakWords, testVoice, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
+import { SAY_KEY, hush, keepSoundChoice, localVoice, onVoices, soundChoice, primeVoice, speakWords, testVoice, voiceTrouble, voiceWords } from "../src/scorer/voice.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -271,7 +271,7 @@ group("4. The voice: this phone's own, or none");
   const answers = (how) => { synth.speak = (u) => { say(u); setTimeout(() => how(u), 1); }; };
   answers((u) => { u.onstart(); u.onend(); });
   let r = await testVoice();
-  ok("the test line is said, and the voice named", r.ok && r.words === "Said “Four. Twelve for one.” in en-ZA.", r.words);
+  ok("the test line is said, and the voice named", r.ok && r.words === "Said it, in en-ZA. Heard nothing? Turn up the media volume, not the ringer." && calls.at(-1)[1] === "Four. Twelve for one.", r.words);
   answers((u) => u.onerror({ error: "not-allowed" }));
   r = await testVoice();
   ok("the browser's refusal, in words", !r.ok && /would not let this page speak/.test(r.words) && voiceTrouble() === r.words, r.words);
@@ -280,8 +280,38 @@ group("4. The voice: this phone's own, or none");
   speakWords("One run.", { heard: (y) => { told = y; } }); await new Promise((d) => setTimeout(d, 10));
   ok("words cut off by the next ball are no fault", told === null && voiceTrouble() === before);
   answers(() => {});
+  calls = []; speaking = false;
   r = await testVoice();
-  ok("a phone that takes the words and never speaks is said so", !r.ok && /never began to speak/.test(r.words), r.words);
+  ok("never begins: stopped, asked once more, then said so in words", !r.ok && /never began to speak/.test(r.words) && voiceTrouble() === r.words
+     && calls.map((c) => c[0]).join() === "speak,cancel,speak", JSON.stringify([r.words, calls]));
+  let tries = 0;
+  answers((u) => { tries += 1; if (tries === 2) u.onstart(); });
+  calls = []; speaking = false;
+  r = await testVoice();
+  ok("begins only on the second try: said, and no trouble left", r.ok && tries === 2 && voiceTrouble() === null, r.words);
+  // A phone stuck: it says it is speaking, and drops everything until it is cancelled with a pause after it.
+  let stuckTill = Infinity; const cancel = synth.cancel;
+  synth.cancel = () => { cancel(); stuckTill = Date.now() + 100; };
+  synth.speak = (u) => { say(u); if (Date.now() >= stuckTill) setTimeout(() => u.onstart(), 1); };
+  calls = []; speaking = true; stuckTill = Infinity;
+  r = await testVoice();
+  ok("stuck, and deaf to a word straight after a cancel: it comes back by itself", r.ok, JSON.stringify(calls));
+  synth.cancel = cancel;
+  // Fast balls: each cuts off the last, nobody is told the phone is silent, and no old ball is said again.
+  answers(() => {}); calls = []; speaking = false; const alarms = [];
+  for (const w of ["One run.", "Two runs.", "Three runs."]) { speakWords(w, { heard: (y) => alarms.push([w, y]) }); await new Promise((d) => setTimeout(d, 900)); }
+  answers((u) => { setTimeout(() => u.onstart(), 1); });
+  speakWords("Four.", { heard: (y) => alarms.push(["Four.", y]) }); await new Promise((d) => setTimeout(d, 3200));
+  ok("fast balls cut off the old words, with no false alarm", JSON.stringify(alarms) === '[["Four.",true]]' && calls.filter((c) => c[0] === "speak").length === 4, JSON.stringify([alarms, calls]));
+  hush();
+  // The first touch: an iPhone's empty word, which is never something to cut off; nobody else gets one.
+  const as = (userAgent) => Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent, maxTouchPoints: 5 } });
+  synth.speak = say; calls = []; speaking = false;
+  as("Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/140"); primeVoice();
+  ok("no empty word on Android", calls.length === 0);
+  as("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)"); primeVoice(); speakWords("Four.");
+  ok("an iPhone is primed, and the primer still going is not cut off", calls.map((c) => c.slice(0, 2).join(":")).join() === "speak:,speak:Four.", JSON.stringify(calls));
+  hush();
   synth.speak = say;
   voices = []; setTimeout(() => { voices = [V("en-ZA")]; }, 300); answers((u) => u.onstart());
   ok("voices that arrive late are waited for", (await testVoice()).ok);

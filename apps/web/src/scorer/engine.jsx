@@ -3637,7 +3637,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
               {inn&&<div className="pad-pin-board"><PadBoard inn={inn} match={match} target={target2} flash={eventOverlay} onFlashDone={onOverlayDone}/></div>}
               <div className="pad-pin-line" data-testid="pad-state">
                 {demo?<DemoLabel/>:<SyncPill sync={sync} storage={saveState.kind} onOpenHeld={()=>setModal("held")}/>}
-                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} onOpen={()=>{talk.hush();setModal("sound");}}/>}
+                {!demo&&<SoundKey level={talk.level} speaks={talk.talking} silent={talk.silent} onOpen={()=>{talk.hush();setModal("sound");}}/>}
               </div>
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
