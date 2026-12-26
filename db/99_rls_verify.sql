@@ -24156,7 +24156,7 @@ DECLARE
   -- 18 in thirty days.
   NEAR date := (sa_today() - make_interval(years => 18))::date + 30;
   B uuid; B2 uuid; B3 uuid; B4 uuid; M uuid; M2 uuid; O2 uuid; K uuid; L uuid; L2 uuid; I uuid; I2 uuid;
-  F1 uuid; F2 uuid; F3 uuid; st record; s2 record; v text; n int; ok_ boolean; why text; e date; d date; U uuid; Y int;
+  F1 uuid; F2 uuid; F3 uuid; st record; s2 record; v text; n int; ok_ boolean; why text; e date; d date; U uuid; Y int; YB int;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
 
@@ -24477,26 +24477,27 @@ BEGIN
                     format('§168 (list): settled, still listed: %s / %s', _v188_review(HIL, B), _v188_followups(HIL, B)));
 
   ELSIF p_case = 'sheet' THEN
-    -- (sheet) §3.4, §9 Q5: a boy of 14 on 1 January, on a coming U14A sheet,
-    -- a played one, and a coming U16A one. Re-dated a year older: off the
-    -- coming U14A sheet at once (withdrawn, the row kept), the played row
-    -- untouched and listed, the U16A row untouched; the office's list holds
+    -- (sheet) §3.4, §9 Q5: a boy young enough for the year's U14A, on a coming
+    -- U14A sheet, a played one, and a coming U16A one. Re-dated a year older:
+    -- off the coming U14A sheet at once (withdrawn, the row kept), the played
+    -- row untouched and listed, the U16A row untouched; the office's list holds
     -- his moved link first, then the sheets. All three fixtures are in one
-    -- year, whose 1 January his age is taken on (db/177 and db/188 read a
-    -- fixture's year in UTC, and so does Y): within two hours of New Year the
-    -- played one is no earlier than its first second, the coming ones no later
-    -- than its last.
-    Y := extract(year FROM now() AT TIME ZONE 'UTC')::int;
-    B := _v188_boy('sheet', make_date(Y - 15, 7, 1), 'U14A');
+    -- year of the school's clock, whose 1 January his age is taken on (db/240
+    -- reads a fixture's day there): within two hours of New Year the played one
+    -- is no earlier than its first second, the coming ones no later than its
+    -- last. Until 2027 a U14A took a boy already 14 that day.
+    Y := extract(year FROM sa_today())::int;
+    YB := Y - CASE WHEN Y < 2027 THEN 15 ELSE 14 END;
+    B := _v188_boy('sheet', make_date(YB, 7, 1), 'U14A');
     M := _v188_mum(B, 'sheet', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
-    F1 := _v188_fixture('U14A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'UTC')), 'sheetcoming');
-    F2 := _v188_fixture('U14A', greatest(now() - interval '2 hours', make_timestamptz(Y, 1, 1, 0, 0, 0, 'UTC')), 'sheetplayed');
-    F3 := _v188_fixture('U16A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'UTC')), 'sheetolder');
+    F1 := _v188_fixture('U14A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'Africa/Johannesburg')), 'sheetcoming');
+    F2 := _v188_fixture('U14A', greatest(now() - interval '2 hours', make_timestamptz(Y, 1, 1, 0, 0, 0, 'Africa/Johannesburg')), 'sheetplayed');
+    F3 := _v188_fixture('U16A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'Africa/Johannesburg')), 'sheetolder');
     v := _v177_pick(F1, B) || '/' || _v177_pick(F2, B) || '/' || _v177_pick(F3, B);
     PERFORM _assert(v = 'ok/ok/ok', format('§168 (sheet): the fixture: %s', v));
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(Y - 16, 7, 1), RS, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(YB - 1, 7, 1), RS, NULL) x;
     PERFORM _assert(ok_, format('§168 (sheet): not corrected (%s)', why));
     PERFORM _assert(_v188_sheet(F1, B) = 'withdrawn' AND _v188_sheet(F2, B) = 'named' AND _v188_sheet(F3, B) = 'named',
                     format('§168 (sheet): the sheets read %s, %s, %s', _v188_sheet(F1, B), _v188_sheet(F2, B), _v188_sheet(F3, B)));
@@ -75747,7 +75748,7 @@ $m130$;
     PERFORM _v235_staff('qasst2', 'scorer', sch, NULL), _v235_staff('qvasst', 'scorer', sch, NULL);       -- each scores here too, so reads the sides
     one := _v219_boy('qone', sch, '1XI'); two := _v219_boy('qtwo', sch, '1XI'); three := _v219_boy('qthree', sch, '1XI'); bench := _v219_boy('qbench', sch, '1XI'); guest := _v219_boy('qguest', sch, '1XI'); lad := _v219_boy('qlad', oth, '1XI');
     PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
-      (%1$L, ''1XI'', %2$L, ''1XI'', ''V235 Away'', sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled''),
+      (%1$L, ''1XI'', %2$L, ''1XI'', ''V235 Away'', least(sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', now() - interval ''10 minutes''), ''cricket'', ''T20'', 20, ''scheduled''),
       (%1$L, ''1XI'', NULL, NULL, ''V235 Before'', now() - interval ''3 days'', ''cricket'', ''T20'', 20, ''scheduled''), (%1$L, ''1XI'', NULL, NULL, ''V235 Field'', sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled'')', sch, oth));
     m := _v212_sql(format('SELECT id FROM match WHERE away_school_id = %L', oth))::uuid; old := _v212_sql('SELECT id FROM match WHERE opponent = ''V235 Before''')::uuid; pil := _v212_sql('SELECT id FROM match WHERE opponent = ''V235 Field''')::uuid;
     PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%1$L, %2$L, ''home''), (%1$L, %3$L, ''home''), (%1$L, %4$L, ''home''), (%1$L, %5$L, ''away''), (%6$L, %2$L, ''home''), (%7$L, %2$L, ''home'')', m, one, two, three, lad, old, pil));
