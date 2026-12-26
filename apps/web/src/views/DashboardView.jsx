@@ -609,6 +609,11 @@ function DashboardView({ role, onNav, onOpenScorer }) {
     const props = boardFromInnings(inn, { target, overs });
     if (props) {
       const insight = aboutWhom(boardInsights(inn, { target, overs }));
+      // The match is over and waits to be confirmed: nobody is on strike, and no stand is being made.
+      if (signedIn() && decidedOn(liveMatch, { innings: liveScore.innings, result: liveScore.result, conditions: liveScore.conditions })) {
+        props.batters = props.batters.map((b) => ({ ...b, onStrike: false }));
+        delete props.partnership;
+      }
       board = { ...props, team: props.team || liveMatch.homeTeam, insight: insight.length ? insight : undefined };
     }
   }

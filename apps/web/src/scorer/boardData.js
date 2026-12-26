@@ -182,7 +182,7 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   // A chase's words say "(revised)" or "(DLS)" themselves: of the rain line only "Play stopped" stays.
   const rain = said && target != null ? (inn.stopped ? "Play stopped" : null) : rainLine(inn, target);
   const sub = block ? block.line : ([rain, said ?? (chase
-    ? [chase.need > 0 ? `Need ${chase.need} off ${chase.balls}` : "Target reached", rates].filter(Boolean).join(" · ")
+    ? [chase.need > 0 ? (chase.balls > 0 ? `Need ${chase.need} off ${chase.balls}` : null) : "Target reached", rates].filter(Boolean).join(" · ")
     : rates || null)].filter(Boolean).join(" · ") || null);
   // The stand in progress — the fold's `curPartner`: runs with the extras in,
   // as partnerships are reported, and legal balls — while both of the pair
