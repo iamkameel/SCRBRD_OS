@@ -31682,6 +31682,19 @@ CREATE OR REPLACE FUNCTION _v241_all() RETURNS text AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/241 (section 221) helpers ─────────────────────────────────────────
 
+-- ┌── db/242 (section 222) helpers ─────────────────────────────────────────
+/** The sides on a school's list, as they stand: a retired one with a minus. */
+CREATE OR REPLACE FUNCTION _v242_list(p_school uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(CASE WHEN x.retired_at IS NULL THEN '' ELSE '-' END || x.team_code || CASE WHEN x.added_by IS NULL THEN '' ELSE '*' END, ' ' ORDER BY x.team_code), 'none') FROM school_side x WHERE x.school_id = p_school
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v242_add(p_school uuid, p_codes text[]) RETURNS text AS $$ SELECT coalesce(a.reason, 'added ' || a.added) FROM school_side_add(p_school, p_codes) a $$ LANGUAGE sql;
+/** Retired, or what stands on it. */
+CREATE OR REPLACE FUNCTION _v242_retire(p_school uuid, p_code text) RETURNS text AS $$
+  SELECT CASE WHEN r.ok THEN 'retired' WHEN r.reason <> 'side_in_use' THEN r.reason ELSE concat_ws(' ', r.boys, (SELECT string_agg(x ->> 'name', '+' ORDER BY x ->> 'name') FROM jsonb_array_elements(r.people) x), (SELECT string_agg(x ->> 'opponent', '+' ORDER BY x ->> 'opponent') FROM jsonb_array_elements(r.fixtures) x)) END
+    FROM school_side_retire(p_school, p_code) r
+$$ LANGUAGE sql;
+-- └── db/242 (section 222) helpers ─────────────────────────────────────────
+
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
 SET ROLE scrbrd_app;
@@ -77070,6 +77083,84 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/241 (section 221) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§222 The sides a school fields (db/242)');
+  --   (keeps)   the office, the director and the principal of that school, and nobody else, add and retire
+  --   (offers)  U9 to U16 with A to F, and 1st XI to 20th XI; several at once, all or none
+  --   (never)   a boy, a role or a coming fixture on a code nobody listed goes through, at either end, and the code joins by itself; so it does when the list cannot be written
+  --   (stands)  not retired while a boy, a coach or a coming fixture is on it, and the answer names them; a past fixture is nothing
+  --   (back)    a retired side something is put on comes back by itself; one brought back is the office's again
+  --   (reads)   whoever is enrolled at the school reads its codes, and no other school's
+  --   (asks)    a side that plays within the fortnight and has no coach: the director, else the office; not a side that has one
+  -- ┌── db/242 (section 222) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; far uuid; boy uuid; m uuid; k text; n int; hil constant uuid := '11111111-1111-1111-1111-111111111111';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V242 Home', 'v212-a42'), (gen_random_uuid(), 'V242 Away', 'v212-b42')$q$);
+    sch := _v212_school('a42'); far := _v212_school('b42');
+    PERFORM _v212_role('boffice', 'schooladmin', sch), _v212_role('bdos', 'directorofsport', sch), _v212_role('bhead', 'principal', sch), _v212_role('bmed', 'medical', sch), _v212_role('bfar', 'schooladmin', far);
+    PERFORM _assert(_v242_list(sch) = 'none' AND _v242_list(far) = 'none', '§222: a new school has a side');
+
+    -- (keeps), (offers)
+    PERFORM _v212_role('bcoach', 'coach', sch); PERFORM _assert(_v242_list(sch) = '1XI', format('§222 (never): a coach''s side: %s', _v242_list(sch)));
+    FOREACH k IN ARRAY ARRAY['bcoach', 'bmed', 'bfar'] LOOP
+      PERFORM _v212_in(k); PERFORM _assert(_v242_add(sch, ARRAY['U14A']) = 'not_permitted' AND _v242_retire(sch, '1XI') = 'not_permitted' AND (SELECT count(*) FROM school_side_list(sch)) = 0, format('§222 (keeps): %s', k));
+    END LOOP;
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _assert(_v242_add(sch, ARRAY['U14A']) = 'not_permitted', '§222 (keeps): nobody signed in');
+    PERFORM _assert(_v212_sql('SELECT p.prosrc ~ ''NOT app_pad_scoped'' AND p.prosrc ~ ''app_support_access_id\(\) IS NULL'' FROM pg_proc p WHERE p.proname = ''school_side_keeper''') = 'true', '§222 (keeps): a pad or a support hour');
+    PERFORM _v212_in('boffice'); PERFORM _assert(_v242_add(sch, ARRAY['U14A', 'U14B', 'U14C', 'U14A']) = 'added 3', '§222 (offers): the office');
+    PERFORM _v212_in('bdos'); PERFORM _assert(_v242_add(sch, ARRAY['2XI', 'U14A']) = 'added 1', '§222 (keeps): the director');
+    PERFORM _v212_in('bhead'); PERFORM _assert(_v242_add(sch, ARRAY['20XI', 'U9F']) = 'added 2', '§222 (keeps): the principal');
+    FOREACH k IN ARRAY ARRAY['U17A', 'U19', 'U14', 'U14G', '21XI', 'First', NULL] LOOP
+      PERFORM _assert(_v242_add(sch, ARRAY['U13A', k]) = 'side_not_offered', format('§222 (offers): %s', coalesce(k, 'nothing')));
+    END LOOP;
+    PERFORM _assert(_v242_add(sch, ARRAY[]::text[]) = 'side_required' AND _v242_list(sch) = '1XI 20XI* 2XI* U14A* U14B* U14C* U9F*' AND _v242_list(far) = 'none', format('§222 (offers): %s', _v242_list(sch)));
+
+    -- (never)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, ''V242 Boy'', ''U15D'', sa_today() - 4000)', sch));
+    boy := _v212_sql('SELECT id FROM player WHERE full_name = ''V242 Boy''')::uuid;
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U19B'' WHERE id = %L', boy));
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, status, sport, format, overs, created_at) VALUES (%L, ''3XI'', %L, ''U16F'', ''V242 Away'', now() + interval ''5 days'', ''scheduled'', ''cricket'', ''T20'', 20, now() - interval ''9 days'')', sch, far));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch))::uuid;
+    PERFORM _assert(_v242_list(sch) = '1XI 20XI* 2XI* 3XI U14A* U14B* U14C* U15D U19B U9F*' AND _v242_list(far) = 'U16F', format('§222 (never): %s, and %s', _v242_list(sch), _v242_list(far)));
+    PERFORM _v212_do('ALTER TABLE school_side ADD CONSTRAINT _v242_shut CHECK (team_code <> ''U12E'') NOT VALID');
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U12E'' WHERE id = %L', boy));
+    PERFORM _assert(_v212_sql(format('SELECT team_code FROM player WHERE id = %L', boy)) = 'U12E' AND _v242_list(sch) NOT LIKE '%U12E%', '§222 (never): the list could not be written, and the boy was refused or not moved');
+    PERFORM _v212_do('ALTER TABLE school_side DROP CONSTRAINT _v242_shut'); PERFORM _v212_do(format('UPDATE player SET team_code = ''U14A'' WHERE id = %L', boy));
+
+    -- (stands), (back)
+    PERFORM _v212_in('boffice');
+    PERFORM _assert(_v242_retire(sch, 'U14A') = '1' AND _v242_retire(sch, '1XI') = '0 V212 Bcoach' AND _v242_retire(sch, '3XI') = '0 V242 Away' AND _v242_retire(sch, 'U10A') = 'no_such_side', format('§222 (stands): %s; %s; %s', _v242_retire(sch, 'U14A'), _v242_retire(sch, '1XI'), _v242_retire(sch, '3XI')));
+    PERFORM _assert(_v242_retire(sch, 'U14C') = 'retired' AND _v242_retire(sch, 'U15D') = 'retired' AND _v242_retire(sch, 'U19B') = 'retired', '§222 (stands): nothing was on them'); PERFORM _assert(_v242_list(sch) LIKE '%-U14C*% -U15D -U19B %', format('§222 (stands): %s', _v242_list(sch)));
+    PERFORM _assert(_v242_add(sch, ARRAY['U14C', 'U19B']) = 'added 2', '§222 (back): not brought back'); PERFORM _assert(_v242_list(sch) LIKE '% U14C*%' AND _v242_list(sch) LIKE '% U19B*%', format('§222 (back): %s', _v242_list(sch)));
+    PERFORM _v212_in('bfar'); PERFORM _assert(_v242_retire(far, 'U16F') = '0 V242 Home', format('§222 (stands): the visiting side''s own fixture: %s', _v242_retire(far, 'U16F')));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U15D'' WHERE id = %L', boy)); PERFORM _assert(_v242_list(sch) LIKE '% U15D %', '§222 (back): a boy is on a retired side');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''5 days'' WHERE id = %L', m));
+    PERFORM _v212_in('boffice'); PERFORM _assert(_v242_retire(sch, '3XI') = 'retired', '§222 (stands): a fixture long past holds it');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''6 days'' WHERE id = %L', m)); PERFORM _assert(_v242_list(sch) LIKE '%-3XI%', '§222 (back): a past fixture brought it back');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() + interval ''5 days'' WHERE id = %L', m)); PERFORM _assert(_v242_list(sch) LIKE '% 3XI %', '§222 (back): its fixture is put off to a day to come');
+
+    -- (reads)
+    PERFORM _v212_in('bcoach'); SELECT count(*) FILTER (WHERE x.school_id = sch), count(*) FILTER (WHERE x.school_id <> sch) INTO n, k FROM school_side x; PERFORM _assert(n = 10 AND k = '0', format('§222 (reads): the coach reads %s and %s', n, k));
+    PERFORM _v212_in('bfar'); SELECT count(*) INTO n FROM school_side x WHERE x.school_id = sch; PERFORM _assert(n = 0, '§222 (reads): another school''s office');
+    PERFORM _v212_in('boffice'); SELECT string_agg(concat_ws(' ', l.team_code, l.boys, l.coaches ->> 0, l.next_on = sa_date(now() + interval '5 days')), ', ' ORDER BY l.team_code) INTO k FROM school_side_list(sch) l WHERE l.team_code IN ('1XI', '3XI', 'U15D');
+    PERFORM _assert(k = '1XI 0 V212 Bcoach, 3XI 0 t, U15D 1', format('§222 (reads): the list says %s', k));
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'school_side', 'INSERT, UPDATE, DELETE'), '§222 (reads): the application writes it');
+
+    -- (asks)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, status, sport, format, overs, created_at) VALUES (%1$L, ''1XI'', ''V242 Has one'', now() + interval ''6 days'', ''scheduled'', ''cricket'', ''T20'', 20, now() - interval ''9 days''), (%1$L, ''U14B'', ''V242 Later'', now() + interval ''20 days'', ''scheduled'', ''cricket'', ''T20'', 20, now() - interval ''9 days'')', sch));
+    PERFORM _v238_sweep(0);
+    PERFORM _assert(_v238_asked('bdos') LIKE '%side_coach 1 directorofsport%' AND _v238_times('boffice', 'side_coach') + _v238_times('bhead', 'side_coach') + _v238_times('bcoach', 'side_coach') = 0 AND _v238_asked('bfar') LIKE '%side_coach 1 schooladmin%', format('§222 (asks): the director %s, the visitors'' office %s', _v238_asked('bdos'), _v238_asked('bfar')));
+    PERFORM _assert(_v238_reads('bdos') LIKE '%A side has no coach. One side at V242 Home plays on % nobody coaches it on SCRBRD. Open School, Record, Sides and name a coach.%', format('§222 (asks): he reads %s', _v238_reads('bdos')));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''coach'', %L, ''3XI'')', _v212_id('bcoach'), sch));
+    PERFORM _v238_sweep(0, '09:00'); PERFORM _assert(_v238_asked('bdos') NOT LIKE '%side_coach%', '§222 (asks): named, and still asked');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/242 (section 222) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

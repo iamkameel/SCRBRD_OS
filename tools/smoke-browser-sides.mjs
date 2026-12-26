@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * The sides a school fields, on phones at 390 (db/242): the office adds three at once and names a coach for one; an empty
- * side can be chosen for a boy; a side something stands on is not retired, and says what does and where; an empty one is,
+ * side is offered where one is picked; a side something stands on is not retired, and says what does and where; an empty one is,
  * and is brought back; the director is asked for a coach where a fixture is coming; a coach sees the codes and no buttons;
  * and a boy put on a code that is not on the list goes on it, and the code joins by itself. Then at 320 with larger text.
  *
  *   pnpm build && node tools/smoke-browser-sides.mjs      SATURDAY_SHOTS=<dir> for pictures
  */
 import { join } from "node:path";
-const { BASE, HIL, begin, choose, finish, group, job, ok, q, seen, shows, tap, text, tid, type, until } = await import("./saturday-kit.mjs");
+const { BASE, HIL, begin, choose, finish, group, job, ok, onPurpose, q, seen, shows, tap, text, tid, type, until } = await import("./saturday-kit.mjs");
 
 const record = async () => { await tap(/^\s*School/); await tap(/^\s*Record/); };
 const listed = async (/** @type {string} */ code) => (await q(`select added_by, retired_at from school_side where school_id = $1 and team_code = $2`, [HIL, code]))[0] ?? null;
@@ -17,6 +17,8 @@ try {
   const S = await begin();
   // Nobody is on these at the start.
   for (const c of ["U14B", "U14C", "U14D"]) await q(`delete from school_side where school_id = $1 and team_code = $2 and not exists (select 1 from player where school_id = $1 and team_code = $2)`, [HIL, c]);
+
+  onPurpose.push(/office: 409 POST \/api\/schools\/[^/]+\/sides\/retire \{"error":"side_in_use"/);
 
   group("The office");
   await job("office", "adds three sides at once", async (page) => {
@@ -33,16 +35,12 @@ try {
   await job("office", "names a coach for one, from its own row", async (page) => {
     await record(); await tap("#side-coach-U14B");
     ok("office: the side is chosen already", await until(async () => (await tid(page, "enrol-team").inputValue().catch(() => "")) === "U14B"));
+    const offered = await tid(page, "enrol-team").locator("option").allInnerTexts();
+    ok("office: a side with no boys is offered among its own, and one not listed still is, as new", offered.includes("U14C") && offered.includes("U12A (not on your list yet)"), offered.join());
     await type("enrol-name", "Pieter Nel"); await type("enrol-email", "saturday.newcoach@example.invalid");
     await tap("#enrol-submit"); ok("office: a code to hand over", await seen(page, "issued-code"), await text(page));
     await page.keyboard.press("Escape");
     await shows("he coaches it", /U14B\s*\|?\s*No boys yet\. Coach: Pieter Nel/);
-  });
-  await job("office", "chooses a side with no boys yet for a boy", async (page) => {
-    await tap(/^\s*School/); await tap(/^\s*People/);
-    await tap("#add-user"); await choose("enrol-role", "coach");
-    const offered = await tid(page, "enrol-team").locator("option").allInnerTexts();
-    ok("office: U14C is offered among its own sides, and U12A still is, as new", offered.includes("U14C") && offered.includes("U12A (not on your list yet)"), offered.join());
   });
   await job("office", "is told what stands on a side, and retires one nothing does", async (page) => {
     await record(); await tap("#side-more-1XI"); await tap("#side-retire-1XI");
@@ -61,9 +59,9 @@ try {
   await q(`update player set team_code = '1XI' where id = $1`, [boy]);
 
   group("The director is asked, and a coach keeps no list");
-  await q(`insert into match (school_id, team_code, opponent, starts_at, status, sport, created_at) values ($1, 'U14C', 'Verify Visitors', now() + interval '3 days', 'scheduled', 'cricket', now() - interval '3 days')`, [HIL]);
+  await q(`insert into match (school_id, team_code, opponent, starts_at, status, sport, format, overs, created_at) values ($1, 'U14C', 'Verify Visitors', now() + interval '3 days', 'scheduled', 'cricket', 'T20', 20, now() - interval '3 days')`, [HIL]);
   await q(`select asks_told_at((sa_today() + time '10:00') at time zone 'Africa/Johannesburg', false)`);
-  await job("director", "is told a side that plays has no coach", async () => { await tap("Notices"); await tap(/A side has no coach|Sides? ha/); await shows("which school, when, and where to name one", /One side at .* plays on .*nobody coaches it on SCRBRD\. Open School, Record, Sides and name a coach/); });
+  await job("director", "is told a side that plays has no coach", async () => { await tap("#topbar-alerts"); await tap(/A side has no coach/); await shows("which school, when, and where to name one", /One side at .* plays on .*nobody coaches it on SCRBRD\. Open School, Record, Sides and name a coach/); });
   await job("director", "finds the list his to keep", async (page) => { await record(); ok("director: with the way to name one", await seen(page, "side-coach-U14C") && /Plays/.test(await tid(page, "side-U14C").innerText()), await text(page)); });
   await job("scorer", "has no list to change", async (page) => { ok("scorer: nothing to add or retire", (await tid(page, "sides-add").count()) === 0); });
 
