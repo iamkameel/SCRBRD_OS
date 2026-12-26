@@ -186,7 +186,8 @@ try {
   ok("undone on the server, and kept", await until(async () => (await rows()).find((r) => r.kind === "mow").undone_at != null) && (await rows()).length === 10);
   ok("...struck through on his screen", await rowOf("mow").getAttribute("data-state") === "undone" && /Undone at/.test(await rowOf("mow").innerText()));
   ok("...and the ground's record is put back", (await record()).last_mown === null);
-  ok("sprayed with no time given: ask him", /Ask the groundsman before using this field/.test(await tid(gk.page, "gk-keep-off").innerText()));
+  const own = await tid(gk.page, "gk-keep-off").innerText();
+  ok("sprayed with no time given: he is told so, and not to ask himself", /^\s*(Fed or sprayed|Sprayed) \w{3} \d\d:\d\d\. You gave no time to keep off until\./.test(own) && !/Ask the groundsman/.test(own), own);
   const mum = await open(`/app/matches/${match}`);
   ok("a parent signs in", await signIn(mum.page, "parent@example.invalid"));
   await tid(mum.page, "keep-off").first().waitFor({ timeout: 10000 }).catch(() => {});
