@@ -305,6 +305,18 @@ try {
     await S.shot("old-match-asked");
     await S.page.keyboard.press("Escape");
     ok(`${at}: ...and closing it opens nothing`, await S.until(async () => (await S.tid("old-match-ask").count()) === 0) && (await S.tid("pad-titlebar").count()) === 0 && (await S.tid("scorer-home").count()) === 1);
+    await S.tid(`scorer-past-${ids.past}`).first().click({ timeout: 4000 }).catch(() => {});
+    await S.tid("old-match-practice").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...Score a practice match opens the pad's practice start`, await S.until(async () => (await S.tid("start-practice").count()) === 1, 10000), (await S.text()).slice(0, 200));
+    await S.tid("exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+    await S.until(async () => (await S.tid("scorer-home").count()) === 1);
+    await afterReads(S.page, 800);
+    await S.tid(`scorer-past-${ids.past}`).first().click({ timeout: 4000 }).catch(() => {});
+    await S.tid("old-match-score").first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: ...Score it anyway opens that fixture at the toss`, await S.until(async () => (await S.tid("toss-sheet").count()) === 1, 10000) && /Today Walk Past XI/.test(await S.text()), (await S.text()).slice(0, 300));
+    await S.page.keyboard.press("Escape");
+    await S.tid("exit-scorer").first().click({ timeout: 4000 }).catch(() => {});
+    await S.until(async () => (await S.tid("scorer-home").count()) === 1);
 
     await S.nav("Matches");
     ok(`${at}: Matches`, await S.until(async () => (await S.tid("mc-list").count()) === 1), (await S.text()).slice(0, 200));
