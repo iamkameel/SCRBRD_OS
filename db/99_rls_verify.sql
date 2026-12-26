@@ -25031,7 +25031,7 @@ BEGIN
     -- (preview) §5.1, §5.3: the preview is what the save does, and leaves
     -- nothing behind; the office's alone; his own guardian at the office is
     -- refused before anything is tried.
-    B := _v188_boy('tpreview', D16, 'U16A');
+    B := _v188_boy('tpreview', make_date(age_group_season() - 16, 1, 2), 'U16A');   -- db/240: U16 for the season, so on a U16A sheet
     U := _v188_account(B, 'tpreview');
     M := _v188_mum(B, 'tpreview', sa_today() - 1000, 'popia-2026-01');
     PERFORM _v188_left(B, sa_today() - 10);
@@ -25112,7 +25112,7 @@ BEGIN
     -- (duty) §5.1 (redteam-175-176 5): a fixture duty held by a pupil's
     -- account whose own sign-in is closed reads so, to whoever links and
     -- suspends duties; to nobody else; open again, it does not.
-    B := _v188_boy('tduty', D16, 'U16A');
+    B := _v188_boy('tduty', make_date(age_group_season() - 16, 1, 2), 'U16A');   -- db/240: U16 for the season, so on a U16A sheet
     U := _v188_account(B, 'tduty');
     M := _v188_mum(B, 'tduty', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
     F1 := _v188_fixture('U16A', now() + interval '4 days', 'duty190');
@@ -75788,6 +75788,7 @@ $m130$;
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V240 Home', 'v212-a9'), (gen_random_uuid(), 'V240 Away', 'v212-b9')$q$);
     sch := _v212_school('a9'); oth := _v212_school('b9');
+    PERFORM _v212_role('fdos', 'directorofsport', oth);
     PERFORM _v212_role('agoff', 'schooladmin', sch), _v212_role('agoth', 'schooladmin', oth), _v212_role('agsco', 'scorer', sch);
     PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, active) SELECT %1$L, 'v212.' || x || '@example.invalid', 'V212 ' || x, 'none', true FROM unnest(ARRAY['agcch', 'agc15']) x$q$, sch));
     PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''coach'', %L, ''U14A'', sa_today() - 60), (%L, ''coach'', %L, ''U15A'', sa_today() - 60)', _v212_id('agcch'), sch, _v212_id('agc15'), sch));
