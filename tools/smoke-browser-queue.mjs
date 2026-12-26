@@ -449,7 +449,7 @@ try {
   const orow = async (rule) => office.locator(`[data-testid="queue-row"][data-rule="${rule}"]`);
   const text1 = async (rule) => (await (await orow(rule)).first().innerText({ timeout: 3000 }).catch(() => "")).replace(/\s+/g, " ");
   const o1 = await text1("O1"), o2 = await text1("O2"), o3 = await text1("O3");
-  ok(`O1: '${reqs.length} requests waiting · ${unv} asked before the email was verified', the oldest's age, the office's`, o1.includes(`${reqs.length} requests waiting · ${unv} asked before the email was verified`) && /oldest (today|\d+ days?)/.test(o1) && /the office/.test(o1) && /from the requests read/.test(o1) && /Decide/.test(o1), o1);
+  ok(`O1: '${reqs.length} requests waiting · ${unv} asked before the email was verified', the oldest's age, the office's`, o1.includes(`${reqs.length} requests waiting · ${unv} asked before the email was verified`) && /oldest (today|\d+ days?)/.test(o1) && /the office/.test(o1) && /from the requests to join/.test(o1) && /Decide/.test(o1), o1);
   ok("...the request asked before the email was verified is counted within the others, not dropped", reqs.length === (await (await orow("O1")).first().getAttribute("data-count")) * 1);
   ok("O2: '1 Google sign-in matches an enrolled account', oldest, Confirm", /1 Google sign-in matches an enrolled account/.test(o2) && /oldest (today|\d+ days?)/.test(o2) && /Confirm/.test(o2), o2);
   ok(`O3: '${wantO3}', on the record's own date`, o3.includes(wantO3) && /expired \d+ \w{3}/.test(o3) && /The register/.test(o3), o3);

@@ -254,7 +254,7 @@ function ReadinessOverview({ role, onNav }) {
             {header.loading ? "Reading the week…" : headerWords(header)}
           </p>
           <p data-testid="queue-clock-note" style={{ ...body, margin: "0 0 16px", color: D.textMuted, maxWidth: "70ch" }}>
-            The by-when times are SCRBRD's own, counted back from each match's start: they are not the school's rule. A line goes once the thing is done; nobody ticks it off.
+            The by-when times are SCRBRD's own, counted back from each match's start: they are not the school's rule. A line goes by itself once it is dealt with; nobody ticks it off.
           </p>
           <CorrectionsWaiting role={role} matches={matches} onOpen={openCorrections}/>
           {q.results && (
