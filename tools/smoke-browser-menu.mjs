@@ -9,6 +9,7 @@
  * line; Raise a concern first; a place the dock does not show, reached; dark on and off, at once; shown as one of his
  * roles and back, with what waits under the others counted, a link still opening, and nothing sent to the server;
  * the phone's Back, Escape and a tap outside close it; and he signs out, which forgets the role he chose.
+ * And the owner, whose assignment names no school, calls a live match off from its details.
  * And Raise a concern from Home, a match and Settings in two taps, and from the card on Home without the Menu.
  *
  *   node tools/migrate.mjs --reset --seed
@@ -25,6 +26,8 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { textAt } from "./walk-text.mjs";
+import { pickTab } from "./walk-tabs.mjs";
+import { buildMatchCentreFixture } from "./fixture-matchcentre.mjs";
 
 const WEB_PORT = port(4393), API_PORT = port(8943), API = `http://127.0.0.1:${API_PORT}`;
 const SHOTS = process.env.MENU_SHOTS || null;
@@ -269,6 +272,34 @@ try {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `concern-card-${home}.png`) });
     await card.click();
     ok(`...and the card opens the same page`, await until(async () => (await pageNow(page)) === "safeguarding"), await pageNow(page));
+    ok("no error on the page", s.errors.length === 0, s.errors.slice(0, 2).join(" | "));
+    await s.ctx.close();
+  }
+
+  group("The owner calls a live match off, from its details");
+  {
+    const fx = await buildMatchCentreFixture(q);
+    const status = async () => (await q("select status, (select count(*)::int from ball_event b where b.match_id = m.id) as balls from match m where id = $1", [fx.live]))[0];
+    const before = await status();
+    ok("it is live, with balls in it", before.status === "live" && before.balls > 0, JSON.stringify(before));
+    const s = await open(393, 1), { page } = s;
+    await signIn(s, "owner@example.invalid");
+    await openMenu(page); await tid(page, "nav-matches").click(); await afterReads(page, 1500);
+    await tid(page, `mc-open-${fx.live}`).click(); await afterReads(page, 1500);
+    await pickTab(page, "details"); await afterReads(page, 800);
+    ok("he is offered Reschedule or postpone, on a match at a school his key does not name", await until(async () => (await tid(page, "fixture-reschedule-open").innerText()) === "Reschedule or postpone"));
+    ok("...and not Wrong side, opponent or overs, once it has begun", await tid(page, "fixture-put-right-open").count() === 0);
+    await tid(page, "fixture-reschedule-open").click(); await tid(page, "fixture-call-off").click();
+    ok("one press calls nothing off", (await status()).status === "live");
+    await tid(page, "fixture-status-confirm").click();
+    ok("the second does, and every ball is kept", await until(async () => { const now = await status(); return now.status === "abandoned" && now.balls === before.balls; }), JSON.stringify(await status()));
+    ok("...and the screen offers to put it back on", await until(async () => (await tid(page, "fixture-reschedule-open").innerText()) === "Put this match back on"), await tid(page, "fixture-reschedule-refused").innerText().catch(() => ""));
+    // A fixture still to be played, at a school he does not name either.
+    await tid(page, "mc-back").click().catch(() => {}); await afterReads(page, 1000);
+    const [next] = await q("select id from match where status = 'scheduled' and team_code = '1XI' order by starts_at limit 1");
+    await tid(page, `mc-open-${next.id}`).click(); await afterReads(page, 1500);
+    await pickTab(page, "details").catch(() => {}); await afterReads(page, 800);
+    ok("before one begins he is offered both", await until(async () => (await tid(page, "fixture-put-right-open").count()) === 1 && (await tid(page, "fixture-reschedule-open").count()) === 1));
     ok("no error on the page", s.errors.length === 0, s.errors.slice(0, 2).join(" | "));
     await s.ctx.close();
   }

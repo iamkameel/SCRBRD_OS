@@ -522,10 +522,13 @@ try {
       return !!card && all.every((e) => card.contains(e) || e.contains(card) || e.getBoundingClientRect().top <= card.getBoundingClientRect().top);
     });
     ok("...the DSO card is last", last);
-    ok("...and the header's Raise a concern carries no mark", await d.page.evaluate(() => {
+    // On his phone it is the first line of the Menu.
+    await tap(d.page, "header-account", 400);
+    ok("...and the Menu's Raise a concern carries no mark", await d.page.evaluate(() => {
       const near = document.querySelector('[data-testid="nav-safeguarding"]');
       return near ? near.querySelectorAll("[data-testid*='badge'], [data-testid*='count']").length === 0 && !/\d/.test(near.textContent ?? "") : false;
     }));
+    await d.page.keyboard.press("Escape"); await d.page.waitForTimeout(300);
     await tap(d.page, "topbar-alerts", 2500);
     const notice = d.page.locator('[data-testid="notice-row"]', { hasText: "A safeguarding concern has been raised" }).first();
     ok("the bell lists the high safeguarding notice, which names nobody", await notice.count() === 1 && !/Pillay|frightened/.test(await notice.innerText().catch(() => "")));

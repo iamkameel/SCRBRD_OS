@@ -5,7 +5,7 @@ import { humanDate } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
 import { canScore, holdsCapability } from "../rbac/index.js";
 import { DayCall } from "./dayCall.jsx";
-import { couldAskProMode, profile, schoolsWhere } from "../lib/session.js";
+import { couldAskProMode, profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { ENTERABLE, mayEnterScoring } from "../lib/enterScoring.js";
 import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
 import { appointmentOf } from "../lib/scorerHome.js";
@@ -180,7 +180,10 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // matches read) so this only narrows to "a school you hold fixture.update
   // at"; an away school's own attempt is still refused by match_update() in
   // db/09, same as it always was.
-  const amendSchools = schoolsWhere("fixture.update");
+  // SuperAdmin's assignment names no school, and the server reads it as every one (app_can()), so he is offered it on
+  // any fixture (Kameel, 26 Dec 2026: he could not call a match off).
+  const amendSchools = schoolsWhere("fixture.update"), amendsAll = reachesEverySchool("fixture.update");
+  const mayAmend = (/** @type {any} */ m) => holdsCapability(role, "fixture.update") && (amendsAll || amendSchools.some((s) => s.id === m.schoolId));
   // Which fixture's dossier is open. Offered on a fixture that has not been
   // played, to a person whose role holds opposition.read — and that is ALL
   // the client decides. Whether there is anything to read is answered by two
@@ -282,17 +285,17 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
       <Inspector match={fresh} role={role} nonce={matchesNonce} scores={enters} decided={decidedOn(fresh, fold)}
         onArrange={()=>setScheduleOpen(true)} onReport={()=>setReportM(fresh)} onDossier={()=>setDossierM(fresh)}>
         {/* Rescheduling and calling off — fixture.update, at the HOST's
-            own school. amendSchools is a courtesy filter, not the gate:
+            own school. mayAmend() is a courtesy filter, not the gate:
             match_update() in db/09 refuses an away school's attempt
             regardless, and would refuse this one too if the courtesy
             check above were ever wrong. The row as the list has it now:
             a fixture just postponed offers its new-date path (db/133). */}
-        {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(
+        {mayAmend(fresh)&&(
           <RescheduleFixture key={fresh.id} match={fresh} role={role} onNav={onNav} grounds={GROUNDS} onChanged={()=>setMatchesNonce(n=>n+1)}/>
         )}
         {/* The side, the opponent, the format or the overs typed wrong, until
             the pad begins (db/219). The same courtesy; the database decides. */}
-        {holdsCapability(role,"fixture.update")&&amendSchools.some(s=>s.id===fresh.schoolId)&&(fresh.status==="upcoming"||fresh.status==="postponed")&&(
+        {mayAmend(fresh)&&(fresh.status==="upcoming"||fresh.status==="postponed")&&(
           <PutRightFixture key={`right-${fresh.id}`} match={fresh} onChanged={()=>setMatchesNonce(n=>n+1)}/>
         )}
         {/* Umpires and a scorer, one on or one off, and the school's own
