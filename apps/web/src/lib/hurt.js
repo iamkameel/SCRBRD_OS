@@ -13,8 +13,8 @@ const dayWords = (/** @type {string} */ iso) => new Date(iso).toLocaleDateString
 /** "Off the field since 11:20", or "Came off at 11:20 and went back on at 11:40". @param {{offAt: string, backAt: string | null}} h */
 export const whenWords = (h) => (h.backAt ? `Came off at ${saClock(h.offAt)} and went back on at ${saClock(h.backAt)}` : `Off the field since ${saClock(h.offAt)}`);
 
-/** For somebody who was not there: the day, and the side he was playing for. @param {{offAt: string, backAt: string | null, team: string | null}} h */
-export const lookWords = (h) => `Came off hurt on ${dayWords(h.offAt)} at ${saClock(h.offAt)}${h.team ? `, playing for the ${h.team}` : ""}. ${h.backAt ? `Went back on at ${saClock(h.backAt)}.` : "Did not go back on."}`;
+/** For somebody who was not there: the day, and the side he was playing for. @param {{offAt: string, backAt: string | null, team: string | null, steps?: any[]}} h */
+export const lookWords = (h) => `Came off hurt on ${dayWords(h.offAt)} at ${saClock(h.offAt)}${h.team ? `, playing for the ${h.team}` : ""}. ${h.backAt ? `Went back on at ${saClock(h.backAt)}.` : h.steps?.some((/** @type {any} */ s) => s.kind === "back_on" && !s.undoneAt) ? "Went back on, and came off again." : "Did not go back on."}`;
 
 const REFUSED = /** @type {Record<string, string>} */ ({
   not_permitted: "The server says you can't record this for him. His side's coach, assistant coach or team manager can.",

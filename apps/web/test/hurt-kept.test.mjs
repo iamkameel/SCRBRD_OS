@@ -10,8 +10,9 @@ const shelf = new Map();
 globalThis.localStorage = /** @type {any} */ ({
   getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); },
 });
-const { dropHurt, forgetHurtInHand, hurtKept, keepHurt, sendHurt, unrefuseHurt } = await import("../src/lib/hurtKept.js");
+const { dropHurt, forgetHurtInHand, hurtKept, keepHurt, keepUndo, sendHurt, unrefuseHurt } = await import("../src/lib/hurtKept.js");
 const { hurtNow, lookWords, todayAt, whenWords } = await import("../src/lib/hurt.js");
+const { sinceOff, stepsNow, unsentCount } = await import("../src/lib/firstAid.js");
 const { sideRows } = await import("../src/lib/cockpit.js");
 const { loadMarks, statusOfRows } = await import("../src/lib/loadChip.js");
 const { injuredAnswer, injuredLine } = await import("../src/lib/injury.js");
@@ -104,4 +105,45 @@ test("his parents are rung about him, not chased for an answer; the message for 
   assert.equal(hurtLead("A Boy", fixture), "A Boy came off hurt, v Kearsney College, Sat 26 Dec. Ring a parent:");
   const m = hurtMessage({ sender: "Sipho", team: "U15A", school: "Hilton College", boyFirst: "Adam", fixture });
   assert.equal(m, "Hi, it's Sipho (U15A, Hilton). Please ring me about Adam as soon as you can. We're at the match v Kearsney College, Sat 26 Dec.");
+});
+test("what is tapped of what happened goes to the first-aid door, after his \"off\" and in order (db/239)", async () => {
+  const s = server();
+  keepHurt(ME, { ...HIM, word: "off", aid: true }, 1000);
+  keepHurt(ME, { ...HIM, word: "head", aid: true }, 2000);
+  keepHurt(ME, { ...HIM, word: "back_on", aid: true }, 3000);
+  const off = hurtKept(ME)[0].key;
+  assert.equal(await sendHurt(ME, s.post), 3);
+  assert.deepEqual(s.got.map((g) => `${g.path} ${g.word}`), ["off", "head", "back_on"].map((w) => `/api/matches/m1/first-aid ${w}`));
+  keepUndo(ME, { ...HIM, step: off }, 4000);
+  await sendHurt(ME, s.post);
+  assert.equal(s.got.at(-1).path, `/api/first-aid/steps/${off}/take-back`);
+});
+test("an undo of a tap that never left the phone tells nobody: the tap goes, and a whole \"off\" takes what followed it", async () => {
+  keepHurt(ME, { ...HIM, word: "off", aid: true }, 1000);
+  keepHurt(ME, { ...HIM, word: "ambulance", aid: true }, 2000);
+  keepHurt(ME, { ...MATE, word: "off", aid: true }, 2500);
+  keepUndo(ME, { ...HIM, step: hurtKept(ME)[1].key }, 3000);
+  assert.deepEqual(hurtKept(ME).map((e) => e.word), ["off", "off"]);
+  keepHurt(ME, { ...HIM, word: "head", aid: true }, 4000);
+  keepUndo(ME, { ...HIM, step: hurtKept(ME)[0].key }, 5000);
+  assert.deepEqual(hurtKept(ME).map((e) => e.playerId), [MATE.playerId]);
+});
+test("one that was tried may have landed, so its undo is sent after it", async () => {
+  const s = server(); s.loseAnswer = true;
+  keepHurt(ME, { ...HIM, word: "ambulance", aid: true }, 1000);
+  await sendHurt(ME, s.post);
+  keepUndo(ME, { ...HIM, step: hurtKept(ME)[0].key }, 2000);
+  assert.deepEqual(hurtKept(ME).map((e) => e.word), ["ambulance", "undo"]);
+});
+test("his screen lays what waits over what the server holds; back on is over once he comes off again", () => {
+  const at = (/** @type {number} */ m) => new Date(Date.UTC(2026, 11, 26, 8, m)).toISOString();
+  const held = [{ id: "s1", kind: "off", at: at(0), mayUndo: true }, { id: "s2", kind: "head", at: at(1), mayUndo: true }, { id: "s3", kind: "ambulance", at: at(2), mayUndo: true, undoneAt: at(3) }];
+  const kept = /** @type {any[]} */ ([{ key: "k1", ...HIM, word: "back_on", aid: true, at: Date.parse(at(4)) }, { key: "k2", ...HIM, word: "not_ambulance", aid: true, at: Date.parse(at(5)) }]);
+  assert.deepEqual(stepsNow(held, kept, "m1", "p1").map((s) => `${s.kind}${s.waiting ? " waiting" : ""}`), ["off", "head", "back_on waiting"]);
+  assert.equal(unsentCount(kept, "m1"), 1);
+  const again = stepsNow(held, [...kept, { key: "k3", ...HIM, word: "off", aid: true, at: Date.parse(at(6)) }], "m1", "p1");
+  assert.equal(sinceOff(again).of("back_on"), null);
+  assert.equal(sinceOff(again).of("head"), null);
+  assert.match(lookWords({ offAt: at(0), backAt: null, team: "1XI", steps: [{ kind: "back_on", undoneAt: null }] }), /Went back on, and came off again\.$/);
+  assert.match(lookWords({ offAt: at(0), backAt: null, team: "1XI", steps: [{ kind: "back_on", undoneAt: at(1) }] }), /Did not go back on\.$/);
 });

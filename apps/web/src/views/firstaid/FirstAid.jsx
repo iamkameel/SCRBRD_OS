@@ -192,7 +192,7 @@ function FirstAidScreen({ who, duty, onClose }) {
                 <p style={p()}>Tap a boy who is hurt.</p>
                 {sheet.sides.map((/** @type {any} */ s) => (
                   <div key={s.side} data-testid={`first-aid-side-${s.mine ? "ours" : "theirs"}`} style={{ display: "grid", gap: T.space.sm }}>
-                    <h2 style={h2()}>{s.label}{s.mine ? "" : " (visitors to you: tell their coach)"}</h2>
+                    <h2 style={h2()}>{s.label}{s.mine ? "" : " (tell their coach)"}</h2>
                     {!s.boys.length && <p style={quiet()}>{s.mine ? "The team sheet isn't on SCRBRD yet. It appears here when the coach publishes it." : `No names on SCRBRD. ${s.coach ? `Tell their coach: ${s.coach}.` : "Tell their coach."}`}</p>}
                     {s.boys.map((/** @type {any} */ b) => <button key={b.id} type="button" className="os-state" style={{ ...big(), overflowWrap: "anywhere" }} data-testid="first-aid-boy" onClick={() => setBoy({ id: b.id, mine: s.mine })}>{b.no ? `${b.no}  ` : ""}{b.name}</button>)}
                   </div>
@@ -201,7 +201,7 @@ function FirstAidScreen({ who, duty, onClose }) {
               </>
             )}
         {(waiting > 0 || lost) && !shut && (
-          <p role="status" data-testid="first-aid-unsent" style={{ ...p(), fontWeight: 700, position: "sticky", bottom: 0, background: T.surface.canvas, padding: `${T.space.sm} 0` }}>
+          <p role="status" data-testid="first-aid-unsent" style={{ ...p(), fontWeight: 700, position: "sticky", bottom: `calc(-1 * (${T.space.xl} + env(safe-area-inset-bottom)))`, background: T.surface.canvas, padding: `${T.space.sm} 0 calc(${T.space.md} + env(safe-area-inset-bottom))` }}>
             {[waiting > 0 && `${waiting} not sent yet`, lost && "no signal"].filter(Boolean).join(" · ")}{waiting > 0 ? ". It goes by itself when there's signal." : ""}
           </p>
         )}

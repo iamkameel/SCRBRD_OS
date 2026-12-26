@@ -429,6 +429,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-hurt",
   // The assistant coach's strips and his word, and "retired hurt" told at once: one tap, undone, said (db/235).
   "browser-hurt-told",
+  // A first-aider for one match (db/239): the officer's page, the keeper's part, his own screen with and without signal, the end of his hours.
+  "browser-first-aid",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -1010,6 +1012,7 @@ const WEIGHTS = {
   "browser-first-screen": 160,
   // Not yet measured on CI: about 90 s locally (26 Dec 2026), seven sign-ins and half an over.
   "browser-hurt-told": 130,
+  "browser-first-aid": 200,
   "browser-identity-number": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.

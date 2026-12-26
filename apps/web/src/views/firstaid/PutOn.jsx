@@ -19,7 +19,7 @@ const refused = (/** @type {string | undefined} */ code, /** @type {string} */ n
   get second_step_needed() { return lockedAct(); },
   not_permitted: "Only the school's director of sport or sports administrator can do this.",
   injuries_off: "Injuries is switched off for the school. Turn it on in Settings, Modules.",
-  page_not_agreed: "The school's safeguarding officer hasn't agreed to first-aiders on SCRBRD yet. She has been asked.",
+  page_not_agreed: "The school's safeguarding officer hasn't agreed to first-aiders on SCRBRD yet. The officer has been asked.",
   match_over: "The match is over or called off.",
   adult_only: "Tick that this is an adult.",
   name_required: "Give a first name and a surname.",
@@ -72,6 +72,9 @@ export function FirstAiders({ match, ask = false }) {
     </label>
   );
 
+  // Beside the button that was pressed: on a phone the head of the form is off the screen by then.
+  const no = bad && <p role="alert" data-testid="first-aiders-refused" style={{ ...words, color: textOn(D.rose), margin: "8px 0" }}>{bad}</p>;
+
   return (
     <Card sx={{ padding: "14px", marginBottom: "12px" }} data-testid="first-aiders">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
@@ -81,7 +84,7 @@ export function FirstAiders({ match, ask = false }) {
       {parts === null && <p role="status" style={words}>Loading…</p>}
       {parts?.length === 0 && !bad && <p style={words}>{refused("not_permitted", "", "")}</p>}
       {done && <p role="status" data-testid="first-aiders-done" style={{ ...words, margin: "8px 0" }}>{done}</p>}
-      {bad && <p role="alert" data-testid="first-aiders-refused" style={{ ...words, color: textOn(D.rose), margin: "8px 0" }}>{bad}</p>}
+      {!f && no}
       {(parts ?? []).map((s) => {
         const last = dayWords(s.lastDay), many = s.down.length, d = many > 0;
         return (
@@ -111,16 +114,16 @@ export function FirstAiders({ match, ask = false }) {
                     : f?.schoolId === s.schoolId ? null
                       : <><p style={words}>Nobody is down. If a boy is hurt, the coach records it, as now.</p>
                           {s.page === "waiting" && <p data-testid="first-aiders-page" style={words}>The safeguarding officer must agree to one page first.</p>}
-                          <div><Btn size="sm" disabled={busy} data-testid="first-aider-new" onClick={() => (s.page === "waiting" ? put({ schoolId: s.schoolId, name: "", email: "" }, last) : (setBad(""), setDone(""), setCert(false), setF({ ...EMPTY, schoolId: s.schoolId })))}>{s.page === "waiting" ? "Ask her" : "Put one on"}</Btn></div></>)}
+                          <div><Btn size="sm" disabled={busy} data-testid="first-aider-new" onClick={() => (s.page === "waiting" ? put({ schoolId: s.schoolId, name: "", email: "" }, last) : (setBad(""), setDone(""), setCert(false), setF({ ...EMPTY, schoolId: s.schoolId })))}>{s.page === "waiting" ? "Ask the officer" : "Put one on"}</Btn></div></>)}
             {f?.schoolId === s.schoolId && (
-              <form noValidate data-testid="first-aider-form" style={{ display: "grid", gap: "4px" }} onSubmit={(e) => { e.preventDefault(); void put(f, last); }}>
+              <form noValidate data-testid="first-aider-form" style={{ display: "grid", gap: "8px" }} onSubmit={(e) => { e.preventDefault(); void put(f, last); }}>
                 <p style={words}>A teacher, a parent or somebody hired, with a first-aid certificate valid on {last}. They see the names on both sheets, and record what happens to your school&apos;s boys.</p>
                 <Input label="Name" value={f.name} onChange={(/** @type {string} */ v) => setF({ ...f, name: v })} data-testid="first-aider-name"/>
                 <Input label="Email they will sign in with" type="email" value={f.email} onChange={(/** @type {string} */ v) => setF({ ...f, email: v })} data-testid="first-aider-email"/>
                 {tick("adult", "This is an adult")}
                 {cert && (
-                  <fieldset data-testid="first-aider-cert" style={{ border: 0, margin: 0, padding: 0, display: "grid", gap: "4px" }}>
-                    <legend style={{ ...words, fontWeight: 600, padding: 0 }}>First-aid certificate</legend>
+                  <fieldset data-testid="first-aider-cert" style={{ border: 0, margin: 0, padding: 0, display: "grid", gap: "8px" }}>
+                    <legend style={{ ...words, fontWeight: 600, padding: "0 0 8px" }}>First-aid certificate</legend>
                     <Input label="Number" value={f.reference} onChange={(/** @type {string} */ v) => setF({ ...f, reference: v })} data-testid="first-aider-reference"/>
                     <Input label="Issued" type="date" value={f.issued} onChange={(/** @type {string} */ v) => setF({ ...f, issued: v })} data-testid="first-aider-issued"/>
                     <Input label="Runs out" type="date" value={f.expires} onChange={(/** @type {string} */ v) => setF({ ...f, expires: v })} data-testid="first-aider-expires"/>
@@ -128,6 +131,7 @@ export function FirstAiders({ match, ask = false }) {
                     <p style={words}>{"SCRBRD keeps no copy, and can't tell a true certificate from a false one. It says you saw it."}</p>
                   </fieldset>
                 )}
+                {no}
                 <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "8px" }}>
                   <Btn size="sm" variant="ghost" type="button" onClick={() => { setF(null); setBad(""); }}>Cancel</Btn>
                   <Btn size="sm" type="submit" disabled={busy || f.name.trim().length < 2 || !f.email.trim() || !f.adult} data-testid="first-aider-save">{busy ? "Saving…" : "Put on"}</Btn>
