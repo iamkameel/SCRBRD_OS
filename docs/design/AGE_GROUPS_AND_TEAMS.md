@@ -1,6 +1,6 @@
 # Age groups, a team's rule and a team's name
 
-Design only, for Kameel's review. 26 December 2026. Nothing here is built.
+Decided, 26 December 2026 (§8). Nothing here is built.
 
 Kameel, 26 Dec: "be able to track every age group under 16, under 17, under 18, under 19, and under 21 … we'd be able to create an alias or assign an alias to those teams", because SCRBRD will one day go "beyond schools to club". On the rule: "A child that is 14 years old plays in the under 15 division." And: "when the new season starts … they must be moved to the next division that's appropriate for their age, but they can play in the same division for that particular term."
 
@@ -28,7 +28,7 @@ Kameel, 26 Dec: "be able to track every age group under 16, under 17, under 18, 
 
 **Slices.** 1: the age rule, small, before match 1. 2: own group past U16 and team names, after the pilot. 3: a school's own U17 to U19 side. 4: representative sides. 5: clubs, their own design.
 
-Six questions at the end, each answerable with yes.
+The six questions at the end are answered.
 
 ## 1 · Slice 1: the age rule
 
@@ -274,7 +274,9 @@ Slices 1 and 2 put no age into a key, no rule into a name and no limit onto a te
 
 **Proofs and walk, slice 2.** A name is refused when it reads as another side's code, repeats another's name or holds a player's name; a one-side coach is refused; a played match keeps the name of its day; search finds a side by either; no public response carries a boy's own group. Walk: the director names the `1XI` "First XI", sees it on the fixture list, the pad and the public page, renames it, and last week's scorecard still reads the old name.
 
-## 8 · Questions for Kameel
+## 8 · Decided (Kameel, 26 Dec 2026)
+
+"Yes to all four": Q1, Q2, Q3 and the timing in Q6, as he was asked them. Q4, Q5 and the club's day in Q6 are the lead's, technical, and he may overrule them.
 
 | # | Question | Recommendation |
 |---|---|---|
