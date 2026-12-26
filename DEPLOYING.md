@@ -6075,19 +6075,28 @@ In this order:
   every day of it. The principal may where the school has fewer than two of them.
 - **From two hours before play to two hours after,** he reads the names on both sheets and taps what
   happened to a boy of that school. "Hurt, off" is the same record the coach makes (db/226). No
-  words, no diagnosis, no phone number. He holds no role.
+  words, no diagnosis, no phone number. He holds no role. While the match is being scored his hours go
+  on, to midnight at the latest.
 - **The coach and team manager get the same buttons** on the record they already see, and may take
-  back the first-aider's "Hurt, off" that day.
+  back the first-aider's "Hurt, off" that day, but not over another adult's knock to the head,
+  ambulance or hospital: whoever said it, the medical staff or the director of sport may.
+- **Taken off by the safeguarding officer,** he is off every match of the school's for the season and
+  can't be put on again until she allows it, under Safeguarding.
+- **The server asks every five minutes** (`first_aid_watch()`, in the sweep of db/238, and off with it)
+  whether somebody down for a match under way can still be its first-aider. If not, the director and
+  the side's coach are told once.
+- **A record that has ended is still read,** with its steps, by whoever read it while it stood
+  (`hurt_off_past()`).
 - Three tables, closed to the application: `safeguarding_register`, `match_first_aider`,
   `hurt_off_step`. One trigger on `hurt_off` keeps each going off and return; one on `auth_identity`
-  links him at his first sign-in. One body changes: `adult_clearance_stamp()`. It writes a step for
-  each `hurt_off` row there already. No capability, role or policy changes.
+  links him at his first sign-in. Two bodies change, each only from the body it knows:
+  `adult_clearance_stamp()` and `hurt_off_say()`. It writes a step for each `hurt_off` row there already. No capability, role or policy changes.
 - Its proof is db/99 §219 and `tools/smoke-browser-first-aid.mjs`.
 
 In this order:
 
-1. **Paste it after db/235, as the schema owner, as one run.** It does not lean on 236, 237 or 238.
-   It can be pasted again.
+1. **Paste it after db/236, as the schema owner, as one run.** It does not lean on 237 or 238. It can
+   be pasted again. db/235 pasted again after it stops and changes nothing.
 2. **The API**, whose `services/api/expected-migrations.json` lists 239.
 3. **The app** (the same deploy). An older app shows none of it.
 

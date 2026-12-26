@@ -12,7 +12,10 @@
  *   4. Who was told: his mother, the coach, the physio, the officer with no name, a team-mate nothing. The coach has the
  *      same buttons.
  *   5. WALK B, no signal before the first tap: kept with its times, counted, then sent once: one record, each notice
- *      once. The coach takes it back.
+ *      once. The coach can't take it back over the first-aider's knock to the head, and is told whom to ask; the physio
+ *      does; what has ended is still there to read.
+ *   5b. A tap the server refuses is put before him with "Tell his coach now", on both teams and once he is taken off. The
+ *      officer takes him off: off the screen, no way back on until she allows it, and then only by the director.
  *   6. His hours end with the phone in his hand: the names go, and nothing reads after.
  *
  *   pnpm build && node tools/run-smoke-api.mjs --browser browser-first-aid
@@ -227,7 +230,7 @@ try {
   await (await destByWord(o.page, "Safeguarding")).click(); await afterReads(o.page, 600);
   await shot(o.page, "2-officer-down", "first-aid-page-down");
   await tid(o.page, "first-aid-page-down").filter({ hasText: "Invented Second" }).locator('[data-testid="first-aid-page-off"]').click();
-  ok("she takes the second off, with one tap", await says(o.page, "first-aid-page-said", /Invented Second is off\. The school has been told/) && await until(async () => (await tid(o.page, "first-aid-page-down").count()) === 1), await text(tid(o.page, "first-aid-page")));
+  ok("she takes the second off, with one tap", await says(o.page, "first-aid-page-said", /Invented Second is off, and can't be put on again until you say so\. The school has been told/) && await until(async () => (await tid(o.page, "first-aid-page-down").count()) === 1), await text(tid(o.page, "first-aid-page")));
   ok("the school hears who is still down", (await q(`select body from notification where title = 'One first-aider now'`)).every((r) => /Invented Second was taken off by the safeguarding officer\. Invented Aider is still down as first-aider for /.test(r.body)) && /sarah/.test(await told("One first-aider now")), await told("One first-aider now"));
   await leave(o, "the officer"); await leave(d, "the director");
 
@@ -278,8 +281,12 @@ try {
   await tid(f.page, "aid-off-again").click();
   ok("off again is a step of its own", await until(async () => (await steps(JAMES)) === "off head back_on off") && (await tid(f.page, "aid-sentence").count()) === 1, await steps(JAMES));
   await tap("ambulance");
-  ok("an ambulance: nobody is told before the yes", /Tell his parents an ambulance was called\?/.test(await text(tid(f.page, "aid-ask-ambulance"))) && (await told("An ambulance was called", JAMES)) === "");
+  ok("an ambulance: the question says what the yes does, and nobody is told before it", /Record that an ambulance was called\? His parents, his coach and the school are told\./.test(await text(tid(f.page, "aid-ask-ambulance"))) && (await told("An ambulance was called", JAMES)) === "", await text(tid(f.page, "aid-ask-ambulance")));
   await shot(f.page, "3-ambulance-ask", "aid-ask-ambulance");
+  await tid(f.page, "aid-no-ambulance").click(); await afterReads(f.page, 400);
+  ok("no: nothing is recorded, and it says so", await says(f.page, "aid-none-ambulance", /Not recorded\. Nobody was told\./) && !/ambulance/.test(await steps(JAMES)) && (await told("An ambulance was called", JAMES)) === "", await text(tid(f.page, "aid-taps")));
+  await shot(f.page, "3-ambulance-no", "aid-taps");
+  await tap("ambulance");
   await tid(f.page, "aid-yes-ambulance").click();
   ok("then his mother, the coach, the manager, the physio and the director are, once", await until(async () => (await told("An ambulance was called", JAMES)).split(" ").length === 5), await told("An ambulance was called", JAMES));
   const ambulance = await told("An ambulance was called", JAMES);
@@ -344,15 +351,67 @@ try {
   for (const [title, who] of [["A knock to the head", "coach medical parent walk.manager"], ["Back on after a knock to the head", "coach medical parent sarah walk.manager"]])
     ok(`"${title}": each once`, (await told(title, PILLAY)) === who, await told(title, PILLAY));
   await leave(c, "the coach"); c = await coach();
-  await his(PILLAY).locator('[data-testid="hurt-mistake"]').click(); await his(PILLAY).locator('[data-testid="hurt-mistake-yes"]').click();
-  ok("the coach takes back the first-aider's word, that day", await until(async () => (await steps(PILLAY)) === "" && (await told("Not hurt: recorded by mistake", PILLAY)) === "parent"), `${await steps(PILLAY)} / ${await told("Not hurt: recorded by mistake", PILLAY)}`);
+  ok("the coach can't take back a knock another adult recorded, and is told whom to ask", await until(async () => /Invented Aider recorded a knock to the head, so you can't take this back\. If it is wrong, ask Invented Aider, the school's medical staff or the director of sport\./.test(await text(his(PILLAY).locator('[data-testid="hurt-held"]')))) && (await his(PILLAY).locator('[data-testid="hurt-mistake"]').count()) === 0, await text(his(PILLAY)));
+  await floors(c.page, "hurt-off", "the coach's, held"); await shot(c.page, "5-coach-held", `hurt-${PILLAY}`);
   await leave(c, "the coach");
+  const n = await as("medical@example.invalid"); await tid(n.page, "out-look").click();
+  const look = tid(n.page, `hurt-look-${PILLAY}`);
+  ok("the physio may", await until(async () => (await look.locator('[data-testid="hurt-step-back-off"]').count()) === 1 && (await look.locator('[data-testid="hurt-step-back-head"]').count()) === 1), await text(look));
+  await look.locator('[data-testid="hurt-step-back-off"]').click();
+  await floors(n.page, "hurt-look", "the physio's"); await shot(n.page, "5-physio-back", `hurt-look-${PILLAY}`);
+  await look.locator('[data-testid="hurt-step-back-yes"]').click();
+  ok("she takes the whole of it back, that day", await until(async () => (await steps(PILLAY)) === "" && (await told("Not hurt: recorded by mistake", PILLAY)) === "parent"), `${await steps(PILLAY)} / ${await told("Not hurt: recorded by mistake", PILLAY)}`);
+  await leave(n, "the physio"); c = await coach();
+  await tid(c.page, "hurt-past").locator("summary").click();
+  ok("what has ended is still there for the coach, step by step", await says(c.page, "hurt-past", /R Pillay[\s\S]*Recorded by mistake, and taken back\.[\s\S]*A knock to the head\. The first-aider, Invented Aider\./), await text(tid(c.page, "hurt-off")));
+  await floors(c.page, "hurt-past", "what has ended"); await shot(c.page, "5-past", "hurt-past");
+  await leave(c, "the coach");
+
+  group("5b. A tap that is refused, and the officer takes him off");
+  await back(); await boy("James Whitfield");
+  await f.ctx.setOffline(true);
+  await tap("hospital"); await tid(f.page, "aid-yes-hospital").click(); await back();
+  // The record is closed while he has no signal.
+  await q(`update hurt_off set ended_at = now(), ended_how = 'mistake', ended_by = (select id from app_user where email = 'coach@example.invalid') where player_id = $1 and match_id = $2`, [JAMES, M]);
+  await f.ctx.setOffline(false);
+  ok("refused, it is above both teams with his name, his coach's and the time", await says(f.page, "first-aid-not-saved", /Not saved: James Whitfield\s+Gone to hospital, \d\d:\d\d\s+Tell his coach now: C Hendricks\./, 40000) && await f.page.evaluate(() => { const at = (/** @type {string} */ id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? 0; return at("first-aid-not-saved") < at("first-aid-side-ours"); }), await text(tid(f.page, "first-aid-screen")));
+  ok("the foot counts it", await says(f.page, "first-aid-unsent", /1 not saved/), await text(tid(f.page, "first-aid-unsent")));
+  await floors(f.page, "first-aid-screen", "one not saved", 48); await shot(f.page, "5b-not-saved", "first-aid-screen", true);
+  await tid(f.page, "first-aid-leave-it").click();
+  ok("left, it goes", await until(async () => (await tid(f.page, "first-aid-not-saved").count()) === 0));
+  await boy("James Whitfield"); await f.ctx.setOffline(true);
+  await tid(f.page, "first-aid-off").click(); await tid(f.page, "first-aid-off-yes").click(); await tap("head");
+  o = await as("dso@example.invalid"); await (await destByWord(o.page, "Safeguarding")).click(); await afterReads(o.page, 600);
+  ok("the officer sees the one she took off before", await says(o.page, "first-aid-page-out", /Invented Second, on .+\. The school can't put this person on again this season unless you allow it\./), await text(tid(o.page, "first-aid-page")));
+  await tid(o.page, "first-aid-page-off").click();
+  ok("and takes him off", await until(async () => (await tid(o.page, "first-aid-page-out").count()) === 2) && (await tid(o.page, "first-aid-page-down").count()) === 0, await text(tid(o.page, "first-aid-page")));
+  await floors(o.page, "first-aid-page", "whom she took off"); await shot(o.page, "5b-officer-out", "first-aid-page-out");
+  await f.ctx.setOffline(false);
+  ok("his screen is shut, and what he tapped is on it: tell his coach", await says(f.page, "first-aid-shut", /You aren't down as first-aider for this match now/, 40000) && await says(f.page, "first-aid-not-saved", /Not saved: James Whitfield\s+Hurt, off, \d\d:\d\d\s+Knock to the head, \d\d:\d\d\s+Tell his coach now: C Hendricks\./, 40000) && await says(f.page, "first-aid-unsent", /2 not saved/), await text(tid(f.page, "first-aid-screen")));
+  await floors(f.page, "first-aid-screen", "shut, with two not saved", 48); await shot(f.page, "5b-shut", "first-aid-screen", true);
+  ok("the server wrote none of it, and no name is left on his phone", (await steps(JAMES)) === "" && await f.page.evaluate(() => !/Whitfield|Pillay|Mkhize|Botha/.test(JSON.stringify({ ...localStorage }))));
+  await back();
+  ok("nor does it go when he closes the screen", await says(f.page, "first-aid-door", /Not saved: a boy on your side[\s\S]*Tell his coach now\./) && await until(async () => (await tid(f.page, "first-aid-open").count()) === 0), await text(tid(f.page, "first-aid-door")));
+  await tid(f.page, "first-aid-again").click();
+  ok("tried again, it is refused again, and says so", await until(async () => (await tid(f.page, "first-aid-not-saved").count()) === 1 && (await steps(JAMES)) === ""));
+  await tid(f.page, "first-aid-leave-it").click();
+  const d2 = await as("sarah@example.invalid"); await atMatch(d2.page);
+  const again = async () => { await tid(d2.page, "first-aider-new").click(); await tid(d2.page, "first-aider-name").fill("Invented Aider"); await tid(d2.page, "first-aider-email").fill(AIDER); await tid(d2.page, "first-aider-adult").check(); await tid(d2.page, "first-aider-save").click(); await afterReads(d2.page, 400); };
+  await again();
+  ok("the director can't put him on again", await says(d2.page, "first-aiders-refused", /Invented Aider can't be put on as first-aider for this match\./), await text(tid(d2.page, "first-aiders")));
+  await tid(o.page, "first-aid-page-out").filter({ hasText: "Invented Aider" }).locator('[data-testid="first-aid-page-right"]').click();
+  ok("until the officer allows it", await says(o.page, "first-aid-page-said", /Invented Aider can be put on again\. The school has been told\./), await text(tid(o.page, "first-aid-page")));
+  await tid(d2.page, "first-aider-save").click();
+  ok("then she can, with the certificate already seen", await says(d2.page, "first-aiders-done", /Invented Aider is down as first-aider/), await text(tid(d2.page, "first-aiders")));
+  await leave(o, "the officer"); await leave(d2, "the director"); await leave(f, "the first-aider"); f = await aider();
+  await tid(f.page, "first-aid-open").click(); await tid(f.page, "first-aid-understood").click();
+  ok("and his screen opens again", await says(f.page, "first-aid-side-ours", /James Whitfield/), await text(tid(f.page, "first-aid-screen")));
 
   group("6. His hours end");
   ok("still nothing on his phone that it shouldn't have", (await seen()).length === 0, (await seen()).join(" "));
-  await tid(f.page, "first-aid-back").click(); await tid(f.page, "first-aid-back").click();
+  await back();
   // Three hours of a T20 and two after it, less nine seconds.
-  await setMatch(new Date(Date.now() - 5 * 3600e3 + 9000)); await q(`update match_first_aider set for_day = (select sa_date(starts_at) from match where id = match_id)`);
+  await setMatch(new Date(Date.now() - 5 * 3600e3 + 9000)); await q(`update match_first_aider set put_on_at = now() - interval '1 day', for_day = (select sa_date(starts_at) from match where id = match_id)`);
   await tid(f.page, "first-aid-open").click();
   ok("open, with the names", await says(f.page, "first-aid-side-ours", /James Whitfield/, 5000));
   ok("they end with the phone in his hand", await says(f.page, "first-aid-shut", /Your first-aid duty for this match has ended\. Thank you\./, 15000) && !/Whitfield|Pillay|Mkhize/.test(await text(tid(f.page, "first-aid-screen"))), await text(tid(f.page, "first-aid-screen")));
