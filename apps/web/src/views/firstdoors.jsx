@@ -42,9 +42,9 @@ const Block = ({ title, testid, children }) => (
 );
 
 /**
- * @param {{ role: string, matches: any[], matchesRead: any, day: string, decided?: string | null, onNav: (page: string, section?: string | null) => void }} p
+ * @param {{ role: string, matches: any[], matchesRead: any, day: string, decided?: string | null, onNav: (page: string, section?: string | null) => void, onOpenPlayer?: ((id: string) => void) | null }} p
  */
-export function FirstDoors({ role, matches, matchesRead, day, decided = null, onNav }) {
+export function FirstDoors({ role, matches, matchesRead, day, decided = null, onNav, onOpenPlayer = null }) {
   const held = heldRoles().length ? heldRoles() : [role];
   const reach = useNav(role);
   const doors = doorsOf(held);
@@ -55,7 +55,7 @@ export function FirstDoors({ role, matches, matchesRead, day, decided = null, on
       {has("report", "news") && <Report role={role} matches={finishedToday(matches, day, decided)} day={day} onNav={onNav}/>}
       {has("boards", "sponsors") && <Boards role={role} onNav={onNav}/>}
       {has("selection", "selection") && <Selectors onNav={onNav}/>}
-      {has("enquiry", "profiles") && <OneBoy role={role} onNav={onNav}/>}
+      {has("enquiry", "profiles") && <OneBoy role={role} onOpen={onOpenPlayer ?? (() => onNav("profiles"))}/>}
       {doors.includes("finance") && (
         <Block title="Your work here" testid="door-finance"><p style={words()}>There is no screen for invoices yet, so nothing is waiting for you here.</p></Block>
       )}
@@ -150,7 +150,7 @@ function Selectors({ onNav }) {
 }
 
 /** Somebody shown one boy: the boy, by the name his own read gives. */
-function OneBoy({ role, onNav }) {
+function OneBoy({ role, onOpen }) {
   const boys = useLive("players", role);
   const read = readState(boys, { what: "the player" });
   if (read.state === "loading") return null;
@@ -158,7 +158,7 @@ function OneBoy({ role, onNav }) {
   return (
     <Block title="Who you asked about" testid="door-enquiry">
       {boys.rows.length
-        ? boys.rows.slice(0, 3).map((p) => <Row key={p.id} testid={`enquiry-open-${p.id}`} fact={p.name} under="You may read his page while the school allows it." label="Open" go={() => onNav("profiles")}/>)
+        ? boys.rows.slice(0, 3).map((p) => <Row key={p.id} testid={`enquiry-open-${p.id}`} fact={p.name} under="You may read his page while the school allows it." label="Open" go={() => onOpen(p.id)}/>)
         : <p style={words()}>Nobody is open to you now. Ask the school&apos;s office if you still need to read a player&apos;s page.</p>}
     </Block>
   );

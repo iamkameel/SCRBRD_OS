@@ -536,7 +536,7 @@ function FanNews({ role, nonce, onNav }) {
   );
 }
 
-function DashboardView({ role, onNav, onOpenScorer }) {
+function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal, same as the KPI dashboard this replaces.
   //
@@ -709,7 +709,7 @@ function DashboardView({ role, onNav, onOpenScorer }) {
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
         {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} onNav={onNav}/></div></Suspense>}
       </>}
-      doors={led ? { noNext: leagueOnly, drawn: <Suspense fallback={null}><FirstDoors role={role} matches={MATCHES} matchesRead={matchesRead} day={dateStr(today)} onNav={onNav}
+      doors={led ? { noNext: leagueOnly, drawn: <Suspense fallback={null}><FirstDoors role={role} matches={MATCHES} matchesRead={matchesRead} day={dateStr(today)} onNav={onNav} onOpenPlayer={onOpenPlayer}
         decided={liveMatch && decidedOn(liveMatch, liveInnings?.length ? { innings: liveInnings, result: liveScore.result, conditions: liveScore.conditions } : null) ? liveMatch.id : null}/></Suspense> } : null}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}

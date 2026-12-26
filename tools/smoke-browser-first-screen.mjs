@@ -153,7 +153,7 @@ try {
   });
   await job("enquirer", "opens the boy he asked about", async (page) => {
     await tap(`#enquiry-open-${PILLAY}`);
-    ok("his page is open", await until(async () => /R Pillay/.test(await text(page)) && (await tid(page, "os-main").getAttribute("data-page")) === "profiles"), await text(page));
+    ok("his page is open", await until(async () => /R Pillay/.test(await text(page)) && !/Select a Profile/.test(await text(page)) && page.url().endsWith(`/players/${PILLAY}`)), await text(page));
   });
   await job("finance", "is told there is no screen yet", async () => { await shows("in one line", /There is no screen for invoices yet/); });
   await job("scout", "is told there is no screen yet", async () => { await shows("in one line", /There is no screen for scouting yet/); });
@@ -183,9 +183,9 @@ try {
   await job("office", "finds the first thing to chase", async (page) => {
     await tap("School");
     await until(async () => (await tid(page, "clearance-register").count()) > 0);
-    const r = await reachOf(page, '[data-testid="clearance-register"]');
-    console.log(`  · the page is ${r.tall} px long; the register starts at ${r.at}`);
-    ok("office: the clearances to chase start on the first screen", r.at != null && r.at < 844, JSON.stringify(r));
+    const r = await reachOf(page, '[data-testid^="clearance-check-"]');
+    console.log(`  · the page is ${r.tall} px long; the first thing to chase is at ${r.at}`);
+    ok("office: the first missing check is on the first screen", r.at != null && r.at < 844, JSON.stringify(r));
   });
 } catch (e) { threw = e; }
 await finish(threw);
