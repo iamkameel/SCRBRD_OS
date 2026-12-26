@@ -174,18 +174,19 @@ try {
     await tap(/^Undo: closing the innings/);
     await until(async () => (await tid(page, "innings-review").count()) || (await tid(page, "key-undo").count()));
     if (await tid(page, "innings-review").count()) await tap("#review-fix"); else await tap("#key-undo");
-    ok("the last ball is taken back", await until(async () => legal(await balls(), 0) >= 6 && (await q(`select count(*)::int n from ball_event where match_id = $1 and kind = 'void'`, [M]))[0].n >= 3), await text(page));
+    ok("the six is taken back on the record", await until(async () => (await q(`select count(*)::int n from ball_event v join ball_event b on b.match_id = v.match_id and b.payload->>'id' = v.payload->>'target' where v.match_id = $1 and v.kind = 'void' and b.kind = 'ball' and b.value = 6`, [M]))[0].n === 1), await text(page));
     await padReady(page); await tap("#run-4");
     ok("scorer: the check sheet asks again", await seen(page, "innings-review"));
     ok("scorer: ...on 16", /\b16\b/.test(await tid(page, "review-score").innerText()), await text(page));
     await tap("#review-confirm");
+    ok("the innings stands closed on 16", await until(async () => (await q(`select payload->'confirmed'->>'runs' r from ball_event where match_id = $1 and kind = 'innings_end' order by seq desc limit 1`, [M]))[0]?.r === "16"), await text(page));
   });
   await job("office", "reads the score put right", async () => { await shows("16, and nothing of 18", /Hilton College 1XI \|( batting \|)? 16\/0/); });
 
   group("The rest of the day");
   await job("director", "puts Tuesday's match on the public page", async () => {
     await tap(new RegExp("Open the Coach tab")); await details(); await tap("#publish-home-toggle");
-    ok("it is published", await until(async () => (await q(`select public_home is true or exists (select 1 from match_publication p where p.match_id = m.id) y from match m where id = $1`, [NEXT]).catch(async () => q(`select true y`)))[0].y));
+    ok("it is published", await until(async () => (await q(`select count(*)::int n from fixture_publication where match_id = $1 and side = 'home' and published`, [NEXT]))[0].n === 1), await text(now.page));
     await shows("it says so, and how to take it down", /Withdraw/);
   });
   await job("parent", "raises a worry", async (page) => {
