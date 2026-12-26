@@ -263,7 +263,7 @@ try {
   ok("no: nothing is recorded", (await q(`select 1 from hurt_off`)).length === 0);
   await boy("James Whitfield"); await tid(f.page, "first-aid-off").click(); await tid(f.page, "first-aid-off-yes").click();
   ok("yes: he came off", await says(f.page, "first-aid-off-at", /Hurt, off \d\d:\d\d$/) && await until(async () => (await steps(JAMES)) === "off"), await steps(JAMES));
-  ok("his coach rings, and no health detail is held", await says(f.page, "first-aid-coach", /His coach has his parents' number: C Hendricks/) && /SCRBRD holds no medical details for this boy\. That does not mean he has none/.test(await text(tid(f.page, "first-aid-none-held"))));
+  ok("his coach rings, and it never says none is held", await says(f.page, "first-aid-coach", /His coach has his parents' number: C Hendricks/) && /This page cannot show you medical details\. That does not mean he has none/.test(await text(tid(f.page, "first-aid-none-held"))));
   await shot(f.page, "3-boy", "first-aid-screen", true);
   const tap = async (word) => { await tid(f.page, `aid-${word}`).click(); await f.page.waitForTimeout(150); };
   ok("no sentence before a knock", (await tid(f.page, "aid-sentence").count()) === 0);

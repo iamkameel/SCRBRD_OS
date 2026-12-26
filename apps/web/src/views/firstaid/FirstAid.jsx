@@ -173,7 +173,7 @@ function FirstAidScreen({ who, duty, onClose }) {
                       <>
                         {down.parentsTold === false && <p role="alert" data-testid="first-aid-nobody-told" style={{ ...p(), fontWeight: 700, color: T.semantic.criticalText }}>His parents have not been told by SCRBRD. His coach must ring them.</p>}
                         <p data-testid="first-aid-coach" style={p()}>{side.coach ? `His coach has his parents' number: ${side.coach}.` : "His coach has his parents' number."}</p>
-                        <p data-testid="first-aid-none-held" style={p()}><strong>SCRBRD holds no medical details for this boy.</strong> That does not mean he has none. Ask him, his coach or his parent.</p>
+                        <p data-testid="first-aid-none-held" style={p()}><strong>This page cannot show you medical details.</strong> That does not mean he has none. Ask him, his coach or his parent.</p>
                         <AidTaps who={who} matchId={matchId} boy={{ playerId: boy.id, name: his.name }} steps={down.steps} sentence={sheet.sentence} kept={kept}/>
                         {off?.mayUndo && down.steps[0].id === off.id && <NotHurt name={his.name} onYes={() => { keepUndo(who, { matchId, playerId: boy.id, step: off.id }, Date.now()); void sendHurtSoon(); setBoy(null); }}/>}
                       </>
