@@ -20,7 +20,7 @@ export function sameNameSaid(e, name) {
   const say = Object.hasOwn(SAID, e?.code ?? "") ? SAID[e.code] : null;
   if (!say) return null;
   const others = (Array.isArray(e.data?.others) ? e.data.others : []).map((/** @type {any} */ o) => [
-    o.teamCode ? `In ${o.teamCode}` : o.left ? "Has left the school" : "In no side",
+    o.joinedInto ? `Joined into ${o.joinedInto}. Use that record` : o.teamCode ? `In ${o.teamCode}` : o.left ? "Has left the school" : "In no side",
     o.squadNo != null ? `no. ${o.squadNo}` : null, o.bornYear != null ? `born in ${o.bornYear}` : null].filter(Boolean).join(", "));
   return { ask: e.code === "same_name", text: say(name), others };
 }

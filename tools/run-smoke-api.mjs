@@ -226,6 +226,8 @@ const WALKS = [
   "injury",
   // Hurt, off the field (db/226): the coach's word, who reads it, his parents, and how it ends.
   "hurt",
+  // What SCRBRD asks by itself (db/238): on the server's own clock, each reader's list, and the numbers on file locked.
+  "asks",
   // SCRBRD-110 phase 0 (db/62): the guardian link past eighteen — open while
   // he is at school, ended when he leaves — and option C for the public name.
   "link18",
@@ -390,6 +392,8 @@ const WALKS = [
   // db/232: the command that seals the numbers on file and rotates their keys
   // (tools/identity-numbers.mjs), run as the lead runs it with keys made then.
   "identity-keys",
+  // Two records of one boy (db/236): every refusal over HTTP, and the one way through.
+  "record-joins",
 ];
 
 // Walks that drive a real browser AND need a database. They need two things
@@ -431,6 +435,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-hurt-told",
   // A first-aider for one match (db/239): the officer's page, the keeper's part, his own screen with and without signal, the end of his hours.
   "browser-first-aid",
+  // The same on a phone at 390: the parent, the office, the physio, the director and the owner.
+  "browser-asks",
   // Team invite links (INVITE_LINKS.md): the share screen, the join page, the coach's confirm, the office's decline.
   "browser-invite",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
@@ -668,6 +674,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // on Today (Q7); the team, player and ground addresses (Q11); the director's
   // first Needs you row lands on the fix.
   "browser-homes",
+  // The phone's Menu (Kameel, 26 Dec 2026): the owner, a coach who is a parent, a pupil who scores, a scorer and a
+  // parent at 393 with text at 100 and 130 per cent and at 320: a place the dock does not show, light and dark, shown
+  // as one role and back with what waits under the others counted, Raise a concern in two taps, and signing out.
+  "browser-menu",
   // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
   // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
   // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
@@ -700,6 +710,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // Identity numbers (db/232): the office at 390 adds a boy with one, is refused a second record under it, and
   // without the keys still adds a boy.
   "browser-identity-number",
+  // Two records of one boy (db/236): one of the office asks, another decides, both undo it and one sorts, at 390.
+  "browser-join-records",
   // Which boys board, and where (BOARDING_HOUSE.md slice 1, db/233): the office at 390, his parent, not his coach, and off.
   "browser-boarding",
   // Playing conditions, phase 1 (db/61, SCRBRD-114): a fixture arranged in a
@@ -1013,7 +1025,10 @@ const WEIGHTS = {
   // Not yet measured on CI: about 90 s locally (26 Dec 2026), seven sign-ins and half an over.
   "browser-hurt-told": 130,
   "browser-first-aid": 200,
+  // Not yet measured on CI: about 60 s locally (26 Dec 2026), six sign-ins.
+  "browser-asks": 110,
   "browser-identity-number": 90,
+  "browser-join-records": 90,
   "browser-boarding": 340,
   // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
   "browser-team-page": 150,

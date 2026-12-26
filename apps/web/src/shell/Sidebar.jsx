@@ -2,16 +2,18 @@ import pkg from "../../package.json";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
 import { NAV_META, ROLES, groupNav } from "../design/roles.js";
 import { useMenuItems } from "../lib/homeNav.js";
+import { signedIn } from "../lib/api.js";
 import { D, T, inkOn, px } from "../design/tokens.js";
 import { invitationsWords } from "../lib/invitationCount.js";
 import { SportSwitcher } from "./MobileNav.jsx";
 import { LockNow } from "../ui/lockNow.jsx";
+import { LookAndRole } from "./HeaderMenu.jsx";
 import { Icon } from "../ui/icons.jsx";
 
 // ══════════════════════════════════════════════════════
 //  SIDEBAR
 // ══════════════════════════════════════════════════════
-function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites = 0, userName, onSignOut, persona = null, home = "dashboard" }) {
+function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites = 0, userName, onSignOut, persona = null, home = "dashboard", onShow = () => {} }) {
   // The role's destinations, narrowed by the modules this school has on.
   // Narrowed only — useMenuItems() (useNav, with each home drawn once) cannot add a destination the role did not hold.
   // `active` is the open page; the entry lit is its home's (design/homes.js entryFor).
@@ -135,8 +137,8 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
           session still standing. */}
       <div style={{borderTop:`1px solid ${D.border}`,padding:collapsed?"8px 0":"10px 10px"}}>
         {/* The person's name opens their Settings (DESIGN_DIRECTION §2.1): at this width the rail holds the name and
-            the way out, and the header does not repeat them. On a phone the same two are the header's name and its
-            short sheet (AppHeader.jsx). `nav-settings` is a destination, like the menu's entries above. */}
+            the way out, and the header does not repeat them. On a phone the same two are in the Menu
+            (HeaderMenu.jsx). `nav-settings` is a destination, like the menu's entries above. */}
         <button onClick={()=>onNav("settings")} className="pressBtn os-state" data-testid="nav-settings"
           aria-label={`${userName || rc.label}: Settings`} aria-current={active==="settings"?"page":undefined} data-selected={active==="settings"}
           style={{
@@ -157,6 +159,11 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
           )}
           {!collapsed&&<span aria-hidden="true" style={{display:"flex",fontSize:"14px",color:T.content.tertiary,flexShrink:0}}><Icon name="settings"/></span>}
         </button>
+        {/* Light or dark, and which of his roles SCRBRD is shown as: what the Menu offers on a phone. */}
+        <LookAndRole collapsed={collapsed} onWiden={onToggle} onShow={onShow} demo={!signedIn()} style={{
+          width:collapsed?"100%":"calc(100% - 4px)", margin:collapsed?"0 0 6px":"0 2px 6px", minHeight:px(T.floor.target), padding:collapsed?"12px 0":"8px 10px",
+          display:"flex", alignItems:"center", justifyContent:collapsed?"center":"flex-start", gap:"10px", background:"transparent", border:`1px solid ${D.border}`,
+          borderRadius:T.radius.md, cursor:"pointer", textAlign:"left", fontFamily:T.type.body, fontSize:"12px", color:T.content.secondary }}/>
         {/* While the second sign-in step is passed, and only then. */}
         <LockNow short={collapsed} style={{
           width:collapsed?"100%":"calc(100% - 4px)", margin:collapsed?"0 0 6px":"0 2px 6px", minHeight:px(T.floor.target), padding:collapsed?"12px 0":"8px 10px",

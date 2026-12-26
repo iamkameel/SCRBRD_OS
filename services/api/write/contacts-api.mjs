@@ -90,6 +90,16 @@ export function contactRoutes({ pool, secret }) {
         // reach is the disclosure.
         return { retired: rowCount };
       })),
+
+    // POST /api/players/:id/emergency-contacts/checked — a parent's link has ended, and the office has looked at his list (db/238).
+    checked: handle(async (req) => {
+      const id = String(req.params.id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error("not_found"), { status: 404 });
+      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+        (await client.query(`select ok, reason from contacts_checked($1::uuid)`, [id])).rows[0]);
+      if (!r?.ok) throw Object.assign(new Error(r?.reason ?? "not_permitted"), { status: 403 });
+      return { checked: true };
+    }),
   };
 }
 

@@ -21,7 +21,8 @@ import { humanDate, humanDay } from "./format.js";
 import { asksIfHurt, confirmsResult } from "./notifications.js";
 import { profile } from "./session.js";
 import { requestResult } from "./cockpitNav.js";
-import { requestFix } from "./fixNote.js";
+import { askLink } from "./asks.js";
+import { fixFor, requestFix } from "./fixNote.js";
 import { doorTo, fixtureDoorTo } from "./family.js";
 
 // ── Day groups ───────────────────────────────────────────────────────
@@ -113,7 +114,7 @@ export function schoolOf(rows, names) {
 // ── The subject ──────────────────────────────────────────────────────
 
 /**
- * @typedef {{ to: string, words: string, match?: string, child?: string | null, door?: { child: string, panel: string }, find?: string }} SubjectLink
+ * @typedef {{ to: string, words: string, match?: string, child?: string | null, door?: { child: string, panel: string }, find?: string, fix?: string }} SubjectLink
  * @typedef {{ persona: "family" | "pupil" | null, nav: string[], kids?: { id: string }[], self?: string | null }} Reader
  */
 
@@ -143,6 +144,9 @@ export function schoolOf(rows, names) {
 export function subjectLink(n, { persona, nav, kids = [], self = null }) {
   if (!n || !n.subjectKind || !n.subjectId) return null;
   if (n.retracts || n.type === "safeguarding" || confirmsResult(n) || asksIfHurt(n)) return null;
+  // What SCRBRD asked for by itself (db/238): the page that settles it.
+  const ask = askLink(n, { persona, nav });
+  if (ask) return ask;
   const has = (/** @type {string} */ k) => (nav ?? []).includes(k);
   const kind = n.subjectKind;
   if (persona === "family") {
@@ -180,5 +184,7 @@ export function followSubject(link, onNav) {
   if ((link.to === "fixtures" || link.to === "mymatches") && link.match) fixtureDoorTo(link.match, link.child ?? null);
   if (link.door) doorTo(link.door.child, link.door.panel);
   if (link.find) requestFix({ page: link.to, find: [link.find] });
+  const fix = link.fix ? fixFor(link.fix) : null;
+  if (fix) requestFix(fix);
   onNav(link.to);
 }

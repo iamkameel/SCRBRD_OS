@@ -1,3 +1,4 @@
+import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
@@ -200,11 +201,12 @@ function CompetitionsView({ role, homeBar = null }) {
               {MATCHES.filter(m=>(m.competitionId ?? m.competition)===comp.id).map(m=>(
                 <Card key={m.id} sx={{padding:"12px 16px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
-                    <StatusDot status={m.status}/>
+                    <StatusDot status={kindOf(m)==="completed"?"complete":m.status}/>
                     <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,flexShrink:0}}>{humanDay(m.date)}</span>
                     <span style={{flex:1,fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textPrimary}}>{sidesLine(m)}</span>
                     {m.result&&<span style={{fontFamily:D.body,fontSize:"12px",color:m.result.includes("Hilton")?D.emerald:D.rose}}>{m.result}</span>}
-                    {m.status==="upcoming"&&<Badge color={D.sky}>upcoming</Badge>}
+                    {m.status==="upcoming"&&kindOf(m)==="upcoming"&&<Badge color={D.sky}>upcoming</Badge>}
+                    {pastOf(m)&&<span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{PAST_WORDS[pastOf(m)].state}</span>}
                   </div>
                 </Card>
               ))}

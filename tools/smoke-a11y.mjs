@@ -1850,7 +1850,7 @@ async function scorerHomeWalk(theme) {
     }));
     const lg = page.locator("button:not([disabled])", { hasText: /Get Started|Log In/ }).first();
     if (await lg.count()) { await lg.click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(500); }
-    // The demonstration's sign-in has no scorer; its role list does, under the name on a phone (DESIGN_DIRECTION §2.1).
+    // The demonstration's sign-in has no scorer; its role list does, in the Menu on a phone.
     await page.locator("button:not([disabled])", { hasText: "Head Coach" }).first().click({ timeout: 4000 }).catch(() => {});
     await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 }).catch(() => {});
     await page.waitForSelector('[data-testid="header-account"]', { timeout: 8000 }).catch(() => {});
@@ -1880,7 +1880,7 @@ async function scorerHomeWalk(theme) {
 /**
  * I32: THE STAFF SHELL ON A NARROW PHONE — what a coach or a scorer holds on match day, at the width in NARROW. The
  * demonstration's Head Coach, on the whole page (the bar at the top and the bar at the bottom included, which the
- * region-scoped walks leave out): the Dashboard, the More drawer, the name's sheet with the demonstration's roles, and the search sheet, each opened by
+ * region-scoped walks leave out): the Dashboard, the More drawer, the Menu with the demonstration's roles, and the search sheet, each opened by
  * keyboard and closed by Escape with focus back on what opened it, then the Match Centre list and a fixture's own
  * view. Held to narrowAudit's lists by measure().
  */
@@ -1921,8 +1921,8 @@ async function narrowStaffWalk(theme) {
     await measure(page, theme, "staffdash");
     // A coach's menu is his four homes, all on the bar, with no More (EXPERIENCE_PASS §1.2, Q1).
     ok(`${T_} @${W}: the coach's bar has no More`, await tid("mnav-more").count() === 0);
-    // The name's short sheet (DESIGN_DIRECTION §2.1): Settings, Sign out, and the demonstration's roles under them.
-    await overlay("header-account", '[role="menu"]', "staffrolemenu", "the name's sheet");
+    // The Menu: the homes, light or dark, Settings, Sign out, and the demonstration's roles under them.
+    await overlay("header-account", '[role="menu"]', "staffrolemenu", "the Menu");
     await overlay("topbar-search", '[role="dialog"][aria-label="Search"]', "staffsearch", "search");
 
     // The KPI tiles (ui/primitives.jsx's KPICard: Injuries, Logistics): a label, a figure and a note, each 12px at the least,
@@ -2265,15 +2265,15 @@ async function walk(theme) {
     const onTab = await focusNow();
     await page.waitForTimeout(2500);
     ok("a background refresh of the data moves nothing: focus is where the person left it",
-       /^(radio:System|tab:Me)$/.test(onTab) && (await focusNow()) === onTab, onTab);
+       /^(radio:Same as my phone|tab:Me)$/.test(onTab) && (await focusNow()) === onTab, onTab);
     ok("...and says nothing more", await announcer.textContent() === "Settings, page loaded");
     const settingsChoice = await page.evaluate(() => {
       const g = document.querySelector('[data-testid="theme-choice"]');
       return g ? { role: g.getAttribute("role"), radios: [...g.querySelectorAll('[role="radio"]')].map((b) => [b.textContent.trim(), b.getAttribute("aria-checked")]) } : null;
     });
-    ok("Settings offers System, Daylight and Floodlit as one radiogroup",
-       settingsChoice?.role === "radiogroup" && settingsChoice.radios.map((r) => r[0]).join() === "System,Daylight,Floodlit", JSON.stringify(settingsChoice));
-    ok("...with System chosen on a device that has chosen nothing", settingsChoice?.radios.find((r) => r[0] === "System")?.[1] === "true");
+    ok("Settings offers light, dark and the phone's own as one radiogroup",
+       settingsChoice?.role === "radiogroup" && settingsChoice.radios.map((r) => r[0]).join() === "Light (Daylight),Dark (Floodlit),Same as my phone", JSON.stringify(settingsChoice));
+    ok("...with the phone's own chosen on a device that has chosen nothing", settingsChoice?.radios.find((r) => r[0] === "Same as my phone")?.[1] === "true");
 
     await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
     // The menu word is Matches now (EXPERIENCE_PASS Q4).
@@ -2531,7 +2531,7 @@ async function walk(theme) {
       checked: document.querySelector('[data-testid="pad-theme-choice"] [aria-checked="true"]')?.textContent.trim(),
     }));
     ok(`choosing ${other} on the pad overrides the device (${scheme})`, afterOverride.theme === other, JSON.stringify(afterOverride));
-    ok("...is the checked choice", afterOverride.checked?.toLowerCase() === other);
+    ok("...is the checked choice", afterOverride.checked?.toLowerCase().includes(other));
     ok("...is stored on this device", afterOverride.stored === other);
     ok("...and the browser's theme-color follows", afterOverride.meta === (other === "daylight" ? DAYLIGHT_CANVAS : FLOODLIT_CANVAS));
     await page.keyboard.press("Escape");

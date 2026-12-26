@@ -4,7 +4,7 @@ import { api, readShared, signedIn } from "../../lib/api.js";
 import { conditionsState, isMatchDay, withSwitches } from "../../lib/cockpit.js";
 import { useFeatures } from "../../lib/features.js";
 import { readOnce, readQuery } from "../../lib/live.js";
-import { chooseSchoolFixtures, fixtureRows, groupByDay, headerOf, isQueueReader, liftExceptionRows, officeReader, officeRows, resultRows, resultsReader } from "../../lib/queue.js";
+import { chooseSchoolFixtures, fixtureRows, groupByDay, headerOf, isQueueReader, liftExceptionRows, officeReader, officeRows, pastRows, resultRows, resultsReader } from "../../lib/queue.js";
 import { isForbidden, isModuleOff } from "../../lib/readState.js";
 import { nominationRows } from "../../lib/nomination.js";
 import { reviewRows } from "../../lib/potm.js";
@@ -268,11 +268,17 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
       : { loading: true, rows: [], unread: [], open: 0, failed: 0 }),
   })), [offices, office, terms, now]);
 
+  // The matches whose day has gone by with no result, for whoever may put them right. From the fixtures already read.
+  const past = useMemo(() => {
+    const p = pastRows({ matches, assignments, now, shown: new Set((results?.rows ?? []).map((r) => String(r.action?.matchId))) });
+    return p.rows.length && !results?.loading ? p : null;
+  }, [matches, assignments, now, results]);
+
   const header = useMemo(() => {
-    const lists = [...officeLists, ...(results ? [results] : []), ...(potm ? [potm] : [])];
+    const lists = [...officeLists, ...(results ? [results] : []), ...(potm ? [potm] : []), ...(past ? [past] : [])];
     const h = headerOf(groups, /** @type {any} */ (lists));
     return { ...h, loading: h.loading + officeLists.filter((o) => o.loading).length + (results?.loading ? 1 : 0) + (potm?.loading ? 1 : 0) };
-  }, [groups, officeLists, results, potm]);
+  }, [groups, officeLists, results, potm, past]);
 
   return {
     /** Fixtures in the window, grouped by day then team. */
@@ -293,6 +299,8 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
     retryResults: () => setResultsAgain((n) => n + 1),
     /** RECOGNITION R7 and R10: the captain's nominations to decide and the corrected awards to review, or null for a reader who decides none. */
     potm,
+    /** The matches whose day has gone by with no result, or null for none. */
+    past,
     retryPotm: () => setPotmAgain((n) => n + 1),
     lifts,
     checkLifts,

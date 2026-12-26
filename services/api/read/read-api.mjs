@@ -485,6 +485,9 @@ export const READ_QUERIES = {
                   -- SCORER_MISSING D5 (db/195): an hour after the start, no ball
                   -- and no pen: "No live score for this match". Never why.
                   match_no_live_score(m.id) as no_live_score,
+                  -- When its last ball arrived, for a match in play alone: one that ran past midnight is still
+                  -- live while balls come (lib/matchDay.js). Under ball_event's own policy: null to a reader without it.
+                  case when m.status = 'live' then (select max(b.server_ts) from ball_event b where b.match_id = m.id) end as last_ball_at,
                   -- The ground's two named ends (db/67), both or neither.
                   g.end_a_name as ground_end_a, g.end_b_name as ground_end_b
              from match m
@@ -576,6 +579,10 @@ export const READ_QUERIES = {
                   (injury_left_on(player_id, school_id) is not null) as left_school, false as hurt
              from injury_masked
             where coalesce(phase <> 'cleared', restricted, false)
+              and id not in (select s.injury_id from player_join_stops() s where s.away)
+            union all
+           -- What his other record holds, where the two are one boy (db/236).
+           select s.player_id, s.school_id, s.rtw_date, false, false from player_join_stops() s where s.is_open and not s.away
             union all
            select h.player_id, h.school_id, null, false, true from hurt_off_now() h
             order by 1, 3`,
@@ -2248,7 +2255,9 @@ export const READ_QUERIES = {
                          and app_can('medical.status.read', p.school_id, p.team_code, p.id,
                                      '00000000-0000-0000-0000-000000000000'::uuid)
                         then exists (select 1 from injury_masked i
-                                      where i.player_id = p.id and i.restricted)
+                                      where i.player_id = p.id and i.restricted
+                                        and i.id not in (select s.injury_id from player_join_stops() s where s.away))
+                             or p.id in (select s.player_id from player_join_stops() s where s.restricted and not s.away)
                              or p.id in (select h.player_id from hurt_off_now() h)
                    end)                 as clinically_restricted,
                   -- He came off hurt and has not been looked at (db/226): "can't be picked yet", to the same reader.
@@ -3065,6 +3074,10 @@ export const READ_QUERIES = {
                          bool_or(i.hurt)                                    as hurt
                     -- And a boy who came off hurt and has not been looked at (db/226), to the same readers.
                     from (select player_id, restricted, rtw_date, false as hurt from injury_masked
+                           where id not in (select s.injury_id from player_join_stops() s where s.away)
+                          union all
+                          -- What his other record holds, where the two are one boy (db/236).
+                          select player_id, restricted, rtw_date, false from player_join_stops() where not away
                           union all
                           select player_id, true, null, true from hurt_off_now()) i
                    where my_feature_enabled('injuries')
@@ -4371,6 +4384,16 @@ export const READ_QUERIES = {
    */
   my_terms_due: {
     text: `select link_id, player_id, full_name, school_id, school_name from my_terms_due()`,
+  },
+
+  /*
+   * WHAT SCRBRD IS ASKING THE READER FOR (db/238): worked out as it is read, so
+   * a thing done is gone from it. Each row is a kind, how many, by when, and the
+   * children it is about: his own, himself, or those whose record he keeps. Nothing
+   * medical is in it (GA-I19 D5), and no number.
+   */
+  asks_mine: {
+    text: `select kind, school_id, school_name, why, n, due_on::text as due_on, overdue, asked_at, children from asks_mine()`,
   },
 
   /*

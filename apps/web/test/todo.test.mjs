@@ -185,8 +185,8 @@ group("What this module says: counts and the names of reads, never a reason, nev
   ok("the card makes no write: no POST, no useLive of its own", !/method:\s*"POST"|useLive\(/.test(card));
   ok(`its routes are the fixture's lifts, her lifts' request counts, the public-name answer and whether his own sign-in waits (${paths.join(" ")})`,
      paths.length === 4 && paths.every((p) => ["/api/matches/" + D + "{id}/lifts", "/api/lifts/requests-mine", "/api/players/" + D + "{child.id}/public-name", "/api/players/" + D + "{child.id}/own-signin"].includes(p)), paths);
-  ok(`its reads are the answers, the consents and the COUNT of numbers (${reads.join(" ")})`,
-     reads.sort().join() === "availability,consents,emergency_contact_count", reads);
+  ok(`its reads are the answers, the consents, the COUNT of numbers and what SCRBRD asks (${reads.join(" ")})`,
+     reads.sort().join() === "asks_mine,availability,consents,emergency_contact_count", reads);
   ok("it never asks for a contact, a passenger's name or the driver's number (the logged doors)",
      !/emergency_contacts"|\/passengers|\/contacts|lifts\/day/.test(card));
   ok("no 'done', 'ready', 'complete', 'cleared' and no percentage in what it can say", !/["'`][^"'`]*\b(done|ready|cleared|complete|all clear|resolved)\b[^"'`]*["'`]|%/i.test(code.replace(/\/\/.*$/gm, "")), code.match(/["'`][^"'`]*\b(done|ready|cleared|complete)\b[^"'`]*["'`]/i)?.[0]);
