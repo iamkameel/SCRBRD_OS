@@ -92,19 +92,20 @@ group("C. A bad date of birth");
 
 group("D. The age group against the birth date (birth_age_group)");
 {
-  ok("thirteen on 1 January is U13", birthAgeGroup("2013-01-01", ON) === "U13");
-  ok("...a day younger is U12", birthAgeGroup("2013-01-02", ON) === "U12");
-  ok("nine and under is U9", birthAgeGroup("2018-05-05", ON) === "U9");
+  ok("thirteen that very day is U13, with his birth year", birthAgeGroup("2013-01-01", ON) === "U13");
+  ok("...and so is the boy born the day after", birthAgeGroup("2013-01-02", ON) === "U13" && birthAgeGroup("2012-12-31", ON) === "U14");
+  ok("sixteen is U17", birthAgeGroup("2009-01-02", ON) === "U17");
+  ok("eight and under is U9", birthAgeGroup("2018-05-05", ON) === "U9");
   ok("seventeen is open", birthAgeGroup("2009-01-01", ON) === "open");
   const r = run({ players: [P_HEAD,
-    prow("Fake Toobig", "U14A", "2010-01-15"),      // fifteen on 1 Jan 2026
-    prow("Fake Fits", "U14A", "2012-01-01"),        // fourteen: U14, the top of it
-    prow("Fake Wayup", "U14A", "2016-06-01"),       // nine: five years up
+    prow("Fake Toobig", "U14A", "2011-01-15"),      // fourteen on 1 Jan 2026: U15
+    prow("Fake Fits", "U14A", "2012-01-01"),        // fourteen that day: U14, the top of it
+    prow("Fake Wayup", "U14A", "2016-06-01"),       // nine: U10, four up
     prow("Fake Opener", "1XI", "2008-02-02"),       // open side, any age
     prow("Fake Nosuch", "U17A", "2010-01-15")].join("\n") });
   ok("a boy older than his side is an error naming his group by birth",
      at(r, "players.csv", 2).some((p) => p.level === "error" && /U15 by birth/.test(p.message)));
-  ok("fourteen in a U14 side is fine", at(r, "players.csv", 3).length === 0);
+  ok("the top of U14 in a U14 side is fine", at(r, "players.csv", 3).length === 0);
   ok("three or more years up is a warning about the year",
      at(r, "players.csv", 4).some((p) => p.level === "warning" && /mistyped year/.test(p.message)));
   ok("an open side takes any age", at(r, "players.csv", 5).length === 0);

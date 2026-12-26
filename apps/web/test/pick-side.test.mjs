@@ -137,6 +137,8 @@ ok("with no readiness read there are no words, and still the boys", candidates(p
 
 console.log("\nG. A refusal in the route's own words");
 const boys = [{ id: "p1", name: "T Bekker" }, { id: "p2", name: "T Bekkers" }, { id: "p3", name: "B Khumalo" }];
+ok("db/240's words: beside him, with the way to the office", (() => { const r = refusalWords({ status: 400, code: "not_eligible", detail: "B Khumalo was 14 on 1 January 2027, so he is U15 and cannot play U14A" }, [{ id: "p9", name: "B Khumalo" }]);
+  return r.boyId === "p9" && r.words === "B Khumalo was 14 on 1 January 2027, so he is U15 and cannot play U14A. Nothing was saved. The school office can move him, or correct his date of birth."; })());
 const age = "B Khumalo is 14 on 1 January and cannot play U13A: the limit is 13";
 ok("the age trigger names him", boyNamed(age, boys) === "p3");
 {

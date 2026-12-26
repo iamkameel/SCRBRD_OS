@@ -6,23 +6,17 @@
  * an injury's readability is derived from the one on the player's row. So the
  * vocabulary has to be closed and the comparisons have to be exact.
  *
- * THE AGE MODEL, CORRECTED
- * ────────────────────────
- * South African schools run U9 through U16, where "U14" means fourteen and
- * under. Above that there is no U17, U18 or U19 — those players are in the
- * OPEN age category, and open teams are named by rank: 1st XI, 2nd XI, 3rd XI.
+ * THE AGE RULE (Kameel, 26 Dec 2026; docs/design/AGE_GROUPS_AND_TEAMS.md)
+ * ───────────────────────────────────────────────────────────────────────
+ * "Under 14" means not yet 14 when the season began. At a school that is the
+ * season's year less his year of birth: a boy born in 2012 is U15 for all of
+ * 2027. He may play up; he may not play down. SCRBRD never moves him: it says
+ * who is over his side's group, and a person moves him.
  *
- * This codebase had U19A everywhere, in the seed and in nineteen views, and it
- * was simply wrong about the sport. A first-team schoolboy side is the 1st XI.
- *
- * REPRESENTATIVE CRICKET IS DIFFERENT
- * ───────────────────────────────────
- * Provincial and national cricket DOES field U19 sides, selected on age rather
- * than on which school team a boy plays for. So the age bands are a property of
- * the LEVEL, not of the platform: U19 is invalid for a school team and valid
- * for a provincial one. A player in a school's 1st XI can be selected for a
- * provincial U19 side in the same season, and both facts have to be
- * representable at once.
+ * Schools here run U9 to U16. Above that the sides are open and named by rank
+ * (1st XI, 2nd XI), with no limit. Provincial and national cricket does field
+ * U17 to U19, selected on age, so the age groups belong to the LEVEL, not to
+ * the platform.
  *
  * That is also the hinge for what comes next. SCRBRD is intended to follow a
  * career from school through club to representative cricket, which means a
@@ -152,50 +146,18 @@ export function compareTeams(a, b) {
 }
 
 /**
- * The date an age is measured on. CONFIRMED CONVENTION, not an assumption.
+ * The day an age group is read: 1 JANUARY, once, for the whole season.
  *
- * Age-group eligibility is judged as at 1 JANUARY of the season, not on the
- * day of the match. A boy who turns 14 in March plays the whole season in the
- * band he was in on 1 January — otherwise a side is legal in February and
- * illegal in April, and a player changes age group mid-season.
+ * SCHOOL: the season is the calendar year (cricket in Terms 1 and 4 of the
+ * same one), so it is the 1 January of the match's year.
  *
- * WHICH 1 JANUARY DEPENDS ON THE LEVEL, AND THAT IS THE WHOLE SUBTLETY
- * ───────────────────────────────────────────────────────────────────
- * The two halves of South African cricket keep time differently:
+ * CLUB, PROVINCIAL, NATIONAL: the season is the southern summer, July to June,
+ * named for two years; it is the 1 January inside it. No union has confirmed
+ * that; SEASON_END_OFFSET below is the line to change.
  *
- *   SCHOOL — the school year IS the calendar year. Four terms, January to
- *     December, cricket in TERM 1 (Jan–Mar) and TERM 4 (Oct–Dec) of the same
- *     one. Both cricket terms sit inside one January-to-December window, so
- *     the season is named for a single year and the cut-off is the 1 January
- *     that opens it.
- *
- *   CLUB, PROVINCIAL, NATIONAL — the season is the SOUTHERN SUMMER and is
- *     named for two: the 2025/26 season, spring through autumn. Winter is
- *     given over to northern-hemisphere tours and county cricket. Such a
- *     season contains exactly one 1 January — the one in its second year — and
- *     that is the cut-off.
- *
- * Apply the school rule to a club season and every player computes a year
- * young from September to December, so a fourteen-year-old passes an under-13
- * check in October. Apply the club rule to a school season and a boy changes
- * band between Term 1 and Term 4 of the same school year. Neither is a
- * rounding difference; both put the wrong child on the field.
- *
- * WHICH 1 JANUARY, FOR A SEASON NAMED FOR TWO YEARS — a reading, not a
- * confirmed rule. "2025/26" is taken to end in 2026, so the cut-off is 1
- * January 2026: the one that falls INSIDE the season. It is also the stricter
- * of the two candidate readings — players compute a year older than they would
- * against the preceding January — which is the right direction for a boundary
- * that exists to stop an older child playing down. If a union states
- * otherwise, SEASON_END_OFFSET below is the line to change.
- *
- * The eligibility trigger in db/08_schema_programme.sql derives its date the
- * same way and today assumes SCHOOL, because every fixture in the schema
- * belongs to a school; it refuses a band a school does not field rather than
- * quietly answering for a level it cannot see. Change both together. Pinned by
- * packages/policy/test/teams.test.mjs group F2, which fails if the cut-off
- * moves, if a school season is treated as straddling, or if a club season is
- * not.
+ * db/240's age_group_day() answers the same, and packages/policy/test/teams.test.mjs
+ * group F2 pins both. The bowling limits read their own 1 January in db/08 and
+ * do not follow this one.
  */
 export const CUTOFF_MONTH = 1;
 export const CUTOFF_DAY = 1;
@@ -305,96 +267,76 @@ export function ageAtCutoff(born, onDate = new Date(), level = "school") {
 }
 
 /**
- * Is a player of this age eligible for this team?
+ * His age group for the season a match falls in, as a number: 15 is "U15".
+ * One more than his age the day before the group is read, so a boy born on
+ * 1 January stays with his birth year. The same number as db/240's
+ * age_group_number(). Null when his date is unknown.
  *
- * "U14" means fourteen and under, so eligibility is an upper bound and there is
- * no lower one — a gifted twelve-year-old plays U14, and that is normal.
- * An open team has no age limit at all.
+ * It is his private data (AGE_GROUPS_AND_TEAMS §2): never on a public page, a
+ * team-mate's screen or a notice.
  *
- * Returns null when the age is unknown rather than guessing, because
- * `player.born` is masked behind player.pii.read and a caller who may not read
- * a date of birth must not be handed an eligibility answer derived from it.
+ * @param {Date|string|number|null|undefined} born
+ * @param {Date|string|number} [onDate]
+ * @param {string} [level]
+ * @returns {number|null}
+ */
+export function ageGroupOf(born, onDate = new Date(), level = "school") {
+  const age = ageAtCutoff(born, onDate, level);
+  if (age == null || !born) return null;
+  const b = born instanceof Date ? born : new Date(born);
+  return b.getUTCMonth() + 1 === CUTOFF_MONTH && b.getUTCDate() === CUTOFF_DAY ? age : age + 1;
+}
+
+/**
+ * May a boy of this age group play for this side? A U14 side takes nobody whose
+ * group is above U14; younger is playing up, and normal. An open side has no
+ * limit. Null when his group is unknown (his date is masked behind
+ * player.age.read), never a guess.
  *
- * @param {number|null|undefined} age
+ * @param {number|null|undefined} group  ageGroupOf()'s number, not his age
  * @param {unknown} code
  * @returns {boolean|null}
  */
-export function isEligible(age, code) {
+export function isEligible(group, code) {
   const t = parseTeam(code);
   if (!t) return null;
-  if (age == null || !Number.isFinite(age)) return null;
-  return t.kind === "open" ? true : age <= t.age;
+  if (group == null || !Number.isFinite(group)) return null;
+  return t.kind === "open" ? true : group <= t.age;
+}
+
+/** From this day the season asked about is the one about to begin. */
+export const MOVING_UP_FROM = Object.freeze({ month: 12, day: 2 });
+
+/**
+ * The season a side is being made up for: this year's, or from 2 December the
+ * next. db/240's age_group_season().
+ * @param {Date|string|number} [now]
+ * @returns {{season: number, ahead: boolean}}
+ */
+export function seasonInHand(now = new Date()) {
+  const day = onSaClock(now instanceof Date ? now : new Date(now));
+  const ahead = day.getUTCMonth() + 1 === MOVING_UP_FROM.month && day.getUTCDate() >= MOVING_UP_FROM.day;
+  return { season: day.getUTCFullYear() + (ahead ? 1 : 0), ahead };
 }
 
 /**
- * The side a player moves to when they age out of this one — at the SAME MERIT
- * LEVEL, which is the part that matters.
+ * The side suggested for a boy of this group who is over `code`'s: his own
+ * group, the SAME LETTER, because a boy in the U13A is one of the best of his
+ * year and not whoever fills a U14C. Above U16 the sides are open and ranked,
+ * and no letter maps to a rank, so every one is named. [] when he is not over it.
  *
- * A boy in the U13A side is not a U14 player in general; he is one of the best
- * thirteen-year-olds at the school, and the side he should be trialled for is
- * the U14A. Promoting him to U14C because that is where a space happens to be
- * is how a good player is lost. So the division letter is preserved.
- *
- * The one place that breaks down is the top of the age groups. A U16 ages into
- * the OPEN category, where sides are ranked rather than lettered, and a U16A is
- * not automatically a 1st XI candidate — he is competing with seventeen- and
- * eighteen-year-olds for the first time. There is no honest letter-to-rank
- * mapping, so this returns EVERY open side and lets the coaches sort it out,
- * which is what actually happens in a school.
- *
+ * @param {number|null|undefined} group
  * @param {unknown} code
  * @param {{openSides?: number}} [options]
- * @returns {string[]} candidate team codes, or [] when there is no step up.
+ * @returns {string[]}
  */
-export function nextBandUp(code, { openSides = 3 } = {}) {
+export function sideForGroup(group, code, { openSides = 3 } = {}) {
   const t = parseTeam(code);
-  if (!t || t.kind === "open") return [];          // an open side is the top
+  if (!t || t.kind === "open" || isEligible(group, code) !== false || group == null) return [];
   const bands = AGE_GROUPS.school;
-  const i = bands.indexOf(t.age);
-  if (i === -1) return [];
-  if (i === bands.length - 1) {
-    return Array.from({ length: openSides }, (_, r) => `${r + 1}XI`);
-  }
-  return [`U${bands[i + 1]}${t.division ?? ""}`];
+  if (group > bands[bands.length - 1]) return Array.from({ length: openSides }, (_, r) => `${r + 1}XI`);
+  return [`U${group}${t.division ?? ""}`];
 }
-
-/**
- * Will this player's band change at the next cut-off, and on which birthday?
- *
- * A boy of 13 in a U13 side who turns 14 before the next 1 January is a U14
- * player next season. He stays eligible for the rest of THIS one — that is the
- * whole point of the 1 January rule — which is exactly why the notice has to go
- * out ahead of the birthday rather than when he becomes ineligible. By the time
- * he is ineligible, the trials have happened.
- *
- * @param {Date|string|number|null|undefined} born
- * @param {unknown} team
- * @param {Date|string|number} [from]
- * @returns {{birthday:Date, currentBand:number, nextBand:number}|null}
- */
-export function bandChangeAhead(born, team, from = new Date()) {
-  const t = parseTeam(team);
-  if (!t || t.kind === "open" || !born) return null;
-  const b = born instanceof Date ? born : new Date(born);
-  if (Number.isNaN(b.getTime())) return null;
-  const ref = from instanceof Date ? from : new Date(from);
-
-  const year = ref.getUTCFullYear();
-  let birthday = new Date(Date.UTC(year, b.getUTCMonth(), b.getUTCDate()));
-  if (birthday < ref) birthday = new Date(Date.UTC(year + 1, b.getUTCMonth(), b.getUTCDate()));
-
-  // Their band at the cut-off AFTER that birthday. If it exceeds the side they
-  // are in, they age out of it for the coming season.
-  // "school" stated rather than defaulted: this notice is a school-roster
-  // feature, and a silent default is how it would follow a change made for
-  // club cricket into a place that must not move.
-  const after = ageAtCutoff(b, new Date(Date.UTC(birthday.getUTCFullYear() + 1, 5, 1)), "school");
-  if (after == null || after <= t.age) return null;
-  return { birthday, currentBand: t.age, nextBand: after };
-}
-
-/** How far ahead a coach is told. Thirty days, per the product rule. */
-export const BAND_CHANGE_NOTICE_DAYS = 30;
 
 /**
  * Every code a level may legitimately field, in reading order.

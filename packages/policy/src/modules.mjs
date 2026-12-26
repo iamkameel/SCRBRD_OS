@@ -90,7 +90,7 @@ export const MODULES = {
     kind: "module", label: "Analytics", nav: "analytics",
     capability: "analytics.read",
     reads: ["phases", "matchups", "matchup_coverage", "shot_points",
-            "shot_point_coverage", "derby_record", "band_changes"],
+            "shot_point_coverage", "derby_record", "band_changes", "over_age_sheets"],
   },
   skills: {
     kind: "module", label: "Skills", nav: "skills",

@@ -475,6 +475,8 @@ const SUITES = [
   ["asks", "apps/web/test/asks.test.mjs"],
   // Two records of one boy: the office's words, and db/236 shutting each function as it is made.
   ["record-join", "apps/web/test/record-join.test.mjs"],
+
+  ["season-moves", "apps/web/test/season-moves.test.mjs"],
   ["load-entry", "apps/web/test/load-entry.test.mjs"],
   ["sign-out-everywhere", "apps/web/test/sign-out-everywhere.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The playing-conditions screen's words (SCRBRD-114): a figure and its unit,

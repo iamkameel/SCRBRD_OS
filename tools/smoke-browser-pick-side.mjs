@@ -371,7 +371,7 @@ try {
   const before = await side(M);
   await tid(d.page, `pick-xi-${boy["03"]}`).click();                 // a place is freed
   await tid(d.page, `pick-cannot-${boy.old}`).waitFor({ timeout: 8000 }).catch(() => {});
-  ok("before he is picked the list says he can't be, and why, with no age", (await inner(d.page, `pick-cannot-${boy.old}`)) === "Can't be picked: too old for this side");
+  ok("before he is picked the list says he can't be, and why, with no age", (await inner(d.page, `pick-cannot-${boy.old}`)) === "Can't be picked: too old for this side. The school office moves him");
   ok("...with a place free, neither button takes him", await tid(d.page, `pick-xi-${boy.old}`).isDisabled() && await tid(d.page, `pick-twelfth-${boy.old}`).isDisabled());
   ok("...and nobody else is marked", await d.page.locator('[data-testid^="pick-cannot-"]').count() === 1 && await tid(d.page, `pick-xi-${boy["03"]}`).isEnabled());
   const kept = await q(`select player_id, batting_no, twelfth, withdrawn from match_squad where match_id = $1 order by player_id`, [M]);
@@ -389,7 +389,7 @@ try {
   await afterReads(d.page, 1200);
   const refused = await inner(d.page, `pick-note-${boy.old}`);
   ok("the screen is still open", await tid(d.page, "pick-side").count() === 1);
-  ok("the trigger's own words are beside him", /Verify Pick Old is \d+ on 1 January and cannot play U14A: the limit is 14/.test(refused), refused);
+  ok("the trigger's own words are beside him", /Verify Pick Old (is \d+ on 1 January and cannot play U14A: the limit is 14|(was|turned) \d+ on 1 January \d{4}, so he (is U\d+ and )?cannot play U14A)/.test(refused), refused);
   ok("...and no other boy carries it", await d.page.locator('[data-testid^="pick-note-"]').count() === 1);
   ok("...and the foot says nothing was saved", /Nothing was saved/.test(await inner(d.page, "pick-side-said")));
   ok("one request was made, and it was refused", d.posts.length === 1);
@@ -593,7 +593,7 @@ try {
   await tid(u.page, `pick-other-add-${ELDER}`).click();
   await tid(u.page, `pick-cannot-${ELDER}`).waitFor({ timeout: 8000 }).catch(() => {});
   ok("the elder is on the list, not in the side, and the reason is beside him", await tid(u.page, `pick-${ELDER}`).getAttribute("data-picked") === "no"
-    && (await inner(u.page, `pick-cannot-${ELDER}`)) === "Can't be picked: too old for this side" && await tid(u.page, `pick-xi-${ELDER}`).isDisabled());
+    && (await inner(u.page, `pick-cannot-${ELDER}`)) === "Can't be picked: too old for this side. The school office moves him" && await tid(u.page, `pick-xi-${ELDER}`).isDisabled());
   // A boy on the side's own list whose family has not agreed, and one whose parent is not linked at all: the same words.
   const WAITING = (await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', 'Verify Up Waiting', 74, 'batter', current_date - interval '12 years 6 months') returning id`, [HIL]))[0].id;
   await tid(u.page, "pick-side-close").click();

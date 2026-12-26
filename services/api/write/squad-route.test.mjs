@@ -59,6 +59,8 @@ ok("42501 is not_permitted, 403, and says nothing else", is(squadRefusal(pgErr("
 ok("the route's own refusal keeps its status and code", is(squadRefusal(Object.assign(new Error("one_captain"), { status: 400 })), { status: 400, body: { error: "one_captain" } }));
 ok("anything else is a 500", squadRefusal(new Error("boom")).status === 500);
 
+ok("db/240's words are too_old as well", ["was 14 on 1 January 2027, so he is U15 and cannot play U14A", "turned 15 on 1 January 2027, so he is U15 and cannot play U14A", "was 20 on 1 January 2027, so he cannot play U14A"]
+  .every((w) => whyNot(pgErr("23514", undefined, `B Dummy ${w}`)) === "too_old"));
 ok("each trigger's refusal is one word for the picker", whyNot(pgErr("23514", undefined, age)) === "too_old"
   && whyNot(pgErr("23514", undefined, "cannot select B Dummy: not registered to play (unlinked). A minor needs")) === "terms"
   && whyNot(pgErr("23514", undefined, "cannot select B Dummy for a U13A match: no date of birth on record, so")) === "no_birthday"
