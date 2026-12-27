@@ -99,13 +99,17 @@ export const isLegal = (type) => !ILLEGAL.has(type);
 /** How the bat met it, where it did. `beat` and `body` say it did not. @type {ReadonlySet<unknown>} */
 const BAT_MET_IT = new Set(["middle", "outside_edge", "inside_edge", "top_edge"]);
 /**
- * Hit, and no run taken: not a dot ball (Kameel, 27 Dec 2026). Said only by
- * the ball's own `contact`; a ball that recorded none stays a dot, as it was.
+ * Hit, and no run taken: not a dot ball (Kameel, 27 Dec 2026). Said by the
+ * ball's own `contact`; or, where the scorer was asked for the runs alone and
+ * keyed the 0, by its reason for having no place: `not_applicable` under the
+ * `quick` profile, which no ball had before. How the bat met that one was not
+ * asked, so it is not claimed to be clean. Any other ball stays a dot, as it was.
  * It is how a ball is written and spoken of, not how it counts: a "dot balls"
  * figure is every ball with no run, this one too.
- * @param {{type?: string | null, value?: unknown, contact?: string | null}} b
+ * @param {{type?: string | null, value?: unknown, contact?: string | null, placementNull?: string | null, captureProfile?: string | null}} b
  */
-export const hitForNone = (b) => (b.type ?? BALL_TYPE.RUN) === BALL_TYPE.RUN && !b.value && BAT_MET_IT.has(b.contact);
+export const hitForNone = (b) => (b.type ?? BALL_TYPE.RUN) === BALL_TYPE.RUN && !b.value
+  && (BAT_MET_IT.has(b.contact) || (b.contact == null && b.placementNull === "not_applicable" && b.captureProfile === "quick"));
 
 /** Runs credited to the batter (as opposed to the extras column) — on a
  *  no-ball only when they came off the bat: see NB_RUNS and runsOffBat().

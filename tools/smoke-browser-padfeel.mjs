@@ -61,7 +61,7 @@ import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { deriveInnings, fromRow, toRow } from "@scrbrd/scoring";
-import { deliveryEvents, didNotTravel, noBallEvent } from "../apps/web/src/scorer/delivery.js";
+import { deliveryEvents, noBallEvent, padPlace } from "../apps/web/src/scorer/delivery.js";
 import { EVENT_COLUMNS } from "../services/api/write/events-api.mjs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -342,8 +342,8 @@ try {
   });
   const k0 = await keys();
   const runKeys = ["run-2", "run-3", "run-4", "run-6"];
-  ok(`1 is the biggest run key (${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h}), and Dot, the one key for no run, the widest on the strip (${k0["key-dot"].w}×${k0["key-dot"].h})`,
-     runKeys.every((k) => k0["run-1"].a > k0[k].a) && k0["key-dot"].w >= k0["run-1"].w && k0["key-dot"].h >= 56 && !(await has("run-0")));
+  ok(`1 is the biggest run key (${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h}), the 0 beside it no bigger than a run, and Dot, a ball past the bat, the widest on the strip (${k0["key-dot"].w}×${k0["key-dot"].h})`,
+     runKeys.every((k) => k0["run-1"].a > k0[k].a) && k0["key-dot"].w >= k0["run-1"].w && k0["key-dot"].h >= 56 && (await has("run-0")) && /missed or left/.test(await page.locator('[data-testid="key-dot"]').innerText()));
   ok(`the wicket is no bigger than a run, and 14px clear of the nearest (${k0["key-wicket"].w}×${k0["key-wicket"].h})`,
      runKeys.every((k) => k0["key-wicket"].a <= k0[k].a) && k0["key-wicket"].x - (k0["run-6"].x + k0["run-6"].w) >= 14);
   const gap = k0["pad-strip"].y - (k0["run-1"].y + k0["run-1"].h);
@@ -488,10 +488,16 @@ try {
      ["run-1", ...runKeys, "key-dot", "key-wicket"].every((k) => kOut[k].w >= 43.99 && kOut[k].h >= 43.99) && kOut["key-wicket"].x - (kOut["run-6"].x + kOut["run-6"].w) >= 12);
   tp = await extra("a wide mid-ball drops the shot, as it always did", "key-wide", "extra-run-0", { kind: "Wd", before: tp.inn, want: (b) => expected.commit(b, "Wd", 0) });
   ok("...and the pad starts the next ball", (await attr("one-pad", "data-step")) === "1");
-  await tap("shot-missed"); await tap("area-none");
-  tp = await extra("a bye after a miss carries the shot", "key-byes", "extra-run-1", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 1, "missed", didNotTravel("missed")) });
-  for (let i = 0; i < 4; i++) { await tap("key-dot"); await page.waitForTimeout(250); }
-  await agree("over two done");
+  await tap("shot-drive"); await tap("met-beat");
+  tp = await extra("a bye after a miss carries the shot", "key-byes", "extra-run-1", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 1, "drive", padPlace("drive", "beat")) });
+  // A ball left, a shot that missed, one hit for no run and one of which nothing is said (Kameel, 27 Dec 2026): four
+  // different things, on the server as on the pad.
+  await tap("shot-leave"); await tap("key-dot"); await page.waitForTimeout(250);
+  await tap("shot-cut"); await tap("key-dot"); await page.waitForTimeout(250);
+  await tap("shot-pull"); await tap("met-top_edge"); await tap("area-none"); await tap("run-0"); await page.waitForTimeout(250);
+  await tap("key-dot"); await page.waitForTimeout(250);
+  const kept4 = (await agree("over two done")).evs.filter((e) => e.kind === "ball").slice(-4).map((e) => [e.shot, e.contact, e.placementNull].map((v) => v ?? "-").join(" "));
+  ok(`the server took all four, each as it was said: ${kept4.join(" · ")}`, kept4.join() === "leave - no_contact,cut beat no_contact,pull top_edge not_applicable,- - no_contact", kept4.join());
 
   // ── D ────────────────────────────────────────────────────────
   group("D. The new-over prompt: the likely bowler first");

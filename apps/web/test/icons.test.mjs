@@ -183,7 +183,7 @@ ok("an unknown name draws nothing, and says so", ghost === "" && errors.some((e)
 
 group("5. The pad's shot keys are words (§3.4)");
 const shots = SHOT_CATS.flatMap((c) => c.shots);
-ok(`the ${shots.length} shots in the catalogue carry no icon`, shots.length === 22 && shots.every((s) => !("icon" in s) && /^[A-Z]/.test(s.label)));
+ok(`the ${shots.length} shots in the catalogue carry no icon`, shots.length === 16 && shots.every((s) => !("icon" in s) && /^[A-Z]/.test(s.label)));
 
 console.log(`\n${"─".repeat(52)}\nICONS: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

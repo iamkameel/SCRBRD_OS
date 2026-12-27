@@ -3,6 +3,7 @@ import { BACK, useBack } from "./backStep.js";
 import { landedAt, landsTooSoon } from "./tapGuard.js";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { isOut } from "./format.js";
+import { hitForNone } from "@scrbrd/scoring";
 
 /* ═══════════════════════════════════════════════════════
    DESIGN SYSTEM
@@ -65,31 +66,41 @@ export const padCss = () => `
     .step-on>*{animation:stepOn 160ms cubic-bezier(.2,0,0,1)}
     .step-back>*{animation:stepBack 160ms cubic-bezier(.2,0,0,1)}
     @media(prefers-reduced-motion:reduce){.step-on>*,.step-back>*{animation:none}}
-    /* The everyday shots are the lower half, larger; the rest are above them. */
-    .step-shots{display:flex;flex-direction:column;gap:10px}
-    .step-shots>div{display:grid;gap:6px;grid-auto-rows:minmax(44px,1fr)}
-    .shots-rest{flex:1;grid-template-columns:repeat(6,minmax(0,1fr))}
-    .shots-day{flex:1.35;grid-template-columns:repeat(5,minmax(0,1fr))}
-    @container (max-height:250px){.step-shots{gap:5px}.step-shots>div{gap:3px}}
+    /* A key's press: its colour blooms from the finger, the words flip, the key dips; what is let go fades where it was (pad.jsx fade). */
+    @property --bloom{syntax:"<percentage>";inherits:false;initial-value:0%}
+    .pad-key{--on:${T.key.on};--p:var(--c,${T.content.secondary});touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 120ms ease-out,color 120ms}
+    .pad-key[data-down],.pad-key:active:not(:disabled),.pad-ghost{color:var(--on)!important;border-color:transparent!important;
+      background:radial-gradient(circle at var(--x,50%) var(--y,50%),color-mix(in srgb,var(--p) 78%,${T.key.on === "#ffffff" ? "black" : "white"}) 0,var(--p) var(--bloom),${T.surface.raised} calc(var(--bloom) + 25%))!important}
+    .pad-key[data-down],.pad-key:active:not(:disabled){--bloom:130%;transform:scale(.96);transition:--bloom 160ms ease-out,transform 100ms ease-out,color 60ms}
+    .pad-key::after{display:none}
+    .pad-ghost{--bloom:130%;pointer-events:none;z-index:4;animation:padGone 300ms ease-out forwards}
+    @keyframes padGone{from{transform:scale(.96);opacity:1}to{transform:scale(1.05);opacity:0}}
+    @media(prefers-reduced-motion:reduce){.pad-key[data-down],.pad-key:active:not(:disabled){transition:none;transform:none}}
+    /* The shots: four rows of four, the strokes the lowest. */
+    .step-shots{display:flex;flex-direction:column;gap:4px}
+    .step-shots>div{flex:1;display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(44px,1fr)}
+    .shots-legend{margin:0;display:flex;justify-content:center;gap:4px 16px;font-family:${T.type.body};font-size:12px;line-height:16px;color:${T.content.secondary}}
+    .shots-legend i{display:inline-block;width:10px;height:10px;border:1px solid;border-radius:3px;margin-right:4px;vertical-align:-1px}
+    @container (max-height:220px){.step-shots{gap:0}.step-shots>div{gap:3px}.shots-legend{display:none}}
     /* Two words on two lines, so neither reaches the key's edge. */
     .shot-word{display:block;width:100%;word-spacing:100vw;transform:scaleX(var(--squeeze,1))}
-    .step-field{min-height:136px!important;display:flex;align-items:stretch;gap:10px;justify-content:center}
-    .one-wheel{width:min(max(100cqh,136px),calc(100cqw - 100px));flex-shrink:0;align-self:center;container-type:inline-size}
-    .step-field-say{flex:1 1 84px;min-width:84px;max-width:150px;display:flex;flex-direction:column;justify-content:space-between;padding:6px 0}
-    /* A tall space: the field takes the whole width, and its words go under it. */
-    @container (max-aspect-ratio:1/1){
-      .step-field{flex-direction:column;justify-content:flex-start}
-      .one-wheel{width:min(100cqw,calc(100cqh - 80px))}
-      .step-field-say{flex:0 0 auto;max-width:none;flex-direction:row;align-items:center;gap:10px;padding:0}
-    }
+    /* The field between its side keys, and the line that asks, or names the place, over them. */
+    .step-field{min-height:160px!important;display:flex;flex-direction:column;gap:4px}
+    .field-say{margin:0;min-height:24px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:${T.type.body};font-size:18px;line-height:1.15;font-weight:700;color:${T.content.primary}}
+    .field-ask{font-size:15px;font-weight:500;color:${T.content.secondary}}
+    .field-row{flex:1;min-height:0;display:grid;--side:clamp(60px,17cqw,70px);grid-template-columns:var(--side) minmax(0,1fr) var(--side);gap:8px}
+    .field-side{display:grid;grid-template-rows:repeat(3,minmax(44px,1fr));gap:6px;max-height:340px;align-self:center;height:100%}
+    .one-wheel{width:min(100%,max(calc(100cqh - 28px),132px));place-self:center;container-type:inline-size}
+    /* A short space: every pixel it has goes to the field, whose own corners are empty: the line stands in them. */
+    @container (max-height:260px){.step-field{gap:0}.field-say{min-height:18px;font-size:15px}.field-ask{font-size:14px}.one-wheel{width:min(100%,max(100cqh,132px));margin-top:-18px}.field-say{position:relative;z-index:1;pointer-events:none}}
     /* The balls before this one, well back: he is reading the names to say where this one went. */
     .step-field [data-spoke],.step-field [data-spoke-end]{opacity:.14}
     /* On a small field only its sides and its ends are named: the place itself is said as the finger moves. */
     .one-wheel [data-rim]{display:none}
-    @container (min-width:270px){.one-wheel [data-rim]{display:inline}}
+    @container (min-width:232px){.one-wheel [data-rim]{display:inline}}
     .basic-runs{display:flex;flex-direction:column;gap:8px;max-height:400px}
     .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-    .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr))}
+    .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) repeat(2,minmax(0,1fr))}
     .step-box:has(>.basic-runs){justify-content:flex-end}
     .pad-strip{position:relative;display:grid;gap:var(--pad-row-gap)}
     .pad-strip-last{display:grid;gap:var(--pad-row-gap)}
@@ -251,7 +262,7 @@ const BallDot = ({ ball, size=28 }) => {
     if(b.type==="Pen")return {bg:D.violet,  fg:inkOn(D.violet), tx:`+${b.value}`};
     if(b.value===6)   return {bg:D.amber,   fg:inkOn(D.amber),  tx:"6"};
     if(b.value===4)   return {bg:D.indigo,  fg:inkOn(D.indigo), tx:"4"};
-    if(b.value===0)   return {bg:D.surf3,   fg:D.textMuted,tx:"·"};
+    if(b.value===0)   return {bg:D.surf3,   fg:D.textMuted,tx:hitForNone(b)?"0":"·"};
     return {bg:`${D.emerald}33`,fg:D.emerald,tx:String(b.value)};
   };
   const{bg,fg,tx}=m(ball);

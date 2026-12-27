@@ -512,8 +512,8 @@ try {
   {
     // Not timed: a wicket is neither a wheel ball nor an extra, and its sheet is read.
     const moved = await timed(P, null, async () => {
-      await tap(P, "shot-missed");
-      await tap(P, "area-none");
+      await tap(P, "shot-drive");
+      await tap(P, "met-beat");
       await tap(P, "key-wicket");
       await beat(P, 600);
       await tap(P, "wicket-confirm");
