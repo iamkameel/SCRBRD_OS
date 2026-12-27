@@ -377,16 +377,14 @@ function StepStrip({ step, values, family = null, onStep, pro }) {
   );
 }
 
-/** Step 1. */
-function ShotStep({ shot, onShot }) {
-  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
-  // Larger letters: a word too wide for its key is set narrower, never cut, never smaller. Measured before it is painted.
+/** Larger letters: a word too wide for its key is set narrower, never cut, never smaller. Measured before it is painted. */
+function useSqueeze(ref, foot = false) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el?.closest(".pad-page")) return undefined;
-    // Where not every shot fits (320 wide), the strokes are the ones in view; the rest are a scroll up.
     const fit = () => {
-      if (el.parentElement) el.parentElement.scrollTop = el.parentElement.scrollHeight;
+      // Where not every shot fits (320 wide), the strokes are the ones in view; the rest are a scroll up.
+      if (foot && el.parentElement) el.parentElement.scrollTop = el.parentElement.scrollHeight;
       el.style.removeProperty("--squeeze");
       const word = document.createRange();
       const fits = Math.min(...[...el.querySelectorAll(".shot-word")].map((w) => { word.selectNodeContents(w); return (w.clientWidth - 5) / word.getBoundingClientRect().width; }));
@@ -396,7 +394,13 @@ function ShotStep({ shot, onShot }) {
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
     ro?.observe(el); if (el.parentElement) ro?.observe(el.parentElement); document.fonts?.addEventListener?.("loadingdone", fit);
     return () => { ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", fit); };
-  }, []);
+  }, [ref, foot]);
+}
+
+/** Step 1. */
+function ShotStep({ shot, onShot }) {
+  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useSqueeze(ref, true);
   const of = (id) => ALL_SHOTS_FLAT.find((s) => s.id === id);
   return (
     <div ref={ref} className="step-shots" data-testid="pad-shots">
@@ -427,6 +431,8 @@ function ShotStep({ shot, onShot }) {
  */
 function FieldStep({ inn, area, onArea, met, onMet }) {
   const [preview, setPreview] = useState(null);
+  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useSqueeze(ref);
   const placed = area?.theta != null ? area : null;
   // On the pitch itself nothing is chosen: a finger brought back there takes the line away.
   const onPitch = (p) => p?.theta != null && p.radius < 0.09;
@@ -438,7 +444,7 @@ function FieldStep({ inn, area, onArea, met, onMet }) {
       style={{ fontSize: "14px", lineHeight: 1.15, padding: 0, minWidth: 0, ...(met === id ? lit("met") : {}) }}/>;
   });
   return (
-    <div className="step-field" data-testid="area-field">
+    <div ref={ref} className="step-field" data-testid="area-field">
       <p data-testid="area-prompt" aria-live="polite" className={words ? "field-say" : "field-say field-ask"}>
         {words ?? `${how ? `Off the ${how.label.toLowerCase()}: draw` : "Hit it clean? Draw"} or tap where it went`}</p>
       <div className="field-row">
@@ -500,7 +506,7 @@ function RunKeys({ onRun, onWicket, five = false, note = null }) {
         {/* The wicket's own colour, T.run.wicket — the board's W chip — not
             critical: a wicket is not an error ("State, never sport", tokens.js). */}
         <Key face={<><Icon name="bails-off"/> Wicket</>} say="Wicket" testid="key-wicket" h="56px" onClick={onWicket}
-          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "16px", fontWeight: 700, marginLeft: "8px", padding: 0, minWidth: 0,
+          style={{ background: T.run.wicket, color: inkOn(T.run.wicket), border: `1px solid ${T.run.wicket}`, fontSize: "16px", fontWeight: 700, marginLeft: "14px", padding: 0, minWidth: 0,
             ...(five ? { flexDirection: "column", gap: "2px", fontSize: "15px" } : {}) }}/>
       </div>
       <div>{of(0, "36px")}{of(1, "44px")}{of(2, "36px")}{of(3, "36px")}</div>

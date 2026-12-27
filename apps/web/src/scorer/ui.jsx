@@ -101,7 +101,7 @@ export const padCss = () => `
     .step-field [data-spoke],.step-field [data-spoke-end]{opacity:.14}
     /* On a small field only its sides and its ends are named: the place itself is said as the finger moves. */
     .one-wheel [data-rim]{display:none}
-    @container (min-width:232px){.one-wheel [data-rim]{display:inline}}
+    @container (min-width:222px){.one-wheel [data-rim]{display:inline}}
     .basic-runs{display:flex;flex-direction:column;gap:8px;max-height:400px}
     .basic-runs>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
     .basic-runs>div:last-child{flex-grow:1.2;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) repeat(2,minmax(0,1fr))}

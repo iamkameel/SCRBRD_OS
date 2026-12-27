@@ -55,7 +55,7 @@ import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRo
 import { SyncBanner, bannerFor, clockOf, onlyWaits } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
-import { asHandedOver, keepCode, lastHolder } from "../lib/lastHeld.js";
+import { asHandedOver, keepCode, keepHolder, lastHolder } from "../lib/lastHeld.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
 import { CheckBookSync, adoptedIds, checkFromOf, checkLine, differences, joinsLate, lateStart, rememberJoin, triggerBetween, otherDrinks, MOMENT_WORDS } from "../lib/checkBook.js";
@@ -763,7 +763,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // happens after (a handover, a take-over, two logs), the pad and its banner
   // say it, never this screen.
   const [heldHere, setHeldHere] = useState(false);
-  useEffect(() => { if (padStatus?.attached) setHeldHere(true); }, [padStatus?.attached]);
+  useEffect(() => { if (padStatus?.attached) { setHeldHere(true); if (matchIdRef.current) keepHolder(matchIdRef.current, null); } }, [padStatus?.attached]);
   const otherPhone = fixtureLive && !checkBook && screen === "match" && showOtherPhone({ fresh: freshOpen && !heldHere, holder, status: padStatus });
   // "Check again": the banner's own Try again (a plain claim, never a take-over), and the read again.
   const checkHolder = async () => {
@@ -1136,6 +1136,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         if (saved.toss) tossRef.current = saved.toss;
         await askTossAgain(saved.events, resume.cfg);
         setSaveState({ kind: await storageKind(), restored: true, savedAt: saved.savedAt ?? null });
+        // A standby's phone keeps the server's log as it looks on. Reloaded, it is still no phone of the match's: the last
+        // it heard, another held it, and it has not held it since (lib/lastHeld.js).
+        if (fixtureLive && !checkBook && lastHolder(id)) { setHolder(lastHolder(id)); setHolderSilent(true); setFreshOpen(true); }
       } else if (resume.events || resume.innings) {
         setEvents((resume.events ?? (resume.innings || []).map(i => (i ? eventsFromInnings(i) : []))));
         setCurIn(resume.curIn || 0);

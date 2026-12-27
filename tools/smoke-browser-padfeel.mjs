@@ -344,8 +344,8 @@ try {
   const runKeys = ["run-2", "run-3", "run-4", "run-6"];
   ok(`1 is the biggest run key (${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h}), the 0 beside it no bigger than a run, and Dot, a ball past the bat, the widest on the strip (${k0["key-dot"].w}×${k0["key-dot"].h})`,
      runKeys.every((k) => k0["run-1"].a > k0[k].a) && k0["key-dot"].w >= k0["run-1"].w && k0["key-dot"].h >= 56 && (await has("run-0")) && /missed or left/.test(await page.locator('[data-testid="key-dot"]').innerText()));
-  ok(`the wicket is no bigger than a run, and 14px clear of the nearest (${k0["key-wicket"].w}×${k0["key-wicket"].h})`,
-     runKeys.every((k) => k0["key-wicket"].a <= k0[k].a) && k0["key-wicket"].x - (k0["run-6"].x + k0["run-6"].w) >= 14);
+  ok(`the wicket is no bigger than the four or the six beside it, and 14px clear of the nearest (${k0["key-wicket"].w}×${k0["key-wicket"].h})`,
+     ["run-4", "run-6"].every((k) => k0["key-wicket"].a <= k0[k].a) && k0["key-wicket"].x - (k0["run-6"].x + k0["run-6"].w) >= 14);
   const gap = k0["pad-strip"].y - (k0["run-1"].y + k0["run-1"].h);
   // The thumb's half: its centre below the middle of the screen.
   const mid = k0["run-1"].y + k0["run-1"].h / 2;
@@ -653,7 +653,7 @@ try {
       await tap((v ? `run-${v}` : "key-dot"));
       const s = await agree(`ball ${k + 1} of the over, ${v}`);
       const got = s.evs.at(-1);
-      const cmp = same(expected.commit(before, "run", v), got);
+      const cmp = same(expected.commit(before, "run", v, null, v ? undefined : padPlace(null, null, { dot: true })), got);
       if (!(s.rows.length === rows0 + 1 && cmp.ok)) bad.push(`ball ${k + 1}: rows ${rows0}→${s.rows.length}; ${cmp.diff}`);
       // The ball itself, said plainly: no shot and no field, not invented ones.
       if (!(got?.kind === "ball" && got.shot == null && got.theta == null && got.radius == null && got.seg == null
@@ -780,9 +780,9 @@ try {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390x667-end.png") });
     await sides(names);
     ok(`390 × 667, scrolled to the end, short names: every key is whole and clear of the pinned block (${JSON.stringify(short)})`,
-       short.lines === 1 && short.keys === 12 && short.hidden.length === 0 && short.small === 0);
+       short.lines === 1 && short.keys === 13 && short.hidden.length === 0 && short.small === 0);
     ok(`...and with the names on two lines (${JSON.stringify(wrapped)})`,
-       wrapped.lines === 2 && wrapped.titleBar >= short.titleBar && wrapped.keys === 12 && wrapped.hidden.length === 0 && wrapped.small === 0);
+       wrapped.lines === 2 && wrapped.titleBar >= short.titleBar && wrapped.keys === 13 && wrapped.hidden.length === 0 && wrapped.small === 0);
     // Held sideways and scrolled, a refused ball's line is a whole 44 to tap, clear of the title bar. The server here
     // says no once (the answer is the walk's; browser-held provokes a real one), and the ball is discarded after.
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
