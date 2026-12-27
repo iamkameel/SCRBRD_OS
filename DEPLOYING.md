@@ -6223,7 +6223,7 @@ In this order:
 <!-- ── db/244: the season in hand ── -->
 #### A link or a list made in December runs through the season to come (db/244)
 
-`db/244_season_in_hand.sql`. Not pasted yet.
+`db/244_season_in_hand.sql` (#590). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **From 2 December a new team link, and a claim-by date left empty on the staff or the family list, end with the season
   about to begin** (31 December of the next year). Before, one made on 28 December was dead on 1 January.
@@ -6242,7 +6242,7 @@ In this order:
 <!-- ── db/245: a first-aider's screen past midnight ── -->
 #### A first-aider's screen stays open past midnight with the match (db/245)
 
-`db/245_first_aid_past_midnight.sql`. Not pasted yet.
+`db/245_first_aid_past_midnight.sql` (#590). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **A match by overs keeps its two hours after the end,** whatever side of midnight they fall. Before, the screen shut at
   00:00: for a T20 from 21:11 with the match still on, and for one planned to end at midnight exactly (a 50-over match
