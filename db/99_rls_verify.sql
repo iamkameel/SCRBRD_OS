@@ -73400,7 +73400,7 @@ $m130$;
     PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT n.kind || n.urgency || n.scope_level || (n.recipient_id IS NULL) || (n.subject_person_id IS NULL), '','') FROM notification n JOIN ground_word_notice k ON k.notification_id = n.id WHERE k.match_id = %L', m)) = 'fixturemediumteamtruetrue', '§201 (not yet): the notice names or addresses somebody');
 
     -- (order) one kept on a phone is recorded and never overtakes.
-    PERFORM _assert(_v221_say('gman', 'ready', p_held => '1 minute') = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
+    PERFORM _assert(_v221_say('gman', 'ready', p_held => least(interval '1 minute', (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2)) = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
 
     -- (late) the time passes: silence, neither ready nor off.
     PERFORM _v212_do(format('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready'' AND ground_id = %L', g));
