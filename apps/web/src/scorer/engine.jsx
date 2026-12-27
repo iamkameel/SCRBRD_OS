@@ -49,6 +49,7 @@ import { retireHurtEvent, resumeChoices, consentChoices } from "./retire.js";
 import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords, suspensionsInMatch } from "./suspension.js";
 import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { padMenuGroups } from "./padMenuModel.js";
+import { BACK, useBack } from "./backStep.js";
 import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
 import { SyncBanner, bannerFor, clockOf, onlyWaits } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
@@ -1629,6 +1630,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // On a change of screen only: the shell's onExit is a new function on each of its draws.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[screen,homeOnly]);
+  // The phone's Back, with nothing open over the pad, is the key in its title bar.
+  useBack(BACK.PAD,onExit&&(screen==="match"||screen==="result"||screen==="opening")?1:0,onExit);
   // The start screen offers a practice match still in progress, first.
   useEffect(()=>{
     if(screen!=="setup")return undefined;
@@ -1925,9 +1928,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
   // Full capture's: the same ball with the bowler's approach on it. A sector is
   // never handed over bare: the point carries its own.
-  const onProCommit=(type,value,shot,_seg,_zone,placement)=>{
+  // `plain`: a second tap counted as a ball ("It was another ball"), which says nothing but its runs.
+  const onProCommit=(type,value,shot,_seg,_zone,placement,plain=false)=>{
     if(!guardReady())return;
-    commitBall(type,value,shot,null,null,hubApproach,placement);
+    commitBall(type,value,shot,null,null,plain?null:hubApproach,placement);
   };
   // Wicket carrying the shot + area context chosen on the pad — the
   // point too, so a catch keeps where it was taken.

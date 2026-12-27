@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { BACK, useBack } from "./backStep.js";
 import { landedAt, landsTooSoon } from "./tapGuard.js";
 import { D, T, clr, inkOn, px, textOn } from "../design/tokens.js";
 import { isOut } from "./format.js";
@@ -335,7 +336,7 @@ const SHEET_MIN_ROOM = 360;
    What this adds:
      - role="dialog" + aria-modal, and aria-labelledby pointing at the title,
        so it is announced as a dialog with a name rather than as loose text.
-     - Escape closes it, which is what every user of every dialog expects.
+     - Escape and the phone's Back close it, which is what every user of every dialog expects.
      - Focus moves in on open and is returned to whatever had it on close;
        otherwise dismissing a sheet drops focus to the top of the document
        and the scorer starts tabbing from the beginning of the page.
@@ -360,6 +361,8 @@ const Sheet = ({ children, title, accent, onClose, foot = null, back = null, cle
   // enough), and an effect that followed it took the keyboard off a name half typed.
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  // The phone's Back is its ✕.
+  useBack(BACK.SHEET, 1, onClose);
 
   useEffect(() => {
     returnTo.current = document.activeElement;

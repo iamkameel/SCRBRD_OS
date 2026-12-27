@@ -84,7 +84,7 @@ group("C. The engine is wired the way this test assumes");
   const engine = src("engine.jsx").replace(/\s+/g, " ");
   ok("onCommitDetailed forwards the pad's placement to commitBall",
      /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{[^}]*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(engine));
-  ok("the hub records its held point the same way", /const onProCommit=\(type,value,shot,_seg,_zone,placement\)=>\{[^}]*commitBall\(type,value,shot,null,null,hubApproach,placement\);/.test(engine));
+  ok("the hub records its held point the same way", /const onProCommit=\(type,value,shot,_seg,_zone,placement,plain=false\)=>\{[^}]*commitBall\(type,value,shot,null,null,plain\?null:hubApproach,placement\);/.test(engine));
   ok("commitBall builds every delivery through deliveryEvents(), which is deliveryOf()",
      /const evs=deliveryEvents\(\{curIn,before,freeHit,type,value,shot,seg,zone,approach,placement,shortRun,nbType,facesNext,disallowed,notInOver,notBoundary\}\);/.test(engine)
      && /const bowled = deliveryOf\(\{ type, value, shot, approach, freeHit, crease: crease\(before\), seg, zone, placement, nbType, notBoundary \}\);/.test(src("delivery.js")));

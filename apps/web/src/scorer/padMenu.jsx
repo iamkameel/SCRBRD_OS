@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { hapticOn, hapticUnavailable, setHapticOn } from "./haptic.js";
+import { BACK, useBack } from "./backStep.js";
 import { Sheet } from "./ui.jsx";
 
 /**
@@ -89,6 +90,7 @@ export function PadMenu({ children }) {
     }
   };
 
+  useBack(BACK.SHEET, open ? 1 : 0, close);
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };

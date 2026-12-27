@@ -10,7 +10,8 @@ import { useSideName } from "./sideNames.js";
 import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT } from "./shots.js";
 import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
-import { isSecondTap, landedAt } from "./tapGuard.js";
+import { BACK, useBack } from "./backStep.js";
+import { TAP_GAP_MS, isSecondTap, landedAt } from "./tapGuard.js";
 
 /**
  * THE PAD — step 2 of the redesign (DESIGN_DIRECTION §4).
@@ -679,34 +680,22 @@ function HeldTap({ runs, onCount }) {
 /** A tap this soon after the one that moved the pad on, and this near to it, is that tap's own second half, not a choice. */
 const SECOND_MS = 320, SECOND_PX = 28;
 
-/**
- * Escape and the phone's Back go back a step before they leave the match. One
- * entry of the browser's history stands for the ball being asked about; the
- * menu does the same (shell/HeaderMenu.jsx).
- */
-function useStepBack(ref, step, back) {
-  const at = useRef({ step, back });
-  useEffect(() => { at.current = { step, back }; });
-  const ours = useRef(false);
+/** Escape goes back a step of the ball, as the phone's Back does (backStep.js); a sheet's or the menu's is its own. */
+function useStepBack(ref, depth, back) {
+  const at = useRef({ depth, back });
+  useEffect(() => { at.current = { depth, back }; });
+  const [scoring, setScoring] = useState(false);   // on a match's own page, not the pad the pitch deck draws
   useEffect(() => {
     if (!ref.current?.closest(".pad-page")) return undefined;
-    const onPop = () => {
-      if (!ours.current || history.state?.padStep) return;
-      ours.current = false;
-      if (at.current.step > 1) at.current.back(); else history.back();   // nothing to go back from: the Back he meant
-    };
+    setScoring(true);
     const onKey = (e) => {
-      if (e.key !== "Escape" || at.current.step <= 1 || e.defaultPrevented || document.querySelector('[role="dialog"], [data-testid="pad-menu-panel"]')) return;
+      if (e.key !== "Escape" || at.current.depth < 1 || e.defaultPrevented || document.querySelector('[role="dialog"], [data-testid="pad-menu-panel"]')) return;
       e.preventDefault(); at.current.back();
     };
-    addEventListener("popstate", onPop); addEventListener("keydown", onKey);
-    return () => { removeEventListener("popstate", onPop); removeEventListener("keydown", onKey); };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
   }, [ref]);
-  useEffect(() => {
-    if (step <= 1 || !ref.current?.closest(".pad-page")) return;
-    if (!history.state?.padStep) history.pushState({ ...history.state, padStep: true }, "");
-    ours.current = true;
-  }, [ref, step]);
+  useBack(BACK.BALL, scoring ? depth : 0, back);
 }
 
 /**
@@ -740,19 +729,30 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     return () => clearTimeout(t);
   }, [held]);
   const go = (n) => { setBack(n < step); setStep(n); };
-  useStepBack(root, basic ? 1 : step, () => go(step - 1));
+  // An extra's runs are asked over the step: Back puts them away first.
+  useStepBack(root, (basic ? 0 : step - 1) + (extra ? 1 : 0), () => (extra ? setExtra(null) : go(step - 1)));
+  // The shot and the place are the batter's who was facing (a place tapped for a right-hander is no left-hander's).
+  // A ball clears them itself; another batter facing for any other reason clears them here.
+  const facing = inn?.striker ?? null, faced = useRef(facing), byBall = useRef(false);
+  useEffect(() => {
+    const ball = byBall.current, same = faced.current === facing;
+    byBall.current = false; faced.current = facing;
+    if (same || ball || (!shot && !area)) return;
+    setShot(null); setArea(null); setBack(true); setStep(STEP.SHOT);
+  });
   // Focus goes with the step, and a screen reader hears its name. Not on the first draw. Where a banner has left the page
   // longer than the screen, that brings the step clear of the board and the foot; otherwise nothing moves.
   const drawn = useRef(step);
   useEffect(() => { if (drawn.current !== step) { drawn.current = step; space.current?.focus({ preventScroll: document.documentElement.scrollHeight <= innerHeight + 1 }); } }, [step]);
-  // The second half of a double tap lands where the first did, on the next step's key. It is not a choice.
-  const last = useRef({ x: -99, y: -99, t: -SECOND_MS, on: false });
-  const touched = (e) => { last.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false }; };
+  // The second half of a double tap lands where the first did, on the next step's key. It is not a choice. On the runs it
+  // would be a ball, so there a finger is timed as a second run is, wherever it lands (a mouse is aimed: tapGuard.js).
+  const last = useRef({ x: -99, y: -99, t: -TAP_GAP_MS, runs: false, on: false });
+  const touched = (e, to = STEP.SHOT) => { last.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, runs: to === STEP.RUNS, on: false }; };
   const second = (e) => {
     if (e.type === "click" && e.detail === 0) return;   // a keyboard's press
     const l = last.current;
     // What began as the second half stays it, however long the finger stays down.
-    if (e.type === "pointerdown") l.on = e.timeStamp - l.t < SECOND_MS && Math.hypot(e.clientX - l.x, e.clientY - l.y) < SECOND_PX;
+    if (e.type === "pointerdown") l.on = l.runs && e.pointerType !== "mouse" ? e.timeStamp - l.t < TAP_GAP_MS : e.timeStamp - l.t < SECOND_MS && Math.hypot(e.clientX - l.x, e.clientY - l.y) < SECOND_PX;
     if (!l.on) return;
     e.preventDefault(); e.stopPropagation();
   };
@@ -760,7 +760,7 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
   if (!inn) return null;
 
   const reset = () => { if (moved.current) { touched(moved.current); } setShot(null); setArea(null); setExtra(null); if (step !== STEP.SHOT) { setBack(false); setStep(STEP.SHOT); } };
-  const on = (n) => { if (moved.current) touched(moved.current); go(n); };
+  const on = (n) => { if (moved.current) touched(moved.current, n); go(n); };
   // What the ball says of where it went. "Didn't travel" is read with the shot
   // in hand now: which was chosen first changes nothing.
   const place = area === NOWHERE ? didNotTravel(shot) : area;
@@ -784,6 +784,12 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     if (basic) { onCommitDetailed("run", v, null, null, null); return; }
     onCommitDetailed(...padCommit(runType(v), v, shot, place));
     reset();
+  };
+  // "It was another ball": the runs and nothing else. A shot or a place in hand by now is the next ball's, and stays.
+  const countHeld = () => {
+    if (guard && !guard()) return;
+    setHeld(null); lastBallAt.current = null; byBall.current = true;
+    onCommitDetailed("run", held, null, null, null, undefined, true);
   };
   const wicket = () => {
     if (basic) { onWicketCtx(null, null, null); return; }
@@ -836,10 +842,10 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
   // The other keys stay where they are, out of sight and out of reach, while
   // an extra's runs are asked over them: the foot does not move.
   const behind = extra ? { visibility: "hidden" } : undefined;
-  const heldTap = held != null && <HeldTap runs={held} onCount={() => { lastBallAt.current = null; run(held); }}/>;
+  const heldTap = held != null && <HeldTap runs={held} onCount={countHeld}/>;
 
   if (basic) return (
-    <div data-testid="basic-pad" className="basic-pad">
+    <div ref={root} data-testid="basic-pad" className="basic-pad">
       {heldTap}
       <h2 className="sr-only">Basic Scoring</h2>
       <div className="step-space" style={behind}><div className="step-box"><RunKeys onRun={run} onWicket={wicket}/></div></div>
