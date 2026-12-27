@@ -65,6 +65,7 @@
  *   pnpm build && node tools/smoke-browser-awards.mjs
  *   BROWSER_AWARDS_DEBUG=1 node tools/smoke-browser-awards.mjs
  */
+import { hoursAgoThisSeason } from "./walk-fixture.mjs";
 import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
@@ -770,7 +771,7 @@ try {
     const recMatch = async (opponent, hoursAgo, striker, balls) => {
       const [{ id }] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status, competition_id)
                                 values ($1, '1XI', $2, now() - ($3 || ' hours')::interval, 'cricket', 'T20', 20, 'live', $4) returning id`,
-                               [HIL, opponent, String(hoursAgo), lg]);
+                               [HIL, opponent, String(hoursAgoThisSeason(hoursAgo, 3)), lg]);
       await rev(id, 0, "innings_start", { payload: { battingTeam: "1XI", bowlingTeam: opponent, squad: sq, overs: 20 } });
       for (const v of balls) await rev(id, 0, "ball", { t: "run", v, s: striker });
       await sealR(id, 0, "declared");

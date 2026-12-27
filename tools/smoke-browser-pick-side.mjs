@@ -634,7 +634,7 @@ try {
   await tid(u.page, "pick-side-save").click();
   await afterReads(u.page, 1200);
   const refused8 = await inner(u.page, `pick-note-${ELDER}`);
-  ok("the trigger's own words are beside him", /Verify Up Elder is \d+ on 1 January and cannot play U14A: the limit is 14/.test(refused8), refused8);
+  ok("the trigger's own words are beside him", /Verify Up Elder (is \d+ on 1 January and cannot play U14A: the limit is 14|was \d+ on 31 December \d{4}, so he (is U\d+ and )?cannot play U14A)/.test(refused8), refused8);
   ok("...nobody else carries a note, the screen stays open, one request was made", await u.page.locator('[data-testid^="pick-note-"]').count() === 1 && await tid(u.page, "pick-side").count() === 1 && u.posts.length === 1);
   ok("...and the foot says nothing was saved", /Nothing was saved/.test(await inner(u.page, "pick-side-said")));
   ok("nothing was saved or withdrawn: the side stands row for row", JSON.stringify(await side(M2)) === JSON.stringify(before8)

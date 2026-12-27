@@ -427,6 +427,10 @@ try {
   ok("still nothing on his phone that it shouldn't have", (await seen()).length === 0, (await seen()).join(" "));
   await back();
   // Three hours of a T20 and two after it, less nine seconds.
+  // In the first hours of a year it began last year: she had agreed for that year too.
+  await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by)
+           select school_id, kind, school_season_of(now() - interval '5 hours'), version, agreed, body, signed_by from safeguarding_register
+            where kind = 'first_aider_page' and withdrawn_at is null and season = school_season_of(now()) and school_season_of(now() - interval '5 hours') <> school_season_of(now())`);
   await setMatch(new Date(Date.now() - 5 * 3600e3 + 9000)); await q(`update match_first_aider set put_on_at = now() - interval '1 day', for_day = (select sa_date(starts_at) from match where id = match_id)`);
   await tid(f.page, "first-aid-open").click();
   ok("open, with the names", await says(f.page, "first-aid-side-ours", /James Whitfield/, 5000));

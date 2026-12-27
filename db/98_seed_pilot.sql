@@ -70,7 +70,9 @@ INSERT INTO player (id, school_id, team_code, full_name, squad_no, playing_role,
   -- p5 is the injured player 99_rls_verify.sql looks for.
   ('aaaaaaaa-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', '1XI', 'R Pillay',        5, 'allrounder', (current_date - interval '16 years 10 months')::date, 'Umhlanga',    'Falcon',   183, 77, '{"name":"D Pillay","relation":"father","phone":"+27 82 000 0005"}'),
   -- A second team, so a team-scoped coach has something to be excluded from.
-  ('aaaaaaaa-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'U16B', 'K Dlamini',       7, 'batter',     '2011-02-18', 'Hilton',      'Pearce',   165, 55, '{"name":"S Dlamini","relation":"mother","phone":"+27 82 000 0006"}');
+  -- K Dlamini is a year younger than his side for the season in hand, whenever the
+  -- seed is run: db/99 needs a boy whose own age group is not his side's.
+  ('aaaaaaaa-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'U16B', 'K Dlamini',       7, 'batter',     make_date(age_group_season() - 15, 2, 18), 'Hilton',      'Pearce',   165, 55, '{"name":"S Dlamini","relation":"mother","phone":"+27 82 000 0006"}');
 
 -- A second school, so school scoping has something to exclude.
 INSERT INTO player (id, school_id, team_code, full_name, squad_no, playing_role, born) VALUES

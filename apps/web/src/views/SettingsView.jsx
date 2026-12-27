@@ -334,7 +334,7 @@ function PeoplePart({ role, users: usersFromApp, setUsers: setUsersFromApp, onDi
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState(null);
   const captureCheck = readTyped(captureValue);
-  const captureNumbers = useNumbers(captureFor ? PLAYERS.find((p) => p.id === captureFor.playerId)?.school : null);
+  const captureNumbers = useNumbers(captureFor && mayCorrectBirthday(role) ? PLAYERS.find((p) => p.id === captureFor.playerId)?.school : null);
   const openCapture = (target) => { setCaptureFor(target); setCaptureValue({ born: "", ...NO_NUMBER }); setCaptureError(null); };
   const saveDob = async () => {
     if (!captureFor) return;

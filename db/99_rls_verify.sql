@@ -24156,7 +24156,7 @@ DECLARE
   -- 18 in thirty days.
   NEAR date := (sa_today() - make_interval(years => 18))::date + 30;
   B uuid; B2 uuid; B3 uuid; B4 uuid; M uuid; M2 uuid; O2 uuid; K uuid; L uuid; L2 uuid; I uuid; I2 uuid;
-  F1 uuid; F2 uuid; F3 uuid; st record; s2 record; v text; n int; ok_ boolean; why text; e date; d date; U uuid; Y int;
+  F1 uuid; F2 uuid; F3 uuid; st record; s2 record; v text; n int; ok_ boolean; why text; e date; d date; U uuid; Y int; YB int;
 BEGIN
   PERFORM set_config('app.user_id', '', true);
 
@@ -24477,26 +24477,27 @@ BEGIN
                     format('§168 (list): settled, still listed: %s / %s', _v188_review(HIL, B), _v188_followups(HIL, B)));
 
   ELSIF p_case = 'sheet' THEN
-    -- (sheet) §3.4, §9 Q5: a boy of 14 on 1 January, on a coming U14A sheet,
-    -- a played one, and a coming U16A one. Re-dated a year older: off the
-    -- coming U14A sheet at once (withdrawn, the row kept), the played row
-    -- untouched and listed, the U16A row untouched; the office's list holds
+    -- (sheet) §3.4, §9 Q5: a boy young enough for the year's U14A, on a coming
+    -- U14A sheet, a played one, and a coming U16A one. Re-dated a year older:
+    -- off the coming U14A sheet at once (withdrawn, the row kept), the played
+    -- row untouched and listed, the U16A row untouched; the office's list holds
     -- his moved link first, then the sheets. All three fixtures are in one
-    -- year, whose 1 January his age is taken on (db/177 and db/188 read a
-    -- fixture's year in UTC, and so does Y): within two hours of New Year the
-    -- played one is no earlier than its first second, the coming ones no later
-    -- than its last.
-    Y := extract(year FROM now() AT TIME ZONE 'UTC')::int;
-    B := _v188_boy('sheet', make_date(Y - 15, 7, 1), 'U14A');
+    -- year of the school's clock, whose 1 January his age is taken on (db/240
+    -- reads a fixture's day there): within two hours of New Year the played one
+    -- is no earlier than its first second, the coming ones no later than its
+    -- last. Until 2027 a U14A took a boy already 14 that day.
+    Y := extract(year FROM sa_today())::int;
+    YB := Y - CASE WHEN Y < 2027 THEN 15 ELSE 14 END;
+    B := _v188_boy('sheet', make_date(YB, 7, 1), 'U14A');
     M := _v188_mum(B, 'sheet', sa_today() - 1000, 'popia-2026-01'); L := _v175_link_of(M, B);
-    F1 := _v188_fixture('U14A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'UTC')), 'sheetcoming');
-    F2 := _v188_fixture('U14A', greatest(now() - interval '2 hours', make_timestamptz(Y, 1, 1, 0, 0, 0, 'UTC')), 'sheetplayed');
-    F3 := _v188_fixture('U16A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'UTC')), 'sheetolder');
+    F1 := _v188_fixture('U14A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'Africa/Johannesburg')), 'sheetcoming');
+    F2 := _v188_fixture('U14A', greatest(now() - interval '2 hours', make_timestamptz(Y, 1, 1, 0, 0, 0, 'Africa/Johannesburg')), 'sheetplayed');
+    F3 := _v188_fixture('U16A', least(now() + interval '2 hours', make_timestamptz(Y, 12, 31, 23, 59, 59, 'Africa/Johannesburg')), 'sheetolder');
     v := _v177_pick(F1, B) || '/' || _v177_pick(F2, B) || '/' || _v177_pick(F3, B);
     PERFORM _assert(v = 'ok/ok/ok', format('§168 (sheet): the fixture: %s', v));
     PERFORM _v188_left(B, sa_today() - 10);
     PERFORM _as(REG);
-    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(Y - 16, 7, 1), RS, NULL) x;
+    SELECT x.ok, x.reason INTO ok_, why FROM player_born_correct(B, make_date(YB - 1, 7, 1), RS, NULL) x;
     PERFORM _assert(ok_, format('§168 (sheet): not corrected (%s)', why));
     PERFORM _assert(_v188_sheet(F1, B) = 'withdrawn' AND _v188_sheet(F2, B) = 'named' AND _v188_sheet(F3, B) = 'named',
                     format('§168 (sheet): the sheets read %s, %s, %s', _v188_sheet(F1, B), _v188_sheet(F2, B), _v188_sheet(F3, B)));
@@ -27138,7 +27139,7 @@ BEGIN
   -- Every case starts from the coach's own link for his side.
   PERFORM _as(COACH);
   SELECT * INTO r FROM team_invite_make(HIL, lower(S));
-  PERFORM _assert(r.ok AND r.token ~ '^[A-Za-z0-9_-]{22}$' AND r.ends_on = (SELECT s.ends_on FROM season s WHERE s.level = 'school' AND sa_today() BETWEEN s.starts_on AND s.ends_on),
+  PERFORM _assert(r.ok AND r.token ~ '^[A-Za-z0-9_-]{22}$' AND r.ends_on = (SELECT s.ends_on FROM season s WHERE s.level = 'school' AND s.label = age_group_season()::text),
     format('§176 (%s): the coach could not make his side''s link: %s', p_case, row_to_json(r)));
   INV := r.invite_id; TOK := r.token;
 
@@ -29128,7 +29129,7 @@ BEGIN
       SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_mark(SB, 'boarded') x;
       PERFORM _assert(NOT ok_, '§186 (unanswered): a waiting boy was marked in the car');
       IF n = 1 THEN
-        PERFORM _v206_clock(O, now() - interval '1 minute');
+        PERFORM _v206_clock(O, greatest(now() - interval '1 minute', sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg'));   -- today's, in the first minute of the day too
         PERFORM _as(PLAT);
         PERFORM lift_missed_watch();
       ELSE
@@ -29238,7 +29239,7 @@ BEGIN
     SC := _v206_seat(O, C, CM, NULL); SD := _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
     PERFORM _as(REG);
     PERFORM player_born_correct(B, D16, RS, NULL);
-    PERFORM _v206_clock(O, now() - interval '1 minute');
+    PERFORM _v206_clock(O, greatest(now() - interval '1 minute', sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg'));   -- today's, in the first minute of the day too
     PERFORM _as(DM);
     PERFORM lift_seat_withdraw(SD);
     PERFORM _as(DV);
@@ -31016,11 +31017,16 @@ END $$ LANGUAGE plpgsql;
 -- ┌── db/226 (section 206) helpers ──────────────────────────────────────
 -- Hurt, off the field. Its people are §190's kind (every tag here starts h), its boys §199's.
 -- What a person's word at the match, or his ending of one, comes back as.
+-- "So many minutes ago", today: in a day's first ten minutes nearer together, in the same order, so that nothing tapped was tapped the day before.
+CREATE OR REPLACE FUNCTION _v226_ago(p_ago interval) RETURNS bigint AS $$
+  SELECT (extract(epoch FROM p_ago) * 1000 * CASE WHEN p_ago > interval '10 minutes' THEN 1
+    ELSE least(1, extract(epoch FROM now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 601) END)::bigint
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v226_say(p_tag text, p_match uuid, p_boy uuid, p_word text, p_ago interval DEFAULT '0', p_key uuid DEFAULT gen_random_uuid()) RETURNS text AS $$
 BEGIN
   PERFORM _as(_v212_id(p_tag));
   RETURN (SELECT r.code || CASE WHEN r.medical_here IS FALSE THEN ' nobody' ELSE '' END
-            FROM hurt_off_say(p_key, p_match, p_boy, p_word, (extract(epoch FROM p_ago) * 1000)::bigint) r);
+            FROM hurt_off_say(p_key, p_match, p_boy, p_word, _v226_ago(p_ago)) r);
 END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION _v226_end(p_tag text, p_id uuid, p_how text, p_injury uuid DEFAULT NULL) RETURNS text AS $$
 BEGIN PERFORM _as(_v212_id(p_tag)); RETURN hurt_off_end(p_id, p_how, p_injury); END $$ LANGUAGE plpgsql;
@@ -31473,10 +31479,10 @@ CREATE OR REPLACE FUNCTION _v239_line(p_match uuid, p_school uuid) RETURNS uuid 
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v239_off(p_tag text, p_line uuid) RETURNS text AS $$ SELECT _as(_v212_id(p_tag)); SELECT first_aider_take_off(p_line) $$ LANGUAGE sql;
 CREATE OR REPLACE FUNCTION _v239_say(p_tag text, p_match uuid, p_boy uuid, p_word text, p_ago interval DEFAULT '0', p_key uuid DEFAULT gen_random_uuid()) RETURNS text AS $$
-  SELECT _as(_v212_id(p_tag)); SELECT r.code FROM first_aid_say(p_key, p_match, p_boy, p_word, (extract(epoch FROM p_ago) * 1000)::bigint) r
+  SELECT _as(_v212_id(p_tag)); SELECT r.code FROM first_aid_say(p_key, p_match, p_boy, p_word, _v226_ago(p_ago)) r
 $$ LANGUAGE sql;
 CREATE OR REPLACE FUNCTION _v239_undo(p_tag text, p_step uuid, p_ago interval DEFAULT '0') RETURNS text AS $$
-  SELECT _as(_v212_id(p_tag)); SELECT first_aid_take_back(p_step, (extract(epoch FROM p_ago) * 1000)::bigint)
+  SELECT _as(_v212_id(p_tag)); SELECT first_aid_take_back(p_step, _v226_ago(p_ago))
 $$ LANGUAGE sql;
 CREATE OR REPLACE FUNCTION _v239_hours(p_match uuid, p_at timestamptz) RETURNS TABLE (opens timestamptz, closes timestamptz) AS $$ SELECT h.opens, h.closes FROM first_aid_hours(p_match, p_at) h $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** His screen, in a word: closed, asked (he has not said he understands), or how many names, with his school's hurt boys and the state on his own list. */
@@ -45927,7 +45933,7 @@ $v49$;
     PERFORM _assert(g.email = 'v92.newcoach@example.invalid' AND g.role = 'coach' AND g.team_code = 'U15A'
                     AND g.uploaded_by = U_OFF AND g.upload_id = v_up AND g.claimed_at IS NULL
                     AND g.valid_until = (SELECT s.ends_on FROM season s WHERE s.level = 'school'
-                                          AND sa_today() BETWEEN s.starts_on AND s.ends_on),
+                                          AND s.label = age_group_season()::text),   -- db/244
       format('§73 (commit): the row reads %s', row_to_json(g)));
     PERFORM _assert(_v92_log('register.upload', v_up) = 1 AND _v92_log('register.upload', R_PAUSED) = 1,
       '§73 (commit): the upload is not on the log once, with its rows');
@@ -73399,7 +73405,7 @@ $m130$;
     PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT n.kind || n.urgency || n.scope_level || (n.recipient_id IS NULL) || (n.subject_person_id IS NULL), '','') FROM notification n JOIN ground_word_notice k ON k.notification_id = n.id WHERE k.match_id = %L', m)) = 'fixturemediumteamtruetrue', '§201 (not yet): the notice names or addresses somebody');
 
     -- (order) one kept on a phone is recorded and never overtakes.
-    PERFORM _assert(_v221_say('gman', 'ready', p_held => '1 minute') = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
+    PERFORM _assert(_v221_say('gman', 'ready', p_held => least(interval '1 minute', (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2)) = 'done/false' AND _v221_reads('gcoach', m) LIKE 'not_yet|%' AND _v221_told(m) = '2/2', '§201 (order): an older word overtook');
 
     -- (late) the time passes: silence, neither ready nor off.
     PERFORM _v212_do(format('UPDATE ground_word SET said_at = said_at - interval ''3 hours'' WHERE word = ''ready'' AND ground_id = %L', g));
@@ -74165,8 +74171,8 @@ $m130$;
     PERFORM _assert((_v226_row(boy)).id IS NULL AND _v212_sql(format(f, boy)) IS NULL, '§206 (say): a refusal left something behind');
 
     -- (time) kept on his phone since it happened, and sent twice; the manager's own of the same is no second record.
-    t := now() - (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2;
-    PERFORM _assert(_v226_say('hcoach', m, boy, 'off', now() - t, k) = 'done' AND _v226_say('hcoach', m, boy, 'off', '0', k) = 'already' AND _v226_say('hman', m, boy, 'off') = 'already', '§206 (time): said twice');
+    t := now() - make_interval(secs => _v226_ago((now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2) / 1000.0);
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'off', (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2, k) = 'done' AND _v226_say('hcoach', m, boy, 'off', '0', k) = 'already' AND _v226_say('hman', m, boy, 'off') = 'already', '§206 (time): said twice');
     h := (_v226_row(boy)).id;
     PERFORM _assert(h = k AND abs(extract(epoch FROM (_v226_row(boy)).off_at - t)) < 1 AND (_v226_row(boy)).team_code = '1XI' AND _v212_sql(format('SELECT count(*) FROM hurt_off WHERE player_id = %L', boy)) = '1', '§206 (time): not one record, at the time he came off');
 
@@ -74792,7 +74798,7 @@ $m130$;
     sch constant uuid := '11111111-1111-1111-1111-111111111111';
     s1 uuid; s2 uuid; g1 uuid; g2 uuid; m1 uuid; m2 uuid; n0 int; v text; n int; who uuid;
     f_told constant text := 'SELECT count(*) FROM notification WHERE subject_kind = ''training'' AND subject_id = %L';
-    f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY ctid DESC LIMIT 1';
+    f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY cmin::text::bigint DESC LIMIT 1';   -- the last written: where it lies on disk says nothing
   BEGIN
     -- Its own coach, boy and parent: the seeded ones' roles and links are ended by sections before this one.
     IF _v212_id('fdos') IS NULL THEN PERFORM _v212_role('fdos', 'directorofsport', sch); END IF;
@@ -75747,7 +75753,7 @@ $m130$;
     PERFORM _v235_staff('qasst2', 'scorer', sch, NULL), _v235_staff('qvasst', 'scorer', sch, NULL);       -- each scores here too, so reads the sides
     one := _v219_boy('qone', sch, '1XI'); two := _v219_boy('qtwo', sch, '1XI'); three := _v219_boy('qthree', sch, '1XI'); bench := _v219_boy('qbench', sch, '1XI'); guest := _v219_boy('qguest', sch, '1XI'); lad := _v219_boy('qlad', oth, '1XI');
     PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
-      (%1$L, ''1XI'', %2$L, ''1XI'', ''V235 Away'', sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled''),
+      (%1$L, ''1XI'', %2$L, ''1XI'', ''V235 Away'', least(sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', now() - interval ''10 minutes''), ''cricket'', ''T20'', 20, ''scheduled''),
       (%1$L, ''1XI'', NULL, NULL, ''V235 Before'', now() - interval ''3 days'', ''cricket'', ''T20'', 20, ''scheduled''), (%1$L, ''1XI'', NULL, NULL, ''V235 Field'', sa_today()::timestamp AT TIME ZONE ''Africa/Johannesburg'', ''cricket'', ''T20'', 20, ''scheduled'')', sch, oth));
     m := _v212_sql(format('SELECT id FROM match WHERE away_school_id = %L', oth))::uuid; old := _v212_sql('SELECT id FROM match WHERE opponent = ''V235 Before''')::uuid; pil := _v212_sql('SELECT id FROM match WHERE opponent = ''V235 Field''')::uuid;
     PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) VALUES (%1$L, %2$L, ''home''), (%1$L, %3$L, ''home''), (%1$L, %4$L, ''home''), (%1$L, %5$L, ''away''), (%6$L, %2$L, ''home''), (%7$L, %2$L, ''home'')', m, one, two, three, lad, old, pil));
@@ -76566,7 +76572,7 @@ $m130$;
     one := _v219_boy('faone', sch, '1XI'); two := _v219_boy('fatwo', sch, '1XI'); three := _v219_boy('fathree', sch, '1XI'); lad := _v219_boy('falad', oth, '1XI');
     PERFORM _v235_staff('faboy', 'player', sch, '1XI'); PERFORM _v212_role('faaid', 'fitness', _v212_school('fax')), _v212_role('famum', 'guardian', oth), _v212_role('faump', 'official', oth), _v212_role('faoff', 'fitness', oth), _v212_role('fasus', 'official', oth);
     PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status) VALUES
-      (%1$L, ''1XI'', %2$L, ''1XI'', ''V239 Away'', now() - interval ''1 hour'', ''cricket'', ''T20'', 20, ''scheduled''),
+      (%1$L, ''1XI'', %2$L, ''1XI'', ''V239 Away'', greatest(now() - interval ''1 hour'', date_trunc(''year'', now(), ''Africa/Johannesburg'')), ''cricket'', ''T20'', 20, ''scheduled''),
       (%1$L, ''1XI'', NULL, NULL, ''V239 Later'', now() + interval ''3 days'', ''cricket'', ''T20'', 20, ''scheduled''),
       (%1$L, ''1XI'', NULL, NULL, ''V239 Long'', (sa_today() + 10)::timestamp AT TIME ZONE ''Africa/Johannesburg'' + interval ''10 hours'', ''cricket'', ''Two-day'', NULL, ''scheduled'')', sch, oth));
     m := _v212_sql(format('SELECT id FROM match WHERE away_school_id = %L', oth))::uuid; m2 := _v212_sql('SELECT id FROM match WHERE opponent = ''V239 Later''')::uuid; two_day := _v212_sql('SELECT id FROM match WHERE opponent = ''V239 Long''')::uuid;
@@ -76579,6 +76585,10 @@ $m130$;
     PERFORM _as(_v212_id('fadso')); PERFORM _assert(first_aid_page_answer(sch, '2001', 1, true, 'He does not go back on today.') = 'season_invalid' AND first_aid_page_answer(sch, extract(year FROM sa_today())::text, 9, true, 'He does not go back on today.') = 'page_changed', '§219 (page): another season, or another page');
     PERFORM _assert(_v239_page('fadso', sch, false) = 'done' AND _v239_told('First-aiders: not agreed') = 'faadm fadir' AND _v239_on('fadir', m, sch, 'faaid', '-10 300') = 'page_not_agreed' AND _v239_told('A page to read: first-aiders') = 'nobody', '§219 (page): refused, and asked again');
     PERFORM _assert(_v239_page('fadso', sch, true) = 'done' AND _v239_told('First-aiders: agreed') = 'faadm fadir', '§219 (page): agreed');
+    -- In the first hours of a year a match below began last year: she had agreed for that year too.
+    IF school_season_of(now() - interval '2 days') <> school_season_of(now()) THEN
+      PERFORM _v212_do(format('INSERT INTO safeguarding_register (school_id, kind, season, version, agreed, body, signed_by) SELECT school_id, kind, school_season_of(now() - interval ''2 days''), version, agreed, body, signed_by FROM safeguarding_register WHERE school_id = %L AND kind = ''first_aider_page'' AND withdrawn_at IS NULL', sch));
+    END IF;
     IF extract(year FROM sa_date(now() + interval '10 days')) <> extract(year FROM sa_today()) THEN
       PERFORM _assert(_v239_on('fadir', two_day, sch, 'faaid', '-10 300') = 'page_not_agreed' AND _v239_page('fadso', sch, true, p_day => now() + interval '10 days') = 'done', '§219 (page): one season''s yes is not the next''s');
     END IF;
@@ -76634,6 +76644,17 @@ $m130$;
     PERFORM _as(_v212_id('famum')); PERFORM _assert(NOT first_aid_understood(ln), '§219 (hours): somebody else understood for him');
     PERFORM _as(_v212_id('faaid')); PERFORM _assert(first_aid_understood(ln), '§219 (hours): he understood');
     PERFORM _assert(_v239_screen('faaid', m) = '4 names 0 hurt/open' AND _v239_screen('faaid', m2) = 'closed/before' AND _v239_screen('facoach', m) = 'closed' AND _v239_screen('famum', m) = 'closed', format('§219 (hours): %s, the later match %s', _v239_screen('faaid', m), _v239_screen('faaid', m2)));
+    -- A match by overs keeps its two hours past midnight (db/245), one that ends at midnight exactly too; a day by declaration shuts there.
+    FOR r IN SELECT * FROM (VALUES ('T20', 20, '21:11', '19:11-02:11'), ('T20', 20, '21:00', '19:00-02:00'), ('one-day', 50, '17:00', '15:00-02:00'), ('one-day', 50, '15:30', '13:30-00:30'), ('T20', 20, '14:00', '12:00-19:00'), ('declaration', NULL, '10:00', '08:00-00:00')) x(format, overs, starts, reads) LOOP
+      PERFORM _v212_do(format('UPDATE match SET starts_at = ((sa_today() + 9)::timestamp + time %L) AT TIME ZONE ''Africa/Johannesburg'', format = %L, overs = %L WHERE id = %L', r.starts, r.format, r.overs, m));
+      SELECT to_char(h.opens AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') || '-' || to_char(h.closes AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') INTO v FROM _v239_hours(m, (sa_today() + 9)::timestamp AT TIME ZONE 'Africa/Johannesburg') h;
+      PERFORM _assert(v = r.reads, format('§219 (hours): %s from %s: his hours are %s', r.format, r.starts, v));
+      IF r.starts = '21:11' THEN
+        PERFORM _assert((SELECT string_agg((t.at >= h.opens AND t.at < h.closes)::text, ' ' ORDER BY t.at) FROM (SELECT ((sa_today() + 10)::timestamp + x.t) AT TIME ZONE 'Africa/Johannesburg' FROM (VALUES (time '00:05'), (time '02:00'), (time '02:12')) x(t)) t(at), LATERAL _v239_hours(m, t.at) h) = 'true true false',
+          '§219 (hours): open at 02:00 with the match just over, and shut at 02:12');
+      END IF;
+    END LOOP;
+    PERFORM _v212_do(format('UPDATE match SET format = ''T20'', overs = 20 WHERE id = %L', m));
     FOR r IN SELECT * FROM (VALUES ('121 minutes', 'closed/before'), ('119 minutes', '4 names 0 hurt/open'), ('-299 minutes', '4 names 0 hurt/open'), ('-301 minutes', 'closed/ended')) x(starts, reads) LOOP
       PERFORM _v212_do(format('UPDATE match SET starts_at = now() + interval %L WHERE id = %L', r.starts, m)); PERFORM _v212_do(format('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)'));
       PERFORM _assert(_v239_screen('faaid', m) = r.reads, format('§219 (hours): a start %s from now reads %s', r.starts, _v239_screen('faaid', m)));
@@ -76641,13 +76662,13 @@ $m130$;
     -- After them a tap made inside them still arrives; one made outside does not.
     PERFORM _assert(_v239_say('faaid', m, one, 'off') = 'not_permitted' AND _v239_say('faaid', m, one, 'off', '2 hours') = 'done' AND _v239_steps(one) = 'off of 1', '§219 (hours): kept on the phone');
     PERFORM _v212_do(format('DELETE FROM hurt_off WHERE match_id = %L', m)); PERFORM _v212_do('DELETE FROM notification WHERE title = ''Hurt, off the field''');
-    PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''1 hour'' WHERE id = %L', m)); PERFORM _v212_do('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = greatest(now() - interval ''1 hour'', date_trunc(''year'', now(), ''Africa/Johannesburg'')) WHERE id = %L', m)); PERFORM _v212_do('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)');
     PERFORM _assert((SELECT string_agg(to_char(h.opens AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') || '-' || to_char(h.closes AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI'), ' ' ORDER BY d.n)
                        FROM generate_series(0, 1) d(n), LATERAL _v239_hours(two_day, ((sa_today() + 10 + d.n)::timestamp AT TIME ZONE 'Africa/Johannesburg') + interval '9 hours') h) = '08:00-00:00 08:00-00:00', '§219 (hours): each day of a two-day match, and nothing overnight');
     FOR r IN SELECT * FROM (VALUES
         ('off the day he was asked for', 'UPDATE match_first_aider SET for_day = for_day - 7 WHERE id = $1', 'UPDATE match_first_aider SET for_day = for_day + 7 WHERE id = $1'),
         ('taken off', 'UPDATE match_first_aider SET taken_off_at = now(), taken_off_by = put_on_by, taken_off_how = ''school'' WHERE id = $1', 'UPDATE match_first_aider SET taken_off_at = NULL, taken_off_by = NULL, taken_off_how = NULL WHERE id = $1'),
-        ('the match postponed', 'UPDATE match SET status = ''postponed'' WHERE id = (SELECT match_id FROM match_first_aider WHERE id = $1)', 'UPDATE match SET status = ''scheduled'', starts_at = starts_at - interval ''1 second'' WHERE id = (SELECT match_id FROM match_first_aider WHERE id = $1)'),
+        ('the match postponed', 'UPDATE match SET status = ''postponed'' WHERE id = (SELECT match_id FROM match_first_aider WHERE id = $1)', 'UPDATE match SET status = ''scheduled'', starts_at = starts_at + interval ''1 second'' WHERE id = (SELECT match_id FROM match_first_aider WHERE id = $1)'),
         ('an ended link since', 'UPDATE assignment_subject SET valid_until = sa_today() - 1, assignment_id = (SELECT a.id FROM role_assignment a, match_first_aider l WHERE l.id = $1 AND a.person_id = l.person_id) WHERE id = (SELECT g.id FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id JOIN app_user u ON u.id = a.person_id WHERE u.email = ''v212.famum@example.invalid'')',
                                 'UPDATE assignment_subject SET valid_until = NULL, assignment_id = (SELECT a.id FROM role_assignment a JOIN app_user u ON u.id = a.person_id WHERE u.email = ''v212.famum@example.invalid'') WHERE assignment_id = (SELECT a.id FROM role_assignment a, match_first_aider l WHERE l.id = $1 AND a.person_id = l.person_id)'),
         ('the certificate withdrawn', 'UPDATE adult_clearance SET revoked_at = now(), revoked_reason = ''not his'' WHERE reference = ''FA-faaid'' AND $1 IS NOT NULL', 'INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on, verified_by, verified_at) SELECT person_id, school_id, ''first_aid'', ''FA-again'', sa_today() - 9, sa_today() + 300, put_on_by, now() FROM match_first_aider WHERE id = $1'),
@@ -76762,7 +76783,7 @@ $m130$;
       PERFORM _assert(_v239_screen('faaid', m) = 'closed/ended' AND _v239_say('faaid', m, one, 'off', '9 minutes') = 'not_permitted' AND _v239_say('faaid', m, one, 'off', '11 minutes') = 'done', '§219 (scored): what he tapped while it was scored');
     END IF;
     PERFORM _v212_do(format('DELETE FROM hurt_off WHERE player_id = %L', one));
-    PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''1 hour'', status = ''scheduled'' WHERE id = %L', m)); PERFORM _v212_do('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = greatest(now() - interval ''1 hour'', date_trunc(''year'', now(), ''Africa/Johannesburg'')), status = ''scheduled'' WHERE id = %L', m)); PERFORM _v212_do('UPDATE match_first_aider SET for_day = (SELECT sa_date(starts_at) FROM match WHERE id = match_id)');
 
     -- (watch)
     PERFORM _v239_watch(); PERFORM _v212_do(format('DELETE FROM notification WHERE school_id = %L', sch));
@@ -76834,7 +76855,8 @@ $m130$;
     PERFORM _assert(_v239_say('faman', m, two, 'head') = 'done', '§219 (next): another'); PERFORM _v212_do(format('UPDATE hurt_off_step SET at = at - interval ''2 days'' WHERE id = %L', _v239_step(two, 'head')));
     PERFORM _assert(_v239_undo('fanurse', _v239_step(two, 'head')) = 'too_late' AND _v239_reads('fanurse', m) LIKE '% 0 undo%', '§219 (next): and the day after that');
 
-    -- (past) closed, and a year on
+    -- (past) closed, and a year on. Hurt this season, on 1 January too, when the day before was last season's.
+    PERFORM _v212_do(format('UPDATE hurt_off SET off_at = greatest(off_at, date_trunc(''year'', now(), ''Africa/Johannesburg'')) WHERE player_id = %L', two));
     PERFORM _assert(_v226_end('fanurse', (_v226_row(two)).id, 'nothing') = 'done' AND _v239_past('faman', m) LIKE '1 ended%', '§219 (past): this season');
     PERFORM _v212_do(format('UPDATE player SET team_code = ''2XI'' WHERE id = %L', two));
     PERFORM _assert(_v239_past('faman', m) LIKE '1 ended%' AND _v239_past('faother', m) LIKE '0 ended%', '§219 (past): this season, and he has changed sides');
@@ -77428,6 +77450,17 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/243 (section 223) ─────────────────────────────────────────
+
+  -- ┌── db/244 (section 224) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§224 A link or a list made in December runs through the season to come (db/244)');
+  -- (when) The turn is 2 December, whatever day this runs: before it this season, from it the next, and in January the one that began. (none) A year the calendar does not hold has no last day.
+  PERFORM _assert(_v212_sql('SELECT string_agg(coalesce(season_in_hand_ends(d)::text, ''none''), '','' ORDER BY d) FROM unnest(ARRAY[DATE ''2026-12-01'', DATE ''2026-12-02'', DATE ''2026-12-31'', DATE ''2027-01-01'', DATE ''2099-06-01'']) d')
+    = '2026-12-31,2027-12-31,2027-12-31,2027-12-31,none', '§224 (when): the season in hand does not turn on 2 December');
+  -- (each) The three ask it, and none of them reads the running season for itself. §176 (make) and §73 (commit) prove what they write.
+  PERFORM _assert((SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('team_invite_issue', 'register_upload', 'family_register_upload')
+                      AND strpos(p.prosrc, ':= season_in_hand_ends();') > 0 AND strpos(p.prosrc, 'FROM season') = 0) = 3, '§224 (each): a link or a list still ends with the season that is running');
+  PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'season_in_hand_ends(date)', 'EXECUTE'), '§224 (who): the application may call it');
+  -- └── db/244 (section 224) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

@@ -55,6 +55,8 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { seasonInHand } from "@scrbrd/policy/teams";
+import { hoursAgoThisSeason } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4371);
 const API_PORT = port(8911);
@@ -176,7 +178,8 @@ async function user(email, name, role, school = HIL) {
   made.users.push(u.id);
   return u.id;
 }
-async function child(name, team = "U13F", born = "2013-03-01") {
+// Under 13 for the season in hand, whenever the walk is run: one of them is on a sheet.
+async function child(name, team = "U13F", born = `${seasonInHand().season - 13}-03-01`) {
   const [p] = await q(`insert into player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
                        values ($1, $2, $3, $4, $6, 'batter', $5) returning id`, [HIL, team, name, name.split(" ").pop(), born, 940 + made.players.length]);
   made.players.push(p.id);
@@ -257,7 +260,7 @@ try {
   const threeMum = await user("slice4.threemum@example.invalid", "T Threeball", "guardian");
   await link(threeMum, three);
   {
-    const m = await match({ team: "U13F", status: "complete", startsAt: at(-50), opponent: "Slice Four Short XI" });
+    const m = await match({ team: "U13F", status: "complete", startsAt: at(-hoursAgoThisSeason(50)), opponent: "Slice Four Short XI" });
     await ev(m, "innings_start", { payload: { battingTeam: "Hilton U13F", bowlingTeam: "Slice Four Short XI", overs: 20,
       squad: [{ id: three, name: "Threeball Kid" }] } });
     await ev(m, "ball", { t: "run", v: 2, s: three });
@@ -509,7 +512,7 @@ try {
   // ── 8. db/187: a child who has left ─────────────────────────────
   group("8. A child who has left: the closed card, the empty Home and Matches, the notice (db/187)");
   {
-    const leftKid = await child("Leftwalk Boy", "U13F", "2013-03-01");
+    const leftKid = await child("Leftwalk Boy");
     const leftMum = await user("slice4.leftmum@example.invalid", "L Leftwalk", "guardian");
     await link(leftMum, leftKid);
     const c = await pool.connect();

@@ -6220,6 +6220,43 @@ In this order:
 3. **The app** (the same deploy). An older app shows the principal the notice without its door.
 <!-- ── end db/243 ── -->
 
+<!-- ── db/244: the season in hand ── -->
+#### A link or a list made in December runs through the season to come (db/244)
+
+`db/244_season_in_hand.sql` (#590). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **From 2 December a new team link, and a claim-by date left empty on the staff or the family list, end with the season
+  about to begin** (31 December of the next year). Before, one made on 28 December was dead on 1 January.
+- **Nothing already made is moved.** To see what ends on 31 December 2026:
+  `select (select count(*) from team_invite where withdrawn_at is null and ends_on = '2026-12-31') as links, (select count(*) from school_register where claimed_at is null and withdrawn_at is null and valid_until = '2026-12-31') as staff, (select count(*) from family_register where claimed_at is null and withdrawn_at is null and valid_until = '2026-12-31') as families;`
+- One new function, `season_in_hand_ends()`, closed to the application. One line changes in `team_invite_issue()`,
+  `register_upload()` and `family_register_upload()`. Its proof is db/99 §224, with §73 and §176.
+
+In this order:
+
+1. **Paste it after db/243, as the schema owner, as one transaction.** It can be pasted again. After it, db/92, db/128,
+   db/174, db/196 and db/216 are not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 244.
+<!-- ── end db/244 ── -->
+
+<!-- ── db/245: a first-aider's screen past midnight ── -->
+#### A first-aider's screen stays open past midnight with the match (db/245)
+
+`db/245_first_aid_past_midnight.sql` (#590). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **A match by overs keeps its two hours after the end,** whatever side of midnight they fall. Before, the screen shut at
+  00:00: for a T20 from 21:11 with the match still on, and for one planned to end at midnight exactly (a 50-over match
+  from 17:00) with no two hours after it. A day of declaration cricket still shuts at midnight.
+- One function changes, `first_aid_hours()`, only from the body it knows: when the hours end, not when they open.
+- Its proof is db/99 §219 (hours).
+
+In this order:
+
+1. **Paste it after db/243, as the schema owner, as one transaction.** Before or after db/244. It can be pasted again.
+   After it, db/239 is not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 245.
+<!-- ── end db/245 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -110,16 +110,28 @@ try {
   const EARLY = addDays(MOVE, -1);
   const AFTER = addDays(MOVE, Math.floor(span(MOVE, today) / 2));
   const BEFORE = addDays(SEASON_START, -14);
-  ok("the walk's days are in order", BEFORE < SEASON_START && EARLY < MOVE && MOVE < AFTER && AFTER < today && MOVE >= floor,
+  // On 1 and 2 January no day of the season is two days gone: the route refuses MOVE, which is proved, and he is moved
+  // today; then his two spells are dated back by the owner, so what is read of them is proved on those days too.
+  const NEW_YEAR = MOVE < floor, DATED = NEW_YEAR ? today : MOVE;
+  ok("the walk's days are in order", BEFORE < SEASON_START && EARLY < MOVE && MOVE < AFTER && AFTER < today && (MOVE >= floor || today <= addDays(floor, 1)),
      `${BEFORE} ${EARLY} ${MOVE} ${AFTER} ${today} (floor ${floor})`);
 
   group("A move has a date, and it can be in the past");
   {
-    const r = await move(boy.id, head, { teamCode: "1XI", effectiveOn: MOVE });
-    ok("the director of sport can move him", r.status === 200);
-    ok("...and is told when it took effect", String(r.body?.effectiveOn).slice(0, 10) === MOVE);
+    if (NEW_YEAR) {
+      const last = await move(boy.id, head, { teamCode: "1XI", effectiveOn: MOVE });
+      ok("a day of last season is refused, naming the first day of this one", last.status === 422 && (last.body?.detail ?? "").includes(floor), JSON.stringify(last.body));
+      ok("...and nothing changed", (await spells(boy.id)).length === 1);
+    }
+    const r = await move(boy.id, head, { teamCode: "1XI", effectiveOn: DATED });
+    ok("the director of sport can move him", r.status === 200, JSON.stringify(r.body));
+    ok("...and is told when it took effect", String(r.body?.effectiveOn).slice(0, 10) === DATED);
     ok("...and where he came from, and when he left it",
-       r.body?.previous?.teamCode === FROM && String(r.body?.previous?.leftOn).slice(0, 10) === MOVE);
+       r.body?.previous?.teamCode === FROM && String(r.body?.previous?.leftOn).slice(0, 10) === DATED);
+    if (NEW_YEAR) {
+      await q(`update team_membership set left_on = $2 where player_id = $1 and left_on is not null`, [boy.id, MOVE]);
+      await q(`update team_membership set joined_on = $2 where player_id = $1 and left_on is null`, [boy.id, MOVE]);
+    }
     const s = await spells(boy.id);
     ok("his old side's spell closed on the move date, not today", s[0]?.team_code === FROM && s[0]?.l === MOVE);
     ok("the 1XI spell opened on it", s[1]?.team_code === "1XI" && s[1]?.j === MOVE && s[1]?.l === null);
@@ -134,7 +146,7 @@ try {
   {
     const early = await move(boy.id, head, { teamCode: FROM, effectiveOn: EARLY });
     ok("a backdate before his current side began is refused", early.status === 422);
-    ok("...naming the date it collided with", (early.body?.detail ?? "").includes(MOVE));
+    ok("...naming the date it collided with", (early.body?.detail ?? "").includes(MOVE), JSON.stringify(early.body));
     ok("...and nothing changed", (await spells(boy.id)).length === 2
        && (await q(`select team_code from player where id = $1`, [boy.id]))[0].team_code === "1XI");
     ok("a future date is refused", (await move(boy.id, head, { teamCode: FROM, effectiveOn: "2999-01-01" })).status === 400);
