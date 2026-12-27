@@ -29129,7 +29129,7 @@ BEGIN
       SELECT x.ok, x.reason INTO ok_, why FROM lift_seat_mark(SB, 'boarded') x;
       PERFORM _assert(NOT ok_, '§186 (unanswered): a waiting boy was marked in the car');
       IF n = 1 THEN
-        PERFORM _v206_clock(O, now() - interval '1 minute');
+        PERFORM _v206_clock(O, greatest(now() - interval '1 minute', sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg'));   -- today's, in the first minute of the day too
         PERFORM _as(PLAT);
         PERFORM lift_missed_watch();
       ELSE
@@ -29239,7 +29239,7 @@ BEGIN
     SC := _v206_seat(O, C, CM, NULL); SD := _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
     PERFORM _as(REG);
     PERFORM player_born_correct(B, D16, RS, NULL);
-    PERFORM _v206_clock(O, now() - interval '1 minute');
+    PERFORM _v206_clock(O, greatest(now() - interval '1 minute', sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg'));   -- today's, in the first minute of the day too
     PERFORM _as(DM);
     PERFORM lift_seat_withdraw(SD);
     PERFORM _as(DV);
