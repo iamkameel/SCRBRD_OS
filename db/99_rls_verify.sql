@@ -31017,11 +31017,16 @@ END $$ LANGUAGE plpgsql;
 -- ┌── db/226 (section 206) helpers ──────────────────────────────────────
 -- Hurt, off the field. Its people are §190's kind (every tag here starts h), its boys §199's.
 -- What a person's word at the match, or his ending of one, comes back as.
+-- "So many minutes ago", today: in a day's first ten minutes nearer together, in the same order, so that nothing tapped was tapped the day before.
+CREATE OR REPLACE FUNCTION _v226_ago(p_ago interval) RETURNS bigint AS $$
+  SELECT (extract(epoch FROM p_ago) * 1000 * CASE WHEN p_ago > interval '10 minutes' THEN 1
+    ELSE least(1, extract(epoch FROM now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 601) END)::bigint
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v226_say(p_tag text, p_match uuid, p_boy uuid, p_word text, p_ago interval DEFAULT '0', p_key uuid DEFAULT gen_random_uuid()) RETURNS text AS $$
 BEGIN
   PERFORM _as(_v212_id(p_tag));
   RETURN (SELECT r.code || CASE WHEN r.medical_here IS FALSE THEN ' nobody' ELSE '' END
-            FROM hurt_off_say(p_key, p_match, p_boy, p_word, (extract(epoch FROM p_ago) * 1000)::bigint) r);
+            FROM hurt_off_say(p_key, p_match, p_boy, p_word, _v226_ago(p_ago)) r);
 END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION _v226_end(p_tag text, p_id uuid, p_how text, p_injury uuid DEFAULT NULL) RETURNS text AS $$
 BEGIN PERFORM _as(_v212_id(p_tag)); RETURN hurt_off_end(p_id, p_how, p_injury); END $$ LANGUAGE plpgsql;
@@ -31474,10 +31479,10 @@ CREATE OR REPLACE FUNCTION _v239_line(p_match uuid, p_school uuid) RETURNS uuid 
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v239_off(p_tag text, p_line uuid) RETURNS text AS $$ SELECT _as(_v212_id(p_tag)); SELECT first_aider_take_off(p_line) $$ LANGUAGE sql;
 CREATE OR REPLACE FUNCTION _v239_say(p_tag text, p_match uuid, p_boy uuid, p_word text, p_ago interval DEFAULT '0', p_key uuid DEFAULT gen_random_uuid()) RETURNS text AS $$
-  SELECT _as(_v212_id(p_tag)); SELECT r.code FROM first_aid_say(p_key, p_match, p_boy, p_word, (extract(epoch FROM p_ago) * 1000)::bigint) r
+  SELECT _as(_v212_id(p_tag)); SELECT r.code FROM first_aid_say(p_key, p_match, p_boy, p_word, _v226_ago(p_ago)) r
 $$ LANGUAGE sql;
 CREATE OR REPLACE FUNCTION _v239_undo(p_tag text, p_step uuid, p_ago interval DEFAULT '0') RETURNS text AS $$
-  SELECT _as(_v212_id(p_tag)); SELECT first_aid_take_back(p_step, (extract(epoch FROM p_ago) * 1000)::bigint)
+  SELECT _as(_v212_id(p_tag)); SELECT first_aid_take_back(p_step, _v226_ago(p_ago))
 $$ LANGUAGE sql;
 CREATE OR REPLACE FUNCTION _v239_hours(p_match uuid, p_at timestamptz) RETURNS TABLE (opens timestamptz, closes timestamptz) AS $$ SELECT h.opens, h.closes FROM first_aid_hours(p_match, p_at) h $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** His screen, in a word: closed, asked (he has not said he understands), or how many names, with his school's hurt boys and the state on his own list. */
@@ -74166,8 +74171,8 @@ $m130$;
     PERFORM _assert((_v226_row(boy)).id IS NULL AND _v212_sql(format(f, boy)) IS NULL, '§206 (say): a refusal left something behind');
 
     -- (time) kept on his phone since it happened, and sent twice; the manager's own of the same is no second record.
-    t := now() - (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2;
-    PERFORM _assert(_v226_say('hcoach', m, boy, 'off', now() - t, k) = 'done' AND _v226_say('hcoach', m, boy, 'off', '0', k) = 'already' AND _v226_say('hman', m, boy, 'off') = 'already', '§206 (time): said twice');
+    t := now() - make_interval(secs => _v226_ago((now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2) / 1000.0);
+    PERFORM _assert(_v226_say('hcoach', m, boy, 'off', (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') / 2, k) = 'done' AND _v226_say('hcoach', m, boy, 'off', '0', k) = 'already' AND _v226_say('hman', m, boy, 'off') = 'already', '§206 (time): said twice');
     h := (_v226_row(boy)).id;
     PERFORM _assert(h = k AND abs(extract(epoch FROM (_v226_row(boy)).off_at - t)) < 1 AND (_v226_row(boy)).team_code = '1XI' AND _v212_sql(format('SELECT count(*) FROM hurt_off WHERE player_id = %L', boy)) = '1', '§206 (time): not one record, at the time he came off');
 
