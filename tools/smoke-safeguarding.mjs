@@ -189,8 +189,8 @@ try {
     body: { kind: "note", body: "Looking into it" } })).status === 404);
   const closed = await api(`/api/safeguarding/concerns/${parentsId}/close`, { method: "POST", token: who.dso,
     body: { outcome: "supported", positionOfTrust: false, note: "Kit room locked; the boys spoken to" } });
-  const three = new Date(); three.setFullYear(three.getFullYear() + 3);
-  ok("the DSO closes it, kept three years", closed.status === 200 && closed.body?.retainUntil?.slice(0, 4) === String(three.getFullYear()), JSON.stringify(closed.body));
+  const three = Number(new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 4)) + 3;   // the school's year: it turns two hours before UTC's
+  ok("the DSO closes it, kept three years", closed.status === 200 && closed.body?.retainUntil?.slice(0, 4) === String(three), JSON.stringify(closed.body));
 
   group("The union's number for safeguarding: set by its office, read by its schools (db/213)");
   const q = async (/** @type {string} */ text, /** @type {any[]} */ args = []) => (await pool.query(text, args)).rows;

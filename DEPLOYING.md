@@ -6136,7 +6136,7 @@ In this order:
 <!-- ── db/241: a school asked for becomes a school ── -->
 #### A school asked for becomes a school (db/241)
 
-`db/241_school_added.sql`. Not pasted yet.
+`db/241_school_added.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The owner adds the school from its request** (Kameel, 26 Dec 2026), on Platform, School requests: he phones it, ticks
   that he has, types the number he rang, and names its first office person. The school, that person's account and code,
@@ -6166,7 +6166,7 @@ In this order:
 <!-- ── db/242: the sides a school fields ── -->
 #### The sides a school fields (db/242)
 
-`db/242_school_side.sql`. Not pasted yet. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
+`db/242_school_side.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
 
 - **The office, the director of sport and the principal keep one list of sides**, on School, Record: add several at once,
   name a coach, retire a side nothing stands on, bring one back. Offered: U9 to U16 with A to F, and 1st XI onward.
@@ -6187,7 +6187,7 @@ In this order:
 <!-- ── db/243: the principal as the second person, and a first-aider reminded ── -->
 #### The principal as the second person, and a first-aider reminded (db/243)
 
-`db/243_second_person_and_reminders.sql`. Not pasted yet.
+`db/243_second_person_and_reminders.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **Joining two records at a school with one office person** (Kameel, 26 Dec 2026). While exactly one person
   holds the office's job there today, its principal may decide a join that person asked for, or confirm an undo
@@ -6238,6 +6238,24 @@ In this order:
    db/174, db/196 and db/216 are not to be pasted again.
 2. **The API**, whose `services/api/expected-migrations.json` lists 244.
 <!-- ── end db/244 ── -->
+
+<!-- ── db/245: a first-aider's screen past midnight ── -->
+#### A first-aider's screen stays open past midnight with the match (db/245)
+
+`db/245_first_aid_past_midnight.sql`. Not pasted yet.
+
+- **A match by overs keeps its two hours after the end,** whatever side of midnight they fall. Before, the screen shut at
+  00:00: for a T20 from 21:11 with the match still on, and for one planned to end at midnight exactly (a 50-over match
+  from 17:00) with no two hours after it. A day of declaration cricket still shuts at midnight.
+- One function changes, `first_aid_hours()`, only from the body it knows: when the hours end, not when they open.
+- Its proof is db/99 §219 (hours).
+
+In this order:
+
+1. **Paste it after db/243, as the schema owner, as one transaction.** Before or after db/244. It can be pasted again.
+   After it, db/239 is not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 245.
+<!-- ── end db/245 ── -->
 
 ### 5 · Cloud Run, the first time
 
