@@ -65,7 +65,7 @@ The principal and the first safeguarding officer also bring a list of phone numb
 
 | # | Step | Minutes |
 |---|---|---|
-| 1 | Three settings on Render, as `DEPLOYING.md` §3c and §3d say: `SECOND_STEP_RP_ID`, `SECOND_STEP_ORIGINS`, and `OWNER_KEY_SECRET_HASH`. The secret itself goes on paper only | 15 |
+| 1 | Three settings on Render, as `DEPLOYING.md` §3c and §3d say: `SECOND_STEP_RP_ID`, `SECOND_STEP_ORIGINS`, and `OWNER_KEY_SECRET_HASH`. The secret itself goes on paper only. Set on production on 27 Dec 2026: check with step 2. The secret is good once, so he brings the paper | 0 |
 | 2 | Open `https://app.scrbrd.co.za/api/health`. It must say `"second_step":"configured"` | 1 |
 | 3 | Put the union's safeguarding number in (`DEPLOYING.md`, db/213). No screen does this. It is what an officer sees when she is locked out | 5 |
 | 4 | His own phone: sign in, then **Menu** (three lines, top right; on a computer, the cog beside his name), **Settings**, **Your phone**, **Set up this phone**. Don't sign out, refresh or close the page | 3 |
@@ -222,7 +222,7 @@ Meanwhile, by hand. Emergency contacts, who is out, recording an injury and rais
 
 The one thing only SCRBRD can do is turn it off again. Kameel does it directly on the database (`DEPLOYING.md`, db/212, "To turn it off"). It takes him a few minutes. Phones and codes stay set up. Ask for it if more than one person is locked out and the reason isn't plain.
 
-A person can't use Google that day. Only Kameel can give a sign-in code: **School**, **People**, find the person, **Sign-in code**. If it is refused, the box is headed "Account opened", which is wrong: press **Done**, then **Touch your phone**, then **Sign-in code** again. He reads the code out on a call. It works once. It also stops him confirming that person's phone for 30 days, so don't use it for somebody whose phone he still has to confirm.
+A person can't use Google that day. Only Kameel can give a sign-in code: **School**, **People**, find the person, **Sign-in code**. If it is refused, the box says **No sign-in code issued**: press **Done**, then **Touch your phone**, then **Sign-in code** again. He reads the code out on a call. It works once. It also stops him confirming that person's phone for 30 days, so don't use it for somebody whose phone he still has to confirm.
 
 ---
 

@@ -228,7 +228,7 @@ Tick: Umpire, steps 8, 9, 10, 12, 13, 15, 16.
 `scorer1.wes`, window P1. He holds the pen.
 
 - *Step 8, pre-match.* With signal, close SCRBRD and open it again, so the phone has the newest one. If the pad ever says **Update SCRBRD**, tap it; nothing saved is lost. Open the fixture on both phones at the gate, yours first and then the standby's, and leave it open. Tap **Matches**, the fixture. Tap **Enter scoring**. See the pad. At **The toss** tap the winner, then **Bat** or **Bowl**. Name the openers and the **Opening bowler**. If a bar says **Can't score yet**, tap its button.
-- *Step 9, live scoring.* The pad has three steps and moves on by itself: **Shot**, **Field** (where it went), **Runs**. Or open **Pad menu**, tap **Basic Scoring**, and score one tap a ball. Tap **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye** as the ball needs. For a **Wicket**, tap how out, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. **Undo** takes back the last thing you recorded, and the key says what: a ball, a bowler, the umpire's call. See the pill under the scoreboard read **Sent**.
+- *Step 9, live scoring.* The pad has three steps and moves on by itself: **Shot**, **Field** (where it went), **Runs**. Or open **Pad menu**, tap **Basic Scoring**, and score one tap a ball. Tap **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye** as the ball needs. For a **Wicket**, tap how out, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. **Undo** takes back the last thing you recorded, and the key says what: a ball, a bowler, the umpire's call. See the pill at the top of the screen read **Sent**.
 - *When something odd happens.*
   - *Tapped twice:* one ball is recorded, and a bar asks "Tapped twice?". If it really was two balls, tap **It was another ball**. A shot already chosen for the next ball stays chosen.
   - *The phone's own Back:* it closes the sheet that is open, then goes from **Runs** to **Field** to **Shot**, then leaves the pad. It records nothing. Open the fixture again to carry on.
@@ -326,7 +326,7 @@ Stitch slice 32. No schema change.
 
 On the pad.
 
-- Home scorer, mid-innings: open **Pad menu**. Under "This innings", "Drinks" is in the menu. It is hidden in a super over and in a practice match.
+- Home scorer, mid-innings: open **Pad menu**. Under "This innings", "Drinks" is in the menu. It is hidden in a super over, in a practice match and in a pilot match.
 - Tap "Drinks". The score does not move. A drinks event goes into the log.
 - With two scorers, when differences were waived and are still open, the flag reads "Drinks: take to the umpires" on both pads. The scorer's tap opens "Take these to the umpires".
 - Tap **Undo**. It reads "Undo: drinks" and takes the break back first.

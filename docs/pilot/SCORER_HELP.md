@@ -14,7 +14,7 @@ Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume
 
 **Shot**, **Field** (draw or tap where it went), **Runs**: it moves on. Swipe right goes back, left skips; a swipe never scores. One tap a ball: **Pad menu**, **Basic Scoring**.
 
-**0**: he hit it, no run. **Dot**: **Missed** or **Left**.
+**0**: he hit it, no run. **Dot**: missed or left.
 
 **Wide**, **No ball**, **Bye**, **Leg bye**: tap, then runs.
 
