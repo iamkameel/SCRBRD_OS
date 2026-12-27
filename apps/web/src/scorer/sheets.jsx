@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DISMISSAL, DISMISSAL_LABEL, INNINGS_END_REASON, NB_RUNS, dismissalsOffExtra } from "@scrbrd/scoring";
 import { D, T, px } from "../design/tokens.js";
-import { armHandover, cancelHandover, claimHandover, refusalWords, sessionState, verifyTakeover } from "../lib/handover.js";
+import { armHandover, cancelHandover, claimHandover, refusalWords, sessionState, threwBecause, verifyTakeover } from "../lib/handover.js";
 import { fmtOv } from "./format.js";
 import { SHOT_CATEGORIES } from "./shots.js";
 import { INT_TEAMS, ROLE_COLORS } from "./teams.js";
@@ -348,7 +348,7 @@ const HANDOVER_POLL_MS = 2500;
 // `takeOnly` (redesign slice 13): opened from the other-phone screen, where
 // this phone holds nothing to hand over, the sheet is the code and the check
 // alone, with no Hand over tab.
-function HandoverSheet({ matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, startTab = "hand", takeOnly = false, onHandedOver, onClaimed, onTakenOver, onCancelled, onClose, conditionsHash }) {
+function HandoverSheet({ onSignIn = null, matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, startTab = "hand", takeOnly = false, onHandedOver, onClaimed, onTakenOver, onCancelled, onClose, conditionsHash }) {
   const [chosen, setTab] = useState(startTab);
   const tab = takeOnly ? "take" : chosen;
   return (
@@ -365,7 +365,7 @@ function HandoverSheet({ matchId, device, epoch, pending, held = 0, onShowHeld, 
           ))}
         </div>}
         {tab==="hand"
-          ? <HandOverTab matchId={matchId} device={device} epoch={epoch} pending={pending} held={held} onShowHeld={onShowHeld} ballInFlight={ballInFlight}
+          ? <HandOverTab onSignIn={onSignIn} matchId={matchId} device={device} epoch={epoch} pending={pending} held={held} onShowHeld={onShowHeld} ballInFlight={ballInFlight}
               onHandedOver={onHandedOver} onCancelled={onCancelled} onClose={onClose}/>
           : <TakeOverTab matchId={matchId} device={device} onClaimed={onClaimed} onTakenOver={onTakenOver} onClose={onClose} conditionsHash={conditionsHash}/>}
       </div>
@@ -374,7 +374,7 @@ function HandoverSheet({ matchId, device, epoch, pending, held = 0, onShowHeld, 
 }
 
 /** The outgoing scorer: arm, read the code aloud, wait, or change their mind. */
-function HandOverTab({ matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, onHandedOver, onCancelled, onClose }) {
+function HandOverTab({ onSignIn = null, matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, onHandedOver, onCancelled, onClose }) {
   const [code, setCode] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -414,7 +414,7 @@ function HandOverTab({ matchId, device, epoch, pending, held = 0, onShowHeld, ba
       const r = await armHandover(matchId, { device, pending: 0, ballInFlight: false });
       if (r.ok) setCode(r.code);
       else setError(r.reason);
-    } catch { setError("unreachable"); }
+    } catch (e) { setError(threwBecause(e)); }
     setBusy(false);
   };
 
@@ -473,8 +473,9 @@ function HandOverTab({ matchId, device, epoch, pending, held = 0, onShowHeld, ba
         </div>
       )}
       {error&&<div data-testid="handover-arm-error" style={{color:D.roseText,fontFamily:D.body,fontSize:"12px"}}>
-        {error==="match_complete"?refusalWords(error):`Could not arm a handover (${error}).`}
+        {error==="match_complete"||error==="signed_out"||error==="unreachable"?refusalWords(error):`Could not arm a handover (${error}).`}
       </div>}
+      {error==="signed_out"&&onSignIn&&<Btn variant="tonal" full data-testid="handover-signin" onClick={onSignIn}>Sign in</Btn>}
       <Btn variant="primary" full disabled={busy} data-testid="handover-arm" onClick={arm}>
         {busy?"Arming…":"Hand over scoring"}
       </Btn>
@@ -526,7 +527,7 @@ function TakeOverTab({ matchId, device, onClaimed, onTakenOver, onClose, conditi
       // format and the match's playing conditions, adopted with the log.
       if (r.ok) { await onClaimed?.(r.events ?? [], r.fold ?? null); setClaimed(true); }
       else setClaimError(r.reason);
-    } catch { setClaimError("unreachable"); }
+    } catch (e) { setClaimError(threwBecause(e)); }
     setBusy(false);
   };
 

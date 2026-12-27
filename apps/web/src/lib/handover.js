@@ -99,12 +99,17 @@ export const REFUSAL_WORDS = {
   not_pending: "There is no handover waiting on this match.",
   not_token_holder: "This device does not hold the scoring token.",
   unreachable: "Could not reach the server.",
+  // A page reopened at the ground sends its balls by the pad's own key, and has nobody signed in.
+  signed_out: "Sign in first. This page has been reopened since you signed in: your balls are still sent, but a handover needs you signed in.",
   // db/126 (Kameel, 30 Oct 2026): another phone held this match and its lease
   // lapsed. Taking it is a confirmed take-over, never a plain claim.
   held_elsewhere: "Another phone was scoring this match. Taking it over is a choice you confirm, shown the server's last ball.",
   epoch_moved: "Somebody else took this match while you were deciding. Nothing was taken.",
 };
 export const refusalWords = (reason) => REFUSAL_WORDS[reason] ?? `Could not complete this (${reason}).`;
+
+/** Why a handover's call threw: nobody signed in on this page, or no answer. @param {any} e */
+export const threwBecause = (e) => (e?.status === 401 || e?.message === "session_expired" ? "signed_out" : "unreachable");
 
 /** Step 2 — incoming device claims the pending handover with its code. */
 export const claimHandover = (matchId, { device, code }) =>

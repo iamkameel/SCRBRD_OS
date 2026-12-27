@@ -424,6 +424,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // The thin roles' other jobs that day (the assistant coach, the pupil, the scorer, the office, the director, the principal,
   // the DSO, the physio): a boy hurt, a wrong innings put right, a late change of time that everybody reads.
   "browser-saturday-more",
+  // A Saturday on a bad signal (27 Dec 2026): 412 x 682, three taps a ball, no signal mid-ball, a reload, a wicket, the
+  // phone's Back, the standby taking over, a server that hangs, drops and loses its answers, to the umpire's word.
+  "browser-saturday-signal",
   // A first screen that leads somewhere, for the people whose work is not a side's: the media officer, the league's
   // organiser, the sponsorship lead, a union's selector, somebody shown one boy, the physio.
   "browser-first-screen",
@@ -1033,7 +1036,7 @@ const WEIGHTS = {
   // Not yet measured on CI: about 150 s locally (26 Dec 2026), sixteen sign-ins and a match.
   "browser-saturday": 200,
   // Not yet measured on CI: about 170 s locally (26 Dec 2026), twelve sign-ins and half a match.
-  "browser-saturday-more": 220,
+  "browser-saturday-more": 220, "browser-saturday-signal": 200,
   "browser-first-screen": 160,
   // Not yet measured on CI: about 90 s locally (26 Dec 2026), seven sign-ins and half an over.
   "browser-hurt-told": 130,
