@@ -31380,6 +31380,34 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 
 -- └── db/234 (section 214) helpers ─────────────────────────────────────────
 
+-- ┌── db/247 (section 226) helpers ─────────────────────────────────────────
+-- Work on one strip, and the routine. People are §190's kind, tags starting gr, at schools of their own (v212-gr, v212-grv).
+CREATE OR REPLACE FUNCTION _v247_ground(p_name text DEFAULT 'V247 Oval') RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM ground WHERE name = %L', p_name))::uuid $$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v247_log(p_tag text, p_entry text, p_days integer DEFAULT 0, p_id uuid DEFAULT NULL) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT code FROM ground_work_record(coalesce(p_id, gen_random_uuid()), _v247_ground(), p_entry::jsonb || CASE WHEN p_days > 0 THEN jsonb_build_object('agoMs', p_days * 86400000::bigint) ELSE '{}' END, 0)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v247_put(p_tag text, p_strip uuid, p_lines text, p_held interval DEFAULT '0', p_id uuid DEFAULT NULL) RETURNS text AS $$
+  SELECT _v212_in(p_tag); SELECT ground_routine_put(coalesce(p_id, gen_random_uuid()), _v247_ground(), p_strip, p_lines::jsonb, (extract(epoch FROM p_held) * 1000)::bigint)
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v247_words(p_lines jsonb) RETURNS text AS $$
+  SELECT coalesce(string_agg(concat_ws(' ', l ->> 'before', l ->> 'kind', l ->> 'method', l ->> 'minutes', l ->> 'from'), ', ' ORDER BY n), 'no lines') FROM jsonb_array_elements(p_lines) WITH ORDINALITY x(l, n)
+$$ LANGUAGE sql;
+/** The routine of a place, what stops the work, and his answers, as a person reads them; `refused` for whoever may not. */
+CREATE OR REPLACE FUNCTION _v247_reads(p_tag text, p_what text, p_strip uuid DEFAULT NULL) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _v212_in(p_tag);
+  IF p_what = 'routine' THEN SELECT _v247_words(r.lines) || ' by ' || r.said_by INTO v FROM ground_routine_list(_v247_ground()) r WHERE r.strip_id IS NOT DISTINCT FROM p_strip;
+  ELSIF p_what = 'offer' THEN SELECT o.matches || ': ' || _v247_words(o.lines) INTO v FROM ground_routine_offer(_v247_ground()) o WHERE o.strip_id IS NOT DISTINCT FROM p_strip;
+  ELSIF p_what = 'skips' THEN SELECT string_agg(k.kind || ' ' || (k.day - sa_today()) || ' ' || k.skip || ' by ' || k.said_by, ', ') INTO v FROM ground_routine_skips(_v247_ground()) k;
+  ELSIF p_what = 'limits' THEN SELECT string_agg(concat_ws(' ', l.kind, l.machine, CASE WHEN l.ground_id IS NULL THEN 'everywhere' END, CASE WHEN l.ends_at IS NULL THEN 'stands' ELSE 'over' END, 'by ' || l.said_by), ', ' ORDER BY l.kind) INTO v FROM ground_limit_list(_v247_ground()) l;
+  ELSE SELECT string_agg(w.strip_kind || ' ' || w.strip_number, ', ' ORDER BY w.strip_number, w.work_id) INTO v FROM ground_work_on_strips(_v247_ground()) w; END IF;
+  RETURN coalesce(v, 'nothing');
+EXCEPTION WHEN insufficient_privilege THEN RETURN 'refused';
+END $$ LANGUAGE plpgsql;
+-- └── db/247 (section 226) helpers ─────────────────────────────────────────
+
 -- ┌── db/235 (section 215) helpers ─────────────────────────────────────────
 -- The assistant coach, and "retired hurt". People are §190's kind, tags starting q, at schools of their own (v212-q, v212-qv).
 CREATE OR REPLACE FUNCTION _v235_staff(p_tag text, p_role text, p_school uuid, p_team text) RETURNS void AS $$
@@ -77484,6 +77512,151 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/246 (section 225) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§226 Work on one strip, and the ground staff''s own routine (db/247)');
+  --   (closed)  no table is reached, and none holds a child, a place or a count of what was missed
+  --   (strip)   an entry names a strip of that ground or none; a correction stays on it; a strip has no outfield, boundary or gauge
+  --   (offer)   only what was logged, as many days before, ahead of two of the last three matches there; to the ground staff alone
+  --   (his)     the ground staff change it, and nobody else: the director reads it and is refused
+  --   (no)      "no" is kept, and he is asked again only after another match there
+  --   (rain)    his answer is kept, he may change his mind, and it needs a rain that was logged
+  --   (stops)   said by him or the office, over when either says so, undone by whoever said it; it closes nothing
+  --   (who)     §3, "The log, routine, limits": facility.manage at the school. Nobody else is answered
+  --   (kept)    nothing deletes, and nothing is written over, the owner's hand included
+  DECLARE
+    sch uuid; oth uuid; s1 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); ln uuid := gen_random_uuid(); aw uuid := gen_random_uuid(); a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); rain uuid := gen_random_uuid(); lim uuid := gen_random_uuid(); lim2 uuid := gen_random_uuid();
+    k text; v text; was text; d int; mm uuid;
+    LINE constant text := '[{"before":2,"kind":"mow","heightMm":8,"from":"set"}]';
+  BEGIN
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V247 Home', 'v212-gr'), (gen_random_uuid(), 'V247 Away', 'v212-grv')$q$);
+    sch := _v212_school('gr'); oth := _v212_school('grv');
+    PERFORM _v212_role('grman', 'facilities', sch), _v212_role('grtwo', 'facilities', sch), _v212_role('grdir', 'directorofsport', sch), _v212_role('groffice', 'sportsadmin', sch),
+            _v212_role('grcoach', 'coach', sch), _v212_role('grass', 'spectator', sch), _v212_role('grscorer', 'scorer', sch), _v212_role('grump', 'official', sch), _v212_role('grhead', 'principal', sch), _v212_role('grmgr', 'spectator', sch),
+            _v212_role('grvman', 'facilities', oth), _v212_role('grvdir', 'directorofsport', oth);
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%1$L, ''teammanager'', %3$L, ''1XI''), (%2$L, ''assistantcoach'', %3$L, ''1XI'')', _v212_id('grmgr'), _v212_id('grass'), sch));
+    PERFORM _v219_boy('grmum', sch, '1XI'); PERFORM _v220_player('grboy', sch);
+    PERFORM _v212_do(format('INSERT INTO ground (school_id, name) VALUES (%L, ''V247 Oval''), (%L, ''V247 Away Oval'')', sch, oth));
+    FOREACH d IN ARRAY ARRAY[16, 9, 2] LOOP
+      PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status) VALUES (%L, ''1XI'', ''V247 %s'', %L, now() - interval ''%s days'', ''cricket'', ''T20'', 20, ''complete'')', sch, d, _v247_ground(), d));
+    END LOOP;
+    PERFORM _v212_in('grman'); PERFORM ground_strip_put(s1, _v247_ground(), '{"kind":"strip","number":1}', 0), ground_strip_put(s2, _v247_ground(), '{"kind":"strip","number":2}', 0), ground_strip_put(ln, _v247_ground(), '{"kind":"lane","number":1}', 0);
+    PERFORM _v212_in('grvman'); PERFORM ground_strip_put(aw, _v247_ground('V247 Away Oval'), '{"kind":"strip","number":1}', 0);
+    FOREACH d IN ARRAY ARRAY[16, 9, 2] LOOP
+      mm := _v212_sql(format('SELECT id FROM match WHERE opponent = ''V247 %s''', d))::uuid;
+      PERFORM _v212_in('grman'); PERFORM _assert((SELECT c.code FROM match_strip_choose(gen_random_uuid(), mm, s1, 0) c) = 'done', '§226: a match on strip 1');
+    END LOOP;
+
+    -- (closed)
+    FOREACH k IN ARRAY ARRAY['ground_routine', 'ground_routine_skip', 'ground_limit'] LOOP
+      PERFORM _assert(NOT has_table_privilege('scrbrd_app', k, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE'), format('§226 (closed): %s', k));
+      SELECT string_agg(x.attname, ',') INTO v FROM pg_attribute x WHERE x.attrelid = k::regclass AND x.attnum > 0 AND NOT x.attisdropped AND x.attname ~ '(player|lat|lon|lng|gps|accuracy|missed|late|count)';
+      PERFORM _assert(v IS NULL, format('§226 (closed): %s holds a child, a place or a count (%s)', k, v));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['ground_routine_kept()', 'ground_staff_here(uuid)', 'ground_routine_grounds(uuid)'] LOOP
+      PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§226 (closed): %s', k));
+    END LOOP;
+
+    -- (offer) nothing until he has done it; then what he did before two of the three, with the last amount.
+    PERFORM _assert(_v247_reads('grman', 'offer', s1) = 'nothing' AND _v247_reads('grman', 'routine', s1) = 'nothing', '§226 (offer): SCRBRD suggested something of its own: ' || _v247_reads('grman', 'offer', s1));
+    PERFORM _assert(_v247_log('grman', format('{"kind":"water","method":"sprinkler","minutes":30,"stripId":"%s"}', s1), 19) = 'done' AND _v247_log('grman', format('{"kind":"roll","method":"heavy","minutes":10,"stripId":"%s"}', s1), 17) = 'done', '§226 (strip): not taken');
+    PERFORM _assert(_v247_reads('grman', 'offer', s1) = 'nothing', '§226 (offer): from one match');
+    PERFORM _assert(_v247_log('grtwo', format('{"kind":"water","method":"sprinkler","minutes":25,"stripId":"%s"}', s1), 12) = 'done' AND _v247_log('grman', format('{"kind":"roll","method":"heavy","minutes":20,"stripId":"%s"}', s1), 3) = 'done'
+      AND _v247_log('grman', format('{"kind":"mow","stripId":"%s"}', s1), 4) = 'done' AND _v247_log('grman', format('{"kind":"roll","method":"light","stripId":"%s"}', s2), 3) = 'done', '§226 (strip): not taken');
+    PERFORM _assert(_v247_reads('grman', 'offer', s1) = '3: 3 water sprinkler 25 log, 1 roll heavy 20 log', '§226 (offer): ' || _v247_reads('grman', 'offer', s1));
+    PERFORM _assert(_v247_reads('grman', 'offer') = 'nothing' AND _v247_reads('grman', 'offer', s2) = 'nothing', '§226 (offer): work on one strip offered for another, or for the square');
+    -- An entry undone or corrected away is not what he did.
+    PERFORM _assert(_v247_log('grman', '{"kind":"covers","method":"on"}', 10, a) = 'done' AND _v247_log('grman', '{"kind":"covers","method":"on"}', 3) = 'done' AND _v247_reads('grtwo', 'offer') = '3: 1 covers on log', '§226 (offer): the square''s own: ' || _v247_reads('grtwo', 'offer'));
+    PERFORM _assert(_v247_log('grman', format('{"kind":"none","corrects":"%s"}', a)) = 'done' AND _v247_reads('grman', 'offer') = 'nothing', '§226 (offer): an entry he said was never done');
+    FOREACH k IN ARRAY ARRAY['grdir', 'groffice', 'grcoach', 'grvman', 'pgrmum'] LOOP PERFORM _assert(_v247_reads(k, 'offer', s1) = 'nothing', format('§226 (offer): offered to %s', k)); END LOOP;
+
+    -- (strip)
+    PERFORM _assert(_v247_log('grman', format('{"kind":"roll","stripId":"%s"}', aw)) = 'no_such_strip' AND _v247_log('grman', format('{"kind":"roll","stripId":"%s"}', gen_random_uuid())) = 'no_such_strip' AND _v247_log('grman', '{"kind":"roll","stripId":"three"}') = 'entry_invalid', '§226 (strip): not a strip of this ground');
+    PERFORM _assert(_v247_log('grman', format('{"kind":"mow","part":"outfield","stripId":"%s"}', s1)) = 'entry_invalid' AND _v247_log('grman', format('{"kind":"rain","mm":4,"stripId":"%s"}', s1)) = 'entry_invalid'
+      AND _v247_log('grman', format('{"kind":"check","part":"pitch","answer":"ok","stripId":"%s"}', s1)) = 'entry_invalid', '§226 (strip): an outfield, a gauge or a line of the list on a strip');
+    a := gen_random_uuid();
+    PERFORM _assert(_v247_log('grman', format('{"kind":"repair","part":"foot_holes","stripId":"%s"}', ln), 0, a) = 'done' AND _v247_log('grman', format('{"kind":"repair","part":"ends","corrects":"%s","stripId":"%s"}', a, s2), 0, b) = 'done'
+      AND _v212_sql(format('SELECT strip_id FROM ground_work WHERE id = %L', b)) = ln::text, '§226 (strip): a correction left the strip of what it corrects');
+    b := gen_random_uuid();
+    PERFORM _assert(_v247_log('grman', '{"kind":"roll"}', 0, b) = 'done' AND _v212_sql(format('SELECT strip_id IS NULL FROM ground_work WHERE id = %L', b))::boolean, '§226 (strip): the app before this one, which names none');
+
+    -- (his)
+    a := gen_random_uuid();
+    PERFORM _assert(_v247_put('grman', s1, '[{"before":3,"kind":"water","method":"sprinkler","minutes":25,"from":"log"},{"before":1,"kind":"roll","method":"heavy","minutes":20,"from":"log"}]', p_id => a) = 'done'
+      AND _v247_put('grman', s1, '[]', p_id => a) = 'already' AND _v247_reads('grman', 'routine', s1) = '3 water sprinkler 25 log, 1 roll heavy 20 log by V212 Grman', '§226 (his): taken: ' || _v247_reads('grman', 'routine', s1));
+    PERFORM _assert(_v247_reads('grman', 'offer', s1) = 'nothing', '§226 (offer): offered again where he has one');
+    PERFORM _assert(_v247_put('grtwo', s1, LINE) = 'done' AND _v247_reads('grdir', 'routine', s1) = '2 mow set by V212 Grtwo' AND _v247_put('grman', s1, '[]', '1 hour') = 'done' AND _v247_reads('grdir', 'routine', s1) = '2 mow set by V212 Grtwo',
+      '§226 (his): one said before it, sent after it, overtook: ' || _v247_reads('grdir', 'routine', s1));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM ground_routine WHERE strip_id = %L', s1)) = '3', '§226 (kept): not every one is kept');
+    FOREACH k IN ARRAY ARRAY['grdir', 'groffice', 'grcoach', 'grass', 'grmgr', 'grscorer', 'grump', 'grhead', 'pgrmum', 'grboy', 'grvman', 'grvdir'] LOOP
+      PERFORM _assert(_v247_put(k, s1, LINE) = 'not_permitted' AND _v247_put(k, NULL, '[]') = 'not_permitted', format('§226 (his): %s changed the routine', k));
+      PERFORM _v212_in(k); PERFORM _assert(ground_routine_skip_say(gen_random_uuid(), _v247_ground(), s1, sa_today(), rain, true, 0) = 'not_permitted', format('§226 (his): %s answered for him', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['{}', '[{"before":2,"kind":"mow"}]', '[{"before":15,"kind":"mow","from":"set"}]', '[{"before":-1,"kind":"mow","from":"set"}]', '[{"kind":"mow","from":"set"}]', '[{"before":1,"kind":"rain","from":"set"}]', '[{"before":1,"kind":"covers","from":"set"}]',
+                             '[{"before":1,"kind":"mow","part":"outfield","from":"set"}]', '[{"before":1,"kind":"mow","minutes":5,"from":"set"}]', '[{"before":1,"kind":"mow","from":"scrbrd"}]', '[{"before":"soon","kind":"mow","from":"set"}]', '[3]'] LOOP
+      PERFORM _assert(_v247_put('grman', s1, k) = 'routine_invalid', format('§226 (his): taken: %s', k));
+    END LOOP;
+    PERFORM _assert(_v247_put('grman', aw, LINE) = 'no_such_strip' AND _v247_put('grman', ln, LINE) = 'no_such_strip', '§226 (his): another ground''s strip, or a net lane');
+
+    -- (no) said on strip 1, it is not offered again; after another match there, it is.
+    PERFORM _assert(_v247_put('grman', s1, '[]') = 'done' AND _v247_reads('grman', 'offer', s1) = 'nothing' AND _v247_reads('grman', 'routine', s1) = 'no lines by V212 Grman', '§226 (no): asked again at once');
+    PERFORM _v212_do(format('INSERT INTO ground_routine (id, ground_id, strip_id, lines, said_by, said_at) SELECT gen_random_uuid(), %L, %L, ''[]'', %L, now() - interval ''5 days''', _v247_ground(), s2, _v212_id('grman')));
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() + interval ''1 second'' WHERE opponent = ''V247 2'''));
+    PERFORM _assert(_v247_reads('grman', 'offer', s1) = 'nothing', '§226 (offer): a match to come counted as played');
+    PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''2 days'' WHERE opponent = ''V247 2'''));
+    FOREACH d IN ARRAY ARRAY[16, 9, 2] LOOP
+      mm := _v212_sql(format('SELECT id FROM match WHERE opponent = ''V247 %s''', d))::uuid;
+      PERFORM _v212_in('grman'); PERFORM _assert((SELECT c.code FROM match_strip_choose(gen_random_uuid(), mm, s2, 0) c) = 'done', '§226: moved to strip 2');
+    END LOOP;
+    PERFORM _assert(_v247_log('grman', format('{"kind":"roll","method":"light","stripId":"%s"}', s2), 10) = 'done' AND _v247_reads('grman', 'offer', s2) = '3: 1 roll light log', '§226 (no): a no from before the last match still silences it: ' || _v247_reads('grman', 'offer', s2));
+
+    -- (rain)
+    PERFORM _assert(_v247_log('grman', '{"kind":"rain","mm":12}', 0, rain) = 'done', '§226 (rain): not logged');
+    PERFORM _v212_in('grman'); a := gen_random_uuid();
+    PERFORM _assert(ground_routine_skip_say(a, _v247_ground(), s1, sa_today() + 1, rain, true, 0) = 'done' AND ground_routine_skip_say(a, _v247_ground(), s1, sa_today() + 1, rain, true, 0) = 'already' AND _v247_reads('grdir', 'skips') = 'water 1 true by V212 Grman', '§226 (rain): ' || _v247_reads('grdir', 'skips'));
+    PERFORM _v212_in('grman');
+    PERFORM _assert(ground_routine_skip_say(gen_random_uuid(), _v247_ground(), s1, sa_today() + 1, rain, false, 0) = 'done' AND _v247_reads('grman', 'skips') = 'water 1 false by V212 Grman', '§226 (rain): he could not change his mind: ' || _v247_reads('grman', 'skips'));
+    PERFORM _v212_in('grman');
+    PERFORM _assert(ground_routine_skip_say(gen_random_uuid(), _v247_ground(), s1, sa_today(), b, true, 0) = 'no_such_rain' AND ground_routine_skip_say(gen_random_uuid(), _v247_ground(), s1, sa_today() + 40, rain, true, 0) = 'skip_invalid', '§226 (rain): with no rain, or for a day far off');
+
+    -- (stops)
+    was := _v212_sql(format('SELECT (SELECT count(*) FROM ground_closure) || ''/'' || (SELECT count(*) FROM notification) || ''/'' || md5(string_agg(x::text, '''' ORDER BY x.id)) FROM match x WHERE x.ground_id = %L', _v247_ground()));
+    PERFORM _v212_in('grman');
+    PERFORM _assert(ground_limit_say(lim, _v247_ground(), '{"kind":"pump_off","agoMs":3600000}', 0) = 'done' AND ground_limit_say(lim, _v247_ground(), '{"kind":"pump_off"}', 0) = 'already', '§226 (stops): not taken, or taken twice');
+    PERFORM _v212_in('groffice');
+    PERFORM _assert(ground_limit_say(lim2, _v247_ground(), '{"kind":"broken","machine":"roller","everywhere":true}', 0) = 'done' AND _v247_reads('grdir', 'limits') = 'broken roller everywhere stands by V212 Groffice, pump_off stands by V212 Grman', '§226 (stops): ' || _v247_reads('grdir', 'limits'));
+    FOREACH k IN ARRAY ARRAY['{"kind":"broken"}', '{"kind":"pump_off","machine":"roller"}', '{"kind":"lazy"}', '{"kind":"no_power","agoMs":-5}', '{"kind":"no_power","endsAt":"2020-01-01T00:00:00Z"}', '{"kind":"no_power","endsAt":"later"}', '[]'] LOOP
+      PERFORM _v212_in('grman'); PERFORM _assert(ground_limit_say(gen_random_uuid(), _v247_ground(), k::jsonb, 0) = 'limit_invalid', format('§226 (stops): taken: %s', k));
+    END LOOP;
+    PERFORM _v212_in('grman');
+    PERFORM _assert(ground_limit_end(lim2, true, 0) = 'not_permitted' AND ground_limit_end(lim2, false, 0) = 'done' AND ground_limit_end(lim2, false, 0) = 'already' AND ground_limit_end(lim, true, 0) = 'done' AND ground_limit_end(lim, true, 0) = 'already'
+      AND _v247_reads('grman', 'limits') = 'broken roller everywhere over by V212 Groffice', '§226 (stops): over, and undone: ' || _v247_reads('grman', 'limits'));
+    PERFORM _assert(_v212_sql(format('SELECT (SELECT count(*) FROM ground_closure) || ''/'' || (SELECT count(*) FROM notification) || ''/'' || md5(string_agg(x::text, '''' ORDER BY x.id)) FROM match x WHERE x.ground_id = %L', _v247_ground())) = was, '§226 (stops): it closed a ground, wrote a match, or told somebody');
+
+    -- (who)
+    FOREACH k IN ARRAY ARRAY['grman', 'grtwo', 'grdir', 'groffice'] LOOP
+      PERFORM _assert(_v247_reads(k, 'routine', s1) = 'no lines by V212 Grman' AND _v247_reads(k, 'limits') ~ '^broken' AND _v247_reads(k, 'skips') ~ '^water' AND _v247_reads(k, 'strips') ~ 'lane 1' AND _v247_reads(k, 'strips') ~ 'strip 2', format('§226 (who): %s does not read it: %s', k, _v247_reads(k, 'strips')));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['grcoach', 'grass', 'grmgr', 'grscorer', 'grump', 'grhead', 'pgrmum', 'grboy', 'grvman', 'grvdir'] LOOP
+      FOREACH v IN ARRAY ARRAY['routine', 'limits', 'skips'] LOOP PERFORM _assert(_v247_reads(k, v, s1) = 'refused', format('§226 (who): %s reads the %s', k, v)); END LOOP;
+      PERFORM _assert(_v247_reads(k, 'strips') = 'nothing' AND _v247_reads(k, 'offer', s2) = 'nothing', format('§226 (who): %s reads the work on a strip', k));
+      PERFORM _v212_in(k); PERFORM _assert(ground_limit_say(gen_random_uuid(), _v247_ground(), '{"kind":"no_power"}', 0) = 'not_permitted' AND ground_limit_end(lim2, false, 0) = 'no_such_limit', format('§226 (who): %s says what stops the work', k));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(ground_routine_put(gen_random_uuid(), _v247_ground(), s1, '[]', 0) = 'no_such_ground' AND ground_limit_say(gen_random_uuid(), _v247_ground(), '{"kind":"no_power"}', 0) = 'no_such_ground' AND ground_limit_end(lim2, false, 0) = 'no_such_limit'
+      AND NOT EXISTS (SELECT 1 FROM ground_work_on_strips(NULL)) AND NOT EXISTS (SELECT 1 FROM ground_routine_offer(NULL)), '§226 (who): nobody signed in');
+    FOREACH k IN ARRAY ARRAY['ground_routine_list', 'ground_routine_skips', 'ground_limit_list'] LOOP
+      BEGIN EXECUTE format('SELECT count(*) FROM %I(NULL)', k); PERFORM _assert(false, format('§226 (who): nobody signed in, and %s answered', k)); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    END LOOP;
+
+    -- (kept)
+    FOREACH k IN ARRAY ARRAY['DELETE FROM ground_routine', 'UPDATE ground_routine SET lines = ''[]''', 'TRUNCATE ground_routine', 'DELETE FROM ground_routine_skip', 'UPDATE ground_routine_skip SET skip = NOT skip', 'DELETE FROM ground_limit', 'TRUNCATE ground_limit',
+                             'UPDATE ground_limit SET starts_at = starts_at - interval ''1 day''', 'UPDATE ground_limit SET undone_at = NULL WHERE undone_at IS NOT NULL', 'UPDATE ground_limit SET ends_at = NULL, ended_by = NULL WHERE ended_by IS NOT NULL',
+                             'UPDATE ground_work SET strip_id = NULL WHERE strip_id IS NOT NULL'] LOOP
+      BEGIN PERFORM _v212_do(k); PERFORM _assert(false, format('§226 (kept): %s', k)); EXCEPTION WHEN check_violation THEN PERFORM _assert(SQLERRM LIKE '%append-only%', format('§226 (kept): %s: %s', k, SQLERRM)); END;
+    END LOOP;
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/247 (section 226) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

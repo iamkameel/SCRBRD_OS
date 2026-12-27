@@ -48,11 +48,13 @@ import { safeErr } from "../log-safe.mjs";
 /** The word's refusals (db/221), by status; anything else is a 422. @type {Record<string, number>} */
 const WORD_STATUS = { not_permitted: 403, no_such_ground: 404, word_moved: 409 };
 /** The log's (db/231), the same. @type {Record<string, number>} */
-const WORK_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_entry: 404 };
+const WORK_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_entry: 404, no_such_strip: 404 };
 /** The strips' (db/234), the same. @type {Record<string, number>} */
 const STRIP_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_match: 404, no_such_strip: 404, number_taken: 409, strip_chosen: 409, later_word: 409 };
+/** The routine's, and what stops the work (db/247), the same. @type {Record<string, number>} */
+const ROUTINE_STATUS = { not_permitted: 403, no_such_ground: 404, no_such_strip: 404, no_such_rain: 404, no_such_limit: 404 };
 /** What an entry may say (db/231 decides what fits which kind), and nothing else it is sent. */
-const WORK_WORDS = ["kind", "part", "method", "answer", "note", "byId", "byName", "corrects"];
+const WORK_WORDS = ["kind", "part", "method", "answer", "note", "byId", "byName", "corrects", "stripId"];
 const WORK_NUMBERS = ["minutes", "mm", "weightKg", "heightMm", "agoMs"];
 const WORK_INSTANTS = ["keepOffUntil", "rainFrom", "rainTo"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -448,6 +450,14 @@ export function plannerRoutes({ pool, secret }) {
   const uuid = (v) => { const s = String(v ?? ""); if (!UUID.test(s)) throw err("not_found", 404); return s; };
   /** @param {any} req */
   const idOf = (req) => uuid(req.params?.id);
+  /** How long a phone kept it. @param {any} b */
+  const heldOf = (b) => (Number.isFinite(b?.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0);
+  /** One act of the ground staff's routine (db/247): its own code is the answer. @param {any} req @param {string} text @param {any[]} params */
+  const said = (req, text, params) => runAsPrincipal(pool, secret, as(req), async (client) => {
+    const { rows: [r] } = await client.query(text, params);
+    if (r.code !== "done" && r.code !== "already") throw err(r.code, ROUTINE_STATUS[r.code] ?? 422);
+    return { ok: true };
+  });
   /** @param {any} req */
   const subOf = (req) => uuid(req.params?.sub);
 
@@ -839,17 +849,20 @@ export function plannerRoutes({ pool, secret }) {
       if (!Number.isInteger(days) || days < 1 || days > 400) throw err("days_invalid", 400);
       return runAsPrincipal(pool, secret, as(req), async (client) => {
         const { rows } = await client.query(`select * from ground_work_list($1, $2)`, [ground, days]);
+        // Which strip, or lane, it was done to (db/247); none, for the whole square.
+        const on = new Map((await client.query(`select work_id, strip_id, strip_kind, strip_number from ground_work_on_strips($1)`, [ground])).rows.map((w) => [w.work_id, w]));
         return { entries: rows.map((r) => ({ id: r.id, groundId: r.ground_id, kind: r.kind, part: r.part, method: r.method, minutes: r.minutes,
           mm: r.mm == null ? null : Number(r.mm), weightKg: r.weight_kg, heightMm: r.height_mm, wet: r.wet, answer: r.answer, note: r.note,
           keepOffUntil: r.keep_off_until, rainFrom: r.rain_from, rainTo: r.rain_to, doneAt: r.done_at, saidAt: r.said_at, doneBy: r.done_by,
-          enteredBy: r.entered_by, mine: r.mine, own: r.own, corrects: r.corrects, correctedBy: r.corrected_by, undoneAt: r.undone_at })) };
+          enteredBy: r.entered_by, mine: r.mine, own: r.own, corrects: r.corrects, correctedBy: r.corrected_by, undoneAt: r.undone_at,
+          stripId: on.get(r.id)?.strip_id ?? null, stripKind: on.get(r.id)?.strip_kind ?? null, stripNumber: on.get(r.id)?.strip_number ?? null })) };
       });
     }),
 
     // POST /api/grounds/:id/work { key, kind, …, heldMs, agoMs?, corrects?, byId? | byName? } → { id, doneAt }
     //   One thing done (db/231). `key` is made on the phone and is the entry's id, so a resend is one row; `heldMs` is
     //   how long the phone kept it, `agoMs` how long before he tapped it was done.
-    //   refusals: not_permitted, no_such_ground, no_such_entry, entry_invalid, who_invalid, too_old, already_corrected, already_undone
+    //   refusals: not_permitted, no_such_ground, no_such_entry, no_such_strip, entry_invalid, who_invalid, too_old, already_corrected, already_undone
     workRecord: handle(async (req) => {
       const id = idOf(req);
       const b = req.body || {};
@@ -858,7 +871,7 @@ export function plannerRoutes({ pool, secret }) {
       for (const k of WORK_NUMBERS) if (b[k] != null) { if (!Number.isFinite(b[k])) throw err("entry_invalid", 400); entry[k] = k === "mm" ? Math.round(b[k] * 10) / 10 : Math.round(b[k]); }
       for (const k of WORK_INSTANTS) if (b[k] != null) entry[k] = instantOf(b[k], "entry_invalid");
       for (const k of ["wet", "safeNow"]) if (b[k] != null) { if (typeof b[k] !== "boolean") throw err("entry_invalid", 400); entry[k] = b[k]; }
-      if (!UUID.test(String(b.key ?? "")) || [entry.byId, entry.corrects].some((x) => x != null && !UUID.test(x))) throw err("entry_invalid", 400);
+      if (!UUID.test(String(b.key ?? "")) || [entry.byId, entry.corrects, entry.stripId].some((x) => x != null && !UUID.test(x))) throw err("entry_invalid", 400);
       const held = Number.isFinite(b.heldMs) ? Math.max(0, Math.round(b.heldMs)) : 0;
       return runAsPrincipal(pool, secret, as(req), async (client) => {
         const { rows: [r] } = await client.query(`select code, done_at from ground_work_record($1, $2, $3, $4)`, [b.key, id, JSON.stringify(entry), held]);
@@ -889,6 +902,62 @@ export function plannerRoutes({ pool, secret }) {
         return { staff: rows };
       });
     }),
+
+    // GET /api/ground-routine[?groundId=] → { routines, offers, skips, limits }
+    //   The ground staff's own routine (db/247), and what stops the work, for facility.manage at the ground's school: the
+    //   ground staff, the director and the office. `offers`, what was logged before the last matches, is for the ground
+    //   staff alone. No child, no place, and no count of what was not done. Anybody else is refused: not_permitted.
+    routine: handle(async (req) => {
+      const ground = req.query?.groundId ? uuid(req.query.groundId) : null;
+      return runAsPrincipal(pool, secret, as(req), async (client) => {
+        const { rows: routines } = await client.query(`select id, ground_id as "groundId", strip_id as "stripId", lines, said_by as "saidBy", said_at as "saidAt" from ground_routine_list($1)`, [ground]);
+        const { rows: offers } = await client.query(`select ground_id as "groundId", strip_id as "stripId", matches, lines from ground_routine_offer($1)`, [ground]);
+        const { rows: skips } = await client.query(`select id, ground_id as "groundId", strip_id as "stripId", day::text as day, rain_id as "rainId", skip, said_by as "saidBy", said_at as "saidAt" from ground_routine_skips($1)`, [ground]);
+        const { rows: limits } = await client.query(
+          `select id, school_id as "schoolId", ground_id as "groundId", kind, machine, note, starts_at as "startsAt", ends_at as "endsAt", said_by as "saidBy", said_at as "saidAt", mine, ended_by as "endedBy" from ground_limit_list($1)`, [ground]);
+        return { routines, offers, skips, limits };
+      });
+    }),
+
+    // POST /api/grounds/:id/routine { key, stripId?, lines, heldMs } → { ok }
+    //   His whole routine for the ground, or one strip of it; no lines is none. The ground staff's alone: the director is
+    //   refused. `key` is made on the phone, so a resend is one row.
+    //   refusals: not_permitted, no_such_ground, no_such_strip, routine_invalid, too_old
+    routinePut: handle(async (req) => {
+      const id = idOf(req), b = req.body || {};
+      if (!UUID.test(String(b.key ?? "")) || (b.stripId != null && !UUID.test(String(b.stripId))) || !Array.isArray(b.lines)) throw err("routine_invalid", 400);
+      return said(req, `select ground_routine_put($1, $2, $3, $4, $5) as code`, [b.key, id, b.stripId ?? null, JSON.stringify(b.lines), heldOf(b)]);
+    }),
+
+    // POST /api/grounds/:id/routine-skip { key, stripId?, day, rainId, skip, heldMs } → { ok }
+    //   "It rained: skip the water on that day?", answered; said again, the last stands. The ground staff's alone.
+    //   refusals: not_permitted, no_such_ground, no_such_strip, no_such_rain, skip_invalid, too_old
+    routineSkip: handle(async (req) => {
+      const id = idOf(req), b = req.body || {};
+      if (!UUID.test(String(b.key ?? "")) || !UUID.test(String(b.rainId ?? "")) || (b.stripId != null && !UUID.test(String(b.stripId))) || !DAY.test(String(b.day ?? "")) || Number.isNaN(Date.parse(b.day))
+        || typeof b.skip !== "boolean") throw err("skip_invalid", 400);
+      return said(req, `select ground_routine_skip_say($1, $2, $3, $4, $5, $6, $7) as code`, [b.key, id, b.stripId ?? null, b.day, b.rainId, b.skip, heldOf(b)]);
+    }),
+
+    // POST /api/grounds/:id/limits { key, kind, machine?, note?, agoMs?, endsAt?, everywhere?, heldMs } → { ok }
+    //   What stops the work (pump off, no power, a water restriction, something broken), here or on all the school's
+    //   grounds. It closes nothing. facility.manage: he says it, or the office for him.
+    //   refusals: not_permitted, no_such_ground, limit_invalid, too_old
+    limitSay: handle(async (req) => {
+      const id = idOf(req), b = req.body || {};
+      if (!UUID.test(String(b.key ?? ""))) throw err("limit_invalid", 400);
+      /** @type {Record<string, any>} */ const limit = {};
+      for (const k of ["kind", "machine", "note"]) if (b[k] != null) { if (typeof b[k] !== "string" || b[k].length > 500) throw err("limit_invalid", 400); limit[k] = b[k]; }
+      if (b.agoMs != null) { if (!Number.isFinite(b.agoMs)) throw err("limit_invalid", 400); limit.agoMs = Math.round(b.agoMs); }
+      if (b.endsAt != null) limit.endsAt = instantOf(b.endsAt, "limit_invalid");
+      if (b.everywhere === true) limit.everywhere = true;
+      return said(req, `select ground_limit_say($1, $2, $3, $4) as code`, [b.key, id, JSON.stringify(limit), heldOf(b)]);
+    }),
+
+    // POST /api/ground-limits/:id/end { undo?, heldMs } → { ok }
+    //   It is working again; or, with `undo`, it was tapped by mistake: his own, until midnight.
+    //   refusals: not_permitted, no_such_limit, day_over
+    limitEnd: handle(async (req) => said(req, `select ground_limit_end($1, $2, $3) as code`, [idOf(req), req.body?.undo === true, heldOf(req.body)])),
 
     // GET /api/ground-strips[?groundId=] → { strips: [...], choices: [...] }
     //   The square and the nets (db/234), for whoever keeps the ground or runs a side's training at its school, and an assistant coach there (db/235): each

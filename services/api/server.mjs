@@ -1453,6 +1453,12 @@ const PLAYER_ROUTES = [
   [/^\/api\/ground-strips$/,                                  "GET",  planner.strips],
   [/^\/api\/grounds\/([^/]+)\/strips$/,                      "POST", planner.stripPut],
   [/^\/api\/matches\/([^/]+)\/strip$/,                       "POST", planner.stripChoose],
+  // The ground staff's own routine, and what stops the work (db/247).
+  [/^\/api\/ground-routine$/,                                 "GET",  planner.routine],
+  [/^\/api\/grounds\/([^/]+)\/routine$/,                     "POST", planner.routinePut],
+  [/^\/api\/grounds\/([^/]+)\/routine-skip$/,                "POST", planner.routineSkip],
+  [/^\/api\/grounds\/([^/]+)\/limits$/,                      "POST", planner.limitSay],
+  [/^\/api\/ground-limits\/([^/]+)\/end$/,                   "POST", planner.limitEnd],
   // A ground made (PILOT_LOAD.md gap 4): facility.manage at the school, the
   // table's own insert policy. Read back with GET /api/read/grounds.
   [/^\/api\/grounds$/,                                         "POST", planner.groundCreate],
@@ -2037,6 +2043,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   planner.workList, planner.workStaff,
   // The strips of a square and what was bowled on them (db/234): balls, dates and staff names; no child.
   planner.strips,
+  // The ground staff's routine and what stops the work (db/247): tasks, days and staff names; no child.
+  planner.routine,
   // How many numbers are still kept plain (db/238), to the owner alone: a count, and no child.
   identityNumbers.onFile,
   // The schools added whose office has not signed in yet (db/241), to the owner alone: schools and one adult each; no child.
