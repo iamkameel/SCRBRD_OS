@@ -30,7 +30,7 @@ import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
 import { SideSwitch, SideWithFixture, SideWithoutFixture } from "./squadParts.jsx";
-import { EditProfile, mayEditProfile } from "./playeredit.jsx";
+import { EditProfile, mayCorrectBirthday, mayEditProfile } from "./playeredit.jsx";
 import { LeftTheSchool } from "./playerleave.jsx";
 import { useMedia } from "../ui/useMedia.js";
 // SCRBRD-124 (db/70): lifts on the side's fixture.
@@ -265,7 +265,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const npDob = readTyped(np);
   // An ID number is the office's to write (db/173), and kept only once the
   // server can seal one (db/232): anyone else is shown no field for it.
-  const npNumbers = useNumbers(addModal ? np.schoolId || addSchools[0]?.id : null);
+  const npNumbers = useNumbers(addModal && mayCorrectBirthday(role) ? np.schoolId || addSchools[0]?.id : null);
   // The band is read from whichever of the two actually supplied the date —
   // an ID number typed with no birthday still names the age band.
   const npBornEffective = npDob?.ok ? npDob.born : np.born;
