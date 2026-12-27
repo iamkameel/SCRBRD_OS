@@ -129,7 +129,11 @@ Kameel, 2026-10-01: *"I want the public page to name the shot and where it went
 - **A ball's shot and where it went may be named in public commentary, as words**:
   "D Erasmus, driven through cover for four". The words are the signed-in Match
   Centre's, made by the same code (`packages/scoring` commentary), so the public
-  line and the signed-in line for one ball are one string.
+  line and the signed-in line for one ball are one string. From db/246 (27 Dec 2026),
+  when the pad began to keep the shot and how the bat met it apart, the public line
+  keeps the word it always had for a miss, an edge or the body ("beaten", "off the top
+  edge") and does not add the stroke he missed it with; signed in, the line says both.
+- **A ball he hit for no run is told from a dot**, as 0 in the over: that he hit it, and nothing of how.
 - **Drawings stay team-level.** Wagon wheels and shot maps on a public page are the
   side's scoring sectors (`public_shot_sectors()`), never a boy's.
 - **No coordinate ever reaches a browser or the public cache**: no theta, radius,

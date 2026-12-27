@@ -155,3 +155,78 @@ colour. A screen that wants to differ changes the rule here first.
 
 **What it changes in section 7:** step 1 is the shared drawing of the over and the state of the match beside the total, on every
 screen in one release, together with the pad's colours. The smart line, the cards and the pages then stand on it.
+
+## 10 · More of the second match, filmed, and Kameel's six decisions
+
+Twenty photographs and seven short films, 27 December 2026.
+
+**The match summary**, a new page: both innings on one screen, one under the other. For each: the side, which innings and its total; then the four best batters beside the four best bowlers. One line at the foot says the state of the match ("trail by 15 runs").
+- Batters by runs; a star for not out; balls small beside. Bowlers by wickets, then by fewest runs; overs small beside.
+- Four and four, whatever happened: it is the story, not the scorecard, and it is read in five seconds.
+- When: a break in play (the end of an over at which something paused), beside the full batting card.
+
+**A maiden** read "Last over 0 runs". Cricket's own word is shorter: ours says "Maiden".
+
+**The bar was out of step with itself for a moment:** the overs already said 53 and the batter had his sixth ball, while the bowler still read 0.5 with a ring empty. Ours draws from one fold at once, so every figure moves together. Keep it so: no part of the board is ever updated on its own.
+
+**Five dots in that over look the same,** though some were surely hit. Ours tells the two apart (0 and dot).
+
+**A wicket, the ball before it and the ball itself** (two photographs, one ball apart: 53.3 and 53.4)
+| | before | after |
+|---|---|---|
+| total, overs, bowler | 233-7, 53.3, 2-61 | 233-8, 53.4, 3-61, together |
+| the over | dot, 1, dot, three empty | the next ring becomes W |
+| the batter who is out | in his box, on strike | **still in his box, greyed, with his final figures (25 off 32) and the mark**; nothing closes up, nobody else moves |
+| the line | **the stand: 49 from 58 balls**, one short of fifty | the run rate |
+| behind by | 14 | 14 |
+- The line had chosen the stand because it was about to matter. So the smart line looks forward as well as back: a stand or a batter within a few of fifty or a hundred comes first.
+- Ours: scorer/boardData.js draws only who is in, so the box empties at the wicket and the board changes shape until the next batter is named. Keep him, greyed, until then (Board, PadScore, big screen). To check on the build that is running, then a small slice of the cards lane.
+- A plain gold tab stood above the bowler's name in the first of the two, on its way in or out. What it carries is not known.
+
+**Six more pages** (27 Dec, about 15:20)
+| page | what is on it | for us |
+|---|---|---|
+| **Fall of wickets** | one row a wicket: which wicket, who, his runs, day and time, the score then. Overs, extras, total at the foot | the over it fell in, not the time of day; the big screen's panel lists only the last |
+| **The bowlers, small** | every bowler in the order he came on, wickets-runs, overs; **the one bowling now in gold**. It stands on the bar, and the bar gives up everything but the total while it is there | at the start of an over |
+| **One batter's field chart** | his scoring shots this innings: 1s white, 2s and 3s yellow, 4s blue; OFF-SIDE and LEG-SIDE written on the grass; his name and the key at the foot | **television leaves out every ball he hit for no run.** Ours keeps them (Kameel, 27 Dec), and that is what a coach needs. CORRECTED: one pupil's chart is never public (PUBLIC_DATA.md: the whole side's areas only). In public, the SIDE's; a pupil's own, with a switch "Scoring shots / Every ball he hit", only for those who may already read it signed in |
+| **A new batter's record** | photograph, age, hand, matches, runs, 50s and 100s, average, best | never in public for a child (section 6): his name as his family agreed, and this match alone |
+| **Session by session** | overs, runs, wickets and rate for each session, side by side | the parts of a limited-overs innings: opening, middle, last overs. The figures are already worked out (packages/scoring phases.mjs) |
+| **The batting card after a wicket** | one gold row, not two: only the man still in | as section 8 |
+- One gold means "now" on every page: the two in, the one bowling. Ours needs the same one mark: the striker's lime.
+- When a card stands up, the bar steps back. Two things never ask to be read at once.
+
+**Kameel's own review of both broadcasters** (his document "Fox vs SuperSport: broadcast graphics review for SCRBRD", 27 Dec). It worked from video as well, so it settles what stills could not:
+- Ball speed: a gold tab above the bowler (that is the plain gold tab in the photograph). Not for us.
+- A wicket: the score changes first, then he greys in his place, the bowler gains it and the W fills, all within about five seconds. No hold on our board.
+- The line loads early: at 43 his record at the ground, at 49 the fifties. Ours already writes "needs 4 for fifty": show it as soon as it is true.
+- At the change of innings the sides swap ends: the batting side is always at the left.
+- New from him: one table for the bowlers on the ground display (ours splits them); the innings break shows how it was built (opening, middle, last overs) and how it fell (ten places); OFF SIDE and LEG SIDE written on the field; one stripe for the school's approved colour, on the cards only; sponsors in their own corner, never on a card with a pupil's name.
+- Six decisions are his to sign off, in the document. All six recommendations agree with this note.
+- To add to his: seven places when there is a wide; "Last over 7 runs" and "Maiden" between overs; 0 apart from a dot; what is needed beside the total.
+- **SIGNED OFF, Kameel, 27 Dec, about 15:35 SAST: "Yes" to all six as recommended:** (1) a new batter gets a card, with this match's facts only in public; (2) one layout for the three cards: name, one line of context, up to five rows; (3) the innings break gains a table by phase above the top scorers, limited-overs matches first; (4) a school's colour is one stripe on cards, once the school approves it, neutral until then; (5) the board changes at once on a wicket, no hold; (6) the ground display gains the full list of wickets at the innings break, by over, and the whole side's runs by area, never one pupil's. Decision 1 replaces SCRBRD-133 section 5.2, which said no card for a new batter: amend it there too.
+
+**A wicket from start to finish, timed** (two short films of the second match, 27 Dec, read at five frames a second)
+| step | what the screen did | how long |
+|---|---|---|
+| 1 | the word REVIEW wipes across and clears | 0.8 s |
+| 2 | the ground's own screen: "Decision pending", then "OUT", then his whole innings with a small field chart | the word alone first, the figures about 2 s later |
+| 3 | the bar shows the total and nothing else, while the crowd and the man walking off are watched | until the card |
+| 4 | the card slides out of the bar's edge: name, 75 (85), c and b, minutes 117 | in 0.8 s, up 6.3 s, gone in 0.3 s |
+| 5 | the full bar comes back at once: **he is still in his box, greyed, 75 (85), with the mark**; the over reads 6, W, four to come | about 0.3 s to build |
+| 6 | **the next man's name replaces his in the same box**: 0 (0), the mark stays; the other batter never moves | about 2 s after the bar is back; the change itself 0.3 s |
+- "Trail by" had become "Lead by 20" in the same place.
+- For us (slice "the wicket"): the score at once; his card about six seconds on the Match Centre and the big screen, never on the pad; then greyed in his place until the scorer names the next batter, however long that takes; then the new name in the same place. Our movements 0.2 to 0.3 s, none with reduced motion. The crowd's screen: OUT first, his figures second.
+
+**One ball counted, and a duel** (a third film, 27 Dec)
+- **One ball, two moments:** the overs went to 59.5 about a second before the batter's balls (2 to 3), the bowler's overs (12.4 to 12.5) and the ring. Two people or two feeds. Ours moves at once; a test holds it so.
+- The gold tab read "Speed 150.7 kph", and the line listed every ball's speed this over with (w) beside the one that took the wicket. The IDEA without a speed gun: the line can tell the over's story, "6, W, dot, dot".
+- **"(Batter) v (Bowler), wicket over":** two balls drawn one on the other, blue for the six, red for the wicket next ball. It is a story of two people in two balls. We have no cameras, but we have the balls: the smart line may say "Six, then out next ball". A batter against a bowler over the innings is already worked out for staff (the matchups read): it stays with staff and the two boys, signed in.
+- Between live play and a replay a full-screen wipe (the side's slogan) covers the cut in under a second, and the bar leaves during the replay. We show no replays, so nothing to take.
+
+**The end of an innings, in order** (four films and a photograph, 27 Dec)
+1. The last wicket: the bar says 267 with no wickets beside it (all out needs none), the last man greyed in his place, everything else as it was. Then the replays.
+2. **The batting card**: the one not out in gold, about ten seconds.
+3. **The partnerships** (new to us): a row for each stand. One batter's runs at the left, the other's at the right, the stand in gold between them with its balls; a grey bar behind as wide as the stand. The big ones are seen before a figure is read.
+4. **The bowling card**: overs, maidens, runs, wickets (heavy), economy; under it the fall of wickets in ten places.
+5. **The match summary**, now "(Side) lead by 20 runs".
+- For our innings break: the innings in parts, the wickets, and the stands, in that order; then the summary. The stands are already in the fold.
