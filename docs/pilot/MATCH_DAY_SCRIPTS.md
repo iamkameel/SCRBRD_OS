@@ -115,7 +115,7 @@ Tick: Office, steps 6, 7, 11.
 Westville: `coach.wes.1xi`, window L2. Kearsney: `coach.kea.1xi`, window L6. Each coach sees his own side.
 
 - *Step 1, the fixture.* Tap **Today**. The **Match day** card shows your next fixture: the opponent, the time, how many are named, the bus. See "Match day". Tap **Open the Coach tab**, or **See the signals**.
-- *Step 3, pick the side.* On the **Coach** tab tap **Pick the side**. See the boys who said yes, the batting order, and one button, **Save the team sheet**. Tap **Close** to leave it as it is, or **Save the team sheet** to rehearse the save. Saving is publishing: the family's sheet shows at once.
+- *Step 3, pick the side.* On the **Coach** tab tap **Pick the side**. See the boys who said yes, the batting order, and one button, **Save the team sheet**. Tap **Close** to leave it as it is, or **Save the team sheet** to rehearse the save. Save before you leave the screen. Saving is publishing: the family's sheet shows at once.
 - *Step 5, players.* Tap **Team**, then your side. See how many are in, out and not answered. Each boy's row shows **Available**, **Doubtful**, **Unavailable**, **Needs reconfirming**, or no answer. Tap a word on a row to answer for a boy.
 - *Step 7, transport.* When the lift there arrives, tap **With us** on the lift. The coach holds this one.
 - *Step 9, live scoring.* Tap **Matches**, then the fixture. A live match refreshes by itself. Read **Summary**, **Scorecard** and **Commentary**.
@@ -227,10 +227,11 @@ Tick: Umpire, steps 8, 9, 10, 12, 13, 15, 16.
 
 `scorer1.wes`, window P1. He holds the pen.
 
-- *Step 8, pre-match.* With signal, close SCRBRD and open it again, so the phone has the newest one. If the pad ever says **Update SCRBRD**, tap it; nothing saved is lost. Tap **Matches**, the fixture. Tap **Enter scoring**. See the pad. At **The toss** tap the winner, then **Bat** or **Bowl**. Name the openers and the **Opening bowler**. If a bar says **Can't score yet**, tap its button.
+- *Step 8, pre-match.* With signal, close SCRBRD and open it again, so the phone has the newest one. If the pad ever says **Update SCRBRD**, tap it; nothing saved is lost. Open the fixture on both phones at the gate, yours first and then the standby's, and leave it open. Tap **Matches**, the fixture. Tap **Enter scoring**. See the pad. At **The toss** tap the winner, then **Bat** or **Bowl**. Name the openers and the **Opening bowler**. If a bar says **Can't score yet**, tap its button.
 - *Step 9, live scoring.* The pad has three steps and moves on by itself: **Shot**, **Field** (where it went), **Runs**. Or open **Pad menu**, tap **Basic Scoring**, and score one tap a ball. Tap **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye** as the ball needs. For a **Wicket**, tap how out, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. **Undo** takes back the last thing you recorded, and the key says what: a ball, a bowler, the umpire's call. See the pill under the scoreboard read **Sent**.
 - *When something odd happens.*
-  - *Tapped twice:* in Basic Scoring one ball is recorded. If it really was two balls, tap **It was another ball**.
+  - *Tapped twice:* one ball is recorded, and a bar asks "Tapped twice?". If it really was two balls, tap **It was another ball**. A shot already chosen for the next ball stays chosen.
+  - *The phone's own Back:* it closes the sheet that is open, then goes from **Runs** to **Field** to **Shot**, then leaves the pad. It records nothing. Open the fixture again to carry on.
   - *The wrong batter is on strike, or the umpire signals one short:* key the runs that count, then **Pad menu**, **Batters changed ends**.
   - *You missed a ball:* key it now, before the next one, as what it was. Don't use **The umpire called over** to get past it.
   - *The umpire called over after five balls:* **Pad menu**, **The umpire called over**. Read the question, then tap **Yes, he called over**.
