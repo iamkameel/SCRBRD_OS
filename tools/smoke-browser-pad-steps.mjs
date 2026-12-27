@@ -11,7 +11,7 @@
  *   A  on every step, at 412x682, 390x664, 375x600 and 360x640, and with the
  *      person's letters at 130% on the first two: the page is no longer than
  *      the screen, and every key is whole, 44, on it and under nothing. At 320
- *      wide the space scrolls in itself, its everyday shots in view, and the
+ *      wide the space scrolls in itself, its strokes in view, and the
  *      foot covers nothing;
  *   B  a whole over, three taps a ball, each step bringing the next, and on
  *      every frame of it the title bar, the foot and the tabs stand still;
@@ -182,7 +182,7 @@ try {
     if (kept?.length) {
       const say = kept.map((/** @type {any} */ b) => [b.type, b.value, b.shot, b.placementSource ?? b.placementNull, b.bowlerApproach ?? null].join(" "));
       const ap = way === "Pro" ? "Over the wicket" : "";
-      const want = basic ? ["run 4  not_required ", "run 1  not_required ", "run 0  not_required ", "run 2  not_required ", "run 1  not_required ", "run 6  not_required "]
+      const want = basic ? ["run 4  not_required ", "run 1  not_required ", "run 0  no_contact ", "run 2  not_required ", "run 1  not_required ", "run 6  not_required "]
         : [`run 4 drive point ${ap}`, `run 1 flick point ${ap}`, `run 0 fwd_def not_applicable ${ap}`, `run 2 cut point ${ap}`, `run 1 pull point ${ap}`, `run 6  not_required ${ap}`];
       ok(`${way}: the over's six events say what was chosen, and no more`, JSON.stringify(say) === JSON.stringify(want), say);
     } else ok(`${way}: the over is kept on the phone`, false, "no log found");
@@ -212,7 +212,7 @@ try {
     const overs = await tid("board-overs").innerText();
     await touch("held-tap-count");
     const added = (await log())?.at(-1);
-    ok(`${way}: "It was another ball" adds the dot and nothing of the next ball's`, overs === "1.1" && await tid("board-overs").innerText() === "1.2" && added?.type === "run" && added.value === 0 && !added.shot && added.placementNull === "not_required" && !added.bowlerApproach, added);
+    ok(`${way}: "It was another ball" adds the dot and nothing of the next ball's`, overs === "1.1" && await tid("board-overs").innerText() === "1.2" && added?.type === "run" && added.value === 0 && !added.shot && added.placementNull === "no_contact" && !added.bowlerApproach, added);
     if (!basic) ok(`${way}: ...whose shot and place stay chosen`, await at() === "3" && [await tid("step-1").innerText(), await tid("step-2").innerText()].join() === said, [await at(), said]);
 
     if (!basic) {

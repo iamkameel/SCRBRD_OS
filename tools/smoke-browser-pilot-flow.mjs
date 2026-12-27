@@ -512,8 +512,10 @@ try {
   {
     // Not timed: a wicket is neither a wheel ball nor an extra, and its sheet is read.
     const moved = await timed(P, null, async () => {
-      await tap(P, "shot-missed");
-      await tap(P, "area-none");
+      await tap(P, "shot-drive");
+      await tap(P, "met-beat");
+      // The wicket's key comes up under the finger that said Missed; a press at once is the second half of a double tap.
+      await P.waitForTimeout(350);
       await tap(P, "key-wicket");
       await beat(P, 600);
       await tap(P, "wicket-confirm");

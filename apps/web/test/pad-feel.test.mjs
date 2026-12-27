@@ -23,7 +23,7 @@
  *      batting order's next name first.
  *   3. Undo says what it will take back, in words, with names from the
  *      fold and never an id.
- *   4. The pad as drawn: one key for no run, the one by the strip, the extras on the
+ *   4. The pad as drawn: the 0 and the Dot, the one by the strip, the extras on the
  *      strip, undo's label, the haptic tick off under reduced motion.
  *
  *   node --import ./tools/register-jsx.mjs apps/web/test/pad-feel.test.mjs
@@ -343,7 +343,7 @@ group("4. The pad as drawn");
   const basic = html({ basic: true, undoWhat: "4 to R Pillay" });
   // How large each is drawn is the walk's to measure (browser-padfeel): the keys grow with the screen.
   ok("every run key and the wicket is 56 tall at least", ["run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket"].every((k) => tall(basic, k) === 56));
-  ok("one key for no run, Dot, on the strip", !/data-testid="run-0"/.test(basic) && (basic.match(/data-testid="key-dot"/g) ?? []).length === 1);
+  ok("Basic Scoring has the 0, he hit it, by the runs, and the Dot, it went past him, on the strip", (basic.match(/data-testid="run-0"/g) ?? []).length === 1 && /missed or left/.test(basic) && (basic.match(/data-testid="key-dot"/g) ?? []).length === 1);
   ok("the one is drawn in the last row, next to the strip, the wicket in the row above", basic.indexOf('data-testid="run-1"') > basic.indexOf('data-testid="run-6"')
      && basic.indexOf('data-testid="run-1"') < basic.indexOf('data-testid="pad-strip"')
      && basic.indexOf('data-testid="key-wicket"') < basic.indexOf('data-testid="run-1"'));

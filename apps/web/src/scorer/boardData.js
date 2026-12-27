@@ -1,4 +1,4 @@
-import { overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
+import { hitForNone, isLegal, isMaiden, overEnded, overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
 import { RR, fmtOv, isOut } from "./format.js";
 import { superOverBlock } from "../lib/superOver.js";
 import { parWords } from "../lib/par.js";
@@ -12,27 +12,65 @@ import { parWords } from "../lib/par.js";
 
 /**
  * The balls of an over as the board writes them, each of which Board draws as
- * a chip (ui/board.jsx chipFor): "·", "1"–"6", "W", and the extras with their
+ * a chip (ui/board.jsx chipFor): "·", "0" for one he hit and took no run off
+ * (hitForNone()), "1"–"6", "W", and the extras with their
  * word — a wide or a no-ball alone is "wd" / "nb", with runs it shows the
  * delivery's runs ("2wd", "5nb"); byes and leg byes their runs ("2b", "1lb").
  * A no-ball's byes or leg byes are byes or leg byes (Law 21.15, db/52), not
  * no-ball runs, so that no-ball says both: "nb+4b", "nb+1lb". A wicket on a
  * wide or a no-ball (Law 22.9, 21.17) is the extra and the wicket: "wd+W",
- * "2wd+W", "3nb+W" — no ball of the over, and out.
+ * "2wd+W", "3nb+W" — no ball of the over, and out. A run-out with runs made
+ * first is both too, "1+W": the total moved, and the over says why.
  */
 export function boardBall(b) {
   if (isOut(b) && (b.type === "Wd" || b.type === "Nb")) {
     const x = b.type === "Wd" ? "wd" : "nb";
     return `${b.value ? 1 + b.value : ""}${x}+W`;
   }
-  if (isOut(b)) return "W";
+  if (isOut(b)) return b.value ? `${b.value}+W` : "W";
   if (b.type === "Wd") return b.value ? `${1 + b.value}wd` : "wd";
   if (b.type === "Nb" && b.value && (b.nbRuns === "byes" || b.nbRuns === "leg_byes")) return `nb+${b.value}${b.nbRuns === "byes" ? "b" : "lb"}`;
   if (b.type === "Nb") return b.value ? `${1 + b.value}nb` : "nb";
   if (b.type === "Pen") return `+${b.value}`;
   if (b.type === "B") return `${b.value}b`;
   if (b.type === "LB") return `${b.value}lb`;
-  return b.value ? String(b.value) : "·";
+  return b.value ? String(b.value) : hitForNone(b) ? "0" : "·";
+}
+
+/**
+ * THE OVER on every scoreboard (TV_GRAPHICS §8, §9), from the fold and nothing
+ * counted by a screen:
+ *
+ *   marks   its balls so far, as boardBall() writes them
+ *   toCome  the places still empty: six to begin with, so a wide or a no-ball
+ *           makes one more place than six; one where the umpire has another
+ *           ball to come (Law 17.5); none once the innings is over, or its
+ *           target reached, however few were bowled
+ *   last    between overs, what the one just ended cost ("Last over 7 runs", "Maiden"),
+ *           until the next over's bowler is named or its first ball bowled
+ *   bowler  who bowled it, between overs: nobody is on
+ *
+ * An over ends when the fold says so (overEnded(): six that count, or the
+ * umpire's word), never at a count of marks. Its cost is every run its
+ * deliveries added, as the commentary's end-of-over line has it; a penalty
+ * award is no delivery's. An innings known only by its figures has no over.
+ * @param {any} inn  a folded innings  @param {{over?: boolean}} [o]  `over`: the chase is won
+ * @returns {{marks: string[], toCome: number, last: {runs: number, maiden?: string} | null, bowler: string | null}}
+ */
+export function overOnBoard(inn, { over = false } = {}) {
+  const done = over || inn.complete === true;
+  const log = inn.overLog ?? [];
+  const now = log.find((/** @type {any} */ o) => o.over === overOf(inn));
+  const left = inn.overReopened ? 1 : 6 - ((inn.balls ?? 0) % 6);
+  if (now) return { marks: now.balls.map(boardBall), toCome: done ? 0 : left, last: null, bowler: null };
+  const before = log[log.length - 1];
+  if (before && overEnded(before) && (done || inn.bowler == null)) {
+    const runs = before.balls.reduce((/** @type {number} */ n, /** @type {any} */ b) => n + (b.value ?? 0) + (isLegal(b.type ?? "run") ? 0 : 1), 0);
+    // A maiden by the fold's own rule, and only where no run came of it: an over of byes says its runs.
+    const maiden = runs === 0 && isMaiden(before.balls, before.called === true) ? (before.balls.some(isOut) ? "Wicket maiden" : "Maiden") : null;
+    return { marks: [], toCome: 0, last: { runs, ...(maiden ? { maiden } : {}) }, bowler: before.balls[before.balls.length - 1]?.bowlerId ?? null };
+  }
+  return { marks: [], toCome: done || (!before && inn.balls > 0) ? 0 : 6, last: null, bowler: null };
 }
 
 /**
@@ -151,15 +189,20 @@ export function lastWicketOf(inn) {
  * A part the fold does not have is left out, and Board draws no row for it.
  * `lastWicket` (CRI-1.1) is lastWicketOf()'s, on every screen that draws the
  * board from here, the pad among them.
+ *
+ * `state` is how the match stands, the one part of `sub` that is drawn at full
+ * strength beside the total (TV_GRAPHICS §9): what is needed, where the innings
+ * stands against par, or — two innings a side — `lead`, ahead or behind
+ * (superOver.js standingOf()). The rates are the rest of the line, and quiet.
  */
-export function boardFromInnings(inn, { target = null, overs = 20, projected = null, par = undefined } = {}) {
+export function boardFromInnings(inn, { target = null, overs = 20, projected = null, par = undefined, lead = null } = {}) {
   if (!inn) return null;
   const st = inn.batsmen?.find((b) => b.id === inn.striker);
   const ns = inn.batsmen?.find((b) => b.id === inn.nonStriker);
-  const bw = inn.bowlers?.find((b) => b.id === inn.bowler);
-  const thisOver = inn.overLog?.find((o) => o.over === overOf(inn))?.balls ?? [];
   const crr = RR(inn.runs, inn.balls);
   const chase = chaseLine(inn, target, overs);
+  const over = overOnBoard(inn, { over: chase != null && chase.need <= 0 });
+  const bw = inn.bowlers?.find((b) => b.id === (inn.bowler ?? over.bowler));
   // A super over (SCRBRD-114 phase 3b, §4): its own block in place of the
   // rates — "Super over 1 · Need 4 off 4 · 2 wickets left of 2" — read from
   // the innings' own limits (one over, two wickets), whatever the caller's
@@ -181,9 +224,9 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
     report: par?.report ?? null, rates: par?.rates ?? null, rained: par?.rained === true, result: par?.result ?? null });
   // A chase's words say "(revised)" or "(DLS)" themselves: of the rain line only "Play stopped" stays.
   const rain = said && target != null ? (inn.stopped ? "Play stopped" : null) : rainLine(inn, target);
-  const sub = block ? block.line : ([rain, said ?? (chase
-    ? [chase.need > 0 ? (chase.balls > 0 ? `Need ${chase.need} off ${chase.balls}` : null) : "Target reached", rates].filter(Boolean).join(" · ")
-    : rates || null)].filter(Boolean).join(" · ") || null);
+  const need = !chase ? null : chase.need <= 0 ? "Target reached" : chase.balls > 0 ? `Need ${chase.need} off ${chase.balls}` : null;
+  const state = block ? block.target : said ? said.split(" · ")[0] : need ?? lead;
+  const sub = block ? block.line : [rain, said ?? [state, rates].filter(Boolean).join(" · ")].filter(Boolean).join(" · ") || null;
   // The stand in progress — the fold's `curPartner`: runs with the extras in,
   // as partnerships are reported, and legal balls — while both of the pair
   // are in. Between a wicket and the next batter there is no pair, and no row.
@@ -191,13 +234,13 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   // An innings that is closed has nobody on strike and no stand being made, on whichever screen still shows it.
   const partnership = st && ns && cp && !inn.complete ? { runs: cp.runs, balls: cp.balls } : undefined;
   return {
-    team: inn.battingTeam, total: inn.runs, wickets: inn.wickets, overs: fmtOv(inn.balls), sub,
+    team: inn.battingTeam, total: inn.runs, wickets: inn.wickets, overs: fmtOv(inn.balls), sub, state,
     // The id travels so a screen can key a row by the boy, not his name: two
     // batters shown by position are both "Batter" (PUBLIC_BY_TERMS §2.5).
     batters: [st, ns].filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker && !inn.complete })),
     partnership,
-    bowler: bw ? { name: bw.name, wickets: bw.wickets, runs: bw.runs, overs: fmtOv(bw.balls) } : undefined,
-    thisOver: thisOver.map(boardBall),
+    bowler: bw ? { name: bw.name, wickets: bw.wickets, runs: bw.runs, overs: fmtOv(bw.balls), ...(inn.bowler == null && over.bowler != null ? { resting: true } : {}) } : undefined,
+    thisOver: over.marks, toCome: over.toCome, lastOver: over.last,
     // CRI-1.1: "R Naidoo c Smith b Jones 34 (25)", once a wicket has fallen.
     lastWicket: lastWicketOf(inn),
   };

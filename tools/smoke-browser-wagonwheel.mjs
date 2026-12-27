@@ -93,7 +93,7 @@ const pool = new pg.Pool({ connectionString: DB });
 const dbq = async (text, params) => (await pool.query(text, params)).rows;
 /** The server's balls for this match, in order, with their placement columns. */
 const serverBalls = async () => dbq(
-  `select seq, striker_id, ball_type, value, shot, payload, ${PLACEMENT.join(", ")}
+  `select seq, striker_id, ball_type, value, shot, contact, payload, ${PLACEMENT.join(", ")}
      from ball_event where match_id = $1 and kind = 'ball' order by seq`, [MATCH]);
 const num = (v) => (v == null ? null : Number(v));
 
@@ -331,6 +331,18 @@ try {
        && lBall.placement_source === "point" && lBall.capture_profile === "full", JSON.stringify(lBall));
   const readL = (await read("player_shot_points", { playerId: NAIDOO })).filter((r) => r.match_id === MATCH);
   ok("...and the API reads it back", readL.length === 1 && Number(readL[0].theta) === 270, JSON.stringify(readL));
+  // Hit, and no run (Kameel, 27 Dec 2026: "we still know where he has hit the ball even if no runs are scored"): a 0 keeps
+  // its place and how the bat met it, as a run does, from the pad to the read a wheel is drawn from.
+  await tap("shot-pull");
+  await tap("met-top_edge");
+  const z = await tapField('[data-testid="area-field"]');
+  await tap("run-0");
+  await settle();
+  const zero = (await serverBalls()).at(-1);
+  ok(`the server has the 0 with its place and its contact (${z.pressed})`, zero?.striker_id === NAIDOO && Number(zero.value) === 0 && zero.shot === "pull" && (zero.contact ?? zero.payload?.contact) === "top_edge"
+       && zero.placement_source === "point" && num(zero.theta) === 270 && num(zero.radius) === 1 && zero.capture_profile === "full", JSON.stringify(zero));
+  const readZ = (await read("player_shot_points", { playerId: NAIDOO })).filter((r) => r.match_id === MATCH);
+  ok("...and his shot points have it: two balls, the 0 where he played it", readZ.length === 2 && readZ.some((r) => Number(r.value) === 0 && Number(r.theta) === 270 && r.shot === "pull"), JSON.stringify(readZ));
 
   // ── C ────────────────────────────────────────────────────────
   group("C. The Pro hub records the same tap as the same placement");
@@ -397,7 +409,7 @@ try {
   const all = await spokes(wheel);
   const points = all.filter((s) => s.key !== "0");
   ok(`the right-hander's square leg is on the right, the left-hander's points mirrored to the left (${all.map((s) => `${s.key}:${s.side}`).join(" ")})`,
-     all.length === 4 && all.filter((s) => s.side === "right").length === 1 && all.filter((s) => s.side === "left").length === 3, JSON.stringify(all));
+     all.length === 5 && all.filter((s) => s.side === "right").length === 1 && all.filter((s) => s.side === "left").length === 4, JSON.stringify(all));
   ok("the spokes are the chips' colours: a 1 pink, a 2 green", points.every((s) => s.stroke === s.colour)
      && all.find((s) => s.key === "1")?.stroke === "#ec4899" && all.find((s) => s.key === "2")?.stroke === "#b2e358", JSON.stringify(all));
   // GA-I31: the wheel as a table, one row for each spoke, in the order drawn.
@@ -419,7 +431,7 @@ try {
      (await page.locator(wheel).first().getAttribute("data-frame").catch(() => null)) === "L"
        && await page.locator(`${wheel} [data-testid="field-side-right"]`).first().innerText({ timeout: 2000 }).catch(() => "") === "OFF" && !(await has("wheel-mirror-note")));
   const his = await spokes(wheel);
-  ok("...his balls on HIS off side, the right", his.length === 3 && his.every((s) => s.side === "right"), JSON.stringify(his));
+  ok("...his balls on HIS off side, the right", his.length === 4 && his.every((s) => s.side === "right"), JSON.stringify(his));
   const hisRows = await wheelRows();
   ok(`GA-I31: ...and his wheel's table has his ${his.length} rows, the same fielding words as the commentary`, hisRows.length === his.length, JSON.stringify(hisRows));
   await shoot("left-hander-wheel");

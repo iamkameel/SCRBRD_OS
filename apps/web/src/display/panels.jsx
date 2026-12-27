@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { T, contrast } from "../design/tokens.js";
-import { chipFill, chipFor } from "../ui/board.jsx";
+import { T } from "../design/tokens.js";
+import { Over } from "../ui/board.jsx";
 import { oversOf } from "../lib/matchCentre.js";
 import { bowlingPanel, breakPanel, fallOfWicket, overRows, partnershipPanel, pretossPanel, resultPanel, stoppedPanel } from "./data.js";
 import { wormOf } from "../lib/chartSeries.js";
@@ -22,23 +22,8 @@ import { SourcedPlain, ballsLine } from "../ui/sourced.jsx";
 
 const nth = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 
-/** A row of the board's chips: each its figure or word, and said once for the row. */
-export function Chips({ marks, label }) {
-  if (!marks?.length) return null;
-  return (
-    <span className="dv-chips">
-      <span className="sr-only">{label ? `${label}: ` : ""}{marks.map((m) => chipFor(m).say).join(", ")}</span>
-      {marks.map((m, i) => {
-        const c = chipFor(m);
-        const fill = chipFill(c.kind);
-        // The board's black or white, whichever reads on the chip (as the Board's own chips).
-        const ink = fill ? (contrast(fill, T.board.face) >= contrast(fill, T.board.figure) ? T.board.face : T.board.figure) : undefined;
-        return <span key={i} aria-hidden="true" className="dv-chip" data-chip={c.kind} data-shape={c.kind === "extra" ? "square" : "round"}
-          style={fill ? { background: fill, color: ink } : undefined}>{c.text}</span>;
-      })}
-    </span>
-  );
-}
+/** The over at the ground's size (ui/board.jsx Over). */
+export const Chips = (/** @type {any} */ p) => (p.marks?.length || p.toCome || p.last ? <Over size="big" testid="display-over" {...p}/> : null);
 
 /** A share of a whole as a bar, with its words beside it (colour is never alone). */
 const Bar = ({ of, value }) => (

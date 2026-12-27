@@ -2673,9 +2673,11 @@ async function padFit() {
         const strip = document.querySelector('[data-testid="pad-strip"]').getBoundingClientRect();
         const bar = document.querySelector('[data-testid="pad-tabs"]').getBoundingClientRect();
         const pad = document.querySelector('[data-testid="one-pad"], [data-testid="basic-pad"]');
-        const keys = [...pad.querySelectorAll("button")].filter((k) => !k.closest('[data-testid="pad-strip"]')).map((k) => k.getBoundingClientRect());
+        const keys = [...pad.querySelectorAll("button")].filter((k) => !k.closest('[data-testid="pad-strip"]')).map((k) => ({ bottom: k.getBoundingClientRect().bottom, ghost: k.classList.contains("pad-ghost") }));
         return { clear: Math.round(bar.top - strip.bottom), stripBottom: Math.round(strip.bottom), barTop: Math.round(bar.top), scrollY: scrollY,
-                 covered: keys.filter((k) => k.bottom > strip.top).length, chips: document.querySelectorAll('[data-testid="board-over"] [data-chip]').length };
+                 covered: keys.filter((k) => !k.ghost && k.bottom > strip.top).length,
+                 fading: keys.filter((k) => k.ghost && k.bottom > strip.top).length,   // the pressed key's copy, gone in 300ms and no key (pad.jsx fade())
+                 chips: document.querySelectorAll('[data-testid="board-over"] [data-chip]').length };
       });
       const chase = () => page.evaluate(() => { document.querySelector('[data-testid="board-sub"]').textContent = "Need 45 off 34 · CRR 9.91 · RRR 7.94"; });
       const cases = [["three-phase, Shot", false, null], ["three-phase, Outcome", false, "outcome"], ["Basic Scoring", true, null]];
@@ -2823,6 +2825,7 @@ try {
   // ── I32: the match-day screens again, at the narrowest phone (320), in both themes ──
   // The staff shell is also asked at 375 and 414, and the display at all three. Every list of narrowAudit is empty.
   if (process.env.A11Y_SHOTS) await (await import("node:fs/promises")).mkdir(process.env.A11Y_SHOTS, { recursive: true });
+  if (ONLY && want("padfit")) await padFit();
   if (ONLY && want("selection")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await selectionWalk(th, 1280); await selectionWalk(th, 390); }
   if (ONLY && want("listing")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await listingWalk(th, 1280); await listingWalk(th, 390); }
   if (ONLY && want("terms")) for (const th of /** @type {const} */ (["floodlit", "daylight"])) { await termsWalk(th, 1366); await termsWalk(th, 390); }

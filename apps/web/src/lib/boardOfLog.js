@@ -6,6 +6,7 @@
  */
 import { foldPad } from "../scorer/penalty.js";
 import { boardFromInnings } from "../scorer/boardData.js";
+import { standingOf } from "./superOver.js";
 
 // ── The board, from the phone's own log ──────────────────────────────
 
@@ -28,9 +29,9 @@ export function boardOfLog(events, { curIn = null, overs = null } = {}) {
   if (!inn?.battingTeam) return null;
   const o = Number.isFinite(overs) && /** @type {number} */ (overs) > 0 ? /** @type {number} */ (overs) : inn.overs ?? 20;
   const target = at >= 1 ? (inn.target ?? (Number.isFinite(innings[0]?.runs) ? innings[0].runs + 1 : null)) : null;
-  const b = boardFromInnings(inn, { target, overs: o });
+  const b = boardFromInnings(inn, { target, overs: o, lead: standingOf(innings, at) });
   if (!b) return null;
-  return { team: b.team, total: b.total, wickets: b.wickets, overs: b.overs, sub: b.sub ?? undefined, thisOver: b.thisOver ?? [] };
+  return { team: b.team, total: b.total, wickets: b.wickets, overs: b.overs, sub: b.sub ?? undefined, state: b.state ?? undefined, thisOver: b.thisOver, toCome: b.toCome, lastOver: b.lastOver };
 }
 
 

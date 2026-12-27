@@ -49,6 +49,9 @@ export const LAPSED_REASON = "held_elsewhere";
 /** Where the pad stands while it has no answer yet: still asking, or with no way to ask. */
 const NO_ANSWER = new Set([null, undefined, "attaching", "offline", "unreachable", "server_error", "busy"]);
 
+/** A page reloaded has nobody signed in, and asks nothing: what it last knew (lib/lastHeld.js) is all there is. */
+const SIGNED_OUT = new Set(["not_signed_in", "session_expired"]);
+
 /**
  * The scoring row of a match_duties read, or null.
  * @param {any[] | null | undefined} rows
@@ -85,7 +88,7 @@ export function showOtherPhone({ fresh, holder = null, status = null }) {
   if ((status?.pending ?? 0) > 0 || (status?.held ?? 0) > 0) return false;
   const reason = status?.reason ?? null;
   if (HELD_REASONS.has(reason) || reason === LAPSED_REASON) return true;
-  return NO_ANSWER.has(reason) && (heldByAnother(holder) || lapsedHold(holder));
+  return (NO_ANSWER.has(reason) || SIGNED_OUT.has(reason)) && (heldByAnother(holder) || lapsedHold(holder));
 }
 
 /**

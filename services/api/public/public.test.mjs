@@ -32,7 +32,7 @@ import {
 import { publicationRoutes } from "../write/publication-api.mjs";
 import { groundAnswer } from "../read/ground-names-api.mjs";
 import { signToken } from "../auth/auth.mjs";
-import { planCorrection, replacementFor, correctionVoids } from "@scrbrd/scoring";
+import { hitForNone, planCorrection, replacementFor, correctionVoids } from "@scrbrd/scoring";
 import { randomCorrection } from "../../../packages/scoring/test/correction-logs.mjs";
 import { migrationFiles } from "../migration-names.mjs";
 
@@ -135,8 +135,10 @@ const LOG_FILE = migrationFiles(join(ROOT, "db"))
   .filter((f) => readFileSync(join(ROOT, "db", f), "utf8").includes("CREATE OR REPLACE FUNCTION public_match_log")).pop() ?? "";
 const SQL = readFileSync(join(ROOT, "db", LOG_FILE), "utf8");
 const logBody = SQL.slice(SQL.indexOf("CREATE OR REPLACE FUNCTION public_match_log"), SQL.indexOf("REVOKE ALL ON FUNCTION public_match_log"));
-// db/224 adds two keys to it in place.
+// db/224 adds two keys to it in place, and db/246 one: `hit`, with the shot by how the bat met it.
+const SQL_246 = readFileSync(join(ROOT, "db", "246_public_hit_or_missed.sql"), "utf8");
 const DETAIL_KEYS = [
+  ...(SQL_246.match(/'hit', +CASE WHEN b\.kind = 'ball'/g) ?? []).map(() => "hit"),
   ...(readFileSync(join(ROOT, "db", "224_older_ball_in_place.sql"), "utf8").match(/'(replacement|plan)', +CASE WHEN b\.kind = 'void'/g) ?? []).map((s) => s.slice(1, s.indexOf("'", 1))),
   ...[...logBody.matchAll(/'(\w+)',\s+b\.payload -> '(\w+)'/g)].map((m) => { if (m[1] !== m[2]) throw new Error(`${LOG_FILE} renames ${m[2]}`); return m[1]; }),
   // A key served for one kind only: 'card', CASE WHEN b.kind = '…' THEN (b.payload -> 'card') …
@@ -184,7 +186,9 @@ ok("PUBLIC_EVENT_FIELDS is exactly the reviewed list", JSON.stringify(PUBLIC_EVE
          // db/121 (the Laws audit F7): only ever false, runs that did not reach the boundary
          "boundary",
          // SCRBRD-139 (db/78): the shot, and where it went as a word
-         "shot", "area"],
+         "shot", "area",
+         // db/246: only ever true, a ball he hit and took no run from
+         "hit"],
   penalty: ["runs", "toBattingTeam", "reason"],
   retire: ["batter", "reason", "type", "dismissal"],
   innings_end: ["reason", "confirmed"],
@@ -354,6 +358,17 @@ console.log("\n── The shot and where it went (SCRBRD-139, db/78) ──");
   ok("...and nothing it was made from: no theta, radius, seg, zone, source or place",
      out.events.every((e) => ["theta", "radius", "seg", "zone", "placementSource", "placement", "place", "closePosition", "captureProfile",
                               "contact", "trajectory", "bowlerApproach"].every((k) => !(k in e))));
+  // db/246: how the bat met it goes no further than the word it always was. A row's shot is made so in the
+  // database (db/99 §225); a correction's ball is made so here.
+  const swap = (/** @type {any} */ b) => /** @type {any} */ (projectLog({ rows: [{ ...asLogRow(at(ball({ type: BALL_TYPE.RUN, value: 1 })), 1), kind: "void", detail: { target: "x", replacement: b } }],
+    people: PEOPLE, secret: SECRET, matchId: M1, on: ON }).events[0]).replacement;
+  const sw = [["beat", "missed"], ["top_edge", "top_edge"], ["body", "hit_body"], ["middle", "drive"]].map(([contact, said]) => [swap({ type: "run", value: 0, shot: "drive", contact }), said]);
+  ok("a correction's ball: a miss is \"missed\" and an edge an edge, never the stroke; a clean one keeps it", sw.every(([r, said]) => r.shot === said && !("contact" in r)), sw);
+  ok("...and only a ball he hit for no run says so", JSON.stringify(sw.map(([r]) => r.hit ?? null)) === JSON.stringify([null, true, null, true]) && !("hit" in swap({ type: "run", value: 1, contact: "middle" })), sw);
+  const hitRow = (/** @type {any} */ detail) => /** @type {any} */ (projectLog({ rows: [{ ...asLogRow(at(ball({ type: BALL_TYPE.RUN, value: 0 })), 1), detail }], people: PEOPLE, secret: SECRET, matchId: M1, on: ON }).events[0]);
+  ok("a row's `hit` is kept only as true, and says 0 and not a dot", hitRow({ hit: true }).hit === true && hitForNone(hitRow({ hit: true })) && !("hit" in hitRow({ hit: "yes" })) && !("hit" in hitRow({})), hitRow({ hit: true }));
+  ok("db/246 never hands how the bat met it over: it is read, and only words come out", !/^\s+'(contact|placementNull|captureProfile)',\s{2,}/m.test(SQL_246));
+
   // A log of every kind of ball, through the whole path: rows as db/78 hands
   // them over, the projection, and the page's own generator over the result.
   const hands = [

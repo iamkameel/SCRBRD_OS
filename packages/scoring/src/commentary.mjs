@@ -61,11 +61,11 @@
 import { KIND, BALL_TYPE, ILLEGAL, NB_RUNS, RUN_OUT_END, DISMISSAL, INNINGS_END_REASON, PENALTY_REASON,
   penaltyReasonWords, BOWLER_CHANGE_REASON, normaliseDismissal, normalisePenaltyReason, runsOffBat } from "./events.mjs";
 import { deriveMatch, foldSteps, penaltyCredits, retirementDismissal, isMaiden, fmtOvers, isKeeperRef, keeperOf } from "./replay.mjs";
-import { countsInOver, isFairBall, isUmpiresBall, OVER_CALL, isWicketBall, boundaryHit } from "./events.mjs";
+import { countsInOver, isFairBall, isUmpiresBall, OVER_CALL, isWicketBall, boundaryHit, hitForNone } from "./events.mjs";
 import { deriveFacts, MOMENT_KIND } from "./facts.mjs";   // Recognition R1: the milestones are the facts'
 import { byInningsOf, standing } from "./undo.mjs";
 import { positionName, sectorOf, batHandOf, SECTORS } from "./placement.mjs";
-import { SHOT_WORDS, NO_STROKE, SECTOR_WORDS } from "./words.mjs";
+import { CONTACT_WORDS, SHOT_WORDS, NO_STROKE, SECTOR_WORDS } from "./words.mjs";
 import { revisedTargetSuffix } from "./result.mjs";   // SCRBRD-130 R1
 
 /** @import { LogEvent } from "./events.mjs" */
@@ -367,16 +367,30 @@ function toArea(area, prep) {
 }
 
 /**
+ * What he played and how the bat met it, as recorded: "driven", "pulled off
+ * the top edge", "driven, and beaten", "left alone". Null when neither was.
+ * @param {{shot?: string | null, contact?: string | null}} b
+ * @returns {string | null}
+ */
+function strokeOf(b) {
+  const shot = b.shot != null && Object.hasOwn(SHOT_WORDS, b.shot) ? SHOT_WORDS[b.shot] : null;
+  const met = b.contact != null && Object.hasOwn(CONTACT_WORDS, b.contact) ? CONTACT_WORDS[b.contact] : null;
+  if (!met || b.shot === "leave") return shot;
+  if (!shot || shot === met) return met;
+  return b.contact === "beat" ? `${shot}, and beaten` : `${shot} ${met}`;
+}
+
+/**
  * The shot and where it went, as recorded: "driven through cover", "pulled",
  * "to mid-wicket". Empty when the scorer recorded neither. A no-stroke shot
  * (beaten, padded away) is not sent anywhere.
- * @param {{shot?: string | null, theta?: number | null, radius?: number | null, placementSource?: string | null, seg?: number | null, area?: string | null}} b
+ * @param {{shot?: string | null, contact?: string | null, theta?: number | null, radius?: number | null, placementSource?: string | null, seg?: number | null, area?: string | null}} b
  * @param {"to" | "through" | "over"} prep
  * @param {string} [batHand]  the striker's, for a sector-era ball (areaOf)
  */
 function shotPhrase(b, prep = "to", batHand = "R") {
-  const shot = b.shot != null && Object.hasOwn(SHOT_WORDS, b.shot) ? SHOT_WORDS[b.shot] : null;
-  const area = shot != null && NO_STROKE.has(/** @type {string} */ (b.shot)) ? null : areaOf(b, batHand);
+  const shot = strokeOf(b);
+  const area = b.contact === "beat" || (shot != null && NO_STROKE.has(/** @type {string} */ (b.shot))) ? null : areaOf(b, batHand);
   return [shot, area ? toArea(area, prep) : null].filter(Boolean).join(" ");
 }
 
@@ -1007,7 +1021,7 @@ function deliveryLine(ev, entry, c) {
     case BALL_TYPE.BYE:
     case BALL_TYPE.LEG_BYE: {
       const one = type === BALL_TYPE.BYE ? "bye" : "leg bye";
-      const shot = ev.shot != null && Object.hasOwn(SHOT_WORDS, ev.shot) ? SHOT_WORDS[ev.shot] : "";
+      const shot = strokeOf(ev) ?? "";
       const body = v === 0 ? "no run" : `${words(v)} ${plural(v, one)}`;
       return { kind: COMMENTARY_KIND.BALL, text: `${line(join(shot, body))}.` };
     }
@@ -1023,10 +1037,10 @@ function deliveryLine(ev, entry, c) {
       /** @type {string} */
       let method;
       switch (mode) {
-        case DISMISSAL.BOWLED: method = ev.shot === "missed" ? "beaten and bowled" : "bowled"; break;
+        case DISMISSAL.BOWLED: method = ev.shot === "leave" ? "bowled, leaving it" : ev.shot === "missed" || ev.contact === "beat" ? "beaten and bowled" : "bowled"; break;
         case DISMISSAL.LBW: method = "lbw"; break;
         case DISMISSAL.CAUGHT: {
-          const shot = ev.shot != null && Object.hasOwn(SHOT_WORDS, ev.shot) && !NO_STROKE.has(ev.shot) ? SHOT_WORDS[ev.shot] : null;
+          const shot = ev.shot != null && Object.hasOwn(SHOT_WORDS, ev.shot) && !NO_STROKE.has(ev.shot) && ev.contact !== "beat" ? strokeOf(ev) : null;
           const where = area == null ? "" : area === "the keeper" ? (F ? "" : " by the keeper") : ` at ${area}`;
           // The catcher named as the bowler is named: caught and bowled. A
           // role word never matches ("a fielder", "the bowler"), so a public
@@ -1073,7 +1087,8 @@ function deliveryLine(ev, entry, c) {
           : v === 6 ? choose(key, "six", ["six", "six runs", "that's six"]) : choose(key, "four", ["four", "four runs", "that's four"]);
         return { kind: v === 6 ? COMMENTARY_KIND.SIX : COMMENTARY_KIND.FOUR, text: `${line(word)}.` };
       }
-      const runs = v === 0 ? choose(key, "dot", ["no run", "dot ball"])
+      // A ball he hit somewhere is not a dot ball (Kameel, 27 Dec 2026).
+      const runs = v === 0 ? (hitForNone(ev) || areaOf(entry, hand) != null ? "no run" : choose(key, "dot", ["no run", "dot ball"]))
         : v === 1 ? choose(key, "one", ["one run", "a single", "they take one"])
           : v === 2 ? choose(key, "two", ["two runs", "they come back for two"])
             : v === 3 ? choose(key, "three", ["three runs", "they run three"])

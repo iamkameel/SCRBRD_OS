@@ -1,4 +1,4 @@
-import { DISMISSAL_LABEL, REFUSAL_TEXT, foldName, isWicketBall } from "@scrbrd/scoring";
+import { DISMISSAL_LABEL, REFUSAL_TEXT, foldName, hitForNone, isWicketBall } from "@scrbrd/scoring";
 
 /**
  * What the pad's prompts offer first, and what its undo says (SCRBRD-100
@@ -147,7 +147,7 @@ export function undoWords(ev, inn) {
           return `no ball and ${v} to ${faced()}`;
         case "B": return plural(v, "bye");
         case "LB": return plural(v, "leg bye");
-        default: return v ? `${v} to ${faced()}` : `dot ball to ${faced()}`;
+        default: return v ? `${v} to ${faced()}` : `${hitForNone(ev) ? "no run" : "dot ball"} to ${faced()}`;
       }
     }
     case "batters": {

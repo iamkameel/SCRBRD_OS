@@ -95,7 +95,7 @@ group("C. The engine is wired the way this test assumes");
   const pad = src("pad.jsx").replace(/\s+/g, " ");
   ok("the pad's Area step captures with onPlace, not a sector's onSel", /<WagonWheel bare [^>]*onPlace=/.test(pad) && !/<WagonWheel bare [^>]*onSel=/.test(pad));
   ok("the pad commits through padCommit, runs and extras, and a wicket carries the area",
-     /onCommitDetailed\(\.\.\.padCommit\(runType\(v\), v, shot, place\)\)/.test(pad)
+     /onCommitDetailed\(\.\.\.padCommit\(runType\(v\), v, shot, v === 0 \? padPlace\(shot, met, \{ \.\.\.said, dot, none: !dot \}\) : place\)\)/.test(pad)
        && /extraCall\(extra, n, \{ basic, shot, area: place, nb \}\)/.test(pad)
        && /\.\.\.\(area\?\.placementSource \|\| area\?\.placementNull \? \[area\] : \[\]\)/.test(src("extras.js"))
        && /onWicketCtx\(shot, place\?\.seg \?\? null, place\?\.zone \?\? null, place \?\? undefined\)/.test(pad));

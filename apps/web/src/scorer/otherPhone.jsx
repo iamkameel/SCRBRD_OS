@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { T } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { CHECK_AGAIN_WORDS, holderOf, otherPhoneWords } from "../lib/otherPhone.js";
+import { keepHolder } from "../lib/lastHeld.js";
 import { Icon } from "../ui/icons.jsx";
 import { ExitKey } from "./pad.jsx";
 
@@ -19,7 +20,9 @@ export async function readHolder(matchId) {
   if (!matchId || !signedIn()) return undefined;
   try {
     const { rows } = await api(`/api/read/match_duties?matchId=${encodeURIComponent(matchId)}`, { timeoutMs: 3000 });
-    return holderOf(rows);
+    const holder = holderOf(rows);
+    keepHolder(matchId, holder);
+    return holder;
   } catch {
     return undefined;
   }
@@ -63,15 +66,19 @@ function Wide({ children, onClick, testId, primary = false, disabled = false, ic
  *   onExit?: (() => void) | null, backTo?: string | null, onCode: () => void, onWatch?: (() => void) | null,
  *   onCheck?: (() => void) | null, checking?: boolean, silent?: boolean,
  *   lastAt?: string | null, onTakeOver?: (() => void) | null,
- *   onKeepCheckBook?: (() => void) | null, keepError?: string | null,
+ *   onKeepCheckBook?: (() => void) | null, keepError?: string | null, onSignIn?: (() => void) | null,
  * }} p
+ *
+ * Reloaded, the page has nobody signed in, and a code or a look needs somebody:
+ * with a signal, `onSignIn` is what is offered. What it says meanwhile is what this
+ * phone last knew (lib/lastHeld.js).
  *
  * SECOND_SCORER C2 (db/183): where this scorer may keep the match's check
  * book, "Keep the check book" beside the rest — a deliberate tap that opens
  * it (POST /check-book/open) and reopens the pad as the check book's.
  */
 export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo = null, onCode, onWatch = null, onCheck = null, checking = false, silent = false,
-                                   lastAt = null, onTakeOver = null, onKeepCheckBook = null, keepError = null }) {
+                                   lastAt = null, onTakeOver = null, onKeepCheckBook = null, keepError = null, onSignIn = null }) {
   const say = otherPhoneWords(holder, reason, lastAt);
   const lapsed = say.kind === "lapsed";
   const head = useRef(null);
@@ -99,7 +106,8 @@ export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo 
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: T.space.md }}>
           {/* A lapsed hold: the confirmed take-over, the same press as the banner's (its test id too); it waits for the claim's answer. */}
-          {lapsed
+          {onSignIn ? <Wide primary testId="other-phone-signin" icon="user" onClick={onSignIn}>Sign in</Wide>
+            : lapsed
             ? <Wide primary testId="sync-confirm-takeover" icon="hand" onClick={onTakeOver ?? undefined} disabled={!onTakeOver}>Take over scoring</Wide>
             : <Wide primary testId="other-phone-code" icon="key-round" onClick={onCode}>Enter the handover code</Wide>}
           {onWatch && <Wide testId="other-phone-watch" icon="eye" onClick={onWatch}>Watch the score</Wide>}

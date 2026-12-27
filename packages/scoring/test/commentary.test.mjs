@@ -25,7 +25,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  deriveCommentary, deriveFacts, COMMENTARY_KIND as K, ROLE_WORDS, SHOT_WORDS, SECTOR_WORDS,
+  deriveCommentary, deriveFacts, COMMENTARY_KIND as K, ROLE_WORDS, CONTACT_WORDS, SHOT_WORDS, SECTOR_WORDS,
   inningsStart, batters, bowler, ball, penalty, retire, inningsEnd, revision, voidEvent, shortRunning,
   sealInnings, deriveInnings, foldSteps, placementFromTap, BALL_TYPE, PENALTY_REASON_TEXT,
   ANGULAR_FAMILIES, angularFamily, ballAreas, AREA_WORDS,
@@ -526,8 +526,18 @@ group("H. Every shot and sector the pad offers has its words here");
   const shotsJs = readFileSync(new URL("../../../apps/web/src/scorer/shots.js", import.meta.url), "utf8");
   const ids = [...new Set([...shotsJs.matchAll(/\{id:"([a-z_]+)"/g)].map((m) => m[1]))];
   ok("the pad offers shots", ids.length >= 20, ids.length);
-  const missing = ids.filter((id) => !Object.hasOwn(SHOT_WORDS, id));
+  const missing = ids.filter((id) => !Object.hasOwn(SHOT_WORDS, id) && !Object.hasOwn(CONTACT_WORDS, id));
   ok("each has its words", missing.length === 0, missing.join(", "));
+  // What he played and how the bat met it (Kameel, 27 Dec 2026), said only as recorded.
+  const says = (/** @type {any} */ o) => {
+    const evs = [inningsStart({ battingTeam: "Hilton", bowlingTeam: "Kearsney", overs: 20 }), batters({ striker: "a1", nonStriker: "a2" }), bowler({ bowler: "b1" }), ball({ type: "run", value: 0, ...o })];
+    return deriveCommentary([evs]).filter((x) => x.kind === "ball").map((x) => x.text).join(" ");
+  };
+  const deep = { theta: 90, radius: 0.9, placementSource: "point" };
+  ok("a miss is a shot that missed: driven, and beaten", /driven, and beaten, /.test(says({ shot: "drive", contact: "beat" })), says({ shot: "drive", contact: "beat" }));
+  ok("left alone", /left alone/.test(says({ shot: "leave" })), says({ shot: "leave" }));
+  ok("pulled off the top edge to deep square leg, no run: never a dot ball", /pulled off the top edge to [a-z ]*square leg, no run/.test(says({ shot: "pull", contact: "top_edge", ...deep })), says({ shot: "pull", contact: "top_edge", ...deep }));
+  ok("a clean hit says no more than the shot", !/clean|middle/.test(says({ shot: "drive", contact: "middle", ...deep })));
   // One source of truth (SCRBRD-101): the words are the families' names at
   // each sector's centre, and the pad's wheel takes its names from the same
   // table rather than typing a second list.

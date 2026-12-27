@@ -6257,6 +6257,24 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 245.
 <!-- ── end db/245 ── -->
 
+<!-- ── db/246: a miss as a miss, and a ball hit for nought ── -->
+#### The public page is told a miss as a miss, and a ball hit for no run (db/246)
+
+`db/246_public_hit_or_missed.sql` (#592). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **The public log keeps the word it always had** for a miss, an edge or the body, now that the pad records the shot and how
+  the bat met it apart. How it was met never leaves the database.
+- **One new fact, `hit`,** on a ball he hit and took no run from: the over shows 0 and not a dot on every scoreboard.
+- One function changes, `public_match_log()`, only from the text it knows. Who may read it, and which matches, do not.
+- Its proof is db/99 §225, with §57, and `services/api/public/public.test.mjs`.
+
+In this order:
+
+1. **Paste it after db/245, as the schema owner, as one transaction.** It can be pasted again. After it, db/59, db/63, db/71,
+   db/73, db/78, db/121, db/218 and db/224 are not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 246.
+<!-- ── end db/246 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -2,7 +2,7 @@ import { deriveMatch, overEnded, voidedIds } from "@scrbrd/scoring";
 import { boardBall, boardFromInnings, chaseLine, rainLine } from "../scorer/boardData.js";
 import { RR, fmtOv, isOut } from "../scorer/format.js";
 import { boardInnings, inningsBreak, oversOf, revisionNotice, sidesOf, teamOf, fieldingTeamOf } from "../lib/matchCentre.js";
-import { chaseOf, matchInningsOf, superOverBlock, superOverInPlay, superOverTitle, superOversOf, twoInningsPlayed } from "../lib/superOver.js";
+import { chaseOf, matchInningsOf, standingOf, superOverBlock, superOverInPlay, superOverTitle, superOversOf, twoInningsPlayed } from "../lib/superOver.js";
 import { TWO_OVERS, chaseRates, rainTouched, rateTrack, reportFor } from "../lib/par.js";
 
 /**
@@ -62,7 +62,7 @@ export function availablePanels(inn) {
 
 /** The Board's props for the innings on it (scorer/boardData.js, as every screen draws it), its second line saying par (G2). */
 export function boardOf(state, par = undefined) {
-  return state.inn ? boardFromInnings(state.inn, { target: state.target, overs: state.overs, par }) : null;
+  return state.inn ? boardFromInnings(state.inn, { target: state.target, overs: state.overs, par, lead: standingOf(state.played, state.index) }) : null;
 }
 
 // ── Par and pressure (G2, §3) ──

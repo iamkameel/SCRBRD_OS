@@ -233,7 +233,7 @@ const score = async (face) => {
   await clearBlockers();
   await basicPad();
   const before = await board();
-  if (!(await click(face === "0" ? /^\s*·\s*dot\s*$/i : new RegExp(`^${face}$`), 2500))) {
+  if (!(await click(new RegExp(`^${face}$`), 2500))) {
     if (DEBUG) console.log(`[debug] no "${face}" key; buttons:`, JSON.stringify(await page.$$eval("button", (bs) => bs.map((b) => b.innerText.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 40))));
     return false;
   }

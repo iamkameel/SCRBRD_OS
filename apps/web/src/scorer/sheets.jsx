@@ -348,7 +348,7 @@ const HANDOVER_POLL_MS = 2500;
 // `takeOnly` (redesign slice 13): opened from the other-phone screen, where
 // this phone holds nothing to hand over, the sheet is the code and the check
 // alone, with no Hand over tab.
-function HandoverSheet({ onSignIn = null, matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, startTab = "hand", takeOnly = false, onHandedOver, onClaimed, onTakenOver, onCancelled, onClose, conditionsHash }) {
+function HandoverSheet({ onSignIn = null, matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, startTab = "hand", takeOnly = false, onArmed, onHandedOver, onClaimed, onTakenOver, onCancelled, onClose, conditionsHash }) {
   const [chosen, setTab] = useState(startTab);
   const tab = takeOnly ? "take" : chosen;
   return (
@@ -366,7 +366,7 @@ function HandoverSheet({ onSignIn = null, matchId, device, epoch, pending, held 
         </div>}
         {tab==="hand"
           ? <HandOverTab onSignIn={onSignIn} matchId={matchId} device={device} epoch={epoch} pending={pending} held={held} onShowHeld={onShowHeld} ballInFlight={ballInFlight}
-              onHandedOver={onHandedOver} onCancelled={onCancelled} onClose={onClose}/>
+              onArmed={onArmed} onHandedOver={onHandedOver} onCancelled={onCancelled} onClose={onClose}/>
           : <TakeOverTab matchId={matchId} device={device} onClaimed={onClaimed} onTakenOver={onTakenOver} onClose={onClose} conditionsHash={conditionsHash}/>}
       </div>
     </Sheet>
@@ -374,7 +374,7 @@ function HandoverSheet({ onSignIn = null, matchId, device, epoch, pending, held 
 }
 
 /** The outgoing scorer: arm, read the code aloud, wait, or change their mind. */
-function HandOverTab({ onSignIn = null, matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, onHandedOver, onCancelled, onClose }) {
+function HandOverTab({ onSignIn = null, matchId, device, epoch, pending, held = 0, onShowHeld, ballInFlight, onArmed, onHandedOver, onCancelled, onClose }) {
   const [code, setCode] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -412,7 +412,7 @@ function HandOverTab({ onSignIn = null, matchId, device, epoch, pending, held = 
     setBusy(true); setError(null);
     try {
       const r = await armHandover(matchId, { device, pending: 0, ballInFlight: false });
-      if (r.ok) setCode(r.code);
+      if (r.ok) { setCode(r.code); onArmed?.(); }
       else setError(r.reason);
     } catch (e) { setError(threwBecause(e)); }
     setBusy(false);

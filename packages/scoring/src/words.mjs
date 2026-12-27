@@ -25,10 +25,19 @@ export const SHOT_WORDS = Object.freeze({
   ramp: "ramped", flick: "flicked", glance: "glanced", loft: "lofted", slog: "slogged",
   fwd_def: "defended on the front foot", back_def: "defended off the back foot", padded: "padded away",
   hit_body: "off the body", hit_glove: "off the glove", hit_helmet: "off the helmet", hit_arm: "off the arm",
-  missed: "beaten",
+  missed: "beaten", leave: "left alone",
   inside_edge: "off the inside edge", outside_edge: "off the outside edge",
   top_edge: "off the top edge", leading_edge: "off a leading edge",
   reverse_sweep: "reverse-swept", switch_hit: "switch-hit", paddle: "paddled", lap: "lapped",
+});
+
+/**
+ * What a line adds for how the bat met it (the ball's `contact`), after the
+ * shot: "driven, and beaten", "pulled off the top edge". A clean hit adds nothing.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const CONTACT_WORDS = Object.freeze({
+  outside_edge: "off the outside edge", inside_edge: "off the inside edge", top_edge: "off the top edge", beat: "beaten", body: "off the pads or body",
 });
 
 /**
@@ -36,7 +45,7 @@ export const SHOT_WORDS = Object.freeze({
  * the body: a line does not send these "to cover".
  * @type {ReadonlySet<string>}
  */
-export const NO_STROKE = new Set(["missed", "padded", "hit_body", "hit_helmet", "hit_arm"]);
+export const NO_STROKE = new Set(["missed", "leave", "padded", "hit_body", "hit_helmet", "hit_arm"]);
 
 /**
  * The twelve sectors, by BATTER-RELATIVE sector (placement.mjs SECTORS): how a

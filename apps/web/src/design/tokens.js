@@ -396,6 +396,21 @@ const DAYLIGHT = {
   },
 };
 
+/**
+ * THE PAD'S KEYS (Kameel, 27 Dec 2026): ten colours, none used twice. Three
+ * families of shot, how the bat met it, each run and the extras. A key wears
+ * its colour as a light outline and takes it whole while it is pressed; `on`
+ * is the ink on it then. The runs are the ball chips' colours (T.chip, which
+ * is made for the black board), deepened in daylight where a lime edge on
+ * white is no edge.
+ *
+ * Measured, not chosen by eye (pad-keys.test.mjs): no two nearer than 9
+ * (OKLab, x100) in ordinary vision, nor in any the palette serves; `on` reads
+ * on a shot or an extra at 4.5:1 and on a run, 24px and over, at 3:1.
+ */
+DAYLIGHT.key = { stroke: "#c65206", big: "#0a837b", def: "#5b6b80", met: "#7a4a2b", one: "#cf1f77", two: "#5c8a00", three: "#a07c00", four: "#2563eb", six: "#bd1230", extra: "#7a3fe0", on: "#ffffff" };
+FLOODLIT.key = { stroke: "#ff9142", big: "#2fd3c6", def: "#9fb0c6", met: "#c08a66", one: "#ec4899", two: "#b5e550", three: "#f2d04b", four: "#5a97f8", six: "#ff5f57", extra: "#a87bfa", on: "#0a0d13" };
+
 /** The theme names, as stored and as set on <html data-theme>. */
 const THEMES = { daylight: DAYLIGHT, floodlit: FLOODLIT };
 const THEMED_GROUPS = Object.keys(FLOODLIT);
@@ -455,6 +470,7 @@ const VISION = {
       // colour-blind themes' answer, and the one the Okabe–Ito set gives.
       // Critical reads as well as fills here, so its text half is itself.
       semantic: { positive: "#56b4e9", warning: "#f5d43f", critical: "#f0703c", criticalText: "#f0703c" },
+      key: { stroke: "#f09240", big: "#56e4d0", def: "#99b0bd", met: "#ba8b79", one: "#c06aa8", two: "#f7f08c", three: "#fdbb02", four: "#4db2fc", six: "#db6b07", extra: "#3c87ea" },
       run: { wicket: "#f4f6f3" },
     },
     daylight: {
@@ -462,6 +478,7 @@ const VISION = {
       // ochre at the top of the AA range, and an oxblood at the bottom of it,
       // so that where the hue is lost the lightness still tells them apart.
       semantic: { positive: "#1f5fa6", warning: "#7c5e00", critical: "#6a0e14", criticalText: "#6a0e14" },
+      key: { stroke: "#ad6401", big: "#278093", def: "#574754", met: "#5d310c", one: "#872d90", two: "#6d5200", three: "#c58604", four: "#0588d1", six: "#985957", extra: "#0354c3" },
       run: { wicket: "#10140f" },
     },
   },
@@ -470,10 +487,12 @@ const VISION = {
       // Only the pink text half moves: #ff9aa6 and the amber warning are 11
       // apart to a tritan eye. A red that reads replaces it.
       semantic: { criticalText: "#ff5a5f" },
+      key: { stroke: "#fe9147", big: "#41d0c1", def: "#9eadc3", met: "#bb8a65", one: "#d74cb3", two: "#9edc42", three: "#f1d14b", four: "#5b96f9", six: "#f1352b", extra: "#a675f5" },
       run: { wicket: "#f4f6f3" },
     },
     daylight: {
       // The Daylight trio already clears tritan vision (45 apart at worst).
+      key: { stroke: "#a15e2a", big: "#2f7669", def: "#595a68", met: "#7a4a2b", one: "#cb289a", two: "#678900", three: "#a38424", four: "#146af8", six: "#b00122", extra: "#893ee7" },
       run: { wicket: "#10140f" },
     },
   },
@@ -499,6 +518,7 @@ const T = {
     lime:   "#b9f227",                 // 14.60:1 — the figure that just changed, the target
     dim:    "#8a94a5",                 //  6.34:1 — labels on the board
     rule:   "rgba(255,255,255,0.14)",  // the lines between rows
+    place:  "#59626f",                 //  3.1:1 — a ball of the over still to come, an empty ring
   },
 
   /**
@@ -869,6 +889,9 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
   @keyframes os-skel{from{background-position:200% 0}to{background-position:-200% 0}}
 }
 .pressBtn:not(:disabled):active{transform:scale(0.96)}
+/* A ball arriving in its place in the over (ui/board.jsx Over): once, as it is bowled. */
+@keyframes osBallIn{from{transform:scale(.3);opacity:0}}
+.os-ball-in{animation:osBallIn .32s cubic-bezier(.23,1.4,.32,1)}
 .card-hover{transition:transform .2s ease,box-shadow .2s ease}
 @media (hover: hover){.card-hover:hover{transform:translateY(-1px);box-shadow:${T.elevation.lg}!important}}
 /* A card that opens something (ui/primitives.jsx Card with onClick): a native
@@ -1033,6 +1056,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
   .os-panel-in{animation:none!important}
   .os-tick{transition:none!important}
   .os-hair{animation:none!important}
+  .os-ball-in{animation:none!important}
   .os-news-in{animation:none!important}
   .os-news-card:hover,.os-news-card:hover .os-news-cover svg{transform:none!important}
 }
@@ -1045,7 +1069,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 :root[data-reduce-motion] .os-board-flip,:root[data-reduce-motion] .os-insight-in,:root[data-reduce-motion] .mc-moment,
 :root[data-reduce-motion] .mc-moment-big,:root[data-reduce-motion] .os-panel-in{animation:none!important}
 :root[data-reduce-motion] .os-tick{transition:none!important}
-:root[data-reduce-motion] .os-hair{animation:none!important}
+:root[data-reduce-motion] .os-hair,:root[data-reduce-motion] .os-ball-in{animation:none!important}
 
 /* ── ScrbrdOS responsive layer — mobile first ── */
 html{-webkit-text-size-adjust:100%}

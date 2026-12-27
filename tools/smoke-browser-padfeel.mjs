@@ -61,7 +61,7 @@ import { chromium } from "playwright-core";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { deriveInnings, fromRow, toRow } from "@scrbrd/scoring";
-import { deliveryEvents, didNotTravel, noBallEvent } from "../apps/web/src/scorer/delivery.js";
+import { deliveryEvents, noBallEvent, padPlace } from "../apps/web/src/scorer/delivery.js";
 import { EVENT_COLUMNS } from "../services/api/write/events-api.mjs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -342,10 +342,10 @@ try {
   });
   const k0 = await keys();
   const runKeys = ["run-2", "run-3", "run-4", "run-6"];
-  ok(`1 is the biggest run key (${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h}), and Dot, the one key for no run, the widest on the strip (${k0["key-dot"].w}×${k0["key-dot"].h})`,
-     runKeys.every((k) => k0["run-1"].a > k0[k].a) && k0["key-dot"].w >= k0["run-1"].w && k0["key-dot"].h >= 56 && !(await has("run-0")));
-  ok(`the wicket is no bigger than a run, and 14px clear of the nearest (${k0["key-wicket"].w}×${k0["key-wicket"].h})`,
-     runKeys.every((k) => k0["key-wicket"].a <= k0[k].a) && k0["key-wicket"].x - (k0["run-6"].x + k0["run-6"].w) >= 14);
+  ok(`1 is the biggest run key (${k0["run-1"].w}×${k0["run-1"].h}; 4 is ${k0["run-4"].w}×${k0["run-4"].h}), the 0 beside it no bigger than a run, and Dot, a ball past the bat, the widest on the strip (${k0["key-dot"].w}×${k0["key-dot"].h})`,
+     runKeys.every((k) => k0["run-1"].a > k0[k].a) && k0["key-dot"].w >= k0["run-1"].w && k0["key-dot"].h >= 56 && (await has("run-0")) && /missed or left/.test(await page.locator('[data-testid="key-dot"]').innerText()));
+  ok(`the wicket is no bigger than the four or the six beside it, and 14px clear of the nearest (${k0["key-wicket"].w}×${k0["key-wicket"].h})`,
+     ["run-4", "run-6"].every((k) => k0["key-wicket"].a <= k0[k].a) && k0["key-wicket"].x - (k0["run-6"].x + k0["run-6"].w) >= 14);
   const gap = k0["pad-strip"].y - (k0["run-1"].y + k0["run-1"].h);
   // The thumb's half: its centre below the middle of the screen.
   const mid = k0["run-1"].y + k0["run-1"].h / 2;
@@ -488,10 +488,16 @@ try {
      ["run-1", ...runKeys, "key-dot", "key-wicket"].every((k) => kOut[k].w >= 43.99 && kOut[k].h >= 43.99) && kOut["key-wicket"].x - (kOut["run-6"].x + kOut["run-6"].w) >= 12);
   tp = await extra("a wide mid-ball drops the shot, as it always did", "key-wide", "extra-run-0", { kind: "Wd", before: tp.inn, want: (b) => expected.commit(b, "Wd", 0) });
   ok("...and the pad starts the next ball", (await attr("one-pad", "data-step")) === "1");
-  await tap("shot-missed"); await tap("area-none");
-  tp = await extra("a bye after a miss carries the shot", "key-byes", "extra-run-1", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 1, "missed", didNotTravel("missed")) });
-  for (let i = 0; i < 4; i++) { await tap("key-dot"); await page.waitForTimeout(250); }
-  await agree("over two done");
+  await tap("shot-drive"); await tap("met-beat");
+  tp = await extra("a bye after a miss carries the shot", "key-byes", "extra-run-1", { kind: "B", before: tp.inn, want: (b) => expected.commit(b, "B", 1, "drive", padPlace("drive", "beat")) });
+  // A ball left, a shot that missed, one hit for no run and one of which nothing is said (Kameel, 27 Dec 2026): four
+  // different things, on the server as on the pad.
+  await tap("shot-leave"); await tap("key-dot"); await page.waitForTimeout(250);
+  await tap("shot-cut"); await tap("key-dot"); await page.waitForTimeout(250);
+  await tap("shot-pull"); await tap("met-top_edge"); await tap("area-none"); await tap("run-0"); await page.waitForTimeout(250);
+  await tap("key-dot"); await page.waitForTimeout(250);
+  const kept4 = (await agree("over two done")).evs.filter((e) => e.kind === "ball").slice(-4).map((e) => [e.shot, e.contact, e.placementNull].map((v) => v ?? "-").join(" "));
+  ok(`the server took all four, each as it was said: ${kept4.join(" · ")}`, kept4.join() === "leave - no_contact,cut beat no_contact,pull top_edge not_applicable,- - no_contact", kept4.join());
 
   // ── D ────────────────────────────────────────────────────────
   group("D. The new-over prompt: the likely bowler first");
@@ -647,12 +653,12 @@ try {
       await tap((v ? `run-${v}` : "key-dot"));
       const s = await agree(`ball ${k + 1} of the over, ${v}`);
       const got = s.evs.at(-1);
-      const cmp = same(expected.commit(before, "run", v), got);
+      const cmp = same(expected.commit(before, "run", v, null, v ? undefined : padPlace(null, null, { dot: true })), got);
       if (!(s.rows.length === rows0 + 1 && cmp.ok)) bad.push(`ball ${k + 1}: rows ${rows0}→${s.rows.length}; ${cmp.diff}`);
       // The ball itself, said plainly: no shot and no field, not invented ones.
       if (!(got?.kind === "ball" && got.shot == null && got.theta == null && got.radius == null && got.seg == null
             && got.zone == null && got.placementSource == null && got.captureProfile === "quick"
-            && got.placementNull === "not_required")) bad.push(`ball ${k + 1}: ${JSON.stringify(got)}`);
+            && got.contact == null && got.placementNull === (v ? "not_required" : "no_contact"))) bad.push(`ball ${k + 1}: ${JSON.stringify(got)}`);
       before = s.inn;
     }
     ok("each of the six taps is one row, the event Basic Scoring always sent", bad.length === 0, bad.join(" | "));
@@ -774,9 +780,9 @@ try {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "pad-390x667-end.png") });
     await sides(names);
     ok(`390 × 667, scrolled to the end, short names: every key is whole and clear of the pinned block (${JSON.stringify(short)})`,
-       short.lines === 1 && short.keys === 12 && short.hidden.length === 0 && short.small === 0);
+       short.lines === 1 && short.keys === 13 && short.hidden.length === 0 && short.small === 0);
     ok(`...and with the names on two lines (${JSON.stringify(wrapped)})`,
-       wrapped.lines === 2 && wrapped.titleBar >= short.titleBar && wrapped.keys === 12 && wrapped.hidden.length === 0 && wrapped.small === 0);
+       wrapped.lines === 2 && wrapped.titleBar >= short.titleBar && wrapped.keys === 13 && wrapped.hidden.length === 0 && wrapped.small === 0);
     // Held sideways and scrolled, a refused ball's line is a whole 44 to tap, clear of the title bar. The server here
     // says no once (the answer is the walk's; browser-held provokes a real one), and the ball is discarded after.
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);

@@ -1,4 +1,4 @@
-import { BALL_TYPE, DISMISSAL_LABEL, normaliseDismissal, isWicketBall } from "@scrbrd/scoring";
+import { BALL_TYPE, DISMISSAL_LABEL, normaliseDismissal, isWicketBall, hitForNone } from "@scrbrd/scoring";
 
 /**
  * A ball, said aloud (WCAG 4.1.3) — the words the spectator pages share.
@@ -59,7 +59,7 @@ export function ballWords(item, ev) {
   if (type === BALL_TYPE.LEG_BYE) return v > 0 ? `${cap(num(v))} leg ${v === 1 ? "bye" : "byes"}` : "Dot ball";
   if (item.kind === "six" || v === 6) return `${BEAT_WORD.six} runs`;
   if (item.kind === "four" || v === 4) return `${BEAT_WORD.four} runs`;
-  return v === 0 ? "Dot ball" : cap(runs(v));
+  return v === 0 ? (hitForNone(ev) ? "No run" : "Dot ball") : cap(runs(v));
 }
 
 /**

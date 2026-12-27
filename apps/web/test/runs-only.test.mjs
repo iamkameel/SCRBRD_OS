@@ -31,8 +31,9 @@ import {
   ball as ballEvent, batters, bowler, deriveInnings, inningsStart, placementEvidence, placementFromTap, PLACEMENT_FIELD, PLACEMENT_NULL, CAPTURE_PROFILE, BALL_TYPE,
 } from "@scrbrd/scoring";
 import { Pad } from "../src/scorer/pad.jsx";
-import { deliveryOf, didNotTravel } from "../src/scorer/delivery.js";
-import { ALL_SHOTS_FLAT } from "../src/scorer/shots.js";
+import { deliveryOf } from "../src/scorer/delivery.js";
+import { boardBall } from "../src/scorer/boardData.js";
+import { CONTACTS, PAD_SHOTS } from "../src/scorer/shots.js";
 import { wagonAnalysis } from "../src/scorer/wagonAnalysis.mjs";
 import { PadOpening, openingTitle, openingWords } from "../src/scorer/padOpening.jsx";
 
@@ -72,7 +73,9 @@ function drive(Comp, props, { effects = false } = {}) {
       };
       let out;
       try { out = el.type(el.props); } finally { Dispatcher.current = prev; }
-      return expand(out, at);
+      const drawn = expand(out, at);
+      if (drawn && typeof drawn === "object" && !Array.isArray(drawn)) drawn.from ??= el.props;
+      return drawn;
     }
     const kids = el.props?.children;
     const node = { type: el.type, props: { ...el.props, children: kids === undefined ? undefined : expand(kids, `${path}/${String(el.type?.toString?.() ?? el.type)}`) },
@@ -101,6 +104,8 @@ function drive(Comp, props, { effects = false } = {}) {
     find, has: (id) => !!find(id),
     attr: (id, a) => find(id)?.props?.[a],
     text: (id) => { const n = find(id); const walk = (x) => Array.isArray(x) ? x.map(walk).join("") : x == null || typeof x === "boolean" ? "" : typeof x === "object" ? walk(x.props?.children) : String(x); return n ? walk(n.props.children) : null; },
+    /** The props of the component that drew this element, where it is a function's root. */
+    at: (id) => find(id)?.from,
     tap: (id) => { const n = find(id); if (!n?.props?.onClick) throw new Error(`no key ${id}`); taps++; n.props.onClick(); return render(); },
     get taps() { return taps; },
     get focused() { return focused?.props?.["data-testid"] ?? null; },
@@ -139,15 +144,17 @@ const basicCall = (key) => {
 
 // ── What the pad recorded before the one screen, for the same choices ──
 const POINT = placementFromTap({ angle: 305, radius: 0.82, batHand: "R" });
-const SHOTS = ALL_SHOTS_FLAT.map((s) => s.id);
-/** The pad of 25 Dec 2026: Shot, then Area (a point, or didNotTravel(shot)), then Outcome. */
-const before = {
-  full: (shot, place, v) => {
-    const type = v <= 0 ? "run" : shot === "padded" || shot === "hit_body" ? "LB" : shot === "missed" ? "B" : "run";
-    return ballEvent(deliveryOf({ type, value: v, shot, approach: null, freeHit: false, crease, seg: place?.seg ?? null, zone: place?.zone ?? null, placement: place ?? undefined }));
-  },
-  // The old hub's onRun(): leg byes off the body alone, whatever the runs, and the approach on the ball.
-  pro: (shot, place, v) => ballEvent(deliveryOf({ type: shot === "hit_body" ? "LB" : "run", value: v, shot, approach: "Over the wicket", freeHit: false, crease, seg: null, zone: null, placement: place })),
+const SHOTS = PAD_SHOTS.map((s) => s.id);
+/**
+ * What the pad records for three answers (Kameel, 27 Dec 2026), written out here and not read from the pad:
+ * runs off a miss or a ball left are byes, off the pads leg byes; a place with nothing said of the bat was hit clean.
+ */
+const wants = (kind, shot, met, place, v) => {
+  const left = shot === "leave", past = left || met === "beat";
+  const type = v <= 0 ? "run" : met === "body" ? "LB" : past ? "B" : "run";
+  const none = (reason) => ({ theta: null, radius: null, placementSource: null, placementNull: reason, closePosition: null, captureProfile: "full", seg: null, zone: null });
+  const at = past ? none("no_contact") : place === "none" ? none(met === "body" ? "no_contact" : "not_applicable") : POINT;
+  return ballEvent({ type, value: v, shot, bowlerApproach: kind === "pro" ? "Over the wicket" : null, freeHit: false, ...crease, ...at, contact: left ? null : met ?? "middle" });
 };
 /** The field's own onPlace, as the wheel calls it when the finger lifts. */
 const placeOn = (p) => { const walk = (n) => { if (Array.isArray(n)) { for (const c of n) { const f = walk(c); if (f) return f; } return null; } if (!n || typeof n !== "object") return null;
@@ -161,7 +168,7 @@ group("A1. One space that moves on by itself: Shot, Field, Runs");
 {
   const { p, calls } = padWith();
   const foot = ["key-wide", "key-noball", "key-byes", "key-legbyes", "key-dot", "key-undo"], step = () => p.attr("one-pad", "data-step");
-  ok("it opens on the shot, every shot on it, nothing chosen", step() === 1 && SHOTS.length === 22 && SHOTS.every((s) => p.has(`shot-${s}`)) && p.attr("one-pad", "data-ball") === "new");
+  ok("it opens on the shot, every shot on it, nothing chosen", step() === 1 && SHOTS.length === 16 && SHOTS.every((s) => p.has(`shot-${s}`)) && p.attr("one-pad", "data-ball") === "new");
   ok("...and only the shot: no field and no runs beside it", !p.has("area-field") && !p.has("pad-runs"));
   p.tap("shot-drive");
   ok("a shot brings the field, and the strip says it", step() === 2 && p.has("area-field") && !p.has("pad-shots") && p.text("step-1-value") === "Drive" && foot.every((k) => p.has(k)));
@@ -181,28 +188,45 @@ group("A2. The same choices, the same event, byte for byte, in either order");
 {
   let n = 0; const differ = [];
   const check = (name, got, want) => { n++; if (!same(got, want)) differ.push(name); };
-  for (const kind of ["full", "pro"]) for (const shot of [null, ...SHOTS]) for (const place of ["point", "none"]) for (const first of ["shot", "place"]) for (const v of kind === "pro" ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 6]) {
-    const { p, calls } = padWith(kind === "pro" ? { pro: PRO, preset: place === "point" ? { area: POINT } : null } : { preset: place === "point" ? { area: POINT } : null });
-    // A point is in hand from the start (the field needs a screen to be tapped); "Didn't travel" is tapped where it is.
-    if (first === "place" && place === "none") { p.tap("step-2"); p.tap("area-none"); p.tap("step-1"); }
-    if (shot) p.tap(`shot-${shot}`);
-    if (first === "shot" && place === "none") { p.tap("step-2"); p.tap("area-none"); }
-    p.tap("step-3"); p.tap(v === 0 ? "key-dot" : `run-${v}`);
-    const want = before[kind](shot, place === "point" ? POINT : didNotTravel(shot), v);
-    check(`${kind} ${shot} ${place} ${first} ${v}`, (kind === "pro" ? asPro : asEngine)(calls[0][1]), want);
-  }
-  ok(`${n} balls, each the event it was`, n === 2 * 0 + 23 * 2 * 2 * 6 + 23 * 2 * 2 * 7 && differ.length === 0, differ.slice(0, 5));
-  ok("the comparison can fail: a ball off the pads is not one off the bat", !same(before.full("padded", POINT, 1), before.pro("padded", POINT, 1)));
-  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith({ preset: { step: 2 } }).p) && /onPlace=\{\(p\) => \{ setPreview\(null\); onArea\(p\); \}\}/.test(src("pad.jsx"))
-     && /onArea=\{\(a\) => \{ setArea\(a\); on\(STEP\.RUNS\); \}\}/.test(src("pad.jsx")));
+  for (const kind of ["full", "pro"]) for (const shot of [null, ...SHOTS]) for (const met of [null, ...CONTACTS.map((c) => c.id)]) for (const place of ["point", "none"]) for (const first of ["shot", "place"])
+    for (const v of kind === "pro" ? [0, 1, 4, 5] : [0, 1, 4]) {
+      if (shot === "leave" && (met || first === "place")) continue;   // a ball left has nothing more to ask
+      const { p, calls } = padWith(kind === "pro" ? { pro: PRO } : {});
+      // A point needs a screen to be tapped; the field's own answer is given to the step here.
+      const where = () => { if (met) p.tap("step-2"), p.tap(`met-${met}`); if (met === "beat") return; p.tap("step-2");
+        if (place === "none") p.tap("area-none"); else { p.at("area-field").onArea(POINT); p.rerender(); } };
+      if (first === "place") { where(); p.tap("step-1"); }
+      if (shot) p.tap(`shot-${shot}`);
+      if (first === "shot" && shot !== "leave") where();
+      p.tap("step-3"); p.tap(`run-${v}`);
+      check(`${kind} ${shot} ${met} ${place} ${first} ${v}`, (kind === "pro" ? asPro : asEngine)(calls[0][1]), wants(kind, shot, met, place, v));
+    }
+  ok(`${n} balls, each the three answers and no more`, n > 2000 && differ.length === 0, differ.slice(0, 5));
+  ok("the comparison can fail: a ball off the pads is not one off the bat", !same(wants("full", "drive", "body", "point", 1), wants("full", "drive", null, "point", 1)));
+  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith({ preset: { step: 2 } }).p) && /onPlace=\{\(p\) => \{ setPreview\(null\); if \(!onPitch\(p\)\) onArea\(p\); \}\}/.test(src("pad.jsx"))
+     && /onArea=\{\(a\) => \{ setArea\(a\); if \(met === "beat"\) setMet\(null\); on\(STEP\.RUNS\); \}\}/.test(src("pad.jsx")));
 }
 {
   // Nothing chosen: Basic Scoring's ball.
-  for (const [mine, basic] of [["run-1", "run-1"], ["run-4", "run-4"], ["run-6", "run-6"], ["key-dot", "key-dot"]]) {
+  for (const [mine, basic] of [["run-1", "run-1"], ["run-4", "run-4"], ["run-6", "run-6"], ["run-0", "run-0"], ["key-dot", "key-dot"]]) {
     const { p, calls } = padWith(); p.tap("step-3"); p.tap(mine);
     const e = asEngine(calls[0][1]);
-    ok(`${mine} with nothing chosen is Basic's`, same(e, asEngine(basicCall(basic)[1])) && e.placementSource === null && e.placementNull === PLACEMENT_NULL.NOT_REQUIRED && e.captureProfile === CAPTURE_PROFILE.QUICK, e);
+    ok(`${mine} with nothing chosen is Basic's`, same(e, asEngine(basicCall(basic)[1])) && e.placementSource === null && e.contact === null && e.placementNull === (mine === "run-0" ? PLACEMENT_NULL.NOT_APPLICABLE : mine === "key-dot" ? PLACEMENT_NULL.NO_CONTACT : PLACEMENT_NULL.NOT_REQUIRED) && e.captureProfile === CAPTURE_PROFILE.QUICK, e);
   }
+  // Nought is not a dot, and which it was is read from the ball.
+  const of = (...taps) => { const { p, calls } = padWith(); for (const t of taps) p.tap(t); return asEngine(calls[0][1]); };
+  const mark = (...taps) => boardBall(of(...taps));
+  ok("the 0 is a ring with 0, in both ways of scoring; the Dot is the dot", mark("step-3", "run-0") === "0" && mark("key-dot") === "·"
+     && boardBall(asEngine(basicCall("run-0")[1])) === "0" && boardBall(asEngine(basicCall("key-dot")[1])) === "·");
+  ok("Dot with a shot in hand is that shot, missed", of("shot-cut", "key-dot").contact === "beat" && mark("shot-cut", "key-dot") === "·");
+  ok("Dot with nothing in hand claims nothing of the bat", of("key-dot").contact === null && of("key-dot").shot === null);
+  ok("Dot with a place in hand is the 0", mark("shot-cut", "area-none", "key-dot") === "0" && of("shot-cut", "area-none", "key-dot").contact === "middle");
+  ok("Left goes straight to the runs; Dot after it is a ball left", of("shot-leave", "key-dot").shot === "leave" && of("shot-leave", "key-dot").contact === null && mark("shot-leave", "run-0") === "·");
+  ok("runs off a miss are byes, off the pads leg byes, and the step says so", of("shot-drive", "met-beat", "run-2").type === "B" && of("shot-drive", "met-body", "area-none", "run-1").type === "LB"
+     && (() => { const { p } = padWith(); p.tap("shot-drive"); p.tap("met-beat"); return /byes/.test(p.text("runs-note")); })());
+  ok("an edge, chosen and taken back, is a clean hit", of("shot-drive", "met-top_edge", "met-top_edge", "area-none", "run-1").contact === "middle");
+  ok("Undo takes back the last thing said: where, then how, then the shot", (() => { const { p } = padWith(); p.tap("shot-drive"); p.tap("met-top_edge"); p.tap("area-none"); const said = [];
+    for (let k = 0; k < 3; k++) { said.push(p.text("key-undo-what")); p.tap("key-undo"); } return said.join() === "Didn’t travel,Top edge,Drive" && p.attr("one-pad", "data-ball") === "new"; })());
   // A shot and no place, or a place and no shot, blocks nothing.
   const { p, calls } = padWith(); p.tap("shot-drive"); p.tap("step-3"); p.tap("run-2");
   const e = asEngine(calls[0][1]);

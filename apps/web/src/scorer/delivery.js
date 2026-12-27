@@ -172,3 +172,32 @@ export function didNotTravel(shot) {
   return noPlacement(NO_CONTACT_SHOTS.has(/** @type {string} */ (shot)) ? PLACEMENT_NULL.NO_CONTACT : PLACEMENT_NULL.NOT_APPLICABLE,
     CAPTURE_PROFILE.FULL);
 }
+
+/**
+ * What the pad records of how the bat met a ball and where it went (Kameel, 27
+ * Dec 2026): the placement whole, with the ball's `contact` beside it. Null
+ * where nothing was said, and the ball is the event it always was.
+ *
+ *   an edge, the pads  as chosen, with its place if he gave one
+ *   a place, no more   'middle': the step asked "Hit it clean?", and he drew
+ *   missed, left       through to the keeper: no contact; a ball left claims no more
+ *   Dot                with a shot in hand and no place, that shot, missed; with
+ *                      nothing in hand, past the bat, and not which way
+ *   the 0              he hit it. Where how was not asked (Basic Scoring, or the
+ *                      steps gone past), no claim that it was clean: hitForNone()
+ *                      reads it from the reason and the profile
+ * @param {string | null} shot  @param {string | null} met
+ * @param {{point?: any, nowhere?: boolean, through?: boolean, dot?: boolean, none?: boolean}} a
+ *   `dot` the Dot key; `none` the 0 key. With nothing else said the profile is `quick`, as Basic Scoring's is
+ */
+export function padPlace(shot, met, { point = null, nowhere = false, through = false, dot = false, none = false } = {}) {
+  const profile = CAPTURE_PROFILE.FULL;
+  const went = through || shot === "leave";
+  const contact = shot === "leave" ? null : met ?? (point || nowhere ? "middle" : dot && shot ? "beat" : null);
+  const place = went || contact === "beat" ? noPlacement(PLACEMENT_NULL.NO_CONTACT, profile)
+    : point ?? (nowhere ? { ...didNotTravel(shot), ...(contact === "body" ? { placementNull: PLACEMENT_NULL.NO_CONTACT } : {}) }
+      : contact ? noPlacement(PLACEMENT_NULL.SKIPPED, profile)
+        : dot ? noPlacement(PLACEMENT_NULL.NO_CONTACT, CAPTURE_PROFILE.QUICK)
+          : none ? noPlacement(PLACEMENT_NULL.NOT_APPLICABLE, CAPTURE_PROFILE.QUICK) : null);
+  return place && contact ? { ...place, contact } : place;
+}

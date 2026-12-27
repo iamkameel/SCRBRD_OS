@@ -5,7 +5,7 @@ import { roleGrants } from "@scrbrd/policy/roles";
 import { handToSkills, pointerOfCard } from "../../lib/coachingPoint.js";
 import { batHandOf, bowlingLimit } from "@scrbrd/scoring";
 import { boardInnings, sidesOf, teamOf } from "../../lib/matchCentre.js";
-import { matchChaseOf } from "../../lib/superOver.js";
+import { matchChaseOf, standingOf } from "../../lib/superOver.js";
 import { bandLine, bandOfTeam, bowlerRows, matchupTypes, matchupWords, notYetBowled, overStory, pitchWords, sheetOf } from "../../lib/captain.js";
 import {
   busOf, limitWords, liftCounts, ourInnings, saDay, saysHurt, saTime, shortDate, sideFoot, sideRows, spellLines, weatherWords, weekOrder, weekRows,
@@ -378,7 +378,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
   const target = chaseNow?.target ?? null;
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
-  const props = boardFromInnings(inn, { target, overs: inOvers, projected });
+  const props = boardFromInnings(inn, { target, overs: inOvers, projected, lead: standingOf(innings, index) });
   const side = teamOf(match, inn);
   const p = gate.panels;
   const [shot, setShot] = useState("all");

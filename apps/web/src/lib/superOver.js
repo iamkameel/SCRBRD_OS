@@ -27,7 +27,7 @@
  * the scorer records what happened.
  */
 import { PAIR_STATE, REFUSAL_TEXT, lawsRefusal, inningsStart, pairState } from "@scrbrd/scoring";
-import { nextInningsPlan, twoInningsMatch } from "../scorer/twoInnings.js";
+import { keyOf, nextInningsPlan, runsFor, twoInningsMatch } from "../scorer/twoInnings.js";
 
 /** One over a side, and the loss of two wickets ends the innings (§3.2). */
 export const SUPER_OVER_OVERS = 1;
@@ -119,6 +119,21 @@ export function chaseOf(innings, i) {
  * @param {any[]} innings @param {number} i
  */
 export const matchChaseOf = (innings, i) => (isSuperOver(innings[i]) ? null : chaseOf(innings, i));
+
+/**
+ * How the side batting stands in a match of two innings a side, while it
+ * chases nothing (the second innings and the third): "Behind by 42", "Ahead by
+ * 12", "Scores level". Null everywhere else, where the board says the chase.
+ * @param {any[]} innings @param {number} i
+ * @returns {string | null}
+ */
+export function standingOf(innings, i) {
+  const inn = innings[i];
+  if (!inn || i < 1 || i > 2 || isSuperOver(inn) || !twoInningsPlayed(innings)) return null;
+  const list = innings.slice(0, i + 1), mine = runsFor(list, keyOf(inn));
+  const by = 2 * mine - list.reduce((n, x) => n + (x?.runs ?? 0), 0);
+  return by === 0 ? "Scores level" : `${by > 0 ? "Ahead" : "Behind"} by ${Math.abs(by)}`;
+}
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const upperFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);

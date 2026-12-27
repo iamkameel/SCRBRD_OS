@@ -14,7 +14,7 @@
  * anyone is hurt, and nothing at all about a bowler the umpires suspended.
  * Nothing here reads a name or an id into the words.
  */
-import { INNINGS_END_REASON, KIND, OVER_CALL, RUNS_DISALLOWED, isUmpiresBall, isWicketBall, standing } from "@scrbrd/scoring";
+import { INNINGS_END_REASON, KIND, OVER_CALL, RUNS_DISALLOWED, hitForNone, isUmpiresBall, isWicketBall, standing } from "@scrbrd/scoring";
 
 const ONES = ["nought", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
   "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
@@ -58,7 +58,7 @@ function deliveryTalk(ev, { saved, disallowed }) {
     case "B": out.push(v ? some(v, "bye") : "no runs"); break;
     case "LB": out.push(v ? some(v, "leg bye") : "no runs"); break;
     default:
-      if (!v) out.push(disallowed ? "no runs" : "dot ball");
+      if (!v) out.push(disallowed ? "no runs" : hitForNone(ev) ? "no run" : "dot ball");
       // A four or a six is the boundary; run in the field, it is runs, and says so.
       else if (v === 4 || v === 6) out.push(ev.boundary === false ? `${numberWords(v)} runs, not a boundary` : numberWords(v));
       else out.push(some(v, "run"));

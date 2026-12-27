@@ -56,7 +56,7 @@ import {
   FACES_NEXT_VALUES, NOT_IN_OVER, UMPIRES_COUNT, OVER_CALL, PENALTY_REASONS, RETIRE_REASON, CARD_END_REASON, CARD_HOW_OUT,
   superOverNumber,
   STOP_REASONS,
-  ballAreas, AREA_WORDS, SHOT_WORDS,
+  ballAreas, AREA_WORDS, SHOT_WORDS, hitForNone,
 } from "@scrbrd/scoring";
 
 /**
@@ -67,7 +67,8 @@ import {
  *
  * A ball's `shot` (an id SHOT_WORDS has words for) and `area` (a word of
  * AREA_WORDS, made here from db/78's `place`) are kept: the commentary names
- * the shot and where it went (L7 as amended, SCRBRD-139).
+ * the shot and where it went (L7 as amended, SCRBRD-139). `hit` is only ever
+ * true: he hit it and took no run (db/246), so the over shows 0 and not a dot.
  *
  * Dropped by not being here: `place` itself, and every ball's contact,
  * trajectory, seg, zone, bowlerApproach, theta, radius and placement fields
@@ -90,7 +91,9 @@ export const PUBLIC_EVENT_FIELDS = Object.freeze({
                                 // db/121 (the Laws audit F7): runs that did not reach the boundary
                                 "boundary",
                                 // SCRBRD-139 (db/78): the shot, and where it went as a word
-                                "shot", "area"]),
+                                "shot", "area",
+                                // db/246: only ever true, a ball he hit and took no run from (0, not a dot)
+                                "hit"]),
   penalty:       Object.freeze(["runs", "toBattingTeam", "reason"]),
   retire:        Object.freeze(["batter", "reason", "type", "dismissal"]),
   innings_end:   Object.freeze(["reason", "confirmed"]),
@@ -449,8 +452,14 @@ function keep(kind, f, src, ctx) {
       return kind === "innings_summary" ? publicCard(v, who) : undefined;
     // SCRBRD-139: a shot the commentary has words for, and where it went as
     // one of the words areaOf() can say. Anything else, nothing.
-    case "shot":
-      return kind === "ball" && typeof v === "string" && Object.hasOwn(SHOT_WORDS, v) ? v : undefined;
+    // A correction's ball comes with how the bat met it: the word it always was, as
+    // db/246 makes a row's (a miss is "missed", never the stroke he missed it with).
+    case "shot": {
+      const said = Object.hasOwn(MET_AS_SHOT, src.contact ?? "") ? MET_AS_SHOT[src.contact] : v;
+      return kind === "ball" && typeof said === "string" && Object.hasOwn(SHOT_WORDS, said) ? said : undefined;
+    }
+    case "hit":
+      return kind === "ball" && hitForNone(src) ? true : undefined;
     case "amendment":
       return kind === "void" && v === true ? true : undefined;
     case "replacement":
@@ -475,7 +484,9 @@ function keep(kind, f, src, ctx) {
 }
 
 /** What a correction may say of a ball that the public page may read. */
-const REPLACED = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver", "shot"];
+/** How the bat met it, said as the shot, where the page is told no more (L7). @type {Readonly<Record<string, string>>} */
+const MET_AS_SHOT = Object.freeze({ beat: "missed", body: "hit_body", outside_edge: "outside_edge", inside_edge: "inside_edge", top_edge: "top_edge" });
+const REPLACED = ["type", "value", "dismissal", "dismissed", "fielder", "outAt", "nbRuns", "nbType", "boundary", "facesNext", "notInOver", "shot", "hit"];
 /** Some fields of an object, each checked as that kind of event's. @param {string} kind @param {readonly string[]} fields @param {any} src @param {any} ctx */
 function some(kind, fields, src, ctx) {
   /** @type {Record<string, any>} */ const out = {};

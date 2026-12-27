@@ -53,7 +53,7 @@ group("When the screen shows: a phone holding nothing of the match, another hold
      !showOtherPhone({ fresh: false, holder: another, status: st({ reason: "lease_active" }) }));
   ok("a ball waiting to send: the pad and its banner", !showOtherPhone({ fresh: true, holder: another, status: st({ reason: "lease_active", pending: 1 }) }));
   ok("a refused ball held here: the pad", !showOtherPhone({ fresh: true, holder: another, status: st({ reason: "lease_active", held: 1 }) }));
-  for (const reason of ["match_complete", "no_capability", "not_signed_in", "pad_ended", "epoch_moved", "token_moved", "moved_on"]) {
+  for (const reason of ["match_complete", "no_capability", "pad_ended", "epoch_moved", "token_moved", "moved_on"]) {
     ok(`the server said ${reason}: the pad says it`, !showOtherPhone({ fresh: true, holder: another, status: st({ reason }) }));
   }
   ok("the read says this device holds it: the pad", !showOtherPhone({ fresh: true, holder: holderOf([row({ held: "this_device" })]), status: null }));
@@ -120,8 +120,8 @@ group("The screen and the pad (source)");
 {
   const src = readFileSync(new URL("../src/scorer/otherPhone.jsx", import.meta.url), "utf8");
   const eng = readFileSync(new URL("../src/scorer/engine.jsx", import.meta.url), "utf8");
-  ok("one primary at a time: Take over scoring for a lapsed hold, else Enter the handover code",
-     (src.match(/primary testId=/g) ?? []).length === 2 && /\{lapsed\s*\? <Wide primary testId="sync-confirm-takeover"[^>]*>Take over scoring<\/Wide>\s*: <Wide primary testId="other-phone-code"[^>]*>Enter the handover code/.test(src));
+  ok("one primary at a time: Sign in where nobody is, else Take over scoring for a lapsed hold, else Enter the handover code",
+     (src.match(/primary testId=/g) ?? []).length === 3 && /onSignIn \? <Wide primary testId="other-phone-signin"[^>]*>Sign in<\/Wide>\s*: lapsed\s*\? <Wide primary testId="sync-confirm-takeover"[^>]*>Take over scoring<\/Wide>\s*: <Wide primary testId="other-phone-code"[^>]*>Enter the handover code/.test(src));
   ok("the take-over is the pad's own confirmed one, offered only on the claim's held_elsewhere answer",
      /onTakeOver=\{padStatus\?\.reason==="held_elsewhere"\?\(\)=>syncRef\.current\?\.attach\("takeover"\):null\}/.test(eng) && /disabled=\{!onTakeOver\}/.test(src));
   ok("Watch the score is there", /Watch the score/.test(src));
@@ -131,8 +131,37 @@ group("The screen and the pad (source)");
      /if\(otherPhone\)return \(/.test(eng) && /\{modal==="handover"&&renderModal\(\)\}/.test(eng));
   ok("the sheet opened from it is the code alone", /takeOnly=\{otherPhone\}/.test(eng));
   ok("a pad that has held the token since it opened is never fresh again (a fork, a handover: its banner)",
-     /fresh: freshOpen && !heldHere/.test(eng) && /if \(padStatus\?\.attached\) setHeldHere\(true\)/.test(eng));
+     /fresh: freshOpen && !heldHere/.test(eng) && /if \(padStatus\?\.attached\) \{ setHeldHere\(true\);/.test(eng));
   ok("no 44px floor broken: every button sets minHeight to the floor", (src.match(/minHeight: `\$\{T\.floor\.target\}px`/g) ?? []).length === 2 && (src.match(/<button /g) ?? []).length === 2);
+}
+
+group("What this phone last knew (lib/lastHeld.js): a page reloaded with no signal");
+{
+  const kept = new Map();
+  globalThis.localStorage = /** @type {any} */ ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) });
+  const { asHandedOver, keepCode, keepHolder, lastHolder } = await import("../src/lib/lastHeld.js");
+  const NOW = 1_790_000_000_000, H = 3_600_000;
+  keepHolder("m1", { state: "active", held: "another", who: "C Naidoo" }, NOW);
+  const was = lastHolder("m1", NOW + H);
+  ok("the holder is remembered, and never his name", was?.held === "another" && was.who === null && !/Naidoo/.test([...kept.values()].join()), was);
+  ok("reloaded, signed out, with no signal: the other-phone screen, not an empty pad", showOtherPhone({ fresh: true, holder: was, status: st({ reason: "not_signed_in" }) }));
+  ok("...and nothing remembered, or a phone with the match on it: the pad", !showOtherPhone({ fresh: true, holder: null, status: st({ reason: "not_signed_in" }) }) && !showOtherPhone({ fresh: false, holder: was, status: st({ reason: "not_signed_in" }) }));
+  ok("another match, or yesterday's answer, is no answer", lastHolder("m2", NOW + H) === null && lastHolder("m1", NOW + 13 * H) === null);
+  keepHolder("m1", null, NOW + H);
+  ok("the server says nobody has it: forgotten", lastHolder("m1", NOW + 2 * H) === null);
+  keepHolder("m1", { state: "active", held: "this_device" }, NOW);
+  ok("this phone's own hold is not another's", lastHolder("m1", NOW) === null);
+
+  const taken = st({ reason: "token_moved" });
+  ok("taken by a phone this one made no code for: the older words", asHandedOver(taken, "m1", 4, NOW).reason === "token_moved");
+  keepCode("m1", 4, NOW);
+  ok("he made the code: handed over, however the server says it", ["token_moved", "moved_on", "lease_active"].every((reason) => asHandedOver(st({ reason }), "m1", 4, NOW + H).reason === "handed_over"));
+  ok("...not with balls still on this phone: those words list them", asHandedOver(st({ reason: "token_moved", pending: 2 }), "m1", 4, NOW).reason === "token_moved");
+  ok("...nor for any other answer", asHandedOver(st({ reason: "match_complete" }), "m1", 4, NOW).reason === "match_complete");
+  asHandedOver(st({ attached: true }), "m1", 4, NOW);
+  ok("still scoring under the same generation: the code stands", asHandedOver(taken, "m1", 4, NOW).reason === "handed_over");
+  asHandedOver(st({ attached: true }), "m1", 5, NOW);
+  ok("he has the match again: the code is spent", asHandedOver(taken, "m1", 5, NOW).reason === "token_moved");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

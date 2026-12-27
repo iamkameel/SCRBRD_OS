@@ -88,7 +88,7 @@
   "innings": 0,
   "kind": "ball",
   "nonStriker": "#15",
-  "placementNull": "not_required",
+  "placementNull": "no_contact",
   "striker": "#16",
   "type": "run",
   "value": 0
@@ -193,7 +193,7 @@
   "innings": 0,
   "kind": "ball",
   "nonStriker": "#16",
-  "placementNull": "not_required",
+  "placementNull": "no_contact",
   "striker": "#17",
   "type": "run",
   "value": 0
