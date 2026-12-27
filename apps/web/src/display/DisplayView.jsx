@@ -108,7 +108,7 @@ const sheet = () => `
 .dv-panel section{display:grid;gap:max(4px,1vmin);align-content:start}
 .dv-panel p{margin:0}
 .dv-panel>.dv-cardbox{position:absolute;inset:0;height:auto;z-index:2;container-type:size;background:var(--dv-face);padding-top:max(8px,1.6vmin)}
-.dv-card{width:100%;height:100%;overflow:hidden;display:grid;align-content:center;gap:1cqh;padding:3cqh 3cqw;background:var(--dv-figure);color:var(--dv-face);
+.dv-card{width:100%;height:min(100cqh,75cqw);overflow:hidden;display:grid;align-content:center;gap:1cqh;padding:3cqh 3cqw;background:var(--dv-figure);color:var(--dv-face);
   border-left:max(6px,1vmin) solid var(--dv-dim);border-radius:${T.radius.md};font-family:${T.type.body};line-height:1.15}
 .dv-cardtitle{font-size:max(12px,min(8cqh,4cqw));font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .dv-cardname{font-size:max(18px,min(22cqh,8cqw));font-weight:700;overflow-wrap:anywhere}
