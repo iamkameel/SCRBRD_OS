@@ -155,6 +155,8 @@ export const padCss = () => `
       .pad-score-over[data-last]{flex-wrap:wrap;gap:8px 4px}
       .last-key{flex-basis:100%}
       .pad-score-balls{margin-left:0}
+      /* No height for all of it: what is in the ball's space scrolls, as the pad's does. */
+      .last-sheet .step-box{touch-action:pan-y}
       .one-pad,.basic-pad{gap:4px;--pad-key-h:44px;--pad-dot-h:44px}
       .pad-strip{grid-template-columns:minmax(0,4fr) minmax(0,3fr)}
     }
