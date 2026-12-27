@@ -6279,7 +6279,7 @@ In this order:
 <!-- ── db/247: work on one strip, and the ground staff's routine ── -->
 #### Work on one strip, and the ground staff's own routine (db/247)
 
-`db/247_ground_routine.sql`. Not pasted yet.
+`db/247_ground_routine.sql` (#593). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **An entry of the ground staff's log may name one strip, or one net lane.** One that names none is the whole square's, as
   every entry so far is. A correction stays on its strip.
