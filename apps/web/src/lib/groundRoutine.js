@@ -103,10 +103,11 @@ export function tasksOn({ grounds, said, stripsOf, logOf, matches, today, now },
     r.lines.forEach((line, i) => {
       if (line.before !== before) return;
       const at = log.findIndex((e) => did(e, line, r.stripId));
-      const logged = at < 0 ? null : log.splice(at, 1)[0];
-      const skip = !logged && line.kind === "water" && answer?.skip ? answer : null;
-      const limit = logged || skip ? null : standing(said.limits, ground, now).find((l) => stopsTask(l, line)) ?? null;
-      out.push({ key: `${ground.id}/${r.stripId ?? ""}/${i}`, ground, strip, line, day, next, skip, limit, entry: logged, state: logged ? "done" : skip ? "skipped" : limit ? "cant" : "todo" });
+      const entry = at === -1 ? null : log.splice(at, 1)[0];
+      const skip = !entry && line.kind === "water" && answer?.skip ? answer : null;
+      const limit = entry || skip ? null : standing(said.limits, ground, now).find((l) => stopsTask(l, line)) ?? null;
+      const state = entry ? "done" : skip ? "skipped" : limit ? "cant" : "todo", key = [ground.id, r.stripId ?? "", i].join("/");
+      out.push({ entry, key, ground, strip, line, day, next, state, limit, skip });
     });
   }
   return out;
