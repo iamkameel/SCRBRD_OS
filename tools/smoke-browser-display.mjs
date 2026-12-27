@@ -52,6 +52,11 @@
  *      feed and an unreachable one; and CRI-1.8's par estimate, labelled, only
  *      where par defines one, with no other percentage anywhere (group 3's
  *      sweep, 8b and the CRI-1.8 group).
+ *  12. TV graphics (docs/design/TV_GRAPHICS.md §7, 27 Dec 2026): the wicket
+ *      (group 5: the batter out greyed in his place until the next is named,
+ *      who takes it); a person's three cards, out, in and a new bowler, one
+ *      layout, by position where the rule says so, clear of the total, the
+ *      smart line quiet under them.
  *  10. EXPERIENCE_PASS Slice 2 (Q18, Q19), signed in: the Match Centre links
  *      the ground display for a fixture Hilton has published and for none it
  *      has withdrawn, and its Share hands over the public page's link where
@@ -412,9 +417,21 @@ try {
     // Hold the cycle on bowling, the third, with a long dwell, then the wicket.
     ok("the cycle reaches bowling", await until(v.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "bowling", 10000));
     await v.page.evaluate(() => { /** @type {any} */ (window).__SCRBRD_DISPLAY_DWELL_MS__ = 600000; });
+    // THE WICKET (TV_GRAPHICS §10): each batter's box, as drawn: is he out, is he on strike, and his words without the marks.
+    const boxes = () => v.page.$$eval('[data-testid="display-batter"]', (/** @type {Element[]} */ els) => els.map((e) => ({ out: e.getAttribute("data-out") === "true",
+      strike: /on strike: /.test(e.textContent ?? ""), said: (e.textContent ?? "").replace(/on strike: |out: |●/g, "").trim() })));
+    const pair0 = await boxes(), struck = pair0.findIndex((b) => b.strike), wkts0 = Number((await tid(v.page, "display-total").innerText()).split("/")[1]);
     await writeEvents(q, ROT.id, [ROT.at(ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled" }), 0)], await lastSeq(ROT.id));
     ok("a wicket: the fall of the wicket, within a read", await until(v.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "fow", 10000),
        await panelOf(v.page));
+    const pair1 = await boxes(), faced = (/** @type {string} */ t) => t.replace(/\((\d+)\)$/, (_, n) => `(${Number(n) + 1})`);
+    ok("...the wickets have moved at once", Number((await tid(v.page, "display-total").innerText()).split("/")[1]) === wkts0 + 1);
+    ok("...and the batter who is out is still in his place, greyed, with his final figures", pair0.length === 2 && pair1.length === 2 && struck >= 0
+       && pair1[struck].out && !pair1[struck].strike && pair1[struck].said === faced(pair0[struck].said), JSON.stringify([pair0, pair1]));
+    ok("...the other batter where he was, not out", !pair1[1 - struck].out && pair1[1 - struck].said === pair0[1 - struck].said, JSON.stringify(pair1));
+    const dim = await v.page.$$eval('[data-testid="display-batter"]', (/** @type {Element[]} */ els) => els.map((e) => getComputedStyle(e).color));
+    ok("...he in the board's dim, the other at full strength", dim[struck] !== dim[1 - struck], dim.join(" | "));
+    if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-wicket-1920x1080.png` });
     const fow = await tid(v.page, "display-panel-fow").innerText().catch(() => "");
     ok("...by position, with how he went and the score at the fall", /Batter/.test(fow) && /\bb Bowler\b/.test(fow) && /Score at the fall/.test(fow) && leaks(fow).length === 0, fow);
     const said = await tid(v.page, "display-fow-line").innerText().catch(() => "");
@@ -428,7 +445,12 @@ try {
     const noPair = await watch(v.page, 7000);
     ok(`no pair in (the next batter not yet out): the partnership is skipped (${noPair.join(" → ")})`,
        !noPair.includes("partnership") && noPair.includes("overs") && noPair.includes("bowling"));
+    ok("...and he is still there, however long the next batter takes", (await boxes())[struck]?.out === true);
     await writeEvents(q, ROT.id, [ROT.at(batters({ striker: H[2].id }), 0)], await lastSeq(ROT.id));
+    ok("the next batter is named: he takes the same place, on 0 (0), and nobody is greyed",
+       await until(v.page, (/** @type {number} */ i) => { const b = [...document.querySelectorAll('[data-testid="display-batter"]')]; return b.length === 2 && !b.some((e) => e.hasAttribute("data-out")) && /0 \(0\)$/.test(b[i].textContent ?? ""); }, 10000, struck),
+       JSON.stringify(await boxes()));
+    ok("...the other batter never moved", (await boxes())[1 - struck].said === pair0[1 - struck].said);
     ok("the next batter in: the partnership is back in the cycle",
        await until(v.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "partnership", 12000));
     ok("no console errors (the rotation)", v.errors.length === 0, v.errors.join(" | "));
@@ -1060,6 +1082,70 @@ try {
     }));
     ok(`...with no animation on the page (${JSON.stringify(anim)})`, anim.running.length === 0 && anim.name === "none");
     await r.ctx.close();
+  }
+
+  group("12. TV graphics: a person's three cards, one layout, and the line quiet under them (TV_GRAPHICS §3, §10)");
+  {
+    // CRD: Hilton 11/0 after an over (4, 1, 0, 0, 6, 0); every name typed, so the public screen says positions.
+    const CRD = await fixture("live", (at) => [...open0(at), ...[4, 1, 0, 0, 6, 0].map((v) => at(ball({ value: v }), 0))]);
+    /** Every card as it is added: its kind, whether it is a person's, its words, its rows, and whether it lies clear of the total. */
+    const SEE = `window.__people = [];
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of m.addedNodes) {
+          if (!(n instanceof HTMLElement)) continue;
+          for (const el of [n, ...n.querySelectorAll('[data-testid="mc-moment"]')]) {
+            if (!el.getAttribute || el.getAttribute("data-testid") !== "mc-moment") continue;
+            const r = el.getBoundingClientRect(), t = document.querySelector('[data-testid="display-total"]').getBoundingClientRect();
+            const line = document.querySelector('[data-testid="display-insight"]');
+            window.__people.push({ kind: el.getAttribute("data-kind"), person: el.hasAttribute("data-person"), text: el.innerText.replace(/\\s+/g, " "),
+              title: el.querySelector('[data-testid="mc-moment-title"]')?.textContent, name: el.querySelector('[data-testid="mc-moment-name"]')?.textContent,
+              rows: [...el.querySelectorAll("dt")].map((d) => d.textContent + " " + d.nextElementSibling.textContent),
+              clear: r.right <= t.left || r.bottom <= t.top, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+              small: [...el.querySelectorAll("*")].filter((e) => e.children.length === 0 && e.textContent.trim() && !e.closest(".sr-only") && parseFloat(getComputedStyle(e).fontSize) < 12).length,
+              lineHushed: line ? getComputedStyle(line).visibility === "hidden" : null });
+          }
+        }
+      }).observe(document, { childList: true, subtree: true });`;
+    const people = (/** @type {any} */ page) => page.evaluate(() => /** @type {any} */ (window).__people ?? []);
+    const card = async (/** @type {any} */ page, /** @type {string} */ kind) => {
+      await until(page, (/** @type {string} */ k) => (/** @type {any} */ (window).__people ?? []).some((/** @type {any} */ c) => c.kind === k), 10000, kind);
+      return (await people(page)).find((/** @type {any} */ c) => c.kind === kind) ?? null;
+    };
+    for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+      const C = w === 1920 ? CRD : await fixture("live", (at) => [...open0(at), ...[4, 1, 0, 0, 6, 0].map((v) => at(ball({ value: v }), 0))]);
+      const v = await tv(`/display/${C.id}`, { width: w, height: h, script: SEE, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 600000 } });
+      await until(v.page, () => !!document.querySelector('[data-testid="display-total"]'));
+      await sleep(2000);
+      ok(`${w}: on load, no card`, (await people(v.page)).length === 0, JSON.stringify(await people(v.page)));
+      await writeEvents(q, C.id, [C.at(bowler({ bowler: K[1].id }), 0)], await lastSeq(C.id));
+      const nb = await card(v.page, "new_bowler");
+      ok(`${w}: a bowler comes on: his card, by position, "Into the attack", no rows before he has bowled (${JSON.stringify(nb)})`, nb?.person && nb.title === "New bowler" && nb.name === "Bowler"
+         && /Into the attack/.test(nb.text) && nb.rows.length === 0 && leaks(nb.text).length === 0);
+      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-card-bowler-${w}x${h}.png` });
+      await until(v.page, () => !document.querySelector('[data-testid="mc-moment"]'), 8000);
+      await writeEvents(q, C.id, [C.at(ball({ value: 0 }), 0), C.at(ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled" }), 0)], await lastSeq(C.id));
+      const out = await card(v.page, "wicket");
+      // H[0] hit 4, 1; H[1] 0, 0, 6, 0; the over ends, H[0] faces: 0, then bowled. 5 off 4, one four.
+      ok(`${w}: a batter out: WICKET, his name by the rule, how he went, and five rows of this match (${JSON.stringify(out)})`, out?.person && out.title === "Wicket" && out.name === "Batter" && /b Bowler/.test(out.text)
+         && out.rows.join("|") === "Runs 5|Balls 4|Fours 1|Sixes 0|Strike rate 125.0" && leaks(out.text).length === 0);
+      ok(`${w}: ...clear of the total, inside the screen, nothing under 12px`, out?.clear && out.inside && out.small === 0, JSON.stringify(out));
+      ok(`${w}: ...and the smart line says nothing while the card stands`, out?.lineHushed !== false, JSON.stringify(out));
+      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-card-out-${w}x${h}.png` });
+      const t0 = Date.now();
+      ok(`${w}: ...gone after about six seconds`, await until(v.page, () => !document.querySelector('[data-testid="mc-moment"]'), 9000) && Date.now() - t0 > 3000, String(Date.now() - t0));
+      ok(`${w}: the line speaks again: the wicket in the scorecard's words, by position`, await until(v.page, () => { const l = document.querySelector('[data-testid="display-insight"]');
+        return !!l && getComputedStyle(l).visibility !== "hidden" && /^Batter b Bowler 5 \(4\)$/.test(l.textContent ?? ""); }, 8000), await tid(v.page, "display-insight").innerText().catch(() => ""));
+      await writeEvents(q, C.id, [C.at(batters({ striker: H[2].id }), 0)], await lastSeq(C.id));
+      const inb = await card(v.page, "new_batter");
+      ok(`${w}: the next batter is named: his card, this match alone: his place in the order (${JSON.stringify(inb)})`, inb?.person && inb.title === "New batter" && inb.name === "Batter"
+         && /In at No\. 3/.test(inb.text) && inb.rows.length === 0 && !/\b(age|average|career|season|matches)\b/i.test(inb.text) && inb.clear && inb.small === 0);
+      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-card-in-${w}x${h}.png` });
+      const all = await people(v.page);
+      ok(`${w}: three cards, one each, no child's photograph on any (${all.map((/** @type {any} */ c) => c.kind).join()})`, all.map((/** @type {any} */ c) => c.kind).join() === "new_bowler,wicket,new_batter"
+         && (await v.page.locator('[data-testid="mc-moment"] img').count()) === 0);
+      ok(`${w}: no console errors (the cards)`, v.errors.length === 0, v.errors.join(" | "));
+      await v.ctx.close();
+    }
   }
   void pub2;
 } catch (e) {

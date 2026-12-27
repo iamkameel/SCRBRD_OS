@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { T } from "../design/tokens.js";
-import { publicStory, storyCard, usePublicFeed } from "../public/reads.js";
+import { publicStory, read, storyCard, usePublicFeed } from "../public/reads.js";
 import { displaySettings } from "./data.js";
 import { DisplayGlobals, DisplayView, useWakeLock } from "./DisplayView.jsx";
 
@@ -53,6 +53,14 @@ export function PublicDisplay({ matchId }) {
   const card = useMemo(() => (story ? storyCard(story, fold?.conditions ?? null, Math.max(now, okAt ?? 0)) : null), [story, fold, now, okAt]);
   const over = !!story && (story.settled || story.match.status === "complete" || story.match.status === "abandoned");
   useWakeLock(!sleeping);
+  // The whole side's runs by area (L7), for the result's pages: the public page's own read, once play has decided it.
+  const [sectors, setSectors] = useState(/** @type {any[] | null} */ (null));
+  useEffect(() => {
+    if (!over) return undefined;
+    let live = true;
+    read(`/api/public/matches/${matchId}/shots`).then((r) => { if (live) setSectors(r.sectors ?? []); }).catch(() => {});
+    return () => { live = false; };
+  }, [over, matchId]);
 
   // Reduce motion is the setup's choice on a TV nobody can reach the settings of (§4.3).
   useEffect(() => {
@@ -88,7 +96,7 @@ export function PublicDisplay({ matchId }) {
       <DisplayGlobals/>
       <DisplayView match={story.match} events={story.events} fold={data.fold} innings={story.played} result={story.result}
         settled={story.settled} commentary={story.commentary} ready={!data.loading} settings={settings}
-        status={{ stale, okAt: data.okAt, gone: data.gone, sleeping }} par={data.par} card={card}/>
+        status={{ stale, okAt: data.okAt, gone: data.gone, sleeping }} par={data.par} card={card} sectors={sectors ?? []}/>
     </>
   );
 }

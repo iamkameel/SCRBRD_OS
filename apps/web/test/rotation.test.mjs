@@ -4,10 +4,10 @@
 // constructors. tools/smoke-browser-display.mjs walks the same rules on a
 // real display at three sizes.
 import { deriveMatch, inningsStart, batters, bowler, ball, penalty, playStopped, sealInnings, deriveInnings, BALL_TYPE } from "@scrbrd/scoring";
-import { CYCLE, DWELL_MS, FOW_MS, interruptRotation, nextAvailable, startRotation, stepRotation } from "../src/display/rotation.js";
+import { CYCLE, DWELL_MS, FOW_MS, interruptRotation, nextAvailable, pageAt, startRotation, stepRotation } from "../src/display/rotation.js";
 import {
   availablePanels, displayState, partnershipPanel, overRows, bowlingPanel, fallOfWicket, breakPanel, resultPanel, stoppedPanel,
-  pretossPanel, displaySettings, displayUrl, DAYLIGHT_DIM,
+  pretossPanel, displaySettings, displayUrl, DAYLIGHT_DIM, areasPanel, builtRows, fellRows, holdPages, sideSectors, summaryPanel,
 } from "../src/display/data.js";
 import { T, contrast } from "../src/design/tokens.js";
 
@@ -172,9 +172,14 @@ console.log("\nF. What the display draws");
   ok("...the stand's extras are the rest (the wide and the five penalty runs)", p.extras === 6, String(p.extras));
   ok("...and the first stand, ended at the first wicket", p.earlier.length === 1 && p.earlier[0].runs === 5 && p.earlier[0].wicket === 1);
   const b = bowlingPanel(inn);
-  ok("bowling: the bowler on, his figures and economy, his over as chips; the other's figures",
-     b.on.name === "K Player2" && b.on.runs === 0 && b.on.overs === "1.0" && b.his[0].chips.join("") === "······" && b.others[0].name === "K Player1",
-     JSON.stringify(b));
+  ok("bowling: one table, in the order they came on, each with his figures and economy",
+     b.bowlers.map((x) => `${x.name} ${x.overs}-${x.maidens}-${x.runs}-${x.wickets} ${x.economy}`).join() === "K Player1 1.0-0-9-1 9.00,K Player2 1.0-1-0-0 0.00", JSON.stringify(b));
+  ok("...between overs nobody is bowling, and nobody is lit", inn.bowler == null && !b.bowlers.some((x) => x.now));
+  const on = bowlingPanel({ ...inn, bowler: "k1" }).bowlers;
+  ok("...the one bowling now is lit, and only he; not once the innings is over", on.map((x) => x.now).join() === "true,false" && !bowlingPanel({ ...inn, bowler: "k1", complete: true }).bowlers.some((x) => x.now));
+  ok("...a bowler just named, before his first ball, is in the table, last", bowlingPanel({ ...inn, bowler: "k9", bowlers: [...inn.bowlers, { id: "k9", name: "K Player9", balls: 0, runs: 0, wickets: 0 }] })
+     .bowlers.map((x) => `${x.name}${x.now ? " now" : ""}`).join() === "K Player1,K Player2,K Player9 now");
+  ok("...and before a ball is bowled there is no table", bowlingPanel({ bowler: "k1", bowlers: [{ id: "k1", name: "K Player1", balls: 0, runs: 0, wickets: 0 }] }) === null);
 }
 
 console.log("\nG. What holds");
@@ -194,6 +199,30 @@ console.log("\nG. What holds");
   ok("...the chase's target in words, and the first innings' four facts",
      bp.words === "Kearsney College 1XI need 31 to win from 5 overs" && bp.facts.topScorers.length > 0, JSON.stringify(bp).slice(0, 300));
 
+  // TV_GRAPHICS §10 (27 Dec 2026): the break says how the innings was built and how its wickets fell.
+  // Five overs: the opening overs 1-2, the middle 3-4, the last over 5 (phases.mjs). Thirty singles: 12, 12 and 6.
+  ok("...how it was built: opening, middle and last overs, each with its overs, runs, wickets and rate",
+     bp.built.map((x) => `${x.label} ${x.overs}: ${x.runs}/${x.wickets} at ${x.rate}`).join(" | ") === "Opening overs 1-2: 12/0 at 6.00 | Middle overs 3-4: 12/0 at 6.00 | Last overs 5: 6/0 at 6.00",
+     bp.built);
+  ok("...a declaration match has no such parts, nor an innings known only by its figures", builtRows({ ...HOME, format: "Two-Day" }, sb.played[0]).length === 0
+     && builtRows(HOME, { ...sb.played[0], ballLog: [] }).length === 0);
+  ok("...no wicket fell: ten places, every one empty; and no page for them", bp.fell.length === 10 && bp.fell.every((f) => f === null)
+     && holdPages("break", { match: HOME, played: sb.played }).join() === "break,summary");
+  {
+    // Two wickets: bowled at 0.2 on 1, run out at 1.1 on 5; a side of eleven has ten places.
+    const w = [...head0, A(ball({ value: 1 })), A(ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" })), A(batters({ striker: "h3" })), ...[4, 0, 0, 0].map((v) => A(ball({ value: v }))),
+      A(bowler({ bowler: "k2" })), A(ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }))];
+    const wi = deriveInnings(w), fell = fellRows(wi);
+    ok("how the wickets fell: all of them, by over, with the score and the batter's own runs; the rest still standing",
+       fell.length === 10 && fell.slice(0, 2).map((f) => `${f.wicket} ${f.score} ${f.overs} ${f.name} ${f.runs}`).join(" | ") === "1 1/1 0.2 H Player2 0 | 2 5/2 1.1 H Player1 1"
+       && fell.slice(2).every((f) => f === null), fell.slice(0, 3));
+    ok("...two batters shown by position (a public page): no runs are guessed for either", fellRows({ ...wi, fow: wi.fow.map((f) => ({ ...f, batsman: "Batter" })),
+      batsmen: wi.batsmen.map((b) => ({ ...b, name: "Batter" })) }).slice(0, 2).every((f) => f.name === "Batter" && f.runs === null));
+    ok("...and the break has a page for them", holdPages("break", { match: HOME, played: [{ ...wi, complete: true }] }).join() === "break,fell,summary");
+  }
+  ok("a hold's pages take a dwell each, in order, and come round again", [0, 11_999, 12_000, 24_000, 36_000].map((t) => pageAt(t, 3)).join() === "0,0,1,2,0"
+     && pageAt(50_000, 1) === 0 && pageAt(3000, 2, 1000) === 1);
+
   const chase = [B(inningsStart({ battingTeam: "Kearsney College 1XI", bowlingTeam: "1XI", teamKey: "Kearsney College 1XI", bowlingTeamKey: "1XI",
     squad: K, bowlingSquad: H, overs: 5, target: 31 })), B(batters({ striker: "k1", nonStriker: "k2" })), B(bowler({ bowler: "h1" })),
   ...Array.from({ length: 6 }, () => B(ball({ value: 6 })))];
@@ -203,6 +232,41 @@ console.log("\nG. What holds");
   const rp = resultPanel(HOME, sr.played, "Kearsney College 1XI won by 10 wickets");
   ok("...its words and both innings' lines", rp.words === "Kearsney College 1XI won by 10 wickets"
      && rp.lines.join(" | ") === "Hilton College 1XI 30/0 (5) | Kearsney College 1XI 36/0 (1)", rp.lines.join(" | "));
+  // THE MATCH SUMMARY (TV_GRAPHICS §10): both innings, four best batters beside four best bowlers, one line.
+  const sm = summaryPanel(HOME, sr.played, { words: rp.words });
+  ok("the match summary: both innings, each side and its total", sm.innings.map((x) => `${x.side} ${x.total} (${x.overs})`).join(" | ") === "Hilton College 1XI 30/0 (5) | Kearsney College 1XI 36/0 (1)", sm.innings);
+  ok("...batters by runs, not out starred; bowlers by wickets then fewest runs; four and four at most",
+     sm.innings[0].batters.map((b) => `${b.name} ${b.runs}${b.notOut ? "*" : ""} (${b.balls})`).join() === "H Player1 15* (15),H Player2 15* (15)"
+     && sm.innings[0].bowlers.map((b) => `${b.name} ${b.wickets}/${b.runs} (${b.overs})`).join() === "K Player1 0/6 (1.0)"
+     && sm.innings.every((x) => x.batters.length <= 4 && x.bowlers.length <= 4), sm.innings[0]);
+  ok("...and one line on the state of the match: the result's words", sm.line === "Kearsney College 1XI won by 10 wickets");
+  ok("...at the break, with one innings: the target in the break's words", summaryPanel(HOME, sb.played).line === "Kearsney College 1XI need 31 to win from 5 overs" && summaryPanel(HOME, sb.played).innings.length === 1);
+  ok("...in play: how the match stands on the Board", summaryPanel(HOME, sr.played, { state: "Need 4 off 12" }).line === "Need 4 off 12" && summaryPanel(HOME, []) === null);
+  {
+    const many = { ...sr.played[0], batsmen: [10, 40, 40, 7, 0, 22].map((runs, i) => ({ id: `h${i}`, name: `H Player${i}`, runs, balls: i === 2 ? 30 : 20, status: i === 1 ? "out" : "not out" })),
+      bowlers: [[1, 30], [3, 20], [3, 12], [0, 5], [2, 40]].map(([wickets, runs], i) => ({ id: `k${i}`, name: `K Player${i}`, wickets, runs, balls: 12 })) };
+    const top = summaryPanel(HOME, [many]).innings[0];
+    ok("...six batters and five bowlers: the four best of each, a tie on runs to the fewer balls",
+       top.batters.map((b) => `${b.name} ${b.runs}${b.notOut ? "*" : ""}`).join() === "H Player1 40,H Player2 40*,H Player5 22*,H Player0 10*"
+       && top.bowlers.map((b) => `${b.name} ${b.wickets}/${b.runs}`).join() === "K Player2 3/12,K Player1 3/20,K Player4 2/40,K Player0 1/30", top);
+  }
+  // THE WHOLE SIDE'S RUNS BY AREA (L7): the side's sum, never one pupil's.
+  {
+    const placed = deriveMatch([...head0, A(ball({ value: 4, seg: 8 })), A(ball({ value: 1, seg: 8 })), A(ball({ value: 2, seg: 3 })), A(ball({ value: 0, seg: 5 })),
+      A(ball({ type: BALL_TYPE.WIDE, value: 1, seg: 2 })), A(ball({ value: 3 }))], {}).innings;
+    const sec = sideSectors(placed);
+    ok("the side's runs by area, as public_shot_sectors() sums them: scoring shots off the bat with a place, by sector",
+       JSON.stringify(sec) === JSON.stringify([{ innings: 0, sector: 3, shots: 1, runs: 2 }, { innings: 0, sector: 8, shots: 2, runs: 5 }]), sec);
+    const ap = areasPanel(HOME, placed, sec);
+    ok("...one wheel a side: each sector's share of the most, and the count in words", ap.sides.length === 1 && ap.sides[0].side === "Hilton College 1XI"
+       && ap.sides[0].share[8] === 1 && ap.sides[0].share[3] === 0.4 && ap.sides[0].share.filter((v) => v > 0).length === 2
+       && ap.sides[0].words === "7 runs from 3 scoring shots with a place", ap.sides[0]);
+    ok("...keyed to no batter and no bowler", !/"(id|name|strikerId|bowlerId|batter)"/.test(JSON.stringify([sec, ap])));
+    ok("...no place recorded: no page", areasPanel(HOME, sr.played, []) === null && areasPanel(HOME, sr.played, null) === null
+       && holdPages("result", { match: HOME, played: sr.played, sectors: [] }).join() === "result,summary"
+       && holdPages("result", { match: HOME, played: placed, sectors: sec }).join() === "result,summary,areas");
+    ok("...a stop and the pre-toss facts have the one page; no hold, none", holdPages("stopped", { match: HOME, played: [] }).join() === "stopped" && holdPages(null, { match: HOME, played: [] }).length === 0);
+  }
   const live = displayState({ match: HOME, innings: deriveMatch([...first, A(sealInnings(sealed, "overs")), ...chase.slice(0, 5)], {}).innings });
   ok("the chase under way: no hold, the Board on the chase", live.hold === null && live.index === 1 && live.target === 31);
 

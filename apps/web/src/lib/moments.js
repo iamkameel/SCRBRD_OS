@@ -18,8 +18,15 @@
  * WORDS. A card says only what the page already says: the generator's lines
  * and the fold's figures, in the page's own names (on the public page and the
  * display, the public projection's: publicName() or a position). A side by
- * `side()`, the caller's. A retirement, a bowler change, the keeper, a new
- * batter are no card (§5.2's last row): a retirement's reason is health (N2).
+ * `side()`, the caller's. A retirement, a bowler taking over mid-over, the
+ * keeper and a batter who resumes are no card (§5.2's last row): a
+ * retirement's reason is health (N2).
+ *
+ * THE THREE CARDS OF A PERSON (TV_GRAPHICS §3, §10; Kameel's decisions 1 and
+ * 2, 27 Dec 2026, which replace §5.2's "no card for a new batter"): a batter
+ * out, a new batter, a new bowler. One layout, personOf(): his name, one line
+ * of context, up to five rows, every one this match's and the fold's. No age,
+ * photograph, career or season figure: the fold has none to give.
  *
  * ONLY WHAT ARRIVES. The caller passes the lines new since its last read and
  * nothing on the first: a reload replays nothing (live.js useArrivals()).
@@ -58,7 +65,7 @@ export const QUEUE_MAX = 3;
  * several, and the order a queue is judged in.
  */
 export const ORDER = Object.freeze(["result", "stopped", "super_over_tied", "super_over", "hat_trick", "five_wickets", "hundred",
-  "partnership_100", "fifty", "partnership_50", "wicket", "target", "revision", "innings_closed", "penalty", "six", "four"]);
+  "partnership_100", "fifty", "partnership_50", "wicket", "target", "revision", "innings_closed", "penalty", "new_batter", "new_bowler", "six", "four"]);
 const rank = (/** @type {string} */ kind) => { const i = ORDER.indexOf(kind); return i < 0 ? ORDER.length : i; };
 
 /** A delivery's line: what GAP counts. */
@@ -74,10 +81,11 @@ const ballOf = (/** @type {{key?: string}} */ c) => { const m = /^e:(.+?)(?:#\d+
 
 /**
  * @typedef {{key: string, kind: string, size: string, ms: number | null, title: string, body: string | null,
- *   above: string | null, line: any, about?: (string | null)[]}} Card
+ *   above: string | null, line: any, about?: (string | null)[], person?: Person | null}} Card
  *   `kind` one of ORDER; `ms` how long it shows (null: held); `title` the card's words, `body` the line under
  *   them, `above` the small line above (a merged moment's: "with a six"); `line` the commentary line it came from;
- *   `about` the players its line names (what `focus` is judged on)
+ *   `about` the players its line names (what `focus` is judged on); `person` whose card it is (personOf())
+ * @typedef {{role: "out" | "in" | "bowler", id: string, innings: number, context?: string | null}} Person
  */
 
 /** What a ball put right keeps: everything but its stroke. */
@@ -113,8 +121,8 @@ export function momentsFrom(arrivals, before, after, { side = (inn) => String(in
   /** @type {Card[]} */
   const cards = [];
   const card = (/** @type {any} */ line, /** @type {string} */ kind, /** @type {string} */ size, /** @type {number | null} */ ms,
-    /** @type {string} */ title, /** @type {string | null} */ body = null, /** @type {(string | null)[]} */ about = []) =>
-    cards.push({ key: line.key, kind, size, ms, title, body, above: null, line, about });
+    /** @type {string} */ title, /** @type {string | null} */ body = null, /** @type {(string | null)[]} */ about = [], /** @type {Person | null} */ person = null) =>
+    cards.push({ key: line.key, kind, size, ms, title, body, above: null, line, about, ...(person ? { person } : {}) });
   const nameIn = (/** @type {any} */ inn, /** @type {any} */ id, /** @type {"batsmen" | "bowlers"} */ list) =>
     (inn?.[list] ?? []).find((/** @type {any} */ p) => p.id === id)?.name ?? null;
 
@@ -136,7 +144,32 @@ export function momentsFrom(arrivals, before, after, { side = (inn) => String(in
         const bat = outId != null ? (inn?.batsmen ?? []).find((/** @type {any} */ x) => x.id === outId) : null;
         // A family's screen: his own boy's name and figures, not the dismissal (it names the bowler).
         const how = bat?.dismissal && !focus?.length ? bat.dismissal + " · " : "";
-        card(c, "wicket", SIZE.BIG, SHOW_MS.short, "Wicket", bat ? how + `${bat.name} ${bat.runs} (${bat.balls})` : null, [outId]);
+        // His card, about six seconds (TV_GRAPHICS §10); on a family's screen without the dismissal's line.
+        card(c, "wicket", SIZE.BIG, SHOW_MS.long, "Wicket", bat ? how + `${bat.name} ${bat.runs} (${bat.balls})` : null, [outId],
+          bat ? { role: "out", id: outId, innings: c.innings, ...(focus?.length ? { context: null } : {}) } : null);
+        break;
+      }
+      case "new_batter": {
+        // Who came in is the fold's: the batters it has now and had not before. The openers are no card, nor is a
+        // batter who resumes (he was there before); and where the lines and the newcomers do not pair off, nobody is guessed.
+        const prior = was[c.innings]?.batsmen ?? [];
+        const came = prior.length ? (inn?.batsmen ?? []).filter((/** @type {any} */ b) => !prior.some((/** @type {any} */ x) => x.id === b.id)) : [];
+        const told = lines.filter((x) => x.kind === "new_batter" && x.innings === c.innings);
+        const b = came.length === told.length ? came[told.indexOf(c)] : null;
+        if (!b) break;
+        const place = `In at No. ${inn.batsmen.indexOf(b) + 1}`;
+        card(c, "new_batter", SIZE.BIG, SHOW_MS.short, "New batter", `${b.name} · ${place}`, [b.id], { role: "in", id: b.id, innings: c.innings, context: place });
+        break;
+      }
+      case "bowler": {
+        // The generator says a bowler only when he comes on: for the first time, or back for a new spell.
+        const id = (inn?.overLog ?? []).find((/** @type {any} */ o) => o.over === c.over)?.balls?.[0]?.bowlerId ?? inn?.bowler ?? null;
+        const b = id != null ? (inn?.bowlers ?? []).find((/** @type {any} */ x) => x.id === id) : null;
+        if (!b) break;
+        const had = (was[c.innings]?.bowlers ?? []).find((/** @type {any} */ x) => x.id === id);
+        const back = (had?.balls ?? 0) > 0 || (had?.runs ?? 0) > 0;
+        const context = back ? "Back for a new spell" : c.over === 0 ? "Opening the bowling" : "Into the attack";
+        card(c, "new_bowler", SIZE.BIG, SHOW_MS.short, back ? "Back to bowl" : "New bowler", `${b.name} · ${context}`, [id], { role: "bowler", id, innings: c.innings, context });
         break;
       }
       case "milestone": {
@@ -218,7 +251,33 @@ export function momentsFrom(arrivals, before, after, { side = (inn) => String(in
   if (!focus?.length) return merged;
   // Q10 on a family's screen: the line that names another child goes, and the line a screen reader would say
   // with it (a beat's ball, S2); the title stays.
-  return merged.map((c) => (inFocus(c.about, focus) ? c : { ...c, body: null, line: c.line ? { ...c.line, text: null } : null }));
+  return merged.map((c) => (inFocus(c.about, focus) ? c : { ...c, body: null, person: null, line: c.line ? { ...c.line, text: null } : null }));
+}
+
+/**
+ * A person's card, as it is drawn: his name, one line of context, up to five
+ * rows (TV_GRAPHICS §3; one layout for the three). Read from the fold the
+ * screen is drawing NOW, not kept from when the card was made, so no figure
+ * on it is a ball behind the board beside it. Names are the fold's own: on a
+ * public page the public projection's label, and nothing is looked up.
+ * @param {Card | null | undefined} card  @param {any[] | null | undefined} innings  the fold's innings, as useMoments() was given them
+ * @returns {{name: string, context: string | null, rows: [string, string][]} | null}
+ */
+export function personOf(card, innings) {
+  const p = card?.person, inn = p ? innings?.[p.innings] : null;
+  if (!p || !inn) return null;
+  const b = (p.role === "bowler" ? inn.bowlers : inn.batsmen)?.find((/** @type {any} */ x) => x.id === p.id);
+  if (!b) return null;
+  /** @type {[string, string][]} */
+  let rows = [];
+  if (p.role === "bowler" && ((b.balls ?? 0) > 0 || (b.runs ?? 0) > 0)) {
+    rows = [["Overs", oversText(b.balls ?? 0)], ["Maidens", String(b.maidens ?? 0)], ["Runs", String(b.runs ?? 0)], ["Wickets", String(b.wickets ?? 0)],
+      ["Economy", b.balls ? ((b.runs ?? 0) / (b.balls / 6)).toFixed(2) : "–"]];
+  } else if (p.role === "out") {
+    rows = [["Runs", String(b.runs ?? 0)], ["Balls", String(b.balls ?? 0)], ["Fours", String(b.fours ?? 0)], ["Sixes", String(b.sixes ?? 0)],
+      ["Strike rate", b.balls ? (((b.runs ?? 0) / b.balls) * 100).toFixed(1) : "–"]];
+  }
+  return { name: b.name, context: p.context !== undefined ? p.context : p.role === "out" ? b.dismissal ?? null : null, rows };
 }
 
 /** Does every boy a line names belong to this screen? (No focus: yes.) @param {(string | null)[] | undefined} about  @param {readonly string[] | null | undefined} focus */

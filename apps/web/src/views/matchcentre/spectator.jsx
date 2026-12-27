@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { T, contrast } from "../../design/tokens.js";
+import { personOf } from "../../lib/moments.js";
 import { chipFill } from "../../ui/board.jsx";
 import { oversOf, teamOf } from "../../lib/matchCentre.js";
 import { Icon } from "../../ui/iconCore.jsx";
@@ -25,32 +27,59 @@ const inkFor = (fill) => (contrast(fill, T.board.face) >= contrast(fill, T.board
  * them and the small eyebrow above ("with a six"). Its time is moments.js's.
  * Reduced motion makes the entrance a cut (GLOBAL_CSS): it appears, holds and
  * goes. `moment` is a card: {kind, size, title, body, above}.
+ *
+ * A PERSON'S CARD (TV_GRAPHICS §3, §10: a batter out, a new batter, a new
+ * bowler) is one layout on the board's white: what it is, his name, one line
+ * of context, up to five rows, read from the fold `innings` the screen is
+ * drawing now (lib/moments.js personOf()). The stripe at its edge is neutral:
+ * a school's own colour comes only once the school has approved one.
  */
-export function MomentMark({ moment, big = false, announce = true }) {
+export function MomentMark({ moment, big = false, announce = true, innings = null }) {
   if (!moment) return null;
   const bigMark = moment.size !== "beat";
-  const fill = moment.kind === "wicket" ? T.board.figure : bigMark ? T.board.lime : chipFill(moment.kind);
+  const person = personOf(moment, innings);
+  const fill = moment.kind === "wicket" || person ? T.board.figure : bigMark ? T.board.lime : chipFill(moment.kind);
   const ink = inkFor(fill);
   // Said once (WCAG 4.1.3): the card's words, and for a beat the ball's own line, as before ("Four: … for four");
   // on a family's screen a line naming a boy who is not his is gone (moments.js: `line.text` null), so just "Four".
   // The visible words are hidden from the region where it announces, so nothing is read twice.
   const words = [moment.above, moment.title, moment.body].filter(Boolean).join(". ") + (!bigMark && moment.line?.text ? `: ${moment.line.text}` : "");
   const hide = announce ? "true" : undefined;
+  const small = big ? "max(12px, 2.4vmin)" : "12px", line = big ? "max(14px, 2.6vmin)" : "13px";
   return (
-    <div data-testid="mc-moment" data-kind={moment.kind} data-size={moment.size}
+    <div data-testid="mc-moment" data-kind={moment.kind} data-size={moment.size} data-person={person ? "" : undefined}
       {...(announce ? { role: "status", "aria-live": "polite" } : { "aria-hidden": "true" })}
       className={bigMark ? "mc-moment-big" : "mc-moment"}
       style={{ position: "absolute", top: big ? T.space.xl : T.space.sm, left: big ? T.space.xl : T.space.lg, zIndex: 2,
         maxWidth: bigMark ? "58%" : "none", padding: bigMark ? `${T.space.sm} ${T.space.lg}` : `${T.space.xs} ${T.space.md}`,
         borderRadius: bigMark ? T.radius.md : T.radius.pill, background: fill, color: ink, boxShadow: T.elevation.md,
+        borderLeft: person ? `${big ? "max(6px, 1vmin)" : "6px"} solid ${T.board.dim}` : undefined,
         fontFamily: T.type.body, fontWeight: 700, lineHeight: 1.25, display: "grid", gap: "2px",
         fontSize: big ? (bigMark ? "max(20px, 4.4vmin)" : "clamp(18px, 3vmin, 36px)") : (bigMark ? "16px" : "14px") }}>
-      {moment.above && <span data-testid="mc-moment-above" aria-hidden={hide} style={{ fontSize: big ? "max(12px, 2.4vmin)" : "12px", fontWeight: 600 }}>{moment.above}</span>}
-      <span data-testid="mc-moment-title" aria-hidden={hide}>{moment.title}</span>
-      {bigMark && moment.body && (
-        <span data-testid="mc-moment-body" aria-hidden={hide} style={{ fontWeight: 500, fontSize: big ? "max(14px, 2.6vmin)" : "13px", overflowWrap: "anywhere" }}>{moment.body}</span>
+      {moment.above && <span data-testid="mc-moment-above" aria-hidden={hide} style={{ fontSize: small, fontWeight: 600 }}>{moment.above}</span>}
+      {person ? (
+        <>
+          <span data-testid="mc-moment-title" aria-hidden={hide} style={{ fontSize: small, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>{moment.title}</span>
+          <span data-testid="mc-moment-name" aria-hidden={hide} style={{ overflowWrap: "anywhere" }}>{person.name}</span>
+          {person.context && <span data-testid="mc-moment-body" aria-hidden={hide} style={{ fontWeight: 500, fontSize: line, overflowWrap: "anywhere" }}>{person.context}</span>}
+          {person.rows.length > 0 && (
+            <dl data-testid="mc-moment-rows" aria-hidden={hide} style={{ margin: "2px 0 0", display: "grid", gridTemplateColumns: "auto auto", justifyContent: "space-between",
+              gap: `0 ${big ? "max(16px, 3vmin)" : T.space.lg}`, fontWeight: 500, fontSize: line }}>
+              {person.rows.map(([k, v]) => (
+                <Fragment key={k}><dt>{k}</dt><dd style={{ margin: 0, textAlign: "right", fontFamily: T.type.mono, fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{v}</dd></Fragment>
+              ))}
+            </dl>
+          )}
+        </>
+      ) : (
+        <>
+          <span data-testid="mc-moment-title" aria-hidden={hide}>{moment.title}</span>
+          {bigMark && moment.body && (
+            <span data-testid="mc-moment-body" aria-hidden={hide} style={{ fontWeight: 500, fontSize: line, overflowWrap: "anywhere" }}>{moment.body}</span>
+          )}
+        </>
       )}
-      {announce && <span className="sr-only" data-testid="mc-moment-said">{words}</span>}
+      {announce && <span className="sr-only" data-testid="mc-moment-said">{person ? [moment.above, moment.title, person.name, person.context, ...person.rows.map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(". ") : words}</span>}
     </div>
   );
 }

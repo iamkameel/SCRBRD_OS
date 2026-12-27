@@ -1,5 +1,7 @@
 import { D } from "../design/tokens.js";
 import { fmtOv, isOut } from "./format.js";
+import { lastWicketOf } from "./boardData.js";
+import { lastWicketWords } from "../lib/announce.js";
 import { boundaryHit, ownRateChaseLine, projectedTotal } from "@scrbrd/scoring";
 
 /** A four or a six to the rope, as the engine judges it (boundaryHit(), the Laws audit F7). @param {any} b */
@@ -150,12 +152,26 @@ const inReach = (runs, reach, marks = [50, 100, 150, 200]) => {
  * keeps only lines about nobody or about its own boy (aboutWhom() below), so
  * "?" is never kept there.
  *
+ * THE SMART LINE (TV_GRAPHICS §2, §7, §10), in the order it is said:
+ *
+ *   1  what is about to matter: a batter or the stand within ten of a
+ *      landmark, a bowler one wicket from five, as soon as it is true
+ *   2  the ball just bowled: after a four or a six, the innings' fours and
+ *      sixes; after a wicket, "Six, then out next ball" where that is the
+ *      story, and how he was out in the scorecard's words
+ *   3  the rest, which take their 8-second turns when nothing has happened
+ *
+ * The first line is the one a screen shows when the ball arrives (Insight
+ * goes back to it). ONE HOME FOR EACH FACT: `beside` is the Board's own props
+ * where the line stands under a Board, and what that board already says (its
+ * last-wicket row, "At this rate") is not said again here.
+ *
  * @param {object} inn  a folded innings
- * @param {{target?: number|null, overs?: number, format?: unknown}} [o]
+ * @param {{target?: number|null, overs?: number, format?: unknown, beside?: {lastWicket?: unknown, sub?: unknown} | null}} [o]
  *   `format` match.format (a declaration match projects nothing)
  * @returns {{text: string, about: string | null}[]}
  */
-const boardInsights = (inn, { target = null, overs = 20, format = null } = {}) => {
+const boardInsights = (inn, { target = null, overs = 20, format = null, beside = null } = {}) => {
   if (!inn || !inn.balls || inn.complete) return [];
   const out = [];
   const pair = [inn.striker, inn.nonStriker].map((id) => inn.batsmen?.find((b) => b.id === id)).filter(Boolean);
@@ -170,12 +186,26 @@ const boardInsights = (inn, { target = null, overs = 20, format = null } = {}) =
   }
   const bw = inn.bowlers?.find((b) => b.id === inn.bowler);
   if (bw && bw.wickets === 4) out.push({ text: `${bw.name} needs one more for five wickets`, about: bw.id ?? "?" });
+  // The ball just bowled. The fold's own last delivery, so a ball put right or taken back is answered as it now stands.
+  const log = inn.ballLog ?? [], last = log[log.length - 1], before = log[log.length - 2];
+  const said = beside?.lastWicket ? null : lastWicketOf(inn);
+  const justOut = !!last && isOut(last);
+  if (justOut) {
+    const hit = before && before.strikerId != null && before.strikerId === (last.dismissed ?? last.strikerId) ? boundaryHit(before) : null;
+    if (hit) out.push({ text: `${hit === 6 ? "Six" : "Four"}, then out next ball`, about: null });
+    // The scorecard's words name the bowler and the catcher: never kept on a family's screen ("?").
+    if (said) out.push({ text: lastWicketWords(said), about: "?" });
+  } else if (last && isBoundary(last)) {
+    const n = (/** @type {number} */ k, /** @type {string} */ one) => `${k} ${k === 1 ? one : `${one === "six" ? "sixes" : "fours"}`}`;
+    const fours = log.filter((b) => boundaryHit(b) === 4).length, sixes = log.filter((b) => boundaryHit(b) === 6).length;
+    out.push({ text: `${[fours ? n(fours, "four") : null, sixes ? n(sixes, "six") : null].filter(Boolean).join(" and ")} this innings`, about: null });
+  }
   // GA-I29 A0: the projection is @scrbrd/scoring scenario.mjs's, at its one
   // minimum of twelve legal balls (A-D8): in a first innings the total at the
   // rate so far (S5), in a chase where that rate would take it (S8) — the line
   // the ground display's rotation carries, with no stepper (A5, Q6).
   if (target == null) {
-    const p = projectedTotal(inn, { overs, format });
+    const p = /At this rate/.test(String(beside?.sub ?? "")) ? null : projectedTotal(inn, { overs, format });
     if (p) out.push({ text: `Projected ${p.runs} at ${p.crr} an over`, about: null });
   } else {
     const own = ownRateChaseLine(inn, { target, overs, format });
@@ -183,14 +213,15 @@ const boardInsights = (inn, { target = null, overs = 20, format = null } = {}) =
   }
   // Legal deliveries since the last boundary (a four or six to the rope, F7).
   let dry = 0;
-  for (let i = (inn.ballLog?.length ?? 0) - 1; i >= 0; i--) {
-    const b = inn.ballLog[i];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const b = log[i];
     if (isBoundary(b)) break;
     if (b.type !== "Wd" && b.type !== "Nb") dry++;
   }
   if (dry >= 18) out.push({ text: `No boundary for ${dry} balls`, about: null });
   const fw = inn.fow?.[inn.fow.length - 1];
-  if (fw) {
+  if (fw && beside?.lastWicket) out.push({ text: `Last wicket fell at ${fw.runs}/${fw.wickets}, ${fw.overs} overs`, about: null });
+  else if (fw) {
     // The fold's fall of wickets carries his name, not his id: the one batter out under that name, or "?".
     const out1 = (inn.batsmen ?? []).filter((b) => b.status === "out" && b.name === fw.batsman);
     out.push({ text: `Last wicket: ${fw.batsman} at ${fw.runs}/${fw.wickets}, ${fw.overs} overs`, about: out1.length === 1 ? out1[0].id ?? "?" : "?" });

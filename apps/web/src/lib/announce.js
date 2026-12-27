@@ -115,3 +115,10 @@ export function freshnessWords({ at = null, status = null, held = null } = {}, n
   return [at != null ? `Updated ${agoShort(now - at)}` : null, status || null, held ? `Held ${held}` : null]
     .filter(Boolean).join(" · ");
 }
+
+/**
+ * The last wicket in the scorecard's words, without a label: "R Naidoo c Smith
+ * b Jones 34 (25)". One wording for the board's row and the smart line.
+ * @param {{name: string, dismissal: string, runs?: number, balls?: number | null}} w
+ */
+export const lastWicketWords = (w) => `${w.name} ${w.dismissal} ${w.runs ?? 0}${w.balls != null ? ` (${w.balls})` : ""}`;

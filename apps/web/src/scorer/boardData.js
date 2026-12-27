@@ -1,4 +1,4 @@
-import { hitForNone, isLegal, isMaiden, overEnded, overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
+import { DISMISSAL, hitForNone, isLegal, isMaiden, overEnded, overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
 import { RR, fmtOv, isOut } from "./format.js";
 import { superOverBlock } from "../lib/superOver.js";
 import { parWords } from "../lib/par.js";
@@ -157,6 +157,13 @@ export function rainLine(inn, target = null) {
  * @returns {{name: string, dismissal: string, runs: number, balls: number | null} | undefined}
  */
 export function lastWicketOf(inn) {
+  const who = lastOut(inn)?.who;
+  if (!who || !who.dismissal) return undefined;
+  return { name: who.name, dismissal: who.dismissal, runs: who.runs ?? 0, balls: who.balls ?? null };
+}
+
+/** The batter of the last wicket, by reference, and the ball it fell on (none: retired out, timed out). @param {any} inn */
+function lastOut(inn) {
   const fow = inn?.fow ?? [];
   const last = fow[fow.length - 1];
   if (!last) return undefined;
@@ -171,13 +178,35 @@ export function lastWicketOf(inn) {
   const nbw = inn.nonBallWickets ?? [];
   const offBall = nbw.length ? byId(nbw[nbw.length - 1].batter) : undefined;
   const ballFits = onBall?.name === last.batsman && (last.overs == null || ballsThen == null || fmtOv(ballsThen) === last.overs);
-  let who = ballFits ? onBall : offBall?.name === last.batsman ? offBall : undefined;
-  if (!who) {
-    const named = out.filter((b) => b.name === last.batsman);
-    who = named.length === 1 ? named[0] : undefined;
-  }
-  if (!who || !who.dismissal) return undefined;
-  return { name: who.name, dismissal: who.dismissal, runs: who.runs ?? 0, balls: who.balls ?? null };
+  if (ballFits) return { who: onBall, ball: log[k] };
+  if (offBall?.name === last.batsman) return { who: offBall, ball: null, how: nbw[nbw.length - 1].dismissal };
+  const named = out.filter((b) => b.name === last.batsman);
+  // Found by name alone (the fall's overs are written "4.6", the count's "5"): his ball, where the log's last wicket is his.
+  return named.length === 1 ? { who: named[0], ball: named[0] === onBall ? log[k] : null } : undefined;
+}
+
+/**
+ * THE WICKET (TV_GRAPHICS §10): the batter just out, and the place on the
+ * board he keeps until the next one is named. The total and the wickets have
+ * already moved; he stays where he stood for that ball (0 the striker's
+ * place, 1 the other), greyed, with his final figures, and the batter still
+ * in does not move, though the ends changed with the over.
+ *
+ * Nobody while both ends are filled or both empty, once the innings is over,
+ * when the wicket was a batter who never reached the crease (timed out), or
+ * when the end emptied since for a retirement: that end is nobody's to draw,
+ * and a retirement is never said (SCRBRD-133 D8).
+ * @param {any} inn  a folded innings
+ * @returns {{who: any, slot: 0 | 1} | null}
+ */
+export function walkingOff(inn) {
+  if (!inn || inn.complete || (inn.striker == null) === (inn.nonStriker == null)) return null;
+  const last = lastOut(inn);
+  if (!last || last.how === DISMISSAL.TIMED_OUT || last.who.id === (inn.striker ?? inn.nonStriker)) return null;
+  const left = (inn.retirements ?? []).at(-1);
+  if (left && !left.out && left.wickets === inn.wickets) return null;
+  const struck = last.ball ? last.ball.strikerId === last.who.id : inn.striker == null;
+  return { who: last.who, slot: struck ? 0 : 1 };
 }
 // ── end CRI-1.1 ──
 
@@ -233,11 +262,15 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   const cp = inn.curPartner;
   // An innings that is closed has nobody on strike and no stand being made, on whichever screen still shows it.
   const partnership = st && ns && cp && !inn.complete ? { runs: cp.runs, balls: cp.balls } : undefined;
+  // THE WICKET (TV_GRAPHICS §10): the batter just out keeps his place, greyed, until the next one is named.
+  const gone = walkingOff(inn);
+  const pair = !gone ? [st, ns] : gone.slot === 0 ? [gone.who, st ?? ns] : [st ?? ns, gone.who];
   return {
     team: inn.battingTeam, total: inn.runs, wickets: inn.wickets, overs: fmtOv(inn.balls), sub, state,
     // The id travels so a screen can key a row by the boy, not his name: two
     // batters shown by position are both "Batter" (PUBLIC_BY_TERMS §2.5).
-    batters: [st, ns].filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker && !inn.complete })),
+    batters: pair.filter(Boolean).map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, onStrike: b.id === inn.striker && !inn.complete,
+      ...(b === gone?.who ? { out: true } : {}) })),
     partnership,
     bowler: bw ? { name: bw.name, wickets: bw.wickets, runs: bw.runs, overs: fmtOv(bw.balls), ...(inn.bowler == null && over.bowler != null ? { resting: true } : {}) } : undefined,
     thisOver: over.marks, toCome: over.toCome, lastOver: over.last,

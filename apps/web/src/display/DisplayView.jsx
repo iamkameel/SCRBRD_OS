@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { T, GLOBAL_CSS } from "../design/tokens.js";
-import { Figure, INSIGHT_MS } from "../ui/board.jsx";
+import { Figure, useTurn } from "../ui/board.jsx";
 import { aboutWhom, boardInsights } from "../scorer/signals.js";
 import { teamOf, fieldingTeamOf, sidesOf, sideOfTeam } from "../lib/matchCentre.js";
 import { cardModel } from "../lib/matchCard.js";
 import { MomentMark, OverSummary } from "../views/matchcentre/spectator.jsx";
 import { boardTags } from "../lib/moments.js";
 import { useArrivals, useMoments, useTicker } from "../views/matchcentre/live.js";
-import { DAYLIGHT_DIM, bandOf, boardOf, clockAt, displayState, parOf, trackOf } from "./data.js";
+import { DAYLIGHT_DIM, bandOf, boardOf, clockAt, displayState, holdPages, parOf, sideSectors, trackOf } from "./data.js";
 import { RateTrack } from "../ui/parTrack.jsx";
 import { estimateLine } from "../lib/par.js";
 import { standingOf } from "../lib/superOver.js";
 import { Chips, DisplayPanel } from "./panels.jsx";
-import { useRotation } from "./Rotation.jsx";
+import { useHoldPage, useRotation } from "./Rotation.jsx";
 import { FOW_MS } from "./rotation.js";
 
 /**
@@ -132,6 +132,24 @@ li.dv-share{grid-template-columns:3ch minmax(40px,1fr) max-content minmax(0,1.4f
 .dv-table th,.dv-table td{text-align:right;padding:max(2px,0.4vmin) max(6px,1.2vmin);border-top:var(--dv-rule-w) solid var(--dv-rule);font-weight:400}
 .dv-table th[scope="row"],.dv-table thead th:first-child{text-align:left;font-family:${T.type.body};font-weight:600}
 .dv-table thead th{color:var(--dv-dim);border-top:none}
+.dv-bowlers tbody tr{color:var(--dv-dim)}
+.dv-bowlers tbody tr[data-now="true"]{color:var(--dv-figure)}
+.dv-bowlers tr[data-now="true"] .dv-mark{color:var(--dv-lime)}
+.dv-bowlers .dv-w{font-weight:600}
+.dv-target{font-size:max(18px,4.4vmin)}
+.dv-fell{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(5,auto);grid-template-columns:1fr 1fr;gap:max(2px,0.4vmin) max(12px,3vmin)}
+.dv-fell li{display:grid;grid-template-columns:2ch 6ch 8ch minmax(0,1fr);gap:max(6px,1.2vmin);align-items:baseline;border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(2px,0.4vmin)}
+.dv-fell .dv-name{overflow-wrap:anywhere}
+.dv-summary{gap:max(4px,0.8vmin)!important}
+.dv-sum{display:grid;gap:max(2px,0.4vmin)}
+.dv-sumhead{display:flex;justify-content:space-between;align-items:baseline;gap:max(8px,2vmin);margin:0;font-size:max(14px,3.2vmin);line-height:1.2;font-weight:400;border-bottom:var(--dv-rule-w) solid var(--dv-rule)}
+.dv-sumov{font-size:max(12px,2.4vmin)}
+.dv-sum .dv-list{gap:0}
+.dv-sumline{color:var(--dv-lime);font-family:${T.type.body};font-weight:600}
+.dv-areas{flex:1 1 auto;min-height:0;display:flex;justify-content:space-around;gap:max(12px,3vmin)}
+.dv-area{margin:0;min-height:0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:max(4px,0.8vmin)}
+.dv-area figcaption{flex-shrink:0;display:grid;justify-items:center;text-align:center}
+.dv-wheel{flex:1 1 auto;min-height:48px;max-height:30vmin;aspect-ratio:1}
 .dv-fact{display:grid;gap:max(2px,0.4vmin)}
 .dv-factrow{display:flex;justify-content:space-between;gap:max(8px,1.6vmin)}
 .dv-dl{margin:0;display:grid;gap:max(4px,0.8vmin)}
@@ -151,23 +169,21 @@ li.dv-share{grid-template-columns:3ch minmax(40px,1fr) max-content minmax(0,1.4f
   .dv-top{flex-direction:column;align-items:flex-start}
   .dv-batters{flex-direction:column;align-items:flex-start}
   .dv-grid2{grid-template-columns:1fr}
+  .dv-fell{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:1fr}
+  .dv-sum .dv-grid2{grid-template-columns:1fr 1fr}
   li.dv-share{grid-template-columns:3ch minmax(40px,1fr) max-content}
   li.dv-share .dv-name{grid-column:1 / -1}
 }
 `;
 
 /** The Tier 2 line, taking its 8 s turn — with no pause button: nothing on the ground display is pressed. */
-function DisplayInsight({ lines, paused }) {
-  const [turn, setTurn] = useState(0);
+function DisplayInsight({ lines, paused, hush = false }) {
+  const turn = useTurn(lines, paused);
   const n = lines.length;
-  useEffect(() => {
-    if (n < 2 || paused) return undefined;
-    const t = setInterval(() => setTurn((x) => x + 1), INSIGHT_MS);
-    return () => clearInterval(t);
-  }, [n, paused]);
   if (!n) return null;
   const at = turn % n;
-  return <p key={at} className={`dv-insight${n > 1 ? " os-insight-in" : ""}`} data-testid="display-insight">{lines[at]}</p>;
+  // A card is standing on the board: the line keeps its place and says nothing (TV_GRAPHICS §2).
+  return <p key={at} className={`dv-insight${n > 1 ? " os-insight-in" : ""}`} data-testid="display-insight" style={hush ? { visibility: "hidden" } : undefined}>{lines[at]}</p>;
 }
 
 /**
@@ -191,7 +207,7 @@ function SidesTitle({ match, batting = null, tp }) {
 }
 
 /** The Board band (§2.2 B): both sides, then total, overs, the second line, the pair, the stand, the bowler, this over. */
-function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, announce, tp, par, card, tags = [] }) {
+function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, announce, tp, par, card, tags = [], innings = null }) {
   const props = boardOf(state, par);
   if (!props) {
     // Before the first ball (slice 23): both sides large, where the match stands in the card's own words — "Starts
@@ -221,7 +237,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
   const sentence = !how ? card.sentence.text : card.sentence.state === "stopped" ? "Play stopped" : null;
   return (
     <div className="dv-board" data-testid="display-board" aria-label={`Scoreboard: ${side.full}, ${props.total} for ${props.wickets}, ${props.overs} overs`}>
-      <MomentMark moment={moment} big announce={announce}/>
+      <MomentMark moment={moment} big announce={announce} innings={innings}/>
       <SidesTitle match={match} batting={sideOfTeam(match, state.inn)} tp={tp}/>
       {/* The status sentence, exactly the public page's (public/reads.js storyCard()). A chase or a lead is said beside
           the total, in the scoreboard's words (TV_GRAPHICS §9), and not here too: of those only "Play stopped" is left. */}
@@ -264,9 +280,10 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
               which swaps on every change of strike and turns both figures
               over (PUBLIC_BY_TERMS §2.5; the public display alike). */}
           {props.batters.map((b, i) => (
-            <span key={b.id ?? i} className="dv-batter" data-testid="display-batter" data-on-strike={!marked || b.onStrike ? "true" : "false"}>
+            <span key={b.id ?? i} className="dv-batter" data-testid="display-batter" data-on-strike={!b.out && (!marked || b.onStrike) ? "true" : "false"} data-out={b.out || undefined}>
               <span className="dv-mark" aria-hidden="true">●</span>
               {b.onStrike && <span className="sr-only">on strike: </span>}
+              {b.out && <span className="sr-only">out: </span>}
               <span className="dv-name">{b.name}</span> <Figure value={b.runs ?? 0}/><span className="dv-dim"> ({b.balls})</span>
             </span>
           ))}
@@ -289,7 +306,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
           </span>
         </div>
       )}
-      {insight.length > 0 && <DisplayInsight lines={insight} paused={paused}/>}
+      {insight.length > 0 && <DisplayInsight lines={insight} paused={paused} hush={!!moment && moment.size !== "beat"}/>}
       <OverSummary item={overSummary} big announce={announce}/>
     </div>
   );
@@ -313,11 +330,13 @@ const GAP = 6;
  * @param {(() => void) | null} [p.onClose]  the signed-in big screen's way out; none on the ground display
  * @param {boolean} [p.paused]     the signed-in big screen's Space
  * @param {any} [p.par]            the par report (GET …/par, G2), or null
+ * @param {any[] | null} [p.sectors]  the whole side's runs by area, as the server sums them (/display: the public
+ *                                 page's /shots read); none signed in, where the fold has them
  * @param {any} [p.card]           the match card's model (lib/matchCard.js cardModel()) — on /display the public
  *                                 page's own (public/reads.js storyCard()), so the sentence is its; else made here
  */
 export function DisplayView({ match, events, fold, innings, result, settled, commentary, ready, settings, status = {}, onClose = null, paused = false,
-                              par = null, card = null }) {
+                              par = null, card = null, sectors = null }) {
   const state = useMemo(() => displayState({ match, innings, settled }), [match, innings, settled]);
   const said = useMemo(() => card ?? cardModel({ match, fold: innings?.length ? { innings, conditions: fold?.conditions } : null, resultSaid: result }),
     [card, match, innings, fold, result]);
@@ -331,6 +350,11 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
   const { moment, overSummary } = useMoments(feed, ready, innings, (inn) => teamOf(match, inn).short);
   const shownRuns = useTicker(state.inn?.runs, `${match.id}:${state.index}`);
   const { panel, interrupt } = useRotation({ available: state.available, hold: state.hold, dwell: settings.dwell, paused: paused || !!status.sleeping });
+  // The whole side's runs by area (L7): the server's sum on the ground display, the same sum over the fold signed in.
+  const areas = useMemo(() => sectors ?? sideSectors(state.played), [sectors, state.played]);
+  // A hold's pages (the innings break, the result), a dwell each.
+  const pages = useMemo(() => holdPages(panel === state.hold ? state.hold : null, { match, played: state.played, sectors: areas }), [panel, state.hold, state.played, match, areas]);
+  const page = pages[useHoldPage({ hold: pages.length ? state.hold : null, pages: pages.length, dwell: settings.dwell, paused: paused || !!status.sleeping })] ?? null;
 
   // A wicket cuts to its fall for eight seconds, then the cycle resumes
   // where it was (§2.4). A gap — the TV asleep — interrupts nothing.
@@ -350,7 +374,7 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
   const announce = !!onClose;   // the ground display has no reader; the signed-in big screen's moments are said, as before
   return (
     <div className="dv-root" data-testid={onClose ? "mc-bigscreen" : "display"} data-public={onClose ? "false" : "true"}
-      data-panel={panel ?? "none"} data-hold={state.hold ?? ""} data-theme-display={settings.theme} data-dwell={settings.dwell}
+      data-panel={panel ?? "none"} data-page={page ?? ""} data-hold={state.hold ?? ""} data-theme-display={settings.theme} data-dwell={settings.dwell}
       data-sleeping={status.sleeping ? "true" : "false"} data-stale={status.stale ? "true" : "false"} data-paused={paused ? "true" : "false"}
       {...(onClose ? { role: "dialog", "aria-modal": "true", "aria-label": "Big screen: the scoreboard" } : { role: "main", "aria-label": "Ground display" })}
       style={vars}>
@@ -358,12 +382,12 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
       {onClose && <ExitButton onClose={onClose}/>}
       <DisplayBoard match={match} state={state} shownRuns={shownRuns} moment={status.sleeping ? null : moment} tags={boardTags(state.inn, commentary, state.index)}
         overSummary={status.sleeping ? null : overSummary} paused={paused || !!status.sleeping} announce={announce}
-        tp={onClose ? "mc-bigscreen" : "display"} par={pressure} card={said}/>
+        tp={onClose ? "mc-bigscreen" : "display"} par={pressure} card={said} innings={innings}/>
       <div className="dv-panel" data-testid="display-panel">
         {panel && (
-          <div key={panel} className="os-panel-in">
-            <DisplayPanel panel={panel} match={match} played={state.played} inn={state.inn} index={state.index}
-              events={events} fold={fold} result={result} commentary={commentary} par={par}/>
+          <div key={page ?? panel} className="os-panel-in">
+            <DisplayPanel panel={panel} page={page} match={match} played={state.played} inn={state.inn} index={state.index}
+              events={events} fold={fold} result={result} commentary={commentary} par={par} sectors={areas} state={boardOf(state)?.state ?? null}/>
           </div>
         )}
       </div>
