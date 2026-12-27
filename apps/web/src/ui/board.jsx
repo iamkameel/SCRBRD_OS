@@ -47,7 +47,7 @@ import { freshnessWords, lastWicketWords } from "../lib/announce.js";
  *   insight     Tier 2: lines that take turns, every 8 s ("D Erasmus needs 4
  *               for fifty"). SPECTATOR SCREENS ONLY — never the pad, where a
  *               line that changes by itself pulls the scorer's eye off the ball
- *   hush        a card stands on the board: the insight says nothing meanwhile
+ *   hushed      a card stands on the board: the insight says nothing meanwhile
  *   size        "pad" (the total at figure.board) or "card" (figure.lg)
  *   compact     the scorer's pad: 4px less above and below, and above the
  *               batters, so the pad's keys stay above the bottom bar on a
@@ -253,11 +253,11 @@ export function useTurn(lines, still = false) {
  * (WCAG 2.2.2), 44px, labelled for what it will do; and it is not a live
  * region, so a screen reader is not interrupted every 8 s. Under reduced
  * motion the new line cuts in rather than slides (GLOBAL_CSS). One line does
- * not rotate and needs no button. `hush`: a card is standing on the board, and
+ * not rotate and needs no button. `hushed`: a card is standing on the board, and
  * two things never talk at once (TV_GRAPHICS §2): the line keeps its place and
  * says nothing until the card has gone.
  */
-export function Insight({ lines = [], testid = "board-insight", hush = false }) {
+export function Insight({ lines = [], testid = "board-insight", hushed = false }) {
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const turn = useTurn(lines, paused || held);
@@ -274,7 +274,7 @@ export function Insight({ lines = [], testid = "board-insight", hush = false }) 
       style={{ display: "flex", alignItems: "center", gap: T.space.sm, borderTop: `1px solid ${B.rule}`,
         marginTop: T.space.sm, paddingTop: T.space.sm, minHeight: rotating ? "44px" : undefined }}>
       <p key={at} className={rotating ? "os-insight-in" : undefined} data-testid={`${testid}-line`}
-        style={{ flex: 1, minWidth: 0, margin: 0, fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.35, color: B.figure, visibility: hush ? "hidden" : undefined }}>
+        style={{ flex: 1, minWidth: 0, margin: 0, fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.35, color: B.figure, visibility: hushed ? "hidden" : undefined }}>
         <span className="sr-only">{rotating ? `Insight ${at + 1} of ${n}: ` : "Insight: "}</span>
         {lines[at]}
       </p>
@@ -342,7 +342,7 @@ export function SubLine({ text, state = null, size = "16px", testid = "board-sta
 }
 
 export function Board({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, insight, compact = false,
-  size = "pad", testid = "board", extra = null, lastWicket, updated, estimate = null, tags = [], hush = false }) {
+  size = "pad", testid = "board", extra = null, lastWicket, updated, estimate = null, tags = [], hushed = false }) {
   // On the pad the total is figure.board, 56 on a phone and 72 on a tablet;
   // the size comes from `.os-board-total` because an inline style cannot say
   // "from 768px". On a card it is figure.lg.
@@ -474,7 +474,7 @@ export function Board({ team, total, wickets, overs, sub, state = null, batters 
         </div>
       )}
 
-      {lines.length > 0 && <Insight lines={lines} testid={`${testid}-insight`} hush={hush}/>}
+      {lines.length > 0 && <Insight lines={lines} testid={`${testid}-insight`} hushed={hushed}/>}
     </section>
   );
 }

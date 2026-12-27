@@ -56,7 +56,9 @@
  *      (group 5: the batter out greyed in his place until the next is named,
  *      who takes it); a person's three cards, out, in and a new bowler, one
  *      layout, by position where the rule says so, clear of the total, the
- *      smart line quiet under them.
+ *      smart line quiet under them; one table for the bowlers (group 5); the
+ *      innings break's pages (how it was built, how the wickets fell), the
+ *      match summary and the whole side's runs by area (group 13).
  *  10. EXPERIENCE_PASS Slice 2 (Q18, Q19), signed in: the Match Centre links
  *      the ground display for a fixture Hilton has published and for none it
  *      has withdrawn, and its Share hands over the public page's link where
@@ -416,6 +418,14 @@ try {
     ok(`a pair in: the cycle shows all three (${before.join(" → ")})`, ["partnership", "overs", "bowling"].every((p) => before.includes(p)));
     // Hold the cycle on bowling, the third, with a long dwell, then the wicket.
     ok("the cycle reaches bowling", await until(v.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "bowling", 10000));
+    // ONE TABLE FOR THE BOWLERS (TV_GRAPHICS §10): K[0] bowled the first over (9 off it), K[1] is two balls into the second (1 off them).
+    const bowl = await v.page.$$eval('[data-testid="display-panel-bowling"] tbody tr', (/** @type {Element[]} */ trs) => trs.map((tr) => ({ now: tr.getAttribute("data-now") === "true",
+      cells: [...tr.children].map((c) => (c.textContent ?? "").replace(/●|bowling now: /g, "").trim()).join(" "), colour: getComputedStyle(tr).color,
+      mark: getComputedStyle(/** @type {Element} */ (tr.querySelector(".dv-mark"))).color })));
+    ok(`the bowlers are one table, in the order they came on, by position (${JSON.stringify(bowl.map((b) => b.cells))})`, bowl.length === 2
+       && bowl[0].cells === "Bowler 1.0 0 8 0 8.00" && bowl[1].cells === "Bowler 0.2 0 1 0 3.00" && (await v.page.locator('[data-testid="display-panel-bowling"] table').count()) === 1);
+    ok("...the one bowling now is lit, with the board's lime mark; the other dim", !bowl[0].now && bowl[1].now && bowl[0].colour !== bowl[1].colour && bowl[0].mark !== bowl[1].mark, JSON.stringify(bowl));
+    if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-bowlers-1920x1080.png` });
     await v.page.evaluate(() => { /** @type {any} */ (window).__SCRBRD_DISPLAY_DWELL_MS__ = 600000; });
     // THE WICKET (TV_GRAPHICS §10): each batter's box, as drawn: is he out, is he on strike, and his words without the marks.
     const boxes = () => v.page.$$eval('[data-testid="display-batter"]', (/** @type {Element[]} */ els) => els.map((e) => ({ out: e.getAttribute("data-out") === "true",
@@ -540,8 +550,15 @@ try {
     await until(b.page, () => !!document.querySelector('[data-testid="display-panel-break"]'));
     const seenB = await watch(b.page, 5000);
     ok(`the innings break holds through five dwells (${seenB.join(" → ")})`, seenB.join() === "break");
+    // TV_GRAPHICS §10: the break turns through its pages a dwell each. The first: the target, how the innings was built, the top scorers.
+    await until(b.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-page") === "break", 6000);
     const words = await tid(b.page, "display-panel-break").innerText().catch(() => "");
-    ok("...the chase's target in words and the four facts", /Kearsney College 1XI need \d+ to win from 10 overs/.test(words) && /Top scorers/i.test(words) && /Best bowling/i.test(words), words);
+    ok("...the chase's target in words, the top scorers and the best bowling", /Kearsney College 1XI need \d+ to win from 10 overs/.test(words) && /Top scorers/i.test(words) && /Best bowling/i.test(words), words);
+    // Ten overs of singles: the opening overs 1-3 (18), the middle 4-8 (30), the last 9-10 (12), each at six an over (phases.mjs phasesFor(10)).
+    const built = await b.page.$$eval('[data-testid="display-break-built"] tbody tr', (/** @type {Element[]} */ trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent).join(" ")));
+    ok(`...and how it was built: opening, middle and last overs (${built.join(" | ")})`, built.join(" | ") === "Opening overs 1-3 18 0 6.00 | Middle overs 4-8 30 0 6.00 | Last overs 9-10 12 0 6.00");
+    ok("...no wicket fell, so there is no page of them: the summary is next", await until(b.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-page") === "summary", 6000)
+       && !(await watch(b.page, 2500)).some((p) => p !== "break"));
     await b.ctx.close();
     const r = await tv(`/display/${FT.id}`, { hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1000 } });
     await until(r.page, () => !!document.querySelector('[data-testid="display-panel-result"]'));
@@ -1121,7 +1138,7 @@ try {
       const nb = await card(v.page, "new_bowler");
       ok(`${w}: a bowler comes on: his card, by position, "Into the attack", no rows before he has bowled (${JSON.stringify(nb)})`, nb?.person && nb.title === "New bowler" && nb.name === "Bowler"
          && /Into the attack/.test(nb.text) && nb.rows.length === 0 && leaks(nb.text).length === 0);
-      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-card-bowler-${w}x${h}.png` });
+      if (SHOTS) { await sleep(700); await v.page.screenshot({ path: `${SHOTS}/display-card-bowler-${w}x${h}.png` }); }
       await until(v.page, () => !document.querySelector('[data-testid="mc-moment"]'), 8000);
       await writeEvents(q, C.id, [C.at(ball({ value: 0 }), 0), C.at(ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled" }), 0)], await lastSeq(C.id));
       const out = await card(v.page, "wicket");
@@ -1130,21 +1147,105 @@ try {
          && out.rows.join("|") === "Runs 5|Balls 4|Fours 1|Sixes 0|Strike rate 125.0" && leaks(out.text).length === 0);
       ok(`${w}: ...clear of the total, inside the screen, nothing under 12px`, out?.clear && out.inside && out.small === 0, JSON.stringify(out));
       ok(`${w}: ...and the smart line says nothing while the card stands`, out?.lineHushed !== false, JSON.stringify(out));
-      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-card-out-${w}x${h}.png` });
+      if (SHOTS) { await sleep(700); await v.page.screenshot({ path: `${SHOTS}/display-card-out-${w}x${h}.png` }); }
       const t0 = Date.now();
-      ok(`${w}: ...gone after about six seconds`, await until(v.page, () => !document.querySelector('[data-testid="mc-moment"]'), 9000) && Date.now() - t0 > 3000, String(Date.now() - t0));
+      ok(`${w}: ...gone after about six seconds`, await until(v.page, () => !document.querySelector('[data-testid="mc-moment"]'), 9000) && Date.now() - t0 > (SHOTS ? 2300 : 3000), String(Date.now() - t0));
       ok(`${w}: the line speaks again: the wicket in the scorecard's words, by position`, await until(v.page, () => { const l = document.querySelector('[data-testid="display-insight"]');
         return !!l && getComputedStyle(l).visibility !== "hidden" && /^Batter b Bowler 5 \(4\)$/.test(l.textContent ?? ""); }, 8000), await tid(v.page, "display-insight").innerText().catch(() => ""));
       await writeEvents(q, C.id, [C.at(batters({ striker: H[2].id }), 0)], await lastSeq(C.id));
       const inb = await card(v.page, "new_batter");
       ok(`${w}: the next batter is named: his card, this match alone: his place in the order (${JSON.stringify(inb)})`, inb?.person && inb.title === "New batter" && inb.name === "Batter"
          && /In at No\. 3/.test(inb.text) && inb.rows.length === 0 && !/\b(age|average|career|season|matches)\b/i.test(inb.text) && inb.clear && inb.small === 0);
-      if (SHOTS) await v.page.screenshot({ path: `${SHOTS}/display-card-in-${w}x${h}.png` });
+      if (SHOTS) { await sleep(700); await v.page.screenshot({ path: `${SHOTS}/display-card-in-${w}x${h}.png` }); }
       const all = await people(v.page);
       ok(`${w}: three cards, one each, no child's photograph on any (${all.map((/** @type {any} */ c) => c.kind).join()})`, all.map((/** @type {any} */ c) => c.kind).join() === "new_bowler,wicket,new_batter"
          && (await v.page.locator('[data-testid="mc-moment"] img').count()) === 0);
       ok(`${w}: no console errors (the cards)`, v.errors.length === 0, v.errors.join(" | "));
       await v.ctx.close();
+    }
+  }
+
+  group("13. TV graphics: the innings break's pages, the match summary and the side's runs by area (TV_GRAPHICS §10)");
+  {
+    const pageIs = (/** @type {any} */ page, /** @type {string} */ name, ms = 8000) => until(page, (/** @type {string} */ n) => document.querySelector('[data-testid="display"]')?.getAttribute("data-page") === n, ms, name);
+    /** Does the panel's page lie inside the panel (nothing cut off), and inside the screen's width? */
+    const fits = (/** @type {any} */ page) => page.evaluate(() => {
+      const box = /** @type {Element} */ (document.querySelector('[data-testid="display-panel"]')).getBoundingClientRect();
+      const last = [...document.querySelectorAll('[data-testid="display-panel"] section *')].filter((e) => e.children.length === 0 && (e.textContent ?? "").trim());
+      const low = Math.max(0, ...last.map((e) => e.getBoundingClientRect().bottom));
+      return { ok: low <= box.bottom + 1 && document.documentElement.scrollWidth <= innerWidth, low: Math.round(low), bottom: Math.round(box.bottom) };
+    });
+    // BRW: Hilton's ten overs with two wickets. Over 1: 1, bowled (1/1 at 0.2), the next in, 4, 0, 0, 1; then singles; over 3 begins with a wicket (12/2 at 2.1).
+    const wicketInnings = (/** @type {any} */ at) => {
+      const all = [...open0(at), at(ball({ value: 1 }), 0), at(ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled" }), 0), at(batters({ striker: H[2].id }), 0),
+        ...[4, 0, 0, 1].map((v) => at(ball({ value: v, ...(v === 4 ? { seg: 8 } : {}) }), 0))];
+      for (let o = 1; o < 10; o++) {
+        all.push(at(bowler({ bowler: K[o % 2].id }), 0));
+        if (o === 2) all.push(at(ball({ type: BALL_TYPE.WICKET, value: 0, dismissal: "bowled" }), 0), at(batters({ striker: H[3].id }), 0));
+        for (let b = o === 2 ? 1 : 0; b < 6; b++) all.push(at(ball({ value: 1, ...(o === 1 ? { seg: 3 } : {}) }), 0));
+      }
+      return [...all, at(sealInnings(deriveInnings(all), "overs"), 0)];
+    };
+    const BRW = await fixture("live", (at) => wicketInnings(at));
+    // FTW: the same first innings, and Kearsney get there in sixes: play has decided it.
+    const FTW = await fixture("live", (at) => {
+      const first = wicketInnings(at);
+      const need = deriveInnings(first.filter((e) => e.kind !== "innings_end")).runs + 1;
+      const chase = [at(inningsStart({ battingTeam: "Kearsney College 1XI", bowlingTeam: "1XI", teamKey: "Kearsney College 1XI", bowlingTeamKey: "1XI",
+        squad: K, bowlingSquad: H, overs: 10, target: need }), 1), at(batters({ striker: K[0].id, nonStriker: K[1].id }), 1), at(bowler({ bowler: H[0].id }), 1)];
+      for (let got = 0, legal = 0; got < need; got += 6, legal++) {
+        if (legal && legal % 6 === 0) chase.push(at(bowler({ bowler: H[(legal / 6) % 2].id }), 1));
+        chase.push(at(ball({ value: 6 }), 1));
+      }
+      return [...first, ...chase];
+    });
+    // 1 + 4 + 1 in the first over, 6 in the second, 5 in the third, 6 in each of the other seven: 59 for 2.
+    for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+      const b = await tv(`/display/${BRW.id}`, { width: w, height: h, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 2500 } });
+      ok(`${w}: the break's first page: how it was built, above the top scorers`, await pageIs(b.page, "break") && await until(b.page, () => !!document.querySelector('[data-testid="display-break-built"]'), 4000));
+      const built = await b.page.$$eval('[data-testid="display-break-built"] tbody tr', (/** @type {Element[]} */ trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent).join(" ")));
+      ok(`${w}: ...opening, middle and last overs, their runs and the wickets in each (${built.join(" | ")})`, built.join(" | ") === "Opening overs 1-3 17 2 5.67 | Middle overs 4-8 30 0 6.00 | Last overs 9-10 12 0 6.00");
+      ok(`${w}: ...all of it inside the panel (${JSON.stringify(await fits(b.page))})`, (await fits(b.page)).ok);
+      if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/display-break-built-${w}x${h}.png` });
+      ok(`${w}: then how the wickets fell`, await pageIs(b.page, "fell"));
+      const fell = await b.page.$$eval('[data-testid="display-break-fell"] li', (/** @type {Element[]} */ ls) => ls.map((l) => ({ fell: l.getAttribute("data-fell") === "true", text: (l.textContent ?? "").replace(/\s+/g, " ").trim() })));
+      ok(`${w}: ...all of them, by over, in ten places; by position, with the score at each (${JSON.stringify(fell.slice(0, 3))})`, fell.length === 10 && fell.filter((f) => f.fell).length === 2
+         && /^11\/10\.2 ovBatter$/.test(fell[0].text) && /^212\/22\.1 ovBatter$/.test(fell[1].text) && fell.slice(2).every((f) => !f.fell));
+      ok(`${w}: ...the target still at its head, nothing cut off, nothing under 12px`, /need 60 to win from 10 overs/.test(await tid(b.page, "display-panel-break").innerText()) && (await fits(b.page)).ok
+         && (await smallText(b.page)).length === 0, JSON.stringify([await fits(b.page), await smallText(b.page)]));
+      if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/display-break-fell-${w}x${h}.png` });
+      ok(`${w}: then the match summary`, await pageIs(b.page, "summary"));
+      const sum = await tid(b.page, "display-panel-summary").innerText().catch(() => "");
+      ok(`${w}: ...the innings so far, its batters beside its bowlers, and the target as its line (${sum.replace(/\s+/g, " ").slice(0, 160)})`, /Hilton College 1XI\s+59\/2/.test(sum) && /need 60 to win/.test(sum)
+         && (await b.page.locator('[data-testid="display-summary-batters"] li').count()) === 4 && (await b.page.locator('[data-testid="display-summary-bowlers"] li').count()) === 2 && leaks(sum).length === 0);
+      ok(`${w}: ...the break still holds, and its first page comes round again`, (await panelOf(b.page)) === "break" && await pageIs(b.page, "break"));
+      ok(`${w}: no console errors (the break)`, b.errors.length === 0, b.errors.join(" | "));
+      await b.ctx.close();
+
+      const r = await tv(`/display/${FTW.id}`, { width: w, height: h, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 2500 } });
+      ok(`${w}: full time: the result first`, await pageIs(r.page, "result") && await until(r.page, () => !!document.querySelector('[data-testid="display-result-words"]'), 4000));
+      ok(`${w}: then the match summary`, await pageIs(r.page, "summary"));
+      const inns = await r.page.$$eval('[data-testid="display-summary-innings"]', (/** @type {Element[]} */ els) => els.map((e) => ({
+        head: (e.querySelector("h2")?.textContent ?? "").replace(/\s+/g, " "), bat: e.querySelectorAll('[data-testid="display-summary-batters"] li').length,
+        bowl: e.querySelectorAll('[data-testid="display-summary-bowlers"] li').length, first: (e.querySelector('[data-testid="display-summary-batters"] li')?.textContent ?? "").replace(/\s+/g, " ") })));
+      ok(`${w}: ...both innings, one under the other, four batters and four bowlers at most (${JSON.stringify(inns)})`, inns.length === 2 && /^Hilton College 1XI59\/2 \(10\)$/.test(inns[0].head)
+         && /^Kearsney College 1XI60\/0 \(1\.4\)$/.test(inns[1].head) && inns.every((x) => x.bat >= 1 && x.bat <= 4 && x.bowl >= 1 && x.bowl <= 4));
+      ok(`${w}: ...a batter not out has his star, and is shown by position`, /^Batter\d+\* not out \(\d+\)$/.test(inns[1].first), inns[1].first);
+      ok(`${w}: ...one line on the state of the match: the result`, /won by 10 wickets/.test(await tid(r.page, "display-summary-line").innerText().catch(() => "")));
+      ok(`${w}: ...inside the panel, nothing under 12px, no name the rule forbids (${JSON.stringify(await fits(r.page))})`, (await fits(r.page)).ok && (await smallText(r.page)).length === 0
+         && leaks(await text(r.page)).length === 0);
+      if (SHOTS) await r.page.screenshot({ path: `${SHOTS}/display-summary-${w}x${h}.png` });
+      ok(`${w}: then the whole side's runs by area`, await pageIs(r.page, "areas"));
+      const areas = await r.page.$$eval('[data-testid="display-areas-side"]', (/** @type {Element[]} */ els) => els.map((e) => (e.textContent ?? "").replace(/\s+/g, " ")));
+      // A four through sector 8 and the second over's six singles through sector 3: 10 runs from 7 scoring shots.
+      ok(`${w}: ...the side's, never a pupil's: one wheel, its count in words, and nobody named (${JSON.stringify(areas)})`, areas.length === 1 && /^Hilton College 1XI10 runs from 7 scoring shots with a place$/.test(areas[0])
+         && !/Batter|Bowler/.test(await tid(r.page, "display-panel-areas").innerText()));
+      ok(`${w}: ...inside the panel (${JSON.stringify(await fits(r.page))})`, (await fits(r.page)).ok && (await smallText(r.page)).length === 0);
+      if (SHOTS) await r.page.screenshot({ path: `${SHOTS}/display-areas-${w}x${h}.png` });
+      ok(`${w}: ...the result holds throughout, and comes round again`, (await panelOf(r.page)) === "result" && await pageIs(r.page, "result"));
+      ok(`${w}: ...read from the public page's own /shots, with no token`, r.requests.some((x) => /\/api\/public\/matches\/[^/]+\/shots$/.test(x.url)) && r.requests.every((x) => x.auth == null));
+      ok(`${w}: no console errors (the result's pages)`, r.errors.length === 0, r.errors.join(" | "));
+      await r.ctx.close();
     }
   }
   void pub2;

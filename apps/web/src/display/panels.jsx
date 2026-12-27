@@ -164,7 +164,7 @@ function FallOfWicket({ inn, commentary, n }) {
  * only) above the top scorers; then how its wickets fell, all of them, by
  * over. The target stays at the head of both.
  */
-function InningsBreak({ match, played, page = "break" }) {
+function InningsBreak({ match, played, page = null }) {
   const b = breakPanel(match, played);
   if (!b) return null;
   const Fact = ({ label, children, testid }) => (
@@ -286,7 +286,7 @@ function Areas({ match, played, sectors }) {
   const a = areasPanel(match, played, sectors);
   if (!a) return null;
   return (
-    <section data-testid="display-panel-areas" aria-label="Where the runs went" className="dv-fill">
+    <section data-testid="display-panel-areas" aria-label="Where the runs went" className="dv-areasec">
       <h2 className="dv-title">Where the runs went · the whole side</h2>
       <div className="dv-areas">
         {a.sides.map((s) => (
@@ -355,7 +355,7 @@ export function DisplayPanel({ panel, page = null, match, played, inn, index, ev
     case "overs": return <OverStory inn={inn} events={events} fold={fold} n={index}/>;
     case "bowling": return <Bowling inn={inn}/>;
     case "fow": return <FallOfWicket inn={inn} commentary={commentary} n={index}/>;
-    case "break": return <InningsBreak match={match} played={played} page={page ?? "break"}/>;
+    case "break": return <InningsBreak match={match} played={played} page={page}/>;
     case "result": return <Result match={match} played={played} words={result}/>;
     case "stopped": return <Stopped inn={inn}/>;
     case "pretoss": return <PreToss match={match}/>;

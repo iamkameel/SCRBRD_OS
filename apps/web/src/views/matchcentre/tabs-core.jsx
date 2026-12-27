@@ -262,7 +262,7 @@ export function SummaryTab({ match, innings, result, commentary, overs, phone, s
         <SourcedLazy line={ballsLine(`${side.full} innings`, inn.balls ?? 0)} testid="source-line-board" after>
         <div style={{ position: "relative" }}>
           <Board {...props} total={shownRuns ?? props.total} team={phone ? side.short : side.full} size="card" testid="mc-board"
-            insight={insight.length ? insight : undefined} hush={!!moment && moment.size !== "beat"} updated={updated} estimate={estimate} tags={boardTags(inn, commentary, index)}
+            insight={insight.length ? insight : undefined} hushed={!!moment && moment.size !== "beat"} updated={updated} estimate={estimate} tags={boardTags(inn, commentary, index)}
             extra={track && !lowData ? <RateTrack track={track} testid="mc-rate-track" textStyle={{ fontFamily: T.type.body, fontSize: "13px" }}
               palette={{ line: T.board.dim, bar: T.board.lime, dot: T.board.figure, text: T.board.dim, gap: T.board.lime }}/> : null}/>
           <MomentMark moment={moment} announce={!quietMoments} innings={innings}/>

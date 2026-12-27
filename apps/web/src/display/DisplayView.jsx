@@ -136,7 +136,7 @@ li.dv-share{grid-template-columns:3ch minmax(40px,1fr) max-content minmax(0,1.4f
 .dv-bowlers tbody tr[data-now="true"]{color:var(--dv-figure)}
 .dv-bowlers tr[data-now="true"] .dv-mark{color:var(--dv-lime)}
 .dv-bowlers .dv-w{font-weight:600}
-.dv-target{font-size:max(18px,4.4vmin)}
+.dv-target{font-size:max(16px,3.6vmin);line-height:1.2}
 .dv-fell{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(5,auto);grid-template-columns:1fr 1fr;gap:max(2px,0.4vmin) max(12px,3vmin)}
 .dv-fell li{display:grid;grid-template-columns:2ch 6ch 8ch minmax(0,1fr);gap:max(6px,1.2vmin);align-items:baseline;border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(2px,0.4vmin)}
 .dv-fell .dv-name{overflow-wrap:anywhere}
@@ -144,9 +144,11 @@ li.dv-share{grid-template-columns:3ch minmax(40px,1fr) max-content minmax(0,1.4f
 .dv-sum{display:grid;gap:max(2px,0.4vmin)}
 .dv-sumhead{display:flex;justify-content:space-between;align-items:baseline;gap:max(8px,2vmin);margin:0;font-size:max(14px,3.2vmin);line-height:1.2;font-weight:400;border-bottom:var(--dv-rule-w) solid var(--dv-rule)}
 .dv-sumov{font-size:max(12px,2.4vmin)}
-.dv-sum .dv-list{gap:0}
+.dv-sum .dv-list{gap:0;align-content:start}
 .dv-sumline{color:var(--dv-lime);font-family:${T.type.body};font-weight:600}
-.dv-areas{flex:1 1 auto;min-height:0;display:flex;justify-content:space-around;gap:max(12px,3vmin)}
+.dv-panel section.dv-areasec{height:100%;display:flex;flex-direction:column}
+.dv-areasec>h2{flex-shrink:0}
+.dv-areas{flex:1 1 auto;min-height:0;display:flex;justify-content:space-around;gap:max(12px,3vmin);padding-bottom:max(2px,0.4vmin)}
 .dv-area{margin:0;min-height:0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:max(4px,0.8vmin)}
 .dv-area figcaption{flex-shrink:0;display:grid;justify-items:center;text-align:center}
 .dv-wheel{flex:1 1 auto;min-height:48px;max-height:30vmin;aspect-ratio:1}
@@ -177,13 +179,13 @@ li.dv-share{grid-template-columns:3ch minmax(40px,1fr) max-content minmax(0,1.4f
 `;
 
 /** The Tier 2 line, taking its 8 s turn — with no pause button: nothing on the ground display is pressed. */
-function DisplayInsight({ lines, paused, hush = false }) {
+function DisplayInsight({ lines, paused, hushed = false }) {
   const turn = useTurn(lines, paused);
   const n = lines.length;
   if (!n) return null;
   const at = turn % n;
   // A card is standing on the board: the line keeps its place and says nothing (TV_GRAPHICS §2).
-  return <p key={at} className={`dv-insight${n > 1 ? " os-insight-in" : ""}`} data-testid="display-insight" style={hush ? { visibility: "hidden" } : undefined}>{lines[at]}</p>;
+  return <p key={at} className={`dv-insight${n > 1 ? " os-insight-in" : ""}`} data-testid="display-insight" style={hushed ? { visibility: "hidden" } : undefined}>{lines[at]}</p>;
 }
 
 /**
@@ -306,7 +308,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
           </span>
         </div>
       )}
-      {insight.length > 0 && <DisplayInsight lines={insight} paused={paused} hush={!!moment && moment.size !== "beat"}/>}
+      {insight.length > 0 && <DisplayInsight lines={insight} paused={paused} hushed={!!moment && moment.size !== "beat"}/>}
       <OverSummary item={overSummary} big announce={announce}/>
     </div>
   );
@@ -354,7 +356,9 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
   const areas = useMemo(() => sectors ?? sideSectors(state.played), [sectors, state.played]);
   // A hold's pages (the innings break, the result), a dwell each.
   const pages = useMemo(() => holdPages(panel === state.hold ? state.hold : null, { match, played: state.played, sectors: areas }), [panel, state.hold, state.played, match, areas]);
-  const page = pages[useHoldPage({ hold: pages.length ? state.hold : null, pages: pages.length, dwell: settings.dwell, paused: paused || !!status.sleeping })] ?? null;
+  const turn = useHoldPage({ hold: pages.length ? state.hold : null, pages: pages.length, dwell: settings.dwell, paused: paused || !!status.sleeping });
+  // A sleeping display holds the hold's first page: the result, dimmed (D12).
+  const page = pages[status.sleeping ? 0 : turn] ?? null;
 
   // A wicket cuts to its fall for eight seconds, then the cycle resumes
   // where it was (§2.4). A gap — the TV asleep — interrupts nothing.
