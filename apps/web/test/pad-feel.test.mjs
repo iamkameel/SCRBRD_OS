@@ -23,7 +23,7 @@
  *      batting order's next name first.
  *   3. Undo says what it will take back, in words, with names from the
  *      fold and never an id.
- *   4. The pad as drawn: dot and 1 the biggest run keys, the extras on the
+ *   4. The pad as drawn: one key for no run, the one by the strip, the extras on the
  *      strip, undo's label, the haptic tick off under reduced motion.
  *
  *   node --import ./tools/register-jsx.mjs apps/web/test/pad-feel.test.mjs
@@ -173,11 +173,9 @@ group("1. Every extra, both ways: the same bytes");
   const eng = src("apps/web/src/scorer/engine.jsx"), pad = src("apps/web/src/scorer/pad.jsx");
   ok("engine: recordWide(runs) is commitBall(\"Wd\",runs,null,null,null,hubApproach)",
      /const recordWide=\(runs\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\("Wd",runs,null,null,null,hubApproach\);/.test(eng));
-  // Pro Mode's WIDE asks the runs and the wicket on the wide sheet now (8 Oct
-  // 2026); pro-extras-parity.test.mjs proves it records what the pad records.
-  ok("engine: the hub's WIDE opens the wide sheet, which confirms through recordWide or openExtraWicket",
-     /const onWide=\(\)=>\{\s*if\(!guardReady\(\)\)return;\s*setModal\("wide"\);/.test(eng)
-     && /onConfirm=\{\(runs,wicket\)=>\{if\(wicket\)openExtraWicket\("Wd",runs\);else\{setModal\(null\);recordWide\(runs\);\}\}\}/.test(eng));
+  // Full capture's extras are the pad's own two taps (26 Dec 2026): one pad, one pair of handlers, in every way of scoring.
+  ok("engine: every way of scoring hands the pad the same wide, no-ball and wicket on an extra",
+     (eng.match(/onWide=\{recordWide\} onNoBall=\{recordNoBall\} onExtraWicket=\{openExtraWicket\}/g) ?? []).length === 2);
   ok("engine: onCommitDetailed is commitBall(type,value,shot,seg,zone,null,placement)",
      /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(eng));
   // RECOGNITION R12 (P8): one more argument, false unless the scorer said
@@ -238,7 +236,7 @@ group("1. Every extra, both ways: the same bytes");
   ok("engine: the pad's wide and no-ball are those two", /onWide=\{recordWide\} onNoBall=\{recordNoBall\}/.test(eng));
   ok("pad: an extra's second tap dispatches extraCall() as named",
      /if \(call\.to === "wide"\) onWide\(\.\.\.call\.args\);\s*else if \(call\.to === "noBall"\) onNoBall\(\.\.\.call\.args\);\s*else onCommitDetailed\(\.\.\.call\.args\);/.test(pad)
-     && /extraCall\(extra, n, \{ basic, shot, area, nb \}\)/.test(pad));
+     && /extraCall\(extra, n, \{ basic, shot, area: place, nb \}\)/.test(pad));
 }
 
 group("2. The new-over prompt: the likely bowler first");
@@ -343,19 +341,19 @@ group("4. The pad as drawn");
   const tall = (markup, id) => Number(new RegExp(`data-testid="${id}"[^>]*style="[^"]*min-height:(\\d+)px`).exec(markup)?.[1]
     ?? new RegExp(`style="[^"]*min-height:(\\d+)px[^"]*"[^>]*data-testid="${id}"`).exec(markup)?.[1]);
   const basic = html({ basic: true, undoWhat: "4 to R Pillay" });
-  const heights = Object.fromEntries(["run-0", "run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket"].map((k) => [k, tall(basic, k)]));
-  ok(`dot and 1 are the tallest run keys (${JSON.stringify(heights)})`,
-     heights["run-0"] === 88 && heights["run-1"] === 88 && ["run-2", "run-3", "run-4", "run-6"].every((k) => heights[k] === 64));
-  ok("...drawn last, next to the strip", basic.indexOf('data-testid="run-0"') > basic.indexOf('data-testid="run-6"')
+  // How large each is drawn is the walk's to measure (browser-padfeel): the keys grow with the screen.
+  ok("every run key and the wicket is 56 tall at least", ["run-1", "run-2", "run-3", "run-4", "run-6", "key-wicket"].every((k) => tall(basic, k) === 56));
+  ok("one key for no run, Dot, on the strip", !/data-testid="run-0"/.test(basic) && (basic.match(/data-testid="key-dot"/g) ?? []).length === 1);
+  ok("the one is drawn in the last row, next to the strip, the wicket in the row above", basic.indexOf('data-testid="run-1"') > basic.indexOf('data-testid="run-6"')
      && basic.indexOf('data-testid="run-1"') < basic.indexOf('data-testid="pad-strip"')
-     && basic.indexOf('data-testid="key-wicket"') < basic.indexOf('data-testid="run-2"'));
+     && basic.indexOf('data-testid="key-wicket"') < basic.indexOf('data-testid="run-1"'));
   ok("the four extras are on the strip, in order", /data-testid="pad-extras"[\s\S]*key-wide[\s\S]*key-noball[\s\S]*key-byes[\s\S]*key-legbyes/.test(basic));
   ok("...and the outcome keys no longer carry byes of their own", (basic.match(/data-testid="key-byes"/g) ?? []).length === 1);
   ok("undo's name and label say what it takes back", /aria-label="Undo: 4 to R Pillay"[^>]*data-testid="key-undo"|data-testid="key-undo"[^>]*aria-label="Undo: 4 to R Pillay"/.test(basic)
      && /data-testid="key-undo-what"[^>]*>4 to R Pillay</.test(basic));
   ok("with nothing to undo it says so", /aria-label="Undo: nothing to undo"/.test(html({ basic: true })));
   const three = html({ basic: false, undoWhat: "4 to R Pillay" });
-  ok("the three-phase pad opens on the shot, with the same strip", /data-testid="phase-shot"/.test(three) && /data-testid="pad-extras"/.test(three)
+  ok("the three-step pad opens on the shot alone, with the same foot", /data-testid="pad-shots"/.test(three) && !/data-testid="area-field"/.test(three) && !/data-testid="pad-runs"/.test(three) && /data-testid="pad-extras"/.test(three)
      && /data-testid="key-dot"/.test(three));
   const small = [...three.matchAll(/font-size:(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
   ok("nothing on it under 12px", small.length === 0, small.join());

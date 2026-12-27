@@ -94,6 +94,7 @@ function WagonWheel({ballLog=[],selSeg,onSel,onPlace,onPlacing,viewMode,onViewMo
   // The legend offers a 5 only when there is one; it is drawn in the four's colour.
   const legend=LEGEND_KEYS.flatMap(k=>k==="4"&&placed.some(b=>lineKey(b)==="5")?["4","5"]:[k]);
   const at=(p)=>toXY(/** @type {number} */(screenAngle(p.theta,batHand)),p.radius*R_BND);
+  const live=placing??(bare&&selSeg?.theta!=null?selSeg:null);
   return (
     <div style={{display:"flex",flexDirection:"column",gap:"11px"}}>
       {!bare&&<div style={{display:"flex",alignItems:"center",gap:"8px"}}>
@@ -176,7 +177,7 @@ function WagonWheel({ballLog=[],selSeg,onSel,onPlace,onPlacing,viewMode,onViewMo
           {viewMode==="wagon"&&visLines.filter(b=>b.value>=4).map((b,i)=>{
             const{xy:[ex,ey]}=wagEnd(angleOf(b),b);
             const col=LK_COLS[lineKey(b)];
-            return(<circle key={`dt${i}`} cx={ex} cy={ey} r={b.value===6?5.5:4} fill={col} opacity="0.95"
+            return(<circle key={`dt${i}`} data-spoke-end="" cx={ex} cy={ey} r={b.value===6?5.5:4} fill={col} opacity="0.95"
               stroke={T.field.casing} strokeWidth="0.8"
               style={{pointerEvents:"none",filter:b.value===6?"url(#glow)":"none"}}/>);
           })}
@@ -196,12 +197,13 @@ function WagonWheel({ballLog=[],selSeg,onSel,onPlace,onPlacing,viewMode,onViewMo
               onPointerCancel={()=>place(null)}/>
           )}
           {/* The live point, and the line to it. Shown before commit so the
-              scorer can see what they are about to record and drag to refine. */}
-          {placing&&(
-            <g style={{pointerEvents:"none"}}>
-              <line x1={CX} y1={CY} x2={at(placing)[0]} y2={at(placing)[1]}
-                stroke={D.sky} strokeWidth="1.6" strokeLinecap="round" opacity="0.85"/>
-              <circle cx={at(placing)[0]} cy={at(placing)[1]} r="5" fill={D.sky} opacity="0.95"/>
+              scorer can see what they are about to record and drag to refine;
+              and kept on the pad once placed, until the ball is recorded. */}
+          {live&&(
+            <g data-testid="wagon-placed" style={{pointerEvents:"none"}}>
+              <line x1={CX} y1={CY} x2={at(live)[0]} y2={at(live)[1]} stroke={T.field.casing} strokeWidth="6" strokeLinecap="round"/>
+              <line x1={CX} y1={CY} x2={at(live)[0]} y2={at(live)[1]} stroke={T.field.stumps} strokeWidth="3" strokeLinecap="round"/>
+              <circle cx={at(live)[0]} cy={at(live)[1]} r="8" fill={T.field.stumps} stroke={T.field.casing} strokeWidth="2.5"/>
             </g>
           )}
           <rect x={CX-4.5} y={CY-R_PITCH} width={9} height={R_PITCH*2} rx="2.5" fill={T.field.pitch} stroke={`${D.amber}60`} strokeWidth="0.7" style={{pointerEvents:"none"}}/>

@@ -242,7 +242,9 @@ try {
   await click(/^rain$/, 1500);
   await page.locator('[data-testid="revise-confirm"]').click({ timeout: 2500 });
   await page.waitForTimeout(500);
-  ok("the header now reads one over, revised", /·\s*1ov\s*\(revised\)/.test(await text()), (await text()).match(/·\s*\d+ov[^\n]*/)?.[0]);
+  // The length of the innings is on the board, beside its overs.
+  const limit = await page.locator('[data-testid="pad-limit"]').first().innerText().catch(() => "");
+  ok("the board now reads one over, revised", /^of 1 \(revised\)$/.test(limit.trim()), limit);
   ok("no errors through the revision", errors.length === errsBeforeRevise);
 
   // ── PRO MODE ──────────────────────────────────────────────────

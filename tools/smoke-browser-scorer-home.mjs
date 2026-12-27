@@ -527,7 +527,7 @@ try {
   await tapG("setup-start");
   await g.waitForTimeout(1200);
   ok("on the pad, as a Pilot Match", await basicG() && /^Pilot match/.test((await tG("pilot-label").first().innerText().catch(() => "")).trim()));
-  for (const k of ["run-1", "run-4", "run-0"]) await tapG(k);
+  for (const k of ["run-1", "run-4", "key-dot"]) await tapG(k);
   const boardMid = await boardG();
   ok("three balls: 5 for 0", /5 for 0/.test(boardMid), boardMid);
   await afterReads(g, 1500);

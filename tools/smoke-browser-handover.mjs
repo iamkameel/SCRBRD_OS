@@ -217,6 +217,7 @@ try {
   // epoch. The pad used to go on under the old one: every ball after a
   // cancelled handover went to quarantine, and the pill said "Sent".
   group("A handover armed and cancelled: the pad goes on under the token the cancel took");
+  await outgoing.page.locator('[data-testid="pad-menu"]').first().click({ timeout: 3000 });
   await outgoing.page.locator('[data-testid="open-handover"]').first().click({ timeout: 3000 });
   await outgoing.page.waitForTimeout(300);
   await outgoing.page.locator('[data-testid="handover-arm"]').click({ timeout: 3000 }).catch(() => {});
@@ -248,6 +249,7 @@ try {
   ok("the outgoing device's balls reached Postgres", before.r > 0 || before.b > 0, JSON.stringify(before));
 
   group("Arming the handover");
+  await outgoing.page.locator('[data-testid="pad-menu"]').first().click({ timeout: 3000 });
   await outgoing.page.locator('[data-testid="open-handover"]').first().click({ timeout: 3000 });
   await outgoing.page.waitForTimeout(300);
   ok("the sheet opens on Hand over", /Hand over scoring|Issues a six-digit code/.test(await outgoing.text()));

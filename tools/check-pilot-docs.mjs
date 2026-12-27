@@ -81,9 +81,9 @@ const PIN = new Map([
   ["Leg bye", { in: ["scorer/extras.js"] }],
   ["Undo", { in: ["scorer/pad.jsx"] }],                       // the strip's key, beside Dot
   // The pad's title bar and menu (scorer/engine.jsx, scorer/padMenu.jsx).
+  ["Hand over", { in: ["scorer/padMenuModel.js"] }],         // the menu's, under This match
   ["Pad menu", { in: ["scorer/padMenu.jsx"] }],               // aria-label of the three-dots button
   ["Basic Scoring", { in: ["scorer/engine.jsx"] }],           // menu item
-  ["Hand over", { in: ["scorer/engine.jsx"] }],               // title-bar button
   ["Take over", { in: ["scorer/engine.jsx"] }],               // title-bar button when a handover is pending
   // The sync pill (scorer/engine.jsx SyncPill). No signal, Sending, Refused carry a count.
   ["Sent", { in: ["scorer/engine.jsx"] }],

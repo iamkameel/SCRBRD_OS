@@ -57,7 +57,7 @@ export function closedWords(reason, rejected = 0) {
 export function PadKeys({ off, children }) {
   return (
     <fieldset disabled={!!off} data-testid="pad-keys" aria-disabled={!!off || undefined}
-      style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: off ? 0.45 : 1 }}>
+      className={off ? "pad-keys pad-keys-off" : "pad-keys"}>
       {children}
     </fieldset>
   );

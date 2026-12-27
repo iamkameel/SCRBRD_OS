@@ -20,9 +20,12 @@ import { sideNamer } from "./sideNames.js";
  * "continue anyway" that would send something the server has not agreed to.
  */
 export function SyncBanner({ status, match, asideCount = 0, extra, onSignIn, onRetry, onScoreHere, onTakeOver,
-                            onConfirmTakeOver, onSettleFork, onReview, onDismissNote }) {
+                            onConfirmTakeOver, onSettleFork, onReview, onDismissNote, onKeys = false }) {
   const say = bannerFor(status, match, asideCount, extra);
   if (!say) return null;
+  if (onKeys && onlyWaits(say)) return (
+    <div role="status" aria-live="polite" data-testid="sync-banner" data-reason={say.reason} className="sr-only">{say.lead ? `${say.lead} ` : ""}{say.text}</div>
+  );
   const action = say.action === "signin" && onSignIn ? { label: "Sign in", testid: "sync-signin", on: onSignIn }
     : say.action === "retry" && onRetry ? { label: "Try again", testid: "sync-retry", on: onRetry }
     : say.action === "scorehere" && onScoreHere ? { label: "Score on this device", testid: "sync-score-here", on: onScoreHere }
@@ -105,6 +108,14 @@ export const reviewWords = (why) => why === "unreachable" || why === "server_err
   : why === "not_all_sent" ? "the server took some and not others; try again"
   : why === "busy" ? "a ball was recorded meanwhile; try again"
   : "try again";
+
+/**
+ * Words with nothing to do about them: the signal is gone, and the balls wait. Over the keys they would take a row each
+ * time the signal went and give it back each time it came, and every key would move under the thumb; so there the title
+ * bar's line says it ("No signal · 3 to send"), a tap on it opens these words, and they are still read out.
+ * @param {any} say  what bannerFor() says
+ */
+export const onlyWaits = (say) => say?.tone === "wait" && !say.action && !say.list && ["offline", "unreachable", "server_error", "busy", "attaching"].includes(say.reason);
 
 export function bannerFor(st, match, asideCount = 0, extra = {}) {
   // The outbox could not open (P6): nothing is queued or sent from this

@@ -21,7 +21,7 @@ import { afterReads } from "./walk-wait.mjs";
 
 async function ball(page, r, n) {
   await padReady(page);
-  await tap(`#run-${r}`);
+  await tap((r ? `#run-${r}` : "#key-dot"));
   if (!(await until(async () => legal(await balls(), 0) === n))) throw new Error(`ball ${n} did not reach the server`);
 }
 /** Who has the notice standing, by role. */

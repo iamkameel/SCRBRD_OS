@@ -23,7 +23,7 @@
  *      tap with a finger's slight drag, at a third of them — goes to the
  *      Outcome step and records NOTHING: no new row in the server's ball
  *      log, no dialog (no wicket sheet), the board unchanged;
- *   B  "start this ball again" then records nothing either;
+ *   B  Undo back to the shot then records nothing either;
  *   C  a correct ball is unchanged: the field, then 4, records one ball of 4
  *      runs off the drive with the point placed; the field, then Wicket,
  *      opens the wicket sheet and records nothing until it is confirmed;
@@ -166,7 +166,7 @@ async function openPad(name, dev) {
     await tid("pad-menu").click(); await tid("pad-basic-scoring").click();
     await page.keyboard.press("Escape"); await page.waitForTimeout(400);
   }
-  const ready = opened && (await has("three-phase-pad")) && !(await has("scoring-blocked"));
+  const ready = opened && (await has("one-pad")) && !(await has("scoring-blocked"));
   return { ctx, page, tid, has, ready };
 }
 
@@ -195,7 +195,7 @@ try {
   for (const [name, dev] of PHONES) {
     group(`${name} (${dev.viewport.width}×${dev.viewport.height}, ${dev.deviceScaleFactor}×, touch)`);
     const { ctx, page, tid, ready } = await openPad(name, dev);
-    ok(`${name}: the pad is open and ready, three phases`, ready, (await page.innerText("body").catch(() => "")).slice(0, 300));
+    ok(`${name}: the pad is open and ready, three steps`, ready, (await page.innerText("body").catch(() => "")).slice(0, 300));
     if (!ready) { await ctx.close(); continue; }
     const board = () => page.locator('[role="status"][aria-live="polite"]').filter({ hasText: / for \d+, / }).first().textContent().catch(() => "");
 
@@ -218,7 +218,7 @@ try {
       await page.waitForTimeout(500);
       const rows1 = await rowCount();
       const dialog = await page.locator('[role="dialog"]').count();
-      const phase = await tid("three-phase-pad").getAttribute("data-phase").catch(() => null);
+      const phase = await tid("one-pad").getAttribute("data-step").catch(() => null);
       const b1 = await board();
       n++;
       if (rows1 !== rows0 || dialog || phase !== "3" || b1 !== b0) {
@@ -228,17 +228,17 @@ try {
       // Put the pad back: close any sheet, take back any ball, and start this ball again.
       if (dialog) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
       if (rows1 > rows0) { await tid("key-undo").click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(600); }
-      if ((await tid("three-phase-pad").getAttribute("data-phase").catch(() => "1")) !== "1") {
+      if ((await tid("one-pad").getAttribute("data-step").catch(() => "1")) !== "1") {
         const before = await rowCount();
-        await tid("key-undo").click({ timeout: 3000 });
-        await page.waitForTimeout(350);
+        // One choice at a time: where it went, then the shot.
+        for (let k = 0; k < 2 && (await tid("one-pad").getAttribute("data-step")) !== "1"; k++) { await tid("key-undo").click({ timeout: 3000 }); await page.waitForTimeout(350); }
         if ((await rowCount()) !== before) undoBad.push(`r${r} ${deg}°`);
       }
     }
     ok(`${name}: A. every point of the field is the field's, nothing over it (${POINTS.length} points)`, covered.length === 0, covered.join("; "));
-    ok(`${name}: A. a tap at each of ${n} points (a third with a slight drag) goes to Outcome and records nothing: no row, no wicket sheet, the board unchanged`,
+    ok(`${name}: A. a tap at each of ${n} points (a third with a slight drag) goes to Runs and records nothing: no row, no wicket sheet, the board unchanged`,
        n === POINTS.length && bad.length === 0, `${bad.length} wrong: ${bad.slice(0, 6).join(" | ")}`);
-    ok(`${name}: B. "start this ball again" records nothing`, undoBad.length === 0, undoBad.join(", "));
+    ok(`${name}: B. Undo, back to the shot, records nothing`, undoBad.length === 0, undoBad.join(", "));
 
     // ── C ──
     const tapField = async (fr, deg) => {
@@ -252,7 +252,7 @@ try {
     };
     const r0 = await rowCount();
     await tapField(0.75, 60);
-    ok(`${name}: C. the field, then the Outcome step, nothing yet`, (await tid("three-phase-pad").getAttribute("data-phase")) === "3" && (await rowCount()) === r0);
+    ok(`${name}: C. the field, then the Runs step, nothing yet`, (await tid("one-pad").getAttribute("data-step")) === "3" && (await rowCount()) === r0);
     await page.waitForTimeout(300);
     await tid("run-4").tap({ timeout: 3000 });
     await page.waitForTimeout(1500);
@@ -271,7 +271,7 @@ try {
     ok(`${name}: C. the field, then Wicket, opens the wicket sheet and records nothing`, /wicket/i.test(sheet) && (await rowCount()) === afterUndo, sheet.slice(0, 120));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
-    if ((await tid("three-phase-pad").getAttribute("data-phase").catch(() => "1")) !== "1") await tid("key-undo").click({ timeout: 3000 }).catch(() => {});
+    if ((await tid("one-pad").getAttribute("data-step").catch(() => "1")) !== "1") await tid("key-undo").click({ timeout: 3000 }).catch(() => {});
     await page.waitForTimeout(300);
     ok(`${name}: C. ...and closing it records nothing`, (await rowCount()) === afterUndo);
     await ctx.close();

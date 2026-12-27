@@ -100,7 +100,7 @@ function engine(st) {
       out.events.push(...deliveryEvents({ curIn: 0, before: st.inn, freeHit: st.freeHit, type, value, shot, seg, zone, approach, placement })),
   };
   // Each handler sees the others through the scope, as the component's closures do.
-  const HANDLERS = ["recordWide", "recordNoBall", "openExtraWicket", "onWide", "onNoBall"];
+  const HANDLERS = ["recordWide", "recordNoBall", "openExtraWicket"];
   const names = [...Object.keys(scope), ...HANDLERS];
   const make = (code) => new Function("$", `const {${names.join(",")}}=new Proxy({}, {get:(_, k)=>$[k], has:()=>true}); return (${code});`)(scope);
   for (const n of HANDLERS) scope[n] = (...a) => made[n](...a);
@@ -124,21 +124,21 @@ function focus(st, kind, n, { nb = { type: "front_foot", from: null }, wk = null
   const props = { onWide: prop(eng, "Pad inn", "onWide"), onNoBall: prop(eng, "Pad inn", "onNoBall"),
     onExtraWicket: prop(eng, "Pad inn", "onExtraWicket"), onCommitDetailed: "()=>{throw new Error('commit')}" };
   const p = Object.fromEntries(Object.entries(props).map(([k, v]) => [k, s.make(v)]));
-  const recordExtra = new Function("extra", "basic", "shot", "area", "extraCall", "nbNotBoundary", "setExtra", "reset",
+  const recordExtra = new Function("extra", "basic", "shot", "place", "lastBallAt", "setHeld", "extraCall", "nbNotBoundary", "setExtra", "reset",
     "onWide", "onNoBall", "onExtraWicket", "onCommitDetailed", `return (${constFn(pad, "recordExtra")});`)(
-    kind, false, null, null, extraCall, nbNotBoundary, () => {}, () => {}, p.onWide, p.onNoBall, p.onExtraWicket, p.onCommitDetailed);
+    kind, false, null, null, { current: null }, () => {}, extraCall, nbNotBoundary, () => {}, () => {}, p.onWide, p.onNoBall, p.onExtraWicket, p.onCommitDetailed);
   recordExtra(n, nb, !!wk);
   if (wk) e.confirmWicket(wk);
   return e.events;
 }
 
-// Pro: the hub's key, wired as engine.jsx wires <ScoringPanel>, then the
-// sheet that key opens, confirmed with the sheet's own arguments.
+// Pro as it was until 26 Dec 2026: its key opened a sheet, confirmed with the
+// sheet's own arguments. Pro is the pad itself now (part 3 holds the wiring),
+// so what the pad records is held to what that sheet recorded.
 function pro(st, kind, n, { nb = { type: "front_foot", from: null }, wk = null } = {}) {
   const e = engine(st);
   const s = e.scope;
-  s.make(prop(eng, "ScoringPanel", kind === "Wd" ? "onWide" : "onNoBall"))();
-  if (e.events.length) return e.events;          // the key recorded on its own, asking nothing
+  e.modal = kind === "Wd" ? "wide" : "noBall";
   const confirm = sheetConfirm(e.modal);
   if (!confirm) return [`no sheet for modal ${e.modal}`];
   const onConfirm = s.make(confirm);
@@ -228,8 +228,8 @@ group("3. The sheets ask what the pad asks");
   ok("the no-ball sheet confirms (type, runs, whose only with runs, wicket)", /onConfirm\(nbType,runs,runs>0\?from:null,wicket\)/.test(sheets));
   ok("...and asks, of a four or six off the bat, whether it reached the boundary (P8)",
      /data-testid="nb-boundary"/.test(sheets) && /allRun\?onConfirm\(nbType,runs,from,wicket,true\)/.test(sheets));
-  ok("the hub's WIDE and NO BALL keys call the engine's onWide and onNoBall",
-     /<button onClick=\{onWide\}/.test(src("apps/web/src/scorer/scoring.jsx")) && /<button onClick=\{onNoBall\}/.test(src("apps/web/src/scorer/scoring.jsx")));
+  ok("full capture's pad is wired to the same three handlers as the other's",
+     (eng.match(/onWide=\{recordWide\} onNoBall=\{recordNoBall\} onExtraWicket=\{openExtraWicket\}/g) ?? []).length === 2 && /pro=\{\{approach:hubApproach,onApproach,/.test(eng));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

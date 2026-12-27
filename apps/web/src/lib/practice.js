@@ -156,15 +156,6 @@ export function addNames(players, names) {
   return [...players.filter((p) => !isPosition(p)), ...names.map((name) => ({ name, twelfth: false }))];
 }
 
-/** Move one entry up (-1) or down (+1). @param {SquadPlayer[]} players @param {number} i @param {-1 | 1} dir */
-export function moveAt(players, i, dir) {
-  const j = i + dir;
-  if (i < 0 || i >= players.length || j < 0 || j >= players.length) return players;
-  const next = [...players];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
-}
-
 /** @param {SquadPlayer[]} players @param {number} i */
 export function removeAt(players, i) {
   return players.filter((_, k) => k !== i);
@@ -173,6 +164,43 @@ export function removeAt(players, i) {
 /** Mark one entry the twelfth man (or unmark him). Only one can be. @param {SquadPlayer[]} players @param {number} i */
 export function toggleTwelfth(players, i) {
   return players.map((p, k) => ({ ...p, twelfth: k === i ? !p.twelfth : false }));
+}
+
+/**
+ * One player let go somewhere: in the eleven or on the bench at place `at`, or
+ * as twelfth man. The list is `{name, twelfth}` in order, the first eleven who
+ * are not twelfth man being the eleven, as lineUp() reads it. A new twelfth
+ * man takes the place of the old, who goes where he came from; a twelfth man
+ * brought into a full eleven gives the drinks to the man he pushes out.
+ * @param {SquadPlayer[]} players @param {number} i @param {"xi" | "twelfth" | "bench"} zone @param {number} at
+ */
+export function placeAt(players, i, zone, at) {
+  const him = players[i];
+  if (!him) return players;
+  const old = players.find((p) => p.twelfth && p !== him) ?? null;
+  const rest = players.filter((p) => p !== him && !p.twelfth);
+  if (zone === "twelfth") {
+    if (him.twelfth) return players;
+    const was = players.filter((p) => !p.twelfth).indexOf(him);
+    if (old) rest.splice(was, 0, { ...old, twelfth: false });
+    return shown([...rest, { ...him, twelfth: true }]);
+  }
+  const free = { ...him, twelfth: false };
+  if (zone === "xi") {
+    rest.splice(Math.max(0, Math.min(at, XI_SIZE - 1, rest.length)), 0, free);
+    if (him.twelfth && rest.length > XI_SIZE) rest[XI_SIZE] = { ...rest[XI_SIZE], twelfth: true };
+  } else {
+    // From the eleven, the first of the bench comes up into it: a place on the bench is counted after him.
+    const up = players.filter((p) => !p.twelfth).indexOf(him) < XI_SIZE && !him.twelfth ? 1 : 0;
+    rest.splice(Math.min(XI_SIZE + Math.max(0, at - up), rest.length), 0, free);
+  }
+  return shown(old ? [...rest, old] : rest);
+}
+
+/** The list as it is shown: the eleven, the twelfth man, the bench. The same side either way. @param {SquadPlayer[]} players */
+function shown(players) {
+  const rest = players.filter((p) => !p.twelfth);
+  return [...rest.slice(0, XI_SIZE), ...players.filter((p) => p.twelfth), ...rest.slice(XI_SIZE)];
 }
 
 /** Keep the first of each repeated name. @param {SquadPlayer[]} players */

@@ -134,6 +134,9 @@ async function signIn() {
 }
 
 const M = MICHAELHOUSE;
+/** Before a ball the pad's menu holds the opening's undo (its one Undo names the last choice); on the openers' sheet it is a key. */
+const inMenu = async (id) => { if (await tid(id).count() || await page.locator('[role="dialog"]').count() || !(await tid("pad-menu").count())) return; if (!(await tid("pad-menu-panel").count())) { await tid("pad-menu").first().click({ timeout: 4000 }); await page.waitForTimeout(250); } };
+const shut = async () => { if (await tid("pad-menu-panel").count()) { await tid("pad-menu").first().click({ timeout: 4000 }); await page.waitForTimeout(200); } };
 const says = (id) => tid(id).first().innerText().catch(() => "");
 const checked = async (id) => (await tid(id).first().getAttribute("aria-checked").catch(() => null)) === "true";
 const settle = () => page.waitForTimeout(2500);
@@ -202,6 +205,7 @@ try {
 
   group("C. The openers and the bowler chosen, then taken back with no signal");
   await choose("One"); await choose("Two"); await choose("Three"); await settle();
+  await inMenu("opening-back");
   ok("the pad has the key too, before a ball", /Undo: the toss/.test(await says("opening-back")), await text());
   const n0 = (await serverEvents(M)).length;
   await ctx.setOffline(true);
@@ -212,7 +216,9 @@ try {
   await answer("away", "bowl");
   await choose("Four"); await choose("Five"); await choose("Six");
   await page.locator('[data-testid="run-4"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500);
-  ok("a ball in it: no key", !(await tid("opening-back").count()));
+  await inMenu("opening-back");
+  ok("a ball in it: no key", await tid("pad-menu-panel").count() === 1 && !(await tid("opening-back").count()));
+  await shut();
   ok("nothing has reached the server", (await serverEvents(M)).length === n0);
   await ctx.setOffline(false); await page.waitForTimeout(6000);
   const log = await serverEvents(M), kinds = log.slice(n0).map((e) => e.kind).join(" ");
@@ -222,7 +228,7 @@ try {
   ok("and the match is live", (await dbq(`select status from match where id = $1`, [M]))[0].status === "live");
 
   group("D. The 2nd innings started too soon, taken back to the break, and the last one opened");
-  for (let i = 0; i < 5; i++) { await page.locator('[data-testid="run-0"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
+  for (let i = 0; i < 5; i++) { await page.locator('[data-testid="key-dot"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
   await click(/That is right/); await settle();
   await click(/Start (the )?(chase|2nd innings)/i); await settle();
   ok("the openers' sheet names it", /Undo: starting the 2nd innings/.test(await says("opening-back")), await text());
@@ -247,12 +253,13 @@ try {
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   await signIn();
   const menu = async (id) => { await tap("pad-menu"); await tap(id); if (await tid("pad-menu-panel").count()) await tap("pad-menu"); };
-  for (const [mode, opp, drawn] of [["three", "Harrowdene College", () => tid("phase-shot").count()],
+  for (const [mode, opp, drawn] of [["three", "Harrowdene College", () => tid("pad-shots").count()],
                                     ["full", "Stillwater High", () => page.locator(".pro-score-grid").count()]]) {
     ok(`${mode}: the fixture opens on the toss`, await openFixture(opp) && await tid("toss-sheet").count() > 0, await text());
     await page.waitForTimeout(500); await answer("home", "bat");
     await choose("One"); await choose("Two"); await choose("Three"); await settle();
     await menu(mode === "three" ? "pad-basic-scoring" : "pad-pro-mode"); await settle();
+    await inMenu("opening-back");
     ok(`${mode}: the pad is drawn in that mode, with the key`, await drawn() > 0 && /Undo: the toss/.test(await says("opening-back")), await text());
     await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
     ok(`${mode}: the toss is asked again, his answer in it`, await tid("toss-sheet").count() > 0 && await checked("toss-won-home") && await checked("toss-decision-bat"), `${await text()} · ${errors.join(" | ")}`);
@@ -263,8 +270,8 @@ try {
     // The 2nd innings: the first is bowled out on Basic's keys, and the pad is back in the mode before the take-back.
     const id = (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opp]))[0].id;
     if (mode === "full") await menu("pad-pro-mode");   // out of full capture
-    if (!(await tid("run-0").count())) await menu("pad-basic-scoring");
-    for (let i = 0; i < 6; i++) { await page.locator('[data-testid="run-0"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
+    if (!(await tid("basic-pad").count())) await menu("pad-basic-scoring");
+    for (let i = 0; i < 6; i++) { await page.locator('[data-testid="key-dot"], [data-testid="run-dot"]').first().click({ timeout: 6000 }); await page.waitForTimeout(500); }
     await click(/That is right/); await settle();
     await click(/Start (the )?(chase|2nd innings)/i); await settle();
     await page.keyboard.press("Escape"); await page.waitForTimeout(600);
@@ -318,7 +325,7 @@ try {
   ok("the pad opens on the toss", await openFixture("Elmsworth Academy") && await tid("toss-sheet").count() > 0, await text());
   await page.waitForTimeout(500); await answer("home", "bat");
   await choose("One"); await choose("Two"); await choose("Three"); await settle();
-  await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+  await inMenu("opening-back"); await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
   // The take-back's undos go one send at a time, as in D.
   for (let i = 0; i < 48 && standing(await serverEvents(SHOWN)).length; i++) await page.waitForTimeout(250);
   ok("taken back: the server has no innings", standing(await serverEvents(SHOWN)).length === 0);
@@ -351,8 +358,9 @@ try {
   ok("the pad opens on the toss", await openFixture("Quarrymead College") && await tid("toss-sheet").count() > 0, await text());
   await page.waitForTimeout(500); await answer("home", "bat");
   await choose("One"); await choose("Two"); await choose("Three"); await settle();
-  await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
+  await inMenu("opening-back"); await tap("opening-back"); await page.waitForTimeout(600); await tap("opening-back-confirm"); await settle();
   await page.keyboard.press("Escape"); await page.waitForTimeout(600);
+  await inMenu("open-handover");
   ok("the toss closed unanswered, the pad offers Hand over", !(await tid("toss-sheet").count()) && await tid("open-handover").count() > 0, await text());
   await tap("open-handover"); await page.waitForTimeout(600); await tap("handover-arm");
   await tid("handover-code").waitFor({ timeout: 8000 });
@@ -391,6 +399,7 @@ try {
     ok("her answer stands: one toss, and the visitors in", await toss() === "away bat" && await sides() === "Quarrymead College", `${await toss()} · ${await sides()} · ${await text2()}`);
     await page.waitForTimeout(6000);
     ok("...and still does after the first phone has had its say", await toss() === "away bat" && await sides() === "Quarrymead College", `${await toss()} · ${await sides()}`);
+    await inMenu("open-handover");
     ok("the first phone no longer offers to hand over", !(await tid("open-handover").count()), await text());
   }
   await ctx2.close();
@@ -418,7 +427,8 @@ try {
       inSheet: async (name) => { await p.locator('[role="dialog"] button:not([disabled])', { hasText: name }).first().click({ timeout: 6000 }); await p.waitForTimeout(500); },
       menu: async (id) => { await P.on("pad-menu"); await P.on(id); if (await P.has("pad-menu-panel")) await P.on("pad-menu"); },
       out: async () => { await p.keyboard.press("Escape"); await p.waitForTimeout(300); await p.locator(".os-exit-scorer").first().click({ timeout: 4000 }); await p.waitForTimeout(1000); },
-      back: async () => { await P.on("opening-back"); await P.on("opening-back-confirm"); await p.waitForTimeout(600); },
+      look: async (id) => { if (await t(id).count() || await p.locator('[role="dialog"]').count() || !(await t("pad-menu").count())) return; if (!(await t("pad-menu-panel").count())) await P.on("pad-menu"); },
+      back: async () => { await P.look("opening-back"); await P.on("opening-back"); await P.on("opening-back-confirm"); await p.waitForTimeout(600); },
       again: async (won, chose, names) => {
         await P.on(`toss-won-${won}`); await P.on(`toss-decision-${chose}`); await P.on("toss-confirm"); await p.waitForTimeout(600);
         for (const n of names) await P.inSheet(n);
@@ -451,8 +461,9 @@ try {
     if (mode === "three" && await A.has("basic-pad")) await A.menu("pad-basic-scoring");
     if (mode === "full") await A.menu("pad-pro-mode");
     if (mode === "basic" && !(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");
-    const drawn = () => mode === "basic" ? A.has("basic-pad") : mode === "three" ? A.has("phase-shot") : A.p.locator(".pro-score-grid").count().then((n) => n > 0);
+    const drawn = () => mode === "basic" ? A.has("basic-pad") : mode === "three" ? A.has("pad-shots") : A.p.locator(".pro-score-grid").count().then((n) => n > 0);
     if (mode !== "three") ok(`${mode}: the match and its choosing are on SCRBRD`, await inSoon(async () => (await pilotLog(id)).length === 3), kindsOf(await pilotLog(id)));
+    await A.look("opening-back");
     ok(`${mode}: the pad has the key, 44px, before a ball`, await drawn() && /Undo: the toss/.test(await A.says("opening-back")) && (await A.t("opening-back").first().boundingBox())?.height >= 44, await A.text());
     await A.on("opening-back");
     ok(`${mode}: ...it is read back, with who goes with it`, /Undo: the toss\?/.test(await A.text()) && /Alpha One/.test(await A.says("opening-back-goes")) && /with your answer in it/.test(await A.says("opening-back-goes")), await A.says("opening-back-goes"));
@@ -482,8 +493,12 @@ try {
     if (mode === "three") ok("three: made on SCRBRD with the toss as put right", JSON.stringify(await dbq(`select toss_won_by w, toss_decision d from pilot.match where id = $1`, [id])) === '[{"w":"away","d":"bat"}]');
     if (mode === "full") await A.menu("pad-pro-mode");
     if (!(await A.has("basic-pad"))) await A.menu("pad-basic-scoring");
-    for (let i = 0; i < 6; i++) await A.on(i ? "run-0" : "run-1");
-    ok(`${mode}: a ball in it: no key`, !(await A.has("opening-back")));
+    // Asked after the first ball: after the sixth the innings' review is over the pad, and its menu with it.
+    await A.on("run-1");
+    await A.look("opening-back");
+    ok(`${mode}: a ball in it: no key`, await A.has("pad-menu-panel") && !(await A.has("opening-back")));
+    await A.on("pad-menu");
+    for (let i = 1; i < 6; i++) await A.on("key-dot");
     await A.word(/That is right/); await A.p.waitForTimeout(600);
     await A.word(/Start (the )?(chase|2nd innings)/i); await A.p.waitForTimeout(800);
     if (!(await A.has("opening-back"))) { console.log("  (chase)", (await A.text()).slice(0, 500)); }
@@ -535,6 +550,7 @@ try {
   await D.word(/^\s*Australia/); await D.p.locator("button[role=radio]", { hasText: /^Bat$/ }).click(); await D.on("toss-confirm");
   const pick = async (n) => { await D.p.locator("button:not([disabled])", { hasText: n }).first().click({ timeout: 6000 }); await D.p.waitForTimeout(300); };
   await pick(/David Warner/); await pick(/Travis Head|Steve Smith|Steven Smith|Marnus/); await D.on("openers-next"); await pick(/Bumrah/); await D.on("setup-start");
+  await inSoon(() => D.has("pad-menu"), 6000); await D.look("opening-back");
   ok("the demonstration's pad has the key", await inSoon(async () => /Undo: the toss/.test(await D.says("opening-back")), 6000), await D.text());
   await D.back();
   ok("...the toss is asked again", await D.has("toss-sheet"), await D.text());
@@ -545,6 +561,7 @@ try {
   let taps = 0;
   for (; taps < 90 && !/the toss/.test(await D.t("key-undo").first().getAttribute("aria-label").catch(() => "") ?? ""); taps++) { await D.t("key-undo").first().click({ timeout: 6000 }); await D.p.waitForTimeout(60); if (await D.p.locator('[role="dialog"]').count()) await D.p.keyboard.press("Escape"); }
   await D.p.waitForTimeout(400);
+  await D.look("opening-back");
   ok("/app/demo, taken back to its choosing: the same key", /the toss/.test(await D.t("key-undo").first().getAttribute("aria-label") ?? "") && /Undo: the toss/.test(await D.says("opening-back")), `${taps} taps · ${await D.text()}`);
   await D.back();
   await D.again("away", "bat", [/Penhaligon/, /Harcourt/, /Thorburn/]);
