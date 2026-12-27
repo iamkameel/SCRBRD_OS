@@ -118,6 +118,8 @@ export const padCss = () => `
     .one-wheel{width:min(100%,max(calc(100cqh - 28px),132px));place-self:center;container-type:inline-size}
     /* A short space: every pixel it has goes to the field, whose own corners are empty: the line stands in them. */
     @container (max-height:260px){.step-field{gap:0}.field-say{min-height:18px;font-size:15px}.field-ask{font-size:14px}.one-wheel{width:min(100%,max(100cqh,132px));margin-top:-18px}.field-say{position:relative;z-index:1;pointer-events:none}}
+    /* Shorter still (320 wide, under a note): the side keys scroll in the space, and the field stands at its top, all of it in view. */
+    @container (max-height:161px){.one-wheel{place-self:start center}}
     /* The balls before this one, well back: he is reading the names to say where this one went. */
     .step-field [data-spoke],.step-field [data-spoke-end]{opacity:.14}
     /* On a small field only its sides and its ends are named: the place itself is said as the finger moves. */

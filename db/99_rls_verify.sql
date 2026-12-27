@@ -77470,7 +77470,7 @@ $m130$;
   BEGIN
     -- One ball for each way the bat met it, all of them a drive; then a leave, the runs-alone 0, a dot nobody explained, and a single.
     PERFORM _v212_do(format($q$INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, shot, contact, placement_null, capture_profile, payload)
-      SELECT %L, '11111111-1111-1111-1111-111111111111', 10 + x.n, 1, 0, '88888888-0000-0000-0000-000000000006', 'v225', 'v225-' || x.n, 10 + x.n, now(), 'ball', x.t, x.v, x.shot, x.met, x.why, x.how, '{}'
+      SELECT %L, '11111111-1111-1111-1111-111111111111', 10 + x.n, 1, 0, '88888888-0000-0000-0000-000000000006', 'v246', 'v246-' || x.n, 10 + x.n, now(), 'ball', x.t, x.v, x.shot, x.met, x.why, x.how, '{}'
         FROM (VALUES (1, 'run', 0, 'drive', 'middle', NULL, 'full'), (2, 'run', 0, 'drive', 'top_edge', NULL, 'full'), (3, 'run', 0, 'drive', 'beat', 'no_contact', 'full'),
                      (4, 'LB', 1, 'drive', 'body', NULL, 'full'), (5, 'run', 0, 'leave', NULL, 'no_contact', 'full'), (6, 'run', 0, NULL, NULL, 'not_applicable', 'quick'),
                      (7, 'run', 0, NULL, NULL, 'skipped', 'quick'), (8, 'run', 1, 'drive', 'middle', NULL, 'full')) x(n, t, v, shot, met, why, how)$q$, m));

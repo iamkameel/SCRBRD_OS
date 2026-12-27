@@ -212,13 +212,13 @@ const onPad = async () => {
   await page.waitForTimeout(300);
   return /\bDOT\b/i.test(await text());
 };
-/** Tap one run value on the one-tap pad; true when the board moved. The dot ball's key reads "· Dot". */
+/** Tap one run value on the one-tap pad; true when the board moved. The 0 is a ball hit for no run; Dot, one missed or left, has its own key. */
 const score = async (face) => {
   await clearBlockers();
   // A remounted pad opens in three-phase mode; the one-tap keys are Basic Scoring, in the pad menu.
   if (!(await page.locator('[data-testid="basic-pad"]').count())) { await page.locator('[data-testid="pad-menu"]').click({ timeout: 2500 }).catch(() => {}); await page.locator('[data-testid="pad-basic-scoring"]').click({ timeout: 2500 }).catch(() => {}); }
   const before = await board();
-  if (!(await click(face === "0" ? /^\s*·\s*dot\s*$/i : new RegExp(`^${face}$`), 2500))) {
+  if (!(await click(new RegExp(`^${face}$`), 2500))) {
     if (DEBUG) console.log(`[debug] no "${face}" key; buttons:`, JSON.stringify(await page.$$eval("button", (bs) => bs.map((b) => b.innerText.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 40))));
     return false;
   }

@@ -309,7 +309,15 @@ async function fieldClear(page, label) {
                field: [Math.round(field.top), Math.round(field.bottom)], prompt: [Math.round(prompt.top), Math.round(prompt.bottom)],
                head: Math.round(head.bottom), strip: Math.round(strip.top),
                clear: field.top >= head.bottom && field.bottom <= strip.top && prompt.top >= head.bottom && prompt.bottom <= strip.top,
-               promptSeen: !!at(prompt.left + 4, prompt.top + prompt.height / 2)?.closest('[data-testid="area-prompt"]') };
+               promptSeen: (() => {
+                 // On a low screen the line lies over the field's top edge and lets a tap through: held for a moment, so
+                 // what is asked is whether anything covers it.
+                 const p = /** @type {HTMLElement} */ (document.querySelector('[data-testid="area-prompt"]'));
+                 p.style.pointerEvents = "auto";
+                 const seen = !!at(prompt.left + 4, prompt.top + prompt.height / 2)?.closest('[data-testid="area-prompt"]');
+                 p.style.pointerEvents = "";
+                 return seen;
+               })() };
     });
     ok(`${label}, ${w}×${h}: the Area step's field and its prompt are on screen, clear of the strip and the title bar — every zone of the field reaches it (${g.hit}/${g.n})`,
        !g.missing && g.hit === g.n && g.clear && g.promptSeen, JSON.stringify(g));
