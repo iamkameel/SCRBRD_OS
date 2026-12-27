@@ -369,7 +369,7 @@ In Secret Manager, on the project:
 | `DATABASE_URL` | `postgres://scrbrd_app:<app secret>@/scrbrd?host=/cloudsql/scrbrd-os:africa-south1:<instance>` |
 | `SESSION_SECRET` | 32+ random bytes; the API refuses to start without it outside development |
 | `DB_CERTIFICATE_CHECK` | **leave unset.** The emergency way out when the database's certificate can't be checked: `off`, and only that word, lets the API start without the check, still encrypted. See "The database connection" below |
-| `WEB_ORIGIN` | only when the client is served from another origin (Firebase Hosting: `https://scrbrd-os.web.app`). Unset on Render, where the API serves the client itself |
+| `WEB_ORIGIN` | only when the client is served from another origin (Firebase Hosting: `https://scrbrd-os.web.app`). Unset on Render, where the API serves the client itself, **until email is switched on**: from then it must be the app's own https address (`https://app.scrbrd.co.za`), or email stays `incomplete` (db/214, step 2) |
 | `ANTHROPIC_API_KEY` | optional; without it Stats-Magic and commentary answer null. They run on Claude Opus 5.6, whose requests Anthropic keeps for 30 days; children's names are masked before anything is sent |
 | `SCOREBOOK_READER_API_KEY` | optional; without it the scorebook reader is off and cards are typed by hand. **A key from a second Anthropic workspace with zero data retention**, never the one above: the photos carry children's handwritten names (D8). The API refuses the same value in both |
 | `OWNER_RECOVERY_SECRET` | optional; unset means /api/auth/owner/recover is a 501. Separate from SESSION_SECRET — see §3b |
@@ -5366,7 +5366,8 @@ To switch it on:
    Return-Path records), and ask for approval to send. Use the default transactional stream.
 2. On the API's service set `EMAIL_FROM` (an address at that domain), `POSTMARK_WEBHOOK_SECRET`
    (16 characters or more, made up) and, last, `POSTMARK_SERVER_TOKEN` (the server's API
-   token). `WEB_ORIGIN` must be the app's https address: the links use it.
+   token). Set `WEB_ORIGIN` to the app's https address too (`https://app.scrbrd.co.za`): the
+   links use it, and without it email stays `incomplete`. Render has run without it until now.
 3. In Postmark, under the stream's Webhooks, add `<the app's address>/api/email/postmark`
    with Basic auth: any username, and the password `POSTMARK_WEBHOOK_SECRET`. Tick Bounce,
    Spam complaint and Subscription change.
