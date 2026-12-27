@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 
 const shelf = new Map();
 globalThis.localStorage = /** @type {any} */ ({ getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => { shelf.set(k, String(v)); }, removeItem: (k) => { shelf.delete(k); } });
-const { entryOf, fromWords, laidRoutine, limitWords, nextTasks, offerWords, rainAsks, rainWords, stops, tasksOn } = await import("../src/lib/groundRoutine.js");
+const { entryOf, fromWords, laidRoutine, limitWords, nextTasks, offerWords, rainAsks, rainWords, stopsTask, tasksOn } = await import("../src/lib/groundRoutine.js");
 const { STRIP_KINDS, laidLog, oneTap, readyLines, sameAgain, todoWords, workWords } = await import("../src/lib/groundLog.js");
 const { forgetInHand, keepRoutine, keepStrip, keepWork, keptFor, landedFor, sendKept } = await import("../src/lib/groundKept.js");
 beforeEach(() => { shelf.clear(); forgetInHand(); });
@@ -58,8 +58,8 @@ test("what stops the work turns a task to can't, and never says it was missed", 
   assert.deepEqual(states(ctx({ limits: [limit({ groundId: "other" })] })), ["water todo"]);
   assert.deepEqual(states(ctx({ limits: [limit({ groundId: null })] })), ["water cant"], "all the school's grounds");
   assert.deepEqual(states(ctx({ limits: [limit({})], log: [work({ kind: "water" })] })), ["water done"], "he did it all the same");
-  assert.deepEqual([["pump_off", "tanker"], ["water_restriction", "by_hand"], ["water_restriction", "sprinkler"], ["no_power", undefined]].map(([kind, method]) => stops(/** @type {any} */ ({ kind }), { kind: "water", method })), [false, false, true, true]);
-  assert.ok(stops({ kind: "broken", machine: "roller" }, { kind: "roll" }) && !stops({ kind: "broken", machine: "roller" }, { kind: "water" }) && !stops({ kind: "broken", machine: "other" }, { kind: "roll" }));
+  assert.deepEqual([["pump_off", "tanker"], ["water_restriction", "by_hand"], ["water_restriction", "sprinkler"], ["no_power", undefined]].map(([kind, method]) => stopsTask(/** @type {any} */ ({ kind }), { kind: "water", method })), [false, false, true, true]);
+  assert.ok(stopsTask({ kind: "broken", machine: "roller" }, { kind: "roll" }) && !stopsTask({ kind: "broken", machine: "roller" }, { kind: "water" }) && !stopsTask({ kind: "broken", machine: "other" }, { kind: "roll" }));
   assert.equal(limitWords({ kind: "broken", machine: "roller" }), "roller broken");
 });
 

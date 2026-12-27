@@ -41,7 +41,7 @@ export const MACHINES = Object.freeze([
 export const limitWords = (l) => (l.kind === "broken" ? (l.machine === "other" ? `${l.note || "something"} broken` : `${l.machine} broken`) : LIMITS.find((x) => x.kind === l.kind)?.word.toLowerCase() ?? "stopped");
 
 /** Does it stop this task? What he does by hand or with a tanker needs no pump; a restriction is on sprinklers. @param {Pick<Limit, "kind" | "machine">} l @param {Pick<Line, "kind" | "method">} t */
-export function stops(l, t) {
+export function stopsTask(l, t) {
   if (l.kind === "broken") return ({ roller: "roll", mower: "mow", covers: "covers" })[/** @type {string} */ (l.machine)] === t.kind || (l.machine === "sprinkler" && t.kind === "water" && (t.method ?? "sprinkler") === "sprinkler");
   return t.kind === "water" && t.method !== "tanker" && !(l.kind === "water_restriction" && t.method === "by_hand");
 }
@@ -102,10 +102,11 @@ export function tasksOn({ grounds, said, stripsOf, logOf, matches, today, now },
     const answer = said.skips.filter((k) => same(k, r) && k.day === day).sort((a, b) => Date.parse(b.saidAt) - Date.parse(a.saidAt))[0];
     r.lines.forEach((line, i) => {
       if (line.before !== before) return;
-      const at = log.findIndex((e) => did(e, line, r.stripId)), entry = at < 0 ? null : log.splice(at, 1)[0];
-      const skip = !entry && line.kind === "water" && answer?.skip ? answer : null;
-      const limit = entry || skip ? null : standing(said.limits, ground, now).find((l) => stops(l, line)) ?? null;
-      out.push({ key: `${ground.id}/${r.stripId ?? ""}/${i}`, ground, strip, line, day, next, state: entry ? "done" : skip ? "skipped" : limit ? "cant" : "todo", entry, limit, skip });
+      const at = log.findIndex((e) => did(e, line, r.stripId));
+      const logged = at < 0 ? null : log.splice(at, 1)[0];
+      const skip = !logged && line.kind === "water" && answer?.skip ? answer : null;
+      const limit = logged || skip ? null : standing(said.limits, ground, now).find((l) => stopsTask(l, line)) ?? null;
+      out.push({ key: `${ground.id}/${r.stripId ?? ""}/${i}`, ground, strip, line, day, next, skip, limit, entry: logged, state: logged ? "done" : skip ? "skipped" : limit ? "cant" : "todo" });
     });
   }
   return out;
