@@ -49,6 +49,14 @@ Design by Fable, 26 Dec 2026, asked for by Kameel the same day. Status: **Kameel
 
 **Who decides.** A second person of the school office, not the asker (Q2). The decider handles his number and his parents' links, so she needs all three rights the office holds together: `player.profile.manage`, `player.identity.read` and `guardian.link.manage`. The sport office and the director of sport lack the last two and may not decide. Neither person may be the boy's own guardian on either record (db/173's rule). **A school with one office person:** its principal decides, if he holds those rights at the school (the builder's map confirms what he holds); if he does not, the school waits until it has a second office person. Nobody outside the school ever decides.
 
+> **Built (db/243, Kameel, 26 Dec 2026: "The principal may be the second person, at a school with only one office
+> person").** The principal does not hold the three rights, and is not given them. While exactly one person holds the
+> office's job at the school today, counted at the moment of the tap, its principal may decide a request that person
+> made, or confirm an undo that person asked for. With two in the office, or none, he is refused, in words. He asks for
+> nothing, and sorts nothing after an undo. He reads the one request that waits for him, and its two records, on Today;
+> no list, no number and no other screen of the office opens to him. SCRBRD asks whoever is the second person, of the
+> office or the principal. With one office person and no principal, she reads that it takes two, and who can add one.
+
 **The proof.** All of these, checked by the system, not by eye:
 
 | # | what must be true | how it is known |

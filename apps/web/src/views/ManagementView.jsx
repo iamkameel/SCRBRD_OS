@@ -19,6 +19,7 @@ import { familyLineWords } from "../lib/familyList.js";
 import { linkNoteWords } from "../lib/parentLinks.js";
 import { LinkNote } from "./parentLinks.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { sideChoices } from "../lib/schoolSides.js";
 
 // ══════════════════════════════════════════════════════
 //  MANAGEMENT VIEW
@@ -364,10 +365,12 @@ function RequestsPanel({ role, players }) {
   const rows = asked.rows.filter((r) => r.decidable);
   const kept = isCovered(asked);
   const gone = Object.entries(said).filter(([id]) => !rows.some((r) => r.id === id));
+  // The school's own list (db/242) and any side on its roster, so a side with no boys yet has a coach before them.
+  const { rows: LISTED } = useLive("school_sides", role);
+  const teamsAt = (/** @type {string} */ school) => sideChoices(LISTED, { school, extra: players.filter((p) => !p.school || p.school === school).map((p) => p.team), base: [] }).map((c) => c.code);
   // Every hook above this line, always: a hook after a conditional return
   // changes the hook count between renders and takes the screen down.
   if (!rows.length && !gone.length && !kept) return null;
-  const teams = [...new Set(players.map((p) => p.team).filter(Boolean))].sort();
   const decide = async (r, grant) => {
     if (busy) return;
     // The sides ticked here, or the one the request names.
@@ -441,7 +444,7 @@ function RequestsPanel({ role, players }) {
             </div>
           )}
           {needsSide(r)&&(
-            <SidesField id={r.id} teams={teams} value={side[r.id] ?? []} disabled={!!busy} onChange={(v)=>setSide((p)=>({...p,[r.id]:v}))}/>
+            <SidesField id={r.id} teams={teamsAt(r.school)} value={side[r.id] ?? []} disabled={!!busy} onChange={(v)=>setSide((p)=>({...p,[r.id]:v}))}/>
           )}
           <button onClick={()=>decide(r,true)} disabled={!ready(r)||!!busy} data-testid={`request-grant-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:"none",cursor:"pointer",background:D.emerald+"22",color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Grant</button>
           <button onClick={()=>decide(r,false)} disabled={!!busy} data-testid={`request-decline-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.border}`,cursor:"pointer",background:"transparent",color:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Decline</button>

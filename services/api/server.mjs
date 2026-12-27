@@ -127,6 +127,7 @@ import { coloursRoutes } from "./write/colours-api.mjs";
 import { competitionRoutes } from "./write/competitions-api.mjs";
 import { playingConditionsRoutes } from "./write/playing-conditions-api.mjs";
 import { plannerRoutes } from "./write/planner-api.mjs";
+import { schoolSideRoutes } from "./write/school-sides-api.mjs";
 import { leagueRoutes } from "./write/league-api.mjs";
 // SCRBRD-114 phase 3a (db/69): match results and the league table.
 import { resultsRoutes } from "./write/results-api.mjs";
@@ -776,6 +777,8 @@ const publicName = publicNameRoutes({ pool, secret: SECRET, onChange: (note) => 
 const playing = playingConditionsRoutes({ pool, secret: SECRET });
 // The fixture planner, phase 2 (SCRBRD-123, db/67).
 const planner = plannerRoutes({ pool, secret: SECRET });
+// The sides a school fields (db/242): a list that decides nothing.
+const schoolSides = schoolSideRoutes({ pool, secret: SECRET });
 const league = leagueRoutes({ pool, secret: SECRET });
 // SCRBRD-114 phase 3a (db/69): match results and the league table.
 // OFFICIAL_RESULT S1 (db/114): a confirmation, a dispute, a clearing or a
@@ -816,6 +819,9 @@ NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
+// A new school's first office person: a code once, and an address (db/241).
+NO_STORE_ROUTES.add(requests.schoolAccept);
+NO_STORE_ROUTES.add(requests.schoolStarts);
 // Digits, codes and challenges leave in one answer and are kept nowhere.
 for (const h of Object.values(step)) NO_STORE_ROUTES.add(h);
 // The key is read once, here, and goes nowhere but Google's header. Unset,
@@ -1157,6 +1163,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/record-joins\/([0-9a-f-]{36})\/undo$/,         "POST", playerJoins.undo],
   [/^\/api\/record-joins\/([0-9a-f-]{36})\/sort$/,         "POST", playerJoins.sort],
   [/^\/api\/schools\/([0-9a-f-]{36})\/coming-of-age$/,       "GET",  dobCapture.comingOfAge],
+  [/^\/api\/schools\/([0-9a-f-]{36})\/sides$/,               "GET",  schoolSides.list],
+  [/^\/api\/schools\/([0-9a-f-]{36})\/sides$/,               "POST", schoolSides.add],
+  [/^\/api\/schools\/([0-9a-f-]{36})\/sides\/retire$/,       "POST", schoolSides.retire],
   // The guardian links a corrected date of birth dated, for the office (db/176).
   [/^\/api\/schools\/([0-9a-f-]{36})\/date-of-birth\/links$/, "GET",  dobCapture.linksToReview],
   // What followed a correction, and the office's tap, "Leave it ended" or
@@ -1256,6 +1265,8 @@ const PLAYER_ROUTES = [
   // platform's answer. Each decision is a db/158 definer's, under the caller.
   [/^\/api\/school-requests$/,                      "POST", requests.schoolAsk],
   [/^\/api\/school-requests\/([^/]+)\/decide$/,      "POST", requests.schoolDecide],
+  [/^\/api\/school-requests\/([^/]+)\/accept$/,      "POST", requests.schoolAccept],
+  [/^\/api\/platform\/school-starts$/,               "GET",  requests.schoolStarts],
   // "I am a pupil here" (db/168, the honesty model's Migration A): the boy's
   // own claim, state and way out, and the office's Pupil claims list. Every
   // decision is a db/168 definer's, under the caller.
@@ -2028,6 +2039,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   planner.strips,
   // How many numbers are still kept plain (db/238), to the owner alone: a count, and no child.
   identityNumbers.onFile,
+  // The schools added whose office has not signed in yet (db/241), to the owner alone: schools and one adult each; no child.
+  requests.schoolStarts,
+  // A school's sides (db/242): codes, a count of boys and coaches' names; no child.
+  schoolSides.list,
   // The school office's numbers to check, and two of its records side by side (db/232): the office's question
   // (player_born_office()), which a platform-wide key does not pass, as "Coming of age" below.
   identityNumbers.school, identityNumbers.beside,

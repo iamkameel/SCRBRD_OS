@@ -20,7 +20,8 @@ group("The side's fixtures, at either end");
     m({ id: "other", homeTeam: "2XI", startsAt: "2026-12-24T08:00:00Z" }), m({ id: "on", status: "live" })];
   ok("the next fixture is the soonest still to come, never one whose day is gone", nextOfSide(list, "a", "1XI", now)?.id === "soon");
   ok("...none is null", nextOfSide([], "a", "1XI", now) === null);
-  eq("the matches being played", liveOfSide(list, "b", "U15A").map((x) => x.id), ["on"]);
+  eq("the matches being played", liveOfSide(list, "b", "U15A", now).map((x) => x.id), ["on"]);
+  eq("...and none once its day and that night are gone", liveOfSide(list, "b", "U15A", Date.parse("2026-12-27T12:00:00Z")).map((x) => x.id), []);
 }
 
 group("Won and lost");

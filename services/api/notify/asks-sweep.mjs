@@ -17,6 +17,11 @@
  * tells the school and the side's coach once when somebody who is down for a
  * match under way can no longer be its first-aider, whatever the reason.
  *
+ * AND A FIRST-AIDER REMINDED, every five: first_aid_remind() (db/243), the day
+ * before the match and that morning, inside SCRBRD where no email can go; or
+ * whoever put them on is asked to tell them. The email itself is the email
+ * worker's (email-worker.mjs), and off with it.
+ *
  * THE SERVER SAYS WHETHER IDENTITY NUMBERS CAN BE KEPT, each time: with no keys
  * nobody is asked for one, and the thirty days start the first time there are.
  *
@@ -61,8 +66,9 @@ export function startAsksSweep(pool, opts) {
     try {
       const lifts = await ask("missed lifts", "select not_left + not_received as n from lift_missed_told()");
       const aid = await ask("first-aiders", "select first_aid_watch() as n");
+      const reminded = await ask("first-aiders' reminders", "select first_aid_remind() as n");
       const asks = turn++ % ASKS_EVERY_TURNS === 0 ? await ask("asks", "select asks_told($1) as n", [opts.numbersKept]) : 0;
-      return { lifts, aid, asks };
+      return { lifts, aid, reminded, asks };
     } finally { running = false; }
   };
 

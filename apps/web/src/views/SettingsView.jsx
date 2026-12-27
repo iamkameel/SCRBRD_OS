@@ -50,6 +50,7 @@ import { mayCorrectBirthday } from "./playeredit.jsx";
 // SCRBRD-083 C4 (db/47): a school's names-off switch per age group.
 import { NamesOffPanel } from "./publicname.jsx";
 import { SeasonMoves } from "./seasonMoves.jsx";
+import { SchoolSides } from "./schoolSides.jsx";
 // SCRBRD-142 phase 2: the school lists its published matches on the home page.
 import { ListingPanel } from "./listing.jsx";
 // SCRBRD-124 (db/70): the principal's lift policy, and a parent's standing and declaration.
@@ -258,7 +259,7 @@ function RolesPart({ role, users: usersFromApp }) {
 }
 
 /** Settings' School, as the School home's Record. */
-function RecordPart({ role, users: usersFromApp }) {
+function RecordPart({ role, users: usersFromApp, onNav }) {
   const COACHES = useRows("coaches", role);
   const { rows: PLAYERS } = useLive("players", role);
   const STAFF = useRows("staff", role);
@@ -266,7 +267,7 @@ function RecordPart({ role, users: usersFromApp }) {
   const users = usersFromApp || read;
   return (
     <PartPage title="Record" sub="What is on record for each school you belong to, what is public, and who read what." testid="part-record">
-      <SchoolTab role={role} users={users} players={PLAYERS} staff={STAFF} coaches={COACHES} canAudit={holdsCapability(role, "audit.read")}/>
+      <SchoolTab role={role} users={users} players={PLAYERS} staff={STAFF} coaches={COACHES} canAudit={holdsCapability(role, "audit.read")} onNav={onNav}/>
     </PartPage>
   );
 }
@@ -1316,7 +1317,7 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
 // year — whoever was signed in, with a version number that was never true and
 // an "Edit Config" button wired to nothing. Every figure here is a live row
 // this person may read, per school they actually belong to.
-function SchoolTab({ role, users, players, staff, coaches, canAudit }) {
+function SchoolTab({ role, users, players, staff, coaches, canAudit, onNav }) {
   const me = profile();
   const live = signedIn();
   const sportsState = useSports();
@@ -1357,14 +1358,15 @@ function SchoolTab({ role, users, players, staff, coaches, canAudit }) {
                 <Metric label="Staff" value={at(staff).length} size="sm"/>
                 <Metric label="Accounts" value={at(users).length} size="sm" sub="can sign in"/>
               </MetricGroup>
-              {teams.length > 0 && (
+              {/* The sides the school fields (db/242): its keepers' list, and to anybody else the codes on the roster, as before. */}
+              <SchoolSides live={live} schoolId={s.id} role={role} players={players} onNav={onNav} fallback={teams.length > 0 ? (
                 <div style={{ marginTop: "12px" }}>
                   <div style={{ ...EYEBROW(), marginBottom: "6px" }}>Sides</div>
                   <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                     {teams.map((t) => <Badge key={t} color={D.indigo}>{t}</Badge>)}
                   </div>
                 </div>
-              )}
+              ) : null}/>
               {/* The season (db/240): who is over his side's age group, and the side suggested. */}
               {live && holdsCapability(role, "player.age.read") && <SeasonMoves schoolId={s.id} role={role}/>}
               {/* PUBLIC_DATA C4: names off per age group. Drawn only when the

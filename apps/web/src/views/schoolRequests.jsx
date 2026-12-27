@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { SectionHeader } from "../ui/primitives.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { D, textOn } from "../design/tokens.js";
@@ -6,21 +6,30 @@ import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { humanDate } from "../lib/format.js";
 import { saDate } from "../lib/saTime.js";
-import { OWN_WORDS, PLATFORM_INTRO, askAge, jobLabel, schoolDecideWords, schoolDecidedWords } from "../lib/schoolAsk.js";
+import { isOwner } from "../lib/phoneStep.js";
+import { addedWords } from "../lib/schoolAdd.js";
+import { whoIsAsked } from "../lib/secondStep.js";
+import { OWN_WORDS, OWNER_ADDS, PLATFORM_INTRO, askAge, jobLabel, schoolDecideWords, schoolDecidedWords } from "../lib/schoolAsk.js";
 
 // ══════════════════════════════════════════════════════
 //  REQUESTS TO ADD A SCHOOL  (EXPERIENCE_PASS Q22; db/158)
 //
 //  The platform's list (platform.tenant.manage): every note asking SCRBRD to
-//  add a school, who asked and how to reach them, and Added or Decline on
-//  each open one, the same two controls the office's Requests panel draws
-//  (ManagementView RequestsPanel). `decidable` is the server's word. An
-//  answer adds no school: PLATFORM_INTRO says so above the list.
+//  add a school, who asked and how to reach them. The owner adds one
+//  (views/schoolAccept.jsx, db/241); anybody on the platform may decline one.
+//  `decidable` is the server's word, and so is who may.
 // ══════════════════════════════════════════════════════
+const accept = () => import("./schoolAccept.jsx");
+const AcceptSheet = lazy(() => accept().then((m) => ({ default: m.AcceptSheet })));
+const AddedSheet = lazy(() => accept().then((m) => ({ default: m.AddedSheet })));
+const SchoolStarts = lazy(() => accept().then((m) => ({ default: m.SchoolStarts })));
+
 export function SchoolRequestsPanel({ emptyWords = null }) {
   const [nudge, setNudge] = useState(0);
   const [said, setSaid] = useState({});
   const [busy, setBusy] = useState(null);
+  const [adding, setAdding] = useState(null), [added, setAdded] = useState(null);
+  const owner = isOwner(/** @type {any} */ (whoIsAsked().assignments));
   const read = useLive("school_add_requests", "platformadmin", nudge);
   const all = read.rows;
   const open = all.filter((r) => r.decidable);
@@ -28,10 +37,11 @@ export function SchoolRequestsPanel({ emptyWords = null }) {
   // own_request): shown, and answered by somebody else, so no controls.
   const own = all.filter((r) => r.mine && r.state === "open");
   const gone = Object.entries(said).filter(([id]) => !open.some((r) => r.id === id));
-  if (!open.length && !own.length && !gone.length) {
+  const starts = owner && <Suspense fallback={null}><SchoolStarts nudge={nudge}/></Suspense>;
+  if (!open.length && !own.length && !gone.length && !added) {
     // As a section of its own (the Platform home), an empty list is said, not left blank.
     if (!emptyWords || read.loading) return null;
-    return <div data-testid="school-requests-none" style={{border:`1px solid ${D.border}`,borderRadius:D.lg,background:D.surf1,padding:"14px",fontFamily:D.body,fontSize:"13px",color:D.textSecondary}}>{emptyWords}</div>;
+    return <>{starts}<div data-testid="school-requests-none" style={{border:`1px solid ${D.border}`,borderRadius:D.lg,background:D.surf1,padding:"14px",fontFamily:D.body,fontSize:"13px",color:D.textSecondary}}>{emptyWords}</div></>;
   }
   const decide = async (r, state) => {
     if (busy) return;
@@ -52,10 +62,12 @@ export function SchoolRequestsPanel({ emptyWords = null }) {
       {x.text}
     </div>
   );
-  return (
+  const tell = (id, text) => { setSaid((m) => ({ ...m, [id]: { ok: true, text } })); setAdding(null); setNudge((n) => n + 1); };
+  return (<>
+    {starts}
     <div data-testid="school-requests-panel" style={{border:`1px solid ${D.border}`,borderRadius:D.lg,background:D.surf1,padding:"14px"}}>
       <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"4px"}}>{open.length ? `Schools to add · ${open.length}` : own.length ? "Schools to add" : "Schools to add: answered"}</div>
-      <div style={{fontFamily:D.body,fontSize:"12px",lineHeight:1.5,color:D.textSecondary,marginBottom:"8px"}}>{PLATFORM_INTRO}</div>
+      <div style={{fontFamily:D.body,fontSize:"12px",lineHeight:1.5,color:D.textSecondary,marginBottom:"8px"}}>{owner ? PLATFORM_INTRO : OWNER_ADDS}</div>
       {gone.map(([id, x]) => line(id, x))}
       {open.map((r)=>(
         <div key={r.id} data-testid={`school-request-row-${r.id}`} style={{display:"flex",alignItems:"center",gap:"10px",padding:"8px 0",borderTop:`1px solid ${D.border}`,flexWrap:"wrap"}}>
@@ -65,7 +77,7 @@ export function SchoolRequestsPanel({ emptyWords = null }) {
             {/* The asker was told a week (Kameel, 15 Nov): past it, said so. */}
             {askAge(r.requestedAt).late&&<div data-testid={`school-request-late-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.roseText}}>Over a week: the person was told they would hear within a week.</div>}
           </div>
-          <button onClick={()=>decide(r,"added")} disabled={!!busy} data-testid={`school-request-added-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:"none",cursor:"pointer",background:D.emerald+"22",color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Added</button>
+          {owner&&<button onClick={()=>setAdding(r)} disabled={!!busy} data-testid={`school-request-add-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:"none",cursor:"pointer",background:D.emerald+"22",color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Add this school</button>}
           <button onClick={()=>decide(r,"declined")} disabled={!!busy} data-testid={`school-request-decline-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.border}`,cursor:"pointer",background:"transparent",color:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Decline</button>
           {said[r.id]&&line(r.id, said[r.id])}
         </div>
@@ -77,7 +89,12 @@ export function SchoolRequestsPanel({ emptyWords = null }) {
         </div>
       ))}
     </div>
-  );
+    <Suspense fallback={null}>
+      {adding&&<AcceptSheet request={adding} onClose={()=>setAdding(null)} onHere={()=>tell(adding.id, schoolDecidedWords("added", adding.schoolName))}
+        onAdded={(r)=>{ setAdded(r); tell(adding.id, addedWords(r)); }}/>}
+      {added&&<AddedSheet result={added} onClose={()=>setAdded(null)}/>}
+    </Suspense>
+  </>);
 }
 
 /**

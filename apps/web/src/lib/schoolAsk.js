@@ -123,16 +123,18 @@ export const ASK_STATE_WORDS = {
 /** The job's words, for the platform's list. @param {string} id */
 export const jobLabel = (id) => JOBS.find((j) => j.id === id)?.label ?? id;
 
-/** The platform's own line, above its list: marking a request adds nothing. */
 /** A platform administrator's own request, on her list: somebody else answers it (db/158 own_request). */
 export const OWN_WORDS = "Your own request, asked before you joined the platform. Somebody else at SCRBRD answers it.";
 
-export const PLATFORM_INTRO = "Marking a request added does not add the school. Add the school and its first office account the usual way, then mark it added, so the person finds it in the list.";
+/** Above the owner's list. */
+export const PLATFORM_INTRO = "Phone the school before you add it. Adding makes the school, names its first office person and tells the person who asked.";
+/** Above a platform administrator's: she may decline, and the owner adds (db/241). */
+export const OWNER_ADDS = "Only the owner adds a school, once he has phoned it. You can decline a request.";
 
 /** A refusal from POST /api/school-requests/:id/decide, in the platform's words. */
 export const DECIDE_WORDS = {
   not_permitted: "Only the platform answers these.",
-  state_invalid: "Answer with Added or Decline.",
+  state_invalid: "That answer was not understood. Try again.",
   no_such_request: "That request is not on the record.",
   own_request: "That is your own request. Somebody else at SCRBRD answers it.",
   already_decided: "That request was already answered. The list has been read again.",
@@ -149,6 +151,6 @@ export function schoolDecideWords(e) {
 /** What the platform reads after its own answer. @param {"added" | "declined"} state @param {string} name */
 export function schoolDecidedWords(state, name) {
   return state === "added"
-    ? `Marked added. The person reads that ${clean(name)} is on SCRBRD and can ask to join it.`
+    ? `Answered. The person reads that ${clean(name)} is on SCRBRD and can ask to join it.`
     : `Declined. The person will read that SCRBRD has not added ${clean(name)}.`;
 }

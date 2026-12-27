@@ -69,7 +69,9 @@ export function setupLines({ reach, mayDo, matches, players, parentsWaiting, cla
     lines.push({ key: "pupils", fact: "Bring in your pupils", owner: OFFICE,
       door: { label: "Open Import", page: "staff", fix: '[data-testid="import-panel"]' } });
   if (reach.includes("squad") && !players.some((p) => p.team))
-    lines.push({ key: "teams", fact: "Make your teams", owner: OFFICE, door: { label: "Open Team", page: "squad" } });
+    lines.push({ key: "teams", fact: "Make your teams", owner: OFFICE, 
+      // The school's own list of sides (db/242), for whoever keeps it; the Team home to anybody else.
+      door: reach.includes("record") && mayDo("user.role.assign") ? { label: "Open Sides", page: "record", fix: '[data-testid="school-sides"]' } : { label: "Open Team", page: "squad" } });
   if (reach.includes("matches"))
     lines.push({ key: "fixture", fact: "Add your first fixture", owner: OFFICE, door: { label: "Open Matches", page: "matches" } });
   // Parents by request and verification: the queue's own count of parents asking to be linked to a child, opening

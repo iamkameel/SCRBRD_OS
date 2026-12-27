@@ -29,7 +29,8 @@ import { api } from "../lib/api.js";
 import { useRows } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
 import { officeHolds } from "../lib/session.js";
-import { compareTeams, teamLabel, teamsForLevel } from "@scrbrd/policy/teams";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { useSideChoices } from "../lib/useSides.js";
 import { BACK_DAYS, LEAVE_KINDS, LEAVE_SAY, NOTE_MAX, dayWords, daysBefore, kindWords, leaveRefusal, leavingSays, returnSays, roleEndWords, schoolToday } from "../lib/playerLeave.js";
 
 const heading = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 6px" });
@@ -194,7 +195,7 @@ function Departed({ d, teams, onReturned }) {
   const [v, setV] = useState({ joinedOn: today, teamCode: "" });
   const [said, setSaid] = useState({ text: "", bad: false });
   const [busy, setBusy] = useState(false);
-  const options = [...new Set([...teamsForLevel("school"), ...teams])].filter(Boolean).sort(compareTeams);
+  const options = useSideChoices(null, teams);
   const left = d.leftOn;
   const save = async () => {
     setBusy(true); setSaid({ text: "", bad: false });
@@ -226,7 +227,7 @@ function Departed({ d, teams, onReturned }) {
         <label htmlFor={ids.team} style={label()}>His side</label>
         <select id={ids.team} value={v.teamCode} onChange={(e) => setV((x) => ({ ...x, teamCode: e.target.value }))} style={field()} data-testid="left-the-school-return-team">
           <option value="">Choose…</option>
-          {options.map((c) => <option key={c} value={c}>{teamLabel(c)}</option>)}
+          {options.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </select>
         <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }} data-testid="left-the-school-return-says">
           {returnSays.map((s) => <li key={s} style={note(false)}>{s}</li>)}

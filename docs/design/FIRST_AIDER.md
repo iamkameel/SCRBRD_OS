@@ -284,6 +284,13 @@ the ground, schools play today with a teacher and a bag, and a block would be an
 
 No reminder names a boy on a lock screen.
 
+> **Built (db/243): the first-aider, the day before and that morning.** Kameel, 26 Dec 2026: "Yes, by email the day
+> before and that morning, once the mail account exists." From 06:00 to 21:00 and before the start: the match, the
+> ground, the time, who to report to and the way in; no child, nothing medical. Worked out from the match and the line
+> each time, so moved to another day, called off, taken off or not certified sends nothing; a new time or ground is told
+> again. Until SCRBRD can email, a notice inside it for whoever has an account; and whoever put them on reads on the same
+> sheet that SCRBRD can't email yet, and is asked to tell them. The rest of this table is not built.
+
 ## 8 · Slices
 
 Each touches a child's health data and carries a migration, so each goes to the top building tier, and ends

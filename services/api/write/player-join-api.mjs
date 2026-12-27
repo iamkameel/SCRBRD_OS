@@ -5,7 +5,9 @@
  * A join is for one boy entered twice at one school. One person of the school
  * office asks and a second decides, typing his number from the document against
  * EACH record that day. The two are fingerprinted here and compared in the
- * database; neither is in an answer, a log, a refusal or an address.
+ * database; neither is in an answer, a log, a refusal or an address. While the
+ * school has one office person its principal is the second (db/243), and reads the
+ * one request that waits for him and nothing else of the office's.
  *
  *   GET  /api/schools/:id/record-joins              asked, standing, and undone with entries to sort
  *   GET  /api/players/:id/record-join?other=        the two side by side; :id is the one to keep
@@ -21,7 +23,7 @@ import { numberRefused, saidRefused } from "./identity-number-api.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** @type {Record<string, number>} */
-const STATUS = { not_permitted: 403, own_child: 403, second_person: 403, already_in_a_join: 409, already_answered: 409, three_wrong: 409, not_joined: 409, undo_asked_already: 409, key_wrong: 503 };
+const STATUS = { not_permitted: 403, own_child: 403, second_person: 403, office_decides: 403, already_in_a_join: 409, already_answered: 409, three_wrong: 409, not_joined: 409, undo_asked_already: 409, key_wrong: 503 };
 
 const uuid = (/** @type {unknown} */ v) => {
   const s = String(v ?? "");
@@ -57,7 +59,7 @@ export function playerJoinRoutes({ pool, secret, numbers }) {
     list: route((req) => {
       const school = uuid(req.params.id);
       return async (client) => {
-        const may = await one(client, `select player_born_office($1::uuid) as ok`, [school]);
+        const may = await one(client, `select player_born_office($1::uuid) or player_join_second($1::uuid) as ok`, [school]);
         if (may?.ok !== true) return null;
         return { kept: numbers.ready, joins: (await client.query(`select x from player_joins($1::uuid) x`, [school])).rows.map((r) => r.x) };
       };

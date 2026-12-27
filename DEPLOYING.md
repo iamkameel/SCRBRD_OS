@@ -6133,6 +6133,93 @@ In this order:
    up, the old app reads the list of boys changing group and gets an error; no screen drew it.
 <!-- ── end db/240 ── -->
 
+<!-- ── db/241: a school asked for becomes a school ── -->
+#### A school asked for becomes a school (db/241)
+
+`db/241_school_added.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **The owner adds the school from its request** (Kameel, 26 Dec 2026), on Platform, School requests: he phones it, ticks
+  that he has, types the number he rang, and names its first office person. The school, that person's account and code,
+  the answer to the request and the log are written together or not at all. A platform administrator may only decline.
+- **His own phone must be confirmed and touched in the last fifteen minutes**, as for locking the numbers on file (db/238).
+  Until his phone is set up under Settings, Your phone, nobody can add a school.
+- **An address that has an account already is shown by the name on it,** and becomes the office only when the owner says it
+  is that person. His yes is kept, and is in the log.
+- **A new school starts closed.** Not on the public home page, no fixture published, no pupil named without his family's
+  yes. Every switch but the ones it keeps (`school_starts_with()`: cricket, injuries, staff, officials, grounds,
+  transport, training, skills, analytics, competitions, leagues) is written off for it by its own row, whatever the
+  platform's default is or becomes, so a switch added later starts off too. Grant them on Modules when the school asks.
+  Each is a line in the control log, so adding one school writes about twenty. The paste stops if a switch outside that
+  list is locked on for everybody.
+- **Platform shows a school whose office has not signed in yet**, with **Give a new code**, and whether it has named a
+  safeguarding officer. A code works for three days.
+- Nothing about a school that is here already changes. A school added by mistake is not removed from a screen: end its
+  office person's role on People, and the school stays, empty, and in the list people join from. The screen says so.
+- Its proof is db/99 §221 and `tools/smoke-browser-new-school.mjs`.
+
+In this order:
+
+1. **Paste it after db/240, as the schema owner, as one transaction**, as db/240 was. It can be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 241.
+<!-- ── end db/241 ── -->
+
+<!-- ── db/242: the sides a school fields ── -->
+#### The sides a school fields (db/242)
+
+`db/242_school_side.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
+
+- **The office, the director of sport and the principal keep one list of sides**, on School, Record: add several at once,
+  name a coach, retire a side nothing stands on, bring one back. Offered: U9 to U16 with A to F, and 1st XI onward.
+- **It refuses nothing that worked before.** The list decides nothing. A boy, a role or a coming fixture on a code that is
+  not on it goes through, and the code joins by itself, at the visiting school too. The paste fills it from the codes in use.
+- **Every place that picks a side offers the school's own first,** then what it offered before, marked as not on the list.
+- **SCRBRD asks for a coach** where a side plays within fourteen days and has none: the director, else the office, else the
+  principal, the next day and then weekly. The first sweep after the paste may ask about several.
+- Its proof is db/99 §222 and `tools/smoke-browser-sides.mjs`.
+
+In this order:
+
+1. **Paste it after db/241, as the schema owner, outside a match, as one transaction**, as db/240 was: it puts a trigger on
+   `player`, `role_assignment` and `match`. It can be pasted again. After it, db/238 and db/240 are not to be pasted again.
+2. **The API and the app**, one deploy, whose `services/api/expected-migrations.json` lists 242.
+<!-- ── end db/242 ── -->
+
+<!-- ── db/243: the principal as the second person, and a first-aider reminded ── -->
+#### The principal as the second person, and a first-aider reminded (db/243)
+
+`db/243_second_person_and_reminders.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **Joining two records at a school with one office person** (Kameel, 26 Dec 2026). While exactly one person
+  holds the office's job there today, its principal may decide a join that person asked for, or confirm an undo
+  that person asked for. A support hour does not count, and the log says when it was the principal. With two in the office, or none, he is refused, in words. Two different people and his identity
+  number, always. He reads the one request that waits for him, on Today, and nothing else of the office's.
+- **SCRBRD asks the second person,** in the office or the principal, the same day and every third day until it is
+  answered. A school with one office person and no principal reads that it takes two, and who can add one.
+- **A first-aider is reminded the day before a match and that morning,** 06:00 to 21:00: the match, the ground, the
+  time, who to report to and the way in. No child is named. It is worked out from the match each time, so a match
+  moved, called off, or a first-aider taken off or without a certificate, sends nothing.
+- **By email once the mail account exists,** and that needs no new build: setting `POSTMARK_SERVER_TOKEN` and the
+  settings beside it (db/214) turns it on. Until then it is a notice inside SCRBRD for whoever has an account, and
+  whoever put them on reads that SCRBRD can't email yet and is asked to tell them.
+- **An email refused for its address is final,** and one the whole service did not take is tried three times. Then it is
+  a notice inside SCRBRD, and whoever put them on is told that SCRBRD could not email them. No email of anybody's waits
+  behind a refused address, an account still waiting for Postmark's approval (its code 412) included.
+- One table, closed to the application: `first_aid_reminder`. One policy on `notification`, so that a first-aider
+  with no role at the school reads their own reminder. Eight bodies change, each only from the body it knows:
+  `player_join_decide()`, `player_join_undo()`, `player_join_holds()`, `player_joins()`, `identity_number_holds()`,
+  `ask_stage()`, `ask_open()` and `ask_words()`. No capability or role changes.
+- Its proof is db/99 §223, `tools/smoke-browser-join-records.mjs`, `tools/smoke-browser-first-aid.mjs` and `tools/smoke-email.mjs`.
+
+In this order:
+
+1. **Paste it after db/242, with no match live (it holds the notices for a moment), as the schema owner, as one
+   transaction, all of it or none:** the SQL Editor with the whole file in one run, or
+   `psql -1 -v ON_ERROR_STOP=1 -f`. Never a statement at a time. It can be pasted again.
+   After it, db/232, db/236, db/238 and db/240 are not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 243.
+3. **The app** (the same deploy). An older app shows the principal the notice without its door.
+<!-- ── end db/243 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
