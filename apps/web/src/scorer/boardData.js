@@ -1,4 +1,4 @@
-import { hitForNone, isLegal, overEnded, overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
+import { hitForNone, isLegal, isMaiden, overEnded, overOf, placesOf, projectedTotal, rateText } from "@scrbrd/scoring";
 import { RR, fmtOv, isOut } from "./format.js";
 import { superOverBlock } from "../lib/superOver.js";
 import { parWords } from "../lib/par.js";
@@ -46,7 +46,7 @@ export function boardBall(b) {
  *           makes one more place than six; one where the umpire has another
  *           ball to come (Law 17.5); none once the innings is over, or its
  *           target reached, however few were bowled
- *   last    between overs, what the one just ended cost ("Last over 7 runs"),
+ *   last    between overs, what the one just ended cost ("Last over 7 runs", "Maiden"),
  *           until the next over's bowler is named or its first ball bowled
  *   bowler  who bowled it, between overs: nobody is on
  *
@@ -55,7 +55,7 @@ export function boardBall(b) {
  * deliveries added, as the commentary's end-of-over line has it; a penalty
  * award is no delivery's. An innings known only by its figures has no over.
  * @param {any} inn  a folded innings  @param {{over?: boolean}} [o]  `over`: the chase is won
- * @returns {{marks: string[], toCome: number, last: {runs: number} | null, bowler: string | null}}
+ * @returns {{marks: string[], toCome: number, last: {runs: number, maiden?: string} | null, bowler: string | null}}
  */
 export function overOnBoard(inn, { over = false } = {}) {
   const done = over || inn.complete === true;
@@ -66,7 +66,9 @@ export function overOnBoard(inn, { over = false } = {}) {
   const before = log[log.length - 1];
   if (before && overEnded(before) && (done || inn.bowler == null)) {
     const runs = before.balls.reduce((/** @type {number} */ n, /** @type {any} */ b) => n + (b.value ?? 0) + (isLegal(b.type ?? "run") ? 0 : 1), 0);
-    return { marks: [], toCome: 0, last: { runs }, bowler: before.balls[before.balls.length - 1]?.bowlerId ?? null };
+    // A maiden by the fold's own rule, and only where no run came of it: an over of byes says its runs.
+    const maiden = runs === 0 && isMaiden(before.balls, before.called === true) ? (before.balls.some(isOut) ? "Wicket maiden" : "Maiden") : null;
+    return { marks: [], toCome: 0, last: { runs, ...(maiden ? { maiden } : {}) }, bowler: before.balls[before.balls.length - 1]?.bowlerId ?? null };
   }
   return { marks: [], toCome: done || (!before && inn.balls > 0) ? 0 : 6, last: null, bowler: null };
 }

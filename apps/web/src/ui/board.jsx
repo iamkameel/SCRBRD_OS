@@ -199,7 +199,7 @@ export function Chip({ mark, size = "board", fresh = false }) {
  * one cost. What goes in it is the fold's (scorer/boardData.js overOnBoard()).
  * A ball that has just been bowled arrives once; nothing moves on the first
  * draw, on an undo, or with reduced motion.
- * @param {{ marks?: string[], toCome?: number, last?: {runs: number} | null, size?: "pad" | "board" | "big", label?: string, testid?: string }} p
+ * @param {{ marks?: string[], toCome?: number, last?: {runs: number, maiden?: string} | null, size?: "pad" | "board" | "big", label?: string, testid?: string }} p
  */
 export function Over({ marks = [], toCome = 0, last = null, size = "board", label = "This over", testid = "board-over" }) {
   const [at, setAt] = useState({ n: marks.length, fresh: -1 });
@@ -207,7 +207,8 @@ export function Over({ marks = [], toCome = 0, last = null, size = "board", labe
   const z = OVER_SIZE[size];
   if (last) return (
     <span data-testid={`${testid}-last`} style={{ fontFamily: T.type.body, fontSize: z.words, lineHeight: 1.3, color: T.board.dim, whiteSpace: "nowrap" }}>
-      Last over <b style={{ color: T.board.figure, fontWeight: 600 }}>{last.runs}</b> {last.runs === 1 ? "run" : "runs"}
+      {last.maiden ? <b style={{ color: T.board.figure, fontWeight: 600 }}>{last.maiden}</b>
+        : <>Last over <b style={{ color: T.board.figure, fontWeight: 600 }}>{last.runs}</b> {last.runs === 1 ? "run" : "runs"}</>}
     </span>
   );
   if (!marks.length && !toCome) return null;

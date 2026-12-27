@@ -81,6 +81,11 @@ ok("a no-ball and a wide make eight places", (() => { const o = over(chase(ball(
 same("the over ends: what it cost, in the same place", chase(...six(1, 0, 2, 0, 4, 0)), { over: "", toCome: 0, last: "7 runs" });
 ok("...and the bowler who bowled it stays, dimmed, on all three", (() => { const t = three(chase(...six(1, 0, 2, 0, 4, 0))); return t.board.resting && t.pad.resting && t.display.resting && t.props.bowler.name === "Alpha 0"; })());
 same("the next bowler is named: six empty places, his figures at full strength", chase(...six(1, 0, 0, 0, 0, 0), bowler("a1")), { over: "", toCome: 6, last: null });
+const six0 = () => six(0, 0, 0, 0, 0, 0), says = (inn) => Object.values(three(inn).html).map((s) => s.match(/-over-last"[^>]*><b[^>]*>([^<]*)</)?.[1] ?? null).join();
+ok("a maiden says so, on all three, and not nought runs", says(chase(...six0())) === "Maiden,Maiden,Maiden", says(chase(...six0())));
+ok("...a wicket maiden too", over(chase(ball("W", 0, { dismissal: "bowled" }), ev({ kind: "batters", striker: "b2", nonStriker: "b1" }), ...six(0, 0, 0, 0, 0))).last?.maiden === "Wicket maiden");
+ok("...but an over of byes says its runs, and so does one the bowler had only some of", (() => { const byes = over(chase(ball("B", 1), ...six(0, 0, 0, 0, 0))).last; return byes?.runs === 1 && !byes.maiden; })()
+  && !over(chase(...six(0, 0, 0), bowler("a2"), ...six(0, 0, 0))).last?.maiden);
 same("one run is one run", chase(...six(1, 0, 0, 0, 0, 0)), { last: "1 run" });
 same("a wide first ball of the next over is that over's", chase(...six(0, 0, 0, 0, 0, 0), bowler("a1"), ball("Wd", 4)), { over: "5wd", toCome: 6 });
 ok("the umpire calls it early: it has ended, and says what it cost", (() => { const o = over(chase(...six(1, 1, 2), ev({ kind: "over_call", call: "over" }))); return o.marks.length === 0 && o.last?.runs === 4; })());
