@@ -447,10 +447,10 @@ try {
     const said = await tid(v.page, "display-fow-line").innerText().catch(() => "");
     ok(`...and the generator's own line for it, nobody named who is not ("${said}")`, /bowled/i.test(said) && /the striker/i.test(said) && leaks(said).length === 0);
     const t0 = Date.now();
-    ok("...then BOWLING again, where the cycle was — not its start", await until(v.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "bowling", 12000),
+    ok("...then BOWLING again, where the cycle was — not its start", await until(v.page, () => document.querySelector('[data-testid="display"]')?.getAttribute("data-panel") === "bowling", 20000),
        await panelOf(v.page));
     const took = Date.now() - t0;
-    ok(`...after the fall's eight seconds (${Math.round(took / 100) / 10} s more)`, took > 4000 && took < 11000, String(took));
+    ok(`...after his card's six seconds and the fall's eight (${Math.round(took / 100) / 10} s more)`, took > 8000 && took < 17000, String(took));
     await v.page.evaluate(() => { /** @type {any} */ (window).__SCRBRD_DISPLAY_DWELL_MS__ = 1500; });
     const noPair = await watch(v.page, 7000);
     ok(`no pair in (the next batter not yet out): the partnership is skipped (${noPair.join(" → ")})`,
@@ -1117,8 +1117,10 @@ try {
             window.__people.push({ kind: el.getAttribute("data-kind"), person: el.hasAttribute("data-person"), text: el.innerText.replace(/\\s+/g, " "),
               title: el.querySelector('[data-testid="mc-moment-title"]')?.textContent, name: el.querySelector('[data-testid="mc-moment-name"]')?.textContent,
               rows: [...el.querySelectorAll("dt")].map((d) => d.textContent + " " + d.nextElementSibling.textContent),
-              clear: r.right <= t.left || r.bottom <= t.top, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+              clear: r.right <= t.left || r.bottom <= t.top || r.top >= t.bottom, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
               small: [...el.querySelectorAll("*")].filter((e) => e.children.length === 0 && e.textContent.trim() && !e.closest(".sr-only") && parseFloat(getComputedStyle(e).fontSize) < 12).length,
+              // A person's card stands under the Board and hides none of it (TV_GRAPHICS §2), and nothing on it is cut off.
+              under: r.top >= document.querySelector('[data-testid="display-board"]').getBoundingClientRect().bottom, whole: el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,
               lineHushed: line ? getComputedStyle(line).visibility === "hidden" : null });
           }
         }
@@ -1128,7 +1130,7 @@ try {
       await until(page, (/** @type {string} */ k) => (/** @type {any} */ (window).__people ?? []).some((/** @type {any} */ c) => c.kind === k), 10000, kind);
       return (await people(page)).find((/** @type {any} */ c) => c.kind === kind) ?? null;
     };
-    for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+    for (const [w, h] of [[1920, 1080], [1366, 768], [390, 844]]) {
       const C = w === 1920 ? CRD : await fixture("live", (at) => [...open0(at), ...[4, 1, 0, 0, 6, 0].map((v) => at(ball({ value: v }), 0))]);
       const v = await tv(`/display/${C.id}`, { width: w, height: h, script: SEE, hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 600000 } });
       await until(v.page, () => !!document.querySelector('[data-testid="display-total"]'));
@@ -1146,6 +1148,7 @@ try {
       ok(`${w}: a batter out: WICKET, his name by the rule, how he went, and five rows of this match (${JSON.stringify(out)})`, out?.person && out.title === "Wicket" && out.name === "Batter" && /b Bowler/.test(out.text)
          && out.rows.join("|") === "Runs 5|Balls 4|Fours 1|Sixes 0|Strike rate 125.0" && leaks(out.text).length === 0);
       ok(`${w}: ...clear of the total, inside the screen, nothing under 12px`, out?.clear && out.inside && out.small === 0, JSON.stringify(out));
+      ok(`${w}: ...under the Board, covering nothing on it, and nothing on the card cut off`, out?.under && out.whole && nb?.under && nb.whole, JSON.stringify([out, nb]));
       ok(`${w}: ...and the smart line says nothing while the card stands`, out?.lineHushed !== false, JSON.stringify(out));
       if (SHOTS) { await sleep(700); await v.page.screenshot({ path: `${SHOTS}/display-card-out-${w}x${h}.png` }); }
       const t0 = Date.now();

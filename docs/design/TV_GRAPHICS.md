@@ -99,7 +99,9 @@ Not built, and why:
 - **A retirement** empties its place and says nothing (SCRBRD-133 D8). **Timed out:** nobody was in the place to grey. **A super over** has no card of its own yet.
 - "Openers", the partnerships page at the break, the bowler's card in two steps with his end, and the full batting card in the big screen's turn.
 - A school's colour on the stripe waits for a school to approve one: no screen or table for colours exists.
-- On the big screen a wicket still cuts to the Fall of wicket panel for eight seconds while his card stands above it: the two say some of the same. One of them could go.
+
+**Where a person's card stands.** On the Match Centre, in the Board's corner. On the big screen, in the panel under the Board and as large as it allows, so it never covers the
+overs, the rates or the batters; at a wicket his card comes first and the fall of the wicket follows it for its own eight seconds. Never both at once.
 
 ## 8 · A second match, by another broadcaster
 

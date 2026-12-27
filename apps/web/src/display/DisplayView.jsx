@@ -14,6 +14,7 @@ import { standingOf } from "../lib/superOver.js";
 import { Chips, DisplayPanel } from "./panels.jsx";
 import { useHoldPage, useRotation } from "./Rotation.jsx";
 import { FOW_MS } from "./rotation.js";
+import { SHOW_MS } from "../lib/moments.js";
 
 /**
  * THE GROUND DISPLAY (SCRBRD-133 G1): the Board, edge to edge and black, as a
@@ -106,6 +107,15 @@ const sheet = () => `
 .dv-panel{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(8px,1.6vmin);transition:opacity 1100ms ${T.motion.ease}}
 .dv-panel section{display:grid;gap:max(4px,1vmin);align-content:start}
 .dv-panel p{margin:0}
+.dv-panel>.dv-cardbox{position:absolute;inset:0;height:auto;z-index:2;container-type:size;background:var(--dv-face);padding-top:max(8px,1.6vmin)}
+.dv-card{width:100%;height:100%;overflow:hidden;display:grid;align-content:center;gap:1cqh;padding:3cqh 3cqw;background:var(--dv-figure);color:var(--dv-face);
+  border-left:max(6px,1vmin) solid var(--dv-dim);border-radius:${T.radius.md};font-family:${T.type.body};line-height:1.15}
+.dv-cardtitle{font-size:max(12px,min(8cqh,4cqw));font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.dv-cardname{font-size:max(18px,min(22cqh,8cqw));font-weight:700;overflow-wrap:anywhere}
+.dv-cardline{font-size:max(14px,min(10cqh,5cqw));font-weight:500;overflow-wrap:anywhere}
+.dv-card dl{margin:2cqh 0 0;display:flex;flex-wrap:wrap;gap:1cqh 5cqw}
+.dv-card dt{font-size:max(12px,min(7cqh,3.4cqw));font-weight:500}
+.dv-card dd{margin:0;font-family:${T.type.mono};font-variant-numeric:tabular-nums;font-size:max(16px,min(15cqh,6cqw));font-weight:600}
 .dv-panel>div{height:100%}
 /* A panel that fits the room left (the worm, slice 23): every row its own height; the plot 30vmin, shrinking to 48px
    where the room is less, so the source line under it is never cut. The figure and the
@@ -239,7 +249,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
   const sentence = !how ? card.sentence.text : card.sentence.state === "stopped" ? "Play stopped" : null;
   return (
     <div className="dv-board" data-testid="display-board" aria-label={`Scoreboard: ${side.full}, ${props.total} for ${props.wickets}, ${props.overs} overs`}>
-      <MomentMark moment={moment} big announce={announce} innings={innings}/>
+      <MomentMark moment={moment} big announce={announce} innings={innings} place="board"/>
       <SidesTitle match={match} batting={sideOfTeam(match, state.inn)} tp={tp}/>
       {/* The status sentence, exactly the public page's (public/reads.js storyCard()). A chase or a lead is said beside
           the total, in the scoreboard's words (TV_GRAPHICS §9), and not here too: of those only "Play stopped" is left. */}
@@ -360,12 +370,12 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
   // A sleeping display holds the hold's first page: the result, dimmed (D12).
   const page = pages[status.sleeping ? 0 : turn] ?? null;
 
-  // A wicket cuts to its fall for eight seconds, then the cycle resumes
-  // where it was (§2.4). A gap — the TV asleep — interrupts nothing.
+  // A wicket cuts to his card, then to its fall for eight seconds, then the cycle
+  // resumes where it was (§2.4; the card first, TV_GRAPHICS §2: never both at once). A gap — the TV asleep — interrupts nothing.
   const arrived = useArrivals(commentary, ready);
   useEffect(() => {
     if (!arrived.n || arrived.items.length > GAP) return;
-    if (arrived.items.some((i) => i.kind === "wicket")) interrupt("fow", FOW_MS);
+    if (arrived.items.some((i) => i.kind === "wicket")) interrupt("fow", SHOW_MS.long + FOW_MS);
   }, [arrived, interrupt]);
 
   const daylight = settings.theme === "daylight";
@@ -394,6 +404,8 @@ export function DisplayView({ match, events, fold, innings, result, settled, com
               events={events} fold={fold} result={result} commentary={commentary} par={par} sectors={areas} state={boardOf(state)?.state ?? null}/>
           </div>
         )}
+        {/* A person's card takes the panel while it stands; the fall of the wicket is under it, and shows as it goes. */}
+        <MomentMark moment={status.sleeping ? null : moment} big announce={announce} innings={innings} place="panel"/>
       </div>
       {status.stale && !status.gone && (
         <p className="dv-stale" data-testid="display-stale">Last updated {clockAt(status.okAt ?? null) ?? "earlier"} · reconnecting</p>

@@ -33,11 +33,18 @@ const inkFor = (fill) => (contrast(fill, T.board.face) >= contrast(fill, T.board
  * of context, up to five rows, read from the fold `innings` the screen is
  * drawing now (lib/moments.js personOf()). The stripe at its edge is neutral:
  * a school's own colour comes only once the school has approved one.
+ *
+ * ON THE BIG SCREEN (`place`) a person's card stands in the panel under the
+ * Board, as large as that room allows, and every other card on the Board's
+ * corner: "board" draws only the second kind and "panel" only the first, so a
+ * wicket never covers the overs, the rates or the batters (TV_GRAPHICS §2).
  */
-export function MomentMark({ moment, big = false, announce = true, innings = null }) {
+export function MomentMark({ moment, big = false, announce = true, innings = null, place = null }) {
   if (!moment) return null;
   const bigMark = moment.size !== "beat";
   const person = personOf(moment, innings);
+  if (place && (place === "panel") !== !!person) return null;
+  if (place === "panel") return <PanelCard moment={moment} person={/** @type {any} */ (person)} announce={announce}/>;
   const fill = moment.kind === "wicket" || person ? T.board.figure : bigMark ? T.board.lime : chipFill(moment.kind);
   const ink = inkFor(fill);
   // Said once (WCAG 4.1.3): the card's words, and for a beat the ball's own line, as before ("Four: … for four");
@@ -79,10 +86,36 @@ export function MomentMark({ moment, big = false, announce = true, innings = nul
           )}
         </>
       )}
-      {announce && <span className="sr-only" data-testid="mc-moment-said">{person ? [moment.above, moment.title, person.name, person.context, ...person.rows.map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(". ") : words}</span>}
+      {announce && <span className="sr-only" data-testid="mc-moment-said">{person ? personSaid(moment, person) : words}</span>}
     </div>
   );
 }
+
+/** A person's card in the big screen's panel: the same words and rows, laid across (display/DisplayView.jsx `.dv-card`). */
+function PanelCard({ moment, person, announce }) {
+  const hide = announce ? "true" : undefined;
+  return (
+    <div className="dv-cardbox">
+      <div data-testid="mc-moment" data-kind={moment.kind} data-size={moment.size} data-person="" className="mc-moment-big dv-card"
+        {...(announce ? { role: "status", "aria-live": "polite" } : { "aria-hidden": "true" })}>
+        {moment.above && <span data-testid="mc-moment-above" aria-hidden={hide} className="dv-cardtitle">{moment.above}</span>}
+        <span data-testid="mc-moment-title" aria-hidden={hide} className="dv-cardtitle">{moment.title}</span>
+        <span data-testid="mc-moment-name" aria-hidden={hide} className="dv-cardname">{person.name}</span>
+        {person.context && <span data-testid="mc-moment-body" aria-hidden={hide} className="dv-cardline">{person.context}</span>}
+        {person.rows.length > 0 && (
+          <dl data-testid="mc-moment-rows" aria-hidden={hide}>
+            {person.rows.map((/** @type {[string, string]} */ [k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+        )}
+        {announce && <span className="sr-only" data-testid="mc-moment-said">{personSaid(moment, person)}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** A person's card, said once. @param {any} moment @param {any} person */
+const personSaid = (moment, person) => [moment.above, moment.title, person.name, person.context, ...person.rows.map((/** @type {[string, string]} */ [k, v]) => `${k} ${v}`)]
+  .filter(Boolean).join(". ");
 
 // The words are lib/announce.js's, shared with the public page's live region.
 export { overSummaryText };
