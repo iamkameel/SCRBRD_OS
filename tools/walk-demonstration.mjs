@@ -32,7 +32,7 @@ export async function stage(name, webPort, apiPort) {
   const errors = /** @type {string[]} */ ([]);
 
   /** A phone, signed in, on the scorer's start screen. @param {{width: number, height: number, scheme?: "light" | "dark", scale?: number, reduced?: boolean}} o */
-  async function phone({ width, height, scheme = "light", scale = 1, reduced = false }) {
+  async function phoneIn({ width, height, scheme = "light", scale = 1, reduced = false }) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: scale,
       colorScheme: scheme, reducedMotion: reduced ? "reduce" : "no-preference" });
     await offline(ctx);
@@ -47,8 +47,14 @@ export async function stage(name, webPort, apiPort) {
     await page.fill("#login-email", "scorer@example.invalid"); await word(/^Sign In$/); await page.waitForTimeout(2200);
     await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
     await page.waitForTimeout(900);
+    const at = async () => { await page.setViewportSize({ width, height }); await page.waitForTimeout(300); };
+    return { ctx, page, tid, word, tap, at };
+  }
+  /** The scorer on the pad's own practice match. @param {{width: number, height: number, scheme?: "light" | "dark", scale?: number, reduced?: boolean}} o */
+  async function phone(o) {
+    const { ctx, page, tid, word, tap, at } = await phoneIn(o);
     await word(/Practice match/); await page.waitForTimeout(900);
-    await page.setViewportSize({ width, height });
+    await at();
     /** Step 1 of the demonstration answered, on the sides. @param {"full" | "quick"} profile */
     const toSides = async (profile = "full") => {
       await tid("demo-team-0").selectOption("South Africa"); await tid("demo-team-1").selectOption("Pakistan");
@@ -65,5 +71,5 @@ export async function stage(name, webPort, apiPort) {
     };
     return { ctx, page, tid, word, tap, toSides, toPad };
   }
-  return { phone, errors, browser, ORIGIN, close: async () => { await browser.close(); web.close(); api.kill(); } };
+  return { phone, phoneIn, errors, browser, ORIGIN, close: async () => { await browser.close(); web.close(); api.kill(); } };
 }

@@ -18,13 +18,16 @@ export const SIDE_PX = 24, SLOP_PX = 14;
 /** Far enough to mean it: 64 across, or 32 and quick. @param {number} far @param {number} ms */
 export const meant = (far, ms) => far > 64 || (far > 32 && far / Math.max(1, ms) > 0.5);
 
+/** One for every surface that swipes: the tap after a swipe on the board (lastBallSheet.jsx) is as likely to be on the pad. */
+const swept = { after: false };
+
 /**
  * @param {{ onRight?: () => void, onLeft?: () => void, onDown?: () => void, onUp?: () => void, onStart?: () => void, follow?: () => HTMLElement | null }} a
  *   what each swipe does (none: that way does nothing); `onStart` once a touch is a swipe and no tap; `follow` what moves with a swipe across
  */
 export function useSwipe(a) {
   const at = useRef(a); at.current = a;
-  const s = useRef(/** @type {any} */ ({ g: null, after: false, given: null })).current;
+  const s = useRef(/** @type {any} */ ({ g: null, given: null })).current;
   const settle = () => { const el = at.current.follow?.(); if (el) el.style.transform = ""; };
   return {
     onPointerDown: (/** @type {any} */ e) => {
@@ -51,24 +54,24 @@ export function useSwipe(a) {
       const g = s.g; if (!g || e.pointerId !== g.id) return;
       s.g = null; settle();
       if (g.moved) {
-        s.after = true;
+        swept.after = true;
         const dx = e.clientX - g.x, dy = e.clientY - g.y, across = g.axis === "x";
         if (g.axis && meant(Math.abs(across ? dx : dy), e.timeStamp - g.t)) (across ? (dx > 0 ? at.current.onRight : at.current.onLeft) : (dy > 0 ? at.current.onDown : at.current.onUp))?.();
         return;
       }
-      if (!s.after || g.field) return;
-      s.after = false;
+      if (!swept.after || g.field) return;
+      swept.after = false;
       const k = g.key;
       if (!k || k.disabled || !k.isConnected || !k.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
       const press = new PointerEvent("click", { bubbles: true, cancelable: true, composed: true, clientX: e.clientX, clientY: e.clientY, pointerType: "touch", pointerId: e.pointerId, isPrimary: true, detail: 1 });
       s.given = press;
       k.dispatchEvent(press);
     },
-    onPointerCancel: () => { if (s.g?.moved) s.after = true; s.g = null; settle(); },
+    onPointerCancel: () => { if (s.g?.moved) swept.after = true; s.g = null; settle(); },
     /** The browser's own click for a press already given is the same press. */
     onClick: (/** @type {any} */ e) => {
       if (s.given && e.nativeEvent !== s.given && e.nativeEvent.isTrusted && e.detail > 0) { s.given = null; e.preventDefault(); e.stopPropagation(); return; }
-      if (e.nativeEvent !== s.given) s.after = false;
+      if (e.nativeEvent !== s.given) swept.after = false;
     },
   };
 }
