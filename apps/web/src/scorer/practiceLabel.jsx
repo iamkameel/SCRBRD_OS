@@ -39,7 +39,7 @@ export function PilotLabel({ saved = null, compact = false }) {
  */
 export function DemoLabel() {
   return (
-    <span data-testid="demo-label" style={{ ...T.role.body, lineHeight: "24px", color: T.content.secondary, minWidth: 0 }}>
+    <span data-testid="demo-label" className="pad-title-line" style={{ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.25, color: T.content.secondary, minWidth: 0 }}>
       Demo. Nothing is saved or sent.
     </span>
   );

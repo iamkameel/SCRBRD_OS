@@ -203,6 +203,12 @@ const serverBalls = (match) => q(`select seq, innings, kind, ball_type, value, s
 const timings = { wheel: [], basic: [], extra: [] };
 const tapsPer = { wheel: 3, basic: 1, extra: 2 };
 /** A tap with no pause after it, for the timed balls: the walk adds nothing to the clock. */
+/**
+ * Between the steps of a ball the scorer looks at what is now in front of him.
+ * A second tap within 320 ms and 28 px of the last is taken as the other half
+ * of a double tap (scorer/pad.jsx, SECOND_MS), so no tap here comes sooner.
+ */
+const looks = (page) => page.waitForTimeout(340);
 const press = (page, id) => tid(page, id).first().click({ timeout: 4000 });
 /**
  * Record one ball, timed: `taps` is the scorer's taps for it, and the clock
@@ -224,17 +230,21 @@ async function timed(page, kind, taps) {
 
 /** Press on the pad's field at (fx, fy) of its half-width from the centre, read the prompt, release. */
 async function tapField(page, fx, fy) {
-  const svg = page.locator('[data-testid="phase-area"] svg').first();
+  const svg = page.locator('[data-testid="area-field"] svg').first();
   // On a phone the field's lower half can sit under the extras strip: the
   // scorer scrolls it up first, and so does the walk.
   await svg.evaluate((e) => {
     const r = e.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight - 160) e.scrollIntoView({ block: "center" });
   }).catch(() => {});
+  // The step slides in over 160ms: aim at the field where it comes to rest.
+  await svg.evaluate(async (e) => {
+    for (let n = e; n; n = n.parentElement) await Promise.all(n.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+  }).catch(() => {});
   const b = await svg.boundingBox({ timeout: 4000 }).catch(() => null);
   if (!b) return "";
   const x = b.x + b.width / 2 + (b.width / 2) * fx, y = b.y + b.height / 2 + (b.height / 2) * fy;
-  const onField = await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('[data-testid="phase-area"] svg'), [x, y]);
+  const onField = await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('[data-testid="area-field"] svg'), [x, y]);
   if (!onField) return "";
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -407,7 +417,7 @@ try {
   ok("the pad is ready: the openers in, the opening bowler named", await ready(sc.page, "G Oakes"), (await text(sc.page)).slice(0, 500));
   if (DEBUG) console.log("[debug] after ready:\n" + (await text(sc.page)).slice(0, 600));
   if (await has(sc.page, "basic-pad")) { await tap(sc.page, "pad-menu"); await tap(sc.page, "pad-basic-scoring"); await sc.page.keyboard.press("Escape"); }
-  ok("the pad is the three-phase pad (shot, area, outcome)", await has(sc.page, "three-phase-pad"));
+  ok("the pad is the three-step pad (shot, field, runs)", await has(sc.page, "one-pad"));
   await beat(sc.page);
 
   const P = sc.page;
@@ -421,8 +431,10 @@ try {
     let where = "";
     const moved = await timed(P, "wheel", async () => {
       await press(P, `shot-${shot}`);
+      await looks(P);
       where = await tapField(P, fx, fy);
-      await press(P, `run-${runs}`);
+      await looks(P);
+      await press(P, (runs ? `run-${runs}` : "key-dot"));
     });
     ok(`${shot} for ${runs}: the field named "${where}" and the board moved (${await board(P)})`, moved && where.length > 0, where);
     await beat(P, 400);
@@ -509,7 +521,7 @@ try {
     ok(`a missed ball, bowled: the wicket is on the board (${await board(P)})`, moved && / for 1, /.test(await board(P)));
   }
   await between("H Bramwell");
-  ok("the next batter is in and H Bramwell is on for the second over", await has(P, "three-phase-pad") && !(await has(P, "scoring-blocked")),
+  ok("the next batter is in and H Bramwell is on for the second over", await has(P, "one-pad") && !(await has(P, "scoring-blocked")),
     (await text(P)).slice(0, 300));
   // Over 2: H Bramwell. A six over long on, a dot, a glance, a drive, a sweep, a cut for four.
   // (Straight down the ground is under the field's "Bowler" label.)
@@ -594,7 +606,7 @@ try {
   for (const r of chase) {
     await ready2();
     if (await has(P, "innings-review")) { decided = true; break; }
-    const moved = await timed(P, "basic", async () => { await press(P, `run-${r}`); });
+    const moved = await timed(P, "basic", async () => { await press(P, (r ? `run-${r}` : "key-dot")); });
     if (moved) balls2++;
     await beat(P, 300);
   }
@@ -874,7 +886,7 @@ console.log("board showing the ball. They measure what the app costs per ball, n
 console.log(`  with the wagon wheel (shot, field, outcome; ${tapsPer.wheel} taps): ${stat(timings.wheel)}`);
 console.log(`  without it (one key on Basic Scoring; ${tapsPer.basic} tap):        ${stat(timings.basic)}`);
 console.log(`  extras (kind, then runs; ${tapsPer.extra} taps):                    ${stat(timings.extra)}`);
-console.log("  (The wheel's figure includes the walk reading the field's prompt while the finger is down.)");
+console.log("  (The wheel's figure includes the walk reading the field's prompt while the finger is down, and 340 ms of looking before the field and before the runs.)");
 if (fail && apiErr.length) console.log("\nAPI stderr:\n" + apiErr.join("").split("\n").slice(0, 12).join("\n"));
 console.log(`\n${"─".repeat(52)}\nBROWSER PILOT FLOW SMOKE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

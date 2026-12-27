@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { placementFromTap } from "@scrbrd/scoring";
 import { Pad, PadBoard } from "../../scorer/pad.jsx";
+import { padCss } from "../../scorer/ui.jsx";
 import { SummaryTab, CommentaryTab, PartnershipsTab } from "../matchcentre/tabs-core.jsx";
 import { AnalyticsTab } from "../matchcentre/tabs.jsx";
 import { ScorecardTab } from "../matchcentre/scorecard.jsx";
@@ -82,11 +83,12 @@ export function DayShowcase() {
 
 function Pad2({ phase }) {
   const d = demo();
-  // A cover drive, run through the same point the pad's own Area step records.
+  // A cover drive, run through the same point the pad's own field records.
   const area = useMemo(() => placementFromTap({ angle: 305, radius: 0.82 }), []);
-  const preset = phase === 3 ? { phase: 3, shot: "drive", area } : { phase: 2, shot: "cut" };
+  const preset = phase === 3 ? { step: 3, shot: "drive", area } : { step: 2, shot: "cut" };
   return (
     <div style={{ padding: T.space.md, display: "grid", gap: T.space.sm, alignContent: "start" }}>
+      <style>{padCss()}</style>
       <PadBoard inn={d.chasing} match={d.match} target={d.target}/>
       <Pad inn={d.chasing} basic={false} preset={preset} undoWhat={d.undoWhat}
            onCommitDetailed={noop} onWicketCtx={noop} onWide={noop} onNoBall={noop} onUndo={noop}/>

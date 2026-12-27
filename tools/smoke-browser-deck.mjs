@@ -275,12 +275,12 @@ try {
   ok("each holds the pad's own board", (await count('[data-testid="showcase-field-outcome"] [data-testid="pad-board"]')) === 1
      && (await count('[data-testid="showcase-field-area"] [data-testid="pad-board"]')) === 1);
   ok("the outcome frame is the pad at its third step, with the run keys and the wicket key",
-     (await page.locator('[data-testid="showcase-field-outcome"] [data-testid="three-phase-pad"]').getAttribute("data-phase")) === "3"
+     (await page.locator('[data-testid="showcase-field-outcome"] [data-testid="one-pad"]').getAttribute("data-step")) === "3"
      && (await count('[data-testid="showcase-field-outcome"] [data-testid="key-wicket"]')) === 1
      && (await count('[data-testid="showcase-field-outcome"] [data-testid="run-4"]')) === 1);
   ok("the area frame is the pad at its second step, with the field to tap",
-     (await page.locator('[data-testid="showcase-field-area"] [data-testid="three-phase-pad"]').getAttribute("data-phase")) === "2"
-     && (await count('[data-testid="showcase-field-area"] [data-testid="phase-area"]')) === 1);
+     (await page.locator('[data-testid="showcase-field-area"] [data-testid="one-pad"]').getAttribute("data-step")) === "2"
+     && (await count('[data-testid="showcase-field-area"] [data-testid="area-field"]')) === 1);
   ok("the board says the chase, from the fold", /Need \d+ off \d+/.test(await page.locator('[data-testid="showcase-field-outcome"] [data-testid="pad-board"]').innerText()));
   ok("both frames are inert", (await inertFrames()).filter((f) => f.id.startsWith("showcase-field")).every((f) => f.inert && f.events === "none"));
   // A click sent past inert, straight at a control (a script can; a finger
@@ -452,7 +452,7 @@ try {
       if (id === "field") bgs[scheme] = a.screenBg;
     }
     await goTo("field");
-    ok(`${scheme}: the frames still draw the pad`, (await count('[data-testid="showcase-field-outcome"] [data-testid="pad-board"]')) === 1 && (await count('[data-testid="showcase-field-area"] [data-testid="phase-area"]')) === 1);
+    ok(`${scheme}: the frames still draw the pad`, (await count('[data-testid="showcase-field-outcome"] [data-testid="pad-board"]')) === 1 && (await count('[data-testid="showcase-field-area"] [data-testid="area-field"]')) === 1);
   }
   ok("the two themes give the frames' screens different surfaces (the tokens are read live)", bgs.light !== bgs.dark, JSON.stringify(bgs));
 

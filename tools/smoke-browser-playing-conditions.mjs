@@ -235,8 +235,10 @@ try {
   }
   ok("the opening bowler is chosen", bowlerPicked);
   if (!(await has("basic-pad"))) { await tap("pad-menu").catch(() => {}); await tap("pad-basic-scoring").catch(() => {}); }
+  await tap("pad-menu");
   const words = await said("pad-conditions");
-  ok("the pad says the conditions: the version, no free hit (unconfirmed), one over a bowler",
+  await tap("pad-menu");
+  ok("the pad's menu says the conditions: the version, no free hit (unconfirmed), one over a bowler",
      /KZN Schools T20 2026\/27 v1/.test(words) && /No free hit in this match \(unconfirmed\)/.test(words) && /1 over a bowler/.test(words)
      && !/1 over a bowler \(unconfirmed\)/.test(words), words);
   ok("...and the bowler on against the cap", /T Bekker: Has 1 over left \(1 an innings\)/.test(await said("pad-bowler-cap")), await said("pad-bowler-cap"));
@@ -249,7 +251,7 @@ try {
   await tap("wicket-confirm");
   await afterReads(page, 800);
   ok("the bowled after the no-ball stands: the next batter is asked for", await typeBatter());
-  for (let i = 0; i < 5; i++) { await tap("run-0", 3000); await page.waitForTimeout(150); }
+  for (let i = 0; i < 5; i++) { await tap("key-dot", 3000); await page.waitForTimeout(150); }
   await afterReads(page, 2800);
   const [live] = await dbq(`select wickets, legal_balls from match_live_score where match_id = $1 and innings = 0`, [MATCH]);
   ok("the API's live score has the wicket: no free hit in this league", Number(live?.wickets) === 1 && Number(live?.legal_balls) === 6, JSON.stringify(live));

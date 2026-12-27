@@ -333,7 +333,7 @@ try {
 
   // ── 4 · The result ────────────────────────────────────────────
   group("4. The result: Scoring for a school? Join it, then the plain record");
-  for (const k of ["run-4", "run-0", "run-2", "run-6", "run-1"]) await tap(k);
+  for (const k of ["run-4", "key-dot", "run-2", "run-6", "run-1"]) await tap(k);
   ok("the over: 14 for 0, and the review", await until(() => has("innings-review")), await board());
   ok("...Join it still not offered between the innings", !(await has("pad-join-school")));
   await tap("review-confirm");

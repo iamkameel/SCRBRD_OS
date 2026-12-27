@@ -158,7 +158,7 @@ const basicPad = async () => {
 };
 const openMenu = async (item) => { await tap("pad-menu"); await tap(item); await page.waitForTimeout(300); };
 const closeSheet = async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(400); };
-const score = async (v) => { await tap(`run-${v}`, 3000); await page.waitForTimeout(150); };
+const score = async (v) => { await tap((v ? `run-${v}` : "key-dot"), 3000); await page.waitForTimeout(150); };
 
 let batterNo = 0;
 const typeBatter = async () => {

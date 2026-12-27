@@ -629,8 +629,9 @@ group("The pairing is applied where colour is data");
 // is what textOn() is for, and using it is the check.
 const usesTextOn = files.filter((f) => /textOn\(/.test(readFileSync(f, "utf8")));
 ok("textOn is used where accents become text", usesTextOn.length > 0);
+// The pad's shots are plain keys since the one screen (26 Dec 2026); its tags (ui.jsx Badge) still take any accent.
 ok("the scoring surface routes its accents through it",
-   usesTextOn.some((f) => /scoring\.jsx$/.test(f)));
+   usesTextOn.some((f) => /scorer\/ui\.jsx$/.test(f)));
 
 group("Role identity");
 // §5.3 found six colliding pairs across seventeen roles, every collision

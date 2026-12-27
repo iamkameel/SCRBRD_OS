@@ -159,7 +159,7 @@ try {
   await undo.click({ timeout: 4000 }); await a.page.waitForTimeout(300);
   if ((await a.board()) !== "42 for 2, 6.3 overs") { await undo.click({ timeout: 4000 }); await a.page.waitForTimeout(300); }
   ok("undone, the wicket is off the board", (await a.board()) === "42 for 2, 6.3 overs", await a.board());
-  await a.tid("demo-start-again").click();
+  await a.tid("pad-menu").click(); await a.tid("demo-start-again").click();
   ok("Start again is the start", await a.until(async () => (await a.board()) === START), await a.board());
   await a.key(/^6/);
   ok("...and the next ball counts from it", (await a.board()) === "44 for 2, 6.3 overs", await a.board());
@@ -289,7 +289,7 @@ try {
      && keys.includes("scrbrd/kv/session"), keys.join(" "));
   f.asked.length = 0;
   await f.open("/app/demo?home=Oops%201XI");
-  await f.key(/^6/); await f.tid("demo-start-again").click(); await f.key(/^2/);
+  await f.key(/^6/); await f.tid("pad-menu").click(); await f.tid("demo-start-again").click(); await f.key(/^2/);
   await f.tid("exit-scorer").click();
   await f.page.waitForTimeout(1000);
   ok("nothing was asked of the API while he was there", f.toApi().length === 0, f.toApi().slice(0, 3).join(" "));

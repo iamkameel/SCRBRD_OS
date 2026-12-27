@@ -127,7 +127,7 @@ const sendNext = async () => {
   await landed(before);
   return true;
 };
-const score = async (v) => { const before = (await serverEvents()).length; await tap(`run-${v}`, 3000); await landed(before); };
+const score = async (v) => { const before = (await serverEvents()).length; await tap((v ? `run-${v}` : "key-dot"), 3000); await landed(before); };
 /** Taps the act's button if this build's sheet has one (the new shape); on main the choice itself recorded. */
 const confirmIf = async (id) => { if (await has(id)) await tap(id); };
 

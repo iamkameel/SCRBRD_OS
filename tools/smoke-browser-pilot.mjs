@@ -318,7 +318,7 @@ try {
   ok("the pad is open on the Pilot Match, labelled", (await phoneA.has("pad-titlebar")) && (await phoneA.label()).startsWith("Pilot match · names kept private"), await phoneA.label());
   ok("...Hilton U13B v Kearsney U13B, on the names typed", /Hilton U13B v Kearsney U13B/.test(await phoneA.tid("pad-titlebar").innerText()) && /Alpha One/.test(await phoneA.text()));
   ok("the pad is ready to score", await basic(phoneA));
-  for (const k of ["run-1", "run-0", "run-4"]) await phoneA.tap(k);
+  for (const k of ["run-1", "key-dot", "run-4"]) await phoneA.tap(k);
   ok("three balls, offline: 5 for 0, 0.3 overs", (await phoneA.board()) === "5 for 0, 0.3 overs", await phoneA.board());
   const uuidA = await pilotIdOn(phoneA);
   ok("its id is pilot- and a uuid, its record under pilot:", /^[0-9a-f-]{36}$/.test(uuidA ?? ""), uuidA);
@@ -351,7 +351,7 @@ try {
 
   group("W1. The fallback lifted later: this match's names still stay here");
   await switchOn('pilot_names_upload');
-  await phoneA.tap("run-0");
+  await phoneA.tap("key-dot");
   await serverEvents(/** @type {string} */ (uuidA), 7);
   await afterReads(phoneA.page, 1500);
   ok("another ball goes; still no name: its notice said they would stay on the phone",

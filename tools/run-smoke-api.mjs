@@ -853,6 +853,13 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // the phone and nowhere else; fresh each time; with no signal, or a server
   // asleep; and a scorer signed in on the phone is left on the same ball.
   "browser-demo-link",
+  // The pad's three steps (26 Dec 2026): Shot, Field, Runs in one space that moves
+  // on by itself. Nothing scrolls, nothing at the foot moves on any frame, a
+  // double tap counts once, and Undo, Escape and Back go back one step.
+  "browser-pad-steps",
+  // A side put in order by holding and dragging, with a finger, a tap and the
+  // keyboard; and the set-up's screens, where nothing covers anything.
+  "browser-drag-order",
   // Pilot Match phase 2, slice 3 (db/151): the phone sends a granted account's
   // match with no name in a ball; an ungranted one stays on the phone, in words.
   "browser-pilot",

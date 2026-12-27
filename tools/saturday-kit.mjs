@@ -220,7 +220,7 @@ export async function padReady(page) {
 export async function innings(page, inn, runs) {
   for (const [i, r] of runs.entries()) {
     await padReady(page);
-    await tid(page, `run-${r}`).first().click({ timeout: 5000 });
+    await tid(page, (r ? `run-${r}` : "key-dot")).first().click({ timeout: 5000 });
     if (!(await until(async () => legal(await balls(), inn) >= i + 1, 12000))) throw new Error(`ball ${i + 1} of innings ${inn + 1} did not reach the server`);
   }
   if (!(await seen(page, "innings-review", 12000))) throw new Error(`innings ${inn + 1} did not reach its review gate`);

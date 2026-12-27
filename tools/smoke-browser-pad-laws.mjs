@@ -302,7 +302,7 @@ try {
   await click(/PRO MODE/i, 3000);
   await page.waitForTimeout(500);
   ok("the over is under way", to.inn.balls % 6 !== 0);
-  ok("the pro pad offers a change of bowler", await click(/Chg Bowler/, 3000));
+  ok("the pro pad offers a change of bowler", (await tap("pad-more"), await click(/Chg Bowler/, 3000)));
   await page.waitForTimeout(400);
   ok("the sheet asks: injury or suspended?", await tid("bowler-change-reason").count() === 1 && /Injury or suspended/i.test(await text()));
   const goBtn = page.locator("button", { hasText: /^Go$/ }).first();
@@ -313,7 +313,7 @@ try {
   ok("...then the replacement may be named", !(await goBtn.isDisabled()));
   await goBtn.click({ timeout: 3000 });
   await page.waitForTimeout(500);
-  await click(/FOCUS MODE/i, 3000);   // "Focus mode" since step 2
+  await tid("pad-menu").click({ timeout: 3000 }); await tid("pad-pro-mode").click({ timeout: 3000 }); await page.waitForTimeout(300);
   const ch = await agree("after the change");
   const bowlerRow = ch.rows.filter((r) => r.kind === "bowler").at(-1);
   ok("the server stored the change with its reason",

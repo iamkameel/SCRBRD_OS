@@ -6,6 +6,7 @@ import { savedWords, lineUp } from "../lib/practice.js";
 import { NEXT_WORDS, backWords, demoCfg, firstIndex, rosterSquad, stepLine } from "../lib/matchSetup.js";
 import { Icon } from "../ui/icons.jsx";
 import { OpenersStep, SetupSteps, SetupToss, WhatToRecord, setupStyles } from "./matchSetup.jsx";
+import { ExitBar } from "./pad.jsx";
 import { SquadEditor, sideReady } from "./practice.jsx";
 
 /**
@@ -88,7 +89,7 @@ const bowlersOf = (key, xi) => xi.filter((n) => INT_TEAMS[key]?.players.find((p)
 
 // `practice` is the Practice Match way in (see PracticeEntry): { offer,
 // onStart, onList, onResume }. Absent, the screen is what it always was.
-function SetupScreen({onStart,practice=null}){
+function SetupScreen({onStart,practice=null,exit=null}){
   const[step,setStep]=useState(0);
   const[team1,setTeam1]=useState("");
   const[team2,setTeam2]=useState("");
@@ -114,30 +115,40 @@ function SetupScreen({onStart,practice=null}){
   const first=firstIndex(tossAt);
   const keys=[team1,team2];
   return (
+    <>
+    {/* On its later steps a step is all there is: its way back, its name, and what it asks. */}
+    {step>0?(
+      <ExitBar back={
+        <button type="button" className="pressBtn" data-testid="demo-back" onClick={()=>setStep(step-1)} aria-label={backWords(step-1)}
+          style={{...S.secondary(),display:"inline-flex",alignItems:"center",gap:T.space.xs,flexShrink:0}}>
+          <Icon name="chevron-left"/>Back
+        </button>
+      }>
+        <h1 id="demo-setup-h" style={{margin:0,fontFamily:T.type.body,fontSize:"16px",fontWeight:700,lineHeight:1.2,color:T.content.primary}}>Demonstration match</h1>
+        <p data-testid="demo-step-line" style={{...S.body(),fontSize:"13px"}}>{stepLine(step)}</p>
+      </ExitBar>
+    ):exit&&<ExitBar back={exit}/>}
     <div style={{minHeight:"100vh",background:D.base,display:"flex",flexDirection:"column",alignItems:"center",
-      justifyContent:"flex-start",padding:"16px",paddingTop:"40px",overflowY:"auto"}}>
+      justifyContent:"flex-start",padding:step>0?"8px":"16px"}}>
       <GS/>
-      <div style={{textAlign:"center",marginBottom:"28px"}}>
-        <div style={{fontFamily:D.head,fontSize:"clamp(36px,7vw,60px)",fontWeight:800,letterSpacing:"0.04em",
-          background:D.grad,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
-          backgroundClip:"text",lineHeight:.95,marginBottom:"8px"}}>SCRBRD</div>
-        <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:400,color:D.textMuted,
-          letterSpacing:"0.2em",textTransform:"uppercase"}}>Cricket Match Centre</div>
-        <div style={{width:"60px",height:"2px",background:D.grad,borderRadius:"2px",margin:"12px auto 0"}}/>
-      </div>
-      {practice&&<PracticeEntry {...practice}/>}
-      <section data-testid="demo-setup" aria-labelledby="demo-setup-h" style={{width:"100%",maxWidth:"520px",display:"grid",gap:T.space.md}}>
-        <div style={{display:"grid",gap:T.space.xs}}>
-          <h2 id="demo-setup-h" style={{...S.h2(),textAlign:"center"}}>Demonstration match</h2>
-          <p data-testid="demo-step-line" style={{...S.body(),textAlign:"center"}}>{stepLine(step)}</p>
+      {step===0&&(
+        <div style={{textAlign:"center",marginBottom:"20px"}}>
+          <div style={{fontFamily:D.head,fontSize:"clamp(32px,7vw,60px)",fontWeight:800,letterSpacing:"0.04em",
+            background:D.grad,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
+            backgroundClip:"text",lineHeight:1,marginBottom:"4px"}}>SCRBRD</div>
+          <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:400,color:D.textMuted,
+            letterSpacing:"0.2em",textTransform:"uppercase"}}>Cricket Match Centre</div>
         </div>
-        <SetupSteps at={step} onGo={setStep}/>
-        {step>0&&(
-          <button type="button" className="pressBtn" data-testid="demo-back" onClick={()=>setStep(step-1)}
-            style={{...S.secondary(),justifySelf:"start",display:"inline-flex",alignItems:"center",gap:T.space.xs}}>
-            <Icon name="chevron-left"/>{backWords(step-1)}
-          </button>
+      )}
+      {step===0&&practice&&<PracticeEntry {...practice}/>}
+      <section data-testid="demo-setup" aria-labelledby="demo-setup-h" style={{width:"100%",maxWidth:"520px",display:"grid",gap:step>0?T.space.sm:T.space.md}}>
+        {step===0&&(
+          <div style={{display:"grid",gap:T.space.xs}}>
+            <h2 id="demo-setup-h" style={{...S.h2(),textAlign:"center"}}>Demonstration match</h2>
+            <p data-testid="demo-step-line" style={{...S.body(),textAlign:"center"}}>{stepLine(step)}</p>
+          </div>
         )}
+        <SetupSteps at={step} onGo={setStep}/>
         {step===0&&(
           <>
             <section style={S.card()} aria-labelledby="demo-sides-h">
@@ -169,7 +180,7 @@ function SetupScreen({onStart,practice=null}){
         )}
         {step===1&&(
           <>
-            <p style={S.body()}>Each side comes from its roster: the first eleven are in, the twelfth is twelfth man. Move anyone up or down, or take him out.</p>
+            <p style={{...S.body(),fontSize:"13px"}}>Hold a player and drag him, or tap him. The first eleven bat in this order.</p>
             {[0,1].map((i)=>(
               <SquadEditor key={i} i={i} name={keys[i]} players={squads[i]} typing={false}
                 onChange={(p)=>setSquads((sq)=>sq.map((s,k)=>(k===i?p:s)))}/>
@@ -194,6 +205,7 @@ function SetupScreen({onStart,practice=null}){
         })()}
       </section>
     </div>
+    </>
   );
 }
 

@@ -74,7 +74,7 @@ export function KeeperChoices({ keeper, choices, others = [], onPick }) {
       <div style={{ display: "flex", gap: T.space.xs }}>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Keeper not in the squad…"
           aria-label="Keeper not in the squad" data-testid="keeper-typed"
-          onKeyDown={(e) => { if (e.key === "Enter") keeps(); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); keeps(); } }}
           style={{ flex: 1, minWidth: 0, minHeight: px(T.floor.target), boxSizing: "border-box", padding: `0 ${T.space.md}`, borderRadius: T.radius.md,
             border: `1px solid ${T.line.normal}`, background: T.surface.interactive, color: T.content.primary,
             fontFamily: T.type.body, fontSize:T.role.control.fontSize }}/>

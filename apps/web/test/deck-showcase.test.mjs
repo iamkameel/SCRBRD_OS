@@ -71,7 +71,7 @@ ok("the deck's raise form is given `demo`", /<RaiseFormView[^>]*\bdemo\b/.test(s
 group("Every slide draws the components' own ids, in a frame that says it is inert");
 const expect = {
   day: ["showcase-day", "day-sheet", "day-now", "day-board", "day-next", "ready-squad", "ready-ground", "day-out", "day-week", "day-alerts"],
-  field: ["showcase-field-outcome", "showcase-field-area", "pad-board", "three-phase-pad", "key-wicket", "phase-area"],
+  field: ["showcase-field-outcome", "showcase-field-area", "pad-board", "one-pad", "pad-steps", "key-wicket", "wagon-field"],
   centre: ["showcase-centre", "mc-summary", "mc-board", "mc-latest"],
   scorebook: ["showcase-scorebook", "deck-scorebook-photo", "deck-read-hook", "sb-read-0", "sb-read-total-0", "sb-read-extras-0", "deck-from-scorebook", "deck-scorecard-head"],
   families: ["showcase-families-parent", "showcase-families-pupil", "eighteen-card", "health-consent-section", "health-consent-prompt-deck-child-a"],
@@ -118,8 +118,8 @@ ok("DashboardView still draws through DaySheet, and exports it", /<DaySheet\b/.t
 group("The pad opens where it always did, unless the deck says otherwise");
 const noop = () => {};
 const pad = (extra = {}) => renderToStaticMarkup(h(Pad, { inn: m.chasing, basic: false, onCommitDetailed: noop, onWicketCtx: noop, onWide: noop, onNoBall: noop, onUndo: noop, ...extra }));
-ok("no preset: the Shot step, as on every ground", /data-testid="three-phase-pad" data-phase="1"/.test(pad()));
-ok("a preset of the outcome step opens there", /data-testid="three-phase-pad" data-phase="3"/.test(pad({ preset: { phase: 3, shot: "drive" } })));
+ok("no preset: the Shot step, nothing chosen, as on every ground", /data-testid="one-pad" data-step="1" data-ball="new"/.test(pad()) && !/aria-pressed="true"/.test(pad()));
+ok("a preset opens part-way through a ball", /data-testid="one-pad" data-step="3" data-ball="begun"/.test(pad({ preset: { step: 3, shot: "drive" } })));
 
 console.log("\n" + "─".repeat(52));
 console.log(`DECK SHOWCASE: ${pass} passed, ${fail} failed`);

@@ -27,7 +27,7 @@ const startOf = async (m) => (await q(`select to_char(starts_at at time zone 'Af
 /** One run key, and its ball with the server. */
 async function ball(page, inn, r, n) {
   await padReady(page);
-  await tap(`#run-${r}`);
+  await tap((r ? `#run-${r}` : "#key-dot"));
   if (!(await until(async () => legal(await balls(), inn) === n))) throw new Error(`ball ${n} of innings ${inn + 1} did not reach the server`);
 }
 /** A list on the DSO's screen, by its label's id. */
@@ -179,7 +179,7 @@ try {
     await tap("#opening-back"); await tap("#opening-back-confirm");
     await tap("#toss-won-home"); await tap("#toss-decision-bat"); await tap("#toss-confirm");
     ok("scorer: the pad is ready", await padReady(page));
-    ok("scorer: ...with Hilton batting", /HILTON COLLEGE 1XI \| 0\.0.*T Bekker/i.test(await text(page)), await text(page));
+    ok("scorer: ...with Hilton batting", /HILTON COLLEGE 1XI · Innings 1 \| 0\.0.*T Bekker/i.test(await text(page)), await text(page));
   });
   await job("scorer", "sends a hurt batter off, not out", async (page) => {
     await tap("Resume scoring");

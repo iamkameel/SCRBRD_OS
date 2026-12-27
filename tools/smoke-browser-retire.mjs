@@ -157,7 +157,7 @@ const agree = async (label, want = null) => {
 };
 const openMenu = async (item) => { await tap("pad-menu"); await tid(item).first().scrollIntoViewIfNeeded().catch(() => {}); await tap(item); await page.waitForTimeout(300); };
 const closeSheet = async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(400); };
-const score = async (v) => { await tap(`run-${v}`, 3000); await page.waitForTimeout(150); };
+const score = async (v) => { await tap((v ? `run-${v}` : "key-dot"), 3000); await page.waitForTimeout(150); };
 /** The bowler sheet: Michaelhouse is typed, as a real opposition is. */
 const nameBowler = async (name) => {
   await page.locator("input[aria-label='Bowler name']").first().fill(name);

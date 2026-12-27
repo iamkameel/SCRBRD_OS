@@ -256,7 +256,7 @@ async function startChase(p, bats, bowl) {
   await p.page.locator("button", { hasText: bowl }).first().click({ timeout: 3000 }); await p.page.waitForTimeout(600);
   await basic(p);
 }
-const FIRST = ["run-1", "run-4", "run-0", "run-2", "run-6", "run-1"];   // 14 off the over
+const FIRST = ["run-1", "run-4", "key-dot", "run-2", "run-6", "run-1"];   // 14 off the over
 
 /** What a public route gives, signed out. */
 const signedOut = async (/** @type {string} */ path) => { const r = await fetch(`${API}${path}`); return { status: r.status, text: await r.text() }; };
@@ -364,7 +364,7 @@ try {
   const before2 = await count(uuid2);
   await P.ctx.setOffline(true);
   const offAt = Date.now();
-  for (const k of ["run-4", "run-0", "run-6"]) await P.tap(k);
+  for (const k of ["run-4", "key-dot", "run-6"]) await P.tap(k);
   ok("three more offline: the board has them (13 for 0)", /13 for 0/.test(await P.board()), await P.board());
   ok("...the pad counts them waiting: 'No signal · 3 to send', not Sent", await waitPill(P, /No signal · 3 to send/, 8000) && !/Sent/.test(await pill(P)), await pill(P));
   ok("...and says nothing is confirmed: no 'Every ball is on the server'", !/Every ball is on the server/.test(await P.text()));

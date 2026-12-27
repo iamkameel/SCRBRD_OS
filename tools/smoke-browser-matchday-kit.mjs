@@ -415,7 +415,7 @@ async function padReady(page) {
 async function innings(page, inn, runs) {
   for (const [i, r] of runs.entries()) {
     await padReady(page);
-    await tid(page, `run-${r}`).first().click({ timeout: 5000 });
+    await tid(page, (r ? `run-${r}` : "key-dot")).first().click({ timeout: 5000 });
     if (!(await until(async () => legal(await balls(), inn) >= i + 1, 12000))) throw new Error(`ball ${i + 1} of innings ${inn + 1} did not reach the server`);
   }
   if (!(await seen(page, "innings-review", 12000))) throw new Error(`innings ${inn + 1} did not reach its review gate`);
@@ -486,7 +486,7 @@ try {
     if (!(await seen(coach.page, "pick-side-open", 5000))) await tid(coach.page, "mc-tab-coach").first().click({ timeout: 4000 }).catch(() => {});
     await tid(coach.page, "pick-side-open").click({ timeout: 8000 });
     ok("Pick the side opens with the eleven", await until(async () => (await coach.page.locator('[data-testid="pick-side"] li[data-picked="xi"]').count()) === 11));
-    await tid(coach.page, `pick-down-${B1.id}`).click({ timeout: 4000 });
+    await tid(coach.page, `pick-open-${B1.id}`).click({ timeout: 4000 }); await tid(coach.page, "move-down").click({ timeout: 4000 });
     await tid(coach.page, "pick-side-save").click({ timeout: 4000 });
     ok("Save the team sheet: it closes", await until(async () => (await tid(coach.page, "pick-side").count()) === 0));
     ok("the sheet holds number 1's boy at 2 and number 2's at 1", await until(async () => {

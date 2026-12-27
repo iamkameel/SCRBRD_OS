@@ -84,21 +84,21 @@ group("C. The engine is wired the way this test assumes");
   const engine = src("engine.jsx").replace(/\s+/g, " ");
   ok("onCommitDetailed forwards the pad's placement to commitBall",
      /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{[^}]*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(engine));
-  ok("the hub records its held point the same way", /commitBall\(effectiveType,value,hubShot,null,null,hubApproach,selSeg\)/.test(engine));
+  ok("the hub records its held point the same way", /const onProCommit=\(type,value,shot,_seg,_zone,placement\)=>\{[^}]*commitBall\(type,value,shot,null,null,hubApproach,placement\);/.test(engine));
   ok("commitBall builds every delivery through deliveryEvents(), which is deliveryOf()",
      /const evs=deliveryEvents\(\{curIn,before,freeHit,type,value,shot,seg,zone,approach,placement,shortRun,nbType,facesNext,disallowed,notInOver,notBoundary\}\);/.test(engine)
      && /const bowled = deliveryOf\(\{ type, value, shot, approach, freeHit, crease: crease\(before\), seg, zone, placement, nbType, notBoundary \}\);/.test(src("delivery.js")));
   ok("a wicket keeps the whole placement, from the pad (onWicketCtx) and the hub",
      /const onWicketCtx=\(shot,seg,zone,placement\)=>\{[^}]*placement:placement\?\?null/.test(engine)
-       && /placement:selSeg\?\.placementSource\?selSeg:null/.test(engine)
+       && (engine.match(/onWicketCtx=\{onWicketCtx\}/g) ?? []).length === 2
        && /\.\.\.\(modalCtx\?\.placement\?\?\{seg:modalCtx\?\.seg\?\?null,zone:modalCtx\?\.zone\?\?null\}\)/.test(engine));
   const pad = src("pad.jsx").replace(/\s+/g, " ");
   ok("the pad's Area step captures with onPlace, not a sector's onSel", /<WagonWheel bare [^>]*onPlace=/.test(pad) && !/<WagonWheel bare [^>]*onSel=/.test(pad));
   ok("the pad commits through padCommit, runs and extras, and a wicket carries the area",
-     /onCommitDetailed\(\.\.\.padCommit\(runType\(v\), v, shot, area\)\)/.test(pad)
-       && /extraCall\(extra, n, \{ basic, shot, area, nb \}\)/.test(pad)
+     /onCommitDetailed\(\.\.\.padCommit\(runType\(v\), v, shot, place\)\)/.test(pad)
+       && /extraCall\(extra, n, \{ basic, shot, area: place, nb \}\)/.test(pad)
        && /\.\.\.\(area\?\.placementSource \|\| area\?\.placementNull \? \[area\] : \[\]\)/.test(src("extras.js"))
-       && /onWicketCtx\(shot, area\?\.seg \?\? null, area\?\.zone \?\? null, area \?\? undefined\)/.test(pad));
+       && /onWicketCtx\(shot, place\?\.seg \?\? null, place\?\.zone \?\? null, place \?\? undefined\)/.test(pad));
   // A wicket event, as confirmWicket builds it, from each path's modalCtx.
   const placed = placementFromTap({ ...tapAt(TAP.x, TAP.y, BOX), batHand: "L" });
   const w = (ctx) => ballEvent({ type: "W", value: 0, shot: ctx.shot, ...(ctx.placement ?? { seg: ctx.seg, zone: ctx.zone }), dismissal: "caught", ...crease });

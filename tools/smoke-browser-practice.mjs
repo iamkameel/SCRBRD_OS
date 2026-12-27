@@ -369,13 +369,14 @@ try {
   await tap("practice-dedupe-0");
   ok("removing the repeats leaves twelve", (await tid("practice-count-0").innerText()).trim() === "12 of 15 names" && !(await tid("practice-next").isDisabled()));
   // Reorder: Alpha Three up one place; Alpha Twelve is the 12th man.
-  await page.locator('button[aria-label="Move Alpha Three up"]').click();
+  const open = async (/** @type {string} */ name) => { await page.locator('[data-testid="practice-squad-name"]', { hasText: new RegExp(`^${name}`) }).first().click(); await page.waitForTimeout(200); };
+  await open("Alpha Three"); await tap("move-up"); await page.keyboard.press("Escape"); await page.waitForTimeout(200);
   const rows1b = await page.$$eval('[data-testid="practice-squad-row"]', (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
   ok("a name moves up one place", /Alpha Three/.test(rows1b[1]) && /Alpha Two/.test(rows1b[2]), rows1b.slice(0, 3).join(" | "));
-  await page.locator('button[aria-label="Alpha Twelve is the 12th man"]').click();
-  ok("the twelfth man is marked and is not in the eleven", await page.locator('button[aria-label="Alpha Twelve is the 12th man"]').getAttribute("aria-pressed") === "true");
+  await open("Alpha Twelve"); await tap("move-twelfth");
+  ok("the twelfth man is marked and is not in the eleven", await page.locator('[data-testid="practice-squad-row"][data-place="12th"]', { hasText: "Alpha Twelve" }).count() === 1);
   const rows1c = await page.$$eval('[data-testid="practice-squad-row"]', (els) => els.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
-  ok("...he reads \"12th man\"", /12th man/.test(rows1c[11]), rows1c[11]);
+  ok("...he reads \"12th\"", /^12th Alpha Twelve/.test(rows1c[11]), rows1c[11]);
   ok("every control on the squad screen is at least 44 × 44", await page.evaluate(() => [...document.querySelectorAll("main button, main input, main select, main textarea")]
     .filter((e) => e.offsetParent).every((e) => { const b = e.getBoundingClientRect(); return b.width >= 43.5 && b.height >= 43.5; })));
   ok("no sideways scroll at 390", await noSideways());
@@ -387,7 +388,7 @@ try {
   await tid("practice-paste-1").fill("alpha one");
   await tap("practice-add-1");
   ok("a name on both sides is refused in words", /on both sides/.test(await text()) && (await tid("practice-next").isDisabled()), (await text()).slice(-300));
-  await page.locator('button[aria-label="Remove alpha one"]').click();
+  await open("alpha one"); await tap("move-out");
   ok("...and taken off again", (await tid("practice-count-1").innerText()).trim() === "11 of 15 names" && !(await tid("practice-next").isDisabled()));
   await tap("practice-next");
 
@@ -423,7 +424,7 @@ try {
   ok("...in 12px or more", (await tid("practice-weather-chip").evaluate((el) => parseFloat(getComputedStyle(el).fontSize)).catch(() => 0)) >= 12);
   ok("the pad is ready to score on the names typed", (await ensureBasic()) && !(await has("scoring-blocked")), (await text()).slice(0, 300));
   await tap("run-1");
-  await tap("run-0");
+  await tap("key-dot");
   await tap("run-4");
   const b3 = await board();
   ok("three balls scored: 5 for 0, 0.3 overs", b3 === "5 for 0, 0.3 overs", b3);
@@ -457,7 +458,7 @@ try {
   ok("undo after the reload takes back the four: 1 for 0, 0.2 overs", (await board()) === "1 for 0, 0.2 overs", await board());
   await tap("run-4");
   await tap("run-2");
-  await tap("run-0");
+  await tap("key-dot");
   await tap("run-1");
   // the over is done: the new-over prompt, then the next bowler.
   ok("six balls make an over: the pad asks for the next bowler, from Kearsney's eleven", await bowlNext("Bravo Two"));

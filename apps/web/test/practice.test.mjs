@@ -116,9 +116,21 @@ group("B. Squad limits, the twelfth man, the XI");
   sq = P.toggleTwelfth(sq, 7);
   ok("only one man is the twelfth", sq.filter((p) => p.twelfth).length === 1 && P.lineUp(sq).twelfth === "Player 8");
   ok("...tapping him again clears it", P.lineUp(P.toggleTwelfth(sq, 7)).twelfth === null);
-  const moved = P.moveAt(mk(4), 3, -1);
+  const moved = P.placeAt(mk(4), 3, "xi", 2);
   ok("moving up reorders the batting order", same(moved.map((p) => p.name), ["Player 1", "Player 2", "Player 4", "Player 3"]));
-  ok("moving off the top or bottom does nothing", same(P.moveAt(mk(3), 0, -1), mk(3)) && same(P.moveAt(mk(3), 2, 1), mk(3)));
+  ok("let go where he was changes nothing", same(P.placeAt(mk(3), 0, "xi", 0), mk(3)) && same(P.placeAt(mk(3), 2, "xi", 9), mk(3)));
+  {
+    // Fourteen names, the twelfth the twelfth man, as a roster comes: the eleven, the drinks, two on the bench.
+    const fourteen = P.toggleTwelfth(mk(14), 11), of = (l) => { const u = P.lineUp(l), n = (x) => Number(x.replace("Player ", "")); return [u.xi.map(n).join(), u.twelfth && n(u.twelfth), u.reserves.map(n).join()]; };
+    const at = (l, n) => l.findIndex((p) => p.name === `Player ${n}`);
+    ok("from the eleven to twelfth man: the old one takes his place in the order", same(of(P.placeAt(fourteen, 2, "twelfth", 0)), ["1,2,12,4,5,6,7,8,9,10,11", 3, "13,14"]), of(P.placeAt(fourteen, 2, "twelfth", 0)));
+    ok("from the bench into the eleven: the last of them makes way", same(of(P.placeAt(fourteen, 13, "xi", 0)), ["14,1,2,3,4,5,6,7,8,9,10", 12, "11,13"]), of(P.placeAt(fourteen, 13, "xi", 0)));
+    ok("from the eleven to the bench: the first of the bench comes in", same(of(P.placeAt(fourteen, 0, "bench", 2)), ["2,3,4,5,6,7,8,9,10,11,13", 12, "14,1"]), of(P.placeAt(fourteen, 0, "bench", 2)));
+    ok("the twelfth man into a full eleven: the man he pushes out takes the drinks", same(of(P.placeAt(fourteen, 11, "xi", 4)), ["1,2,3,4,12,5,6,7,8,9,10", 11, "13,14"]), of(P.placeAt(fourteen, 11, "xi", 4)));
+    ok("the twelfth man to the bench: there is none", same(of(P.placeAt(fourteen, 11, "bench", 1)), ["1,2,3,4,5,6,7,8,9,10,11", null, "13,12,14"]), of(P.placeAt(fourteen, 11, "bench", 1)));
+    ok("nobody is lost or doubled, wherever anyone is let go", fourteen.every((_, i) => ["xi", "twelfth", "bench"].every((z) => [0, 1, 5, 10, 13].every((n) => {
+      const l = P.placeAt(fourteen, i, z, n); return l.length === 14 && new Set(l.map((p) => p.name)).size === 14 && l.filter((p) => p.twelfth).length <= 1 && at(l, 1) >= 0; }))));
+  }
   ok("removing takes one off", P.removeAt(mk(3), 1).length === 2);
   ok("two sides sharing a name are told apart", same(P.sharedNames(mk(3), P.addNames([], ["Other", "player 3"])), ["player 3"]));
   ok("a two-name side is a pair: both play", same(P.lineUp(mk(2)).xi, ["Player 1", "Player 2"]));
