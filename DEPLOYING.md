@@ -6239,6 +6239,24 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 244.
 <!-- ── end db/244 ── -->
 
+<!-- ── db/245: a first-aider's screen past midnight ── -->
+#### A first-aider's screen stays open past midnight with the match (db/245)
+
+`db/245_first_aid_past_midnight.sql`. Not pasted yet.
+
+- **A match by overs keeps its two hours after the end,** whatever side of midnight they fall. Before, the screen shut at
+  00:00: for a T20 from 21:11 with the match still on, and for one planned to end at midnight exactly (a 50-over match
+  from 17:00) with no two hours after it. A day of declaration cricket still shuts at midnight.
+- One function changes, `first_aid_hours()`, only from the body it knows: when the hours end, not when they open.
+- Its proof is db/99 §219 (hours).
+
+In this order:
+
+1. **Paste it after db/243, as the schema owner, as one transaction.** Before or after db/244. It can be pasted again.
+   After it, db/239 is not to be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 245.
+<!-- ── end db/245 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

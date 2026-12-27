@@ -232,5 +232,6 @@
   "241_school_added.sql",
   "242_school_side.sql",
   "243_second_person_and_reminders.sql",
-  "244_season_in_hand.sql"
+  "244_season_in_hand.sql",
+  "245_first_aid_past_midnight.sql"
 ]
