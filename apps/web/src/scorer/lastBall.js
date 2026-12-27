@@ -85,7 +85,7 @@ export function say(b, was, next) {
   return next.nowhere ? { shot, met, point: null, nowhere: true } : { shot, met, point: next.point, nowhere: false };
 }
 
-const EXTRA = /** @type {Record<string, string>} */ ({ Wd: "Wide", Nb: "No ball" });
+const EXTRA = /** @type {Record<string, string>} */ ({ Wd: "Wide", Nb: "No ball", B: "Bye", LB: "Leg bye" });
 /**
  * A ball's stroke in words: the shot, how the bat met it, where it went. Only
  * what was recorded; `place` is there for any ball, and says it when nothing was.
@@ -97,11 +97,12 @@ export function ballSaid(b, hand) {
   const met = CONTACTS.find((c) => c.id === b.contact)?.label ?? null;
   const where = areaWords(b, hand)?.split(" · ")[0] ?? null;
   if (where) return { shot, met, place: where };
-  if (EXTRA[b.type]) return { shot, met, place: EXTRA[b.type] };
+  if (b.type === "Wd" || b.type === "Nb") return { shot, met, place: EXTRA[b.type] };
   if (b.shot === "leave") return { shot, met: null, place: "To the keeper" };
   if (b.contact === "beat") return { shot, met: null, place: "Missed" };
   if (saidOf(b).nowhere) return { shot, met, place: "Didn’t travel" };
   if (met) return { shot, met: null, place: met };
+  if (EXTRA[b.type]) return { shot, met, place: EXTRA[b.type] };
   if (isOut(b)) return { shot, met, place: "Wicket" };
   if (!b.value && !NO_CONTACT_SHOTS.has(b.shot) && !hitForNone(b) && b.placementNull === PLACEMENT_NULL.NO_CONTACT) return { shot, met, place: "Missed or left" };
   return { shot, met, place: "No place said" };

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { batHandOf } from "@scrbrd/scoring";
-import { T } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { Over } from "../ui/board.jsx";
 import { BACK, useBack } from "./backStep.js";
 import { boardBall } from "./boardData.js";
 import { CX, CY, R_BND, ballAngle, wagEnd } from "./field.js";
 import { ballSaid, mayBe, sameStroke, saidOf, say, strokeOf, thisOver, whyOnlyShown } from "./lastBall.js";
-import { FieldStep, Key, NOWHERE, PadBoard, ShotStep, lit, touching } from "./pad.jsx";
+import { FieldStep, Key, NOWHERE, PadBoard, ShotStep, touching } from "./pad.jsx";
 import { useSwipe } from "./padSwipe.js";
 import { WagonWheel } from "./panels.jsx";
 
@@ -167,8 +167,8 @@ function BallSheet({ inn, log, balls, k, room, older, newer, onClose, onEscape, 
           {[["field", "Field"], ["shot", "Shot"]].map(([id, face]) => (
             <Key key={id} face={face} testid={`last-ball-asks-${id}`} h="48px" pressed={asks === id} onClick={() => setAsks(id)}
               style={asks === id ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 700 } : {}}/>))}
-          <Key face="Save" say={moved ? `Save: ${now}` : "Save: nothing is changed"} testid="last-ball-save" h="48px" c="stroke" disabled={!moved}
-            onClick={() => { if (!onPut(b.id, stroke, now)) setFailed(true); }} style={moved ? { ...lit("stroke"), fontWeight: 700 } : { opacity: 0.45, cursor: "default" }}/>
+          <Key face="Save" say={moved ? `Save: ${now}` : "Save: nothing is changed"} testid="last-ball-save" h="48px" disabled={!moved}
+            onClick={() => { if (!onPut(b.id, stroke, now)) setFailed(true); }} style={moved ? { background: D.grad, color: T.light.ink, border: "none", fontWeight: 700 } : { opacity: 0.45, cursor: "default" }}/>
         </div>
       </> : <>
         <div className="last-view"><div className="one-wheel">

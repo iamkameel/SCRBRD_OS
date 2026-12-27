@@ -81,6 +81,7 @@ try {
     await tap("shot-drive"); await draw(...LEG); await tap("run-1");
     ok(`${at}: the first ball moves nothing`, await strip() === before, [before, await strip()]);
     ok(`${at}: the board has the last ball, its line and its words`, await tid("last-ball-field").getAttribute("data-placed") === "" && /mid-wicket|mid-on|square leg|long on|cow corner/i.test(await said("last-ball-words")), await said("last-ball-words"));
+    ok(`${at}: every shot is whole, none of them under the strip`, await page.evaluate(() => { const top = document.querySelector('[data-testid="pad-shots"]')?.closest(".step-box")?.getBoundingClientRect().top ?? 0; return [...document.querySelectorAll('[data-testid^="shot-"]')].every((b) => b.getBoundingClientRect().top >= top - 1); }));
     const k = await tid("last-ball").boundingBox();
     ok(`${at}: a key of 44 or more, its words whole, at 12px or more`, k && k.height >= 44 && k.width >= 44 && await tid("last-ball-words").evaluate((e) => parseFloat(getComputedStyle(e).fontSize) >= 12 && e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), k);
     await shot("1-board");

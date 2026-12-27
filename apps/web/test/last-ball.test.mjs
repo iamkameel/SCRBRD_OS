@@ -181,7 +181,7 @@ group("D. What a ball says");
     [{ type: "run", value: 0, shot: null, placement: padPlace(null, null, { dot: true }) }, /^Missed or left$/],
     [{ type: "run", value: 0, shot: null, placement: padPlace(null, null, { none: true }) }, /^No place said$/],
     [{ type: "run", value: 0, shot: "fwd_def", placement: padPlace("fwd_def", null, { nowhere: true, none: true }) }, /Didn’t travel$/],
-    [{ type: "Wd", value: 0 }, /^Wide$/], [{ type: "run", value: 2, shot: null }, /^No place said$/],
+    [{ type: "Wd", value: 0 }, /^Wide$/], [{ type: "B", value: 1, shot: null }, /^Bye$/], [{ type: "run", value: 2, shot: null }, /^No place said$/],
   ])) ok(`${words}`, words.test(said(d)), said(d));
   ok("every shot has its word", PAD_SHOTS.every((s) => ALL_SHOTS_FLAT.some((x) => x.id === s.id)));
 }

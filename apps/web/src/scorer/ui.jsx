@@ -51,6 +51,8 @@ export const padCss = () => `
     /* The last ball, at the left of its over (lastBallSheet.jsx): a 44px key in a 30px row, over space nothing else is tapped in. */
     .pad-score-over[data-last]{flex-wrap:nowrap;align-items:center;min-height:30px}
     .last-board{touch-action:pinch-zoom}
+    /* On a small phone the six pixels it needs come off the board's own edges: the keys under it are where they were. */
+    @media(max-height:719px){.pad-score:has([data-last]){padding-block:3px}.pad-score-over[data-last]{margin-top:0}}
     .pad-score-balls{display:flex;flex:0 1 auto;justify-content:flex-end;min-width:0;margin-left:auto}
     .last-key{flex:1 1 0;min-width:0;height:44px;margin:-7px 0 -7px -6px;padding:0 4px 0 6px;display:flex;align-items:center;gap:7px;border:none;border-radius:${T.radius.md};background:transparent;cursor:pointer;text-align:left;
       color:${T.board.figure};font-family:${T.type.body};font-size:13px;line-height:15px;font-weight:600}
