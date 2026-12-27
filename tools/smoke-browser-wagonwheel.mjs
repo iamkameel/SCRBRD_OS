@@ -331,6 +331,18 @@ try {
        && lBall.placement_source === "point" && lBall.capture_profile === "full", JSON.stringify(lBall));
   const readL = (await read("player_shot_points", { playerId: NAIDOO })).filter((r) => r.match_id === MATCH);
   ok("...and the API reads it back", readL.length === 1 && Number(readL[0].theta) === 270, JSON.stringify(readL));
+  // Hit, and no run (Kameel, 27 Dec 2026: "we still know where he has hit the ball even if no runs are scored"): a 0 keeps
+  // its place and how the bat met it, as a run does, from the pad to the read a wheel is drawn from.
+  await tap("shot-pull");
+  await tap("met-top_edge");
+  const z = await tapField('[data-testid="area-field"]');
+  await tap("run-0");
+  await settle();
+  const zero = (await serverBalls()).at(-1);
+  ok(`the server has the 0 with its place and its contact (${z.pressed})`, zero?.striker_id === NAIDOO && Number(zero.value) === 0 && zero.shot === "pull" && (zero.contact ?? zero.payload?.contact) === "top_edge"
+       && zero.placement_source === "point" && num(zero.theta) === 270 && num(zero.radius) === 1 && zero.capture_profile === "full", JSON.stringify(zero));
+  const readZ = (await read("player_shot_points", { playerId: NAIDOO })).filter((r) => r.match_id === MATCH);
+  ok("...and his shot points have it: two balls, the 0 where he played it", readZ.length === 2 && readZ.some((r) => Number(r.value) === 0 && Number(r.theta) === 270 && r.shot === "pull"), JSON.stringify(readZ));
 
   // ── C ────────────────────────────────────────────────────────
   group("C. The Pro hub records the same tap as the same placement");

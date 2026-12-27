@@ -203,7 +203,7 @@ group("A2. The same choices, the same event, byte for byte, in either order");
     }
   ok(`${n} balls, each the three answers and no more`, n > 2000 && differ.length === 0, differ.slice(0, 5));
   ok("the comparison can fail: a ball off the pads is not one off the bat", !same(wants("full", "drive", "body", "point", 1), wants("full", "drive", null, "point", 1)));
-  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith({ preset: { step: 2 } }).p) && /onPlace=\{\(p\) => \{ setPreview\(null\); onArea\(p\); \}\}/.test(src("pad.jsx"))
+  ok("the field hands on the whole point, unsnapped", !!placeOn(padWith({ preset: { step: 2 } }).p) && /onPlace=\{\(p\) => \{ setPreview\(null\); if \(!onPitch\(p\)\) onArea\(p\); \}\}/.test(src("pad.jsx"))
      && /onArea=\{\(a\) => \{ setArea\(a\); if \(met === "beat"\) setMet\(null\); on\(STEP\.RUNS\); \}\}/.test(src("pad.jsx")));
 }
 {

@@ -68,7 +68,7 @@ export const padCss = () => `
     @media(prefers-reduced-motion:reduce){.step-on>*,.step-back>*{animation:none}}
     /* A key's press: its colour blooms from the finger, the words flip, the key dips; what is let go fades where it was (pad.jsx fade). */
     @property --bloom{syntax:"<percentage>";inherits:false;initial-value:0%}
-    .pad-key{--on:${T.key.on};--p:var(--c,${T.content.secondary});touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 120ms ease-out,color 120ms}
+    .pad-key{--on:${T.key.on};--p:var(--c,${T.content.secondary});-webkit-tap-highlight-color:transparent;transition:transform 120ms ease-out,color 120ms}
     .pad-key[data-down],.pad-key:active:not(:disabled),.pad-ghost{color:var(--on)!important;border-color:transparent!important;
       background:radial-gradient(circle at var(--x,50%) var(--y,50%),color-mix(in srgb,var(--p) 78%,${T.key.on === "#ffffff" ? "black" : "white"}) 0,var(--p) var(--bloom),${T.surface.raised} calc(var(--bloom) + 25%))!important}
     .pad-key[data-down],.pad-key:active:not(:disabled){--bloom:130%;transform:scale(.96);transition:--bloom 160ms ease-out,transform 100ms ease-out,color 60ms}
@@ -84,6 +84,10 @@ export const padCss = () => `
     @container (max-height:220px){.step-shots{gap:0}.step-shots>div{gap:3px}.shots-legend{display:none}}
     /* Two words on two lines, so neither reaches the key's edge. */
     .shot-word{display:block;width:100%;word-spacing:100vw;transform:scaleX(var(--squeeze,1))}
+    /* A swipe across is the pad's (padSwipe.js); the field is drawn on in any direction. Nothing pulls the page to reload it. */
+    .one-pad{touch-action:pan-y}
+    .one-wheel{touch-action:none}
+    html:has(.pad-page){overscroll-behavior:none}
     /* The field between its side keys, and the line that asks, or names the place, over them. */
     .step-field{min-height:160px!important;display:flex;flex-direction:column;gap:4px}
     .field-say{margin:0;min-height:24px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:${T.type.body};font-size:18px;line-height:1.15;font-weight:700;color:${T.content.primary}}

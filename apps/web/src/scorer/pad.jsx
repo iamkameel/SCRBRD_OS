@@ -11,6 +11,7 @@ import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT, CONTACTS, SHOT_ROWS } from "./shots.js";
 import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
 import { BACK, useBack } from "./backStep.js";
+import { useSwipe } from "./padSwipe.js";
 import { TAP_GAP_MS, isSecondTap, landedAt } from "./tapGuard.js";
 
 /**
@@ -311,6 +312,9 @@ const bloomAt = (e) => {
 };
 /** Lifted, gone elsewhere, or read as something else: no key looks held. */
 const bloomOff = (/** @type {{currentTarget: Element}} */ e) => { for (const k of e.currentTarget.querySelectorAll("[data-down]")) k.removeAttribute("data-down"); };
+/** The pad's root: the press, and with it the swipes, each reading the touch before a key does. @param {ReturnType<typeof useSwipe>} [w] */
+const touching = (w) => (w ? { onPointerDownCapture: (e) => { w.onPointerDown(e); bloomAt(e); }, onPointerMoveCapture: w.onPointerMove, onPointerUpCapture: (e) => { bloomOff(e); w.onPointerUp(e); },
+  onPointerCancelCapture: (e) => { bloomOff(e); w.onPointerCancel(); }, onClickCapture: w.onClick, onPointerLeave: bloomOff } : PRESS);
 const PRESS = { onPointerDownCapture: bloomAt, onPointerUpCapture: bloomOff, onPointerCancelCapture: bloomOff, onPointerLeave: bloomOff };
 const FADE_MS = 300;
 function fade(k) {
@@ -424,7 +428,9 @@ function ShotStep({ shot, onShot }) {
 function FieldStep({ inn, area, onArea, met, onMet }) {
   const [preview, setPreview] = useState(null);
   const placed = area?.theta != null ? area : null;
-  const words = preview ? placeWords(preview) : placed ? placeWords(placed) : null;
+  // On the pitch itself nothing is chosen: a finger brought back there takes the line away.
+  const onPitch = (p) => p?.theta != null && p.radius < 0.09;
+  const words = preview ? (onPitch(preview) ? "Lift here to choose nothing" : placeWords(preview)) : placed ? placeWords(placed) : null;
   const how = CONTACTS.find((c) => c.id === met);
   const side = (/** @type {string[]} */ ids) => ids.map((id) => {
     const c = /** @type {{id: string, label: string}} */ (CONTACTS.find((x) => x.id === id));
@@ -438,7 +444,7 @@ function FieldStep({ inn, area, onArea, met, onMet }) {
       <div className="field-row">
         <div className="field-side" role="group" aria-label="Off an edge">{side(["outside_edge", "inside_edge", "top_edge"])}</div>
         <div className="one-wheel">
-          <WagonWheel bare ballLog={inn.ballLog} selSeg={placed} onPlace={(p) => { setPreview(null); onArea(p); }} onPlacing={setPreview}
+          <WagonWheel bare ballLog={inn.ballLog} selSeg={placed} onPlace={(p) => { setPreview(null); if (!onPitch(p)) onArea(p); }} onPlacing={setPreview}
             batHand={batHandOf(inn)} handFor={(b) => batHandOf(inn, b.strikerId)} viewMode="wagon" onViewMode={() => {}} hidden={EMPTY} onToggle={() => {}}/>
         </div>
         <div className="field-side" role="group" aria-label="Not off the bat, or nowhere">{side(["beat", "body"])}
@@ -812,6 +818,8 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
     if (!l.on) return;
     e.preventDefault(); e.stopPropagation();
   };
+  const swipe = useSwipe({ onRight: step > 1 && !extra ? () => go(step - 1) : undefined, onLeft: step < 3 && !extra ? () => go(step + 1) : undefined,
+    onStart: () => root.current && bloomOff({ currentTarget: root.current }), follow: () => space.current });
   const moved = useRef(/** @type {any} */ (null));   // the press now down in the space: the one a move on is made by
   if (!inn) return null;
 
@@ -915,7 +923,7 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
   const heldTap = held != null && <HeldTap runs={held.runs} dot={held.dot} onCount={countHeld}/>;
 
   if (basic) return (
-    <div ref={root} data-testid="basic-pad" className="basic-pad" {...PRESS}>
+    <div ref={root} data-testid="basic-pad" className="basic-pad" {...touching()}>
       {heldTap}
       <h2 className="sr-only">Basic Scoring</h2>
       <div className="step-space" style={behind}><div className="step-box"><RunKeys onRun={run} onWicket={wicket}/></div></div>
@@ -924,7 +932,7 @@ export function Pad({ inn, basic, pro = null, onCommitDetailed, onWicketCtx, onW
   );
 
   return (
-    <div ref={root} data-testid="one-pad" data-step={step} data-ball={shot || area || met ? "begun" : "new"} className="one-pad" {...PRESS}>
+    <div ref={root} data-testid="one-pad" data-step={step} data-ball={shot || area || met ? "begun" : "new"} className="one-pad" {...touching(swipe)}>
       {heldTap}
       <h2 className="sr-only">{pro ? "Full capture" : "Shot, field and runs"}</h2>
       <div style={behind}><StepStrip step={step} values={[shotWord, areaWord, null]} family={ALL_SHOTS_FLAT.find((s) => s.id === shot)?.family ?? null} onStep={go} pro={pro}/></div>
