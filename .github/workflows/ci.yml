@@ -574,19 +574,19 @@ jobs:
           done
           echo "::error::/api/health never reported db ok"; echo "$body"; docker logs api; exit 1
 
-  # The browser walks, four shards at a time. Run one after another in one job
+  # The browser walks, five shards at a time. Run one after another in one job
   # they took most of an hour and decided how long every push waited; the walks
   # share nothing but the code under test (each shard has its own runner, its
   # own Postgres service container and its own build), so they can be split
   # freely. `run-smoke-api.mjs --shard i/n` gives each shard a fixed, weighted
   # slice of the list, and its unit test (tools/run-smoke-shard.test.mjs) holds
   # every walk to exactly one shard. To change the count, change the matrix
-  # AND the `/4` in the job name and the walks step.
+  # AND the `/5` in the job name and the walks step.
   #
-  # fail-fast is off on purpose: one red shard must not cancel the other three,
+  # fail-fast is off on purpose: one red shard must not cancel the others,
   # or the first run tells you about one failure and hides the rest.
   browser-shard:
-    name: Browser walks (${{ matrix.shard }}/4)
+    name: Browser walks (${{ matrix.shard }}/5)
     needs: [changes]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -595,7 +595,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
@@ -674,12 +674,13 @@ jobs:
       # `--no-rls-verify`: db/99 runs once, in "RLS verifier", which the
       # "Browser walks" check also waits for. Each shard used to run it first,
       # 52 to 91 minutes of every shard (29 Oct 2026).
-      - name: Client against the API (shard ${{ matrix.shard }}/4)
-        run: node tools/run-smoke-api.mjs --browser --shard ${{ matrix.shard }}/4 --no-rls-verify
+      - name: Client against the API (shard ${{ matrix.shard }}/5)
+        run: node tools/run-smoke-api.mjs --browser --shard ${{ matrix.shard }}/5 --no-rls-verify
 
       # Rendering, the scoring pad, persistence and the accessibility floor.
       # No database between them, so they run as one step. Once, on the first
-      # shard, which is the one with the fewest walks.
+      # shard, whose share of the walks is smaller by as much (CLIENT_ALONE in
+      # run-smoke-api.mjs).
       - name: Client on its own
         if: ${{ matrix.shard == 1 }}
         run: pnpm smoke
@@ -742,7 +743,7 @@ jobs:
 
   # The one check that stands for all four shards. Branch protection and our
   # tooling look for a check called exactly "Browser walks"; the matrix jobs
-  # are named "Browser walks (i/4)" and would never satisfy it. `if: always()`
+  # are named "Browser walks (i/5)" and would never satisfy it. `if: always()`
   # so it still reports when a shard failed or was cancelled, instead of
   # showing as skipped, which a required check reads as passing or as missing
   # depending on the setting. Anything but success from the shards fails it.
@@ -772,11 +773,11 @@ jobs:
             exit 1
           fi
           if [ "$VERIFIER" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$WANTED" = "false" ]; then
-            echo "All four browser shards passed. The RLS verifier was skipped: this PR changes nothing it proves."
+            echo "All five browser shards passed. The RLS verifier was skipped: this PR changes nothing it proves."
             exit 0
           fi
           if [ "$VERIFIER" != "success" ]; then
             echo "::error::Browser walks: the RLS verifier finished as '$VERIFIER', not 'success'"
             exit 1
           fi
-          echo "All four browser shards and the RLS verifier passed."
+          echo "All five browser shards and the RLS verifier passed."
