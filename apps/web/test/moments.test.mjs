@@ -9,7 +9,7 @@
  */
 import { inningsStart, batters, bowler, ball, revision, penalty, playStopped, sealInnings, voidEvent, deriveMatch, deriveInnings,
   deriveCommentary, BALL_TYPE } from "@scrbrd/scoring";
-import { boardTags, endsHeld, lineBall, momentsFrom, enqueue, SIZE, SHOW_MS, GAP, QUEUE_MAX } from "../src/lib/moments.js";
+import { boardTags, endsHeld, lineBall, momentsFrom, personOf, enqueue, SIZE, SHOW_MS, GAP, QUEUE_MAX } from "../src/lib/moments.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -74,17 +74,69 @@ group("A ball put right on the pad (its shot or its place) is no second celebrat
   ok("a four that was a six all along: another ball, and its card", said(g.read().cards).join() === "six: Six");
 }
 
-group("3. A wicket: big, 4 s, the batter out as the card shows him");
+group("3. A wicket: big, 6 s (TV_GRAPHICS §10: his card about six seconds), the batter out as the card shows him");
 {
   const g = game();
   g.add(0, ball({ value: 2 }), ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }));
   const r = g.read();
   const w = r.cards.find((c) => c.kind === "wicket");
-  ok("WICKET, big, 4 s", w && w.title === "Wicket" && w.size === SIZE.BIG && w.ms === SHOW_MS.short && SHOW_MS.short === 4000, said(r.cards));
+  ok("WICKET, big, 6 s", w && w.title === "Wicket" && w.size === SIZE.BIG && w.ms === SHOW_MS.long && SHOW_MS.long === 6000, said(r.cards));
   ok(`...with the card's dismissal, his name and figures: "${w?.body}"`, /^b A Bowler0 · H Batter0 2 \(2\)$/.test(w?.body ?? ""), w?.body);
   g.add(0, batters({ striker: "h2" }), ball({ value: 0 }), ball({ type: BALL_TYPE.WICKET, dismissal: "run out", dismissed: "h1", outAt: "bowler_end" }));
   const r2 = g.read();
   ok("run out at the other end: the card is the batter who went, not the striker", /H Batter1 0 \(0\)$/.test(r2.cards.find((c) => c.kind === "wicket")?.body ?? ""), said(r2.cards));
+}
+
+group("The three cards of a person: out, in, a new bowler; one layout, this match's facts (TV_GRAPHICS §3, §10)");
+{
+  const g = game();
+  g.add(0, ball({ value: 4 }), ball({ value: 6 }), ball({ value: 1 }), ball({ value: 0 }), ball({ value: 0 }), ball({ value: 0 }));
+  g.read();
+  g.add(0, bowler({ bowler: "a1" }));
+  const rb = g.read(), nb = rb.cards[0];
+  ok("a bowler on for the first time: NEW BOWLER, big, 4 s, his name and \"Into the attack\"", rb.cards.length === 1 && nb.kind === "new_bowler" && nb.title === "New bowler" && nb.size === SIZE.BIG
+     && nb.ms === SHOW_MS.short && nb.body === "A Bowler1 · Into the attack", said(rb.cards));
+  ok("...he has not bowled: a name and a line, no rows", JSON.stringify(personOf(nb, rb.fold.innings)) === JSON.stringify({ name: "A Bowler1", context: "Into the attack", rows: [] }), personOf(nb, rb.fold.innings));
+  g.add(0, ball({ value: 0 }), ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }));
+  const rw = g.read(), w = rw.cards.find((c) => c.kind === "wicket"), pw = personOf(w, rw.fold.innings);
+  ok("a batter out: his name, how he went, then runs, balls, fours, sixes and strike rate", JSON.stringify(pw) === JSON.stringify({ name: "H Batter0", context: "b A Bowler1",
+    rows: [["Runs", "11"], ["Balls", "5"], ["Fours", "1"], ["Sixes", "1"], ["Strike rate", "220.0"]] }), pw);
+  ok("...five rows at most, and nothing the fold does not hold: no age, no career", [pw, personOf(nb, rw.fold.innings)].every((p) => p.rows.length <= 5 && !/age|career|season|average|born/i.test(JSON.stringify(p))));
+  ok("...read from the fold being drawn: the bowler's card, still up, has his figures as the board has them",
+     JSON.stringify(personOf(nb, rw.fold.innings).rows) === JSON.stringify([["Overs", "0.2"], ["Maidens", "0"], ["Runs", "0"], ["Wickets", "1"], ["Economy", "0.00"]]), personOf(nb, rw.fold.innings));
+  g.add(0, batters({ striker: "h2" }));
+  const ri = g.read(), ni = ri.cards[0];
+  ok("the next batter named: NEW BATTER, big, 4 s, his name and his place in the order", ri.cards.length === 1 && ni.kind === "new_batter" && ni.size === SIZE.BIG && ni.ms === SHOW_MS.short
+     && JSON.stringify(personOf(ni, ri.fold.innings)) === JSON.stringify({ name: "H Batter2", context: "In at No. 3", rows: [] }), said(ri.cards));
+  ok("the openers are no card, nor the first bowler of a page's first read", game().read().cards.length === 0);
+  // The same two swapped (the pad's correction of who is on strike) is nobody new.
+  g.add(0, batters({ striker: "h1", nonStriker: "h2" }));
+  ok("a change of ends is no card", g.read().cards.length === 0);
+  // A new spell: a0, then a1, a2, then a0 again.
+  g.add(0, ball({ value: 0 }), ball({ value: 0 }), ball({ value: 0 }), ball({ value: 0 }), bowler({ bowler: "a2" }), ...Array.from({ length: 6 }, () => ball({ value: 0 })),
+    bowler({ bowler: "a3" }), ...Array.from({ length: 6 }, () => ball({ value: 0 })));
+  g.read();
+  g.add(0, bowler({ bowler: "a0" }));
+  const rs = g.read(), sp = rs.cards.find((c) => c.kind === "new_bowler");
+  ok("back for a new spell: BACK TO BOWL, with his figures in this innings", sp?.title === "Back to bowl" && personOf(sp, rs.fold.innings)?.context === "Back for a new spell"
+     && personOf(sp, rs.fold.innings).rows.map((r) => r.join(" ")).join() === "Overs 1,Maidens 0,Runs 11,Wickets 0,Economy 11.00", [said(rs.cards), personOf(sp, rs.fold.innings)]);
+  // A family's screen (Q10): another boy's card keeps its title and loses him; his own boy's wicket has no dismissal line.
+  const fam = (cards, focus) => momentsFrom(cards, null, rw.fold, { focus }).find((c) => c.kind === "wicket");
+  ok("a family's screen: another boy out is WICKET and nobody", personOf(fam(rw.fresh, ["h5"]), rw.fold.innings) === null && fam(rw.fresh, ["h5"]).body === null);
+  ok("...their own boy out: his name and figures, never the line that names the bowler and the catcher", personOf(fam(rw.fresh, ["h0"]), rw.fold.innings)?.context === null
+     && personOf(fam(rw.fresh, ["h0"]), rw.fold.innings).name === "H Batter0");
+  ok("...a new bowler who is not theirs: the title alone", (() => { const c = momentsFrom(rb.fresh, null, rb.fold, { focus: ["h0"] })[0]; return c.title === "New bowler" && c.body === null && personOf(c, rb.fold.innings) === null; })());
+  ok("a public page's fold names by its own label, and the card says that and no more", (() => {
+    const pub = { innings: rw.fold.innings.map((inn) => ({ ...inn, batsmen: inn.batsmen.map((b) => ({ ...b, name: "Batter", dismissal: b.dismissal ? "c Fielder b Bowler" : null })) })) };
+    const p = personOf(w, pub.innings); return p.name === "Batter" && p.context === "c Fielder b Bowler"; })());
+  // A batter who retired and comes back is no card: a retirement is never said (D8).
+  const h = game();
+  h.add(0, ball({ value: 1 }), { kind: "retire", batter: "h1", reason: "hurt" }, batters({ striker: "h2" }), ball({ value: 1 }));
+  h.read();
+  h.add(0, ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }), batters({ striker: "h1" }));
+  ok("a batter who resumes is no card", !h.read().cards.some((c) => c.kind === "new_batter"));
+  const q = enqueue([], [w, ni], null);
+  ok("a wicket and the next batter in one read: both wait their turn, the wicket first", q.map((c) => c.kind).join() === "wicket,new_batter");
 }
 
 group("4, 5. Fifty and a fifty stand on one four: one card, FIFTY, \"with a four\"");
@@ -111,9 +163,11 @@ group("6, 7, 8. A hat-trick and a five-for: the tag is no card; the hat-trick 6 
 {
   const g = game();
   let at = 2;
-  const out = () => { g.add(0, ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }), batters({ striker: `h${at++}` })); return g.read(); };
+  // The ball's own cards: the batter named in the same read has a card of his own after it (the three cards, below).
+  const out = () => { g.add(0, ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" }), batters({ striker: `h${at++}` })); const r = g.read(); return { ...r, all: r.cards, cards: r.cards.filter((c) => c.kind !== "new_batter") }; };
   const r1 = out();
   ok("one wicket: WICKET", said(r1.cards).length === 1 && r1.cards[0].kind === "wicket");
+  ok("...and the batter named with it: his card, after the wicket's", said(r1.all).join(" | ") === "wicket: Wicket / b A Bowler0 · H Batter0 0 (1) | new_batter: New batter / H Batter2 · In at No. 3", said(r1.all));
   const r2 = out();
   ok("two in two: still WICKET, and \"on a hat-trick\" is the board's tag, not a card",
      r2.cards.length === 1 && r2.cards[0].kind === "wicket" && r2.fresh.some((c) => c.moment?.kind === "hat_trick_ball"), said(r2.cards));

@@ -10,9 +10,10 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { deriveInnings, sealInnings } from "@scrbrd/scoring";
 import { Board, chipFor } from "../src/ui/board.jsx";
-import { boardFromInnings, overOnBoard } from "../src/scorer/boardData.js";
+import { boardFromInnings, overOnBoard, walkingOff } from "../src/scorer/boardData.js";
 import { standingOf } from "../src/lib/superOver.js";
 import { PadBoard } from "../src/scorer/pad.jsx";
+import { aboutWhom, boardInsights } from "../src/scorer/signals.js";
 import { DisplayView } from "../src/display/DisplayView.jsx";
 
 let pass = 0, fail = 0;
@@ -106,6 +107,58 @@ ok("a penalty award is no ball's: it is not in the over, nor in what it cost", (
   ok("an innings known only by its figures has no over", JSON.stringify(over({ balls: 60, overLog: [], runs: 90 })) === JSON.stringify({ marks: [], toCome: 0, last: null, bowler: null }));
 }
 ok("the board's own words on the last over are the commentary's figure: runs and extras", over(chase(ball("Nb", 4), ball("Wd"), ...six(1, 0, 0, 0, 0), ball("LB", 2))).last?.runs === 9);
+
+group("The wicket: he keeps his place, greyed, until the next batter is named (TV_GRAPHICS §10)");
+{
+  const bowled = ball("W", 0, { dismissal: "bowled" }), next = (striker, nonStriker) => ev({ kind: "batters", striker, nonStriker });
+  /** Each screen's batters, in order: [name, figures, out, on strike]. */
+  const boxes = (inn) => { const t = three(inn); return Object.fromEntries(Object.entries(t.html).map(([k, s]) => [k,
+    [...s.matchAll(/data-testid="(?:board|display)-batter"([^>]*)>([\s\S]*?)(?=<span[^>]*data-testid="(?:board|display)-(?:batter|bowler|partnership)"|<\/div>)/g)]
+      .map((m) => [m[2].match(/(Bravo \d+)/)?.[1], m[2].includes("out: "), m[2].includes("on strike: ")].join())])); };
+  const before = chase(ball("run", 4), ball("run", 2)), at = chase(ball("run", 4), ball("run", 2), bowled), after = chase(ball("run", 4), ball("run", 2), bowled, next("b2", "b1"));
+  const p0 = boardFromInnings(before, { target: 31, overs: 5 }), p1 = boardFromInnings(at, { target: 31, overs: 5 }), p2 = boardFromInnings(after, { target: 31, overs: 5 });
+  ok("the score has moved at once: wickets, the bowler's and the W, from one fold", p1.wickets === 1 && p1.bowler.wickets === 1 && p1.thisOver.join(" ") === "4 2 W" && p1.overs === "0.3" && p1.state === "Need 25 off 27", p1);
+  ok("he is in the place he had, with his final figures, marked out", JSON.stringify(p1.batters[0]) === JSON.stringify({ id: "b0", name: "Bravo 0", runs: 6, balls: 3, onStrike: false, out: true }), p1.batters);
+  ok("...and the other batter has not moved", p1.batters[1].id === p0.batters[1].id && p1.batters.length === 2 && !p1.batters[1].out);
+  const b = boxes(at);
+  ok("the three screens draw it the same: he first, said to be out; the other after him", b.board.join("|") === "Bravo 0,true,false|Bravo 1,false,false" && b.board.join() === b.pad.join() && b.pad.join() === b.display.join(), b);
+  ok("...greyed on each, the batter still in at full strength", /data-out="true"[^>]*style="[^"]*color:#[0-9a-f]+/i.test(three(at).html.pad) && /data-on-strike="false" data-out="true"/.test(three(at).html.display));
+  ok("the next batter is named: his name in the same place, nobody out", p2.batters[0].id === "b2" && p2.batters[1].id === "b1" && !p2.batters.some((x) => x.out) && walkingOff(after) === null);
+  // The last ball of the over: the ends change, and nobody on the board does.
+  const five = six(0, 0, 0, 0, 0), end = chase(...five, bowled), pe = boardFromInnings(end, { target: 31, overs: 5 });
+  ok("out to the over's last ball: he and the other keep their places though the ends changed", pe.batters.map((x) => x.id).join() === "b0,b1" && pe.batters[0].out && pe.batters[1].onStrike, pe.batters);
+  const runOut = chase(ball("W", 1, { dismissal: "run_out", dismissed: "b1" }));
+  ok("the other batter run out: he is the one greyed, in his own place", boardFromInnings(runOut).batters.map((x) => `${x.id}${x.out ? " out" : ""}`).join() === "b0,b1 out", boardFromInnings(runOut).batters);
+  const retiredOut = chase(ball("run", 1), ev({ kind: "retire", batter: "b0", reason: "out", type: "W" }));
+  ok("retired out, with no ball: his place too", walkingOff(retiredOut)?.who.id === "b0" && walkingOff(retiredOut)?.slot === 1, walkingOff(retiredOut));
+  const hurt = chase(bowled, next("b2", "b1"), ball("run", 1), ev({ kind: "retire", batter: "b2", reason: "hurt" }));
+  ok("a retirement empties an end and is never said: nobody is drawn in it", walkingOff(hurt) === null && boardFromInnings(hurt).batters.length === 1, boardFromInnings(hurt).batters);
+  ok("an innings that is over has nobody walking off", walkingOff({ ...at, complete: true }) === null && walkingOff(before) === null);
+}
+
+group("The smart line: what is about to matter, then the ball just bowled; one home for each fact (TV_GRAPHICS §2, §10)");
+{
+  const lines = (inn, o = {}) => boardInsights(inn, { overs: 5, ...o }).map((l) => l.text);
+  const bowled = ball("W", 0, { dismissal: "bowled" });
+  const fours = chase(ball("run", 4), ball("run", 1), ball("run", 6), ball("run", 4));
+  ok("a four: the innings' fours and sixes, first", lines(fours, { target: 31 })[0] === "2 fours and 1 six this innings", lines(fours, { target: 31 }));
+  ok("...and one of each is said in the singular", lines(chase(ball("run", 4)))[0] === "1 four this innings" && lines(chase(ball("run", 6)))[0] === "1 six this innings");
+  ok("the next ball is a single: the answer has gone", !lines(chase(ball("run", 4), ball("run", 1))).some((l) => /this innings/.test(l)));
+  const near = deriveInnings([...start(1), ...six(4, 4, 4, 4, 4, 4), bowler("a1"), ball("run", 1), ...six(4, 4, 4, 4), ball("run", 4)]);
+  const nl = lines(near);
+  ok("a batter within ten of fifty comes first, as soon as it is true, before the answer to the ball", /^Bravo \d needs \d+ for fifty$/.test(nl[0]) && nl.some((l) => /fours this innings/.test(l))
+    && nl.findIndex((l) => /needs/.test(l)) < nl.findIndex((l) => /this innings/.test(l)), nl);
+  const out = chase(ball("run", 1), ball("run", 1), ball("run", 6), bowled);
+  ok("a wicket: \"Six, then out next ball\", then how he was out in the scorecard's words", lines(out).slice(0, 2).join(" | ") === "Six, then out next ball | Bravo 0 b Alpha 0 7 (3)", lines(out));
+  ok("...not when another batter hit the six", !lines(chase(ball("run", 6), ball("run", 1), bowled)).includes("Six, then out next ball"));
+  const under = lines(out, { beside: boardFromInnings(out, { overs: 5 }) });
+  ok("under a Board, which has its last-wicket row: his name and how he went are not said twice", !under.some((l) => /Bravo 0/.test(l)) && under.includes("Last wicket fell at 8/1, 0.4 overs"), under);
+  const twelve = chase(...six(1, 1, 1, 1, 1, 1), bowler("a1"), ...six(1, 1, 1, 1, 1, 1));
+  ok("...nor the projection, where the board says \"At this rate\"", lines(twelve).some((l) => /^Projected/.test(l)) && !lines(twelve, { beside: { sub: "CRR 6.00 · At this rate: 30" } }).some((l) => /^Projected/.test(l)));
+  const fam = (inn, ids) => aboutWhom(boardInsights(inn, { overs: 5 }), new Set(ids));
+  ok("a family's screen: the scorecard's words name the bowler, so they are never kept; a line that names nobody is", !fam(out, ["b0"]).some((l) => /Alpha|Bravo 0 b/.test(l)) && fam(out, ["b0"]).includes("Six, then out next ball"), fam(out, ["b0"]));
+  ok("a wicket taken back is answered as the innings now stands: no wicket's line", !lines(chase(ball("run", 1), ball("run", 6))).some((l) => /out next ball| b Alpha/.test(l)));
+}
 
 group("Nought is not a dot (Kameel, 27 Dec 2026): read from the ball");
 const mark = (o) => over(chase(ball("run", 0, o))).marks[0];

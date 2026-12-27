@@ -635,7 +635,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
     const overs = liveMatch.overs || inn?.overs || 20;
     const props = boardFromInnings(inn, { target, overs, lead: standingOf(liveInnings ?? [], (liveInnings ?? []).indexOf(inn)) });
     if (props) {
-      const insight = aboutWhom(boardInsights(inn, { target, overs }));
+      const insight = aboutWhom(boardInsights(inn, { target, overs, beside: props }));
       board = { ...props, team: props.team || liveMatch.homeTeam, insight: insight.length ? insight : undefined };
     }
   }

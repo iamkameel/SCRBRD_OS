@@ -1,4 +1,4 @@
-import { deriveMatch, overEnded, voidedIds } from "@scrbrd/scoring";
+import { PHASE_NAMES, derivePhases, deriveMatch, formatKind, overEnded, voidedIds } from "@scrbrd/scoring";
 import { boardBall, boardFromInnings, chaseLine, rainLine } from "../scorer/boardData.js";
 import { RR, fmtOv, isOut } from "../scorer/format.js";
 import { boardInnings, inningsBreak, oversOf, revisionNotice, sidesOf, teamOf, fieldingTeamOf } from "../lib/matchCentre.js";
@@ -242,23 +242,18 @@ export function overRows(inn, { events = [], fold = {}, n = 0, rows = 6 } = {}) 
 // ── Panel 4 · bowling ──
 
 /**
- * The bowler on — or, between overs, the one who bowled last — with his
- * figures, economy and his overs as rows of chips; the other bowlers' figures
- * as a table, in the order they came on.
+ * ONE TABLE FOR THE BOWLERS (TV_GRAPHICS §10; Kameel, 27 Dec 2026): every
+ * bowler of the innings in the order he came on, with his overs, maidens,
+ * runs, wickets and economy, and `now` on the one bowling. Between overs
+ * nobody is bowling and nobody is lit. Null before a ball is bowled.
  * @param {any} inn
+ * @returns {{bowlers: {id: string, name: string, overs: string, maidens: number, runs: number, wickets: number, economy: string, now: boolean}[]} | null}
  */
 export function bowlingPanel(inn) {
-  const bowlers = (inn?.bowlers ?? []).filter((b) => b.balls > 0 || b.runs > 0);
-  if (!bowlers.length) return null;
-  const lastBall = (inn.ballLog ?? []).at(-1);
-  const onId = inn.bowler ?? lastBall?.bowlerId ?? bowlers[bowlers.length - 1].id;
-  const on = bowlers.find((b) => b.id === onId) ?? bowlers[bowlers.length - 1];
-  const fig = (b) => ({ id: b.id, name: b.name, overs: fmtOv(b.balls), maidens: b.maidens ?? 0, runs: b.runs, wickets: b.wickets,
-    economy: RR(b.runs, b.balls) });
-  const his = (inn.overLog ?? [])
-    .map((o) => ({ over: o.over + 1, chips: o.balls.filter((b) => b.bowlerId === on.id).map(boardBall) }))
-    .filter((o) => o.chips.length).slice(-4).reverse();
-  return { on: { ...fig(on), current: inn.bowler === on.id, overs: fmtOv(on.balls) }, his, others: bowlers.filter((b) => b !== on).map(fig) };
+  const bowlers = (inn?.bowlers ?? []).filter((b) => b.balls > 0 || b.runs > 0 || b.id === inn.bowler);
+  if (!bowlers.some((b) => b.balls > 0 || b.runs > 0)) return null;
+  return { bowlers: bowlers.map((b) => ({ id: b.id, name: b.name, overs: fmtOv(b.balls), maidens: b.maidens ?? 0, runs: b.runs, wickets: b.wickets,
+    economy: RR(b.runs, b.balls), now: !inn.complete && inn.bowler === b.id })) };
 }
 
 // ── Panel 7 · the fall of a wicket (an interrupt) ──
@@ -288,9 +283,50 @@ export function fallOfWicket(inn) {
 
 // ── Panel 8 · the innings break ──
 
+/** An innings' three parts, as a ground says them (packages/scoring phases.mjs holds where each begins and ends). */
+const PART = Object.freeze({ powerplay: "Opening overs", middle: "Middle overs", death: "Last overs" });
+
 /**
- * The chase's target in words, then the first innings' four facts
- * (lib/matchCentre.js inningsBreak, as the Summary tab's card has them).
+ * HOW THE INNINGS WAS BUILT (TV_GRAPHICS §10, decision 3): its opening, middle
+ * and last overs, each with the overs it ran, its runs, wickets and rate, as
+ * derivePhases() folds them from the same innings the Board draws. A
+ * limited-overs innings only: a declaration or timed match has no such parts,
+ * nor has an innings known only by its figures. A part not reached is left out.
+ * @param {any} match  @param {any} inn
+ * @returns {{key: string, label: string, overs: string, runs: number, wickets: number, rate: string}[]}
+ */
+export function builtRows(match, inn) {
+  if (!inn || !(inn.ballLog ?? []).length || formatKind(match?.format) === "declaration" || twoInningsPlayed([inn])) return [];
+  const phases = derivePhases(inn);
+  if (!phases) return [];
+  return PHASE_NAMES.map((n) => phases[n]).filter((x) => x.played && x.balls > 0).map((x) => ({ key: x.name, label: PART[x.name], overs: x.overs.replace(/^(\d+)-\1$/, "$1"),
+    runs: x.runs, wickets: x.wickets, rate: x.runRate != null ? x.runRate.toFixed(2) : "–" }));
+}
+
+/**
+ * HOW THE WICKETS FELL, all of them, by over (TV_GRAPHICS §4, §10, decision 6):
+ * a place for each wicket the side could lose, the ones that fell with the
+ * score and the over, the batter by the fold's own label and his runs where
+ * one batter is out under that name; the ones still standing empty (`null`).
+ * @param {any} inn
+ * @returns {({wicket: number, score: string, overs: string, name: string, runs: number | null} | null)[]}
+ */
+export function fellRows(inn) {
+  const fow = inn?.fow ?? [];
+  const places = Math.max(fow.length, Math.min(10, Math.max(1, (inn?.sideSize ?? 11) - 1)));
+  const out = (inn?.batsmen ?? []).filter((b) => b.status === "out");
+  return Array.from({ length: places }, (_, i) => {
+    const f = fow[i];
+    if (!f) return null;
+    const named = out.filter((b) => b.name === f.batsman);
+    return { wicket: f.wickets, score: `${f.runs}/${f.wickets}`, overs: String(f.overs), name: f.batsman, runs: named.length === 1 ? named[0].runs ?? 0 : null };
+  });
+}
+
+/**
+ * The chase's target in words, how the first innings was built and how its
+ * wickets fell, then its facts (lib/matchCentre.js inningsBreak, as the
+ * Summary tab's card has them).
  * @param {any} match  @param {any[]} played
  */
 export function breakPanel(match, played) {
@@ -303,7 +339,107 @@ export function breakPanel(match, played) {
       : `${fieldingTeamOf(match, first).full} need ${target} to win from ${first.overs ?? match?.overs ?? 20} overs`,
     line: `${teamOf(match, first).full} ${first.runs}/${first.wickets} (${oversOf(first.balls)})`,
     facts: inningsBreak(first),
+    built: builtRows(match, first),
+    fell: fellRows(first),
   };
+}
+
+// ── The match summary (TV_GRAPHICS §10) ──
+
+/**
+ * THE MATCH SUMMARY: each of the match's innings, one under the other: the
+ * side and its total, then its four best batters (by runs, then fewest balls;
+ * `notOut` for the star) beside the four best bowlers against it (by wickets,
+ * then fewest runs). Four and four, whatever happened: the story, read in
+ * five seconds. `line` is the state of the match, in words the screen already
+ * has: the result, the break's target, the chase, or who is ahead. A super
+ * over is the Result panel's, not this.
+ * @param {any} match  @param {any[]} played  @param {{words?: string | null, state?: string | null}} [o]
+ *   `words` the result as the page says it; `state` how the match stands on the Board
+ */
+export function summaryPanel(match, played, { words = null, state = null } = {}) {
+  const own = matchInningsOf(played).filter(Boolean);
+  if (!own.length) return null;
+  const two = twoInningsPlayed(played);
+  const nth = ["1st", "2nd"];
+  const seen = new Map();
+  return {
+    innings: own.map((inn, i) => {
+      const side = teamOf(match, inn);
+      const k = seen.get(side.full) ?? 0;
+      seen.set(side.full, k + 1);
+      return {
+        key: i, side: side.full, which: two ? `${nth[k] ?? `${k + 1}th`} innings` : null,
+        total: `${inn.runs}/${inn.wickets}`, overs: oversOf(inn.balls),
+        batters: [...(inn.batsmen ?? [])].filter((b) => (b.balls ?? 0) > 0 || (b.runs ?? 0) > 0)
+          .sort((a, b) => b.runs - a.runs || a.balls - b.balls).slice(0, 4)
+          .map((b) => ({ id: b.id, name: b.name, runs: b.runs, balls: b.balls, notOut: b.status !== "out" && b.status !== "retired" })),
+        bowlers: [...(inn.bowlers ?? [])].filter((b) => (b.balls ?? 0) > 0)
+          .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs).slice(0, 4)
+          .map((b) => ({ id: b.id, name: b.name, wickets: b.wickets, runs: b.runs, overs: fmtOv(b.balls) })),
+      };
+    }),
+    line: words ?? state ?? (own.length === 1 && own[0].complete ? breakPanel(match, played)?.words ?? null : null),
+  };
+}
+
+/**
+ * THE WHOLE SIDE'S RUNS BY AREA (PUBLIC_DATA.md L7; decision 6): per innings
+ * and sector, the scoring shots and the runs off the bat, never one pupil's.
+ * On the ground display they are the server's own (public_shot_sectors(), the
+ * public page's read); signed in, the same sum over the fold, by the same
+ * rule. The sector is the field as the scorer's graphic drew it for whoever
+ * faced, so a side of both hands has no one off side: none is written.
+ * @param {any[]} played
+ * @returns {{innings: number, sector: number, shots: number, runs: number}[]}
+ */
+export function sideSectors(played) {
+  const out = [];
+  (played ?? []).forEach((inn, i) => {
+    const by = new Map();
+    for (const b of inn?.ballLog ?? []) {
+      const t = b.type ?? "run";
+      if (b.seg == null || !((b.value ?? 0) > 0) || !(t === "run" || t === "W" || (t === "Nb" && b.nbRuns !== "byes" && b.nbRuns !== "leg_byes"))) continue;
+      const s = by.get(b.seg) ?? { innings: i, sector: b.seg, shots: 0, runs: 0 };
+      s.shots += 1; s.runs += b.value;
+      by.set(b.seg, s);
+    }
+    out.push(...[...by.values()].sort((a, b) => a.sector - b.sector));
+  });
+  return out;
+}
+
+/**
+ * The side's areas as the panel draws them, an innings at a time: the twelve
+ * sectors with each one's share of the most, and the words under them. Null
+ * where no scoring shot of the match's innings carries a place.
+ * @param {any} match  @param {any[]} played  @param {{innings: number, sector: number, shots: number, runs: number}[] | null | undefined} sectors
+ */
+export function areasPanel(match, played, sectors) {
+  const own = matchInningsOf(played);
+  const sides = own.map((inn, i) => {
+    const mine = (sectors ?? []).filter((s) => s.innings === i && s.sector >= 0 && s.sector < 12);
+    if (!inn || !mine.length) return null;
+    const most = Math.max(1, ...mine.map((s) => s.runs));
+    const runs = mine.reduce((n, s) => n + s.runs, 0), shots = mine.reduce((n, s) => n + s.shots, 0);
+    return { key: i, side: teamOf(match, inn).full, share: Array.from({ length: 12 }, (_, k) => (mine.find((s) => s.sector === k)?.runs ?? 0) / most),
+      words: `${runs} ${runs === 1 ? "run" : "runs"} from ${shots} scoring ${shots === 1 ? "shot" : "shots"} with a place` };
+  }).filter(Boolean);
+  return sides.length ? { sides } : null;
+}
+
+/**
+ * The pages a hold turns through, a dwell each (rotation.js pageAt()): at the
+ * innings break how it was built, how the wickets fell and the summary; at
+ * the result the result, the summary and the sides' areas. A page with
+ * nothing true to show is left out, as a panel is.
+ * @param {string | null} hold  @param {{match: any, played: any[], sectors?: any[] | null}} o
+ * @returns {string[]}
+ */
+export function holdPages(hold, { match, played, sectors = null }) {
+  if (hold === "break") return ["break", ...(played[0]?.fow?.length ? ["fell"] : []), "summary"];
+  if (hold === "result") return ["result", ...(summaryPanel(match, played) ? ["summary"] : []), ...(areasPanel(match, played, sectors) ? ["areas"] : [])];
+  return hold ? [hold] : [];
 }
 
 // ── Panel 9 · the result ──

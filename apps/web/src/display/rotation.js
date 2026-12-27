@@ -106,3 +106,12 @@ export function stepRotation(state, { now, available, hold = null, dwellMs = DWE
 export function interruptRotation(state, panel, now, ms = FOW_MS) {
   return { ...state, interrupt: { panel, until: now + ms } };
 }
+
+/**
+ * Which page of a hold is up (the innings break and the result have several,
+ * display/data.js holdPages()): each stays a dwell, in order, and the first
+ * comes round again. The hold itself never gives way: the score's story is on
+ * the screen for as long as it is true.
+ * @param {number} elapsed  ms since the hold began (a pause does not count)  @param {number} pages  @param {number} [dwellMs]
+ */
+export const pageAt = (elapsed, pages, dwellMs = DWELL_MS.normal) => (pages > 1 ? Math.floor(Math.max(0, elapsed) / dwellMs) % pages : 0);

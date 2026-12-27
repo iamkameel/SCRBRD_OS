@@ -337,6 +337,8 @@ try {
   }
   await answer("away", "bat"); await choose("Four"); await choose("Five"); await choose("Six");
   await page.locator('[data-testid="run-1"]').first().click({ timeout: 6000 }); await settle();
+  // The toss, the three names and the ball go one send at a time: waited for, as the take-back is above, not timed.
+  for (let i = 0; i < 48 && standing(await serverEvents(SHOWN)).at(-1)?.ev.kind !== "ball"; i++) await page.waitForTimeout(250);
   ok("the new answer, and a ball, reach the server", standing(await serverEvents(SHOWN)).at(-1)?.ev.kind === "ball"
      && standing(await serverEvents(SHOWN))[0]?.ev.battingTeam === "Elmsworth Academy");
   /** Up to the public cache's 60 s for the page to catch up. */

@@ -336,7 +336,7 @@ Triggers name `COMMENTARY_KIND` values from `commentary.mjs` and fields of the f
 | 19 | Super over decided | the result line (3b's words: *Match tied; Northwood won the super over*) | as #13 | held | yes |
 | — | Retirement (`retire`), a bowler change, the keeper, short running, a penalty credit, a new batter | no card: the Board shows the change; the strip's sheet has the line | — | — | a retirement's reason is health (N2) and is never said on a spectator surface, so there is no card to make safe |
 
-*Amended, Kameel, 27 December 2026: a new batter **does** get a card, and so does a new bowler, with this match's facts only in public (`TV_GRAPHICS.md` section 10).*
+*Amended, Kameel, 27 December 2026: a new batter **does** get a card, and so does a new bowler, with this match's facts only in public (`TV_GRAPHICS.md` section 10). On the big screen a person's card, the wicket's too, stands in the panel under the Board, not in its corner, and at a wicket it comes before the fall of the wicket.*
 
 Super-over play produces no career milestone lines (3b §4: the generator writes none), so #4–#6 cannot fire in one; #1, #2, #3 and #9 can, and do.
 

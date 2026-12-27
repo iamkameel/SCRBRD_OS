@@ -79,6 +79,30 @@ It did not turn on a clock. In the photographs it read, in order:
 An eight-ball or shortened over, a run-out of the other batter, retiring, and a super over are each designed before step 1 is
 built. Wides and no-balls are answered in section 8.
 
+**Built 27 December 2026** (after the six decisions of section 10; no migration, no new server route):
+
+| | what | where |
+|---|---|---|
+| the wicket | the score at once; the batter out greyed in the place he had for that ball, the other not moving though the ends change; the next name in that place | `walkingOff()` in `scorer/boardData.js`; Board, the pad's board, the big screen |
+| the smart line | what is about to matter first, then the ball just bowled (fours and sixes; "Six, then out next ball"; how he was out), then the 8-second turns. It goes back to its first line when a ball changes it, and is silent under a card | `boardInsights()` in `scorer/signals.js`, `useTurn()` in `ui/board.jsx` |
+| one home for a fact | under a Board the line no longer repeats the last-wicket row or "At this rate" | `beside` |
+| three cards, one layout | a batter out (how; runs, balls, fours, sixes, strike rate), a new batter (his place in the order), a new bowler (overs, maidens, runs, wickets, economy once he has bowled). Read from the fold being drawn; never on the pad; the stripe neutral | `personOf()` in `lib/moments.js`, `MomentMark` |
+| the bowlers | one table in the order they came on, the one bowling now lit | `bowlingPanel()`, big screen |
+| the innings break | pages a dwell each: opening, middle and last overs above the top scorers; how the wickets fell, in ten places; the summary | `builtRows()`, `fellRows()`, `holdPages()` in `display/data.js` |
+| the match summary | both innings, four batters beside four bowlers, one line; at the break and after the result | `summaryPanel()` |
+| the side's runs by area | one wheel a side after the result, from the public page's own `/shots` read; signed in, the same sum over the fold | `areasPanel()`, `sideSectors()` |
+
+Not built, and why:
+- **Batters keeping their sides.** The board still puts the striker first, so the pair swap on every change of strike as before. While a batter is greyed nobody moves; after the over's last ball the next name can come in the other place. Keeping sides for good is a change to every board.
+- **Minutes at the crease:** the fold keeps no time a batter came in. **A new batter's record signed in:** it needs a read the Match Centre does not make.
+- **OFF SIDE and LEG SIDE on the side's wheel:** the public sectors are the field as it was drawn for whoever faced, so a side of both hands has no one off side.
+- **A retirement** empties its place and says nothing (SCRBRD-133 D8). **Timed out:** nobody was in the place to grey. **A super over** has no card of its own yet.
+- "Openers", the partnerships page at the break, the bowler's card in two steps with his end, and the full batting card in the big screen's turn.
+- A school's colour on the stripe waits for a school to approve one: no screen or table for colours exists.
+
+**Where a person's card stands.** On the Match Centre, in the Board's corner. On the big screen, in the panel under the Board and as large as it allows, so it never covers the
+overs, the rates or the batters; at a wicket his card comes first and the fall of the wicket follows it for its own eight seconds. Never both at once.
+
 ## 8 · A second match, by another broadcaster
 
 Kameel, 27 December 2026, with eight photographs of a different Test, "to collect the knowledge and understanding of how
