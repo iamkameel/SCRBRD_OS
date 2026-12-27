@@ -1019,7 +1019,7 @@ const DEFAULT_COST = 110;
 const WEIGHTS = {
   "browser-read": 1170, "browser-field-tap": 910, "browser-matchcentre": 720, "browser-cockpit": 590,
   "browser-narrow": 510, "browser-second-step": 490, "browser-boarding": 470, "browser-pupil": 420,
-  "browser-opening-back": 410, "browser-display": 520, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380,
+  "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
