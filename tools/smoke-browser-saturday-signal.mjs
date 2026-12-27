@@ -175,6 +175,10 @@ try {
     ok("the standby's phone, with no signal, is still no pad", await tid(standbyPage, "other-phone").count() === 1 && !(await onPad(standbyPage)), await text(standbyPage));
     ok("...and says the server did not answer", /No answer from the server\. This is what it last said\./.test(await text(standbyPage)), await text(standbyPage));
     await shot(standbyPage, "standby-no-signal");
+    // Reloaded, it asks nobody and has nobody signed in: it opens on what it last knew, not on an empty pad (lib/lastHeld.js).
+    await standbyPage.reload({ waitUntil: "domcontentloaded" });
+    ok("the standby's phone reloaded with no signal: still \"Someone is scoring\", and no keys", await until(async () => await tid(standbyPage, "other-phone").count() === 1, 15000) && !(await onPad(standbyPage)), await text(standbyPage));
+    await shot(standbyPage, "standby-reloaded-no-signal");
 
     group("The page reloaded with no signal; a wicket; a ball undone before it was sent");
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -264,10 +268,11 @@ try {
 
   await job("scorer", "gets his signal back, and finds the match gone from his phone", async (page) => {
     await page.context().setOffline(false);
-    ok("scorer: his phone says another has it", await until(async () => /Another device has taken over|on another phone|handed this match over/i.test(await page.evaluate(() => document.body.innerText)), 25000), await text(page));
+    ok("scorer: his phone says he handed it over", await until(async () => /You handed this match over/.test(await page.evaluate(() => document.body.innerText)), 25000), await text(page));
     console.log("  · the scorer reads:", await banner(page), "|", await pill(page));
     await shot(page, "scorer-after");
     onPurpose.push(/scorer: 401 POST .*heartbeat .*token_moved/);   // the key of a phone that no longer has the match
+    ok("scorer: ...as a note, with no key to take it back by mistake", !/Another device has taken over/.test(await text(page)) && await page.locator('[data-testid="sync-score-here"]').count() === 0 && /Handed over/.test(await pill(page)), await text(page));
     ok("scorer: nothing of his is lost: all of it was sent", await waiting(page) === 0, await waiting(page));
   }, { stay: true });
 

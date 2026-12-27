@@ -55,6 +55,7 @@ import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRo
 import { SyncBanner, bannerFor, clockOf, onlyWaits } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
+import { asHandedOver, keepCode, lastHolder } from "../lib/lastHeld.js";
 import { SecondAccountSheet, PenStandsLine, PenStandsSheet } from "./secondAccount.jsx";
 // SECOND_SCORER (db/183): the check book — its outbox, its line and the confer card.
 import { CheckBookSync, adoptedIds, checkFromOf, checkLine, differences, joinsLate, lateStart, rememberJoin, triggerBetween, otherDrinks, MOMENT_WORDS } from "../lib/checkBook.js";
@@ -1195,7 +1196,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         }
         const [server, h] = fixtureLive && !checkBook ? await Promise.all([liveLog(resume.cfg), readHolder(id)]) : [null, null];
         if (cancelled) return;
-        if (fixtureLive && !checkBook) { setHolder(h ?? null); setFreshOpen(true); }
+        if (fixtureLive && !checkBook) { setHolder(h ?? (h === undefined ? lastHolder(id) : null)); setHolderSilent(h === undefined); setFreshOpen(true); }
         if (server?.length) {
           for (const e of server) if (e?.id) { serverKnownRef.current.add(e.id); adoptedRef.current.push(e.id); }
           const log = padLogFrom(server);
@@ -1381,7 +1382,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           await saveAside(matchIdRef.current ?? matchId, { events: eventsRef.current, notOnServer: r.mine, reason: "fork",
             ...(outbox?.toss ? { toss: outbox.toss } : {}) });
         },
-        onStatus: (st) => { if (!stopped) setPadStatus(st); },
+        onStatus: (st) => { if (!stopped) setPadStatus(asHandedOver(st, matchId, syncRef.current?.engine?.epoch)); },
       },
     });
     syncRef.current = ps;
@@ -2883,6 +2884,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         ballInFlight={scoringCtx!=null}
         takeOnly={otherPhone}
         startTab={sync.reason==="handover_pending"||sync.reason==="verifying"?"take":"hand"}
+        onArmed={()=>keepCode(matchId,syncRef.current?.engine?.epoch)}
         onHandedOver={()=>{
           // This device armed it and someone else has now claimed and
           // verified it — its own token is gone. It sends nothing more (a
@@ -2902,11 +2904,13 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           syncRef.current?.reattach(newEpoch,handoverLogRef.current??[],{rebase:handoverRebaseRef.current});
           handoverLogRef.current=null;
           penTakenRef.current=true;
+          keepCode(matchId,null);
         }}
         onCancelled={(newEpoch)=>{
           // The arming device took the token back (the protocol's cancel is
           // its own claim): the same device's continuation, under the new
           // generation.
+          keepCode(matchId,null);
           if(newEpoch!=null)syncRef.current?.reattach(newEpoch,[],{rebase:true});
         }}
         onClose={()=>{
@@ -3418,6 +3422,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onWatch={onWatch&&matchId?()=>onWatch(matchId):null}
         onCheck={checkHolder} checking={checkingHolder} silent={holderSilent}
         // A lapsed hold (Kameel, 25 Nov 2026): the banner's own confirmed take-over and the server's last ball, unchanged.
+        onSignIn={onSignIn&&padStatus?.online&&(padStatus.reason==="not_signed_in"||padStatus.reason==="session_expired")?onSignIn:null}
         lastAt={clockOf(padStatus?.heldElsewhere?.at)}
         onTakeOver={padStatus?.reason==="held_elsewhere"?()=>syncRef.current?.attach("takeover"):null}
         // SECOND_SCORER C2: another phone holds the pen, and this scorer may keep the check book.
