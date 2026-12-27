@@ -6136,7 +6136,7 @@ In this order:
 <!-- ── db/241: a school asked for becomes a school ── -->
 #### A school asked for becomes a school (db/241)
 
-`db/241_school_added.sql`. Not pasted yet.
+`db/241_school_added.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The owner adds the school from its request** (Kameel, 26 Dec 2026), on Platform, School requests: he phones it, ticks
   that he has, types the number he rang, and names its first office person. The school, that person's account and code,
@@ -6166,7 +6166,7 @@ In this order:
 <!-- ── db/242: the sides a school fields ── -->
 #### The sides a school fields (db/242)
 
-`db/242_school_side.sql`. Not pasted yet. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
+`db/242_school_side.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. `docs/design/AGE_GROUPS_AND_TEAMS.md` §3 and §7, without names.
 
 - **The office, the director of sport and the principal keep one list of sides**, on School, Record: add several at once,
   name a coach, retire a side nothing stands on, bring one back. Offered: U9 to U16 with A to F, and 1st XI onward.
@@ -6187,7 +6187,7 @@ In this order:
 <!-- ── db/243: the principal as the second person, and a first-aider reminded ── -->
 #### The principal as the second person, and a first-aider reminded (db/243)
 
-`db/243_second_person_and_reminders.sql`. Not pasted yet.
+`db/243_second_person_and_reminders.sql` (#588). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **Joining two records at a school with one office person** (Kameel, 26 Dec 2026). While exactly one person
   holds the office's job there today, its principal may decide a join that person asked for, or confirm an undo
