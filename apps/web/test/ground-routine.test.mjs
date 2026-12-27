@@ -80,7 +80,9 @@ test("one tap is the line with his usual amount, on that strip; and each line sa
   assert.deepEqual(entryOf(line({}), S3), { kind: "water", method: "sprinkler", minutes: 25, stripId: "s3", stripKind: "strip", stripNumber: 3 });
   assert.equal(todoWords(line({ kind: "roll", method: "heavy", minutes: 20 })), "Roll, heavy roller, 20 min");
   assert.deepEqual([todoWords({ kind: "covers", method: "off" }), todoWords({ kind: "feed_spray", method: "fed" }), todoWords({ kind: "mow" })], ["Covers off", "Feed", "Mow"]);
+  assert.deepEqual([todoWords(line({ kind: "mark", method: undefined, minutes: undefined }), true), todoWords(line({ kind: "mark", method: undefined, minutes: undefined }))], ["Mark, creases", "Mark, creases and boundary"], "a strip has no boundary");
   assert.deepEqual([fromWords(line({})), fromWords(line({ from: "set" }))], ["From your last matches here", "You set this"]);
+  assert.deepEqual([fromWords(line({}), false), fromWords(line({ from: "set" }), false)], ["From the last matches here", "They set this"]);
   assert.equal(offerWords({ groundId: "g", stripId: "s3", matches: 3, lines: [] }, S3), "This is what you did before the last three matches on this strip. Use it as your routine?");
 });
 

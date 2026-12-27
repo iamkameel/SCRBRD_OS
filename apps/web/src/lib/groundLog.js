@@ -57,10 +57,10 @@ export const LINES = Object.freeze([
 /** "strip 3", "lane 2". @param {any} e */
 export const stripOf = (e) => (e.stripNumber ? `${e.stripKind === "lane" ? "lane" : "strip"} ${e.stripNumber}` : "");
 
-/** What is to be done, the same way: "Roll, heavy roller, 20 min". Never the strip, which the screen says beside it. @param {any} e */
-export const todoWords = (e) => {
+/** What is to be done, the same way: "Roll, heavy roller, 20 min". Never which strip, which the screen says beside it. @param {any} e @param {boolean} [strip] is it one strip's */
+export const todoWords = (e, strip = !!e.stripId) => {
   const first = e.kind === "covers" ? null : (e.kind === "feed_spray" && DO[e.method]) || kindOf(e.kind)?.word;
-  const words = workWords({ ...e, stripNumber: null }).split(", ");
+  const words = workWords({ ...e, stripId: strip, stripNumber: null }).split(", ");
   return [first ?? words[0], ...words.slice(1)].join(", ");
 };
 

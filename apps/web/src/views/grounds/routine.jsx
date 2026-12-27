@@ -86,14 +86,14 @@ function Waiting({ ground, routine }) {
 const placeWords = (t) => `${t.ground.name}${t.strip ? `, ${stripName(t.strip).toLowerCase()}` : ""} · for ${dayWords(/** @type {string} */ (saDate(t.next.at))).slice(0, 3)}${t.next.side ? `, ${t.next.side}` : ""}`;
 const pictureOf = (/** @type {string} */ kind) => kindOf(kind)?.picture ?? "circle-help";
 
-/** Lines, the furthest day first. @param {{ lines: Line[], from?: boolean, label: string }} p */
-function Lines({ lines, from = true, label }) {
+/** Lines, the furthest day first; `theirs`, for whoever reads the ground staff's. @param {{ lines: Line[], strip: boolean, theirs?: boolean, label: string }} p */
+function Lines({ lines, strip, theirs = false, label }) {
   return (
     <ul aria-label={label} style={{ margin: "0 0 12px", padding: 0 }}>
       {lines.map((l, i) => (
         <li key={i} data-testid="gk-routine-line" style={{ listStyle: "none", display: "flex", alignItems: "center", gap: "12px", padding: "8px 0", borderBottom: `1px solid ${D.border}` }}>
           <span aria-hidden="true" style={{ color: D.textPrimary, flex: "0 0 auto", display: "flex" }}><Picture name={pictureOf(l.kind)} size={24}/></span>
-          <span style={sayStyle({ margin: 0 })}><strong>{beforeWords(l.before)}</strong>: {todoWords(l)}{from && <span style={small()}>{fromWords(l)}</span>}</span>
+          <span style={sayStyle({ margin: 0 })}><strong>{beforeWords(l.before)}</strong>: {todoWords(l, strip)}{theirs && <span style={small()}>{fromWords(l, false)}</span>}</span>
         </li>))}
     </ul>
   );
@@ -105,7 +105,7 @@ function OfferCard({ offer, strip, ground, routine }) {
     <div role="group" aria-label={`A routine for ${ground.name}${strip ? `, ${stripName(strip).toLowerCase()}` : ""}`} data-testid="gk-routine-offer" data-strip={strip?.number ?? ""} style={{ marginBottom: "16px" }}>
       <h3 style={H("16px")}>{ground.name}{strip ? `, ${stripName(strip).toLowerCase()}` : ""}</h3>
       <p style={sayStyle({ fontWeight: 600 })}>{offerWords(offer, strip)}</p>
-      <Lines lines={offer.lines} from={false} label="What you did"/>
+      <Lines lines={offer.lines} strip={!!strip} label="What you did"/>
       <p style={sayStyle()}>It holds what you did before at least two of them. You can change it at any time.</p>
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "8px" }}>
         <BigButton kind="main" data-testid="gk-routine-use" onClick={() => routine.put(ground.id, strip?.id ?? null, offer.lines)}>Use it as my routine</BigButton>
@@ -143,34 +143,34 @@ export function RoutineToday({ grounds, routine, strips, work, matches, today, n
             <BigButton data-testid="gk-routine-rain-no" onClick={() => routine.skip(ask.task, ask.rain.id, false)}>No, I'll water</BigButton>
           </div>
         </div>)}
-      {shown.length > 0 && <p style={sayStyle()}>From your routine. One tap records it as done.</p>}
+      {shown.some((t) => t.state === "todo") && <p style={sayStyle()}>From your routine. One tap records it as done.</p>}
       {shown.map((t) => (more === t.key
         ? <Details key={t.key} kind={t.line.kind} start={entryOf(t.line, null)} strip={!!t.strip} now={now} whenAsked onSave={(entry) => say(t, entry)} onCancel={() => setMore(null)}/>
         : t.state === "cant"
           ? <div key={t.key} data-testid="gk-routine-cant" style={{ ...sayStyle({ margin: "0 0 8px" }), padding: "8px 14px", borderLeft: `4px solid ${D.amber}` }}>
-              <strong>{todoWords(t.line)}</strong><span style={{ display: "block" }}>Can't: {limitWords(/** @type {any} */ (t.limit))}</span><span style={small()}>{placeWords(t)}</span></div>
+              <strong>{todoWords(t.line, !!t.strip)}</strong><span style={{ display: "block" }}>Can't: {limitWords(/** @type {any} */ (t.limit))}</span><span style={small()}>{placeWords(t)}</span></div>
           : <div key={t.key} style={{ display: "grid", gridTemplateColumns: "1fr 64px", gap: "8px", marginBottom: "8px" }}>
               <BigButton data-testid="gk-routine-task" data-kind={t.line.kind} onClick={() => say(t)}>
                 <Picture name={pictureOf(t.line.kind)} size={26}/>
-                <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>{todoWords(t.line)}<span style={small()}>{placeWords(t)}</span></span>
+                <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>{todoWords(t.line, !!t.strip)}<span style={small()}>{placeWords(t)}</span></span>
               </BigButton>
-              <BigButton aria-label={`Say more: ${todoWords(t.line)}`} data-testid="gk-routine-more" onClick={() => setMore(t.key)}><Picture name="pencil" size={22}/></BigButton>
+              <BigButton aria-label={`Say more: ${todoWords(t.line, !!t.strip)}`} data-testid="gk-routine-more" onClick={() => setMore(t.key)}><Picture name="pencil" size={22}/></BigButton>
             </div>))}
       {open.length > SHOWN && !all && <BigButton data-testid="gk-routine-all" onClick={() => setAll(true)}>{open.length - SHOWN} more from your routine today</BigButton>}
       {left.map((t) => (
         <div key={t.key} data-testid="gk-routine-skipped" style={{ marginTop: "8px" }}>
-          <p style={sayStyle({ margin: "0 0 6px" })}>{todoWords(t.line)}: left out, because it rained. {placeWords(t)}</p>
+          <p style={sayStyle({ margin: "0 0 6px" })}>{todoWords(t.line, !!t.strip)}: left out, because it rained. {placeWords(t)}</p>
           <BigButton data-testid="gk-routine-after-all" onClick={() => routine.skip(t, /** @type {any} */ (t.skip).rainId, false)}>Do it after all</BigButton>
         </div>))}
       {done.map((t) => (
         <div key={t.key} data-testid="gk-routine-done" style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: "8px", marginTop: "8px" }}>
-          <p role="status" style={sayStyle({ margin: 0 })}><Picture name="circle-check" size={18}/> <strong>{todoWords(t.line)}</strong>: done at {saClock(/** @type {any} */ (t.entry).doneAt)}{t.entry?.unsent ? ". Kept on this phone" : ""}<span style={small()}>{placeWords(t)}</span></p>
-          {t.entry?.mine && !t.entry.refused && saDate(t.entry.saidAt) === today && <div style={{ width: "104px" }}><BigButton aria-label={`Undo: ${todoWords(t.line)}`} data-testid="gk-routine-undo" onClick={() => work.undo(/** @type {any} */ (t.entry))}>Undo</BigButton></div>}
+          <p role="status" style={sayStyle({ margin: 0 })}><Picture name="circle-check" size={18}/> <strong>{todoWords(t.line, !!t.strip)}</strong>: done at {saClock(/** @type {any} */ (t.entry).doneAt)}{t.entry?.unsent ? ". Kept on this phone" : ""}<span style={small()}>{placeWords(t)}</span></p>
+          {t.entry?.mine && !t.entry.refused && saDate(t.entry.saidAt) === today && <div style={{ width: "104px" }}><BigButton aria-label={`Undo: ${todoWords(t.line, !!t.strip)}`} data-testid="gk-routine-undo" onClick={() => work.undo(/** @type {any} */ (t.entry))}>Undo</BigButton></div>}
         </div>))}
-      {soon && <p data-testid="gk-routine-next" style={sayStyle()}>Nothing from your routine today. Next: {dayWords(soon.day)}, {todoWords(soon.tasks[0].line).toLowerCase()} at {soon.tasks[0].ground.name}{soon.tasks[0].strip ? `, ${stripName(soon.tasks[0].strip).toLowerCase()}` : ""}.</p>}
+      {soon && <p data-testid="gk-routine-next" style={sayStyle()}>Nothing from your routine today. Next: {dayWords(soon.day)}, {todoWords(soon.tasks[0].line, !!soon.tasks[0].strip).toLowerCase()} at {soon.tasks[0].ground.name}{soon.tasks[0].strip ? `, ${stripName(soon.tasks[0].strip).toLowerCase()}` : ""}.</p>}
       {has && !tasks.length && !soon && <p data-testid="gk-routine-next" style={sayStyle()}>Nothing from your routine today. It counts back from your next match.</p>}
       {!ask && offer && offered && <OfferCard offer={offer} strip={offer.stripId ? strips.of(offer.groundId).find((s) => s.id === offer.stripId) ?? null : null} ground={offered} routine={routine}/>}
-      {!has && !offer && !routine.error && <p data-testid="gk-routine-none" style={sayStyle()}>You have no routine here yet, and that's fine. Record your work as you do it. After two matches SCRBRD shows you what you did before them, and you decide if that is your routine. To set your own now, open a ground below and tap Your routine.</p>}
+      {!has && !offer && !routine.error && <p data-testid="gk-routine-none" style={sayStyle()}>You have no routine yet, and that's fine. Record your work as you do it: after two matches SCRBRD shows you what you did before them, and asks if it is your routine. Or set your own: open a ground, then Your routine.</p>}
     </section>
   );
 }
@@ -191,12 +191,12 @@ function Place({ ground, strip, routine, matches, today, now, may, only }) {
       {form
         ? <Details key={`${form.kind}-${form.at}`} plan kind={form.kind} strip={!!strip} now={now} whenAsked={false} start={form.at == null ? (form.kind === "covers" ? { method: "on" } : {}) : (({ from: _f, kind: _k, ...l }) => l)(lines[form.at])}
             onCancel={() => setForm(null)} onSave={(entry) => put([...lines.filter((_, i) => i !== form.at), { ...entry, from: "set" }])}/>
-        : !may ? lines.length > 0 && <Lines lines={lines} label={`The routine for ${name.toLowerCase()}`}/>
+        : !may ? lines.length > 0 && <Lines lines={lines} strip={!!strip} theirs label={`The routine for ${name.toLowerCase()}`}/>
         : lines.map((l, i) => (
             <div key={i} data-testid="gk-routine-line" style={{ marginBottom: "8px" }}>
               <BigButton aria-expanded={open === i} data-testid="gk-routine-open" onClick={() => setOpen(open === i ? null : i)}>
                 <Picture name={pictureOf(l.kind)} size={24}/>
-                <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>{beforeWords(l.before)}{next ? `, ${dayWords(dayAfter(/** @type {string} */ (saDate(next.at)), -l.before)).slice(0, 3)}` : ""}: {todoWords(l)}<span style={small()}>{fromWords(l)}</span></span>
+                <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>{beforeWords(l.before)}{next ? `, ${dayWords(dayAfter(/** @type {string} */ (saDate(next.at)), -l.before)).slice(0, 3)}` : ""}: {todoWords(l, !!strip)}<span style={small()}>{fromWords(l)}</span></span>
               </BigButton>
               {open === i && <div style={{ ...TWO, marginTop: "8px" }}>
                 <BigButton data-testid="gk-routine-change" onClick={() => setForm({ kind: l.kind, at: i })}>Change it</BigButton>

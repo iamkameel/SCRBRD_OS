@@ -419,6 +419,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-ground-log",
   // The strips of the square (GROUND_STAFF.md slice 3, db/234): added, chosen, an over counted on one, put right, retired.
   "browser-ground-strips",
+  // Work on one strip, and his own routine (GROUND_STAFF.md slice 4, db/247): offered, taken, done in one tap, stopped by the pump, read by the director.
+  "browser-ground-routine",
   // Every role's Saturday on a phone: sixteen people, one fixture, each job done from the first screen and proved by its outcome.
   "browser-saturday",
   // The thin roles' other jobs that day (the assistant coach, the pupil, the scorer, the office, the director, the principal,
@@ -1022,7 +1024,7 @@ const WEIGHTS = {
   "browser-superover": 150, "browser-talking-pad": 150, "browser-pad-laws": 140, "browser-pad-resume": 140,
   "browser-pilot": 140, "browser-potm": 140, "browser-solo": 140, "browser-coaching-points": 130,
   "browser-consent": 130, "browser-discipline": 130, "browser-first-screen": 130, "browser-listing": 130,
-  "browser-penalty": 130, "browser-awards": 90, "browser-fixture-create": 90, "browser-ground-strips": 90,
+  "browser-penalty": 130, "browser-awards": 90, "browser-fixture-create": 90, "browser-ground-strips": 90, "browser-ground-routine": 90,
   "browser-offline-day": 90, "browser-practice": 90, "browser-scorer-side": 90, "browser-scorer-today": 90,
   "browser-asks": 80, "browser-compare": 80, "browser-dayof": 80, "browser-grounds": 80, "browser-handover": 80,
   "browser-handover-offline": 80, "browser-hurt": 80, "browser-laws4": 80, "browser-let-in": 80,

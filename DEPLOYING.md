@@ -6275,6 +6275,28 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 246.
 <!-- ── end db/246 ── -->
 
+<!-- ── db/247: work on one strip, and the ground staff's routine ── -->
+#### Work on one strip, and the ground staff's own routine (db/247)
+
+`db/247_ground_routine.sql`. Not pasted yet.
+
+- **An entry of the ground staff's log may name one strip, or one net lane.** One that names none is the whole square's, as
+  every entry so far is. A correction stays on its strip.
+- **The ground staff's own routine,** for a ground or a strip: what was logged before the last matches, once they say so, or
+  what they set. No figure in it is ours. They alone change it; the director and the office read it.
+- **The rain's question and its answer, and what stops the work** (pump off, no power, a water restriction, something broken),
+  from when to when. It closes no ground and touches no match. Nothing counts what was not done.
+- Three new closed tables, a new empty column on `ground_work`, and one function changed, `ground_work_record()`, which
+  without a strip does what it did. The app that is live goes on working.
+- Its proof is db/99 §226, with §211 and §214.
+
+In this order:
+
+1. **Paste it after db/246, as the schema owner, as one transaction.** It can be pasted again. After it, db/231 is not to be
+   pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists 247.
+<!-- ── end db/247 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

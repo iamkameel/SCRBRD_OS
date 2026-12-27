@@ -142,8 +142,8 @@ export function entryOf({ before: _before, from: _from, ...line }, strip) {
   return { ...line, ...(strip ? { stripId: strip.id, stripKind: strip.kind, stripNumber: strip.number } : {}) };
 }
 
-/** Where a line came from, written on it. @param {Line} line */
-export const fromWords = (line) => (line.from === "log" ? "From your last matches here" : "You set this");
+/** Where a line came from, written on it: to the ground staff, or to whoever reads theirs. @param {Line} line @param {boolean} [his] */
+export const fromWords = (line, his = true) => (line.from === "log" ? `From ${his ? "your" : "the"} last matches here` : his ? "You set this" : "They set this");
 
 /** What he is offered, in words. @param {Offer} offer @param {Strip | null} strip */
 export const offerWords = (offer, strip) => `This is what you did before the last ${offer.matches === 2 ? "two" : "three"} matches on ${strip ? "this strip" : "this ground"}. Use it as your routine?`;

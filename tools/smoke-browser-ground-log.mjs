@@ -138,6 +138,8 @@ try {
   await look(gk, "his log", HIS_SCREEN);
   await gk.ctx.setOffline(true);
   // Held, a button opens the rest; and Details does it for whoever cannot hold.
+  // (a mouse does not scroll: his work for today, above the grounds, has put the buttons lower: db/247)
+  await tid(gk.page, "gk-log-roll").evaluate((el) => el.scrollIntoView({ block: "center" })); await gk.page.waitForTimeout(200);
   const box = await tid(gk.page, "gk-log-roll").boundingBox();
   await gk.page.mouse.move(box.x + 20, box.y + 20); await gk.page.mouse.down(); await gk.page.waitForTimeout(700); await gk.page.mouse.up(); await gk.page.waitForTimeout(200);
   ok("held, Roll asks the rest and records nothing yet", await tid(gk.page, "gk-log-form").count() === 1 && await tid(gk.page, "gk-log-row").count() === 0);
