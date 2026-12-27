@@ -76,5 +76,38 @@ It did not turn on a clock. In the photographs it read, in order:
 2. **The three cards:** out, in, and a new over, on the Match Centre and the big screen.
 3. **The two pages** at drinks and between innings on the big screen, with the ten places.
 
-An eight-ball or shortened over, wides and no-balls (more places than six), a run-out of the other batter, retiring, and a
-super over are each designed before step 1 is built.
+An eight-ball or shortened over, a run-out of the other batter, retiring, and a super over are each designed before step 1 is
+built. Wides and no-balls are answered in section 8.
+
+## 8 · A second match, by another broadcaster
+
+Kameel, 27 December 2026, with eight photographs of a different Test, "to collect the knowledge and understanding of how
+information that's displayed on the screen works dynamically depending on what is happening in the game". Several are of the
+same over, so what changed between two balls can be read and not guessed.
+
+**The same in both, so it is cricket's grammar and not one channel's taste:** the bar that never moves; runs large with balls
+small beside them; the batters side by side and the bowler at the right; one line under the batters with one fact on it; rings
+for the over with the balls to come left empty; the whole batting card at a pause.
+
+**What this one adds**
+
+| the match | what the screen did |
+|---|---|
+| a wide that ran to the boundary | **a seventh ring appeared**, and the wide's own ring reads 4 over WD. The total, the deficit, the run rate and the bowler's figures all moved; the overs and the batter's figures did not |
+| the over ends | the rings give way to **"Last over 7 runs"** in the same place, the bowler's name dims, and the mark is already with the batter who faces next |
+| the next over begins | the new bowler's name at full strength, his figures, and six empty rings |
+| a wicket, then the balls after it | the line reads the last wicket in the scorecard's words (who, runs, balls, how out), then goes back to the run rate |
+| a quiet morning | the line says the day and the session |
+| at every moment | **how far behind they are, beside the total.** It is a figure of its own, never one of the line's turns |
+
+**The batting card:** the two at the crease are gold rows and everybody else's are white; how he was out is in two columns, the
+catcher and the bowler; names still to come stand with nothing beside them; overs, extras and the total at the foot.
+
+**What it changes for us**
+
+- **The over is as many places as the over will have.** Six to begin with; a wide or a no-ball adds one, and says what it was and
+  what it cost. This settles the open question in section 7.
+- **One place, two jobs:** the rings during the over, the over's total between overs. Nothing new is added to the screen.
+- **The state of the match is always beside the total:** behind or ahead by, and in a chase, runs needed from balls left. The
+  smart line is then free for what has just happened.
+- **After a wicket the line says how he was out** before it says anything else, so whoever looked away for a minute has it.
