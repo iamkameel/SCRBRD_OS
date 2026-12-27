@@ -272,8 +272,9 @@ try {
   group("The captain nominates, on his Captain tab (RECOGNITION R7, db/144)");
   // R Pillay is the 1XI's captain this season; a second finished fixture
   // with him on the sheet (Whitfield 17* off 6, Bekker 1/0, and Naidoo).
-  const SEASON = (await q(`select id from season_for(sa_today(), 'school')`))[0].id;
-  await q(`insert into honour (player_id, kind, season_id, citation) values ($1, 'captain', $2, 'the walk')`, [PILLAY, SEASON]);
+  // This season is the matches' own: in the first hours of a year the first of them began in the last.
+  await q(`insert into honour (player_id, kind, season_id, citation)
+           select distinct $1::uuid, 'captain', f.id, 'the walk' from unnest(array[now() - interval '2 hours', now()]) t(at), season_for(sa_date(t.at), 'school') f`, [PILLAY]);
   const [{ id: M2 }] = await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
      values ($1, '1XI', $2, '1XI', 'Westville', now() - interval '2 hours', 'cricket', 'T20', 1, 'scheduled') returning id`, [HIL, WES]);

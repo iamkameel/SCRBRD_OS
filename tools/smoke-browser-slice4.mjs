@@ -56,6 +56,7 @@ import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { seasonInHand } from "@scrbrd/policy/teams";
+import { hoursAgoThisSeason } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4371);
 const API_PORT = port(8911);
@@ -259,7 +260,7 @@ try {
   const threeMum = await user("slice4.threemum@example.invalid", "T Threeball", "guardian");
   await link(threeMum, three);
   {
-    const m = await match({ team: "U13F", status: "complete", startsAt: at(-50), opponent: "Slice Four Short XI" });
+    const m = await match({ team: "U13F", status: "complete", startsAt: at(-hoursAgoThisSeason(50)), opponent: "Slice Four Short XI" });
     await ev(m, "innings_start", { payload: { battingTeam: "Hilton U13F", bowlingTeam: "Slice Four Short XI", overs: 20,
       squad: [{ id: three, name: "Threeball Kid" }] } });
     await ev(m, "ball", { t: "run", v: 2, s: three });

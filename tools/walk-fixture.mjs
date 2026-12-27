@@ -43,6 +43,16 @@ export async function pickFixtureSide(scope, which, { school, ageGroup, team }) 
 export const todayAt = (hhmm = "10:00") => `${new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
 
 /**
+ * So many hours ago, in the school season running now: on the first days of January, nearer together in the same
+ * order, so that a match played "this season" is. `span` is the farthest back the walk asks for.
+ * @param {number} hours  @param {number} [span]  @returns {number} hours
+ */
+export function hoursAgoThisSeason(hours, span = hours) {
+  const now = Date.now(), year = new Date(now + 2 * 3600e3).getUTCFullYear();
+  return hours * Math.min(1, (now - (Date.UTC(year, 0, 1) - 2 * 3600e3)) / 3600e3 / (span * 1.05));
+}
+
+/**
  * A match dated in the past on purpose (an older edition of the Laws), scored from the scorer's own Today: the list
  * offers no pad for one, Today asks about it, and the app asks once more before it opens. Whether it was offered.
  * @param {any} page  on Today  @param {string} id

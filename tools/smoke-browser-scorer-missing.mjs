@@ -84,7 +84,7 @@ const fixture = (id, startsAt) => dbq(`
   VALUES ($1, $2, '1XI', $3, '1XI', 'Westville Boys'' High', NULL, ${startsAt}, 'T20', 1, 'scheduled')`, [id, HIL, WES]);
 await fixture(ONE, "now() - interval '1 minute'");
 await fixture(LATE, "now() - interval '1 minute'");
-await fixture(NONE, "now() - interval '2 hours'");
+await fixture(NONE, "greatest(now() - interval '2 hours', sa_today()::timestamp at time zone 'Africa/Johannesburg')");   // today's, after midnight too
 await fixture(AWAY, "now() - interval '1 minute'");
 await fixture(FLOOR, "now() - interval '1 minute'");
 await dbq(`UPDATE match SET overs = 5 WHERE id = $1`, [LATE]);
