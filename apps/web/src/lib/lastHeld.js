@@ -13,7 +13,7 @@
  * One match's, the last. No name is kept. An answer older than a match day is
  * no answer: a phone must never be kept off a match by last week's.
  */
-const HOLDER = "scrbrd:last-holder", CODE = "scrbrd:handover-made";
+const HOLDER = "scrbrd:last-holder", MADE = "scrbrd:handover-made";
 const DAY_MS = 12 * 60 * 60 * 1000;
 
 const read = (/** @type {string} */ key, /** @type {string | null | undefined} */ matchId, /** @type {number} */ now) => {
@@ -32,7 +32,7 @@ export function lastHolder(matchId, now = Date.now()) {
 }
 
 /** This phone made a handover code, under this generation; or took it back (no epoch). @param {string | null | undefined} matchId @param {number | null | undefined} epoch */
-export const keepCode = (matchId, epoch, now = Date.now()) => write(CODE, matchId && epoch != null ? { match: matchId, at: now, epoch } : null);
+export const keepCode = (matchId, epoch, now = Date.now()) => write(MADE, matchId && epoch != null ? { match: matchId, at: now, epoch } : null);
 
 /** The answers that say another phone scores the match now. */
 const TAKEN = new Set(["token_moved", "moved_on", "lease_active"]);
@@ -45,7 +45,7 @@ const TAKEN = new Set(["token_moved", "moved_on", "lease_active"]);
  * @param {any} st  PadSync.status()'s  @param {string | null | undefined} matchId  @param {number | null | undefined} epoch  this phone's own
  */
 export function asHandedOver(st, matchId, epoch, now = Date.now()) {
-  if (st?.attached) { const r = read(CODE, matchId, now); if (r && epoch != null && r.epoch !== epoch) write(CODE, null); return st; }
+  if (st?.attached) { const r = read(MADE, matchId, now); if (r && epoch != null && r.epoch !== epoch) write(MADE, null); return st; }
   if (!st || !TAKEN.has(st.reason) || (st.pending ?? 0) > 0 || (st.held ?? 0) > 0) return st;
-  return read(CODE, matchId, now) ? { ...st, reason: "handed_over" } : st;
+  return read(MADE, matchId, now) ? { ...st, reason: "handed_over" } : st;
 }

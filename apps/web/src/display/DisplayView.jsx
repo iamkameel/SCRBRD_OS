@@ -216,9 +216,9 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
   const insight = aboutWhom(boardInsights(state.inn, { target: state.target, overs: state.overs, format: match?.format }));
   const marked = props.batters.some((b) => b.onStrike);
   // How the match stands, unless the band (par), a super over's own block or the sentence is saying it.
-  const stands = state.inn.superOver == null && ["chase", "lead", "stopped"].includes(card.sentence.state)
+  const how = state.inn.superOver == null && ["chase", "lead", "stopped"].includes(card.sentence.state)
     && (state.target != null || standingOf(state.played, state.index)) ? props.state : null;
-  const sentence = !stands ? card.sentence.text : card.sentence.state === "stopped" ? "Play stopped" : null;
+  const sentence = !how ? card.sentence.text : card.sentence.state === "stopped" ? "Play stopped" : null;
   return (
     <div className="dv-board" data-testid="display-board" aria-label={`Scoreboard: ${side.full}, ${props.total} for ${props.wickets}, ${props.overs} overs`}>
       <MomentMark moment={moment} big announce={announce}/>
@@ -229,7 +229,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
       <div className="dv-top">
         <div className="dv-left">
           <div className="dv-overs"><Figure value={props.overs} testid="display-overs"/><small>overs</small></div>
-          {stands && <p className="dv-state" data-testid={`${tp}-state`}>{stands}</p>}
+          {how && <p className="dv-state" data-testid={`${tp}-state`}>{how}</p>}
           {band && band.figures.length > 0 && (
             <dl className="dv-band" data-testid={`${tp}-band`}>
               {band.figures.map((f) => (

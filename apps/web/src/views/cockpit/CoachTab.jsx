@@ -378,7 +378,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
   const target = chaseNow?.target ?? null;
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
-  const props = boardFromInnings(inn, { target, overs: inOvers, projected, standing: standingOf(innings, index) });
+  const props = boardFromInnings(inn, { target, overs: inOvers, projected, lead: standingOf(innings, index) });
   const side = teamOf(match, inn);
   const p = gate.panels;
   const [shot, setShot] = useState("all");

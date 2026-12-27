@@ -192,10 +192,10 @@ export function lastWicketOf(inn) {
  *
  * `state` is how the match stands, the one part of `sub` that is drawn at full
  * strength beside the total (TV_GRAPHICS §9): what is needed, where the innings
- * stands against par, or — two innings a side — `standing`, ahead or behind
+ * stands against par, or — two innings a side — `lead`, ahead or behind
  * (superOver.js standingOf()). The rates are the rest of the line, and quiet.
  */
-export function boardFromInnings(inn, { target = null, overs = 20, projected = null, par = undefined, standing = null } = {}) {
+export function boardFromInnings(inn, { target = null, overs = 20, projected = null, par = undefined, lead = null } = {}) {
   if (!inn) return null;
   const st = inn.batsmen?.find((b) => b.id === inn.striker);
   const ns = inn.batsmen?.find((b) => b.id === inn.nonStriker);
@@ -225,7 +225,7 @@ export function boardFromInnings(inn, { target = null, overs = 20, projected = n
   // A chase's words say "(revised)" or "(DLS)" themselves: of the rain line only "Play stopped" stays.
   const rain = said && target != null ? (inn.stopped ? "Play stopped" : null) : rainLine(inn, target);
   const need = !chase ? null : chase.need <= 0 ? "Target reached" : chase.balls > 0 ? `Need ${chase.need} off ${chase.balls}` : null;
-  const state = block ? block.target : said ? said.split(" · ")[0] : need ?? standing;
+  const state = block ? block.target : said ? said.split(" · ")[0] : need ?? lead;
   const sub = block ? block.line : [rain, said ?? [state, rates].filter(Boolean).join(" · ")].filter(Boolean).join(" · ") || null;
   // The stand in progress — the fold's `curPartner`: runs with the extras in,
   // as partnerships are reported, and legal balls — while both of the pair

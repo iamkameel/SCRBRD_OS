@@ -62,7 +62,7 @@ export function availablePanels(inn) {
 
 /** The Board's props for the innings on it (scorer/boardData.js, as every screen draws it), its second line saying par (G2). */
 export function boardOf(state, par = undefined) {
-  return state.inn ? boardFromInnings(state.inn, { target: state.target, overs: state.overs, par, standing: standingOf(state.played, state.index) }) : null;
+  return state.inn ? boardFromInnings(state.inn, { target: state.target, overs: state.overs, par, lead: standingOf(state.played, state.index) }) : null;
 }
 
 // ── Par and pressure (G2, §3) ──

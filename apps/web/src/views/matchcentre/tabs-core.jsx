@@ -239,7 +239,7 @@ export function SummaryTab({ match, innings, result, commentary, overs, phone, s
   // Par and pressure (G2, §3.3): the report only while it speaks for this very position.
   const pressure = { chasing, report: reportFor(par, inn, index), rates,
     rained: rainTouched(innings, inn.conditions ?? null), result: settled ? result : null };
-  const props = boardFromInnings(inn, { target, overs: inOvers, projected, par: pressure, standing: standingOf(innings, index) });
+  const props = boardFromInnings(inn, { target, overs: inOvers, projected, par: pressure, lead: standingOf(innings, index) });
   const track = rateTrack({ inn, chasing, target, overs: inOvers, report: pressure.report, rates, rained: pressure.rained,
     side: teamOf(match, inn).short });
   const side = teamOf(match, inn);

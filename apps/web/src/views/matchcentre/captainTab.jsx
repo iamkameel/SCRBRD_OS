@@ -156,7 +156,7 @@ export function CaptainTab({ match, role, innings, result, commentary, overs, ph
   const target = chaseNow?.target ?? null;
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
-  const props = boardFromInnings(inn, { target, overs: inOvers, projected, standing: standingOf(innings, index) });
+  const props = boardFromInnings(inn, { target, overs: inOvers, projected, lead: standingOf(innings, index) });
   const side = teamOf(match, inn);
 
   const coming = decided ? [] : bat.filter((x) => !x.inn.complete).flatMap((x) => nextIn(sheet, x.inn.batsmen));

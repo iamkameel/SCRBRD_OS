@@ -106,9 +106,9 @@ export function ExitBar({ onExit = null, to = null, back = null, children = null
  * No last-wicket row on the pad (CRI-1.1): it is the Match Centre's and the
  * public page's, and the scorer recorded that wicket himself.
  */
-export function PadBoard({ inn, match, target, standing = null, place = null, limit = null, flash = null, onFlashDone }) {
+export function PadBoard({ inn, match, target, lead = null, place = null, limit = null, flash = null, onFlashDone }) {
   const nameSide = useSideName();
-  const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20, standing });
+  const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20, lead });
   if (!props) return null;
   return (
     <div data-testid="pad-board" style={{ position: "relative" }}>

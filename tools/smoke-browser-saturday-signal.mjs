@@ -243,6 +243,11 @@ try {
 
   await job("standby", "takes over, and ends the innings", async (page) => {
     await page.context().setOffline(false);
+    // Reloaded, nobody is signed in on it: with a signal that is what it offers first.
+    ok("standby: with a signal, his phone offers Sign in", await seen(page, "other-phone-signin", 15000), await text(page));
+    await touch("other-phone-signin");
+    await page.locator("#login-email").fill("saturday.standby@example.invalid");
+    await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().tap();
     ok("standby: with a signal, his phone finds the handover waiting", await until(async () => {
       if ((await tid(page, "other-phone").getAttribute("data-kind")) === "handover") return true;
       await tid(page, "other-phone-check").tap({ timeout: 500 }).catch(() => {});

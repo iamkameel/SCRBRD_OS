@@ -658,7 +658,7 @@ try {
       // The ball itself, said plainly: no shot and no field, not invented ones.
       if (!(got?.kind === "ball" && got.shot == null && got.theta == null && got.radius == null && got.seg == null
             && got.zone == null && got.placementSource == null && got.captureProfile === "quick"
-            && got.placementNull === "not_required")) bad.push(`ball ${k + 1}: ${JSON.stringify(got)}`);
+            && got.contact == null && got.placementNull === (v ? "not_required" : "no_contact"))) bad.push(`ball ${k + 1}: ${JSON.stringify(got)}`);
       before = s.inn;
     }
     ok("each of the six taps is one row, the event Basic Scoring always sent", bad.length === 0, bad.join(" | "));

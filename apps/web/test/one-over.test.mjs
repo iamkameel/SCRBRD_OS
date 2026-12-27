@@ -122,7 +122,7 @@ group("Behind and ahead, two innings a side (standingOf())");
   ok("the third: Ahead by 82", standingOf(m, 2) === "Ahead by 82", standingOf(m, 2));
   ok("level, and nothing in the first or in a match of one innings a side", standingOf([inn("A", 90), inn("B", 90)], 1) === "Scores level" && standingOf(m, 0) === null
     && standingOf([{ battingTeam: "A", runs: 5 }, { battingTeam: "B", runs: 1 }], 1) === null);
-  const props = boardFromInnings(deriveInnings([...start(1), ...six(1, 2)]), { standing: "Behind by 42" });
+  const props = boardFromInnings(deriveInnings([...start(1), ...six(1, 2)]), { lead: "Behind by 42" });
   ok("...at full strength on the board, before the rates", props.state === "Behind by 42" && /^Behind by 42 · CRR /.test(props.sub), props.sub);
 }
 

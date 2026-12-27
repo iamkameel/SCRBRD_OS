@@ -221,7 +221,8 @@ try {
       const phase = await tid("one-pad").getAttribute("data-step").catch(() => null);
       const b1 = await board();
       n++;
-      if (rows1 !== rows0 || dialog || phase !== "3" || b1 !== b0) {
+      // On the pitch itself a lift chooses nothing (Kameel, 27 Dec 2026), and the field stays.
+      if (rows1 !== rows0 || dialog || phase !== (r === 0 ? "2" : "3") || b1 !== b0) {
         bad.push(`r${r} ${deg}°${drag ? " (drag)" : ""} at (${Math.round(x)},${Math.round(y)}): ${rows1 - rows0} row(s)${rows1 > rows0 ? " " + JSON.stringify(await lastRow()) : ""}, dialog ${dialog}, phase ${phase}, board "${b0}" → "${b1}"`);
       }
       if (DEBUG) console.log(`    r${r} ${deg}°${drag ? " drag" : ""}: phase ${phase}, rows +${rows1 - rows0}, dialog ${dialog}`);
@@ -236,7 +237,7 @@ try {
       }
     }
     ok(`${name}: A. every point of the field is the field's, nothing over it (${POINTS.length} points)`, covered.length === 0, covered.join("; "));
-    ok(`${name}: A. a tap at each of ${n} points (a third with a slight drag) goes to Runs and records nothing: no row, no wicket sheet, the board unchanged`,
+    ok(`${name}: A. a tap at each of ${n} points (a third with a slight drag) goes to Runs, but on the pitch, which chooses nothing, and records nothing: no row, no wicket sheet, the board unchanged`,
        n === POINTS.length && bad.length === 0, `${bad.length} wrong: ${bad.slice(0, 6).join(" | ")}`);
     ok(`${name}: B. Undo, back to the shot, records nothing`, undoBad.length === 0, undoBad.join(", "));
 

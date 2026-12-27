@@ -3621,7 +3621,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
             <div className="pad-pin" data-testid="pad-pin">
-              {inn&&<PadBoard inn={inn} match={match} target={target2} standing={standingOf(innings,curIn)}
+              {inn&&<PadBoard inn={inn} match={match} target={target2} lead={standingOf(innings,curIn)}
                 place={isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:chaseSlot?`${superOverTitle(innings[curIn-1].superOver)}, second innings`:`Innings ${curIn+1}`}
                 limit={(l=>l==null?null:`${l}${inn.revised?" (revised)":""}`)(inn.overs??(chaseSlot?innings[curIn-1].overs:match?.overs))} flash={eventOverlay} onFlashDone={onOverlayDone}/>}
             </div>
