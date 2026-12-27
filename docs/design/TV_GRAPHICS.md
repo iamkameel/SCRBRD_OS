@@ -111,3 +111,43 @@ catcher and the bowler; names still to come stand with nothing beside them; over
 - **The state of the match is always beside the total:** behind or ahead by, and in a chase, runs needed from balls left. The
   smart line is then free for what has just happened.
 - **After a wicket the line says how he was out** before it says anything else, so whoever looked away for a minute has it.
+
+## 9 · One language: the scoreboard, the pad, the Match Centre, the big screen
+
+Kameel, 27 December 2026: "Whilst we're considering this for TV graphics, we must also consider how this affects the scoreboard
+in general, as well as the scoring tools. We need to have consistency within the entire environment of design, UI, and UX."
+
+So nothing in this document is built for one screen. It is a rule for the score, and every screen that shows the score keeps it.
+
+**What is one already:** the figures (`scorer/boardData.js`, one fold for all), the ball colours (`T.chip`, on the board and the
+wagon wheel, with the two colour-vision palettes), the striker's mark, "Need 42 off 30".
+
+**What is not**
+
+- **The score is drawn three times:** `Board` (ui/board.jsx, seven screens), the pad's `PadScore` (scorer/pad.jsx) and the big
+  screen's own (display/). They agree because three hands kept them so.
+- **The over is a list on all three,** and its row is empty between overs.
+- **The pad's keys are all one colour,** though the ball they make has one.
+- **"Need" is the quietest line on the board,** and shares it with the rates.
+
+**The rules**
+
+| | everywhere |
+|---|---|
+| **A ball** | one colour and one shape: the 4 key, the 4 in the over, the 4 on the wagon wheel. Runs and wickets are round, extras square. The figure or word is always there, so colour is never alone |
+| **The over** | one drawing, `Over`, at three sizes: places for the balls to come, one more for a wide or a no-ball, "Last over 7 runs" between overs |
+| **The striker** | lit, with his mark; the other end dim |
+| **Runs and balls** | runs large, balls small beside them, in that order |
+| **The state of the match** | behind, ahead or needed, beside the total, at full strength; the rates are the quiet line |
+| **A place on the field** | one name for one place, on the pad, the wheel and the commentary (`field.js`) |
+| **A dismissal** | the scorecard's words, wherever it is said |
+| **Movement** | for whoever is watching. On the pad a thing changes in place, at once, and nothing covers or moves a key |
+
+**What differs, and why:** size, for the distance it is read from, and how much is said. The scorer needs the next ball; the
+spectator the story; the pavilion the total from thirty metres. None of the three needs a different word or colour for the same thing.
+
+**How it stays so:** a test draws one innings on all three and compares the over, the need line, the striker and each ball's
+colour. A screen that wants to differ changes the rule here first.
+
+**What it changes in section 7:** step 1 is the shared drawing of the over and the state of the match beside the total, on every
+screen in one release, together with the pad's colours. The smart line, the cards and the pages then stand on it.
