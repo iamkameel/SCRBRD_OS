@@ -161,10 +161,10 @@ export const type = async (id, v) => { await tid(now.page, id).fill(v); now.taps
 export const home = async (page) => { if (await tid(page, "exit-scorer").count()) { await tid(page, "exit-scorer").click(); await afterReads(page, 800); } const d = page.locator('[data-testid="mnav"] [data-testid^="mnav-"]:visible'); await d.nth(1).click(); await afterReads(page, 250); await d.first().click(); await afterReads(page, 500); };
 /** On the screen, waited for; its words when it is not. */
 export async function shows(n, re) { const { page } = now; const got = await until(async () => re.test(await text(page))); ok(`${now.who}: ${n}`, got, got ? "" : (await text(page)).slice(0, 800)); return got; }
-/** A job, from the person's first screen. */
-export async function job(who, what, f) {
+/** A job, from the person's first screen; or, with `stay`, from the screen his phone was left on. */
+export async function job(who, what, f, { stay = false } = {}) {
   const page = await person(who);
-  await home(page);
+  if (!stay) await home(page);
   now = { who, page, taps: 0, small: [] };
   const before = fail;
   try { await f(page); } catch (e) { ok(`${who}: ${what}`, false, String(e.message).split("\n")[0]); }

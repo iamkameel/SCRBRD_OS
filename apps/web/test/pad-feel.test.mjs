@@ -463,7 +463,7 @@ group("Runs first (redesign slice 3, question 1): how the pad asks, never what i
        && /const row=await liveFixtureRow\(match,2500\);\s*askedRef\.current=askedOf\(row,askedRef\.current\);\s*\}\s*openFirstInnings\(batsFirst\);/.test(engine)
        && engine.includes("const askedOf = (row, known) => (row ? (row.capture_profile ?? null) : (known ?? null));"));
   ok("the engine asks asksOneTap, with the menu's choice for this innings only",
-     /const basic=asksOneTap\(inn\?\.declaredProfile,basicChoice\?\.innings===curIn\?basicChoice\.basic:null\);/.test(engine));
+     /const wayChosen=basicChoice\?\?keptChoice;\s*const basic=asksOneTap\(inn\?\.declaredProfile,wayChosen\?\.innings===curIn\?wayChosen\.basic:null\);/.test(engine));
 }
 
 Date.now = realNow;

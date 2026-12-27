@@ -7,19 +7,21 @@ import { ExitKey } from "./pad.jsx";
 
 /**
  * Who holds this match's scoring, from the read the office's roster and Today
- * already make (match_duties' `scoring` row: state, held, who). Null when it
- * is not asked (signed out: the pad's resume credential reads only its own
- * routes) or did not answer. Never throws; a short wait, so a ground with
+ * already make (match_duties' `scoring` row: state, held, who), or null where
+ * nobody does. Undefined when it is not asked (signed out: the pad's resume
+ * credential reads only its own routes) or did not answer, which is no word
+ * that the match is free. Never throws; a short wait, so a ground with
  * thin signal does not hold the pad's opening up.
  * @param {string | null} matchId
+ * @returns {Promise<ReturnType<typeof holderOf> | undefined>}
  */
 export async function readHolder(matchId) {
-  if (!matchId || !signedIn()) return null;
+  if (!matchId || !signedIn()) return undefined;
   try {
     const { rows } = await api(`/api/read/match_duties?matchId=${encodeURIComponent(matchId)}`, { timeoutMs: 3000 });
     return holderOf(rows);
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -59,7 +61,7 @@ function Wide({ children, onClick, testId, primary = false, disabled = false, ic
  * @param {{
  *   match: any, holder: any, reason: string | null,
  *   onExit?: (() => void) | null, backTo?: string | null, onCode: () => void, onWatch?: (() => void) | null,
- *   onCheck?: (() => void) | null, checking?: boolean,
+ *   onCheck?: (() => void) | null, checking?: boolean, silent?: boolean,
  *   lastAt?: string | null, onTakeOver?: (() => void) | null,
  *   onKeepCheckBook?: (() => void) | null, keepError?: string | null,
  * }} p
@@ -68,7 +70,7 @@ function Wide({ children, onClick, testId, primary = false, disabled = false, ic
  * book, "Keep the check book" beside the rest — a deliberate tap that opens
  * it (POST /check-book/open) and reopens the pad as the check book's.
  */
-export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo = null, onCode, onWatch = null, onCheck = null, checking = false,
+export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo = null, onCode, onWatch = null, onCheck = null, checking = false, silent = false,
                                    lastAt = null, onTakeOver = null, onKeepCheckBook = null, keepError = null }) {
   const say = otherPhoneWords(holder, reason, lastAt);
   const lapsed = say.kind === "lapsed";
@@ -116,6 +118,8 @@ export function OtherPhoneScreen({ match, holder, reason, onExit = null, backTo 
               color: T.content.primary, fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 }}>
               {checking ? "Checking…" : "Check again"}
             </button>
+            {silent && !checking && <p role="status" data-testid="other-phone-silent" style={{ ...T.role.body, margin: 0, fontSize: "14px", color: T.content.primary }}>
+              No answer from the server. This is what it last said.</p>}
           </div>
         )}
       </main>

@@ -215,7 +215,7 @@ for (const taps of [["key-wide", "extra-run-1"], ["key-noball", "nb-type-height"
 }
 ok("the engine passes the pad's call on as commitBall(type,value,shot,seg,zone,null,placement)",
    /const onCommitDetailed=\(type,value,shot,seg,zone,placement\)=>\{\s*if\(!guardReady\(\)\)return;\s*commitBall\(type,value,shot,seg,zone,null,placement\);/.test(src("engine.jsx")));
-ok("...and full capture's with the bowler's approach", /const onProCommit=[^}]*commitBall\(type,value,shot,null,null,hubApproach,placement\);/.test(src("engine.jsx")));
+ok("...and full capture's with the bowler's approach", /const onProCommit=[^}]*commitBall\(type,value,shot,null,null,plain\?null:hubApproach,placement\);/.test(src("engine.jsx")));
 
 group("A3. The charts count it as not placed");
 {
@@ -245,7 +245,7 @@ group("A4. Undo, the double tap, the readiness gate");
   p.tap("key-dot"); p.tap("key-dot");
   ok("two Dots in a blink are one ball, and it is said", calls.length === 1 && p.has("held-tap"));
   p.tap("held-tap-count");
-  ok("...it was another ball: one more tap", calls.length === 2 && !p.has("held-tap") && JSON.stringify(calls[0]) === JSON.stringify(calls[1]));
+  ok("...it was another ball: one more tap", calls.length === 2 && !p.has("held-tap") && JSON.stringify(calls[0][1].slice(0, 6)) === JSON.stringify(calls[1][1].slice(0, 6)), calls);
   p.tap("shot-cut"); p.tap("key-dot");
   ok("a Dot after a shot is a ball, however quick", calls.length === 3 && calls[2][1][2] === "cut");
 }

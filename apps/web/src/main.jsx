@@ -16,6 +16,11 @@ if (!demo) startAnalyticsIfConsented();
 // that is still safely on their device. Failure to register is not fatal —
 // the app simply requires a connection to start.
 if ("serviceWorker" in navigator) {
+  // It keeps only what it fetched while in charge, and a first visit's own files came before it: they are asked for once
+  // more (the browser has them), or a scorer who reloads with no signal on the day he first opened it finds a blank page.
+  if (!demo && !navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
+    for (const { name } of performance.getEntriesByType("resource")) if (name.startsWith(`${window.location.origin}/assets/`)) fetch(name).catch(() => {});
+  }, { once: true });
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });

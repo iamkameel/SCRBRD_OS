@@ -87,7 +87,7 @@ Before match 2, as well:
 | Week 4 | Fixes. The other school loaded |
 | Week 5 or 6 | **Match 2.** Review within two days |
 
-These are estimates. A yes in mid-January puts match 1 in early February and match 2 in late February. Parents agreeing is the step most likely to slip.
+These are estimates. A yes in mid-January puts match 1 in the second half of February at the earliest, and match 2 in March. Parents agreeing is the step most likely to slip.
 
 ## The two days after each match
 

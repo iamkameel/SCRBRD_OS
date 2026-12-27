@@ -1,12 +1,10 @@
 # Pilot match day runbook
 
-The pilot is now two matches, on dates the school sets: read `PILOT_PLAN.md` first (Kameel, 24 Dec 2026). The staff's phones are set up before then, on one afternoon: `VISIT_RUNBOOK.md`. The dates below are from the plan before it. What to do on the day still stands.
+The pilot is two matches, on dates the school sets: read `PILOT_PLAN.md` first (Kameel, 24 Dec 2026). The staff's phones are set up before then, on one afternoon: `VISIT_RUNBOOK.md`.
 
-Saturday 5 December 2026. Westville Boys' High School v [opponent]. One fixture scored on the app and shown on the pavilion screen.
+Match 1 is in the second half of February 2027 or later. The date is on the day sheet. Westville Boys' High School v [opponent]. One fixture scored on the app and shown on the pavilion screen. Solo run 2, the production verify and the go/no-go come before it.
 
-Pilot date: Saturday 5 December 2026 (Kameel, 27 Nov 2026; first set for 31 October on 15 Oct). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on the demo copy on 27 Nov (done); solo run 2 and the production verify before the go/no-go; go/no-go on Friday 4 Dec.
-
-Fill in before the day: [opponent], [match link from Matches]. The people to call are under Who to call.
+Fill in before the day: [date], [opponent], [match link from Matches]. The people to call are under Who to call.
 
 Every button name below is written as the app shows it. The scorers' own one-page guide is `docs/pilot/SCORER_HELP.md`.
 
@@ -20,13 +18,13 @@ These are roles, not names. The numbers for each role are on the printed card ea
 |---|---|
 | the match-day lead | the pill says **For review**; the server or database is down; the app shows something it should not; a phone is lost; whether to import after play |
 | **the school office** | **Waiting for your school**; no scoring button on an account |
-| Kameel, by phone, until stumps | a sign-in code: a new scorer, a dead phone, a take-over, or a sign-in that has lapsed |
+| Kameel, by phone, until stumps, or the school's named person: the office (**School Admin**) or the **Director of Sport** | a sign-in code where Google does not work: a new scorer, a dead phone, a take-over, or a sign-in that has lapsed. At the school it is **School**, **People**, then **Sign-in code** on the scorer's row |
 | the second reader | a compromise decision when the lead is the subject or is busy on the field; the person the lead phones at T + 1 hour |
 | the standby scorer | the handover; the paper book if the first phone dies |
 
 ---
 
-## The day before (4 December)
+## The day before
 
 ### Check the server
 
@@ -43,12 +41,12 @@ The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md]
 
 - A school's own switches for its modules are on its **Modules** screen; each change asks for a reason of 10 characters or more and is logged.
 - The platform's switches, and its log of every change, are at `/app/platform` (the **Control log** part).
-- On Saturday the school's own director of sport or sports admin publishes its fixtures, not the platform: "on Saturday's pilot, the school's own director of sport or sports admin publishes its fixtures, not the platform" (backlog, 2 Dec 2026, evening). A platform account, or a support session, never publishes or withdraws a school's fixtures.
+- On match day the school's own director of sport or sports admin publishes its fixtures, not the platform: "on Saturday's pilot, the school's own director of sport or sports admin publishes its fixtures, not the platform" (backlog, 2 Dec 2026, evening). A platform account, or a support session, never publishes or withdraws a school's fixtures.
 
 ### Phones and accounts
 
 1. Charge both scorers' phones and restart them.
-2. Each scorer opens `https://app.scrbrd.co.za/app` on their own phone (the home page at `https://app.scrbrd.co.za` has a **Log in** link to it). They tap **Continue with Google**, or type their email and the code from Kameel in **Sign-in code** and tap **Sign In**. A code works once and expires, so phone Kameel for a fresh one on the morning if it was used.
+2. Each scorer opens `https://app.scrbrd.co.za/app` on their own phone (the home page at `https://app.scrbrd.co.za` has a **Log in** link to it). They tap **Continue with Google**. That is the way in: it is checked for both scorers at the visit, and again at the gate. If it fails, Kameel or the school's named person (see Who to call) gives a code: they type their email and the code in **Sign-in code** and tap **Sign In**. A code works once and expires.
 3. If the screen says **Waiting for your school**, the office has not linked that account yet. Ask the school office.
 4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. While it is upcoming its button reads **Start scoring**; once live it reads **Resume scoring**. If there is no button, that account is not offered scoring: tell the school office.
 5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start practice match**. A ball is three steps, and the pad moves on by itself: **Shot**, **Field** (where it went), **Runs**. Tap a step to change it, or to skip one. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted. To hear each ball read back, switch on **Say each ball** in the **Pad menu**: it says the ball and the score, never a name. The speaker button at the top of the screen is the same choice: **Off**, **Taps** (a sound for each ball), or **Taps and voice**. The voice is downloaded once, the first time it is chosen, so choose it on the school's wifi before the day; after that it needs no signal. Try it on the phone that will score: **Play a test sound** and **Say something** are there, and say why a phone is silent.
@@ -68,9 +66,9 @@ The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md]
 ## Two hours before play
 
 1. Agree who scores first and who stands by.
-2. Both scorers sign in again, at the gate where there is signal.
+2. At the gate, where there is signal, both scorers check they are signed in: **Continue with Google** first. If it fails, get a code now, from Kameel or the school's named person, not at the toss.
 3. The first scorer opens the fixture from **Matches** (**Resume scoring** or **Start scoring**). If no toss is recorded, the pad shows **The toss**. Answer it only when the umpires have told you the result: the side batting first opens the innings and that cannot be undone on the pad.
-4. The standby opens the same fixture afterwards. Their pad should open on one screen saying someone is scoring this match on another phone, with **Enter the handover code** and **Watch the score**, and no toss. Leave it. If it says **Another phone was scoring this match** with **Take over scoring**, do not press it: the scoring phone is still the scoring phone unless the lead says it is dead (see "If the scoring phone dies").
+4. Open the fixture on both phones at the gate and leave it open. The standby opens it second. Their pad should open on one screen saying someone is scoring this match on another phone, with **Enter the handover code** and **Watch the score**, and no toss. Leave it. With no signal it stays as it is. If it says **Another phone was scoring this match** with **Take over scoring**, do not press it: the scoring phone is still the scoring phone unless the lead says it is dead (see "If the scoring phone dies").
 5. Check the pavilion screen still shows **Before the toss**.
 6. Open the health address again.
 
@@ -87,7 +85,9 @@ The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md]
 
 - The pavilion screen shows only what has been sent. If the pill says **No signal** or **On device**, the screen is behind until the balls go.
 - At the end of each innings the check sheet opens. Compare it with the umpires' book, then tap **That is right — close the innings**. If it is wrong, tap **Take back the last ball**. After the first innings tap **Start 2nd Innings →**.
-- A handover needs signal on both phones, because arming and claiming both call the server. The sheet will not arm while balls are unsent or a ball is half entered. Do it between balls, ideally at the end of an over. The steps are in the scorers' guide: **Hand over**, **Hand over scoring**, the six-digit code, **Enter the handover code** (**Take over** on a phone that scored this match before), **Claim this match**, then the second scorer types the physical scoreboard's figures and taps **Confirm and take over**.
+- A handover needs signal on both phones, because arming and claiming both call the server. The sheet will not arm while balls are unsent or a ball is half entered. Do it between balls, ideally at the end of an over. The steps are in the scorers' guide: **Hand over**, **Hand over scoring**, the six-digit code, **Enter the handover code** (**Take over** on a phone that scored this match before), **Claim this match**, then the second scorer types the physical scoreboard's figures and taps **Confirm and take over**. If the page was reloaded at the ground, **Hand over scoring** asks the scorer to **Sign in** first.
+- If a thumb lands twice on a run or **Dot**, one ball is recorded and a bar asks "Tapped twice?". If it really was two balls, tap **It was another ball**.
+- The phone's own Back closes the sheet that is open, then goes from **Runs** to **Field** to **Shot**, then leaves the pad. It records nothing and loses nothing: open the fixture again to carry on.
 
 ### Rain or bad light
 
@@ -120,7 +120,7 @@ The match was called off or finished, and balls were tapped after that. The pad 
 ### No signal at the ground
 
 1. Scoring carries on. The pill says **No signal** or **On device**, and the balls are saved on the phone.
-2. If the page reloads or the phone restarts, the pad reopens with its score. If a bar says **Sign in**, tap it and sign in again. If the old code has been used, phone Kameel for a new one (the number is on the day sheet).
+2. If the page reloads or the phone restarts, the pad reopens with its score. If a bar says **Sign in**, tap it and sign in again. Google first; if it fails, get a new code from Kameel (the number is on the day sheet) or the school's named person.
 3. When signal returns the balls send by themselves. Wait for **Sent**.
 4. There is no handover without signal.
 
@@ -158,7 +158,7 @@ Signs: the pill stays **No signal** or **On device** although the phone has sign
 Decided by Kameel, 30 Oct 2026, for the pilot. There is no import into the middle of a live innings.
 
 1. The lead decides the scoring phone is dead (flat, broken, lost). Until then nobody takes over.
-2. The standby opens the fixture. If their phone is signed out, they phone Kameel for a sign-in code (the number is on the day sheet; Kameel issues codes by phone until stumps, decided 30 Oct 2026). After a minute and a half without the scoring phone (if the pad still says who is scoring on another phone, tap **Check again**), the bar says **Another phone was scoring this match** and when the server's last ball came in. The standby taps **Take over scoring**. (If the lead has force-released the match, the pad takes it at once.)
+2. The standby opens the fixture. If their phone is signed out, they tap **Continue with Google**. If that fails, Kameel (by phone until stumps, decided 30 Oct 2026; the number is on the day sheet) or the school's named person gives them a sign-in code. After a minute and a half without the scoring phone (if the pad still says who is scoring on another phone, tap **Check again**), the bar says **Another phone was scoring this match** and when the server's last ball came in. The standby taps **Take over scoring**. (If the lead has force-released the match, the pad takes it at once.)
 3. The standby's pad says **You are scoring this match now** and the time of the server's last ball, with the board as the server has it. Compare that ball with the paper book.
 4. Any balls in the book after it are typed into the pad, one by one, in order, before the next ball is bowled. Then tap **Checked**.
 5. If the dead phone comes back later, it says **Another device has taken over scoring this match** and lists the balls it kept. The lead compares them with the book; they are already typed in from the book, so nothing more is sent from it.
@@ -191,10 +191,12 @@ Another school's boy's details, a name on the pavilion screen where a position s
 
 ---
 
-## Checklist for 5 December
+## Checklist for match day
 
 - [ ] Health address shows `"ok":true`, `"db":"ok"`, `"public":"on"`
-- [ ] Both scorers signed in, and the fixture and its button are there
+- [ ] Both scorers signed in with Google, and the fixture and its button are there
+- [ ] The school's person who gives sign-in codes named on the day sheet
+- [ ] The team sheet saved: the coach taps **Save the team sheet** before leaving the screen
 - [ ] Both scorers rehearsed on a practice match
 - [ ] Home side published and the pavilion screen shows **Before the toss**
 - [ ] Pavilion Wi-Fi tested

@@ -49,6 +49,8 @@ import { retireHurtEvent, resumeChoices, consentChoices } from "./retire.js";
 import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords, suspensionsInMatch } from "./suspension.js";
 import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { padMenuGroups } from "./padMenuModel.js";
+import { BACK, useBack } from "./backStep.js";
+import { keepWay, keptWay } from "./padWay.js";
 import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
 import { SyncBanner, bannerFor, clockOf, onlyWaits } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
@@ -589,6 +591,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const[freshOpen,setFreshOpen]=useState(false);
   const[holder,setHolder]=useState(null);
   const[checkingHolder,setCheckingHolder]=useState(false);
+  const[holderSilent,setHolderSilent]=useState(false);   // the last look had no answer: what is on the screen is the one before it
   // This pad's connection to the server (lib/sync.js PadSync): the outbox,
   // open from the moment the pad is — UNATTACHED until this device holds the
   // token (SCRBRD-078) — and everything the pad needs to say about it. Undo
@@ -764,7 +767,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // "Check again": the banner's own Try again (a plain claim, never a take-over), and the read again.
   const checkHolder = async () => {
     setCheckingHolder(true);
-    try { await Promise.all([syncRef.current?.attach("open"), readHolder(matchIdRef.current).then(setHolder)]); }
+    try { await Promise.all([syncRef.current?.attach("open"), readHolder(matchIdRef.current).then((h)=>{setHolderSilent(h===undefined);if(h!==undefined)setHolder(h);})]); }
     finally { setCheckingHolder(false); }
   };
   // A Pilot Match called off takes no more events (re-check 1): the seal it rests on is the last.
@@ -1192,7 +1195,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         }
         const [server, h] = fixtureLive && !checkBook ? await Promise.all([liveLog(resume.cfg), readHolder(id)]) : [null, null];
         if (cancelled) return;
-        if (fixtureLive && !checkBook) { setHolder(h); setFreshOpen(true); }
+        if (fixtureLive && !checkBook) { setHolder(h ?? null); setFreshOpen(true); }
         if (server?.length) {
           for (const e of server) if (e?.id) { serverKnownRef.current.add(e.id); adoptedRef.current.push(e.id); }
           const log = padLogFrom(server);
@@ -1629,6 +1632,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     // On a change of screen only: the shell's onExit is a new function on each of its draws.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[screen,homeOnly]);
+  // The phone's Back, with nothing open over the pad, is the key in its title bar.
+  useBack(BACK.PAD,onExit&&(screen==="match"||screen==="result"||screen==="opening")?1:0,onExit);
   // The start screen offers a practice match still in progress, first.
   useEffect(()=>{
     if(screen!=="setup")return undefined;
@@ -1724,9 +1729,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // Runs first (§3.4 Flow B, question 1): an innings that declared nothing
   // opens on one tap too, not only one declared quick. Full and standard,
   // which asked for the shot and where it went, open on the three phases.
-  const basic=asksOneTap(inn?.declaredProfile,basicChoice?.innings===curIn?basicChoice.basic:null);
+  const keptChoice=useMemo(()=>keptWay(matchId),[matchId]);
+  const wayChosen=basicChoice??keptChoice;
+  const basic=asksOneTap(inn?.declaredProfile,wayChosen?.innings===curIn?wayChosen.basic:null);
   const toggleBasic=()=>{
-    setBasicChoice({innings:curIn,basic:!basic});
+    const way={innings:curIn,basic:!basic};
+    setBasicChoice(way);keepWay(matchId,way);
     setUiMode("focus");
   };
   const PROFILE_WORD={full:"Full",standard:"Standard",quick:"Basic Scoring"};
@@ -1925,9 +1933,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   };
   // Full capture's: the same ball with the bowler's approach on it. A sector is
   // never handed over bare: the point carries its own.
-  const onProCommit=(type,value,shot,_seg,_zone,placement)=>{
+  // `plain`: a second tap counted as a ball ("It was another ball"), which says nothing but its runs.
+  const onProCommit=(type,value,shot,_seg,_zone,placement,plain=false)=>{
     if(!guardReady())return;
-    commitBall(type,value,shot,null,null,hubApproach,placement);
+    commitBall(type,value,shot,null,null,plain?null:hubApproach,placement);
   };
   // Wicket carrying the shot + area context chosen on the pad — the
   // point too, so a catch keeps where it was taken.
@@ -2865,7 +2874,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     );
 
     if(modal==="handover")return (
-      <HandoverSheet
+      <HandoverSheet onSignIn={onSignIn??null}
         matchId={matchId} device={deviceIdRef.current}
         epoch={syncRef.current?.engine?.epoch}
         pending={sync.pending}
@@ -3407,7 +3416,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       <OtherPhoneScreen match={match} holder={holder} reason={padStatus?.reason??null} onExit={onExit} backTo={backTo}
         onCode={()=>setModal("handover")}
         onWatch={onWatch&&matchId?()=>onWatch(matchId):null}
-        onCheck={checkHolder} checking={checkingHolder}
+        onCheck={checkHolder} checking={checkingHolder} silent={holderSilent}
         // A lapsed hold (Kameel, 25 Nov 2026): the banner's own confirmed take-over and the server's last ball, unchanged.
         lastAt={clockOf(padStatus?.heldElsewhere?.at)}
         onTakeOver={padStatus?.reason==="held_elsewhere"?()=>syncRef.current?.attach("takeover"):null}

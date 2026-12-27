@@ -424,6 +424,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // The thin roles' other jobs that day (the assistant coach, the pupil, the scorer, the office, the director, the principal,
   // the DSO, the physio): a boy hurt, a wrong innings put right, a late change of time that everybody reads.
   "browser-saturday-more",
+  // A Saturday on a bad signal (27 Dec 2026): 412 x 682, three taps a ball, no signal mid-ball, a reload, a wicket, the
+  // phone's Back, the standby taking over, a server that hangs, drops and loses its answers, to the umpire's word.
+  "browser-saturday-signal",
   // A first screen that leads somewhere, for the people whose work is not a side's: the media officer, the league's
   // organiser, the sponsorship lead, a union's selector, somebody shown one boy, the physio.
   "browser-first-screen",
@@ -993,82 +996,50 @@ if (unlisted.length) {
 
 // What a walk costs, in seconds on a CI runner. A shard's length is the sum
 // of its walks, so the split has to know the heavy ones. These are measured,
-// not guessed: the gaps between walks in CI run 37016856524 (2 Oct 2026,
-// Browser walks, one job), rounded to 10 s. A walk added since then and not
-// named here (browser-cockpit, browser-practice, ...) costs DEFAULT_COST, about
-// the median. Re-measure from a CI log when the shards drift apart. A wrong
-// weight costs balance, never coverage: every walk is in exactly one shard.
-// Each shard also pays its own setup (on CI, not the rls-verify preamble:
-// --no-rls-verify, and the "RLS verifier" job runs db/99 once).
-const DEFAULT_COST = 70;
+// not guessed: the gaps between walks in the four shards of CI run on #591
+// (27 Dec 2026, 148 walks, 377 minutes), rounded to 10 s. browser-read is the first
+// walk of its shard, so its figure carries that shard's own setup. A walk
+// within 20 s of DEFAULT_COST, about the median, is not named; nor is one
+// added since. Re-measure from the CI logs when the shards drift apart (they
+// had: the heaviest weights were from October, and one shard ran into its two
+// hours with every check passing). A wrong weight costs balance, never
+// coverage: every walk is in exactly one shard.
+const DEFAULT_COST = 110;
 const WEIGHTS = {
-  "browser-read": 580,
-  "browser-lifts": 200, "browser-scorebook": 170, "browser-league": 160,
-  "browser-deck": 150, "browser-matchcentre": 150, "browser-pupil": 140,
-  "browser-superover": 140, "browser-display": 120, "browser-retire": 110,
-  "browser-held": 100, "browser-consent": 100, "browser-pad-laws": 100,
-  "browser-penalty": 100, "browser-padfeel": 100, "browser-discipline": 100,
-  "browser-pad-moments": 80,
-  "browser-cockpit": 100, "browser-management": 90, "browser-rain": 80, "browser-pad-closed": 40, "browser-talking-pad": 90,
-  "browser-offline-day": 80, "browser-playing-conditions-screen": 70,
-  "browser-public": 70, "browser-cleanup": 70, "browser-search": 60, "browser-suspension": 70,
-  "browser-laws4": 70, "browser-handover": 60, "browser-handover-offline": 70, "browser-support": 60,
-  "browser-takeover": 90, "browser-two-phones": 180, "browser-check-book": 240, "browser-scorer-missing": 300,
-  // Not yet measured on CI: 280 to 320 s locally (16 Dec 2026), and a runner is slower. Re-measure from its first log.
-  "browser-matchday-kit": 420,
-  "browser-field-tap": 400,
-  // Not yet measured on CI: 162 s locally with its reset, then two more overs and a second closing (an estimate, 25 Dec 2026).
-  "browser-whole-match": 220,
-  // Not yet measured on CI: 5,670 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
+  "browser-read": 1170, "browser-field-tap": 910, "browser-matchcentre": 720, "browser-cockpit": 590,
+  "browser-narrow": 510, "browser-second-step": 490, "browser-boarding": 470, "browser-pupil": 420,
+  "browser-opening-back": 410, "browser-display": 400, "browser-homes": 390, "browser-matchday-kit": 380,
+  "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
+  "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
+  "browser-pad-steps": 220, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
+  "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
+  "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,
+  "browser-saturday": 160, "browser-signed-out": 160, "browser-signup": 150, "browser-slice4": 150,
+  "browser-superover": 150, "browser-talking-pad": 150, "browser-pad-laws": 140, "browser-pad-resume": 140,
+  "browser-pilot": 140, "browser-potm": 140, "browser-solo": 140, "browser-coaching-points": 130,
+  "browser-consent": 130, "browser-discipline": 130, "browser-first-screen": 130, "browser-listing": 130,
+  "browser-penalty": 130, "browser-awards": 90, "browser-fixture-create": 90, "browser-ground-strips": 90,
+  "browser-offline-day": 90, "browser-practice": 90, "browser-scorer-side": 90, "browser-scorer-today": 90,
+  "browser-asks": 80, "browser-compare": 80, "browser-dayof": 80, "browser-grounds": 80, "browser-handover": 80,
+  "browser-handover-offline": 80, "browser-hurt": 80, "browser-laws4": 80, "browser-let-in": 80,
+  "browser-match-officials": 80, "browser-put-right": 80, "browser-suspension": 80, "browser-wicket-on-extra": 80,
+  "browser-word": 80, "browser-accounts": 70, "browser-bracket": 70, "browser-coach-day": 70, "browser-colours": 70,
+  "browser-corrections": 70, "browser-drs": 70, "browser-first-score": 70, "browser-import": 70,
+  "browser-innings-end": 70, "browser-new-school": 70, "browser-offline-undo": 70, "browser-passport-union": 70,
+  "browser-public-live": 70, "browser-redating": 70, "browser-results": 70, "browser-safeguarding": 70,
+  "browser-squad-lead": 70, "browser-under18": 70, "browser-wagonwheel": 70, "browser-agenda": 60, "browser-ages": 60,
+  "browser-analytics-scrub": 60, "browser-availability-remind": 60, "browser-demo-link": 60, "browser-drag-order": 60,
+  "browser-playing-conditions": 60, "browser-public-lowdata": 60, "browser-sheets-golden": 60, "browser-sides": 60,
+  "browser-signout": 60, "browser-sync-drop": 60, "browser-toss": 60, "browser-dismissals": 50, "browser-duties": 50,
+  "browser-pad-closed": 50, "browser-quarantine": 50, "browser-rulebook": 50, "browser-seasons": 50,
+  "browser-second-account": 50, "browser-sync": 50, "browser-report": 40, "browser-try-your-lock": 40,
+  // 5,670 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
   ...Object.fromEntries(ROLE_TOUR.map((w) => [w, 400])),
-  // Not yet measured on CI: locally, 25 Dec 2026.
-  "browser-names-apart": 120,
-  // Not yet measured on CI: 33 s locally (19 Dec 2026, slice 33).
-  "browser-training": 50,
-  "browser-put-right-here": 60,
-  // Not yet measured on CI: about 90 s locally (25 Dec 2026), fourteen sign-ins.
-  "browser-ground-log": 120,
-  // Not yet measured on CI: about 80 s locally (26 Dec 2026), nine sign-ins.
-  "browser-ground-strips": 110,
-  // Not yet measured on CI: about 150 s locally (26 Dec 2026), sixteen sign-ins and a match.
-  "browser-saturday": 200,
-  // Not yet measured on CI: about 170 s locally (26 Dec 2026), twelve sign-ins and half a match.
-  "browser-saturday-more": 220,
-  "browser-first-screen": 160,
-  // Not yet measured on CI: about 90 s locally (26 Dec 2026), seven sign-ins and half an over.
-  "browser-hurt-told": 130,
-  "browser-first-aid": 200,
-  // Not yet measured on CI: about 60 s locally (26 Dec 2026), six sign-ins.
-  "browser-asks": 110,
-  // Not yet measured on CI: about 40 s locally (27 Dec 2026), three sign-ins.
-  "browser-new-school": 80,
-  // Not yet measured on CI: about 45 s locally (27 Dec 2026), four sign-ins.
-  "browser-sides": 90,
-  // Not yet measured on CI: about 60 s locally (26 Dec 2026), five sign-ins.
-  "browser-ages": 110,
-  "browser-identity-number": 90,
-  "browser-join-records": 90,
-  "browser-boarding": 340,
-  // Not yet measured on CI: about 135 s locally (23 Dec 2026, slice 30), fourteen sign-ins.
-  "browser-team-page": 150,
-  "browser-pad-resume": 60, "browser-sync-drop": 60, "browser-dossier": 60, "browser-offline-undo": 50,
-  "browser-wagonwheel": 50, "browser-results": 50, "browser-drs": 50,
-  "browser-safeguarding": 50, "browser-playing-conditions": 50,
-  "browser-innings-end": 40, "browser-toss": 40, "browser-dayof": 40,
-  // Not yet measured on CI: 209 s locally, with the Pilot Match and the check book (25 Dec 2026).
-  "browser-self-send": 260,
-  // 250 on a fixture, and 160 s locally for the Pilot Match and the demonstrations (25 Dec 2026).
-  "browser-opening-back": 420,
-  "browser-quarantine": 40, "browser-sync": 40, "browser-fixture-create": 30,
-  "browser-awards": 30, "browser-dismissals": 30, "browser-duties": 30,
-  "browser-rulebook": 30, "browser-seasons": 20, "browser-report": 20,
-  // Not yet measured on CI: about 60 s locally (19 Dec 2026), eight sign-ins.
-  "browser-family-chips": 60,
-  // Not yet measured on CI: four sign-ins and a signed-out visit; re-measure from its first log.
-  "browser-news": 90,
-  // Not yet measured on CI: under 30 s locally, no sign-in.
-  "browser-try-your-lock": 20,
 };
+/** `pnpm smoke`, which CI's first browser shard also runs after its walks: 14 minutes, most of it accessibility. */
+const CLIENT_ALONE = 840;
 // The same for the API set (WALKS), which CI also runs in shards. Measured
 // from CI run 40890874044 (29 Oct 2026, API walks, one job): almost every
 // walk is its own reset and seed (~17 s) plus a second or two of requests, so
@@ -1101,9 +1072,10 @@ for (const [name, table, set] of weightTables) {
 // so far, ties to the lowest shard number and to list order. Nothing random and
 // nothing that depends on the machine, so every job computes the same split and
 // every walk is in exactly one. A shard keeps the list's own order.
-/** @param {string[]} walks @param {number} i @param {number} n @param {(w: string) => number} weightOf */
-function shardOf(walks, i, n, weightOf) {
+/** @param {string[]} walks @param {number} i @param {number} n @param {(w: string) => number} weightOf @param {number} [first] what the first shard carries besides */
+function shardOf(walks, i, n, weightOf, first = 0) {
   const load = new Array(n).fill(0);
+  load[0] = first;
   const owner = new Map();
   const heaviestFirst = walks.map((w, at) => ({ w, at }))
     .sort((a, b) => weightOf(b.w) - weightOf(a.w) || a.at - b.at);
@@ -1149,7 +1121,7 @@ if (only.some((o) => !named(o))) {
   console.error(`✗ unknown walk: ${only.filter((o) => !named(o)).join(", ")}`);
   process.exit(1);
 }
-const slice = shard ? shardOf(pool, shard.i, shard.n, weightOf) : pool;
+const slice = shard ? shardOf(pool, shard.i, shard.n, weightOf, pool === BROWSER_WALKS ? CLIENT_ALONE : 0) : pool;
 const run = only.length ? slice.filter((w) => only.includes(w) || only.includes(fileOf(w))) : slice;
 
 // One walk per line on stdout, the slice's weight on stderr, nothing run.

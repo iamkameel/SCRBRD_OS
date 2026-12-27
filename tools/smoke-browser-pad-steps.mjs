@@ -21,7 +21,13 @@
  *      and the step is named to a screen reader;
  *   F  the ball kept on the phone is the event the choices make: the shot, the
  *      point, the runs, and nothing said that was not chosen. (That every
- *      choice makes the same bytes as before is runs-only.test.mjs.)
+ *      choice makes the same bytes as before is runs-only.test.mjs.);
+ *   G  the phone's Back closes a sheet, the menu and an extra's runs as their
+ *      own way out does, records nothing, and with none of them open leaves for
+ *      the page he came from; "It was another ball" is its runs alone, whatever
+ *      is in hand for the next; another batter facing clears the shot and the
+ *      place; and a second touch within 400 ms of the field, wherever it lands,
+ *      is no run, while a run 450 ms after it is one.
  *
  *   node tools/run-smoke-api.mjs --browser browser-pad-steps
  */
@@ -161,7 +167,7 @@ try {
     ok(`${way}: a double tap on a run is one ball, and the over is up`, await total() === `${runs}/0` && await tid("board-overs").innerText() === "1.0", [await total(), await tid("board-overs").innerText()]);
 
     // ── F ──
-    const kept = await page.evaluate(async () => {
+    const log = () => page.evaluate(async () => {
       const out = /** @type {any[]} */ ([]);
       for (const { name } of await indexedDB.databases()) {
         if (!name) continue;
@@ -172,6 +178,7 @@ try {
       const logs = out.map((r) => r?.events).filter(Array.isArray).map((e) => e.flat().filter((/** @type {any} */ x) => x?.kind === "ball"));
       return logs.sort((a, b) => b.length - a.length)[0] ?? null;
     });
+    const kept = await log();
     if (kept?.length) {
       const say = kept.map((/** @type {any} */ b) => [b.type, b.value, b.shot, b.placementSource ?? b.placementNull, b.bowlerApproach ?? null].join(" "));
       const ap = way === "Pro" ? "Over the wicket" : "";
@@ -179,6 +186,76 @@ try {
         : [`run 4 drive point ${ap}`, `run 1 flick point ${ap}`, `run 0 fwd_def not_applicable ${ap}`, `run 2 cut point ${ap}`, `run 1 pull point ${ap}`, `run 6  not_required ${ap}`];
       ok(`${way}: the over's six events say what was chosen, and no more`, JSON.stringify(say) === JSON.stringify(want), say);
     } else ok(`${way}: the over is kept on the phone`, false, "no log found");
+
+    // ── G ──
+    const back = async () => { await page.goBack().catch(() => null); await page.waitForTimeout(350); };
+    const same = async (/** @type {string} */ n) => ok(`${way}: Back ${n}, and the match is as it was`, await tid("pad-board").count() === 1 && await total() === `${runs}/0`, await total().catch(() => "the pad is gone"));
+    const sheet = () => page.locator('[role="dialog"]');
+    await sheet().waitFor({ timeout: 4000 });
+    await back(); await same("closes the next over's sheet"); ok(`${way}: ...it is closed`, await sheet().count() === 0);
+    if (await tid("pad-board").count() === 0) throw new Error("Back left the match with a sheet open");
+    await touch("run-1").catch(() => touch("key-dot")); await sheet().waitFor({ timeout: 4000 });
+    ok(`${way}: ...and the next tap asks it again`, await total() === `${runs}/0`);
+    await page.waitForTimeout(430);
+    if (await tid("bowler-likely").count()) await tid("bowler-choice").and(page.locator("[data-likely]")).tap(); else await tid("bowler-choice").and(page.locator(":not([disabled])")).nth(1).tap();
+    await sheet().waitFor({ state: "detached", timeout: 4000 });
+    if (!basic && await at() !== "1") await touch("step-1");
+    await touch("pad-menu"); await back(); await same("closes the menu"); ok(`${way}: ...it is closed`, await tid("pad-menu-panel").count() === 0);
+    await touch("pad-menu"); await tid("pad-display").tap(); await sheet().waitFor(); await back(); await same("closes a sheet the menu opened"); ok(`${way}: ...it is closed`, await sheet().count() === 0);
+    await touch("key-wide"); await back(); await same("puts an extra's runs away"); ok(`${way}: ...they are away`, await tid("extra-panel").count() === 0);
+
+    // A dot tapped twice; the next ball's shot and place chosen; then the second was a ball.
+    await touch("key-dot", 0.4, 0.4, 2);
+    ok(`${way}: a dot tapped twice is asked about`, await tid("held-tap").count() === 1);
+    if (!basic) { await touch("shot-cut"); await touch("wagon-capture", 0.2, 0.4); }
+    const said = basic ? null : [await tid("step-1").innerText(), await tid("step-2").innerText()].join();
+    const overs = await tid("board-overs").innerText();
+    await touch("held-tap-count");
+    const added = (await log())?.at(-1);
+    ok(`${way}: "It was another ball" adds the dot and nothing of the next ball's`, overs === "1.1" && await tid("board-overs").innerText() === "1.2" && added?.type === "run" && added.value === 0 && !added.shot && added.placementNull === "not_required" && !added.bowlerApproach, added);
+    if (!basic) ok(`${way}: ...whose shot and place stay chosen`, await at() === "3" && [await tid("step-1").innerText(), await tid("step-2").innerText()].join() === said, [await at(), said]);
+
+    if (!basic) {
+      // Another batter faces: the shot and the place go.
+      await touch("step-1"); await touch("shot-cut"); await touch("step-2"); await touch("wagon-capture", 0.2, 0.4);
+      await tid("pad-menu").tap(); await tid("pad-retire-hurt").tap(); await tid("retire-pick-striker").waitFor(); await page.waitForTimeout(430);
+      await tid("retire-pick-striker").tap(); await tid("retire-confirm").tap();
+      await tid("retire-sheet").waitFor({ state: "detached" }); await page.waitForTimeout(430);
+      await tid("batter-choice").first().tap(); await page.waitForTimeout(500);
+      ok(`${way}: another batter facing clears the shot and the place`, await tid("one-pad").getAttribute("data-ball") === "new" && await at() === "1" && await sheet().count() === 0, [await at(), await tid("step-1").innerText(), await tid("step-2").innerText()]);
+
+      // The field, then a second touch elsewhere: a bounce within 400 ms; a quick scorer's run after it.
+      const spot = async (/** @type {string} */ id, x = 0.5, y = 0.5) => { const b = await tid(id).first().boundingBox(); if (!b) throw new Error(`no ${id}`); return [b.x + b.width * x, b.y + b.height * y]; };
+      await touch("step-3"); const one = await spot("run-1");
+      for (const [gap, counts] of /** @type {const} */ ([[350, false], [450, true]])) {
+        await touch("step-1"); await touch("shot-drive"); await touch("step-2");
+        const field = await spot("wagon-capture", 0.2, 0.3);
+        await page.waitForTimeout(1100);   // the two touches below are dated a second back, after every one before them
+        // The finger's own times, told to the page: a slow machine is not a slow thumb.
+        await page.evaluate(([f, r, g]) => {
+          const fire = (/** @type {number[]} */ at, /** @type {number} */ t) => {
+            const el = document.elementFromPoint(at[0], at[1]);
+            for (const type of ["pointerdown", "pointerup", "click"]) {
+              const e = new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: at[0], clientY: at[1], pointerType: "touch", isPrimary: true, detail: type === "click" ? 1 : 0 });
+              Object.defineProperty(e, "timeStamp", { value: t }); el?.dispatchEvent(e);
+            }
+          };
+          const t = performance.now() - 1000;
+          fire(/** @type {number[]} */ (f), t);
+          return new Promise((res) => setTimeout(() => { fire(/** @type {number[]} */ (r), t + /** @type {number} */ (g)); res(null); }, 60));
+        }, [field, one, gap]);
+        await page.waitForTimeout(430);
+        if (counts) runs += 1;
+        ok(`${way}: a run ${gap} ms after the field ${counts ? "is a ball" : "is the same touch"}`, await total() === `${runs}/0` && await at() === (counts ? "1" : "3"), [await total(), await at()]);
+      }
+      // Step 3, 2, 1, then out.
+      await touch("shot-cut"); await touch("wagon-capture", 0.2, 0.4);
+      await back(); ok(`${way}: Back, from the runs to the field`, await at() === "2", await at());
+      await back(); ok(`${way}: ...to the shot`, await at() === "1", await at());
+    }
+    await same("records nothing");
+    await back();
+    ok(`${way}: ...and then out, to the page he came from`, await tid("pad-board").count() === 0 && await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).count() > 0 && page.url().startsWith(st.ORIGIN), page.url());
     await P.ctx.close();
   }
 } catch (e) { ok("the walk ran to its end", false, e instanceof Error ? e.stack : e); }

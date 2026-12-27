@@ -76,5 +76,78 @@ It did not turn on a clock. In the photographs it read, in order:
 2. **The three cards:** out, in, and a new over, on the Match Centre and the big screen.
 3. **The two pages** at drinks and between innings on the big screen, with the ten places.
 
-An eight-ball or shortened over, wides and no-balls (more places than six), a run-out of the other batter, retiring, and a
-super over are each designed before step 1 is built.
+An eight-ball or shortened over, a run-out of the other batter, retiring, and a super over are each designed before step 1 is
+built. Wides and no-balls are answered in section 8.
+
+## 8 · A second match, by another broadcaster
+
+Kameel, 27 December 2026, with eight photographs of a different Test, "to collect the knowledge and understanding of how
+information that's displayed on the screen works dynamically depending on what is happening in the game". Several are of the
+same over, so what changed between two balls can be read and not guessed.
+
+**The same in both, so it is cricket's grammar and not one channel's taste:** the bar that never moves; runs large with balls
+small beside them; the batters side by side and the bowler at the right; one line under the batters with one fact on it; rings
+for the over with the balls to come left empty; the whole batting card at a pause.
+
+**What this one adds**
+
+| the match | what the screen did |
+|---|---|
+| a wide that ran to the boundary | **a seventh ring appeared**, and the wide's own ring reads 4 over WD. The total, the deficit, the run rate and the bowler's figures all moved; the overs and the batter's figures did not |
+| the over ends | the rings give way to **"Last over 7 runs"** in the same place, the bowler's name dims, and the mark is already with the batter who faces next |
+| the next over begins | the new bowler's name at full strength, his figures, and six empty rings |
+| a wicket, then the balls after it | the line reads the last wicket in the scorecard's words (who, runs, balls, how out), then goes back to the run rate |
+| a quiet morning | the line says the day and the session |
+| at every moment | **how far behind they are, beside the total.** It is a figure of its own, never one of the line's turns |
+
+**The batting card:** the two at the crease are gold rows and everybody else's are white; how he was out is in two columns, the
+catcher and the bowler; names still to come stand with nothing beside them; overs, extras and the total at the foot.
+
+**What it changes for us**
+
+- **The over is as many places as the over will have.** Six to begin with; a wide or a no-ball adds one, and says what it was and
+  what it cost. This settles the open question in section 7.
+- **One place, two jobs:** the rings during the over, the over's total between overs. Nothing new is added to the screen.
+- **The state of the match is always beside the total:** behind or ahead by, and in a chase, runs needed from balls left. The
+  smart line is then free for what has just happened.
+- **After a wicket the line says how he was out** before it says anything else, so whoever looked away for a minute has it.
+
+## 9 · One language: the scoreboard, the pad, the Match Centre, the big screen
+
+Kameel, 27 December 2026: "Whilst we're considering this for TV graphics, we must also consider how this affects the scoreboard
+in general, as well as the scoring tools. We need to have consistency within the entire environment of design, UI, and UX."
+
+So nothing in this document is built for one screen. It is a rule for the score, and every screen that shows the score keeps it.
+
+**What is one already:** the figures (`scorer/boardData.js`, one fold for all), the ball colours (`T.chip`, on the board and the
+wagon wheel, with the two colour-vision palettes), the striker's mark, "Need 42 off 30".
+
+**What is not**
+
+- **The score is drawn three times:** `Board` (ui/board.jsx, seven screens), the pad's `PadScore` (scorer/pad.jsx) and the big
+  screen's own (display/). They agree because three hands kept them so.
+- **The over is a list on all three,** and its row is empty between overs.
+- **The pad's keys are all one colour,** though the ball they make has one.
+- **"Need" is the quietest line on the board,** and shares it with the rates.
+
+**The rules**
+
+| | everywhere |
+|---|---|
+| **A ball** | one colour and one shape: the 4 key, the 4 in the over, the 4 on the wagon wheel. Runs and wickets are round, extras square. The figure or word is always there, so colour is never alone |
+| **The over** | one drawing, `Over`, at three sizes: places for the balls to come, one more for a wide or a no-ball, "Last over 7 runs" between overs |
+| **The striker** | lit, with his mark; the other end dim |
+| **Runs and balls** | runs large, balls small beside them, in that order |
+| **The state of the match** | behind, ahead or needed, beside the total, at full strength; the rates are the quiet line |
+| **A place on the field** | one name for one place, on the pad, the wheel and the commentary (`field.js`) |
+| **A dismissal** | the scorecard's words, wherever it is said |
+| **Movement** | for whoever is watching. On the pad a thing changes in place, at once, and nothing covers or moves a key |
+
+**What differs, and why:** size, for the distance it is read from, and how much is said. The scorer needs the next ball; the
+spectator the story; the pavilion the total from thirty metres. None of the three needs a different word or colour for the same thing.
+
+**How it stays so:** a test draws one innings on all three and compares the over, the need line, the striker and each ball's
+colour. A screen that wants to differ changes the rule here first.
+
+**What it changes in section 7:** step 1 is the shared drawing of the over and the state of the match beside the total, on every
+screen in one release, together with the pad's colours. The smart line, the cards and the pages then stand on it.
