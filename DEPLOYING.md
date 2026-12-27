@@ -6260,7 +6260,7 @@ In this order:
 <!-- ── db/246: a miss as a miss, and a ball hit for nought ── -->
 #### The public page is told a miss as a miss, and a ball hit for no run (db/246)
 
-`db/246_public_hit_or_missed.sql`. Not pasted yet.
+`db/246_public_hit_or_missed.sql` (#592). Pasted on the demo, then production, 27 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **The public log keeps the word it always had** for a miss, an edge or the body, now that the pad records the shot and how
   the bat met it apart. How it was met never leaves the database.
