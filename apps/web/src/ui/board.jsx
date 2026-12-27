@@ -34,11 +34,15 @@ import { freshnessWords } from "../lib/announce.js";
  *   overs       as the scorer writes them, e.g. "14.2" — never "14.2 ov"
  *   sub         the line under the total: a target or the rates, in words
  *               ("Need 45 off 34 · CRR 9.91")
+ *   state       the part of `sub` that is how the match stands ("Need 45 off
+ *               34", "Behind by 42"): drawn at full strength; the rates are quiet
  *   batters     [{ name, runs, balls, onStrike }]
  *   partnership { runs, balls } — the current stand, from the fold
  *   bowler      { name, wickets, runs, overs }
  *   thisOver    the balls of the over so far, as the board writes them:
  *               ["·", "4", "1", "W", "2wd", "nb", "2b", "1lb"]
+ *   toCome      its places still empty, and lastOver { runs }, what the last
+ *               one cost, between overs (scorer/boardData.js overOnBoard())
  *   insight     Tier 2: lines that take turns, every 8 s ("D Erasmus needs 4
  *               for fifty"). SPECTATOR SCREENS ONLY — never the pad, where a
  *               line that changes by itself pulls the scorer's eye off the ball
@@ -101,20 +105,25 @@ const EXTRA_WORD = { wd: ["wide", "wides"], nb: ["no ball", "no ball"], b: ["bye
  * One mark of "this over" as a chip: which colour it takes, what it shows and
  * what it is called aloud. Pure (board.test.mjs).
  *
- *   ·  0        a dot: no chip, a dim mark
+ *   ·           a dot: past the bat, left, or not said. A ring with its mark
+ *   0           he hit it and took no run: a ring with 0, which is not a dot
  *   1 2 3 4 6   the prototype's colours; a 5 (and anything past 6) takes the four's
  *   W           a solid white chip, a black W — the strongest mark in every palette
  *   wd nb b lb  the wide's colour, with the word: "2wd", "nb", "5nb", "2b", "1lb"
  *   nb+4b       a no-ball and the byes or leg byes run off it (Law 21.15): "nb+4b", "nb+1lb"
  *   wd+W nb+W   a wicket on a wide or a no-ball (Law 22.9, 21.17): the wicket's chip, the extra on it
+ *   1+W         a run-out with runs made first: the wicket's chip, the runs on it
  *
  * Every chip carries its figure or its word, so colour is never the only
  * signal (WCAG 1.4.1).
  */
 export function chipFor(mark) {
   const m = String(mark ?? "").trim();
-  if (m === "" || m === "·" || m === "0") return { kind: "dot", text: "·", say: "dot" };
+  if (m === "" || m === "·") return { kind: "dot", text: "·", say: "dot" };
+  if (m === "0") return { kind: "nought", text: "0", say: "no run" };
   if (/^w$/i.test(m)) return { kind: "wicket", text: "W", say: "wicket" };
+  const rw = m.match(/^(\d+)\+w$/i);
+  if (rw) return { kind: "wicket", text: `${rw[1]}+W`, say: `${rw[1] === "1" ? "1 run" : `${rw[1]} runs`}, and a wicket` };
   // A wicket on a wide or a no-ball (Law 22.9, 21.17): the wicket's chip,
   // the extra on it — "wd+W", "2wd+W", "3nb+W".
   const xw = m.match(/^(\d*)(wd|nb)\+w$/i);
@@ -155,21 +164,61 @@ const chipInk = (fill) => (contrast(fill, T.board.face) >= contrast(fill, T.boar
 /** A chip's fill for its kind, from the palette in force (T.chip, §3.9). */
 export function chipFill(kind) {
   if (kind === "wicket") return T.board.figure;
-  if (kind === "dot") return null;
+  if (kind === "dot" || kind === "nought") return null;
   return T.chip[kind] ?? T.chip.extra;
 }
 
-export function Chip({ mark }) {
-  const c = chipFor(mark);
+/** The three sizes the over is drawn at, for the distance it is read from: in the hand, on a page, across a ground. */
+const OVER_SIZE = {
+  pad: { side: "24px", figure: "14px", pad: "0 6px", gap: "2px 4px", words: "14px", edge: "1.5px" },
+  board: { side: "24px", figure: "14px", pad: "0 6px", gap: "4px", words: "14px", edge: "1.5px" },
+  big: { side: "1.7em", figure: "max(14px,0.85em)", pad: "0 .3em", gap: "max(4px,0.8vmin)", words: "1em", edge: "max(1.5px,0.3vmin)" },
+};
+
+/** One ball of an over. Runs and wickets are round, extras square; with no run, a ring with its mark; a place still to come, an empty ring. */
+export function Chip({ mark, size = "board", fresh = false }) {
+  const c = chipFor(mark), z = OVER_SIZE[size];
   const fill = chipFill(c.kind);
   return (
-    <span aria-hidden="true" data-chip={c.kind}
+    <span aria-hidden="true" data-chip={c.kind} className={fresh ? "os-ball-in" : undefined}
       style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box",
-        minWidth: "24px", height: "24px", padding: c.text.length > 1 ? "0 6px" : 0, borderRadius: T.radius.pill,
-        background: fill ?? "transparent", color: fill ? chipInk(fill) : T.board.dim,
-        fontFamily: T.type.mono, fontSize: "14px", lineHeight: 1, fontWeight: fill ? 500 : 400,
+        minWidth: z.side, height: z.side, padding: c.text.length > 1 ? z.pad : 0, borderRadius: c.kind === "extra" ? T.radius.sm : T.radius.pill,
+        background: fill ?? "transparent", color: fill ? chipInk(fill) : c.kind === "nought" ? T.board.figure : T.board.dim,
+        border: fill ? undefined : `${z.edge} solid ${T.board.dim}`,
+        fontFamily: T.type.mono, fontSize: z.figure, lineHeight: 1, fontWeight: 500,
         fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
       {c.text}
+    </span>
+  );
+}
+
+/**
+ * THE OVER, one drawing on every scoreboard (TV_GRAPHICS §9): the pad, the
+ * Board and the ground's screen, at three sizes. A place for each ball it will
+ * have, the ones to come empty; between overs, in the same place, what the last
+ * one cost. What goes in it is the fold's (scorer/boardData.js overOnBoard()).
+ * A ball that has just been bowled arrives once; nothing moves on the first
+ * draw, on an undo, or with reduced motion.
+ * @param {{ marks?: string[], toCome?: number, last?: {runs: number} | null, size?: "pad" | "board" | "big", label?: string, testid?: string }} p
+ */
+export function Over({ marks = [], toCome = 0, last = null, size = "board", label = "This over", testid = "board-over" }) {
+  const [at, setAt] = useState({ n: marks.length, fresh: -1 });
+  if (at.n !== marks.length) setAt({ n: marks.length, fresh: marks.length === at.n + 1 ? at.n : -1 });
+  const z = OVER_SIZE[size];
+  if (last) return (
+    <span data-testid={`${testid}-last`} style={{ fontFamily: T.type.body, fontSize: z.words, lineHeight: 1.3, color: T.board.dim, whiteSpace: "nowrap" }}>
+      Last over <b style={{ color: T.board.figure, fontWeight: 600 }}>{last.runs}</b> {last.runs === 1 ? "run" : "runs"}
+    </span>
+  );
+  if (!marks.length && !toCome) return null;
+  return (
+    <span data-over={size} style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", justifyContent: "inherit", gap: z.gap }}>
+      <span className="sr-only">{`${label}: ${[marks.map((m) => chipFor(m).say).join(", "), toCome ? `${toCome} to come` : ""].filter(Boolean).join("; ")}`}</span>
+      {marks.map((m, i) => <Chip key={i} mark={m} size={size} fresh={i === at.fresh}/>)}
+      {Array.from({ length: toCome }, (_, i) => (
+        <span key={`to-come-${i}`} aria-hidden="true" data-to-come="" style={{ boxSizing: "border-box", width: z.side, height: z.side,
+          borderRadius: T.radius.pill, border: `${z.edge} solid ${T.board.place}` }}/>
+      ))}
     </span>
   );
 }
@@ -264,12 +313,14 @@ export function Freshness({ at = null, status = null, held = null, testid = "boa
  * the start of the next. At 390px the line began "· RRR 8.66", at 320px
  * "RRR" sat apart from "8.43" (interface review, 11 Nov 2026). The text is
  * the same, word for word.
- * @param {{ text: any }} props
+ * `state` is the part of it that says how the match stands, at full strength
+ * beside the total on every scoreboard (TV_GRAPHICS §9).
+ * @param {{ text: any, state?: string | null, size?: string, testid?: string }} props
  */
-export function SubLine({ text }) {
-  if (typeof text !== "string" || !text.includes(" · ")) return text;
+export function SubLine({ text, state = null, size = "16px", testid = "board-state" }) {
+  if (typeof text !== "string" || (!state && !text.includes(" · "))) return text;
   const parts = text.split(" · ");
-  const held = (p) => p.split(/(\S+ \d[\d.]*)/).map((s, j) => (j % 2 ? <span key={j} style={{ whiteSpace: "nowrap" }}>{s}</span> : s));
+  const held = (p) => p === state ? <b data-testid={testid} style={{ color: T.board.figure, fontWeight: 600, fontSize: size, whiteSpace: p.length < 24 ? "nowrap" : undefined }}>{p}</b> : p.split(/(\S+ \d[\d.]*)/).map((s, j) => (j % 2 ? <span key={j} style={{ whiteSpace: "nowrap" }}>{s}</span> : s));
   return parts.map((p, i) => (
     <Fragment key={i}>
       {held(p)}
@@ -278,7 +329,7 @@ export function SubLine({ text }) {
   ));
 }
 
-export function Board({ team, total, wickets, overs, sub, batters = [], partnership, bowler, thisOver = [], insight, compact = false,
+export function Board({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, insight, compact = false,
   size = "pad", testid = "board", extra = null, lastWicket, updated, estimate = null, tags = [] }) {
   // On the pad the total is figure.board, 56 on a phone and 72 on a tablet;
   // the size comes from `.os-board-total` because an inline style cannot say
@@ -294,7 +345,7 @@ export function Board({ team, total, wickets, overs, sub, batters = [], partners
   // is on strike: without that, neither is dimmed.
   const marked = batters.some((b) => b.onStrike);
   const lines = (Array.isArray(insight) ? insight : insight ? [insight] : []).filter(Boolean);
-  const chips = thisOver.map(chipFor);
+  const over = thisOver.length > 0 || toCome > 0 || lastOver != null;
   return (
     <section data-testid={testid} aria-label={`Scoreboard: ${said}`}
       style={{ background: B.face, color: B.figure, borderRadius: T.radius.lg, padding: `${compact ? T.space.sm : T.space.md} ${T.space.lg}`,
@@ -318,7 +369,7 @@ export function Board({ team, total, wickets, overs, sub, batters = [], partners
                   <Figure value={overs} testid={`${testid}-overs`}/>
                 </span>
               )}
-              {sub && <span style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.35, color: B.dim }} data-testid={`${testid}-sub`}><SubLine text={sub}/></span>}
+              {sub && <span style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.35, color: B.dim }} data-testid={`${testid}-sub`}><SubLine text={sub} state={state} testid={`${testid}-state`}/></span>}
             </div>
           )}
         </div>
@@ -338,7 +389,7 @@ export function Board({ team, total, wickets, overs, sub, batters = [], partners
         </p>
       )}
 
-      {(batters.length > 0 || partnership || bowler || chips.length > 0 || tags.length > 0) && (
+      {(batters.length > 0 || partnership || bowler || over || tags.length > 0) && (
         <div style={{ borderTop: `1px solid ${B.rule}`, marginTop: T.space.sm, paddingTop: compact ? T.space.xs : T.space.sm, display: "grid", gap: T.space.xs }}>
           {batters.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}` }}>
@@ -372,7 +423,7 @@ export function Board({ team, total, wickets, overs, sub, batters = [], partners
                 </span>
               )}
               {bowler && (
-                <span data-testid={`${testid}-bowler`} style={{ ...T.role.figure.sm, color: B.figure, overflowWrap: "anywhere", marginLeft: "auto" }}>
+                <span data-testid={`${testid}-bowler`} data-resting={bowler.resting || undefined} style={{ ...T.role.figure.sm, color: bowler.resting ? B.dim : B.figure, overflowWrap: "anywhere", marginLeft: "auto" }}>
                   <span style={{ fontFamily: T.type.body }}>{bowler.name}</span>{" "}
                   <Figure value={`${bowler.wickets ?? 0}/${bowler.runs ?? 0}`}/>
                   {bowler.overs != null && <span style={{ color: B.dim }}> ({bowler.overs})</span>}
@@ -380,7 +431,7 @@ export function Board({ team, total, wickets, overs, sub, batters = [], partners
               )}
             </div>
           )}
-          {(chips.length > 0 || tags.length > 0) && (
+          {(over || tags.length > 0) && (
             <div data-testid={`${testid}-over`}
               style={{ position: "relative", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: T.space.xs }}>
               {/* SCRBRD-133 §5.2 rows 7, 9 (EXPERIENCE_PASS C5): "Free hit" and "Hat-trick ball", words beside
@@ -389,8 +440,7 @@ export function Board({ team, total, wickets, overs, sub, batters = [], partners
                 <span key={t} data-testid={`${testid}-tag`} style={{ fontFamily: T.type.body, fontSize: "13px", fontWeight: 700, lineHeight: 1.2,
                   color: B.lime, border: `1px solid ${B.lime}`, borderRadius: T.radius.pill, padding: "2px 8px", whiteSpace: "nowrap" }}>{t}</span>
               ))}
-              {chips.length > 0 && <span className="sr-only">This over: {chips.map((c) => c.say).join(", ")}</span>}
-              {thisOver.map((b, i) => <Chip key={i} mark={b}/>)}
+              <Over marks={thisOver} toCome={toCome} last={lastOver} testid={`${testid}-over`}/>
             </div>
           )}
         </div>

@@ -88,7 +88,7 @@ group("This over as chips, in the palette in force (§10, §3.9)");
   const kinds = (marks) => marks.map((m) => chipFor(m).kind).join(" ");
   ok("1 2 3 4 6 take their own colours; a 5, and anything past 6, the four's",
      kinds(["1", "2", "3", "4", "5", "6", "7"]) === "one two three four four six four");
-  ok("a dot, a 0 and nothing are a dot", kinds(["·", "0", ""]) === "dot dot dot");
+  ok("a dot and nothing are a dot; a 0, hit and no run, is not (Kameel, 27 Dec 2026)", kinds(["·", "", "0"]) === "dot dot nought" && chipFor("0").text === "0" && chipFor("0").say === "no run");
   ok("W is the wicket chip", kinds(["W", "w"]) === "wicket wicket");
   ok("wides, no-balls, byes and leg byes take the wide's, with their word",
      kinds(["wd", "2wd", "nb", "5nb", "2b", "1lb"]) === "extra extra extra extra extra extra");

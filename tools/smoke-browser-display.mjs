@@ -47,7 +47,7 @@
  *      once and never on a reload; seven deliveries in one read cut to the
  *      state with no card; Reduce motion leaves nothing animating.
  *  23. Redesign slice 23 (Kameel, 9 Dec, Q3: one panel, Stitch's top band):
- *      the band — the public page's sentence, the total, CRR, RRR and par
+ *      the band — the state of the match, the total, CRR, RRR and par
  *      with its margin — at 1366 and 2560 wide; before the first ball; a stale
  *      feed and an unreachable one; and CRI-1.8's par estimate, labelled, only
  *      where par defines one, with no other percentage anywhere (group 3's
@@ -636,12 +636,14 @@ try {
     const pc = await tv(`/display/${PARC.id}`, { hooks: { __SCRBRD_DISPLAY_DWELL_MS__: 1500 } });
     const wantC = "CRR 4.00 | RRR 9.86climbing";
     ok(`a chase of 81 at 12 after three overs: the band says "${wantC}"`, await until(pc.page, bandIs, 15000, wantC), await band(pc.page));
-    const sentC = await tid(pc.page, "display-sentence").innerText().catch(() => "");
-    ok(`...and the chase as a sentence, over the total: "${sentC}"`, sentC === "Kearsney College 1XI need 69 runs off 42 balls", sentC);
+    // Beside the total, in the scoreboard's words (TV_GRAPHICS §9), and so not said again in a sentence over it.
+    const sentC = await tid(pc.page, "display-state").innerText().catch(() => "");
+    ok(`...and the chase beside the total: "${sentC}"`, sentC === "Need 69 off 42", sentC);
+    ok("...once: no sentence over it says it again", await tid(pc.page, "display-sentence").count() === 0);
     const pubC = await (await tv(`/live/${PARC.id}`, { width: 390, height: 844 })).page;
     await until(pubC, () => !!document.querySelector('[data-testid="mc-status-line"], [data-testid="mc-result"]'), 15000);
     const liveC = await pubC.evaluate(() => (document.querySelector('[data-testid="mc-status-line"], [data-testid="mc-result"]')?.textContent ?? "").trim());
-    ok(`...the public page's own sentence, word for word: "${liveC}"`, liveC === sentC, `${liveC} | ${sentC}`);
+    ok(`...the figures of the public page's own sentence: "${liveC}"`, liveC === "Kearsney College 1XI need 69 runs off 42 balls", `${liveC} | ${sentC}`);
     await pubC.context().close();
     const rc = await pc.page.evaluate(() => {
       const t = document.querySelector('[data-testid="display-rate-track"]');
@@ -693,21 +695,21 @@ try {
         const r = (/** @type {string} */ id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect() ?? null;
         const fs = (/** @type {string} */ sel) => { const e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : 0; };
         const inView = (/** @type {DOMRect | null} */ b) => !!b && b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1;
-        const band = r("display-band"), total = r("display-total"), sentence = r("display-sentence");
+        const band = r("display-band"), total = r("display-total"), sentence = r("display-state");
         const vmin = Math.min(innerWidth, innerHeight);
         return {
           vmin, inView: inView(band) && inView(total) && inView(sentence),
           overflow: document.documentElement.scrollWidth > innerWidth + 1,
           apart: !!band && !!total && (band.right <= total.left + 1 || band.bottom <= total.top + 1),
-          total: fs('[data-testid="display-total"]'), sentence: fs('[data-testid="display-sentence"]'),
+          total: fs('[data-testid="display-total"]'), sentence: fs('[data-testid="display-state"]'),
           figure: fs('[data-testid="display-band-rrr"] .dv-bfig'), label: fs('[data-testid="display-band-rrr"] dt'),
           figures: [...document.querySelectorAll('[data-testid="display-band"] > div')].map((d) => d.getAttribute("data-testid")),
           panels: document.querySelectorAll('[data-testid="display-panel"] > div').length,
         };
       });
-      ok(`${w}×${h}: the sentence, the total and the band all on the screen, apart, nothing wider than it (${JSON.stringify({ inView: m.inView, apart: m.apart, overflow: m.overflow })})`,
+      ok(`${w}×${h}: the state of the match, the total and the band all on the screen, apart, nothing wider than it (${JSON.stringify({ inView: m.inView, apart: m.apart, overflow: m.overflow })})`,
          m.inView && m.apart && !m.overflow);
-      ok(`${w}×${h}: big from the boundary — total ${m.total}px, the sentence ${m.sentence}px, a band figure ${m.figure}px, its label ${m.label}px`,
+      ok(`${w}×${h}: big from the boundary — total ${m.total}px, the state ${m.sentence}px, a band figure ${m.figure}px, its label ${m.label}px`,
          m.total >= 0.25 * m.vmin && m.sentence >= 0.045 * m.vmin && m.figure >= 0.05 * m.vmin && m.label >= Math.max(12, 0.02 * m.vmin), JSON.stringify(m));
       ok(`${w}×${h}: CRR and RRR in the band (no par in a chase that rain did not touch), one panel beneath it (${m.figures.join()}; ${m.panels})`,
          m.figures.join() === "display-band-crr,display-band-rrr" && m.panels <= 1);

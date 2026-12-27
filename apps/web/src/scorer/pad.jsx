@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { batHandOf } from "@scrbrd/scoring";
 import { T, inkOn, px } from "../design/tokens.js";
-import { Chip, Figure, SubLine, chipFor } from "../ui/board.jsx";
+import { Figure, Over, SubLine } from "../ui/board.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { didNotTravel } from "./delivery.js";
 import { placeWords } from "./field.js";
@@ -100,9 +100,9 @@ export function ExitBar({ onExit = null, to = null, back = null, children = null
  * No last-wicket row on the pad (CRI-1.1): it is the Match Centre's and the
  * public page's, and the scorer recorded that wicket himself.
  */
-export function PadBoard({ inn, match, target, place = null, limit = null, flash = null, onFlashDone }) {
+export function PadBoard({ inn, match, target, standing = null, place = null, limit = null, flash = null, onFlashDone }) {
   const nameSide = useSideName();
-  const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20 });
+  const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20, standing });
   if (!props) return null;
   return (
     <div data-testid="pad-board" style={{ position: "relative" }}>
@@ -121,7 +121,7 @@ export function PadBoard({ inn, match, target, place = null, limit = null, flash
  * across from them, his over on a row that is always there, so the first ball
  * of an over moves nothing.
  */
-function PadScore({ team, total, wickets, overs, sub, batters = [], partnership, bowler, thisOver = [], place = null, limit = null }) {
+function PadScore({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, place = null, limit = null }) {
   const B = T.board, words = { fontFamily: T.type.body };
   const said = [team, `${total ?? 0} for ${wickets ?? 0}`, overs != null ? `${overs} overs` : null].filter(Boolean).join(", ");
   const marked = batters.some((b) => b.onStrike);
@@ -144,7 +144,7 @@ function PadScore({ team, total, wickets, overs, sub, batters = [], partnership,
             {place && <span data-testid="pad-innings" style={{ ...words, fontWeight: 400, letterSpacing: 0, textTransform: "none", whiteSpace: "nowrap" }}>{" "}· {place}</span>}</div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: T.space.sm }}>
             {overs != null && <span style={{ fontSize: "18px", lineHeight: 1.1 }}><Figure value={overs} testid="board-overs"/>{limit && <span data-testid="pad-limit" style={{ ...words, fontSize: "13px", color: B.dim }}> of {limit}</span>}</span>}
-            {sub && <span data-testid="board-sub" style={{ ...words, fontSize: "13px", lineHeight: 1.25, color: B.dim }}><SubLine text={sub}/></span>}
+            {sub && <span data-testid="board-sub" style={{ ...words, fontSize: "13px", lineHeight: 1.25, color: B.dim }}><SubLine text={sub} state={state} size="14px"/></span>}
           </div>
         </div>
         <div className="pad-score-total" data-testid="board-total" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
@@ -153,13 +153,12 @@ function PadScore({ team, total, wickets, overs, sub, batters = [], partnership,
       </div>
       <div className="pad-score-who" style={{ borderTop: `1px solid ${B.rule}` }}>
         {batter(one) ?? <span/>}
-        <span data-testid={bowler ? "board-bowler" : undefined}>{bowler && <><span style={words}>{bowler.name}</span> {fig(`${bowler.wickets ?? 0}/${bowler.runs ?? 0}`, bowler.overs)}</>}</span>
+        <span data-testid={bowler ? "board-bowler" : undefined} data-resting={bowler?.resting || undefined} style={bowler?.resting ? { color: B.dim } : undefined}>{bowler && <><span style={words}>{bowler.name}</span> {fig(`${bowler.wickets ?? 0}/${bowler.runs ?? 0}`, bowler.overs)}</>}</span>
         {batter(two) ?? <span/>}
         <span data-testid={partnership ? "board-partnership" : undefined}>{partnership && <><span style={{ ...words, color: B.dim }}>Partnership</span> {fig(partnership.runs ?? 0, partnership.balls)}</>}</span>
       </div>
-      <div className="pad-score-over" data-testid={thisOver.length ? "board-over" : undefined}>
-        {thisOver.length > 0 && <span className="sr-only">This over: {thisOver.map((m) => chipFor(m).say).join(", ")}</span>}
-        {thisOver.map((b, i) => <Chip key={i} mark={b}/>)}
+      <div className="pad-score-over" data-testid="board-over">
+        <Over marks={thisOver} toCome={toCome} last={lastOver} size="pad"/>
       </div>
     </section>
   );

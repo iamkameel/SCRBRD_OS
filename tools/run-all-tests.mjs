@@ -230,6 +230,7 @@ const SUITES = [
   // to literal markup and the same on the pad, the Match Centre and the
   // public page (whose row says the fold's labels, never a name).
   ["board-rows",        "apps/web/test/board-rows.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["one-over",          "apps/web/test/one-over.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // CRI-1.4: "Enter scoring" on the match page — every role in roles.mjs, a
   // role without scoring.edit never offered it, one with it only over a
   // fixture its assignment covers; the capability the scoring routes ask.

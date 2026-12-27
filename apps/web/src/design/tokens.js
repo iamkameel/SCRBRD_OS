@@ -499,6 +499,7 @@ const T = {
     lime:   "#b9f227",                 // 14.60:1 — the figure that just changed, the target
     dim:    "#8a94a5",                 //  6.34:1 — labels on the board
     rule:   "rgba(255,255,255,0.14)",  // the lines between rows
+    place:  "#59626f",                 //  3.1:1 — a ball of the over still to come, an empty ring
   },
 
   /**
@@ -869,6 +870,9 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
   @keyframes os-skel{from{background-position:200% 0}to{background-position:-200% 0}}
 }
 .pressBtn:not(:disabled):active{transform:scale(0.96)}
+/* A ball arriving in its place in the over (ui/board.jsx Over): once, as it is bowled. */
+@keyframes osBallIn{from{transform:scale(.3);opacity:0}}
+.os-ball-in{animation:osBallIn .32s cubic-bezier(.23,1.4,.32,1)}
 .card-hover{transition:transform .2s ease,box-shadow .2s ease}
 @media (hover: hover){.card-hover:hover{transform:translateY(-1px);box-shadow:${T.elevation.lg}!important}}
 /* A card that opens something (ui/primitives.jsx Card with onClick): a native

@@ -2,7 +2,8 @@
 // 9 Dec, Q3: "One panel, Stitch's top band"):
 //
 //   1. The same match: the display's sentence is the public page's for the
-//      same read, in each state (both are public/reads.js storyCard()).
+//      same read, in each state (both are public/reads.js storyCard()); a
+//      chase is "Need 24 off 16" beside the total, as on every scoreboard.
 //   2. Before the first ball: both sides, the card's words, and "The board
 //      opens with the first ball."
 //   3. The band: CRR; RRR and its direction in a chase; par with its margin
@@ -87,8 +88,8 @@ const textOf = (html, id) => {
 };
 const plain = (html) => unescape(html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
-group("1. The same match: the display's sentence is the public page's, in each state");
-for (const [label, { status, events }] of Object.entries(STATES)) {
+group("1. The same match: the display's sentence is the public page's, in each state but a chase");
+for (const [label, { status, events }] of Object.entries(STATES).filter(([l]) => l !== "a chase")) {
   seq = 0;
   const { card, html } = drawn(status, events());
   const shown = textOf(html, "display-sentence");
@@ -102,8 +103,8 @@ for (const [label, { status, events }] of Object.entries(STATES)) {
 {
   seq = 0;
   const { html } = drawn("live", STATES["a chase"].events());
-  ok("a chase is said as a sentence: \"Kearsney College 1XI need 24 runs off 16 balls\"",
-     textOf(html, "display-sentence") === "Kearsney College 1XI need 24 runs off 16 balls", textOf(html, "display-sentence"));
+  ok("a chase is said beside the total, in the scoreboard's words: \"Need 24 off 16\" (TV_GRAPHICS §9)", textOf(html, "display-state") === "Need 24 off 16", textOf(html, "display-state"));
+  ok("...and once: no sentence over it says it again", textOf(html, "display-sentence") === null && (plain(html).match(/need 24/gi) ?? []).length === 1);
 }
 
 group("2. Before the first ball");
@@ -146,7 +147,7 @@ group("3. The band");
   ok(`a chase: CRR 3.00 and RRR 9.00 (${JSON.stringify(b?.figures)})`, b?.figures.map((f) => `${f.label} ${f.figure}`).join() === "CRR 3.00,RRR 9.00");
   ok(`...the required rate's direction once two overs are bowled: "${rrr?.note}"`, rrr?.note === "climbing");
   ok("...in the band", /data-testid="display-band-rrr"/.test(html) && /data-testid="display-band-crr"/.test(html));
-  ok("...and no second line repeating it (the sentence says the chase)", !/data-testid="display-sub"/.test(html));
+  ok("...and no second line repeating it (the state says the chase)", !/data-testid="display-sub"/.test(html));
 }
 {
   seq = 0;

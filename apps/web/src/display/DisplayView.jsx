@@ -10,6 +10,7 @@ import { useArrivals, useMoments, useTicker } from "../views/matchcentre/live.js
 import { DAYLIGHT_DIM, bandOf, boardOf, clockAt, displayState, parOf, trackOf } from "./data.js";
 import { RateTrack } from "../ui/parTrack.jsx";
 import { estimateLine } from "../lib/par.js";
+import { standingOf } from "../lib/superOver.js";
 import { Chips, DisplayPanel } from "./panels.jsx";
 import { useRotation } from "./Rotation.jsx";
 import { FOW_MS } from "./rotation.js";
@@ -72,6 +73,7 @@ const sheet = () => `
 .dv-overs{font-size:max(32px,10vmin);line-height:1}
 .dv-overs small{font-family:${T.type.body};font-size:max(12px,2.4vmin);color:var(--dv-dim);margin-left:max(4px,1vmin)}
 .dv-sub{font-family:${T.type.body};font-size:max(20px,6vmin);line-height:1.12;color:var(--dv-lime);overflow-wrap:anywhere}
+.dv-state{font-family:${T.type.body};font-weight:700;font-size:max(18px,5vmin);line-height:1.15;color:var(--dv-figure);margin:0;overflow-wrap:anywhere}
 .dv-sentence{font-family:${T.type.body};font-weight:600;font-size:max(18px,5vmin);line-height:1.15;color:var(--dv-lime);margin:0;overflow-wrap:anywhere}
 .dv-opens{font-family:${T.type.body};font-size:max(16px,3.6vmin);line-height:1.25;color:var(--dv-dim);margin:0}
 .dv-band{display:flex;flex-wrap:wrap;gap:max(6px,1.2vmin) max(16px,4vmin);margin:0;padding:0}
@@ -98,11 +100,7 @@ const sheet = () => `
 .dv-dim{color:var(--dv-dim)}
 .dv-fig{font-family:${T.type.mono};font-variant-numeric:tabular-nums}
 .dv-chips{display:inline-flex;flex-wrap:wrap;gap:max(4px,0.8vmin);align-items:center}
-.dv-chip{display:inline-flex;align-items:center;justify-content:center;min-width:1.7em;height:1.7em;padding:0 .3em;border-radius:999px;
-  font-family:${T.type.mono};font-size:max(14px,0.85em);line-height:1;white-space:nowrap;border:var(--dv-chip-w) solid transparent}
-.dv-chip[data-shape="square"]{border-radius:${T.radius.sm}}
-.dv-chip[data-chip="dot"]{color:var(--dv-dim)}
-.dv-chip[data-chip="extra"]{border-color:var(--dv-chip-edge)}
+.dv-root [data-chip="extra"]{border:var(--dv-chip-w) solid var(--dv-chip-edge)}
 .dv-tag{font-family:${T.type.body};font-weight:700;font-size:max(12px,2.4vmin);border:var(--dv-chip-w) solid var(--dv-lime);color:var(--dv-lime);border-radius:999px;padding:0 .6em}
 .dv-insight{font-family:${T.type.body};font-size:max(12px,2.4vmin);line-height:1.3;color:var(--dv-figure);border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(4px,0.8vmin);margin:0}
 .dv-panel{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;border-top:var(--dv-rule-w) solid var(--dv-rule);padding-top:max(8px,1.6vmin);transition:opacity 1100ms ${T.motion.ease}}
@@ -217,15 +215,21 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
     sides: { batting: side.short, fielding: fieldingTeamOf(match, state.inn).short } });
   const insight = aboutWhom(boardInsights(state.inn, { target: state.target, overs: state.overs, format: match?.format }));
   const marked = props.batters.some((b) => b.onStrike);
+  // How the match stands, unless the band (par), a super over's own block or the sentence is saying it.
+  const stands = state.inn.superOver == null && ["chase", "lead", "stopped"].includes(card.sentence.state)
+    && (state.target != null || standingOf(state.played, state.index)) ? props.state : null;
+  const sentence = !stands ? card.sentence.text : card.sentence.state === "stopped" ? "Play stopped" : null;
   return (
     <div className="dv-board" data-testid="display-board" aria-label={`Scoreboard: ${side.full}, ${props.total} for ${props.wickets}, ${props.overs} overs`}>
       <MomentMark moment={moment} big announce={announce}/>
       <SidesTitle match={match} batting={sideOfTeam(match, state.inn)} tp={tp}/>
-      {/* The status sentence, exactly the public page's (public/reads.js storyCard()): a chase said as a sentence. */}
-      <p className="dv-sentence" data-testid={`${tp}-sentence`}>{card.sentence.text}</p>
+      {/* The status sentence, exactly the public page's (public/reads.js storyCard()). A chase or a lead is said beside
+          the total, in the scoreboard's words (TV_GRAPHICS §9), and not here too: of those only "Play stopped" is left. */}
+      {sentence && <p className="dv-sentence" data-testid={`${tp}-sentence`}>{sentence}</p>}
       <div className="dv-top">
         <div className="dv-left">
           <div className="dv-overs"><Figure value={props.overs} testid="display-overs"/><small>overs</small></div>
+          {stands && <p className="dv-state" data-testid={`${tp}-state`}>{stands}</p>}
           {band && band.figures.length > 0 && (
             <dl className="dv-band" data-testid={`${tp}-band`}>
               {band.figures.map((f) => (
@@ -272,14 +276,14 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
           )}
         </div>
       )}
-      {(props.bowler || props.thisOver.length > 0) && (
+      {(props.bowler || props.thisOver.length > 0 || props.toCome > 0) && (
         <div className="dv-row dv-bowlrow">
           {props.bowler && (
-            <span className="dv-batter" data-testid="display-bowler"><span className="dv-name">{props.bowler.name}</span> <Figure value={`${props.bowler.wickets}/${props.bowler.runs}`}/>
+            <span className={`dv-batter${props.bowler.resting ? " dv-dim" : ""}`} data-testid="display-bowler" data-resting={props.bowler.resting || undefined}><span className="dv-name">{props.bowler.name}</span> <Figure value={`${props.bowler.wickets}/${props.bowler.runs}`}/>
               <span className="dv-dim"> ({props.bowler.overs})</span></span>
           )}
           <span className="dv-chips">
-            <Chips marks={props.thisOver} label="This over"/>
+            <Chips marks={props.thisOver} toCome={props.toCome} last={props.lastOver}/>
             {state.inn.freeHit && <span className="dv-tag" data-testid="display-free-hit">Free hit</span>}
             {tags.includes("Hat-trick ball") && <span className="dv-tag" data-testid="display-hat-trick-ball">Hat-trick ball</span>}
           </span>

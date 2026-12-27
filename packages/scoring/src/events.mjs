@@ -96,6 +96,17 @@ export const ILLEGAL = new Set([BALL_TYPE.WIDE, BALL_TYPE.NO_BALL]);
  *  @param {string} type */
 export const isLegal = (type) => !ILLEGAL.has(type);
 
+/** How the bat met it, where it did. `beat` and `body` say it did not. @type {ReadonlySet<unknown>} */
+const BAT_MET_IT = new Set(["middle", "outside_edge", "inside_edge", "top_edge"]);
+/**
+ * Hit, and no run taken: not a dot ball (Kameel, 27 Dec 2026). Said only by
+ * the ball's own `contact`; a ball that recorded none stays a dot, as it was.
+ * It is how a ball is written and spoken of, not how it counts: a "dot balls"
+ * figure is every ball with no run, this one too.
+ * @param {{type?: string | null, value?: unknown, contact?: string | null}} b
+ */
+export const hitForNone = (b) => (b.type ?? BALL_TYPE.RUN) === BALL_TYPE.RUN && !b.value && BAT_MET_IT.has(b.contact);
+
 /** Runs credited to the batter (as opposed to the extras column) — on a
  *  no-ball only when they came off the bat: see NB_RUNS and runsOffBat().
  *  @type {ReadonlySet<string>} */

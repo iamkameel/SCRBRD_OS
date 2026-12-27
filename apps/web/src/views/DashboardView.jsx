@@ -42,6 +42,7 @@ import { GroundDecide } from "./grounds/worddecide.jsx";
 import { DsoCard } from "./family/dso.jsx";
 import { useFollowed } from "../lib/follow.js";
 import { useMatchCards } from "../lib/matchCards.js";
+import { standingOf } from "../lib/superOver.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 
 // What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
@@ -632,7 +633,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
     liveInnings = signedIn() ? liveScore.innings : inn ? [inn] : null;
     const target = signedIn() ? liveScore.target : null;
     const overs = liveMatch.overs || inn?.overs || 20;
-    const props = boardFromInnings(inn, { target, overs });
+    const props = boardFromInnings(inn, { target, overs, standing: standingOf(liveInnings ?? [], (liveInnings ?? []).indexOf(inn)) });
     if (props) {
       const insight = aboutWhom(boardInsights(inn, { target, overs }));
       board = { ...props, team: props.team || liveMatch.homeTeam, insight: insight.length ? insight : undefined };

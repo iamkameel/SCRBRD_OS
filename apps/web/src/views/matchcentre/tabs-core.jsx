@@ -10,7 +10,7 @@ import { CardHead, Panel, Quiet, SideName } from "./bits.jsx";
 import { Highlights, MomentMark, OverSummary, ResultBoard } from "./spectator.jsx";
 import { StatusLine } from "./scores.jsx";
 import { boardTags } from "../../lib/moments.js";
-import { matchChaseOf, superOverTitle, twoInningsPlayed } from "../../lib/superOver.js";
+import { matchChaseOf, standingOf, superOverTitle, twoInningsPlayed } from "../../lib/superOver.js";
 import { chaseRates, estimateLine, rainTouched, rateTrack, reportFor } from "../../lib/par.js";
 import { RateTrack } from "../../ui/parTrack.jsx";
 import { shownFor } from "../../lib/toBall.js";
@@ -239,7 +239,7 @@ export function SummaryTab({ match, innings, result, commentary, overs, phone, s
   // Par and pressure (G2, §3.3): the report only while it speaks for this very position.
   const pressure = { chasing, report: reportFor(par, inn, index), rates,
     rained: rainTouched(innings, inn.conditions ?? null), result: settled ? result : null };
-  const props = boardFromInnings(inn, { target, overs: inOvers, projected, par: pressure });
+  const props = boardFromInnings(inn, { target, overs: inOvers, projected, par: pressure, standing: standingOf(innings, index) });
   const track = rateTrack({ inn, chasing, target, overs: inOvers, report: pressure.report, rates, rained: pressure.rained,
     side: teamOf(match, inn).short });
   const side = teamOf(match, inn);

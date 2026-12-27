@@ -11,7 +11,7 @@ import {
 import { voidedIds, lawsEdition, conditionsOf, describeResult, isWicketBall, boundaryHit } from "@scrbrd/scoring";
 import {
   chaseOf, eligibilityNotes, matchChaseOf, isSuperOver, pairPlace, superOverChaseStart, superOverFirstStart, superOverInPlay,
-  superOverOffer, superOversOf, superOverTitle, NOT_RECORDED_WORDS, UMPIRES_DECIDE_WORDS,
+  standingOf, superOverOffer, superOversOf, superOverTitle, NOT_RECORDED_WORDS, UMPIRES_DECIDE_WORDS,
 } from "../lib/superOver.js";
 import { SuperOverOffer, SuperOverSheet } from "./superOverSheet.jsx";
 import { resumeAt } from "./superOverFlow.js";
@@ -3613,7 +3613,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
             <div className="pad-pin" data-testid="pad-pin">
-              {inn&&<PadBoard inn={inn} match={match} target={target2}
+              {inn&&<PadBoard inn={inn} match={match} target={target2} standing={standingOf(innings,curIn)}
                 place={isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:chaseSlot?`${superOverTitle(innings[curIn-1].superOver)}, second innings`:`Innings ${curIn+1}`}
                 limit={(l=>l==null?null:`${l}${inn.revised?" (revised)":""}`)(inn.overs??(chaseSlot?innings[curIn-1].overs:match?.overs))} flash={eventOverlay} onFlashDone={onOverlayDone}/>}
             </div>

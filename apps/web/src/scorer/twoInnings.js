@@ -22,7 +22,7 @@
 /** @param {Record<string, unknown> | null | undefined} conditions */
 export const twoInningsMatch = (conditions) => conditions?.["format.innings_per_side"] === 2;
 
-const keyOf = (x) => String(x?.teamKey ?? x?.battingTeam ?? "").trim().toLowerCase();
+export const keyOf = (x) => String(x?.teamKey ?? x?.battingTeam ?? "").trim().toLowerCase();
 
 /**
  * The side of innings `x`, as the next innings_start writes it, batting.
@@ -44,7 +44,7 @@ const otherOf = (x) => ({
  * The runs a side has, over the innings given, by its key.
  * @param {any[]} list @param {string} key
  */
-const runsFor = (list, key) => list.filter((x) => x && keyOf(x) === key).reduce((n, x) => n + (x.runs ?? 0), 0);
+export const runsFor = (list, key) => list.filter((x) => x && keyOf(x) === key).reduce((n, x) => n + (x.runs ?? 0), 0);
 
 /**
  * The innings_start's sides (and the fourth's target) for match innings `i`

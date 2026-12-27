@@ -3,7 +3,7 @@ import { T } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { useLive } from "../../lib/live.js";
 import { boardInnings, teamOf } from "../../lib/matchCentre.js";
-import { matchChaseOf } from "../../lib/superOver.js";
+import { matchChaseOf, standingOf } from "../../lib/superOver.js";
 import { endOf } from "../../lib/family.js";
 import { bowlerRows, inningsOf, matchupTypes, matchupWords, nextIn, notYetBowled, overStory, planOf, planRead, sheetOf } from "../../lib/captain.js";
 import { Board } from "../../ui/board.jsx";
@@ -156,7 +156,7 @@ export function CaptainTab({ match, role, innings, result, commentary, overs, ph
   const target = chaseNow?.target ?? null;
   const inOvers = inn.overs ?? overs;
   const projected = decided ? null : atThisRate(inn, { overs: inOvers, chasing: chase, format: match.format });
-  const props = boardFromInnings(inn, { target, overs: inOvers, projected });
+  const props = boardFromInnings(inn, { target, overs: inOvers, projected, standing: standingOf(innings, index) });
   const side = teamOf(match, inn);
 
   const coming = decided ? [] : bat.filter((x) => !x.inn.complete).flatMap((x) => nextIn(sheet, x.inn.batsmen));
