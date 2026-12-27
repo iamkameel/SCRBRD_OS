@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
-import { assistantCoachAt, profile, schoolsWhere } from "../../lib/session.js";
+import { assistantCoachAt, groundStaffAt, profile, schoolsWhere } from "../../lib/session.js";
 import { saDate } from "../../lib/saTime.js";
 import { dayWords } from "../../lib/league.js";
 import { sidesLine } from "../../lib/matchCentre.js";
@@ -23,6 +23,7 @@ import { dropKept, keepChoice, keepStrip, landedFor, readBack, unrefuse } from "
 import { LEFT_ALONE, STATES, SURFACES, dayAfter, daysBetween, laidStrips, monthBack, monthWords, monthsSince, nextNumber, stripFace, stripLine, stripName, warnWords } from "../../lib/groundStrips.js";
 import { Card } from "../../ui/primitives.jsx";
 import { Where, useKept } from "./kept.jsx";
+import { Entries, WorkLog, useWorkLog } from "./worklog.jsx";
 import { BigButton, Picture, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
 /** @typedef {import("../../lib/groundStrips.js").Strip} Strip */
@@ -145,14 +146,37 @@ function StripForm({ s, kind, number, today, chosenFor, onSave, onCancel }) {
 }
 
 /**
- * The picture of one ground: its strips between the two ends, its lanes, and a line for each.
- * @param {{ ground: any, strips: Strips, today: string, may: boolean }} p
+ * What was done to one strip alone (db/247), four months back: the ground staff log it here, and whoever else keeps the
+ * ground reads it. Undo and correct are the log's own, on the row.
+ * @param {{ s: Strip, ground: any, keeping: ReturnType<typeof useKept>, today: string }} p
  */
-export function Square({ ground, strips, today, may }) {
+function StripWork({ s, ground, keeping, today }) {
+  const now = Date.now(), work = useWorkLog(keeping, { groundId: ground.id, days: 120, on: true });
+  const log = work.of(ground.id).filter((e) => e.stripId === s.id), name = stripName(s).toLowerCase();
+  return (
+    <div data-testid="gk-strip-work" style={{ margin: "12px 0" }}>
+      {groundStaffAt(ground.school)
+        ? <WorkLog ground={ground} work={work} today={today} now={now} strip={s}/>
+        : <>
+            {work.error && <p role="alert" style={sayStyle({ color: textOn(D.rose) })}>Could not read the log just now.</p>}
+            {!work.loading && !work.error && !log.length && <p style={sayStyle()}>Nothing is recorded for {name} alone.</p>}
+            <Entries rows={log} log={log} work={work} now={now} ground={ground} days label={`What was done to ${name}`}/>
+          </>}
+    </div>
+  );
+}
+
+/**
+ * The picture of one ground: its strips between the two ends, its lanes, and a line for each. `keeping`, for whoever
+ * may, is what the work on a strip is kept and sent with.
+ * @param {{ ground: any, strips: Strips, today: string, may: boolean, keeping?: ReturnType<typeof useKept> | null }} p
+ */
+export function Square({ ground, strips, today, may, keeping = null }) {
+  const [working, setWorking] = useState(false);
   const [open, setOpen] = useState(/** @type {string | null} */ (null)), [adding, setAdding] = useState(/** @type {"strip" | "lane" | null} */ (null)), [gone, setGone] = useState(false);
   const mine = strips.of(ground.id), here = mine.filter((s) => s.state !== "retired"), retired = mine.filter((s) => s.state === "retired");
   const picked = open ? mine.find((s) => s.id === open) ?? null : null;
-  const pick = may ? (/** @type {Strip} */ s) => { setAdding(null); setOpen(open === s.id ? null : s.id); } : null;
+  const pick = may ? (/** @type {Strip} */ s) => { setAdding(null); setWorking(false); setOpen(open === s.id ? null : s.id); } : null;
   const row = (/** @type {"strip" | "lane"} */ kind) => here.filter((s) => s.kind === kind);
   const end = (/** @type {string | null | undefined} */ name) => (name ? <p aria-hidden="true" style={sayStyle({ textAlign: "center", margin: "0 0 4px", fontSize: "14px" })}>{name}</p> : null);
   const lines = (/** @type {Strip[]} */ list) => (
@@ -185,7 +209,11 @@ export function Square({ ground, strips, today, may }) {
       {picture("lane")}
       {may && <>
         <Waiting entries={strips.waiting((e) => e.groundId === ground.id && !e.matchId)} strips={strips}/>
-        {picked && <StripForm key={`${picked.id}-${picked.saidAt}`} s={picked} kind={picked.kind} number={picked.number} today={today} chosenFor={chosenFor}
+        {picked && keeping && picked.state !== "retired" && <div style={{ marginBottom: "12px" }}>
+          <BigButton aria-expanded={working} data-testid="gk-strip-worked" onClick={() => setWorking(!working)}><Picture name="heavy" size={22}/>{groundStaffAt(ground.school) ? "Work" : "What was done"} on {stripName(picked).toLowerCase()}</BigButton>
+          {working && <StripWork key={picked.id} s={picked} ground={ground} keeping={keeping} today={today}/>}
+        </div>}
+        {picked && !(working && keeping) && <StripForm key={`${picked.id}-${picked.saidAt}`} s={picked} kind={picked.kind} number={picked.number} today={today} chosenFor={chosenFor}
           onSave={(put) => { strips.put(ground.id, { stripId: picked.id, ...put }); setOpen(null); }} onCancel={() => setOpen(null)}/>}
         {adding && <StripForm key={`${adding}-${nextNumber(mine, adding)}`} s={null} kind={adding} number={nextNumber(mine, adding)} today={today} chosenFor=""
           onSave={(put) => strips.put(ground.id, { stripId: crypto.randomUUID(), ...put })} onCancel={() => setAdding(null)}/>}
@@ -206,8 +234,8 @@ export function Square({ ground, strips, today, may }) {
   );
 }
 
-/** The square, folded away on his day until he asks for it. @param {{ ground: any, strips: Strips, today: string }} p */
-export function SquareFolded({ ground, strips, today }) {
+/** The square, folded away on his day until he asks for it. @param {{ ground: any, strips: Strips, today: string, keeping: ReturnType<typeof useKept> }} p */
+export function SquareFolded({ ground, strips, today, keeping }) {
   const [open, setOpen] = useState(false);
   const n = strips.of(ground.id).filter((s) => s.state !== "retired").length;
   return (
@@ -215,7 +243,7 @@ export function SquareFolded({ ground, strips, today }) {
       <BigButton aria-expanded={open} data-testid="gk-open-square" onClick={() => setOpen(!open)}><Picture name="strip" size={24}/>{n ? "The strips" : "The strips: add them"}</BigButton>
       {open && <div style={{ marginTop: "12px" }}>
         <p data-testid="gk-strips-reads" style={sayStyle()}>Your coaches, the director and the office read the strips. The visiting school does not. The overs come from the scorer.</p>
-        <Square ground={ground} strips={strips} today={today} may/>
+        <Square ground={ground} strips={strips} today={today} may keeping={keeping}/>
       </div>}
     </div>
   );
@@ -288,7 +316,7 @@ function StripsCard({ ground, matches, may }) {
   return (
     <Card sx={{ padding: "16px", marginBottom: "14px" }} data-testid="ground-strips">
       <h3 style={{ ...H3(), fontSize: "16px" }}>The strips</h3>
-      <Square ground={ground} strips={strips} today={today} may={may}/>
+      <Square ground={ground} strips={strips} today={today} may={may} keeping={may ? keeping : null}/>
       {drawn && near.length > 0 && <>
         <h4 style={{ ...H3(), fontSize: "16px", marginTop: "16px" }}>Which strip each match is on</h4>
         {near.map((m) => <div key={m.id} data-testid="ground-strips-match" style={{ marginBottom: "8px" }}>

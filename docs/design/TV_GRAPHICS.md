@@ -230,3 +230,10 @@ Twenty photographs and seven short films, 27 December 2026.
 4. **The bowling card**: overs, maidens, runs, wickets (heavy), economy; under it the fall of wickets in ten places.
 5. **The match summary**, now "(Side) lead by 20 runs".
 - For our innings break: the innings in parts, the wickets, and the stands, in that order; then the summary. The stands are already in the fold.
+
+**The start of an innings, in order** (two films, 27 Dec)
+1. **"Openers"**: both batters side by side, the side's crest between them, a name under each.
+2. Each opener's card in turn, about fourteen seconds: his record.
+3. **The new bowler's card, in two steps in one place**: first who he is (right arm medium fast) and **the end he bowls from**; after about three seconds the same card turns to his figures, about five more. This is the card Kameel's own review still had to catch.
+- For us: "Openers" on the Match Centre and the big screen while the first over is waited for: two names as their families agreed, the side, "Need 142 to win" in a chase. No photograph, age or record. The bowler: opening the bowling, from which end where the scorer or the ground has named the ends (not asked for otherwise); once he has bowled, his figures today.
+- One card, two steps in one place, is better than two cards: use it for the bowler starting a new spell (who, then his figures today).

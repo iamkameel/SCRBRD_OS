@@ -105,15 +105,18 @@ export function ExitBar({ onExit = null, to = null, back = null, children = null
  *
  * No last-wicket row on the pad (CRI-1.1): it is the Match Centre's and the
  * public page's, and the scorer recorded that wicket himself.
+ *
+ * `lastBall` is the key at the left of the over's row (lastBallSheet.jsx); null
+ * keeps its height before there is a ball, so the first one moves nothing.
  */
-export function PadBoard({ inn, match, target, lead = null, place = null, limit = null, flash = null, onFlashDone }) {
+export function PadBoard({ inn, match, target, lead = null, place = null, limit = null, flash = null, onFlashDone, lastBall = undefined }) {
   const nameSide = useSideName();
   const props = boardFromInnings(inn, { target, overs: inn?.overs ?? match?.overs ?? 20, lead });
   if (!props) return null;
   return (
     <div data-testid="pad-board" style={{ position: "relative" }}>
       {/* The batting side by its full name (sideNames.js); the innings keeps its key. */}
-      <PadScore {...props} team={nameSide(props.team)} place={place} limit={limit}/>
+      <PadScore {...props} team={nameSide(props.team)} place={place} limit={limit} lastBall={lastBall}/>
       <BoardFlash event={flash} onDone={onFlashDone}/>
     </div>
   );
@@ -127,13 +130,14 @@ export function PadBoard({ inn, match, target, lead = null, place = null, limit 
  * across from them, his over on a row that is always there, so the first ball
  * of an over moves nothing.
  */
-function PadScore({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, place = null, limit = null }) {
+function PadScore({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, place = null, limit = null, lastBall = undefined }) {
   const B = T.board, words = { fontFamily: T.type.body };
   const said = [team, `${total ?? 0} for ${wickets ?? 0}`, overs != null ? `${overs} overs` : null].filter(Boolean).join(", ");
   const marked = batters.some((b) => b.onStrike);
   // A figure keeps its brackets, so a line never breaks between them.
   const fig = (main, more) => <span style={{ whiteSpace: "nowrap" }}><Figure value={main}/>{more != null && <span style={{ color: B.dim }}> ({more})</span>}</span>;
   const [one, two] = batters;
+  const over = <Over marks={thisOver} toCome={toCome} last={lastOver} size="pad"/>;
   const batter = (b) => b && (
     <span key={b.name} data-testid="board-batter" data-on-strike={b.onStrike ? "true" : undefined} style={{ color: !marked || b.onStrike ? B.figure : B.dim }}>
       <span aria-hidden="true" style={{ color: b.onStrike ? B.lime : "transparent", marginRight: "3px" }}>●</span>
@@ -163,9 +167,8 @@ function PadScore({ team, total, wickets, overs, sub, state = null, batters = []
         {batter(two) ?? <span/>}
         <span data-testid={partnership ? "board-partnership" : undefined}>{partnership && <><span style={{ ...words, color: B.dim }}>Partnership</span> {fig(partnership.runs ?? 0, partnership.balls)}</>}</span>
       </div>
-      <div className="pad-score-over" data-testid="board-over">
-        <Over marks={thisOver} toCome={toCome} last={lastOver} size="pad"/>
-      </div>
+      {lastBall === undefined ? <div className="pad-score-over" data-testid="board-over">{over}</div>
+        : <div className="pad-score-over" data-last="">{lastBall}<div className="pad-score-balls" data-testid="board-over">{over}</div></div>}
     </section>
   );
 }
@@ -313,7 +316,7 @@ const bloomAt = (e) => {
 /** Lifted, gone elsewhere, or read as something else: no key looks held. */
 const bloomOff = (/** @type {{currentTarget: Element}} */ e) => { for (const k of e.currentTarget.querySelectorAll("[data-down]")) k.removeAttribute("data-down"); };
 /** The pad's root: the press, and with it the swipes, each reading the touch before a key does. @param {ReturnType<typeof useSwipe>} [w] */
-const touching = (w) => (w ? { onPointerDownCapture: (e) => { w.onPointerDown(e); bloomAt(e); }, onPointerMoveCapture: w.onPointerMove, onPointerUpCapture: (e) => { bloomOff(e); w.onPointerUp(e); },
+export const touching = (w) => (w ? { onPointerDownCapture: (e) => { w.onPointerDown(e); bloomAt(e); }, onPointerMoveCapture: w.onPointerMove, onPointerUpCapture: (e) => { bloomOff(e); w.onPointerUp(e); },
   onPointerCancelCapture: (e) => { bloomOff(e); w.onPointerCancel(); }, onClickCapture: w.onClick, onPointerLeave: bloomOff } : PRESS);
 const PRESS = { onPointerDownCapture: bloomAt, onPointerUpCapture: bloomOff, onPointerCancelCapture: bloomOff, onPointerLeave: bloomOff };
 const FADE_MS = 300;
@@ -328,7 +331,7 @@ function fade(k) {
 }
 
 /** One key. `say` is its name when the face is a figure or a mark; `c` its colour (T.key), if it has one. */
-function Key({ face, say, onClick, h = px(T.floor.target), style, testid, pressed, disabled, c = null }) {
+export function Key({ face, say, onClick, h = px(T.floor.target), style, testid, pressed, disabled, c = null }) {
   return (
     <button type="button" onClick={(e) => { fade(e?.currentTarget); onClick?.(e); }} disabled={disabled} className="pressBtn os-state pad-key" data-testid={testid} data-colour={c ?? undefined}
       aria-label={say} aria-pressed={pressed} style={{ ...keyBase(h), ...(c ? { "--c": T.key[c], border: edge(c) } : {}), ...style }}>
@@ -341,7 +344,8 @@ function Key({ face, say, onClick, h = px(T.floor.target), style, testid, presse
 
 const EMPTY = new Set();
 /** "It went nowhere", and "it went through": answered, not skipped. What each records (delivery.js padPlace) is read with the shot in hand when the ball is. */
-const NOWHERE = Object.freeze({ nowhere: true }), THROUGH = Object.freeze({ through: true });
+export const NOWHERE = Object.freeze({ nowhere: true });
+const THROUGH = Object.freeze({ through: true });
 export const STEP = Object.freeze({ SHOT: 1, FIELD: 2, RUNS: 3 });
 
 /** The strip over the space: where the scorer is, what he chose, and the way to any step. */
@@ -397,8 +401,8 @@ function useSqueeze(ref, foot = false) {
   }, [ref, foot]);
 }
 
-/** Step 1. */
-function ShotStep({ shot, onShot }) {
+/** Step 1. `not`: shots this ball cannot have been (the last ball put right). @param {{shot: string | null, onShot: (id: string) => void, not?: string[]}} p */
+export function ShotStep({ shot, onShot, not = [] }) {
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
   useSqueeze(ref, true);
   const of = (id) => ALL_SHOTS_FLAT.find((s) => s.id === id);
@@ -411,8 +415,8 @@ function ShotStep({ shot, onShot }) {
       </p>
       <div>
         {SHOT_ROWS.flat().map(of).map((s) => (
-          <Key key={s.id} c={s.family} face={<span className="shot-word">{s.label}</span>} testid={`shot-${s.id}`} pressed={shot === s.id} onClick={() => onShot(s.id)}
-            style={{ fontWeight: 600, lineHeight: 1.1, padding: 0, minWidth: 0, ...(shot === s.id ? lit(s.family) : {}) }}/>
+          <Key key={s.id} c={s.family} face={<span className="shot-word">{s.label}</span>} testid={`shot-${s.id}`} pressed={shot === s.id} disabled={not.includes(s.id)} onClick={() => onShot(s.id)}
+            style={{ fontWeight: 600, lineHeight: 1.1, padding: 0, minWidth: 0, ...(shot === s.id ? lit(s.family) : {}), ...(not.includes(s.id) ? { opacity: 0.35, cursor: "default" } : {}) }}/>
         ))}
       </div>
     </div>
@@ -428,17 +432,25 @@ function ShotStep({ shot, onShot }) {
  * How the bat met it is beside the field: an edge, then where it went; missed,
  * which went through; the pads or body. None chosen is a clean hit, and the
  * line over the field asks it so.
+ *
+ * The last ball put right is this step as well: `ball`, whose hand the field is
+ * laid out for and whose own place is all it draws; `may`, how the bat can have
+ * met it (every other key's place is kept, empty); `onArea` null, no place to
+ * give; and `ask`, the line over
+ * the field while nothing is being drawn: the sheet says the place itself.
  */
-function FieldStep({ inn, area, onArea, met, onMet }) {
+export function FieldStep({ inn, area, onArea, met, onMet, ball = null, may = null, ask = null }) {
   const [preview, setPreview] = useState(null);
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
   useSqueeze(ref);
   const placed = area?.theta != null ? area : null;
   // On the pitch itself nothing is chosen: a finger brought back there takes the line away.
   const onPitch = (p) => p?.theta != null && p.radius < 0.09;
-  const words = preview ? (onPitch(preview) ? "Lift here to choose nothing" : placeWords(preview)) : placed ? placeWords(placed) : null;
+  const words = preview ? (onPitch(preview) ? "Lift here to choose nothing" : placeWords(preview)) : placed && !ask ? placeWords(placed) : null;
   const how = CONTACTS.find((c) => c.id === met);
+  const hand = ball ? batHandOf(inn, ball.strikerId) : batHandOf(inn);
   const side = (/** @type {string[]} */ ids) => ids.map((id) => {
+    if (may && !may.includes(id)) return <span key={id}/>;
     const c = /** @type {{id: string, label: string}} */ (CONTACTS.find((x) => x.id === id));
     return <Key key={id} c="met" face={id === "body" ? <span>Pad or<br/>body</span> : <span className="shot-word">{c.label}</span>} testid={`met-${id}`} pressed={met === id} onClick={() => onMet(id)}
       style={{ fontSize: "14px", lineHeight: 1.15, padding: 0, minWidth: 0, ...(met === id ? lit("met") : {}) }}/>;
@@ -446,16 +458,16 @@ function FieldStep({ inn, area, onArea, met, onMet }) {
   return (
     <div ref={ref} className="step-field" data-testid="area-field">
       <p data-testid="area-prompt" aria-live="polite" className={words ? "field-say" : "field-say field-ask"}>
-        {words ?? `${how ? `Off the ${how.label.toLowerCase()}: draw` : "Hit it clean? Draw"} or tap where it went`}</p>
+        {words ?? ask ?? `${how ? `Off the ${how.label.toLowerCase()}: draw` : "Hit it clean? Draw"} or tap where it went`}</p>
       <div className="field-row">
         <div className="field-side" role="group" aria-label="Off an edge">{side(["outside_edge", "inside_edge", "top_edge"])}</div>
         <div className="one-wheel">
-          <WagonWheel bare ballLog={inn.ballLog} selSeg={placed} onPlace={(p) => { setPreview(null); if (!onPitch(p)) onArea(p); }} onPlacing={setPreview}
-            batHand={batHandOf(inn)} handFor={(b) => batHandOf(inn, b.strikerId)} viewMode="wagon" onViewMode={() => {}} hidden={EMPTY} onToggle={() => {}}/>
+          <WagonWheel bare ballLog={ball ? [ball] : inn.ballLog} selSeg={placed} onPlace={(p) => { setPreview(null); if (!onPitch(p)) onArea(p); }} {...(onArea ? null : { onPlace: undefined })} onPlacing={setPreview}
+            batHand={hand} handFor={(b) => batHandOf(inn, b.strikerId)} viewMode="wagon" onViewMode={() => {}} hidden={EMPTY} onToggle={() => {}}/>
         </div>
         <div className="field-side" role="group" aria-label="Not off the bat, or nowhere">{side(["beat", "body"])}
-          <Key face={<span className="shot-word">Didn’t travel</span>} testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: it stopped where he played it" onClick={() => onArea(NOWHERE)}
-            style={{ fontSize: "14px", lineHeight: 1.15, padding: 0, minWidth: 0, ...(area === NOWHERE ? { background: T.content.primary, color: T.surface.canvas, fontWeight: 700 } : {}) }}/>
+          {onArea && <Key face={<span className="shot-word">Didn’t travel</span>} testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: it stopped where he played it" onClick={() => onArea(NOWHERE)}
+            style={{ fontSize: "14px", lineHeight: 1.15, padding: 0, minWidth: 0, ...(area === NOWHERE ? { background: T.content.primary, color: T.surface.canvas, fontWeight: 700 } : {}) }}/>}
         </div>
       </div>
     </div>

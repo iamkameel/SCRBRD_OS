@@ -30,6 +30,8 @@
  * NEVER A CORRECTION (GA-I36). A void can move a milestone onto a later ball
  * whose line the page has already drawn (`e:<later>#1`): a line whose ball
  * was seen before (`seen`) is no card, so a correction is never told as play.
+ * Nor is a ball whose stroke the scorer put right on the pad (scorer/lastBall.js):
+ * it comes in again under a new id, in the old one's place (putRightIn()).
  *
  * A FAMILY'S SCREEN (`focus`, Q10, the lead's call on 14 Nov: "a family's
  * screen names no other child"): a card about a boy not in focus keeps its
@@ -78,6 +80,15 @@ const ballOf = (/** @type {{key?: string}} */ c) => { const m = /^e:(.+?)(?:#\d+
  *   `about` the players its line names (what `focus` is judged on)
  */
 
+/** What a ball put right keeps: everything but its stroke. */
+const KEPT = ["type", "value", "strikerId", "bowlerId", "dismissed"];
+/** The balls of `now` that are one of `was` put right: in its place, the same in all but the stroke, and the old one gone. @param {any} was @param {any} now @returns {string[]} */
+function putRightIn(was, now) {
+  const old = was?.ballLog ?? [], log = now?.ballLog ?? [], here = new Set(log.map((/** @type {any} */ b) => b.id));
+  return log.filter((/** @type {any} */ b, /** @type {number} */ i) => old[i] && old[i].id !== b.id && !here.has(old[i].id) && KEPT.every((k) => (old[i][k] ?? null) === (b[k] ?? null)))
+    .map((/** @type {any} */ b) => String(b.id));
+}
+
 /**
  * The cards one read's arrivals earn, merged per ball, biggest first within a
  * ball and in the order the balls came.
@@ -95,9 +106,10 @@ export function momentsFrom(arrivals, before, after, { side = (inn) => String(in
   const gap = isGap(arrivals);
   const all = Array.isArray(arrivals) ? arrivals : [];
   // A correction moves facts onto balls already drawn: never a card (GA-I36).
-  const lines = (gap ? all.filter((c) => c?.kind === "result") : all).filter((c) => { const b = ballOf(c); return b == null || !seen?.has(b); });
   const was = before?.innings ?? [];
   const now = after?.innings ?? [];
+  const again = new Set(now.flatMap((inn, i) => putRightIn(was[i], inn)));
+  const lines = (gap ? all.filter((c) => c?.kind === "result") : all).filter((c) => { const b = ballOf(c); return b == null || (!seen?.has(b) && !again.has(b)); });
   /** @type {Card[]} */
   const cards = [];
   const card = (/** @type {any} */ line, /** @type {string} */ kind, /** @type {string} */ size, /** @type {number | null} */ ms,

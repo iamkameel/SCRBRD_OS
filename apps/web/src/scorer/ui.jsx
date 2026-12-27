@@ -48,6 +48,27 @@ export const padCss = () => `
     .pad-score-who{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto);justify-content:space-between;gap:1px 8px;margin-top:3px;padding-top:3px;font-size:13px;line-height:17px}
     .pad-score-who>:nth-child(even){text-align:right}
     .pad-score-over{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 4px;min-height:24px;margin-top:2px}
+    /* The last ball, at the left of its over (lastBallSheet.jsx): a 44px key in a 30px row, over space nothing else is tapped in. */
+    .pad-score-over[data-last]{flex-wrap:nowrap;align-items:center;min-height:30px}
+    .last-board{touch-action:pinch-zoom}
+    /* On a small phone the six pixels it needs come off the board's own edges: the keys under it are where they were. */
+    @media(max-height:719px){.pad-score:has([data-last]){padding-block:3px}.pad-score-over[data-last]{margin-top:0}}
+    .pad-score-balls{display:flex;flex:0 1 auto;justify-content:flex-end;min-width:0;margin-left:auto}
+    .last-key{flex:1 1 0;min-width:0;height:44px;margin:-7px 0 -7px -6px;padding:0 4px 0 6px;display:flex;align-items:center;gap:7px;border:none;border-radius:${T.radius.md};background:transparent;cursor:pointer;text-align:left;
+      color:${T.board.figure};font-family:${T.type.body};font-size:13px;line-height:15px;font-weight:600}
+    .last-key svg{flex-shrink:0}
+    .last-words{min-width:0;max-height:30px;overflow:hidden;overflow-wrap:break-word}
+    .last-key[data-fresh]{color:${T.board.lime}}
+    /* The ball large, under the board. */
+    .last-sheet{position:fixed;z-index:22;display:flex;flex-direction:column;gap:4px;background:${T.surface.canvas};outline:none;touch-action:none}
+    .last-sheet .step-space{min-height:0;flex:1 1 0}
+    .last-top{display:grid;grid-template-columns:48px minmax(0,1fr) 48px 48px;gap:4px;align-items:center}
+    .last-foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .last-view{flex:1;min-height:0;display:flex;flex-direction:column;container-type:size}
+    .last-view .one-wheel{margin:auto;width:min(100%,100cqh)}
+    .last-sheet [data-spoke],.last-sheet [data-spoke-end]{opacity:.3}
+    .last-view [data-spoke],.last-view [data-spoke-end]{opacity:1}
+    @media(prefers-reduced-motion:no-preference){.last-sheet{animation:lastIn 160ms cubic-bezier(.2,0,0,1)}@keyframes lastIn{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}}
     /* The pad moves nothing by itself: no scroll anchoring either. */
     .pad-main{min-width:0;flex:1 0 auto;display:flex;flex-direction:column;overflow-anchor:none}
     /* The keys' fieldset is for turning them all off at once; it has no box of its own, so the pad in it can fill the page. */
@@ -133,6 +154,11 @@ export const padCss = () => `
       .pad-score-who{grid-template-columns:minmax(0,1fr)}
       .pad-score-who>:nth-child(even){text-align:left}
       .pad-score-over{justify-content:flex-start}
+      .pad-score-over[data-last]{flex-wrap:wrap;gap:8px 4px}
+      .last-key{flex-basis:100%}
+      .pad-score-balls{margin-left:0}
+      /* No height for all of it: what is in the ball's space scrolls, as the pad's does. */
+      .last-sheet .step-box{touch-action:pan-y}
       .one-pad,.basic-pad{gap:4px;--pad-key-h:44px;--pad-dot-h:44px}
       .pad-strip{grid-template-columns:minmax(0,4fr) minmax(0,3fr)}
     }

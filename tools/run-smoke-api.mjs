@@ -419,6 +419,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-ground-log",
   // The strips of the square (GROUND_STAFF.md slice 3, db/234): added, chosen, an over counted on one, put right, retired.
   "browser-ground-strips",
+  // Work on one strip, and his own routine (GROUND_STAFF.md slice 4, db/247): offered, taken, done in one tap, stopped by the pump, read by the director.
+  "browser-ground-routine",
   // Every role's Saturday on a phone: sixteen people, one fixture, each job done from the first screen and proved by its outcome.
   "browser-saturday",
   // The thin roles' other jobs that day (the assistant coach, the pupil, the scorer, the office, the director, the principal,
@@ -862,6 +864,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-pad-steps",
   // Swipes on the pad with real touches: back and on a step, drawing the shot, and the tap straight after each one counted once.
   "browser-pad-swipes",
+  // The last ball on the board: seen, opened, walked through the over; its shot and place put right on the pad, signal or none, and read in the Match Centre.
+  "browser-last-ball",
   // A side put in order by holding and dragging, with a finger, a tap and the
   // keyboard; and the set-up's screens, where nothing covers anything.
   "browser-drag-order",
@@ -1013,7 +1017,7 @@ const WEIGHTS = {
   "browser-opening-back": 410, "browser-display": 400, "browser-homes": 390, "browser-matchday-kit": 380,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
-  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
+  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
   "browser-first-aid": 200, "browser-invite": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
@@ -1022,7 +1026,7 @@ const WEIGHTS = {
   "browser-superover": 150, "browser-talking-pad": 150, "browser-pad-laws": 140, "browser-pad-resume": 140,
   "browser-pilot": 140, "browser-potm": 140, "browser-solo": 140, "browser-coaching-points": 130,
   "browser-consent": 130, "browser-discipline": 130, "browser-first-screen": 130, "browser-listing": 130,
-  "browser-penalty": 130, "browser-awards": 90, "browser-fixture-create": 90, "browser-ground-strips": 90,
+  "browser-penalty": 130, "browser-awards": 90, "browser-fixture-create": 90, "browser-ground-strips": 90, "browser-ground-routine": 90,
   "browser-offline-day": 90, "browser-practice": 90, "browser-scorer-side": 90, "browser-scorer-today": 90,
   "browser-asks": 80, "browser-compare": 80, "browser-dayof": 80, "browser-grounds": 80, "browser-handover": 80,
   "browser-handover-offline": 80, "browser-hurt": 80, "browser-laws4": 80, "browser-let-in": 80,

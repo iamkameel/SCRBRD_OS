@@ -2,11 +2,12 @@
  * The ground staff's own screen (docs/design/GROUND_STAFF.md §2.1, slice 0): the week on his grounds, "Can't be played
  * on" and "Open again", the ground now, and the pitch report, in taps, on a phone, with one bar of signal.
  *
- * EIGHT READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, the log
- * (/api/ground-work), the strips (/api/ground-strips), and pitch_report for a fixture whose report he opens. None of them holds a player. A fixture is
+ * NINE READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, the log
+ * (/api/ground-work), the strips (/api/ground-strips), his routine (/api/ground-routine), and pitch_report for a fixture whose report he opens. None of them holds a player. A fixture is
  * its sides and its time.
  *
- * NINE WRITES: an entry in the log and its undo (db/231; worklog.jsx), a strip and the choice of one for a match
+ * THIRTEEN WRITES: his routine, his answer to the rain, what stops the work and that it is over (db/247; routine.jsx),
+ * an entry in the log and its undo (db/231; worklog.jsx), a strip and the choice of one for a match
  * (db/234; strips.jsx), his word (db/221), and four that stood before
  * them: a closure made and removed, the ground's standing record, the pitch report. facility.manage at the ground's
  * school decides each, in Postgres; the buttons are left off where he does not hold it, as a courtesy. What he taps is
@@ -39,6 +40,7 @@ import { dropKept, keepChanges, keepClosure, keepWord, tapped, unrefuse } from "
 import { Where, useKept } from "./kept.jsx";
 import { MatchReady, WorkLog, useWorkLog } from "./worklog.jsx";
 import { SquareFolded, StripPicker, useStrips } from "./strips.jsx";
+import { RoutineFolded, RoutineToday, Stops, useRoutine } from "./routine.jsx";
 import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./groundday.jsx";
 import { BIG_TARGET, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
@@ -160,6 +162,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
   const keeps = signedIn() ? schoolsWhere("facility.manage").map((s) => s.id) : [];
   const work = useWorkLog(keeping, { nonce, on: keeps.length > 0 });
   const strips = useStrips(keeping, { nonce, matches: MATCHES, on: keeps.length > 0 });
+  const routine = useRoutine(keeping, { nonce, grounds: GROUNDS, on: keeps.length > 0 });
   // What was logged is on the ground's record too: last rolled, last mown.
   useEffect(() => { if (logged) setConditionNonce((n) => n + 1); }, [logged]);
   const mayKeep = (/** @type {string | null | undefined} */ school) => !keeps.length || !school || keeps.includes(school);
@@ -323,7 +326,9 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
         )}
         {may && day === today && <WorkLog ground={g} work={work} today={today} now={nowMs}/>}
         {may && day <= /** @type {string} */ (saDate(nowMs + 86400000)) && fixtures.some((m) => !isOff(m)) && <MatchReady ground={g} work={work} day={day} now={nowMs}/>}
-        {may && keeps.length > 0 && <SquareFolded ground={g} strips={strips} today={today}/>}
+        {may && keeps.length > 0 && <SquareFolded ground={g} strips={strips} today={today} keeping={keeping}/>}
+        {may && keeps.length > 0 && <RoutineFolded ground={g} routine={routine} strips={strips} matches={MATCHES} today={today} now={nowMs}/>}
+        {may && keeps.length > 0 && <Stops ground={g} many={GROUNDS.filter((x) => x.school === g.school).length > 1} routine={routine} now={nowMs}/>}
         {trouble?.id === g.id && <p role="alert" data-testid="gk-trouble" style={sayStyle({ color: textOn(D.rose) })}>{trouble.words}</p>}
         {clashesOn(g, ctx).map((c) => (
           <p key={c} role="status" data-testid="gk-clash" style={sayStyle({ fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {c}</p>
@@ -354,6 +359,8 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
       <p data-testid="gk-day-words" style={sayStyle({ marginBottom: "6px" })}>{dayWords(day)}</p>
       <p data-testid="gk-who-is-told" style={sayStyle({ fontWeight: 700, marginBottom: "4px" })}>Your word on a ground goes to the school and both sides. The rest is for the school's record.</p>
       <p data-testid="gk-school-sees" style={sayStyle({ marginBottom: "14px" })}>The school sees what you record here, with your name.</p>
+
+      {day === today && !loading && keeps.length > 0 && <RoutineToday grounds={GROUNDS.filter((g) => mayKeep(g.school))} routine={routine} strips={strips} work={work} matches={MATCHES} today={today} now={nowMs}/>}
 
       {loading && !MATCHES.length && <EmptyState loading what="this week's matches"/>}
       {!loading && error && <EmptyState error={error} what="this week's matches" onRetry={() => setNonce((n) => n + 1)}/>}

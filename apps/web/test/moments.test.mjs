@@ -7,7 +7,7 @@
  *
  *   node apps/web/test/moments.test.mjs
  */
-import { inningsStart, batters, bowler, ball, revision, penalty, playStopped, sealInnings, deriveMatch, deriveInnings,
+import { inningsStart, batters, bowler, ball, revision, penalty, playStopped, sealInnings, voidEvent, deriveMatch, deriveInnings,
   deriveCommentary, BALL_TYPE } from "@scrbrd/scoring";
 import { boardTags, endsHeld, lineBall, momentsFrom, enqueue, SIZE, SHOW_MS, GAP, QUEUE_MAX } from "../src/lib/moments.js";
 
@@ -57,6 +57,21 @@ group("1, 2. A four and a six: a beat, 2.5 s; a run or a dot, none; nothing new,
   ok("a single and a dot: no card", g.read().cards.length === 0);
   ok("a read with nothing new: no card (a reload replays nothing)", g.read().cards.length === 0);
   ok("nothing arrived, no fold before (a first read): no card", momentsFrom([], null, r.fold).length === 0);
+}
+
+group("A ball put right on the pad (its shot or its place) is no second celebration");
+{
+  const g = game();
+  const six = g.add(0, ball({ value: 6, shot: "loft" }));
+  ok("the six, once", said(g.read().cards).join() === "six: Six");
+  g.add(0, voidEvent({ target: six.id }), ball({ value: 6, shot: "slog" }));
+  ok("its shot put right: no card", g.read().cards.length === 0);
+  g.add(0, ball({ value: 6 }));
+  ok("the next six is a six", said(g.read().cards).join() === "six: Six");
+  const four = g.add(0, ball({ value: 4 }));
+  g.read();
+  g.add(0, voidEvent({ target: four.id }), ball({ value: 6 }));
+  ok("a four that was a six all along: another ball, and its card", said(g.read().cards).join() === "six: Six");
 }
 
 group("3. A wicket: big, 4 s, the batter out as the card shows him");

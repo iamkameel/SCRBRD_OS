@@ -29,7 +29,9 @@ const REFUSED = {
   number_taken: "Another one here has that number.",
   strip_chosen: "A match to come is on that strip. Choose another strip for it first.",
   strip_retired: "That strip is retired. Bring it back, or choose another.",
-  no_such_strip: "That strip is not on the ground this match is played on now.",
+  no_such_strip: "That strip is not on this ground now.",
+  no_such_rain: "The rain it was about is no longer in the log.",
+  no_such_limit: "That one is no longer there.",
   later_word: "Somebody changed that strip after you did, so theirs was left.",
   who_invalid: "That person is not one of this school's ground staff now.",
 };
@@ -61,7 +63,7 @@ export function useKept() {
   const [kept, setKept] = useState(() => keptFor(who));
   const [gone, setGone] = useState(/** @type {{ pitch: Record<string, any>, ground: Record<string, any>, closure: Record<string, any>, word: Record<string, any> }} */ ({ pitch: {}, ground: {}, closure: {}, word: {} }));
   const wire = useMemo(() => wireFor(who), [who]);
-  const [saidOnce, setSaidOnce] = useState(0), [logged, setLogged] = useState(0), [stripped, setStripped] = useState(0);
+  const [saidOnce, setSaidOnce] = useState(0), [logged, setLogged] = useState(0), [stripped, setStripped] = useState(0), [routined, setRoutined] = useState(0);
   useEffect(() => { setKept(keptFor(who)); return onKept(() => setKept(keptFor(who))); }, [who]);
   const send = useCallback(async () => {
     if (who === "demo") return;
@@ -69,10 +71,11 @@ export function useKept() {
     if (sent.some((s) => s.kind === "word")) { refreshGroundWords(); setSaidOnce((n) => n + 1); }
     if (sent.some((s) => s.kind === "work")) { refreshKeepOff(); setLogged((n) => n + 1); }
     if (sent.some((s) => s.kind === "strip")) setStripped((n) => n + 1);
+    if (sent.some((s) => s.kind === "routine")) setRoutined((n) => n + 1);
     if (sent.length) setGone((g) => {
       const next = { pitch: { ...g.pitch }, ground: { ...g.ground }, closure: { ...g.closure }, word: { ...g.word } };
       for (const s of sent) {
-        if (s.kind === "work" || s.kind === "strip") continue;
+        if (s.kind === "work" || s.kind === "strip" || s.kind === "routine") continue;
         if (s.kind === "closure") next.closure[s.row.id] = { ...s.row, groundId: s.id };
         else next[s.kind][s.id] = { row: s.row, stood: s.stood };
       }
@@ -87,7 +90,7 @@ export function useKept() {
     const t = setInterval(send, 30000);
     return () => { window.removeEventListener("online", send); clearInterval(t); };
   }, [waits, send]);
-  return { who, kept, gone, sentWork: landedFor(who), sentStrips: landedFor(who, "strip"), send, wire, saidOnce, logged, stripped };
+  return { who, kept, gone, sentWork: landedFor(who), sentStrips: landedFor(who, "strip"), sentRoutine: landedFor(who, "routine"), send, wire, saidOnce, logged, stripped, routined };
 }
 
 const FIELD_WORDS = { surface: "surface", pace: "pace", favours: "favours", coversOn: "covers", notes: "the note", outfield: "outfield",
