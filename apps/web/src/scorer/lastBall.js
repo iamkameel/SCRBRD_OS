@@ -64,7 +64,7 @@ export function mayBe(b) {
 }
 
 /** One more thing said of the ball, kept inside what its runs allow. @param {any} b @param {Said} was @param {{shot?: string, met?: string, point?: any, nowhere?: boolean}} next @returns {Said} */
-export function say(b, was, next) {
+export function sayOfBall(b, was, next) {
   const may = mayBe(b);
   if (!may) return was;
   const gone = { point: null, nowhere: false };
@@ -109,12 +109,12 @@ export function ballSaid(b, hand) {
 }
 
 /** The over being bowled, or between overs the one just ended: its balls, oldest first. @param {any} inn @returns {any[]} */
-export const thisOver = (inn) => (inn?.overLog?.[inn.overLog.length - 1]?.balls ?? []).filter((/** @type {any} */ b) => b.type !== "Pen");
+export const ballsThisOver = (inn) => (inn?.overLog?.[inn.overLog.length - 1]?.balls ?? []).filter((/** @type {any} */ b) => b.type !== "Pen");
 
 /**
  * Why this ball is only shown, in words; null where it may be put right: the
  * last thing in the book is that ball, by itself, and it is one with a stroke.
- * @param {any[]} log  the innings' log  @param {any[]} balls  thisOver()  @param {number} k  which of them
+ * @param {any[]} log  the innings' log  @param {any[]} balls  ballsThisOver()  @param {number} k  which of them
  * @returns {string | null}
  */
 export function whyOnlyShown(log, balls, k) {

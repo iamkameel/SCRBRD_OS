@@ -17,7 +17,7 @@
 import { ball, batters, bowler, deriveInnings, inningsStart, lawsRefusal, placementFromTap, standing } from "@scrbrd/scoring";
 import { SyncEngine, memoryStorage, undoOnPad } from "@scrbrd/sync";
 import { deliveryEvents, padPlace } from "../src/scorer/delivery.js";
-import { STROKE, ballSaid, mayBe, putRight, sameStroke, saidOf, say, strokeOf, thisOver, whyOnlyShown } from "../src/scorer/lastBall.js";
+import { STROKE, ballSaid, mayBe, putRight, sameStroke, saidOf, sayOfBall, strokeOf, ballsThisOver, whyOnlyShown } from "../src/scorer/lastBall.js";
 import { ALL_SHOTS_FLAT, CONTACTS, PAD_SHOTS } from "../src/scorer/shots.js";
 
 let pass = 0, fail = 0;
@@ -55,15 +55,15 @@ group("A. Every ball the pad makes, put right every way it may be");
     let log = [...OPEN];
     for (let k = 0; k < warm; k++) log = [...log, ...bowled(log, { type: "run", value: k % 2, shot: "cut", placement: Q })];
     const last = bowled(log, d); log = [...log, ...last];
-    const b = /** @type {any} */ (thisOver(fold(log)).at(-1)), may = /** @type {any} */ (mayBe(b));
-    ok("the last ball may be put right", may && whyOnlyShown(log, thisOver(fold(log)), thisOver(fold(log)).length - 1) === null, d);
+    const b = /** @type {any} */ (ballsThisOver(fold(log)).at(-1)), may = /** @type {any} */ (mayBe(b));
+    ok("the last ball may be put right", may && whyOnlyShown(log, ballsThisOver(fold(log)), ballsThisOver(fold(log)).length - 1) === null, d);
     const was = saidOf(b);
     const steps = [...["drive", "leave", "pull", "sweep", "fwd_def"].map((shot) => ({ shot })), ...CONTACTS.map((c) => ({ met: c.id })), { point: Q }, { nowhere: true }];
     for (const s1 of steps) for (const s2 of [null, { point: Q }, { met: "beat" }, { met: "top_edge" }, { shot: "leave" }, { shot: "pull" }]) {
-      const said = s2 ? say(b, say(b, was, s1), s2) : say(b, was, s1), stroke = strokeOf(b, said);
+      const said = s2 ? sayOfBall(b, sayOfBall(b, was, s1), s2) : sayOfBall(b, was, s1), stroke = strokeOf(b, said);
       const right = putRight([log], 0, b.id, stroke, null, mint); tries++;
       if (!right) { ok("putRight did it", false, [d, s1, s2]); continue; }
-      const now = right.log[0], nb = /** @type {any} */ (thisOver(fold(now)).at(-1));
+      const now = right.log[0], nb = /** @type {any} */ (ballsThisOver(fold(now)).at(-1));
       const met = stroke.contact, off = !met || ["middle", "outside_edge", "inside_edge", "top_edge"].includes(/** @type {string} */ (met));
       const kind = b.type === "run" ? !b.value || (off && stroke.shot !== "leave") : b.type === "B" ? !met || met === "beat" : !met || met === "body";
       if (but(now) !== but(log) || !sameStroke(nb, stroke) || !kind || legal(now) != null) ok("only the stroke moved, and it still fits its runs", false, [d, s1, s2, stroke, legal(now), kind]);
@@ -71,9 +71,9 @@ group("A. Every ball the pad makes, put right every way it may be");
     }
   }
   ok(`${made.length * 2} balls, ${tries} changes, ${moved} of them another stroke: the score, the striker and the over stood in every one`, tries > 10000 && moved > tries / 2, [tries, moved]);
-  ok("a place drawn for a ball with byes is not taken", !say({ type: "B", value: 1 }, { shot: null, met: "beat", point: null, nowhere: false }, { point: P }).point);
-  ok("...nor Missed for one with runs off the bat", say({ type: "run", value: 1 }, { shot: "drive", met: null, point: P, nowhere: false }, { met: "beat" }).met === null);
-  ok("...nor Left", say({ type: "run", value: 1 }, { shot: "drive", met: null, point: P, nowhere: false }, { shot: "leave" }).shot === "drive");
+  ok("a place drawn for a ball with byes is not taken", !sayOfBall({ type: "B", value: 1 }, { shot: null, met: "beat", point: null, nowhere: false }, { point: P }).point);
+  ok("...nor Missed for one with runs off the bat", sayOfBall({ type: "run", value: 1 }, { shot: "drive", met: null, point: P, nowhere: false }, { met: "beat" }).met === null);
+  ok("...nor Left", sayOfBall({ type: "run", value: 1 }, { shot: "drive", met: null, point: P, nowhere: false }, { shot: "leave" }).shot === "drive");
 }
 
 /** A server that folds what it is sent, one event at a time, and keeps the most and the fewest balls that ever stood once the first was in. */
@@ -97,7 +97,7 @@ group("B. Never without the ball, never with two of it");
     return { net, storage, engine: new SyncEngine({ matchId: "m", deviceId: "dev", scorerId: "u", epoch: 1, storage, transport: srv.transport, isOnline: () => net.online }) };
   };
   const first = () => { let log = [...OPEN]; log = [...log, ...bowled(log, { type: "run", value: 1, shot: "cut", placement: tapAt(100) })]; return [...log, ...bowled(log, { type: "run", value: 1, shot: "drive", placement: padPlace("drive", null, { point: tapAt(250) }) })]; };
-  const stroke = (/** @type {any[]} */ log) => { const b = /** @type {any} */ (thisOver(fold(log)).at(-1)); return { id: b.id, stroke: strokeOf(b, say(b, saidOf(b), { point: tapAt(60) })) }; };
+  const stroke = (/** @type {any[]} */ log) => { const b = /** @type {any} */ (ballsThisOver(fold(log)).at(-1)); return { id: b.id, stroke: strokeOf(b, sayOfBall(b, saidOf(b), { point: tapAt(60) })) }; };
   /** What the pad does with it (engine.jsx putLastRight): the log at once, the outbox after. */
   const put = async (/** @type {any} */ p, /** @type {any[]} */ log) => {
     const { id, stroke: s } = stroke(log), right = /** @type {any} */ (putRight([log], 0, id, s, p?.engine ?? null, mint));
@@ -106,11 +106,11 @@ group("B. Never without the ball, never with two of it");
     return { now: right.log[0], action: right.discard ? "let go" : "void", s };
   };
   const same = (/** @type {string} */ name, /** @type {any[]} */ log, /** @type {any[]} */ now, /** @type {any} */ s) =>
-    ok(`${name}: on the pad two balls stood and two stand, the last with its new place`, stands(log) === 2 && stands(now) === 2 && but(now) === but(log) && sameStroke(thisOver(fold(now)).at(-1), s), [stands(now)]);
+    ok(`${name}: on the pad two balls stood and two stand, the last with its new place`, stands(log) === 2 && stands(now) === 2 && but(now) === but(log) && sameStroke(ballsThisOver(fold(now)).at(-1), s), [stands(now)]);
   /** The server's own book, one event at a time: from the second ball on, never fewer than one and never more than two. */
   const book = (/** @type {string} */ name, /** @type {any} */ srv, /** @type {any} */ s) => {
     const at = srv.log.map((/** @type {any} */ _, /** @type {number} */ k) => stands(srv.log.slice(0, k + 1)));
-    ok(`${name}: on the server two stand, never three, and the last has the new place`, at.at(-1) === 2 && Math.max(...at) === 2 && sameStroke(thisOver(fold(srv.log)).at(-1), s), at);
+    ok(`${name}: on the server two stand, never three, and the last has the new place`, at.at(-1) === 2 && Math.max(...at) === 2 && sameStroke(ballsThisOver(fold(srv.log)).at(-1), s), at);
   };
 
   for (const [name, sent] of /** @type {const} */ ([["sent", true], ["waiting, with no signal", false]])) {
@@ -151,7 +151,7 @@ group("B. Never without the ball, never with two of it");
 group("C. Only the last thing in the book");
 {
   let log = [...OPEN];
-  const why = (/** @type {any[]} */ l, k = -1) => { const o = thisOver(fold(l)); return whyOnlyShown(l, o, k < 0 ? o.length + k : k); };
+  const why = (/** @type {any[]} */ l, k = -1) => { const o = ballsThisOver(fold(l)); return whyOnlyShown(l, o, k < 0 ? o.length + k : k); };
   log = [...log, ...bowled(log, { type: "run", value: 1, shot: "drive" })]; const one = log[log.length - 1];
   log = [...log, ...bowled(log, { type: "run", value: 0, shot: "cut" })];
   ok("the ball before it is only shown, with the way to a correction", /^Only the last ball.*Ask for a correction/.test(why(log, 0) ?? ""));
@@ -160,18 +160,18 @@ group("C. Only the last thing in the book");
   const swapped = [...log, w(batters({ striker: "p1", nonStriker: "p2" }))];
   ok("not once something else is recorded", /^Something has been recorded since/.test(why(swapped) ?? "") && putRight([swapped], 0, log[log.length - 1].id, st, null, mint) === null);
   const short = [...log, ...bowled(log, { type: "run", value: 2, shot: "drive", shortRun: true })];
-  ok("not a short run and its five", why(short) !== null && putRight([short], 0, thisOver(fold(short)).at(-1)?.id ?? "", st, null, mint) === null, why(short));
+  ok("not a short run and its five", why(short) !== null && putRight([short], 0, ballsThisOver(fold(short)).at(-1)?.id ?? "", st, null, mint) === null, why(short));
   for (const [t, say2] of /** @type {const} */ ([["Wd", /wide/], ["Nb", /no ball/]])) { const l = [...log, w(ball({ type: t, value: 0, striker: "p1", nonStriker: "p2", bowler: "q1" }))]; ok(`${t}: no shot is asked of it`, say2.test(why(l) ?? ""), why(l)); }
   const out = [...log, w(ball({ type: "W", value: 0, dismissal: "bowled", striker: "p1", nonStriker: "p2", bowler: "q1" }))];
   ok("a wicket is scored again, not put right here", /^To change a wicket/.test(why(out) ?? ""), why(out));
   let six = [...OPEN]; for (let k = 0; k < 6; k++) six = [...six, ...bowled(six, { type: "run", value: 0, shot: "drive" })];
-  ok("the sixth ball, until the next bowler is named", why(six) === null && thisOver(fold(six)).length === 6);
+  ok("the sixth ball, until the next bowler is named", why(six) === null && ballsThisOver(fold(six)).length === 6);
   ok("...and not after", why([...six, w(bowler({ bowler: "q2" }))]) !== null);
 }
 
 group("D. What a ball says");
 {
-  const said = (/** @type {any} */ d) => { const l = [...OPEN, ...bowled(OPEN, d)], b = /** @type {any} */ (thisOver(fold(l)).at(-1)); const s = ballSaid(b, "R"); return [s.shot, s.met, s.place].filter(Boolean).join(", "); };
+  const said = (/** @type {any} */ d) => { const l = [...OPEN, ...bowled(OPEN, d)], b = /** @type {any} */ (ballsThisOver(fold(l)).at(-1)); const s = ballSaid(b, "R"); return [s.shot, s.met, s.place].filter(Boolean).join(", "); };
   const P = tapAt(250, 0.95);
   for (const [d, words] of /** @type {[any, RegExp][]} */ ([
     [{ type: "run", value: 1, shot: "drive", placement: padPlace("drive", null, { point: P }) }, /^Drive, [A-Z][a-z -]+$/],

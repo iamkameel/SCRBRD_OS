@@ -5,7 +5,7 @@ import { Over } from "../ui/board.jsx";
 import { BACK, useBack } from "./backStep.js";
 import { boardBall } from "./boardData.js";
 import { CX, CY, R_BND, ballAngle, wagEnd } from "./field.js";
-import { ballSaid, mayBe, sameStroke, saidOf, say, strokeOf, thisOver, whyOnlyShown } from "./lastBall.js";
+import { ballSaid, mayBe, sameStroke, saidOf, sayOfBall, strokeOf, ballsThisOver, whyOnlyShown } from "./lastBall.js";
 import { FieldStep, Key, NOWHERE, PadBoard, ShotStep, touching } from "./pad.jsx";
 import { useSwipe } from "./padSwipe.js";
 import { WagonWheel } from "./panels.jsx";
@@ -75,7 +75,7 @@ function roomUnder(/** @type {HTMLElement} */ board) {
  *   `board` PadBoard's own; `away`: a sheet has the screen
  */
 export function LastBallBoard({ board, show, away = false, log, onPut }) {
-  const inn = board.inn, balls = show ? thisOver(inn) : [], n = balls.length;
+  const inn = board.inn, balls = show ? ballsThisOver(inn) : [], n = balls.length;
   const [back, setBack] = useState(/** @type {number | null} */ (null));   // how many balls before the last is open; null, none is
   const [fresh, setFresh] = useState(/** @type {string | null} */ (null));   // what was just put right, in words
   const [shield, setShield] = useState(/** @type {any} */ (null));
@@ -125,9 +125,9 @@ function BallSheet({ inn, log, balls, k, room, older, newer, onClose, onEscape, 
   const [draft, setDraft] = useState(() => saidOf(balls[n - 1])), [asks, setAsks] = useState("field"), [failed, setFailed] = useState(false);
   const panel = useRef(/** @type {HTMLDivElement | null} */ (null));
   useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
-  const change = !why && may, stroke = change ? strokeOf(b, draft) : null, moved = !!stroke && !sameStroke(stroke, strokeOf(b, saidOf(b)));
-  const now = words(ballSaid(moved ? { ...b, ...stroke } : b, hand));
-  const tell = (/** @type {any} */ next) => { setFailed(false); setDraft((d) => say(b, d, next)); };
+  const change = !why && may, stroke = change ? strokeOf(b, draft) : null, changed = !!stroke && !sameStroke(stroke, strokeOf(b, saidOf(b)));
+  const now = words(ballSaid(changed ? { ...b, ...stroke } : b, hand));
+  const tell = (/** @type {any} */ next) => { setFailed(false); setDraft((d) => sayOfBall(b, d, next)); };
   const area = draft.point ?? (draft.nowhere ? NOWHERE : null);
   const onKeyDown = (/** @type {any} */ e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onEscape(); return; }
@@ -167,8 +167,8 @@ function BallSheet({ inn, log, balls, k, room, older, newer, onClose, onEscape, 
           {[["field", "Field"], ["shot", "Shot"]].map(([id, face]) => (
             <Key key={id} face={face} testid={`last-ball-asks-${id}`} h="48px" pressed={asks === id} onClick={() => setAsks(id)}
               style={asks === id ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 700 } : {}}/>))}
-          <Key face="Save" say={moved ? `Save: ${now}` : "Save: nothing is changed"} testid="last-ball-save" h="48px" disabled={!moved}
-            onClick={() => { if (!onPut(b.id, stroke, now)) setFailed(true); }} style={moved ? { background: D.grad, color: T.light.ink, border: "none", fontWeight: 700 } : { opacity: 0.45, cursor: "default" }}/>
+          <Key face="Save" say={changed ? `Save: ${now}` : "Save: nothing is changed"} testid="last-ball-save" h="48px" disabled={!changed}
+            onClick={() => { if (!onPut(b.id, stroke, now)) setFailed(true); }} style={changed ? { background: D.grad, color: T.light.ink, border: "none", fontWeight: 700 } : { opacity: 0.45, cursor: "default" }}/>
         </div>
       </> : <>
         <div className="last-view"><div className="one-wheel">

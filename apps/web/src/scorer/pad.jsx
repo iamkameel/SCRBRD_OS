@@ -297,7 +297,7 @@ const rowGap = () => `var(--pad-row-gap, ${T.space.sm})`;
 /** A key's edge: its own colour, mixed half into the key. Light enough to group the keys, never to shout (Kameel, 27 Dec 2026). */
 const edge = (c) => `1px solid color-mix(in srgb, ${T.key[c]} 50%, ${T.surface.raised})`;
 /** A key that is on: its colour whole, and the ink that reads on it. */
-export const lit = (c) => ({ background: T.key[c], color: T.key.on, border: `1px solid ${T.key[c]}` });
+const lit = (c) => ({ background: T.key[c], color: T.key.on, border: `1px solid ${T.key[c]}` });
 
 /**
  * The press (Kameel, 27 Dec 2026: "it should animate to a different color"):
@@ -462,7 +462,7 @@ export function FieldStep({ inn, area, onArea, met, onMet, ball = null, may = nu
       <div className="field-row">
         <div className="field-side" role="group" aria-label="Off an edge">{side(["outside_edge", "inside_edge", "top_edge"])}</div>
         <div className="one-wheel">
-          <WagonWheel bare ballLog={ball ? [ball] : inn.ballLog} selSeg={placed} onPlace={onArea ? (p) => { setPreview(null); if (!onPitch(p)) onArea(p); } : undefined} onPlacing={setPreview}
+          <WagonWheel bare ballLog={ball ? [ball] : inn.ballLog} selSeg={placed} onPlace={(p) => { setPreview(null); if (!onPitch(p)) onArea(p); }} {...(onArea ? null : { onPlace: undefined })} onPlacing={setPreview}
             batHand={hand} handFor={(b) => batHandOf(inn, b.strikerId)} viewMode="wagon" onViewMode={() => {}} hidden={EMPTY} onToggle={() => {}}/>
         </div>
         <div className="field-side" role="group" aria-label="Not off the bat, or nowhere">{side(["beat", "body"])}
