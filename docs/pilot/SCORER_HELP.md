@@ -12,13 +12,15 @@ Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume
 
 ## Score a ball
 
-Three steps: **Shot**, **Field** (where it went), **Runs**. It moves on by itself; tap **Runs** to skip. One tap a ball: **Pad menu** (three dots), **Basic Scoring**.
+**Shot**, **Field** (draw or tap where it went), **Runs**: it moves on. Swipe right goes back, left skips; a swipe never scores. One tap a ball: **Pad menu**, **Basic Scoring**.
 
-Below: **Dot**, **Wide**, **No ball**, **Bye**, **Leg bye**. Tap an extra, then its runs.
+**0**: he hit it, no run. **Dot**: **Missed** or **Left**.
 
-**Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Bowlers the same way.
+**Wide**, **No ball**, **Bye**, **Leg bye**: tap, then runs.
 
-**Undo**, beside **Dot**, takes back your last choice, then the last ball.
+**Wicket**: choose how out and the fielder, then **Confirm out**. Pick the next batter on **Batting order**, or type a name and tap **Go**. Bowlers too.
+
+**Undo** takes back your last choice, then the last ball.
 
 Sound: the speaker, **Taps** or **Taps and voice** (first on wifi).
 
@@ -28,13 +30,13 @@ Sound: the speaker, **Taps** or **Taps and voice** (first on wifi).
 
 ## No signal, or the phone dies
 
-Keep scoring. Reopen the app; the pad returns with the score. If a bar says **Sign in**, tap it.
+Keep scoring. Reopen the app; the score returns. If a bar says **Sign in**, tap it.
 
 Scoring phone dead: when the lead says, the standby taps **Take over scoring**, checks the server's last ball against the book, types the missing balls in order, then **Checked**.
 
 ## Hand over (both phones need signal)
 
-Outgoing: wait for **Sent**. Tap **Pad menu**, **Hand over**, then **Hand over scoring**. Read out the six-digit code. To stop: **Cancel — keep scoring myself**.
+Outgoing: wait for **Sent**. Tap **Pad menu**, **Hand over**, then **Hand over scoring**. Read out the code. To stop: **Cancel — keep scoring myself**.
 
 Incoming: sign in, open the same fixture, tap **Enter the handover code**, type the code, tap **Claim this match**. Type the physical scoreboard's runs, wickets, overs and balls. Tap **Confirm and take over**. A wrong figure is refused. The old phone shows **Handed over**.
 

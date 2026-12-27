@@ -114,6 +114,10 @@ catcher and the bowler; names still to come stand with nothing beside them; over
 
 ## 9 · One language: the scoreboard, the pad, the Match Centre, the big screen
 
+Built 27 December 2026: the over and the state of the match, on the board, the pad and the big screen (`Over` in `ui/board.jsx`,
+`overOnBoard()` in `scorer/boardData.js`; the test is `apps/web/test/one-over.test.mjs`). The public page's log carries no word of
+how the bat met the ball, so there a 0 is still a dot.
+
 Kameel, 27 December 2026: "Whilst we're considering this for TV graphics, we must also consider how this affects the scoreboard
 in general, as well as the scoring tools. We need to have consistency within the entire environment of design, UI, and UX."
 
@@ -134,7 +138,7 @@ wagon wheel, with the two colour-vision palettes), the striker's mark, "Need 42 
 
 | | everywhere |
 |---|---|
-| **A ball** | one colour and one shape: the 4 key, the 4 in the over, the 4 on the wagon wheel. Runs and wickets are round, extras square. The figure or word is always there, so colour is never alone |
+| **A ball** | one colour and one shape: the 4 key, the 4 in the over, the 4 on the wagon wheel. Runs and wickets are round, extras square; a ball he hit for no run is a ring with 0, a ball missed, left or not said a ring with a dot. The figure or word is always there, so colour is never alone |
 | **The over** | one drawing, `Over`, at three sizes: places for the balls to come, one more for a wide or a no-ball, "Last over 7 runs" between overs |
 | **The striker** | lit, with his mark; the other end dim |
 | **Runs and balls** | runs large, balls small beside them, in that order |
