@@ -277,6 +277,7 @@ const SUITES = [
   ["ground-log",        "apps/web/test/ground-log.test.mjs"],
   // The strips of the square, in words, and as his phone has them with no signal (db/234).
   ["ground-strips",     "apps/web/test/ground-strips.test.mjs"],
+  ["ground-routine",    "apps/web/test/ground-routine.test.mjs"],
   ["hurt-kept",         "apps/web/test/hurt-kept.test.mjs"],
   ["ground-word",       "apps/web/test/ground-word.test.mjs"],
   // Redesign slice 23: the ground display's sentence is the public page's in

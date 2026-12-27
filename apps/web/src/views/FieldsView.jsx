@@ -20,6 +20,7 @@ import { groundStatus } from "../lib/groundsDay.js";
 import { PITCH_KEYS, tapped, wholeRow } from "../lib/groundKept.js";
 import { GroundPageCard, StatusWord, useGroundClosures } from "./grounds/groundday.jsx";   // Stitch slice 32
 import { GroundStripsCard } from "./grounds/strips.jsx";   // the strips of the square, and which one a match is on (db/234)
+import { GroundRoutineCard } from "./grounds/routine.jsx";   // the ground staff's own routine, and what stops the work (db/247)
 import { GroundLogCard } from "./grounds/logcard.jsx";   // what the ground staff did, when and by whom (db/231)
 import { KeepOffLine } from "../ui/groundWordLine.jsx";
 
@@ -243,6 +244,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
           <GroundPageCard ground={selGround} matches={MATCHES} reports={REPORTS} day={day}
             closures={closureRead.byGround[selGround.id] ?? []}/>
           <GroundStripsCard ground={selGround} matches={MATCHES}/>
+          <GroundRoutineCard ground={selGround} matches={MATCHES} grounds={GROUNDS}/>
           <GroundLogCard ground={selGround} matches={MATCHES}/>
 
           {/* ── What the groundsman recorded ──────────────────────────

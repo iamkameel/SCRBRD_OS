@@ -12,7 +12,7 @@ import { dayWords } from "./league.js";
  * @typedef {{ id: string, groundId: string, kind: string, part?: string | null, method?: string | null, minutes?: number | null, mm?: number | null,
  *   weightKg?: number | null, heightMm?: number | null, wet?: boolean | null, answer?: string | null, note?: string | null, keepOffUntil?: string | null,
  *   rainFrom?: string | null, rainTo?: string | null, doneAt: string, saidAt: string, doneBy: string, enteredBy?: string | null, mine: boolean, own: boolean,
- *   corrects?: string | null, correctedBy?: string | null, undoneAt?: string | null, unsent?: boolean, refused?: string, undoRefused?: { id: string, code: string } }} Work
+ *   stripId?: string | null, stripKind?: string | null, stripNumber?: number | null, corrects?: string | null, correctedBy?: string | null, undoneAt?: string | null, unsent?: boolean, refused?: string, undoRefused?: { id: string, code: string } }} Work
  */
 
 const o = (/** @type {string} */ value, /** @type {string} */ word, /** @type {string} */ picture) => ({ value, word, picture });
@@ -33,6 +33,15 @@ export const KINDS = Object.freeze([
 /** @param {string} kind @returns {any} */
 export const kindOf = (kind) => KINDS.find((k) => k.kind === kind);
 
+/** What there is of a strip: no outfield, no boundary and no gauge (db/247). */
+const ON_A_STRIP = ["pitch", "creases", "foot_holes", "ends"];
+/** The things done to one strip, or one lane, and what each may say there. */
+export const STRIP_KINDS = Object.freeze(KINDS.filter((k) => !k.rain).map((/** @type {any} */ k) => {
+  const options = k.part?.options.filter((/** @type {any} */ x) => ON_A_STRIP.includes(x.value)) ?? [];
+  return { ...k, part: options.length > 1 ? { ...k.part, options } : undefined };
+}));
+
+const DO = { fed: "Feed", sprayed: "Spray" };
 const DID = { water: "Watered", roll: "Rolled", mow: "Mown", mark: "Marked", repair: "Repaired", feed_spray: "Fed or sprayed", rain: "Rain", none: "It wasn't done" };
 const PART = { pitch: "pitch", outfield: "outfield", run_ups: "run-ups", square: "square", creases: "creases", boundary: "boundary", foot_holes: "foot-holes", ends: "ends", sprinkler: "sprinkler", sightscreen: "sight-screen" };
 const HOW = { by_hand: "by hand", sprinkler: "sprinkler", borehole: "borehole", tanker: "tanker", light: "light roller", heavy: "heavy roller" };
@@ -45,12 +54,23 @@ export const LINES = Object.freeze([
   o("drinking_water", "Drinking water", "droplet"), o("shade", "Shade", "sun"), o("first_aid", "First-aid point", "bandage"), o("ambulance", "Way in for an ambulance", "van"),
 ]);
 
-/** What was done, in a few words: "Rolled, heavy roller, 20 min". Never who or when. @param {any} e */
+/** "strip 3", "lane 2". @param {any} e */
+export const stripOf = (e) => (e.stripNumber ? `${e.stripKind === "lane" ? "lane" : "strip"} ${e.stripNumber}` : "");
+
+/** What is to be done, the same way: "Roll, heavy roller, 20 min". Never the strip, which the screen says beside it. @param {any} e */
+export const todoWords = (e) => {
+  const first = e.kind === "covers" ? null : (e.kind === "feed_spray" && DO[e.method]) || kindOf(e.kind)?.word;
+  const words = workWords({ ...e, stripNumber: null }).split(", ");
+  return [first ?? words[0], ...words.slice(1)].join(", ");
+};
+
+/** What was done, in a few words: "Rolled, strip 3, heavy roller, 20 min". Never who or when. @param {any} e */
 export function workWords(e) {
   if (e.kind === "check") return `${LINES.find((l) => l.value === e.part)?.word ?? e.part}: ${ANSWER[e.answer] ?? e.answer}`;
   const parts = [e.kind === "covers" ? `Covers ${e.method === "on" ? "on" : "off"}` : e.kind === "feed_spray" && e.method ? (e.method === "fed" ? "Fed" : "Sprayed")
     : e.kind === "rain" && e.mm != null ? `Rain, ${e.mm} mm` : DID[e.kind] ?? e.kind];
-  if (e.kind === "mark" && !e.part) parts.push("creases and boundary");
+  if (stripOf(e)) parts.push(stripOf(e));
+  if (e.kind === "mark" && !e.part) parts.push(e.stripId ? "creases" : "creases and boundary");
   if (e.part) parts.push(PART[e.part] ?? e.part);
   if (e.method && HOW[e.method]) parts.push(HOW[e.method]);
   if (e.weightKg) parts.push(`${e.weightKg} kg`);
@@ -97,7 +117,8 @@ export function laidLog(read, kept, gone, me, nameOf = () => "") {
     const { agoMs = 0, byId: whoId, byName, safeNow, ...said } = /** @type {any} */ (e.entry);
     const old = said.corrects ? byId.get(said.corrects) : null;
     const forHim = whoId || byName;
-    byId.set(id, { ...said, id, groundId: e.groundId, doneAt: old && e.entry.agoMs == null ? old.doneAt : new Date(e.at - agoMs).toISOString(), saidAt: new Date(e.at).toISOString(),
+    // A correction stays on the strip of what it corrects.
+    byId.set(id, { ...(old ? { stripId: old.stripId, stripKind: old.stripKind, stripNumber: old.stripNumber } : {}), ...said, id, groundId: e.groundId, doneAt: old && e.entry.agoMs == null ? old.doneAt : new Date(e.at - agoMs).toISOString(), saidAt: new Date(e.at).toISOString(),
       ...(safeNow ? { keepOffUntil: new Date(e.at).toISOString() } : {}),
       doneBy: byName ?? (whoId ? nameOf(whoId) : old ? old.doneBy : me), enteredBy: forHim || (old && !old.own) ? me : null, mine: true, own: !forHim && (old ? old.own : true),
       unsent, ...(e.refused ? { refused: e.refused } : {}) });
@@ -119,14 +140,17 @@ export function laidLog(read, kept, gone, me, nameOf = () => "") {
 const CARRIED = { water: ["method", "minutes"], roll: ["method", "minutes", "weightKg"], mow: ["part", "heightMm"], covers: ["part"], mark: ["part"], repair: ["part"], feed_spray: ["method"], rain: [] };
 
 /**
- * One tap: the thing done, as he last did it on this ground. Covers go the other way from how they are.
- * @param {string} kind @param {Work[]} log one ground's @param {(e: Work) => boolean} his whose last answer it is
+ * One tap: the thing done, as he last did it there, or else anywhere on this ground. Covers go the other way from how
+ * they are: over a strip, by its own or the square's, whichever was last.
+ * @param {string} kind @param {Work[]} log one ground's @param {(e: Work) => boolean} his whose last answer it is @param {string | null} [strip] one strip's id; none, the whole square
  */
-export function oneTap(kind, log, his) {
-  const all = log.filter((e) => e.kind === kind && stands(e)), last = all.find(his);
+export function oneTap(kind, log, his, strip = null) {
+  const all = log.filter((e) => e.kind === kind && stands(e)), there = (/** @type {Work} */ e) => (e.stripId ?? null) === strip;
+  const last = all.find((e) => his(e) && there(e)) ?? all.find(his);
   /** @type {Record<string, any>} */ const entry = { kind };
   for (const k of CARRIED[kind] ?? []) if (/** @type {any} */ (last)?.[k] != null) entry[k] = /** @type {any} */ (last)[k];
-  if (kind === "covers") entry.method = all[0]?.method === "on" ? "off" : "on";
+  if (strip && entry.part && !ON_A_STRIP.includes(entry.part)) delete entry.part;
+  if (kind === "covers") entry.method = all.find((e) => there(e) || !e.stripId)?.method === "on" ? "off" : "on";
   return entry;
 }
 
@@ -136,13 +160,13 @@ export function yesterdays(log, today) {
   return log.filter((e) => stands(e) && saDate(e.doneAt) === y && !["check", "rain", "covers"].includes(e.kind)).reverse();
 }
 /** The same work, done again now. @param {any} e */
-export const sameAgain = (e) => Object.fromEntries(["kind", "part", "method", "minutes", "weightKg", "heightMm"].filter((k) => e[k] != null).map((k) => [k, e[k]]));
+export const sameAgain = (e) => Object.fromEntries(["kind", "part", "method", "minutes", "weightKg", "heightMm", "stripId", "stripKind", "stripNumber"].filter((k) => e[k] != null).map((k) => [k, e[k]]));
 
-/** Which entries of the log answer a line of the match-day list. @type {Record<string, (e: Work) => boolean>} */
+/** Which entries of the log answer a line of the match-day list. Work on one strip says nothing of the pitch a match is on, which may be another. @type {Record<string, (e: Work) => boolean>} */
 const ANSWERED_BY = {
-  pitch: (e) => e.kind === "roll" || (e.kind === "mow" && e.part === "pitch"),
+  pitch: (e) => !e.stripId && (e.kind === "roll" || (e.kind === "mow" && e.part === "pitch")),
   outfield: (e) => e.kind === "mow" && e.part === "outfield",
-  boundary: (e) => e.kind === "mark" && e.part !== "creases",
+  boundary: (e) => !e.stripId && e.kind === "mark" && e.part !== "creases",
   sightscreens: (e) => e.kind === "repair" && e.part === "sightscreen",
   covers: (e) => e.kind === "covers",
 };

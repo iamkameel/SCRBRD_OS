@@ -18,7 +18,7 @@ import { saClock, saDate } from "../../lib/saTime.js";
 import { dayWords } from "../../lib/league.js";
 import { minutesWords } from "../../lib/groundsDay.js";
 import { dropKept, keepWork, undoWork, unrefuse } from "../../lib/groundKept.js";
-import { KINDS, sameAgain, keepOffOwnWords, keepOffWords, keepingOff, kindOf, laidLog, oneTap, readyLines, stands, whenWords, workWords, yesterdays } from "../../lib/groundLog.js";
+import { KINDS, STRIP_KINDS, sameAgain, keepOffOwnWords, keepOffWords, keepingOff, kindOf, laidLog, oneTap, readyLines, stands, stripOf, whenWords, workWords, yesterdays } from "../../lib/groundLog.js";
 import { Where } from "./kept.jsx";
 import { BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
@@ -62,12 +62,16 @@ function safeTimes(now) {
   return [on(0, "18:00"), on(1, "06:00"), on(1, "12:00"), on(1, "18:00")].filter((t) => t > now);
 }
 
+/** "3 days before the match". @param {number} n */
+export const beforeWords = (n) => (n === 0 ? "On the day of the match" : n === 1 ? "The day before" : `${n} days before`);
+
 /**
- * The rest of an entry. Nothing in it is required.
- * @param {{ kind: string, start: any, correcting?: Work | null, now: number, whenAsked: boolean, onSave: (entry: any) => void, onCancel: () => void }} p
+ * The rest of an entry. Nothing in it is required. `plan` is a line of his routine instead (routine.jsx): how many days
+ * before, which he says, and only what the next tap would carry.
+ * @param {{ kind: string, start: any, correcting?: Work | null, now: number, whenAsked: boolean, strip?: boolean, plan?: boolean, onSave: (entry: any) => void, onCancel: () => void }} p
  */
-function Details({ kind, start, correcting = null, now, whenAsked, onSave, onCancel }) {
-  const k = kindOf(kind);
+export function Details({ kind, start, correcting = null, now, whenAsked, strip = !!correcting?.stripId, plan = false, onSave, onCancel }) {
+  const k = (strip && STRIP_KINDS.find((x) => x.kind === kind)) || kindOf(kind);
   const [said, setSaid] = useState(/** @type {Record<string, any>} */ (start));
   const [noteOpen, setNoteOpen] = useState(false);
   const [ago, setAgo] = useState(0);
@@ -86,9 +90,10 @@ function Details({ kind, start, correcting = null, now, whenAsked, onSave, onCan
   return (
     <div role="group" aria-label={correcting ? "Correct it" : `${k.word}: details`} data-testid="gk-log-form" style={{ margin: "4px 0 16px" }}>
       <h4 style={{ ...H3(), fontSize: "16px" }}>{correcting ? `Correct: ${workWords(correcting)}, ${whenWords(correcting.doneAt, now)}` : k.word}</h4>
+      {plan && <Stepper label="When" value={said.before ?? null} words={beforeWords} step={1} min={0} max={14} start={1} onChange={set("before")} testid="gk-log-before"/>}
       {k.method && <PictureRow label={k.method.label} options={k.method.options} value={said.method ?? null} onChange={(v) => set("method")(v ?? (kind === "covers" ? said.method : null))} testid="gk-log-method"/>}
       {k.part && <PictureRow label={k.part.label} options={k.part.options} value={said.part ?? null} onChange={set("part")} testid="gk-log-part"/>}
-      {k.wet && <PictureRow label="Underneath" options={[{ value: true, word: "Wet", picture: "droplet" }, { value: false, word: "Dry", picture: "sun" }]} value={said.wet ?? null} onChange={set("wet")} testid="gk-log-wet"/>}
+      {k.wet && !plan && <PictureRow label="Underneath" options={[{ value: true, word: "Wet", picture: "droplet" }, { value: false, word: "Dry", picture: "sun" }]} value={said.wet ?? null} onChange={set("wet")} testid="gk-log-wet"/>}
       {k.minutes && <Stepper label="For how long" value={said.minutes ?? null} words={minutesWords} step={5} min={5} max={600} start={15} onChange={set("minutes")} testid="gk-log-minutes"/>}
       {k.weight && <Stepper label="Weight of the roller" value={said.weightKg ?? null} words={(n) => `${n} kg`} step={50} min={50} max={5000} start={500} onChange={set("weightKg")} testid="gk-log-weight"/>}
       {k.height && <Stepper label="Cut at" value={said.heightMm ?? null} words={(n) => `${n} mm`} step={1} min={1} max={100} start={10} onChange={set("heightMm")} testid="gk-log-height"/>}
@@ -97,7 +102,7 @@ function Details({ kind, start, correcting = null, now, whenAsked, onSave, onCan
         <Stepper label="It started" value={hourAgo("rainFrom")} words={agoWords} step={1} min={0} max={48} start={2} onChange={setHour("rainFrom")} testid="gk-log-from"/>
         <Stepper label="It stopped" value={hourAgo("rainTo")} words={agoWords} step={1} min={0} max={48} start={0} onChange={setHour("rainTo")} testid="gk-log-to"/>
       </>}
-      {k.keepOff && <>
+      {k.keepOff && !plan && <>
         <div role="group" aria-label="Children may walk on it again at" style={{ marginBottom: "8px" }}>
           <p style={sayStyle({ fontWeight: 700, marginBottom: "2px" })}>Children may walk on it again at</p>
           <p style={sayStyle()}>Everyone at the school is told to keep off until then. If you give no time, they are told to ask you.</p>
@@ -107,11 +112,11 @@ function Details({ kind, start, correcting = null, now, whenAsked, onSave, onCan
         </div>
         <Stepper label="Or an hour more or less" value={until} words={(t) => whenWords(t, now)} step={HOUR} min={nextHour} max={nextHour + 60 * 24 * HOUR} start={nextHour} onChange={(t) => set("keepOffUntil")(new Date(t).toISOString())} testid="gk-log-until"/>
       </>}
-      {!correcting && whenAsked && <Stepper label="Done" value={ago} words={agoWords} step={1} min={0} max={23} start={0} onChange={setAgo} testid="gk-log-ago"/>}
-      <Note value={said.note ?? null} open={noteOpen} onOpen={() => setNoteOpen(true)} onChange={set("note")} id="gk-log-note" testid="gk-log-note" label={k.note ?? "Note"}
-        reads="The director and the office can read it. Name no child."/>
+      {!correcting && !plan && whenAsked && <Stepper label="Done" value={ago} words={agoWords} step={1} min={0} max={23} start={0} onChange={setAgo} testid="gk-log-ago"/>}
+      {!plan && <Note value={said.note ?? null} open={noteOpen} onOpen={() => setNoteOpen(true)} onChange={set("note")} id="gk-log-note" testid="gk-log-note" label={k.note ?? "Note"}
+        reads="The director and the office can read it. Name no child."/>}
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "8px", marginBottom: "8px" }}>
-        <BigButton kind="main" data-testid="gk-log-save" onClick={save}>{correcting ? "Save the correction" : "Record it"}</BigButton>
+        <BigButton kind="main" disabled={plan && said.before == null} data-testid="gk-log-save" onClick={save}>{correcting ? "Save the correction" : plan ? "Put it in the routine" : "Record it"}</BigButton>
         <BigButton data-testid="gk-log-cancel" onClick={onCancel}>Cancel</BigButton>
       </div>
       {correcting && <BigButton data-testid="gk-log-never" onClick={() => onSave({ kind: "none", corrects: correcting.id })}>It wasn't done</BigButton>}
@@ -184,15 +189,17 @@ export function Entries({ rows, log, work, now, ground, days = false, label }) {
 const SHOWN = 4;
 
 /**
- * What was done here today, and the eight buttons.
- * @param {{ ground: any, work: Log, today: string, now: number, forWhom?: { name: string, more: () => Record<string, any> | null } | null }} p
+ * What was done here today, and the eight buttons; or, with a `strip`, what was done to that strip alone.
+ * @param {{ ground: any, work: Log, today: string, now: number, strip?: import("../../lib/groundStrips.js").Strip | null, forWhom?: { name: string, more: () => Record<string, any> | null } | null }} p
  */
-export function WorkLog({ ground, work, today, now, forWhom = null }) {
+export function WorkLog({ ground, work, today, now, strip = null, forWhom = null }) {
   const [details, setDetails] = useState(false);
   const [form, setForm] = useState(/** @type {string | null} */ (null));
   const [same, setSame] = useState(/** @type {string[] | null} */ (null));
   const [all, setAll] = useState(false), [earlier, setEarlier] = useState(false);
-  const log = work.of(ground.id);
+  const whole = work.of(ground.id), log = strip ? whole.filter((e) => e.stripId === strip.id) : whole;
+  const place = strip ? { stripId: strip.id, stripKind: strip.kind, stripNumber: strip.number } : {};
+  const tap = (/** @type {string} */ kind) => oneTap(kind, whole, his, strip?.id ?? null);
   const rows = log.filter((e) => e.kind !== "check");
   const todays = rows.filter((e) => saDate(e.doneAt) === today || saDate(e.saidAt) === today);
   const older = rows.filter((e) => !todays.includes(e));
@@ -201,20 +208,20 @@ export function WorkLog({ ground, work, today, now, forWhom = null }) {
   const say = (/** @type {any[]} */ entries) => {
     const more = forWhom ? forWhom.more() : {};
     if (!more) return;
-    work.say(ground.id, entries.map((e) => ({ ...e, ...more })));
+    work.say(ground.id, entries.map((e) => ({ ...e, ...place, ...more })));
     setForm(null); setSame(null); setDetails(false);
   };
   const openForm = (/** @type {string} */ kind) => { setForm(kind); setSame(null); };
   const off = keepingOff(log, now);
   return (
-    <div data-testid="gk-log" role="group" aria-label={`The log of ${ground.name}`} style={{ marginBottom: "16px" }}>
+    <div data-testid="gk-log" role="group" aria-label={`The log of ${ground.name}${strip ? `, ${stripOf(place)}` : ""}`} style={{ marginBottom: "16px" }}>
       {off.map((e) => (
         <div key={e.id} data-testid="gk-keep-off" style={{ marginBottom: "12px" }}>
           <p role="status" style={sayStyle({ fontSize: "16px", fontWeight: 600 })}><Picture name="triangle-alert" size={18}/> {(forWhom ? keepOffWords : keepOffOwnWords)(e, now)}</p>
           <BigButton data-testid="gk-safe-now" onClick={() => work.say(ground.id, [{ kind: "feed_spray", ...(e.method ? { method: e.method } : {}), ...(e.note ? { note: e.note } : {}), safeNow: true, corrects: e.id }])}>Children may walk on it now</BigButton>
         </div>
       ))}
-      <h3 style={H3()}>{forWhom ? `What did ${forWhom.name} do?` : "What did you do?"}</h3>
+      <h3 style={H3()}>{forWhom ? `What did ${forWhom.name} do?` : strip ? `What did you do to ${stripOf(place)}?` : "What did you do?"}</h3>
       <p data-testid="gk-log-reads" style={sayStyle()}>One tap records it. The director reads what {forWhom ? "was" : "you"} {forWhom ? "done and when, with both your names" : "did and when, with your name"}.</p>
       {ago.length > 0 && same === null && !form && <div style={{ marginBottom: "8px" }}><BigButton data-testid="gk-same" onClick={() => setSame(ago.filter((e) => e.kind !== "feed_spray").map((e) => e.id))}>Same as yesterday</BigButton></div>}
       {same && (
@@ -231,11 +238,11 @@ export function WorkLog({ ground, work, today, now, forWhom = null }) {
         </div>
       )}
       {form
-        ? <Details key={form} kind={form} start={oneTap(form, log, his)} now={now} whenAsked={!forWhom} onSave={(entry) => say([entry])} onCancel={() => setForm(null)}/>
+        ? <Details key={form} kind={form} start={tap(form)} strip={!!strip} now={now} whenAsked={!forWhom} onSave={(entry) => say([entry])} onCancel={() => setForm(null)}/>
         : <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: "8px", marginBottom: "8px" }}>
-              {KINDS.map((k) => <PictureButton key={k.kind} picture={k.picture} word={k.kind === "covers" ? `Covers ${oneTap("covers", log, his).method}` : k.word} testid={`gk-log-${k.kind}`}
-                onClick={() => (details ? openForm(k.kind) : say([oneTap(k.kind, log, his)]))} onHold={() => openForm(k.kind)}/>)}
+              {(strip ? STRIP_KINDS : KINDS).map((k) => <PictureButton key={k.kind} picture={k.picture} word={k.kind === "covers" ? `Covers ${tap("covers").method}` : k.word} testid={`gk-log-${k.kind}`}
+                onClick={() => (details ? openForm(k.kind) : say([tap(k.kind)]))} onHold={() => openForm(k.kind)}/>)}
             </div>
             <div style={{ marginBottom: "12px" }}>
               <BigButton aria-pressed={details} kind={details ? "main" : "quiet"} data-testid="gk-log-details" onClick={() => setDetails(!details)}>
