@@ -1056,6 +1056,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
   .os-panel-in{animation:none!important}
   .os-tick{transition:none!important}
   .os-hair{animation:none!important}
+  .os-ball-in{animation:none!important}
   .os-news-in{animation:none!important}
   .os-news-card:hover,.os-news-card:hover .os-news-cover svg{transform:none!important}
 }
@@ -1068,7 +1069,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 :root[data-reduce-motion] .os-board-flip,:root[data-reduce-motion] .os-insight-in,:root[data-reduce-motion] .mc-moment,
 :root[data-reduce-motion] .mc-moment-big,:root[data-reduce-motion] .os-panel-in{animation:none!important}
 :root[data-reduce-motion] .os-tick{transition:none!important}
-:root[data-reduce-motion] .os-hair{animation:none!important}
+:root[data-reduce-motion] .os-hair,:root[data-reduce-motion] .os-ball-in{animation:none!important}
 
 /* ── ScrbrdOS responsive layer — mobile first ── */
 html{-webkit-text-size-adjust:100%}

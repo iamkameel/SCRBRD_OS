@@ -864,6 +864,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-pad-steps",
   // Swipes on the pad with real touches: back and on a step, drawing the shot, and the tap straight after each one counted once.
   "browser-pad-swipes",
+  // The last ball on the board: seen, opened, walked through the over; its shot and place put right on the pad, signal or none, and read in the Match Centre.
+  "browser-last-ball",
   // A side put in order by holding and dragging, with a finger, a tap and the
   // keyboard; and the set-up's screens, where nothing covers anything.
   "browser-drag-order",
@@ -1015,7 +1017,7 @@ const WEIGHTS = {
   "browser-opening-back": 410, "browser-display": 400, "browser-homes": 390, "browser-matchday-kit": 380,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
-  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
+  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
   "browser-first-aid": 200, "browser-invite": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,

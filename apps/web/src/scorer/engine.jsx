@@ -50,8 +50,10 @@ import { bowlerToSuspend, replacementEvent, suspendEvent, suspensionRefusalWords
 import { DisplaySheet, MenuItem, MenuSection, PadMenu } from "./padMenu.jsx";
 import { padMenuGroups } from "./padMenuModel.js";
 import { BACK, useBack } from "./backStep.js";
+import { putRight } from "./lastBall.js";
+import { LastBallBoard } from "./lastBallSheet.jsx";
 import { keepWay, keptWay } from "./padWay.js";
-import { ExitBar, ExitKey, Pad, PadBoard, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
+import { ExitBar, ExitKey, Pad, asksOneTap, usePinnedBoard, useTitleRow } from "./pad.jsx";
 import { SyncBanner, bannerFor, clockOf, onlyWaits } from "./syncBanner.jsx";
 import { OtherPhoneScreen, readHolder } from "./otherPhone.jsx";
 import { showOtherPhone } from "../lib/otherPhone.js";
@@ -2159,6 +2161,19 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     scoreKeyRef.current++;
   };
 
+  // The last ball's shot, place and contact put right (lastBall.js): the ball taken back and in again, in this one step.
+  // Only what the server refused is dropped; any other is voided, so no withdrawal is asked for and none can fail.
+  const putLastRight=(id,stroke)=>{
+    if(padLock||closedRef.current||calledOffRef.current||mustUpdateRef.current)return false;
+    const engine=syncRef.current?.engine??null;
+    const right=putRight(events,curIn,id,stroke,engine,
+      ()=>{const id=newEventId(deviceIdRef.current,matchIdRef.current??"local");mintedRef.current.add(id);return id;});
+    if(!right)return false;
+    if(right.discard)engine?.discardHeld(right.discard).catch(()=>{});
+    setEvents(talk.own(right.log));
+    return true;
+  };
+
   // Undo of "That is right — close the innings" (takeBack.js): offered until
   // the next innings has an event or the result is confirmed, from the pad,
   // the break and the result. The review opens again, with One more ball on it.
@@ -3621,9 +3636,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
                 pinned under the title bar: the score never leaves the screen
                 (§3.4 Flow B 1; usePinnedBoard). */}
             <div className="pad-pin" data-testid="pad-pin">
-              {inn&&<PadBoard inn={inn} match={match} target={target2} lead={standingOf(innings,curIn)}
-                place={isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:chaseSlot?`${superOverTitle(innings[curIn-1].superOver)}, second innings`:`Innings ${curIn+1}`}
-                limit={(l=>l==null?null:`${l}${inn.revised?" (revised)":""}`)(inn.overs??(chaseSlot?innings[curIn-1].overs:match?.overs))} flash={eventOverlay} onFlashDone={onOverlayDone}/>}
+              {inn&&<LastBallBoard show={!basic&&!closed&&!padLock} away={!!modal} log={undoLog} onPut={putLastRight}
+                board={{inn,match,target:target2,lead:standingOf(innings,curIn),
+                place:isSuperOver(inn)?`${superOverTitle(inn.superOver)}, ${pairPlace(innings,curIn)} innings`:chaseSlot?`${superOverTitle(innings[curIn-1].superOver)}, second innings`:`Innings ${curIn+1}`,
+                limit:(l=>l==null?null:`${l}${inn.revised?" (revised)":""}`)(inn.overs??(chaseSlot?innings[curIn-1].overs:match?.overs)),flash:eventOverlay,onFlashDone:onOverlayDone}}/>}
             </div>
             {/* The moment's words, heard and not seen: the flash is on the
                 board, the celebration on the spectators' screens. */}
