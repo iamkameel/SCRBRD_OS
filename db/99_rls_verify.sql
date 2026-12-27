@@ -74798,7 +74798,7 @@ $m130$;
     sch constant uuid := '11111111-1111-1111-1111-111111111111';
     s1 uuid; s2 uuid; g1 uuid; g2 uuid; m1 uuid; m2 uuid; n0 int; v text; n int; who uuid;
     f_told constant text := 'SELECT count(*) FROM notification WHERE subject_kind = ''training'' AND subject_id = %L';
-    f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY ctid DESC LIMIT 1';
+    f_last constant text := 'SELECT title || '' | '' || body FROM notification WHERE subject_kind = ''training'' AND subject_id = %L ORDER BY cmin::text::bigint DESC LIMIT 1';   -- the last written: where it lies on disk says nothing
   BEGIN
     -- Its own coach, boy and parent: the seeded ones' roles and links are ended by sections before this one.
     IF _v212_id('fdos') IS NULL THEN PERFORM _v212_role('fdos', 'directorofsport', sch); END IF;
