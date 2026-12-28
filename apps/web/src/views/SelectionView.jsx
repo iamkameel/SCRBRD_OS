@@ -47,7 +47,7 @@ const labelStyle = () => ({
 const button = (primary) => ({
   minHeight: "44px", padding: "8px 18px", borderRadius: D.pill, cursor: "pointer",
   border: `1px solid ${primary ? "transparent" : D.border}`,
-  background: primary ? D.gradMain : "transparent", color: primary ? T.light.ink : D.textSecondary,
+  background: primary ? D.gradMain : "transparent", color: primary ? T.light.actionInk : D.textSecondary,
   fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em",
 });
 

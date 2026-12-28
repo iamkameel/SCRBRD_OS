@@ -249,7 +249,7 @@ export function TargetModal({ role, playerId, category, metric, stood, current, 
         {said && <div role="alert" data-testid="target-said" style={{ fontFamily: D.body, fontSize: "12px", color: D.roseText, marginTop: "10px", lineHeight: 1.5 }}>{said}</div>}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "16px" }}>
           <button type="button" data-testid="target-save" disabled={busy || !!problem} onClick={save}
-            style={tap({ background: D.gradMain, color: T.light.ink, border: "1px solid transparent", fontWeight: 700, opacity: busy || problem ? 0.5 : 1 })}>
+            style={tap({ background: D.gradMain, color: T.light.actionInk, border: "1px solid transparent", fontWeight: 700, opacity: busy || problem ? 0.5 : 1 })}>
             {busy ? "Saving…" : "Save target"}
           </button>
           <button type="button" onClick={onClose} style={tap()}>Cancel</button>

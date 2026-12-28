@@ -56,7 +56,7 @@ export function FollowedSchools({ followed, lead = false, onAskView = null, view
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <button type="button" className="pressBtn" data-testid="follow-confirm" disabled={answering}
               onClick={async () => { setAnswering(true); await confirmFollow(); setAnswering(false); }}
-              style={{ minHeight: px(T.floor.target), padding: "10px 18px", borderRadius: "999px", border: "none", background: T.light.action, color: T.light.ink,
+              style={{ minHeight: px(T.floor.target), padding: "10px 18px", borderRadius: "999px", border: "none", background: T.light.action, color: T.light.actionInk,
                 cursor: answering ? "not-allowed" : "pointer", opacity: answering ? 0.5 : 1, fontFamily: T.type.head, fontSize: "13px", fontWeight: 700 }}>
               {answering ? "Following…" : "Follow"}
             </button>

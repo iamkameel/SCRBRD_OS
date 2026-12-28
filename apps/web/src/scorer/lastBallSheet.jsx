@@ -168,7 +168,7 @@ function BallSheet({ inn, log, balls, k, room, older, newer, onClose, onEscape, 
             <Key key={id} face={face} testid={`last-ball-asks-${id}`} h="48px" pressed={asks === id} onClick={() => setAsks(id)}
               style={asks === id ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 700 } : {}}/>))}
           <Key face="Save" say={changed ? `Save: ${now}` : "Save: nothing is changed"} testid="last-ball-save" h="48px" disabled={!changed}
-            onClick={() => { if (!onPut(b.id, stroke, now)) setFailed(true); }} style={changed ? { background: D.grad, color: T.light.ink, border: "none", fontWeight: 700 } : { opacity: 0.45, cursor: "default" }}/>
+            onClick={() => { if (!onPut(b.id, stroke, now)) setFailed(true); }} style={changed ? { background: D.grad, color: T.light.actionInk, border: "none", fontWeight: 700 } : { opacity: 0.45, cursor: "default" }}/>
         </div>
       </> : <>
         <div className="last-view"><div className="one-wheel">

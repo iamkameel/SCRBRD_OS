@@ -48,7 +48,7 @@ function Act({ children, onClick, testId, tone = "primary", label }) {
     <button type="button" onClick={onClick} data-testid={testId} aria-label={label} className="pressBtn" style={{
       minHeight: "44px", minWidth: "44px", padding: "0 20px", borderRadius: T.radius.pill, boxSizing: "border-box",
       border: `1px solid ${primary ? "transparent" : T.line.strong}`,
-      background: primary ? T.light.cobalt : "transparent", color: primary ? T.light.ink : T.content.primary,
+      background: primary ? T.light.action : "transparent", color: primary ? T.light.actionInk : T.content.primary,
       fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, cursor: "pointer", alignSelf: "flex-start",
     }}>{children}</button>
   );

@@ -41,7 +41,7 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
         <button type="button" onClick={()=>onNav(home)} className="pressBtn" data-testid="rail-mark" aria-label="SCRBRD, home"
           style={{minWidth:px(T.floor.target),minHeight:px(T.floor.target),padding:0,display:"flex",alignItems:"center",justifyContent:"center",background:"none",border:"none",cursor:"pointer",flexShrink:0}}>
           {collapsed
-            ? <span aria-hidden="true" style={{width:"30px",height:"30px",borderRadius:D.md,background:D.gradMain,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"14px",flexShrink:0}}><Icon name="bat"/></span>
+            ? <span aria-hidden="true" style={{width:"30px",height:"30px",borderRadius:D.md,background:D.gradMain,color:T.light.actionInk,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"14px",flexShrink:0}}><Icon name="bat"/></span>
             : <img src={SCRBRD_LOGO} alt="" style={{height:"28px",objectFit:"contain",filter:"brightness(1.1)",flexShrink:0,maxWidth:"120px"}}/>
           }
         </button>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { refusedWords } from "@scrbrd/policy/words";
-import { D, T, inkOn } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { api, signedIn } from "../lib/api.js";
 import { ReadState } from "../ui/primitives.jsx";
@@ -65,7 +65,7 @@ const label = () => ({ display: "flex", flexDirection: "column", gap: "4px", fon
 const btn = (strong, tall = false, off = false) => ({
   minHeight: tall ? "56px" : "44px", padding: "0 18px", borderRadius: D.pill, cursor: off ? "not-allowed" : "pointer",
   fontFamily: D.head, fontSize: "14px", fontWeight: 700, opacity: off ? 0.55 : 1,
-  background: strong ? D.indigo : "transparent", color: strong ? inkOn(D.indigo) : D.textPrimary,
+  background: strong ? T.light.action : "transparent", color: strong ? T.light.actionInk : D.textPrimary,
   border: strong ? "none" : `1px solid ${D.borderMed}`,
 });
 

@@ -29,7 +29,7 @@ function Btn({ children, kind = "quiet", style, ...rest }) {
       style={{ minHeight: px(T.floor.target), padding: "10px 18px", borderRadius: "999px", boxSizing: "border-box",
         cursor: rest.disabled ? "not-allowed" : "pointer", opacity: rest.disabled ? 0.5 : 1,
         border: main ? "none" : `1px solid ${T.line.strong}`,
-        background: main ? T.light.action : "transparent", color: main ? T.light.ink : T.content.secondary,
+        background: main ? T.light.action : "transparent", color: main ? T.light.actionInk : T.content.secondary,
         fontFamily: FONT.head, fontSize: "13px", fontWeight: 700, ...style }}>{children}</button>
   );
 }

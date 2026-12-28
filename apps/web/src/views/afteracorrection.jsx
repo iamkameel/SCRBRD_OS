@@ -1,7 +1,7 @@
 import { NEEDED, isCovered, lockedAct, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
-import { D, inkOn, textOn } from "../design/tokens.js";
+import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { BORN_LINKS_NOTE, FOLLOWUP_MESSAGE, LIMITS_FOLLOW, followupWords } from "@scrbrd/policy/date-of-birth";
@@ -44,8 +44,8 @@ function Act({ tone, disabled, onClick, testid, children }) {
   return (
     <button type="button" className="pressBtn" disabled={disabled} onClick={onClick} data-testid={testid}
       style={{ minHeight: "44px", padding: "10px 16px", borderRadius: D.pill, cursor: disabled ? "not-allowed" : "pointer",
-               border: go ? "1px solid transparent" : `1px solid ${D.border}`, background: go ? D.indigo : D.surf1,
-               color: go ? inkOn(D.indigo) : D.textPrimary, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
+               border: go ? "1px solid transparent" : `1px solid ${D.border}`, background: go ? T.light.action : D.surf1,
+               color: go ? T.light.actionInk : D.textPrimary, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
                opacity: disabled ? 0.5 : 1 }}>
       {children}
     </button>

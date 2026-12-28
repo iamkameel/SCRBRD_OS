@@ -1,7 +1,7 @@
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
-import { D, inkOn, textOn } from "../design/tokens.js";
+import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { BIRTH_DATE_MESSAGE } from "@scrbrd/policy/date-of-birth";
@@ -74,7 +74,7 @@ function SchoolComingOfAge({ school }) {
               <button type="button" className="pressBtn" disabled={busy === r.playerId} onClick={() => confirm(r)}
                 data-testid="coming-of-age-confirm"
                 style={{ minHeight: "44px", padding: "10px 16px", borderRadius: D.pill, border: "1px solid transparent",
-                         background: D.indigo, color: inkOn(D.indigo), fontFamily: D.head, fontSize: "13px", fontWeight: 700,
+                         background: T.light.action, color: T.light.actionInk, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
                          cursor: busy === r.playerId ? "not-allowed" : "pointer", opacity: busy === r.playerId ? 0.5 : 1 }}>
                 {busy === r.playerId ? "Confirming…" : "Confirm his date"}
               </button>

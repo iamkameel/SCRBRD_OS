@@ -670,8 +670,8 @@ function AnalysisDashboard({inn,match,curIn,innings,events=null}){
             padding:"7px 16px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",border:"none",
             fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.07em",textTransform:"uppercase",
             background:activeView===id?D.grad:T.fill.field,
-            color:activeView===id?T.light.ink:D.textMuted,
-            boxShadow:activeView===id?"0 4px 16px "+D.indigo+"40":"none",
+            color:activeView===id?T.light.actionInk:D.textMuted,
+            boxShadow:activeView===id?`inset 0 0 0 1px ${T.light.actionEdge}`:"none",
             transition:"background-color .2s, border-color .2s, color .2s, box-shadow .2s, transform 150ms ease-out"}}>
             <Icon name={ic}/> {label}
           </button>

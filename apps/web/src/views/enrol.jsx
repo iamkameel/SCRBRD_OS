@@ -190,7 +190,7 @@ export function FormBtn({ children, variant = "primary", style, ...rest }) {
   return (
     <button className="pressBtn" {...rest} style={{ minHeight: "44px", padding: "10px 20px", borderRadius: D.pill,
       border: `1px solid ${primary ? "transparent" : D.border}`, background: primary ? D.gradMain : "transparent",
-      color: primary ? T.light.ink : D.textSecondary, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
+      color: primary ? T.light.actionInk : D.textSecondary, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
       letterSpacing: "0.02em", cursor: rest.disabled ? "not-allowed" : "pointer", opacity: rest.disabled ? 0.45 : 1, ...style }}>
       {children}
     </button>

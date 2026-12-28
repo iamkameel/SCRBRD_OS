@@ -74,7 +74,8 @@ const SectionHeader = ({ title, sub, actions, color=D.indigo }) => (
 const Btn = ({ children, onClick, variant="primary", size="md", disabled, ...rest }) => {
   const bg = variant==="primary"?D.gradMain:variant==="success"?D.gradLive:variant==="danger"?D.rose:variant==="ghost"?"transparent":D.surf3;
   const col = variant==="ghost"?D.textSecondary
-    : variant==="primary"||variant==="success"?T.light.ink
+    : variant==="primary"?T.light.actionInk
+    : variant==="success"?T.light.ink
     : variant==="danger"?inkOn(D.rose)
     : D.textPrimary;
   const pad = size==="sm"?"5px 12px":size==="lg"?"12px 24px":"8px 18px";
@@ -85,7 +86,7 @@ const Btn = ({ children, onClick, variant="primary", size="md", disabled, ...res
       minHeight:px(T.floor.target),padding:pad,borderRadius:D.pill,border:`1px solid ${variant==="ghost"?D.border:"transparent"}`,
       background:bg,color:col,cursor:disabled?"not-allowed":"pointer",fontFamily:D.head,
       fontSize:fs,fontWeight:700,letterSpacing:"0.04em",opacity:disabled?0.4:1,
-      boxShadow:variant==="primary"?`0 2px 12px ${D.indigo}33`:"none",
+      boxShadow:variant==="primary"?`inset 0 0 0 1px ${T.light.actionEdge}`:"none",
     }}>{children}</button>
   );
 };

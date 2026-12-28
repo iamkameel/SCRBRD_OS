@@ -29,7 +29,7 @@ const tap = (extra = {}) => ({
   border: `1px solid ${D.border}`, background: "transparent", color: D.textSecondary,
   fontFamily: D.body, fontSize: "12px", ...extra,
 });
-const primary = (off) => tap({ background: D.gradMain, color: T.light.ink, border: "1px solid transparent", fontWeight: 700, opacity: off ? 0.5 : 1 });
+const primary = (off) => tap({ background: D.gradMain, color: T.light.actionInk, border: "1px solid transparent", fontWeight: 700, opacity: off ? 0.5 : 1 });
 
 /** A session's plan, as one readable line each: "Throw-downs · 20 min". @param {any[]} lines */
 export function PlanList({ lines, other }) {

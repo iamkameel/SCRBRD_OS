@@ -104,7 +104,7 @@ function WagonWheel({ballLog=[],selSeg,onSel,onPlace,onPlacing,viewMode,onViewMo
             <button key={m} onClick={()=>onViewMode(m)} className="pressBtn" style={{
               minHeight:"44px",padding:"4px 15px",borderRadius:D.pill,border:"none",cursor:"pointer",
               background:viewMode===m?D.grad:"transparent",
-              color:viewMode===m?T.light.ink:D.textMuted,
+              color:viewMode===m?T.light.actionInk:D.textMuted,
               fontFamily:T.type.body,fontSize:"12px",fontWeight:700,letterSpacing:"0.04em",
               textTransform:"uppercase",transition:"background-color .25s, border-color .25s, color .25s, transform 150ms ease-out",
             }}>{m==="wagon"?"Wheel":"Heat"}</button>
