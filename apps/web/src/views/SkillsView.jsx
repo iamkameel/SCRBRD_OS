@@ -63,7 +63,7 @@ function AttributeRow({ group, attr, value, current, onChange }) {
           value={shown ?? SCALE_MIN}
           onChange={(e)=>onChange(Number(e.target.value))}
           aria-label={`${label}, 1 to 20`}
-          style={{width:"140px",accentColor:D.violet}}/>
+          style={{width:"140px",accentColor:T.brand.accentText}}/>
         <div style={{width:"26px",textAlign:"right",fontFamily:D.mono,fontSize:"14px",fontWeight:700,
                      color:value===""||value==null?D.textMuted:D.textPrimary}}>
           {value===""||value==null?"—":value}
@@ -318,8 +318,8 @@ function SkillsView({ role, child = null, onNav = null }) {
               return (
                 <button key={p.id} onClick={()=>setSelId(p.id)} className="pressBtn" style={{
                   padding:"10px 14px",display:"flex",alignItems:"center",gap:"9px",
-                  background:selPlayer.id===p.id?D.violet+"12":"transparent",
-                  border:`1px solid ${selPlayer.id===p.id?D.violet+"33":"transparent"}`,
+                  background:selPlayer.id===p.id?D.chosen:"transparent",
+                  border:`1px solid ${selPlayer.id===p.id?D.chosenEdge:"transparent"}`,
                   borderRadius:D.md,margin:"1px 5px",width:"calc(100% - 10px)",cursor:"pointer",
                 }}>
                   <Avatar name={p.name} size={32} color={selPlayer.id===p.id?D.violet:D.textMuted}/>

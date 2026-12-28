@@ -63,7 +63,7 @@ function useStyles() {
     area: { minHeight: "96px", fontFamily: T.type.body, fontSize: T.role.control.fontSize, lineHeight: 1.4, color: T.content.primary, background: T.surface.base,
             border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, padding: T.space.md, width: "100%", boxSizing: "border-box", resize: "vertical" },
     check: { display: "flex", alignItems: "center", gap: T.space.md, minHeight: "44px", fontFamily: T.type.body, fontSize: "15px", color: T.content.primary, cursor: "pointer" },
-    box: { width: "24px", height: "24px", flexShrink: 0, accentColor: T.brand.blue },
+    box: { width: "24px", height: "24px", flexShrink: 0, accentColor: T.brand.accentText },
     primary: { minHeight: "44px", padding: "0 18px", borderRadius: T.radius.pill, border: "none", cursor: "pointer",
                background: T.content.primary, color: inkOn(T.content.primary), fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 },
     secondary: { minHeight: "44px", padding: "0 18px", borderRadius: T.radius.pill, cursor: "pointer", background: "transparent",

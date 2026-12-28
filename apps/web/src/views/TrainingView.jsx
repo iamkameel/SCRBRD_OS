@@ -211,7 +211,7 @@ function TrainingView({ role }) {
                 <p style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5,marginBottom:"10px"}}>{d.desc}</p>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                   <Pill color={typeColor(d.category)}><Icon name="timer"/> {d.duration}min</Pill>
-                  {canEdit&&<button style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.sky}}>Add to session</button>}
+                  {canEdit&&<button style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:T.brand.accentText}}>Add to session</button>}
                 </div>
               </Card>
             ))}

@@ -218,6 +218,9 @@ const FLOODLIT = {
     // themes, near-black type on it, and in daylight a quiet darker edge, as
     // lime on a pale page has none of its own. Cobalt is for gradient type now.
     action:  "#b9f227", actionInk: "#0b0f0a", actionEdge: "rgba(185,242,39,0)",
+    // The one that is chosen: a tab, a chip, a row (the same say of Kameel's): a wash of the lime and its edge, the
+    // words in the page's own ink. Never blue or violet, whichever home it stands in.
+    chosen: "rgba(185,242,39,0.12)", chosenEdge: "rgba(185,242,39,0.55)",
     // Destructive, and the free-hit alert. Named so they can have a Daylight
     // value; they were two hand-written gradients. Critical was #f4374f into
     // #dc2626, on which white read at 3.81:1 and 4.83:1 (rendered, 4.37:1 on
@@ -364,6 +367,7 @@ const DAYLIGHT = {
     cobalt:  "linear-gradient(135deg,#2e5bd6,#0b6f69)",
     gold:    "linear-gradient(135deg,#8a5a00,#9a4f00)",
     action:  "#b9f227", actionInk: "#0b0f0a", actionEdge: "rgba(84,122,10,0.55)",
+    chosen: "rgba(185,242,39,0.34)", chosenEdge: "rgba(84,122,10,0.60)",
     critical: "linear-gradient(135deg,#b3122a,#8f0e22)",
     alert:    "linear-gradient(135deg,#9a4f00,#8a5a00)",
     ink:     "#ffffff",
@@ -685,6 +689,7 @@ const aliases = () => ({
 
   // ── Gradients ──
   grad:T.light.action, gradMain:T.light.action, gradGold:T.light.gold, gradLive:T.light.live,
+  actInk:T.light.actionInk, actEdge:T.light.actionEdge, chosen:T.light.chosen, chosenEdge:T.light.chosenEdge,
 
   // ── Radius ──
   sm:T.radius.sm, md:T.radius.md, lg:T.radius.lg, xl:T.radius.xl, xxl:T.radius.xxl, pill:T.radius.pill,

@@ -292,13 +292,13 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           )}
           {!liveOnly && !ended && !waiting && (
             <button type="button" className="pressBtn" data-testid="login-across" onClick={() => { setAsNew(!isNew); title.current?.focus(); }}
-              style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.blueText}}>
+              style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.accentText}}>
               {isNew ? "Have an account? Log in" : "No account yet? Sign up"}
             </button>
           )}
           {onBack&&(
             <button onClick={onBack} className="pressBtn" data-testid="login-back-to-pad"
-              style={{marginTop:"10px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.brand.blueText}}>
+              style={{marginTop:"10px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.brand.accentText}}>
               ‹ Back to scoring
             </button>
           )}

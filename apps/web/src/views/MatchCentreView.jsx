@@ -383,8 +383,8 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
       <div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
         {FILTERS.map(({key:f,label})=>(
           <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} aria-pressed={filter===f&&!teamFilter} className="pressBtn" style={{minHeight:"44px",
-            padding:"5px 14px",borderRadius:D.pill,border:`1px solid ${filter===f&&!teamFilter?D.indigo+"55":D.border}`,
-            background:filter===f&&!teamFilter?D.indigo+"18":"transparent",cursor:"pointer",
+            padding:"5px 14px",borderRadius:D.pill,border:`1px solid ${filter===f&&!teamFilter?D.chosenEdge:D.border}`,
+            background:filter===f&&!teamFilter?D.chosen:"transparent",cursor:"pointer",
             fontFamily:D.body,fontSize:"12px",fontWeight:filter===f?600:400,
             color:filter===f?D.textPrimary:D.textMuted,
           }}>{label}</button>

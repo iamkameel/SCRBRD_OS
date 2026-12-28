@@ -61,7 +61,7 @@ function Go({ children, onClick, testid }) {
     <button type="button" onClick={onClick} data-testid={testid} className="pressBtn"
       style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "6px 16px", minHeight: "44px", boxSizing: "border-box",
         borderRadius: D.pill, border: `1px solid ${D.border}`, background: "transparent", cursor: "pointer",
-        fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.indigoText }}>
+        fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.textPrimary }}>
       {children}
     </button>
   );
@@ -342,7 +342,7 @@ function Pill({ children, onClick, testid, busy = false }) {
     <button type="button" onClick={onClick} data-testid={testid} className="pressBtn" disabled={busy} aria-busy={busy || undefined}
       style={{ display: "inline-flex", alignItems: "center", padding: "6px 16px", minHeight: "44px", boxSizing: "border-box",
         borderRadius: D.pill, border: `1px solid ${D.border}`, background: "transparent", cursor: busy ? "default" : "pointer",
-        fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.indigoText }}>
+        fontFamily: D.body, fontSize: "12px", fontWeight: 600, color: D.textPrimary }}>
       {children}
     </button>
   );

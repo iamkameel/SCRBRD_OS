@@ -522,8 +522,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
         <button key={c2} type="button" onClick={()=>{setCat(c2);setSelId(null);}} className="pressBtn" data-testid={`profiles-cat-${c2}`} aria-pressed={cat===c2} style={{
           // §3.5: 44px to tap (T.floor.target).
           flex:"1 1 64px",minHeight:px(T.floor.target),minWidth:px(T.floor.target),padding:"0 6px",borderRadius:D.md,cursor:"pointer",
-          border:`1px solid ${cat===c2?D.violet+"55":D.border}`,background:cat===c2?D.violet+"14":"transparent",
-          fontFamily:D.body,fontSize:"12px",fontWeight:cat===c2?600:400,color:cat===c2?D.violetText:D.textMuted,
+          border:`1px solid ${cat===c2?D.chosenEdge:D.border}`,background:cat===c2?D.chosen:"transparent",
+          fontFamily:D.body,fontSize:"12px",fontWeight:cat===c2?600:400,color:cat===c2?D.textPrimary:D.textMuted,
         }}>{label}</button>
       ))}
     </div>
@@ -572,7 +572,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                       {g.players.filter(p=>p.team===team).map(p=>(
                         <button key={p.id} onClick={()=>handleSelect(p.id,"players")} className="pressBtn" data-testid={`roster-player-${p.id}`} style={{
                           width:"100%",padding:"7px 10px",borderRadius:D.md,cursor:"pointer",textAlign:"left",marginBottom:"2px",
-                          border:`1px solid ${selId===p.id?D.violet+"55":D.border}`,background:selId===p.id?D.violet+"10":D.surf1,
+                          border:`1px solid ${selId===p.id?D.chosenEdge:D.border}`,background:selId===p.id?D.chosen:D.surf1,
                         }}>
                           <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
                             <div style={{position:"relative",flexShrink:0}}>

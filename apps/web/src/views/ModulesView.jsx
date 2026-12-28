@@ -236,8 +236,8 @@ function ModulesView({ role }) {
           {schools.map((s) => (
             <button key={s.id} onClick={() => setSchoolId(s.id)} className="pressBtn"
               style={{ padding: "6px 13px", borderRadius: D.pill, cursor: "pointer",
-                background: schoolId === s.id ? D.indigo + "1c" : D.surf1,
-                border: `1px solid ${schoolId === s.id ? D.indigo + "55" : D.border}`,
+                background: schoolId === s.id ? D.chosen : D.surf1,
+                border: `1px solid ${schoolId === s.id ? D.chosenEdge : D.border}`,
                 fontFamily: D.body, fontSize: "12px",
                 color: schoolId === s.id ? D.textPrimary : D.textSecondary }}>
               {s.name}
@@ -428,7 +428,7 @@ function HideFromPerson({ module, role, schoolId, onClose, onDone }) {
             style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
               width: "100%", padding: "9px 12px", cursor: "pointer", textAlign: "left",
               borderTop: i === 0 ? "none" : `1px solid ${D.border}`,
-              background: sel === u.id ? D.indigo + "14" : "transparent", border: "none" }}>
+              background: sel === u.id ? D.chosen : "transparent", border: "none" }}>
             <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textPrimary }}>{u.name}</span>
             <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>{u.role}</span>
           </button>

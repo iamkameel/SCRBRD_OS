@@ -73,9 +73,9 @@ function AnalyticsView({ role }) {
         <div role="group" aria-label="Team" data-testid="analytics-teams" style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
           {teams.map(t=>(
             <button key={t} onClick={()=>setChosenTeam(t)} className="pressBtn" aria-pressed={teamFilter===t} data-testid={`analytics-team-${t}`} style={{
-              minHeight:"44px",padding:"6px 16px",borderRadius:D.pill,border:`1px solid ${teamFilter===t?D.sky+"55":D.border}`,
-              background:teamFilter===t?D.sky+"14":"transparent",cursor:"pointer",
-              fontFamily:D.head,fontSize:"12px",fontWeight:700,color:teamFilter===t?D.sky:D.textMuted,
+              minHeight:"44px",padding:"6px 16px",borderRadius:D.pill,border:`1px solid ${teamFilter===t?D.chosenEdge:D.border}`,
+              background:teamFilter===t?D.chosen:"transparent",cursor:"pointer",
+              fontFamily:D.head,fontSize:"12px",fontWeight:700,color:teamFilter===t?D.textPrimary:D.textMuted,
             }}>{t}</button>
           ))}
         </div>
@@ -83,8 +83,8 @@ function AnalyticsView({ role }) {
           {["performance","phases","h2h","matchups","compare","table"].map(v=>(
             <button key={v} onClick={()=>setSubView(v)} className="pressBtn" aria-pressed={subView===v} data-testid={`analytics-view-${v}`} style={{
               minHeight:"44px",padding:"6px 14px",borderRadius:D.pill,cursor:"pointer",
-              border:`1px solid ${subView===v?D.indigo+"55":D.border}`,
-              background:subView===v?D.indigo+"14":"transparent",
+              border:`1px solid ${subView===v?D.chosenEdge:D.border}`,
+              background:subView===v?D.chosen:"transparent",
               fontFamily:D.body,fontSize:"12px",fontWeight:subView===v?600:400,
               color:subView===v?D.textPrimary:D.textMuted,textTransform:"capitalize",
             }}>{v==="h2h"?"Head-to-Head":v==="matchups"?"Match-ups":v.charAt(0).toUpperCase()+v.slice(1)}</button>
@@ -391,13 +391,13 @@ function Matchups({ role }) {
       {batters.length>1&&(
         <div style={{display:"flex",gap:"5px",flexWrap:"wrap"}} role="group" aria-label="Whose match-ups">
           <button type="button" onClick={()=>setBatter("")} aria-pressed={batter===""} className="pressBtn"
-            style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${batter===""?D.sky:D.border}`,
-                    background:"transparent",fontFamily:D.mono,fontSize:"12px",color:batter===""?D.textPrimary:D.textMuted}}>Everyone</button>
+            style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${batter===""?D.chosenEdge:D.border}`,
+                    background:batter===""?D.chosen:"transparent",fontFamily:D.mono,fontSize:"12px",color:batter===""?D.textPrimary:D.textMuted}}>Everyone</button>
           {batters.map(([id,name])=>(
             <button key={id} type="button" onClick={()=>setBatter(id)} aria-pressed={batter===id} className="pressBtn"
               data-testid={`matchup-batter-${id}`}
-              style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${batter===id?D.sky:D.border}`,
-                      background:"transparent",fontFamily:D.mono,fontSize:"12px",color:batter===id?D.textPrimary:D.textMuted}}>{name}</button>
+              style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",border:`1px solid ${batter===id?D.chosenEdge:D.border}`,
+                      background:batter===id?D.chosen:"transparent",fontFamily:D.mono,fontSize:"12px",color:batter===id?D.textPrimary:D.textMuted}}>{name}</button>
           ))}
         </div>
       )}
@@ -528,7 +528,7 @@ function Phases({ role }) {
           <button key={m.id} type="button" onClick={()=>setMatchId(m.id)} aria-pressed={chosen===m.id}
             className="pressBtn" data-testid={`phases-match-${m.id}`}
             style={{padding:"4px 12px",borderRadius:D.pill,cursor:"pointer",
-                    border:`1px solid ${chosen===m.id?D.sky:D.border}`,background:"transparent",
+                    border:`1px solid ${chosen===m.id?D.chosenEdge:D.border}`,background:chosen===m.id?D.chosen:"transparent",
                     fontFamily:D.mono,fontSize:"12px",color:chosen===m.id?D.textPrimary:D.textMuted}}>
             {otherSideOf(m) ?? sidesOf(m).away.full} · {humanDay(m.date)}
           </button>

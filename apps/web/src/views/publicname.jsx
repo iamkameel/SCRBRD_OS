@@ -149,8 +149,8 @@ export function DBtn({ children, onClick, disabled, testid, quiet = false, type 
   return (
     <button type={type} className="pressBtn" disabled={disabled} onClick={onClick} data-testid={testid}
       style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: disabled ? "not-allowed" : "pointer",
-        background: quiet ? "transparent" : D.sky, border: `1px solid ${quiet ? D.border : "transparent"}`,
-        color: quiet ? D.textPrimary : inkOn(D.sky), fontFamily: D.head, fontSize: "12px", fontWeight: 700,
+        background: quiet ? "transparent" : D.gradMain, border: `1px solid ${quiet ? D.border : D.actEdge}`,
+        color: quiet ? D.textPrimary : D.actInk, fontFamily: D.head, fontSize: "12px", fontWeight: 700,
         opacity: disabled ? 0.45 : 1, marginTop: "8px" }}>{children}</button>
   );
 }

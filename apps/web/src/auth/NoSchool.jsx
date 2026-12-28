@@ -85,7 +85,7 @@ function Choice({ on, title, hint, onClick, ...rest }) {
     <button type="button" className="pressBtn" aria-pressed={on} onClick={onClick} {...rest}
       style={{ display: "block", width: "100%", textAlign: "left", minHeight: px(T.floor.target), padding: "12px 14px", marginBottom: "8px",
         borderRadius: "12px", cursor: "pointer", boxSizing: "border-box",
-        border: `1px solid ${on ? T.brand.blueText : T.line.normal}`, background: on ? clr(T.brand.blue, 0.16) : T.fill.field }}>
+        border: `1px solid ${on ? T.light.chosenEdge : T.line.normal}`, background: on ? T.light.chosen : T.fill.field }}>
       <span style={{ display: "block", fontFamily: FONT.head, fontSize: "14px", fontWeight: 700, color: T.content.primary }}>{title}</span>
       {hint && <span style={{ display: "block", ...text(13, T.content.secondary), marginTop: "2px" }}>{hint}</span>}
     </button>
