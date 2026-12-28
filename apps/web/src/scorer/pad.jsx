@@ -353,7 +353,7 @@ export const STEP = Object.freeze({ SHOT: 1, FIELD: 2, RUNS: 3 });
 function StepStrip({ step, values, family = null, onStep, pro }) {
   const key = (now) => ({ minHeight: px(T.floor.target), minWidth: 0, padding: "2px 6px", borderRadius: T.radius.md, cursor: "pointer", overflow: "hidden",
     fontFamily: T.type.body, lineHeight: 1.2, textAlign: "center",
-    background: now ? T.content.primary : "transparent", color: now ? T.surface.canvas : T.content.primary, border: `1px solid ${now ? T.content.primary : T.line.normal}` });
+    background: now ? T.light.action : "transparent", color: now ? T.light.actionInk : T.content.primary, border: `1px solid ${now ? T.light.actionEdge : T.line.normal}` });
   return (
     <div className="step-strip" data-testid="pad-steps" style={{ gridTemplateColumns: `repeat(3,minmax(0,1fr))${pro ? " 50px 50px" : ""}` }}>
       {["Shot", "Field", "Runs"].map((name, k) => {
@@ -365,7 +365,7 @@ function StepStrip({ step, values, family = null, onStep, pro }) {
             aria-label={`Step ${n} of 3, ${name}${said ? `: ${said}. Change it` : now ? "" : ": go to it"}`} style={{ ...key(now), ...worn }}>
             {said && !now
               ? <span data-testid={`step-${n}-value`} className="step-value">{said}</span>
-              : <span style={{ fontSize: "16px", fontWeight: now ? 700 : 500, color: now ? T.surface.canvas : T.content.secondary }}>{name}</span>}
+              : <span style={{ fontSize: "16px", fontWeight: now ? 700 : 500, color: now ? T.light.actionInk : T.content.secondary }}>{name}</span>}
           </button>
         );
       })}
@@ -468,7 +468,7 @@ export function FieldStep({ inn, area, onArea, met, onMet, ball = null, may = nu
         </div>
         <div className="field-side" role="group" aria-label="Not off the bat, or nowhere">{side(["beat", "body"])}
           {onArea && <Key face={<span className="shot-word">Didn’t travel</span>} testid="area-none" pressed={area === NOWHERE} say="Didn’t travel: it stopped where he played it" onClick={() => onArea(NOWHERE)}
-            style={{ fontSize: "14px", lineHeight: 1.15, padding: 0, minWidth: 0, ...(area === NOWHERE ? { background: T.content.primary, color: T.surface.canvas, fontWeight: 700 } : {}) }}/>}
+            style={{ fontSize: "14px", lineHeight: 1.15, padding: 0, minWidth: 0, ...(area === NOWHERE ? { background: T.light.action, color: T.light.actionInk, fontWeight: 700 } : {}) }}/>}
         </div>
       </div>
     </div>
@@ -530,7 +530,7 @@ function RunKeys({ onRun, onWicket, five = false, note = null }) {
 // ── An extra's second tap: the runs (SCRBRD-100 item 3) ─────────
 
 const segment = (on) => ({ minHeight: px(T.floor.target), padding: `0 ${T.space.xs}`, fontSize: "16px",
-  ...(on ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}`, fontWeight: 600 } : {}) });
+  ...(on ? { background: T.light.action, color: T.light.actionInk, border: `1px solid ${T.light.actionEdge}`, fontWeight: 600 } : {}) });
 
 /**
  * The runs of the extra whose kind was just tapped, in the pad's own space:
@@ -630,7 +630,7 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
               aria-label={`${runsWords(kind, n)}${isNb && nbNotBoundary(nb, n) ? ", not a boundary" : ""}${wicket ? ", then the wicket" : likely ? " (the usual)" : ""}`}
               className="pressBtn os-state" onClick={() => onRuns(n, nb, wicket)}
               style={{ ...keyBase("56px"), ...T.role.figure.md, fontSize: "24px",
-                ...(likely ? { background: T.content.primary, color: T.surface.canvas, border: `2px solid ${T.content.primary}` } : {}) }}>
+                ...(likely ? { background: T.light.action, color: T.light.actionInk, border: `2px solid ${T.light.actionEdge}` } : {}) }}>
               {/* The wide is one already: a bare 1 reads as the wide itself. */}
               {kind === "Wd" ? `+${n}` : n}
             </button>

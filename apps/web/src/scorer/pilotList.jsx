@@ -116,7 +116,7 @@ export function PilotList({ onBack, onResume }) {
             </div>
           ) : (
             <Row>
-              <button type="button" className="pressBtn" style={{ ...S.secondary(), background: T.content.primary, color: T.surface.base, border: "none" }}
+              <button type="button" className="pressBtn" style={{ ...S.secondary(), background: T.light.action, color: T.light.actionInk, border: "none" }}
                 data-testid="pilot-resume-row" onClick={() => onResume(r.id)}>{r.complete ? "Open" : "Resume"}</button>
               <button type="button" className="pressBtn" style={S.danger()} data-testid="pilot-delete" onClick={() => { setSaid(""); setAsk(r.id); }}>Delete</button>
             </Row>

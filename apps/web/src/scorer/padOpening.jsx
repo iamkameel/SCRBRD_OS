@@ -49,7 +49,7 @@ const button = (primary) => ({
   minHeight: px(T.floor.target), minWidth: px(T.floor.target), padding: `0 ${T.space.lg}`, borderRadius: T.radius.md,
   cursor: "pointer", fontFamily: T.type.body, fontSize: "16px", fontWeight: 600,
   ...(primary
-    ? { background: T.content.primary, color: T.surface.canvas, border: `1px solid ${T.content.primary}` }
+    ? { background: T.light.action, color: T.light.actionInk, border: `1px solid ${T.light.actionEdge}` }
     : { background: "transparent", color: T.content.primary, border: `1px solid ${T.line.strong}` }),
 });
 

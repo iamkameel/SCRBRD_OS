@@ -29,7 +29,7 @@ const S = {
   body: () => ({ fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.45, color: T.content.secondary, margin: 0 }),
   primary: (ok = true) => ({
     width: "100%", minHeight: "48px", borderRadius: T.radius.md, cursor: ok ? "pointer" : "not-allowed", opacity: ok ? 1 : 0.5,
-    border: "none", background: T.content.primary, color: T.surface.base, fontFamily: T.type.body, fontSize: "16px", fontWeight: 700,
+    border: "none", background: T.light.action, color: T.light.actionInk, fontFamily: T.type.body, fontSize: "16px", fontWeight: 700,
     padding: `0 ${T.space.md}`, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.3,
   }),
   secondary: () => ({
@@ -70,9 +70,9 @@ export function SetupSteps({ at, onGo }) {
             <span aria-hidden="true" style={{
               width: "24px", height: "24px", borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
               ...T.role.figure.sm, fontSize: "12px",
-              background: i === at ? T.content.primary : i < at ? T.surface.overlay : "transparent",
-              color: i === at ? T.surface.base : i < at ? T.content.primary : T.content.secondary,
-              border: `1px solid ${i <= at ? T.content.primary : T.line.strong}`,
+              background: i === at ? T.light.action : i < at ? T.surface.overlay : "transparent",
+              color: i === at ? T.light.actionInk : i < at ? T.content.primary : T.content.secondary,
+              border: `1px solid ${i === at ? T.light.actionEdge : i < at ? T.content.primary : T.line.strong}`,
             }}>{i + 1}</span>
             <span style={{ fontFamily: T.type.body, fontSize: "13px", fontWeight: i === at ? 700 : 500, color: i === at ? T.content.primary : T.content.secondary }}>{s}</span>
           </button>

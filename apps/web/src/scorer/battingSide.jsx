@@ -11,8 +11,8 @@ import { notBeenIn } from "./umpiresOver.js";
  */
 const key = (/** @type {boolean} */ strong) => ({
   width: "100%", minHeight: "48px", padding: "10px 12px", borderRadius: T.radius.md, cursor: "pointer", textAlign: /** @type {const} */ ("left"),
-  border: `1px solid ${strong ? T.content.primary : T.line.normal}`, background: strong ? T.content.primary : "transparent",
-  color: strong ? T.surface.canvas : T.content.primary, fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, lineHeight: 1.35,
+  border: `1px solid ${strong ? T.light.actionEdge : T.line.normal}`, background: strong ? T.light.action : "transparent",
+  color: strong ? T.light.actionInk : T.content.primary, fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, lineHeight: 1.35,
 });
 const smallOf = () => ({ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, margin: 0 });
 
