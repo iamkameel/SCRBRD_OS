@@ -5,7 +5,8 @@ import { D, T, textOn } from "../design/tokens.js";
 import { ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { SegmentedControl } from "../ui/data.jsx";
 import { readLive, useLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
@@ -519,15 +520,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   };
   return (
     <div className="os-page">
-      <SectionHeader title="Squad" color={D.sky}
-        actions={side&&(
-          // The side's name leads to its page (§3.5: "one page, from any side's name"): results and season.
-          <button type="button" onClick={()=>onOpenTeam(side, team)} className="pressBtn os-state" data-testid="squad-team-page"
-            style={{minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,border:`1px solid ${T.line.strong}`,background:"transparent",cursor:"pointer",
-              ...T.role.control,fontWeight:600,color:T.content.primary}}>
-            {team} team page <span aria-hidden="true">›</span>
-          </button>
-        )}/>
+      {/* The side's name, and the way to its page (§3.5: "one page, from any side's name"): results and season. */}
+      <PageBand picture="team" title={team ? teamLabel(team) : "Squad"}
+        line={team&&!sideEmpty&&!leadOn&&!match ? <span data-testid="squad-no-fixture">No match yet</span> : null}
+        action={side&&<Btn onClick={()=>onOpenTeam(side, team)} data-testid="squad-team-page">Team page <span aria-hidden="true">›</span></Btn>}/>
       <div style={{display:"grid",gap:T.space.lg}}>
         {/* The school's sides, his own first, each with its season's record and its live match (Stitch slice 30). */}
         {signedIn()&&onOpenTeam&&loadSchool&&<SidesList key={loadSchool} role={role} school={loadSchool} players={PLAYERS} held={mine} onOpenTeam={onOpenTeam}/>}
@@ -558,7 +554,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               ? <SideWithFixture key={`${team}:${match.id}`} role={role} match={match} upcoming={upcoming} onPickFixture={setPickedFixture}
                   team={team} players={players} mayPick={mayPick} onPickSide={pickSide} mayAnswer={mayAnswer} offline={!online}
                   rowProps={rowProps} addButton={addButton}/>
-              : <SideWithoutFixture key={team} players={players} rowProps={rowProps} addButton={addButton} noFixture={!match}/>)}
+              : <SideWithoutFixture key={team} players={players} rowProps={rowProps} addButton={addButton} noFixture={false}/>)}
             {loadOn&&sideLoad.failed&&!sideLoad.rows&&(
               <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
                 <p data-testid="squad-load-failed" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The week's load did not load.</p>

@@ -1,0 +1,32 @@
+/**
+ * The top of Matches, Team and Training (ui/pageBand.jsx): a name, a line, one main button and a picture that says
+ * nothing a person needs, so a screen reader passes it by. And never on a screen that is read, not looked at.
+ */
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PageBand } from "../src/ui/pageBand.jsx";
+
+let pass = 0, fail = 0;
+const ok = (name, cond, got) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, got ?? ""); } };
+const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+
+for (const [picture, view] of [["matches", "MatchCentreView"], ["team", "SquadView"], ["training", "TrainingView"]]) {
+  const html = renderToStaticMarkup(h(PageBand, { title: "A page", picture, line: "Today 14:30", action: h("button", null, "Go") }));
+  ok(`${picture}: the name is the page's heading, once`, (html.match(/<h2/g) ?? []).length === 1 && />A page<\/h2>/.test(html));
+  ok(`${picture}: its line and its button`, /Today 14:30/.test(html) && /<button>Go<\/button>/.test(html));
+  ok(`${picture}: the picture is decoration (alt="") with its size said, so nothing jumps`, /<img[^>]* alt=""[^>]*width="\d+" height="\d+"/.test(html), html);
+  const file = new URL(`../src/assets/pictures/${picture}.webp`, import.meta.url);
+  ok(`${picture}: the file is there, and light (under 50 KB)`, existsSync(file) && statSync(file).size < 50 * 1024);
+  ok(`${picture}: ${view} draws it`, new RegExp(`<PageBand picture="${picture}"`).test(src(`views/${view}.jsx`)));
+}
+ok("no line, no empty paragraph", !/<p/.test(renderToStaticMarkup(h(PageBand, { title: "A page", picture: "team" }))));
+
+const files = (/** @type {string} */ dir) => readdirSync(new URL(`../src/${dir}`, import.meta.url), { recursive: true })
+  .map((f) => `${dir}/${f}`).filter((f) => f.endsWith(".jsx"));
+const drawn = [...files("views"), ...files("scorer")].filter((f) => /<PageBand/.test(src(f))).sort();
+ok("on those three pages and no other: never the pad, a live score, an injury, a discipline or a safeguarding screen",
+  drawn.join() === "views/MatchCentreView.jsx,views/SquadView.jsx,views/TrainingView.jsx", drawn);
+
+console.log(`\nPAGE BAND: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
