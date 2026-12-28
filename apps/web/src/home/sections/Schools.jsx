@@ -1,19 +1,18 @@
 import { T, clr } from "../../design/tokens.js";
-import { LinkButton, Section, homeBody, signUpHref } from "./shared.jsx";
+import { LinkButton, Section, homeBody } from "./shared.jsx";
 
 /**
- * Bring SCRBRD to your school (SCRBRD-142 §5.4, D11): straight after the
- * film (Kameel, 28 Dec 2026). A few sentences, the privacy promise, the way to
- * sign up and on to the ask that adds a school (auth/schoolAsk.jsx), and a
- * mailto as the quiet second. Nothing is collected by the page.
+ * Bring SCRBRD to your school (SCRBRD-142 §5.4, D11): three sentences, the
+ * privacy promise in one line, the way to add a school (sign up, then the ask
+ * in auth/schoolAsk.jsx), and a mailto. Nothing is collected by the page.
  *
  * Props
- *   appHref  the app; the button adds ?door=school. Default "/app".
+ *   appHref  the app; "Sign up your school" adds ?door=school. Default "/app".
  *   email  the address a school writes to (A8: Kameel names it; not a
- *          personal one). Without it the section keeps its words and its button,
- *          and shows no email link rather than one to nowhere.
+ *          personal one). Without it the section shows no email link,
+ *          rather than a link to nowhere.
  */
-const PILOT = "This season SCRBRD is in a pilot with KwaZulu-Natal schools. We are looking for more schools that want to try it at the ground and in the pavilion. Sign up, then tell us your school's name and town. A person at SCRBRD reads every request and answers it.";
+const PILOT = "This season SCRBRD is in a pilot with KwaZulu-Natal schools. We are looking for more schools that want to try it at the ground and in the pavilion. Write to us and say what your school would like to see.";
 const PROMISE = "Nothing about a child is public unless a parent agrees. This page collects nothing; writing to us is an email.";
 const SUBJECT = "Bring SCRBRD to our school";
 
@@ -29,7 +28,7 @@ export function Schools({ appHref = "/app", email }) {
         <p style={p}>{PILOT}</p>
         <p style={{ ...p, margin: `${T.space.md} 0 ${T.space.xl}` }}>{PROMISE}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
-          <LinkButton href={signUpHref(appHref, "school")} testId="home-schools-signup" solid signup>Sign up your school</LinkButton>
+          <LinkButton href={`${appHref}?door=school`} testId="home-schools-signup" solid>Sign up your school</LinkButton>
           {href && <LinkButton href={href} testId="home-schools-mail">Write to us</LinkButton>}
         </div>
       </div>

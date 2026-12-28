@@ -220,8 +220,8 @@ try {
   }
   await v.ctx.close();
 
-  group("4a. Sign up: in view, reached in one tap, and following the reader down a phone (Kameel, 28 Dec 2026)");
-  for (const [width, height] of [[320, 640], [390, 844], [1366, 768]]) {
+  group("4a. Sign up: in view and reached in one tap (Kameel, 28 Dec 2026), and nothing of the film moved for it");
+  for (const [width, height] of [[320, 640], [360, 740], [390, 844], [1366, 768]]) {
     const w = await visitor();
     await w.page.setViewportSize({ width, height });
     await w.page.goto(`${BASE}/`, { waitUntil: "networkidle" });
@@ -232,36 +232,20 @@ try {
       const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 43.5 && el.scrollWidth <= el.clientWidth + 1 && !!at && el.contains(at);
     }).catch(() => false);
-    ok(`${width}: Sign up and Log in are both whole in the header, and the hero's Sign up is in view without scrolling`,
-       (await shown("home-signup")) && (await shown("home-login")) && (await shown("home-cta-signup")));
+    ok(`${width}: Sign up and Log in are both whole in the header, in view without scrolling`, (await shown("home-signup")) && (await shown("home-login")));
     ok(`${width}: the header's parts do not overlap`, await w.page.evaluate(() => {
-      const xs = [...document.querySelectorAll("header .h-logo, header .h-ways > a")].map((e) => e.getBoundingClientRect()).sort((a, b) => a.x - b.x);
+      const xs = [...document.querySelectorAll("header .h-logo, header .ov, header .h-ways > a")].map((e) => e.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.x - b.x);
       return xs.length >= 3 && xs.every((r, i) => i === 0 || r.left >= xs[i - 1].right);
     }));
-    ok(`${width}: the schools section comes before what SCRBRD does`, await w.page.evaluate(() => {
-      const s = document.getElementById("home-schools"), t = document.getElementById("home-tiles");
-      return !!s && !!t && !!(s.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
+    ok(`${width}: the hero's Sign up shares Skip the film's row, so it adds no height to the film`, await w.page.evaluate(() => {
+      const a = document.querySelector('[data-testid="home-cta-signup"]')?.getBoundingClientRect(), b = document.querySelector('[data-testid="home-skip-film"]')?.getBoundingClientRect();
+      return !!a && !!b && Math.abs(a.y - b.y) < 1 && Math.abs(a.height - b.height) < 1;
     }));
-    const barOn = async () => { await w.page.waitForTimeout(500); return id("home-bar-signup").evaluate((el) => getComputedStyle(el).visibility === "visible" && el.getClientRects().length > 0); };
-    const to = (/** @type {string} */ sel) => w.page.evaluate((s) => document.querySelector(s)?.scrollIntoView({ block: "center", behavior: "instant" }), sel);
-    ok(`${width}: no bar while the hero's Sign up is there`, !(await barOn()));
-    await to('[data-shot="3"]');
-    if (width < 768) {
-      ok(`${width}: past it, the bar's Sign up is there to tap`, (await barOn()) && (await shown("home-bar-signup")));
-      await to('[data-testid="home-schools-signup"]'); ok(`${width}: gone beside the schools' Sign up`, !(await barOn()));
-      await to("#home-tiles"); ok(`${width}: back over the feature list`, await barOn());
-      await w.page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-      ok(`${width}: gone at the end, off the privacy link and the analytics line`, !(await barOn()) && (await shown("analytics-consent")));
-      await w.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" })); ok(`${width}: and gone back at the top`, !(await barOn()));
-    } else ok(`${width}: a wide screen has no bar`, !(await barOn()));
-    if (width === 390) {
-      await to('[data-shot="3"]'); await barOn();
-      await id("home-bar-signup").click({ timeout: 4000 });
-    } else await id(width === 320 ? "home-signup" : "home-cta-signup").click({ timeout: 4000 });
+    await id(width === 390 ? "home-cta-signup" : "home-signup").click({ timeout: 4000 });
     await w.page.waitForSelector('[data-testid="login-title"]', { timeout: 8000 }).catch(() => {});
     ok(`${width}: Sign up reaches the sign-up page`, /\/app\?door=signup$/.test(w.page.url()) && (await id("login-title").innerText().catch(() => "")) === "Sign up to SCRBRD", w.page.url());
     await id("login-across").click({ timeout: 4000 });
-    ok(`${width}: ...with a way across to Log in, the same page`, (await id("login-title").innerText()) === "Sign in to SCRBRD" && (await w.page.locator("#login-email").count()) === 1);
+    ok(`${width}: ...with a way across to Log in, on the same page`, (await id("login-title").innerText()) === "Sign in to SCRBRD" && (await w.page.locator("#login-email").count()) === 1);
     ok(`${width}: no console errors`, w.errors.length === 0, w.errors.join(" | "));
     await w.ctx.close();
   }

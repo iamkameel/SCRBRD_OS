@@ -69,23 +69,19 @@ const btn = () => ({
 /**
  * A link drawn as a button: `solid` is the one call to action, the default
  * the quieter one. `tone="night"` is the quiet one on the film, which is
- * night in both themes, so it does not take the theme's ink. `signup` marks a
- * way to sign up that is part of the page: the phone's bar steps aside for it.
+ * night in both themes, so it does not take the theme's ink; `tone="lime"` is
+ * the bright one there, as the hero's lead door is.
  */
-export function LinkButton({ href, solid, children, testId, rel, tone, signup = false }) {
+export function LinkButton({ href, solid, children, testId, rel, tone }) {
   const style = solid
     ? { ...btn(), background: T.light.action, border: "none", color: T.light.ink, boxShadow: `0 4px 20px ${clr(T.brand.blue, 0.4)}` }
+    : tone === "lime"
+      ? { ...btn(), background: "#b9f227", border: "none", color: "#0b0f0a" }
     : tone === "night"
       ? { ...btn(), background: "rgba(5,8,13,0.5)", border: "1px solid rgba(255,255,255,0.32)", color: "#f4f6f3" }
       : { ...btn(), background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.secondary };
-  return <a href={href} rel={rel} data-testid={testId} data-signup={signup || undefined} className="pressBtn" style={style}>{children}</a>;
+  return <a href={href} rel={rel} data-testid={testId} className="pressBtn" style={style}>{children}</a>;
 }
-
-/**
- * Where a way in goes: the app's one sign-in page, headed for a new person,
- * with the door they came through kept for after it (App.jsx DOORS).
- */
-export const signUpHref = (appHref = "/app", door = "signup") => `${appHref}?door=${door}`;
 
 /** A plain text link, 44px tall so it can be tapped. */
 export const textLink = () => ({

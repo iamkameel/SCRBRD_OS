@@ -290,7 +290,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
                 : "New here? Ask your school office for a sign-in code."}
             </p>
           )}
-          {live === true && !liveOnly && !ended && !waiting && (
+          {!liveOnly && !ended && !waiting && (
             <button type="button" className="pressBtn" data-testid="login-across" onClick={() => { setAsNew(!isNew); title.current?.focus(); }}
               style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.blueText}}>
               {isNew ? "Have an account? Log in" : "No account yet? Sign up"}

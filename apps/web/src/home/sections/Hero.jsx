@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { LinkButton, signUpHref } from "./shared.jsx";
+import { LinkButton } from "./shared.jsx";
 
 /**
  * The hero, which is the film of one delivery (SCRBRD-142 §5.2, §6.1; the
@@ -9,10 +9,9 @@ import { LinkButton, signUpHref } from "./shared.jsx";
  * shot cuts to the scoreboard, and the page's real content follows.
  *
  * Props
- *   appHref   the app, where every door but "Watch a match" goes. Each carries
- *             ?door=, so the sign-in page is headed for a new person and an
- *             account with no school lands on the part it asked for
- *             (App.jsx DOORS). Default "/app".
+ *   appHref   the app, where "Score a match" and "My child plays" go (sign-in
+ *             first; "My child plays" adds ?door=parent, so an account with
+ *             no school is shown the join form as a parent). Default "/app".
  *   hasStrip  true when the live strip is on this page. Then "Watch a match"
  *             links to it (#matches) and the line under it says to look there.
  *             False (the default, and what a 404 from the strip leaves): no
@@ -24,11 +23,10 @@ import { LinkButton, signUpHref } from "./shared.jsx";
  *             under it. A photograph of children needs the school's say and a
  *             parent's, as PUBLIC_DATA.md §3 has it, before it is put here.
  *
- * "Sign up" is the first and brightest of the doors (Kameel, 28 Dec 2026: the
- * page must invite people to sign up); the others (EXPERIENCE_PASS §2.3) say
- * what each kind of person gets. "Log in" stays in the header for people who
- * have an account. The page speaks to parents, coaches and schools, never to
- * a child. The page collects nothing.
+ * The doors (EXPERIENCE_PASS §2.3) replaced the one "Log in", which stays in
+ * the header for people who have an account. "Sign up" is in the row under the doors, beside
+ * "Skip the film", where it takes no height: the scroll plays the film, so
+ * nothing may move it. The page collects nothing.
  *
  * The drawing is film/draw.js and the clock film/engine.js. Everything the
  * film shows is decorative (aria-hidden): the words are in the captions, which
@@ -54,13 +52,12 @@ const INK = "#f4f6f3", SOFT = "#c9d1db", QUIET = "#a3adbb", LIME = "#b9f227";
 
 /** One door of the hero: what it is, and in one line what it gives. Over the film, so its own night colours. */
 function Door({ href, testId, title, line, solid = false }) {
-  // The solid door is Sign up: the phone's bar steps aside while it is in view.
   return (
-    <a href={href} data-testid={testId} data-signup={solid || undefined} className={solid ? "pressBtn door-lead" : "pressBtn"}
+    <a href={href} data-testid={testId} className="pressBtn"
       style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: "2px", minHeight: "44px", padding: "10px 16px",
         borderRadius: "14px", boxSizing: "border-box", textDecoration: "none",
         background: solid ? LIME : "rgba(5,8,13,0.62)", border: solid ? "none" : "1px solid rgba(255,255,255,0.32)" }}>
-      <span style={{ fontFamily: "'Syne',sans-serif", fontSize: solid ? "19px" : "15px", fontWeight: 700, color: solid ? "#0b0f0a" : INK }}>{title}</span>
+      <span style={{ fontFamily: "'Syne',sans-serif", fontSize: "15px", fontWeight: 700, color: solid ? "#0b0f0a" : INK }}>{title}</span>
       <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "13px", lineHeight: 1.4, color: solid ? "#1d2618" : SOFT }}>{line}</span>
     </a>
   );
@@ -116,17 +113,17 @@ export function Hero({ appHref = "/app", hasStrip = false, skipTo = "#home-after
           <p className="hero-lede" style={{ fontFamily: "'DM Sans',sans-serif", margin: "18px 0 24px", fontSize: "17px", color: SOFT, lineHeight: 1.6, maxWidth: "540px" }}>
             SCRBRD runs a school's cricket from the pavilion to the parent's phone. Scorers score offline, families follow live, and a child's name stays private unless a parent agrees.
           </p>
-          {/* Sign up leads. Then three doors in place of one "Log in" (EXPERIENCE_PASS §2.3), each
+          {/* Three doors in place of one "Log in" (EXPERIENCE_PASS §2.3), each
               saying what it gives; "Log in" stays in the header. Watch a match
               is drawn only when the strip is on the page, as its link is. */}
           <nav aria-label="Ways in" className="hero-doors" data-testid="home-doors"
             style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))", gap: "10px", maxWidth: "680px" }}>
-            <Door href={signUpHref(appHref)} testId="home-cta-signup" title="Sign up" line="With Google, in about a minute. No password to remember." solid/>
-            {hasStrip && <Door href="#matches" testId="home-cta-watch" title="Watch a match" line="Today's listed scores. No account needed."/>}
-            <Door href={signUpHref(appHref, "score")} testId="home-cta-score" title="Score a match" line="Sign up, then score on this phone."/>
-            <Door href={signUpHref(appHref, "parent")} testId="home-cta-child" title="My child plays" line="Sign up, then ask your child's school." />
+            {hasStrip && <Door href="#matches" testId="home-cta-watch" title="Watch a match" line="Today's listed scores. No account needed." solid/>}
+            <Door href={appHref} testId="home-cta-score" title="Score a match" line="Sign in, then score on this phone." solid={!hasStrip}/>
+            <Door href={`${appHref}?door=parent`} testId="home-cta-child" title="My child plays" line="Sign in, then ask your child's school." />
           </nav>
           <div className="hero-ctas" style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center", marginTop: "12px" }}>
+            <LinkButton href={`${appHref}?door=signup`} testId="home-cta-signup" tone="lime">Sign up</LinkButton>
             <LinkButton href={skipTo} testId="home-skip-film" tone="night">Skip the film</LinkButton>
           </div>
           <p data-testid="home-cta-note" style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "14px", color: QUIET, lineHeight: 1.55, margin: "16px 0 0", maxWidth: "440px" }}>

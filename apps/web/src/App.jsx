@@ -241,8 +241,8 @@ export default function SCRBRD_OS() {
   // arrives as /app?door=parent: after sign-in, an account with no school is
   // shown the join form with "parent or guardian" already chosen. A hint for
   // which part of the screen to open, and nothing more: it grants nothing,
-  // and an account that belongs to a school ignores it. Every door (lib/doors.js)
-  // is a way to sign up, so the sign-in page is headed for a new person.
+  // and an account that belongs to a school ignores it. The other doors
+  // (lib/doors.js) are its Sign up buttons: the sign-in page is headed for a new person.
   const [door, setDoor] = useState(() => {
     try { return doorIn(window.location.search); } catch { return null; }
   });
@@ -958,7 +958,7 @@ export default function SCRBRD_OS() {
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null} held={held} signUp={!!door && !loginForPad}
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null} held={held} signUp={(door === "signup" || door === "school") && !loginForPad}
         onBack={loginForPad ? backToPad : undefined}/>
     </>
   );
