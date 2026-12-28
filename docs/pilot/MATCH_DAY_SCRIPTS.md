@@ -1,6 +1,6 @@
 # Match-day scripts: one per role
 
-For Kameel's rehearsal on Wednesday 16 December 2026, on the demo copy (`scrbrd-demo`). Westville 1XI v Kearsney 1XI at Westville Main. Everyone is invented and every address ends `@example.invalid`.
+For Kameel's rehearsal on [date of the match], on the demo copy (`scrbrd-demo`). Westville 1XI v Kearsney 1XI at Westville Main. Everyone is invented and every address ends `@example.invalid`.
 
 Read `docs/pilot/MATCH_DAY_REHEARSAL.md` first. It makes today's match (section 1) and holds the sign-in table (section 3) and the sixteen steps (section 4). This file says, for each role, what to tap, what you should see, and what to tick.
 
@@ -12,7 +12,7 @@ Read `docs/pilot/MATCH_DAY_REHEARSAL.md` first. It makes today's match (section 
 - Steps are numbered as in the rehearsal doc: 1 fixture, 2 ground staff, 3 pick the side, 4 captain, 5 players, 6 parents, 7 transport, 8 pre-match, 9 live scoring, 10 during play, 11 spectating, 12 results, 13 past results, 14 stats, 15 charts, 16 deep links.
 - A role's script lists only the steps it takes part in.
 - "Tick" names the line to tick on the Build Board, in the match-day section.
-- Pieces marked "after its PR merges" are not on the demo until that PR has merged and deployed. They are in "The four new pieces", near the end. Do not look for them before.
+- "Four more pieces", near the end, has extra lines for grounds, drinks, a missing scorer and picking the side.
 
 ## The windows
 
@@ -260,10 +260,12 @@ Tick: Away scorer, steps 8, 9, 10.
 
 `groundstaff.wes`, window L5. The role is the groundskeeper.
 
-- *Step 2, ground staff.* Tap **Today**. See the day screen: today's fixtures at your grounds. Tap **File pitch report**. Set **Surface**, **Pace**, **Favours** and **Covers on**. Tap **File pitch report** again to save. See it saved. Tap **Fields**. Open Westville Main. See **Condition**, and **Report the pitch**. Tap **Save pitch report** to rehearse.
+- *Step 2, ground staff.* Tap **Today**. See the day screen: today's fixtures, grouped by ground. Tap **File pitch report**. Set **Surface**, **Pace**, **Favours** and **Covers on**. Tap **File pitch report** again to save. See it saved. Tap **Fields**. Open Westville Main. See **Condition**, and **Report the pitch**. Tap **Save pitch report** to rehearse.
 - *Step 8, pre-match.* On the match page, see **Pitch report** under **Match details** with your filing.
+- *The rain, or a ground that is not fit.* On **Today**, a ground with a fixture today or tomorrow, not yet tossed, asks **Is it ready?**: **Ready**, **Not yet** (when he looks again) or **Can't play** (why). The screen says who is told. Any other ground has **Can't be played on**: one tap and a reason closes it until tonight, and **Open again** opens it. None of this calls a match off; the school does that.
+- *His work.* Under **Your work today**, one tap on a job from his routine records it as done. **Your routine** sets or changes it. Open **The strips** and see **Which strip each match is on**.
 
-Tick: Ground staff, steps 2, 8. (After #480 merges the day screen is grouped by ground: see the new pieces.)
+Tick: Ground staff, steps 2, 8.
 
 ## Medical
 
@@ -300,20 +302,16 @@ Tick: Spectator, steps 11, 12, 13, 15, 16.
 The public is not a person; it is what `/live/<id>` may show to anyone. Check it once as the spectator, and once as a stranger with no account, with the director's **Withdraw** and **Publish** in between.
 
 - No boy is named. Boys show by position: "Batter" or "Bowler". Until a family has said yes on **Show [name] on public match pages**, no one is named.
-- No photograph, no date of birth, no captain or keeper mark. After #475 merges, "(c)" and "(wk)" show on the family's sheet and nowhere public: check.
+- No photograph, no date of birth, no captain or keeper mark. "(c)" and "(wk)" show on the family's sheet and nowhere public: check.
 - No manhattan; the sector wheel and the side's run rate are there.
 - After **Withdraw** the page says it is not available. After **Publish** it is back.
 - Low data: a slow connection turns the charts off and says so.
 
 Tick: Public, steps 11, 15, 16.
 
-## The four new pieces
+## Four more pieces
 
-Each lands this week. Do these lines only after its PR merges and the demo deploys.
-
-### Grounds (#480), after its PR merges
-
-Stitch slice 32. No schema change.
+### Grounds
 
 - Tap **Fields**. Each ground in the list now carries a status word: "Closed", "In use today" or "Free". The old badge always said Open.
 - Open a ground. Its page, `/app/grounds/<id>`, shows SCHEDULE, LAST PITCH REPORT and CLOSURES. Anyone who may read grounds sees it. Only the people who may manage the ground see controls to change it.
@@ -322,7 +320,7 @@ Stitch slice 32. No schema change.
 - Roles to run it: ground staff (step 2), director (step 2), office (step 2).
 - Tick: Grounds, ground staff, director.
 
-### The drinks marker (#481), after its PR merges
+### The drinks marker
 
 On the pad.
 
@@ -335,9 +333,9 @@ On the pad.
 - Roles to run it: home scorer, away scorer, umpire (step 10).
 - Tick: Drinks, home scorer, away scorer, umpire.
 
-### When a scorer is missing (#479), after its PR merges
+### When a scorer is missing
 
-Design built in. One book is the record for both sides.
+One book is the record for both sides.
 
 - Before the match, a line reads "Scorers: home and away", "Scorers: home · two books", "Scorers: home only · one book", "Scorers: away only · one book", "Scorers: home on record · away not yet" or "Scorers: none on record yet". It shows on the pad's set-up, the duty roster, the coach's Coach tab and the umpire's confirm screen.
 - One scorer does not stop the start. The pad says "Only you are scoring today · one book. The match can start."
@@ -347,9 +345,7 @@ Design built in. One book is the record for both sides.
 - Roles to run it: office, umpire, coach, home scorer (steps 8, 9, 12).
 - Tick: Scorer missing, office, umpire, home scorer.
 
-### Pick the side with (c) and (wk) (#475), after its PR merges
-
-Needs `db/192` pasted first. This is the paste in `DEPLOYING.md`.
+### Pick the side with (c) and (wk)
 
 - Coach: **Pick the side**. See the fixture and "11 of 11 picked". The batting order is a list; move a boy by dragging the handle or tapping Up or Down. Choose the captain and the wicketkeeper from the eleven. A captain may also keep. Add a twelfth man. The twelfth man cannot be captain or keeper.
 - Reserves are grouped by their answer: Said yes, Doubtful, Asked again, No answer yet, Said no, Restricted. The bowling shows as counts ("4 pace · 2 spin").
