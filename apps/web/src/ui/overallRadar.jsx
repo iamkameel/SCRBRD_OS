@@ -1,5 +1,7 @@
-import { D, px, themed } from "../design/tokens.js";
+import { useId } from "react";
+import { D, T, px } from "../design/tokens.js";
 import { RUBRIC_MAX, overallOf, overallSummary } from "../lib/radar.js";
+import { BarRow, Figure } from "./charts/kit.jsx";
 
 /**
  * The Overall skills radar (Kameel, 6 Nov): one player's four groups —
@@ -17,14 +19,11 @@ import { RUBRIC_MAX, overallOf, overallSummary } from "../lib/radar.js";
  * groups carry a rating. A group nobody rated is "Not rated", not a point at
  * the centre, which would draw him as poor at it.
  *
- * Words, not colour alone: every axis is labelled on the chart, and the list
- * beside it names each group with its figure. The chart is an image whose
+ * Words, not colour alone: every axis is labelled on the chart, and the bars
+ * beside it name each group with its figure. The chart is an image whose
  * label is the same figures in words. Nothing moves, so prefers-reduced-motion
  * has nothing to honour; every word is 12px or more.
  */
-
-/** The groups' colours, as the Skills Matrix's tabs draw them. Follows the theme. */
-export const SKILL_COLORS = themed(() => ({ technical: D.sky, mental: D.violet, tactical: D.amber, physical: D.emerald }));
 
 /** The rubric's bands, as the Skills Matrix's bars word them (packages/scoring BANDS_OF_SCALE). */
 export const bandOf = (v) => (v >= 16 ? "Excellent" : v >= 11 ? "Good" : v >= 6 ? "Average" : "Poor");
@@ -36,6 +35,7 @@ const RINGS = [5, 10, 15, 20];                                   // the bands' t
 
 /** The chart alone: four axes, top, right, bottom, left, in the tabs' order. */
 function Chart({ o, size, words }) {
+  const id = `overall${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const r = size / 2;
   const width = size + LABEL_ROOM * 2, height = size + (FONT + GAP + 4) * 2;
   const cx = width / 2, cy = height / 2;
@@ -60,10 +60,16 @@ function Chart({ o, size, words }) {
         const [x, y] = at(i, RUBRIC_MAX);
         return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={D.border} strokeWidth="1"/>;
       })}
-      <polygon points={shape} fill={D.textPrimary + "14"} stroke={D.textSecondary} strokeWidth="1.5" strokeLinejoin="round"/>
+      {/* The shape builds outwards, towards the value, in the page's ink. */}
+      <defs>
+        <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={cx} cy={cy} r={r}>
+          <stop offset="0" stopColor={T.chart.mainB} stopOpacity="0.04"/><stop offset="1" stopColor={T.chart.mainB} stopOpacity="0.42"/>
+        </radialGradient>
+      </defs>
+      <polygon points={shape} fill={`url(#${id})`} stroke={T.chart.mainB} strokeWidth="2" strokeLinejoin="round"/>
       {o.axes.map((a, i) => {
         const [x, y] = at(i, Math.min(Math.max(a.value, 0), RUBRIC_MAX));
-        return <circle key={a.key} cx={x} cy={y} r="4.5" fill={SKILL_COLORS[a.key]} stroke={D.surf1} strokeWidth="1.5"/>;
+        return <circle key={a.key} cx={x} cy={y} r="4.5" fill={T.chart.mainB} stroke={D.surf1} strokeWidth="2"/>;
       })}
       {o.axes.map((a, i) => {
         const l = label(i);
@@ -80,7 +86,7 @@ function Chart({ o, size, words }) {
  * @param {{ skills: Record<string, Record<string, number>> | null | undefined, size?: number, testId?: string }} props
  *   `skills` is one player's ratings by group, as useSkills() pivots them.
  */
-function OverallRadar({ skills, size = 132, testId = "overall-radar" }) {
+function OverallRadar({ skills, size = 124, testId = "overall-radar" }) {
   const o = overallOf(skills);
   if (o.overall == null) {
     return (
@@ -98,23 +104,16 @@ function OverallRadar({ skills, size = 132, testId = "overall-radar" }) {
           Rated in {o.rated} of 4 groups so far. The radar is drawn once all four are rated.
         </div>
       )}
-      <div style={{ flex: "1 1 150px", minWidth: "150px", maxWidth: "240px" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "6px", paddingBottom: "8px", marginBottom: "4px", borderBottom: `1px solid ${D.border}` }}>
-          <span style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", color: D.textMuted }}>OVERALL</span>
-          <span data-testid={`${testId}-overall`} style={{ fontFamily: D.mono, fontSize: "24px", fontWeight: 700, color: D.textPrimary, marginLeft: "auto" }}>{o.overall.toFixed(1)}</span>
-          <span style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>/ {RUBRIC_MAX}</span>
-        </div>
-        <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "6px" }}>
+      <div style={{ flex: "1 1 200px", minWidth: "150px", maxWidth: "420px" }}>
+        <Figure unit={`/ ${RUBRIC_MAX} overall`}><span data-testid={`${testId}-overall`}>{o.overall.toFixed(1)}</span></Figure>
+        <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary, margin: "4px 0 12px" }}>
           {bandOf(o.overall)}{o.complete ? " · the mean of the four groups" : ` · from ${o.rated} of 4 groups`}
         </div>
-        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "12px" }}>
           {o.axes.map((a) => (
-            <li key={a.key} data-testid={`${testId}-${a.key}`} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "4px 0" }}>
-              <span aria-hidden="true" style={{ width: "10px", height: "10px", borderRadius: "50%", background: SKILL_COLORS[a.key], flexShrink: 0 }}/>
-              <span style={{ flex: 1, fontFamily: D.body, fontSize: "12px", color: D.textSecondary }}>{a.label}</span>
-              {a.value == null
-                ? <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>Not rated</span>
-                : <span style={{ fontFamily: D.mono, fontSize: "13px", fontWeight: 700, color: D.textPrimary }}>{a.value.toFixed(1)}</span>}
+            <li key={a.key} data-testid={`${testId}-${a.key}`}>
+              <BarRow label={a.label} value={a.value} max={RUBRIC_MAX}
+                text={a.value == null ? <span style={{ fontSize: "12px", fontWeight: 400, color: D.textMuted }}>Not rated</span> : a.value.toFixed(1)}/>
             </li>
           ))}
         </ul>

@@ -270,10 +270,13 @@ export function GridCell({ v, children, none }) {
 }
 
 /** What the four steps mean, in words at both ends. */
-export function GridKey({ children }) {
+export function GridKey({ top, children }) {
   return (
-    <p style={{ ...smallStyle(), margin: `${T.space.md} 0 0`, display: "flex", flexWrap: "wrap", alignItems: "center", gap: T.space.xs }}>
-      Lower {[1, 2, 3, 4].map((k) => <span key={k} aria-hidden="true" style={{ width: "22px", height: "10px", borderRadius: "3px", background: T.chart[`cell${k}`] }}/>)} {children}
+    <p style={{ ...smallStyle(), margin: `${T.space.md} 0 0`, display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}` }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: T.space.xs }}>
+        Lower {[1, 2, 3, 4].map((k) => <span key={k} aria-hidden="true" style={{ width: "22px", height: "10px", borderRadius: "3px", background: T.chart[`cell${k}`] }}/>)} higher, out of {top}
+      </span>
+      <span>{children}</span>
     </p>
   );
 }

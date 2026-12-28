@@ -31,7 +31,7 @@ const page = () => renderToStaticMarkup(h(Fragment, null,
   h(Columns, { items, max: 50, kind: "bowl", lit: "b", onLight() {} }),
   h(EmptyFrame, null, "Nothing yet."),
   ...[0, 1].map((k) => h(Drawing, { key: k, width: 320, height: 100 }, h(Level, { y: 90, x1: 30, x2: 300 }, "0"), h(Line, { points: pts, base: 90 }), h(Line, { points: pts, quiet: true }), h(Glow, { x: 110, y: 20 }), h(Label, { x: 4, y: 14, strong: true }, "2026"))),
-  h(GridCell, { v: 14.5 }, "14.5"), h(GridCell, { v: null, none: "Not rated" }), h(GridKey, null, "higher, out of 20")));
+  h(GridCell, { v: 14.5 }, "14.5"), h(GridCell, { v: null, none: "Not rated" }), h(GridKey, { top: 20 }, "Empty is not rated.")));
 
 group("The look is the tokens', whole in both themes");
 ok("the same keys by day and by night", Object.keys(THEMES.daylight.chart).sort().join() === Object.keys(THEMES.floodlit.chart).sort().join());

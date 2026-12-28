@@ -159,7 +159,7 @@ ok("an image whose words are the four groups and the overall", /role="img"/.test
 ok("every axis is labelled in words on the chart", ["Technical", "Mental", "Tactical", "Physical"].every((w) => new RegExp(`<text[^>]*>${w}</text>`).test(ov)));
 const ovSizes = [...ov.matchAll(/font-size(?:="|:\s*)([\d.]+)/g)].map((m) => Number(m[1]));
 ok("nothing on it is under 12px", ovSizes.length >= 4 && ovSizes.every((n) => n >= 12), ovSizes);
-ok("the overall is beside it, out of 20", /data-overall="14.8"/.test(ov) && /OVERALL/.test(ov) && />14\.8</.test(ov));
+ok("the overall is beside it, out of 20", /data-overall="14.8"/.test(ov) && /\/ 20 overall/.test(ov) && />14\.8</.test(ov));
 ok("its outer ring is 20 and 20/20 reaches it", (() => {
   const all = renderToStaticMarkup(h(OverallRadar, { skills: { technical: { a: 20 }, mental: { a: 20 }, tactical: { a: 20 }, physical: { a: 20 } } }));
   const polys = [...all.matchAll(/<polygon points="([^"]+)"/g)].map((m) => m[1]);

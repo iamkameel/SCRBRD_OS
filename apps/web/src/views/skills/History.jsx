@@ -64,7 +64,7 @@ export function Strip({ points, staff, self = true, color, label, target, onOpen
             style={{ position: "absolute", left: 0, top: 0 }}>
             {target?.target != null && !target.withdrawn && (
               <line data-testid="target-tick" x1="0" x2={g.width} y1={yOf(target.target)} y2={yOf(target.target)}
-                stroke={D.violet} strokeWidth="1.5" strokeDasharray="5 4"/>
+                stroke={T.chart.target} strokeWidth="2" strokeDasharray="5 4"/>
             )}
             {g.line.includes(" ") && (
               <polyline className="os-hair" data-testid="hairline" points={g.line} fill="none" pathLength="1"

@@ -1126,7 +1126,7 @@ button{touch-action:manipulation}
   .os-shell{--g-4:repeat(2,1fr);--g-5:repeat(3,1fr)}
 }
 @media(max-width:880px){
-  .os-shell{--g-side-r:minmax(0,1fr);--g-side-l:minmax(0,1fr);--g-4:repeat(2,1fr);--g-5:repeat(2,1fr);
+  .os-shell{--g-side-r:minmax(0,1fr);--g-side-l:minmax(0,1fr);--g-list:322px;--g-4:repeat(2,1fr);--g-5:repeat(2,1fr);
     --g-league:1.7fr repeat(6,minmax(28px,1fr))}
   .os-main{padding:14px 12px calc(14px + env(safe-area-inset-bottom))!important}
   /* The page is padded by the dock's height, its 8px off the edge and room to spare, so it never hides content. */
