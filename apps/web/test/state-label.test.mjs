@@ -105,7 +105,11 @@ group("The screens use it");
   const app = read("../src/App.jsx");
   const banner = app.slice(app.indexOf('data-testid="demo-banner"'), app.indexOf('data-testid="demo-banner-signin"'));
   ok("the shell's banner is the Demo label and one line of why", /<StateLabel kind="demo"/.test(banner) && !/<strong>Demonstration/.test(banner), banner.slice(0, 200));
-  ok("Match Centre: the list's header says Demo when nobody is signed in", /signedIn\(\) \? "Live scores[^"]*" : <StateLabel kind="demo"/.test(read("../src/views/MatchCentreView.jsx")));
+  // 28 Dec 2026 (ui/pageBand.jsx, fewer words): the banner above the list says Demo, for as long as nobody is signed
+  // in, so the list says it no second time.
+  ok("Match Centre: the banner over the list says Demo whenever nobody is signed in, and the list has no second tag",
+    /\{!signedIn\(\)\s*&&/.test(app.slice(Math.max(0, app.indexOf('data-testid="demo-banner"') - 900), app.indexOf('data-testid="demo-banner"')))
+      && !/<StateLabel/.test(read("../src/views/MatchCentreView.jsx")));
   ok("Match Centre: a match's header says Demo, with no second tag", /\{log\.demo && <StateLabel kind="demo" compact\/>\}/.test(read("../src/views/matchcentre/MatchView.jsx")));
   const settings = read("../src/views/SettingsView.jsx");
   ok("Settings: the badge is the Demo label", /<StateLabel kind="demo" compact\/>/.test(settings) && !/"Demo"\}<\/Badge>/.test(settings));
