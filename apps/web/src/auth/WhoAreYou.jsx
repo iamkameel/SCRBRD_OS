@@ -57,7 +57,7 @@ export function keepWho(who) {
 }
 
 const linkBtn = () => ({ display: "inline-flex", alignItems: "center", minHeight: px(T.floor.target), padding: 0, border: "none", background: "transparent",
-  cursor: "pointer", color: T.brand.blueText, fontFamily: FONT.body, fontSize: "14px", fontWeight: 600, textDecoration: "none" });
+  cursor: "pointer", color: T.brand.accentText, fontFamily: FONT.body, fontSize: "14px", fontWeight: 600, textDecoration: "none" });
 
 /**
  * @param {{ who: string | null, sent: boolean, onChoose: (who: string | null) => void }} p

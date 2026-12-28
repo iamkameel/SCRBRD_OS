@@ -70,7 +70,7 @@ export function HeldMatches({ onOpen }) {
       ))}
       {shown.length < items.length && (
         <button type="button" className="pressBtn" data-testid="held-more" onClick={() => setAll(true)}
-          style={{ minHeight: "44px", border: "none", background: "none", cursor: "pointer", color: T.brand.blueText, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 }}>
+          style={{ minHeight: "44px", border: "none", background: "none", cursor: "pointer", color: T.brand.accentText, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 }}>
           Show {items.length - shown.length} more
         </button>
       )}

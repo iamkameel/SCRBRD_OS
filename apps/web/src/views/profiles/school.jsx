@@ -37,7 +37,7 @@ export default function SchoolsArea({ role, players, catTabs }) {
           {schools.map((s) => (
             <button key={s.id} type="button" onClick={() => setSel(s.id)} className="pressBtn" data-testid={`roster-school-pick-${s.id}`} aria-pressed={sel === s.id}
               style={{ width: "100%", minHeight: "44px", padding: "8px 10px", borderRadius: D.md, cursor: "pointer", textAlign: "left",
-                border: `1px solid ${sel === s.id ? D.indigo + "66" : D.border}`, background: sel === s.id ? D.indigo + "12" : D.surf1 }}>
+                border: `1px solid ${sel === s.id ? D.chosenEdge : D.border}`, background: sel === s.id ? D.chosen : D.surf1 }}>
               <div style={{ fontFamily: D.body, fontSize: "13px", fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere" }}>{s.name ?? "A school"}</div>
               <div style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted }}>{s.sides.length} {s.sides.length === 1 ? "side" : "sides"}</div>
             </button>
@@ -161,7 +161,7 @@ export function SchoolProfile({ school, role, players, matches }) {
             {[...sides].sort((a, b) => sideOrder(a) - sideOrder(b)).map((s) => (
               <button key={s} type="button" onClick={() => setRecordSide(s)} aria-pressed={recordSide === s} className="pressBtn" data-testid={`school-records-side-${s}`}
                 style={{ minHeight: "44px", minWidth: "44px", padding: "0 14px", borderRadius: D.pill, cursor: "pointer", fontFamily: D.body, fontSize: "13px",
-                  border: `1px solid ${recordSide === s ? D.indigo + "66" : D.border}`, background: recordSide === s ? D.indigo + "14" : "transparent", color: recordSide === s ? D.indigoText : D.textSecondary }}>{s}</button>
+                  border: `1px solid ${recordSide === s ? D.chosenEdge : D.border}`, background: recordSide === s ? D.chosen : "transparent", color: recordSide === s ? D.textPrimary : D.textSecondary }}>{s}</button>
             ))}
           </div>
           {records.loading ? <ReadState read={{ state: "loading", sentence: "Reading the record boards…" }} compact/>

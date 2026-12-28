@@ -110,9 +110,9 @@ function TrainingView({ role }) {
               {parts.map(v=>(
                 <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
                   // §3.5: 44px to tap (T.floor.target); the two were 36 tall.
-                  minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,border:"none",cursor:"pointer",
-                  background:view===v?D.gradLive:"transparent",
-                  color:view===v?T.light.ink:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700,
+                  minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,border:`1px solid ${view===v?D.chosenEdge:"transparent"}`,cursor:"pointer",
+                  background:view===v?D.chosen:"transparent",
+                  color:view===v?D.textPrimary:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700,
                   letterSpacing:"0.06em",textTransform:"capitalize",
                 }}>{v}</button>
               ))}
@@ -211,7 +211,7 @@ function TrainingView({ role }) {
                 <p style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5,marginBottom:"10px"}}>{d.desc}</p>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                   <Pill color={typeColor(d.category)}><Icon name="timer"/> {d.duration}min</Pill>
-                  {canEdit&&<button style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:D.sky}}>Add to session</button>}
+                  {canEdit&&<button style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:T.brand.accentText}}>Add to session</button>}
                 </div>
               </Card>
             ))}

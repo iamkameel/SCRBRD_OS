@@ -452,7 +452,7 @@ function NewsCard({ n, lead = false, index, fresh, onOpen, publicRow }) {
           <Byline n={n}/>
           <button type="button" className="pressBtn" data-testid={`news-open-${n.id}`} aria-label={`Read more: ${n.title}`} onClick={()=>onOpen(n.id)}
             style={{minHeight:"44px",minWidth:"44px",padding:"0 4px",marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:"4px",
-              background:"transparent",border:"none",cursor:"pointer",fontFamily:D.head,fontSize:"13px",fontWeight:700,color:textOn(D.sky)}}>
+              background:"transparent",border:"none",cursor:"pointer",fontFamily:D.head,fontSize:"13px",fontWeight:700,color:T.brand.accentText}}>
             Read more <Icon name="arrow-up-right" size="14px"/>
           </button>
         </div>

@@ -20,7 +20,7 @@ export function KeepMe({ keep, onKeep }) {
   }, [onKeep]);
   return offered && (
     <label style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: "44px", marginBottom: "16px", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: "14px", lineHeight: 1.45, color: T.content.primary }}>
-      <input type="checkbox" checked={keep} onChange={(e) => onKeep(e.target.checked)} data-testid="keep-me" style={{ width: "22px", height: "22px", flexShrink: 0, margin: 0, accentColor: T.brand.blueText }}/>
+      <input type="checkbox" checked={keep} onChange={(e) => onKeep(e.target.checked)} data-testid="keep-me" style={{ width: "22px", height: "22px", flexShrink: 0, margin: 0, accentColor: T.brand.accentText }}/>
       <span>This is my own device. Keep me signed in.</span>
     </label>
   );

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useState } from "react";
-import { D, T, inkOn, textOn } from "../design/tokens.js";
+import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { DOUBT_WORDS, NO_NUMBER, numberBody, numberFrom, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { COUNTRIES, countryName, identityLine, IDENTITY_KINDS, IDENTITY_MESSAGE } from "@scrbrd/policy/identity-number";
@@ -25,7 +25,7 @@ const RecordJoins = lazy(() => import("./recordjoin.jsx").then((m) => ({ default
 
 function Act({ children, plain = false, ...p }) {
   return <button type="button" className="pressBtn" {...p} style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: p.disabled ? "not-allowed" : "pointer",
-    background: plain ? "transparent" : D.sky, border: `1px solid ${plain ? D.border : "transparent"}`, color: plain ? D.textPrimary : inkOn(D.sky),
+    background: plain ? "transparent" : D.gradMain, border: `1px solid ${plain ? D.border : D.actEdge}`, color: plain ? D.textPrimary : D.actInk,
     fontFamily: D.head, fontSize: "13px", fontWeight: 700, opacity: p.disabled ? 0.45 : 1, marginTop: "8px" }}>{children}</button>;
 }
 

@@ -192,7 +192,7 @@ function Nominate({ sides, players, onDone }) {
         {KINDS.map(([k, w]) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} data-testid={`colours-kind-${k}`} onClick={() => setKind(k)}
             style={{ ...btn(false), display: "inline-flex", alignItems: "center", gap: "8px",
-                     borderColor: kind === k ? D.indigo : D.borderMed, background: kind === k ? `${D.indigo}18` : "transparent" }}>
+                     borderColor: kind === k ? D.chosenEdge : D.borderMed, background: kind === k ? D.chosen : "transparent" }}>
             <span aria-hidden="true">{kind === k ? "◉" : "○"}</span>{w}
           </button>
         ))}

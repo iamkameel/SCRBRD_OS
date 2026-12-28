@@ -1551,7 +1551,7 @@ function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,d
   const line=inningsNo===2&&i0?`${i0.battingTeam} made ${i0.runs} for ${i0.wickets}.`
     :inningsNo===3&&i0&&i1?(lead>0?`${i0.battingTeam} lead by ${lead} on first innings.`:lead<0?`${i1.battingTeam} lead by ${-lead} on first innings.`:"Level on first innings."):null;
   const pill=(on)=>({flex:1,minHeight:"44px",padding:"10px",borderRadius:D.md,cursor:"pointer",fontFamily:D.body,fontSize:"15px",fontWeight:500,
-    border:"1px solid "+(on?D.indigo+"66":D.border),background:on?D.indigo+"1a":D.surf2,color:on?D.textPrimary:D.textSecondary});
+    border:"1px solid "+(on?D.chosenEdge:D.border),background:on?D.chosen:D.surf2,color:on?D.textPrimary:D.textSecondary});
   return (
     <Sheet title="Innings break" accent={D.indigo} onClose={onClose}>
       <div style={{textAlign:"center",padding:"20px 0 24px"}}>

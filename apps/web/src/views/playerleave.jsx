@@ -24,7 +24,7 @@
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useState } from "react";
-import { D, inkOn, textOn } from "../design/tokens.js";
+import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { useRows } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
@@ -39,8 +39,8 @@ const field = () => ({ width: "100%", minHeight: "44px", padding: "9px 12px", ba
 const note = (bad) => ({ fontFamily: D.body, fontSize: "12px", margin: "6px 0 0", color: bad ? textOn(D.rose) : D.textSecondary });
 const label = () => ({ ...note(false), display: "block", marginTop: "10px" });
 const pill = (main) => ({ minHeight: "44px", padding: "8px 16px", marginTop: "8px", borderRadius: D.pill, cursor: "pointer",
-  background: main ? D.sky : "transparent", border: main ? "1px solid transparent" : `1px solid ${D.border}`,
-  color: main ? inkOn(D.sky) : D.textPrimary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 });
+  background: main ? D.gradMain : "transparent", border: main ? `1px solid ${D.actEdge}` : `1px solid ${D.border}`,
+  color: main ? D.actInk : D.textPrimary, fontFamily: D.head, fontSize: "12px", fontWeight: 700 });
 
 /** May this person record a leaving or a return? The school's own staff (player_departure_office()), and not SCRBRD's. */
 export const mayRecordLeaving = (role) => holdsCapability(role, "player.profile.manage") && officeHolds("player.profile.manage");

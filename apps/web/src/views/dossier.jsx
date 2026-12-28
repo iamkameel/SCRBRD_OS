@@ -201,7 +201,7 @@ function OppositionDossier({ match, role, onClose }) {
                   <button key={k} type="button" onClick={() => setSort(k)} aria-pressed={sort === k}
                           data-testid={`dossier-sort-${k}`}
                           style={{ padding: "4px 10px", borderRadius: D.pill, cursor: "pointer",
-                                   border: `1px solid ${sort === k ? D.sky : D.border}`, background: "transparent",
+                                   border: `1px solid ${sort === k ? D.chosenEdge : D.border}`, background: sort === k ? D.chosen : "transparent",
                                    fontFamily: D.mono, fontSize: "12px", color: sort === k ? D.textPrimary : D.textMuted }}>{l}</button>
                 ))}
               </div>

@@ -40,7 +40,7 @@ export function AskSchoolLink({ onAsk, testId = "join-school-ask", children = "A
   return (
     <button type="button" className="pressBtn" onClick={onAsk} data-testid={testId}
       style={{ display: "inline-flex", alignItems: "center", minHeight: px(T.floor.target), padding: "0", border: "none", background: "transparent",
-        cursor: "pointer", color: T.brand.blueText, fontFamily: FONT.body, fontSize: "14px", fontWeight: 600, textAlign: "left" }}>
+        cursor: "pointer", color: T.brand.accentText, fontFamily: FONT.body, fontSize: "14px", fontWeight: 600, textAlign: "left" }}>
       {children}
     </button>
   );

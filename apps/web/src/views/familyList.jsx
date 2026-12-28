@@ -1,7 +1,7 @@
 import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { useEffect, useId, useRef, useState } from "react";
-import { D, T, inkOn, textOn } from "../design/tokens.js";
+import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { rosterMatches } from "../lib/pupilClaim.js";
@@ -38,8 +38,8 @@ function Act({ children, quiet, disabled, ...rest }) {
   return (
     <button type="button" className="pressBtn" disabled={disabled} {...rest}
       style={{ minHeight: "44px", padding: "10px 16px", borderRadius: D.pill, boxSizing: "border-box",
-        border: `1px solid ${quiet ? D.border : "transparent"}`, background: quiet ? "transparent" : D.indigo,
-        color: quiet ? D.textSecondary : inkOn(D.indigo), fontFamily: D.head, fontSize: "13px", fontWeight: 700,
+        border: `1px solid ${quiet ? D.border : D.actEdge}`, background: quiet ? "transparent" : D.gradMain,
+        color: quiet ? D.textSecondary : D.actInk, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
         cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1 }}>{children}</button>
   );
 }

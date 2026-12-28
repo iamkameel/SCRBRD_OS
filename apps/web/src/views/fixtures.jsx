@@ -283,9 +283,9 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
               <button key={q.label} type="button" onClick={()=>setDate(dateStr(q.d))} className="pressBtn"
                 aria-pressed={date===dateStr(q.d)} style={{
                 minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,cursor:"pointer",
-                border:`1px solid ${date===dateStr(q.d)?D.violet+"55":D.border}`,
-                background:date===dateStr(q.d)?D.violet+"14":"transparent",
-                fontFamily:D.body,fontSize:"12px",color:date===dateStr(q.d)?D.violet:D.textMuted,
+                border:`1px solid ${date===dateStr(q.d)?D.chosenEdge:D.border}`,
+                background:date===dateStr(q.d)?D.chosen:"transparent",
+                fontFamily:D.body,fontSize:"12px",color:date===dateStr(q.d)?D.textPrimary:D.textMuted,
               }}>{q.label}</button>
             ))}
           </div>
