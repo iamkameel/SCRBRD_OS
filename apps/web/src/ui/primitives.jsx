@@ -146,7 +146,7 @@ const SkillBar = ({ label, value, color=D.indigo }) => (
 
 const Pill = ({ children, color=D.indigo, onClick }) => (
   <span onClick={onClick} style={{
-    display:"inline-flex",alignItems:"center",padding:"3px 10px",borderRadius:D.pill,
+    display:"inline-flex",alignItems:"center",gap:"4px",padding:"3px 10px",borderRadius:D.pill,
     fontFamily:D.body,fontSize:"12px",fontWeight:500,cursor:onClick?"pointer":"default",
     background:color+"15",border:`1px solid ${color}28`,color:textOn(color),
   }}>{children}</span>

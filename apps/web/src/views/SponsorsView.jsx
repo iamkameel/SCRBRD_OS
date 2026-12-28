@@ -183,7 +183,7 @@ function SponsorsView({ role }) {
               </Card>
 
               {selected ? (
-                <Card style={{ padding: "18px 20px" }}>
+                <Card sx={{ padding: "18px 20px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "13px", marginBottom: "16px" }}>
                     <span style={{ display: "flex", alignItems: "center", justifyContent: "center",
                       width: "70px", height: "48px", borderRadius: D.md, flexShrink: 0,
@@ -282,7 +282,7 @@ function SponsorsView({ role }) {
                   )}
                 </Card>
               ) : (
-                <Card style={{ padding: "34px", textAlign: "center" }}>
+                <Card sx={{ padding: "34px", textAlign: "center" }}>
                   <span style={{ color: D.textMuted, fontFamily: D.body, fontSize: "13px" }}>
                     Select a sponsor to see where they appear.
                   </span>

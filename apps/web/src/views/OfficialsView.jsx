@@ -353,7 +353,7 @@ function OfficialsView({ role, onNav }) {
               </Card>
 
               {selected ? (
-                <Card style={{ padding: "18px 20px" }}>
+                <Card sx={{ padding: "18px 20px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "13px", marginBottom: "14px" }}>
                     <Avatar name={selected.name} size={46} chosen/>
                     <div>
@@ -451,7 +451,7 @@ function OfficialsView({ role, onNav }) {
                   </div>
                 </Card>
               ) : (
-                <Card style={{ padding: "34px", textAlign: "center" }}>
+                <Card sx={{ padding: "34px", textAlign: "center" }}>
                   <span style={{ color: D.textMuted, fontFamily: D.body, fontSize: "13px" }}>
                     Select an official to see where they have stood.
                   </span>

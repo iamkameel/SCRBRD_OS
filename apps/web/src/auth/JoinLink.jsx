@@ -115,7 +115,7 @@ export function JoinLink({ onLogin, onLeave }) {
           <div style={{ maxWidth: "420px", margin: "0 auto", padding: "16px 16px 32px", boxSizing: "content-box" }}>
             {live && (
               <div style={card}>
-                <p data-testid="join-link-school" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "24px", lineHeight: 1.2, fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere" }}>{read.schoolName}</p>
+                <p data-testid="join-link-school" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "clamp(19px, 5.6vw, 24px)", lineHeight: 1.25, fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere", textWrap: "balance" }}>{read.schoolName}</p>
                 <p data-testid="join-link-side" style={{ margin: "0 0 20px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 700, color: T.content.secondary }}>{read.teamCode}</p>
                 {googleOn && <Suspense fallback={null}><KeepMe keep={keep} onKeep={setKeep}/></Suspense>}
                 {googleOn
