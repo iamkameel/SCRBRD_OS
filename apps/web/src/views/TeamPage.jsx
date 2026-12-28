@@ -33,7 +33,7 @@ export function teamResults(points) {
   const shown = newest.slice(0, TEAM_RESULTS);
   const form = shown.map((p) => formLetter(p.result)).filter(Boolean).join(" ");
   const basis = shown.length === 0 ? null
-    : `Last ${shown.length} completed, of the matches this account can read`;
+    : `Last ${shown.length} completed, of the matches you can see`;
   return { shown, form, basis };
 }
 
@@ -234,7 +234,7 @@ function TablePlace({ role, school, code }) {
   return (
     <Section title="Place in the table" testid="team-place">
       {!settled(said) ? <ReadState read={said} compact testId="team-place-read" onRetry={() => setNonce((n) => n + 1)}/>
-        : !places.length ? <p data-testid="team-place-none" style={line()}>Not in a competition whose table this account can read.</p>
+        : !places.length ? <p data-testid="team-place-none" style={line()}>No competition table here that you can see.</p>
         : places.map((p) => (
           <div key={p.id} data-testid={`team-place-${p.id}`} style={{ display: "grid", gap: "2px" }}>
             <p style={{ ...line(), color: T.content.primary, fontWeight: 600 }}>{p.name}</p>
