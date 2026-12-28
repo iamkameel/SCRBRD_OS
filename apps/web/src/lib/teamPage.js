@@ -51,7 +51,7 @@ export function sideRecord(points) {
   const other = played - won - lost - tied - drawn - none;
   const words = [`Won ${won}`, `lost ${lost}`, tied && `tied ${tied}`, drawn && `drawn ${drawn}`, none && `no result ${none}`, other > 0 && `other ${other}`]
     .filter(Boolean).join(", ");
-  return { played, words, basis: `From ${plural(played, "completed limited-overs match", "completed limited-overs matches")} this account can read` };
+  return { played, words, basis: `From ${plural(played, "completed limited-overs match", "completed limited-overs matches")} you can see` };
 }
 
 /**

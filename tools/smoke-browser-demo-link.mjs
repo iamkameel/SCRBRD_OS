@@ -261,6 +261,7 @@ try {
       if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return; }
     }
   });
+  await f.tid("toss-anyway").click({ timeout: 15000 });   // the fixture is not today: said yes to first
   await f.tid("toss-won-home").click({ timeout: 15000 });
   await f.tid("toss-decision-bat").click();
   await f.tid("toss-confirm").click();
