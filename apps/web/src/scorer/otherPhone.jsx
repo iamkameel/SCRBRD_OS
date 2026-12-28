@@ -35,8 +35,8 @@ function Wide({ children, onClick, testId, primary = false, disabled = false, ic
       width: "100%", minHeight: `${T.floor.target}px`, padding: `${T.space.sm} ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
       display: "inline-flex", alignItems: "center", justifyContent: "center", gap: T.space.sm,
       border: `1px solid ${primary ? "transparent" : T.line.normal}`,
-      background: primary ? T.light.cobalt : T.surface.interactive,
-      color: primary ? T.light.ink : T.content.primary,
+      background: primary ? T.light.action : T.surface.interactive,
+      color: primary ? T.light.actionInk : T.content.primary,
       fontFamily: T.type.head, fontSize: "16px", fontWeight: 700, textAlign: "center", overflowWrap: "anywhere",
     }}>{icon && <Icon name={icon}/>}{children}</button>
   );

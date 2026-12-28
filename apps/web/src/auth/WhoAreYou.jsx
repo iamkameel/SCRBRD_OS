@@ -1,4 +1,4 @@
-import { T, clr, px } from "../design/tokens.js";
+import { T, px } from "../design/tokens.js";
 import { DOORS } from "../lib/doors.js";
 
 // ══════════════════════════════════════════════════════
@@ -57,7 +57,7 @@ export function keepWho(who) {
 }
 
 const linkBtn = () => ({ display: "inline-flex", alignItems: "center", minHeight: px(T.floor.target), padding: 0, border: "none", background: "transparent",
-  cursor: "pointer", color: T.brand.blueText, fontFamily: FONT.body, fontSize: "14px", fontWeight: 600, textDecoration: "none" });
+  cursor: "pointer", color: T.brand.accentText, fontFamily: FONT.body, fontSize: "14px", fontWeight: 600, textDecoration: "none" });
 
 /**
  * @param {{ who: string | null, sent: boolean, onChoose: (who: string | null) => void }} p
@@ -87,12 +87,12 @@ export function WhoAreYou({ who, sent, onChoose }) {
       {WHO.map((x) => (
         <button key={x.id} type="button" className="pressBtn" data-testid={`who-${x.id}`} onClick={() => onChoose(x.id)}
           style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", textAlign: "left", minHeight: px(T.floor.target), padding: "12px 14px", marginBottom: "8px",
-            borderRadius: "12px", cursor: "pointer", boxSizing: "border-box", border: `1px solid ${clr(T.brand.blue, 0.4)}`, background: T.fill.field }}>
+            borderRadius: "12px", cursor: "pointer", boxSizing: "border-box", border: `1px solid ${T.light.chosenEdge}`, background: T.fill.field }}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: "block", fontFamily: FONT.head, fontSize: "15px", fontWeight: 700, color: T.content.primary }}>{x.title}</span>
             <span style={{ display: "block", ...text(13), marginTop: "2px" }}>{x.next}</span>
           </span>
-          <span aria-hidden="true" style={{ fontSize: "18px", color: T.brand.blueText }}>›</span>
+          <span aria-hidden="true" style={{ fontSize: "18px", color: T.brand.accentText }}>›</span>
         </button>
       ))}
       <div data-testid="who-pupil" style={{ ...text(13), display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0 14px", marginTop: "6px" }}>

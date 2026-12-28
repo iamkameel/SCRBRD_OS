@@ -48,7 +48,7 @@ import { bareName } from "../lib/bareName.js";
 import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
 import { useEffect, useId, useMemo, useState } from "react";
-import { D, T, inkOn, textOn } from "../design/tokens.js";
+import { D, T, textOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { readLive, useLive } from "../lib/live.js";
 import { actWords, isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
@@ -127,7 +127,7 @@ function Go({ children, disabled, onClick, testid }) {
   return (
     <button type="button" className="pressBtn" disabled={disabled} onClick={onClick} data-testid={testid}
       style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: disabled ? "not-allowed" : "pointer",
-        background: D.sky, border: "1px solid transparent", color: inkOn(D.sky),
+        background: D.gradMain, border: `1px solid ${D.actEdge}`, color: D.actInk,
         fontFamily: D.head, fontSize: "12px", fontWeight: 700, opacity: disabled ? 0.45 : 1, marginTop: "8px" }}>{children}</button>
   );
 }

@@ -134,7 +134,7 @@ function SetupScreen({onStart,practice=null,exit=null}){
       {step===0&&(
         <div style={{textAlign:"center",marginBottom:"20px"}}>
           <div style={{fontFamily:D.head,fontSize:"clamp(32px,7vw,60px)",fontWeight:800,letterSpacing:"0.04em",
-            background:D.grad,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
+            background:T.light.cobalt,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
             backgroundClip:"text",lineHeight:1,marginBottom:"4px"}}>SCRBRD</div>
           <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:400,color:D.textMuted,
             letterSpacing:"0.2em",textTransform:"uppercase"}}>Cricket Match Centre</div>

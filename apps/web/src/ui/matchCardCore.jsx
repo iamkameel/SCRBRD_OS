@@ -72,8 +72,8 @@ function ActionButton({ a, primary }) {
       style={{
         minHeight: "44px", minWidth: "44px", padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
         border: `1px solid ${primary ? "transparent" : T.line.normal}`,
-        background: primary ? T.light.cobalt : "transparent",
-        color: primary ? T.light.ink : T.content.primary,
+        background: primary ? T.light.action : "transparent",
+        color: primary ? T.light.actionInk : T.content.primary,
         fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, overflowWrap: "anywhere", textAlign: "center",
       }}>{a.label}</button>
   );

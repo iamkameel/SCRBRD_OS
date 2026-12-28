@@ -47,7 +47,7 @@ const labelStyle = () => ({
 const button = (primary) => ({
   minHeight: "44px", padding: "8px 18px", borderRadius: D.pill, cursor: "pointer",
   border: `1px solid ${primary ? "transparent" : D.border}`,
-  background: primary ? D.gradMain : "transparent", color: primary ? T.light.ink : D.textSecondary,
+  background: primary ? D.gradMain : "transparent", color: primary ? T.light.actionInk : D.textSecondary,
   fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em",
 });
 
@@ -156,8 +156,8 @@ function SelectionView() {
                   {orgs.rows.map((o) => (
                     <button key={o.org_id} type="button" aria-pressed={org === o.org_id} onClick={() => chooseOrg(o.org_id)}
                       data-testid={`selection-org-${o.org_id}`}
-                      style={{ ...button(false), borderColor: org === o.org_id ? D.indigo : D.border,
-                               background: org === o.org_id ? D.indigo + "1f" : "transparent",
+                      style={{ ...button(false), borderColor: org === o.org_id ? D.chosenEdge : D.border,
+                               background: org === o.org_id ? D.chosen : "transparent",
                                color: org === o.org_id ? D.textPrimary : D.textSecondary }}>
                       {o.name}
                     </button>

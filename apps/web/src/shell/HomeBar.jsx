@@ -33,10 +33,11 @@ export function useHomeSection(role, home, requested) {
   return [active, setChosen];
 }
 
-const pill = (on, tone) => ({
+// The chosen section is lime in every home (Kameel, 28 Dec 2026), not the home's own colour.
+const pill = (on) => ({
   padding: "6px 16px", minHeight: "44px", borderRadius: D.pill, cursor: "pointer", boxSizing: "border-box",
-  border: `1px solid ${on ? tone + "55" : D.border}`, background: on ? tone + "14" : "transparent",
-  fontFamily: D.body, fontSize: "12px", fontWeight: on ? 600 : 400, color: on ? tone : D.textMuted,
+  border: `1px solid ${on ? D.chosenEdge : D.border}`, background: on ? D.chosen : "transparent",
+  fontFamily: D.body, fontSize: "12px", fontWeight: on ? 600 : 400, color: on ? D.textPrimary : D.textMuted,
 });
 
 /**
@@ -48,7 +49,6 @@ const pill = (on, tone) => ({
  */
 export function HomeBar({ home, role, section = null, onSection, onNav, scroll = false, invites = 0 }) {
   const { sections, links } = useHome(role, home, section);
-  const tone = D[HOMES[home].color];
   const title = HOMES[home].title;
   const shownLinks = onNav ? links : [];
   const switchOn = sections.length > 1 && !!onSection;
@@ -68,7 +68,7 @@ export function HomeBar({ home, role, section = null, onSection, onNav, scroll =
           style={scroll ? {display:"flex",gap:"6px",flexWrap:"nowrap",overflowX:"auto",maxWidth:"100%",minWidth:0,paddingBottom:"2px"} : {display:"flex",gap:"6px",flexWrap:"wrap"}}>
           {sections.map((s) => (
             <button key={s.key} type="button" aria-pressed={section === s.key} data-testid={`home-${home}-section-${s.key}`}
-              onClick={() => onSection(s.key)} className="pressBtn" style={{...pill(section === s.key, tone), ...(scroll ? {flexShrink:0,whiteSpace:"nowrap"} : {})}}>{s.label}</button>
+              onClick={() => onSection(s.key)} className="pressBtn" style={{...pill(section === s.key), ...(scroll ? {flexShrink:0,whiteSpace:"nowrap"} : {})}}>{s.label}</button>
           ))}
         </div>
       )}
@@ -78,7 +78,7 @@ export function HomeBar({ home, role, section = null, onSection, onNav, scroll =
           {shownLinks.map((l) => (
             <button key={l.to + (l.section ?? "")} type="button" data-testid={`home-${home}-link-${l.to}${l.section ? "-" + l.section : ""}`}
               aria-label={l.to === "competitions" && invites > 0 ? `${l.label}, ${invitationsWords(invites)}` : undefined}
-              onClick={() => onNav(l.to, l.section)} className="pressBtn" style={pill(false, tone)}>
+              onClick={() => onNav(l.to, l.section)} className="pressBtn" style={pill(false)}>
               {l.label}
               {l.to === "competitions" && invites > 0 && (
                 <span data-testid={`home-${home}-link-invites`} aria-hidden="true" style={{ marginLeft: "6px", padding: "0 6px", borderRadius: D.pill, background: T.semantic.warning,

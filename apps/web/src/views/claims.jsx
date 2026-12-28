@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Covered } from "../ui/covered.jsx";
-import { D, inkOn, textOn } from "../design/tokens.js";
+import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { couldNotRead } from "../lib/readState.js";
 import { actWords } from "../lib/secondStep.js";
@@ -45,8 +45,8 @@ function Act({ children, danger, disabled, ...rest }) {
   return (
     <button type="button" className="pressBtn" disabled={disabled} {...rest}
       style={{ minHeight: "44px", padding: "10px 16px", borderRadius: D.pill, boxSizing: "border-box",
-        border: `1px solid ${danger ? D.border : "transparent"}`, background: danger ? "transparent" : D.indigo,
-        color: danger ? D.textSecondary : inkOn(D.indigo), fontFamily: D.head, fontSize: "13px", fontWeight: 700,
+        border: `1px solid ${danger ? D.border : D.actEdge}`, background: danger ? "transparent" : D.gradMain,
+        color: danger ? D.textSecondary : D.actInk, fontFamily: D.head, fontSize: "13px", fontWeight: 700,
         cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1 }}>{children}</button>
   );
 }

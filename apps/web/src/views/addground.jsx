@@ -12,7 +12,7 @@
  * Type is 12px at the smallest and every control 44px tall.
  */
 import { useId, useRef, useState } from "react";
-import { D, T, textOn, inkOn } from "../design/tokens.js";
+import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { GROUND_NAME_MAX, GROUND_SURFACE_MAX, fieldsOf, groundBody, groundFormReady, groundRefusal } from "../lib/listing.js";
 
@@ -21,7 +21,7 @@ const field = () => ({ width: "100%", minHeight: "44px", padding: "9px 12px", ba
   border: `1px solid ${D.border}`, borderRadius: D.md, color: D.textPrimary, fontFamily: D.body, fontSize: T.role.control.fontSize });
 const note = (bad) => ({ fontFamily: D.body, fontSize: "12px", lineHeight: 1.5, margin: "8px 0 0", color: bad ? textOn(D.rose) : D.textSecondary });
 const pill = (quiet, disabled) => ({ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: disabled ? "not-allowed" : "pointer",
-  background: quiet ? "transparent" : D.sky, border: `1px solid ${quiet ? D.border : "transparent"}`, color: quiet ? D.textPrimary : inkOn(D.sky),
+  background: quiet ? "transparent" : D.gradMain, border: `1px solid ${quiet ? D.border : D.actEdge}`, color: quiet ? D.textPrimary : D.actInk,
   fontFamily: D.head, fontSize: "12px", fontWeight: 700, opacity: disabled ? 0.45 : 1 });
 
 /** The button Fields puts in its header. */

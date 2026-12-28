@@ -231,9 +231,9 @@ eachLook((th, vision) => {
     // (Btn danger). Every stop of every gradient, in both themes — under
     // lights white read at 1.6:1 on the primary buttons until 11 Nov 2026
     // (interface review), because this ran in daylight alone.
-    const stops = Object.entries(T.light).filter(([k]) => !["ambient", "ink", "criticalInk"].includes(k))
+    const stops = Object.entries(T.light).filter(([k]) => !["ambient", "ink", "criticalInk", "actionInk", "actionEdge"].includes(k))
       .flatMap(([k, v]) => (v.match(/#[0-9a-fA-F]{6}/g) ?? []).map((h) => [k, h]));
-    const inkFor = (k) => (k === "critical" ? T.light.criticalInk : T.light.ink);
+    const inkFor = (k) => (k === "critical" ? T.light.criticalInk : k === "action" ? T.light.actionInk : T.light.ink);
     const weak = stops.filter(([k, h]) => ratio(inkFor(k), h) < 4.5);
     ok(`the gradients' ink reads on every ${th} gradient stop (${stops.length})`, weak.length === 0,
        weak.map(([k, h]) => `${k} ${h} ${ratio(inkFor(k), h).toFixed(2)}:1`).join(", "));

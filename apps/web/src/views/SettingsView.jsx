@@ -203,8 +203,8 @@ function OwnSettings({ role, onSignOut, onNav }) {
                       id={`settings-tab-${t.id}`} title={t.hint} onClick={() => setTab(t.id)} className="pressBtn"
                       style={{ display: "inline-flex", alignItems: "center", gap: "7px", minHeight: "44px",
                         padding: "6px 16px", borderRadius: D.pill, cursor: "pointer",
-                        border: `1px solid ${on ? D.violet + "55" : D.border}`, background: on ? D.violet + "14" : "transparent",
-                        fontFamily: D.body, fontSize: "12px", fontWeight: on ? 700 : 400, color: on ? D.violetText : D.textMuted }}>
+                        border: `1px solid ${on ? D.chosenEdge : D.border}`, background: on ? D.chosen : "transparent",
+                        fontFamily: D.body, fontSize: "12px", fontWeight: on ? 700 : 400, color: on ? D.textPrimary : D.textMuted }}>
                 {t.label}
               </button>
             );

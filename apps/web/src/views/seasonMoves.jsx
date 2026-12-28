@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { D, T, inkOn, textOn } from "../design/tokens.js";
+import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { readLive } from "../lib/live.js";
 import { shortDate } from "../lib/cockpit.js";
@@ -33,7 +33,7 @@ function Boy({ boy, sides, onMoved }) {
           {sides.map((c) => <option key={c.code} value={c.code}>{boy.sides.length === 1 && boy.sides[0] === c.code ? `${teamLabel(c.code)} (suggested)` : c.label}</option>)}
         </select>
         <button type="button" className="pressBtn" disabled={busy || !to || to === boy.team} onClick={move} data-testid={`season-move-${boy.id}`}
-          style={{ ...box(), padding: "8px 16px", fontWeight: 700, background: D.sky, color: inkOn(D.sky), border: "1px solid transparent", opacity: busy || !to || to === boy.team ? 0.45 : 1 }}>{busy ? "Moving…" : "Move him"}</button>
+          style={{ ...box(), padding: "8px 16px", fontWeight: 700, background: D.gradMain, color: D.actInk, border: "1px solid transparent", opacity: busy || !to || to === boy.team ? 0.45 : 1 }}>{busy ? "Moving…" : "Move him"}</button>
       </div>
       {said && <p role="alert" style={line(true)}>{said}</p>}
     </li>

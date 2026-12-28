@@ -35,7 +35,7 @@ export function LiftPause({ id, post = api }) {
 
   const btn = (primary) => ({ minHeight: "44px", minWidth: "44px", padding: "0 16px", borderRadius: D.pill, cursor: busy ? "not-allowed" : "pointer",
     fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.04em", opacity: busy ? 0.5 : 1,
-    background: primary ? D.gradMain : "transparent", color: primary ? T.light.ink : D.textSecondary, border: `1px solid ${primary ? "transparent" : D.border}` });
+    background: primary ? D.gradMain : "transparent", color: primary ? T.light.actionInk : D.textSecondary, border: `1px solid ${primary ? "transparent" : D.border}` });
 
   if (done) return <p role="status" data-testid="pause-lifted" style={{ fontFamily: D.body, fontSize: "12px", color: textOn(D.emerald), lineHeight: 1.5, margin: "6px 0 0" }}>{LIFTED_WORDS}</p>;
   return (

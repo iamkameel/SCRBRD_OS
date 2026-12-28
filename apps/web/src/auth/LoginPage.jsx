@@ -292,13 +292,13 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           )}
           {!liveOnly && !ended && !waiting && (
             <button type="button" className="pressBtn" data-testid="login-across" onClick={() => { setAsNew(!isNew); title.current?.focus(); }}
-              style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.blueText}}>
+              style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.accentText}}>
               {isNew ? "Have an account? Log in" : "No account yet? Sign up"}
             </button>
           )}
           {onBack&&(
             <button onClick={onBack} className="pressBtn" data-testid="login-back-to-pad"
-              style={{marginTop:"10px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.brand.blueText}}>
+              style={{marginTop:"10px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.brand.accentText}}>
               ‹ Back to scoring
             </button>
           )}
@@ -408,7 +408,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
               reads as a wait; Sign In still works and waits for the answer. */}
           {live === null && <div role="status" data-testid="login-checking" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.content.tertiary,marginBottom:"10px"}}>Checking for a server…</div>}
 
-          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"44px",padding:"12px",borderRadius:"12px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"13px",fontWeight:700,color:T.light.ink,marginBottom:0,boxShadow:`0 4px 20px ${clr(T.brand.blue,0.35)}`}}>
+          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"44px",padding:"12px",borderRadius:"12px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"13px",fontWeight:700,color:T.light.actionInk,marginBottom:0,boxShadow:`inset 0 0 0 1px ${T.light.actionEdge}`}}>
             {loading?"Signing in…":"Sign In"}
           </button>
 

@@ -156,12 +156,12 @@ const alert = () => ({ fontFamily: D.body, fontSize: "12px", color: textOn(D.ros
  * §3.5): nothing read under 12px, nothing pressed under 44px.
  */
 function Btn({ children, onClick, variant = "primary", disabled, ...rest }) {
-  const bg = variant === "primary" ? D.sky : variant === "danger" ? D.rose : "transparent";
+  const bg = variant === "primary" ? D.gradMain : variant === "danger" ? D.rose : "transparent";
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="pressBtn" {...rest} style={{
       minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: disabled ? "not-allowed" : "pointer",
-      border: `1px solid ${variant === "ghost" ? D.border : "transparent"}`, background: bg,
-      color: variant === "ghost" ? D.textPrimary : inkOn(bg), fontFamily: D.head, fontSize: "13px", fontWeight: 700,
+      border: `1px solid ${variant === "ghost" ? D.border : variant === "primary" ? D.actEdge : "transparent"}`, background: bg,
+      color: variant === "ghost" ? D.textPrimary : variant === "primary" ? D.actInk : inkOn(bg), fontFamily: D.head, fontSize: "13px", fontWeight: 700,
       opacity: disabled ? 0.45 : 1 }}>{children}</button>
   );
 }

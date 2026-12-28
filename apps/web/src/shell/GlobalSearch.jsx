@@ -220,7 +220,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
             placeholder="Search players, matches, staff… or ask Stats-Magic anything"
             style={{flex:1,minWidth:0,minHeight:"44px",padding:"0 12px",background:"transparent",border:`1px solid ${T.content.tertiary}`,borderRadius:D.md,fontFamily:D.body,fontSize:T.role.control.fontSize,color:D.textPrimary,}}/>
           {looksLikeStat&&!aiMode&&(
-            <button onClick={askGuru} className="pressBtn" style={{display:"flex",alignItems:"center",gap:"5px",padding:"5px 12px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:`${D.violet}18`,border:`1px solid ${D.violet}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.violetText,whiteSpace:"nowrap"}}>
+            <button onClick={askGuru} className="pressBtn" style={{display:"flex",alignItems:"center",gap:"5px",padding:"5px 12px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:`${T.brand.lime}18`,border:`1px solid ${T.brand.lime}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:T.brand.accentText,whiteSpace:"nowrap"}}>
               ✦ Ask Stats-Magic
             </button>
           )}
@@ -299,7 +299,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
         {!aiMode&&searchable(q)&&rows.length===0&&(
           <div style={{padding:"24px 16px",textAlign:"center"}}>
             <div style={{fontFamily:D.body,fontSize:"13px",color:D.textMuted,marginBottom:"10px"}}>No results for "{q}"</div>
-            <button onClick={askGuru} className="pressBtn" style={{padding:"8px 18px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:`${D.violet}18`,border:`1px solid ${D.violet}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.violetText}}>✦ Ask Stats-Magic instead</button>
+            <button onClick={askGuru} className="pressBtn" style={{padding:"8px 18px",minHeight:"44px",borderRadius:D.pill,cursor:"pointer",background:`${T.brand.lime}18`,border:`1px solid ${T.brand.lime}44`,fontFamily:D.head,fontSize:"12px",fontWeight:700,color:T.brand.accentText}}>✦ Ask Stats-Magic instead</button>
           </div>
         )}
 

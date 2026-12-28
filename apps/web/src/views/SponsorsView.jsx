@@ -516,8 +516,8 @@ function PlaceSponsor({ sponsor, entitledToTerms, onClose, onDone }) {
               <button key={k} onClick={() => setPlacement(k)} className="pressBtn"
                 style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%",
                   padding: "9px 12px", borderRadius: D.md, cursor: "pointer", textAlign: "left",
-                  background: on ? p.color + "14" : D.surf2,
-                  border: `1px solid ${on ? p.color + "44" : D.border}` }}>
+                  background: on ? D.chosen : D.surf2,
+                  border: `1px solid ${on ? D.chosenEdge : D.border}` }}>
                 <span style={{ fontSize: "15px", color: on ? p.color : D.textMuted }}><Icon name={p.icon}/></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: "block", fontFamily: D.body, fontSize: "12px",

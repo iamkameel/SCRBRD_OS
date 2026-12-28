@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { refusedWords } from "@scrbrd/policy/words";
-import { D, T, inkOn } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { api, signedIn } from "../lib/api.js";
 import { ReadState } from "../ui/primitives.jsx";
@@ -65,7 +65,7 @@ const label = () => ({ display: "flex", flexDirection: "column", gap: "4px", fon
 const btn = (strong, tall = false, off = false) => ({
   minHeight: tall ? "56px" : "44px", padding: "0 18px", borderRadius: D.pill, cursor: off ? "not-allowed" : "pointer",
   fontFamily: D.head, fontSize: "14px", fontWeight: 700, opacity: off ? 0.55 : 1,
-  background: strong ? D.indigo : "transparent", color: strong ? inkOn(D.indigo) : D.textPrimary,
+  background: strong ? T.light.action : "transparent", color: strong ? T.light.actionInk : D.textPrimary,
   border: strong ? "none" : `1px solid ${D.borderMed}`,
 });
 
@@ -192,7 +192,7 @@ function Nominate({ sides, players, onDone }) {
         {KINDS.map(([k, w]) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} data-testid={`colours-kind-${k}`} onClick={() => setKind(k)}
             style={{ ...btn(false), display: "inline-flex", alignItems: "center", gap: "8px",
-                     borderColor: kind === k ? D.indigo : D.borderMed, background: kind === k ? `${D.indigo}18` : "transparent" }}>
+                     borderColor: kind === k ? D.chosenEdge : D.borderMed, background: kind === k ? D.chosen : "transparent" }}>
             <span aria-hidden="true">{kind === k ? "◉" : "○"}</span>{w}
           </button>
         ))}

@@ -80,7 +80,7 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
             style={{ ...quiet(false), flexShrink: 1, overflow: "hidden", padding: "0 2px", fontFamily: T.type.head, fontSize: "17px", fontWeight: 800, letterSpacing: "0.01em", color: T.content.primary }}>
             <span className="os-hdr-mark-word" aria-hidden="true">SCRBRD</span>
             {/* The rail's own small mark, on a phone zoomed to 200% (Sidebar.jsx, collapsed). */}
-            <span className="os-hdr-mark-glyph" aria-hidden="true" style={{ width: "30px", height: "30px", borderRadius: D.md, background: D.gradMain, alignItems: "center", justifyContent: "center", fontSize: "14px" }}><Icon name="bat"/></span>
+            <span className="os-hdr-mark-glyph" aria-hidden="true" style={{ width: "30px", height: "30px", borderRadius: D.md, background: D.gradMain, color: T.light.actionInk, alignItems: "center", justifyContent: "center", fontSize: "14px" }}><Icon name="bat"/></span>
           </button>
         )}
 

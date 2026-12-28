@@ -164,15 +164,15 @@ function CalendarView({ role, onNav }) {
                   style={{
                     minHeight:"80px", padding:"6px", cursor:events.length?"pointer":"default",
                     borderRight:`1px solid ${D.border}`, borderBottom:`1px solid ${D.border}`,
-                    background: isSel ? D.sky+"12" : hasLive ? D.emerald+"06" : "transparent",
+                    background: isSel ? D.chosen : hasLive ? D.emerald+"06" : "transparent",
                     transition:"background .15s",
                   }}>
                   <div style={{
                     width:"22px", height:"22px", borderRadius:"50%",
-                    background: isToday ? D.indigo : "transparent",
+                    background: isToday ? D.gradMain : "transparent",
                     display:"flex", alignItems:"center", justifyContent:"center", marginBottom:"4px",
                   }}>
-                    <span style={{fontFamily:D.mono,fontSize:"12px",fontWeight:isToday?700:400,color:isToday?inkOn(D.indigo):D.textSecondary}}>{day}</span>
+                    <span style={{fontFamily:D.mono,fontSize:"12px",fontWeight:isToday?700:400,color:isToday?D.actInk:D.textSecondary}}>{day}</span>
                   </div>
                   <div style={{display:"flex",flexDirection:"column",gap:"2px"}}>
                     {events.slice(0,3).map((ev,i)=>{

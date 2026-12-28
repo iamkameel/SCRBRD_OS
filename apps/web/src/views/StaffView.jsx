@@ -83,7 +83,7 @@ function StaffView({ role }) {
         {canImport(role) && (
           <button type="button" onClick={toImport} data-testid="staff-to-import"
             style={{ position: "absolute", top: "-12px", right: 0, display: "inline-flex", alignItems: "center", minHeight: `${T.floor.target}px`, padding: 0,
-              background: "none", border: "none", cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, color: T.brand.blueText, textDecoration: "underline" }}>
+              background: "none", border: "none", cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, color: T.brand.accentText, textDecoration: "underline" }}>
             Import from a spreadsheet
           </button>
         )}

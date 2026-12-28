@@ -138,7 +138,7 @@ export function SeasonBarsView({ demo, rows, said, team, onRetry, initial = {}, 
                   data-testid={`season-bars-${x.key}`} onClick={() => setMetric(/** @type {"runs"|"wkts"} */ (x.key))}
                   style={{
                     minHeight: `${T.floor.target}px`, minWidth: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
-                    border: `1px solid ${metric === x.key ? T.semantic.info : T.line.normal}`, background: metric === x.key ? T.surface.interactive : "transparent",
+                    border: `1px solid ${metric === x.key ? T.light.chosenEdge : T.line.normal}`, background: metric === x.key ? T.light.chosen : "transparent",
                     ...T.role.control, fontSize: "14px", color: metric === x.key ? T.content.primary : T.content.secondary,
                   }}>{x.label}</button>
               ))}

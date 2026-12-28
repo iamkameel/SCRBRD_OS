@@ -368,7 +368,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                 <button key={id} type="button" className="pressBtn" data-testid={testid} aria-pressed={act===id}
                   onClick={()=>setAct(a=>a===id?null:id)} style={{
                     minHeight:"44px",padding:"8px 14px",borderRadius:D.pill,cursor:"pointer",
-                    border:`1px solid ${act===id?D.sky+"77":D.border}`,background:act===id?D.sky+"14":"transparent",
+                    border:`1px solid ${act===id?D.chosenEdge:D.border}`,background:act===id?D.chosen:"transparent",
                     color:D.textPrimary,...T.role.control,fontWeight:700}}>{text}</button>
               );
               return (

@@ -3340,7 +3340,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             {said
               ?<div data-testid="pad-result" style={{fontFamily:D.body,fontSize:"clamp(22px,4vw,34px)",fontWeight:700,lineHeight:1.25,color:D.textPrimary,marginBottom:"6px",overflowWrap:"anywhere"}}>{said}</div>
               :<>
-                <div style={{fontFamily:D.mono,fontSize:"clamp(28px,5vw,48px)",fontWeight:500,background:D.grad,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text",marginBottom:"6px"}}>{winner}</div>
+                <div style={{fontFamily:D.mono,fontSize:"clamp(28px,5vw,48px)",fontWeight:500,background:T.light.cobalt,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text",marginBottom:"6px"}}>{winner}</div>
                 {!tie&&<div style={{color:D.emerald,fontSize:"16px",fontFamily:D.body,fontWeight:500}}>{margin}</div>}
               </>}
           </Glass>

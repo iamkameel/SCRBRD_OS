@@ -277,12 +277,11 @@ function OfficialsView({ role }) {
           <div style={{ display: "flex", gap: "6px", marginBottom: "18px", flexWrap: "wrap" }}>
             {["all", ...Object.keys(DUTY)].map((d) => {
               const on = duty === d;
-              const c = d === "all" ? D.sky : DUTY[d].color;
               return (
                 <button key={d} type="button" onClick={() => { setDuty(d); setSel(null); }} className="pressBtn"
                   // §3.5: 44px to tap (T.floor.target); the chips were 28 tall.
                   style={{ display: "inline-flex", alignItems: "center", gap: "4px", minHeight: px(T.floor.target), padding: "0 13px", borderRadius: D.pill, cursor: "pointer",
-                    background: on ? c + "18" : D.surf1, border: `1px solid ${on ? c + "44" : D.border}`,
+                    background: on ? D.chosen : D.surf1, border: `1px solid ${on ? D.chosenEdge : D.border}`,
                     fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.06em",
                     color: on ? D.textPrimary : D.textMuted }}>
                   {d === "all" ? "ALL" : <><Icon name={DUTY[d].icon}/> {DUTY[d].label.toUpperCase()}</>}
@@ -314,8 +313,8 @@ function OfficialsView({ role }) {
                       <button key={p.key} onClick={() => setSel(on ? null : p.key)} className="pressBtn"
                         style={{ display: "flex", alignItems: "center", gap: "11px", width: "100%",
                           padding: "10px 11px", marginBottom: "3px", borderRadius: D.md, cursor: "pointer",
-                          textAlign: "left", background: on ? D.sky + "12" : "transparent",
-                          border: `1px solid ${on ? D.sky + "33" : "transparent"}` }}>
+                          textAlign: "left", background: on ? D.chosen : "transparent",
+                          border: `1px solid ${on ? D.chosenEdge : "transparent"}` }}>
                         <Avatar name={p.name} size={34} color={on ? D.sky : D.textMuted}/>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontFamily: D.body, fontSize: "13px", fontWeight: 600,

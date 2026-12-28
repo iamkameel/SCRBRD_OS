@@ -359,7 +359,7 @@ function HandoverSheet({ onSignIn = null, matchId, device, epoch, pending, held 
             <button key={id} data-testid={`handover-tab-${id}`} onClick={()=>setTab(id)} className="pressBtn" style={{
               flex:1,minHeight:"44px",padding:"9px",borderRadius:D.pill,cursor:"pointer",border:"none",
               fontFamily:T.type.body,fontSize:"13px",fontWeight:700,letterSpacing:"0.03em",textTransform:"uppercase",
-              background:tab===id?D.grad:T.surface.interactive,color:tab===id?T.light.ink:T.content.tertiary}}>
+              background:tab===id?D.grad:T.surface.interactive,color:tab===id?T.light.actionInk:T.content.tertiary}}>
               {label}
             </button>
           ))}
@@ -1367,7 +1367,7 @@ function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=nu
         {lead&&<div data-testid="innings2-lead" style={{fontFamily:T.type.body,fontSize:"15px",lineHeight:1.4,color:T.content.primary,margin:"0 0 12px"}}>{lead}</div>}
         <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted,marginBottom:"8px"}}>{teamName} need</div>
         <div data-testid="innings2-target" style={{fontFamily:D.mono,fontSize:"clamp(56px,12vw,80px)",fontWeight:500,
-          background:D.grad,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text",
+          background:T.light.cobalt,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text",
           lineHeight:1,letterSpacing:"-0.02em",marginBottom:"6px"}}>{shownTarget}</div>
         <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted,marginBottom:note?"12px":"24px"}}>runs to win in {shownOvers} {shownOvers===1?"over":"overs"}</div>
         {cutFrom!=null&&(
@@ -1551,7 +1551,7 @@ function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,d
   const line=inningsNo===2&&i0?`${i0.battingTeam} made ${i0.runs} for ${i0.wickets}.`
     :inningsNo===3&&i0&&i1?(lead>0?`${i0.battingTeam} lead by ${lead} on first innings.`:lead<0?`${i1.battingTeam} lead by ${-lead} on first innings.`:"Level on first innings."):null;
   const pill=(on)=>({flex:1,minHeight:"44px",padding:"10px",borderRadius:D.md,cursor:"pointer",fontFamily:D.body,fontSize:"15px",fontWeight:500,
-    border:"1px solid "+(on?D.indigo+"66":D.border),background:on?D.indigo+"1a":D.surf2,color:on?D.textPrimary:D.textSecondary});
+    border:"1px solid "+(on?D.chosenEdge:D.border),background:on?D.chosen:D.surf2,color:on?D.textPrimary:D.textSecondary});
   return (
     <Sheet title="Innings break" accent={D.indigo} onClose={onClose}>
       <div style={{textAlign:"center",padding:"20px 0 24px"}}>

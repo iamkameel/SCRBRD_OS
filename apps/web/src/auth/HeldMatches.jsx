@@ -64,13 +64,13 @@ export function HeldMatches({ onOpen }) {
           </p>
           <button type="button" className="pressBtn" data-testid={`held-${it.matchId}-open`} aria-label={`Carry on scoring: ${it.title}`} onClick={() => onOpen(it)}
             style={{ minHeight: "48px", width: "100%", padding: "0 20px", borderRadius: T.radius.pill, boxSizing: "border-box", cursor: "pointer",
-              border: `1px solid ${i ? T.line.strong : "transparent"}`, background: i ? "transparent" : T.light.cobalt, color: i ? T.content.primary : T.light.ink,
+              border: `1px solid ${i ? T.line.strong : "transparent"}`, background: i ? "transparent" : T.light.action, color: i ? T.content.primary : T.light.actionInk,
               fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 }}>Carry on scoring</button>
         </div>
       ))}
       {shown.length < items.length && (
         <button type="button" className="pressBtn" data-testid="held-more" onClick={() => setAll(true)}
-          style={{ minHeight: "44px", border: "none", background: "none", cursor: "pointer", color: T.brand.blueText, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 }}>
+          style={{ minHeight: "44px", border: "none", background: "none", cursor: "pointer", color: T.brand.accentText, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 }}>
           Show {items.length - shown.length} more
         </button>
       )}
