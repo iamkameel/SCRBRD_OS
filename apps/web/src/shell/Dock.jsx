@@ -35,7 +35,10 @@ function Dock({ role, active, onNav, invites = 0 }) {
     const mark = /** @type {HTMLElement | null | undefined} */ (nav.current?.querySelector(".os-dock-mark"));
     const on = /** @type {HTMLElement | null | undefined} */ (nav.current?.querySelector('[aria-current="page"]'));
     if (!mark || !on) return;
-    const key = mark.dataset.slot ?? "", to = `translate(${on.offsetLeft + on.offsetWidth / 2}px,${on.offsetTop}px)`;
+    // The centre from the drawn boxes, not offsetLeft's whole pixels; the press's scale leaves a centre where it is.
+    const el = /** @type {HTMLElement} */ (nav.current), box = on.getBoundingClientRect();
+    const x = box.left + box.width / 2 - el.getBoundingClientRect().left - el.clientLeft;
+    const key = mark.dataset.slot ?? "", to = `translate(${Math.round(x * 100) / 100}px,${on.offsetTop}px)`;
     if (mark.dataset.was === key && mark.dataset.at === to) return;
     mark.toggleAttribute("data-slides", !!mark.dataset.was && mark.dataset.was !== key);
     mark.dataset.was = key; mark.dataset.at = to;
