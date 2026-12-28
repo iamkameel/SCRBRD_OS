@@ -136,8 +136,12 @@ const c = draw("coach");
 ok("the coach: one nav named Main, test id mnav", /<nav aria-label="Main" class="os-dock" data-testid="mnav"/.test(c), c.slice(0, 200));
 ok("...four slots, Today · Matches · Team · Logistics", ids(c).join() === "dashboard,matches,squad,logistics", ids(c).join());
 ok("...each a button named by its word", ["Today", "Matches", "Team", "Logistics"].every((w) => c.includes(`aria-label="${w}"`) && c.includes(`>${w}</span>`)));
-ok("...Today lit, with aria-current and its bar", /data-testid="mnav-dashboard" aria-current="page"/.test(c) && (c.match(/aria-current="page"/g) ?? []).length === 1
-   && c.includes(`<span class="os-dock-mark" aria-hidden="true" style="background:${T.content.primary}"></span>`));
+ok("...Today lit, with aria-current", /data-testid="mnav-dashboard" aria-current="page"/.test(c) && (c.match(/aria-current="page"/g) ?? []).length === 1);
+const marks = (/** @type {string} */ html) => html.match(/<span class="os-dock-mark"[^>]*>/g) ?? [];
+ok("...one bar for the whole dock, on the lit slot", marks(c).length === 1 && marks(c)[0].includes('data-slot="dashboard"'), marks(c).join());
+ok("...and on the slot lit, whichever it is", marks(draw("guardian", "notices")).length === 1 && marks(draw("guardian", "notices"))[0].includes('data-slot="notices"'));
+ok("...none where no slot is lit", marks(draw("coach", "settings")).length === 0);
+ok("...and none animates on first draw: no slide is asked for and no place is written in", !/data-slides|style=/.test(marks(c)[0] ?? "style="));
 ok("...its icon in the primary ink, never the role's colour (which fails contrast in Daylight)", c.includes(`class="os-dock-icon" aria-hidden="true" style="color:${T.content.primary}"`));
 ok("...and no More", !c.includes("mnav-more") && !c.includes("drawer"));
 ok("the director: five slots", ids(draw("directorofsport")).join() === "dashboard,matches,squad,logistics,staff");
@@ -161,11 +165,16 @@ ok("every slot at least 44px wide and tall: 44px high, and never narrower than i
    /min-width:max-content/.test(slot) && /padding:4px 2px 3px/.test(slot) && /min-width:40px/.test(rule(".os-dock-icon")) && /min-height:44px/.test(slot), slot);
 ok("...inside a 56px dock with 4px padding: 46px of slot height", /padding:4px/.test(dock) && /box-sizing:border-box/.test(dock));
 ok("the word is 12px", /font-size:12px/.test(rule(".os-dock-word")));
+ok("the lit slot takes the lime wash and its edge", rule('.os-dock-slot[aria-current="page"]').includes(`background:${T.light.chosen};border-color:${T.light.chosenEdge}`));
+ok("the bar's own rule does not move it: only a move from one slot to another does, by transform alone", !/transition/.test(rule(".os-dock-mark"))
+   && rule(".os-dock-mark[data-slides]") === `transition:transform ${T.motion.control} ${T.motion.ease}`);
+ok("...and under either reduced-motion switch it is simply there", /prefers-reduced-motion: reduce\)\{[\s\S]*?\.os-dock-mark\{transition:none!important\}/.test(GLOBAL_CSS)
+   && GLOBAL_CSS.includes(":root[data-reduce-motion] .os-dock-mark{transition:none!important}"));
 ok("the lit slot is marked by more than colour: a filled ground, a heavier word and the bar", /background:/.test(rule('.os-dock-slot[aria-current="page"]'))
    && /font-weight:600/.test(rule('.os-dock-slot[aria-current="page"] .os-dock-word')) && /font-weight:500/.test(rule(".os-dock-word")) && /height:3px/.test(rule(".os-dock-mark")));
 ok("the page is padded by the dock where there is one", /\.os-shell\[data-dock\] \.os-main\{padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)!important\}/.test(GLOBAL_CSS));
 ok("...and at 200% zoom the slots wrap rather than run off, and the page leaves room", /\.os-dock\{flex-wrap:wrap;height:auto/.test(GLOBAL_CSS) && /\.os-shell\[data-dock\] \.os-main\{padding-bottom:calc\(172px/.test(GLOBAL_CSS));
-ok("its one motion, the ground settling, is a transition that reduced motion cuts", /transition:background-color/.test(slot) && /@media \(prefers-reduced-motion: reduce\)\{\s*\*,\*::before,\*::after\{[^}]*transition-duration:1ms!important/.test(GLOBAL_CSS));
+ok("the slot's wash fades in, a transition that reduced motion cuts", /transition:background-color/.test(slot) && /@media \(prefers-reduced-motion: reduce\)\{\s*\*,\*::before,\*::after\{[^}]*transition-duration:1ms!important/.test(GLOBAL_CSS));
 ok("the old bar and its drawer are gone", !/os-bottomnav|os-drawer/.test(GLOBAL_CSS));
 
 console.log(`\nDOCK: ${pass} passed, ${fail} failed`);

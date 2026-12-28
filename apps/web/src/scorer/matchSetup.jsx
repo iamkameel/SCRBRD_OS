@@ -41,8 +41,9 @@ const S = {
     display: "flex", alignItems: "center", gap: T.space.sm, width: "100%", minHeight: "48px", textAlign: "left",
     padding: `${T.space.xs} ${T.space.md}`, borderRadius: T.radius.md, cursor: "pointer",
     fontFamily: T.type.body, fontSize: "16px", fontWeight: on ? 700 : 500, color: T.content.primary,
-    background: on ? T.surface.overlay : T.surface.interactive,
-    border: `${on ? 2 : 1}px solid ${on ? tone ?? T.content.primary : T.line.strong}`,
+    // Chosen is lime; a caller's own tone (the wicket's red, a new over's amber) keeps its ring.
+    background: on ? (tone ? T.surface.overlay : T.light.chosen) : T.surface.interactive,
+    border: `${on && tone ? 2 : 1}px solid ${on ? tone ?? T.light.chosenEdge : T.line.strong}`,
   }),
   tag: () => ({ ...T.role.figure.sm, minWidth: "28px", color: T.content.secondary, flexShrink: 0 }),
 };

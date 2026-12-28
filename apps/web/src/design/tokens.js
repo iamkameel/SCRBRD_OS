@@ -211,12 +211,11 @@ const FLOODLIT = {
     ambient: "radial-gradient(1200px 600px at 78% -8%, rgba(46,230,214,0.10), transparent 60%), radial-gradient(900px 500px at 8% 8%, rgba(185,242,39,0.06), transparent 55%)",
     live:    "linear-gradient(135deg,#34e58a,#2ee6d6)",
     intel:   "linear-gradient(135deg,#b9f227,#34e58a)",
-    cobalt:  "linear-gradient(135deg,#3b6ef5,#2ee6d6)",
     gold:    "linear-gradient(135deg,#f7b733,#f9b233)",
     // THE button (Kameel, 28 Dec 2026: "all the blue/purple buttons in the app
     // should be lime green like the landing page"): one flat lime in both
     // themes, near-black type on it, and in daylight a quiet darker edge, as
-    // lime on a pale page has none of its own. Cobalt is for gradient type now.
+    // lime on a pale page has none of its own.
     action:  "#b9f227", actionInk: "#0b0f0a", actionEdge: "rgba(185,242,39,0)",
     // The one that is chosen: a tab, a chip, a row (the same say of Kameel's): a wash of the lime and its edge, the
     // words in the page's own ink. Never blue or violet, whichever home it stands in.
@@ -231,7 +230,7 @@ const FLOODLIT = {
     // Type set ON one of the gradients above. Under lights every one of them
     // but critical ends bright (cyan, green, lime, gold, violet, orange): white
     // read at 1.6-2.6:1 on "Open live scorer" and the handover tabs. The
-    // canvas reads at 4.55:1 or better on every stop of live, intel, cobalt,
+    // canvas reads at 4.55:1 or better on every stop of live, intel,
     // gold, action and alert (design.test.mjs measures each one).
     ink:     "#05070a",
     // Type set on `critical` alone: white, on its deepened stops.
@@ -364,7 +363,6 @@ const DAYLIGHT = {
     ambient: "radial-gradient(1200px 600px at 78% -8%, rgba(11,111,105,0.06), transparent 60%), radial-gradient(900px 500px at 8% 8%, rgba(185,242,39,0.16), transparent 55%)",
     live:    "linear-gradient(135deg,#0b733c,#0b6f69)",
     intel:   "linear-gradient(135deg,#1e6b3a,#0b733c)",
-    cobalt:  "linear-gradient(135deg,#2e5bd6,#0b6f69)",
     gold:    "linear-gradient(135deg,#8a5a00,#9a4f00)",
     action:  "#b9f227", actionInk: "#0b0f0a", actionEdge: "rgba(84,122,10,0.55)",
     chosen: "rgba(185,242,39,0.34)", chosenEdge: "rgba(84,122,10,0.60)",
@@ -919,8 +917,6 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 /* A history strip's hairline draws in 200ms; under reduced motion it is simply there (GA-I26a §4.4). */
 @keyframes hairDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .os-hair{stroke-dasharray:1;animation:hairDraw .2s ease-out both}
-.tab-active{position:relative}
-.tab-active::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:2px;background:${T.light.cobalt};border-radius:2px}
 
 /* ── Design System 2.0 ──────────────────────────────────────────
 
@@ -948,6 +944,10 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 @media (hover: hover){.os-state:not(:disabled):hover::after{opacity:.05}}
 .os-state:not(:disabled):active::after{opacity:.09}
 .os-state[aria-selected="true"]::after,.os-state[data-selected="true"]::after{opacity:.08}
+/* A chip, segment or tab that takes the lime when chosen (T.light.chosen): the wash fades in, and the ink layer
+   above is left off it, so the lime is not greyed. */
+.os-pick{transition:transform 150ms ease-out,background-color ${T.motion.micro} ${T.motion.ease},border-color ${T.motion.micro} ${T.motion.ease}}
+.os-state.os-pick[aria-selected="true"]::after,.os-state.os-pick[data-selected="true"]::after{opacity:0}
 /* A control that cannot be used now says so: dimmed, the not-allowed cursor,
    and no hover or press layer (a press that does nothing must not look taken). */
 .os-state:disabled{opacity:.5;cursor:not-allowed}
@@ -1062,6 +1062,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
   .mc-moment,.mc-moment-big{animation:none!important}
   .os-panel-in{animation:none!important}
   .os-tick{transition:none!important}
+  .os-dock-mark{transition:none!important}
   .os-hair{animation:none!important}
   .os-ball-in{animation:none!important}
   .os-news-in{animation:none!important}
@@ -1077,6 +1078,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 :root[data-reduce-motion] .mc-moment-big,:root[data-reduce-motion] .os-panel-in{animation:none!important}
 :root[data-reduce-motion] .os-tick{transition:none!important}
 :root[data-reduce-motion] .os-hair,:root[data-reduce-motion] .os-ball-in{animation:none!important}
+:root[data-reduce-motion] .os-dock-mark{transition:none!important}
 
 /* ── ScrbrdOS responsive layer — mobile first ── */
 html{-webkit-text-size-adjust:100%}
@@ -1087,17 +1089,21 @@ button{touch-action:manipulation}
    of the screen's edges and above the home indicator (the safe-area inset). Each slot an icon over a 12px word, 44px
    at the least each way (the icon's 40px and the slot's 2px either side); the slots share the width equally, and a
    long word ("Competitions" at 320) takes what it needs from the others rather than being cut. The lit one is marked
-   by a bar, a filled ground and a heavier word, not by colour alone. */
+   by a bar, a washed and edged ground and a heavier word, not by colour alone. */
 .os-dock{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:400;display:none;
   max-width:560px;margin:0 auto;height:56px;box-sizing:border-box;padding:4px;gap:2px;align-items:stretch;
   background:${T.glass.film};backdrop-filter:${T.glass.blur};-webkit-backdrop-filter:${T.glass.blur};
   border:1px solid ${T.line.strong};border-radius:${T.radius.xl};box-shadow:${T.elevation.lg}}
 .os-dock-slot{flex:1 1 0;min-width:max-content;min-height:44px;position:relative;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:2px;padding:4px 2px 3px;border:none;border-radius:${T.radius.lg};
+  align-items:center;justify-content:center;gap:2px;padding:4px 2px 3px;border:1px solid transparent;border-radius:${T.radius.lg};
   background:transparent;color:${T.content.secondary};cursor:pointer;-webkit-tap-highlight-color:transparent;
-  transition:background-color ${T.motion.micro} ${T.motion.ease}}
-.os-dock-slot[aria-current="page"]{background:${T.surface.interactive};color:${T.content.primary}}
-.os-dock-mark{position:absolute;top:2px;left:50%;width:20px;height:3px;margin-left:-10px;border-radius:${T.radius.pill};background:transparent}
+  transition:background-color ${T.motion.micro} ${T.motion.ease},border-color ${T.motion.micro} ${T.motion.ease}}
+.os-dock-slot[aria-current="page"]{background:${T.light.chosen};border-color:${T.light.chosenEdge};color:${T.content.primary}}
+/* One bar for the whole dock, set over the lit slot (shell/Dock.jsx). The lime's readable half: lime itself under
+   lights, pitch green by day, where lime on the pale bar is under 3:1. */
+.os-dock-mark{position:absolute;top:0;left:0;width:20px;height:3px;margin:3px 0 0 -10px;pointer-events:none;
+  border-radius:${T.radius.pill};background:${T.brand.accentText}}
+.os-dock-mark[data-slides]{transition:transform ${T.motion.control} ${T.motion.ease}}
 .os-dock-icon{display:flex;justify-content:center;min-width:40px;font-size:18px;line-height:1}
 .os-dock-word{font-family:${T.type.body};font-size:12px;font-weight:500;line-height:1.15;white-space:nowrap;letter-spacing:0}
 .os-dock-slot[aria-current="page"] .os-dock-word{font-weight:600}
