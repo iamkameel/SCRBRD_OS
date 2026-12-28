@@ -432,12 +432,14 @@ export function areasPanel(match, played, sectors) {
  * The pages a hold turns through, a dwell each (rotation.js pageAt()): at the
  * innings break how it was built, how the wickets fell and the summary; at
  * the result the result, the summary and the sides' areas. A page with
- * nothing true to show is left out, as a panel is.
+ * nothing true to show is left out, as a panel is. Before the match and at
+ * the break, when nothing is being played, the logo turns over as the last page.
  * @param {string | null} hold  @param {{match: any, played: any[], sectors?: any[] | null}} o
  * @returns {string[]}
  */
 export function holdPages(hold, { match, played, sectors = null }) {
-  if (hold === "break") return ["break", ...(played[0]?.fow?.length ? ["fell"] : []), "summary"];
+  if (hold === "break") return ["break", ...(played[0]?.fow?.length ? ["fell"] : []), "summary", "logo"];
+  if (hold === "pretoss") return ["pretoss", "logo"];
   if (hold === "result") return ["result", ...(summaryPanel(match, played) ? ["summary"] : []), ...(areasPanel(match, played, sectors) ? ["areas"] : [])];
   return hold ? [hold] : [];
 }

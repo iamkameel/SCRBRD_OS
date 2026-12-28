@@ -57,6 +57,8 @@ const SUITES = [
   ["squad-answers","apps/web/test/squad-answers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The top of Matches, Team and Training: its picture is decoration, and it is on those three pages alone.
   ["page-band","apps/web/test/page-band.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The logo turning over: blank first, SCRBRD last, still for less motion, and in its three places alone.
+  ["flip-board","apps/web/test/flip-board.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   // db/232: identity numbers sealed. The checks before sealing, and the key ring.

@@ -1,5 +1,4 @@
-// By URL, not an import: the screens that draw this are also loaded by the unit suite, which cannot import a picture.
-const SCRBRD_LOGO = new URL("../assets/scrbrd-logo.jpg", import.meta.url).href;
+import { FlipLogo } from "../ui/flipLogo.jsx";
 
 // The top of the screens after "Sign up": the front page's ground at dusk, in
 // CSS only (home/fx.js .film), with the logo and the screen's heading on it.
@@ -28,7 +27,7 @@ export function NightTop({ width, children }) {
   return (
     <div data-night="" style={{ background: GROUND, backgroundColor: "#0a1a30", padding: "18px 16px 30px", borderBottom: `3px solid ${NIGHT_LIME}` }}>
       <div style={{ maxWidth: `${width}px`, margin: "0 auto" }}>
-        <img src={SCRBRD_LOGO} alt="SCRBRD" style={{ display: "block", height: "24px", objectFit: "contain", filter: "brightness(1.15)", marginBottom: "22px" }} />
+        <div style={{ marginBottom: "22px" }}><FlipLogo width="116px" once/></div>
         {children}
       </div>
     </div>

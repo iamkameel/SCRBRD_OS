@@ -207,7 +207,7 @@ console.log("\nG. What holds");
   ok("...a declaration match has no such parts, nor an innings known only by its figures", builtRows({ ...HOME, format: "Two-Day" }, sb.played[0]).length === 0
      && builtRows(HOME, { ...sb.played[0], ballLog: [] }).length === 0);
   ok("...no wicket fell: ten places, every one empty; and no page for them", bp.fell.length === 10 && bp.fell.every((f) => f === null)
-     && holdPages("break", { match: HOME, played: sb.played }).join() === "break,summary");
+     && holdPages("break", { match: HOME, played: sb.played }).join() === "break,summary,logo");
   {
     // Two wickets: bowled at 0.2 on 1, run out at 1.1 on 5; a side of eleven has ten places.
     const w = [...head0, A(ball({ value: 1 })), A(ball({ type: BALL_TYPE.WICKET, dismissal: "bowled" })), A(batters({ striker: "h3" })), ...[4, 0, 0, 0].map((v) => A(ball({ value: v }))),
@@ -218,7 +218,7 @@ console.log("\nG. What holds");
        && fell.slice(2).every((f) => f === null), fell.slice(0, 3));
     ok("...two batters shown by position (a public page): no runs are guessed for either", fellRows({ ...wi, fow: wi.fow.map((f) => ({ ...f, batsman: "Batter" })),
       batsmen: wi.batsmen.map((b) => ({ ...b, name: "Batter" })) }).slice(0, 2).every((f) => f.name === "Batter" && f.runs === null));
-    ok("...and the break has a page for them", holdPages("break", { match: HOME, played: [{ ...wi, complete: true }] }).join() === "break,fell,summary");
+    ok("...and the break has a page for them", holdPages("break", { match: HOME, played: [{ ...wi, complete: true }] }).join() === "break,fell,summary,logo");
   }
   ok("a hold's pages take a dwell each, in order, and come round again", [0, 11_999, 12_000, 24_000, 36_000].map((t) => pageAt(t, 3)).join() === "0,0,1,2,0"
      && pageAt(50_000, 1) === 0 && pageAt(3000, 2, 1000) === 1);
@@ -265,7 +265,8 @@ console.log("\nG. What holds");
     ok("...no place recorded: no page", areasPanel(HOME, sr.played, []) === null && areasPanel(HOME, sr.played, null) === null
        && holdPages("result", { match: HOME, played: sr.played, sectors: [] }).join() === "result,summary"
        && holdPages("result", { match: HOME, played: placed, sectors: sec }).join() === "result,summary,areas");
-    ok("...a stop and the pre-toss facts have the one page; no hold, none", holdPages("stopped", { match: HOME, played: [] }).join() === "stopped" && holdPages(null, { match: HOME, played: [] }).length === 0);
+    ok("...the pre-toss facts take turns with the logo", holdPages("pretoss", { match: HOME, played: [] }).join() === "pretoss,logo");
+    ok("...a stop has the one page, no hold none: the logo never stands where play may go on", holdPages("stopped", { match: HOME, played: [] }).join() === "stopped" && holdPages(null, { match: HOME, played: [] }).length === 0);
   }
   const live = displayState({ match: HOME, innings: deriveMatch([...first, A(sealInnings(sealed, "overs")), ...chase.slice(0, 5)], {}).innings });
   ok("the chase under way: no hold, the Board on the chase", live.hold === null && live.index === 1 && live.target === 31);
