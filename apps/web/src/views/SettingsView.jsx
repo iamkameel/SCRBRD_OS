@@ -1116,6 +1116,28 @@ function ScoutingConsentSection({ role, players: offered, hisToSay = true, staff
     try { await api(`/api/players/${playerId}/scouting-consent`, { method: "POST", body: { granted } }); setNudge((n) => n + 1); }
     catch (e) { setSaid(SCOUTING_REFUSAL[e?.code] || e.message || "Refused."); }
   };
+  // The boy himself, not yet eighteen: where it stands and who decides, in one line to him. Where the read can't
+  // say (still asking, failed or covered), the standing is left unsaid.
+  if (!hisToSay && !staff && players.length > 0) {
+    return (
+      <Panel sx={{ marginTop: "16px" }} data-testid="scouting-consent-section">
+        <CardHead title="Seen by scouts"/>
+        <CoveredWhere from={read} compact onRetry={() => setNudge((n) => n + 1)} testId="scouting-covered"/>
+        {players.map((p) => {
+          const c = decided.get(p.id);
+          const known = !read.loading && !read.error && (!!c || !isCovered(read));
+          return (
+            <div key={p.id} data-testid={`scouting-consent-${p.id}`} style={{ fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textSecondary }}>
+              <span data-testid="scouting-not-yet">
+                {known && <span data-testid={`scouting-state-${p.id}`}>{c?.granted === true ? "Scouts can see your cricket record. " : "Scouts can't see your cricket record. "}</span>}
+                Your parent or guardian decides this until you are 18.
+              </span>
+            </div>
+          );
+        })}
+      </Panel>
+    );
+  }
   return (
     <Panel sx={{ marginTop: "16px" }} data-testid="scouting-consent-section">
       <CardHead title="Seen by scouts"
@@ -1149,7 +1171,7 @@ function ScoutingConsentSection({ role, players: offered, hisToSay = true, staff
             );
           })}
       {!hisToSay && players.length > 0 && (
-        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{staff ? SCOUTING_REFUSAL.not_a_consented_guardian : SCOUTING_REFUSAL.not_yet_eighteen}</div>
+        <div data-testid="scouting-not-yet" style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "8px" }}>{SCOUTING_REFUSAL.not_a_consented_guardian}</div>
       )}
     </Panel>
   );

@@ -354,7 +354,8 @@ try {
        && await b.page.locator('[data-testid^="scouting-consent-"]:not([data-testid="scouting-consent-section"])').count() === 1 && await tid(b.page, `scouting-consent-${PILLAY}`).count() === 1);
     ok("...under eighteen he is offered no Allow for scouts and no school to name, only whose decision it is", await b.page.locator('[data-testid^="scouting-toggle-"]').count() === 0
        && await b.page.locator('[data-testid="me-passport"] button', { hasText: /^Name / }).count() === 0
-       && /from your eighteenth birthday\. Until then it is your parent's or guardian's decision/.test(await inner(b.page, "scouting-not-yet")));
+       && /^Scouts can.* your cricket record\. Your parent or guardian decides this until you are 18\.$/.test((await inner(b.page, "scouting-not-yet")).trim()));
+    ok("...with none of the words written for adults", !/accredited scout|family's yes|no decision recorded/.test(await inner(b.page, "scouting-consent-section")));
     ok("...and the words that say his guardian decides until he is eighteen",
        /Until you are eighteen, your parent or guardian decides/.test(await inner(b.page, "passport-own-record")));
     for (const theme of ["light", "dark"]) {
