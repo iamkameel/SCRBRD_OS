@@ -7,6 +7,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FLIP_CSS, FLIP_MS, OPENING_AFTER_MS, flipLasts, flipTiles, openingScreen } from "../src/ui/flipBoard.js";
 import { FlipLogo } from "../src/ui/flipLogo.jsx";
+import { Logo } from "../src/ui/logo.jsx";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ got = "") => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, got); } };
@@ -31,6 +32,12 @@ ok("...is gone the moment the app draws, and cannot be tapped", /#root:not\(:emp
 ok("...runs no script", !/<script|\son\w+=/i.test(o));
 ok("...is light (under 12 KB before it is squeezed)", o.length < 12 * 1024, o.length);
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+ok("...and its shapes are its own, so nothing in the app borrows one from a hidden screen", /href="#fo-S"/.test(o) && !/#fb-|"fb-(S|C|R|B|D|0|pins|face|pin)"/.test(o));
+{
+  const mark = renderToStaticMarkup(h(Logo, { height: 24 })), named = renderToStaticMarkup(h(Logo, { height: 40, alt: "SCRBRD" }));
+  ok("the still logo is drawn, not a file that can arrive late", !/<img/.test(mark) && tiles(mark).map((x) => x.tops.join("")).join("") === "SCRBRD" && !/animation:fb/.test(mark.replace(/<style>.*?<\/style>/s, "")));
+  ok("...silent where the button says the name, and says it where nothing else does", /aria-hidden="true"/.test(mark) && !/aria-label/.test(mark) && /role="img" aria-label="SCRBRD"/.test(named));
+}
 ok("index.html holds its place after #root, outside it", /<div id="root"><\/div>\s*<!--opening-->/.test(page));
 ok("the front page has none of it", !/opening-->|fb-1/.test(readFileSync(new URL("../home.html", import.meta.url), "utf8")));
 
