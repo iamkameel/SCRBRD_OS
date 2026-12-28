@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { T } from "../design/tokens.js";
 import { ReadState } from "../ui/primitives.jsx";
-import { BarRows, ChartFrame, Columns, EmptyFrame, useLit } from "../ui/charts/kit.jsx";
+import { BarRows, ChartFrame, Columns, EmptyFrame, EmptyShape, useLit } from "../ui/charts/kit.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
@@ -122,6 +122,7 @@ export function SeasonBarsView({ demo, rows, said, team, onRetry, initial = {}, 
     return (
       <ChartFrame title="Season by season" sx={{ marginBottom: T.space.lg }} data-testid="season-bars-panel">
         <ReadState read={said} onRetry={onRetry} testId="season-bars-read-state"/>
+        {said.state === "empty" && <EmptyShape/>}
       </ChartFrame>
     );
   }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { Card } from "../primitives.jsx";
 
@@ -68,16 +68,23 @@ export function ChartFrame({ title, figure = null, unit = null, say = null, cont
   );
 }
 
-/** Nothing to draw yet: the sentence that says so, over the shape the chart will take. */
+/** The shape a chart will take, in outline: under the words that say there is nothing to draw yet. */
+export function EmptyShape() {
+  return (
+    <div aria-hidden="true" style={{ display: "flex", alignItems: "flex-end", gap: "5px", height: "72px", marginTop: T.space.md }}>
+      {[28, 48, 20, 64, 36, 72, 52, 28, 66, 40].map((h, i) => (
+        <span key={i} style={{ flex: 1, height: `${h}px`, borderRadius: T.radius.xs, border: `1.5px dashed ${T.chart.track}` }}/>
+      ))}
+    </div>
+  );
+}
+
+/** Nothing to draw yet: the sentence that says so, over the shape. */
 export function EmptyFrame({ children, testid }) {
   return (
     <div data-testid={testid}>
       <p style={{ ...sayStyle(), margin: 0 }}>{children}</p>
-      <div aria-hidden="true" style={{ display: "flex", alignItems: "flex-end", gap: "5px", height: "72px", marginTop: T.space.md }}>
-        {[28, 48, 20, 64, 36, 72, 52, 28, 66, 40].map((h, i) => (
-          <span key={i} style={{ flex: 1, height: `${h}px`, borderRadius: T.radius.xs, border: `1.5px dashed ${T.chart.track}` }}/>
-        ))}
-      </div>
+      <EmptyShape/>
     </div>
   );
 }
@@ -177,18 +184,22 @@ export function Columns({ items, max, kind, lit, onLight, rowProps = () => ({}),
   );
 }
 
-/** The width a box has on the page, in pixels: what a drawing with words in it is drawn at. `first` until it is measured. */
+/**
+ * The width a box has on the page, in pixels: what a drawing with words in it
+ * is drawn at. `first` until it is measured. The box is held in state, not in
+ * a ref, because a chart is often drawn after its panel (its read was still
+ * coming), and an effect that ran once would have measured nothing.
+ */
 export function useWidth(first = 320) {
-  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const [el, setEl] = useState(/** @type {HTMLDivElement | null} */ (null));
   const [w, setW] = useState(first);
   useEffect(() => {
-    const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return undefined;
     const seen = new ResizeObserver(([e]) => { const now = Math.floor(e.contentRect.width); if (now > 0) setW(now); });
     seen.observe(el);
     return () => seen.disconnect();
-  }, []);
-  return /** @type {[import("react").RefObject<HTMLDivElement>, number]} */ ([ref, w]);
+  }, [el]);
+  return /** @type {[(el: HTMLDivElement | null) => void, number]} */ ([setEl, w]);
 }
 
 /** A picture one unit to the pixel, so 12px in it is 12px on the page. `box` is useWidth()'s ref. */

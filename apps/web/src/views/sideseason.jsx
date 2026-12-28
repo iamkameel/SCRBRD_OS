@@ -2,7 +2,7 @@ import { useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { T } from "../design/tokens.js";
 import { ReadState } from "../ui/primitives.jsx";
-import { ChartFrame, Drawing, EmptyFrame, Glow, Level, Line, litColor, useWidth } from "../ui/charts/kit.jsx";
+import { ChartFrame, Drawing, EmptyFrame, EmptyShape, Glow, Level, Line, litColor, useWidth } from "../ui/charts/kit.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { ChartTable } from "../ui/ChartTable.jsx";
 import { useLive } from "../lib/live.js";
@@ -83,7 +83,7 @@ export function SideSeasonView({ rows, said, team, onRetry, initial = {} }) {
 
   if (said && said.state !== "ok") {
     return (
-      <Panel><ReadState read={said} onRetry={onRetry} testId="side-season-read-state"/></Panel>
+      <Panel><ReadState read={said} onRetry={onRetry} testId="side-season-read-state"/>{said.state === "empty" && <EmptyShape/>}</Panel>
     );
   }
 
