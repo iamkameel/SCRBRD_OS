@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useId, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useState } from "react";
 import { PERSONA_NAV, ROLES } from "../design/roles.js";
 import { T, clr, px } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
@@ -14,7 +14,7 @@ import { followProblem } from "../lib/follow.js";
 import { PupilBasic } from "./PupilBasic.jsx";
 import { claimFailure, claimResult } from "../lib/registerClaim.js";
 import { AskSchool, AskSchoolLink, SchoolAskRows } from "./schoolAsk.jsx";
-import { WhoAreYou, firstWho, joinKindFor, keepWho, orderFor } from "./WhoAreYou.jsx";
+import { WhoAreYou, firstWho, joinKindFor, keepWho } from "./WhoAreYou.jsx";
 // The follow list (EXPERIENCE_PASS Q8, slice 3b; db/160): the Followed schools block.
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
@@ -483,9 +483,9 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // something. Her own links, in Family's words (lib/familyLinks' rule, my_links), are said here too.
   const linksRead = useLive("my_links", "spectator", nudge);
   const linkLines = linkWords(linksRead.rows, Date.now()).filter((l) => l.kind !== "pending");
-  // "Who are you?" (WhoAreYou.jsx): from the home page's door, or chosen here. It only orders this screen.
+  // "Who are you?" (WhoAreYou.jsx): from the home page's door, or answered here. It only opens a part of this screen.
   const [who, setWho] = useState(/** @type {string | null} */ (() => firstWho(kindFirst)));
-  // "I run a school's cricket", from the home page's door or the card, opens the note at once.
+  // "I run a school's cricket", and the home page's "Sign up your school", open the note at once.
   const [askSchool, setAskSchool] = useState(/** @type {string | null} */ (kindFirst === "school" ? "" : null));
   const [schools, setSchools] = useState(null);
   // A team's invite link this person came through (kept across the Google redirect): live, or the plain words it ended in.
@@ -548,12 +548,16 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
 
   const choose = (/** @type {string | null} */ next) => {
     setWho(next); keepWho(next);
-    if (next === "school") { setAskSchool(""); return; }   // the note focuses its own heading
+    if (next === "school") { setAskSchool(""); return; }   // the note takes the focus to its own heading
     setAskSchool(null);
-    if (joinKindFor(next) || next === "coach") setAskJoin((n) => n + 1);
-    else setTimeout(() => document.getElementById("who-title")?.focus(), 0);
+    if (joinKindFor(next) || next === "coach") { setAskJoin((n) => n + 1); return; }
+    // The card's own heading, or, skipped, the page's: the button that was pressed has gone.
+    setTimeout(() => (document.getElementById("who-title") ?? document.getElementById("no-school-title"))?.focus(), 0);
   };
-  const signOutHere = () => { keepWho(null); onSignOut(); };
+  const sentSome = rows.length > 0 || askRows.length > 0 || followed.schools.length > 0;
+  const reading = asked.loading || schoolAsks.loading || followed.loading;
+  // The note, where "Not in the list?" opens it; for somebody who runs a school's cricket, straight under his answer.
+  const note = askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>;
 
   // A withdraw that did not happen is said in words, above the list, because a
   // request that was answered first leaves the pending row (and its words) behind.
@@ -604,25 +608,38 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     return <PupilBasic name={name} claim={pupil} onSignOut={onSignOut} onRemoved={onSignOut} onOpenPad={onOpenPad}/>;
   }
 
-  const reading = asked.loading || schoolAsks.loading || followed.loading;
-  const sentSome = rows.length > 0 || askRows.length > 0 || followed.schools.length > 0;
-  const followedLeads = !!(followed.live || followed.ask);
-  const joinKind = joinKindFor(who);
-  /** The parts of the screen "Who are you?" may put first. @type {Record<string, import("react").ReactNode>} */
-  const blocks = {
-    // Its own chunk: the scoring block draws the Board.
-    scoring: onOpenPad && (
-      <Suspense fallback={<div role="status" style={{ ...text(14), marginBottom: "16px" }}>Loading scoring…</div>}>
-        <ScoringBlock onOpenPad={onOpenPad} onJoin={() => setAskJoin((n) => n + 1)}/>
-      </Suspense>
-    ),
-    followed: !followedLeads && <FollowedSchools followed={followed} onAskView={askView} viewAsk={viewAsk}/>,
-    join: schools === null ? <div style={text(14)}>Loading the schools…</div>
-      : <JoinSchool key={`${invite?.token ?? "ordinary"}:${joinKind ?? ""}`} invite={invite?.token ? invite : null} schools={schools} onSent={() => setNudge((n) => n + 1)} onJoined={onJoined} kindFirst={joinKind} onAskSchool={(typed) => setAskSchool(typed)}
-              onClaimed={() => { setPupil(undefined); setPupilNonce((n) => n + 1); }} onFollowed={() => followed.reload()}/>,
-    ask: schools !== null && askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>,
-  };
-  const requests = (
+  return (
+    <div data-testid="pending-requests" style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "24px 16px", background: T.surface.canvas, boxSizing: "border-box" }}>
+      <main style={{ maxWidth: "520px", width: "100%" }}>
+        <h1 id="no-school-title" data-testid="no-school-title" tabIndex={-1} style={{ outline: "none", margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, color: T.content.primary }}>Hello {name || me?.name || "there"}</h1>
+        <Suspense fallback={null}><FirstAidDoor/></Suspense>
+        <AnsweredNotices match/>
+        <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
+        <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>
+
+        {/* One question for somebody with nothing yet. A team link's arrival has said already. */}
+        {!invite?.token && !reading && (who || !sentSome) && <WhoAreYou who={who} sent={sentSome} onChoose={choose}/>}
+        {who === "school" && note}
+
+        {/* §2.2, Q8: Followed schools first while one of them is live, or a link's question waits. */}
+        {(followed.live || followed.ask) && <FollowedSchools followed={followed} lead onAskView={askView} viewAsk={viewAsk}/>}
+
+        {/* §2.5 step 3: "Start a match" first. Its own chunk: the scoring block draws the Board. */}
+        {onOpenPad && (
+          <Suspense fallback={<div role="status" style={{ ...text(14), marginBottom: "16px" }}>Loading scoring…</div>}>
+            <ScoringBlock onOpenPad={onOpenPad} onJoin={() => setAskJoin((n) => n + 1)}/>
+          </Suspense>
+        )}
+
+        {/* ...and after Now otherwise (§2.2). */}
+        {!(followed.live || followed.ask) && <FollowedSchools followed={followed} onAskView={askView} viewAsk={viewAsk}/>}
+
+        {invite?.ended && <div role="status" data-testid="join-invite-ended" style={{ ...card(), ...text(14, T.content.primary) }}>{invite.ended}</div>}
+        {schools === null ? <div style={text(14)}>Loading the schools…</div>
+          : <JoinSchool key={`${invite?.token ?? "ordinary"}:${joinKindFor(who) ?? ""}`} invite={invite?.token ? invite : null} schools={schools} onSent={() => setNudge((n) => n + 1)} onJoined={onJoined} kindFirst={joinKindFor(who)} onAskSchool={(typed) => setAskSchool(typed)}
+              onClaimed={() => { setPupil(undefined); setPupilNonce((n) => n + 1); }} onFollowed={() => followed.reload()}/>}
+        {who !== "school" && note}
+
         <div style={{ marginBottom: "16px" }} data-testid="no-school-requests">
             <h2 style={{ margin: "0 0 8px", fontFamily: FONT.head, fontSize: "16px", fontWeight: 800, color: T.content.primary }}>Your requests</h2>
             {withdrawProblem && <div role="alert" data-testid="withdraw-problem" style={{ ...text(13, T.semantic.criticalText), padding: "10px 12px", borderRadius: "8px", background: clr(T.semantic.critical, 0.1), border: `1px solid ${clr(T.semantic.critical, 0.2)}`, marginBottom: "8px" }}>{withdrawProblem}</div>}
@@ -653,36 +670,10 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
             {/* Q15: the office's answer, said in a notice with the same words for yes and no; the list above says which. */}
             <AnsweredNotices/>
         </div>
-  );
-
-  return (
-    <div data-testid="pending-requests" style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "24px 16px", background: T.surface.canvas, boxSizing: "border-box" }}>
-      <main style={{ maxWidth: "520px", width: "100%" }}>
-        <h1 data-testid="no-school-title" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, color: T.content.primary }}>Hello {name || me?.name || "there"}</h1>
-        <Suspense fallback={null}><FirstAidDoor/></Suspense>
-        <AnsweredNotices match/>
-        <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
-        <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>
-
-        {/* The first question for somebody with nothing yet, and where he is after it. Not for a team link's arrival, who said so already. */}
-        {!invite?.token && !reading && (who || !sentSome) && <WhoAreYou who={who} sent={sentSome} onChoose={choose}/>}
-
-        {/* Something already asked: where it stands comes first. */}
-        {(rows.length > 0 || askRows.length > 0) && requests}
-
-        {/* §2.2, Q8: Followed schools first while one of them is live, or a link's question waits. */}
-        {followedLeads && <FollowedSchools followed={followed} lead onAskView={askView} viewAsk={viewAsk}/>}
-
-        {invite?.ended && <div role="status" data-testid="join-invite-ended" style={{ ...card(), ...text(14, T.content.primary) }}>{invite.ended}</div>}
-
-        {/* §2.5 step 3: "Start a match" first, then what he follows, then the join form; or the order "Who are you?" gives. */}
-        {orderFor(who).map((k) => <Fragment key={k}>{blocks[k]}</Fragment>)}
-
-        {rows.length === 0 && askRows.length === 0 && requests}
 
         <HelpLine/>
 
-        <Btn onClick={signOutHere} style={{ marginTop: "16px" }} data-testid="no-school-sign-out">Sign out</Btn>
+        <Btn onClick={() => { keepWho(null); onSignOut(); }} style={{ marginTop: "16px" }} data-testid="no-school-sign-out">Sign out</Btn>
       </main>
     </div>
   );

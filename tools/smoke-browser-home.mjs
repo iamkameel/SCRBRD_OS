@@ -227,10 +227,11 @@ try {
     await w.page.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await w.page.waitForSelector('[data-testid="home-cta-signup"]', { timeout: 8000 }).catch(() => {});
     const id = (/** @type {string} */ t) => w.page.locator(`[data-testid="${t}"]`);
-    /** Wholly on the screen, not cut, and what a finger there would touch. */
+    /** Wholly on the screen, not cut, on one line, and what a finger there would touch. */
     const shown = (/** @type {string} */ t) => id(t).evaluate((/** @type {HTMLElement} */ el) => {
       const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 43.5 && el.scrollWidth <= el.clientWidth + 1 && !!at && el.contains(at);
+      const words = document.createRange(); words.selectNodeContents(el); const line = words.getBoundingClientRect();
+      return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 43.5 && el.scrollWidth <= el.clientWidth + 1 && line.height < 26 && !!at && el.contains(at);
     }).catch(() => false);
     ok(`${width}: Sign up and Log in are both whole in the header, in view without scrolling`, (await shown("home-signup")) && (await shown("home-login")));
     ok(`${width}: the header's parts do not overlap`, await w.page.evaluate(() => {

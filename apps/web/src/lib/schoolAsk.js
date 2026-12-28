@@ -114,7 +114,7 @@ export function askWords(e) {
 
 /** Each state of a request, as the asker reads it: what it means and what comes next. */
 export const ASK_STATE_WORDS = {
-  open: "Waiting: a person at SCRBRD will read it and answer here.",
+  open: "Waiting: a person at SCRBRD will read it and answer here. No message is sent, so look here again.",
   added: "SCRBRD has added this school. Find it in the list under Join a school and ask to join it.",
   declined: `SCRBRD has not added this school. Your school's office can write to SCRBRD about it at ${SCHOOLS_EMAIL}.`,
   lapsed: `No answer in ${OPEN_DAYS} days, so this request has closed. You can ask again.`,
