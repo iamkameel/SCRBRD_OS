@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { T } from "../design/tokens.js";
-import { Card, ReadState } from "../ui/primitives.jsx";
+import { ReadState } from "../ui/primitives.jsx";
+import { BarRows, ChartFrame, Columns, EmptyFrame, useLit } from "../ui/charts/kit.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
@@ -16,9 +17,9 @@ import {
  * by school season, from the `career_by_season` read the Leagues screen
  * already uses, and from nothing else.
  *
- *   No player picked   the side's leaders for one season, a bar each
+ *   No player picked   the side's leaders for one season, a row each
  *                      (the top six; the line under the title says so)
- *   A player picked    that player's seasons, a bar each, oldest first
+ *   A player picked    that player's seasons, a column each, oldest first
  *   One player in view the read shows this reader only one player of the
  *                      side (a pupil, a parent), so it is that player
  *
@@ -83,8 +84,11 @@ export function SeasonBarsView({ demo, rows, said, team, onRetry, initial = {}, 
   const squad = who ? null : squadBars(inSide, { team, season, metric });
   const one = who ? playerBars(inSide, who, metric) : null;
   const items = squad
-    ? squad.bars.map((b) => ({ key: b.id, label: b.name, v: b.v, current: false }))
-    : (one?.bars ?? []).map((b) => ({ key: b.season, label: b.season, v: b.v, current: b.current }));
+    ? squad.bars.map((b) => ({ key: b.id, name: b.name, label: b.name, v: b.v, text: b.v }))
+    : (one?.bars ?? []).map((b) => ({ key: b.season, name: b.season, label: b.current ? `${b.season} · this season` : b.season, v: b.v, text: b.v ?? m.none }));
+  // Lit: the leader, or the player's season that is now (his latest, if he has none now).
+  const now = squad ? items[0]?.key : (one?.bars.find((b) => b.current) ?? one?.bars[one.bars.length - 1])?.key;
+  const [lit, light] = useLit(items, now);
   const max = Math.max(1, ...items.map((i) => i.v ?? 0));
   const behind = squad ? squad.rows : (one?.rows ?? []);
   const shown = squad ? squad.bars.length : 0;
@@ -107,88 +111,73 @@ export function SeasonBarsView({ demo, rows, said, team, onRetry, initial = {}, 
            ? `${leftOut.join(", ")} ${leftOut.length === 1 ? "is" : "are"} left out: you see the side\u2019s figures only for a season you hold the captaincy.`
            : null].filter(Boolean).join(" ")
     : null;
-  const fill = metric === "runs" ? T.sport.batting : T.sport.bowling;
+  const kind = metric === "runs" ? "bat" : "bowl";
   const label = { fontFamily: T.type.body, fontSize: `${T.floor.read}px`, fontWeight: 600, color: T.content.secondary };
   const select = {
     ...T.role.control, minHeight: `${T.floor.target}px`, padding: `0 ${T.space.md}`, borderRadius: T.radius.md,
     border: `1px solid ${T.line.normal}`, background: T.surface.interactive, color: T.content.primary, maxWidth: "100%",
   };
 
-  return (
-    <Card sx={{ padding: T.space.lg, marginBottom: T.space.lg }} data-testid="season-bars-panel">
-      <h3 style={{ margin: `0 0 ${T.space.sm}`, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, color: T.content.primary }}>
-        Season by season
-      </h3>
-
-      {!demo && said && said.state !== "ok" ? (
+  if (!demo && said && said.state !== "ok") {
+    return (
+      <ChartFrame title="Season by season" sx={{ marginBottom: T.space.lg }} data-testid="season-bars-panel">
         <ReadState read={said} onRetry={onRetry} testId="season-bars-read-state"/>
-      ) : (
-        <>
-          <div style={{ marginBottom: T.space.md }}>
-            <SourceLine testid="source-line-season-bars" demo={demo} demoWhy="sample players"
-              source={SRC_RECORD} scope={scope} window={window} denominator={basisFor(behind, metric)}>
-              {note}
-            </SourceLine>
-          </div>
+      </ChartFrame>
+    );
+  }
+  const drawn = { items, max, kind, lit: lit?.key, onLight: light, "data-testid": "season-bars", "data-mode": who ? "player" : "squad", "data-metric": metric,
+    rowProps: (/** @type {any} */ it) => ({ "data-testid": "season-bar", "data-key": it.key, "data-value": it.v ?? "" }) };
+  const counted = lit?.v == null ? "" : lit.v === 1 ? m.unit : m.plural;
 
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: `${T.space.md} ${T.space.lg}`, marginBottom: T.space.lg }}>
-            <div role="group" aria-label="Figure" data-testid="season-bars-metric" style={{ display: "flex", gap: T.space.sm }}>
-              {Object.values(METRICS).map((x) => (
-                <button key={x.key} type="button" className="pressBtn" aria-pressed={metric === x.key}
-                  data-testid={`season-bars-${x.key}`} onClick={() => setMetric(/** @type {"runs"|"wkts"} */ (x.key))}
-                  style={{
-                    minHeight: `${T.floor.target}px`, minWidth: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
-                    border: `1px solid ${metric === x.key ? T.light.chosenEdge : T.line.normal}`, background: metric === x.key ? T.light.chosen : "transparent",
-                    ...T.role.control, fontSize: "14px", color: metric === x.key ? T.content.primary : T.content.secondary,
-                  }}>{x.label}</button>
-              ))}
-            </div>
-            {players.length > 1 && (
-              <label style={{ display: "flex", flexDirection: "column", gap: T.space.xs }}>
-                <span style={label}>Player</span>
-                <select value={who} onChange={(e) => setPicked(e.target.value)} data-testid="season-bars-player" style={select}>
-                  <option value="">The side&rsquo;s leaders</option>
-                  {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </label>
-            )}
-            {!who && choice.seasons.length > 0 && (
-              <label style={{ display: "flex", flexDirection: "column", gap: T.space.xs }}>
-                <span style={label}>Season</span>
-                <select value={season ?? ""} onChange={(e) => setChosenSeason(e.target.value)} data-testid="season-bars-season" style={select}>
-                  {choice.seasons.map((s) => <option key={s} value={s}>{s}{s === choice.current ? " (this season)" : ""}</option>)}
-                </select>
-              </label>
-            )}
+  return (
+    <ChartFrame title="Season by season" sx={{ marginBottom: T.space.lg }} data-testid="season-bars-panel"
+      figure={lit ? lit.v ?? m.none : null} unit={lit && (squad ? `${counted}, ${lit.name}` : `${counted} in ${lit.name}`.trim())}
+      say={lit && (squad ? `The ${season} school season, the most first.` : `${name}, season by season.`)}
+      controls={(
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: `${T.space.md} ${T.space.lg}` }}>
+          <div role="group" aria-label="Figure" data-testid="season-bars-metric" style={{ display: "flex", gap: T.space.sm }}>
+            {Object.values(METRICS).map((x) => (
+              <button key={x.key} type="button" className="pressBtn" aria-pressed={metric === x.key}
+                data-testid={`season-bars-${x.key}`} onClick={() => setMetric(/** @type {"runs"|"wkts"} */ (x.key))}
+                style={{
+                  minHeight: `${T.floor.target}px`, minWidth: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
+                  border: `1px solid ${metric === x.key ? T.light.chosenEdge : T.line.normal}`, background: metric === x.key ? T.light.chosen : "transparent",
+                  ...T.role.control, fontSize: "14px", color: metric === x.key ? T.content.primary : T.content.secondary,
+                }}>{x.label}</button>
+            ))}
           </div>
-
-          {items.length === 0 ? (
-            <p data-testid="season-bars-none" style={{ margin: 0, fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.5, color: T.content.secondary }}>
-              {inSide.length === 0
-                ? `No season figures for ${team ?? "your sides"} that you may see. They are counted from scored balls and scorebook imports, so there is nothing to draw yet.`
-                : `No ${m.plural} for ${team ?? "your sides"} in the ${season} school season: nobody ${metric === "runs" ? "scored one" : "took one"}, or the season has no ${metric === "runs" ? "innings" : "bowling"} on record.`}
-            </p>
-          ) : (
-            <ol data-testid="season-bars" data-mode={who ? "player" : "squad"} data-metric={metric}
-              style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: T.space.sm }}>
-              {items.map((it) => (
-                <li key={it.key} data-testid="season-bar" data-key={it.key} data-value={it.v ?? ""}
-                  style={{ display: "grid", gridTemplateColumns: "minmax(84px, 32%) minmax(0, 1fr) minmax(64px, auto)", alignItems: "center", gap: T.space.md, minHeight: "28px" }}>
-                  <span style={{ fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.3, color: T.content.primary, overflowWrap: "anywhere" }}>
-                    {it.label}{it.current && <span style={{ ...label, fontWeight: 400 }}>{" · this season"}</span>}
-                  </span>
-                  <span aria-hidden="true" style={{ display: "block", height: "12px", borderRadius: T.radius.xs, background: T.surface.interactive }}>
-                    {it.v != null && it.v > 0 && <span style={{ display: "block", height: "100%", borderRadius: T.radius.xs, background: fill, width: `${Math.max(2, (it.v / max) * 100)}%` }}/>}
-                  </span>
-                  <span style={{ ...T.role.figure.sm, color: it.v == null ? T.content.secondary : T.content.primary, textAlign: "right" }}>
-                    {it.v == null ? m.none : <>{it.v}<span style={{ ...label, fontWeight: 400 }}>{` ${it.v === 1 ? m.unit : m.plural}`}</span></>}
-                  </span>
-                </li>
-              ))}
-            </ol>
+          {players.length > 1 && (
+            <label style={{ display: "flex", flexDirection: "column", gap: T.space.xs }}>
+              <span style={label}>Player</span>
+              <select value={who} onChange={(e) => setPicked(e.target.value)} data-testid="season-bars-player" style={select}>
+                <option value="">The side&rsquo;s leaders</option>
+                {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
           )}
-        </>
+          {!who && choice.seasons.length > 0 && (
+            <label style={{ display: "flex", flexDirection: "column", gap: T.space.xs }}>
+              <span style={label}>Season</span>
+              <select value={season ?? ""} onChange={(e) => setChosenSeason(e.target.value)} data-testid="season-bars-season" style={select}>
+                {choice.seasons.map((s) => <option key={s} value={s}>{s}{s === choice.current ? " (this season)" : ""}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
       )}
-    </Card>
+      source={(
+        <SourceLine testid="source-line-season-bars" demo={demo} demoWhy="sample players"
+          source={SRC_RECORD} scope={scope} window={window} denominator={basisFor(behind, metric)}>
+          {note}
+        </SourceLine>
+      )}>
+      {items.length === 0 ? (
+        <EmptyFrame testid="season-bars-none">
+          {inSide.length === 0
+            ? `No season figures for ${team ?? "your sides"} that you may see. They are counted from scored balls and scorebook imports, so there is nothing to draw yet.`
+            : `No ${m.plural} for ${team ?? "your sides"} in the ${season} school season: nobody ${metric === "runs" ? "scored one" : "took one"}, or the season has no ${metric === "runs" ? "innings" : "bowling"} on record.`}
+        </EmptyFrame>
+      ) : who ? <Columns {...drawn}/> : <BarRows {...drawn}/>}
+    </ChartFrame>
   );
 }

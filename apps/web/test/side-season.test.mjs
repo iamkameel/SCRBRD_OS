@@ -111,7 +111,7 @@ group("The floor: under 5 matches, plainly, and no line");
   ok("floorNote is null from 5 matches", floorNote(seasonPoints(rows(5), "2026")) === null && floorNote(seasonPoints(rows(4), "2026")) !== null);
   const five = view(rows(5));
   ok("at five the line is drawn (one value: a tick, not a polyline) and the floor words are gone",
-     !/fewer than the 5/.test(text(five)) && /Lines: run rate through the season/.test(text(five)) && /<line [^>]*stroke-width="2\.5"/.test(five));
+     !/fewer than the 5/.test(text(five)) && /Lines: run rate through the season/.test(text(five)) && /<line [^>]*stroke-width="3"/.test(five));
   ok("at six a polyline for each side", (view(rows(6)).match(/<polyline/g) ?? []).length === 2);
   ok("the denominator is the completed matches, from the source line", /Source Scored balls and scorebook imports/.test(text(five)) && /Basis From 5 completed matches\./.test(text(five)));
 }

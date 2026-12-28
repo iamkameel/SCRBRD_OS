@@ -44,7 +44,7 @@ const smallStyle = () => ({ fontFamily: T.type.body, fontSize: `${T.floor.read}p
 export function Figure({ children, unit = null, ...rest }) {
   return (
     <p {...rest} style={figureStyle()}>
-      {children}{unit != null && <span style={{ fontSize: "17px", fontWeight: 600, letterSpacing: 0, color: T.content.secondary }}>{" "}{unit}</span>}
+      {children}{unit != null && <span style={{ fontSize: "17px", fontWeight: 600, letterSpacing: 0, marginLeft: "2px", color: T.content.secondary }}>{" "}{unit}</span>}
     </p>
   );
 }
@@ -59,7 +59,7 @@ export function ChartFrame({ title, figure = null, unit = null, say = null, cont
   return (
     <Card {...rest} sx={{ padding: T.space.lg, minWidth: 0, ...sx }}>
       <h3 style={chartTitle()}>{title}</h3>
-      {controls && <div style={{ marginTop: T.space.md }}>{controls}</div>}
+      {controls && <div style={{ margin: `${T.space.md} 0` }}>{controls}</div>}
       {figure != null && <Figure unit={unit}>{figure}</Figure>}
       {say && <p style={sayStyle()}>{say}</p>}
       {children != null && children !== false && <div style={{ marginTop: T.space.md }}>{children}</div>}
@@ -200,9 +200,10 @@ export function Drawing({ box, width, height, children, ...rest }) {
   );
 }
 
-/** Words on a drawing: 12px and no smaller. `strong` for the one that is lit. */
+/** Words on a drawing: 12px and no smaller. `strong` for the one that is lit, on a halo so a line behind it never runs through it. */
 export function Label({ strong = false, children, ...rest }) {
-  return <text {...rest} fontSize={T.floor.read} fontFamily={T.type.body} fontWeight={strong ? 600 : 500} fill={strong ? T.content.primary : T.content.tertiary}>{children}</text>;
+  return <text {...rest} fontSize={T.floor.read} fontFamily={T.type.body} fontWeight={strong ? 600 : 500} fill={strong ? T.content.primary : T.content.tertiary}
+    {...(strong ? { stroke: T.surface.raised, strokeWidth: 4, strokeLinejoin: "round", paintOrder: "stroke" } : {})}>{children}</text>;
 }
 
 /** A quiet level across a drawing, its value at the left. */
@@ -217,7 +218,7 @@ export function Level({ y, x1, x2, children = null }) {
 
 /**
  * A line that gathers colour from its first point to its last, over a faint
- * wash down to `base`. `quiet` is the other line: grey, thinner, no wash. One
+ * wash down to `base` that gathers with it. `quiet` is the other line: grey, thinner, no wash. One
  * point is a short stroke, not a line.
  * @param {{ points: { x: number, y: number }[], kind?: Kind, quiet?: boolean, base?: number | null, testid?: string }} props
  */
@@ -225,6 +226,7 @@ export function Line({ points, kind = "bat", quiet = false, base = null, testid 
   const id = `kit${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   if (!points.length) return null;
   const [a, b] = quiet ? [T.chart.track, T.chart.other] : pair(kind);
+  const wash = !quiet && base != null;
   const first = points[0], last = points[points.length - 1];
   const stroke = { stroke: `url(#${id}l)`, strokeWidth: quiet ? 2 : 3, strokeLinejoin: /** @type {const} */ ("round"), strokeLinecap: /** @type {const} */ ("round") };
   if (points.length === 1) {
@@ -237,13 +239,21 @@ export function Line({ points, kind = "bat", quiet = false, base = null, testid 
         <linearGradient id={`${id}l`} gradientUnits="userSpaceOnUse" x1={first.x} y1="0" x2={last.x} y2="0">
           <stop offset="0" stopColor={a}/><stop offset="1" stopColor={b}/>
         </linearGradient>
-        {!quiet && base != null && (
-          <linearGradient id={`${id}w`} gradientUnits="userSpaceOnUse" x1="0" y1={Math.min(...points.map((p) => p.y))} x2="0" y2={base}>
-            <stop offset="0" stopColor={b} stopOpacity="0.3"/><stop offset="1" stopColor={b} stopOpacity="0"/>
-          </linearGradient>
+        {wash && (
+          <>
+            <linearGradient id={`${id}w`} gradientUnits="userSpaceOnUse" x1="0" y1={Math.min(...points.map((p) => p.y))} x2="0" y2={base}>
+              <stop offset="0" stopColor={b} stopOpacity="0.38"/><stop offset="1" stopColor={b} stopOpacity="0"/>
+            </linearGradient>
+            <linearGradient id={`${id}x`} gradientUnits="userSpaceOnUse" x1={first.x} y1="0" x2={last.x} y2="0">
+              <stop offset="0" stopColor="white" stopOpacity="0"/><stop offset="1" stopColor="white"/>
+            </linearGradient>
+            <mask id={`${id}m`} maskUnits="userSpaceOnUse" x={first.x} y="0" width={last.x - first.x} height={base}>
+              <rect x={first.x} y="0" width={last.x - first.x} height={base} fill={`url(#${id}x)`}/>
+            </mask>
+          </>
         )}
       </defs>
-      {!quiet && base != null && <polygon fill={`url(#${id}w)`} points={`${path} ${last.x.toFixed(1)},${base} ${first.x.toFixed(1)},${base}`}/>}
+      {wash && <polygon mask={`url(#${id}m)`} fill={`url(#${id}w)`} points={`${path} ${last.x.toFixed(1)},${base} ${first.x.toFixed(1)},${base}`}/>}
       <polyline data-testid={testid} fill="none" points={path} {...stroke}/>
     </>
   );

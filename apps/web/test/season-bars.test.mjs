@@ -158,7 +158,7 @@ group("What the panel draws, from the read's rows (signed in)");
   ok("wickets: the row's wickets", JSON.stringify(bars(wk)) === JSON.stringify([{ key: "c", value: "9" }, { key: "b", value: "7" }]), JSON.stringify(bars(wk)));
   const dnb = view({ initial: { picked: "b" } });
   const li = [...dnb.matchAll(/<li data-testid="season-bar" data-key="2025"[\s\S]*?<\/li>/g)][0]?.[0] ?? "";
-  ok("did not bat: the words, an empty value, and no filled bar", /did not bat/.test(text(li)) && /data-value=""/.test(li) && !/width:\d/.test(li), li.slice(0, 300));
+  ok("did not bat: the words, an empty value, and no filled bar", /did not bat/.test(text(li)) && /data-value=""/.test(li) && !/linear-gradient/.test(li) && /linear-gradient/.test(dnb), li.slice(0, 300));
   ok("the other side is not on this screen", !/D Other/.test(text(html)) && !/300/.test(text(html)));
 }
 
@@ -246,8 +246,11 @@ group("The floors: 12px, 44px, no motion, tokens");
   const sb = read("../src/views/seasonbars.jsx");
   ok("every control is T.floor.target tall", (sb.match(/minHeight: `\$\{T\.floor\.target\}px`/g) ?? []).length === 2);
   const html = view({});
-  ok("two buttons and two selects, each labelled", (html.match(/<button/g) ?? []).length === 2 && (html.match(/<select/g) ?? []).length === 2 && /Player<\/span>/.test(html) && /Season<\/span>/.test(html));
-  ok("the figure chooser says which is pressed, to a reader and not by colour", (html.match(/aria-pressed="true"/g) ?? []).length === 1 && (html.match(/aria-pressed="false"/g) ?? []).length === 1);
+  // The chooser's two; the rest of the buttons are the rows themselves, one lit (charts-kit.test.mjs).
+  const chooser = html.match(/data-testid="season-bars-metric"[\s\S]*?<\/div>/)?.[0] ?? "";
+  ok("two buttons and two selects, each labelled", (chooser.match(/<button/g) ?? []).length === 2 && (html.match(/<select/g) ?? []).length === 2 && /Player<\/span>/.test(html) && /Season<\/span>/.test(html));
+  ok("the figure chooser says which is pressed, to a reader and not by colour", (chooser.match(/aria-pressed="true"/g) ?? []).length === 1 && (chooser.match(/aria-pressed="false"/g) ?? []).length === 1);
+  ok("one row is lit, the leader until another is tapped", (html.match(/<li data-testid="season-bar"[^>]*><button[^>]*aria-pressed="true"/g) ?? []).length === 1);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -56,7 +56,7 @@ for (const name of Object.keys(THEMES)) {
   const sizes = [...html.matchAll(/font-size[:=]"?([\d.]+)/g)].map((m) => Number(m[1]));
   ok(`${name}: every word is 12px or more (${sizes.length})`, sizes.length > 10 && sizes.every((n) => n >= T.floor.read), Math.min(...sizes));
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
-  ok(`${name}: every id is its own (${ids.length})`, ids.length === 6 && new Set(ids).size === ids.length, ids);
+  ok(`${name}: every id is its own (${ids.length})`, ids.length === 10 && new Set(ids).size === ids.length, ids);
   ok(`${name}: every gradient asked for is there`, [...html.matchAll(/url\(#([^)]+)\)/g)].every((m) => ids.includes(m[1])));
   ok(`${name}: one is lit in each chart`, (html.match(/aria-pressed="true"/g) ?? []).length === 2);
   ok(`${name}: every tap is 44px`, (html.match(/<button/g) ?? []).length === (html.match(/<button[^>]*min-height:44px/g) ?? []).length);

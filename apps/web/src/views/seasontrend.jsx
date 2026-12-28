@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { T } from "../design/tokens.js";
 import { Card, ReadState } from "../ui/primitives.jsx";
+import { ChartFrame, Drawing, EmptyFrame, Glow, Label, Level, Line, chartTitle, litColor, useWidth } from "../ui/charts/kit.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { ChartTable } from "../ui/ChartTable.jsx";
 import { signedIn } from "../lib/api.js";
@@ -115,7 +116,7 @@ export function AnalyticsSeasonTrend({ role, players, read = null, onRetry }) {
 }
 
 // Read at render, never at import: the theme can change under a mounted page.
-const heading = () => ({ margin: `0 0 ${T.space.sm}`, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, color: T.content.primary });
+const heading = () => ({ ...chartTitle(), marginBottom: T.space.md });
 const sentence = () => ({ margin: 0, fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.5, color: T.content.secondary });
 const labelStyle = () => ({ fontFamily: T.type.body, fontSize: `${T.floor.read}px`, fontWeight: 600, color: T.content.secondary });
 const selectStyle = () => ({
@@ -123,7 +124,8 @@ const selectStyle = () => ({
   border: `1px solid ${T.line.normal}`, background: T.surface.interactive, color: T.content.primary, maxWidth: "100%",
 });
 
-const W = 320, H = 140, PAD = 12;
+// The axis figures stand in the first LEFT pixels; the dots keep PAD clear of every edge.
+const H = 170, PAD = 18, LEFT = 22;
 
 /**
  * The panel, from rows it is handed: split from the read so a test can hand
@@ -141,6 +143,7 @@ const W = 320, H = 140, PAD = 12;
 export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid = "season-trend", bare = false, initial = {} }) {
   const [chosen, setChosen] = useState(/** @type {string | null} */ (initial.season ?? null));
   const sumId = useId();
+  const [box, W] = useWidth();
   const choice = seasonChoice(rows);
   const season = chosen && choice.seasons.includes(chosen) ? chosen : choice.open;
   const current = season != null && season === choice.current;
@@ -151,7 +154,7 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
   const avgR = childAverage(figs.average, { balls: figs.ballsFaced, innings: figs.innings, dismissals: figs.dismissals, withoutBalls: figs.bookNoBalls });
   const srR = childRate(figs.strikeRate, figs.ballsFaced);
   const notes = trendNotes(points, { self, current });
-  const g = chartGeometry(points, { w: W, h: H, pad: PAD, draw: st.draw });
+  const g = chartGeometry(points, { w: W - LEFT, h: H, pad: PAD, draw: st.draw });
   const line = st.draw ? rollingFive(points) : [];
   const latest = line[line.length - 1] ?? null;
 
@@ -161,9 +164,9 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
       {said.state !== "ok" && said.state !== "empty" ? (
         <ReadState read={said} onRetry={onRetry} testId={`${testid}-read-state`}/>
       ) : rows.length === 0 ? (
-        <p data-testid={`${testid}-none`} style={sentence()}>
+        <EmptyFrame testid={`${testid}-none`}>
           {self ? "No innings of yours on record yet." : `No innings for ${who} that you may see.`} Innings are counted from scored balls and scorebook imports.
-        </p>
+        </EmptyFrame>
       ) : (
         <>
           {/* Offered while there is a season to move to and back from: with
@@ -182,11 +185,6 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
             <p data-testid={`${testid}-dnb`} style={sentence()}>Did not bat this season.</p>
           ) : (
             <>
-              <SourceLine testid={`source-line-${testid}`} source={SRC_RECORD} scope={self ? "You" : `One player: ${who}`}
-                window={seasonWindow(season)} denominator={st.basis}>
-                {notes.length ? notes.join(" ") : null}
-              </SourceLine>
-
               <dl data-testid={`${testid}-figures`} style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: T.space.md }}>
                 {[
                   ["Runs", figs.runs],
@@ -196,9 +194,11 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
                   ["Average", figs.average == null ? (current ? "no average yet" : "no average") : avgR.held || /balls not recorded/.test(avgR.text) ? avgR.text : figs.average],
                   ["Strike rate", figs.strikeRate == null ? "no balls recorded" : srR.held ? srR.text : figs.strikeRate],
                 ].map(([k, v]) => (
-                  <div key={k}>
+                  // The figure leads: his runs, large, and the rest beside each other under it.
+                  <div key={k} style={k === "Runs" ? { gridColumn: "1 / -1" } : undefined}>
                     <dt style={labelStyle()}>{k}</dt>
-                    <dd data-figure={k} style={{ ...(typeof v === "number" ? T.role.figure.sm : { fontFamily: T.type.body, fontSize: "14px" }), color: typeof v === "number" ? T.content.primary : T.content.secondary, margin: 0 }}>{v}</dd>
+                    <dd data-figure={k} style={{ fontFamily: T.type.body, fontSize: k === "Runs" ? "32px" : typeof v === "number" ? "17px" : "14px", lineHeight: k === "Runs" ? 1.1 : 1.4,
+                      fontWeight: k === "Runs" ? 700 : typeof v === "number" ? 600 : 400, fontVariantNumeric: "tabular-nums", color: typeof v === "number" ? T.content.primary : T.content.secondary, margin: 0 }}>{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -207,24 +207,27 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
                 <p style={{ ...sentence(), fontSize: `${T.floor.read}px` }}>
                   Runs in each innings, 0 to {g.top}, in the order played{st.draw ? `. ${LINE_LABEL}: ${latest?.v} at the ${ordinal(latest?.n ?? 0)} innings` : ""}.
                 </p>
-                <svg data-testid={`${testid}-chart`} viewBox={`0 0 ${W} ${H}`} width="100%" preserveAspectRatio="xMidYMid meet"
-                  role="img" aria-label={`${self ? "Your" : `${who}'s`} runs, innings by innings`} aria-describedby={sumId}
-                  style={{ display: "block", maxWidth: "100%", height: "auto" }}>
-                  <line x1={PAD} x2={W - PAD} y1={H - PAD} y2={H - PAD} stroke={T.line.strong} strokeWidth="1"/>
-                  <line x1={PAD} x2={W - PAD} y1={PAD} y2={PAD} stroke={T.line.subtle} strokeWidth="1"/>
-                  {g.line.length > 1 && (
-                    <polyline data-testid={`${testid}-line`} fill="none" stroke={T.content.primary} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"
-                      points={g.line.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}/>
-                  )}
-                  {g.dots.map((p) => {
-                    const fill = p.out ? T.sport.batting : T.surface.raised;
-                    const common = { "data-testid": `${testid}-point`, "data-runs": p.runs, "data-out": p.out ? "true" : "false", "data-source": p.source,
-                      fill, stroke: T.sport.batting, strokeWidth: 2 };
-                    return p.source === "scorebook"
-                      ? <rect key={p.n} {...common} x={p.x - 4.5} y={p.y - 4.5} width="9" height="9"/>
-                      : <circle key={p.n} {...common} cx={p.x} cy={p.y} r="4.5"/>;
-                  })}
-                </svg>
+                <Drawing box={box} width={W} height={H} data-testid={`${testid}-chart`}
+                  role="img" aria-label={`${self ? "Your" : `${who}'s`} runs, innings by innings`} aria-describedby={sumId}>
+                  <g transform={`translate(${LEFT} 0)`}>
+                    <Level y={PAD} x1={0} x2={W - LEFT}>{g.top}</Level>
+                    <Level y={H - PAD} x1={0} x2={W - LEFT}>0</Level>
+                    {g.line.length > 1 && <Line testid={`${testid}-line`} points={g.line} base={H - PAD}/>}
+                    {/* One is lit: his latest innings. The rest keep their shapes and go quiet. */}
+                    {g.dots.map((p, i) => {
+                      const now = i === g.dots.length - 1, ink = now ? litColor("bat") : T.chart.other, r = now ? 6 : 5;
+                      const common = { "data-testid": `${testid}-point`, "data-runs": p.runs, "data-out": p.out ? "true" : "false", "data-source": p.source,
+                        fill: p.out ? ink : T.surface.raised, stroke: p.out ? T.surface.raised : ink, strokeWidth: 2 };
+                      return (
+                        <g key={p.n}>
+                          {now && <Glow x={p.x} y={p.y}/>}
+                          {p.source === "scorebook" ? <rect {...common} x={p.x - r} y={p.y - r} width={r * 2} height={r * 2}/> : <circle {...common} cx={p.x} cy={p.y} r={r}/>}
+                          {now && <Label strong x={p.x} y={p.y < 46 ? p.y + 26 : p.y - 16} textAnchor="middle">{runsLabel(p)}</Label>}
+                        </g>
+                      );
+                    })}
+                  </g>
+                </Drawing>
                 <p id={sumId} className="sr-only" data-testid={`${testid}-summary`}>{spokenSummary({ who: self ? "You" : who, season, points, self, current })}</p>
                 <Legend line={st.draw} book={figs.bookInnings > 0}/>
                 <p aria-hidden="true" style={{ ...sentence(), fontSize: `${T.floor.read}px`, display: "flex", justifyContent: "space-between", gap: T.space.md }}>
@@ -237,6 +240,12 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
               </p>
 
               <ChartTable testid={`${testid}-table`} tables={trendTable({ who: self ? "You" : who, season, points, self })}/>
+              <div style={{ borderTop: `1px solid ${T.chart.rule}`, paddingTop: "10px" }}>
+                <SourceLine testid={`source-line-${testid}`} source={SRC_RECORD} scope={self ? "You" : `One player: ${who}`}
+                  window={seasonWindow(season)} denominator={st.basis}>
+                  {notes.length ? notes.join(" ") : null}
+                </SourceLine>
+              </div>
             </>
           )}
         </>
@@ -246,10 +255,7 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
 
   if (bare) return body;
   return (
-    <Card sx={{ padding: T.space.lg }} data-testid={`${testid}-card`}>
-      <h3 style={heading()}>Innings by innings</h3>
-      {body}
-    </Card>
+    <ChartFrame title="Innings by innings" data-testid={`${testid}-card`}>{body}</ChartFrame>
   );
 }
 
@@ -261,10 +267,10 @@ function Legend({ line, book }) {
   const glyph = (/** @type {import("react").ReactNode} */ g) => <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" style={{ flexShrink: 0 }}>{g}</svg>;
   return (
     <p style={{ ...sentence(), fontSize: `${T.floor.read}px`, display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}` }}>
-      <span style={item}>{glyph(<circle cx="7" cy="7" r="4.5" fill={T.sport.batting} stroke={T.sport.batting} strokeWidth="2"/>)}out</span>
-      <span style={item}>{glyph(<circle cx="7" cy="7" r="4.5" fill={T.surface.raised} stroke={T.sport.batting} strokeWidth="2"/>)}not out</span>
-      {book && <span style={item}>{glyph(<rect x="2.5" y="2.5" width="9" height="9" fill={T.surface.raised} stroke={T.sport.batting} strokeWidth="2"/>)}from a scorebook</span>}
-      {line && <span style={item}>{glyph(<line x1="1" x2="13" y1="7" y2="7" stroke={T.content.primary} strokeWidth="2" strokeLinecap="round"/>)}{LINE_LABEL.toLowerCase()}</span>}
+      <span style={item}>{glyph(<circle cx="7" cy="7" r="4.5" fill={T.chart.other} stroke={T.chart.other} strokeWidth="2"/>)}out</span>
+      <span style={item}>{glyph(<circle cx="7" cy="7" r="4.5" fill={T.surface.raised} stroke={T.chart.other} strokeWidth="2"/>)}not out</span>
+      {book && <span style={item}>{glyph(<rect x="2.5" y="2.5" width="9" height="9" fill={T.surface.raised} stroke={T.chart.other} strokeWidth="2"/>)}from a scorebook</span>}
+      {line && <span style={item}>{glyph(<line x1="1" x2="13" y1="7" y2="7" stroke={litColor("bat")} strokeWidth="3" strokeLinecap="round"/>)}{LINE_LABEL.toLowerCase()}</span>}
     </p>
   );
 }
