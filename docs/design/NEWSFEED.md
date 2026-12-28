@@ -29,10 +29,10 @@ All names in this document are invented.
 **The shape in five lines.**
 
 1. One small module arranges rows from existing reads into **lanes** (results, coming up, changed, honours, posted, the league, the ground, the road, sponsors, the platform, in the open).
-2. Each role has a fixed **lane order** (§2). There is no score, no weighting and no formula. Inside a lane the order is by time.
+2. Each first screen has a fixed **lane order** (§2); a person's reads decide which lanes arrive. There is no score, no weighting and no formula. Inside a lane the order is by time.
 3. On the first screen: at most **three items**, seven days old at most, below the day's work or in its place when the day is empty.
 4. Behind it: the **News section** that already exists, now with SCRBRD's own items beside the posts, sixty days deep.
-5. Slice 1 gives the platform's home a feed from reads it already makes. No slice needs a migration.
+5. Slice 1 gives the platform's home a feed from reads it already makes. Slices 1 to 5 need no migration. Photographs on a post (§10) are a separate last slice, after the pilot.
 
 ---
 
@@ -66,7 +66,7 @@ So the newsfeed is the only one of the four that it is safe to ignore. That is w
 | "SCRBRD is asking you for…" (a `system` notice) | Notices and To resolve | Nothing |
 | An injury, a load warning, a wellness flag | Who's out; the Injuries screen; Notices | Nothing, ever |
 | A concern | The DSO's inbox | Nothing, ever |
-| A school asking to join | Platform, School requests | "Oakfield High asked to join", for the platform's people, and the door |
+| A school asking to join | Platform, School requests | Nothing while it waits: it needs someone. "Northridge College joined", once it has, for the platform's people |
 | A school frozen, a feature switched | Platform, the control log | One sentence from the log, for the platform's people, and the door |
 
 ### 1.3 The line against the coach's feed
@@ -84,9 +84,89 @@ A post is already one row in Notices (`NOTIFICATIONS.md` D9–D11), and a fixtur
 
 ---
 
-## 3 · Each item: its source and its reader
+## 2 · Who gets what
 
-(Section 2, the table per role, comes after this one in the file: the lanes first, then who gets which.)
+### 2.1 The order belongs to the first screen, not to a role
+
+There is no list of roles in the feed's code, as there is none in `design/homes.js`. Two things decide a person's feed:
+
+- **Which lanes arrive** is decided by his reads. A lane whose read returns nothing, or which he may not make, is not there.
+- **The order** is fixed per first screen. There are ten.
+
+| First screen (who lands on it today) | Lane order (§3.2) |
+|---|---|
+| **Platform** (holders of `platform.tenant.manage`) | X the platform · P posted · O in the open |
+| **Today**, staff | S sponsors · R results · U coming up (with U+ and the bus time, where held) · C changed · H honours · P posted · L the league |
+| **Today**, a league organiser and nothing else (`lib/firstDoors.js` `onlyOrganises`) | L the league · R · C · P |
+| **Today**, the spectator's | R · U · C · P · L |
+| **Home**, a parent's: one block per child | U · R · C · H · P |
+| **Home**, a pupil's | R · P · U · C · H |
+| **The scorer's Today** | R · C · P |
+| **Your trips** (the driver's day) | T the road · P |
+| **Today's grounds** (the groundskeeper's day) | G the ground · C · U · P |
+| **The no-school screen** | O in the open |
+
+Inside a lane, "mine" comes first, then by time. An item is drawn once, however many lanes or roles could show it.
+
+### 2.2 Each of the 29 roles
+
+"Lands on" is what the mapper found on the first screen on 28 Dec. Only a spectator has news there now, and a pupil has three titles he cannot open.
+
+| Role | Lands on | Leads | Follows | When it is quiet |
+|---|---|---|---|---|
+| `superadmin` | Platform. No news today | X: a school joined; an act from the control log; "Shipped: …" | P, if the `news` read sends him any; O | "No school joined and nothing was switched since 19 Dec. Last shipped: the ground display." |
+| `platformadmin` | Platform. No news today | as `superadmin`, each line under its own panel's capability | P; O | the same sentence, from the reads he holds |
+| `principal` | Today | R: every side at his school | C, H, P, L | "Last time out: … · Next: …" for the school's first side, then the table line |
+| `directorofsport` | Today | R: every side | U with U+ (he holds the answers), C, H, P, L | last, next, the table |
+| `schooladmin` | Today | R | U, C, P | last, next |
+| `sportsadmin` | Today | R | U with U+, C, P, L | last, next |
+| `coach` | Today | R: his sides first | U with U+, C, H, P, L | "Last time out: 1st XI beat Northridge by 4 wickets · Next: Sat 9 Jan v Oakfield, away · Training starts again Tue 12 Jan" |
+| `assistantcoach` | Today | as coach | as coach | as coach |
+| `teammanager` | Today | R: his side | U with U+ and "Bus 07:15" (the `trips` read he holds), C, P | last, next, and the bus when there is one |
+| `scorer` | the scorer's Today. No news today | R: "Confirmed: 1st XI v Northridge", the matches he may read | C, P | "Nothing new since Sat 19 Dec." His matches to score stay above, as they are |
+| `official` | Today | U: his fixtures | C, P | "Next: Sat 9 Jan, 1st XI v Oakfield." |
+| `player` | Home (pupil). Three titles, not openable | R: his side | P, U, C, H: his own honour first, then the side's | last, next, his newest honour still alive |
+| `selfaccess` (never alone in practice) | with `player`: the pupil's Home. Alone: Today | P and H, if his reads send them | — | the one sentence (§5.5) |
+| `guardian` | Home (family). **No news at all today** | U: her child's next match, and how he gets there (question 4) | R, C, H (the sealed notice, hers alone), P | "Last time out: U13A lost to Oakfield by 12 runs · Next: Sat 9 Jan" for that child |
+| `analyst` | Today | R | U, C, P, L | last, next, the table |
+| `spectator` | Today (fan). Three headlines today | R | U, C, P, L | "Nothing is on today or this week" stays; under it, last time out and the table |
+| `medical` | Today | R | U, C, P. **Nothing of health, here of all places** | last, next |
+| `fitness` | Today | R | U, C, P | last, next |
+| `finance` | Today. One block that says there is no screen | P: the school's posts | — | the one sentence. His first screen is still thin; that is the invoices screen's gap, not the feed's |
+| `sponsorship` | Today | S: "3 of 4 boards sold · Oakfield Motors ends 31 Jan" | P | S always has a line; then the one sentence |
+| `transportcoordinator` | Today | R | U with the bus time, C, P | last, next |
+| `driver` | Your trips. No news today | T: only what "Coming up" on his day does not already say | P | "No trips are arranged for you" stays; under it, the school's last post, or the one sentence |
+| `facilities` | Today's grounds. No news today | G: "4 matches on your fields this week" · "Rain likely Sat from 14:00" · "Field 2 can't be played on since Tue", from the reads `views/grounds/keeperday.jsx` already makes | C, U, P | "Nothing after today is scheduled here" stays; under it, the next match on his fields |
+| `media` | Today | R: what there is to write up | U, C, H, P with his own posts | last, next |
+| `scout` | Today | R | U, C, P. Nothing about any candidate | last, next |
+| `unionselector` | Today. Holds no `news.read` | O | — | the one sentence. Nothing about any boy |
+| `dso` | Today | R | U, C, P. **Never a concern, a count or a hint of one** | last, next |
+| `competitionadmin` | Today (league) | L: the table's leader; the next round | R of the league's matches, C, P at league level | "No round to come" stays; under it, the last round's results |
+| `enquiry` | Today. Holds no `news.read` and no `fixture.read` | O | — | the one sentence. Nothing about the boy he asked about |
+
+**Ground staff and "stopped work".** Kameel's table gave ground staff "the week's matches, rain, stopped work". All three are in lane G, from the groundskeeper's own day reads. If "stopped work" means more than a field marked "can't be played on", it needs a read this design has not seen: Opus checks, and it is left out until then.
+
+### 2.3 More than one of something
+
+- **Two roles** (a coach who is also the media officer). One feed. The lanes of both are merged in the screen's order, and each item appears once. Nothing says which role "earned" an item: he may read it, and that is enough.
+- **A coach who is also a parent.** He lands on Today, which shows his sides. His child's block stays on Home, with the family's reads. Today's feed ends with one line, "Rohan's news is on Home ›", which is a door and shows nothing of the child. The two are kept apart because the family's reads are made as a guardian and the side's as a coach (assumption A2).
+- **A pupil who scores.** The pupil's Home and its feed. "Appointed to score" stays above it.
+- **Two children.** One block per child, inside each child's section. A post that both boys' sides received shows in each: each block is whole by itself.
+- **Two schools.** Each item's kicker names its school ("U13A · Oakfield"), as `lib/noticeList.js` `schoolOf()` does for notices, and only then. Nothing is counted or summed across schools.
+- **One child linked, one link pending or revoked.** The pending school sends nothing, so nothing of it is in the feed. The feed says nothing about the link either: the link's state is the family screen's to say plainly (GA-I20), not news.
+- **Showing as another role** (`lib/showAs.js`). The feed follows the role shown, as every screen does.
+
+### 2.4 A person with no school
+
+He lands on the no-school screen, which today has his requests and the join form. Under them the feed draws lane O: the same team-level cards the public home page shows to anyone, said as "From schools on SCRBRD". It names no child, because the public page names none to him.
+
+- His request's state ("Oakfield High has your request") stays where it is, above. It is about him, so it is not news.
+- With no public cards: "Nothing here yet. When a school adds you, its news will be here."
+- The day he is linked, his next sign-in lands on a first screen with its own feed. Nothing is carried over.
+
+---
+
+## 3 · Each item: its source and its reader
 
 ### 3.1 The rule
 
@@ -113,7 +193,7 @@ Two things follow, and each is a test (§6):
 | **G · The ground** | "4 matches on your fields this week" · "Rain likely Sat from 14:00" | the `matches` read by field; `weather?matchId`; the ground staff's own day read (§2) | `facility.read`; `fixture.read` | SCRBRD · from the fixture list and the forecast | a DLS figure |
 | **T · The road** | "3 trips this week · first leaves Sat 07:15" | `trips` (the driver's and coordinator's own read) | `transport.read` | SCRBRD · from the trips | a boy's name; who is on the bus |
 | **S · Sponsors** | "3 of 4 boards sold · Oakfield Motors ends 31 Jan" | the boards read the Sponsors door already makes (`firstdoors.jsx` `Boards`) | the Sponsors destination's own capability | SCRBRD · from the boards | — |
-| **X · The platform** | "Oakfield High asked to join" · "Northridge College joined" · "Scoring frozen at Oakfield, 14:05" · "Shipped: the ground display" | `school_add_requests`; `public_schools()`; the control log (`lib/controlLog.js` `logPath`); `data/roadmap.js` `UPGRADES` with a shipped status | each panel's own destination on the platform's home (`lib/platformHome.js` `platformSections`), which is each read's own capability | SCRBRD · from the platform's record. A log line names the adult who acted, as the log already does | any school's inside: no side, no child, no count of children |
+| **X · The platform** | "Northridge College joined" · "Scoring frozen at Oakfield, 14:05" · "Shipped: the ground display" | `public_schools()`; the control log (`lib/controlLog.js` `logPath`); `data/roadmap.js` `UPGRADES` with a shipped status | each panel's own destination on the platform's home (`lib/platformHome.js` `platformSections`), which is each read's own capability | SCRBRD · from the platform's record. A log line names the adult who acted, as the log already does | any school's inside: no side, no child, no count of children |
 | **O · In the open** | "Northridge College 1st XI won by 12 runs", at team level | the public home page's own cards (SCRBRD-142, the `public_*()` reads) | none: it is public | SCRBRD · from the public page | a child's name. The public page's rules are the lane's rules (`docs/policy/PUBLIC_DATA.md`) |
 
 **No lane needs a new read.** Two names are for Opus to confirm against the code before building: the standings read behind lane L and the boards read behind lane S. Both are named above by the component that already makes them.
@@ -139,7 +219,7 @@ Said once, and tested as a list (§6, proof 2):
 - **Reasons.** No reason for an absence, a withdrawal, a correction or a called-off lift.
 - **Judgement.** No assessment, target, coach's note or coaching point. A parent's feed is her child's feed, and neither holds a coach's note, because the feed shows no notes to anyone.
 - **Another school's child.** No name of an opponent. A result names the two sides.
-- **A photograph.** None, of anyone. A post's cover is the drawn one (`ui/NewsCover.jsx`).
+- **A photograph**, in slices 1 to 6. A post's cover is the drawn one (`ui/NewsCover.jsx`). Kameel decided on 28 Dec to allow photographs of players under a rule; that is §10, the last slice, and the feed is complete without it.
 - **A figure across matches for a child.** No leaderboard, no "top scorer this season".
 - **Money owed by a family.**
 
@@ -162,7 +242,7 @@ SCRBRD's sentences are fixed patterns filled from the row: a side, an opponent, 
 
 | The item | Who puts it right | On which screen | What the feed then shows |
 |---|---|---|---|
-| A result (R) | the scorer asks, the director of sport approves (GA-I36 D5, D6) | the match's Corrections sheet | the corrected result, at the next read. "Corrected 18:42" stays on the match page, its one home (GA-I36 D10) |
+| A result (R) | the scorer asks, the director of sport approves (GA-I36 D5, D6) | the match's Corrections sheet | the corrected result, at the next read, with "Updated 18:42" where the read carries the time (§7.4). Who asked and why stay on the match page |
 | A fixture (U, C) | whoever may change the fixture | Matches | the new time. The older "moved" notice is superseded by the system (`NOTIFICATIONS.md` D2) and leaves |
 | An honour (H) | the system, when the scorecard is corrected; the director for an award | the scorecard; Recognition | the notice is retracted and leaves. Its "withdrawn" notice reaches the same readers and shows in the same lane for the rest of its life (D18) |
 | A post (P) | its author, or a holder of `news.publish.school` | News, on the post | the post leaves. A reader who follows an old link gets "This was withdrawn on 3 January" (D19) |
@@ -191,12 +271,12 @@ A first screen has **the day's work** and **the feed**. The day's work is whatev
 
 ### 5.2 At 390
 
-- One block, titled **News**, with at most **three items**. Each item is one row: a kicker (whose it is, only when the reader has more than one side, child or school), one sentence of at most two lines, the day in words, and the "written by" line.
+- One block, titled **News**, with at most **three items**. Each item is one row: a kicker (whose it is, only when the reader has more than one side, child or school), for a match its state in a word (§7.4), one sentence of at most two lines, its age ("2 hours ago", then the day in words), and the "written by" line.
 - The whole row is the tap target, at least 44px high, and opens the item's home.
 - Under the three: **"All news ›"**, 44px, which opens the full feed (staff: Today's News section; a parent or pupil: the same feed, opened from Home, with the phone's back button returning).
-- Text is 12px or more everywhere. No photograph. No motion of its own: an item does not slide, fade in or pulse. "New" is a word, not an animation. With Reduce motion on nothing changes, because nothing moved.
+- Text is 12px or more everywhere. No photograph (until §10). No motion of its own: an item does not slide, fade in or pulse. "New" is a word, not an animation. With Reduce motion on nothing changes, because nothing moved.
 - The block has a fixed height while it loads (three grey rows), so nothing below it shifts when it answers.
-- A parent's Home keeps its sections per child. The feed block sits **inside each child's section**, in place of today's "Posted" card. Two children at two schools are two blocks that share nothing, and nothing is summed across them (`NOTIFICATIONS.md` D7, GA-I20 D10).
+- A parent's Home keeps its sections per child. The feed block sits **inside each child's section**, where a pupil's Home has its "Posted" card today (a parent's Home has no news at all today). Two children at two schools are two blocks that share nothing, and nothing is summed across them (`NOTIFICATIONS.md` D7, GA-I20 D10).
 
 ### 5.3 At 1366
 
@@ -224,6 +304,8 @@ Most days have no match. The feed must still tell the truth and be worth a look.
 
 If all five are empty: **"Nothing new. When there is a match, a result or a post, it will be here."** One sentence, no picture, no button. In the holidays that is the honest answer.
 
+Slice 5 adds two more true lines, at team level: one figure, and "on this day" (§7.4).
+
 Never, to fill room: a tip, a "did you know", a quote, a streak, an anniversary nobody recorded, a suggestion to invite people, or a made-up summary.
 
 ### 5.6 A slow or lost signal
@@ -234,6 +316,37 @@ Each lane is one read with its own state, as the day sheet's reads already are (
 - **One read failed:** the lanes that answered are drawn. Under them, one line: "The results could not be read just now · Retry" (44px). The feed never says "Nothing new" about a read that did not answer.
 - **No signal at all:** "No signal. The news will be here when you are back." If the app's read layer still holds its last answer, that is drawn under "As at 14:05". This design adds no store on the device. Opus confirms what `useLive` keeps before building.
 - **A role ended, or signed out elsewhere:** the reads refuse, the items go, and the app's own sign-in takes over.
+
+---
+
+## 6 · Slices for Opus, and the proofs
+
+**Is a table needed at all? No**, for the feed. Slices 1 to 5 add no table, no column, no route, no SQL and no capability. Slice 6 would, and is built only if Kameel says so (questions 3 and 6). Photographs (§10) are a separate last slice with their own schema, after the pilot.
+
+Every slice is Opus's: it is shared UI, and from slice 2 it draws children's data. A mapper lists the files first. Each slice loads the feed after the first screen, and each ends with the bundle check unchanged for the first download.
+
+| # | Slice | Who it is for | Reads (all existing) | The walk that proves it, at 390 from signing in |
+|---|---|---|---|---|
+| **1** | **The platform's feed.** `lib/feed.js` (the pure arranger, lanes X, P, O) and the News block on `PlatformHome`, below the sections that hold something and above the grey lines; the right third at 1366 | the owner and a platform administrator | those `PlatformHome` already makes: `public_schools()`, the control log, `data/roadmap.js`; plus the `news` read | The owner signs in, lands on Platform, sees News with "SCRBRD · from the platform's record" under each line, taps "Northridge College joined" and is on Schools. A platform administrator sees only lines from panels he reaches. With nothing new, the quiet sentence. Health, the two switches and support sessions are where they were when they hold something |
+| **2** | **Staff and spectators.** Lanes R, U, U+, C, H, P, L, S on Today, replacing `FanNews` (its test ids kept). The News section gains SCRBRD's items beside the posts. The state word and "Updated" (§7.4) | every role that lands on Today | `matches`, `training`, `availability?matchId`, `my_notifications`, `news`, the League and Boards doors' reads | A coach on a day with no match: the feed leads, "Last time out", "Next" with "9 yes · 2 no · 4 not yet", tap, and he is on the fixture. The same coach on a match day: the Board and Needs you are first and unmoved, the feed under them. A finance clerk, an enquiry and a union selector each see the one sentence and no error. A spectator's three headlines still open |
+| **3** | **Families.** A block in each child's section on the parent's Home (new: she has none today) and in place of the pupil's "Posted" card, with rows that open. "All news" opens the News route; back returns Home | a parent; a pupil | as slice 2, made as the guardian or the pupil; the `trips` read and her own lifts card's read for the "how he gets there" line (question 4) | A parent with two children at two schools: two blocks, each with its school in the kicker, nothing summed. She opens a result, goes back, opens a post. A pupil opens the post he could only read the title of before. A parent whose second link is pending sees nothing from that school |
+| **4** | **The days and the door.** The block under the scorer's Today, the driver's trips and the groundskeeper's grounds (lanes T and G), and lane O on the no-school screen | a scorer, a driver, ground staff, a person with no school | each day screen's own reads; the public home page's cards | Ground staff sign in on a wet Thursday: grounds first, then "Rain likely Sat from 14:00" and the week's matches. A driver with no trips sees his quiet line and the school's last post. A person with no school sees his request, the form, then "From schools on SCRBRD" |
+| **5** | **Quiet days, richer** (after Kameel, question 5): gathered by match, one figure, on this day | everybody | the same reads. If `matches` does not reach back a year or carry totals, the line is not drawn; no read is added | A coach in the holidays sees "On this day last year…" with its source line, and one match's result and report as one item |
+| **6** | **Only if asked:** "New" kept per person across devices, and choosing among what is already mine. A table (a person, a time; a person, a side) and so a migration | — | — | — |
+| **Last** | **Photographs on a post** (§10). Not before the pilot ends, counsel's answers and the information officer's signature | — | new schema, §10.8 | §10.8 |
+
+Opus traces two things before slice 1, because the mapper could not: what the `news` read returns to a platform role with no school, and what `useLive` keeps when the signal is lost. And before slice 3: that the family and pupil shells admit the News route, which their bars leave out.
+
+**The proofs, each a test:**
+
+1. **Nothing is added.** A unit test over `lib/feed.js`: for any input, every item points at a row that was in the input, and every name in an item's words is in that row's words. Run over seeded reads for each first screen.
+2. **The never list.** Seed one notice of each of `injury`, `welfare`, `safeguarding`, `availability`, `lift` and `system`, an open injury, a concern and a missing consent. Walk every first screen as every seeded role. None of their words, and no count of them, is in any feed.
+3. **Taken back.** A voided ball that changes a result: the item says the new result at the next read. A retracted honour: gone, and its "withdrawn" notice shows to the same reader and to no other. A withdrawn post: gone from the block and the full feed.
+4. **Kept apart.** Two children at two schools: no item, kicker or line draws on both.
+5. **Parents see what the child sees.** The rows behind a parent's block for a child are the rows behind that child's own block, plus her sealed honour notices, and no coach's note is in either.
+6. **The day's work does not move.** With a live match, the Board's position on Today at 390 is the same with the feed as without it.
+7. **Floors.** The a11y and browser walks at 390 and 1366 in both themes: nothing under 12px, no target under 44px, and with Reduce motion on, no animation runs in the block.
+8. **A failed read is said.** With the `matches` read failing: the other lanes draw, the line with Retry is there, and "Nothing new" is not.
 
 ---
 
@@ -269,3 +382,52 @@ On Cricinfo a person follows because anyone may read anything, so choosing is th
 - **Following a side or a school: not in this design.** "Mine" is read from assignments (N12). A spectator is "mine" for his school. A person who wants another school's results has the public page, and lane O.
 - **Choosing among what is already mine** (a director of sport with eleven sides who cares most about three) is harmless, since it only reorders rows he holds. It is not needed for the pilot and it needs a store. Left out; question 5.
 - **A pinned match belongs to Matches and Today, not to the feed.** It is CRI-3.1's, with the notice preferences. If it is built there, the feed's "coming up" lane puts the pinned match first and adds nothing else. The feed keeps no pin of its own: one home.
+
+### 7.4 The three screens Kameel sent (27–28 Dec)
+
+Kameel sent Cricinfo's desktop home page, its live scores page and its news page. Read for ideas, not for their look.
+
+**Taken, and what each changes here:**
+
+| Their idea | Here |
+|---|---|
+| **A match's state in a word, then one sentence** ("RESULT · India won by 17 runs"; "Match starts in 2 hrs 39 mins") | Every match item starts with its state in a word: PLAYING NOW, RESULT, PROVISIONAL, SAT 9 JAN, MOVED, CALLED OFF. Then the one sentence. The word is text, 12px or more, and is never colour alone |
+| **A headline and one sentence: enough without opening it** | Already the item's shape (§5.2). A reader who opens nothing has still been told |
+| **Only the doors that exist** (a finished match offers Report and Scorecard; one not covered offers neither) | An item is a door only where its home exists and this reader's menu reaches it, as `lib/noticeList.js` `subjectLink()` already rules for notices. Otherwise it is a sentence and no tap |
+| **"Updated 9 hrs ago" on an item that changed** | A result item whose match was corrected says "Updated 18:42": the time and nothing else, which is GA-I36 D9's rule for parents and the public. Who asked and why stay on the match page for those who may read them. Drawn only where the read carries the time; no read is added for it |
+| **Everything about one match, gathered under that match** | Slice 5: items that carry the same match (its result, the report posted about it, an honour from it) are drawn as one item with up to three lines, instead of three items scattered by time. Only where the row itself carries the match. Opus confirms which rows do |
+| **One figure and one sentence** ("39 · total sixes in the match") | Slice 5, a quiet-day line at team level only: "212 · the 1st XI's highest total this season". From the `matches` read if it carries innings totals, else not built. Never a child's figure (§3.4) |
+| **On This Day** | Slice 5, a quiet-day line: "On this day last year: 1st XI beat Oakfield by 3 wickets." Team level, the reader's own school's sides, and only matches the `matches` read returns to him. SCRBRD's history starts the day a school joined. A match that came in through the scorebook importer says "from a paper scorebook". No child is named |
+| **A feed that ends** | Sixty days, then it stops and says where older things live (§5.4). No paging without end |
+| **Each item's age and its writer** | N6 and §5.2 |
+
+**Not for us, and why, in a line each:**
+
+- **Trending players, Most read.** A ranking of children by attention, and it would mean recording who read what.
+- **Injury news about anyone.** Five of their twenty headlines were a named player's injury. Health is in no lane, and SCRBRD's own sentences name sides, not boys. A person's post is warned at the composer (`NOTIFICATIONS.md` D11).
+- **A flat list by time alone.** Ours is "mine first", in lanes, so a parent's own child is never under another side's news.
+- **Pictures an item depends on.** Theirs left an empty grey box where one had not loaded. Every item here is whole in words. A photograph, where §10 allows one, is an addition a post can lose without losing its meaning.
+- **Opinion pieces, Editor's picks, Writers, the quote.** Editorial layers, refused in October.
+- **Quick links and series chips.** The menu and the homes already do that work.
+
+---
+
+## 8 · Questions for Kameel
+
+Six on the feed. Each has a recommendation and what follows from the other answer. The questions on photographs are in §10.9, apart, because nothing in slices 1 to 5 waits on them.
+
+1. **Should what needs you also be shown inside the feed?** Your table gave the owner "what needs them" and the coach "availability". **Recommend: no.** It stays first on the screen, above the feed, where it is now, and the coach's item carries only the count of answers. *If you say yes:* the feed's first line becomes "2 things need you ›", a door with the same figure To resolve shows, and a parent's block opens with her action list's line. It costs a second place that can disagree with the first.
+2. **"From SCRBRD" to every school: releases and notices from you.** Today nobody can post to all schools; the tiers are side, school and league. **Recommend: not now.** The platform's people see "Shipped" from the roadmap, and schools hear from you as they do today. *If you want it now:* one migration, for Opus, adds a platform tier to posts and a capability to publish at it, with the owner as its only holder.
+3. **"New" on SCRBRD's own items is kept per phone, not per person.** A second device may say "New" once more. **Recommend: accept it.** *If no:* slice 6's small table, and a migration.
+4. **A parent's "next match" item also says how her child gets there:** "Bus 07:15", or "Lift confirmed", from what her Home already reads. Your table gave parents "lifts". **Recommend: yes**, as one quoted line with the door to Lifts, naming no other child. *If no:* the item is the fixture alone, and lifts stay wholly in her action list and Notices.
+5. **Quiet days: "On this day", one team figure, and a match's items gathered together (slice 5).** All at team level, from what SCRBRD has held since the school joined. **Recommend: yes, after slices 1 to 4.** *If no:* a quiet day says the last result, the next match and the table, and nothing else.
+6. **Follow and pin.** **Recommend: no follow button anywhere**; "mine" is the assignment. A pinned match is built with CRI-3.1 on Matches, and the feed only obeys it. *If you want people to choose among their own sides now:* slice 6's table, and it reorders only what they already read.
+
+## 9 · Assumptions, and what could not be settled
+
+- **A1.** The `matches` read carries a completed fixture's result words and its status. The day sheet's last-match card suggests so; Opus confirms.
+- **A2.** A coach who is also a parent keeps two feeds (§2.3). Kameel may prefer one.
+- **A3.** The side's `recognition` notice reaches the readers `NOTIFICATIONS.md` D7 lists, and no others. The feed leans on that and checks nothing itself.
+- **A4.** `selfaccess` alone, `enquiry` and `unionselector` get lane O and the quiet sentence. Their thin first screens are older gaps the mapper listed; this design does not close them.
+- **Not settled:** what "stopped work" is beyond a field that can't be played on (§2.2); what the `news` read sends a platform role; whether posts and honour notices carry their match (slice 5 depends on it); whether the `matches` read reaches back a year.
+- **Outside this design, for the lead:** the mapper found that a reader who reaches To resolve loses Today's doors (the report door, the boards door) though he holds what they need. That is why a director of sport has no "Write today's report". It is not the feed's to fix, and lane R makes the gap easier to see.
