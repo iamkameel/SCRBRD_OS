@@ -110,12 +110,13 @@ const Badge = ({ children, color=D.indigo, ...rest }) => (
 // grows to fit the floor rather than the type shrinking under it, so a
 // caller's own `size` (down to 18, on the smallest inline chips) still reads.
 // Above 34 nothing changes: the proportion is the one this always drew.
-const Avatar = ({ name, size=32, color=D.indigo }) => {
+// `chosen`: the one picked in a list, in the lime wash and its edge (rule A).
+const Avatar = ({ name, size=32, color=D.indigo, chosen = false }) => {
   const d = Math.max(size, 34);
   return (
-    <div style={{width:px(d),height:px(d),borderRadius:"50%",background:`linear-gradient(135deg,${color}33,${color}55)`,
-      border:`1px solid ${color}44`,display:"flex",alignItems:"center",justifyContent:"center",
-      fontFamily:D.mono,fontSize:px(Math.round(d*0.35)),fontWeight:700,color:textOn(color),flexShrink:0}}>
+    <div data-chosen={chosen || undefined} style={{width:px(d),height:px(d),borderRadius:"50%",background:chosen ? D.chosen : `linear-gradient(135deg,${color}33,${color}55)`,
+      border:`1px solid ${chosen ? D.chosenEdge : color+"44"}`,display:"flex",alignItems:"center",justifyContent:"center",
+      fontFamily:D.mono,fontSize:px(Math.round(d*0.35)),fontWeight:700,color:chosen ? D.textPrimary : textOn(color),flexShrink:0}}>
       {initials(name)}
     </div>
   );
@@ -423,11 +424,22 @@ const Skeleton = ({ rows = 3, onBoard = false, lead = false }) => (
  * list is a real answer rather than a hidden failure — which is precisely why
  * it has to be possible to tell an empty answer from an absent one.
  */
-const EmptyState = ({ loading, error, status, disabled, step, message = "Nothing here yet", icon: _icon, what, onRetry }) => {
+const EmptyState = ({ loading, error, status, disabled, step, message = "Nothing here yet", title, sub, action, icon: _icon, what, onRetry }) => {
   const read = readState({ rows: [], loading, error, status, disabled, step, live: true }, { what });
   if (read.state !== "empty") return <ReadState read={read} onRetry={onRetry}/>;
   // Empty: one sentence, what is not here yet and what to do. One style, no
   // centred icon (redesign slice 7). `icon` is kept for callers and not drawn.
+  // A whole page with nothing on it (DETAILS §4) says more: what is not there,
+  // who puts it there, and a button only for a person who can.
+  if (title || sub || action) {
+    return (
+      <div role="status" data-testid="empty-state" style={{ padding: "20px 16px", textAlign: "left", fontFamily: D.body, lineHeight: 1.45 }}>
+        <div style={{ fontSize: "16px", fontWeight: 600, color: D.textPrimary }}>{title ?? message}</div>
+        {sub && <div style={{ fontSize: "14px", color: D.textSecondary, marginTop: "6px" }}>{sub}</div>}
+        {action && <div style={{ marginTop: "16px" }}>{action}</div>}
+      </div>
+    );
+  }
   return (
     <div role="status" data-testid="empty-state" style={{ padding: "16px", textAlign: "left",
                   fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: D.textMuted }}>

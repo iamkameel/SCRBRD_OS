@@ -232,7 +232,7 @@ try {
     await p.ctx.close();
     const e = await open("/j/AAAAAAAAAAAAAAAAAAAAAA");
     await tid(e.page, "join-link-words").waitFor({ timeout: 8000 }).catch(() => {});
-    ok("an unknown link reads as an ended one, in plain words", /This link has ended\. Ask your coach for a new one\./.test(await text(e.page)) && (await tid(e.page, "join-link-google").count()) === 0);
+    ok("an unknown link reads as an ended one, in plain words", /This link has ended\.?\s+Ask your coach for a new one\./.test(await text(e.page)) && (await tid(e.page, "join-link-google").count()) === 0);
     await e.ctx.close();
   }
 

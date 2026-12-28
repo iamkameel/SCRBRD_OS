@@ -6,6 +6,7 @@ import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader
 import { useLive, useRows } from "../lib/live.js";
 import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
+import { schoolsWhere } from "../lib/session.js";
 import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL, BIRTH_DATE_MESSAGE, DUTY_SIGNIN_CLOSED } from "@scrbrd/policy/date-of-birth";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
@@ -135,7 +136,7 @@ function DutyAuthority({ appointment: a, canAssign, live, suspension, onDone }) 
   );
 }
 
-function OfficialsView({ role }) {
+function OfficialsView({ role, onNav }) {
   // Read through the choke point: row-scoped for this principal. Importing a
   // constant here would bypass it.
   // The register is maintained by the body that accredits — competition and
@@ -143,6 +144,8 @@ function OfficialsView({ role }) {
   // whoever HOLDS officiating.registry.manage; the policies on the tables
   // decide, and a refusal comes back as a message, never as a silent nothing.
   const canManage = holdsCapability(role, "officiating.registry.manage");
+  // Who names officials from a match: the same gate as the Match Centre's (matchOfficials.jsx).
+  const canName = holdsCapability(role, "officiating.assign") && schoolsWhere("officiating.assign").length > 0;
   const [nonce, setNonce] = useState(0);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ fullName: "", born: "", idNumber: "", panel: "", email: "", phone: "" });
@@ -291,12 +294,15 @@ function OfficialsView({ role }) {
           </div>
 
           {shown.length === 0 ? (
-            <EmptyState
-              icon="hand"
-              title="Nobody has been appointed yet"
-              sub={live
-                ? "Officials appear here once they are appointed to a fixture. A director of sport or competition administrator can name a panel from the match."
-                : "Sign in to see the appointments made at your school."}/>
+            <Card>
+              <EmptyState
+                title={duty === "all" ? "Nobody is appointed yet." : `No ${DUTY[duty].label.toLowerCase()} is appointed yet.`}
+                sub={live
+                  ? "A director of sport names the umpires and scorers from the match."
+                  : "Sign in to see the appointments made at your school."}
+                // The header's "Add to the register" is the page's lime button where the person has both.
+                action={live && canName && onNav && <Btn size="lg" variant={canManage ? "secondary" : "primary"} data-testid="officials-go-matches" onClick={() => onNav("matches")}>Go to Matches</Btn>}/>
+            </Card>
           ) : (
             <div className="sc-grid-2" style={{ alignItems: "start" }}>
               <Card>
@@ -315,7 +321,7 @@ function OfficialsView({ role }) {
                           padding: "10px 11px", marginBottom: "3px", borderRadius: D.md, cursor: "pointer",
                           textAlign: "left", background: on ? D.chosen : "transparent",
                           border: `1px solid ${on ? D.chosenEdge : "transparent"}` }}>
-                        <Avatar name={p.name} size={34} color={on ? D.sky : D.textMuted}/>
+                        <Avatar name={p.name} size={34} color={D.textMuted} chosen={on}/>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontFamily: D.body, fontSize: "13px", fontWeight: 600,
                             color: D.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -349,7 +355,7 @@ function OfficialsView({ role }) {
               {selected ? (
                 <Card style={{ padding: "18px 20px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "13px", marginBottom: "14px" }}>
-                    <Avatar name={selected.name} size={46} color={D.sky}/>
+                    <Avatar name={selected.name} size={46} chosen/>
                     <div>
                       <div style={{ fontFamily: D.head, fontSize: "17px", fontWeight: 800, color: D.textPrimary }}>
                         {selected.name}

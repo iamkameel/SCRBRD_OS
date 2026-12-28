@@ -124,12 +124,14 @@ function SponsorsView({ role }) {
           </div>
 
           {sponsors.rows.length === 0 ? (
-            <EmptyState
-              icon="handshake"
-              title="No sponsors yet"
-              sub={isLive
-                ? "A school administrator or the finance office can sign a sponsor and place them on a surface."
-                : "Sign in to see your school's sponsors."}/>
+            <Card>
+              <EmptyState
+                icon="handshake"
+                title="No sponsors yet"
+                sub={isLive
+                  ? "A school administrator or the finance office can sign a sponsor and place them on a surface."
+                  : "Sign in to see your school's sponsors."}/>
+            </Card>
           ) : (
             <div className="sc-grid-2" style={{ alignItems: "start" }}>
               <Card>
