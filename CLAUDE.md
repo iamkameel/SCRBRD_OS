@@ -113,6 +113,9 @@ hand".
   - 26 Dec ("Yes to all five"): joining two records of one boy, never two boys;
     the first-aider for one match (his yes of 24 Dec); and age groups with a
     team's rule and name ("U15, and design it")
+  - 28 Dec ("All users should have a bespoke newsfeed", and "Yes" to Fable): a
+    newsfeed for every role, from what that person may already read; from the
+    reset on Wednesday 30 December
 - **The output is a design document** for Kameel's review. Opus builds from it.
   Fable does not build, run tests, write screens or search.
 - **One Fable agent at a time,** early in a usage window, with nothing else heavy
