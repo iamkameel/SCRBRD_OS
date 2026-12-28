@@ -106,6 +106,10 @@ export function KnownStep({ n, children, testid }) {
 export function TossSheet({ home, away, known = null, onConfirm, onClose, scorers = null, early = false, answered = null }) {
   const [wonBy, setWonBy] = useState(answered?.wonBy ?? null);      // "home" | "away"
   const [decision, setDecision] = useState(answered?.decision ?? null); // "bat" | "bowl"
+  // A match that is not today: the scorer says once that he means to score it before the toss is asked. Not again
+  // where this pad already has his answer.
+  const [sure, setSure] = useState(false);
+  const ask = !early || sure || !!answered;
 
   return (
     <Sheet title="The toss" accent={D.emerald} onClose={onClose}>
@@ -125,6 +129,13 @@ export function TossSheet({ home, away, known = null, onConfirm, onClose, scorer
             pad first, close this and use Start practice match on Today.
           </div>
         )}
+        {!ask && (
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <Btn variant="primary" size="lg" data-testid="toss-anyway" onClick={() => setSure(true)} sx={{ borderRadius: D.md, flex: "1 1 180px" }}>Score it anyway</Btn>
+            <Btn variant="ghost" size="lg" data-testid="toss-close" onClick={onClose} sx={{ borderRadius: D.md }}>Close</Btn>
+          </div>
+        )}
+        {ask && <>
         <div style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary, lineHeight: 1.5 }}>
           {answered
             ? "This is what was answered. Change it, or confirm it again: the openers are asked again after it."
@@ -132,6 +143,7 @@ export function TossSheet({ home, away, known = null, onConfirm, onClose, scorer
         </div>
         <TossChoice home={home} away={away} wonBy={wonBy} decision={decision} onWonBy={setWonBy} onDecision={setDecision}/>
         <TossConfirm home={home} away={away} wonBy={wonBy} decision={decision} onConfirm={onConfirm}/>
+        </>}
       </div>
     </Sheet>
   );
