@@ -79,7 +79,7 @@ const fieldStyle = () => ({
 const pickStyle = (on) => ({
   minHeight: "44px", minWidth: "56px", padding: `0 ${T.space.md}`, borderRadius: T.radius.pill, cursor: "pointer",
   fontFamily: T.type.body, fontSize: "16px", fontWeight: on ? 700 : 500, color: T.content.primary,
-  background: on ? T.surface.overlay : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.strong}`,
+  background: on ? T.light.chosen : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.light.chosenEdge : T.line.strong}`,
 });
 const DEMO_OVERS = [10, 20, 40, 50];
 const S = setupStyles;
@@ -134,8 +134,7 @@ function SetupScreen({onStart,practice=null,exit=null}){
       {step===0&&(
         <div style={{textAlign:"center",marginBottom:"20px"}}>
           <div style={{fontFamily:D.head,fontSize:"clamp(32px,7vw,60px)",fontWeight:800,letterSpacing:"0.04em",
-            background:T.light.cobalt,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
-            backgroundClip:"text",lineHeight:1,marginBottom:"4px"}}>SCRBRD</div>
+            color:T.content.primary,lineHeight:1,marginBottom:"4px"}}>SCRBRD</div>
           <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:400,color:D.textMuted,
             letterSpacing:"0.2em",textTransform:"uppercase"}}>Cricket Match Centre</div>
         </div>
