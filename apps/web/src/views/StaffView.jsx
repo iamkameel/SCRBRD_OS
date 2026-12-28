@@ -11,10 +11,23 @@ import { holdsCapability } from "../rbac/index.js";
 import { useMedia } from "../ui/useMedia.js";
 import { PHONE_TABLE_QUERY } from "../lib/wideTable.js";
 import { ClearanceRegister } from "./staff/Clearances.jsx";
+import { canImport } from "./importer.jsx";
+import { holdJump } from "../lib/fixNote.js";
 
 // ══════════════════════════════════════════════════════
 //  STAFF VIEW — the school's staff, from its role assignments
 // ══════════════════════════════════════════════════════
+/** The top of the page's way down to Import, which is under the accounts. Scrolls there and takes focus with it. */
+function toImport() {
+  const el = /** @type {HTMLElement | null} */ (document.querySelector('[data-testid="import-panel"]'));
+  if (!el) return;
+  el.setAttribute("tabindex", "-1");
+  const still = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  el.focus({ preventScroll: true });
+  holdJump(el, still);
+}
+
 function StaffView({ role }) {
   // The school's own staff are the people who hold a staff role there: the
   // `users` and `assignments` reads Settings → People uses, through the same
@@ -64,7 +77,17 @@ function StaffView({ role }) {
 
   return (
     <div className="os-page" data-testid="staff-view">
-      <SectionHeader title="Staff" sub="Everyone at the school who holds a staff role" color={D.cyan}/>
+      {/* The way to Import sits on the title's line, so it costs the page no height. */}
+      <div style={{ position: "relative" }}>
+        <SectionHeader title="Staff" sub="Everyone at the school who holds a staff role" color={D.cyan}/>
+        {canImport(role) && (
+          <button type="button" onClick={toImport} data-testid="staff-to-import"
+            style={{ position: "absolute", top: "-12px", right: 0, display: "inline-flex", alignItems: "center", minHeight: `${T.floor.target}px`, padding: 0,
+              background: "none", border: "none", cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600, color: T.brand.blueText, textDecoration: "underline" }}>
+            Import from a spreadsheet
+          </button>
+        )}
+      </div>
       <p data-testid="staff-source" style={{ ...T.role.body, color: T.content.secondary, margin: `0 0 ${T.space.lg}`, maxWidth: "72ch" }}>
         These are the jobs people hold at the school.{" "}
         {adds ? "To add someone, or to give them another role, use Accounts, below." : "The office adds people and gives them their roles."}

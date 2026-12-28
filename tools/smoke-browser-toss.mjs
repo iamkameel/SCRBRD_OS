@@ -198,6 +198,10 @@ try {
   ok("the pad asks who won the toss", await tid("toss-sheet").count() === 1);
   ok("a match that is not today: the sheet says it is the real one, and where to practise",
      /not today/.test(await tid("toss-early").innerText().catch(() => "")) && /Start practice match/.test(await tid("toss-early").innerText().catch(() => "")));
+  ok("...and asks him to say so before anything about the toss", await tid("toss-anyway").count() === 1 && await tid("toss-close").count() === 1
+     && await tid("toss-confirm").count() === 0 && await page.locator('[data-testid^="toss-won-"]').count() === 0);
+  await tid("toss-anyway").click();
+  ok("...then the form, with the note still there", await tid("toss-confirm").count() === 1 && await tid("toss-early").count() === 1 && await tid("toss-anyway").count() === 0);
   // Slice 21: a fixture asks two steps only. Its match and its sides are read, not asked.
   ok("...as the set-up's third step, its first two read, not asked",
      /Step 3 of 4 · The toss/.test(await tid("setup-step-line").first().innerText().catch(() => ""))
@@ -217,6 +221,8 @@ try {
      await tid("toss-sheet").count() === 0 && /batting side for this innings has not been set/i.test(await text()));
   await tap("scoring-blocked-fix");
   ok("...and its fix asks the question again, rather than defaulting", await tid("toss-sheet").count() === 1);
+  ok("...with the match that is not today said yes to again first", await tid("toss-confirm").count() === 0);
+  await tap("toss-anyway");
 
   await tap("toss-won-away");
   ok("half an answer still opens nothing", await page.locator('[data-testid="toss-confirm"][disabled]').count() === 1);

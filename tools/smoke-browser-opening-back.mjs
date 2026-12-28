@@ -140,7 +140,8 @@ const shut = async () => { if (await tid("pad-menu-panel").count()) { await tid(
 const says = (id) => tid(id).first().innerText().catch(() => "");
 const checked = async (id) => (await tid(id).first().getAttribute("aria-checked").catch(() => null)) === "true";
 const settle = () => page.waitForTimeout(2500);
-const answer = async (won, chose) => { await tap(`toss-won-${won}`); await tap(`toss-decision-${chose}`); await tap("toss-confirm"); await page.waitForTimeout(900); };
+const answer = async (won, chose) => { if (await tid("toss-anyway").count()) await tap("toss-anyway");   // not today: said yes to first
+  await tap(`toss-won-${won}`); await tap(`toss-decision-${chose}`); await tap("toss-confirm"); await page.waitForTimeout(900); };
 const stands = async () => standing(await serverEvents(M)).map(({ ev }) => ev);
 const tossOf = async () => (await dbq(`select won_by || ' ' || decision as t from match_toss where match_id = $1`, [M])).map((r) => r.t).join(" + ");
 /** Name the next player: typed where the list allows it, else the first name still offered. */
@@ -393,6 +394,7 @@ try {
   {
     // Where it did not, the pad's own way on: so the rest (does her answer stand) is still walked.
     if (!pen) { await on2("scoring-blocked-fix"); console.log(`  · "Open the innings" opens the toss sheet: ${await t2("toss-sheet").count() > 0}`); }
+    if (await t2("toss-anyway").count()) await on2("toss-anyway");
     for (const id of ["toss-won-away", "toss-decision-bat", "toss-confirm"]) await on2(id);
     await two.waitForTimeout(2500);
     const Q = (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, "Quarrymead College"]))[0].id;
@@ -432,6 +434,7 @@ try {
       look: async (id) => { if (await t(id).count() || await p.locator('[role="dialog"]').count() || !(await t("pad-menu").count())) return; if (!(await t("pad-menu-panel").count())) await P.on("pad-menu"); },
       back: async () => { await P.look("opening-back"); await P.on("opening-back"); await P.on("opening-back-confirm"); await p.waitForTimeout(600); },
       again: async (won, chose, names) => {
+        if (await P.has("toss-anyway")) await P.on("toss-anyway");
         await P.on(`toss-won-${won}`); await P.on(`toss-decision-${chose}`); await P.on("toss-confirm"); await p.waitForTimeout(600);
         for (const n of names) await P.inSheet(n);
         if (await P.has("bowler-confirm")) await P.on("bowler-confirm");

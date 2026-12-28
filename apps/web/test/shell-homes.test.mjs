@@ -177,7 +177,7 @@ group("The day sheet (§3.10)");
   const sp = (result, i) => ({ matchId: `m${i}`, result, resultLine: result, opponent: "X", date: null });
   const tr = teamResults(/** @type {any} */ (["won", "lost", "lost", "won", "tied", "no_result", "won"].map(sp)));
   ok("the team's results: last 5 completed, newest first",
-     eq(tr.shown.map((p) => p.matchId), ["m6", "m5", "m4", "m3", "m2"]) && tr.basis === "Last 5 completed, of the matches this account can read" && tr.form === "W NR T W L", tr);
+     eq(tr.shown.map((p) => p.matchId), ["m6", "m5", "m4", "m3", "m2"]) && tr.basis === "Last 5 completed, of the matches you can see" && tr.form === "W NR T W L", tr);
   ok("form letters", formLetter("won") === "W" && formLetter("draw") === "D" && formLetter(null) === null);
 }
 

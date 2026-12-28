@@ -283,7 +283,7 @@ try {
   const device = await page.evaluate(() => localStorage.getItem("scrbrd:device-id"));
   ok("the 1XI fixture opens", await openFixture());
   ok("the server has no toss, so the pad asks", await until(async () => (await tid("toss-sheet").count()) === 1, 8000));
-  await tap("toss-won-home");
+  await tap("toss-anyway"); await tap("toss-won-home");
   await tap("toss-decision-bat");
   await tap("toss-confirm");
   await afterReads(page, 800);

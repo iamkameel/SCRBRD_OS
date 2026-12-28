@@ -291,7 +291,7 @@ try {
   await open(); await signIn(SCORER);
   ok("the fixture opens", await openFixture());
   await until(async () => (await tid("toss-sheet").count()) === 1, 8000);
-  await tap("toss-won-home"); await tap("toss-decision-bat"); await tap("toss-confirm"); await afterReads(page, 800);
+  await tap("toss-anyway"); await tap("toss-won-home"); await tap("toss-decision-bat"); await tap("toss-confirm"); await afterReads(page, 800);
   ok("the scorer is on the pad", await onPad());
   let balls = 0;
   const ball = async (what) => { const was = await board(); const went = await score("1"); if (went) balls++; ok(`${what}: a ball goes on the board`, went && !(await tid("signin-cover").count()), `${was} / ${await board()}`); };

@@ -55,7 +55,7 @@ The information officer: the principal or the office. **Not the asker**, and not
 | **An extension** | once, up to 30 more days (PAIA s57). Only for a very large record or a needed consultation, in writing **before** the first due date, with the new date |
 | **What the family is told** | only "Received [date]; the school will answer by [date]", "Ready", and if extended, "The school needs until [new date]". Never any step, such as the DSO's check |
 
-Confirming that the school holds a record about the child is immediate. It is the same list for every child: roster details, match figures, availability, training, injury record, consents, notices, public-page status.
+Confirming that the school holds a record about the child is immediate. It is the same list for every child: roster details, match figures, skill scores, availability, training, injury record, consents, notices, public-page status.
 
 **The work** (an estimate, from the dry run of 24 Dec 2026): four to six hours for one season, three of them the office's. Ask the physio and SCRBRD on day one.
 

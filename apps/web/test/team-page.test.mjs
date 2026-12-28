@@ -28,7 +28,7 @@ group("Won and lost");
 {
   const r = (...xs) => xs.map((result) => ({ result }));
   eq("each result is counted under its own word", sideRecord(r("won", "won", "lost", "tied", "draw", "no_result")),
-    { played: 6, words: "Won 2, lost 1, tied 1, drawn 1, no result 1", basis: "From 6 completed limited-overs matches this account can read" });
+    { played: 6, words: "Won 2, lost 1, tied 1, drawn 1, no result 1", basis: "From 6 completed limited-overs matches you can see" });
   eq("nothing completed: no words, never nought", sideRecord([]), { played: 0, words: null, basis: null });
 }
 

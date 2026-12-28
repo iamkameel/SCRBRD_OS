@@ -314,7 +314,7 @@ try {
   ok("the pad of the live fixture reopens with no signal (SCRBRD-078)", await until(async () => (await tid("toss-sheet").count()) === 1
      || /\bDOT\b|Revise/.test(await text()), 8000), (await text()).slice(0, 200));
   ok("the toss is asked again: this device never had an answer", (await tid("toss-sheet").count()) === 1);
-  await tap("toss-won-home");
+  await tap("toss-anyway"); await tap("toss-won-home");
   await tap("toss-decision-bat");
   await tap("toss-confirm");
   await afterReads(page, 800);

@@ -220,6 +220,11 @@ try {
        && (await sections(o.page, "staff")).join() === "People,Access,Record,Modules,Sponsors", (await sections(o.page, "staff")).join());
     ok("...and Import with the staff register (Settings' Import part)", await tid(o.page, "settings-panel-import").count() === 1 && await tid(o.page, "import-panel").count() === 1);
     ok("...the no-account figure with its denominator", /of \d+ cannot sign in yet/.test(await inner(o.page, "part-people")));
+    await tap(o.page, "staff-to-import", 1500);
+    ok("...the link at the top of the page lands on Import, with focus", await o.page.evaluate(() => {
+      const el = document.querySelector('[data-testid="import-panel"]'), r = el?.getBoundingClientRect();
+      return !!el && document.activeElement === el && r.top >= 0 && r.top < innerHeight;
+    }));
     await tap(o.page, "home-staff-section-management", 2500);
     ok("Access is Management, with Settings' Roles as its reference", await pageNow(o.page) === "management" && await tid(o.page, "part-roles").count() === 1 && await tid(o.page, "roles-tab").count() === 1);
     ok("...and no school requests there any more (the platform's)", await tid(o.page, "school-requests-panel").count() === 0);
