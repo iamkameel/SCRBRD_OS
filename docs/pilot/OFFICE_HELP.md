@@ -1,16 +1,16 @@
 # School office quick sheet
 
-Saturday 5 December 2026. Westville Boys' High School v [opponent].
+[date of the match]. Westville Boys' High School v [opponent].
 
 ## The order of the load
 
-The order is in `docs/pilot/PILOT_LOAD.md`, in "The load: the order". Follow that table. This sheet only names the screens.
+Follow "The load: the order" in `docs/pilot/PILOT_LOAD.md`.
 
 ## Import players
 
 Tap **School**, then **People**, and scroll to **Import from a spreadsheet**. Under **What are you importing** choose **Players**. Parents are never imported here: they go on the **Family list**.
 
-Tap **Download the template**, fill it in, and save it as CSV. Under **CSV file** choose your file. Tap **Check**. It writes nothing and lists every line to fix. Fix the file and **Check** again. **Import** works only after a clean **Check** of that same file. Rows already at the school are updated, not duplicated.
+Tap **Download the template**, fill it in, and save it as CSV. Under **CSV file** choose your file. Tap **Check**. It writes nothing and lists every line to fix. Fix the file and **Check** again. **Import** works only after a clean **Check** of that same file. A boy 18 now or within 60 days: check his birth date in the register, then tick the box. Rows already at the school are updated, not duplicated.
 
 ## People
 
@@ -22,7 +22,7 @@ At the top, **Google sign-ins waiting for you** lists people who signed in with 
 
 ## The Staff screen
 
-Tap **School**: it opens on **People**, which lists everyone who holds a staff role. **Everyone** and the role buttons filter it. Tap a card for the email, the sides and the last sign-in. **Clearance register** shows each adult's checks, and how many are still to chase. Tap **Record or correct** beside a name to add a check or put one right; somebody else records yours. Add people under **Accounts**, below.
+**School** opens on **People**: everyone with a staff role. **Everyone** and the role buttons filter it. Tap a card for the email, the sides and the last sign-in. **Clearance register** shows each adult's checks, and how many are still to chase. Tap **Record or correct** beside a name to add a check or put one right; somebody else records yours.
 
 ## A parent's answer, and the never-public mark
 

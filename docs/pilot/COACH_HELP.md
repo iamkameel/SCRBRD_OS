@@ -1,6 +1,6 @@
 # Coach's quick sheet
 
-Saturday 5 December 2026. Westville Boys' High School v [opponent].
+[date of the match]. Westville Boys' High School v [opponent].
 
 ## Sign in
 
