@@ -1,6 +1,6 @@
 # Match-day rehearsal on the demo copy
 
-One person plays one whole school match day, every role, on the demo copy (`scrbrd-demo`, `DEMO_COPY.md`): Westville 1XI v Kearsney 1XI at Westville Main. Kameel's date: [date of the match]. Everyone is invented and every address ends `@example.invalid`.
+One person plays one whole school match day, every role, on the demo copy (`scrbrd-demo`, `DEMO_COPY.md`): Westville 1XI v Kearsney 1XI at Westville Main. The date: [date of the rehearsal]. Everyone is invented and every address ends `@example.invalid`.
 
 Two files do the work:
 

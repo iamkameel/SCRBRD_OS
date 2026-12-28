@@ -1,6 +1,6 @@
 # Match-day scripts: one per role
 
-For Kameel's rehearsal on [date of the match], on the demo copy (`scrbrd-demo`). Westville 1XI v Kearsney 1XI at Westville Main. Everyone is invented and every address ends `@example.invalid`.
+For Kameel's rehearsal on [date of the rehearsal], on the demo copy (`scrbrd-demo`). Westville 1XI v Kearsney 1XI at Westville Main. Everyone is invented and every address ends `@example.invalid`.
 
 Read `docs/pilot/MATCH_DAY_REHEARSAL.md` first. It makes today's match (section 1) and holds the sign-in table (section 3) and the sixteen steps (section 4). This file says, for each role, what to tap, what you should see, and what to tick.
 
