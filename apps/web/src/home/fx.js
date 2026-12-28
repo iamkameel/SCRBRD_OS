@@ -65,6 +65,12 @@ body{overflow-x:clip}
 .ov b{width:8px;height:8px;border-radius:50%;border:1.5px solid ${T.line.strong};box-sizing:border-box}
 
 @media (max-width:479px){header.has-live .ov{display:none}}
+/* Log in and Sign up side by side on a narrow phone. From 390 up the logo and the over are as they were. */
+header .h-ways a{white-space:nowrap}
+@media (max-width:429px){header{gap:6px!important}header .h-ways{gap:6px!important}header .h-ways a{padding:0 8px!important}}
+@media (max-width:389px){header.has-live .h-word{display:none}header .h-logo{height:22px!important}}
+@media (max-width:369px){header .ov{display:none}}
+@media (max-width:339px){header.has-live{padding-left:10px!important;padding-right:10px!important}}
 
 /* Board figures that change turn over (GLOBAL_CSS's boardFlip); the strip's
    cards lift a little under a pointer. */

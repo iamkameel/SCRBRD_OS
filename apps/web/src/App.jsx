@@ -7,6 +7,7 @@
  */
 import { pastOf } from "./lib/matchDay.js";
 import { Suspense, lazy, useState, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { doorIn } from "./lib/doors.js";
 import { LoginPage } from "./auth/LoginPage.jsx";
 import { NAV_META, PERSONA_NAV, ROLES, navForRoles } from "./design/roles.js";
 import { FRAMED, homeOf, landingFor } from "./design/homes.js";
@@ -240,9 +241,10 @@ export default function SCRBRD_OS() {
   // arrives as /app?door=parent: after sign-in, an account with no school is
   // shown the join form with "parent or guardian" already chosen. A hint for
   // which part of the screen to open, and nothing more: it grants nothing,
-  // and an account that belongs to a school ignores it.
+  // and an account that belongs to a school ignores it. The other doors
+  // (lib/doors.js) are its Sign up buttons: the sign-in page is headed for a new person.
   const [door, setDoor] = useState(() => {
-    try { return new URLSearchParams(window.location.search).get("door") === "parent" ? "parent" : null; } catch { return null; }
+    try { return doorIn(window.location.search); } catch { return null; }
   });
   // A match page's "Follow Hilton College's matches" (EXPERIENCE_PASS §2.4
   // step 3, Q8) arrives as /app?follow=<school code>&from=<match>: after the
@@ -956,7 +958,7 @@ export default function SCRBRD_OS() {
       {/* From a live pad (SCRBRD-078): the real sign-in only, and back to
           the pad after it — never the demo, whatever the server check said
           while the phone had no signal. */}
-      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null} held={held}
+      <LoginPage onLogin={handleLogin} liveOnly={!!loginForPad && !padLeft} ended={ended} toRead={noticeInAddress() ? SIGN_IN_TO_READ : null} held={held} signUp={(door === "signup" || door === "school") && !loginForPad}
         onBack={loginForPad ? backToPad : undefined}/>
     </>
   );

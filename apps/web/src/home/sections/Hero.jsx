@@ -24,7 +24,9 @@ import { LinkButton } from "./shared.jsx";
  *             parent's, as PUBLIC_DATA.md §3 has it, before it is put here.
  *
  * The doors (EXPERIENCE_PASS §2.3) replaced the one "Log in", which stays in
- * the header for people who have an account. The page collects nothing.
+ * the header for people who have an account. "Sign up" is in the row under the doors, beside
+ * "Skip the film", where it takes no height: the scroll plays the film, so
+ * nothing may move it. The page collects nothing.
  *
  * The drawing is film/draw.js and the clock film/engine.js. Everything the
  * film shows is decorative (aria-hidden): the words are in the captions, which
@@ -121,6 +123,7 @@ export function Hero({ appHref = "/app", hasStrip = false, skipTo = "#home-after
             <Door href={`${appHref}?door=parent`} testId="home-cta-child" title="My child plays" line="Sign in, then ask your child's school." />
           </nav>
           <div className="hero-ctas" style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center", marginTop: "12px" }}>
+            <LinkButton href={`${appHref}?door=signup`} testId="home-cta-signup" tone="lime">Sign up</LinkButton>
             <LinkButton href={skipTo} testId="home-skip-film" tone="night">Skip the film</LinkButton>
           </div>
           <p data-testid="home-cta-note" style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "14px", color: QUIET, lineHeight: 1.55, margin: "16px 0 0", maxWidth: "440px" }}>

@@ -220,6 +220,37 @@ try {
   }
   await v.ctx.close();
 
+  group("4a. Sign up: in view and reached in one tap (Kameel, 28 Dec 2026), and nothing of the film moved for it");
+  for (const [width, height] of [[320, 640], [360, 740], [390, 844], [1366, 768]]) {
+    const w = await visitor();
+    await w.page.setViewportSize({ width, height });
+    await w.page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await w.page.waitForSelector('[data-testid="home-cta-signup"]', { timeout: 8000 }).catch(() => {});
+    const id = (/** @type {string} */ t) => w.page.locator(`[data-testid="${t}"]`);
+    /** Wholly on the screen, not cut, on one line, and what a finger there would touch. */
+    const shown = (/** @type {string} */ t) => id(t).evaluate((/** @type {HTMLElement} */ el) => {
+      const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const words = document.createRange(); words.selectNodeContents(el); const line = words.getBoundingClientRect();
+      return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 43.5 && el.scrollWidth <= el.clientWidth + 1 && line.height < 26 && !!at && el.contains(at);
+    }).catch(() => false);
+    ok(`${width}: Sign up and Log in are both whole in the header, in view without scrolling`, (await shown("home-signup")) && (await shown("home-login")));
+    ok(`${width}: the header's parts do not overlap`, await w.page.evaluate(() => {
+      const xs = [...document.querySelectorAll("header .h-logo, header .ov, header .h-ways > a")].map((e) => e.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.x - b.x);
+      return xs.length >= 3 && xs.every((r, i) => i === 0 || r.left >= xs[i - 1].right);
+    }));
+    ok(`${width}: the hero's Sign up shares Skip the film's row, so it adds no height to the film`, await w.page.evaluate(() => {
+      const a = document.querySelector('[data-testid="home-cta-signup"]')?.getBoundingClientRect(), b = document.querySelector('[data-testid="home-skip-film"]')?.getBoundingClientRect();
+      return !!a && !!b && Math.abs(a.y - b.y) < 1 && Math.abs(a.height - b.height) < 1;
+    }));
+    await id(width === 390 ? "home-cta-signup" : "home-signup").click({ timeout: 4000 });
+    await w.page.waitForSelector('[data-testid="login-title"]', { timeout: 8000 }).catch(() => {});
+    ok(`${width}: Sign up reaches the sign-up page`, /\/app\?door=signup$/.test(w.page.url()) && (await id("login-title").innerText().catch(() => "")) === "Sign up to SCRBRD", w.page.url());
+    await id("login-across").click({ timeout: 4000 });
+    ok(`${width}: ...with a way across to Log in, on the same page`, (await id("login-title").innerText()) === "Sign in to SCRBRD" && (await w.page.locator("#login-email").count()) === 1);
+    ok(`${width}: no console errors`, w.errors.length === 0, w.errors.join(" | "));
+    await w.ctx.close();
+  }
+
   group("4b. The film, the floors, and reduced motion (the cinematic page, 2026-10)");
   {
     /** Is the page wider than the screen? */

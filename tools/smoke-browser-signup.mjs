@@ -282,6 +282,64 @@ try {
   }
 
   // ── 2 · A new account ───────────────────────────────────────────
+  group("1b. The home page's Sign up your school: the sign-up page, the same button, and on to the ask that adds a school");
+  {
+    const h = await open({ viewport: PHONE });
+    await h.page.goto(`http://localhost:${WEB_PORT}/home.html`, { waitUntil: "networkidle" });
+    await tid(h.page, "home-schools-signup").click({ timeout: 8000 });
+    await h.page.waitForSelector('[data-testid="google-button"]', { timeout: 10000 }).catch(() => {});
+    ok("it opens the sign-up page, with the one Google button", (await tid(h.page, "login-title").innerText().catch(() => "")) === "Sign up to SCRBRD" && (await tid(h.page, "google-button").count()) === 1
+       && /no password to remember/.test(await tid(h.page, "login-new-here").innerText().catch(() => "")), h.page.url());
+    await google(h, idToken(`walkb-school-${RUN}`, `walk.school.${RUN}@example.invalid`, "Walk Teacher"));
+    await h.page.waitForSelector('[data-testid="school-ask"]', { timeout: 10000 }).catch(() => {});
+    ok("signed up, the ask that adds a school is open", (await tid(h.page, "school-ask").count()) === 1);
+    await tid(h.page, "school-ask-name").fill(`Walk Primary ${RUN}`); await tid(h.page, "school-ask-town").fill("Walkville");
+    await tid(h.page, "school-ask-job").selectOption("teacher"); await tid(h.page, "school-ask-send").click();
+    ok("...sent, it says where the ask stands", (await tid(h.page, "school-request-open").waitFor({ timeout: 8000 }).then(() => true, () => false))
+       && /Waiting: a person at SCRBRD will read it/.test(await tid(h.page, "school-request-open").innerText()));
+    await h.ctx.close();
+  }
+
+  group("1c. After Sign up: Who are you? asked once, each answer opening a part of the screen, and granting nothing");
+  {
+    const h = await open({ viewport: PHONE }), P = h.page;
+    await P.goto(`http://localhost:${WEB_PORT}/home.html`, { waitUntil: "networkidle" });
+    await tid(P, "home-cta-signup").click({ timeout: 8000 });
+    await P.waitForSelector('[data-testid="google-button"]', { timeout: 10000 }).catch(() => {});
+    await google(h, idToken(`walkb-who-${RUN}`, `walk.who.${RUN}@example.invalid`, "Walk Follower"));
+    ok("a person with nothing yet is asked who they are", await tid(P, "who-are-you").waitFor({ timeout: 10000 }).then(() => true, () => false));
+    const said = await tid(P, "who-are-you").innerText();
+    ok("...five answers and a way to skip, and no answer for a pupil", (await P.locator('[data-testid="who-are-you"] button').count()) === 6 && !/I am a pupil/i.test(said));
+    ok("...a pupil is told his school shows him the code, with a match to watch beside it", /Play for a school\? Your school will show you a code to scan\./.test(said) && (await tid(P, "who-watch").getAttribute("href")) === "/");
+    ok("...an umpire is told the school adds him", /If you umpire, the school adds you\./.test(said));
+    ok("...and it fits: no sideways scroll, nothing under 44px to tap", await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth
+       && [...document.querySelectorAll('[data-testid="who-are-you"] button, [data-testid="who-are-you"] a')].every((e) => e.getBoundingClientRect().height >= 43.5)));
+    const focused = () => P.evaluate(() => document.activeElement?.id ?? "");
+    const again = async () => { await tid(P, "who-change").click({ timeout: 4000 }); await tid(P, "who-are-you").waitFor({ timeout: 4000 }); };
+    await tid(P, "who-parent").click({ timeout: 4000 });
+    ok("My child plays: the join form, focused", await P.waitForFunction(() => document.activeElement?.id === "join-school-title", null, { timeout: 5000 }).then(() => true, () => false), await focused());
+    await P.locator('[data-testid^="join-school-"][aria-pressed]').first().click({ timeout: 4000 }).catch(() => {});
+    ok("...with parent or guardian already chosen", (await tid(P, "join-kind-parent").getAttribute("aria-pressed")) === "true");
+    await again(); await tid(P, "who-coach").click({ timeout: 4000 });
+    ok("I coach or work at a school: the join form, and nothing chosen for them", (await tid(P, "who-now").innerText()).includes("I work at the school") && (await P.locator('[data-testid^="join-kind-"][aria-pressed="true"]').count()) === 0);
+    await again(); await tid(P, "who-score").click({ timeout: 4000 }); await P.waitForTimeout(200);
+    ok("I score or umpire: told to start a match on this phone, just above", (await focused()) === "who-title" && /ask the school's office to add you/.test(await tid(P, "who-now").innerText()));
+    await again(); await tid(P, "who-follow").click({ timeout: 4000 });
+    await P.locator('[data-testid^="join-school-"][aria-pressed]').first().click({ timeout: 4000 }).catch(() => {});
+    ok("I just want to follow: a school's Follow, with nothing asked of the school", (await tid(P, "join-kind-follower").getAttribute("aria-pressed")) === "true" && (await tid(P, "join-follow").count()) === 1);
+    await again(); await tid(P, "who-school").click({ timeout: 4000 });
+    ok("I run a school's cricket: the ask, focused, and no message promised", await P.waitForFunction(() => document.activeElement?.id === "school-ask-title", null, { timeout: 5000 }).then(() => true, () => false)
+       && /No message is sent, so look here again\./.test(await tid(P, "who-now").innerText()));
+    await again(); await tid(P, "who-skip").click({ timeout: 4000 }); await P.waitForTimeout(200);
+    ok("Skip this: the question goes, the screen is whole", (await tid(P, "who-are-you").count()) === 0 && (await tid(P, "join-school").count()) === 1 && (await focused()) === "no-school-title");
+    const pool = new pg.Pool({ connectionString: ownerUrl() });
+    const held = await pool.query(`select count(*)::int as n, (select count(*)::int from app_user where email = $1) as people
+      from role_assignment ra join app_user u on u.id = ra.person_id where u.email = $1`, [`walk.who.${RUN}@example.invalid`]).finally(() => pool.end());
+    ok("none of it was sent, and the account holds no role", h.posts.length === 0 && held.rows[0].n === 0 && held.rows[0].people === 1, JSON.stringify([h.posts, held.rows[0]]));
+    ok("no console errors", h.errors.length === 0, h.errors.join(" | "));
+    await h.ctx.close();
+  }
+
   group("2. A new Google account: the no-school screen, a parent's request as free text, nothing looked up");
   let parentReqs;
   {

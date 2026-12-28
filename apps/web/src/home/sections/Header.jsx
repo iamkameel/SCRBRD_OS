@@ -2,10 +2,11 @@ import { T } from "../../design/tokens.js";
 import { LinkButton } from "./shared.jsx";
 
 /**
- * The page's header: the logo, the over, and Log in. Sticky.
+ * The page's header: the logo, the over, Log in and Sign up. Sticky.
  *
  * Props
  *   appHref  where Log in goes; the signed-in app. Default "/app" (§6.2).
+ *            Sign up goes to the same page, headed for a new person.
  *   logo     the logo image's URL, imported by the entry (src/home/main.jsx)
  *            so this file stays loadable by the test runner. Absent: the
  *            wordmark in text.
@@ -23,22 +24,23 @@ export function Header({ appHref = "/app", logo, live = 0, over = false }) {
       backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)", zIndex: 10,
     }}>
       {logo
-        ? <img src={logo} alt="SCRBRD" style={{ height: "26px", objectFit: "contain", filter: "brightness(1.15)" }} />
+        ? <img src={logo} alt="SCRBRD" className="h-logo" style={{ height: "26px", objectFit: "contain", filter: "brightness(1.15)" }} />
         : <span style={{ fontFamily: T.type.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>SCRBRD</span>}
       {over && (
         <span aria-hidden="true" className="ov">
           {[0, 1, 2, 3, 4, 5].map((i) => <b key={i} style={{ "--i": i }} />)}
         </span>
       )}
-      <div style={{ marginLeft: "auto", display: "flex", gap: T.space.sm, alignItems: "center" }}>
+      <div className="h-ways" style={{ marginLeft: "auto", display: "flex", gap: T.space.sm, alignItems: "center" }}>
         {live > 0 && (
-          <a href="#matches" data-testid="home-header-live" className="pressBtn"
+          <a href="#matches" data-testid="home-header-live" className="pressBtn" aria-label={`${live} live`}
             style={{ minHeight: "44px", minWidth: "44px", padding: "0 14px", display: "inline-flex", alignItems: "center", gap: "8px", borderRadius: T.radius.pill,
               textDecoration: "none", fontFamily: T.type.mono, fontSize: "13px", color: T.content.primary, border: `1px solid ${T.line.strong}`, boxSizing: "border-box" }}>
-            <span aria-hidden="true" className="live-dot" />{`${live} live`}
+            <span aria-hidden="true" className="live-dot" /><span>{live}<span className="h-word"> live</span></span>
           </a>
         )}
         <LinkButton href={appHref} testId="home-login">Log in</LinkButton>
+        <LinkButton href={`${appHref}?door=signup`} testId="home-signup" solid>Sign up</LinkButton>
       </div>
       {over && <i aria-hidden="true" className="xp" />}
     </header>

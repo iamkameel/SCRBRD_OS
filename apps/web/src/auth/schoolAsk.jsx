@@ -34,8 +34,9 @@ function Btn({ children, kind = "quiet", style, ...rest }) {
   );
 }
 
-/** The door's link, where the join list has no school for this person. */
-export function AskSchoolLink({ onAsk, testId = "join-school-ask", children = "Ask SCRBRD to add my school" }) {
+/** The door's link, where the join list has no school for this person. `lead`: a button, where it is the next thing to do. */
+export function AskSchoolLink({ onAsk, testId = "join-school-ask", children = "Ask SCRBRD to add my school", lead = false }) {
+  if (lead) return <Btn kind="primary" onClick={onAsk} data-testid={testId} style={{ marginTop: "10px" }}>{children}</Btn>;
   return (
     <button type="button" className="pressBtn" onClick={onAsk} data-testid={testId}
       style={{ display: "inline-flex", alignItems: "center", minHeight: px(T.floor.target), padding: "0", border: "none", background: "transparent",

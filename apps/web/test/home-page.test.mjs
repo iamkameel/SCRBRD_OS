@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { doorIn } from "../src/lib/doors.js";
 import {
   Header, LiveStrip, Hero, Tiles, News, Families, Schools, Footer, Privacy,
   AnalyticsToggle, ANALYTICS_PREF, setAnalyticsPref,
@@ -50,6 +51,12 @@ group("A. Signed out: the page draws, and reaches for nothing signed-in");
   ok("no request path to a signed-in read", !/\/api\/read\/|\/api\/matches\//.test(all));
   ok("no section fetched while rendering", calls.length === 0, calls.join());
   ok("Log in goes to the app", /href="\/app"[^>]*>Log in</.test(html(h(Header, {}))) || /<a href="\/app"/.test(html(h(Header, {}))));
+  // Kameel, 28 Dec 2026: the page invites people to sign up, and is otherwise as it was.
+  const signs = (/** @type {any} */ el, /** @type {string} */ href, /** @type {string} */ id) => html(el).includes(`href="${href}" data-testid="${id}"`);
+  ok("Sign up is in the header, in the hero's row, and in the schools section",
+    signs(h(Header, {}), "/app?door=signup", "home-signup") && signs(h(Hero, {}), "/app?door=signup", "home-cta-signup") && signs(h(Schools, {}), "/app?door=school", "home-schools-signup"));
+  ok("a door is one of three, and anything else is no door",
+    doorIn("?door=signup") === "signup" && doorIn("?door=school&x=1") === "school" && doorIn("?door=parent") === "parent" && doorIn("?door=admin") === null && doorIn("") === null);
   // EXPERIENCE_PASS §2.3: three doors in place of one "Log in", which stays in the header.
   ok("the hero's doors are Score a match and My child plays, each saying what it gives, with the sign-in line",
     /Score a match Sign in, then score on this phone/.test(text(h(Hero, {}))) && /My child plays Sign in, then ask your child's school/.test(text(h(Hero, {})))
@@ -61,7 +68,7 @@ group("A. Signed out: the page draws, and reaches for nothing signed-in");
     !/Watch a match/.test(text(h(Hero, {}))) && /Watch a match/.test(text(h(Hero, { hasStrip: true }))) && /href="#matches"/.test(html(h(Hero, { hasStrip: true }))));
   ok("the page is a quiet one without data: no strip, no news, no empty box", !/Live now|Today|No matches|>News</.test(text(h("div", null, h(LiveStrip, { data: null }), h(News, { data: null })))));
   ok("the schools section is a mailto and collects nothing", /href="mailto:hello@example.test\?subject=/.test(html(h(Schools, { email: "hello@example.test" }))) && !/<form|<input|<textarea/.test(html(h(Schools, { email: "hello@example.test" }))));
-  ok("...and without an address it shows its words and no dead link", !/href=/.test(html(h(Schools, {}))) && /Bring SCRBRD to your school/.test(text(h(Schools, {}))));
+  ok("...and without an address it shows its words and no dead link", !/mailto:|home-schools-mail/.test(html(h(Schools, {}))) && /Bring SCRBRD to your school/.test(text(h(Schools, {}))));
   ok("the families section links to /privacy", /href="\/privacy"/.test(html(h(Families))));
 }
 
