@@ -198,7 +198,7 @@ try {
   const counts = (await inner(c.page, "squad-lead-counts")).replace(/\s+/g, " ").trim();
   ok(`...'2 in · 1 out · 1 doubtful · ${N} not answered'`, counts === `2 in · 1 out · 1 doubtful · ${N} not answered`, counts);
   ok(`...and one filled button, 'Chase ${N}': the number the queue counts from the side's readiness`, N > 0 && (await inner(c.page, "squad-lead-action")).trim() === `Chase ${N}`, await inner(c.page, "squad-lead-action"));
-  ok("the title is 'Squad'", /^Squad$/m.test(await c.page.locator('[data-testid="os-main"] h2').first().innerText().catch(() => "")));
+  ok("the title is the side's name, '1st XI'", /^1st XI$/m.test(await c.page.locator('[data-testid="os-main"] h2').first().innerText().catch(() => "")));
 
   group("2 · The boys as rows, grouped, roles in words, an injured boy's status line");
   const rows = await c.page.$$eval('[data-testid="squad-rows"] [data-testid^="squad-row-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").slice(10), group: e.getAttribute("data-group"),

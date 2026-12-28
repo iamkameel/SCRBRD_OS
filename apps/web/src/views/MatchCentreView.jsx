@@ -11,7 +11,8 @@ import { couldAskProMode, profile, reachesEverySchool, schoolsWhere } from "../l
 import { ENTERABLE, mayEnterScoring, mayChangeFixture } from "../lib/enterScoring.js";
 import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
 import { appointmentOf } from "../lib/scorerHome.js";
-import { Btn, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { Btn, Card, ReadState } from "../ui/primitives.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScores, resultSaidOf } from "../lib/matchCard.js";
 import { useLiveFolds } from "../lib/liveFolds.js";
@@ -34,7 +35,6 @@ import { useDutyCoverage, useRows } from "../lib/live.js";
 import { cockpitGate, isWithin, withSwitches } from "../lib/cockpit.js";
 import { inCoachFilter } from "../lib/matchInspector.js";
 import { readState } from "../lib/readState.js";
-import { StateLabel } from "../ui/stateLabel.jsx";
 import { signedIn } from "../lib/api.js";
 import { cardOf } from "../lib/matchCards.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
@@ -365,21 +365,16 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
       </>
     );
   }
+  const liveNow = MATCHES.filter((m) => m.status === "live" && kindOf(m, nowMs) === "live").length;
+  const mayArrange = holdsCapability(role,"fixture.create"), mayPractise = canScore(role) && !!onOpenScorer;
   return (
     <div className="os-page">
-      <SectionHeader title="Match Centre"
-        sub={signedIn() ? "Live scores, results, fixtures & weather" : <StateLabel kind="demo" compact why="sample fixtures, no server connected"/>}
-        color={D.emerald}
-        actions={
-          <>
-            {holdsCapability(role,"fixture.create")&&<Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>}
-            {/* The pad's own start screen, for a match that is no fixture on this list (its own, or an international):
-                nothing live, so no live dot (the list rework, 16 Dec 2026). Only for a role that may score at all. */}
-            {canScore(role)&&onOpenScorer&&<button type="button" onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start" className="pressBtn" style={{minHeight:"44px",padding:"5px 12px",borderRadius:D.pill,background:D.emerald+"18",border:`1px solid ${D.emerald}30`,color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.05em",cursor:"pointer",display:"flex",alignItems:"center",gap:"5px"}}>
-              Practice match
-            </button>}
-          </>
-        }/>
+      <PageBand picture="matches" title="Matches" line={liveNow ? `${liveNow} live now` : null}
+        action={mayArrange ? <Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>
+          : mayPractise ? <Btn onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn> : null}
+        // The pad's own start screen, for a match that is no fixture on this list (its own, or an international).
+        // Only for a role that may score at all. Quiet beside "Arrange a fixture": a page has one filled button.
+        more={mayArrange&&mayPractise ? <Btn variant="ghost" onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn> : null}/>
       <div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
         {FILTERS.map(({key:f,label})=>(
           <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} aria-pressed={filter===f&&!teamFilter} className="pressBtn" style={{minHeight:"44px",

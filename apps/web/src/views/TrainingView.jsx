@@ -6,8 +6,9 @@ import { signedIn } from "../lib/api.js";
 import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx";
 import { ChangeSession } from "./training/ChangeSession.jsx";
 import { D, T, px, textOn } from "../design/tokens.js";
-import { dateStr, humanDay, today } from "../lib/format.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
+import { dateStr, humanDay, humanWhen, today } from "../lib/format.js";
+import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, Select } from "../ui/primitives.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { api } from "../lib/api.js";
@@ -98,28 +99,28 @@ function TrainingView({ role }) {
     { id:"d10",name:"Strength & Conditioning",category:"Fitness", duration:45, desc:"Full S&C programme — gym-based or field-based" },
   ];
 
+  // The next session on the schedule this person was sent: today's or later, and not one called off.
+  const next = TRAINING_SESSIONS.filter((s) => !s.cancelled && s.date >= dateStr(today))
+    .sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`))[0] ?? null;
+
   const typeColor = t => t==="Batting"?D.sky:t==="Bowling"?D.violet:t==="Fielding"?D.emerald:t==="fitness"?D.amber:D.orange;
 
   return (
     <div className="os-page">
       <datalist id="training-places">{[...new Set(GROUNDS.map(g=>g.name))].map(n=><option key={n} value={n}/>)}</datalist>
-      <SectionHeader title="Training" sub="The schedule, the drills and who was there" color={D.emerald}
-        actions={
-          <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
-            <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",flexWrap:"wrap",background:D.surf2,borderRadius:"26px",padding:"3px",border:`1px solid ${D.border}`}}>
-              {parts.map(v=>(
-                <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
-                  // §3.5: 44px to tap (T.floor.target); the two were 36 tall.
-                  minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,border:`1px solid ${view===v?D.chosenEdge:"transparent"}`,cursor:"pointer",
-                  background:view===v?D.chosen:"transparent",
-                  color:view===v?D.textPrimary:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700,
-                  letterSpacing:"0.06em",textTransform:"capitalize",
-                }}>{v}</button>
-              ))}
-            </div>
-            {canEdit&&<Btn size="sm" onClick={()=>setAddModal(true)}>Plan a session</Btn>}
-          </div>
-        }/>
+      <PageBand picture="training" title="Training" line={next ? humanWhen(next.date, next.time || null) : null}
+        action={canEdit&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
+      <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",width:"fit-content",flexWrap:"wrap",marginBottom:"16px",background:D.surf2,borderRadius:"26px",padding:"3px",border:`1px solid ${D.border}`}}>
+        {parts.map(v=>(
+          <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
+            // §3.5: 44px to tap (T.floor.target); the two were 36 tall.
+            minHeight:px(T.floor.target),padding:"0 14px",borderRadius:D.pill,border:`1px solid ${view===v?D.chosenEdge:"transparent"}`,cursor:"pointer",
+            background:view===v?D.chosen:"transparent",
+            color:view===v?D.textPrimary:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700,
+            letterSpacing:"0.06em",textTransform:"capitalize",
+          }}>{v}</button>
+        ))}
+      </div>
 
       {view==="schedule"&&LOAD.length>0&&<LoadPanel rows={LOAD} role={role}/>}
 

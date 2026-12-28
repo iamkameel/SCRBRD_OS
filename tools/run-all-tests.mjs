@@ -55,6 +55,8 @@ const SUITES = [
   ["figure-words","apps/web/test/figureWords.test.mjs"],
   // Squad: answers first (redesign slice 20): the groups, the lead's counts, the chase held to the queue's S7.
   ["squad-answers","apps/web/test/squad-answers.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The top of Matches, Team and Training: its picture is decoration, and it is on those three pages alone.
+  ["page-band","apps/web/test/page-band.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["teams",    "packages/policy/test/teams.test.mjs"],
   ["sa-id",    "packages/policy/test/sa-id.test.mjs"],
   // db/232: identity numbers sealed. The checks before sealing, and the key ring.
