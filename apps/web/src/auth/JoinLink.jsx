@@ -28,8 +28,8 @@ const FONT = { head: "'Syne',sans-serif", body: "'DM Sans',sans-serif" };
 
 // The door's two buttons (rule B): the one lime pill, and a quiet pill for anything beside it.
 const pill = { minHeight: "48px", padding: "12px 20px", borderRadius: "999px", boxSizing: "border-box", cursor: "pointer", fontFamily: FONT.head, fontSize: "14px", fontWeight: 700 };
-const mainBtn = { ...pill, width: "100%", border: "none", background: T.light.action, color: T.light.actionInk, boxShadow: `inset 0 0 0 1px ${T.light.actionEdge}` };
-const quietBtn = { ...pill, marginTop: "10px", background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary };
+const mainBtn = () => ({ ...pill, width: "100%", border: "none", background: T.light.action, color: T.light.actionInk, boxShadow: `inset 0 0 0 1px ${T.light.actionEdge}` });
+const quietBtn = () => ({ ...pill, marginTop: "10px", background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary });
 
 /** A heading with its last words in lime: one word, or two where the last is short ("for now"). */
 function Heading({ text, ...rest }) {
@@ -100,7 +100,7 @@ export function JoinLink({ onLogin, onLeave }) {
   const live = read?.state === "live";
   const dead = read !== null && !live;
   const [head, rest] = dead ? firstSentence(read.words ?? "This link has ended. Ask your coach for a new one.") : ["", ""];
-  const lime = { ...mainBtn, cursor: busy ? "wait" : "pointer" };
+  const lime = { ...mainBtn(), cursor: busy ? "wait" : "pointer" };
   const card = { borderRadius: "18px", border: `1px solid ${T.line.normal}`, borderTop: `3px solid ${T.brand.accentText}`, background: T.surface.base, padding: "22px 18px" };
   return (
     <main data-testid="join-link" style={{ minHeight: "100dvh", boxSizing: "border-box", background: T.surface.canvas }}>
@@ -120,12 +120,12 @@ export function JoinLink({ onLogin, onLeave }) {
                 {googleOn && <Suspense fallback={null}><KeepMe keep={keep} onKeep={setKeep}/></Suspense>}
                 {googleOn
                   ? <button type="button" className="pressBtn" data-testid="join-link-google" disabled={busy} onClick={signIn} style={lime}>{busy ? "Opening Google…" : "Sign in with Google"}</button>
-                  : <button type="button" className="pressBtn" data-testid="join-link-signin" onClick={leave} style={mainBtn}>Sign in</button>}
+                  : <button type="button" className="pressBtn" data-testid="join-link-signin" onClick={leave} style={mainBtn()}>Sign in</button>}
                 {problem && (
                   <div role="alert" data-testid="join-link-problem" style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "10px", fontFamily: FONT.body, fontSize: "14px", lineHeight: 1.5,
                     color: T.semantic.criticalText, background: clr(T.semantic.critical, 0.1), border: `1px solid ${clr(T.semantic.critical, 0.2)}` }}>
                     {problem}
-                    <div><button type="button" className="pressBtn" onClick={leave} style={quietBtn}>Use the sign-in page</button></div>
+                    <div><button type="button" className="pressBtn" onClick={leave} style={quietBtn()}>Use the sign-in page</button></div>
                   </div>
                 )}
               </div>
@@ -133,7 +133,7 @@ export function JoinLink({ onLogin, onLeave }) {
             {dead && (
               <>
                 {rest && <p style={{ margin: "0 0 20px", fontFamily: FONT.body, fontSize: "16px", lineHeight: 1.5, color: T.content.primary }}>{rest}</p>}
-                <button type="button" className="pressBtn" onClick={leave} style={mainBtn}>Go to SCRBRD</button>
+                <button type="button" className="pressBtn" onClick={leave} style={mainBtn()}>Go to SCRBRD</button>
               </>
             )}
           </div>
