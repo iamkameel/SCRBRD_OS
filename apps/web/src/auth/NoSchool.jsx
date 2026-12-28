@@ -15,6 +15,7 @@ import { PupilBasic } from "./PupilBasic.jsx";
 import { claimFailure, claimResult } from "../lib/registerClaim.js";
 import { AskSchool, AskSchoolLink, SchoolAskRows } from "./schoolAsk.jsx";
 import { WhoAreYou, firstWho, joinKindFor, keepWho } from "./WhoAreYou.jsx";
+import { NightTop, NIGHT_LIME, nightHead } from "./NightTop.jsx";
 // The follow list (EXPERIENCE_PASS Q8, slice 3b; db/160): the Followed schools block.
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
@@ -62,7 +63,7 @@ const ScoringBlock = lazy(() => import("../views/ScoringBlock.jsx").then((m) => 
 
 const FONT = { head: "'Syne',sans-serif", body: "'DM Sans',sans-serif" };
 const text = (size = 14, color = T.content.secondary) => ({ fontFamily: FONT.body, fontSize: `${size}px`, lineHeight: 1.5, color });
-const card = () => ({ borderRadius: "16px", border: `1px solid ${T.line.normal}`, background: T.fill.panel, padding: "20px", marginBottom: "16px" });
+const card = () => ({ borderRadius: "18px", border: `1px solid ${T.line.normal}`, background: T.surface.base, padding: "18px 16px", marginBottom: "16px" });
 
 /** A button at the floors: 12px type, 44px tall. */
 const NumberFields = lazy(() => import("../views/identitynumber.jsx").then((m) => ({ default: m.NumberFields })));
@@ -274,8 +275,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
   }
 
   return (
-    <div data-testid="join-school" id="join-school" style={card()}>
-      <h2 id="join-school-title" tabIndex={-1} style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary, outline: "none" }}>Join a school</h2>
+    <div data-testid="join-school" id="join-school" style={{ ...card(), borderTop: `3px solid ${T.brand.accentText}` }}>
+      <h2 id="join-school-title" tabIndex={-1} style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, letterSpacing: "-0.01em", color: T.content.primary, outline: "none" }}>Join a school</h2>
       <div style={{ ...text(14), marginBottom: "16px" }}>Pick your school and say who you are. Someone at the school will answer. You won't get access until they do.</div>
 
       {/* 1 · The school */}
@@ -612,9 +613,13 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   }
 
   return (
-    <div data-testid="pending-requests" style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "24px 16px", background: T.surface.canvas, boxSizing: "border-box" }}>
-      <main style={{ maxWidth: "520px", width: "100%" }}>
-        <h1 id="no-school-title" data-testid="no-school-title" tabIndex={-1} style={{ outline: "none", margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, color: T.content.primary }}>Hello {name || me?.name || "there"}</h1>
+    <div data-testid="pending-requests" style={{ minHeight: "100vh", background: T.surface.canvas }}>
+      <main>
+        {/* The band bleeds to the screen's edges; it stays inside <main>, so the page's heading does too. */}
+        <NightTop width={488}>
+          <h1 id="no-school-title" data-testid="no-school-title" tabIndex={-1} style={nightHead}>Hello <span style={{ color: NIGHT_LIME }}>{name || me?.name || "there"}</span></h1>
+        </NightTop>
+        <div style={{ maxWidth: "520px", margin: "0 auto", padding: "16px 16px 24px" }}>
         <Suspense fallback={null}><FirstAidDoor/></Suspense>
         <AnsweredNotices match/>
         <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
@@ -679,6 +684,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         <HelpLine/>
 
         <Btn onClick={() => { keepWho(null); onSignOut(); }} style={{ marginTop: "16px" }} data-testid="no-school-sign-out">Sign out</Btn>
+        </div>
       </main>
     </div>
   );

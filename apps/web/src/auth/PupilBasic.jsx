@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { T, clr } from "../design/tokens.js";
+import { NightTop, NIGHT_LIME, nightHead } from "./NightTop.jsx";
 import { api } from "../lib/api.js";
 import { profile } from "../lib/session.js";
 import { useFollowed } from "../lib/follow.js";
@@ -40,7 +41,7 @@ const WaysToSignIn = lazy(() => import("../views/signins.jsx").then((m) => ({ de
 
 const FONT = { head: "'Syne',sans-serif", body: "'DM Sans',sans-serif" };
 const text = (size = 14, color = T.content.secondary) => ({ fontFamily: FONT.body, fontSize: `${size}px`, lineHeight: 1.5, color });
-const card = () => ({ borderRadius: "16px", border: `1px solid ${T.line.normal}`, background: T.fill.panel, padding: "20px", marginBottom: "16px" });
+const card = () => ({ borderRadius: "18px", border: `1px solid ${T.line.normal}`, background: T.surface.base, padding: "18px 16px", marginBottom: "16px" });
 
 /** A button at the floors: 12px type, 44px tall. */
 function Btn({ children, kind = "quiet", style, ...rest }) {
@@ -174,14 +175,17 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
   };
 
   return (
-    <div data-testid="pending-requests" style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "24px 16px", background: T.surface.canvas, boxSizing: "border-box" }}>
-      <main data-testid="pupil-basic" data-state={claim.state} style={{ maxWidth: "520px", width: "100%" }}>
-        <h1 data-testid="no-school-title" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere" }}>Hello {name || me?.name || "there"}</h1>
+    <div data-testid="pending-requests" style={{ minHeight: "100vh", background: T.surface.canvas }}>
+      <main data-testid="pupil-basic" data-state={claim.state}>
+        <NightTop width={488}>
+          <h1 data-testid="no-school-title" style={nightHead}>Hello <span style={{ color: NIGHT_LIME }}>{name || me?.name || "there"}</span></h1>
+        </NightTop>
+        <div style={{ maxWidth: "520px", margin: "0 auto", padding: "16px 16px 24px" }}>
         <div style={{ ...text(14), marginBottom: "20px", overflowWrap: "anywhere" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}.</div>
 
         {/* His state, first (§3.3): one true sentence, how a yes comes, and Q9's date. */}
         <section data-testid="pupil-state" data-state={claim.state} aria-labelledby="pupil-state-h"
-          style={{ ...card(), border: `1px solid ${T.line.strong}` }}>
+          style={{ ...card(), border: `1px solid ${T.line.strong}`, borderTop: `3px solid ${T.brand.accentText}` }}>
           <h2 id="pupil-state-h" style={{ margin: "0 0 6px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>{words.title}</h2>
           <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{redated ? SIGNIN_WAITS : words.line}</div>
           {redated && <div data-testid="pupil-dob-corrected" style={{ ...text(14), marginTop: "8px" }}>{correctedWords(corrected, null)}</div>}
@@ -232,6 +236,7 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
           )}
           {problem && <div role="alert" data-testid="pupil-problem" style={{ ...text(13, T.semantic.criticalText), marginTop: "10px", padding: "10px 12px", borderRadius: "8px", background: clr(T.semantic.critical, 0.1) }}>{problem}</div>}
         </section>
+        </div>
       </main>
     </div>
   );

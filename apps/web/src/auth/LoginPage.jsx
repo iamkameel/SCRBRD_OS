@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
+import { NightTop, NIGHT_LIME, nightHead } from "./NightTop.jsx";
 import { ROLES } from "../design/roles.js";
 import { T, clr } from "../design/tokens.js";
 import { mode as apiMode, signIn, signInWithCode, signInWithToken, devLoginAvailable, makeKey, stayOf } from "../lib/session.js";
@@ -254,15 +254,15 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   ];
 
   return (
-    <div style={{minHeight:"100dvh",boxSizing:"border-box",background:T.surface.canvas,display:"flex",padding:"24px"}}>
-      {/* In the middle where there is room, and from its top where there is not: never under the browser's bar. */}
-      <div style={{width:"100%",maxWidth:"420px",margin:"auto"}}>
-        {held}
-        <div style={{textAlign:"center",marginBottom:"32px"}}>
-          <img src={SCRBRD_LOGO} alt="SCRBRD" style={{height:"30px",objectFit:"contain",filter:"brightness(1.15)",marginBottom:"16px"}}/>
-          {/* A title that is true on a first visit as on the hundredth (glossary review item 7): nobody is
-              welcomed "back" who has never been. The line for someone new leads, under it (below). */}
-          <h1 id="login-title" ref={title} tabIndex={-1} data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px",outline:"none"}}>{pageKept ? "Sign in to carry on" : isNew ? "Sign up to SCRBRD" : "Sign in to SCRBRD"}</h1>
+    <div style={{minHeight:"100dvh",boxSizing:"border-box",background:T.surface.canvas}}>
+      {held && <div style={{maxWidth:"420px",margin:"0 auto",padding:"16px 16px 0"}}>{held}</div>}
+      <NightTop width={420}>
+        {/* A title that is true on a first visit as on the hundredth (glossary review item 7): nobody is
+            welcomed "back" who has never been. The line for someone new leads, under it (below). */}
+        <h1 id="login-title" ref={title} tabIndex={-1} data-testid="login-title" style={{...nightHead,maxWidth:"8.5em"}}>{pageKept ? <>Sign in to <span style={{color:NIGHT_LIME,whiteSpace:"nowrap"}}>carry on</span></> : <>Sign {isNew ? "up" : "in"} to <span style={{color:NIGHT_LIME,whiteSpace:"nowrap"}}>SCRBRD</span></>}</h1>
+      </NightTop>
+      <div style={{maxWidth:"420px",margin:"0 auto",padding:"16px 16px 32px",boxSizing:"content-box"}}>
+        <div style={{marginBottom:"16px"}}>
           {pageKept && <div id="login-subtitle" data-testid="login-carry-on" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.secondary}}>What you typed is still here.</div>}
           {ended && !pageKept && <div role="status" data-testid="login-ended" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.primary}}>You were signed out. Sign in again.</div>}
           {forPad && (
@@ -280,7 +280,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
               Said first, under the title, so a first visit reads its way in
               before the fields. */}
           {live === true && !liveOnly && !ended && !waiting && (
-            <p data-testid="login-new-here" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",lineHeight:1.5,color:T.content.secondary,margin:"8px 0 0"}}>
+            <p data-testid="login-new-here" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",lineHeight:1.5,color:T.content.secondary,margin:"0"}}>
               {isNew
                 ? googleOn
                   ? "Tap Continue with Google. It takes about a minute, and there is no password to remember. You start with no school, then ask one to let you in, or score a match on this phone."
@@ -292,7 +292,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           )}
           {!liveOnly && !ended && !waiting && (
             <button type="button" className="pressBtn" data-testid="login-across" onClick={() => { setAsNew(!isNew); title.current?.focus(); }}
-              style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.blueText}}>
+              style={{marginTop:"4px",minHeight:"44px",padding:0,background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.blueText}}>
               {isNew ? "Have an account? Log in" : "No account yet? Sign up"}
             </button>
           )}
@@ -304,7 +304,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           )}
         </div>
 
-        <div style={{borderRadius:"20px",border:`1px solid ${T.line.normal}`,background:T.fill.panel,padding:"28px",backdropFilter:"blur(20px)"}}>
+        <div style={{borderRadius:"18px",border:`1px solid ${T.line.normal}`,borderTop:`3px solid ${T.brand.accentText}`,background:T.surface.base,padding:"22px 18px"}}>
           {waiting && (
             <div role="status" data-testid="login-no-signal" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",lineHeight:1.5,color:T.content.primary,marginBottom:"16px"}}>
               No signal. You can sign in when it is back.
@@ -335,7 +335,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           {googleOn && (
             <div data-testid="google-signin" style={{marginBottom:"20px"}}>
               <button type="button" onClick={handleGoogle} disabled={google.phase==="working"} data-testid="google-button" className="pressBtn"
-                style={{width:"100%",minHeight:"48px",padding:"12px 16px",borderRadius:"12px",cursor:google.phase==="working"?"wait":"pointer",background:T.fill.field,border:`1px solid ${T.line.strong}`,display:"flex",alignItems:"center",justifyContent:"center",gap:"12px",boxSizing:"border-box"}}>
+                style={{width:"100%",minHeight:"48px",padding:"12px 16px",borderRadius:"999px",cursor:google.phase==="working"?"wait":"pointer",background:T.fill.field,border:`1px solid ${T.line.strong}`,display:"flex",alignItems:"center",justifyContent:"center",gap:"12px",boxSizing:"border-box"}}>
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48" style={{flexShrink:0}}>
                   <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>
                   <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/>
@@ -408,7 +408,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
               reads as a wait; Sign In still works and waits for the answer. */}
           {live === null && <div role="status" data-testid="login-checking" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.content.tertiary,marginBottom:"10px"}}>Checking for a server…</div>}
 
-          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"44px",padding:"12px",borderRadius:"12px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"13px",fontWeight:700,color:T.light.actionInk,marginBottom:0,boxShadow:`inset 0 0 0 1px ${T.light.actionEdge}`}}>
+          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"48px",padding:"12px",borderRadius:"999px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.light.actionInk,marginBottom:0,boxShadow:`inset 0 0 0 1px ${T.light.actionEdge}`}}>
             {loading?"Signing in…":"Sign In"}
           </button>
 

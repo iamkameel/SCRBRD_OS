@@ -1,4 +1,4 @@
-import { T, clr, px } from "../design/tokens.js";
+import { T, px } from "../design/tokens.js";
 import { DOORS } from "../lib/doors.js";
 
 // ══════════════════════════════════════════════════════
@@ -65,8 +65,8 @@ const linkBtn = () => ({ display: "inline-flex", alignItems: "center", minHeight
  */
 export function WhoAreYou({ who, sent, onChoose }) {
   const w = WHO.find((x) => x.id === who);
-  const card = { borderRadius: "16px", border: `1px solid ${T.line.normal}`, background: T.fill.panel, padding: "20px", marginBottom: "16px" };
-  const head = { margin: "0 0 4px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary, outline: "none" };
+  const card = { borderRadius: "18px", border: `1px solid ${T.line.normal}`, borderTop: `3px solid ${T.brand.accentText}`, background: T.surface.base, padding: "18px 16px", marginBottom: "16px" };
+  const head = { margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, letterSpacing: "-0.01em", color: T.content.primary, outline: "none" };
   if (who === SKIP) return null;
   if (w) {
     return (
@@ -86,13 +86,13 @@ export function WhoAreYou({ who, sent, onChoose }) {
       <div style={{ ...text(14), marginBottom: "14px" }}>It only decides what we show you first. You can change it.</div>
       {WHO.map((x) => (
         <button key={x.id} type="button" className="pressBtn" data-testid={`who-${x.id}`} onClick={() => onChoose(x.id)}
-          style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", textAlign: "left", minHeight: px(T.floor.target), padding: "12px 14px", marginBottom: "8px",
-            borderRadius: "12px", cursor: "pointer", boxSizing: "border-box", border: `1px solid ${clr(T.brand.blue, 0.4)}`, background: T.fill.field }}>
+          style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", textAlign: "left", minHeight: px(T.floor.target), padding: "12px 16px", marginBottom: "10px",
+            borderRadius: "14px", cursor: "pointer", boxSizing: "border-box", border: `1px solid ${T.line.strong}`, background: T.surface.raised }}>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontFamily: FONT.head, fontSize: "15px", fontWeight: 700, color: T.content.primary }}>{x.title}</span>
+            <span style={{ display: "block", fontFamily: FONT.head, fontSize: "16px", fontWeight: 700, color: T.content.primary }}>{x.title}</span>
             <span style={{ display: "block", ...text(13), marginTop: "2px" }}>{x.next}</span>
           </span>
-          <span aria-hidden="true" style={{ fontSize: "18px", color: T.brand.blueText }}>›</span>
+          <span aria-hidden="true" style={{ fontSize: "22px", color: T.brand.accentText }}>›</span>
         </button>
       ))}
       <div data-testid="who-pupil" style={{ ...text(13), display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0 14px", marginTop: "6px" }}>

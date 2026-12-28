@@ -100,7 +100,7 @@ export function AskSchool({ startName = "", onSent, onClose, post = api }) {
     setBusy(false);
   };
 
-  const box = { borderRadius: "16px", border: `1px solid ${T.line.normal}`, background: T.fill.panel, padding: "20px", marginBottom: "16px" };
+  const box = { borderRadius: "18px", border: `1px solid ${T.line.normal}`, borderTop: `3px solid ${T.brand.accentText}`, background: T.surface.base, padding: "18px 16px", marginBottom: "16px" };
   if (sent) {
     return (
       <div role="status" data-testid="school-ask-sent" style={box}>
@@ -112,7 +112,7 @@ export function AskSchool({ startName = "", onSent, onClose, post = api }) {
   }
   return (
     <section data-testid="school-ask" aria-labelledby="school-ask-title" style={box}>
-      <h2 id="school-ask-title" ref={head} tabIndex={-1} style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary, outline: "none" }}>Ask SCRBRD to add my school</h2>
+      <h2 id="school-ask-title" ref={head} tabIndex={-1} style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "22px", fontWeight: 800, letterSpacing: "-0.01em", lineHeight: 1.2, color: T.content.primary, outline: "none" }}>Ask SCRBRD to add my school</h2>
       <div style={{ ...text(14), marginBottom: "16px" }}>{ASK_INTRO}</div>
       <div style={{ marginBottom: "14px" }}>
         <label htmlFor={nameId} style={label()}>The school's name</label>
