@@ -64,9 +64,9 @@ function WagonAnalysisPanel({ balls = [], handOf = () => "R", batters = null, fi
   const angleOf = (b) => ballAngle(b, handOf(b.strikerId), frame.hand);
 
   const Pill = ({ active, onClick, children, testid }) => (
-    <button type="button" data-testid={testid} aria-pressed={active} onClick={onClick} className="pressBtn os-state"
+    <button type="button" data-testid={testid} aria-pressed={active} onClick={onClick} className="pressBtn os-state os-pick"
       style={{ minHeight: T.floor.target, padding: `0 ${T.space.md}`, borderRadius: T.radius.pill, cursor: "pointer",
-        background: active ? T.surface.interactive : "transparent", border: `1px solid ${active ? T.line.strong : T.line.normal}`,
+        background: active ? T.light.chosen : "transparent", border: `1px solid ${active ? T.light.chosenEdge : T.line.normal}`,
         color: active ? T.content.primary : T.content.secondary, fontFamily: T.type.body, fontSize: "13px", fontWeight: 500 }}>
       {children}
     </button>

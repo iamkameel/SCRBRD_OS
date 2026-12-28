@@ -1182,7 +1182,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   const[reason,setReason]=useState(null);
   const onConfirm=(id)=>{if(midOver&&!reason)return;confirm(id,midOver?reason:undefined);};
   const reasonPill=(on)=>({flex:1,minHeight:"44px",padding:"10px",borderRadius:D.md,cursor:"pointer",fontFamily:T.type.body,fontSize:"15px",fontWeight:600,
-    border:`1px solid ${on?D.amber+"77":T.line.normal}`,background:on?`${D.amber}1a`:T.surface.interactive,color:on?D.amber:T.content.secondary});
+    border:`1px solid ${on?D.chosenEdge:T.line.normal}`,background:on?D.chosen:T.surface.interactive,color:on?D.textPrimary:T.content.secondary});
   const teamInfo=INT_TEAMS[bowlingTeamKey]||null;
   // Build full list: team bowlers first, then all-rounders, then others
   // Same normalisation as the batting sheet: a demonstration squad is bare
@@ -1367,7 +1367,7 @@ function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=nu
         {lead&&<div data-testid="innings2-lead" style={{fontFamily:T.type.body,fontSize:"15px",lineHeight:1.4,color:T.content.primary,margin:"0 0 12px"}}>{lead}</div>}
         <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted,marginBottom:"8px"}}>{teamName} need</div>
         <div data-testid="innings2-target" style={{fontFamily:D.mono,fontSize:"clamp(56px,12vw,80px)",fontWeight:500,
-          background:T.light.cobalt,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",backgroundClip:"text",
+          color:D.textPrimary,
           lineHeight:1,letterSpacing:"-0.02em",marginBottom:"6px"}}>{shownTarget}</div>
         <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted,marginBottom:note?"12px":"24px"}}>runs to win in {shownOvers} {shownOvers===1?"over":"overs"}</div>
         {cutFrom!=null&&(

@@ -88,7 +88,7 @@ const drift = Object.entries(TWO_POINT_OH).flatMap(([g, vals]) =>
   Object.entries(vals).filter(([k, v]) => FLOODLIT[g][k] !== v).map(([k, v]) => `${g}.${k} ${FLOODLIT[g][k]} ≠ ${v}`));
 ok("every 2.0 value is in Floodlit, unchanged", drift.length === 0, drift.join(", "));
 ok("...and the 2.0 light and violetText values too",
-   FLOODLIT.light.cobalt === "linear-gradient(135deg,#3b6ef5,#2ee6d6)" && FLOODLIT.sport.fieldingText === "#cdb4fb");
+   !("cobalt" in FLOODLIT.light) /* cobalt gradient dropped, 28 Dec */ && FLOODLIT.sport.fieldingText === "#cdb4fb");
 
 group("The switch is in place, and complete");
 // Tokens stay hex strings and are rewritten on the same objects (tokens.js
