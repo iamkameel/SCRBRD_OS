@@ -5,6 +5,7 @@ import { Btn, GS, Glass, Lbl } from "./ui.jsx";
 import { savedWords, lineUp } from "../lib/practice.js";
 import { NEXT_WORDS, backWords, demoCfg, firstIndex, rosterSquad, stepLine } from "../lib/matchSetup.js";
 import { Icon } from "../ui/icons.jsx";
+import { Logo } from "../ui/logo.jsx";
 import { OpenersStep, SetupSteps, SetupToss, WhatToRecord, setupStyles } from "./matchSetup.jsx";
 import { ExitBar } from "./pad.jsx";
 import { SquadEditor, sideReady } from "./practice.jsx";
@@ -133,8 +134,7 @@ function SetupScreen({onStart,practice=null,exit=null}){
       <GS/>
       {step===0&&(
         <div style={{textAlign:"center",marginBottom:"20px"}}>
-          <div style={{fontFamily:D.head,fontSize:"clamp(32px,7vw,60px)",fontWeight:800,letterSpacing:"0.04em",
-            color:T.content.primary,lineHeight:1,marginBottom:"4px"}}>SCRBRD</div>
+          <div style={{display:"flex",justifyContent:"center",marginBottom:"8px"}}><Logo height={40} alt="SCRBRD"/></div>
           <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:400,color:D.textMuted,
             letterSpacing:"0.2em",textTransform:"uppercase"}}>Cricket Match Centre</div>
         </div>
