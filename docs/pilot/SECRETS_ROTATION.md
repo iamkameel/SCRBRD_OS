@@ -22,6 +22,8 @@ Last checked: [date], by [the lead].
 | `BACKUP_PASSPHRASE` | GitHub secret: [GitHub path]; the password manager | a new passphrase; re-encrypt the kept dumps; delete the drill's encrypted artifacts made under the old one | — (none recorded) |
 | `ANTHROPIC_API_KEY` | Render, environment variables: [Render path] | revoke the key in the provider's console; set the new one | Stats Magic and commentary pause |
 | `SCOREBOOK_READER_API_KEY` (its own workspace, never the key above) | Render, environment variables: [Render path] | revoke the key in the provider's console; set the new one | the scorebook reader pauses; cards are typed by hand |
+| `POSTMARK_SERVER_TOKEN` (email, db/214) | Render, environment variables: [Render path] | make a new server token in Postmark; set it in Render; redeploy | email stops while it is unset; what was waiting is dropped |
+| `POSTMARK_WEBHOOK_SECRET` (16 or more characters) | Render, environment variables: [Render path]; the same value in Postmark's webhook | set a new value in Render and in Postmark's webhook; redeploy | Postmark's bounce reports are turned away until both match |
 | `GOOGLE_WEATHER_API_KEY` | Render, environment variables: [Render path] | as `DEPLOYING.md:375` describes | weather pauses |
 | Firebase service credentials, and FCM | Firebase console: [Firebase path]; Render, environment variables: [Render path]. Variable names: [the lead fills] | revoke the credential in the Firebase console; reissue it; set it in Render; redeploy | push pauses; sign-in may pause |
 | Supabase service and anon keys, and Storage | Supabase: [Supabase path]. Variable names: [the lead fills] | regenerate the key in Supabase; set it in Render; redeploy | the photo store pauses |

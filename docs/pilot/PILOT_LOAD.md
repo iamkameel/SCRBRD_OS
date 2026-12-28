@@ -38,10 +38,10 @@ once the last step has passed. The templates in `templates/` use invented names 
 | Not loaded | Why |
 |---|---|
 | **Any medical detail.** No injuries, illnesses, allergies, medication or fitness notes from the school's medical forms | A child's health is special personal information under POPIA. SCRBRD takes it through two consented paths only. The first is the medical role's own record, appointed by the principal or the director of sport. The office cannot appoint it (`roles.mjs`, GRANTABLE_ROLES). The second is health-monitoring consent, which only a verified parent, or the boy himself from eighteen, can give (db/60). A spreadsheet has neither person behind it. |
-| **ID numbers.** Leave `id_number` blank | `born` is enough to load a boy. The importer takes an ID number, or a passport with `id_kind` and `id_country`, only once the server's three keys are set (`DEPLOYING.md`, db/232), and only from the office; it is then sealed, and one boy can't be on the roster twice under it. It is the most damaging field to leak. The checker warns on every one. |
+| **ID numbers.** Leave `id_number` blank | `born` is enough to load a boy. The importer takes an ID number, or a passport with `id_kind` and `id_country`, only once the server's three keys are set (`DEPLOYING.md`, db/232), and only from the office; it is then sealed, and one boy can't be on the roster twice under it. It is the most damaging field to leak. The checker warns on every one. Once the keys are set, SCRBRD asks for each missing number (the office, and a parent linked to him who has agreed the terms), due 30 days from the latest of: the keys being set, the boy being added, or his number being removed. |
 | **A pupil's email, phone, hometown or address** | No step on day one needs them. All are masked, and all are on the never-public list (PUBLIC_DATA §3). The importer does not take an address at all. |
 | **Health-monitoring consent** | The parent gives it in the app (Settings → Me, or the one-time prompt). The office cannot record it, by design. |
-| **Public-name consent and the never-public mark** | No screen or route exists (gap 5). Until one does, nobody is named on a public page: a child shows as "Batter" or "Bowler" (PUBLIC_DATA C2). That is the safe default. Do not write these with SQL. |
+| **Public-name consent and the never-public mark** | Not part of the load. The parent answers in the app, or the office records it on the boy's profile (`OFFICE_HELP.md`). Until a family says yes, he shows as "Batter" or "Bowler" (PUBLIC_DATA C2). Do not write these with SQL. |
 | **Emergency contacts** | Parents add them in Family → the child's file, after they sign in. |
 | **Pupil accounts** | Not part of this load. The office enrols a pupil one at a time later, after his guardian is linked (Settings → People, role `player`). |
 | **Discipline, notes, ratings, scouting** | Nothing from a previous system. These start empty. |
@@ -87,10 +87,10 @@ The times assume a dozen staff, about 60 boys and about 30 fixtures.
 |---|---|---|---|---|---|
 | 1 | Sign in | Kameel | Sign-in screen with the code from P2 (`POST /api/auth/redeem`), or Google | 1 min | Settings shows the owner's key |
 | 2 | Switch on the pilot's modules | Kameel | Modules (`POST /api/admin/modules/:key/grant`): the modules decided for the pilot. Lift clubs wait for the principal's lift policy (DEPLOYING.md) | 2 min | The Modules screen shows them on for the school |
-| 3 | Principal and office accounts, and a director of sport if there is one | Kameel (`user.role.assign`). Only the owner or a platform admin may grant `principal`; `schooladmin` also the principal, never the office | Settings → People → Enrol a person (`POST /api/users`). Leave "issue a code" off unless the person signs in this week (codes last three days) | 3 min | People lists each person with their role |
+| 3 | Principal and office accounts, and a director of sport if there is one | Kameel (`user.role.assign`). `principal`: only the owner or a platform admin grants it. `schooladmin`: those two or the principal. The office grants neither | Settings → People → Enrol a person (`POST /api/users`). Leave "issue a code" off unless the person signs in this week (codes last three days) | 3 min | People lists each person with their role |
 | 4 | Appoint the DSO | The principal, signed in. Only the principal appoints a DSO (CSA p17). The office and the director of sport cannot | Settings → People → Enrol a person, role `dso` (`POST /api/users`). The principal cannot issue the DSO's code, so Kameel issues it (People → the row's Sign-in code button, `POST /api/auth/invite`), or the DSO signs in with Google and Kameel confirms the claim | 5 min | Every signed-in person's Safeguarding card names the DSO (`dso_contacts()`) |
 | 5 | Staff accounts. **No code, and no team link, until step 14** | The office (`user.role.assign`; it grants coach, assistantcoach, teammanager, scorer, official and more). Kameel or the principal does the roles the checker lists as "office cannot grant" | Settings → People → Enrol a person, one per `staff.csv` line, with the role and side. Leave the code off | about 1 min a line | People lists each person with role and side. A coach who is also a parent is one account with two roles. Staff who are parents sign in with Google from their first day, not with a code |
-| 6 | Players: dry run, then commit | Kameel, with the office beside him reading the report. The office signs in and uses Settings → Import: Download the template, choose the file, Check, then Import (offered only after a clean Check of that file). The route needs `player.profile.manage`, which the office and the owner hold | Settings → Import; the recipe below is the same two calls by hand, if the screen is not up | 5 min | The commit answers `committed: true, inserted: <rows>`. Squad shows every side. `GET /api/export/players` gives the same count in `x-scrbrd-rows` |
+| 6 | Players: dry run, then commit | Kameel, with the office beside him reading the report. The office signs in and uses School → People, Import from a spreadsheet: Download the template, choose the file, Check, then Import (offered only after a clean Check of that file). Where a line makes a boy 18 now or within 60 days, the office checks the date against the school's register and ticks "I have checked ... against the school's register". For a boy 18 now, Import waits for the tick. The route needs `player.profile.manage`, which the office and the owner hold | School → People, Import from a spreadsheet; the recipe below is the same two calls by hand, if the screen is not up | 5 min | The commit answers `committed: true, inserted: <rows>`. Squad shows every side. `GET /api/export/players` gives the same count in `x-scrbrd-rows` |
 | 7 | The export read, and the marks | The office and the DSO, together | On paper first, then in the app: "Linking parents" below, A | an hour | Each boy the two of them named shows **Parents linked by the office only** as on, in **Edit Profile**. The DSO writes to Kameel that the reading is done |
 | 8 | The school's yes to automatic linking, switched on | The principal says yes in writing. Kameel switches it on, for this school | **Modules** → **Family list links at once**, on for the school | 2 min | The office opens People and reads the **Family list**: it says "A full match links at once." If it says "Automatic linking is off here", stop: every parent who asks would wait in **Requests** |
 | 9 | The parents: the family list | The office. Nobody else, and through nothing else | **Family list**, on People: "Linking parents" below, B | 30 min | Every line of the check is read. The list shows a row for each parent |
@@ -172,13 +172,21 @@ The import is all or nothing. A file with any error commits nothing, even with
 (`tools/smoke-csv.mjs`). The template the route itself serves
 (`GET /api/import/players/template`) has the same header as `templates/players.csv`.
 
+## A boy entered twice
+
+Two different people join the two records: one asks, the other decides with his
+identity document in hand. It needs identity numbers to be switched on (`DEPLOYING.md`,
+db/232). Where exactly one person holds the office's job, the principal is the second
+person (db/243). SCRBRD asks him, and he answers from **Today**, under "SCRBRD is
+asking you". With two in the office, or none, he can't. The director of sport can't be
+the second person.
+
 ## The gaps, for the lead
 
 These steps have no screen or route today. Nothing here builds one.
 
-1. **Creating a school or a union.** Today this is `tools/bootstrap.mjs --school` or SQL.
-   Proposed shape: `POST /api/admin/schools {code, name, kind, province}` under
-   `platform.tenant.manage`, behind a platform-only screen.
+1. **Creating a school or a union.** A school that asked is made on Platform, from its
+   request (db/241). Otherwise, and for a union, it is `tools/bootstrap.mjs --school` or SQL.
 2. **An import screen.** Built: Settings → Import, over the existing
    `POST /api/import/:kind`. It shows the dry-run report by line and offers
    Import only after a clean Check of the same file. The screen keeps its own short
@@ -194,8 +202,8 @@ These steps have no screen or route today. Nothing here builds one.
    Linking adults to children in bulk is a safeguarding decision (SCRBRD-140 D5), so
    it is Kameel's call. Staff could instead wait for the SCRBRD-140 phase 2 register,
    which `staff.csv`'s columns already match.
-4. **Built 3 Oct as a route** (`POST /api/grounds`, `tools/smoke-grounds.mjs`); the Grounds
-   screen (Add ground) is not on main yet: PR #480 is coming. The proposal as it stood: **Creating a ground.** Proposed shape: `POST /api/grounds {schoolId, name, surface?,
+4. **Built 3 Oct as a route** (`POST /api/grounds`, `tools/smoke-grounds.mjs`); and Add ground is
+   on Fields. The proposal as it stood: **Creating a ground.** Proposed shape: `POST /api/grounds {schoolId, name, surface?,
    parentId?}` under `facility.manage`, with Add ground on Fields. The table's policy
    is already there.
 5. **Built 3 Oct** (`services/api/write/public-name-api.mjs`, `views/publicname.jsx`, `tools/smoke-public-name.mjs`): the parent's switch under Family → Consents, the office's record and the never-public mark on the player's profile, and the names-off switches on Settings → School. The proposal as it stood: **Public-name consent and the never-public mark.** `public_name_consent_set()` and

@@ -2,7 +2,7 @@
 
 Postponed 2026-10-08 (Kameel); no new date yet.
 
-Pilot date: Saturday 5 December 2026 (Kameel, 27 Nov 2026; first set for 31 October on 15 Oct). Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on the demo copy on 27 Nov (done); solo run 2 and the production verify before the go/no-go; go/no-go on Friday 4 Dec.
+Pilot date: [date of the match]. Schedule: wave 3 pasted and merged by 17 Oct; solo run 1 on the demo copy on 27 Nov (done); solo run 2 and the production verify before the go/no-go; go/no-go on Friday 4 Dec.
 
 One person tests all of SCRBRD, end to end, on the demo copy. Kameel was to run it from 8 October 2026, as the 15 October pilot. Westville's real pilot is postponed.
 
@@ -318,7 +318,7 @@ Decided 7 Oct (corrections everywhere, GA-I36): these are known and are not fail
 - A fifty or hundred notice stays after its ball is undone or voided. Parents and the coach keep the "reached 50" notice even when the score falls back to 48.
 - An approved correction, or a ball released from quarantine, sends no notice even when it takes a batter past 50.
 
-## A whole match day (16 December)
+## A whole match day
 
 For one school match day with every role, on a fresh fixture made the same morning, use `MATCH_DAY_REHEARSAL.md`: `node tools/demo/matchday.mjs matchday.sql`, pasted on `scrbrd-demo` after the cast. It can be pasted every day. `tools/demo/matchday-check.mjs` reads, on the demo or production, whether a school is ready for each of the sixteen steps.
 

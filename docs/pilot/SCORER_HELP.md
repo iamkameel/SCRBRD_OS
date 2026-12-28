@@ -1,20 +1,20 @@
 # Scorer's quick sheet
 
-Saturday 5 December 2026. Westville Boys' High School v [opponent].
+[date of the match]. Westville Boys' High School v [opponent].
 
 ## Sign in
 
-Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email and the office's code in **Sign-in code**, then **Sign In**. **Waiting for your school**: the office has not linked you.
+Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email and the office's code in **Sign-in code**, then **Sign In**. **Waiting for your school**: ask the office.
 
 ## Open the match
 
-Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume scoring** if live, **Start scoring** if not. Answer the sheets: **The toss** (winner, then **Bat** or **Bowl**), openers, **Opening bowler**. If a bar says **Can't score yet**, tap its button.
+Tap **Matches**. On the fixture tap **Resume scoring** if live, **Start scoring** if not. Answer the sheets: **The toss** (winner, then **Bat** or **Bowl**), openers, **Opening bowler**. If a bar says **Can't score yet**, tap its button.
 
 ## Score a ball
 
-**Shot**, **Field** (draw or tap where it went), **Runs**: it moves on. Swipe right goes back, left skips; a swipe never scores. One tap a ball: **Pad menu**, **Basic Scoring**.
+**Shot**, **Field** (draw or tap), **Runs**. Swipe right goes back, left skips; start away from the edge (that's Back). One tap a ball: **Pad menu**, **Basic Scoring**.
 
-**0**: he hit it, no run. **Dot**: missed or left.
+**0**: he hit it, no run. **Dot**: missed or left, recorded at once. Ran byes? First tap **Left** (shot) or **Missed** (field), then runs.
 
 **Wide**, **No ball**, **Bye**, **Leg bye**: tap, then runs.
 
@@ -22,7 +22,7 @@ Tap **Matches** (the menu, or a phone's bottom bar). On the fixture tap **Resume
 
 **Undo** takes back your last choice, then the last ball.
 
-Last ball in the wrong place: tap the small field on the board.
+Last ball wrong? Tap the small field on the board, change **Field** or **Shot**, **Save**.
 
 Sound: the speaker, **Taps** or **Taps and voice** (first on wifi).
 
@@ -32,11 +32,11 @@ Sound: the speaker, **Taps** or **Taps and voice** (first on wifi).
 
 ## No signal, or the phone dies
 
-Keep scoring. Reopen the app; the score returns. If a bar says **Sign in**, tap it.
+Keep scoring. Reopen the app. If a bar says **Sign in**, tap it.
 
-Scoring phone dead: when the lead says, the standby taps **Take over scoring**, checks the server's last ball against the book, types the missing balls, then **Checked**.
+Phone dead: when the lead says, the standby taps **Take over scoring**, checks the server's last ball against the book, types the missing balls, then **Checked**.
 
-## Hand over (both phones need signal)
+## Hand over (both need signal)
 
 Outgoing: wait for **Sent**. Tap **Pad menu**, **Hand over**, **Hand over scoring**. Read out the code. To stop: **Cancel — keep scoring myself**.
 

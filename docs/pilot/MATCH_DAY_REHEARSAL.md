@@ -1,6 +1,6 @@
 # Match-day rehearsal on the demo copy
 
-One person plays one whole school match day, every role, on the demo copy (`scrbrd-demo`, `DEMO_COPY.md`): Westville 1XI v Kearsney 1XI at Westville Main. Kameel's date: Wednesday 16 December 2026. Everyone is invented and every address ends `@example.invalid`.
+One person plays one whole school match day, every role, on the demo copy (`scrbrd-demo`, `DEMO_COPY.md`): Westville 1XI v Kearsney 1XI at Westville Main. The date: [date of the rehearsal]. Everyone is invented and every address ends `@example.invalid`.
 
 Two files do the work:
 
@@ -95,7 +95,7 @@ Checked in CI since 16 December, by `tools/smoke-browser-matchday-kit.mjs` (the 
 9. **Live scoring.** scorer1.wes scores (walked: an over). scorer1.kea keeps his book; at each over's end both pads say whether the books agree.
 10. **During play.** coach.wes.1xi: the Coach tab. parents: the live score. official.wes: settles any difference between the books on the match page. medical.wes, dso.wes, fitness.wes: their own screens if something happens.
 11. **Spectating.** Anybody signed out: `/live/<id>` (walked), `/scorecard/<id>`, and **Ground display** for the pavilion screen.
-12. **Results.** official.wes: **Confirm result**. dos.wes: **Acknowledge**; it is the official result.
+12. **Results.** coach.wes.1xi: **Confirm the result** first. Then official.wes: **Confirm result**. dos.wes: **Acknowledge**; it is the official result.
 13. **Past results.** Parents and the pupil: under Played. Coaches: the Match Centre. Anybody: `/scorecard/<id>`.
 14. **Stats.** analyst.wes and the coaches: the figures from today's balls.
 15. **Charts.** The signed-in Match Centre's Analytics: the manhattan (walked). The public Analytics tab: the side's run rate, dot balls, boundaries and extras, and no manhattan (walked; see 5c).
