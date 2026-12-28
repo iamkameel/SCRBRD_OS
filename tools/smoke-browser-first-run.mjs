@@ -247,7 +247,7 @@ try {
     ok(`${label}: nothing under 12px, nothing tapped under 44px`, fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].slice(0, 4).join(" · "));
     ok(`${label}: Log in stays in the header`, (await tid(v.page, "home-login").getAttribute("href")) === "/app");
     ok(`${label}: Score a match and My child plays are doors to the app`,
-       (await tid(v.page, "home-cta-score").getAttribute("href")) === "/app" && (await tid(v.page, "home-cta-child").getAttribute("href")) === "/app?door=parent");
+       (await tid(v.page, "home-cta-score").getAttribute("href")) === "/app?door=score" && (await tid(v.page, "home-cta-child").getAttribute("href")) === "/app?door=parent");
     ok(`${label}: no page errors`, v.errors.length === 0, v.errors.join(" | "));
   };
 

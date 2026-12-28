@@ -1,20 +1,23 @@
 import { T, clr } from "../../design/tokens.js";
-import { LinkButton, Section, homeBody } from "./shared.jsx";
+import { LinkButton, Section, homeBody, signUpHref } from "./shared.jsx";
 
 /**
- * Bring SCRBRD to your school (SCRBRD-142 §5.4, D11): three sentences, the
- * privacy promise in one line, and a mailto. Nothing is collected by the page.
+ * Bring SCRBRD to your school (SCRBRD-142 §5.4, D11): straight after the
+ * film (Kameel, 28 Dec 2026). A few sentences, the privacy promise, the way to
+ * sign up and on to the ask that adds a school (auth/schoolAsk.jsx), and a
+ * mailto as the quiet second. Nothing is collected by the page.
  *
  * Props
+ *   appHref  the app; the button adds ?door=school. Default "/app".
  *   email  the address a school writes to (A8: Kameel names it; not a
- *          personal one). Without it the section shows its words and no link,
- *          rather than a link to nowhere.
+ *          personal one). Without it the section keeps its words and its button,
+ *          and shows no email link rather than one to nowhere.
  */
-const PILOT = "This season SCRBRD is in a pilot with KwaZulu-Natal schools. We are looking for more schools that want to try it at the ground and in the pavilion. Write to us and say what your school would like to see.";
+const PILOT = "This season SCRBRD is in a pilot with KwaZulu-Natal schools. We are looking for more schools that want to try it at the ground and in the pavilion. Sign up, then tell us your school's name and town. A person at SCRBRD reads every request and answers it.";
 const PROMISE = "Nothing about a child is public unless a parent agrees. This page collects nothing; writing to us is an email.";
 const SUBJECT = "Bring SCRBRD to our school";
 
-export function Schools({ email }) {
+export function Schools({ appHref = "/app", email }) {
   const href = email ? `mailto:${email}?subject=${encodeURIComponent(SUBJECT)}` : null;
   const p = { ...homeBody(), fontSize: "17px", color: T.content.secondary, lineHeight: 1.6 };
   return (
@@ -25,7 +28,10 @@ export function Schools({ email }) {
       <div style={{ maxWidth: "640px" }}>
         <p style={p}>{PILOT}</p>
         <p style={{ ...p, margin: `${T.space.md} 0 ${T.space.xl}` }}>{PROMISE}</p>
-        {href && <LinkButton href={href} testId="home-schools-mail">Write to us</LinkButton>}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+          <LinkButton href={signUpHref(appHref, "school")} testId="home-schools-signup" solid signup>Sign up your school</LinkButton>
+          {href && <LinkButton href={href} testId="home-schools-mail">Write to us</LinkButton>}
+        </div>
       </div>
     </Section>
   );

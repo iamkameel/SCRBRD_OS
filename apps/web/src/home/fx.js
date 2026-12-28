@@ -64,7 +64,25 @@ body{overflow-x:clip}
 .ov{display:flex;gap:5px;align-items:center}
 .ov b{width:8px;height:8px;border-radius:50%;border:1.5px solid ${T.line.strong};box-sizing:border-box}
 
-@media (max-width:479px){header.has-live .ov{display:none}}
+@media (max-width:479px){header .ov{display:none}}
+@media (max-width:389px){header .h-ways a{padding:0 12px!important}header .h-ways{gap:6px!important}header .h-logo{height:20px!important}}
+@media (max-width:429px){header.has-live{gap:6px!important;padding-left:12px!important;padding-right:12px!important}
+  header.has-live .h-logo{height:20px!important}header.has-live .h-ways{gap:6px!important}header.has-live .h-ways a{padding:0 10px!important}}
+@media (max-width:379px){header.has-live .h-word{display:none}}
+
+/* The hero's Sign up has the row to itself; the other doors share the next. */
+.door-lead{grid-column:1/-1;box-shadow:0 8px 30px rgba(185,242,39,.22)}
+
+/* The phone's Sign up bar: hidden it is out of the tab order, and never on a wide screen. */
+.su-bar{display:none}
+@media (max-width:767px){
+  html{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .su-bar{display:block;position:fixed;left:0;right:0;bottom:0;z-index:9;visibility:hidden;opacity:0;
+    padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:${T.glass.film};
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid ${T.line.subtle}}
+  .su-bar a{width:100%;min-height:48px!important}
+  .su-bar[data-on]{visibility:visible;opacity:1}
+}
 
 /* Board figures that change turn over (GLOBAL_CSS's boardFlip); the strip's
    cards lift a little under a pointer. */
@@ -80,6 +98,7 @@ ${arenaCss()}
   @keyframes lampOn{from{background:transparent;border-color:${T.line.strong}}to{background:#b9f227;border-color:#b9f227}}
   @keyframes rvIn{from{opacity:.35;transform:translateY(28px)}to{opacity:1;transform:none}}
   @keyframes seamDraw{from{clip-path:inset(0 70% 0 0)}to{clip-path:inset(0 0 0 0)}}
+  @media (max-width:767px){.su-bar{transform:translateY(100%);transition:transform .25s ${T.motion.ease},opacity .25s ${T.motion.ease},visibility .25s}.su-bar[data-on]{transform:none}}
   .lamp-live{animation:livePulse 1.2s ease infinite}
   @supports (animation-timeline: view()){
     .ov b{animation:lampOn linear both;animation-timeline:scroll(root);animation-range:calc(var(--i) * 16.6%) calc(var(--i) * 16.6% + 6%)}

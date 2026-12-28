@@ -481,7 +481,8 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // something. Her own links, in Family's words (lib/familyLinks' rule, my_links), are said here too.
   const linksRead = useLive("my_links", "spectator", nudge);
   const linkLines = linkWords(linksRead.rows, Date.now()).filter((l) => l.kind !== "pending");
-  const [askSchool, setAskSchool] = useState(null);
+  // The home page's "Sign up your school" (?door=school) opens the note at once.
+  const [askSchool, setAskSchool] = useState(/** @type {string | null} */ (kindFirst === "school" ? "" : null));
   const [schools, setSchools] = useState(null);
   // A team's invite link this person came through (kept across the Google redirect): live, or the plain words it ended in.
   // undefined = asking or none kept; a live one fills the join form in, an ended one says so once.
@@ -616,7 +617,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         {schools === null ? <div style={text(14)}>Loading the schools…</div>
           : <JoinSchool key={invite?.token ?? "ordinary"} invite={invite?.token ? invite : null} schools={schools} onSent={() => setNudge((n) => n + 1)} onJoined={onJoined} kindFirst={kindFirst} onAskSchool={(typed) => setAskSchool(typed)}
               onClaimed={() => { setPupil(undefined); setPupilNonce((n) => n + 1); }} onFollowed={() => followed.reload()}/>}
-        {askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>}
+        {schools !== null && askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>}
 
         <div style={{ marginBottom: "16px" }} data-testid="no-school-requests">
             <h2 style={{ margin: "0 0 8px", fontFamily: FONT.head, fontSize: "16px", fontWeight: 800, color: T.content.primary }}>Your requests</h2>

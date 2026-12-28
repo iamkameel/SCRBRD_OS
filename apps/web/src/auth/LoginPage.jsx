@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
 import { ROLES } from "../design/roles.js";
 import { T, clr } from "../design/tokens.js";
@@ -82,8 +82,9 @@ const DEMO_NEEDS_SIGNAL = "The demo needs a signal the first time it opens on a 
 // `ended`: the last sign-in here was ended on purpose; the words are the same
 // whatever the reason. Where a real person has used this device and there is
 // no answer from a server, that is no signal, not a demonstration: `waiting`.
+// `signUp`: opened from a Sign up on the home page: the same page and the same one button, headed for a new person.
 // `held`: the matches this phone is scoring, and the way back to them (App.jsx HeldSlot), first on the page.
-function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended = false, toRead = null, held = null, onBack }) {
+function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended = false, toRead = null, held = null, signUp = false, onBack }) {
   const liveOnly = forPad || pageKept;
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
@@ -91,6 +92,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   const [devLogin, setDevLogin] = useState(false);
   const [error,    setError]    = useState("");
   const [keep, setKeep] = useState(false);
+  const [asNew, setAsNew] = useState(signUp);
+  const isNew = asNew && !liveOnly && !ended;
+  const title = useRef(/** @type {HTMLHeadingElement | null} */ (null));
   const [loading,  setLoading]  = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [liveState, setLive]    = useState(null);   // null = still asking
@@ -258,7 +262,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
           <img src={SCRBRD_LOGO} alt="SCRBRD" style={{height:"30px",objectFit:"contain",filter:"brightness(1.15)",marginBottom:"16px"}}/>
           {/* A title that is true on a first visit as on the hundredth (glossary review item 7): nobody is
               welcomed "back" who has never been. The line for someone new leads, under it (below). */}
-          <h1 id="login-title" data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px"}}>{pageKept ? "Sign in to carry on" : "Sign in to SCRBRD"}</h1>
+          <h1 id="login-title" ref={title} tabIndex={-1} data-testid="login-title" style={{fontFamily:"'Syne',sans-serif",fontSize:"22px",fontWeight:800,color:T.content.primary,margin:"0 0 6px",outline:"none"}}>{pageKept ? "Sign in to carry on" : isNew ? "Sign up to SCRBRD" : "Sign in to SCRBRD"}</h1>
           {pageKept && <div id="login-subtitle" data-testid="login-carry-on" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.secondary}}>What you typed is still here.</div>}
           {ended && !pageKept && <div role="status" data-testid="login-ended" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",color:T.content.primary}}>You were signed out. Sign in again.</div>}
           {forPad && (
@@ -277,10 +281,20 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
               before the fields. */}
           {live === true && !liveOnly && !ended && !waiting && (
             <p data-testid="login-new-here" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"14px",lineHeight:1.5,color:T.content.secondary,margin:"8px 0 0"}}>
-              {googleOn
+              {isNew
+                ? googleOn
+                  ? "Tap Continue with Google. It takes about a minute, and there is no password to remember. You start with no school, then ask one to let you in, or score a match on this phone."
+                  : "Ask your school office for a sign-in code, and use it here."
+                : googleOn
                 ? "New here? Tap Continue with Google. You start with no school. You can score a match on this phone, or ask a school to let you in."
                 : "New here? Ask your school office for a sign-in code."}
             </p>
+          )}
+          {live === true && !liveOnly && !ended && !waiting && (
+            <button type="button" className="pressBtn" data-testid="login-across" onClick={() => { setAsNew(!isNew); title.current?.focus(); }}
+              style={{marginTop:"4px",minHeight:"44px",padding:"0 8px",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",fontWeight:600,color:T.brand.blueText}}>
+              {isNew ? "Have an account? Log in" : "No account yet? Sign up"}
+            </button>
           )}
           {onBack&&(
             <button onClick={onBack} className="pressBtn" data-testid="login-back-to-pad"

@@ -282,6 +282,24 @@ try {
   }
 
   // ── 2 · A new account ───────────────────────────────────────────
+  group("1b. The home page's Sign up your school: the sign-up page, the same button, and on to the ask that adds a school");
+  {
+    const h = await open({ viewport: PHONE });
+    await h.page.goto(`http://localhost:${WEB_PORT}/home.html`, { waitUntil: "networkidle" });
+    await tid(h.page, "home-schools-signup").click({ timeout: 8000 });
+    await h.page.waitForSelector('[data-testid="google-button"]', { timeout: 10000 }).catch(() => {});
+    ok("it opens the sign-up page, with the one Google button", (await tid(h.page, "login-title").innerText().catch(() => "")) === "Sign up to SCRBRD" && (await tid(h.page, "google-button").count()) === 1
+       && /no password to remember/.test(await tid(h.page, "login-new-here").innerText().catch(() => "")), h.page.url());
+    await google(h, idToken(`walkb-school-${RUN}`, `walk.school.${RUN}@example.invalid`, "Walk Teacher"));
+    await h.page.waitForSelector('[data-testid="school-ask"]', { timeout: 10000 }).catch(() => {});
+    ok("signed up, the ask that adds a school is open", (await tid(h.page, "school-ask").count()) === 1);
+    await tid(h.page, "school-ask-name").fill(`Walk Primary ${RUN}`); await tid(h.page, "school-ask-town").fill("Walkville");
+    await tid(h.page, "school-ask-job").selectOption("teacher"); await tid(h.page, "school-ask-send").click();
+    ok("...sent, it says where the ask stands", (await tid(h.page, "school-request-open").waitFor({ timeout: 8000 }).then(() => true, () => false))
+       && /Waiting: a person at SCRBRD will read it/.test(await tid(h.page, "school-request-open").innerText()));
+    await h.ctx.close();
+  }
+
   group("2. A new Google account: the no-school screen, a parent's request as free text, nothing looked up");
   let parentReqs;
   {

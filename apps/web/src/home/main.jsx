@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { GLOBAL_CSS, T } from "../design/tokens.js";
 import { useTheme } from "../design/theme.js";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
-import { Header, LiveStrip, Hero, Tiles, News, Families, Schools, Footer, Privacy, Seam } from "./sections/index.js";
+import { Header, LiveStrip, Hero, Tiles, News, Families, Schools, Closing, SignUpBar, Footer, Privacy, Seam } from "./sections/index.js";
 import { arrange, firstScreen } from "./sections/LiveStrip.jsx";
 import { homeCss } from "./fx.js";
 import { LIVE_POLL_MS, anyLive, readLive, readNews } from "./reads.js";
@@ -30,15 +30,16 @@ import { Arena } from "./arena/Arena.jsx";
  * Schools write to SCHOOLS_EMAIL (A8: the address Kameel named, 3 October 2026).
  *
  * The page opens on the film of one delivery (sections/Hero.jsx, film/), and
- * the real content follows it: the strip, the pitch, the news, the promise to
- * families, the schools. EXCEPT on a match day (EXPERIENCE_PASS §2.3, Q6,
+ * the real content follows it: the schools, the strip, the pitch, the news, the
+ * promise to families, and a closing Sign up. EXCEPT on a match day (EXPERIENCE_PASS §2.3, Q6,
  * 13 Nov 2026): while a listed fixture is live its board, with the status
  * sentence, is the first screen and the film plays under it; with fixtures
  * listed and none live, Today leads; with only results, the results lead
  * (LiveStrip's firstScreen). The state is the read the page already makes.
  * While a fixture is live the header carries a link to the strip on every
- * screen. The hero's doors are Watch a match (the strip), Score a match and
- * My child plays (sign-in, then the pad or the join form).
+ * screen. The hero's doors are Sign up first, then Watch a match (the
+ * strip), Score a match and My child plays (sign-up, then the pad or the join
+ * form); on a phone a Sign up bar follows the reader down the page.
  * HERO_PHOTO is the photo slot (Hero's `photo`): null until there is one.
  *
  * The arena (6 Nov 2026, Kameel: "make it look and feel like a modern video
@@ -225,17 +226,19 @@ function Home() {
           {leads && <LiveStrip data={top} lead/>}
           <Hero appHref={APP} hasStrip={!!shown} photo={HERO_PHOTO} mode={mode}/>
           <div id="home-after-film" tabIndex={-1} style={{ outline: "none", paddingTop: "24px" }}>
+          <Schools appHref={APP} email={SCHOOLS_EMAIL}/>
             <LiveStrip data={below} ids={leads ? ["more-matches", "more-today"] : undefined}/>
           <Seam/>
           <Tiles/>
           <News data={news}/>
           <Seam/>
           <Families privacyHref={PRIVACY}/>
-          <Schools email={SCHOOLS_EMAIL}/>
+          <Closing appHref={APP}/>
           </div>
         </>}
       </main>
       <Footer privacyHref={PRIVACY}/>
+      {lead && <SignUpBar appHref={APP}/>}
     </>
   );
 }

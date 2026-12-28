@@ -15,8 +15,10 @@
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { barShows } from "../src/home/sections/SignUp.jsx";
+import { doorIn } from "../src/lib/doors.js";
 import {
-  Header, LiveStrip, Hero, Tiles, News, Families, Schools, Footer, Privacy,
+  Header, LiveStrip, Hero, Tiles, News, Families, Schools, Closing, SignUpBar, Footer, Privacy,
   AnalyticsToggle, ANALYTICS_PREF, setAnalyticsPref,
 } from "../src/home/sections/index.js";
 import { ToggleView } from "../src/home/sections/Footer.jsx";
@@ -33,7 +35,7 @@ const text = (el) => html(el).replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, 
 
 const everySection = () => [
   h(Header, {}), h(LiveStrip, { data: null }), h(Hero, {}), h(Tiles), h(News, { data: null }),
-  h(Families), h(Schools, { email: "hello@example.test" }), h(Footer),
+  h(Families), h(Schools, { email: "hello@example.test" }), h(Closing), h(SignUpBar), h(Footer),
 ];
 const page = () => everySection().map(html).join("\n");
 
@@ -50,24 +52,36 @@ group("A. Signed out: the page draws, and reaches for nothing signed-in");
   ok("no request path to a signed-in read", !/\/api\/read\/|\/api\/matches\//.test(all));
   ok("no section fetched while rendering", calls.length === 0, calls.join());
   ok("Log in goes to the app", /href="\/app"[^>]*>Log in</.test(html(h(Header, {}))) || /<a href="\/app"/.test(html(h(Header, {}))));
+  // Kameel, 28 Dec 2026: the page invites people to sign up.
+  const doorsOf = (/** @type {string} */ s) => [...s.matchAll(/href="([^"]*)"[^>]*data-testid="([^"]*)"|data-testid="([^"]*)"[^>]*href="([^"]*)"/g)].map((m) => `${m[2] ?? m[3]} ${m[1] ?? m[4]}`);
+  ok("Sign up is in the header beside Log in, and first of the hero's doors, saying what happens",
+    doorsOf(html(h(Header, {}))).includes("home-signup /app?door=signup") && doorsOf(html(h(Hero, { hasStrip: true })))[0] === "home-cta-signup /app?door=signup"
+    && /Sign up With Google, in about a minute\. No password to remember\./.test(text(h(Hero, {}))));
+  ok("...and again at the end of the page and in the phone's bar",
+    doorsOf(html(h(Closing))).join() === "home-closing-signup /app?door=signup" && doorsOf(html(h(SignUpBar))).join() === "home-bar-signup /app?door=signup");
+  ok("the bar shows once the hero's Sign up has gone, and not beside another Sign up or the footer",
+    barShows({ heroGone: true, inView: 0 }) && !barShows({ heroGone: true, inView: 1 }) && !barShows({ heroGone: false, inView: 0 }));
+  ok("a door is one of four, and anything else is no door",
+    doorIn("?door=signup") === "signup" && doorIn("?door=school&x=1") === "school" && doorIn("?door=admin") === null && doorIn("") === null);
   // EXPERIENCE_PASS §2.3: three doors in place of one "Log in", which stays in the header.
-  ok("the hero's doors are Score a match and My child plays, each saying what it gives, with the sign-in line",
-    /Score a match Sign in, then score on this phone/.test(text(h(Hero, {}))) && /My child plays Sign in, then ask your child's school/.test(text(h(Hero, {})))
-    && /href="\/app"[^>]*data-testid="home-cta-score"/.test(html(h(Hero, {}))) && /href="\/app\?door=parent"[^>]*data-testid="home-cta-child"/.test(html(h(Hero, {})))
+  ok("the hero's doors are Score a match and My child plays, each saying what it gives, with the sign-in line under them",
+    /Score a match Sign up, then score on this phone/.test(text(h(Hero, {}))) && /My child plays Sign up, then ask your child's school/.test(text(h(Hero, {})))
+    && /href="\/app\?door=score"[^>]*data-testid="home-cta-score"/.test(html(h(Hero, {}))) && /href="\/app\?door=parent"[^>]*data-testid="home-cta-child"/.test(html(h(Hero, {})))
     && /Sign in with Google, or with a code from your school office\./.test(text(h(Hero, {}))));
   ok("...and the hero no longer carries a Log in of its own (the header's stays)", !/Log in/.test(text(h(Hero, {}))) && /Log in/.test(text(h(Header, {}))));
   ok("no price: not 'free', no pricing promise", !/free|\bR ?\d|per month|pricing/i.test(all.replace(/data-[a-z-]+="[^"]*"/g, "")));
   ok("the hero's Watch a match is only offered when the strip is on the page",
     !/Watch a match/.test(text(h(Hero, {}))) && /Watch a match/.test(text(h(Hero, { hasStrip: true }))) && /href="#matches"/.test(html(h(Hero, { hasStrip: true }))));
   ok("the page is a quiet one without data: no strip, no news, no empty box", !/Live now|Today|No matches|>News</.test(text(h("div", null, h(LiveStrip, { data: null }), h(News, { data: null })))));
-  ok("the schools section is a mailto and collects nothing", /href="mailto:hello@example.test\?subject=/.test(html(h(Schools, { email: "hello@example.test" }))) && !/<form|<input|<textarea/.test(html(h(Schools, { email: "hello@example.test" }))));
-  ok("...and without an address it shows its words and no dead link", !/href=/.test(html(h(Schools, {}))) && /Bring SCRBRD to your school/.test(text(h(Schools, {}))));
+  ok("the schools section's button signs up and goes on to the ask", /href="\/app\?door=school"[^>]*data-testid="home-schools-signup"/.test(html(h(Schools, {}))));
+  ok("...its email is the quiet second, and it collects nothing", /href="mailto:hello@example.test\?subject=/.test(html(h(Schools, { email: "hello@example.test" }))) && !/<form|<input|<textarea/.test(html(h(Schools, { email: "hello@example.test" }))));
+  ok("...and without an address it shows its words and no dead link", !/mailto:|home-schools-mail/.test(html(h(Schools, {}))) && /Bring SCRBRD to your school/.test(text(h(Schools, {}))));
   ok("the families section links to /privacy", /href="\/privacy"/.test(html(h(Families))));
 }
 
 group("B. The copy describes what is built and names no gender");
 {
-  const words = [text(h(Hero, {})), text(h(Tiles)), text(h(Families)), text(h(Schools, {})), text(h(Privacy, {}))].join(" ");
+  const words = [text(h(Hero, {})), text(h(Tiles)), text(h(Families)), text(h(Schools, {})), text(h(Closing)), text(h(Privacy, {}))].join(" ");
   ok("no gendered word anywhere on the page", !/\b(he|she|his|hers?|him|boys?|girls?|men|women|male|female|mothers?|fathers?|sons?|daughters?)\b/i.test(words), words.match(/\b(he|she|his|hers?|him|boys?|girls?|men|women|male|female|mothers?|fathers?|sons?|daughters?)\b/i)?.[0]);
   ok("eight lead tiles and six also-lines", LEAD.length === 8 && ALSO.length === 6, `${LEAD.length}/${ALSO.length}`);
   ok("no 'AI commentary', no 'kit allocation', no brackets-and-leaderboards promise", !/\bAI\b|kit allocation|top performers|brackets and/i.test(words));
@@ -213,7 +227,7 @@ group("D. The analytics toggle writes the preference and starts nothing");
 
   const src = readFileSync(new URL("../src/home/sections/Footer.jsx", import.meta.url), "utf8");
   ok("the footer imports persist.js, never firebase", /from "\.\.\/\.\.\/lib\/persist\.js"/.test(src) && !/^\s*import[^\n]*firebase/m.test(src) && !/import\(/.test(src));
-  const every = ["Header", "Hero", "Tiles", "Families", "Schools", "LiveStrip", "News", "Footer", "Privacy", "shared"].map((n) => readFileSync(new URL(`../src/home/sections/${n}.jsx`, import.meta.url), "utf8")).join("\n");
+  const every = ["Header", "Hero", "Tiles", "Families", "Schools", "SignUp", "LiveStrip", "News", "Footer", "Privacy", "shared"].map((n) => readFileSync(new URL(`../src/home/sections/${n}.jsx`, import.meta.url), "utf8")).join("\n");
   ok("no section imports firebase, the API client, a session or a view", !/^\s*import[^\n]*(firebase|lib\/api|lib\/session|lib\/live|\/views\/|\/scorer\/|\/auth\/|\/shell\/)/m.test(every) && !/\bfetch\s*\(/.test(every));
   ok("the toggle component mounts with a fake store and reads nothing at render", (() => { html(h(AnalyticsToggle, { prefs: fake })); return reads.length === 0; })());
 }
