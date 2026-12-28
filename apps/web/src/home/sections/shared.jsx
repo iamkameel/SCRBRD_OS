@@ -70,13 +70,16 @@ const btn = () => ({
  * A link drawn as a button: `solid` is the one call to action, the default
  * the quieter one. `tone="night"` is the quiet one on the film, which is
  * night in both themes, so it does not take the theme's ink; `tone="lime"` is
- * the bright one there, as the hero's lead door is.
+ * the same with a lime edge and `tone="strong"` the quiet one with a blue edge:
+ * a Sign up where the screen already has its one filled button.
  */
 export function LinkButton({ href, solid, children, testId, rel, tone }) {
   const style = solid
     ? { ...btn(), background: T.light.action, border: "none", color: T.light.ink, boxShadow: `0 4px 20px ${clr(T.brand.blue, 0.4)}` }
     : tone === "lime"
-      ? { ...btn(), background: "#b9f227", border: "none", color: "#0b0f0a" }
+      ? { ...btn(), background: "rgba(5,8,13,0.62)", border: "1.5px solid #b9f227", color: "#b9f227" }
+    : tone === "strong"
+      ? { ...btn(), background: "transparent", border: `1.5px solid ${T.brand.blueText}`, color: T.brand.blueText }
     : tone === "night"
       ? { ...btn(), background: "rgba(5,8,13,0.5)", border: "1px solid rgba(255,255,255,0.32)", color: "#f4f6f3" }
       : { ...btn(), background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.secondary };

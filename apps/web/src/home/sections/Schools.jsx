@@ -28,7 +28,7 @@ export function Schools({ appHref = "/app", email }) {
         <p style={p}>{PILOT}</p>
         <p style={{ ...p, margin: `${T.space.md} 0 ${T.space.xl}` }}>{PROMISE}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
-          <LinkButton href={`${appHref}?door=school`} testId="home-schools-signup" solid>Sign up your school</LinkButton>
+          <LinkButton href={`${appHref}?door=school`} testId="home-schools-signup" tone="strong">Sign up your school</LinkButton>
           {href && <LinkButton href={href} testId="home-schools-mail">Write to us</LinkButton>}
         </div>
       </div>

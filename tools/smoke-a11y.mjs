@@ -569,7 +569,8 @@ const isoDatesShown = (page, root = null) => page.evaluate((root) => {
 
 /** Filled buttons per screen: one, unless a screen's walk says otherwise (and may only go down). */
 /** The pad's practice set-up (scorer/practice.jsx) is slice 21's: it keeps the two it has until that slice sets it up. */
-const FILLED_CEILING = { practiceteams: 2 };
+/** The home page's two (Kameel, 28 Dec 2026): the film's lead door, as it was, and Sign up in the header, which stays there as the page scrolls. */
+const FILLED_CEILING = { practiceteams: 2, landing: 2 };
 const FILLED_DEFAULT = 1;
 /** ISO dates drawn as text, per screen: none. */
 const ISO_CEILING = 0;
