@@ -57,6 +57,7 @@ export function JoinLink({ onLogin, onLeave }) {
   const token = tokenOf(window.location.pathname);
   /** @type {[any, Function]} */
   const [read, setRead] = useState(null);   // null = asking
+  const [asked, setAsked] = useState(0);    // Try again asks once more
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const googleOn = googleAvailable();
@@ -70,7 +71,9 @@ export function JoinLink({ onLogin, onLeave }) {
       if (r?.state === "live") keepToken(token);
     }).catch(() => { if (!off) setRead({ state: "unreachable", words: "Could not reach SCRBRD. Check your connection and try again." }); });
     return () => { off = true; };
-  }, [token]);
+  }, [token, asked]);
+
+  const again = () => { setRead(null); setAsked((n) => n + 1); };
 
   const leave = () => {
     try { window.history.replaceState(window.history.state, "", "/app"); } catch { /* the address stays */ }
@@ -133,7 +136,8 @@ export function JoinLink({ onLogin, onLeave }) {
             {dead && (
               <>
                 {rest && <p style={{ margin: "0 0 20px", fontFamily: FONT.body, fontSize: "16px", lineHeight: 1.5, color: T.content.primary }}>{rest}</p>}
-                <button type="button" className="pressBtn" onClick={leave} style={mainBtn()}>Go to SCRBRD</button>
+                {read.state === "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-again" onClick={again} style={{ ...mainBtn(), marginBottom: "2px" }}>Try again</button>}
+                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" ? { ...quietBtn(), width: "100%" } : mainBtn()}>Go to SCRBRD</button>
               </>
             )}
           </div>
