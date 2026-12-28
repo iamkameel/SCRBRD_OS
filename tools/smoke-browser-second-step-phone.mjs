@@ -159,7 +159,9 @@ async function floors(page, id, name) {
       if (/^(BUTTON|INPUT|SELECT|A)$/.test(x.tagName) && r.height < 43.5) out.push(`${x.tagName} ${Math.round(r.height)}px ${x.textContent.slice(0, 20)}`);
     }
     if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push("sideways scroll");
-    if (/passkey|credential|webauthn|2fa/i.test(el.textContent)) out.push("a technical word");
+    // The words, not the printed codes: those are drawn at random, and one can spell "2FA".
+    const said = /** @type {Element} */ (el.cloneNode(true)); said.querySelectorAll('[data-testid="phone-code"]').forEach((x) => x.remove());
+    if (/passkey|credential|webauthn|2fa/i.test(said.textContent)) out.push("a technical word");
     return out;
   }).catch((e) => [e.message]);
   ok(`${name}: 12px, 44px, no sideways scroll, plain words`, !bad.length, bad.join("; "));
