@@ -575,7 +575,10 @@ try {
     ok("...a 44px target", !!box && box.height >= 43.99 && box.width >= 43.99, JSON.stringify(box));
     const failed = await text(page);
     ok("...and nothing more than before: no score, no name", await tid(page, "public-match").count() === 0 && leaks(failed).length === 0
-       && failed.replace(/\s+/g, " ").trim() === "SCRBRD Log in Couldn't load this match. Retry See today's matches", failed);
+       && failed.replace(/\s+/g, " ").trim() === "Log in Couldn't load this match. Retry See today's matches"
+       // The name is the flip-board logo, a picture (ui/logo.jsx): the link says it, and the picture is there.
+       && await tid(page, "public-header-mark").getAttribute("aria-label") === "SCRBRD, home"
+       && await tid(page, "public-header-mark").locator("img").evaluate((i) => /** @type {HTMLImageElement} */ (i).naturalWidth > 0).catch(() => false), failed);
     const before = asked.length;
     failing = false;
     await tid(page, "public-retry").click({ timeout: 4000 }).catch(() => {});

@@ -1221,6 +1221,11 @@ try {
       const sum = await tid(b.page, "display-panel-summary").innerText().catch(() => "");
       ok(`${w}: ...the innings so far, its batters beside its bowlers, and the target as its line (${sum.replace(/\s+/g, " ").slice(0, 160)})`, /Hilton College 1XI\s+59\/2/.test(sum) && /need 60 to win/.test(sum)
          && (await b.page.locator('[data-testid="display-summary-batters"] li').count()) === 4 && (await b.page.locator('[data-testid="display-summary-bowlers"] li').count()) === 2 && leaks(sum).length === 0);
+      // The logo turning over (28 Dec 2026): the break's last page, inside the panel, with the score still on the Board above it.
+      ok(`${w}: then the logo, turning over to read SCRBRD, inside the panel and under the score`, await pageIs(b.page, "logo")
+         && await b.page.locator('[data-testid="display-panel-logo"] [role="img"][aria-label="SCRBRD"][data-turns="true"]').count() === 1
+         && (await tid(b.page, "display-total").innerText()).replace(/\s/g, "") === "59/2" && (await fits(b.page)).ok, JSON.stringify(await fits(b.page)));
+      if (SHOTS) { await sleep(1700); await b.page.screenshot({ path: `${SHOTS}/display-break-logo-${w}x${h}.png` }); }
       ok(`${w}: ...the break still holds, and its first page comes round again`, (await panelOf(b.page)) === "break" && await pageIs(b.page, "break"));
       ok(`${w}: no console errors (the break)`, b.errors.length === 0, b.errors.join(" | "));
       await b.ctx.close();

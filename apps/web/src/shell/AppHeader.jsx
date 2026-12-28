@@ -4,6 +4,7 @@ import { NAV_META, ROLES } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
 import { useNotifications } from "../lib/notifications.js";
 import { Icon } from "../ui/icons.jsx";
+import { Logo } from "../ui/logo.jsx";
 import { HeaderMenu, RoleOptions, headStyle, sheetStyle, useMenuKeys } from "./HeaderMenu.jsx";
 
 // Opened by a tap, so it is not in the first download (the entry chunk is held to a ceiling, tools/check-bundle.mjs).
@@ -77,8 +78,8 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
         {/* 1. The mark: the first screen. The rail carries it at 1366. */}
         {!wide && (
           <button type="button" onClick={() => onNav(home)} data-testid="header-mark" aria-label="SCRBRD, home" className="pressBtn os-hdr-mark"
-            style={{ ...quiet(false), flexShrink: 1, overflow: "hidden", padding: "0 2px", fontFamily: T.type.head, fontSize: "17px", fontWeight: 800, letterSpacing: "0.01em", color: T.content.primary }}>
-            <span className="os-hdr-mark-word" aria-hidden="true">SCRBRD</span>
+            style={{ ...quiet(false), flexShrink: 1, overflow: "hidden", padding: "0 2px" }}>
+            <span className="os-hdr-mark-word"><Logo height={24}/></span>
             {/* The rail's own small mark, on a phone zoomed to 200% (Sidebar.jsx, collapsed). */}
             <span className="os-hdr-mark-glyph" aria-hidden="true" style={{ width: "30px", height: "30px", borderRadius: D.md, background: D.gradMain, color: T.light.actionInk, alignItems: "center", justifyContent: "center", fontSize: "14px" }}><Icon name="bat"/></span>
           </button>

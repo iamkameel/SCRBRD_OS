@@ -5,6 +5,7 @@ import { Btn, GS, Glass, Lbl } from "./ui.jsx";
 import { savedWords, lineUp } from "../lib/practice.js";
 import { NEXT_WORDS, backWords, demoCfg, firstIndex, rosterSquad, stepLine } from "../lib/matchSetup.js";
 import { Icon } from "../ui/icons.jsx";
+import { Logo } from "../ui/logo.jsx";
 import { OpenersStep, SetupSteps, SetupToss, WhatToRecord, setupStyles } from "./matchSetup.jsx";
 import { ExitBar } from "./pad.jsx";
 import { SquadEditor, sideReady } from "./practice.jsx";
@@ -79,7 +80,7 @@ const fieldStyle = () => ({
 const pickStyle = (on) => ({
   minHeight: "44px", minWidth: "56px", padding: `0 ${T.space.md}`, borderRadius: T.radius.pill, cursor: "pointer",
   fontFamily: T.type.body, fontSize: "16px", fontWeight: on ? 700 : 500, color: T.content.primary,
-  background: on ? T.surface.overlay : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.strong}`,
+  background: on ? T.light.chosen : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.light.chosenEdge : T.line.strong}`,
 });
 const DEMO_OVERS = [10, 20, 40, 50];
 const S = setupStyles;
@@ -133,9 +134,7 @@ function SetupScreen({onStart,practice=null,exit=null}){
       <GS/>
       {step===0&&(
         <div style={{textAlign:"center",marginBottom:"20px"}}>
-          <div style={{fontFamily:D.head,fontSize:"clamp(32px,7vw,60px)",fontWeight:800,letterSpacing:"0.04em",
-            background:T.light.cobalt,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
-            backgroundClip:"text",lineHeight:1,marginBottom:"4px"}}>SCRBRD</div>
+          <div style={{display:"flex",justifyContent:"center",marginBottom:"8px"}}><Logo height={40} alt="SCRBRD"/></div>
           <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:400,color:D.textMuted,
             letterSpacing:"0.2em",textTransform:"uppercase"}}>Cricket Match Centre</div>
         </div>

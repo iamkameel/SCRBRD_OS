@@ -5,6 +5,7 @@ import { areasPanel, bowlingPanel, breakPanel, fallOfWicket, overRows, partnersh
 import { wormOf } from "../lib/chartSeries.js";
 import { Worm } from "../ui/charts/worm.jsx";
 import { SourcedPlain, ballsLine } from "../ui/sourced.jsx";
+import { FlipLogo } from "../ui/flipLogo.jsx";
 
 /**
  * The ground display's panels (SCRBRD-133 §2.2): 1 the worm with the par
@@ -340,6 +341,15 @@ function PreToss({ match }) {
   );
 }
 
+/** The logo, turning over: a page of the break and of the wait before the match, never while a ball may be bowled. */
+function LogoPage() {
+  return (
+    <section data-testid="display-panel-logo" style={{ height: "100%", placeContent: "center", placeItems: "center" }}>
+      <FlipLogo width="84vmin"/>
+    </section>
+  );
+}
+
 /**
  * One panel, by id. A hold with several pages (the innings break, the
  * result) is given the page that is up (`page`, data.js holdPages()).
@@ -348,6 +358,7 @@ function PreToss({ match }) {
  */
 export function DisplayPanel({ panel, page = null, match, played, inn, index, events, fold, result, commentary, par = null, sectors = null, state = null }) {
   if (page === "summary") return <Summary match={match} played={played} words={panel === "result" ? result : null} state={state}/>;
+  if (page === "logo") return <LogoPage/>;
   if (page === "areas") return <Areas match={match} played={played} sectors={sectors}/>;
   switch (panel) {
     case "worm": return <WormPanel match={match} played={played} index={index} events={events} report={par}/>;

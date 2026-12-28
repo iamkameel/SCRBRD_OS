@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { T } from "../design/tokens.js";
+import { Logo } from "../ui/logo.jsx";
 
 /**
  * THE PUBLIC SHELL (redesign slice 14, DESIGN_DIRECTION §2.1 "Public pages",
@@ -29,7 +30,7 @@ export function PublicHeader() {
     <header data-testid="public-header" style={{ borderBottom: `1px solid ${T.line.subtle}`, background: T.surface.canvas }}>
       <div style={{ maxWidth: "960px", margin: "0 auto", padding: `0 ${T.space.md}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md }}>
         <a href="/" data-testid="public-header-mark" aria-label="SCRBRD, home" className="pressBtn"
-          style={{ ...linkBox(), fontFamily: T.type.head, fontSize: "18px", fontWeight: 800, color: T.content.primary, letterSpacing: "0.01em" }}>SCRBRD</a>
+          style={linkBox()}><Logo height={26}/></a>
         <a href="/app" data-testid="public-header-login" rel="nofollow" className="pressBtn"
           style={{ ...linkBox(), padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, color: T.content.primary, fontSize: "14px", fontWeight: 600 }}>Log in</a>
       </div>
