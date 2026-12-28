@@ -40,6 +40,30 @@ do the thing, the tests passed, and no screen had the button.
   test had asked. So a walk also makes the likely mistake on purpose, and puts it
   right from the screen it happened on, in every way of scoring.
 
+## Premium for everybody
+
+Kameel, 2026-12-28: "I want us to always remember, I know a lot of kids will be
+using this app, but we want it to feel premium for everybody. I never want to
+ever feel like I'm giving someone something cheap. Even if it is something that
+we're giving them at a freemium or affordable rate, whatever we build and
+whatever we present must always work phenomenally and look beautiful."
+
+Every brief carries this, and every review holds work to it:
+
+- **One finish for everyone.** A free or affordable school may be given fewer
+  things. It is never given rougher ones: same type, colour, pictures, movement,
+  care and speed.
+- **Every role, and the plain screens too.** The scorer's, the groundsman's and
+  the driver's are as considered as the coach's; so are an empty page, an error,
+  a wait and an invite.
+- **Made for children is not childish.** No talking down, no clutter, and no
+  trick to keep a child on the screen.
+- **It works phenomenally on the phone they have:** quick to open on a weak
+  signal, right at 320 wide, by night and in full sun.
+- **"Good enough for now" is a fault.** Squashed, cut off, misaligned or
+  off-colour is fixed before Kameel is shown it. Look at the real screen as the
+  person it is for, and ask: would I be proud to hand them this?
+
 ## Finish what is started, and ship what is ready
 
 Kameel, 2026-12-25: "Remember to always finish what you've started first", and
@@ -116,6 +140,8 @@ hand".
   - 28 Dec ("All users should have a bespoke newsfeed", and "Yes" to Fable): a
     newsfeed for every role, from what that person may already read; from the
     reset on Wednesday 30 December
+  - 28 Dec ("Let's give fable a run out in the middle"): the little details, one
+    language for the app's small movements and its pictures
 - **The output is a design document** for Kameel's review. Opus builds from it.
   Fable does not build, run tests, write screens or search.
 - **One Fable agent at a time,** early in a usage window, with nothing else heavy
