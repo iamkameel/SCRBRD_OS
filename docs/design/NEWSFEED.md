@@ -25,6 +25,7 @@ All names in this document are invented.
 | **N10** | **A quiet day says what is true:** the last thing that happened and the next thing that will. No filler, no tips, no invented story. With nothing at all, one sentence says so. |
 | **N11** | **Everybody has one,** including a person with no school, a person with no `news.read`, and the platform's own people. Nobody's first screen is without it. |
 | **N12** | **"Mine" comes from who you are, not from what you chose.** A parent's child, a coach's side, a person's school: the assignment is the follow. There is no follow button, and nobody can follow a child (§7). |
+| **N13** | **Photographs of players are allowed on a post, under Kameel's rule of 28 Dec** (§10): one tagged person without the photograph yes, and the picture is refused whole. It is the last slice, after the pilot, and the feed is complete without it. |
 
 **The shape in five lines.**
 
@@ -333,7 +334,7 @@ Every slice is Opus's: it is shared UI, and from slice 2 it draws children's dat
 | **4** | **The days and the door.** The block under the scorer's Today, the driver's trips and the groundskeeper's grounds (lanes T and G), and lane O on the no-school screen | a scorer, a driver, ground staff, a person with no school | each day screen's own reads; the public home page's cards | Ground staff sign in on a wet Thursday: grounds first, then "Rain likely Sat from 14:00" and the week's matches. A driver with no trips sees his quiet line and the school's last post. A person with no school sees his request, the form, then "From schools on SCRBRD" |
 | **5** | **Quiet days, richer** (after Kameel, question 5): gathered by match, one figure, on this day | everybody | the same reads. If `matches` does not reach back a year or carry totals, the line is not drawn; no read is added | A coach in the holidays sees "On this day last year…" with its source line, and one match's result and report as one item |
 | **6** | **Only if asked:** "New" kept per person across devices, and choosing among what is already mine. A table (a person, a time; a person, a side) and so a migration | — | — | — |
-| **Last** | **Photographs on a post** (§10). Not before the pilot ends, counsel's answers and the information officer's signature | — | new schema, §10.8 | §10.8 |
+| **Last** | **Photographs on a post** (§10). Not before the pilot ends, counsel's answers and the information officer's signature | — | new schema, §10.6 | §10.6 |
 
 Opus traces two things before slice 1, because the mapper could not: what the `news` read returns to a platform role with no school, and what `useLive` keeps when the signal is lost. And before slice 3: that the family and pupil shells admit the News route, which their bars leave out.
 
@@ -392,6 +393,7 @@ Kameel sent Cricinfo's desktop home page, its live scores page and its news page
 | Their idea | Here |
 |---|---|
 | **A match's state in a word, then one sentence** ("RESULT · India won by 17 runs"; "Match starts in 2 hrs 39 mins") | Every match item starts with its state in a word: PLAYING NOW, RESULT, PROVISIONAL, SAT 9 JAN, MOVED, CALLED OFF. Then the one sentence. The word is text, 12px or more, and is never colour alone |
+| **A match's block changes with its state** (their finished match's block turns to the result and short lines about it) | One item per match, and it changes: before, the date and where (with the answers so far, where held); while play is on, "PLAYING NOW" and the door to the Board, with no score; over, the result, then the report and an honour under it (slice 5), and the team photograph once §10 allows one |
 | **A headline and one sentence: enough without opening it** | Already the item's shape (§5.2). A reader who opens nothing has still been told |
 | **Only the doors that exist** (a finished match offers Report and Scorecard; one not covered offers neither) | An item is a door only where its home exists and this reader's menu reaches it, as `lib/noticeList.js` `subjectLink()` already rules for notices. Otherwise it is a sentence and no tap |
 | **"Updated 9 hrs ago" on an item that changed** | A result item whose match was corrected says "Updated 18:42": the time and nothing else, which is GA-I36 D9's rule for parents and the public. Who asked and why stay on the match page for those who may read them. Drawn only where the read carries the time; no read is added for it |
@@ -414,7 +416,7 @@ Kameel sent Cricinfo's desktop home page, its live scores page and its news page
 
 ## 8 · Questions for Kameel
 
-Six on the feed. Each has a recommendation and what follows from the other answer. The questions on photographs are in §10.9, apart, because nothing in slices 1 to 5 waits on them.
+Six on the feed. Each has a recommendation and what follows from the other answer. The questions on photographs are in §10.7, apart, because nothing in slices 1 to 5 waits on them.
 
 1. **Should what needs you also be shown inside the feed?** Your table gave the owner "what needs them" and the coach "availability". **Recommend: no.** It stays first on the screen, above the feed, where it is now, and the coach's item carries only the count of answers. *If you say yes:* the feed's first line becomes "2 things need you ›", a door with the same figure To resolve shows, and a parent's block opens with her action list's line. It costs a second place that can disagree with the first.
 2. **"From SCRBRD" to every school: releases and notices from you.** Today nobody can post to all schools; the tiers are side, school and league. **Recommend: not now.** The platform's people see "Shipped" from the roadmap, and schools hear from you as they do today. *If you want it now:* one migration, for Opus, adds a platform tier to posts and a capability to publish at it, with the owner as its only holder.
@@ -431,3 +433,116 @@ Six on the feed. Each has a recommendation and what follows from the other answe
 - **A4.** `selfaccess` alone, `enquiry` and `unionselector` get lane O and the quiet sentence. Their thin first screens are older gaps the mapper listed; this design does not close them.
 - **Not settled:** what "stopped work" is beyond a field that can't be played on (§2.2); what the `news` read sends a platform role; whether posts and honour notices carry their match (slice 5 depends on it); whether the `matches` read reaches back a year.
 - **Outside this design, for the lead:** the mapper found that a reader who reaches To resolve loses Today's doors (the report door, the boards door) though he holds what they need. That is why a director of sport has no "Write today's report". It is not the feed's to fix, and lane R makes the gap easier to see.
+
+---
+
+## 10 · Photographs on a post (the last slice; the feed is complete without it)
+
+### 10.0 The decision, and when
+
+Kameel, 28 Dec 2026, word for word: **"allow photos of players. reject photo's tagged with anyone that doesn't have public privacy settings"**.
+
+This overrides this design's "no photograph" for posts. It does not change the timing already decided on 20 Nov (`docs/design/PUBLIC_PHOTO.md`; `docs/policy/PUBLIC_DATA.md` A8 and its 20 Nov note): **nothing is built before the pilot ends, counsel answers, and the information officer re-signs.** That stands unless Kameel says otherwise (question P1). Until then every post keeps its drawn cover.
+
+A news photograph is a new thing. The picture decided on 20 Nov is one posed portrait of one boy, never with another person, never a team photo, never on a news post. A news photograph is several boys, taken in play. So it has its own rule, its own yes and its own check, and it borrows the portrait design's machinery wherever that fits.
+
+### 10.1 The rule, decided at the server
+
+- A picture is attached to a post with a **tag for every person in it**.
+- The server asks one question, in one function, of every tag: does this person hold the photograph yes (§10.3) for this reader's surface, today?
+- **One tagged person without it, and the picture is refused, whole.** Nothing is cropped, blurred or covered to make it pass. A covered face singles out the one boy the rule exists to protect.
+- The question is asked when the picture is attached **and again every time it is served**. So the rule is judged on the day served, as the public name is.
+- **The uploader is told one sentence:** "This picture can't be used. Not everyone in it has agreed to photographs." Not who. Not how many. The same sentence whether the cause is a parent's no, a question nobody has answered yet, the boy's own no, a yes that ran out, or a safeguarding mark.
+- **Nobody can find the boy by trying again.** A refused file is remembered by its hash and stays refused whatever tags it comes back with. Refusals are counted per uploader and shown to the second checker and the DSO, so someone removing a tag at a time is seen. A person can still re-take a picture without one boy. §10.4 closes that for a team photograph, and the checker's list closes it elsewhere.
+
+### 10.2 The hole: a child who is in the picture and not tagged
+
+The rule as given checks tags. A child nobody tagged passes it. Three locks close this, and all three are people, not software:
+
+1. **The uploader says so.** He enters how many people can be seen, and the tags must add up to that number. He ticks "Everyone who can be recognised in this picture is tagged." Without both, nothing is sent.
+2. **A second member of staff looks before it shows.** Never the uploader. He holds `player.photo.review`, the capability the portrait design already names. His list is fixed: the count is right; everyone recognisable is tagged; nobody recognisable is in the background (a sibling on the boundary, a spectator); no name on clothing; nothing that says where a child lives; nobody was moved out of the picture to make it pass. Any "no" rejects, with a fixed reason and no free text.
+3. **Anyone signed in who sees it can stop it.** "Someone in this picture isn't tagged" hides the picture at once, for everyone, until the checker looks again. A concern hides before anyone decides.
+
+**No face recognition, ever,** to find an untagged face or for any other purpose. No picture goes to a model or an outside processor. A person looks.
+
+### 10.3 Which yes
+
+Not the public-name yes. Families who gave it were promised "never a photo", so it cannot be read as a yes to one. Not the portrait's yes either: that is a yes to one exact picture.
+
+A news photograph needs **its own question, in its own words**, as a standing setting, because nobody can ask twelve families about every picture:
+
+> "Photographs of Rohan playing cricket may appear with his school's news on SCRBRD. Each time, you will be shown the picture before it appears, and you can stop it."
+
+- **Two switches, never one:** for people signed in at his school; and for the public page. The second cannot be on without the first.
+- **Every guardian linked to him**, and **his own agreement from twelve**, as the portrait design decided. One no from any of them wins.
+- It ends on 31 December each year, and SCRBRD asks again by itself.
+- A guardian's terms must first be at a version that no longer says "never a photo" (the portrait design's §3.2).
+- **Shown before it appears.** Each guardian of each tagged boy, and the boy from twelve, gets a notice to them alone: "A picture with Rohan in it is due to appear on Thursday · See it". One tap stops that picture. Signed in, the wait is 48 hours. For the public page it is the portrait design's seven days, with the DSO's list (question P2).
+- A standing yes to pictures not yet taken is weaker than a yes to one picture. Whether it is consent in law for a child is counsel's (C1).
+
+### 10.4 The hard cases
+
+**The team photograph.** Twelve boys, and one family's no refuses the picture.
+
+- The school is told the one sentence and nothing more: "The 1st XI's team photograph can't be used. Not everyone in it has agreed to photographs."
+- **No boy is left out of a photograph to make it pass.** A picture attached as a team photograph is checked against that match's team sheet: it must tag everyone on the sheet. A "team photograph" of eleven from a sheet of twelve is refused as incomplete. The checker's list asks it again in words.
+- **Nobody works out which boy it was**, as far as software can help: one sentence for every cause; no count; the refused file cannot be re-tried; the boy's own no is told to nobody at the school; and the DSO can switch photographs off for a whole side or age group with no reason given, so a side with a child who must not be found never has a picture refused "because of" anyone.
+- What software cannot stop: families talking. If eleven families say they agreed, the twelfth is known. That is said to Kameel plainly, and it is the strongest reason for the 48 hours in which a family stops a picture quietly, before anyone has seen it appear.
+- At first most team photographs will be refused, because most sides will have a family that has not answered yet. That is the rule working. SCRBRD asks those families by itself; nobody at the school is given a list to chase.
+
+**Boys of the other school.** We hold no yes from their families, and our staff may not look up their names to tag them. So: no boy of another school who can be recognised. The checker rejects it. If both schools are on SCRBRD, a later version could let each school's office tag its own boys; not now (question P4; counsel C4).
+
+**Staff and adults.** Tagged like anyone, each with his own yes in his own Settings. An umpire and a scorer too. An adult under a safeguarding suspension is refused with the same one sentence.
+
+**A boy who objects himself.** From twelve: "No pictures of me" on Me → Privacy. It wins over every guardian. Nobody at the school is told he did it. Under twelve, he tells a parent, a teacher or the office, and the office records it on his word.
+
+**A yes withdrawn later.** The picture goes from every place it stood, signed in and public, on old posts too, at the next request. The post stays, whole in words, with its drawn cover back. There is no "picture removed" mark, so a post that lost its picture looks like one that never had one. The file is hidden at once and deleted after 30 days. A copy someone saved is beyond reach, and the question says so before the yes.
+
+**A boy who turns 18.** His parents' yes for him ends on his birthday; only his own counts from then. SCRBRD asks him 30 days before, so pictures do not vanish for want of asking. This sits with the design of what re-dating a boy changes.
+
+**A boy who leaves.** His yes ends. A picture with him in it goes. Because of this and the yearly end, **a picture lives sixty days with its post and is then deleted** (question P5). The feed is not an album.
+
+**A child whose face must never appear.** The never-public mark and the DSO's photo hold refuse every picture he is tagged in, in the same words as any refusal. The greater danger is this child untagged: that is why a second person looks, why the DSO sees every picture due on the public page, and why the DSO can switch a side's photographs off.
+
+### 10.5 Two readers, and where a picture never goes
+
+| | Signed in | The public page |
+|---|---|---|
+| Who sees it | only readers the post's own policy admits (the side, the school) | anyone, and it can be copied for ever |
+| The yes it needs | the first switch, from everyone tagged | both switches, from everyone tagged |
+| Before it shows | 48 hours; the second checker | seven days; the second checker; the DSO's list; and the post's own approval for the home page (SCRBRD-142) |
+| How it is served | by the API, under the post's policy, never cached, at an address that changes each day | the same, and never as a link preview, never indexed |
+
+- **Only side and school posts** carry a picture. A league post reaches other schools, so it carries none.
+- **Never on a live surface:** not the Board, the Match Centre while play is on, the ground display, the stream, or the first-screen News block, which stays words. A match's picture cannot show until that match is complete.
+- **Tags are never shown.** They exist for the check. A caption is the author's words, and on the public page it may name a boy only as the public name rule already allows.
+- **The file is cleaned.** The browser re-draws it, the server strips it again: no place, no time, no device, no owner.
+
+### 10.6 The slice, and its walk
+
+Opus, after the dates in §10.0, with a red-team of its migration before it ships. New: a table of post photographs (file hash, state, uploader, checker, the number declared), a table of tags, a table of photograph settings (who gave it, for whom, which switch, which wording, when it ends), one function that answers "may this picture be served to this surface today", and one route that serves it. `player.photo.review` is reused. Nothing in slices 1 to 6 changes.
+
+The walk, at 390 from signing in: a media officer attaches a picture to a report, tags eleven, enters eleven, ticks the box, and reads "Waiting for a second person". The office checks it. A parent gets the notice, sees the picture, and stops it. The picture never appears. The media officer reads the one sentence and learns nothing more. Then: a team photograph one short of the sheet is refused as incomplete; a withdrawn yes takes a picture off an old post on the public page at the next request; and a boy under a mark, tagged, is refused in the same words as a boy whose family has not answered.
+
+### 10.7 Questions on photographs
+
+**For Kameel:**
+
+| # | Question | Recommendation | If you say otherwise |
+|---|---|---|---|
+| **P1** | Does the 20 Nov timing stand for news photographs: after the pilot, after counsel, after the information officer re-signs? | **Yes.** The pilot gains little from pictures and carries all their risk | Built dark during the pilot, signed-in only, switched on by you. Still nothing public before counsel |
+| **P2** | A standing yes with "shown before it appears, and you can stop it", 48 hours signed in and seven days public? | **Yes.** A yes per picture from twelve families would mean no pictures at all | A yes per picture: honest, and in practice only solo pictures ever pass |
+| **P3** | A team photograph is refused whole on one no, and a team photograph must hold the whole sheet. Most will be refused at first. | **Yes.** Any other way points at the boy | There is no honest middle: covering a face, or leaving him out, is what the rule is there to prevent |
+| **P4** | No recognisable boy of another school, for now? | **Yes** | Each school tags its own boys: a second design, and counsel first |
+| **P5** | A picture lives sixty days with its post, then is deleted? | **Yes.** It ends the questions about leavers and old yeses | Kept to 31 December, when every yes ends anyway |
+| **P6** | Signed-in first, the public page later with the portrait? | **Yes** | Both at once, and the public route waits for counsel regardless |
+
+**For counsel** (marked; not Kameel's to answer alone):
+
+- **C1.** Is a standing yes to photographs not yet taken consent for a child under sections 11 and 35, when each picture is shown first and can be stopped?
+- **C2.** A recognisable person in the background who is not tagged: who answers for it, and is "a second person looked" enough?
+- **C3.** The earlier promise, "never a photo, whatever anyone agrees": the portrait design's question 5, now for news photographs too.
+- **C4.** Children of another school, whose families have no agreement with this school.
+- **C5.** Special personal information in a face, and whether an action photograph can show health (a boy hurt on the field). Until answered: no picture of a boy who is hurt or being treated, on the checker's list.
+- **C6.** CSA's Annexure C: does it ask a signed form from the child for a match photograph?
+- **C7.** Keeping the hash of a refused picture so it cannot be re-tried: for how long?
