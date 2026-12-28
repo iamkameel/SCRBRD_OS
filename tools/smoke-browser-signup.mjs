@@ -323,7 +323,7 @@ try {
     await again(); await tid(P, "who-coach").click({ timeout: 4000 });
     ok("I coach or work at a school: the join form, and nothing chosen for them", (await tid(P, "who-now").innerText()).includes("I work at the school") && (await P.locator('[data-testid^="join-kind-"][aria-pressed="true"]').count()) === 0);
     await again(); await tid(P, "who-score").click({ timeout: 4000 }); await P.waitForTimeout(200);
-    ok("I score or umpire: a match on this phone, just under", (await focused()) === "who-title" && /ask the school's office to add you/.test(await tid(P, "who-now").innerText()));
+    ok("I score or umpire: told to start a match on this phone, just above", (await focused()) === "who-title" && /ask the school's office to add you/.test(await tid(P, "who-now").innerText()));
     await again(); await tid(P, "who-follow").click({ timeout: 4000 });
     await P.locator('[data-testid^="join-school-"][aria-pressed]').first().click({ timeout: 4000 }).catch(() => {});
     ok("I just want to follow: a school's Follow, with nothing asked of the school", (await tid(P, "join-kind-follower").getAttribute("aria-pressed")) === "true" && (await tid(P, "join-follow").count()) === 1);

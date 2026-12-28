@@ -559,6 +559,9 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // The note, where "Not in the list?" opens it; for somebody who runs a school's cricket, straight under his answer.
   const note = askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>;
 
+  // One question for somebody with nothing yet. A team link's arrival has said already.
+  const question = !invite?.token && !reading && (who || !sentSome) && <WhoAreYou who={who} sent={sentSome} onChoose={choose}/>;
+
   // A withdraw that did not happen is said in words, above the list, because a
   // request that was answered first leaves the pending row (and its words) behind.
   const [withdrawProblem, setWithdrawProblem] = useState("");
@@ -617,9 +620,8 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
         <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>
 
-        {/* One question for somebody with nothing yet. A team link's arrival has said already. */}
-        {!invite?.token && !reading && (who || !sentSome) && <WhoAreYou who={who} sent={sentSome} onChoose={choose}/>}
-        {who === "school" && note}
+        {/* For somebody who runs a school's cricket: his answer and the note lead. */}
+        {who === "school" && <>{question}{note}</>}
 
         {/* §2.2, Q8: Followed schools first while one of them is live, or a link's question waits. */}
         {(followed.live || followed.ask) && <FollowedSchools followed={followed} lead onAskView={askView} viewAsk={viewAsk}/>}
@@ -630,6 +632,9 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
             <ScoringBlock onOpenPad={onOpenPad} onJoin={() => setAskJoin((n) => n + 1)}/>
           </Suspense>
         )}
+
+        {/* "Who are you?" under Start a match, which stays in the first screenful (§2.5 step 3). */}
+        {who !== "school" && question}
 
         {/* ...and after Now otherwise (§2.2). */}
         {!(followed.live || followed.ask) && <FollowedSchools followed={followed} onAskView={askView} viewAsk={viewAsk}/>}

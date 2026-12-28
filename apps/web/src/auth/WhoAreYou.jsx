@@ -33,7 +33,7 @@ export const WHO = Object.freeze([
   { id: "coach", title: "I coach or work at a school", next: "Ask your school to let you in. If the office has listed you, you are in at once.",
     now: "Pick your school below, then \"I work at the school\". If the office has not listed you, someone there answers here." },
   { id: "score", title: "I score or umpire", next: "Score a match on this phone now. If you umpire, the school adds you.",
-    now: "Start a match below. To score for a school, ask to join it further down. If you umpire, ask the school's office to add you." },
+    now: "Start a match above. To score for a school, ask to join it further down. If you umpire, ask the school's office to add you." },
   { id: "school", title: "I run a school's cricket", next: "Tell SCRBRD your school's name and town. A person reads every request.",
     now: "Tell SCRBRD about your school below. The answer shows on this page, under Your requests. No message is sent, so look here again." },
   { id: "follow", title: "I just want to follow", next: "Pick a school and see its public scores, fixtures and results.",
