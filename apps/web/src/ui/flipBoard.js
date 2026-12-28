@@ -24,31 +24,33 @@ export const FLIP_MS = Object.freeze({ turn: 150, gap: 95, blank: 350 });
 /** From the first paint to the last tile at rest. @param {number} [blank] */
 export const flipLasts = (blank = FLIP_MS.blank) => Math.round(blank + 5 * FLIP_MS.gap + 2 * FLIP_MS.turn + FLIP_MS.turn * 0.55 + FLIP_MS.turn * 1.9);
 
-const DEFS = `<svg class="fb-defs" width="0" height="0" aria-hidden="true"><defs>`
-  + `<linearGradient id="fb-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f1f1f"/><stop offset=".5" stop-color="#303030"/><stop offset=".505" stop-color="#383836"/><stop offset="1" stop-color="#2c2c2a"/></linearGradient>`
-  + `<linearGradient id="fb-pin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b8b8b"/><stop offset=".25" stop-color="#4c4c4c"/><stop offset="1" stop-color="#161616"/></linearGradient>`
-  + `<symbol id="fb-0" viewBox="0 0 254 314"><path fill="#050505" d="M0 0H254V314H0Z"/><rect x="6" y="10" width="236" height="296" rx="14" fill="url(#fb-face)" stroke="#000" stroke-width="4"/><rect x="10" y="14" width="228" height="288" rx="11" fill="none" stroke="#5a5a58" stroke-width="1.5" opacity=".65"/></symbol>`
-  + Object.entries(LETTERS).map(([c, [x, d]]) => `<symbol id="fb-${c}" viewBox="0 0 254 314"><use href="#fb-0"/><path transform="translate(${x} 0)" fill="#e8e8e5" fill-rule="evenodd" d="${d}"/></symbol>`).join("")
-  + `<symbol id="fb-pins" viewBox="0 0 254 314"><path d="M8 157.5H240" stroke="#0a0a0a" stroke-width="4"/><g fill="url(#fb-pin)" stroke="#000" stroke-width="3"><path d="M9 126H35V194H9ZM213 126H239V194H213Z"/></g></symbol></defs></svg>`;
-const tile = (/** @type {string} */ c) => `<svg aria-hidden="true"><use href="#fb-${c || "0"}"/></svg>`;
+const defs = (/** @type {string} */ id) => `<svg class="fb-defs" width="0" height="0" aria-hidden="true"><defs>`
+  + `<linearGradient id="${id}-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f1f1f"/><stop offset=".5" stop-color="#303030"/><stop offset=".505" stop-color="#383836"/><stop offset="1" stop-color="#2c2c2a"/></linearGradient>`
+  + `<linearGradient id="${id}-pin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b8b8b"/><stop offset=".25" stop-color="#4c4c4c"/><stop offset="1" stop-color="#161616"/></linearGradient>`
+  + `<symbol id="${id}-0" viewBox="0 0 254 314"><path fill="#050505" d="M0 0H254V314H0Z"/><rect x="6" y="10" width="236" height="296" rx="14" fill="url(#${id}-face)" stroke="#000" stroke-width="4"/><rect x="10" y="14" width="228" height="288" rx="11" fill="none" stroke="#5a5a58" stroke-width="1.5" opacity=".65"/></symbol>`
+  + Object.entries(LETTERS).map(([c, [x, d]]) => `<symbol id="${id}-${c}" viewBox="0 0 254 314"><use href="#${id}-0"/><path transform="translate(${x} 0)" fill="#e8e8e5" fill-rule="evenodd" d="${d}"/></symbol>`).join("")
+  + `<symbol id="${id}-pins" viewBox="0 0 254 314"><path d="M8 157.5H240" stroke="#0a0a0a" stroke-width="4"/><g fill="url(#${id}-pin)" stroke="#000" stroke-width="3"><path d="M9 126H35V194H9ZM213 126H239V194H213Z"/></g></symbol></defs></svg>`;
+const tile = (/** @type {string} */ id, /** @type {string} */ c) => `<svg aria-hidden="true"><use href="#${id}-${c || "0"}"/></svg>`;
 
 /**
  * The board's insides, for an element with the class "fb" that says its own name (role="img").
- * @param {{ still?: boolean, blank?: number }} [o]  `still`: at rest, nothing turning. `blank`: how long it stands blank first.
+ * @param {{ still?: boolean, blank?: number, id?: string }} [o]  `still`: at rest, nothing turning. `blank`: how long it
+ *   stands blank first. `id`: what its shapes are named by. The opening screen has its own, because it stays in the page
+ *   hidden, and a browser may not draw a shape borrowed from something hidden.
  */
-export function flipTiles({ still = false, blank = FLIP_MS.blank } = {}) {
+export function flipTiles({ still = false, blank = FLIP_MS.blank, id = "fb" } = {}) {
   const { turn, gap } = FLIP_MS;
-  return DEFS + [...WORD].map((letter, i) => {
+  return defs(id) + [...WORD].map((letter, i) => {
     const seen = still ? [letter] : ["", ...PAST[i], letter], last = seen.length - 1, start = blank + i * gap;
     let halves = "";
     // The tops lie one on another, the first uppermost: each falls in its turn and shows the next.
-    for (let k = last; k >= 0; k--) halves += `<span class="fb-t"${k < last ? ` style="animation:fb-fall ${turn}ms ${start + k * turn}ms cubic-bezier(.55,.06,.9,.5) both"` : ""}>${tile(seen[k])}</span>`;
+    for (let k = last; k >= 0; k--) halves += `<span class="fb-t"${k < last ? ` style="animation:fb-fall ${turn}ms ${start + k * turn}ms cubic-bezier(.55,.06,.9,.5) both"` : ""}>${tile(id, seen[k])}</span>`;
     // The bottoms come down over the one before; the last of them lands, and settles.
     for (let k = 0; k <= last; k++) {
       const how = k === last ? `fb-land ${Math.round(turn * 1.9)}ms` : `fb-down ${turn}ms`;
-      halves += `<span class="fb-b"${k ? ` style="animation:${how} ${Math.round(start + (k - 1) * turn + turn * 0.55)}ms ${k === last ? "linear" : "ease-out"} both"` : ""}>${tile(seen[k])}</span>`;
+      halves += `<span class="fb-b"${k ? ` style="animation:${how} ${Math.round(start + (k - 1) * turn + turn * 0.55)}ms ${k === last ? "linear" : "ease-out"} both"` : ""}>${tile(id, seen[k])}</span>`;
     }
-    return `<span class="fb-1">${halves}<svg class="fb-p" aria-hidden="true"><use href="#fb-pins"/></svg></span>`;
+    return `<span class="fb-1">${halves}<svg class="fb-p" aria-hidden="true"><use href="#${id}-pins"/></svg></span>`;
   }).join("");
 }
 
@@ -79,4 +81,4 @@ export const openingScreen = () => `<style>${FLIP_CSS}
 #root:not(:empty)~#opening{display:none}
 @keyframes opening{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){#opening{animation-duration:1ms}}</style>
-<div id="opening"><span class="fb" role="img" aria-label="SCRBRD" style="--fb-w:min(72vw,320px)">${flipTiles({ blank: OPENING_AFTER_MS + 300 })}</span></div>`;
+<div id="opening"><span class="fb" role="img" aria-label="SCRBRD" style="--fb-w:min(72vw,320px)">${flipTiles({ blank: OPENING_AFTER_MS + 300, id: "fo" })}</span></div>`;
