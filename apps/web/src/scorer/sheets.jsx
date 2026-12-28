@@ -1361,7 +1361,7 @@ function Innings2Sheet({target,teamName,overs,cutFrom=null,declared=null,note=nu
   const rainField={width:"100%",minHeight:"48px",boxSizing:"border-box",padding:"0 14px",borderRadius:D.md,background:D.surf2,
     border:`1px solid ${D.border}`,fontFamily:D.mono,fontSize:"18px",color:D.textPrimary};
   return (
-    <Sheet title={title} accent={D.indigo} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div style={{textAlign:"center",padding:"20px 0 24px"}}>
         {/* A super over's chase says which it is (SCRBRD-114 phase 3b). */}
         {lead&&<div data-testid="innings2-lead" style={{fontFamily:T.type.body,fontSize:"15px",lineHeight:1.4,color:T.content.primary,margin:"0 0 12px"}}>{lead}</div>}
@@ -1553,7 +1553,7 @@ function NextInningsSheet({inningsNo,innings,plan,followOnOffered=false,lead=0,d
   const pill=(on)=>({flex:1,minHeight:"44px",padding:"10px",borderRadius:D.md,cursor:"pointer",fontFamily:D.body,fontSize:"15px",fontWeight:500,
     border:"1px solid "+(on?D.chosenEdge:D.border),background:on?D.chosen:D.surf2,color:on?D.textPrimary:D.textSecondary});
   return (
-    <Sheet title="Innings break" accent={D.indigo} onClose={onClose}>
+    <Sheet title="Innings break" onClose={onClose}>
       <div style={{textAlign:"center",padding:"20px 0 24px"}}>
         {line&&<div data-testid="next-innings-lead" style={{fontFamily:T.type.body,fontSize:"15px",lineHeight:1.4,color:T.content.primary,margin:"0 0 12px"}}>{line}</div>}
         <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted,marginBottom:"8px"}}>Innings {inningsNo}</div>

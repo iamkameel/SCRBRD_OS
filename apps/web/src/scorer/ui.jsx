@@ -519,8 +519,8 @@ const CaptureProfilePicker = ({ value, onChange, label = "What will you capture?
         <button key={c.id} type="button" role="radio" aria-checked={value === c.id}
           data-testid={`capture-profile-${c.id}`} onClick={() => onChange(c.id)} className="pressBtn" style={{
             flex: 1, minWidth: 0, minHeight: "52px", padding: "6px 4px", borderRadius: D.md, cursor: "pointer",
-            border: `1px solid ${value === c.id ? T.content.primary : T.line.normal}`,
-            background: value === c.id ? T.surface.raised : T.surface.interactive,
+            border: `1px solid ${value === c.id ? D.chosenEdge : T.line.normal}`,
+            background: value === c.id ? D.chosen : T.surface.interactive,
             color: value === c.id ? T.content.primary : T.content.secondary, transition:"background-color .2s, border-color .2s, color .2s, transform 150ms ease-out",
           }}>
           <div style={{ fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, lineHeight: 1.2 }}>{c.label}</div>
