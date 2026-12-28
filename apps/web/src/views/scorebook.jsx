@@ -425,7 +425,7 @@ function ReviewScreen({ R }) {
             <div style={S.wrap} role="group" aria-label="Innings on the card">
               {cards.map((c, n) => (
                 <button key={n} type="button" aria-pressed={n === cur} data-testid={`sb-tab-${n}`} onClick={() => R.setCur(n)}
-                  style={{ ...S.secondary, ...(n === cur ? { background: T.content.primary, color: T.surface.canvas, borderColor: T.content.primary } : {}) }}>
+                  style={{ ...S.secondary, ...(n === cur ? { background: T.light.action, color: T.light.actionInk, borderColor: T.light.actionEdge } : {}) }}>
                   {inningsWord(c.innings)}
                 </button>
               ))}
@@ -869,7 +869,7 @@ export function ScorebookImportView({ importId, match, onClose }) {
           <div style={{ ...S.wrap, marginBottom: T.space.lg }} role="group" aria-label="Steps">
             {[["pages", "1. The pages"], ["card", "2. The card"]].map(([k, label]) => (
               <button key={k} type="button" aria-pressed={step === k} data-testid={`sb-step-${k}`} onClick={() => setStep(/** @type {any} */ (k))}
-                style={{ ...S.secondary, ...(step === k ? { background: T.content.primary, color: T.surface.canvas, borderColor: T.content.primary } : {}) }}>{label}</button>
+                style={{ ...S.secondary, ...(step === k ? { background: T.light.action, color: T.light.actionInk, borderColor: T.light.actionEdge } : {}) }}>{label}</button>
             ))}
           </div>
           {step === "pages" ? <UploadScreen R={R}/> : <ReviewScreen R={R}/>}

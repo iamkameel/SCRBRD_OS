@@ -81,11 +81,11 @@ const S = {
   chip: (on) => ({
     minHeight: "44px", minWidth: "44px", padding: `0 ${T.space.md}`, borderRadius: T.radius.pill, cursor: "pointer",
     fontFamily: T.type.body, fontSize: "14px", fontWeight: on ? 700 : 500, color: T.content.primary,
-    background: on ? T.surface.overlay : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.strong}`,
+    background: on ? T.light.chosen : T.surface.interactive, border: `${on ? 2 : 1}px solid ${on ? T.light.chosenEdge : T.line.strong}`,
   }),
   primary: (ok = true) => ({
     width: "100%", minHeight: "48px", borderRadius: T.radius.md, cursor: ok ? "pointer" : "not-allowed", opacity: ok ? 1 : 0.5,
-    border: "none", background: T.content.primary, color: T.surface.base, fontFamily: T.type.body, fontSize: "16px", fontWeight: 700,
+    border: "none", background: T.light.action, color: T.light.actionInk, fontFamily: T.type.body, fontSize: "16px", fontWeight: 700,
   }),
   secondary: () => ({
     minHeight: "44px", padding: `0 ${T.space.md}`, borderRadius: T.radius.md, cursor: "pointer", flexShrink: 0,
@@ -744,7 +744,7 @@ export function PracticeList({ onBack, onResume }) {
             </div>
           ) : (
             <Row>
-              <button type="button" className="pressBtn" style={{ ...S.secondary(), background: T.content.primary, color: T.surface.base, border: "none" }}
+              <button type="button" className="pressBtn" style={{ ...S.secondary(), background: T.light.action, color: T.light.actionInk, border: "none" }}
                 data-testid="practice-resume-row" onClick={() => onResume(r.id)}>{r.complete ? "Open" : "Resume"}</button>
               <button type="button" className="pressBtn" style={S.secondary()} data-testid="practice-export" onClick={() => save(r.id)}>Save scorecard</button>
               <button type="button" className="pressBtn" style={S.danger()} data-testid="practice-delete" onClick={() => { setSaid(""); setAsk(r.id); }}>Delete</button>

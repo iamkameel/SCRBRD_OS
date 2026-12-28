@@ -91,7 +91,7 @@ export function PadUpdate() {
       <p style={{ ...text, maxWidth: "360px" }}>Update with signal, then open the match again. Every ball saved on this phone stays.</p>
       <button type="button" data-testid="pad-update-now" className="pressBtn os-state" onClick={update}
         style={{ minHeight: "52px", minWidth: "220px", padding: `0 ${T.space.md}`, borderRadius: T.radius.md, cursor: "pointer", border: "none",
-          background: T.content.primary, color: T.surface.base, fontFamily: T.type.body, fontSize: "17px", fontWeight: 600 }}>
+          background: T.light.action, color: T.light.actionInk, fontFamily: T.type.body, fontSize: "17px", fontWeight: 600 }}>
         Update SCRBRD
       </button>
     </main>
@@ -126,7 +126,7 @@ export function PadClosed({ reason, rejected = 0, onOut = null, outWords = "See 
       {onOut && (
         <button type="button" data-testid="pad-closed-out" className="pressBtn os-state" onClick={onOut}
           style={{ minHeight: "44px", padding: `0 ${T.space.md}`, borderRadius: T.radius.md, cursor: "pointer", border: "none",
-            background: T.content.primary, color: T.surface.base, fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, flexShrink: 0 }}>
+            background: T.light.action, color: T.light.actionInk, fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, flexShrink: 0 }}>
           {outWords}
         </button>
       )}

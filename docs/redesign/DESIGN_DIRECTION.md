@@ -207,7 +207,8 @@ both to a cut, as it does today.
 - One accent per screen. On the pad it is lime and it means "the ball just recorded".
 - **The button is lime** (Kameel, 28 Dec 2026: "All the blue/purple buttons in the app should be lime green like
   the landing page"). `light.action` with `light.actionInk`, flat, in both themes, with a quiet edge in daylight; what
-  is chosen (a tab, a chip, a row) is a wash of it, `light.chosen` and `light.chosenEdge`. The pad's keys, the ball
+  is chosen (a tab, a chip, a row) is a wash of it, `light.chosen` and `light.chosenEdge`. On the pad ("Also for the pad") the steps, the tabs, what
+  is chosen and Start are lime; its keys, where a colour says what a key records, the ball
   colours, the roles, the charts, links and the focus ring keep theirs. Still one filled button on a screen.
 - Semantic colours say state (saved, held, refused, out) and never sport.
 - Sport colours (batting, bowling, fielding) appear only in charts and table columns,

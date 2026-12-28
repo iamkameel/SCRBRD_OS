@@ -203,7 +203,7 @@ export function ChildChips({ kids, counts = {}, onJump }) {
             {due && (
               <span data-testid={`child-chip-count-${c.id}`} aria-hidden="true"
                 style={{ minWidth: "24px", minHeight: "24px", padding: `0 ${T.space.xs}`, borderRadius: T.radius.pill, display: "inline-flex",
-                  alignItems: "center", justifyContent: "center", background: T.content.primary, color: T.surface.canvas,
+                  alignItems: "center", justifyContent: "center", background: T.light.action, color: T.light.actionInk,
                   ...T.role.control, fontSize: "13px", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                 {n > 99 ? "99+" : n}
               </span>

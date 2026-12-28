@@ -233,7 +233,7 @@ const GS = () => (
     .pressBtn:disabled{cursor:not-allowed!important;opacity:.38!important}
     .shotBtn{transition:all .15s ease;border:1px solid transparent}
     .shotBtn:hover{border-color:${T.line.strong}!important}
-    .shotBtn.active{border-color:${clr(D.indigo,.7)}!important}
+    .shotBtn.active{border-color:${D.chosenEdge}!important}
   `}</style>
 );
 
@@ -331,7 +331,7 @@ const Btn = ({ children, onClick, disabled, variant="primary", size="md", full, 
     tonal:  {background:D.surf2,color:D.textPrimary,border:`1px solid ${D.borderMed}`},
     live:   {background:disabled?D.surf2:D.gradLive,color:disabled?D.textMuted:T.light.ink,border:"none",boxShadow:disabled?"none":`0 4px 20px ${D.emerald}40`},
     amber:  {background:disabled?D.surf2:`${D.amber}1a`,color:disabled?D.textMuted:D.amber,border:`1px solid ${disabled?D.border:D.amber+"44"}`},
-    s4:     {background:disabled?D.surf2:`${D.indigo}1a`,color:disabled?D.textMuted:D.sky,border:`1px solid ${disabled?D.border:D.indigo+"44"}`},
+    s4:     {background:disabled?D.surf2:D.chosen,color:disabled?D.textMuted:D.textPrimary,border:`1px solid ${disabled?D.border:D.chosenEdge}`},
     s6:     {background:disabled?D.surf2:`${D.amber}1a`,color:disabled?D.textMuted:D.amber,border:`1px solid ${disabled?D.border:D.amber+"44"}`},
     wkt:    {background:disabled?D.surf2:`${D.rose}14`,color:disabled?D.textMuted:D.rose,border:`1px solid ${disabled?D.border:D.rose+"44"}`,boxShadow:disabled?"none":`0 4px 24px ${D.rose}28`},
   };

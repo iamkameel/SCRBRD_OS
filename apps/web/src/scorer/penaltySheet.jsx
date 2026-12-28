@@ -88,17 +88,17 @@ const choice = (on) => ({
   width: "100%", minHeight: "56px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md,
   cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: T.space.sm,
   fontFamily: T.type.body, fontSize: "16px", fontWeight: on ? 600 : 500, lineHeight: 1.3,
-  color: T.content.primary, background: on ? T.surface.raised : T.surface.interactive,
-  border: `${on ? 2 : 1}px solid ${on ? T.content.primary : T.line.normal}`,
+  color: T.content.primary, background: on ? T.light.chosen : T.surface.interactive,
+  border: `${on ? 2 : 1}px solid ${on ? T.light.chosenEdge : T.line.normal}`,
 });
 
 /** The one button that records: filled when it may, flat with its reason when it may not. */
 const commit = (enabled) => ({
   width: "100%", minHeight: "56px", padding: `${T.space.sm} ${T.space.lg}`, borderRadius: T.radius.md,
-  cursor: enabled ? "pointer" : "not-allowed", border: `1px solid ${enabled ? T.content.primary : T.line.normal}`,
+  cursor: enabled ? "pointer" : "not-allowed", border: `1px solid ${enabled ? T.light.actionEdge : T.line.normal}`,
   fontFamily: T.type.body, fontSize: "17px", fontWeight: 600, lineHeight: 1.25,
-  background: enabled ? T.content.primary : T.surface.interactive,
-  color: enabled ? T.surface.canvas : T.content.tertiary,
+  background: enabled ? T.light.action : T.surface.interactive,
+  color: enabled ? T.light.actionInk : T.content.tertiary,
 });
 
 /** The Laws' answer, in place and in words. */

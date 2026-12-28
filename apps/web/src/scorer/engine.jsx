@@ -3852,7 +3852,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
             return (
               <button key={n.id} type="button" onClick={()=>setActiveTab(n.id)} className="pressBtn os-state pad-tab"
                 aria-current={active?"page":undefined}
-                style={{background:active?T.content.primary:"transparent",color:active?T.surface.canvas:T.content.secondary}}>
+                style={{background:active?T.light.action:"transparent",color:active?T.light.actionInk:T.content.secondary}}>
                 <span aria-hidden="true"><Icon name={n.icon}/></span><span>{n.label}</span>
               </button>
             );

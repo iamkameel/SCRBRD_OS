@@ -209,9 +209,9 @@ export function MenuItem({ label, hint, checked, onClick, testid, disabled = fal
       </span>
       {isSwitch && (
         <span aria-hidden="true" style={{ flexShrink: 0, width: "40px", height: "24px", borderRadius: T.radius.pill, position: "relative",
-          background: checked ? T.content.primary : T.fill.track, border: `1px solid ${T.line.strong}` }}>
+          background: checked ? T.light.action : T.fill.track, border: `1px solid ${T.line.strong}` }}>
           <span style={{ position: "absolute", top: "2px", left: checked ? "18px" : "2px", width: "18px", height: "18px",
-            borderRadius: "50%", background: checked ? T.surface.canvas : T.content.secondary,
+            borderRadius: "50%", background: checked ? T.light.actionInk : T.content.secondary,
             transition: `left ${T.motion.micro} ${T.motion.swift}` }}/>
         </span>
       )}

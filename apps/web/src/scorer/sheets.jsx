@@ -1109,10 +1109,10 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
             {filteredFielders.map(p=>(
               <button key={p.name} onClick={()=>pickFielder(p.name)} className="pressBtn" aria-pressed={fielder===p.name||second===p.name} style={{
                 display:"flex",alignItems:"center",gap:"8px",padding:"8px 12px",borderRadius:D.md,minHeight:"44px",
-                border:"1px solid "+(fielder===p.name||second===p.name?D.sky+"55":D.border),
-                background:fielder===p.name||second===p.name?D.sky+"12":D.surf2,
+                border:"1px solid "+(fielder===p.name||second===p.name?D.chosenEdge:D.border),
+                background:fielder===p.name||second===p.name?D.chosen:D.surf2,
                 cursor:"pointer",textAlign:"left",transition:"background-color .12s, border-color .12s, color .12s, transform 150ms ease-out"}}>
-                <span style={{fontFamily:D.body,fontSize:"13px",color:fielder===p.name||second===p.name?D.sky:D.textPrimary,fontWeight:500,flex:1}}>{p.name}</span>
+                <span style={{fontFamily:D.body,fontSize:"13px",color:D.textPrimary,fontWeight:500,flex:1}}>{p.name}</span>
                 <Badge color={p.role==="WK"?D.violet:p.role==="ALL"?D.amber:p.role==="BOWL"?D.orange:D.sky}>{p.role}</Badge>
               </button>
             ))}
@@ -1120,9 +1120,9 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
           {twelfth&&(
             <button type="button" data-testid="wicket-twelfth" onClick={()=>pickFielder(twelfth.name)} className="pressBtn" style={{
               display:"flex",alignItems:"center",gap:"8px",width:"100%",minHeight:"44px",marginTop:"6px",padding:"8px 12px",borderRadius:D.md,
-              border:"1px solid "+(fielder===twelfth.name?D.sky+"55":D.border),
-              background:fielder===twelfth.name?D.sky+"12":D.surf2,cursor:"pointer",textAlign:"left"}}>
-              <span style={{fontFamily:D.body,fontSize:"13px",color:fielder===twelfth.name?D.sky:D.textPrimary,fontWeight:500,flex:1}}>{twelfth.name}</span>
+              border:"1px solid "+(fielder===twelfth.name?D.chosenEdge:D.border),
+              background:fielder===twelfth.name?D.chosen:D.surf2,cursor:"pointer",textAlign:"left"}}>
+              <span style={{fontFamily:D.body,fontSize:"13px",color:D.textPrimary,fontWeight:500,flex:1}}>{twelfth.name}</span>
               <Badge color={D.violet}>12th Man</Badge>
             </button>
           )}
