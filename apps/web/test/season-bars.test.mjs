@@ -154,6 +154,7 @@ group("What the panel draws, from the read's rows (signed in)");
   const player = view({ initial: { picked: "a" } });
   ok("a picked player: one bar a season", JSON.stringify(bars(player)) === JSON.stringify([{ key: "2025", value: "150" }, { key: "2026", value: "212" }]), JSON.stringify(bars(player)));
   ok("...this season is named", /2026 · this season/.test(text(player)));
+  ok("...and it is the one lit, with its figure first", /data-key="2026"[^>]*><button[^>]*aria-pressed="true"/.test(player) && /212 runs in 2026/.test(text(player)), text(player).slice(0, 300));
   const wk = view({ initial: { metric: "wkts" } });
   ok("wickets: the row's wickets", JSON.stringify(bars(wk)) === JSON.stringify([{ key: "c", value: "9" }, { key: "b", value: "7" }]), JSON.stringify(bars(wk)));
   const dnb = view({ initial: { picked: "b" } });

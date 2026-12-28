@@ -87,7 +87,7 @@ export function SeasonBarsView({ demo, rows, said, team, onRetry, initial = {}, 
     ? squad.bars.map((b) => ({ key: b.id, name: b.name, label: b.name, v: b.v, text: b.v }))
     : (one?.bars ?? []).map((b) => ({ key: b.season, name: b.season, label: b.current ? `${b.season} · this season` : b.season, v: b.v, text: b.v ?? m.none }));
   // Lit: the leader, or the player's season that is now (his latest, if he has none now).
-  const now = squad ? items[0]?.key : (one?.bars.find((b) => b.current) ?? one?.bars[one.bars.length - 1])?.key;
+  const now = squad ? items[0]?.key : (one?.bars.find((b) => b.current) ?? one?.bars[one.bars.length - 1])?.season;
   const [lit, light] = useLit(items, now);
   const max = Math.max(1, ...items.map((i) => i.v ?? 0));
   const behind = squad ? squad.rows : (one?.rows ?? []);

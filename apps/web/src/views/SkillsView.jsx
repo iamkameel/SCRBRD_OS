@@ -14,7 +14,7 @@ import { TREE, DISCIPLINES, ANCHOR_POINTS, anchorFor, SCALE_MIN, SCALE_MAX } fro
 import { signedIn } from "../lib/api.js";
 import { MAX_LABELLED_AXES, MIN_RADAR_AXES, RUBRIC_MAX, SKILL_CATEGORIES, overallOf, radarLabelOf } from "../lib/radar.js";
 import { OverallRadar, bandOf } from "../ui/overallRadar.jsx";
-import { BarRow, ChartFrame, GridCell, GridKey } from "../ui/charts/kit.jsx";
+import { BarRow, ChartFrame, EmptyShape, GridCell, GridKey } from "../ui/charts/kit.jsx";
 import { focusAreas } from "../lib/focusAreas.js";
 import { readState, readStateFor } from "../lib/readState.js";
 import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList } from "../lib/assessmentHistory.js";
@@ -588,7 +588,8 @@ function SkillsView({ role, child = null, onNav = null }) {
               <div style={{display:"flex",flexWrap:"wrap",gap:"14px",alignItems:"flex-start"}}>
                 {/* Side by side where there is room, one under the other on a phone. */}
                 <ChartFrame title={radarLabelOf(category)} figure={top} unit={radarLabelOf(topSkill).toLowerCase()} sx={{flex:child?"1 1 100%":"3 1 300px"}}
-                  say={rated.length===1?`The one skill rated so far, out of ${SCALE_MAX}.`:`The highest of ${rated.length} rated, out of ${SCALE_MAX}.`}>
+                  say={rated.length===1?`The one skill rated so far, out of ${SCALE_MAX}.`:`The highest of ${rated.length} rated, out of ${SCALE_MAX}.`}
+                  source={Object.keys(savedTargets(targetsRead.rows,category)).length>0&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>The lime mark is {selfView?"your":"his"} coach’s target.</div>}>
                   {rated.map(([skill, val])=>(
                     <div key={skill} style={{marginBottom:"16px"}}>
                       <BarRow label={radarLabelOf(skill)} value={val} max={SCALE_MAX} target={savedTargets(targetsRead.rows,category)[skill]??null}
@@ -639,7 +640,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                   </ChartFrame>
                   <ChartFrame title="Focus areas" data-testid="focus-areas"
                     source={<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5}}>
-                      Lowest rated in {category}.{Object.keys(savedTargets(targetsRead.rows,category)).length===0?" No target is set; one appears here when a coach saves it.":` The lime mark is ${selfView?"your":"his"} coach's target.`}
+                      Lowest rated in {category}.{Object.keys(savedTargets(targetsRead.rows,category)).length===0&&" No target is set; one appears here when a coach saves it."}
                     </div>}>
                     {/* The lowest ratings in this category, as they stand. A
                         target is shown only when a coach has saved one (the
@@ -664,6 +665,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                   read and there is nothing for him (not assessed yet). Never a
                   radar with no points, never a zero. */}
               <ReadState testId="skills-read-state" onRetry={retry} icon="target" read={detailRead}/>
+              {detailRead.state==="unassessed"&&<EmptyShape/>}
               {canEdit&&detailRead.state==="unassessed"&&(
                 <div style={{marginTop:"14px"}}><Btn size="sm" variant="secondary" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn></div>
               )}
