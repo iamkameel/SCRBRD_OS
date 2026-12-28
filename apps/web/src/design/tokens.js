@@ -417,6 +417,21 @@ const DAYLIGHT = {
 DAYLIGHT.key = { stroke: "#c65206", big: "#0a837b", def: "#5b6b80", met: "#7a4a2b", one: "#cf1f77", two: "#5c8a00", three: "#a07c00", four: "#2563eb", six: "#bd1230", extra: "#7a3fe0", on: "#ffffff" };
 FLOODLIT.key = { stroke: "#ff9142", big: "#2fd3c6", def: "#9fb0c6", met: "#c08a66", one: "#ec4899", two: "#b5e550", three: "#f2d04b", four: "#5a97f8", six: "#ff5f57", extra: "#a87bfa", on: "#0a0d13" };
 
+/**
+ * EVERY CHART'S LOOK (Kameel, 28 Dec 2026: "One look for every chart"), and
+ * the only place it is held: ui/charts/kit.jsx draws from here. A pair is one
+ * hue building from A to B, towards now or towards the value, never a rainbow:
+ * bat and bowl are cricket's two, main is the ink. `quiet` and `other` are all
+ * that is not lit. A target is `target`, always. `cell` is the grid's four
+ * steps, quieter to stronger and never red, each with the ink that reads on it.
+ */
+DAYLIGHT.chart = { batA: "#e39a3c", batB: "#8f4600", bowlA: "#4fb3c8", bowlB: "#07566a", mainA: "#93a097", mainB: "#0f1a13",
+  quietA: "#e6eae2", quietB: "#c9d0c5", other: "#8b978f", track: "#d3d8cf", rule: "#dde1d8", target: "#8fc31a",
+  cell1: "#e4efd2", cell2: "#c0dc93", cell3: "#8fbf52", cell4: "#3f7420", ink1: "#0f1712", ink2: "#0f1712", ink3: "#0b0f0a", ink4: "#ffffff", sheen: "rgba(255,255,255,.28)" };
+FLOODLIT.chart = { batA: "#b4561a", batB: "#ffd166", bowlA: "#1b6f86", bowlB: "#8be9f8", mainA: "#4a5566", mainB: "#ffffff",
+  quietA: "#1a212c", quietB: "#38445a", other: "#6f7b8c", track: "#2b3442", rule: "#232a36", target: "#b9f227",
+  cell1: "#1d2a1b", cell2: "#2f5226", cell3: "#4d8a33", cell4: "#9ed63a", ink1: "#f4f6f3", ink2: "#f4f6f3", ink3: "#0b0f0a", ink4: "#0b0f0a", sheen: "rgba(255,255,255,.16)" };
+
 /** The theme names, as stored and as set on <html data-theme>. */
 const THEMES = { daylight: DAYLIGHT, floodlit: FLOODLIT };
 const THEMED_GROUPS = Object.keys(FLOODLIT);
