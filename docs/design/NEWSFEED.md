@@ -1,6 +1,6 @@
 # The newsfeed — one for everybody, made for each role: the design
 
-Status: design, for Kameel's review. Nothing here is built.
+Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Nothing here is built yet. Slices 1 to 4 come first; photographs last, after the pilot, counsel and the information officer.
 Asked for 28 Dec 2026 (Kameel): "When I log in as system admin I don't have a newsfeed." "All users should have a bespoke newsfeed."
 
 All names in this document are invented.
@@ -416,6 +416,8 @@ Kameel sent Cricinfo's desktop home page, its live scores page and its news page
 
 ## 8 · Questions for Kameel
 
+**Decided, 28 Dec 2026: all six as recommended.**
+
 Six on the feed. Each has a recommendation and what follows from the other answer. The questions on photographs are in §10.7, apart, because nothing in slices 1 to 5 waits on them.
 
 1. **Should what needs you also be shown inside the feed?** Your table gave the owner "what needs them" and the coach "availability". **Recommend: no.** It stays first on the screen, above the feed, where it is now, and the coach's item carries only the count of answers. *If you say yes:* the feed's first line becomes "2 things need you ›", a door with the same figure To resolve shows, and a parent's block opens with her action list's line. It costs a second place that can disagree with the first.
@@ -526,7 +528,7 @@ The walk, at 390 from signing in: a media officer attaches a picture to a report
 
 ### 10.7 Questions on photographs
 
-**For Kameel:**
+**For Kameel** (decided, 28 Dec 2026: all six as recommended):
 
 | # | Question | Recommendation | If you say otherwise |
 |---|---|---|---|
