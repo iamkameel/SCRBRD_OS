@@ -352,7 +352,7 @@ try {
   // assertion that failed in an otherwise green walk). So poll the bar's text
   // until it shows the standing 10, bounded, then judge it once.
   const barBox = fw.locator("xpath=..");
-  const barStands = (t) => /\b10\b/.test(t) && !/\b2\b\s*Poor/.test(t);
+  const barStands = (t) => /\b10\b/.test(t) && !/\bPoor\b\s*2\b/.test(t);
   let barTxt = await barBox.innerText();
   for (const deadline = Date.now() + 15000; !barStands(barTxt) && Date.now() < deadline;) {
     await new Promise((r) => setTimeout(r, 150));

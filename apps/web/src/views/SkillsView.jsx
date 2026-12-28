@@ -593,7 +593,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                   {rated.map(([skill, val])=>(
                     <div key={skill} style={{marginBottom:"16px"}}>
                       <BarRow label={radarLabelOf(skill)} value={val} max={SCALE_MAX} target={savedTargets(targetsRead.rows,category)[skill]??null}
-                        text={<><span style={{fontSize:"12px",fontWeight:400,color:D.textMuted,marginRight:"8px"}}>{bandOf(val)}</span>{val}</>}/>
+                        text={<><span style={{fontSize:"12px",fontWeight:400,color:D.textMuted,marginRight:"5px"}}>{bandOf(val)}</span>{" "}{val}</>}/>
                       {/* The history of this one attribute (GA-I26a §4.1): every
                           score, dated and signed, as figures and no verdict. */}
                       {(()=>{
