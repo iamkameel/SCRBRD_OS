@@ -1,12 +1,17 @@
-// The flip-board logo, wherever the name is drawn as the mark (Kameel, 28 Dec 2026): never spelled out in type.
-// By URL, not an import: the screens that draw this are also loaded by the unit suite, which cannot import a picture.
-const LOGO = new URL("../assets/scrbrd-logo.jpg", import.meta.url).href;
+import { FLIP_CSS, flipTiles } from "./flipBoard.js";
+
+const AT_REST = { __html: flipTiles({ still: true }) };
 
 /**
- * Its own dark tiles, by night and by day. The file is 378 by 79, so 40px tall is the most it stays sharp at on a phone.
+ * The flip-board logo, wherever the name is drawn as the mark (Kameel, 28 Dec 2026): never spelled out in type. Drawn,
+ * not a picture file, so it is there with the first paint on the slowest signal, and sharp at any size. Its own dark
+ * tiles, by night and by day.
  * @param {{ height: number, alt?: string }} p  `alt`: "" where the button or link around it already says the name.
  */
 export const Logo = ({ height, alt = "" }) => (
-  <img src={LOGO} alt={alt} width={Math.round(height * 378 / 79)} height={height}
-    style={{ display: "block", maxWidth: "100%", objectFit: "contain", borderRadius: "3px", filter: "brightness(1.15)" }}/>
+  <>
+    <style>{FLIP_CSS}</style>
+    <span className="fb" data-testid="logo" {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": "true" })}
+      style={/** @type {any} */ ({ "--fb-w": `${Math.round(height * 1524 / 314)}px`, maxWidth: "100%", flexShrink: 0 })} dangerouslySetInnerHTML={AT_REST}/>
+  </>
 );

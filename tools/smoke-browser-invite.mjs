@@ -232,7 +232,15 @@ try {
     await p.ctx.close();
     const e = await open("/j/AAAAAAAAAAAAAAAAAAAAAA");
     await tid(e.page, "join-link-words").waitFor({ timeout: 8000 }).catch(() => {});
-    ok("an unknown link reads as an ended one, in plain words", /This link has ended\. Ask your coach for a new one\./.test(await text(e.page)) && (await tid(e.page, "join-link-google").count()) === 0);
+    ok("an unknown link reads as an ended one, in plain words", /This link has ended\.?\s+Ask your coach for a new one\./.test(await text(e.page)) && (await tid(e.page, "join-link-google").count()) === 0);
+    // No signal: the page says so, and Try again asks for the link once more.
+    let down = true;
+    await e.page.route(`**/api/join/${TOK}`, (r) => (down ? r.abort() : r.continue()));
+    await e.page.goto(e.page.url().replace(/\/j\/.*$/, `/j/${TOK}`));
+    await tid(e.page, "join-link-again").waitFor({ timeout: 8000 }).catch(() => {});
+    ok("no signal: it says so and offers Try again", /Could not reach SCRBRD/.test(await text(e.page)) && (await tid(e.page, "join-link-again").count()) === 1);
+    down = false;
+    ok("Try again opens the invitation", (await click(e.page, "join-link-again")) && await tid(e.page, "join-link-school").waitFor({ timeout: 8000 }).then(() => true, () => false));
     await e.ctx.close();
   }
 

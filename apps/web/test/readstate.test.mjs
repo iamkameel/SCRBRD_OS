@@ -347,6 +347,14 @@ group("The UI piece: ReadState, and EmptyState on top of it");
   const block = code.slice(code.indexOf("const ReadState"), code.indexOf("export {"));
   ok("no motion: nothing to hold to prefers-reduced-motion", !/animation|transition|@keyframes/i.test(block));
 
+  // A whole page with nothing on it: title and sub are drawn (they were passed and dropped), and the action under them.
+  const both = html(h(EmptyState, { title: "Nobody is appointed yet.", sub: "A director of sport names them.", action: h("button", null, "Go to Matches") }));
+  ok("EmptyState: draws title, then sub, then the action, and no default line",
+    /Nobody is appointed yet\.[\s\S]*A director of sport names them\.[\s\S]*Go to Matches/.test(both) && !/Nothing here yet/.test(both), both);
+  const one = html(h(EmptyState, { message: "No players are in scope for you." }));
+  ok("EmptyState: a message alone is one line in one box, as before",
+    (one.match(/<div/g) ?? []).length === 1 && /font-size:13px/.test(one) && />No players are in scope for you\.</.test(one), one);
+
   // EmptyState, which 69 call sites already use, speaks the same vocabulary.
   ok("EmptyState: error now says Couldn't load, not the old 'server did not answer'",
     /Couldn't load this\./.test(html(h(EmptyState, { error: "unreachable" }))) && !/did not answer/.test(html(h(EmptyState, { error: "unreachable" }))));
