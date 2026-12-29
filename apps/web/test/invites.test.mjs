@@ -7,7 +7,7 @@
  *   node apps/web/test/invites.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { TOKEN, countsLine, dropToken, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptToken, linkFor, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
+import { TOKEN, countsLine, dropForParent, dropToken, forIn, forParent, keepForParent, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptFor, keptToken, linkFor, parentUrl, posterUrl, schoolIn, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, why = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, why); } };
@@ -19,6 +19,27 @@ ok("a link's token is 22 base64url characters", TOKEN.test(TOK) && !TOKEN.test(T
 ok("/j/<token> names it, with or without a trailing slash", tokenOf(`/j/${TOK}`) === TOK && tokenOf(`/j/${TOK}/`) === TOK);
 ok("anything else names none", tokenOf("/app") === null && tokenOf(`/j/${TOK}/x`) === null && tokenOf("/j/short") === null && tokenOf(undefined) === null);
 ok("the URL is origin + /j/ + token, nothing of a school or a side", inviteUrl("https://scrbrd.app/", TOK) === `https://scrbrd.app/j/${TOK}`);
+
+group("the poster's code, and his parent's");
+{
+  const S1 = "11111111-1111-1111-1111-111111111111", S2 = "22222222-2222-2222-2222-222222222222";
+  ok("the poster is the side's link, held up for a boy", posterUrl(inviteUrl("https://scrbrd.app", TOK)) === `https://scrbrd.app/j/${TOK}?for=pupil`);
+  ok("only two people are named by it", forIn("?for=pupil") === "pupil" && forIn("?for=parent") === "parent" && forIn("?for=staff") === null && forIn("") === null && forIn(undefined) === null);
+  ok("his parent's is the same link, held up for her", parentUrl("https://scrbrd.app/", { schoolId: S1, token: TOK, teamCode: "U14A" }) === `https://scrbrd.app/j/${TOK}?for=parent`);
+  ok("...or the school's own sign-up", parentUrl("https://scrbrd.app", { schoolId: S1, token: null, teamCode: null }) === `https://scrbrd.app/app?door=parent&school=${S1}`);
+  ok("...and a token that is not one is never put in it", parentUrl("https://scrbrd.app", { schoolId: S1, token: "x?name=Thabo", teamCode: null }) === `https://scrbrd.app/app?door=parent&school=${S1}`);
+  ok("the school is read from that address, and nothing else is", schoolIn(`?door=parent&school=${S1}`) === S1 && schoolIn("?school=Hilton") === null && schoolIn("") === null);
+  const store = new Map(), was = globalThis.sessionStorage;
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, writable: true, value: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+  store.set("scrbrd:invite-for", "?for=parent");
+  ok("whom it was for counts only beside a token", keptFor() === null && (keepToken(TOK), keptFor() === "parent"));
+  keepForParent(/** @type {any} */ ({ schoolId: S1, token: TOK, teamCode: "U14A", name: "Thabo" }));
+  ok("the link he came through is kept for her, and nothing of him with it", forParent(S1).token === TOK && !/Thabo/.test([...store.values()].join()));
+  ok("...for that school alone", forParent(S2).token === null && forParent(S2).schoolId === S2);
+  dropForParent();
+  ok("...until he signs out", forParent(S1).token === null);
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, writable: true, value: was });
+}
 
 group("what is shared");
 const msg = shareMessage("U14A", "Hilton College");

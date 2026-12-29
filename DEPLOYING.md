@@ -6298,6 +6298,28 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 247.
 <!-- ── end db/247 ── -->
 
+<!-- ── db/249: the switch for a pupil's own request ── -->
+#### The switch for a pupil's own request (db/249)
+
+`db/249_pupil_files_himself.sql`. One row in `feature_flag`: "Pupils ask for their own sign-in", on by default, so nothing
+changes when it is pasted.
+
+- **On,** a pupil under 18 may tell his school who he is, as now. **Off,** a parent starts it: the server refuses his request
+  and writes nothing he typed, and his screen shows a code for his parent to scan. Requests already with an office stay there.
+- **Who turns it:** the platform, on Modules, for every school ("Default off") or for one ("Revoke here"), with a reason. A
+  school may hide it for itself, and can't turn it on against the platform.
+- **A school added on a screen (db/241) starts with it off,** as with every switch it can do without. Grant it there first if
+  its boys are to use a side's poster.
+- Its proof is db/99 §228.
+
+In this order:
+
+1. **Paste it after db/248, as the schema owner, as one transaction.** It needs nothing of db/248's. It can be pasted again:
+   what the switch was turned to is kept.
+2. **The API**, whose `services/api/expected-migrations.json` lists 249. Not before the paste: a switch that isn't there
+   reads as off.
+<!-- ── end db/249 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
