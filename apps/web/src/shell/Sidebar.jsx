@@ -97,27 +97,22 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
                   // so every destination behaves identically without each one
                   // carrying its own hover rule.
                   className="pressBtn os-state"
-                  data-selected={isActive}
                   style={{
                   // §3.5: 44px to tap (T.floor.target); a destination was 39 tall.
                   minHeight:px(T.floor.target),
                   padding:collapsed?"12px 0":"10px 14px",
                   display:"flex",alignItems:"center",gap:"10px",cursor:"pointer",
-                  // The selected destination is marked by a rail against its
-                  // leading edge — the M3 navigation-rail indicator — rather
-                  // than by a tinted box. A tint has to be strong enough to see
-                  // and therefore strong enough to compete with the content;
-                  // a 2px bar is unambiguous at any strength.
-                  background:isActive?T.surface.interactive:"transparent",
-                  border:"1px solid transparent",
-                  borderLeft:`2px solid ${isActive?rc.color:"transparent"}`,
-                  borderRadius:collapsed?"0":T.radius.md,
-                  margin:collapsed?"0":"1px 6px",
-                  width:collapsed?"100%":"calc(100% - 12px)",
+                  // The chosen destination is lime, as a chosen thing is everywhere:
+                  // the wash and its edge, never the role's colour.
+                  background:isActive?T.light.chosen:"transparent",
+                  border:`1px solid ${isActive?T.light.chosenEdge:"transparent"}`,
+                  borderRadius:T.radius.md,
+                  margin:"1px 6px",
+                  width:"calc(100% - 12px)",
                   transition:`all ${T.motion.micro} ${T.motion.swift}`,
                   position:"relative",
                 }}>
-                  <span style={{fontSize:"15px",textAlign:"center",width:collapsed?"100%":"auto",color:isActive?rc.color:T.content.secondary}}><Icon name={m.icon}/></span>
+                  <span style={{fontSize:"15px",textAlign:"center",width:collapsed?"100%":"auto",color:isActive?T.content.primary:T.content.secondary}}><Icon name={m.icon}/></span>
                   {!collapsed&&<span style={{fontFamily:T.type.body,fontSize:"12px",fontWeight:isActive?600:400,color:isActive?T.content.primary:T.content.secondary}}>{m.label}</span>}
                   {isBell&&notifCount>0&&<span data-testid="nav-alerts-badge" style={{marginLeft:"auto",background:T.semantic.critical,color:T.surface.canvas,borderRadius:T.radius.pill,padding:"1px 6px",fontFamily:T.type.mono,fontSize:"12px",fontWeight:700}}>{notifCount}</span>}
                   {waiting>0&&<span data-testid="nav-invites-badge" aria-hidden="true" style={{marginLeft:collapsed?0:"auto",position:collapsed?"absolute":"static",top:"2px",right:"2px",background:T.semantic.warning,color:inkOn(T.semantic.warning),borderRadius:T.radius.pill,padding:"1px 6px",fontFamily:T.type.mono,fontSize:"12px",fontWeight:700}}>{waiting}</span>}

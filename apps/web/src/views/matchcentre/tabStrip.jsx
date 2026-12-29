@@ -122,7 +122,7 @@ export function TabStrip({ tabs, tab, setTab, narrow, label }) {
   const tabStyle = (/** @type {boolean} */ on) => ({
     minHeight: "44px", padding: narrow ? `0 ${T.space.sm}` : `0 ${T.space.lg}`, cursor: "pointer",
     flex: narrow ? "1 1 auto" : "0 0 auto", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: T.space.xs,
-    background: "transparent", border: "none", borderBottom: `2px solid ${on ? T.brand.accentText : "transparent"}`,
+    background: on ? T.light.chosen : "transparent", border: "none", borderRadius: `${T.radius.md} ${T.radius.md} 0 0`, borderBottom: `2px solid ${on ? T.brand.accentText : "transparent"}`,
     marginBottom: "-1px", color: on ? T.content.primary : T.content.secondary,
     fontFamily: T.type.body, fontSize: narrow ? "13px" : "14px", fontWeight: on ? 600 : 500, whiteSpace: "nowrap",
   });
@@ -140,7 +140,7 @@ export function TabStrip({ tabs, tab, setTab, narrow, label }) {
             id={`mc-tab-${t.id}`} data-testid={`mc-tab-${t.id}`} aria-selected={on} aria-controls={`mc-panel-${t.id}`}
             // One stop in the tablist: the selected tab, or its first while the tab in use is under More.
             tabIndex={on || (!inStrip && i === 0) ? 0 : -1} onClick={() => setTab(t.id)} onKeyDown={(e) => onRowKey(e, t.id)}
-            className="os-state" style={tabStyle(on)}>
+            className="os-state os-pick" style={tabStyle(on)}>
             {t.label}
           </button>
         );

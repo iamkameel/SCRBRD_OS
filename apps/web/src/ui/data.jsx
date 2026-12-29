@@ -214,10 +214,11 @@ const SegmentedControl = ({ options, value, onChange, label }) => (
       const selected = v === value;
       return (
         <button key={v} role="radio" aria-checked={selected} onClick={() => onChange(v)}
-          className="pressBtn os-state" data-selected={selected}
+          className="pressBtn os-state os-pick" data-selected={selected}
           style={{
-            padding: "6px 14px", borderRadius: T.radius.pill, border: "none", cursor: "pointer",
-            background: selected ? T.surface.interactive : "transparent",
+            minHeight: "44px", padding: "0 14px", borderRadius: T.radius.pill, cursor: "pointer",
+            border: `1px solid ${selected ? T.light.chosenEdge : "transparent"}`,
+            background: selected ? T.light.chosen : "transparent",
             color: selected ? T.content.primary : T.content.tertiary,
             fontFamily: T.type.head, fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap",
           }}>{o.label ?? o}</button>

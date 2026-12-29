@@ -576,9 +576,9 @@ try {
     const failed = await text(page);
     ok("...and nothing more than before: no score, no name", await tid(page, "public-match").count() === 0 && leaks(failed).length === 0
        && failed.replace(/\s+/g, " ").trim() === "Log in Couldn't load this match. Retry See today's matches"
-       // The name is the flip-board logo, a picture (ui/logo.jsx): the link says it, and the picture is there.
+       // The name is the flip-board logo, drawn (ui/logo.jsx): the link says it, and the logo is there.
        && await tid(page, "public-header-mark").getAttribute("aria-label") === "SCRBRD, home"
-       && await tid(page, "public-header-mark").locator("img").evaluate((i) => /** @type {HTMLImageElement} */ (i).naturalWidth > 0).catch(() => false), failed);
+       && await tid(page, "public-header-mark").locator('[data-testid="logo"]').isVisible().catch(() => false), failed);
     const before = asked.length;
     failing = false;
     await tid(page, "public-retry").click({ timeout: 4000 }).catch(() => {});
