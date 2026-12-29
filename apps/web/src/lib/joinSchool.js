@@ -50,9 +50,13 @@ import { SELF_REGISTRABLE_STAFF_ROLES } from "@scrbrd/policy/roles";
  */
 export const STAFF_ROLES = SELF_REGISTRABLE_STAFF_ROLES;
 
-/** The four kinds of person, in the order the screen offers them. */
+/** What somebody who works at the school may choose. An umpire need not work there: he has a kind of his own. */
+export const WORK_ROLES = STAFF_ROLES.filter((r) => r !== "official");
+
+/** The kinds of person, in the order the screen offers them. */
 export const KINDS = Object.freeze([
   { id: "staff",    label: "I work at the school",         hint: "A coach, scorer, manager, physio or the office." },
+  { id: "umpire",   label: "I umpire",                      hint: "To stand in the school's matches." },
   { id: "parent",   label: "I am a parent or guardian",    hint: "To follow your child's matches and answers." },
   { id: "pupil",    label: "I am a pupil",                 hint: "Tell your school who you are." },
   { id: "follower", label: "I just want to follow matches", hint: "Its public scores, fixtures and results. Nothing is asked of the school." },
@@ -107,8 +111,13 @@ export function parentNote({ child, relationship, year }) {
 export function buildRequest(kind, schoolId, f = {}) {
   if (!schoolId) return { ok: false, problem: "Choose your school first." };
   if (kind === "staff") {
-    if (!STAFF_ROLES.includes(f.role)) return { ok: false, problem: "Choose what you do at the school." };
+    if (!WORK_ROLES.includes(f.role)) return { ok: false, problem: "Choose what you do at the school." };
     return { ok: true, body: { role: f.role, schoolId, note: clean(f.extra).slice(0, EXTRA_MAX) || null } };
+  }
+  if (kind === "umpire") {
+    // An adult's list, and he says so himself first; the school says it again by its yes (db/248).
+    if (f.adult !== "yes") return { ok: false, problem: "Say that you are 18 or older first." };
+    return { ok: true, body: { role: "official", schoolId, note: ["Says: 18 or older", clean(f.extra).slice(0, EXTRA_MAX)].filter(Boolean).join(" · ") } };
   }
   if (kind === "parent") {
     if (clean(f.child).length < 2) return { ok: false, problem: "Type your child's name, as the school would have it." };
@@ -198,6 +207,7 @@ export function sentWords(kind, schoolName) {
   if (kind === "pupil") {
     return `Your request has gone to ${at}. The office will match it to your place on the school's list and answer.`;
   }
+  if (kind === "umpire") return `Your request has gone to ${at}. Once it says yes you are on its list of umpires, and each match it puts you on comes to you here.`;
   if (kind === "staff") return `Your request has gone to ${at}. Somebody there will answer it, and you will see the answer here.`;
   return `Your request has gone to ${at}. Somebody there will answer it, and you will see the answer here.`;
 }

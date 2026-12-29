@@ -8,6 +8,9 @@
  * A success is said only after the server's reply.
  */
 import { LOCKED_ACT } from "./secondStep.js";
+import { ROLES } from "../design/roles.js";
+
+const UMPIRE_LABEL = ROLES.official.label;
 
 export const DECIDE_WORDS = {
   no_such_request: "That request could not be found. It may have been withdrawn. The list has been read again.",
@@ -30,6 +33,8 @@ export const DECIDE_WORDS = {
   team_code_invalid: "That side was not understood. Choose the side again.",
   // db/176: a pupil's account takes a scorer's or a side's role once it is his own roster row's.
   pupil_needs_his_roster_row: "This is a pupil's account, not yet linked to his row on the roster. Link it to him first, then grant it.",
+  // db/248: the school's umpires' list is for adults.
+  umpire_adult_only: "This account is a pupil's, and the umpires' list is for adults. Decline it, and speak to him.",
   missing_token: "You were signed out. Sign in again to answer requests.",
   token_expired: "You were signed out. Sign in again to answer requests.",
   // db/169 (Q12): the office's tick, "The signed consent form is on file".
@@ -60,6 +65,8 @@ export function decideWords(e) {
  */
 export function decidedWords(grant, roleLabel, teams) {
   if (!grant) return "Declined.";
+  // db/248: a yes to an umpire gives no role; the director of sport puts him on each match.
+  if (roleLabel === UMPIRE_LABEL) return "On your list of umpires, and told. The director of sport puts him on a match under Umpires and scorer, on the fixture.";
   const at = [teams ?? []].flat().join(", ");
   return `Granted: ${roleLabel}${at ? ` at ${at}` : ""}.`;
 }

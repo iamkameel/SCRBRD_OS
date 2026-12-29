@@ -34,7 +34,7 @@ import { googleConfig, signInConfig, googleFailure, GOOGLE_FAILURE_WORDS, addSig
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_HOW, SIGNIN_NOTICE_SHORT, SIGNIN_NOTICE_TITLE } from "../src/lib/signinNotice.js";
 import { FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords } from "../src/lib/ownSignin.js";
 import {
-  KINDS, STAFF_ROLES, RELATIONSHIPS, JOIN_WORDS, NOTE_MAX, BORN_FIELD, buildRequest, bornField, familyWords, joinWords, parentNote, sentWords, spectatorAsk,
+  KINDS, STAFF_ROLES, WORK_ROLES, RELATIONSHIPS, JOIN_WORDS, NOTE_MAX, BORN_FIELD, buildRequest, bornField, familyWords, joinWords, parentNote, sentWords, spectatorAsk,
 } from "../src/lib/joinSchool.js";
 import {
   CLAIM_FORM, CLAIM_WORDS, OFFICE_INTRO, OFFICE_STATE_WORDS, OFFICE_WORDS, REMOVE_WORDS, buildClaim, claimWords, clearWords,
@@ -171,7 +171,7 @@ group("The privacy paragraph is the one Kameel signed, and the line before it th
 group("Joining a school: every kind ends in a request, never a role");
 {
   const S = "11111111-1111-1111-1111-111111111111";
-  ok("four kinds of person", KINDS.map((k) => k.id).join() === "staff,parent,pupil,follower");
+  ok("five kinds of person", KINDS.map((k) => k.id).join() === "staff,umpire,parent,pupil,follower");
   ok("no school, no request", buildRequest("follower", null).ok === false && buildRequest("staff", "", { role: "coach" }).ok === false);
   let r = buildRequest("follower", S);
   ok("a follower asks for nothing: following is the front door's own act (Q10)", r.ok === false && /Follow/.test(r.problem), r);
@@ -179,6 +179,9 @@ group("Joining a school: every kind ends in a request, never a role");
   ok("...and the school's signed-in view is asked from a followed school's card: spectator, with no note", r.body.role === "spectator" && r.body.schoolId === S && r.body.note === null, r);
   r = buildRequest("staff", S, { role: "coach", extra: "  the U15A side  " });
   ok("a coach asks for coach, with her note trimmed", r.ok && r.body.role === "coach" && r.body.note === "the U15A side", r);
+  r = buildRequest("umpire", S, { adult: "yes", extra: " Panel B " });
+  ok("an umpire asks for official, saying he is 18 or older, with his note", r.ok && r.body.role === "official" && r.body.note === "Says: 18 or older · Panel B", JSON.stringify(r));
+  ok("...and not without it, nor as somebody who works there", buildRequest("umpire", S, {}).ok === false && buildRequest("staff", S, { role: "official" }).ok === false);
   ok("staff must say what they do", buildRequest("staff", S, {}).ok === false && buildRequest("staff", S, { role: "principal" }).ok === false && buildRequest("staff", S, { role: "guardian" }).ok === false);
   ok("...and a staff request never carries a child or a player", !("playerId" in buildRequest("staff", S, { role: "coach" }).body));
   ok("every staff role is one an office can be asked to grant",
@@ -396,7 +399,7 @@ group("The join screen as drawn");
   ok("...and who you are is not asked until a school is chosen", !html.includes('data-testid="join-kind-staff"'));
   html = renderToStaticMarkup(h(JoinSchool, { schools: [two[0]], onSent() {} }));
   ok("with one school it is not a choice: it is named, and the kinds follow", html.includes('data-testid="join-only-school"') && html.includes('data-testid="join-kind-parent"') && !html.includes('data-testid="join-school-s1"'), html.slice(0, 200));
-  ok("all four kinds are offered, as buttons", ["staff", "parent", "pupil", "follower"].every((k) => html.includes(`data-testid="join-kind-${k}"`)));
+  ok("all five kinds are offered, as buttons", ["staff", "umpire", "parent", "pupil", "follower"].every((k) => html.includes(`data-testid="join-kind-${k}"`)));
   ok("nothing is sent from here until a kind is chosen", !html.includes('data-testid="join-send"'));
   ok("no list of pupils is drawn", !/pupil-list|child-list|Whitfield|Pillay/.test(html));
   ok("none of the screen's words is an oracle", !FOUND.test(html.replace(/<[^>]+>/g, " ")), html.replace(/<[^>]+>/g, " ").match(FOUND)?.[0]);
@@ -524,8 +527,8 @@ group("What a person with no school may ask for is one list, the join screen's (
   // Q13, slice 3a); the join screen offers exactly the list, no more, no less.
   ok("the join screen's staff list is the policy's", STAFF_ROLES === SELF_REGISTRABLE_STAFF_ROLES);
   const joinOffers = new Set([
-    ...STAFF_ROLES,
-    ...["parent", "pupil", "follower"].map((k) => buildRequest(k, "s", { child: "A Child", relationship: "Mother", adult: "yes" }))
+    ...WORK_ROLES,
+    ...["umpire", "parent", "pupil", "follower"].map((k) => buildRequest(k, "s", { child: "A Child", relationship: "Mother", adult: "yes" }))
       .map((r) => r.ok ? r.body.role : null).filter(Boolean),
     // Q10: the spectator request is offered from a followed school's card.
     spectatorAsk("s").role,

@@ -477,7 +477,7 @@ try {
     ok("the request shows under Your requests, with what happens next",
        (await tid(P, "no-school-requests").locator('[data-testid="school-request-open"]').count()) === 1
        && (await row.innerText().catch(() => "")).includes(`Add ${ASK_SCHOOL}, Howick`)
-       && /Waiting: a person at SCRBRD will read it and answer here\./.test(await row.innerText().catch(() => "")),
+       && /Waiting: a person at SCRBRD will read it\. We tell you here when it is answered\./.test(await row.innerText().catch(() => "")),
        await row.innerText().catch(() => ""));
     await tid(P, "school-ask-done").click({ timeout: 4000 });
     ok("Done closes the note and gives focus back to the door it was opened from",

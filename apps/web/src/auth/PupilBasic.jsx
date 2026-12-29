@@ -3,6 +3,8 @@ import { T, clr } from "../design/tokens.js";
 import { NightTop, NIGHT_LIME, nightHead } from "./NightTop.jsx";
 import { api } from "../lib/api.js";
 import { profile } from "../lib/session.js";
+import { isPupilAnswer } from "../lib/answered.js";
+import { useNotifications } from "../lib/notifications.js";
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { REMOVE_WORDS, keepWords, stateWords } from "../lib/pupilClaim.js";
@@ -156,6 +158,12 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
       .catch(() => { if (live) setCorrected(null); });
     return () => { live = false; };
   }, [claim?.state]);
+  // His school's answer came as a notice (db/248). The card below says the same thing, so seeing it here is reading it.
+  const { rows: told, open: readIt } = useNotifications("spectator");
+  const [isNew, setIsNew] = useState(false);
+  useEffect(() => {
+    for (const n of told.filter((x) => isPupilAnswer(x) && !x.read)) { setIsNew(true); void readIt(n.id); }
+  }, [told]);   // eslint-disable-line react-hooks/exhaustive-deps
   const redated = claim?.state === "closed" && corrected;
 
   const follow = async () => {
@@ -186,6 +194,7 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
         {/* His state, first (§3.3): one true sentence, how a yes comes, and Q9's date. */}
         <section data-testid="pupil-state" data-state={claim.state} aria-labelledby="pupil-state-h"
           style={{ ...card(), border: `1px solid ${T.line.strong}`, borderTop: `3px solid ${T.brand.accentText}` }}>
+          {isNew && <div data-testid="pupil-answer-new" style={{ fontFamily: FONT.head, fontSize: "12px", fontWeight: 700, color: T.brand.accentText, marginBottom: "4px" }}>New</div>}
           <h2 id="pupil-state-h" style={{ margin: "0 0 6px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>{words.title}</h2>
           <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{redated ? SIGNIN_WAITS : words.line}</div>
           {redated && <div data-testid="pupil-dob-corrected" style={{ ...text(14), marginTop: "8px" }}>{correctedWords(corrected, null)}</div>}

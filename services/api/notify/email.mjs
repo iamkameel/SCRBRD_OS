@@ -129,15 +129,17 @@ export function emailFor({ origin, schools, urgent, soon, latest, stop }) {
   const at = schools.map((s) => ({ name: String(s.name).replace(/\s+/g, " ").trim(), notices: Number(s.notices) }));
   const n = at.reduce((sum, s) => sum + s.notices, 0);
   const names = at.map((s) => s.name).join(" and ");
+  // About no school yet (db/248): it is from SCRBRD, which the line has said.
+  const own = at.length === 1 && names === "SCRBRD";
   const what = n === 1 ? "a new notice" : `${n} new notices`;
   const have = !urgent ? `You have ${what} in SCRBRD` : n === 1 ? "You have a notice in SCRBRD that needs you now" : `You have ${n} notices in SCRBRD, and one needs you now`;
   // Which match is never said. Urgent says enough by itself.
   const match = urgent || !soon ? "" : n === 1 ? "It is about a match soon" : "One is about a match soon";
   const subject = match ? `${have}. ${match}` : have;
-  const line = (at.length === 1 ? `${have}, from ${names}.` : `${have}: ${at.map((s) => `${s.notices} from ${s.name}`).join(", ")}.`) + (match && ` ${match}.`);
+  const line = (own ? `${have}.` : at.length === 1 ? `${have}, from ${names}.` : `${have}: ${at.map((s) => `${s.notices} from ${s.name}`).join(", ")}.`) + (match && ` ${match}.`);
   const open = `${origin}/app?notice=${latest}`;
   const stopUrl = `${origin}/api/email/stop/${stop}`;
-  const why = `You get this because you have a SCRBRD account at ${names}. An email never names a child or a match.`;
+  const why = `You get this because you have a SCRBRD account${own ? "" : ` at ${names}`}. An email never names a child or a match.`;
   const text = `${line}\n\nOpen SCRBRD to read ${n === 1 ? "it" : "them"}:\n${open}\n\n${why}\n\nStop these emails: ${stopUrl}\nYour notices stay in the app.\n`;
   const html = pageOf({ subject, line, href: open, button: "Open SCRBRD",
     small: [esc(why), `<a class="l" href="${esc(stopUrl)}" style="color:#12161c">Stop these emails</a>. Your notices stay in the app.`] });
