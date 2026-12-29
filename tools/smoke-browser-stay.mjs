@@ -290,7 +290,7 @@ try {
   {
     // A fixture of his side's own, today, as smoke-browser-scorer-home's group D takes it.
     const match = (await q(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
-      values ($1, '1XI', 'Stay Walk No Signal XI', $2, now() + interval '2 hours', 'T20', 20, 'scheduled') returning id`, [HIL, GROUND]))[0].id;
+      values ($1, '1XI', 'Stay Walk No Signal XI', $2, least(now() + interval '2 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), 'T20', 20, 'scheduled') returning id`, [HIL, GROUND]))[0].id;
     made.push(match);
     const ctx = await device();
     let page = await tab(ctx);
