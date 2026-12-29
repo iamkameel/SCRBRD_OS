@@ -256,7 +256,7 @@ export function Line({ points, kind = "bat", quiet = false, base = null, testid 
               <stop offset="0" stopColor={b} stopOpacity="0.38"/><stop offset="1" stopColor={b} stopOpacity="0"/>
             </linearGradient>
             <linearGradient id={`${id}x`} gradientUnits="userSpaceOnUse" x1={first.x} y1="0" x2={last.x} y2="0">
-              <stop offset="0" stopColor="white" stopOpacity="0"/><stop offset="1" stopColor="white"/>
+              <stop offset="0" stopColor="white" stopOpacity="0"/><stop offset="0.4" stopColor="white" stopOpacity="0.2"/><stop offset="1" stopColor="white"/>
             </linearGradient>
             <mask id={`${id}m`} maskUnits="userSpaceOnUse" x={first.x} y="0" width={last.x - first.x} height={base}>
               <rect x={first.x} y="0" width={last.x - first.x} height={base} fill={`url(#${id}x)`}/>

@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   shortDate, pointsFor, standingPoint, stripLayout, stripSummary, dotWords, byWords, savedTargets, openTargetOn,
-  targetWords, targetProblem, orderDrills, sinceWords, lastLookBy, REGISTER_STATES, CELL, yOf, skillsList,
+  targetWords, targetProblem, changeWords, orderDrills, sinceWords, lastLookBy, REGISTER_STATES, CELL, yOf, skillsList,
 } from "../src/lib/assessmentHistory.js";
 import { focusAreas } from "../src/lib/focusAreas.js";
 import { holdsForPlayer, onlyAsParentOf } from "../src/lib/held.js";
@@ -73,6 +73,10 @@ ok("the summary is two figures and two dates", stripSummary(hist) === "8 on 14 M
 ok("...and says a withdrawn score is withdrawn, not counted", /1 withdrawn/.test(stripSummary(gone)) && !/\b3 on\b/.test(stripSummary(gone)));
 ok("a dot says its score, date and author", dotWords(hist[2], true) === "11 on 14 Sep, rated by R Pillay, coach" && dotWords(hist[2], false) === "11 on 14 Sep, rated by your coach");
 ok("...and that it was withdrawn", /withdrawn$/.test(dotWords(gone[3], false)));
+
+ok("the line under a bar: up and down from the score before, with its date", changeWords(hist) === "up 2 since 2 May" && changeWords([pt(1, 11, "2026-05-02"), pt(2, 9, "2026-09-14")]) === "down 2 since 2 May", changeWords(hist));
+ok("...the same, and a first rating", changeWords([pt(1, 9, "2026-05-02"), pt(2, 9, "2026-09-14")]) === "same as 2 May" && changeWords([hist[0]]) === "first rated 14 Mar");
+ok("...a withdrawn score is not compared", changeWords(gone) === changeWords(hist) && changeWords([pt(1, 3, "2026-05-02", { withdrawn: true })]) === "no standing score");
 
 const many = Array.from({ length: 40 }, (_, i) => pt(i, 1 + (i * 7) % 20, `2026-${String(1 + (i % 9)).padStart(2, "0")}-${String(1 + (i % 27)).padStart(2, "0")}`));
 const tgt = { id: "t1", category: "technical", metric: "againstPace", target: 12, setOn: "2026-09-14", dueOn: "2026-11-30", drillName: "Throw-downs", withdrawn: false };

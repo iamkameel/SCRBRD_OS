@@ -2,6 +2,7 @@
 import { isCovered } from "../lib/secondStep.js";
 import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
+import { useMedia } from "../ui/useMedia.js";
 import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
 import { D, T } from "../design/tokens.js";
@@ -17,7 +18,7 @@ import { OverallRadar, bandOf } from "../ui/overallRadar.jsx";
 import { BarRow, ChartFrame, EmptyShape, GridCell, GridKey } from "../ui/charts/kit.jsx";
 import { focusAreas } from "../lib/focusAreas.js";
 import { readState, readStateFor } from "../lib/readState.js";
-import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList } from "../lib/assessmentHistory.js";
+import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList, changeWords } from "../lib/assessmentHistory.js";
 import { Strip, TargetLine, DotSheet, TargetModal, SincePanel, CoachingPoints, PointModal } from "./skills/History.jsx";
 import { clearHanded, handedToSkills, pointerOfScore } from "../lib/coachingPoint.js";
 
@@ -80,6 +81,15 @@ function AttributeRow({ group, attr, value, current, onChange }) {
     </div>
   );
 }
+
+/** How many rows a phone's player list opens on. */
+const ROWS = 4;
+/** The first rows of the list, with the chosen player kept among them. */
+const firstRows = (list, chosen) => {
+  const first = list.slice(0, ROWS);
+  const at = list.find((p) => p.id === chosen);
+  return !at || first.includes(at) ? first : [...first.slice(0, ROWS - 1), at];
+};
 
 /**
  * Every player's four groups and overall, for staff, on the Overall tab.
@@ -178,6 +188,11 @@ function SkillsView({ role, child = null, onNav = null }) {
   const [arrived] = useState(() => (child ? null : handedToSkills()));
   useEffect(() => { if (!child) clearHanded(); }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const [selId, setSelId]         = useState(arrived?.playerId ?? null);
+  // On a phone the list shows whole rows and then "All N players": never a row cut through.
+  const phone = useMedia("(max-width:880px)");
+  const [everyone, setEveryone] = useState(false);
+  // Which attributes' histories are open, by player and attribute.
+  const [openHist, setOpenHist] = useState({});
   const [pointing, setPointing]   = useState(arrived?.pointer ?? null);   // a pointer, the field open
   const [category, setCategory]   = useState("technical");
   // Default to the first player who HAS an assessment, not the first player.
@@ -290,8 +305,8 @@ function SkillsView({ role, child = null, onNav = null }) {
           <div style={{padding:"12px 14px",borderBottom:`1px solid ${D.border}`}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em"}}>{selfView?"YOU":"SELECT PLAYER"}</div>
           </div>
-          <div style={{maxHeight:"var(--g-list,calc(100vh - 200px))",overflowY:"auto"}}>
-            {listed.map(p=>{
+          <div style={phone?{paddingBottom:"4px"}:{maxHeight:"var(--g-list,calc(100vh - 200px))",overflowY:"auto"}}>
+            {(phone&&!everyone?firstRows(listed,selPlayer.id):listed).map(p=>{
               const s=SKILLS_MATRIX[p.id];
               // No assessment is not a zero: no figure is made for him.
               // The same overall as the Overall tab's: the mean of the groups.
@@ -318,6 +333,13 @@ function SkillsView({ role, child = null, onNav = null }) {
                 </button>
               );
             })}
+            {phone&&listed.length>ROWS&&(
+              <button type="button" data-testid="skills-all-players" aria-expanded={everyone} onClick={()=>setEveryone(v=>!v)} className="pressBtn"
+                style={{display:"block",width:"calc(100% - 10px)",margin:"4px 5px",minHeight:"44px",borderRadius:D.md,cursor:"pointer",
+                  border:`1px solid ${D.border}`,background:"transparent",color:D.textPrimary,fontFamily:D.body,fontSize:"14px",fontWeight:600}}>
+                {everyone?"Show fewer":`All ${listed.length} players`}
+              </button>
+            )}
           </div>
         </Card>}
 
@@ -589,7 +611,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                 {/* Side by side where there is room, one under the other on a phone. */}
                 <ChartFrame title={radarLabelOf(category)} figure={top} unit={radarLabelOf(topSkill).toLowerCase()} sx={{flex:child?"1 1 100%":"3 1 300px"}}
                   say={rated.length===1?`The one skill rated so far, out of ${SCALE_MAX}.`:`The highest of ${rated.length} rated, out of ${SCALE_MAX}.`}
-                  source={Object.keys(savedTargets(targetsRead.rows,category)).length>0&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>The lime mark is {selfView?"your":"his"} coach’s target.</div>}>
+                  source={Object.keys(savedTargets(targetsRead.rows,category)).length>0&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{selfView?"The lime mark is your coach’s target.":staffView?"The lime mark is the target.":"The lime mark is his coach’s target."}</div>}>
                   {rated.map(([skill, val])=>(
                     <div key={skill} style={{marginBottom:"16px"}}>
                       <BarRow label={radarLabelOf(skill)} value={val} max={SCALE_MAX} target={savedTargets(targetsRead.rows,category)[skill]??null}
@@ -599,30 +621,41 @@ function SkillsView({ role, child = null, onNav = null }) {
                       {(()=>{
                         const pts=pointsFor(histRead.rows,category,skill);
                         const tgt=openTargetOn(targetsRead.rows,category,skill);
+                        const key=`${selPlayer.id}:${category}:${skill}`, open=!!openHist[key];
                         return (
                           <div data-testid={`history-${category}-${skill}`}>
-                            {pts.length>0&&(
+                            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"0 10px"}}>
+                              {pts.length>0?(
+                                <button type="button" data-testid={`history-toggle-${skill}`} aria-expanded={open} className="pressBtn"
+                                  onClick={()=>setOpenHist(o=>({...o,[key]:!open}))}
+                                  style={{minHeight:"44px",minWidth:"44px",padding:0,display:"inline-flex",alignItems:"center",gap:"6px",cursor:"pointer",
+                                    border:"none",background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px",textAlign:"left"}}>
+                                  {changeWords(pts)}<span aria-hidden="true">{open?"▴":"▾"}</span>
+                                </button>
+                              ):<span/>}
+                              {canEdit&&(
+                                <button type="button" data-testid={`set-target-${skill}`} className="pressBtn"
+                                  onClick={()=>setTargeting({category,metric:skill})}
+                                  style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",
+                                    border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>
+                                  {tgt?"Change target":"Set target"}
+                                </button>
+                              )}
+                            </div>
+                            {open&&pts.length>0&&(
                               <Strip points={pts} staff={staffView} self={!child} color={T.chart.mainB} target={tgt}
                                 label={skill.replace(/([A-Z])/g," $1").toLowerCase()} onOpen={setOpenDot}/>
                             )}
                             {tgt&&<TargetLine target={tgt}/>}
-                            {canEdit&&(
-                              <button type="button" data-testid={`set-target-${skill}`} className="pressBtn"
-                                onClick={()=>setTargeting({category,metric:skill})}
-                                style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",marginTop:"2px",borderRadius:D.pill,cursor:"pointer",
-                                  border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>
-                                {tgt?"Change target":"Set target"}
-                              </button>
-                            )}
                           </div>
                         );
                       })()}
                     </div>
                   ))}
-                  {/* The scale ratings are given on, 1 to 20; with his history under each bar, the strips carry it. */}
-                  {!histRead.rows.length&&<div data-testid="skill-axis" style={{display:"flex",justifyContent:"space-between",marginTop:"-8px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
+                  {/* The scale ratings are given on, 1 to 20. */}
+                  <div data-testid="skill-axis" style={{display:"flex",justifyContent:"space-between",marginTop:"-8px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
                     <span>1</span><span>20</span>
-                  </div>}
+                  </div>
                 </ChartFrame>
                 <div style={{flex:child?"1 1 100%":"1 1 220px",minWidth:0,display:"grid",gap:"14px"}}>
                   <ChartFrame title="Radar" source={rated.length>=MIN_RADAR_AXES&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Outer ring is {RUBRIC_MAX}, the top of the scale.</div>}>

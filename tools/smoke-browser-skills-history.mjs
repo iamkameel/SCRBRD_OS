@@ -128,6 +128,12 @@ async function open(opts = {}) {
   return { ctx, page, errors };
 }
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+/** Open every attribute's history: the dots stand behind the line under each bar. */
+async function openHistories(page) {
+  await page.locator('[data-testid^="history-toggle-"]').first().waitFor({ timeout: 12000 }).catch(() => {});
+  const shut = page.locator('[data-testid^="history-toggle-"][aria-expanded="false"]');
+  for (let n = await shut.count(); n > 0; n--) await shut.first().click({ timeout: 4000 }).catch(() => {});
+}
 const text = (page) => page.$eval("body", (el) => el.innerText);
 /** Everything a reader or a screen reader gets: visible text and every aria-label. */
 // The screen's own main area: the menu's words ("Injuries") are the menu's, not the screen's.
@@ -156,6 +162,7 @@ async function clickAndWait(page, locator, urlRe, method = "POST") {
 /** Pick R Pillay in the Skills list and wait for his strip to be on the screen. */
 async function pickPillay(page) {
   await page.locator("button", { hasText: /Pillay/ }).first().click({ timeout: 8000 });
+  await openHistories(page);
   await tid(page, "history-strip").first().waitFor({ timeout: 12000 });
 }
 /** Every text-bearing element under a root, and the smallest type it is set in. */
@@ -240,7 +247,14 @@ try {
 
   group("The coach on Skills: the strip, the sheet, the target");
   ok("Skills opens", await nav(c.page, "skills"));
+  await c.page.locator("button", { hasText: /Pillay/ }).first().click({ timeout: 8000 });
+  const toggle = tid(c.page, "history-technical-againstPace").locator('[data-testid="history-toggle-againstPace"]');
+  await toggle.waitFor({ timeout: 12000 });
+  ok("under the bar, the change from the score before in words, with its date", /^up 3 since \d{1,2} \w{3}/.test((await toggle.innerText()).trim()), await toggle.innerText());
+  ok("...the dots shut until the line is tapped, a 44px button", await c.page.locator('[data-testid="history-strip"]').count() === 0
+     && await toggle.getAttribute("aria-expanded") === "false" && ((await toggle.boundingBox())?.height ?? 0) >= 43.5);
   await pickPillay(c.page);
+  ok("...and says it is open", await toggle.getAttribute("aria-expanded") === "true");
   const strip = tid(c.page, "history-technical-againstPace").locator('[data-testid="history-strip"]');
   const dots = strip.locator('button[data-testid^="history-dot-"]');
   ok("the against-pace strip has two dots", await dots.count() === 2);
@@ -403,6 +417,7 @@ try {
     ok("...and his ratings card has a Skills door, a 44px target", !!door && door.height >= 43.5, JSON.stringify(door) + " (the layout rounds 44 to 43.9999 at a fractional offset; 43.5 as in the cockpit, home and practice walks)");
     await tid(b.page, "me-skills-open").click({ timeout: 8000 }).catch(() => {});
     ok("he has the Skills screen", await tid(b.page, "skills-self").waitFor({ timeout: 12000 }).then(() => true).catch(() => false));
+    await openHistories(b.page);
     await tid(b.page, "history-strip").first().waitFor({ timeout: 12000 }).catch(() => {});
     ok("his strip draws, with the two scores", await tid(b.page, "history-technical-againstPace").locator('button[data-testid^="history-dot-"]').count() === 2);
     ok("...and his target", /target 14/.test(await tid(b.page, "target-line").first().innerText().catch(() => "")));

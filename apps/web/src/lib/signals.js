@@ -26,6 +26,7 @@
  * (apps/web/test/signals.test.mjs): no DOM, no database, no clock.
  */
 import { dayChip, dayLimitOf } from "./loadChip.js";
+import { backWords, saToday } from "./injury.js";
 import { busOf, isMatchDay, isSoon, saTime, shortDate, startMs, unanswered, LOAD_SENTENCE, weatherWords } from "./cockpit.js";
 import { ASK_THE_OFFICE, SCORERS_WORDS } from "./scorers.js";
 import { EXCEPTION_WORDS } from "./liftWords.js";
@@ -350,7 +351,7 @@ export function ruleS3(c) {
     const state = restricted ? "restricted" : r.declaredStatus === "unavailable" ? "unavailable" : again ? "again" : null;
     if (!state) return [];
     const said = r.selfDeclared ? "said himself" : r.declaredByName ? `said by ${r.declaredByName}` : "said by the family";
-    const line = state === "restricted" ? `${r.name} · restricted${r.returnDate ? ` · back ${shortDate(r.returnDate)}` : ""}`
+    const line = state === "restricted" ? `${r.name} · restricted${r.returnDate ? ` · ${backWords(r.returnDate, shortDate, saToday(new Date(c.now)))}` : ""}`
       : state === "unavailable" ? `${r.name} · on the sheet · marked unavailable (${said})`
       : `${r.name} · on the sheet · asked again: the fixture has moved`;
     return [card("S3", `S3:${r.playerId}`, `S3:${r.playerId}:${state}:${restricted ? r.returnDate ?? "" : ""}`, [line], 1, {

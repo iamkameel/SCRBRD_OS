@@ -30,6 +30,7 @@
  * Pure: proved under plain node (apps/web/test/load-chip.test.mjs).
  */
 import { SUBJECT_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
+import { backWords } from "./injury.js";
 
 /** SCRBRD-110 §2.2's fixed sentence: once under any list of chips. */
 export const LOAD_SENTENCE = "A guide to a conversation, not a diagnosis.";
@@ -171,9 +172,9 @@ export function ownDayWords(today, max, self) {
  * @param {string | null | undefined} back  @param {(d: string) => string} dayWords
  * @param {"Restricted" | "Injured"} [said]
  */
-export function restrictedWords(back, dayWords, said = "Restricted") {
+export function restrictedWords(back, dayWords, said = "Restricted", today = undefined) {
   const when = back ? dayWords(back) : null;
-  return when && when !== "—" ? `${said} · back ${when}` : said;
+  return back && when && when !== "—" ? `${said} · ${backWords(back, dayWords, today)}` : said;
 }
 
 /**

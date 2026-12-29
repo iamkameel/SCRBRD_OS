@@ -1,3 +1,4 @@
+import { backWords } from "../../lib/injury.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T, inkOn } from "../../design/tokens.js";
@@ -251,7 +252,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
       {draft.keeper === b.id && <span data-testid={`pick-is-keeper-${b.id}`} style={tag()}>Keeper</span>}
       {b.from && <span data-testid={`pick-from-${b.id}`} style={quiet()}>from {b.from}</span>}
       {b.from && wantsReadiness && !b.words && <span data-testid={`pick-nostate-${b.id}`} style={quiet()}>availability not shown</span>}
-      {b.words && <span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · back ${shortDate(b.back)}` : ""}</span>}
+      {b.words && <span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · ${backWords(b.back, shortDate)}` : ""}</span>}
       {b.state !== "restricted" && markLine(b.id)}
       {cannot.has(b.id) && <span id={`pick-cannot-${b.id}`} data-testid={`pick-cannot-${b.id}`} style={{ ...quiet(), color: T.content.primary, fontWeight: 600 }}>{cannot.get(b.id)}</span>}
     </div>

@@ -222,7 +222,7 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
                         <g key={p.n}>
                           {now && <Glow x={p.x} y={p.y}/>}
                           {p.source === "scorebook" ? <rect {...common} x={p.x - r} y={p.y - r} width={r * 2} height={r * 2}/> : <circle {...common} cx={p.x} cy={p.y} r={r}/>}
-                          {now && <Label strong x={p.x} y={p.y < 46 ? p.y + 26 : p.y - 16} textAnchor="middle">{runsLabel(p)}</Label>}
+                          {now && <Label strong x={p.x} y={labelY(p, g.line)} textAnchor="middle">{runsLabel(p)}</Label>}
                         </g>
                       );
                     })}
@@ -257,6 +257,18 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
   return (
     <ChartFrame title="Innings by innings" data-testid={`${testid}-card`}>{body}</ChartFrame>
   );
+}
+
+/**
+ * The baseline of the latest innings' figure: above its dot, clear of the line
+ * where the line passes there, and under the dot when there is no room above.
+ */
+function labelY(p, line) {
+  let y = p.y - 16;
+  const end = line[line.length - 1];
+  // The line's end within the figure's height: the figure goes above the line.
+  if (end && end.y > y - 18 && end.y < y + 8) y = end.y - 12;
+  return y < 14 ? p.y + 26 : y;
 }
 
 const ordinal = (/** @type {number} */ n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;

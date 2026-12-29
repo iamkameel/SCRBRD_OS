@@ -16,7 +16,7 @@
  * tap; nothing moves but the scroll the Chase button asks for, which is a cut
  * under prefers-reduced-motion. Tokens only, so both themes follow.
  */
-import { T } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { Icon } from "../ui/iconCore.jsx";
 import { ReadState, Skeleton } from "../ui/primitives.jsx";
 import { LoadChip } from "../ui/loadChip.jsx";
@@ -39,9 +39,9 @@ function Control({ children, onClick, testid, filled = false, pressed, label, ki
       className="pressBtn os-state"
       style={{ minHeight: "44px", minWidth: "44px", padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
         display: "inline-flex", alignItems: "center", justifyContent: "center", gap: T.space.xs,
-        background: filled ? T.content.primary : pressed ? T.surface.interactive : "transparent",
-        color: filled ? T.surface.canvas : T.content.primary,
-        border: `1px solid ${filled ? T.content.primary : pressed ? T.content.secondary : T.line.strong}`,
+        background: filled ? T.content.primary : pressed ? D.chosen : "transparent",
+        color: filled ? T.surface.canvas : pressed ? D.textPrimary : T.content.primary,
+        border: `1px solid ${filled ? T.content.primary : pressed ? D.chosenEdge : T.line.strong}`,
         ...T.role.control, fontWeight: filled || pressed ? 700 : 500, overflowWrap: "anywhere" }}>
       {children}
     </button>

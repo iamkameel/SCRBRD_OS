@@ -11,6 +11,7 @@
  * who is also staff reads the whole side, and her child's screen still names
  * only her child (§3.1).
  */
+import { backWords } from "../../lib/injury.js";
 import { useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
@@ -396,7 +397,7 @@ export function AvailabilityBlock({ match, child, role, self = false, onSent = n
       <p role="status" aria-live="polite" data-testid={`availability-by-${pid}`} style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}>
         {asking && row.wasLine ? <span data-testid={`availability-was-${pid}`} style={{ color: T.content.primary }}>The fixture has changed: {row.wasLine}.</span>
           : line ? <>{status && !sending && <Icon name="check"/>} {line}</>
-          : hint ? <span id={hintId} data-testid={`availability-suggest-${pid}`}>Injured · back {humanDay(hint.back)}. Not available is suggested; nothing is sent until you tap an answer.</span>
+          : hint ? <span id={hintId} data-testid={`availability-suggest-${pid}`}>Injured · {backWords(hint.back, humanDay)}. Not available is suggested; nothing is sent until you tap an answer.</span>
           : "No answer yet"}
       </p>
       {said && <p role="alert" style={{ ...T.role.body, color: T.semantic.criticalText, margin: 0 }}>{said}</p>}

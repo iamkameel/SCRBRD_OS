@@ -126,6 +126,12 @@ async function open({ viewport = DESK } = {}) {
   return { ctx, page, errors, pointReads };
 }
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+/** Open every attribute's history: the dots stand behind the line under each bar. */
+async function openHistories(page) {
+  await page.locator('[data-testid^="history-toggle-"]').first().waitFor({ timeout: 12000 }).catch(() => {});
+  const shut = page.locator('[data-testid^="history-toggle-"][aria-expanded="false"]');
+  for (let n = await shut.count(); n > 0; n--) await shut.first().click({ timeout: 4000 }).catch(() => {});
+}
 const text = (page) => page.$eval("body", (el) => el.innerText);
 const said = (page, sel = '[data-testid="os-main"]') => page.evaluate((s) => [...document.querySelectorAll(s)].map((m) =>
   [m.innerText, ...[...m.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join(" | ")).join(" | "), sel);
@@ -269,6 +275,7 @@ try {
   ok("the panel lists it: the sentence and what it stood on, no 'now'", p1.includes(BODY) && p1.includes(`stood on: ${STOOD} · as at`) && !/now:/.test(p1), p1);
 
   group("The coach: a dot on his strip offers the same, pointing at that score");
+  await openHistories(c.page);
   await c.page.locator('[data-testid="history-technical-againstPace"] button[data-testid^="history-dot-"]').last().click({ timeout: 8000 });
   await tid(c.page, "dot-sheet").waitFor({ timeout: 8000 });
   ok("the dot's sheet offers \"Make a coaching point of this\"", await tid(c.page, "make-point-dot").count() === 1);
@@ -352,6 +359,7 @@ try {
   await a.page.locator('[data-testid="coaching-points"] [data-testid^="point-"]', { hasText: BODY2 }).first().waitFor({ timeout: 12000 }).catch(() => {});
   ok("on Skills: the panel and the points", (await tid(a.page, "coaching-points").innerText().catch(() => "")).includes(BODY2));
   ok("...and no field to make one from a dot", await (async () => {
+    await openHistories(a.page);
     await a.page.locator('[data-testid="history-technical-againstPace"] button[data-testid^="history-dot-"]').last().click({ timeout: 8000 }).catch(() => {});
     await tid(a.page, "dot-sheet").waitFor({ timeout: 6000 }).catch(() => {});
     return await tid(a.page, "dot-sheet").count() === 1 && await tid(a.page, "make-point-dot").count() === 0;
@@ -381,6 +389,7 @@ try {
   await go(b.page, "me");
   await tid(b.page, "me-skills-open").click({ timeout: 8000 }).catch(() => {});
   await tid(b.page, "skills-self").waitFor({ timeout: 12000 }).catch(() => {});
+  await openHistories(b.page);
   await tid(b.page, "history-strip").first().waitFor({ timeout: 12000 }).catch(() => {});
   ok("his Skills door opens his own screen", await tid(b.page, "skills-self").count() === 1);
   const bt = await said(b.page, "body");

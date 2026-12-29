@@ -196,6 +196,16 @@ function homeInjuryRows(rows) {
 }
 
 /**
+ * A return date as words: "back Fri 16 Oct", and once that day has passed
+ * with the injury still open, "was due back Fri 16 Oct".
+ * @param {string} rtw  the return date  @param {(iso: string) => string} fmt
+ * @param {string} [today]  YYYY-MM-DD
+ */
+function backWords(rtw, fmt, today = saToday()) {
+  return `${String(rtw).slice(0, 10) < today ? "was due back" : "back"} ${fmt(rtw)}`;
+}
+
+/**
  * His open injury as one quiet line on his own Home or his parent's
  * (redesign slice 8; the role reviews' direction §3.2 Flow A, Kameel's
  * question 6 (a)): "Injured · back Fri 4 Dec", or "Injured" with no return
@@ -207,8 +217,9 @@ function homeInjuryRows(rows) {
  * What the availability buttons do while he is injured (question 6's pre-filled
  * answer) is not this line's: it says, and asks nothing.
  * @param {any[]} rows  @param {{id: string}} child  @param {(iso: string) => string} fmt  the date as a person reads it
+ * @param {string} [today]  YYYY-MM-DD
  */
-function injuredLine(rows, child, fmt) {
+function injuredLine(rows, child, fmt, today = saToday()) {
   const open = homeInjuryRows(rows).filter((i) => i.player === child.id && i.open && !hasLeftSchool(i))
     // The one he will be back from last: the line says when he is back.
     .sort((a, b) => String(b.rtw ?? "9999").localeCompare(String(a.rtw ?? "9999")));
@@ -217,7 +228,7 @@ function injuredLine(rows, child, fmt) {
   // Whatever else is recorded, nobody has looked at this yet.
   if (open.some((x) => x.hurt)) return "Can't be picked yet";
   const rtw = day10(i.rtw);
-  return rtw ? `Injured · back ${fmt(rtw)}` : "Injured";
+  return rtw ? `Injured · ${backWords(rtw, fmt, today)}` : "Injured";
 }
 
 /**
@@ -313,5 +324,5 @@ function reachLine(reach) {
 export {
   AVAILABILITY_ONLY, NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, REASON_ORDER, REFUSAL, SEVERITY_WORDS,
   addDaysIso, day10, daysBetween, hasLeftSchool, injuryCounts, injurySay, isOpenInjury,
-  homeInjuryRows, injuredAnswer, injuredLine, injuryMasked, injuryReach, injuryShown, phaseWord, reachLine, reasonLine, saToday, seenWord, severityWord,
+  backWords, homeInjuryRows, injuredAnswer, injuredLine, injuryMasked, injuryReach, injuryShown, phaseWord, reachLine, reasonLine, saToday, seenWord, severityWord,
 };

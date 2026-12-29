@@ -164,7 +164,7 @@ group("The screens use it, with no per-view line left beside it");
 {
   const an = read("../src/views/AnalyticsView.jsx");
   ok("Analytics imports it", /import \{ SourceLine \} from "\.\.\/ui\/sourceLine\.jsx"/.test(an));
-  for (const id of ["performance", "table", "h2h", "matchups", "phases"]) ok(`Analytics: the ${id} tab has a line`, new RegExp(`testid="source-line-${id}"`).test(an));
+  for (const id of ["performance", "table", "h2h", "matchups", "phases"]) ok(`Analytics: the ${id} tab has a line`, new RegExp(`(testid=|careerSource\\()"source-line-${id}"`).test(an));
   ok("Analytics: the Demo figures sentence is gone from the head-to-head", !/Demo figures, no server connected/.test(an));
   ok("Analytics: the 10px note under the phases is gone", !/fontSize:"10px",color:D\.textMuted,lineHeight:1\.6,maxWidth:"680px"/.test(an));
   ok("Analytics: the coverage sentence is the line's note, at 12px, and not a div of its own", !/fontSize:"11px",color:D\.textSecondary,marginTop:"10px",lineHeight:1\.6/.test(an));

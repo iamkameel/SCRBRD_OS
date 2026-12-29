@@ -4,8 +4,9 @@
  * look". Markup only: every figure, date and word is decided in
  * lib/assessmentHistory.js, which apps/web/test/skillsHistory.test.mjs holds.
  *
- * What these never draw (§4.4): a direction as a word, a rank, a composite, a
- * comparison, any load or health inference, an absence as a figure, a share
+ * What these never draw (§4.4): a verdict, a rank, a composite, a
+ * comparison (the line under a bar says the change from the score before, in
+ * plain grey, changeWords), any load or health inference, an absence as a figure, a share
  * or export. A score is its figure, its date and its author, in one grey; only
  * the newest carries the bar's colour.
  *

@@ -1,3 +1,4 @@
+import { backWords } from "../../lib/injury.js";
 import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { isOff, useFeatures, useNav } from "../../lib/features.js";
@@ -283,7 +284,7 @@ function TheSide({ reads, gate, onPick, opener }) {
               <span style={fig()}>{r.battingNo ?? "·"}</span>
               <span>{r.name}</span>
               <span style={{ fontWeight: 600 }}>{r.words}</span>
-              {r.back && <span style={quiet()}>back {shortDate(r.back)}</span>}
+              {r.back && <span style={quiet()}>{backWords(r.back, shortDate)}</span>}
               {r.byWhom && <span style={quiet()}>{r.byWhom}</span>}
             </li>
           ))}

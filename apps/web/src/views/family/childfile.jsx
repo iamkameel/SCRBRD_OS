@@ -21,7 +21,7 @@ import { humanDay, humanDob } from "../../lib/format.js";
 import { familyOf } from "../../lib/held.js";
 import { navOff, useFeatures } from "../../lib/features.js";
 import { closedCardWords, holds, linkEndWords, longDate, takeDoor } from "../../lib/family.js";
-import { phaseWord, severityWord } from "../../lib/injury.js";
+import { backWords, phaseWord, severityWord } from "../../lib/injury.js";
 import { PassportTab } from "../SettingsView.jsx";
 import { InjuryHistory } from "../injuryreview.jsx";
 import { PublicNameSwitch } from "../publicname.jsx";
@@ -444,7 +444,7 @@ export function Health({ child, role, self = false }) {
         <div key={i.id} data-testid={`injury-${i.id}`} style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: "2px" }}>
           <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{i.type ?? "An injury"}</span>
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }} data-testid={`injury-line-${i.id}`}>
-            {[phaseWord(i.phase), severityWord(i.severity), i.rtw ? `back ${humanDay(i.rtw)}` : null].filter(Boolean).join(" · ")}
+            {[phaseWord(i.phase), severityWord(i.severity), i.rtw ? backWords(i.rtw, humanDay) : null].filter(Boolean).join(" · ")}
           </span>
           {(i.notes || i.physio) && (open === i.id
             ? <p data-testid="injury-notes" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>{[i.notes, i.physio ? `Physio: ${i.physio}` : null].filter(Boolean).join(" · ")}</p>
