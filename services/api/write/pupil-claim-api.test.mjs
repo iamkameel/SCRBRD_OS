@@ -27,8 +27,8 @@ const USER = "00000000-0000-4000-8000-0000000001a3";
 const BEARER = `Bearer ${signToken({ userId: USER, deviceId: "test-device", sessionId: "00000000-0000-4000-8000-0000000000ab", epoch: 0 }, SECRET)}`;
 const HIL = "11111111-1111-1111-1111-111111111111";
 
-/** A pool answering db/168's two doors used here; it remembers every statement and parameter. @param {{ remove?: any }} o */
-function fakePool({ remove = { ok: true, reason: null } } = {}) {
+/** A pool answering db/168's two doors used here; it remembers every statement and parameter. @param {{ remove?: any, on?: boolean, slow?: number }} o */
+function fakePool({ remove = { ok: true, reason: null }, on = true, slow = 0 } = {}) {
   /** @type {{ sql: string, params: any[] }[]} */
   const asked = [];
   const client = {
@@ -37,6 +37,8 @@ function fakePool({ remove = { ok: true, reason: null } } = {}) {
       if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql.trim()) || /savepoint/i.test(sql)) return { rows: [] };
       if (sql.includes("app_session_begin")) return { rows: [{}] };
       if (/set_config/.test(sql)) return { rows: [] };
+      if (sql.includes("feature_enabled(")) return { rows: [{ on }] };
+      if (sql.includes("pupil_claim_send(") && slow) await new Promise((r) => { setTimeout(r, slow); });
       if (sql.includes("pupil_claim_send(")) return { rows: [{ ok: true, reason: null }] };
       if (sql.includes("pupil_claim_remove_self(")) return { rows: [remove] };
       throw new Error("unexpected statement: " + sql.slice(0, 80));
@@ -56,7 +58,7 @@ group("A. A typed date of birth: a real day goes to the family list (db/174) as 
 for (const born of ["2012-07-19", "2012-02-30", "not a date", 20120719, null]) {
   const real = born === "2012-07-19";
   const pool = fakePool();
-  const routes = pupilClaimRoutes({ pool: /** @type {any} */ (pool), secret: SECRET });
+  const routes = pupilClaimRoutes({ pool: /** @type {any} */ (pool), secret: SECRET, claimMs: 0 });
   const r = await call(routes.claim, { schoolId: HIL, name: "Test Pupil", year: "Grade 9", born }, { authorization: BEARER });
   const sent = pool.asked.find((a) => a.sql.includes("pupil_claim_send("));
   ok(`born ${JSON.stringify(born)}: the claim is sent, the same answer`, r.status === 200 && r.body?.ok === true, r);
@@ -76,6 +78,27 @@ group("B. Remove, for an account kept for a safeguarding concern, answers as any
   ok("...and the word 'kept' never reaches the client", !JSON.stringify(kept).includes("kept") && !("kept" in PUPIL_CLAIM_STATUS));
   const done = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool()), secret: SECRET }).removeSelf, {}, { authorization: BEARER });
   ok("a claim's own account is removed", done.status === 200 && done.body?.removed === true, done);
+}
+
+group("D. The switch (db/249): off, he is told a parent starts it, and nothing is written");
+{
+  const pool = fakePool({ on: false });
+  const r = await call(pupilClaimRoutes({ pool: /** @type {any} */ (pool), secret: SECRET, claimMs: 0 }).claim, { schoolId: HIL, name: "Test Pupil", born: "2012-07-19" }, { authorization: BEARER });
+  ok("refused, by a word his screen has a sentence for", r.status === 403 && r.body?.error === "a_parent_starts", r);
+  ok("...it was asked of the school he named", pool.asked.some((a) => a.sql.includes("feature_enabled(") && a.params.includes(HIL)));
+  ok("...and his request was never sent, nor what he typed", !pool.asked.some((a) => a.sql.includes("pupil_claim_send(")) && !/Test Pupil|2012/.test(JSON.stringify(pool.asked)), pool.asked);
+}
+
+group("E. The same answer in the same time, however long the database took");
+{
+  const took = async (/** @type {number} */ slow) => {
+    const t = performance.now();
+    const r = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ slow })), secret: SECRET, claimMs: 200 }).claim, { schoolId: HIL, name: "Test Pupil" }, { authorization: BEARER });
+    return { ms: performance.now() - t, said: JSON.stringify(r) };
+  };
+  const quick = await took(0), slow = await took(90);
+  ok("both wait for the same moment", quick.ms >= 195 && slow.ms >= 195 && Math.abs(quick.ms - slow.ms) < 60, [quick.ms, slow.ms]);
+  ok("...and say the same", quick.said === slow.said, [quick.said, slow.said]);
 }
 
 group("C. Signed out, nothing is reached");

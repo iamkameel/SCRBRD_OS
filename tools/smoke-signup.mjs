@@ -356,6 +356,25 @@ try {
     ok("he sends his claim: one answer, whatever he typed", r.status === 200 && r.body?.ok === true && JSON.stringify(Object.keys(r.body)) === '["ok"]', r);
     r = await api("/api/pupil/claim", { method: "POST", token: kid, body: { schoolId: HIL, name: "Sipho Walker", year: "Grade 9", born: "2012-02-30" } });
     ok("...a date of birth sent anyway is dropped unread (until Migration C): the same answer", r.status === 200 && r.body?.ok === true, r);
+    // The same words in the same time, whether or not what he typed is on the list: three boys, a name on the roster, a
+    // name on nobody's, and an address the office listed with the very day of birth (the list recognises him at once).
+    {
+      const listed = `walk.listed.${RUN}@example.invalid`, day = (await own.query(`select born::text as born from player where id = $1`, [boy])).rows[0].born;
+      await own.query(`insert into feature_grant (key, school_id, granted, note) values ('family_list_links', $1, true, 'smoke-signup: the same answer') on conflict (key, school_id) do update set granted = true, note = 'smoke-signup: the same answer'`, [HIL]);
+      const put = await api(`/api/family-list/${HIL}`, { method: "POST", token: office, body: { commit: true, rows: [{ playerId: boy, email: listed, kind: "pupil" }] } });
+      ok("the office lists a boy's own address", put.status === 200 && put.body?.ok === true, put.body);
+      const sent = [];
+      for (const [tag, email, name, born] of [["on the roster", `walk.same1.${RUN}@example.invalid`, "Walk Rosterboy", day], ["on nobody's", `walk.same2.${RUN}@example.invalid`, "Nobody Atall", day], ["listed", listed, "Walk Rosterboy", day]]) {
+        const t = (await exchange(idToken(`walk-same-${email}`, email))).body?.token, from = performance.now();
+        const a = await api("/api/pupil/claim", { method: "POST", token: t, body: { schoolId: HIL, name, born } });
+        sent.push({ tag, ms: Math.round(performance.now() - from), said: JSON.stringify([a.status, a.body]), t });
+      }
+      ok("the same answer to all three", new Set(sent.map((x) => x.said)).size === 1 && sent[0].said === '[200,{"ok":true}]', sent.map((x) => x.said));
+      ok("...in the same time", Math.max(...sent.map((x) => x.ms)) - Math.min(...sent.map((x) => x.ms)) < 60, sent.map((x) => `${x.tag} ${x.ms}ms`).join(", "));
+      ok("...though the list did recognise the third", (await api("/api/pupil/state", { token: sent[2].t })).body?.claim?.state === "recognised");
+      for (const x of sent) await api("/api/pupil/remove", { method: "POST", token: x.t });
+      await own.query(`delete from feature_grant where key = 'family_list_links' and school_id = $1`, [HIL]);
+    }
     s = await api("/api/pupil/state", { token: kid });
     const c = s.body?.claim;
     const plus30 = new Date(Date.parse(`${c?.sentOn}T00:00:00Z`) + 30 * 86400000).toISOString().slice(0, 10);
@@ -427,6 +446,26 @@ try {
     ok("past its 30 days, the office removes it", r.status === 200 && r.body?.removed === 1, r);
     r = await exchange(idToken(K2_UID, K2_EMAIL));
     ok("...and his Google account is a stranger again: a new account", r.status === 200 && r.body?.outcome === "new_account", r);
+
+    // The switch (db/249): off at a school, a parent starts it there. Nothing he typed is kept, and what was sent before is.
+    {
+      const K4_EMAIL = `walk.kid4.${RUN}@example.invalid`, k4 = (await exchange(idToken(`walk-kid4-${RUN}`, K4_EMAIL))).body?.token;
+      const claims = async () => (await own.query(`select count(*)::int n, md5(string_agg(c::text, '' order by c.id)) as sum from pupil_claim c`)).rows[0];
+      const before = await claims(), admin = await login("owner@example.invalid");
+      const off = await api("/api/admin/modules/pupil_files_himself/grant", { method: "POST", token: admin, body: { schoolId: HIL, granted: false, reason: `smoke-signup: a parent starts it ${RUN}` } });
+      ok("the platform turns it off at Hilton", off.status === 200, off);
+      r = await api("/api/pupil/claim", { method: "POST", token: k4, body: { schoolId: HIL, name: "Bandile Walker" } });
+      ok("off: his request is refused at the server's door", r.status === 403 && r.body?.error === "a_parent_starts", r);
+      ok("...nothing is kept, and the requests sent before are as they were", JSON.stringify(await claims()) === JSON.stringify(before) && (await api("/api/pupil/state", { token: k4 })).body?.claim === null, await claims());
+      const rows = (await api("/api/schools")).body?.rows ?? [];
+      ok("...the list of schools says so for Hilton alone", rows.find((x) => x.id === HIL)?.parentStarts === true && rows.filter((x) => x.parentStarts).length === 1, rows);
+      list = await api(`/api/pupil-claims?schoolId=${HIL}`, { token: office });
+      ok("...and the office still answers what was sent", list.body?.rows?.some((x) => x.address === KID_EMAIL), list.body);
+      await own.query(`delete from feature_grant where key = 'pupil_files_himself' and school_id = $1`, [HIL]);
+      r = await api("/api/pupil/claim", { method: "POST", token: k4, body: { schoolId: HIL, name: "Bandile Walker" } });
+      ok("on again, he sends it", r.status === 200 && r.body?.ok === true, r);
+      await api("/api/pupil/remove", { method: "POST", token: k4 });
+    }
 
     // His own way out, now.
     const K3_UID = `walk-kid3-${RUN}`, K3_EMAIL = `walk.kid3.${RUN}@example.invalid`;

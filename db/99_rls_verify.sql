@@ -77658,6 +77658,71 @@ $m130$;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/247 (section 226) ─────────────────────────────────────────
 
+  RAISE NOTICE '%', pg_temp._v_section('§228 The switch for a pupil''s own request (db/249)');
+  --   (on)     on by default: every school that does not say otherwise has it on, and a feature like the others
+  --   (off)    a school hides it for itself and for no other; the platform takes it from one school, or from every one
+  --   (up)     a school never turns it on against the platform, and nobody but these two moves it: not a coach, a parent, a pupil
+  --   (kept)   a request sent before is as it was, and the office still answers it
+  --   (paste)  pasted again, it stays where it was turned
+  DECLARE
+    HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES uuid; PLAT constant uuid := '88888888-0000-0000-0000-000000000014';
+    KEY constant text := 'pupil_files_himself'; who text; was text; n int;
+  BEGIN
+    WES := _v212_sql(format('SELECT id FROM school WHERE kind = ''school'' AND id <> %L ORDER BY code LIMIT 1', HIL))::uuid;
+    PERFORM _v212_role('s228off', 'schooladmin', HIL), _v212_role('s228coach', 'coach', HIL), _v212_role('s228mum', 'spectator', HIL);
+    PERFORM _v212_do('INSERT INTO app_user (school_id, email, name, role, active) VALUES (NULL, ''v212.s228boy@example.invalid'', ''V228 Boy'', ''none'', true)');
+
+    -- (on)
+    PERFORM _assert(_v212_sql(format('SELECT kind || '' '' || enabled || '' '' || locked FROM feature_flag WHERE key = %L', KEY)) = 'feature true false'
+      AND feature_enabled(KEY, HIL, NULL) AND feature_enabled(KEY, WES, NULL), '§228 (on): it is not on by default');
+
+    -- (kept), first half: a boy asks while it is on.
+    PERFORM _v212_in('s228boy');
+    PERFORM _assert((SELECT c.ok FROM pupil_claim_send(HIL, 'V228 Boy', 'Grade 9') c), '§228 (kept): he could not ask while it was on, so nothing after proves anything');
+    was := _v212_sql(format('SELECT md5(c::text) FROM pupil_claim c WHERE c.user_id = %L', _v212_id('s228boy')));
+
+    -- (up): nobody else moves it.
+    FOREACH who IN ARRAY ARRAY['s228coach', 's228mum', 's228boy', 's228off'] LOOP
+      PERFORM _v212_in(who);
+      BEGIN UPDATE feature_flag SET enabled = false, reason = 'Verify 228: not theirs to turn' WHERE key = KEY; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN INSERT INTO feature_grant (key, school_id, granted, note) VALUES (KEY, HIL, false, 'Verify 228: not theirs to take'); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      IF who <> 's228off' THEN
+        BEGIN INSERT INTO feature_suppression (key, school_id, reason, hidden_by) VALUES (KEY, HIL, 'Verify 228: not theirs to hide', app_user_id()); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      END IF;
+      PERFORM _assert(feature_enabled(KEY, HIL, NULL) AND feature_enabled(KEY, WES, NULL), format('§228 (up): %s turned it off', who));
+    END LOOP;
+
+    -- (off): the school, for itself.
+    PERFORM _v212_in('s228off');
+    INSERT INTO feature_suppression (key, school_id, reason, hidden_by) VALUES (KEY, HIL, 'Verify 228: a parent starts it here', app_user_id());
+    PERFORM _assert(NOT feature_enabled(KEY, HIL, NULL) AND feature_enabled(KEY, WES, NULL), '§228 (off): hidden at one school, it is not off there alone');
+    UPDATE feature_suppression SET lifted_at = now(), lifted_by = app_user_id() WHERE key = KEY AND school_id = HIL AND lifted_at IS NULL;
+    PERFORM _assert(feature_enabled(KEY, HIL, NULL), '§228 (off): the school could not show it again');
+    -- The platform, for one school, and then for all.
+    PERFORM _as(PLAT);
+    INSERT INTO feature_grant (key, school_id, granted, note) VALUES (KEY, HIL, false, 'Verify 228: a parent starts it at this school');
+    PERFORM _assert(NOT feature_enabled(KEY, HIL, NULL) AND feature_enabled(KEY, WES, NULL), '§228 (off): taken from one school, it is not off there alone');
+    PERFORM _v212_in('s228off');
+    BEGIN UPDATE feature_grant SET granted = true, note = 'Verify 228: the school wants it on' WHERE key = KEY AND school_id = HIL; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM _assert(NOT feature_enabled(KEY, HIL, NULL), '§228 (up): the school turned it on against the platform');
+    PERFORM _as(PLAT);
+    UPDATE feature_flag SET enabled = false, reason = 'Verify 228: a parent starts it everywhere' WHERE key = KEY;
+    PERFORM _assert(NOT feature_enabled(KEY, HIL, NULL) AND NOT feature_enabled(KEY, WES, NULL), '§228 (off): off for everybody, it is on somewhere');
+
+    -- (kept): the request he sent before is as it was, and the office answers it.
+    PERFORM _assert(_v212_sql(format('SELECT md5(c::text) FROM pupil_claim c WHERE c.user_id = %L', _v212_id('s228boy'))) = was, '§228 (kept): turning it off moved a request');
+    PERFORM _v212_in('s228off');
+    SELECT count(*) INTO n FROM pupil_claims(HIL) c WHERE c.account_id = _v212_id('s228boy') AND c.state = 'with_office';
+    PERFORM _assert(n = 1, '§228 (kept): the office no longer reads it');
+    PERFORM _assert((SELECT d.ok FROM pupil_claims(HIL) c, LATERAL pupil_claim_decline(c.id) d WHERE c.account_id = _v212_id('s228boy')), '§228 (kept): the office can no longer answer it');
+
+    -- (paste)
+    PERFORM _v212_do('INSERT INTO feature_flag (key, kind, label, enabled, reason) VALUES (''pupil_files_himself'', ''feature'', ''Pupils ask for their own sign-in'', true, ''Verify 228: pasted again'') ON CONFLICT (key) DO NOTHING');
+    PERFORM _assert(NOT feature_enabled(KEY, WES, NULL), '§228 (paste): pasted again, it turned itself on');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/249 (section 228) ─────────────────────────────────────────
+
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
 END $$;
