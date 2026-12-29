@@ -2,13 +2,13 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { D } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { humanWhen } from "../lib/format.js";
-import { onStep } from "../lib/secondStep.js";
 import { schoolDecideWords } from "../lib/schoolAsk.js";
 import {
   MISTAKE, NO_DSO, OFFICE_WORDS, PHONED_KEPT, PHONED_LABEL, PHONE_WORDS, PROVINCES, STARTS_WORDS, acceptWords, accountWords, addedWords, codeWords, fieldWords, stillToAdd,
 } from "../lib/schoolAdd.js";
 import { Modal } from "../ui/primitives.jsx";
-import { StepAsk, StepSaid } from "../ui/stepAsk.jsx";
+import { StepSaid } from "../ui/stepAsk.jsx";
+import { PhoneFirst, PhoneReady, usePhoneFirst } from "./phoneFirst.jsx";
 import { FormBtn, IssuedCodeModal, SelectField, TextField, issuedFrom } from "./enrol.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -30,23 +30,23 @@ export function AcceptSheet({ request, onClose, onAdded, onHere }) {
   const [f, setF] = useState({ name: request.schoolName, province: "", number: "", phoned: false, officeName: "", officeEmail: "" });
   const [here, setHere] = useState(/** @type {{ id: string, name: string, province: string | null }[]} */ ([]));
   const [whose, setWhose] = useState(/** @type {{ id: string, name: string } | null} */ (null));
-  const [busy, setBusy] = useState(false), [said, setSaid] = useState(""), [first, setFirst] = useState(false);
+  const [busy, setBusy] = useState(false), [said, setSaid] = useState(""), phone = usePhoneFirst("accept-send");
   const set = (/** @type {string} */ k) => (/** @type {any} */ v) => { setF((p) => ({ ...p, [k]: v })); if (k === "name") { setHere([]); setOthers([]); } if (k.startsWith("office")) setWhose(null); };
-  useEffect(() => onStep((n) => { if (n === "passed") { setFirst(false); setSaid(""); } }), []);
+  useEffect(() => { if (phone.ready) setSaid(""); }, [phone.ready]);
 
   const [others, setOthers] = useState(/** @type {string[]} */ ([]));
   const send = async (/** @type {string[]} */ notThese = others, /** @type {string | undefined} */ person = undefined) => {
     if (busy) return;
     const lack = stillToAdd(f);
     if (lack) { setSaid(fieldWords(lack)); return; }
-    setBusy(true); setSaid(""); setFirst(false); setOthers(notThese);
+    setBusy(true); setSaid(""); phone.ask(); setOthers(notThese);
     try {
       onAdded(await api(`/api/school-requests/${request.id}/accept`, { method: "POST", body: { ...f, notThese, person } }));
       return;
     } catch (/** @type {any} */ e) {
       setHere(e?.code === "seems_here" ? (Array.isArray(e?.detail) ? e.detail : []) : []);
       setWhose(e?.code === "account_here" ? e.detail : null);
-      setFirst(e?.code === "pass_first");
+      phone.ask(e);
       setSaid(acceptWords(e));
     }
     setBusy(false);
@@ -79,7 +79,8 @@ export function AcceptSheet({ request, onClose, onAdded, onHere }) {
         <TextField label="Email" type="email" value={f.officeEmail} onChange={set("officeEmail")} maxLength={200} autoComplete="off" data-testid="accept-office-email"/>
         <p style={P()} data-testid="accept-starts">{STARTS_WORDS}</p>
         <StepSaid testId="accept-said">{said}</StepSaid>
-        {first && <div style={{ margin: "12px 0" }}><StepAsk testId="accept-first"/></div>}
+        {phone.open && <div style={{ margin: "12px 0" }}><PhoneFirst testId="accept-first" back="Add the school"/></div>}
+        <PhoneReady on={phone.ready}>Add the school</PhoneReady>
         {here.length > 0 && (
           <div data-testid="accept-here" style={{ margin: "12px 0", padding: "12px", border: `1px solid ${D.borderMed}`, borderRadius: D.md, display: "grid", gap: "10px" }}>
             {here.map((s) => <div key={s.id} style={{ fontFamily: D.body, fontSize: "14px", fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere" }}>{s.name}{s.province ? `, ${s.province}` : ""}</div>)}

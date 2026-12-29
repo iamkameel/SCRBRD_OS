@@ -45,7 +45,7 @@ const WORDS = {
   office_name_required: "Type the office person's name.",
   email_invalid: "Type the office person's email address.",
   pass_first: "Touch your own phone first, then press it again.",
-  not_confirmed: "Set up and confirm your own phone first: your name, Settings, Your phone. Nothing was added.",
+  not_confirmed: "Set up and confirm your own phone first, here. Nothing was added.",
   not_permitted: "Only the owner adds a school, signed in as himself. Nothing was added.",
   no_such_request: "That request is not on the record.",
   own_request: "That is your own request. Somebody else at SCRBRD answers it.",
