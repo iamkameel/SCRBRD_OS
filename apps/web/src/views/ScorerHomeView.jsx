@@ -27,6 +27,7 @@ import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScores } from "../lib/matchCard.js";
 import { useLiveFolds, useResultsSaid } from "../lib/liveFolds.js";
 import { Icon } from "../ui/icons.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { todayLine } from "../lib/otherPhone.js";
 import { sidesLine } from "../lib/matchCentre.js";
@@ -370,16 +371,22 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
 
   return (
     <div className="os-page" data-testid="scorer-home" data-sections={sections.join(",")}>
-      <div style={{ marginBottom: T.space.lg }}>
-        <h1 style={{ ...T.role.title.lg, color: T.content.primary, marginBottom: "3px", display: "flex", alignItems: "center", gap: T.space.sm }}>
-          {/* The menu's word for this page, and the tab's (design/roles.js "Today"; EXPERIENCE_PASS §1.3). */}
-          <Icon name="notebook-pen"/> Today
-        </h1>
-        <div style={{ ...line(), display: "flex", flexWrap: "wrap", alignItems: "center", gap: `0 ${T.space.sm}` }}>
-          <span>{humanDay(now)}</span>
-          {!live && <StateLabel kind="demo" compact why="no server connected"/>}
+      {/* A picture on an ordinary day. When something needs the scorer first, that comes first, and there is none. */}
+      {sections.includes("p0") ? (
+        <div style={{ marginBottom: T.space.lg }}>
+          <h1 style={{ ...T.role.title.lg, color: T.content.primary, marginBottom: "3px", display: "flex", alignItems: "center", gap: T.space.sm }}>
+            {/* The menu's word for this page, and the tab's (design/roles.js "Today"; EXPERIENCE_PASS §1.3). */}
+            <Icon name="notebook-pen"/> Today
+          </h1>
+          <div style={{ ...line(), display: "flex", flexWrap: "wrap", alignItems: "center", gap: `0 ${T.space.sm}` }}>
+            <span>{humanDay(now)}</span>
+            {!live && <StateLabel kind="demo" compact why="no server connected"/>}
+          </div>
         </div>
-      </div>
+      ) : (
+        // The menu's word for this page, and the tab's (design/roles.js "Today"; EXPERIENCE_PASS §1.3).
+        <PageBand picture="scorer" as="h1" title="Today" line={humanDay(now)} more={live ? null : <StateLabel kind="demo" compact why="no server connected"/>}/>
+      )}
 
       {/* P0: only when one applies. Each says its match and opens the pad, where the send, the take-over and the held list are. */}
       {sections.includes("p0") && (

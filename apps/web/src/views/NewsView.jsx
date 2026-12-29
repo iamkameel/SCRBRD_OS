@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { Badge, Btn, Card, EmptyState, Input, Modal, Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { NewsCover } from "../ui/NewsCover.jsx";
 import { useLive } from "../lib/live.js";
 import { api } from "../lib/api.js";
@@ -266,9 +267,8 @@ function NewsView({ role }) {
         ? <Card sx={{padding:"8px"}}><EmptyState error={readError} status={status} what="the newsfeed" onRetry={()=>setNonce(n=>n+1)}/></Card>
         : (
           <Card data-testid="news-empty" className="" sx={{display:"grid",gridTemplateColumns:"1fr",maxWidth:"640px"}}>
-            <NewsCover seed="newsfeed-empty" school={schools[0]?.name || "SCRBRD"} scope="school" ratio="21 / 9"/>
-            <div style={{padding:"18px 20px 20px"}}>
-              <h3 style={{fontFamily:D.head,fontSize:"18px",fontWeight:700,color:D.textPrimary,marginBottom:"6px"}}>Nothing posted yet</h3>
+            <div style={{padding:"0 14px 20px"}}>
+              <PageBand picture="drinks" title="Nothing posted yet"/>
               <p style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,lineHeight:1.6,marginBottom:canPublish?"14px":0}}>
                 {canPublish
                   ? "Notices you post appear here as stories, and reach exactly the people the audience names."
