@@ -235,5 +235,6 @@
   "244_season_in_hand.sql",
   "245_first_aid_past_midnight.sql",
   "246_public_hit_or_missed.sql",
-  "247_ground_routine.sql"
+  "247_ground_routine.sql",
+  "248_people_hear_back.sql"
 ]
