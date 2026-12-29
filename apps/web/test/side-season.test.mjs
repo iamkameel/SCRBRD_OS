@@ -159,7 +159,7 @@ group("Signed in replaces the demonstration; signed out keeps it");
 {
   const an = read("../src/views/AnalyticsView.jsx");
   ok("the demonstration is drawn only when nobody is signed in (once)", /\{!signedIn\(\)&&<DemoWorm\/>\}/.test(an) && (an.match(/<DemoWorm\/>/g) ?? []).length === 1);
-  ok("the side's season is drawn only when signed in, for the side on screen and the roster that names its school", /\{signedIn\(\)&&<SideSeason role=\{role\} team=\{teamFilter\} players=\{players\}\/>\}/.test(an) && (an.match(/<SideSeason /g) ?? []).length === 1);
+  ok("the side's season is drawn only when signed in, for the side on screen and the roster that names its school", /\{signedIn\(\)&&<SideSeason role=\{role\} team=\{teamFilter\} players=\{players\} onCount=\{setScored\}\/>\}/.test(an) && (an.match(/<SideSeason /g) ?? []).length === 1);
   const sv = read("../src/views/sideseason.jsx");
   ok("the panel reads side_season and no other, with the school and side as parameters", /useLive\("side_season", role, nonce, \{ schoolId: school, teamCode: team \}\)/.test(sv) && (sv.match(/useLive\(/g) ?? []).length === 1);
   ok("it carries no demonstration and no worm", !/demo/i.test(sv.replace(/\/\*[\s\S]*?\*\//g, "")));

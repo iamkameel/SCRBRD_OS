@@ -3,7 +3,8 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, inkOn } from "../design/tokens.js";
-import { Avatar, Badge, Card, SectionHeader, StatusDot } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, SectionHeader, StatusDot } from "../ui/primitives.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { usePlayersWithCareer, useRows } from "../lib/live.js";
 import { heldOutLine, rankable, rowRate } from "../lib/compare.js";
 import { Icon } from "../ui/icons.jsx";
@@ -110,8 +111,9 @@ function CompetitionsView({ role, homeBar = null }) {
   }
   return (
     <div className="os-page">
-      <SectionHeader title="Competitions" sub="Leagues, cups and tournaments" color={D.amber}
-        actions={canMake&&<button type="button" data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})} style={leagueButton(true)}>Start a competition</button>}/>
+      <PageBand picture="competitions" title="Competitions"
+        line={COMPETITIONS.length ? `${COMPETITIONS.length} ${COMPETITIONS.length===1?"competition":"competitions"}` : null}
+        action={canMake&&<Btn data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})}>Start a competition</Btn>}/>
       {homeBar}
       <LeagueInvitations role={role} onAnswered={()=>setNonce((n)=>n+1)}/>
       <div style={{display:"flex",gap:"8px",marginBottom:"20px",flexWrap:"wrap"}}>

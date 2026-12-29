@@ -2,8 +2,8 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { useState } from "react";
 import { D, T, inkOn, px, textOn } from "../design/tokens.js";
-import { dateStr, today } from "../lib/format.js";
-import { Badge, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { dateStr, humanWhen, today } from "../lib/format.js";
+import { Badge, Btn, Card, ReadState } from "../ui/primitives.jsx";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useWeather } from "../lib/live.js";
 import { combineReads, isModuleOff } from "../lib/readState.js";
@@ -16,6 +16,7 @@ import { appPath } from "../lib/matchTabs.js";
 import { AGENDA_QUERY } from "../lib/agenda.js";
 import { useMedia } from "../ui/useMedia.js";
 import { WeekAgenda } from "./agenda/WeekAgenda.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 
 // ══════════════════════════════════════════════════════
 //  ANALYTICS VIEW
@@ -56,6 +57,11 @@ function CalendarView({ role, onNav }) {
   const openMatch = (m) => { navigate(appPath(m.id)); onNav?.("matches"); };
   const arrange = holdsCapability(role, "fixture.create") && onNav
     ? { label: "Arrange a fixture", onClick: () => onNav("matches"), testid: "agenda-arrange" } : null;
+  // The band's line: the next fixture of those read, by its day.
+  const next = MATCHES.filter((m) => kindOf(m) === "upcoming").sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`))[0];
+  const band = (action) => (
+    <PageBand picture="calendar" title="Calendar" line={next ? `Next: ${humanWhen(next.date, null)}` : null} action={action}/>
+  );
   const switcher = !phone && (
     <div role="group" aria-label="Show the week or the month" data-testid="calendar-view-switch" style={{display:"inline-flex",gap:"4px"}}>
       {[["week","Week"],["month","Month"]].map(([k,l])=>(
@@ -104,19 +110,18 @@ function CalendarView({ role, onNav }) {
   if (view === "week") {
     return (
       <div className="os-page" data-testid="calendar" data-view="week">
-        <SectionHeader title="Fixture Calendar" sub={trainingOff ? "Matches and school schedule" : "Matches, training sessions and school schedule"} color={D.sky}
-          actions={switcher || undefined}/>
+        {band(arrange && <Btn onClick={arrange.onClick} data-testid={arrange.testid}>{arrange.label}</Btn>)}
+        {switcher && <div style={{marginBottom:"14px"}}>{switcher}</div>}
         {!calendarOk&&<Card sx={{marginBottom:"16px"}}><ReadState read={calendarRead} icon="calendar" testId="calendar-read-state" onRetry={()=>setNonce(n=>n+1)}/></Card>}
-        <WeekAgenda matches={MATCHES} training={trainingOff ? [] : TRAINING_SESSIONS} onOpenMatch={openMatch} action={arrange}/>
+        <WeekAgenda matches={MATCHES} training={trainingOff ? [] : TRAINING_SESSIONS} onOpenMatch={openMatch}/>
       </div>
     );
   }
 
   return (
     <div className="os-page" data-testid="calendar" data-view="month">
-      <SectionHeader title="Fixture Calendar" sub={trainingOff ? "Matches and school schedule" : "Matches, training sessions and school schedule"} color={D.sky}
-        actions={
-          <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+      {band(null)}
+          <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap",marginBottom:"14px"}}>
             {switcher}
             {/* §3.5: each of the three is 44 × 44 at the least (T.floor.target); they were 31×28 and 63×28. */}
             <button type="button" onClick={()=>setMonthOffset(o=>o-1)} className="pressBtn" aria-label="Previous month" style={{background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,minWidth:px(T.floor.target),minHeight:px(T.floor.target),padding:"0 12px",cursor:"pointer",color:D.textSecondary,fontSize:"14px"}}>‹</button>
@@ -124,7 +129,7 @@ function CalendarView({ role, onNav }) {
             <button type="button" onClick={()=>setMonthOffset(o=>o+1)} className="pressBtn" aria-label="Next month" style={{background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,minWidth:px(T.floor.target),minHeight:px(T.floor.target),padding:"0 12px",cursor:"pointer",color:D.textSecondary,fontSize:"14px"}}>›</button>
             <button type="button" onClick={()=>setMonthOffset(0)} className="pressBtn" style={{background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.pill,minHeight:px(T.floor.target),minWidth:px(T.floor.target),padding:"0 14px",cursor:"pointer",color:D.textMuted,fontFamily:D.body,fontSize:"12px"}}>Today</button>
           </div>
-        }/>
+
 
       {!calendarOk&&<Card sx={{marginBottom:"16px"}}><ReadState read={calendarRead} icon="calendar" testId="calendar-read-state" onRetry={()=>setNonce(n=>n+1)}/></Card>}
 

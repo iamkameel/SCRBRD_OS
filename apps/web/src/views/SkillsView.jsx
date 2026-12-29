@@ -6,7 +6,9 @@ import { useMedia } from "../ui/useMedia.js";
 import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
 import { D, T } from "../design/tokens.js";
-import { Avatar, Badge, Btn, Card, EmptyState, Modal, RadarChart, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { PageBand } from "../ui/pageBand.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Modal, RadarChart, ReadState, } from "../ui/primitives.jsx";
 import { CoachNotes } from "./skills/CoachNotes.jsx";
 import { WHO_READS_A_NOTE } from "../lib/coachNotes.js";
 import { useLive, useNotes, useRatings, useSkills, useBoyRead } from "../lib/live.js";
@@ -288,7 +290,7 @@ function SkillsView({ role, child = null, onNav = null }) {
 
   if (!selPlayer) return (
     <div className={child?undefined:"os-page"}>
-      {!child&&<SectionHeader title="Skills Matrix" sub="Player development tracking & assessment" color={D.violet}/>}
+      {!child&&<PageBand picture="skills" title="Skills"/>}
       <EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
         what="the players in your scope" onRetry={retry} icon="target" message={child?"His skills could not be read.":"No players are in scope for you."} />
     </div>
@@ -296,9 +298,8 @@ function SkillsView({ role, child = null, onNav = null }) {
 
   return (
     <div className={child?undefined:"os-page"} data-testid={child?"skills-child":selfView?"skills-self":undefined}>
-      {!child&&<SectionHeader title={selfView?"Your skills":"Skills Matrix"}
-        sub={selfView?"Every score your coach has given you, with its date":"Player development tracking & assessment"} color={D.violet}
-        actions={canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>}
+      {!child&&<PageBand picture="skills" title={selfView?"Your skills":"Skills"} line={selPlayer.team?teamLabel(selPlayer.team):null}
+        action={canEdit&&<Btn onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>}
       <div style={{display:"grid",gridTemplateColumns:child?"minmax(0,1fr)":"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
         {/* Player list */}
         {!child&&<Card sx={{padding:"0"}}>

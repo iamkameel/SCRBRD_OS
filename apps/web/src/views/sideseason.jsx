@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { T } from "../design/tokens.js";
 import { ReadState } from "../ui/primitives.jsx";
@@ -35,7 +35,7 @@ import {
  * @param {string | null} props.team     the side on screen (the Analytics team filter)
  * @param {{ team?: string | null, school?: string | null }[]} props.players  the roster rows in view, which say which school each side is
  */
-export function SideSeason({ role, team, players }) {
+export function SideSeason({ role, team, players, onCount = undefined }) {
   const school = sideSchool(players, team, profile()?.assignments ?? []);
   if (!team || !school) {
     return (
@@ -44,12 +44,14 @@ export function SideSeason({ role, team, players }) {
       </Panel>
     );
   }
-  return <SideSeasonRead role={role} team={team} school={school}/>;
+  return <SideSeasonRead role={role} team={team} school={school} onCount={onCount}/>;
 }
 
-function SideSeasonRead({ role, team, school }) {
+function SideSeasonRead({ role, team, school, onCount }) {
   const [nonce, setNonce] = useState(0);
   const read = useLive("side_season", role, nonce, { schoolId: school, teamCode: team });
+  const n = seasonPoints(read.rows, seasonOptions(read.rows).open).length;
+  useEffect(() => { onCount?.({ team, n }); }, [onCount, team, n]);
   return <SideSeasonView rows={read.rows} said={readState(read, { what: "the side’s completed matches" })} team={team} onRetry={() => setNonce((n) => n + 1)}/>;
 }
 

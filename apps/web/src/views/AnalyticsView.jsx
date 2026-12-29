@@ -2,8 +2,10 @@
 import { useState } from "react";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { fitnessColor, humanDay } from "../lib/format.js";
-import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { Avatar, Badge, Card, EmptyState, ReadState } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
+import { teamLabel } from "@scrbrd/policy/teams";
 import { Bar, BarRows, ChartFrame, EmptyFrame, useLit } from "../ui/charts/kit.jsx";
 import { SeasonBars } from "./seasonbars.jsx";
 import { AnalyticsSeasonTrend } from "./seasontrend.jsx";
@@ -66,6 +68,8 @@ function AnalyticsView({ role }) {
   const [chosenTeam, setChosenTeam] = useState(null);
   const teamFilter = pickTeam({ teams, held: heldTeams(), chosen: chosenTeam });
   const [subView,    setSubView]    = useState("performance");
+  // The side's completed matches this season, as the panel below read them.
+  const [scored, setScored] = useState(/** @type {{ team: string, n: number } | null} */ (null));
   const players = PLAYERS.filter(p=>p.team===teamFilter);
   const careerSource = (testid) => (
     <SourceLine testid={testid} demo={!signedIn()} demoWhy="sample players"
@@ -75,7 +79,8 @@ function AnalyticsView({ role }) {
 
   return (
     <div className="os-page">
-      <SectionHeader title="Analytics" sub="Performance insights · KZN head-to-head · Phase analysis" color={D.sky}/>
+      <PageBand picture="analytics" title="Analytics"
+        line={scored?.team===teamFilter&&scored.n>0 ? `${scored.n} ${scored.n===1?"match":"matches"} this season` : teamFilter ? teamLabel(teamFilter) : null}/>
       <div style={{display:"flex",gap:"6px",marginBottom:"16px",flexWrap:"wrap"}}>
         <div role="group" aria-label="Team" data-testid="analytics-teams" style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
           {teams.map(t=>(
@@ -111,7 +116,7 @@ function AnalyticsView({ role }) {
               only: a named child's innings are never a demonstration. */}
           {signedIn()&&<AnalyticsSeasonTrend key={`trend-${teamFilter??"none"}`} role={role} players={players.map(p=>({id:p.id,name:p.name}))} read={CAREER.players}/>}
           {!signedIn()&&<DemoWorm/>}
-          {signedIn()&&<SideSeason role={role} team={teamFilter} players={players}/>}
+          {signedIn()&&<SideSeason role={role} team={teamFilter} players={players} onCount={setScored}/>}
           {/* The four bar charts below are the career read (every season on record), each saying so inside. */}
           {figuresRead&&<div style={{marginBottom:"12px"}}><ReadState testId="analytics-figures-read-state" read={figuresRead} onRetry={() => setNonce((n) => n + 1)} compact icon="bat"/></div>}
           <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"14px",marginBottom:"14px",alignItems:"start"}}>
