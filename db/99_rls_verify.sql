@@ -31769,6 +31769,35 @@ CREATE OR REPLACE FUNCTION _v242_retire(p_school uuid, p_code text) RETURNS text
 $$ LANGUAGE sql;
 -- └── db/242 (section 222) helpers ─────────────────────────────────────────
 
+-- ┌── db/248 (section 227) helpers ─────────────────────────────────────────
+/** Somebody with no school, and what he asks of one, a day ago. */
+CREATE OR REPLACE FUNCTION _v248_new(p_tag text) RETURNS uuid AS $$
+  INSERT INTO app_user (school_id, email, name, role) VALUES (NULL, 'v212.' || p_tag || '@example.invalid', 'V248 ' || initcap(p_tag), 'none') RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** As himself, through row security; then put a day back, as the owner. */
+CREATE OR REPLACE FUNCTION _v248_ask(p_tag text, p_role text, p_school uuid, p_team text DEFAULT NULL) RETURNS uuid AS $$
+DECLARE q uuid;
+BEGIN
+  PERFORM _v212_in(p_tag);
+  INSERT INTO role_request (person_id, role, school_id, team_code) VALUES (app_user_id(), p_role, p_school, p_team) RETURNING id INTO q;
+  PERFORM _v212_do(format('UPDATE role_request SET requested_at = now() - interval ''1 day'' WHERE id = %L', q));
+  RETURN q;
+END $$ LANGUAGE plpgsql;
+/** The request answered by a tag: the reason, or yes / no. */
+CREATE OR REPLACE FUNCTION _v248_answer(p_tag text, p_request uuid, p_grant boolean, p_note text DEFAULT NULL) RETURNS text AS $$
+  SELECT _v212_in(p_tag); SELECT coalesce(d.reason, CASE WHEN p_grant THEN 'yes' ELSE 'no' END) FROM decide_role_request(p_request, p_grant, p_note) d
+$$ LANGUAGE sql;
+/** What stands written to one person, whoever may read it: the titles, and at which school. (Volatile: it sees what the same statement has just done.) */
+CREATE OR REPLACE FUNCTION _v248_sent(p_tag text) RETURNS text AS $$
+  SELECT coalesce(string_agg(n.title || coalesce(' @' || s.code, ' @none'), ', ' ORDER BY n.title), 'nothing') FROM notification n LEFT JOIN school s ON s.id = n.school_id
+   WHERE n.recipient_id = _v212_id(p_tag) AND n.expires_at > now()
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** How many rows of a school the reader sees, table by table. */
+CREATE OR REPLACE FUNCTION _v248_sees() RETURNS text AS $$
+  SELECT format('%s matches, %s balls, %s boys, %s sheets', (SELECT count(*) FROM match), (SELECT count(*) FROM ball_event), (SELECT count(*) FROM player_masked), (SELECT count(*) FROM match_squad))
+$$ LANGUAGE sql;
+-- └── db/248 (section 227) helpers ─────────────────────────────────────────
+
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
 SET ROLE scrbrd_app;
@@ -77657,6 +77686,127 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/247 (section 226) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§227 People hear back, and an umpire can sign up (db/248)');
+  --   (role)    a role he asked for: one notice, the answer and never who or why, read by him alone, with no school of his own or with one
+  --   (once)    not one answered as he asked, not one the office filed, not to an account switched off; a parent's is still db/161's one
+  --   (pupil)   known; opened, which ends the first; and a no in his screen's words; no other child, no adult, nothing beside the system's own kind
+  --   (school)  added with its name, by the platform and by the owner; not added, with no school on it; hers when she is its first office
+  --   (named)   a notice with no school is the system's own to one named person, and nothing else
+  --   (door)    another's request, claim or school: not read, and the one bit is no
+  --   (umpire)  a yes gives no role: he is on the register, once, and reads no match, ball, boy or sheet; a match he is put on is his; a child's account is refused
+  --   (asked)   each role is asked about by somebody who may grant it, daily, and not by night
+  -- ┌── db/248 (section 227) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; oth uuid; q uuid; q2 uuid; c uuid; m uuid; boy uuid; sc uuid; own uuid; t text; k text; was text; n int; d record;
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('INSERT INTO school (code, name, kind, province) VALUES (''v212-hb'', ''V248 Home'', ''school'', ''Gauteng''), (''v212-ho'', ''V248 Other'', ''school'', ''Gauteng'')');
+    sch := _v212_school('hb'); oth := _v212_school('ho');
+    PERFORM _v212_role('hboffice', 'schooladmin', sch), _v212_role('hbhead', 'principal', sch), _v212_role('hbdos', 'directorofsport', sch), _v212_role('hbdso', 'dso', sch), _v212_role('hboth', 'schooladmin', oth);
+    FOREACH k IN ARRAY ARRAY['hbcoach', 'hbnurse', 'hbno', 'hbspot', 'hboff', 'hbmum', 'hbump', 'hbumpno', 'hbkid', 'hbkidno', 'hbasks', 'hbasksno', 'hbfirst', 'hbmed', 'hbboss'] LOOP PERFORM _v248_new(k); END LOOP;
+
+    -- (role)
+    q := _v248_ask('hbcoach', 'coach', sch, 'U15A');
+    PERFORM _assert(_v248_sent('hbcoach') = 'nothing' AND _v248_answer('hboffice', q, true, 'V248 the reason') = 'yes', '§227 (role): the yes');
+    t := _v238_reads('hbcoach');
+    PERFORM _assert(t = 'You''re in. V248 Home said yes. You''re there as Coach. Open SCRBRD and your school is waiting for you.', '§227 (role): the yes reads: ' || t);
+    q := _v248_ask('hbno', 'teammanager', sch, '1XI');
+    PERFORM _assert(_v248_answer('hboffice', q, false, 'V248 the reason') = 'no', '§227 (role): the no');
+    t := _v238_reads('hbno');
+    PERFORM _assert(t LIKE 'The school has answered your request. V248 Home didn''t say yes to Team Manager this time.%' AND t !~ 'Hboffice|V212|reason', '§227 (role): the no reads: ' || t);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = app_user_id()), '§227 (role): he holds something, so this proves nothing of somebody with no school');
+    FOREACH k IN ARRAY ARRAY['hboffice', 'hbhead', 'hbdso', 'hbcoach', 'hboth', 'hbmum'] LOOP PERFORM _assert(_v238_reads(k) NOT LIKE '%Team Manager%', format('§227 (role): %s reads his answer', k)); END LOOP;
+
+    -- (once)
+    PERFORM _v212_in('hbspot'); INSERT INTO role_request (person_id, role, school_id) VALUES (app_user_id(), 'scorer', sch) RETURNING id INTO q;
+    PERFORM _assert(_v248_answer('hboffice', q, true) = 'yes' AND _v248_sent('hbspot') = 'nothing', '§227 (once): one answered as he asked was told as well: ' || _v248_sent('hbspot'));
+    PERFORM _v212_in('hboffice'); SELECT e.ok INTO d FROM enrol_person('v212.hbfiled@example.invalid', 'V248 Filed', 'facilities', sch, NULL, NULL, NULL) e;
+    PERFORM _assert(d.ok AND _v248_sent('hbfiled') = 'nothing', '§227 (once): one the office filed was told: ' || _v248_sent('hbfiled'));
+    q := _v248_ask('hboff', 'scorer', sch); PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('hboff')));
+    PERFORM _assert(_v248_answer('hboffice', q, false) = 'no' AND _v248_sent('hboff') = 'nothing', '§227 (once): told an account that is switched off');
+    q := _v248_ask('hbmum', 'guardian', sch);
+    PERFORM _assert(_v248_answer('hboffice', q, false) = 'no' AND _v248_sent('hbmum') = 'The school has answered your request @v212-hb' AND _v238_reads('hbmum') LIKE '%Open SCRBRD to see its answer.', '§227 (once): a parent''s: ' || _v248_sent('hbmum'));
+
+    -- (pupil)
+    PERFORM _v212_do(format('INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, ''V248 Boy'', ''U15A'', sa_today() - 5300)', sch));
+    boy := _v212_sql('SELECT id FROM player WHERE full_name = ''V248 Boy''')::uuid;
+    PERFORM _v212_in('hbkid'); PERFORM pupil_claim_send(sch, 'V248 Kid', 'U15A'); PERFORM _v212_in('hbkidno'); PERFORM pupil_claim_send(sch, 'V248 Kidno', 'U15A');
+    PERFORM _v212_do('UPDATE pupil_claim SET last_claim_at = now() - interval ''1 day'', first_claim_at = now() - interval ''1 day'' WHERE typed_name LIKE ''V248 Kid%''');
+    c := _v212_sql('SELECT id FROM pupil_claim WHERE typed_name = ''V248 Kid''')::uuid;
+    PERFORM _v212_in('hboffice'); PERFORM _assert((SELECT x.ok FROM pupil_claim_recognise(c, boy) x), '§227 (pupil): not recognised');
+    t := _v238_reads('hbkid');
+    PERFORM _assert(t LIKE 'Your school knows you. V248 Home knows this is you. One thing is left: a parent or guardian says yes%' AND t !~ 'Hboffice|V212|V248 Boy|U15A', '§227 (pupil): known reads: ' || t);
+    PERFORM _v212_do(format('UPDATE pupil_claim SET state = ''open'' WHERE id = %L', c));
+    PERFORM _assert(_v248_sent('hbkid') = 'Your own page is open @v212-hb', '§227 (pupil): opened, and both stand: ' || _v248_sent('hbkid'));
+    c := _v212_sql('SELECT id FROM pupil_claim WHERE typed_name = ''V248 Kidno''')::uuid;
+    PERFORM _v212_in('hboffice'); PERFORM _assert((SELECT x.ok FROM pupil_claim_decline(c) x), '§227 (pupil): not declined');
+    PERFORM _assert(_v238_reads('hbkidno') = 'The school has answered. Your own page will not open from this claim. If you think that is wrong, ask the school office.', '§227 (pupil): the no reads: ' || _v238_reads('hbkidno'));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification WHERE recipient_id IN (%L, %L) AND (kind <> ''system'' OR subject_person_id IS NOT NULL OR required_capability <> ''news.read'')', _v212_id('hbkid'), _v212_id('hbkidno'))) = '0', '§227 (pupil): more than the system''s own word');
+
+    -- (school)
+    PERFORM _v212_role('hbowner', 'superadmin', NULL), _v212_role('hbplat', 'platformadmin', NULL); PERFORM _v212_key('hbowner', 'superadmin', NULL, 'hboffice'), _v212_key('hbplat', 'platformadmin', NULL, 'hbowner');
+    q := _v241_ask('Zulu Verify College', 'hbasks'); q2 := _v241_ask('Yankee Verify College', 'hbasksno');
+    PERFORM _v212_fresh('hbplat'); PERFORM _assert((SELECT x.ok FROM school_add_request_decide(q2, 'declined') x), '§227 (school): not declined');
+    PERFORM _assert(_v248_sent('hbasksno') = 'About the school you asked for @none' AND _v238_reads('hbasksno') LIKE '%SCRBRD could not add Yankee Verify College this time.%' AND _v238_reads('hbasksno') !~ 'Hbplat|V212', '§227 (school): the no reads: ' || _v238_reads('hbasksno'));
+    own := _v212_fresh('hbowner'); PERFORM _assert(_v241_accept(own, q, 'Zulu Verify High School', 'v248.clerk@example.invalid') = 'made', '§227 (school): not made');
+    t := _v238_reads('hbasks');
+    PERFORM _assert(t LIKE 'Your school is on SCRBRD. You asked for Zulu Verify High School, and it''s here. Find it under Join a school%' AND t !~ '\|' AND _v248_sent('hbasks') NOT LIKE '%@none%', '§227 (school): added reads: ' || t || ' ' || _v248_sent('hbasks'));
+    q2 := _v241_ask('Xray Verify College', 'hbfirst'); own := _v212_fresh('hbowner');
+    PERFORM _assert(_v241_accept(own, q2, 'Xray Verify College', 'v212.hbfirst@example.invalid', p_person => _v212_id('hbfirst')) = 'made' AND _v238_reads('hbfirst') LIKE 'Your school is on SCRBRD. You asked for Xray Verify College, and it''s here, with you in its office.%', '§227 (school): hers reads: ' || _v238_reads('hbfirst'));
+
+    -- (named)
+    FOREACH k IN ARRAY ARRAY['''notice'', ''T'', ''B'', ''news.read'', NULL, NULL', '''system'', ''T'', ''B'', ''news.read'', NULL, NULL', format('''system'', ''T'', ''B'', ''medical.nature.read'', NULL, %L', _v212_id('hbno')),
+                             format('''system'', ''T'', ''B'', ''news.read'', %L, %L', boy, _v212_id('hbno'))] LOOP
+      BEGIN PERFORM _v212_do('INSERT INTO notification (school_id, scope_level, kind, title, body, required_capability, subject_person_id, recipient_id) VALUES (NULL, ''school'', ' || k || ')'); PERFORM _assert(false, '§227 (named): written with no school: ' || k);
+      EXCEPTION WHEN check_violation THEN NULL; END;
+    END LOOP;
+
+    -- (door)
+    PERFORM _v212_in('hbno');
+    PERFORM _assert(NOT school_answer_subject_is_mine(q) AND NOT school_answer_subject_is_mine(c) AND NOT school_answer_subject_is_mine(gen_random_uuid()) AND NOT school_answer_subject_is_mine(NULL), '§227 (door): another''s is his');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.recipient_id IS DISTINCT FROM app_user_id()), '§227 (door): he reads somebody else''s notice');
+    PERFORM _v212_do(format('INSERT INTO notification (school_id, scope_level, kind, title, body, subject_kind, subject_id, recipient_id) VALUES (%L, ''school'', ''system'', ''You''''re in'', ''V248 not his question'', ''system'', %L, %L)', sch, q, _v212_id('hbno')));
+    PERFORM _assert(_v238_reads('hbno') NOT LIKE '%not his question%', '§227 (door): a notice about somebody else''s question is read');
+
+    -- (umpire)
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (%L, ''1XI'', ''V248 A'', now() + interval ''2 days'', ''cricket'', ''T20'', 20, ''scheduled''), (%L, ''U15A'', ''V248 B'', now() + interval ''2 days'', ''cricket'', ''T20'', 20, ''scheduled'')', sch, sch));
+    m := _v212_sql('SELECT id FROM match WHERE opponent = ''V248 A''')::uuid;
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) SELECT id, %L, ''home'' FROM match WHERE opponent = ''V248 B''; ALTER TABLE match_squad ENABLE TRIGGER USER', boy));
+    q := _v248_ask('hbump', 'official', sch); PERFORM _v212_in('hbump'); was := _v248_sees();
+    PERFORM _assert(was = '0 matches, 0 balls, 0 boys, 0 sheets', '§227 (umpire): before: ' || was);
+    PERFORM _assert(_v248_answer('hbhead', q, true) = 'not_permitted' AND _v248_answer('hboth', q, true) = 'not_permitted' AND _v248_answer('hbump', q, true) = 'not_permitted', '§227 (umpire): said yes to by somebody who may not');
+    PERFORM _assert(_v248_answer('hboffice', q, true) = 'yes' AND _v212_sql(format('SELECT state || '' '' || (assignment_id IS NULL) FROM role_request WHERE id = %L', q)) = 'granted true', '§227 (umpire): the yes');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(o.full_name || '' '' || o.email || '' '' || (o.adult_by = %L), '','') FROM school_official o WHERE o.person_id = %L AND o.school_id = %L AND o.retired_at IS NULL', _v212_id('hboffice'), _v212_id('hbump'), sch)) = 'V248 Hbump v212.hbump@example.invalid true', '§227 (umpire): not on the register');
+    PERFORM _v212_in('hbump');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = app_user_id()) AND _v248_sees() = was, '§227 (umpire): the yes opened the school: ' || _v248_sees());
+    PERFORM _assert(_v238_reads('hbump') LIKE 'You''re on the umpires'' list. V248 Home has you on its list of umpires. When it puts you on a match%', '§227 (umpire): reads: ' || _v238_reads('hbump'));
+    -- asked again, and said yes to again: once on the register
+    q2 := _v248_ask('hbump', 'official', sch); PERFORM _assert(_v248_answer('hbdos', q2, true) = 'yes' AND _v212_sql(format('SELECT count(*) FROM school_official WHERE school_id = %L', sch)) = '1', '§227 (umpire): on the register twice');
+    PERFORM _v212_in('hbdos'); SELECT x.ok, x.linked, x.reason INTO d FROM match_official_add(m, 'umpire', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L', sch)))::uuid, NULL) x;
+    PERFORM _assert(d.ok AND d.linked, '§227 (umpire): not put on: ' || coalesce(d.reason, 'not linked'));
+    PERFORM _v212_in('hbump'); PERFORM _assert(_v248_sees() = '1 matches, 0 balls, 0 boys, 0 sheets' AND (SELECT count(*) FROM my_match_duties()) = 1, '§227 (umpire): his match: ' || _v248_sees());
+    q := _v248_ask('hbumpno', 'official', sch); PERFORM _assert(_v248_answer('hboffice', q, false) = 'no' AND _v238_reads('hbumpno') LIKE '%didn''t say yes to an umpire this time%', '§227 (umpire): the no reads: ' || _v238_reads('hbumpno'));
+    -- a boy's account, whatever it asked
+    PERFORM _v248_new('hbyoung'); q := _v248_ask('hbyoung', 'official', sch);
+    PERFORM _v212_do(format('INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, ''V248 Young'', ''U15A'', sa_today() - 5300)', sch)); PERFORM _v212_do(format('UPDATE app_user SET player_id = (SELECT id FROM player WHERE full_name = ''V248 Young'') WHERE id = %L', _v212_id('hbyoung')));
+    PERFORM _assert(_v248_answer('hboffice', q, true) = 'umpire_adult_only' AND _v212_sql(format('SELECT state FROM role_request WHERE id = %L', q)) = 'pending', '§227 (umpire): a pupil''s account is on the list');
+
+    -- (asked)
+    PERFORM _v212_do(format('UPDATE role_request SET state = ''withdrawn'' WHERE school_id = %L AND state = ''pending''', sch));
+    q := _v248_ask('hbmed', 'medical', sch); q2 := _v248_ask('hbboss', 'directorofsport', sch);
+    PERFORM _v238_sweep(1, '03:00'); PERFORM _assert(_v238_times('hbhead', 'waiting') = 0, '§227 (asked): by night');
+    PERFORM _v238_sweep(1, '08:00'); PERFORM _assert(_v238_asked('hbhead') = 'waiting 2 principal' AND _v238_asked('hboffice') NOT LIKE '%waiting%', format('§227 (asked): the head %s, the office %s', _v238_asked('hbhead'), _v238_asked('hboffice')));
+    PERFORM _assert(_v248_answer('hbhead', q, true) = 'yes' AND _v248_answer('hbhead', q2, true) = 'yes', '§227 (asked): whoever was asked cannot answer');
+    PERFORM _v238_sweep(1, '09:00'); PERFORM _assert(_v238_asked('hbhead') NOT LIKE '%waiting%', '§227 (asked): answered, and still asked');
+    PERFORM _v248_new('hblate'); q := _v248_ask('hblate', 'coach', sch, 'U15A'); PERFORM _v248_new('hbeye'); q2 := _v248_ask('hbeye', 'official', sch);
+    PERFORM _v238_sweep(2), _v238_sweep(3); PERFORM _assert(_v238_asked('hboffice') LIKE '%waiting 2 schooladmin%' AND _v238_times('hboffice', 'waiting') = 2 AND _v238_asked('hbhead') NOT LIKE '%waiting%', '§227 (asked): a coach and an umpire: ' || _v238_asked('hboffice'));
+
+    -- (closed)
+    FOREACH k IN ARRAY ARRAY['answer_words(text,text,text)', 'answer_notice_write(uuid,uuid,uuid,text,text,text)', 'umpire_request_grant(uuid,uuid,text)', 'ask_waiting()'] LOOP PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), '§227 (closed): ' || k); END LOOP;
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/248 (section 227) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
