@@ -4,8 +4,9 @@
  * look". Markup only: every figure, date and word is decided in
  * lib/assessmentHistory.js, which apps/web/test/skillsHistory.test.mjs holds.
  *
- * What these never draw (§4.4): a direction as a word, a rank, a composite, a
- * comparison, any load or health inference, an absence as a figure, a share
+ * What these never draw (§4.4): a verdict, a rank, a composite, a
+ * comparison (the line under a bar says the change from the score before, in
+ * plain grey, changeWords), any load or health inference, an absence as a figure, a share
  * or export. A score is its figure, its date and its author, in one grey; only
  * the newest carries the bar's colour.
  *
@@ -64,7 +65,7 @@ export function Strip({ points, staff, self = true, color, label, target, onOpen
             style={{ position: "absolute", left: 0, top: 0 }}>
             {target?.target != null && !target.withdrawn && (
               <line data-testid="target-tick" x1="0" x2={g.width} y1={yOf(target.target)} y2={yOf(target.target)}
-                stroke={D.violet} strokeWidth="1.5" strokeDasharray="5 4"/>
+                stroke={T.chart.target} strokeWidth="2" strokeDasharray="5 4"/>
             )}
             {g.line.includes(" ") && (
               <polyline className="os-hair" data-testid="hairline" points={g.line} fill="none" pathLength="1"
@@ -92,7 +93,7 @@ export function Strip({ points, staff, self = true, color, label, target, onOpen
         </div>
         <div aria-hidden="true" style={{ display: "flex", width: `${g.width}px` }}>
           {g.dots.map((d) => (
-            <span key={d.id} style={{ width: `${CELL}px`, textAlign: "center", fontFamily: D.mono, fontSize: "12px", color: D.textMuted,
+            <span key={d.id} style={{ width: `${CELL}px`, textAlign: "center", fontFamily: D.body, fontVariantNumeric: "tabular-nums", fontSize: "12px", color: D.textMuted,
                                       textDecoration: d.withdrawn ? "line-through" : "none" }}>{shortDate(d.assessedOn)}</span>
           ))}
         </div>

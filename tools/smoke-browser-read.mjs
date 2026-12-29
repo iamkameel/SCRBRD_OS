@@ -269,7 +269,7 @@ try {
   ok("...saying how long her link lasts, from the link itself",
      /stays open while R Pillay is at the school/.test(await ptid(`family-link-end-${PILLAY}`).innerText().catch(() => "")));
   ok("her Matches show her child's side", await nav(parent.page, /^Matches$/)
-     && /Matches · R Pillay/.test(await ptid("matches-title").innerText().catch(() => "")));
+     && /R Pillay.s matches/.test(await ptid("matches-title").innerText().catch(() => "")));
 
   // ── P7a: who to ring, changed and removed ──
   ok("Family opens again", await nav(parent.page, /^Family$/));

@@ -90,8 +90,10 @@ group("injuredLine: his open injury in one line, no diagnosis, and nobody else's
 {
   const inj = (o) => ({ id: o.id ?? "i1", player: ME.id, type: "Hamstring", phase: "rehab", restricted: true, rtw: "2026-12-04", severity: "moderate",
     notes: "Physio notes", physio: "Ms Physio", dateInj: "2026-11-20", ...o });
-  const L = (rows) => injuredLine(rows, ME, humanDate);
+  const L = (rows, today = "2026-11-21") => injuredLine(rows, ME, humanDate, today);
   ok("open, with a return date: 'Injured · back Fri 4 Dec'", L([inj({})]) === "Injured · back Fri 4 Dec", L([inj({})]));
+  ok("on the day itself: still 'back'", L([inj({})], "2026-12-04") === "Injured · back Fri 4 Dec");
+  ok("the day has passed and he is still out: 'was due back'", L([inj({})], "2026-12-28") === "Injured · was due back Fri 4 Dec", L([inj({})], "2026-12-28"));
   ok("no return date read: 'Injured'", L([inj({ rtw: null })]) === "Injured");
   const types = ["Hamstring", "Grade 2 hamstring strain", "Concussion", "Ankle sprain", "Back Fri", "Injured"];
   ok("the line never carries the injury field, whatever the injury is called", types.every((t) => {

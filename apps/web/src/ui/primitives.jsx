@@ -291,6 +291,7 @@ const Select = ({ label, value, onChange, options, ...rest }) => {
  * reader; without it they are made from the data.
  */
 function RadarChart({ data, max, color=D.indigo, size=160, caption }) {
+  const id = `radar${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const g = radarGeometry({ data, max, size });
   if (!g) return null;
   const words = caption ?? radarSummary(data, max);
@@ -306,8 +307,13 @@ function RadarChart({ data, max, color=D.indigo, size=160, caption }) {
       {g.spokes.map(([x,y],i)=>(
         <line key={i} x1={g.cx} y1={g.cy} x2={x} y2={y} stroke={T.line.strong} strokeWidth="0.8"/>
       ))}
-      {/* Data polygon */}
-      <polygon points={g.polygon} fill={color+"28"} stroke={color} strokeWidth="1.5"/>
+      {/* Data polygon: it builds outwards, towards the value. */}
+      <defs>
+        <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={g.cx} cy={g.cy} r={size/2}>
+          <stop offset="0" stopColor={color} stopOpacity="0.04"/><stop offset="1" stopColor={color} stopOpacity="0.42"/>
+        </radialGradient>
+      </defs>
+      <polygon points={g.polygon} fill={`url(#${id})`} stroke={color} strokeWidth="2" strokeLinejoin="round"/>
       {/* Dots */}
       {g.dots.map(([x,y],i)=><circle key={i} cx={x} cy={y} r="3" fill={color} stroke={D.surf1} strokeWidth="1.5"/>)}
       {/* Labels */}

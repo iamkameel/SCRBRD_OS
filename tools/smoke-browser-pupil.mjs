@@ -161,6 +161,12 @@ async function open({ phone = true } = {}) {
   return { ctx, page, errors, refusals, reads };
 }
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+/** Open every attribute's history: the dots stand behind the line under each bar. */
+async function openHistories(page) {
+  await page.locator('[data-testid^="history-toggle-"]').first().waitFor({ timeout: 12000 }).catch(() => {});
+  const shut = page.locator('[data-testid^="history-toggle-"][aria-expanded="false"]');
+  for (let n = await shut.count(); n > 0; n--) await shut.first().click({ timeout: 4000 }).catch(() => {});
+}
 const inner = (page, id) => tid(page, id).first().innerText({ timeout: 5000 }).catch(() => "");
 const click = async (page, re, ms = 4000) => {
   const l = page.locator("button:not([disabled])", { hasText: re }).first();
@@ -1584,6 +1590,7 @@ try {
     const text = async (page, id) => (await inner(page, id)).replace(/\s+/g, " ").trim();
     const skillsOf = async (page, root) => {
       await tid(page, "skills-tab-technical").first().click({ timeout: 8000 }).catch(() => {});
+      await openHistories(page);
       await tid(page, "target-line").first().waitFor({ timeout: 8000 }).catch(() => {});
       return page.evaluate((r) => {
         const el = document.querySelector(`[data-testid="${r}"]`);

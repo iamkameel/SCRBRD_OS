@@ -1,9 +1,12 @@
 
 import { useState } from "react";
-import { D, px, textOn, themed } from "../design/tokens.js";
+import { D, T, textOn, themed } from "../design/tokens.js";
 import { fitnessColor, humanDay } from "../lib/format.js";
-import { Avatar, Badge, Card, EmptyState, ProgressBar, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { Avatar, Badge, Card, EmptyState, ReadState } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { Bar, BarRows, ChartFrame, EmptyFrame, useLit } from "../ui/charts/kit.jsx";
 import { SeasonBars } from "./seasonbars.jsx";
 import { AnalyticsSeasonTrend } from "./seasontrend.jsx";
 import { DemoWorm } from "./demoworm.jsx";
@@ -23,6 +26,27 @@ const HeldOut = ({ rows, kind, testid }) => {
   const line = heldOutLine(rows, kind);
   return line ? <div data-testid={testid} style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginTop: "6px" }}>{line}</div> : null;
 };
+
+/**
+ * One of the four career charts: at most seven of the side, in the order they
+ * are handed, the first lit until another is tapped. The big figure is the lit
+ * one's. While the figures are on their way, or did not come (`waiting`), it
+ * does not claim there are none: the line above says which.
+ * @param {{ title: string, say: string, none: string, kind: "bat" | "bowl", max?: number, waiting: boolean, testid: string,
+ *   data: { key: string, label: string, v: number }[], children?: import("react").ReactNode }} props
+ */
+function CareerChart({ title, say, none, kind, max, waiting, testid, data, source = null, children = null }) {
+  const items = data.slice(0, 7).map((d) => ({ ...d, text: d.v }));
+  const [lit, light] = useLit(items);
+  return (
+    <ChartFrame title={title} data-testid={testid} figure={lit?.v} unit={lit?.label} say={lit ? say : null} source={source}>
+      {lit ? <BarRows aria-label={title} items={items} max={max ?? Math.max(...items.map((d) => d.v), 1)} kind={kind} lit={lit.key} onLight={light}/>
+        : <EmptyFrame testid={`${testid}-none`}>{waiting ? "The figures are not here yet." : none}</EmptyFrame>}
+      {children}
+    </ChartFrame>
+  );
+}
+const careerRows = (players, k) => players.map((p) => ({ key: p.id, label: p.name, v: p[k] }));
 
 // ══════════════════════════════════════════════════════
 //  ANALYTICS VIEW  — upgraded
@@ -44,31 +68,19 @@ function AnalyticsView({ role }) {
   const [chosenTeam, setChosenTeam] = useState(null);
   const teamFilter = pickTeam({ teams, held: heldTeams(), chosen: chosenTeam });
   const [subView,    setSubView]    = useState("performance");
+  // The side's completed matches this season, as the panel below read them.
+  const [scored, setScored] = useState(/** @type {{ team: string, n: number } | null} */ (null));
   const players = PLAYERS.filter(p=>p.team===teamFilter);
-
-  const BarChart = ({ data, colorFn, maxVal, height=80, label }) => {
-    const mx = maxVal || Math.max(...data.map(d=>d.v), 1);
-    return (
-      <div>
-        {label&&<div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"8px",textTransform:"uppercase"}}>{label}</div>}
-        <div style={{overflowX:"auto"}}>
-        <div style={{display:"flex",gap:"4px",alignItems:"flex-end",height:px(height+40)}}>
-          {data.map((d,i)=>(
-            <div key={i} style={{flex:"1 0 52px",display:"flex",flexDirection:"column",alignItems:"center",gap:"3px",height:"100%",justifyContent:"flex-end"}}>
-              <div style={{flexShrink:0,fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:colorFn?colorFn(d.v):D.textMuted}}>{d.v}</div>
-              <div style={{width:"100%",borderRadius:"3px 3px 0 0",background:colorFn?colorFn(d.v):D.indigo,height:`${(d.v/mx)*100}%`,minHeight:2,opacity:0.85,transition:"height .5s"}}/>
-              <div style={{flexShrink:0,fontFamily:D.mono,fontSize:"12px",color:D.textMuted,textAlign:"center",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{d.l}</div>
-            </div>
-          ))}
-        </div>
-        </div>
-      </div>
-    );
-  };
+  const careerSource = (testid) => (
+    <SourceLine testid={testid} demo={!signedIn()} demoWhy="sample players"
+      source={SRC_RECORD} scope={`${teamFilter ?? "No side in view"}, one bar per player`} window={WINDOW_ALL}
+      denominator={ballsFacedBasis(players)}/>
+  );
 
   return (
     <div className="os-page">
-      <SectionHeader title="Analytics" sub="Performance insights · KZN head-to-head · Phase analysis" color={D.sky}/>
+      <PageBand picture="analytics" title="Analytics"
+        line={scored?.team===teamFilter&&scored.n>0 ? `${scored.n} ${scored.n===1?"match":"matches"} this season` : teamFilter ? teamLabel(teamFilter) : null}/>
       <div style={{display:"flex",gap:"6px",marginBottom:"16px",flexWrap:"wrap"}}>
         <div role="group" aria-label="Team" data-testid="analytics-teams" style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
           {teams.map(t=>(
@@ -104,38 +116,28 @@ function AnalyticsView({ role }) {
               only: a named child's innings are never a demonstration. */}
           {signedIn()&&<AnalyticsSeasonTrend key={`trend-${teamFilter??"none"}`} role={role} players={players.map(p=>({id:p.id,name:p.name}))} read={CAREER.players}/>}
           {!signedIn()&&<DemoWorm/>}
-          {signedIn()&&<SideSeason role={role} team={teamFilter} players={players}/>}
-          {/* The four bar charts below are the career read (every season on record). */}
-          <div style={{marginBottom:"12px"}}>
-            <SourceLine testid="source-line-performance" demo={!signedIn()} demoWhy="sample players"
-              source={SRC_RECORD} scope={`${teamFilter ?? "No side in view"}, one bar per player`} window={WINDOW_ALL}
-              denominator={ballsFacedBasis(players)}/>
-            {figuresRead&&<ReadState testId="analytics-figures-read-state" read={figuresRead} onRetry={() => setNonce((n) => n + 1)} compact icon="bat"/>}
-          </div>
-          <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"14px",marginBottom:"14px"}}>
-            <Card sx={{padding:"16px"}}>
-              <BarChart label="Batting Averages"
-                data={players.filter(p=>p.avg>0&&rankable(p,"avg")).sort((a,b)=>b.avg-a.avg).slice(0,7).map(p=>({l:p.name.split(" ").pop().slice(0,7),v:p.avg}))}
-                colorFn={v=>v>=40?D.emerald:v>=25?D.sky:D.amber}/>
+          {signedIn()&&<SideSeason role={role} team={teamFilter} players={players} onCount={setScored}/>}
+          {/* The four bar charts below are the career read (every season on record), each saying so inside. */}
+          {figuresRead&&<div style={{marginBottom:"12px"}}><ReadState testId="analytics-figures-read-state" read={figuresRead} onRetry={() => setNonce((n) => n + 1)} compact icon="bat"/></div>}
+          <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"14px",marginBottom:"14px",alignItems:"start"}}>
+            <CareerChart title="Batting averages" say="Runs for each time out, the highest first." kind="bat" testid="analytics-chart-avg" source={careerSource("source-line-performance")} waiting={!!figuresRead}
+              none="No averages yet. They fill in from scored innings."
+              data={careerRows(players.filter(p=>p.avg>0&&rankable(p,"avg")).sort((a,b)=>b.avg-a.avg),"avg")}>
               <HeldOut rows={players.filter(p=>p.avg>0)} kind="avg" testid="analytics-held-avg"/>
-            </Card>
-            <Card sx={{padding:"16px"}}>
-              <BarChart label="Strike Rates"
-                data={players.filter(p=>p.sr>0&&rankable(p,"sr")).sort((a,b)=>b.sr-a.sr).slice(0,7).map(p=>({l:p.name.split(" ").pop().slice(0,7),v:p.sr}))}
-                maxVal={200} colorFn={v=>v>=130?D.emerald:v>=100?D.sky:D.orange}/>
+            </CareerChart>
+            <CareerChart title="Strike rates" say="Runs for every 100 balls, the highest first." kind="bat" testid="analytics-chart-sr" source={careerSource("source-line-performance-sr")} waiting={!!figuresRead} max={200}
+              none="No strike rates yet. They fill in from scored innings."
+              data={careerRows(players.filter(p=>p.sr>0&&rankable(p,"sr")).sort((a,b)=>b.sr-a.sr),"sr")}>
               <HeldOut rows={players.filter(p=>p.sr>0)} kind="sr" testid="analytics-held-sr"/>
-            </Card>
-            <Card sx={{padding:"16px"}}>
-              <BarChart label="Wickets Taken"
-                data={players.filter(p=>p.wkts>0).sort((a,b)=>b.wkts-a.wkts).slice(0,7).map(p=>({l:p.name.split(" ").pop().slice(0,7),v:p.wkts}))}
-                colorFn={v=>v>=20?D.rose:v>=12?D.violet:D.indigo}/>
-            </Card>
-            <Card sx={{padding:"16px"}}>
-              <BarChart label="Bowling Economy"
-                data={players.filter(p=>p.econ>0&&rankable(p,"econ")).sort((a,b)=>a.econ-b.econ).slice(0,7).map(p=>({l:p.name.split(" ").pop().slice(0,7),v:p.econ}))}
-                maxVal={12} colorFn={v=>v<=6.5?D.emerald:v<=8?D.amber:D.rose}/>
+            </CareerChart>
+            <CareerChart title="Wickets taken" say="The most first." kind="bowl" testid="analytics-chart-wkts" source={careerSource("source-line-performance-wkts")} waiting={!!figuresRead}
+              none="No wickets yet. They fill in from scored overs."
+              data={careerRows(players.filter(p=>p.wkts>0).sort((a,b)=>b.wkts-a.wkts),"wkts")}/>
+            <CareerChart title="Bowling economy" say="Runs given up each over. Fewer is better, so the lowest is first." kind="bowl" testid="analytics-chart-econ" source={careerSource("source-line-performance-econ")} waiting={!!figuresRead} max={12}
+              none="No economy figures yet. They fill in from scored overs."
+              data={careerRows(players.filter(p=>p.econ>0&&rankable(p,"econ")).sort((a,b)=>a.econ-b.econ),"econ")}>
               <HeldOut rows={players.filter(p=>p.econ>0)} kind="econ" testid="analytics-held-econ"/>
-            </Card>
+            </CareerChart>
           </div>
         </>
       )}
@@ -187,10 +189,10 @@ function AnalyticsView({ role }) {
                       </td>
                       <td style={{padding:"10px 12px",textAlign:"center"}}><Badge color={rCol}>{p.role}</Badge></td>
                       <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:p.batHand==="L"?D.amber:D.sky}}>{p.batHand}HB</td>
-                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",fontWeight:500,color:rowRate(p,"avg").held?D.textMuted:p.avg>=40?D.emerald:p.avg>=25?D.sky:D.amber}}>{rowRate(p,"avg").text}</td>
-                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:rowRate(p,"sr").held?D.textMuted:p.sr>=130?D.emerald:p.sr>=100?D.sky:D.amber}}>{rowRate(p,"sr").text}</td>
-                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:p.wkts>=15?D.rose:p.wkts>=8?D.violet:D.textMuted}}>{p.wkts||"—"}</td>
-                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:rowRate(p,"econ").held?D.textMuted:p.econ&&p.econ<=6.5?D.emerald:p.econ&&p.econ<=8?D.amber:p.econ?D.rose:D.textMuted}}>{p.econ?rowRate(p,"econ").text:"—"}</td>
+                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",fontWeight:500,color:rowRate(p,"avg").held?D.textMuted:D.textPrimary}}>{rowRate(p,"avg").text}</td>
+                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:rowRate(p,"sr").held?D.textMuted:D.textPrimary}}>{rowRate(p,"sr").text}</td>
+                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:p.wkts?D.textPrimary:D.textMuted}}>{p.wkts||"—"}</td>
+                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:rowRate(p,"econ").held||!p.econ?D.textMuted:D.textPrimary}}>{p.econ?rowRate(p,"econ").text:"—"}</td>
                       <td style={{padding:"10px 12px"}}>
                         {/* A boy with no career row (he has not batted in a
                             recorded match) has no form guide at all:
@@ -199,8 +201,8 @@ function AnalyticsView({ role }) {
                         {!(p.form?.length)&&<span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>—</span>}
                         <div style={{display:"flex",gap:"2px"}}>
                           {(p.form ?? []).slice(-5).map((v,j)=>(
-                            <div key={j} style={{width:"13px",height:"13px",borderRadius:"2px",background:v===0?D.rose+"55":v>=5?D.amber+"66":D.emerald+"44",display:"flex",alignItems:"center",justifyContent:"center"}}>
-                              <span style={{fontFamily:D.mono,fontSize:"12px",color:v===0?D.rose:v>=5?D.amber:D.emerald,fontWeight:700}}>{v===0?"W":v}</span>
+                            <div key={j} style={{width:"13px",height:"13px",borderRadius:"2px",background:T.chart.track,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                              <span style={{fontFamily:D.mono,fontSize:"12px",color:T.content.primary,fontWeight:700}}>{v===0?"W":v}</span>
                             </div>
                           ))}
                         </div>
@@ -241,7 +243,6 @@ function AnalyticsView({ role }) {
 //  rivalry. A record "corrected" over matches the reader cannot see would
 //  disclose that those matches exist.
 // ══════════════════════════════════════════════════════
-const RESULT_TONE = themed(() => ({ won: D.emerald, lost: D.rose, tied: D.amber, undecided: D.textMuted }));
 // The latest game any rivalry in view was played: the read has no start date
 // for the first of them, so the window says how far it runs, not where it began.
 const h2hWindow = (rows) => {
@@ -283,9 +284,9 @@ function HeadToHead({ role, teamFilter }) {
               </div>
             </div>
             <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
-              {[["P",r.played,D.textMuted],["W",r.won,D.emerald],["L",r.lost,D.rose],["T",r.tied,D.amber],["?",r.undecided,D.textMuted]].map(([l,v,c])=>(
+              {[["P",r.played],["W",r.won],["L",r.lost],["T",r.tied],["?",r.undecided]].map(([l,v])=>(
                 <div key={l} style={{textAlign:"center",padding:"7px 10px",background:D.surf2,borderRadius:D.md,minWidth:"36px"}}>
-                  <div style={{fontFamily:D.mono,fontSize:"14px",fontWeight:700,color:c}}>{v}</div>
+                  <div style={{fontFamily:D.mono,fontSize:"14px",fontWeight:700,color:D.textPrimary}}>{v}</div>
                   <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</div>
                 </div>
               ))}
@@ -301,8 +302,8 @@ function HeadToHead({ role, teamFilter }) {
                 <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Not decidable — no toss on record</div>
               ) : (
                 <>
-                  <ProgressBar pct={r.winPct} color={r.winPct>=60?D.emerald:r.winPct>=40?D.amber:D.rose}/>
-                  <div style={{fontFamily:D.mono,fontSize:"12px",marginTop:"2px",color:r.winPct>=60?D.emerald:r.winPct>=40?D.amber:D.roseText}}>{r.winPct}%</div>
+                  <Bar value={r.winPct} max={100}/>
+                  <div style={{fontFamily:D.mono,fontSize:"12px",marginTop:"4px",color:D.textPrimary}}>{r.winPct}%</div>
                 </>
               )}
             </div>
@@ -318,10 +319,8 @@ function HeadToHead({ role, teamFilter }) {
             <div style={{display:"flex",gap:"5px",marginTop:"10px",flexWrap:"wrap"}}>
               {r.recent.map((g,i)=>(
                 <span key={i} title={`${day(g.startsAt)} · ${g.team} · ${dash(g.firstRuns)} v ${dash(g.secondRuns)}`}
-                  style={{padding:"2px 8px",borderRadius:D.pill,fontFamily:D.mono,fontSize:"12px",
-                          background:(RESULT_TONE[g.result]??D.textMuted)+"18",
-                          border:`1px solid ${(RESULT_TONE[g.result]??D.textMuted)}30`,
-                          color:RESULT_TONE[g.result]===D.rose?D.roseText:(RESULT_TONE[g.result]??D.textMuted)}}>
+                  style={{padding:"2px 8px",borderRadius:D.sm,fontFamily:D.mono,fontSize:"12px",
+                          background:T.chart.track,color:T.content.primary}}>
                   {g.firstRuns==null&&g.secondRuns==null
                     ? `${g.result==="undecided"?"?":g.result[0].toUpperCase()} no score`
                     : `${g.result==="undecided"?"?":g.result[0].toUpperCase()} ${dash(g.firstRuns)}–${dash(g.secondRuns)}`}

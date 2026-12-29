@@ -1,5 +1,5 @@
 import { T } from "../design/tokens.js";
-import { Card } from "../ui/primitives.jsx";
+import { ChartFrame, Drawing, Glow, Line, litColor, useWidth } from "../ui/charts/kit.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 
 /**
@@ -15,31 +15,27 @@ import { SourceLine } from "../ui/sourceLine.jsx";
  */
 const SIDE = [142, 186, 134, 168, 194, 152, 177, 142];
 const OPPOSITION = [108, 152, 135, 141, 156, 148, 162];
-const STEP = 60, TOP = 220;
-const y = (v) => 100 - (v / TOP) * 90;
-
-const line = (values) => values.map((v, i) => `${i * STEP + STEP / 2},${y(v)}`).join(" ");
+const TOP = 220, H = 130, PAD = 14;
 
 export function DemoWorm() {
+  const [box, W] = useWidth();
+  const at = (/** @type {number[]} */ values) => values.map((v, i) => ({ x: PAD + (i / (SIDE.length - 1)) * (W - 2 * PAD), y: H - 4 - (v / TOP) * (H - 14) }));
+  const side = at(SIDE), them = at(OPPOSITION), now = side[side.length - 1];
+  const key = (/** @type {string} */ background, /** @type {string} */ words) => (
+    <span style={{ display: "flex", alignItems: "center", gap: T.space.sm }}><span aria-hidden="true" style={{ width: 20, height: 3, borderRadius: 2, background }}/>{words}</span>
+  );
   return (
-    <Card sx={{ padding: T.space.lg, marginBottom: T.space.lg }} data-testid="demo-worm">
-      <h3 style={{ margin: `0 0 ${T.space.sm}`, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, color: T.content.primary }}>
-        Season scores, last 8 matches
-      </h3>
-      <div style={{ marginBottom: T.space.md }}>
-        <SourceLine testid="source-line-worm" demo demoWhy="sample matches" scope="The side against the opposition, one point a match"/>
-      </div>
-      <svg viewBox={`0 0 ${SIDE.length * STEP} 100`} role="img" aria-label="A demonstration line of eight sample scores for the side and seven for the opposition"
-        style={{ width: "100%", height: "100px", overflow: "visible" }}>
-        <polyline points={line(SIDE)} fill="none" stroke={T.semantic.positive} strokeWidth="2" strokeLinejoin="round"/>
-        <polyline points={line(OPPOSITION)} fill="none" stroke={T.semantic.critical} strokeWidth="1.5" strokeLinejoin="round" strokeDasharray="4 3"/>
-        {SIDE.map((v, i) => <circle key={i} cx={i * STEP + STEP / 2} cy={y(v)} r="4" fill={T.semantic.positive} stroke={T.surface.raised} strokeWidth="2"/>)}
-        {OPPOSITION.map((v, i) => <circle key={i} cx={i * STEP + STEP / 2} cy={y(v)} r="3" fill={T.semantic.critical} stroke={T.surface.raised} strokeWidth="1.5"/>)}
-      </svg>
+    <ChartFrame title="Season scores, last 8 matches" figure={SIDE[SIDE.length - 1]} unit="in the latest" sx={{ marginBottom: T.space.lg }} data-testid="demo-worm"
+      source={<SourceLine testid="source-line-worm" demo demoWhy="sample matches" scope="The side against the opposition, one point a match"/>}>
+      <Drawing box={box} width={W} height={H} role="img" aria-label="A demonstration line of eight sample scores for the side and seven for the opposition">
+        <Line points={them} quiet/>
+        <Line points={side} base={H - 4}/>
+        <Glow x={now.x} y={now.y}/>
+        {side.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={p === now ? 6 : 4} fill={p === now ? litColor("bat") : T.chart.other} stroke={T.surface.raised} strokeWidth="2"/>)}
+      </Drawing>
       <div style={{ display: "flex", gap: T.space.lg, marginTop: T.space.sm, fontFamily: T.type.body, fontSize: `${T.floor.read}px`, color: T.content.secondary }}>
-        <span style={{ display: "flex", alignItems: "center", gap: T.space.sm }}><span aria-hidden="true" style={{ width: 20, height: 2, background: T.semantic.positive }}/>The side</span>
-        <span style={{ display: "flex", alignItems: "center", gap: T.space.sm }}><span aria-hidden="true" style={{ width: 20, borderTop: `2px dashed ${T.semantic.critical}` }}/>Opposition</span>
+        {key(`linear-gradient(90deg,${T.chart.batA},${T.chart.batB})`, "The side")}{key(T.chart.other, "Opposition")}
       </div>
-    </Card>
+    </ChartFrame>
   );
 }

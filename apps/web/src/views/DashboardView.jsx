@@ -1,3 +1,4 @@
+import { backWords } from "../lib/injury.js";
 import { kindOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -393,7 +394,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                 {out.map((i) => (
                   <div key={i.id} data-testid={`out-${i.id}`} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: T.space.sm }}>
                     <span style={{ ...T.role.body, color: T.content.primary }}>{i.name}</span>
-                    <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? `back ${humanDate(i.rtw)}` : "—"}</span>
+                    <span style={{ ...T.role.body, color: T.content.secondary }}>{i.hurt ? "can't be picked yet" : i.rtw ? backWords(i.rtw, humanDate) : "—"}</span>
                   </div>
                 ))}
               </div>

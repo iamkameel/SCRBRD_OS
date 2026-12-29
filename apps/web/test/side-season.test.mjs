@@ -111,7 +111,7 @@ group("The floor: under 5 matches, plainly, and no line");
   ok("floorNote is null from 5 matches", floorNote(seasonPoints(rows(5), "2026")) === null && floorNote(seasonPoints(rows(4), "2026")) !== null);
   const five = view(rows(5));
   ok("at five the line is drawn (one value: a tick, not a polyline) and the floor words are gone",
-     !/fewer than the 5/.test(text(five)) && /Lines: run rate through the season/.test(text(five)) && /<line [^>]*stroke-width="2\.5"/.test(five));
+     !/fewer than the 5/.test(text(five)) && /Lines: run rate through the season/.test(text(five)) && /<line [^>]*stroke-width="3"/.test(five));
   ok("at six a polyline for each side", (view(rows(6)).match(/<polyline/g) ?? []).length === 2);
   ok("the denominator is the completed matches, from the source line", /Source Scored balls and scorebook imports/.test(text(five)) && /Basis From 5 completed matches\./.test(text(five)));
 }
@@ -159,7 +159,7 @@ group("Signed in replaces the demonstration; signed out keeps it");
 {
   const an = read("../src/views/AnalyticsView.jsx");
   ok("the demonstration is drawn only when nobody is signed in (once)", /\{!signedIn\(\)&&<DemoWorm\/>\}/.test(an) && (an.match(/<DemoWorm\/>/g) ?? []).length === 1);
-  ok("the side's season is drawn only when signed in, for the side on screen and the roster that names its school", /\{signedIn\(\)&&<SideSeason role=\{role\} team=\{teamFilter\} players=\{players\}\/>\}/.test(an) && (an.match(/<SideSeason /g) ?? []).length === 1);
+  ok("the side's season is drawn only when signed in, for the side on screen and the roster that names its school", /\{signedIn\(\)&&<SideSeason role=\{role\} team=\{teamFilter\} players=\{players\} onCount=\{setScored\}\/>\}/.test(an) && (an.match(/<SideSeason /g) ?? []).length === 1);
   const sv = read("../src/views/sideseason.jsx");
   ok("the panel reads side_season and no other, with the school and side as parameters", /useLive\("side_season", role, nonce, \{ schoolId: school, teamCode: team \}\)/.test(sv) && (sv.match(/useLive\(/g) ?? []).length === 1);
   ok("it carries no demonstration and no worm", !/demo/i.test(sv.replace(/\/\*[\s\S]*?\*\//g, "")));

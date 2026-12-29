@@ -9,6 +9,7 @@ import { saDate } from "../lib/saTime.js";
 import { readState } from "../lib/readState.js";
 import {
   NEXT_REVIEW_SHORTCUTS, PHASE_WORDS, SEVERITY_WORDS, addDaysIso, day10, injurySay, phaseWord, reasonLine, saToday, seenWord,
+  backWords,
 } from "../lib/injury.js";
 
 /**
@@ -394,7 +395,7 @@ export function InjuryHistory({ injuryId, role, nonce = 0, physio = false, recor
             const bits = [
               phaseWord(r.phase),
               r.restricted == null ? null : r.restricted ? "Restricted" : "Not restricted",
-              r.rtw ? `back ${dayWord(r.rtw)}` : null,
+              r.rtw ? backWords(r.rtw, dayWord) : null,
               physio && r.nextReviewOn ? `next review ${dayWord(r.nextReviewOn)}` : null,
             ].filter(Boolean);
             return (

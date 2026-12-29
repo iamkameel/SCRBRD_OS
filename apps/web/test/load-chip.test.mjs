@@ -143,7 +143,7 @@ group("The day's limit: the S2c rule, tightest wins");
 group("A restricted boy: his status line in place of the chip, the status tier only");
 {
   const day = (d) => (d === "2026-12-04" ? "Fri 4 Dec" : "—");
-  ok("'Restricted · back Fri 4 Dec'", restrictedWords("2026-12-04", day) === "Restricted · back Fri 4 Dec");
+  ok("'Restricted · back Fri 4 Dec'", restrictedWords("2026-12-04", day, "Restricted", "2026-12-01") === "Restricted · back Fri 4 Dec");
   ok("no date: 'Restricted', and never a date that is not one", restrictedWords(null, day) === "Restricted" && restrictedWords("nonsense", day) === "Restricted");
 }
 
@@ -161,14 +161,14 @@ group("Squad: a restricted boy's status line in place of his chip, from the side
   const day = (d) => (d === "2026-12-18" ? "Fri 18 Dec" : "—");
   const m = sideLoadMarks(work, ready, read([inj("a", "2026-12-18")]), all);
   ok("a restricted boy: his status line and his return date, no chip", m.get("a")?.restricted === true && m.get("a")?.back === "2026-12-18" && !("chip" in (m.get("a") ?? {})));
-  ok("...said as 'Restricted · back Fri 18 Dec'", restrictedWords(m.get("a")?.back, day, m.get("a")?.said) === "Restricted · back Fri 18 Dec");
+  ok("...said as 'Restricted · back Fri 18 Dec'", restrictedWords(m.get("a")?.back, day, m.get("a")?.said, "2026-12-01") === "Restricted · back Fri 18 Dec");
   ok("a clear boy: his chip", m.get("b")?.restricted === false && m.get("b")?.chip?.text === "Steady · 3 overs this week");
   ok("a spinner: nothing", !m.has("c"));
   // Kameel, 23 Dec: "Hide on both screens until his injury is closed".
   const fit = ready.map((r) => ({ ...r, clinicallyRestricted: false, returnDate: null }));
   const back = sideLoadMarks(work, fit, read([inj("a", "2026-12-18")]), all).get("a");
   ok("cleared to play, his injury still open: no chip on the mark, and never called restricted", back?.restricted === true && !("chip" in back)
-     && restrictedWords(back.back, day, back.said) === "Injured · back Fri 18 Dec", back);
+     && restrictedWords(back.back, day, back.said, "2026-12-01") === "Injured · back Fri 18 Dec", back);
   ok("two injuries, one closed (the read sends the open one alone): still hidden; both closed: his chip",
      sideLoadMarks(work, fit, read([{ ...inj("a", "2026-12-01"), open: false }, inj("a", null)]), all).get("a")?.restricted === true
      && sideLoadMarks(work, fit, read([{ ...inj("a", "2026-12-01"), open: false }]), all).get("a")?.chip?.word === "spike");

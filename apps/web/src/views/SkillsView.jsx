@@ -2,21 +2,25 @@
 import { isCovered } from "../lib/secondStep.js";
 import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
+import { useMedia } from "../ui/useMedia.js";
 import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
 import { D, T } from "../design/tokens.js";
-import { Avatar, Badge, Btn, Card, EmptyState, Modal, RadarChart, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { teamLabel } from "@scrbrd/policy/teams";
+import { PageBand } from "../ui/pageBand.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Modal, RadarChart, ReadState, } from "../ui/primitives.jsx";
 import { CoachNotes } from "./skills/CoachNotes.jsx";
 import { WHO_READS_A_NOTE } from "../lib/coachNotes.js";
 import { useLive, useNotes, useRatings, useSkills, useBoyRead } from "../lib/live.js";
 import { recordAssessment, writeNote, writeWords, NOTE_ADJUSTMENT_LIMIT } from "../lib/development.js";
 import { TREE, DISCIPLINES, ANCHOR_POINTS, anchorFor, SCALE_MIN, SCALE_MAX } from "@scrbrd/scoring";
 import { signedIn } from "../lib/api.js";
-import { MIN_RADAR_AXES, RUBRIC_MAX, SKILL_CATEGORIES, overallOf } from "../lib/radar.js";
-import { OverallRadar, SKILL_COLORS } from "../ui/overallRadar.jsx";
+import { MAX_LABELLED_AXES, MIN_RADAR_AXES, RUBRIC_MAX, SKILL_CATEGORIES, overallOf, radarLabelOf } from "../lib/radar.js";
+import { OverallRadar, bandOf } from "../ui/overallRadar.jsx";
+import { BarRow, ChartFrame, EmptyShape, GridCell, GridKey } from "../ui/charts/kit.jsx";
 import { focusAreas } from "../lib/focusAreas.js";
 import { readState, readStateFor } from "../lib/readState.js";
-import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList } from "../lib/assessmentHistory.js";
+import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList, changeWords } from "../lib/assessmentHistory.js";
 import { Strip, TargetLine, DotSheet, TargetModal, SincePanel, CoachingPoints, PointModal } from "./skills/History.jsx";
 import { clearHanded, handedToSkills, pointerOfScore } from "../lib/coachingPoint.js";
 
@@ -80,6 +84,15 @@ function AttributeRow({ group, attr, value, current, onChange }) {
   );
 }
 
+/** How many rows a phone's player list opens on. */
+const ROWS = 4;
+/** The first rows of the list, with the chosen player kept among them. */
+const firstRows = (list, chosen) => {
+  const first = list.slice(0, ROWS);
+  const at = list.find((p) => p.id === chosen);
+  return !at || first.includes(at) ? first : [...first.slice(0, ROWS - 1), at];
+};
+
 /**
  * Every player's four groups and overall, for staff, on the Overall tab.
  *
@@ -90,30 +103,18 @@ function AttributeRow({ group, attr, value, current, onChange }) {
  * each figure with its group and its player.
  */
 function EveryPlayer({ players, matrix, selId, onPick }) {
-  const th = { fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.06em", color: D.textMuted,
-               textAlign: "right", padding: "8px 10px", borderBottom: `1px solid ${D.border}`, whiteSpace: "nowrap" };
-  const td = { fontFamily: D.mono, fontSize: "13px", color: D.textPrimary, textAlign: "right", padding: "0 10px",
-               borderBottom: `1px solid ${D.border}` };
+  const th = { fontFamily: D.body, fontSize: "12px", fontWeight: 500, color: D.textMuted, textAlign: "center", padding: "0 2px 4px" };
+  // The first column stays put when the grid scrolls sideways, so it is never see-through.
+  const stay = { position: "sticky", left: 0, zIndex: 1, background: D.surf1, textAlign: "left" };
   return (
-    <Card sx={{ padding: "16px", marginBottom: "14px" }} data-testid="skills-overall-all">
-      <div style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", marginBottom: "4px" }}>
-        EVERY PLAYER · COACHING STAFF
-      </div>
-      <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "10px", lineHeight: 1.5 }}>
-        The mean of each group, out of {RUBRIC_MAX}, in the order of the list. Choose a name to see his radar.
-      </div>
+    <ChartFrame title="Every player, for coaching staff" sx={{ marginBottom: "14px" }} data-testid="skills-overall-all"
+      say={`The mean of each group, out of ${RUBRIC_MAX}, in the order of the list. Choose a name to see his radar.`}>
       <div style={{ overflowX: "auto", maxWidth: "100%" }}>
-        <table style={{ width: "100%", minWidth: "460px", borderCollapse: "collapse" }}>
+        <table style={{ display: "table", width: "100%", borderCollapse: "separate", borderSpacing: "4px" }}>
           <thead>
             <tr>
-              <th scope="col" style={{ ...th, textAlign: "left" }}>PLAYER</th>
-              {SKILL_CATEGORIES.map((c) => (
-                <th key={c} scope="col" style={th}>
-                  <span aria-hidden="true" style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: SKILL_COLORS[c], marginRight: "5px" }}/>
-                  {c.toUpperCase()}
-                </th>
-              ))}
-              <th scope="col" style={th}>OVERALL</th>
+              <th scope="col" style={{ ...th, ...stay }}>Player</th>
+              {SKILL_CATEGORIES.map((c) => <th key={c} scope="col" style={{ ...th, width: "17%" }}>{radarLabelOf(c)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -121,33 +122,31 @@ function EveryPlayer({ players, matrix, selId, onPick }) {
               const o = overallOf(matrix[p.id]);
               const on = p.id === selId;
               return (
-                <tr key={p.id} data-testid={`overall-row-${p.id}`} style={{ background: on ? D.violet + "12" : "transparent" }}>
-                  <th scope="row" style={{ ...td, fontFamily: D.body, textAlign: "left", padding: 0, fontWeight: 400 }}>
+                <tr key={p.id} data-testid={`overall-row-${p.id}`}>
+                  <th scope="row" style={{ ...stay, padding: 0, fontWeight: 400 }}>
                     <button type="button" onClick={() => onPick(p.id)} className="pressBtn" aria-current={on ? "true" : undefined}
-                      style={{ minHeight: "44px", width: "100%", padding: "0 10px", textAlign: "left", background: "none", border: "none",
-                               cursor: "pointer", fontFamily: D.body, fontSize: "12px", fontWeight: on ? 600 : 400, color: D.textPrimary }}>
+                      style={{ minHeight: "44px", minWidth: "84px", width: "100%", padding: "2px 8px", textAlign: "left", borderRadius: D.md, cursor: "pointer",
+                               background: on ? D.chosen : "none", border: `1px solid ${on ? D.chosenEdge : "transparent"}`,
+                               fontFamily: D.body, fontSize: "14px", lineHeight: 1.2, fontWeight: on ? 600 : 500, color: D.textPrimary }}>
                       {p.name}
+                      {o.overall != null && <span style={{ display: "block", fontSize: "12px", fontWeight: 400, color: D.textMuted }}>{o.overall.toFixed(1)} overall</span>}
                     </button>
                   </th>
                   {o.overall == null ? (
-                    <td colSpan={SKILL_CATEGORIES.length + 1} style={{ ...td, fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>Not assessed yet</td>
-                  ) : (
-                    <>
-                      {o.axes.map((a) => (
-                        <td key={a.key} style={{ ...td, color: a.value == null ? D.textMuted : D.textPrimary }}>
-                          {a.value == null ? <span style={{ fontFamily: D.body, fontSize: "12px" }}>Not rated</span> : a.value.toFixed(1)}
-                        </td>
-                      ))}
-                      <td style={{ ...td, fontWeight: 700 }}>{o.overall.toFixed(1)}</td>
-                    </>
-                  )}
+                    <td colSpan={SKILL_CATEGORIES.length} style={{ padding: 0 }}>
+                      <span style={{ display: "grid", placeItems: "center", minHeight: "40px", borderRadius: "9px", border: `1.5px dashed ${T.chart.track}`, fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>Not assessed yet</span>
+                    </td>
+                  ) : o.axes.map((a) => (
+                    <td key={a.key} style={{ padding: 0 }}><GridCell v={a.value} none="Not rated">{a.value?.toFixed(1)}</GridCell></td>
+                  ))}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-    </Card>
+      <GridKey top={RUBRIC_MAX}>An empty square is not rated yet.</GridKey>
+    </ChartFrame>
   );
 }
 
@@ -191,6 +190,11 @@ function SkillsView({ role, child = null, onNav = null }) {
   const [arrived] = useState(() => (child ? null : handedToSkills()));
   useEffect(() => { if (!child) clearHanded(); }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const [selId, setSelId]         = useState(arrived?.playerId ?? null);
+  // On a phone the list shows whole rows and then "All N players": never a row cut through.
+  const phone = useMedia("(max-width:880px)");
+  const [everyone, setEveryone] = useState(false);
+  // Which attributes' histories are open, by player and attribute.
+  const [openHist, setOpenHist] = useState({});
   const [pointing, setPointing]   = useState(arrived?.pointer ?? null);   // a pointer, the field open
   const [category, setCategory]   = useState("technical");
   // Default to the first player who HAS an assessment, not the first player.
@@ -232,8 +236,6 @@ function SkillsView({ role, child = null, onNav = null }) {
   // not read, or read and nothing for him (not assessed yet).
   const mayReadSkills = holdsAsHeld(role, "player.development.read");
   const detailRead = readStateFor(skillsRead, skills ? [skills] : [], { what: "skills assessments", mayRead: mayReadSkills });
-  // Technical / mental / tactical / physical: the colours are ui/overallRadar.jsx's,
-  // so the Overall radar's dots and these tabs agree.
   // Every player's four groups side by side, on the Overall tab, for staff
   // only: never for a pupil or a parent, who see their own boy's radar and no
   // team-mate's (recognition R5b, D23, A15). The same gate the rankings use,
@@ -242,10 +244,6 @@ function SkillsView({ role, child = null, onNav = null }) {
   const held = heldRoles();
   const seesEveryone = !child && mayReadSkills && (held.length ? showsRankings(held) : !PLAYING_ROLES.includes(role));
 
-  // The 1-20 scale, banded as the rubric bands it: 1-5 poor, 6-10 average,
-  // 11-15 good, 16-20 excellent. Kept in step with BANDS_OF_SCALE in
-  // packages/scoring/src/rubric.mjs.
-  const progressColorForScore = v => v>=16?D.emerald:v>=11?D.sky:v>=6?D.amber:D.rose;
   const BATTING_OR_BOWLING = ["batting", "bowling"];
   const rating = selPlayer ? ratings[selPlayer.id] : null;
   // Notes are read on their own capability, narrower than the ratings above.
@@ -292,7 +290,7 @@ function SkillsView({ role, child = null, onNav = null }) {
 
   if (!selPlayer) return (
     <div className={child?undefined:"os-page"}>
-      {!child&&<SectionHeader title="Skills Matrix" sub="Player development tracking & assessment" color={D.violet}/>}
+      {!child&&<PageBand picture="skills" title="Skills"/>}
       <EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
         what="the players in your scope" onRetry={retry} icon="target" message={child?"His skills could not be read.":"No players are in scope for you."} />
     </div>
@@ -300,17 +298,16 @@ function SkillsView({ role, child = null, onNav = null }) {
 
   return (
     <div className={child?undefined:"os-page"} data-testid={child?"skills-child":selfView?"skills-self":undefined}>
-      {!child&&<SectionHeader title={selfView?"Your skills":"Skills Matrix"}
-        sub={selfView?"Every score your coach has given you, with its date":"Player development tracking & assessment"} color={D.violet}
-        actions={canEdit&&<Btn size="sm" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>}
+      {!child&&<PageBand picture="skills" title={selfView?"Your skills":"Skills"} line={selPlayer.team?teamLabel(selPlayer.team):null}
+        action={canEdit&&<Btn onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn>}/>}
       <div style={{display:"grid",gridTemplateColumns:child?"minmax(0,1fr)":"var(--g-side-l,220px 1fr)",gap:"16px",alignItems:"start"}}>
         {/* Player list */}
         {!child&&<Card sx={{padding:"0"}}>
           <div style={{padding:"12px 14px",borderBottom:`1px solid ${D.border}`}}>
             <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em"}}>{selfView?"YOU":"SELECT PLAYER"}</div>
           </div>
-          <div style={{maxHeight:"calc(100vh - 200px)",overflowY:"auto"}}>
-            {listed.map(p=>{
+          <div style={phone?{paddingBottom:"4px"}:{maxHeight:"var(--g-list,calc(100vh - 200px))",overflowY:"auto"}}>
+            {(phone&&!everyone?firstRows(listed,selPlayer.id):listed).map(p=>{
               const s=SKILLS_MATRIX[p.id];
               // No assessment is not a zero: no figure is made for him.
               // The same overall as the Overall tab's: the mean of the groups.
@@ -330,13 +327,20 @@ function SkillsView({ role, child = null, onNav = null }) {
                   </div>
                   {overall!=null&&(
                   <div style={{textAlign:"center"}}>
-                    <div style={{fontFamily:D.mono,fontSize:"13px",fontWeight:700,color:progressColorForScore(overall)}}>{overall}</div>
+                    <div style={{fontFamily:D.mono,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>{overall}</div>
                     <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>OVR</div>
                   </div>
                   )}
                 </button>
               );
             })}
+            {phone&&listed.length>ROWS&&(
+              <button type="button" data-testid="skills-all-players" aria-expanded={everyone} onClick={()=>setEveryone(v=>!v)} className="pressBtn"
+                style={{display:"block",width:"calc(100% - 10px)",margin:"4px 5px",minHeight:"44px",borderRadius:D.md,cursor:"pointer",
+                  border:`1px solid ${D.border}`,background:"transparent",color:D.textPrimary,fontFamily:D.body,fontSize:"14px",fontWeight:600}}>
+                {everyone?"Show fewer":`All ${listed.length} players`}
+              </button>
+            )}
           </div>
         </Card>}
 
@@ -344,22 +348,22 @@ function SkillsView({ role, child = null, onNav = null }) {
         <div>
           {/* Header */}
           {!child&&<Card sx={{padding:"16px",marginBottom:"14px"}}>
-            <div style={{display:"flex",alignItems:"center",gap:"14px"}}>
+            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"14px"}}>
               <Avatar name={selPlayer.name} size={52} color={D.violet}/>
-              <div style={{flex:1}}>
+              <div style={{flex:"1 1 180px",minWidth:0}}>
                 <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary}}>{selPlayer.name}</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>{selPlayer.team} · {selPlayer.role} · {selPlayer.batHand}HB</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>{[selPlayer.team,selPlayer.role,selPlayer.batHand&&`${selPlayer.batHand}HB`].filter(Boolean).join(" · ")}</div>
                 <div style={{display:"flex",gap:"6px"}}>
                   <Badge color={D.sky}>{selPlayer.role}</Badge>
                 </div>
               </div>
               {skills&&(
-                <div style={{display:"flex",gap:"10px"}}>
+                <div style={{display:"flex",flexWrap:"wrap",gap:"8px 18px"}}>
                   {Object.entries(skills).map(([cat,data])=>{
                     const avg=Math.round(Object.values(data).reduce((a,b)=>a+b,0)/Object.values(data).length);
                     return (
                       <div key={cat} style={{textAlign:"center"}}>
-                        <div style={{fontFamily:D.mono,fontSize:"18px",fontWeight:700,color:SKILL_COLORS[cat]||D.indigo}}>{avg}</div>
+                        <div style={{fontFamily:D.mono,fontSize:"18px",fontWeight:700,color:D.textPrimary}}>{avg}</div>
                         <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,textTransform:"capitalize"}}>{cat}</div>
                       </div>
                     );
@@ -383,20 +387,14 @@ function SkillsView({ role, child = null, onNav = null }) {
                 {BATTING_OR_BOWLING.filter(d=>rating[d]?.value!=null).map(d=>{
                   const r=rating[d];
                   const drift=r.drift;
-                  // roseText, not rose: this is TEXT. The design suite greps
-                  // source for the fill accents used directly as a text colour
-                  // and cannot see one laundered through a variable, so the
-                  // contrast rule is kept here by hand. emerald passes as text
-                  // at these sizes; rose does not.
-                  const driftColor=drift==null||drift===0?D.textMuted:drift>0?D.emerald:D.roseText;
                   return (
                     <div key={d} style={{border:`1px solid ${D.border}`,borderRadius:D.md,padding:"12px"}}>
                       <div style={{display:"flex",alignItems:"baseline",gap:"8px",marginBottom:"8px"}}>
                         <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,textTransform:"capitalize"}}>{d}</div>
-                        <div style={{fontFamily:D.mono,fontSize:"22px",fontWeight:700,color:progressColorForScore(r.value)}}>{r.value}</div>
+                        <div style={{fontFamily:D.mono,fontSize:"22px",fontWeight:700,color:D.textPrimary}}>{r.value}</div>
                         <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>/ {SCALE_MAX}</div>
                         {drift!=null&&drift!==0&&(
-                          <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:driftColor}}>
+                          <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:D.textSecondary}}>
                             {drift>0?"▲":"▼"}{Math.abs(drift)}
                           </div>
                         )}
@@ -466,7 +464,7 @@ function SkillsView({ role, child = null, onNav = null }) {
               {Object.entries(TREE).map(([group,attrs])=>(
                 <div key={group} style={{marginBottom:"16px"}}>
                   <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,letterSpacing:"0.08em",
-                               color:SKILL_COLORS[group]||D.indigo,textTransform:"uppercase",marginBottom:"4px"}}>{group}</div>
+                               color:D.textSecondary,textTransform:"uppercase",marginBottom:"4px"}}>{group}</div>
                   {attrs.map(attr=>(
                     <AttributeRow key={attr} group={group} attr={attr}
                       value={draft[`${group}.${attr}`] ?? ""}
@@ -585,8 +583,8 @@ function SkillsView({ role, child = null, onNav = null }) {
                   <button key={c} type="button" onClick={()=>setCategory(c)} className="pressBtn" aria-pressed={tab===c}
                     data-testid={`skills-tab-${c}`} style={{
                     minHeight:"44px",padding:"7px 16px",borderRadius:D.pill,cursor:"pointer",
-                    border:`1px solid ${tab===c?(SKILL_COLORS[c]||D.textSecondary)+"55":D.border}`,
-                    background:tab===c?(SKILL_COLORS[c]||D.textSecondary)+"14":"transparent",
+                    border:`1px solid ${tab===c?D.chosenEdge:D.border}`,
+                    background:tab===c?D.chosen:"transparent",
                     fontFamily:D.body,fontSize:"12px",fontWeight:tab===c?600:400,
                     color:tab===c?D.textPrimary:D.textMuted,textTransform:"capitalize",
                   }}>{c}</button>
@@ -595,105 +593,102 @@ function SkillsView({ role, child = null, onNav = null }) {
 
               {tab==="overall"&&(
                 <>
-                  <Card sx={{padding:"16px",marginBottom:"14px"}} data-testid="skills-overall">
-                    <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"12px"}}>OVERALL · {selPlayer.name}</div>
-                    <OverallRadar skills={skills}/>
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"10px",lineHeight:1.5}}>
+                  <ChartFrame title={`Overall · ${selPlayer.name}`} sx={{marginBottom:"14px"}} data-testid="skills-overall"
+                    source={<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5}}>
                       Each group is the mean of its ratings, on the 1 to 20 scale; the outer ring is {RUBRIC_MAX}. The tabs above have every rating.
-                    </div>
-                  </Card>
+                    </div>}>
+                    <OverallRadar skills={skills}/>
+                  </ChartFrame>
                   {seesEveryone&&<EveryPlayer players={listed} matrix={SKILLS_MATRIX} selId={selPlayer.id} onPick={setSelId}/>}
                 </>
               )}
 
-              {tab!=="overall"&&(()=>{ const category=tab; return (
-              <div style={{display:"grid",gridTemplateColumns:child?"minmax(0,1fr)":"minmax(0,1fr) minmax(0,240px)",gap:"16px"}}>
-                <Card sx={{padding:"16px"}}>
-                  <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"14px",textTransform:"capitalize"}}>{category} Skills</div>
-                  {Object.entries(skills[category]).map(([skill, val])=>(
-                    <div key={skill} style={{marginBottom:"14px"}}>
-                      <div style={{display:"flex",justifyContent:"space-between",marginBottom:"5px"}}>
-                        <span style={{fontFamily:D.body,fontSize:"12px",fontWeight:500,color:D.textSecondary,textTransform:"capitalize"}}>{skill.replace(/([A-Z])/g," $1")}</span>
-                        <div style={{display:"flex",alignItems:"center",gap:"8px"}}>
-                          <span style={{fontFamily:D.mono,fontSize:"12px",color:progressColorForScore(val),fontWeight:600}}>{val}</span>
-                          <Badge color={progressColorForScore(val)}>{val>=16?"Excellent":val>=11?"Good":val>=6?"Average":"Poor"}</Badge>
-                        </div>
-                      </div>
-                      <div style={{width:"100%",height:"8px",background:T.fill.track,borderRadius:"4px",overflow:"hidden"}}>
-                        <div className="skill-bar" style={{height:"100%",width:`${(val/SCALE_MAX)*100}%`,background:`linear-gradient(90deg,${SKILL_COLORS[category]||D.indigo},${progressColorForScore(val)})`,borderRadius:"4px"}}/>
-                      </div>
-                      {/* The scale ratings are given on, 1 to 20. A target is drawn only where a coach saved one. */}
-                      <div data-testid="skill-axis" style={{display:"flex",justifyContent:"space-between",marginTop:"3px"}}>
-                        <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>1</span>
-                        <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>20</span>
-                      </div>
+              {tab!=="overall"&&(()=>{
+                const category=tab, rated=Object.entries(skills[category]);
+                // His highest, first; what the bars below it draw, and nothing worked out.
+                const [topSkill,top]=rated.reduce((a,b)=>(b[1]>a[1]?b:a));
+                return (
+              <div style={{display:"flex",flexWrap:"wrap",gap:"14px",alignItems:"flex-start"}}>
+                {/* Side by side where there is room, one under the other on a phone. */}
+                <ChartFrame title={radarLabelOf(category)} figure={top} unit={radarLabelOf(topSkill).toLowerCase()} sx={{flex:child?"1 1 100%":"3 1 300px"}}
+                  say={rated.length===1?`The one skill rated so far, out of ${SCALE_MAX}.`:`The highest of ${rated.length} rated, out of ${SCALE_MAX}.`}
+                  source={Object.keys(savedTargets(targetsRead.rows,category)).length>0&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{selfView?"The lime mark is your coach’s target.":staffView?"The lime mark is the target.":"The lime mark is his coach’s target."}</div>}>
+                  {rated.map(([skill, val])=>(
+                    <div key={skill} style={{marginBottom:"16px"}}>
+                      <BarRow label={radarLabelOf(skill)} value={val} max={SCALE_MAX} target={savedTargets(targetsRead.rows,category)[skill]??null}
+                        text={<><span style={{fontSize:"12px",fontWeight:400,color:D.textMuted,marginRight:"5px"}}>{bandOf(val)}</span>{" "}{val}</>}/>
                       {/* The history of this one attribute (GA-I26a §4.1): every
                           score, dated and signed, as figures and no verdict. */}
                       {(()=>{
                         const pts=pointsFor(histRead.rows,category,skill);
                         const tgt=openTargetOn(targetsRead.rows,category,skill);
+                        const key=`${selPlayer.id}:${category}:${skill}`, open=!!openHist[key];
                         return (
                           <div data-testid={`history-${category}-${skill}`}>
-                            {pts.length>0&&(
-                              <Strip points={pts} staff={staffView} self={!child} color={progressColorForScore(val)} target={tgt}
+                            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"0 10px"}}>
+                              {pts.length>0?(
+                                <button type="button" data-testid={`history-toggle-${skill}`} aria-expanded={open} className="pressBtn"
+                                  onClick={()=>setOpenHist(o=>({...o,[key]:!open}))}
+                                  style={{minHeight:"44px",minWidth:"44px",padding:0,display:"inline-flex",alignItems:"center",gap:"6px",cursor:"pointer",
+                                    border:"none",background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px",textAlign:"left"}}>
+                                  {changeWords(pts)}<span aria-hidden="true">{open?"▴":"▾"}</span>
+                                </button>
+                              ):<span/>}
+                              {canEdit&&(
+                                <button type="button" data-testid={`set-target-${skill}`} className="pressBtn"
+                                  onClick={()=>setTargeting({category,metric:skill})}
+                                  style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",borderRadius:D.pill,cursor:"pointer",
+                                    border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>
+                                  {tgt?"Change target":"Set target"}
+                                </button>
+                              )}
+                            </div>
+                            {open&&pts.length>0&&(
+                              <Strip points={pts} staff={staffView} self={!child} color={T.chart.mainB} target={tgt}
                                 label={skill.replace(/([A-Z])/g," $1").toLowerCase()} onOpen={setOpenDot}/>
                             )}
                             {tgt&&<TargetLine target={tgt}/>}
-                            {canEdit&&(
-                              <button type="button" data-testid={`set-target-${skill}`} className="pressBtn"
-                                onClick={()=>setTargeting({category,metric:skill})}
-                                style={{minHeight:"44px",minWidth:"44px",padding:"0 14px",marginTop:"2px",borderRadius:D.pill,cursor:"pointer",
-                                  border:`1px solid ${D.border}`,background:"transparent",color:D.textSecondary,fontFamily:D.body,fontSize:"12px"}}>
-                                {tgt?"Change target":"Set target"}
-                              </button>
-                            )}
                           </div>
                         );
                       })()}
                     </div>
                   ))}
-                </Card>
-                <div>
-                  <Card sx={{padding:"14px",marginBottom:"12px"}}>
-                    <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.06em",marginBottom:"10px"}}>RADAR</div>
-                    {Object.keys(skills[category]).length>=MIN_RADAR_AXES?(
-                      <>
-                        <div style={{display:"flex",justifyContent:"center"}}>
-                          {/* The outer ring is 20, the top of the rubric: a 20 reaches it. */}
-                          <RadarChart data={skills[category]} max={RUBRIC_MAX} color={SKILL_COLORS[category]||D.indigo} size={110}/>
-                        </div>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"8px"}}>Outer ring is {RUBRIC_MAX}, the top of the scale.</div>
-                      </>
+                  {/* The scale ratings are given on, 1 to 20. */}
+                  <div data-testid="skill-axis" style={{display:"flex",justifyContent:"space-between",marginTop:"-8px",fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
+                    <span>1</span><span>20</span>
+                  </div>
+                </ChartFrame>
+                <div style={{flex:child?"1 1 100%":"1 1 220px",minWidth:0,display:"grid",gap:"14px"}}>
+                  <ChartFrame title="Radar" source={rated.length>=MIN_RADAR_AXES&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Outer ring is {RUBRIC_MAX}, the top of the scale.</div>}>
+                    {rated.length>=MIN_RADAR_AXES?(
+                      <div style={{display:"flex",justifyContent:"center"}}>
+                        {/* The outer ring is 20, the top of the rubric: a 20 reaches it. */}
+                        <RadarChart data={skills[category]} max={RUBRIC_MAX} color={T.chart.mainB} size={rated.length>MAX_LABELLED_AXES?160:110}/>
+                      </div>
                     ):(
                       /* Assessments are partial by design. Two ratings are a line, not a shape. */
-                      <div data-testid="radar-too-few" style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5}}>
+                      <div data-testid="radar-too-few" style={{fontFamily:D.body,fontSize:"14px",color:D.textSecondary,lineHeight:1.5}}>
                         Rated on fewer than three {category} skills so far, too few for a radar. The bars show what has been rated.
                       </div>
                     )}
-                  </Card>
-                  <Card sx={{padding:"14px"}} data-testid="focus-areas">
-                    <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.06em",marginBottom:"10px"}}>FOCUS AREAS</div>
+                  </ChartFrame>
+                  <ChartFrame title="Focus areas" data-testid="focus-areas"
+                    source={<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5}}>
+                      Lowest rated in {category}.{Object.keys(savedTargets(targetsRead.rows,category)).length===0&&" No target is set; one appears here when a coach saves it."}
+                    </div>}>
                     {/* The lowest ratings in this category, as they stand. A
                         target is shown only when a coach has saved one (the
                         `targets` read, GA-I26a); none is made up from the
                         rating. */}
-                    {focusAreas(skills[category], savedTargets(targetsRead.rows,category)).map(f=>(
-                      <div key={f.skill} data-testid={`focus-${f.skill}`} style={{padding:"7px 0",borderBottom:`1px solid ${D.border}`}}>
-                        <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,marginBottom:"3px"}}>{f.label}</div>
-                        <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-                          <div style={{flex:1,height:"4px",background:T.fill.track,borderRadius:"2px",overflow:"hidden"}}>
-                            <div style={{height:"100%",width:`${(f.value/SCALE_MAX)*100}%`,background:D.orange,borderRadius:"2px"}}/>
-                          </div>
-                          <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>
-                            {f.value} / {SCALE_MAX}{f.target!=null?` → target ${f.target}`:""}
-                          </span>
+                    <div style={{display:"grid",gap:"14px"}}>
+                      {focusAreas(skills[category], savedTargets(targetsRead.rows,category)).map(f=>(
+                        <div key={f.skill} data-testid={`focus-${f.skill}`}>
+                          <BarRow label={f.label} value={f.value} max={SCALE_MAX} target={f.target} lit={false}
+                            text={`${f.value} / ${SCALE_MAX}${f.target!=null?` → target ${f.target}`:""}`}/>
                         </div>
-                      </div>
-                    ))}
-                    <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"8px"}}>
-                      Lowest rated in {category}.{Object.keys(savedTargets(targetsRead.rows,category)).length===0&&" No target is set; one appears here when a coach saves it."}
+                      ))}
                     </div>
-                  </Card>
+                  </ChartFrame>
                 </div>
               </div>
               ); })()}
@@ -704,6 +699,7 @@ function SkillsView({ role, child = null, onNav = null }) {
                   read and there is nothing for him (not assessed yet). Never a
                   radar with no points, never a zero. */}
               <ReadState testId="skills-read-state" onRetry={retry} icon="target" read={detailRead}/>
+              {detailRead.state==="unassessed"&&<EmptyShape/>}
               {canEdit&&detailRead.state==="unassessed"&&(
                 <div style={{marginTop:"14px"}}><Btn size="sm" variant="secondary" onClick={()=>{setWriteError(null);setAssessing(true);}}>Run an assessment</Btn></div>
               )}

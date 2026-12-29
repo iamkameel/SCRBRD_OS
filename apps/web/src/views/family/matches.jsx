@@ -10,6 +10,8 @@
  * §5 G7: his line on a played row is folded from that match's own log, one
  * read per match, kept for the page's life (useFold.js).
  */
+import { humanWhen } from "../../lib/format.js";
+import { PageBand } from "../../ui/pageBand.jsx";
 import { useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
@@ -140,7 +142,8 @@ export function ChildMatches({ child, role, self = false, head = null }) {
   return (
     <>
       {head}
-      <Title testid="matches-title">Matches · {self ? "your side" : name}</Title>
+      <PageBand picture="family" as="h1" titleTestid="matches-title" title={self ? "Your matches" : `${name}'s matches`}
+        line={upcoming[0] ? humanWhen(upcoming[0].date, upcoming[0].time || null) : null}/>
       <Line quiet>{[child.schoolName, child.team].filter(Boolean).join(" · ")}</Line>
       {!["ok", "empty"].includes(matchesSaid.state) && !matches.length
         ? <ReadState compact read={matchesSaid} onRetry={() => setNonce((n) => n + 1)} testId="matches-read-state"/> : null}
