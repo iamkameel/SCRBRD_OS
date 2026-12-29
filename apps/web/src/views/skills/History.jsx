@@ -93,7 +93,7 @@ export function Strip({ points, staff, self = true, color, label, target, onOpen
         </div>
         <div aria-hidden="true" style={{ display: "flex", width: `${g.width}px` }}>
           {g.dots.map((d) => (
-            <span key={d.id} style={{ width: `${CELL}px`, textAlign: "center", fontFamily: D.mono, fontSize: "12px", color: D.textMuted,
+            <span key={d.id} style={{ width: `${CELL}px`, textAlign: "center", fontFamily: D.body, fontVariantNumeric: "tabular-nums", fontSize: "12px", color: D.textMuted,
                                       textDecoration: d.withdrawn ? "line-through" : "none" }}>{shortDate(d.assessedOn)}</span>
           ))}
         </div>

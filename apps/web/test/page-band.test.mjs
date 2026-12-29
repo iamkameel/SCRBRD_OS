@@ -12,7 +12,7 @@ const ok = (name, cond, got) => { if (cond) { pass++; console.log(`  ✓ ${name}
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
 for (const [picture, view] of [["matches", "MatchCentreView"], ["team", "SquadView"], ["training", "TrainingView"],
-  ["calendar", "CalendarView"], ["competitions", "CompetitionsView"], ["skills", "SkillsView"], ["analytics", "AnalyticsView"], ["family", "family/matches"]]) {
+  ["calendar", "CalendarView"], ["competitions", "CompetitionsView"], ["officials", "OfficialsView"], ["skills", "SkillsView"], ["analytics", "AnalyticsView"], ["family", "family/matches"]]) {
   const html = renderToStaticMarkup(h(PageBand, { title: "A page", picture, line: "Today 14:30", action: h("button", null, "Go") }));
   ok(`${picture}: the name is the page's heading, once`, (html.match(/<h2/g) ?? []).length === 1 && />A page<\/h2>/.test(html));
   ok(`${picture}: its line and its button`, /Today 14:30/.test(html) && /<button>Go<\/button>/.test(html));
@@ -26,8 +26,8 @@ ok("no line, no empty paragraph", !/<p/.test(renderToStaticMarkup(h(PageBand, { 
 const files = (/** @type {string} */ dir) => readdirSync(new URL(`../src/${dir}`, import.meta.url), { recursive: true })
   .map((f) => `${dir}/${f}`).filter((f) => f.endsWith(".jsx"));
 const drawn = [...files("views"), ...files("scorer")].filter((f) => /<PageBand/.test(src(f))).sort();
-ok("on those eight pages and no other: never the pad, a live score, an injury, a discipline or a safeguarding screen",
-  drawn.join() === ["AnalyticsView", "CalendarView", "CompetitionsView", "MatchCentreView", "SkillsView", "SquadView", "TrainingView", "family/matches"].map((v) => `views/${v}.jsx`).join(), drawn);
+ok("on those nine pages and no other: never the pad, a live score, an injury, a discipline or a safeguarding screen",
+  drawn.join() === ["AnalyticsView", "CalendarView", "CompetitionsView", "MatchCentreView", "OfficialsView", "SkillsView", "SquadView", "TrainingView", "family/matches"].map((v) => `views/${v}.jsx`).join(), drawn);
 
 console.log(`\nPAGE BAND: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -2,7 +2,8 @@ import { lockedAct } from "../lib/secondStep.js";
 import { useMemo, useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { D, T, px, themed } from "../design/tokens.js";
-import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, Select } from "../ui/primitives.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
@@ -249,11 +250,10 @@ function OfficialsView({ role, onNav }) {
 
   return (
     <div className="os-page">
-      <SectionHeader
-        title="Officials"
-        sub="Umpires · Scorers · Referees — from the appointments that were actually made"
-        color={D.sky}
-        actions={canManage && live && <Btn size="sm" data-testid="add-official" onClick={() => { setFormError(null); setAdding(true); }}>Add to the register</Btn>}/>
+      {/* The count is said only of a list that was read. */}
+      <PageBand picture="officials" title="Officials"
+        line={loading || error ? null : people.length ? `${people.length} ${people.length === 1 ? "official" : "officials"}` : "Nobody appointed yet"}
+        action={canManage && live && <Btn data-testid="add-official" onClick={() => { setFormError(null); setAdding(true); }}>Add to the register</Btn>}/>
 
       {adding && (
         <Modal title="Add an official to the register" onClose={() => setAdding(false)}>
@@ -300,7 +300,7 @@ function OfficialsView({ role, onNav }) {
                 sub={live
                   ? "A director of sport names the umpires and scorers from the match."
                   : "Sign in to see the appointments made at your school."}
-                // The header's "Add to the register" is the page's lime button where the person has both.
+                // The band's "Add to the register" is the page's lime button where the person has both.
                 action={live && canName && onNav && <Btn size="lg" variant={canManage ? "secondary" : "primary"} data-testid="officials-go-matches" onClick={() => onNav("matches")}>Go to Matches</Btn>}/>
             </Card>
           ) : (
