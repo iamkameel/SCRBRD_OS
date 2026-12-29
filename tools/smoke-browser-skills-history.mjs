@@ -250,7 +250,7 @@ try {
   await c.page.locator("button", { hasText: /Pillay/ }).first().click({ timeout: 8000 });
   const toggle = tid(c.page, "history-technical-againstPace").locator('[data-testid="history-toggle-againstPace"]');
   await toggle.waitFor({ timeout: 12000 });
-  ok("under the bar, the change from the score before in words, with its date", /^up 3 since \d{1,2} \w{3}/.test((await toggle.innerText()).trim()), await toggle.innerText());
+  ok("under the bar, the score before in words, with its date and no up or down", /^was \d{1,2} on \d{1,2} \w{3}/.test((await toggle.innerText()).trim()), await toggle.innerText());
   ok("...the dots shut until the line is tapped, a 44px button", await c.page.locator('[data-testid="history-strip"]').count() === 0
      && await toggle.getAttribute("aria-expanded") === "false" && ((await toggle.boundingBox())?.height ?? 0) >= 43.5);
   await pickPillay(c.page);

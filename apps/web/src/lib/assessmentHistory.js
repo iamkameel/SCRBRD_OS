@@ -64,9 +64,9 @@ export function standingPoint(points) {
 }
 
 /**
- * The line under an attribute's bar: how the newest standing score compares
- * with the one before it, and that one's date. One weight and one grey
- * whichever way it went.
+ * The line under an attribute's bar: the standing score before the newest one,
+ * and its date. No "up" or "down": the screen gives the two figures and no
+ * verdict (GA-I26a §4.4).
  * @param {any[]} points  pointsFor() rows, oldest first
  */
 export function changeWords(points) {
@@ -74,8 +74,7 @@ export function changeWords(points) {
   if (!standing.length) return "no standing score";
   const now = standing[standing.length - 1], was = standing[standing.length - 2];
   if (!was) return `first rated ${shortDate(now.assessedOn)}`;
-  const by = now.score - was.score;
-  return `${by === 0 ? "same as" : by > 0 ? `up ${by} since` : `down ${-by} since`} ${shortDate(was.assessedOn)}`;
+  return `${now.score === was.score ? "also" : "was"} ${was.score} on ${shortDate(was.assessedOn)}`;
 }
 
 /** The pixel width one point is given, so a dot's 44px hit area never overlaps its neighbour's. */

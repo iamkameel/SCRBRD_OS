@@ -74,8 +74,8 @@ ok("...and says a withdrawn score is withdrawn, not counted", /1 withdrawn/.test
 ok("a dot says its score, date and author", dotWords(hist[2], true) === "11 on 14 Sep, rated by R Pillay, coach" && dotWords(hist[2], false) === "11 on 14 Sep, rated by your coach");
 ok("...and that it was withdrawn", /withdrawn$/.test(dotWords(gone[3], false)));
 
-ok("the line under a bar: up and down from the score before, with its date", changeWords(hist) === "up 2 since 2 May" && changeWords([pt(1, 11, "2026-05-02"), pt(2, 9, "2026-09-14")]) === "down 2 since 2 May", changeWords(hist));
-ok("...the same, and a first rating", changeWords([pt(1, 9, "2026-05-02"), pt(2, 9, "2026-09-14")]) === "same as 2 May" && changeWords([hist[0]]) === "first rated 14 Mar");
+ok("the line under a bar: the score before and its date, no up or down", /^was \d+ on 2 May$/.test(changeWords(hist)) && changeWords([pt(1, 11, "2026-05-02"), pt(2, 9, "2026-09-14")]) === "was 11 on 2 May" && ![changeWords(hist), changeWords([pt(1, 11, "2026-05-02"), pt(2, 9, "2026-09-14")])].some((w) => /up|down|better|worse/i.test(w)), changeWords(hist));
+ok("...the same, and a first rating", changeWords([pt(1, 9, "2026-05-02"), pt(2, 9, "2026-09-14")]) === "also 9 on 2 May" && changeWords([hist[0]]) === "first rated 14 Mar");
 ok("...a withdrawn score is not compared", changeWords(gone) === changeWords(hist) && changeWords([pt(1, 3, "2026-05-02", { withdrawn: true })]) === "no standing score");
 
 const many = Array.from({ length: 40 }, (_, i) => pt(i, 1 + (i * 7) % 20, `2026-${String(1 + (i % 9)).padStart(2, "0")}-${String(1 + (i % 27)).padStart(2, "0")}`));
