@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HOMES } from "../design/homes.js";
 import { useHome } from "../lib/homeNav.js";
 import { D, T, inkOn } from "../design/tokens.js";
+import { useIsMobile } from "./MobileNav.jsx";
 import { invitationsWords } from "../lib/invitationCount.js";
 
 /* ══════════════════════════════════════════════════════
@@ -52,6 +53,8 @@ export function HomeBar({ home, role, section = null, onSection, onNav, scroll =
   const title = HOMES[home].title;
   const shownLinks = onNav ? links : [];
   const switchOn = sections.length > 1 && !!onSection;
+  // On a phone the links wrap to a line of their own, and start where every line starts.
+  const phone = useIsMobile();
   // The one chosen is on the screen, whatever opened it: the strip alone is moved, never the page.
   const strip = useRef(/** @type {HTMLDivElement | null} */ (null));
   useLayoutEffect(() => {
@@ -74,7 +77,7 @@ export function HomeBar({ home, role, section = null, onSection, onNav, scroll =
       )}
       {shownLinks.length > 0 && (
         <div role="group" aria-label={`${title}: also in this area`} data-testid={`home-${home}-links`}
-          style={{display:"flex",gap:"6px",flexWrap:"wrap",marginLeft:switchOn ? "auto" : 0}}>
+          style={{display:"flex",gap:"6px",flexWrap:"wrap",marginLeft:switchOn && !phone ? "auto" : 0}}>
           {shownLinks.map((l) => (
             <button key={l.to + (l.section ?? "")} type="button" data-testid={`home-${home}-link-${l.to}${l.section ? "-" + l.section : ""}`}
               aria-label={l.to === "competitions" && invites > 0 ? `${l.label}, ${invitationsWords(invites)}` : undefined}

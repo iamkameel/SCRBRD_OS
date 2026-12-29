@@ -83,7 +83,7 @@ function LogisticsView({ role, section = null, onNav }) {
 
   return (
     <div className="os-page">
-      {tab === "equipment" ? <PageBand picture="kitbag" title="Equipment" line="What the school holds"/>
+      {tab === "equipment" ? <PageBand picture="kitbag" title="Equipment" line="The school's kit"/>
         : tab === "grounds" ? <PageBand picture="pavilion" title="Grounds" line="What is on, and where"/>
         : <SectionHeader title="Logistics" sub="Transport, the kit register and ground scheduling" color={D.orange}/>}
 
