@@ -12,7 +12,7 @@ import { NIGHT_LIME } from "../auth/NightTop.jsx";
 // By URL, not an import: the screens that draw this are also loaded by the unit suite, which cannot import a picture.
 // `width` is what each is drawn at; the file is three times that, for a phone's screen. `right` and `bottom` are
 // where it stands (`edge` the least `right` on a narrow phone, `narrow` the room its words and button keep); one whose legs are cut by the foot of the band stands at bottom 0.
-const PICTURES = {
+export const PICTURES = {
   matches: { src: new URL("../assets/pictures/matches.webp", import.meta.url).href, w: 561, h: 442, width: 187 },
   team: { src: new URL("../assets/pictures/team.webp", import.meta.url).href, w: 640, h: 441, width: 206 },
   training: { src: new URL("../assets/pictures/training.webp", import.meta.url).href, w: 554, h: 444, width: 185 },
@@ -34,8 +34,8 @@ const PICTURES = {
 
 // The field, the same by night and by day, so its colours are its own and not the theme's (as NightTop's are).
 // White and lime both read on either green (5:1 and more), so words that grow onto the lighter one still read.
-const FIELD = "#0f5a37";
-const LIGHTER = "#1f7a4a";
+export const FIELD = "#0f5a37";
+export const LIGHTER = "#1f7a4a";
 
 /**
  * @param {{ as?: "h1" | "h2", titleTestid?: string, title: string, picture: keyof typeof PICTURES, person?: boolean, line?: import("react").ReactNode,

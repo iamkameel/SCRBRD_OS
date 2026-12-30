@@ -1,0 +1,107 @@
+/**
+ * A CAREER AS A STORY, worked out from the innings the page has already read (views/me/story.jsx): what each match added,
+ * where his landmarks fell, and his best day. Pure, so apps/web/test/career-story.test.mjs proves it under plain node.
+ * It reads nothing, compares him with nobody and calls no innings good or bad.
+ */
+import { bestWithBall, figureOf } from "./careerPage.js";
+
+const oldest = (/** @type {any} */ a, /** @type {any} */ b) =>
+  String(a.startsAt ?? "").localeCompare(String(b.startsAt ?? "")) || String(a.matchId).localeCompare(String(b.matchId)) || a.innings - b.innings;
+const seasonOf = (/** @type {any} */ r) => String(r.season ?? String(r.startsAt ?? "").slice(0, 4));
+
+/** The totals worth a flag, by what is counted. */
+const TOTALS = { bat: [500, 1000, 2000, 3000, 5000], bowl: [25, 50, 100, 150, 200] };
+
+/**
+ * Each innings oldest first: what it was worth (`v`), and what it all came to by then (`total`).
+ * @param {any[]} rows  battingLines() or bowlingLines()
+ * @param {"bat" | "bowl"} kind
+ */
+export function runningTotal(rows, kind) {
+  let total = 0;
+  return [...(rows ?? [])].sort(oldest).map((r, i) => {
+    const v = (kind === "bat" ? r.runs : r.wickets) ?? 0;
+    total += v;
+    return { key: `${r.matchId}:${r.innings}`, i, v, total, season: seasonOf(r), row: r };
+  });
+}
+
+/** Where each season starts and ends along the line, oldest first. @param {{ i: number, season: string }[]} line */
+export function seasonsAlong(line) {
+  const out = /** @type {{ season: string, from: number, to: number }[]} */ ([]);
+  for (const p of line) {
+    const last = out[out.length - 1];
+    if (last?.season === p.season) last.to = p.i; else out.push({ season: p.season, from: p.i, to: p.i });
+  }
+  return out;
+}
+
+/**
+ * His landmarks, each on the innings it came in: the first fifty and the first hundred, or the first wicket and the first
+ * five in an innings; then each big total.
+ * @param {ReturnType<typeof runningTotal>} line @param {"bat" | "bowl"} kind
+ */
+export function flagsOf(line, kind) {
+  const out = /** @type {{ i: number, words: string }[]} */ ([]);
+  const put = (/** @type {any} */ p, /** @type {string} */ words) => { if (p) out.push({ i: p.i, words }); };
+  if (kind === "bat") {
+    const hundred = line.find((p) => p.v >= 100);
+    put(line.find((p) => p.v >= 50 && p.v < 100), "First 50");
+    put(hundred, "First 100");
+  } else {
+    put(line.find((p) => p.v >= 1), "First wicket");
+    put(line.find((p) => p.v >= 5), "First five");
+  }
+  for (const t of TOTALS[kind]) put(line.find((p) => p.total >= t), `${t}`);
+  return out.sort((a, b) => a.i - b.i);
+}
+
+/** The one innings he will tell people about; null until he has scored a run or taken a wicket. @param {any[]} rows @param {"bat" | "bowl"} kind */
+export function bestDay(rows, kind) {
+  if (kind === "bowl") {
+    const r = bestWithBall(rows)[0];
+    return r ? { row: r, figure: figureOf(r) } : null;
+  }
+  const r = [...(rows ?? [])].sort((a, b) => b.runs - a.runs || Number(a.out) - Number(b.out) || oldest(b, a))[0];
+  return r && r.runs > 0 ? { row: r, figure: String(r.runs) } : null;
+}
+
+/**
+ * The shots of one innings that scored, and its fours and sixes. The count is given only where the placed shots come to
+ * every run he made: with one missing, a count of boundaries would be a guess.
+ * @param {any[]} shots  player_shot_points, one boy's @param {any} row
+ */
+export function shotsOf(shots, row) {
+  const his = (shots ?? []).filter((s) => s.matchId === row?.matchId && s.innings === row?.innings && Number(s.value) > 0 && s.type === "run" && (s.theta != null || s.seg != null));
+  const all = his.reduce((n, s) => n + Number(s.value), 0) === row?.runs;
+  return { shots: his, fours: all ? his.filter((s) => Number(s.value) === 4).length : null, sixes: all ? his.filter((s) => Number(s.value) === 6).length : null };
+}
+
+/** Which half of the game his page opens on: a bowler's with the ball, everyone else's with the bat. @param {string | null | undefined} role @param {any[]} bat @param {any[]} bowl */
+export function opensOn(role, bat, bowl) {
+  const w = (bowl ?? []).some((r) => r.wickets > 0);
+  return (/bowl/i.test(role ?? "") && w) || (!(bat ?? []).length && w) ? "bowl" : "bat";
+}
+
+/**
+ * Where each flag flies: to the left of its pole, over what is behind it, or to the right where the left edge is too
+ * near; clear of the line under it and of every flag before it.
+ * @param {{ x: number, w: number }[]} flags  in order along the line, `w` the flag's width
+ * @param {{ x: number, y: number }[]} line  the points of the line, `y` downwards
+ * @param {{ height?: number, lift?: number, gap?: number }} [o]
+ * @returns {{ left: number, top: number, right: boolean }[]}  each flag's left edge and its top
+ */
+export function placeFlags(flags, line, { height = 20, lift = 10, gap = 5 } = {}) {
+  const put = /** @type {{ left: number, end: number, top: number }[]} */ ([]);
+  return flags.map((f) => {
+    const right = f.x - f.w < 0, left = right ? f.x : f.x - f.w, end = left + f.w;
+    // The highest the line comes behind it, half a step either side.
+    let top = Math.min(...line.filter((p) => p.x >= left - 8 && p.x <= end + 8).map((p) => p.y)) - lift - height;
+    for (let hit = true; hit;) {
+      const on = put.find((p) => p.left < end + gap && left < p.end + gap && Math.abs(p.top - top) < height + gap);
+      if (on) top = on.top - height - gap; else hit = false;
+    }
+    put.push({ left, end, top });
+    return { left, top, right };
+  });
+}

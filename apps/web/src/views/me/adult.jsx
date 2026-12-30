@@ -177,7 +177,7 @@ export function AdultProfile({ role, name, onNav, onOpen }) {
     </div>)]);
   return (
     <Page testid="my-profile">
-      <ProfileHead picture={pictureFor(roles.length ? roles : [role])} name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
+      <ProfileHead whose={profile()?.user?.id ?? null} change={live} picture={pictureFor(roles.length ? roles : [role])} name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
         since={since ? `Here since ${dayMonthYear(since)}` : null}/>
       {!live && <Card testid="my-profile-demo"><Line>Sign in to see your own page. The demo has no real people.</Line></Card>}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>

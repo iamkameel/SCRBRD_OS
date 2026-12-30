@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { T } from "../../design/tokens.js";
+import { FlipFigures } from "../../ui/flipFigures.jsx";
+import { ReadState } from "../../ui/primitives.jsx";
+import { basisWords } from "../../lib/compare.js";
+import { rateWords } from "../../lib/figureWords.js";
+import { dayMonthYear } from "../../lib/recognitionWords.js";
+import { readState } from "../../lib/readState.js";
+import { OVERLAP } from "./banner.jsx";
+
+/** The board's own two inks: gold for what the bat made, blue for the ball. The board is black in both themes, so they do not switch. */
+const INK = { bat: "#ffd166", bowl: "#8be9f8" };
+/** Whose board has turned over since the app was opened: it turns once, and never again on the way back to the page. */
+const turned = new Set();
+
+/** A figure still on its way: its own size, and nothing written on it. */
+const Wait = () => <span aria-hidden="true" style={{ display: "inline-block", width: "44px", height: "0.8em", borderRadius: "4px", background: T.board.rule }}/>;
+
+/** One figure and its name. A rate with a reason in its place says the reason, small. */
+function Fig({ k, v, ink, testid, words = false, held = undefined }) {
+  return (
+    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "end" }} data-held={held}>
+      <dd data-testid={testid} style={{ order: 1, margin: 0, overflowWrap: "anywhere", ...(words ? { ...T.role.body, lineHeight: 1.3, color: T.board.figure } : { ...T.role.figure.lg, fontSize: "26px", letterSpacing: "-0.03em", color: ink }) }}>{v ?? <Wait/>}</dd>
+      <dt style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.3, color: T.board.dim, order: 2 }}>{k}</dt>
+    </div>
+  );
+}
+const Rate = ({ r, k, ink, testid }) => <Fig k={r?.label ?? k} ink={ink} testid={testid} v={!r ? null : r.why ?? r.text} words={!!r && !!(r.held || r.why)} held={r?.held ? "true" : "false"}/>;
+
+const row = () => ({ margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.md });
+/** "4 fifties": the number for a test to read, then its noun. */
+const Said = ({ n, one, many, testid }) => <span style={{ whiteSpace: "nowrap" }}><span data-testid={testid}>{n ?? "…"}</span> {n === 1 ? one : many}</span>;
+
+/**
+ * HIS CAREER ON THE BOARD: his runs on flaps, the largest thing on the page (a bowler's wickets, where they are what he is
+ * for), then the bat in gold, the ball in blue, and the rest in a line.
+ * @param {{ career: any, careerRead: any, board: any, cap: any, retry: () => void, blocked: boolean, self: boolean, leads: "bat" | "bowl",
+ *   whose: string, since: string | null, capDay: boolean, team: string, under?: boolean }} p
+ *   `under`: it stands under the banner, over its lower edge
+ */
+export function Scoreboard({ career, careerRead, board, cap, team, retry, blocked, self, leads, whose, since, capDay, under = false }) {
+  const said = readState(careerRead, { what: self ? "your career figures" : "his career figures" });
+  const good = said.state === "ok" || said.state === "empty", zero = good && !career;
+  const runs = career ? career.runs : zero ? 0 : null, wkts = career ? career.wkts : zero ? 0 : null;
+  const [turn] = useState(() => !turned.has(whose)), known = runs != null;
+  useEffect(() => { if (known) turned.add(whose); }, [known, whose]);
+  const bat = leads === "bat", big = bat ? runs : wkts, innings = blocked ? career?.innings ?? null : board.innings;
+  const bowled = career?.ballsBowled > 0;
+  return (
+    <section data-testid="passport-board" aria-label={self ? "Your career figures" : "Career figures"}
+      style={{ position: "relative", ...(under ? { margin: `-${OVERLAP + 12}px 10px 0` } : null), background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.xl, padding: T.space.lg, display: "grid", gap: T.space.lg,
+        boxShadow: under ? "0 14px 34px rgba(0,0,0,.36)" : "none" }}>
+      <div>
+        <span data-testid={bat ? "passport-runs" : "passport-wickets"} className="sr-only">{big ?? ""}</span>
+        {(big != null || !good) && !(!good && said.state !== "loading") && <FlipFigures value={big} ink={INK[leads]} turn={turn} blanks={4}/>}
+        <p style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 500, color: T.board.figure, margin: `${T.space.sm} 0 0` }}>
+          {bat ? (big === 1 ? "run" : "runs") : big === 1 ? "wicket" : "wickets"} in <span data-testid="profile-innings">{innings ?? "…"}</span> innings{since && <> <span data-testid="profile-since">{since}</span></>}
+        </p>
+      </div>
+      <dl style={row()}>
+        {!blocked && <Fig k="Highest" v={board.innings === 0 ? "None yet" : board.highest} words={board.innings === 0} ink={INK.bat} testid="profile-highest"/>}
+        <Rate k="Average" r={career ? rateWords("avg", career) : null} ink={INK.bat} testid="passport-avg"/>
+        <Rate k="Strike rate" r={career ? rateWords("sr", career) : null} ink={INK.bat} testid="passport-sr"/>
+      </dl>
+      {(!career || bowled || !bat || wkts > 0) && (
+        <dl style={{ ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg }}>
+          {bat ? <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/> : <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
+          {!blocked && board.best !== null && <Fig k="Best bowling" v={board.best} ink={INK.bowl} testid="profile-best"/>}
+          {(bowled || !career) && <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>}
+        </dl>
+      )}
+      <div style={{ ...T.role.body, lineHeight: 1.55, color: T.board.dim, borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
+        <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: "0 14px", color: T.board.figure }}>
+          {!blocked && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}
+          {!blocked && <Said n={board.fifties} one="fifty" many="fifties" testid="profile-fifties"/>}
+          {!blocked && <Said n={board.hundreds} one="hundred" many="hundreds" testid="profile-hundreds"/>}
+          {board.catches > 0 && <Said n={board.catches} one="catch" many="catches" testid="profile-catches"/>}
+          {cap && <Said n={cap.appearances ?? cap.capNo} one="cap" many="caps" testid="passport-caps"/>}
+        </p>
+        {(career || cap) && (
+          <details style={{ fontSize: "14px" }}>
+            <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `0 0 -${T.space.md}`, display: "flex", alignItems: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
+            <p style={{ margin: `${T.space.sm} 0 0` }}>
+              {career && <span data-testid="passport-basis">{basisWords(career)}</span>}{career && cap && " "}
+              {cap && <span>Cap {cap.capNo} for the {team}{capDay ? `, first on the team sheet ${dayMonthYear(cap.firstOn)}` : ""}.</span>}
+            </p>
+          </details>
+        )}
+      </div>
+      {!good && said.state !== "loading" && <ReadState compact onBoard read={said} onRetry={retry} testId="passport-career-read-state"/>}
+    </section>
+  );
+}

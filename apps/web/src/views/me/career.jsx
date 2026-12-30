@@ -18,10 +18,8 @@ import { withOpponents } from "../../lib/matchCentre.js";
 import { dayMonthYear, honourWords, isSealed, isWithdrawn, seasonOnce } from "../../lib/recognitionWords.js";
 import { humanDay } from "../../lib/format.js";
 import { readState } from "../../lib/readState.js";
-import { basisWords } from "../../lib/compare.js";
-import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
+import { oversWords, seasonLine } from "../../lib/figureWords.js";
 import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, landmarks, sinceWords } from "../../lib/careerPage.js";
-import { ReadState } from "../../ui/primitives.jsx";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { SealMark } from "../../ui/sealMark.jsx";
@@ -31,7 +29,12 @@ import { TopScoresList, titleFor } from "../topscores.jsx";
 import { topScores } from "../../lib/stands.js";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { FoldSources } from "../../ui/sourceLine.jsx";
-import { PageBand } from "../../ui/pageBand.jsx";
+import { ProfileBanner } from "./banner.jsx";
+import { Scoreboard } from "./scoreboard.jsx";
+import { Story } from "./story.jsx";
+import { opensOn } from "../../lib/careerStory.js";
+import { pictureByPlay, pictureByScene } from "../../lib/personPicture.js";
+import { teamLabel } from "@scrbrd/policy/teams";
 import { callName, pictureOfPlayer } from "../../lib/myWork.js";
 
 const CareerWagonWheel = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
@@ -57,67 +60,6 @@ export function Shape({ tall = 88, rows = 1, what }) {
         <span key={i} aria-hidden="true" style={{ display: "block", height: `${tall}px`, borderRadius: T.radius.md, background: T.surface.interactive, opacity: 1 - i * 0.18 }}/>
       ))}
     </div>
-  );
-}
-
-/** One figure on the board: the figure, and its name under it. */
-function Fig({ k, v, testid, main = false }) {
-  return (
-    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }}>
-      <dd data-testid={testid} style={{ ...(main ? T.role.figure.lg : T.role.figure.md), color: T.board.figure, margin: 0, order: 1, fontVariantNumeric: "tabular-nums" }}>
-        {v ?? <span aria-hidden="true" style={{ display: "inline-block", width: "36px", height: "0.8em", borderRadius: "4px", background: T.board.rule }}/>}
-      </dd>
-      <dt style={{ ...T.role.label, color: T.board.dim, order: 2, overflowWrap: "anywhere" }}>{k}</dt>
-    </div>
-  );
-}
-/** A rate on the board: to two places, or the words that stand in its place with their reason (lib/figureWords.js). */
-function Rate({ r, testid }) {
-  return (
-    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }} data-testid={testid} data-held={r?.held ? "true" : "false"}>
-      <dd style={{ ...(r && (r.held || r.why) ? { ...T.role.body, fontSize: "14px", color: T.board.dim } : { ...T.role.figure.md, color: T.board.figure }), margin: 0, order: 1, fontVariantNumeric: "tabular-nums" }}>
-        {!r ? <span aria-hidden="true" style={{ display: "inline-block", width: "44px", height: "0.8em", borderRadius: "4px", background: T.board.rule }}/> : r.why ?? r.text}
-      </dd>
-      <dt style={{ ...T.role.label, color: T.board.dim, order: 2 }}>{r?.label ?? ""}</dt>
-    </div>
-  );
-}
-const grid = (/** @type {number} */ min) => ({ margin: 0, display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: `${T.space.md} ${T.space.md}` });
-
-/** His career on the board: figures first, the ones a scorecard would lead with largest. */
-function Board({ career, careerRead, board, cap, team, retry, blocked, self, capDay }) {
-  const said = readState(careerRead, { what: self ? "your career figures" : "his career figures" });
-  const good = said.state === "ok" || said.state === "empty";
-  const zero = good && !career;
-  return (
-    <section data-testid="passport-board" aria-label={self ? "Your career figures" : "Career figures"}
-      style={{ background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.lg, padding: T.space.lg, display: "grid", gap: T.space.lg }}>
-      <dl style={grid(84)}>
-        <Fig main k="Runs" v={career ? career.runs : zero ? 0 : null} testid="passport-runs"/>
-        <Fig main k="Wickets" v={career ? career.wkts : zero ? 0 : null} testid="passport-wickets"/>
-        {!blocked && <Fig main k="Highest" v={board.innings === 0 ? "None yet" : board.highest} testid="profile-highest"/>}
-        {!blocked && board.best !== null && <Fig main k="Best bowling" v={board.best} testid="profile-best"/>}
-      </dl>
-      <dl style={{ ...grid(84), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
-        {!blocked && <Fig k="Matches" v={board.matches} testid="profile-matches"/>}
-        <Fig k="Innings" v={blocked ? career?.innings ?? null : board.innings} testid="profile-innings"/>
-        {!blocked && <Fig k="Fifties" v={board.fifties} testid="profile-fifties"/>}
-        {!blocked && <Fig k="Hundreds" v={board.hundreds} testid="profile-hundreds"/>}
-        <Fig k="Catches" v={board.catches} testid="profile-catches"/>
-        {cap && <Fig k="Caps" v={cap.appearances ?? cap.capNo} testid="passport-caps"/>}
-        <Rate r={career ? rateWords("avg", career) : null} testid="passport-avg"/>
-        <Rate r={career ? rateWords("sr", career) : null} testid="passport-sr"/>
-        {(career?.ballsBowled > 0 || !career) && <Rate r={career ? rateWords("econ", career) : null} testid="passport-econ"/>}
-      </dl>
-      {(career || cap) && (
-        <p style={{ ...T.role.body, fontSize: "14px", color: T.board.dim, margin: 0 }}>
-          {career && <span data-testid="passport-basis">{basisWords(career)}</span>}
-          {career && cap && " "}
-          {cap && <span>Cap {cap.capNo} for the {team}{capDay ? `, first on the team sheet ${dayMonthYear(cap.firstOn)}` : ""}.</span>}
-        </p>
-      )}
-      {!good && said.state !== "loading" && <ReadState compact onBoard read={said} onRetry={retry} testId="passport-career-read-state"/>}
-    </section>
   );
 }
 
@@ -255,14 +197,12 @@ export function Jumps({ to }) {
 }
 
 /** Who he is, at once, on the green with a player doing what he does: from the row the page was handed, before any figure has come. */
-export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, testid = "profile-head" }) {
-  const more = facts.filter(Boolean);
+export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, own = pictureByScene(picture), whose = null, change = false, board = false, testid = "profile-head" }) {
   return (
-    <header data-testid={testid} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "2px" }}>
-      <PageBand as="h1" person picture={picture} title={name} line={lines.filter(Boolean).map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}/>
-      {more.length > 0 && <Line>{more.join(" · ")}</Line>}
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.sm }}>
+      <ProfileBanner testid={testid} name={name} scene={picture} lines={lines.filter(Boolean)} facts={facts.filter(Boolean)} own={own} whose={whose} change={change} board={board}/>
       {since != null && <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "21px" }}>{since}</span>}
-    </header>
+    </div>
   );
 }
 
@@ -311,6 +251,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const blocked = done && !bat?.length && !bowl?.length && !!career && (career.innings > 0 || career.ballsBowled > 0);
   const fresh = done && !blocked && isNew({ career, seasons, bat: bat ?? [], bowl: bowl ?? [] });
   const board = boardOf({ career, seasons: answered(seasonsAll) ? seasons : null, bat, bowl });
+  const opens = opensOn(boy.role, bat ?? [], bowl ?? []);
   const byId = new Map(matches.map((m) => [m.id, m]));
   const against = (/** @type {any} */ r) => { const m = byId.get(r.matchId); return m ? `v ${opponentOf(m, { school: boy.school, team: boy.team })}` : "Opponent not on your fixtures"; };
   const open = (/** @type {any} */ r) => (onOpenMatch && byId.has(r.matchId) ? () => onOpenMatch(r.matchId) : null);
@@ -368,14 +309,18 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   parts.push(...more);
   return (
     <FoldSources.Provider value={true}>
-      {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team].filter(Boolean).join(" · ")]}
+      {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
         facts={[captain, boy.squadNo != null && boy.squadNo !== "" ? `Number ${boy.squadNo}` : null, hand(boy.batHand), bowls(boy)]}
-        since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null)) ?? (done ? null : "")}/>}
-      <Jumps to={parts.map(([id, word]) => [id, word])}/>
-      {now}
-      {fresh ? <NewBoy self={self} first={first}/>
-        : <Board career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self}
+        own={pictureByPlay(boy.role)} whose={boy.id} change={self} board={!fresh}/>}
+      {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} under={head}
+          since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
+      {now}
+      {fresh ? <NewBoy self={self} first={first}/> : blocked ? null
+        : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} hand={boy.batHand} opens={opens} self={self} against={against} open={open}
+          both={!!bat?.length && (bowl ?? []).some((r) => r.wickets > 0) && !/^(bat|keep)/i.test(boy.role ?? "")}/>
+        : waiting(lineRead) || waiting(figRead) ? <Shape what={`${his} innings`} tall={290} rows={2}/> : null}
+      <Jumps to={parts.map(([id, word]) => [id, word])}/>
       {parts.map(([id, , title, body]) => <Part key={id} id={id} title={title}>{body}</Part>)}
     </FoldSources.Provider>
   );
