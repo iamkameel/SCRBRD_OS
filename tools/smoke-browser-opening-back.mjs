@@ -24,6 +24,7 @@ import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
+import { msIn } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5298);
 const API_PORT = port(8798);
@@ -165,7 +166,7 @@ try {
   /** A fixture of the home side's for today, made by the office through its route. */
   const fixture = async (opponent) => {
     await fetch(`${API}/api/fixtures`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.token}` },
-      body: JSON.stringify({ schoolId: HIL, teamCode: "1XI", opponent, startsAt: new Date(Date.now() + 5 * 60e3).toISOString(), overs: 1, format: "T20" }) });
+      body: JSON.stringify({ schoolId: HIL, teamCode: "1XI", opponent, startsAt: new Date(msIn(5 * 60e3)).toISOString(), overs: 1, format: "T20" }) });
     return (await dbq(`select id from match where school_id = $1 and opponent = $2`, [HIL, opponent]))[0].id;
   };
   await fixture("Harrowdene College"); await fixture("Stillwater High");

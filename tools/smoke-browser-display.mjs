@@ -83,6 +83,7 @@ import { buildPublicFixture, EXPECTED, HIL, KEARSNEY, PEOPLE, TYPED_FIELDER } fr
 import { writeEvents } from "./fixture-matchcentre.mjs";
 import { ball, batters, bowler, inningsStart, sealInnings, deriveInnings, BALL_TYPE, INNINGS_END_REASON, parEstimate } from "@scrbrd/scoring";
 import { openDetails } from "./walk-tabs.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const PORT = port(8849);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -397,7 +398,7 @@ try {
   group("4. Not published is not found");
   {
     const unpub = (await q(`insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-      values ($1, '1XI', 'Kearsney College 1XI', $2, now() - interval '1 hour', 'cricket', 'T10', 10, 'live') returning id`, [HIL, null]))[0].id;
+      values ($1, '1XI', 'Kearsney College 1XI', $2, ${sqlAgo("1 hour")}, 'cricket', 'T10', 10, 'live') returning id`, [HIL, null]))[0].id;
     const a = await tv(`/display/${unpub}`), b = await tv(`/display/${MISSING}`), c = await tv(`/live/${MISSING}`);
     const [ta, tb, tc] = await Promise.all([a, b, c].map((x) => x.res?.text() ?? ""));
     ok("an unpublished fixture's /display: 404, the same page as a missing one's and as /live's", a.res?.status() === 404 && b.res?.status() === 404

@@ -49,6 +49,7 @@ import { writeEvents } from "./fixture-matchcentre.mjs";
 import { ball, batters, bowler, inningsStart, BALL_TYPE } from "@scrbrd/scoring";
 import { RATE } from "../services/api/public/public-api.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const PORT = port(8848);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -453,7 +454,7 @@ try {
     // refuses two fixtures on one ground at once. This section is about the rate.
     const liveId = (await q(
       `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-       values ($1, '1XI', 'Kearsney College 1XI', $2, now() - interval '1 hour', 'cricket', 'T10', 10, 'live') returning id`, [HIL, null]))[0].id;
+       values ($1, '1XI', 'Kearsney College 1XI', $2, ${sqlAgo("1 hour")}, 'cricket', 'T10', 10, 'live') returning id`, [HIL, null]))[0].id;
     await as(SARAH, `select * from fixture_publish($1, 'home', true)`, [liveId]);
     const OAKES = "Gareth Oakes";
     let n = 0;
@@ -672,7 +673,7 @@ try {
     // One over a side, no ground: Hilton 6, then Kearsney need 7 and get there with the page open.
     const rid = (await q(
       `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-       values ($1, '1XI', 'Kearsney College 1XI', $2, now() - interval '1 hour', 'cricket', 'T10', 1, 'live') returning id`, [HIL, null]))[0].id;
+       values ($1, '1XI', 'Kearsney College 1XI', $2, ${sqlAgo("1 hour")}, 'cricket', 'T10', 1, 'live') returning id`, [HIL, null]))[0].id;
     await as(SARAH, `select * from fixture_publish($1, 'home', true)`, [rid]);
     let k = 0;
     const at = (/** @type {any} */ ev, /** @type {number} */ inn) => ({ ...ev, innings: inn, id: `pub-res-${++k}`, clientTs: Date.parse("2026-09-30T08:00:00Z") + k * 1000 });

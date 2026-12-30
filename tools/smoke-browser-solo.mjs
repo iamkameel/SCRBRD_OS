@@ -55,6 +55,7 @@ import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { boyAction, boyPanel, destLocator, openSettingsRow } from "./walk-nav.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5631);
 const API_PORT = port(5632);
@@ -671,7 +672,7 @@ try {
   ok("put back on, it is booked as it was", await co.page.waitForFunction((id) => !/called off/i.test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? "called off"), M2, { timeout: 8000 }).then(() => true, () => false)
      && (await q(`select driver_id, cancelled_at from trip where id = $1`, [TRIP]))[0].driver_id === DRV);
   // Its day: brought to today, so that he can leave.
-  await q(`update trip set depart_at = now() - interval '1 hour', return_at = now() + interval '20 minutes' where id = $1`, [TRIP]);
+  await q(`update trip set depart_at = ${sqlAgo("1 hour")}, return_at = now() + interval '20 minutes' where id = $1`, [TRIP]);
   await q(`delete from notification where subject_id = $1`, [M2]);
   const saBox = (ms) => new Date(Date.now() + 2 * 3600e3 + ms).toISOString().slice(0, 16);
   const later = saBox(65 * 60e3), clock = later.slice(11);

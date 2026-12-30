@@ -90,6 +90,7 @@ import { refusedChecks, rowLinks, sheetChecks } from "./walk-passport.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { inspectorWalk } from "./walk-matches-inspector.mjs";
 import { scorerDeskWalk } from "./walk-scorer-desk.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5361);
 const API_PORT = port(8961);
@@ -272,7 +273,7 @@ try {
   // what this is — a revised innings — and nothing it is not.
   const revId = (await q(
     `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-     values ($1, '1XI', 'Rain Test Opponent', $2, now() - interval '40 minutes', 'cricket', 'T20', 20, 'live') returning id`,
+     values ($1, '1XI', 'Rain Test Opponent', $2, ${sqlAgo("40 minutes")}, 'cricket', 'T20', 20, 'live') returning id`,
     // No ground: the T10 built below is live on the Oval now, and db/133
     // refuses two fixtures on one ground at once. The banner is about the log.
     [HIL, null]))[0].id;
@@ -324,7 +325,7 @@ try {
     const LONG = "Hoërskool_Waterkloof_Pretoria_Oos_Onder14B_Ontwikkelingspan";
     const scId = (await q(
       `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $3, $2, now() - interval '30 minutes', 'cricket', 'T20', 20, 'live') returning id`, [HIL, null, LONG]))[0].id;
+       values ($1, '1XI', $3, $2, ${sqlAgo("30 minutes")}, 'cricket', 'T20', 20, 'live') returning id`, [HIL, null, LONG]))[0].id;
     await q(`insert into match_toss (match_id, school_id, won_by, decision) values ($1, $2, 'away', 'bat')`, [scId, HIL]);
     /** @type {any[]} */
     const scLog = [];
@@ -1186,7 +1187,7 @@ try {
     const [wb1, wb2, wb3] = ["B Mkhabela", "C Botha", "F Singh"];
     const catchId = (await q(
       `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', now() - interval '30 minutes', 'cricket', 'T20', 20, 'live') returning id`,
+       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', ${sqlAgo("30 minutes")}, 'cricket', 'T20', 20, 'live') returning id`,
       [HIL, WES]))[0].id;
     let cn = 0;
     const atC = (/** @type {any} */ ev) => ({ ...ev, innings: 0, id: `mc-catch-${++cn}`, clientTs: Date.parse("2026-11-12T10:00:00Z") + cn * 20000 });
@@ -2046,7 +2047,7 @@ try {
     // A fixture the away side's coach can read (db/97): Hilton's 1XI at home to Westville's, live, nothing bowled yet.
     const [{ id: awayFx }] = await q(
       `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', null, now() - interval '5 minutes', 'cricket', 'T10', 10, 'live') returning id`,
+       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', null, ${sqlAgo("5 minutes")}, 'cricket', 'T10', 10, 'live') returning id`,
       [HIL, (await q(`select away_school_id from match where id = $1`, [fx.live]))[0].away_school_id]);
     const wes = await sees("coach.wes@example.invalid", awayFx);
     ok("Westville's 1XI coach reads the fixture his side is the away side of, and is not offered it: scoring is the home side's log",
@@ -2229,7 +2230,7 @@ try {
     {
       const ebId = (await q(
         `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-         values ($1, '1XI', 'Boundary Test Opponent', $2, now() - interval '20 minutes', 'cricket', 'T20', 20, 'live') returning id`, [HIL, null]))[0].id;
+         values ($1, '1XI', 'Boundary Test Opponent', $2, ${sqlAgo("20 minutes")}, 'cricket', 'T20', 20, 'live') returning id`, [HIL, null]))[0].id;
       await q(`insert into match_toss (match_id, school_id, won_by, decision) values ($1, $2, 'home', 'bat')`, [ebId, HIL]);
       let en = 0;
       const atE = (ev) => ({ ...ev, innings: 0, id: `mc-eb-${++en}`, clientTs: Date.parse("2026-11-12T09:00:00Z") + en * 20000 });
