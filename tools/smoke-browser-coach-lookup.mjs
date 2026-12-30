@@ -40,7 +40,6 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const SHOTS = process.env.SHOTS || null;
 const HIL = "11111111-1111-1111-1111-111111111111";
 const HIM = "aaaaaaaa-0000-0000-0000-000000000002";      // T Bekker, 1XI
-const UNRATED = "aaaaaaaa-0000-0000-0000-000000000003";  // S Naidoo, 1XI
 const OWN = "coach@example.invalid", OTHER = "coach2@example.invalid", ASST = "lookup.assistant@example.invalid";
 
 let pass = 0, fail = 0;

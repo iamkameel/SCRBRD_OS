@@ -627,13 +627,13 @@ group("A. The cockpit's reads (SCRBRD-136/137 phase B §5, §1.4): the lead's fi
   const lkSql = (await import("node:fs")).readFileSync(new URL("../../../db/250_coach_looks_up_a_boy.sql", import.meta.url), "utf8");
   const lkCols = /returns table \(([\s\S]*?)\) as \$\$/i.exec(lkSql)?.[1].split(",").map((c) => c.trim().split(/\s+/)[0]).join() ?? "";
   ok("coach_lookup asks the function for every column it gives, and reads no table itself",
-     lkCols.length > 0 && flat(lk.text).replace(/, /g, ",") === `select ${lkCols} from coach_lookup($1::uuid)`, flat(lk.text));
+     lkCols.length > 0 && flat(lk.text).replace(/, /g, ",") === `select ${lkCols} from coach_lookup($1::uuid)`);
   ok("...none of them a note, target, assessor, injury, load, conduct, birth date, number, contact or attendance",
      !/note|target|assess|withdrawn|injur|load|disciplin|born|id_number|phone|email|address|attend|fitness|school/.test(lkCols.replace("fours", "")));
   ok("...it logs itself, is never stored by a browser, and never leaves as a file",
      lk.logsItself === true && readIsNoStore("coach_lookup") && !Object.hasOwn(EXPORTABLE, "coach_lookup"));
   let lkBad = 0;
-  for (const q of [{}, { playerId: "" }, { playerId: "all" }]) try { lkParams(q); } catch (/** @type {any} */ e) { if (e.status === 400) lkBad++; }
+  for (const q of /** @type {Record<string, string>[]} */ ([{}, { playerId: "" }, { playerId: "all" }])) try { lkParams(q); } catch (/** @type {any} */ e) { if (e.status === 400) lkBad++; }
   ok("...one boy a call: without his id, or with a word for one, it is refused", lkBad === 3);
 
   const bd = READ_QUERIES.bowler_day;
