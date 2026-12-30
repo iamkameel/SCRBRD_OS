@@ -129,6 +129,7 @@ function SideRow({ side, size, testid, mark = null }) {
  *   testid?: string, statusTestid?: string, sideTestid?: string, last?: boolean, aside?: import("react").ReactNode,
  *   stateTestid?: string, scoresTestid?: string, mark?: {end: "home" | "away", node: import("react").ReactNode} | null,
  *   model?: ReturnType<typeof cardModel> | null,
+ *   stateAs?: ((kind: string, words: import("react").ReactNode) => import("react").ReactNode) | null,
  * }} p
  *
  * `model`: cardModel()'s answer, where the screen made it already to say the
@@ -142,7 +143,7 @@ function SideRow({ side, size, testid, mark = null }) {
 export function MatchCardCore({ size = "card", match, fold = null, innings = null, resultSaid = null, scores = null, ownEnd = null, official = null, now,
                             updated = null, line = null, lineTestid, action = null, also = null, board = null, children = null,
                             onOpen = null, openLabel, openTestid, expanded, controls, actionPrimary = null,
-                            testid, statusTestid, sideTestid, last = false, aside = null, stateTestid, scoresTestid, mark = null, model = null, ground = null }) {
+                            testid, statusTestid, sideTestid, last = false, aside = null, stateTestid, scoresTestid, mark = null, model = null, ground = null, stateAs = null }) {
   const s = SIZE[size];
   const row = size === "row";
   const frame = cardFrame(size, last);
@@ -152,7 +153,7 @@ export function MatchCardCore({ size = "card", match, fold = null, innings = nul
     // A measure, not the panel's width: on a desktop a score sits beside its side's name, not a screen away.
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: s.gap(), maxWidth: "40rem" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.sm, flexWrap: "wrap" }}>
-        <StateWords state={m.state} testid={stateTestid}/>
+        {stateAs ? stateAs(m.state.kind, <StateWords state={m.state} testid={stateTestid}/>) : <StateWords state={m.state} testid={stateTestid}/>}
         {(right || aside) && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: T.space.sm, marginLeft: "auto" }}>
             {right && <span data-part="fresh" style={small()}>{right}</span>}

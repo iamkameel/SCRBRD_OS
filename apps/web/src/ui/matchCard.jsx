@@ -1,9 +1,39 @@
+import { useEffect, useState } from "react";
 import { ReadState } from "./primitives.jsx";
 import { readState } from "../lib/readState.js";
 import { GroundWordLine } from "./groundWordLine.jsx";
 import { MatchCardCore, UpdatedAgo, cardFrame } from "./matchCardCore.jsx";
 
 export { UpdatedAgo };
+
+/** The cards on screen now, by match: the state each last drew. */
+const drawn = new Map();
+
+/**
+ * The card's "Today · 14:30" turning over to "Live" while you watch (LITTLE_DETAILS §2, moment 5).
+ * The Match Centre lists a live match under another heading, so its card is drawn anew: it turns
+ * where the same match was on screen as upcoming the moment before, never on a first load.
+ * @param {{ id: string, kind: string, children: import("react").ReactNode }} p
+ */
+function StateTurn({ id, kind, children }) {
+  const goesLive = (/** @type {string | undefined} */ was) => kind === "live" && was === "upcoming";
+  const [s, set] = useState(() => ({ kind, on: goesLive(drawn.get(id)?.kind), turned: goesLive(drawn.get(id)?.kind) }));
+  if (s.kind !== kind) set({ kind, on: goesLive(s.kind), turned: s.turned || goesLive(s.kind) });
+  // Said once it is on the page, so a region drawn anew is still heard.
+  const [said, setSaid] = useState("");
+  useEffect(() => { if (s.turned) setSaid("The match is live."); }, [s.turned]);
+  useEffect(() => {
+    const e = drawn.get(id) ?? { n: 0, kind };
+    e.n += 1; e.kind = kind; drawn.set(id, e);
+    return () => { e.n -= 1; if (!e.n) drawn.delete(id); };
+  }, [id, kind]);
+  return (
+    <>
+      <span className={s.on ? "os-board-flip" : undefined} onAnimationEnd={() => set((x) => ({ ...x, on: false }))} style={{ display: "inline-flex" }}>{children}</span>
+      <span role="status" className="sr-only">{said}</span>
+    </>
+  );
+}
 
 /**
  * THE MATCH CARD (redesign slice 1; DESIGN_DIRECTION §2.2), as every
@@ -25,5 +55,6 @@ export function MatchCard({ loading = false, error = false, onRetry = null, ...c
       </div>
     );
   }
-  return <MatchCardCore ground={<GroundWordLine match={card.match}/>} {...card}/>;
+  return <MatchCardCore ground={<GroundWordLine match={card.match}/>}
+    stateAs={(kind, words) => <StateTurn id={card.match.id} kind={kind}>{words}</StateTurn>} {...card}/>;
 }

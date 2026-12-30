@@ -5,6 +5,7 @@
  * when (trip_return_set(), db/229), and tells the side's families once.
  */
 import { useId, useState } from "react";
+import { Said } from "../ui/said.jsx";
 import { D, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { boxTime, returnAsk, returnInstant, returnOpen, transportWords } from "../lib/transportBook.js";
@@ -48,8 +49,8 @@ export function ReturnTime({ trip, onChanged }) {
             </div>
           </>
         )}
-      {said && <p role={said.kind === "ok" ? "status" : "alert"} data-testid={`return-${said.kind}`}
-        style={{ ...dNote(said.kind !== "ok"), color: said.kind === "ok" ? D.textPrimary : textOn(D.rose) }}>{said.text}</p>}
+      {said && said.kind !== "ok" && <p role="alert" data-testid={`return-${said.kind}`} style={{ ...dNote(true), color: textOn(D.rose) }}>{said.text}</p>}
+      <Said text={said?.kind === "ok" ? said.text : ""} testid="return-ok" style={{ ...dNote(false), color: D.textPrimary }}/>
     </div>
   );
 }
