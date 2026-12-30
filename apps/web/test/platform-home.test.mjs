@@ -88,9 +88,9 @@ group("The address: /app/platform, as /app/matches is the Match Centre's");
 {
   const app = src("App.jsx");
   ok("the path", PLATFORM_PATH === "/app/platform");
-  ok("arriving on it opens the home for a reader who reaches it, else /app", /onPlatformAddress\(\)\) reaches\("platform"\) \? \(arrive \? replacePage : setPage\)\("platform"\) : toApp\(\)/.test(app));
-  ok("open, the address says so; it never writes over another page's own address", /page === "platform" && window\.location\.pathname === "\/app"\) window\.history\.replaceState/.test(app));
-  ok("leaving the home leaves the address", /page !== "platform" && onPlatformAddress\(\)\) toApp\(\)/.test(app));
+  ok("arriving on it opens the home for a reader who reaches it, else /app", /const p = pageAddress\(\); if \(p\) p === "me" \|\| reaches\(p\) \? \(arrive \? replacePage : setPage\)\(p\) : toApp\(\)/.test(app));
+  ok("open, the address says so; it never writes over another page's own address", /const own = page === "platform" \|\| page === "me", was = pageAddress\(\);\s+if \(own && \(was \|\| window\.location\.pathname === "\/app"\)\)/.test(app));
+  ok("leaving the home leaves the address", /else if \(was\) toApp\(\)/.test(app));
 }
 
 group("The pitch deck stays lazy, and out of the home's chunk");

@@ -401,7 +401,7 @@ group("The screens draw it");
       .every(([f, id]) => src(`../src/views/${f}.jsx`).includes(id)));
   ok("Injuries: a count is drawn only of a read that answered", /const n = \(answered, v\) => \(answered \? v : "—"\)/.test(src("../src/views/InjuryView.jsx")));
   ok("Family and pupil: the next-fixture 'none' and the passport's zero are said only of reads that answered",
-    /said=\{matchesSaid\}/.test(src("../src/views/family/family.jsx")) && /careerAnswered \? 0 : "—"/.test(src("../src/views/family/pupil.jsx")) && /!loading && !error && <Line quiet>/.test(src("../src/views/family/matches.jsx")));
+    /said=\{matchesSaid\}/.test(src("../src/views/family/family.jsx")) && /const zero = good && !career;/.test(src("../src/views/me/career.jsx")) && /career \? career\.runs : zero \? 0 : null/.test(src("../src/views/me/career.jsx")) && /!loading && !error && <Line quiet>/.test(src("../src/views/family/matches.jsx")));
 }
 
 

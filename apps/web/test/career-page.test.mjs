@@ -1,5 +1,5 @@
 // My profile's figures (lib/careerPage.js): worked out from rows already read, a missing figure said and never nought.
-import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, outWords, sinceWords } from "../src/lib/careerPage.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, sinceWords } from "../src/lib/careerPage.js";
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ saw = undefined) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, saw ?? ""); } };
 const L = (/** @type {string} */ matchId, /** @type {number} */ runs, /** @type {boolean} */ out, /** @type {string} */ day) => ({ matchId, innings: 1, runs, out, startsAt: `${day}T08:00:00Z`, ballsFaced: 10 });
@@ -9,8 +9,8 @@ const figs = [F("a", { howOut: "run_out" }), F("b", { howOut: "lbw", bowled: tru
   F("f", { bowled: true, wickets: 0, conceded: 9, balls: 12 }), F("g", { bowled: true, wickets: 4, conceded: null, balls: null })];
 const bat = battingLines(lines, figs), bowl = bowlingLines(figs);
 ok("newest first", bat.map((r) => r.matchId).join() === "b,d,c,a", bat.map((r) => r.matchId));
-ok("how out, in a scorecard's words", outWords(bat[0]) === "lbw" && outWords(bat[3]) === "run out" && outWords(bat[2]) === "not out");
-ok("out with no way recorded says out, not a guess", outWords(bat[1]) === "out");
+ok("how out, in a scorecard's words", howOutWords(bat[0]) === "lbw" && howOutWords(bat[3]) === "run out" && howOutWords(bat[2]) === "not out");
+ok("out with no way recorded says out, not a guess", howOutWords(bat[1]) === "out");
 ok("only the innings he bowled in", bowl.length === 4 && !bowl.some((f) => f.matchId === "a"));
 ok("the best with the ball: wickets, then runs; none without a wicket", bestWithBall(bowl).map((f) => f.matchId).join() === "g,b,e".replace("b,e", "e,b"));
 ok("a book with no runs says the wickets alone", figureOf(figs[4]) === "4 wickets" && figureOf(figs[1]) === "3/21");

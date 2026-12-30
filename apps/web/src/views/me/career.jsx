@@ -20,7 +20,7 @@ import { humanDay } from "../../lib/format.js";
 import { readState } from "../../lib/readState.js";
 import { basisWords } from "../../lib/compare.js";
 import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
-import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, outWords, sinceWords } from "../../lib/careerPage.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, sinceWords } from "../../lib/careerPage.js";
 import { ReadState } from "../../ui/primitives.jsx";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
@@ -211,7 +211,7 @@ function NewBoy({ self, first }) {
   return (
     <Card weight="lead" testid="profile-new">
       <h2 style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>{self ? "Your career starts with your first match" : `${first}'s career starts with his first match`}</h2>
-      <Line>As soon as a scorer puts {self ? "you" : "him"} in a match on SCRBRD, it is kept here, for as long as {self ? "you play" : "he plays"}.</Line>
+      <Line>As soon as a scorer puts {self ? "you" : "him"} in a match, it is kept here, for as long as {self ? "you play" : "he plays"}.</Line>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.md }}>
         {it.map(([icon, head, words]) => (
           <li key={head} style={{ display: "grid", gridTemplateColumns: "24px minmax(0, 1fr)", gap: T.space.md }}>
@@ -322,7 +322,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const ballsOf = (/** @type {number | null} */ n) => (n == null ? "balls not recorded" : `${n} ${n === 1 ? "ball" : "balls"}`);
   const batRow = (/** @type {any} */ max) => (/** @type {any} */ r) => (
     <LineRow key={`${r.matchId}:${r.innings}`} testid="profile-innings-row" data={{ "data-runs": r.runs }} big={r.runs} sub={!r.out && <><span aria-hidden="true">*</span><span className="sr-only"> not out</span></>}
-      title={against(r)} small={[ballsOf(r.ballsFaced), live.has(r.matchId) && !r.out ? "in now" : outWords(r), r.startsAt ? dayMonthYear(r.startsAt) : null].filter(Boolean).join(" · ")}
+      title={against(r)} small={[ballsOf(r.ballsFaced), live.has(r.matchId) && !r.out ? "in now" : howOutWords(r), r.startsAt ? dayMonthYear(r.startsAt) : null].filter(Boolean).join(" · ")}
       value={r.runs} max={max} kind="bat" onOpen={open(r)}/>
   );
   const bowlRow = (/** @type {string} */ id) => (/** @type {any} */ r) => (

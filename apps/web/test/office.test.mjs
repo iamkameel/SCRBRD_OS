@@ -122,7 +122,7 @@ group("What slice 12 left for later (DESIGN_DIRECTION_SLICES §9 24d): each part
   const family = src("../src/views/family/family.jsx");
   const pupil = src("../src/views/family/pupil.jsx");
   const fileView = family.slice(family.indexOf("export function FamilyFile("));
-  const pupilMe = pupil.slice(pupil.indexOf("export function PupilMe("), pupil.indexOf("function MyRatings("));
+  const pupilMe = pupil.slice(pupil.indexOf("export function PupilProfile("));
   const moved = lifts.slice(lifts.indexOf("export function LiftClubMoved("), lifts.indexOf("const childrenAt"));
   const panel = lifts.slice(lifts.indexOf("export function LiftDeclarationPanel("), lifts.indexOf("Phase 2 (db/76)"));
   ok("the lift club is on Family: the same panel, beside the children and on the empty state",
@@ -139,10 +139,10 @@ group("What slice 12 left for later (DESIGN_DIRECTION_SLICES §9 24d): each part
      && navForRoles(["guardian"]).includes("family") && navForRoles(["guardian", "coach"]).includes("family")
      && !navForRoles(["player", "selfaccess"]).includes("family"));
   ok("a pupil's Passport is on his own Me: the tab's own panel, about him alone, under the tab's test",
-     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*><PassportTab role=\{role\} only=\{\[me\]\} self\s+ofAge=\{consents\.some\(\(c\) => c\.playerId === me\.id && c\.relation === "self" && c\.adult === true\)\}\/><\/div>\}/.test(pupilMe));
+     /\{ownRecordsOf\(\)\.size > 0 && <div data-testid="me-passport"[^>]*>\s*<h3 [^>]*>Share my record<\/h3>\s*<PassportTab role=\{role\} only=\{\[me\]\} self\s+ofAge=\{consents\.some\(\(c\) => c\.playerId === me\.id && c\.relation === "self" && c\.adult === true\)\}\/><\/div>\}/.test(pupilMe));
   ok("...and Settings keeps a row where the tab was, opening Me, under the same test",
      /const passportMoved = passportOnMe\(role\) && ownRecordsOf\(\)\.size > 0;/.test(settings)
-     && /<MovedRow testid="passport-moved" [^>]*onOpen=\{onNav \? \(\) => onNav\("me"\) : null\}/.test(settings));
+     && /<MovedRow testid="passport-moved" [^>]*onOpen=\{onNav \? \(\) => \{ askAbout\(\); onNav\("me"\); \} : null\}/.test(settings));
   ok("...never on a parent's screens but where it already was (the child's file, narrowed to him)",
      !/<PassportTab/.test(family) && (src("../src/views/family/childfile.jsx").match(/<PassportTab role=\{role\} only=\{\[child\]\}\/>/g) ?? []).length === 2);
 }

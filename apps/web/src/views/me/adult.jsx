@@ -152,14 +152,14 @@ function Papers({ role }) {
 export function AdultProfile({ role, name, onNav, onOpen }) {
   const who = profile(), live = signedIn(), as = live ? who?.assignments ?? [] : [];
   const roles = [...new Set(as.map((a) => a.role))], sides = sidesLed(as), since = hereSince(as);
-  const parent = roles.includes("guardian"), stands = roles.some((r) => STANDS.includes(r)), keeps = roles.some((r) => KEEPS.includes(r));
+  const parent = roles.includes("guardian"), works = roles.some((r) => STANDS.includes(r)), keeps = roles.some((r) => KEEPS.includes(r));
   const schools = [...new Map(as.filter((a) => a.school).map((a) => [a.school, a.schoolName])).entries()];
   const staff = roles.some((r) => !["guardian", "player", "selfaccess", "spectator", "enquiry"].includes(r));
   const parts = /** @type {[string, string, string, import("react").ReactNode][]} */ ([]);
   if (sides.length) parts.push(["sides", sides.length === 1 ? "My side" : "My sides", sides.length === 1 ? "My side" : "My sides", (
     <>{sides.map((s) => <SideBlock key={`${s.school}|${s.team}`} side={s} role={role} several={schools.length > 1}/>)}
       <Sessions role={role} name={name}/></>)]);
-  if (stands) parts.push(["matches", "My matches", "My matches", <Duties key="d" role={role} me={String(who?.user?.id ?? "")} onOpenMatch={(id) => onOpen("matches", id)}/>]);
+  if (works) parts.push(["matches", "My matches", "My matches", <Duties key="d" role={role} me={String(who?.user?.id ?? "")} onOpenMatch={(id) => onOpen("matches", id)}/>]);
   if (keeps) parts.push(["grounds", "My grounds", "My grounds", <Grounds key="g" role={role} schools={schools.map(([id]) => id)}/>]);
   if (parent) parts.push(["children", "My children", "My children", <Children key="c" role={role} onNav={onNav}/>]);
   if (staff) parts.push(["papers", "My papers", "My papers", <Papers key="p" role={role}/>]);

@@ -141,8 +141,8 @@ async function toProfile(page) {
 }
 
 // He has been in this side since 2023: a pupil reads a match his membership of the side covers, and the seed's begins this year.
-const joined = await q("select id, valid_from::text as valid_from from team_membership where player_id = $1", [PILLAY]);
-await q("update team_membership set valid_from = '2023-01-10' where player_id = $1", [PILLAY]);
+const joined = await q("select id, joined_on::text as joined_on from team_membership where player_id = $1", [PILLAY]);
+await q("update team_membership set joined_on = '2023-01-10' where player_id = $1", [PILLAY]);
 // ── Three seasons of his cricket ─────────────────────────────────
 const SEASONS = [2024, 2025, 2026], PER = [12, 14, 14];
 const SCORES = [23, 0, 51, 8, 34, 12, 67, 4, 41, 19, 28, 104, 15, 9];
@@ -157,11 +157,11 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   made.matches.push(id);
   await q("insert into match (id, school_id, team_code, opponent, starts_at, status, sport, format, overs) values ($1,$2,'1XI',$3,$4,'complete','cricket','T20',20)", [id, HIL, OPP[n % OPP.length], day]);
   let seq = 0;
-  const ev = (inns, kind, f = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload)
-    values ($1,$2,$3,1,$4,$5,'walk-pad',$6,$3,$7,$8,$9,$10,$11,$12,$13,$14)`, [id, HIL, ++seq, inns, U, `walk-${n}-${seq}`, day, kind, f.type ?? null, f.value ?? null, f.striker ?? null, f.bowler ?? null, f.out ?? null, f.payload ?? {}]);
+  const ev = (inns, kind, f = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload, theta, radius, placement_source, capture_profile)
+    values ($1,$2,$3,1,$4,$5,'walk-pad',$6,$3,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, [id, HIL, ++seq, inns, U, `walk-${n}-${seq}`, day, kind, f.type ?? null, f.value ?? null, f.striker ?? null, f.bowler ?? null, f.out ?? null, f.payload ?? {}, f.at ?? null, f.at == null ? null : 0.8, f.at == null ? null : "point", f.at == null ? null : "full"]);
   await ev(1, "innings_start", { payload: { battingTeam: "Hilton", teamKey: "home", overs: 20 } });
   let left = SCORES[n % SCORES.length]; totalRuns += left;
-  while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY }); left -= v; }
+  while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY, at: (n * 47 + seq * 71) % 360 }); left -= v; }
   const way = WAYS[n % WAYS.length];
   if (way) await ev(1, "ball", { type: "W", value: 0, striker: PILLAY, out: way }); else await ev(1, "ball", { type: "run", value: 0, striker: PILLAY });
   await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20 } });
@@ -191,6 +191,7 @@ try {
     const rows = await tid(page, "profile-innings-row").allInnerTexts();
     ok("...and every one of them, each with balls, how he was out and the day", rows.length === lines.length && rows.filter((r) => /ball/.test(r) && /\d{4}/.test(r)).length === rows.length, rows.find((r) => !/ball/.test(r)));
     await shot(page, "player-whole-page-390-light");
+    ok("his wheel, with his shots on it", await tid(page, "career-wagon-wheel").count() === 1 && await tid(page, "profile-wheel-none").count() === 0);
     ok("the ways out are a scorecard's words", ["bowled", "caught", "lbw", "run out", "not out", "stumped"].every((w) => rows.some((r) => r.includes(w))));
     ok("his bowling, every time", (await tid(page, "profile-bowling-row").count()) === Math.min(10, figures.filter((f) => f.bowled).length) && await tid(page, "profile-best-row").count() === 5);
     ok("nothing reads NaN, undefined or null", !/NaN|undefined|null/.test(await inner(page, "pupil-me")));
@@ -285,7 +286,7 @@ try {
 } catch (e) {
   fail++; console.log("  ✗ the walk stopped:", e?.stack ?? e);
 } finally {
-  for (const m of joined) await q("update team_membership set valid_from = $2 where id = $1", [m.id, m.valid_from]).catch(() => {});
+  for (const m of joined) await q("update team_membership set joined_on = $2 where id = $1", [m.id, m.joined_on]).catch(() => {});
   await retireMatches(pool, made.matches).catch((e) => console.log("retire:", e.message));
   await browser.close(); web.close(); apiProc.kill(); await pool.end();
 }

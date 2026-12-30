@@ -557,7 +557,7 @@ try {
   const runsSaid = await inner(s.page, "passport-runs");
   ok("the board: his 34 runs from the scorebook innings", runsSaid.trim() === "34", `${runsSaid} · ${(await inner(s.page, "passport-board")).replace(/\n/g, " / ")}`);
   const boardSaid = await inner(s.page, "passport-board");
-  ok("...and his average, figures first", /Average 34/.test(boardSaid), boardSaid.replace(/\n/g, " / "));
+  ok("...and his average, figures first", /34\.00\s+Average/i.test(boardSaid), boardSaid.replace(/\n/g, " / "));
   const seasonSaid = await inner(s.page, "profile-seasons");
   ok("the season tab carries his season", /34 runs/.test(seasonSaid), seasonSaid.replace(/\n/g, " / "));
   {
@@ -587,7 +587,9 @@ try {
     ok("...with no team-mate named and no rank", !/Whitfield|Bekker|Naidoo|Cele/.test(said) && !/\b(rank|best|worst|1st|2nd)\b/i.test(said.replace(/1st XI/gi, "")), said.slice(0, 300));
   }
   await afterReads(s.page, 1500);
-  ok("the Wheel tab draws his own wheel (SCRBRD-102)", await tid(s.page, "career-wagon-wheel").count() === 1);
+  // A wheel with no shot on it is said in a line, not drawn empty (browser-my-profile draws one with shots on it).
+  const placed = (await q("select count(*)::int as n from ball_event_career where striker_id = $1 and kind = 'ball' and (theta is not null or seg is not null)", [PILLAY]))[0].n;
+  ok(`his own wheel where a shot is placed, and a line where none is (SCRBRD-102; ${placed} placed)`, await tid(s.page, placed ? "career-wagon-wheel" : "profile-wheel-none").count() === 1);
   await afterReads(s.page, 1200);
   ok("the honours part draws", await tid(s.page, "passport-milestones").count() === 1 && await tid(s.page, "passport-honours").count() === 1);
   {

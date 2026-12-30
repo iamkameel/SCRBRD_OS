@@ -13,7 +13,7 @@ const WAY = { bowled: "bowled", caught: "caught", lbw: "lbw", run_out: "run out"
 export const wayOut = (how) => (how ? WAY[how] ?? how.replace(/_/g, " ") : null);
 
 /** "Not out", the way he was out where it is known, else "Out". @param {{ out: boolean, howOut?: string | null }} r */
-export const outWords = (r) => (r.out ? wayOut(r.howOut) ?? "out" : "not out");
+export const howOutWords = (r) => (r.out ? wayOut(r.howOut) ?? "out" : "not out");
 
 const newest = (/** @type {any} */ a, /** @type {any} */ b) =>
   String(b.startsAt ?? "").localeCompare(String(a.startsAt ?? "")) || String(b.matchId).localeCompare(String(a.matchId)) || b.innings - a.innings;
