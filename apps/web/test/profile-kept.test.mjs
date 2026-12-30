@@ -1,0 +1,71 @@
+/**
+ * NOTHING FELL OFF (Kameel, 30 Dec 2026): what the pupil's old Passport and Me, the staff's old page on a boy and the
+ * career cards showed, each found where My profile draws it now, or named with why it is not there. The career read's own
+ * fields, one by one, are apps/web/test/career-page.test.mjs's. The staff's page is drawn here too, with nothing on it twice.
+ *
+ *   node --import ./tools/register-jsx.mjs apps/web/test/profile-kept.test.mjs
+ */
+import { readFileSync } from "node:fs";
+let pass = 0, fail = 0;
+const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ saw = undefined) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, saw ?? ""); } };
+const src = (/** @type {string} */ f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "").replace(/^\s*\/\/.*$/gm, "");
+
+/** What was shown, the file that draws it now, and the words in that file that do. @type {[string, string, string][]} */
+const NOW = [
+  // The Passport's board and its five tabs.
+  ["his name, school and side", "views/me/career.jsx", "lines={[[boy.schoolName, boy.team && teamLabel(boy.team)]"],
+  ["the hand he bats with, his shirt and what he bowls", "views/me/career.jsx", "[[captain, shirt, hand(b.batHand)], [bowls(b)]]"],
+  ["runs", "views/me/scoreboard.jsx", 'testid="passport-runs"'], ["wickets", "views/me/scoreboard.jsx", 'testid="passport-wickets"'],
+  ["average", "views/me/scoreboard.jsx", 'testid="passport-avg"'], ["strike rate", "views/me/scoreboard.jsx", 'testid="passport-sr"'], ["economy", "views/me/scoreboard.jsx", 'testid="passport-econ"'],
+  ["caps, and the day of the first", "views/me/scoreboard.jsx", "Cap {cap.capNo} for the {team}"], ["what the figures rest on, a scorebook's innings with them", "views/me/scoreboard.jsx", "basisWords(career)"],
+  ["each season's batting and bowling", "views/me/career.jsx", 'testid="passport-season-bowl"'], ["the season innings by innings", "views/me/career.jsx", 'testid="passport-trend"'],
+  ["how he is out", "views/me/career.jsx", 'testId="passport-how-out"'], ["how he takes wickets", "views/me/career.jsx", 'testId="passport-how-wickets"'],
+  ["the wagon wheel, where he meets the ball and which way it goes", "views/me/career.jsx", "<CareerWagonWheel player="],
+  ["honours, colours and caps, a withdrawn one with its date", "views/me/career.jsx", 'testid="passport-honour-withdrawn"'], ["what an honour was given for, and whether it is on the public board", "views/me/career.jsx", "h.citation"],
+  ["milestones, and whether the scorer has confirmed the match", "views/me/career.jsx", "<SealMark sealed={m.sealed}"], ["personal bests", "views/me/career.jsx", "<PersonalBests"],
+  ["each line of his record, who confirmed it and when", "views/me/career.jsx", "recordWords(l, dayMonthYear)"], ["compare with a team-mate", "views/family/pupil.jsx", "<Compare role="],
+  // Me.
+  ["his health", "views/family/pupil.jsx", 'testid="me-health"'], ["health monitoring's consent", "views/family/pupil.jsx", "<HealthConsentSection"], ["his ratings", "views/family/pupil.jsx", 'testid="me-ratings"'],
+  ["his bowling load", "views/family/pupil.jsx", 'testid="me-bowling"'], ["his record as the school has it", "views/family/pupil.jsx", 'testid="me-record"'], ["his conduct", "views/family/pupil.jsx", 'testid="me-conduct"'],
+  ["where his record may travel, his own", "views/family/pupil.jsx", 'data-testid="me-passport"'], ["the way to Settings", "views/family/pupil.jsx", 'testid="me-settings"'],
+  // The staff's page on a boy: its head, its panel and its tabs.
+  ["captain or vice-captain", "views/profiles/boyPage.jsx", '"Vice-captain"'], ["his fitness, for who reads it", "views/profiles/boyPage.jsx", 'data-testid="player-page-fitness"'],
+  ["his next fixture and his answer", "views/profiles/boyPage.jsx", "<NextFixture on={on}/>"], ["his load this week", "views/profiles/boyPage.jsx", "<WeekLoad on={on}/>"], ["Set availability and Edit profile", "views/profiles/boyPage.jsx", "<Actions player={p}"],
+  ["his coach's score for each skill", "views/profiles/boyPage.jsx", "<SkillScores groups={groups}"], ["his ratings as a shape, and the overall", "views/me/career.jsx", "<SkillsShape skills={radar}"],
+  ["his highest scores", "views/me/career.jsx", "<TopScoresList"], ["his form, last innings first, each to its match", "views/me/career.jsx", 'testid="profile-innings-list"'], ["against each opponent", "views/me/career.jsx", "<AgainstSchools"],
+  ["the role he plays", "views/ProfilesView.jsx", '["Plays as", roleWord(p.role)]'], ["where he bats", "views/ProfilesView.jsx", '["Bats", p.battingPos'], ["his date of birth", "views/ProfilesView.jsx", '["Born", p.born'],
+  ["his height and weight, and that they are kept shut", "views/ProfilesView.jsx", '["Height and weight", covered'], ["his home town and house", "views/ProfilesView.jsx", '["School house", p.houseAtSchool]'], ["what is written about him", "views/ProfilesView.jsx", "note: p.bio"],
+  ["his injury, its phase and the day he is back", "views/ProfilesView.jsx", 'data-testid="boy-injury"'], ["his coaches' notes, for the principal", "views/ProfilesView.jsx", 'id: "boy-notes"'], ["his conduct record", "views/ProfilesView.jsx", 'id: "boy-conduct"'],
+  ["where his record may travel", "views/ProfilesView.jsx", 'id: "player-passport-consent"'],
+];
+for (const [what, file, words] of NOW) ok(what, src(file).includes(words), `${file} has no ${words}`);
+
+/** What is not on it, and why. */
+const LEFT_OUT = {
+  "the tabs": "one scroll, with a row of jumps under the board",
+  "\"Your last innings\", eight figures in a row": "every innings is listed, newest first, with how he was out",
+  "each fifty and hundred as a milestone of its own": "the first of each is a milestone; every one is in his innings and his highest scores",
+  "the number in a circle": "his picture stands there, and his shirt is on the banner",
+  "his figures as sentences beside the board": "the board says them, and Career in full says every one",
+  "maidens, season form and opponents in the demonstration": "sample figures of players who do not exist; no read has ever answered them",
+  "the word for a skill (Elite, Good, Avg, Dev)": "it judged a child on a scale out of 100 his coach never used",
+  "the sides he came through, as a path": "each side's cap, its number, his games in it and his first day are with his honours",
+  "the read's own words for how sure a line is": "said as who confirmed it, and when",
+};
+ok("each thing left out says why", Object.values(LEFT_OUT).every((w) => w.length > 20));
+
+const boy = src("views/profiles/boyPage.jsx"), staff = src("views/ProfilesView.jsx"), career = src("views/me/career.jsx");
+ok("the staff's page is his own page: the same component, with his banner and board", boy.includes("<CareerPage boy={p}") && !/head=\{false\}/.test(boy));
+ok("...and it cannot change his picture", !/\bself\b(?=[\s/>=])/.test(boy.slice(boy.indexOf("<CareerPage"), boy.indexOf("more={[["))) && career.includes("change={self}"));
+ok("his honours are drawn once: no second Recognition card", !/RecognitionCard|recognition-card/.test(staff) && !/useLive\("recognition"/.test(staff + boy));
+ok("...nor his figures, his form or his highest scores a second time", !/figureLines|formRows|<TopScores/.test(boy));
+ok("a part behind a tap is not there until it is opened, so it asks for nothing", src("views/me/fold.jsx").includes("{open && <div"));
+{
+  const { createElement: h } = await import("react"), { renderToStaticMarkup } = await import("react-dom/server");
+  const { Honours } = await import("../src/views/me/career.jsx").then((m) => ({ Honours: m.HonourLine }));
+  const said = (/** @type {any} */ r) => renderToStaticMarkup(h(Honours, { h: r })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  ok("a cap: its number, his games and his first day", said({ family: "cap", kind: "cap", label: "1XI cap #7 · 12 appearances", on: "2025-02-08", isPublic: true }) === "1XI cap #7 · 12 appearances · first 8 Feb 2025", said({ family: "cap", kind: "cap", label: "1XI cap #7 · 12 appearances", on: "2025-02-08", isPublic: true }));
+  ok("an honour: its season, what it was for, and that the public board has it", said({ family: "honour", kind: "colours", label: "Full colours", season: "2025", citation: "For the season", isPublic: true }) === "Full colours · 2025 For the season · On the public board", said({ family: "honour", kind: "colours", label: "Full colours", season: "2025", citation: "For the season", isPublic: true }));
+}
+console.log(`\nPROFILE KEPT: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -123,6 +123,14 @@ function Seasons({ rows, voice }) {
   });
 }
 
+/** One honour or cap: its season, or a cap's first day; then what it was given for, and whether the public board has it. */
+export function HonourLine({ h }) {
+  if (isWithdrawn(h)) return <Line quiet testid="passport-honour-withdrawn">{honourWords(h)}</Line>;
+  const cap = h.family === "cap", when = seasonOnce(h) || (h.season || !h.on ? null : `${cap ? "first " : ""}${dayMonthYear(h.on)}`);
+  const more = [h.citation, h.isPublic && !cap ? "On the public board" : null].filter(Boolean).join(" · ");
+  return <div data-testid="passport-honour"><Line>{[h.label, when].filter(Boolean).join(" · ")}</Line>{more && <Line quiet>{more}</Line>}</div>;
+}
+
 /** Caps, honours and firsts: what he was given, and each milestone with the match it came in. */
 function Honours({ boy, role, matches, self, first, bat, bowl, against }) {
   const [nonce, setNonce] = useState(0);
@@ -133,10 +141,7 @@ function Honours({ boy, role, matches, self, first, bat, bowl, against }) {
   return (
     <>
       <Card label="Honours and caps" testid="passport-honours">
-        {honours.length ? honours.map((h, i) => (isWithdrawn(h)
-          ? <Line key={`${h.family}-${h.kind}-${i}`} quiet testid="passport-honour-withdrawn">{honourWords(h)}</Line>
-          : <div key={`${h.family}-${h.kind}-${i}`} data-testid="passport-honour"><Line>{h.label}{seasonOnce(h) ? ` · ${seasonOnce(h)}` : h.season ? "" : h.on ? ` · ${h.family === "cap" ? "first " : ""}${dayMonthYear(h.on)}` : ""}</Line>
-            {(h.citation || (h.isPublic && h.family === "honour")) && <Line quiet>{[h.citation, h.isPublic && h.family === "honour" ? "On the public board" : null].filter(Boolean).join(" · ")}</Line>}</div>
+        {honours.length ? honours.map((h, i) => (<HonourLine key={`${h.family}-${h.kind}-${i}`} h={h}/>
         )) : <NoneOr read={read} what={`${your} honours`} none={`No honours yet. They show here when ${you} ${self ? "earn" : "earns"} one.`} onRetry={again} testid="passport-honours-none"/>}
       </Card>
       <Card label="Firsts and milestones" testid="passport-milestones">
