@@ -119,6 +119,12 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
   // button is not drawn at all — see lib/google.js.
   const [google, setGoogle] = useState({ phase: "idle", message: "", email: null });
   const googleOn = live === true && googleAvailable();
+  // The school's code is for the few with no Google account, so its two boxes wait behind one line (Kameel, 30 Dec
+  // 2026: "tuck it away"). Open where the code is what comes next (his claim, or Google's own answer), where Google
+  // can't be offered, and on a copy with the pilot accounts, which fill them.
+  const [codeOpen, setCodeOpen] = useState(false);
+  const tucked = (googleOn || (live === null && googleAvailable())) && !devLogin && !codeOpen && !error
+    && google.phase !== "claim" && google.phase !== "use_code";
 
   useEffect(() => { apiMode().then(m => setLive(m === "live")).catch(() => setLive(false)); }, []);
   useEffect(() => { devLoginAvailable().then(setDevLogin).catch(() => setDevLogin(false)); }, []);
@@ -351,7 +357,7 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
               screen where the choice is made, and the whole notice he signed
               is one tap behind them (Kameel, 26 Dec 2026). */}
           {googleOn && (
-            <div data-testid="google-signin" style={{marginBottom:"20px"}}>
+            <div data-testid="google-signin" style={{marginBottom:tucked?"8px":"20px"}}>
               <button type="button" onClick={handleGoogle} disabled={google.phase==="working"} data-testid="google-button" className="pressBtn"
                 style={{width:"100%",minHeight:"48px",padding:"12px 16px",borderRadius:"999px",cursor:google.phase==="working"?"wait":"pointer",background:T.fill.field,border:`1px solid ${T.line.strong}`,display:"flex",alignItems:"center",justifyContent:"center",gap:"12px",boxSizing:"border-box"}}>
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48" style={{flexShrink:0}}>
@@ -382,16 +388,24 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
 
               <SigninNotice testid="google-notice" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",lineHeight:1.55,color:T.content.secondary,marginTop:"14px"}}/>
 
-              <div style={{display:"flex",alignItems:"center",gap:"10px",marginTop:"18px"}}>
+              {!tucked && <div style={{display:"flex",alignItems:"center",gap:"10px",marginTop:"18px"}}>
                 <div style={{flex:1,height:"1px",background:T.fill.track}}/>
                 <span style={{fontFamily:"'DM Sans',sans-serif",fontSize:"13px",color:T.content.tertiary}}>or with a code from your school office</span>
                 <div style={{flex:1,height:"1px",background:T.fill.track}}/>
-              </div>
+              </div>}
             </div>
           )}
 
+          {tucked && (
+            <button type="button" className="pressBtn" data-testid="login-use-code"
+              onClick={() => { setCodeOpen(true); setTimeout(() => document.getElementById("login-email")?.focus(), 0); }}
+              style={{display:"block",width:"100%",minHeight:"44px",padding:"4px 0",background:"none",border:"none",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:"14px",lineHeight:1.4,color:T.content.secondary,textAlign:"center"}}>
+              No Google account? <span style={{fontWeight:600,color:T.brand.accentText,textDecoration:"underline",textUnderlineOffset:"3px"}}>Use a code from your school</span>
+            </button>
+          )}
+
           {/* Email + password */}
-          {[
+          {!tucked && [
             { id:"login-email", label:"Email", type:"email", autoComplete:"email", value:email, onChange:setEmail, placeholder:"you@school.co.za" },
             live
               ? { id:"login-password", label:"Sign-in code", type:"password", autoComplete:"one-time-code",
@@ -426,9 +440,9 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
               reads as a wait; Sign In still works and waits for the answer. */}
           {live === null && <div role="status" data-testid="login-checking" style={{fontFamily:"'DM Sans',sans-serif",fontSize:"12px",color:T.content.tertiary,marginBottom:"10px"}}>Checking for a server…</div>}
 
-          <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"48px",padding:"12px",borderRadius:"999px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.light.actionInk,marginBottom:0,boxShadow:`inset 0 0 0 1px ${T.light.actionEdge}`}}>
+          {!tucked && <button onClick={handleLogin} disabled={loading} className="pressBtn" style={{width:"100%",minHeight:"48px",padding:"12px",borderRadius:"999px",cursor:"pointer",background:T.light.action,border:"none",fontFamily:"'Syne',sans-serif",fontSize:"14px",fontWeight:700,color:T.light.actionInk,marginBottom:0,boxShadow:`inset 0 0 0 1px ${T.light.actionEdge}`}}>
             {loading?"Signing in…":"Sign In"}
-          </button>
+          </button>}
 
         </div>
 
