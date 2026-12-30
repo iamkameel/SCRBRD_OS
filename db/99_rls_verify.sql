@@ -30196,7 +30196,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'born_followups:ce5b3f7b983ee66965e62841257d8b0e born_item_settle:c225de0b173f409a4accb32dc59b9e15 born_link_reopen:1da9a47a4de50ab92f0af2913cd34b4c
       born_links_to_review:f20a252c74253f60611ace30e5048df2 player_born_correct_preview:728c99e705a3232c8e3709f49e80a807'),
     ('named', 'pupil_claim_office() asks for the office, and it is about one waiting claim.',
-     'pupil_claim_not_him:5159e472f41b705ebcdadf89e24f0fad pupil_claim_recognise:5601929f0025aaaf5880c35a987e61e2'),
+     'pupil_claim_not_him:5159e472f41b705ebcdadf89e24f0fad pupil_claim_recognise:913bc36a1c976acf35a0768b6d8ce9c9'),
     ('named', 'match_award_holds() asks: it reads links only so that nobody honours his own child.',
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
