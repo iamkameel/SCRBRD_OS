@@ -32,7 +32,7 @@ import { GRANTABLE_ROLES, SUBJECT_SCOPED_ROLES, SELF_REGISTRABLE_ROLES, SELF_REG
 import { exchangeGoogle, exchangeState, EXCHANGE_WORDS, CLAIM_STEPS, CLAIM_MEANWHILE } from "../src/lib/signin.js";
 import { googleConfig, signInConfig, googleFailure, GOOGLE_FAILURE_WORDS, addSignIn, authReady } from "../src/lib/google.js";
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_HOW, SIGNIN_NOTICE_SHORT, SIGNIN_NOTICE_TITLE } from "../src/lib/signinNotice.js";
-import { FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords, SIGNIN_ASK, signinAsked } from "../src/lib/ownSignin.js";
+import { ADDED_WAITS, FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords, SIGNIN_ASK, signinAsked } from "../src/lib/ownSignin.js";
 import {
   KINDS, STAFF_ROLES, WORK_ROLES, RELATIONSHIPS, JOIN_WORDS, NOTE_MAX, BORN_FIELD, buildRequest, bornField, familyWords, joinWords, parentNote, sentWords, spectatorAsk,
 } from "../src/lib/joinSchool.js";
@@ -325,6 +325,12 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
     // db/252: "Is this him?": what he typed, the school and the day, and never how it was matched.
     const q = signinAsked({ typedName: "Sipho Test", typedYear: null, sentOn: "2027-02-04" }, "Sipho", "Test School");
     ok("she is asked whether it is him, in words that say nothing was matched", q.title === "Somebody signed in as Sipho Test at Test School on 4 February 2027. Is this him?" && !/match|list|birth/i.test(q.title + q.line), q.title);
+    const how = (/** @type {string} */ h) => signinAsked({ typedName: "Sipho Test", schoolHow: h, sentOn: "2027-02-04" }, "Sipho", "Test School").line;
+    ok("...and whether the school saw him", /not in person/.test(how("coach")) && /not in person/.test(how("office")) && /saw him in person/.test(how("in_person")) && !/The school has said/.test(q.line));
+    const by = signinAsked({ typedName: null, schoolHow: "added", address: "sip...@example.invalid", addedBy: "T Office", sentOn: "2027-02-04" }, "Sipho", "Test School");
+    ok("an account the school added by hand: its address, who added it, and no words asked for", by.title === "Is sip...@example.invalid Sipho's own account?" && /T Office at Test School added it/.test(by.line) && !/words/.test(by.line));
+    ok("...and what it waits for, in words", ["parent", "form", "second", "office"].every((k) => /Sipho/.test(ADDED_WAITS(k, "Sipho") ?? "")) && ADDED_WAITS(null, "Sipho") === null && heldWords("added_parent", "Sipho") === ADDED_WAITS("parent", "Sipho") && /a second says yes/.test(heldWords("second_person", "Sipho") ?? ""));
+    ok("\"Not him\" said again says that nothing was shut", /Nothing was shut/.test(SIGNIN_ASK.again("Sipho")) && /within 90 days/.test(SIGNIN_ASK.again("Sipho")));
     ok("...her yes says whose turn it is: the school's, nobody's, or the office's last thing", /once the school has said yes too/.test(SIGNIN_ASK.yesSaid("Sipho", false, null)) && /is open on his phone/.test(SIGNIN_ASK.yesSaid("Sipho", true, null)) && /The school is next/.test(SIGNIN_ASK.yesSaid("Sipho", true, "waits")));
     // db/176: the recogniser no longer holds the right; the office finishes it.
     ok("db/176: a yes the office must finish says her answer is kept, naming nobody at the office",
@@ -350,7 +356,7 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
     ok("...no date of birth: closed, and the office records it", /no date of birth/.test(ownSigninWords({ ...base, bornKnown: false }, "Sipho")));
     ok("...eighteen: his own", ownSigninWords({ ...base, adult: true, inForce: true }, "Sipho") === "Sipho is 18. His own sign-in is his.");
     ok("every refusal of the tap has words", ["not_permitted", "player_is_an_adult", "terms_not_agreed", "no_date_of_birth", "not_yours_to_stop", "fallback"].every((k) => typeof OWN_SIGNIN_REFUSALS[k] === "string"));
-    ok("the office's tick says what it attests, in the design's words (Q12)", FORM_ON_FILE.label === "The signed consent form is on file" && /waits for a parent/.test(FORM_ON_FILE.hint));
+    ok("the office's tick says what it attests, in the design's words (Q12)", FORM_ON_FILE.label === "The signed consent form is on file" && /still waits for their yes to this account/.test(FORM_ON_FILE.hint) && /a second person/.test(FORM_ON_FILE.hint));
   }
 
   // The basic view, as drawn: his state first; none of the asking; none of his record.

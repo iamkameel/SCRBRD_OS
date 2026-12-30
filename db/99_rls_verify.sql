@@ -16124,8 +16124,10 @@ END $$ LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp;
 -- link, `player` on his side, `selfaccess` with a verified self link whose
 -- consent is still pending. No yes on record. The account's id.
 CREATE OR REPLACE FUNCTION _v169_pupil(p_tag text, p_age int) RETURNS uuid AS $$
-DECLARE b uuid; u uuid; a uuid;
+DECLARE b uuid; u uuid; a uuid; was text := current_setting('app.user_id', true);
 BEGIN
+  -- He has had it since before db/252: nobody's hand adds it now.
+  PERFORM set_config('app.user_id', '', true);
   b := _v168_boy('11111111-1111-1111-1111-111111111111', 'v164' || p_tag, coalesce(p_age, 15));
   IF p_age IS NULL THEN
     -- No date of birth: a roster row from before db/11 (its constraint is NOT
@@ -16146,6 +16148,7 @@ BEGIN
                                   consent_state, created_by, valid_from)
   VALUES (a, b, 'self', 'verified', '88888888-0000-0000-0000-00000000000c', now(), 'pending',
           '88888888-0000-0000-0000-00000000000c', sa_today() - 30);
+  PERFORM set_config('app.user_id', was, true);
   RETURN u;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- The boy an account is (its roster link).
@@ -16787,14 +16790,20 @@ BEGIN
     -- The tick, then: open, and his own link stamped.
     PERFORM _as(REG);
     PERFORM pupil_signin_office_set(B, true, 'V164 Signer', sa_today() - 7);
-    PERFORM _assert(_v169_self_stamp(B) = 'granted/popia-2026-01' AND _v169_open(K), '§142 (tick): the tick after the grant did not open him');
-    -- The tick first: the grant stamps 'granted'.
+    -- (db/252) He has no parent on SCRBRD and one person did both: a second person at the school says yes too.
+    PERFORM _assert(_v169_self_stamp(B) = 'pending/-' AND NOT _v169_open(K), '§142 (tick): one person at the office granted it and ticked the form, and it opened');
+    PERFORM _v252_second(K);
+    PERFORM _assert(_v169_self_stamp(B) = 'granted/popia-2026-01' AND _v169_open(K), '§142 (tick): the tick after the grant, and a second person, did not open him');
+    -- The tick first: it names no account, so it is recorded again for this one (db/252).
     K2 := _v169_bare('tick2'); B := _v168_boy(HIL, 'v164tick2', 14);
     q := _v169_request(K2, B);
     PERFORM _as(REG);
     PERFORM pupil_signin_office_set(B, true, 'V164 Signer', sa_today() - 7);
     PERFORM decide_role_request(q, true, 'v164', B, NULL);
-    PERFORM _assert(_v169_self_stamp(B) = 'granted/popia-2026-01' AND _v169_open(K2), '§142 (tick): the grant after the tick did not stamp him');
+    PERFORM _assert(_v169_self_stamp(B) = 'pending/-' AND NOT _v169_open(K2), '§142 (tick): a form from before the grant opened the account');
+    PERFORM pupil_signin_office_set(B, true, 'V164 Signer', sa_today() - 7);
+    PERFORM _v252_second(K2);
+    PERFORM _assert(_v169_self_stamp(B) = 'granted/popia-2026-01' AND _v169_open(K2), '§142 (tick): recorded for it, with a second person, it did not stamp him');
     -- An adult by the roster: no tick, stamped, open.
     K2 := _v169_bare('tick3'); B := _v168_boy(HIL, 'v164tick3', 19);
     q := _v169_request(K2, B);
@@ -17280,7 +17289,7 @@ BEGIN
          -- db/239: his screen and leaving it are his own line's, by account. Opened, first_aider_at() asks person_is_pupil()
          -- of him each time (first_aider_barred()); a pupil is never put on. §219 (barred) and (hours) prove both.
          || 'first_aid_sheet(uuid),first_aider_take_off(uuid),'
-         || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_link_second_say(uuid,boolean),guardian_links_second(),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
+         || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_officer_say(uuid,boolean),guardian_link_request_note(uuid),guardian_link_second_say(uuid,boolean),guardian_links_second(),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
          -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
          -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
@@ -17307,7 +17316,7 @@ BEGIN
          -- asks app_can('player.note.write') of the caller (the gate closes it); note_share_notice_reach()
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
-         || 'my_lifts(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+         || 'my_lifts(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
           -- db/236: player_join_may_decide() asks player_born_office() and app_can('guardian.link.manage'); app_user_id()
           -- only tells the asker from the decider, and stamps who. §216 (two) proves it.
           || 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean),'
@@ -17318,7 +17327,10 @@ BEGIN
          -- (guardian_links_signer()), and no pupil's account is asked (ask_first()). pupil_claim_family_yes(), pupil_claim_family_not_him(),
          -- pupil_signins_mine() and pupil_signins_opened() answer a linked guardian who has agreed the terms,
          -- and refuse a pupil's account by name (pupil_signin_child_account()). §235 (slot), (opened) and (second) prove it.
-         || 'player_return(uuid,date,text),pupil_claim_family_not_him(uuid),pupil_claim_family_yes(uuid,text),pupil_claim_not_him(uuid),'
+         -- guardian_link_officer_say() is whoever may lift the adult's suspension (stop_may_lift()); pages_second() and page_second_say() the school's
+         -- principal, officer or office (guardian_links_reader()), never who did the first half; pupil_account_waits() the office and that parent.
+         -- (officer), (two people) and (enrolled) prove those.
+         || 'player_return(uuid,date,text),pupil_account_waits(uuid),pupil_claim_family_not_him(uuid),pupil_claim_family_yes(uuid,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid,text,boolean),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
          || 'pupil_signin_state(uuid),pupil_signins_mine(),pupil_signins_opened(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
@@ -31967,6 +31979,17 @@ BEGIN
   SELECT coalesce(string_agg(split_part(m.player_name, ' ', 2) || CASE WHEN m.school_said THEN 's' ELSE '' END || CASE WHEN m.you_said THEN 'y' ELSE '' END || m.tries || CASE WHEN m.turned_away_on IS NOT NULL THEN '*' ELSE '' END, ' ' ORDER BY m.player_name, m.claim_id), '-')
     INTO v FROM pupil_signins_mine() m;
   RETURN v;
+END $$ LANGUAGE plpgsql;
+/** The second person at his school (its safeguarding officer) says yes to an account the office added by hand (sections 142, 161, 235). */
+CREATE OR REPLACE FUNCTION _v252_second(p_account uuid) RETURNS void AS $$
+DECLARE q uuid := _v212_sql(format('SELECT w.id FROM pupil_added w WHERE w.user_id = %L AND w.settled_at IS NULL', p_account))::uuid;
+        d uuid := _v212_sql(format('SELECT a.person_id FROM pupil_added w JOIN role_assignment a ON a.school_id = w.school_id AND a.role = ''dso'' AND a.active WHERE w.user_id = %L ORDER BY a.created_at, a.id LIMIT 1', p_account))::uuid;
+        was text := current_setting('app.user_id', true); got text;
+BEGIN
+  PERFORM _as(d);
+  SELECT coalesce(x.reason, 'ok') INTO got FROM page_second_say(q, true) x;
+  PERFORM _assert(got = 'ok', format('the second person is told %s', got));
+  PERFORM set_config('app.user_id', was, true);
 END $$ LANGUAGE plpgsql;
 /** A boy of the school with his mother linked and agreed, where p_mum says so (section 235). */
 CREATE OR REPLACE FUNCTION _v252_boy(p_school uuid, p_name text, p_born date, p_link uuid) RETURNS uuid AS $$
