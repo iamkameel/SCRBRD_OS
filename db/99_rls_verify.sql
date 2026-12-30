@@ -78828,7 +78828,7 @@ $m130$;
                     AND (SELECT q.reloptions @> ARRAY['security_barrier=true'] FROM pg_class q WHERE q.oid = 'career_line'::regclass)
                     AND (SELECT bool_and(NOT has_function_privilege('scrbrd_app', q.oid, 'EXECUTE')) FROM pg_proc q WHERE q.pronamespace = 'public'::regnamespace AND q.proname IN ('career_mark', 'career_keep_match', 'career_keep_all', 'career_verified'))
                     AND (SELECT NOT q.prosecdef FROM pg_proc q WHERE q.oid = 'career_fold(uuid)'::regprocedure), '§234 (who): a door to what is kept');
-    PERFORM _assert(career_asks_the_log_question(), '§234 (who): match_log_open does not ask what ball_event_live asks: change it with the policies, as ball_event_live is');
+    PERFORM _assert(_v212_sql('SELECT career_asks_the_log_question()') = 'true', '§234 (who): match_log_open does not ask what ball_event_live asks: change it with the policies, as ball_event_live is');
 
     -- (aside)
     PERFORM _as(_v212_id('ckown'));
@@ -78863,7 +78863,8 @@ $m130$;
     END;
     PERFORM _assert(v ~ '^kept' AND t ~ ' 1$', format('§234 (lost): a mark that fails: the match is %s and the ball %s', v, t));
     PERFORM _v212_do(format('UPDATE career_match SET through_seq = through_seq - 1 WHERE match_id = %L', m)); PERFORM _v212_do(format('DELETE FROM career_match WHERE match_id = %L', m2));
-    PERFORM _assert(_v212_sql('SELECT career_keep_missed()') = '2' AND _v255_state(m) ~ '^stale' AND _v255_state(m2) = 'stale 0', '§234 (lost): a log that moved on, and one never worked out, are not both found');
+    v := _v212_sql('SELECT career_keep_missed()'); v := v || ' ' || _v255_state(m) || ', ' || coalesce(_v255_state(m2), 'none');
+    PERFORM _assert(v ~ '^2 stale \d+, stale 0$', '§234 (lost): a log that moved on, and one never worked out, are not both found: ' || v);
     BEGIN
       PERFORM _v212_do(format('ALTER FUNCTION career_fold(uuid) RENAME TO career_fold_v255; CREATE FUNCTION career_fold(p uuid) RETURNS SETOF career_kept AS $f$ BEGIN IF p = %L THEN RAISE EXCEPTION ''V255 cannot''; END IF; RETURN QUERY SELECT * FROM career_fold_v255(p); END $f$ LANGUAGE plpgsql', least(m, m2)));
       n := _v255_keep(); v := _v255_state(least(m, m2)) || ', ' || _v255_state(greatest(m, m2));
@@ -78874,7 +78875,7 @@ $m130$;
     PERFORM _v255_keep();
 
     -- (rules)
-    PERFORM _assert(_v255_rules() = 'RULES', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
+    PERFORM _assert(_v255_rules() = '2fc53e27193735dcdc305d4e4c3961c9', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/255 (section 234) ─────────────────────────────────────────

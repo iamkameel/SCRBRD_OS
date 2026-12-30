@@ -375,7 +375,11 @@ try {
                                           "second_step_switch", "second_step_key", "second_step_confirmation",
                                           // db/212: its challenges, printed codes and wrong tries, every one a hash or a
                                           // count: RLS on, nothing granted to scrbrd_app, db/212's definers alone.
-                                          "second_step_challenge", "second_step_code", "second_step_try"]);
+                                          "second_step_challenge", "second_step_code", "second_step_try",
+                                          // db/255: each match's figures, worked out once, and whether they still stand: RLS on,
+                                          // nothing granted to scrbrd_app, written by db/255's triggers and career_keep(), read
+                                          // only through career_line, by whoever reads the match's balls.
+                                          "career_kept", "career_match"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

@@ -6384,6 +6384,31 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/255: careers kept ── -->
+#### Careers kept (db/255)
+
+`db/255_careers_kept.sql`. Not pasted yet. A player's career, seasons, innings, ways out, bests and milestones open at once: each
+match's figures are worked out once and kept, instead of from every ball each time somebody looks.
+
+- **The same figures, to the same people.** The kept rows are nobody's to read. They reach exactly whoever reads that match's balls.
+  The old views stay, untouched, and db/99 §234 holds the two to the same rows for each kind of reader.
+- **A ball never waits for it.** Saving a ball marks its match. The API keeps it again within fifteen seconds
+  (`services/api/read/career-keeper.mjs`); until then whoever looks has that one match worked out on the spot.
+- **A later file that changes what a figure is** (a wicket, a run off the bat, a free hit, `ball_event_live`) changes `career_fold()`
+  with it and ends with `SELECT career_keep_all();`. db/99 §234 (rules) fails if it is forgotten. One that changes who reads a match's
+  balls changes `match_log_open` as it changes `ball_event_live`; until it does, nothing kept is used and the reads are only slower.
+- It rewrites one line each in `player_best()`, `player_best_context()` and `recognition()`, and stops with a message if one of them
+  is not the body it expects.
+- Its proof is db/99 §234.
+
+In this order:
+
+1. **Paste it after db/251, as the schema owner, as one transaction.** It can be pasted twice. It works out every match there is as it
+   goes, up to a second for each finished match on a small server, and holds the ball log while it does: choose an hour with no match live.
+   The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 255. Without the paste the API refuses to start.
+<!-- ── end db/255 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
