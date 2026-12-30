@@ -238,16 +238,16 @@ try {
   const kept = Object.fromEntries((await q(`select player_id, innings_kept::int i, catches::int c, stumpings::int s from player_keeping_career where player_id = any($1)`, [[CELE, NEW]])).map((r) => [r.player_id, `${r.i}/${r.c}/${r.s}`]));
   ok("each kept in one innings and stumped one", kept[CELE] === "1/0/1" && kept[NEW] === "1/0/1", kept);
 
-  const C = await phone();
-  await C.signIn("coach@example.invalid");
+  // Their coach's phone, signed in at each address.
+  const at = async (/** @type {string} */ path) => { const c = await phone(); await c.signIn("coach@example.invalid", path); await afterReads(c.page, 1800); return c; };
   for (const [id, who] of [[CELE, "the first keeper"], [NEW, "the one who took over"]]) {
-    await C.page.goto(`http://localhost:${WEB_PORT}/app/players/${id}`, { waitUntil: "networkidle" }); await afterReads(C.page, 1800);
+    const C = await at(`/app/players/${id}`);
     const said = (await C.text()).replace(/\s+/g, " ");
     const keptSays = (await C.tid("profile-kept").first().innerText().catch(() => "")).replace(/\s+/g, " ");
     ok(`${who}'s page: one stumping, one innings kept`, /1/.test(keptSays) && /Stumping/i.test(said), keptSays || said.slice(0, 300));
     if (SHOTS) { await C.tid("profile-kept").first().scrollIntoViewIfNeeded().catch(() => {}); await C.page.waitForTimeout(600); await C.page.screenshot({ path: join(SHOTS, `page-${id === CELE ? "first-keeper" : "took-over"}-390x844-dark.png`) }); }
   }
-  await C.page.goto(`http://localhost:${WEB_PORT}/app/matches/${MATCH}`, { waitUntil: "networkidle" }); await afterReads(C.page, 1800);
+  const C = await at(`/app/matches/${MATCH}`);
   await C.press(/^Scorecard$/); await C.page.locator('[role="tab"]', { hasText: /Scorecard/ }).first().click({ timeout: 4000 }).catch(() => {}); await C.page.waitForTimeout(900);
   const card = (await C.tid("mc-keepers").first().innerText().catch(() => "")).replace(/\s+/g, " ");
   ok("the scorecard names both keepers", card.includes(names[CELE]) && card.includes(names[NEW]) && /Wicket-keepers/.test(card), card || (await C.text()).slice(0, 300));
