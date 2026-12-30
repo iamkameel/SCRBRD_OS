@@ -31,3 +31,11 @@ export function paperWords(c, day) {
   if (c.status === "expiring") return `Runs out on ${day(c.expiresOn)}. Renew it now.`;
   return `Good until ${day(c.expiresOn)}`;
 }
+
+/** The sides these pupils are in, each once with its school: first teams first, then by age, oldest first. @param {any[]} players */
+export function teamOrder(players) {
+  const seen = new Map();
+  for (const p of players ?? []) if (p?.team && p.school) seen.set(`${p.school}|${p.team}`, { school: p.school, team: p.team });
+  const age = (/** @type {string} */ t) => { const u = /^U(\d+)/i.exec(t); return u ? 100 - Number(u[1]) : Number(/^(\d+)/.exec(t)?.[1] ?? 50); };
+  return [...seen.values()].sort((a, b) => age(a.team) - age(b.team) || a.team.localeCompare(b.team));
+}

@@ -247,13 +247,13 @@ try {
     ok("...with no mark of its own beside it (Q7)", wide && !/\d/.test(wide.words));
     await s.page.setViewportSize({ width: 320, height: 844 });
     await s.page.waitForTimeout(400);
-    // On a phone it is the first line of the Menu (Kameel, 26 Dec 2026), in the same words.
+    // On a phone it is the first line of the Menu under his own card (Kameel, 26 Dec 2026), in the same words.
     await tid(s.page, "header-account").click({ timeout: 4000 }).catch(() => {});
     await s.page.waitForTimeout(300);
     const narrow = await concern();
-    ok("...and at 320 it is the Menu's first line, in the same words, every header control 44px, on the screen and clear of the next, nothing sideways",
+    ok("...and at 320 it is the Menu's first line under his own card, in the same words, every header control 44px, on the screen and clear of the next, nothing sideways",
        narrow?.words === "Raise a concern" && narrow.w > 0 && narrow.h >= 43.99 && narrow.inside && narrow.apart && !narrow.sideways
-       && await tid(s.page, "header-account-menu").locator('[role^="menuitem"]').first().getAttribute("data-testid") === "nav-safeguarding", JSON.stringify(narrow));
+       && await tid(s.page, "header-account-menu").locator('[role^="menuitem"]').nth(1).getAttribute("data-testid") === "nav-safeguarding", JSON.stringify(narrow));
     await s.page.keyboard.press("Escape");
     await s.page.setViewportSize({ width: 1280, height: 900 });
     await s.page.waitForTimeout(300);

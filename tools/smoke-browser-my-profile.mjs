@@ -265,6 +265,50 @@ try {
     await ctx.close();
   }
 
+  group("Every other role: My profile first in the menu, one tap, and a part about their own work");
+  const made2 = /** @type {string[]} */ ([]);
+  /** The login page's people, by the address the seed has for each role; a role with nobody in it is given somebody for this walk. */
+  const ROLES = ["directorofsport", "principal", "schooladmin", "sportsadmin", "assistantcoach", "teammanager", "dso", "medical", "fitness", "transportcoordinator", "driver", "facilities", "media", "analyst",
+    "finance", "sponsorship", "competitionadmin", "scout", "unionselector", "platformadmin", "superadmin", "spectator"];
+  const WANTS = { directorofsport: "work-sides", principal: "work-school", schooladmin: "work-school", sportsadmin: "work-school", assistantcoach: "my-side", teammanager: "my-side", dso: "work-dso", medical: "work-out",
+    fitness: "work-fitness", transportcoordinator: "work-trips", driver: "work-trips", facilities: "my-grounds", media: "work-posts", competitionadmin: "work-competitions", superadmin: "work-schools", platformadmin: "work-schools", spectator: "work-follower" };
+  const seen = [];
+  for (const r of ROLES) {
+    let email = (await q("select u.email from role_assignment a join app_user u on u.id = a.person_id where a.role = $1 and a.active order by (select count(*) from role_assignment b where b.person_id = u.id), u.email limit 1", [r]))[0]?.email;
+    if (!email) {
+      if (r === "unionselector") continue;   // a union's own reader, with a walk of his own (browser-passport-union)
+      email = `${r}.walk@example.invalid`;
+      const id = (await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'coach') returning id", [HIL, email, "Nomathemba van der Westhuizen"]))[0].id;
+      made2.push(id);
+      await q("insert into role_assignment (person_id, role, school_id, team_code) values ($1, $2, $3, $4)", [id, r, HIL, ["assistantcoach", "teammanager"].includes(r) ? "1XI" : null]);
+    }
+    const { ctx, page, errors } = await open(390, "/app", "dark");
+    if (!(await signIn(page, email))) { ok(`${r} signs in`, false, email); await ctx.close(); continue; }
+    ok(`${r}: My profile is the menu's first line, and one tap opens it`, await toProfile(page) === "menu-me" && await pageNow(page) === "me");
+    await afterReads(page, 3000);
+    const want = WANTS[r] ?? "work-pages", text = await inner(page, "my-profile");
+    ok(`${r}: a part about their own work (${want})`, await tid(page, want).count() > 0, text.slice(0, 260));
+    ok(`${r}: nothing reads undefined, NaN or null, and nothing is a dash`, !/NaN|undefined|\bnull\b|\u2014/.test(text), (/.{0,40}(NaN|undefined|null|\u2014).{0,40}/.exec(text) ?? [""])[0]);
+    if (r === "dso") ok("the officer's page counts no concern", !/\d+ (concern|open|raised|new)/i.test(text));
+    if (r === "medical") ok("the physio's page names no boy", !/Pillay|Whitfield|Naidoo|Bekker|Cele/.test(text));
+    await floors(page, "my-profile", r);
+    ok(`${r}: no error in the console`, errors.length === 0, errors.join(" | "));
+    await shot(page, `role-${r}-390-dark`); seen.push(r);
+    await ctx.close();
+  }
+  console.log(`  ${seen.length} roles: ${seen.join(", ")}`);
+  for (const id of made2) { await q("delete from role_assignment where person_id = $1", [id]).catch(() => {}); await q("update app_user set active = false where id = $1", [id]).catch(() => {}); }
+  if (SHOTS) {
+    // One sheet, every role side by side.
+    const { readFileSync } = await import("node:fs");
+    const ctx = await browser.newContext({ viewport: { width: 5 * 410 + 20, height: 1000 } }), page = await ctx.newPage();
+    await page.setContent(`<body style="margin:10px;background:#333;color:#fff;font:600 20px sans-serif;display:grid;grid-template-columns:repeat(5,390px);gap:20px;align-items:start">${seen.map((r) =>
+      `<figure style="margin:0"><figcaption style="padding:8px 0">${r}</figcaption><img style="width:390px;display:block" src="data:image/png;base64,${readFileSync(join(SHOTS, `role-${r}-390-dark.png`)).toString("base64")}"></figure>`).join("")}</body>`);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: join(SHOTS, "every-role-390-dark.png"), fullPage: true });
+    await ctx.close();
+  }
+
   group("A boy who has not played, with a very long name");
   {
     const LONG = "Christopher-Bartholomew Nkosinathi van der Westhuizen-Mbatha";
