@@ -33,24 +33,30 @@ export const toldWords = (school) => `Nobody is told why. They are told that the
 /** Children are in the car now. @param {StopPerson} p */
 export const onTheRoadWords = (p) => (p.liftsOnTheRoad > 0 ? `Children are in ${p.name}'s car now. The school is asked to see them in. Phone as well, to be sure they get there.` : null);
 
+const ENDED = "Your sign-in has ended. Sign in again, then do this.";
+/** A sign-in that ended, by any of its names. */
+const SIGNED_OUT = { not_signed_in: ENDED, missing_token: ENDED, token_expired: ENDED, session_revoked: ENDED };
+
 /** The server's refusals, each saying that nothing changed. @param {string | undefined} code @param {string} name */
 export function stopRefused(code, name) {
   const why = {
+    ...SIGNED_OUT,
     concern_closed: "This concern is closed, and work is stopped only from an open one.",
     not_yourself: "You can't stop yourself. Ask the provincial DSO.",
     not_an_adult: "This is a pupil's account. Only an adult's work can be stopped here.",
     no_such_person: "They don't work at this school now.",
     no_such_concern: "This concern is not one you can stop work from.",
     not_permitted: "You can't do this at this school.",
-  }[code ?? ""] ?? "SCRBRD didn't take it. Try again.";
+  }[/** @type {"not_signed_in"} */ (code ?? "")] ?? "SCRBRD didn't take it. Try again.";
   return `${name} is not stopped. ${why}`;
 }
 /** @param {string | undefined} code @param {string} name */
 export function liftRefused(code, name) {
   const why = {
+    ...SIGNED_OUT,
     note_required: "Write a note first: two letters or more, and no more than 2,000.",
     no_such_suspension: "This stop is not one you can lift.",
-  }[code ?? ""] ?? "SCRBRD didn't take it. Try again.";
+  }[/** @type {"not_signed_in"} */ (code ?? "")] ?? "SCRBRD didn't take it. Try again.";
   return `${name} is still stopped. ${why}`;
 }
 

@@ -439,6 +439,7 @@ const SUITES = [
   // words, one job list, the note's three fields, and where the screens draw it.
   ["school-ask", "apps/web/test/school-ask.test.mjs"],
   ["answered", "apps/web/test/answered.test.mjs"],
+  ["work-stop", "apps/web/test/work-stop.test.mjs"],
   ["school-sides", "apps/web/test/school-sides.test.mjs"],
   // GA-I21: one label for demo / practice / read only — and, with the official
   // result (db/114), provisional / under review / official, the state the
