@@ -18,7 +18,7 @@
  */
 import {
   OVAL, BEKKER, PILLAY, PEOPLE, M, now, begin, finish, ok, group, q, tid, until, seen, text, tap, choose,
-  type, home, shows, job, balls, legal, padReady, innings, local, answerOf,
+  type, home, shows, job, balls, legal, padReady, padTime, innings, local, answerOf,
 } from "./saturday-kit.mjs";
 import { afterReads } from "./walk-wait.mjs";
 
@@ -132,6 +132,7 @@ try {
   await job("umpire", "finds his match", async () => { await shows("where and when", /YOU ARE DOWN FOR.*Kearsney College.*Umpire\. .*Gordon Sherwood Oval/); await tap("Open the match"); await shows("the match", /Kearsney College/); });
 
   group("The match");
+  await padTime();
   await job("scorer", "scores the match to its end", async (page) => {
     await tap("Start scoring");
     ok("scorer: the pad asks the toss", await seen(page, "toss-sheet"));

@@ -244,7 +244,12 @@ export async function recordKeys(prefix) {
 }
 
 /** What a scorer's phone keeps of a match before it (scorer/keptSides.js), by the fixture's id. */
-export const KEPT = "kept-side:";
+const KEPT = "kept-side:";
+export const keepSide = (/** @type {string} */ id, /** @type {any} */ rec) => putRecord(KEPT + id, rec);
+export const keptSide = (/** @type {string} */ id) => getRecord(KEPT + id);
+export const dropSide = (/** @type {string} */ id) => deleteRecord(KEPT + id);
+/** The fixtures kept, by id. */
+export const keptIds = async () => ((await recordKeys(KEPT)) ?? []).map((k) => k.slice(KEPT.length));
 /** All of it, gone: he signed out, or his sign-in was ended (lib/session.js). */
 export async function forgetKeptSides() { for (const k of (await recordKeys(KEPT)) ?? []) await deleteRecord(k); }
 

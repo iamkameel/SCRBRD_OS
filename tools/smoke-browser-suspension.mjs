@@ -42,7 +42,10 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { watchReads } from "./walk-wait.mjs";
-import { scoreOldMatch } from "./walk-fixture.mjs";
+import { scoreOldMatch, padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const WEB_PORT = port(5373);
 const API_PORT = port(8873);

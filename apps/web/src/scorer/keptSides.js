@@ -13,7 +13,7 @@
 import { asMatch } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
-import { KEPT, getRecord, putRecord, deleteRecord, recordKeys } from "../lib/persist.js";
+import { dropSide, keepSide, keptIds, keptSide } from "../lib/persist.js";
 import { appointmentOf, mayScore, SHOWN, startOf } from "../lib/scorerHome.js";
 import { clockNow } from "../lib/serverClock.js";
 import { fixtureCfg } from "../lib/padOpen.js";
@@ -44,15 +44,14 @@ export function toKeep(matches, assignments, now) {
 
 /** What the pad would read of this fixture, as kept, or null. @param {string | null | undefined} id @returns {Promise<Kept | null>} */
 export async function keptFor(id) {
-  const k = /** @type {Kept | null} */ (id ? await getRecord(KEPT + id) : null);
+  const k = /** @type {Kept | null} */ (id ? await keptSide(id) : null);
   const me = profile()?.user?.id;
   return k && (!me || me === k.who) && keepsNow(k.m, clockNow()) ? k : null;
 }
 
 /** The fixtures kept, the soonest first, and when each was read: never the sides, whose names are the pad's alone. @returns {Promise<{match: any, at: number}[]>} */
 export async function keptMatches() {
-  const ids = ((await recordKeys(KEPT)) ?? []).map((k) => k.slice(KEPT.length));
-  const all = /** @type {Kept[]} */ ((await Promise.all(ids.map(keptFor))).filter(Boolean));
+  const all = /** @type {Kept[]} */ ((await Promise.all((await keptIds()).map(keptFor))).filter(Boolean));
   return all.sort((a, b) => (startOf(a.m) ?? 0) - (startOf(b.m) ?? 0)).map((k) => ({ match: k.m, at: k.at }));
 }
 
@@ -62,8 +61,8 @@ export async function keepRound() {
   if (!who || !signedIn()) return;
   const { rows } = await api("/api/read/matches");
   const want = toKeep((rows ?? []).map(asMatch), profile()?.assignments, clockNow());
-  const keep = new Set(want.map((m) => KEPT + m.id));
-  for (const k of (await recordKeys(KEPT)) ?? []) if (!keep.has(k)) await deleteRecord(k);
+  const keep = new Set(want.map((m) => m.id));
+  for (const id of await keptIds()) if (!keep.has(id)) await dropSide(id);
   for (const m of want) {
     const cfg = fixtureCfg(m);
     const [sides, fold] = await Promise.all([liveSides(cfg), liveFold(cfg)]);
@@ -72,9 +71,9 @@ export async function keepRound() {
     // Signed out, or somebody else signed in, while it was read: it is not kept.
     if (profile()?.user?.id !== who || !signedIn()) return;
     const row = rows.find((/** @type {any} */ r) => r.id === m.id);
-    await putRecord(KEPT + m.id, { who, m, sides, fold, at: clockNow(),
+    await keepSide(m.id, { who, m, sides, fold, at: clockNow(),
       row: { id: row.id, starts_at: row.starts_at, capture_profile: row.capture_profile ?? null, toss_won_by: row.toss_won_by ?? null, toss_decision: row.toss_decision ?? null, bats_first: row.bats_first ?? null } });
-    if (profile()?.user?.id !== who) { await deleteRecord(KEPT + m.id); return; }
+    if (profile()?.user?.id !== who) { await dropSide(m.id); return; }
   }
 }
 

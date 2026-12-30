@@ -37,7 +37,7 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 import { padOpensOn } from "./walk-fixture.mjs";
 
 // The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
-await padOpensOn("77777777-0000-0000-0000-000000000002", "77777777-0000-0000-0000-000000000003");
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const WEB_PORT = port(5297);
 const API_PORT = port(8797);
@@ -198,14 +198,16 @@ try {
 
   group("B. No toss recorded: the pad asks first, and opens nothing until answered");
   await exitScorer();
+  // Its match is ten days off. Its pad is shut until 30 minutes before (Kameel, 30 Dec 2026; db/253), where it used to
+  // open and the sheet asked whether he meant it.
+  ok("a match that is not today does not open", !(await openFixture("Kearsney")) && await tid(`mc-score-${KEARSNEY}`).count() === 0 && await tid("toss-sheet").count() === 0);
+  ok("...and its card says when it does", /^Opens on .+ at \d\d:\d\d$/.test(await tid(`mc-score-${KEARSNEY}-opens`).first().innerText().catch(() => "")), await tid(`mc-score-${KEARSNEY}-opens`).first().innerText().catch(() => ""));
+  await padOpensOn(KEARSNEY);
+  await page.locator("nav button", { hasText: /Today/ }).first().click({ timeout: 6000 });
+  await afterReads(page, 1200);
   ok("the fixture opens on the pad", await openFixture("Kearsney"));
   ok("the pad asks who won the toss", await tid("toss-sheet").count() === 1);
-  ok("a match that is not today: the sheet says it is the real one, and where to practise",
-     /not today/.test(await tid("toss-early").innerText().catch(() => "")) && /Start practice match/.test(await tid("toss-early").innerText().catch(() => "")));
-  ok("...and asks him to say so before anything about the toss", await tid("toss-anyway").count() === 1 && await tid("toss-close").count() === 1
-     && await tid("toss-confirm").count() === 0 && await page.locator('[data-testid^="toss-won-"]').count() === 0);
-  await tid("toss-anyway").click();
-  ok("...then the form, with the note still there", await tid("toss-confirm").count() === 1 && await tid("toss-early").count() === 1 && await tid("toss-anyway").count() === 0);
+  ok("...and, the match being today, nothing is asked before the toss", await tid("toss-early").count() === 0 && await tid("toss-anyway").count() === 0 && await tid("toss-confirm").count() === 1);
   // Slice 21: a fixture asks two steps only. Its match and its sides are read, not asked.
   ok("...as the set-up's third step, its first two read, not asked",
      /Step 3 of 4 · The toss/.test(await tid("setup-step-line").first().innerText().catch(() => ""))
@@ -225,8 +227,6 @@ try {
      await tid("toss-sheet").count() === 0 && /batting side for this innings has not been set/i.test(await text()));
   await tap("scoring-blocked-fix");
   ok("...and its fix asks the question again, rather than defaulting", await tid("toss-sheet").count() === 1);
-  ok("...with the match that is not today said yes to again first", await tid("toss-confirm").count() === 0);
-  await tap("toss-anyway");
 
   await tap("toss-won-away");
   ok("half an answer still opens nothing", await page.locator('[data-testid="toss-confirm"][disabled]').count() === 1);

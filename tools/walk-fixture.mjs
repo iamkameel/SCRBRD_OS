@@ -42,7 +42,9 @@ export async function pickFixtureSide(scope, which, { school, ageGroup, team }) 
 }
 
 /** Today, by South Africa's day, at this time there: an instant. A walk's match is played on the day it runs, or the app says its day has passed (lib/matchDay.js). */
-export const todayAt = (hhmm = "10:00") => `${new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
+const saTodayAt = (/** @type {string} */ hhmm) => `${new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
+/** With no time asked for: ten o'clock, or in the small hours soon enough for its pad to be open (30 minutes before; db/253). @param {string} [hhmm] */
+export const todayAt = (hhmm) => (hhmm ? saTodayAt(hhmm) : new Date(Math.min(Date.parse(saTodayAt("10:00")), Date.now() + 20 * 60e3)).toISOString());
 
 /**
  * A walk that runs late in the evening or just after midnight (South African time, UTC+2): "in two hours" is then
