@@ -6409,6 +6409,24 @@ In this order:
 2. **The API,** whose `services/api/expected-migrations.json` lists 255. Without the paste the API refuses to start.
 <!-- ── end db/255 ── -->
 
+<!-- ── db/257: one boy, quickly ── -->
+#### One boy, quickly (db/257)
+
+`db/257_one_boy_quickly.sql`. Not pasted yet. Four things that still worked one boy out from every ball read what db/255 keeps: the
+check for a milestone when a ball is saved or undone, a coach's look-up, the passport, and the honours.
+
+- **Scoring is quicker, and stays so as matches add up.** Saving a run off the bat asked for every ball in the log. The same marks are
+  raised and taken back at the same ball, and the family is sent the same words.
+- **The same rows, to the same people,** and the same looks are logged. No table, column, capability or policy changes.
+- Its proof is db/99 §236, which scores one day twice, as it is and as it was.
+
+In this order:
+
+1. **Paste it after db/255, as the schema owner, as one transaction,** with no match live. It can be pasted twice. It stops with a
+   message, having changed nothing, if a function it edits is not the one it expects. The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 257.
+<!-- ── end db/257 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
