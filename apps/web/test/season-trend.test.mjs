@@ -251,7 +251,7 @@ group("The family screens are quiet with no innings at all (review S4)");
   const fam = read("../src/views/family/family.jsx"), pup = read("../src/views/me/career.jsx"), v = read("../src/views/seasontrend.jsx");
   ok("the parent's Home and My profile ask for it, the card inside the frame so none is left empty",
      /quietWhenNone\s+frame=\{\(panel\) => <Card label="Innings by innings" testid="family-trend"( weight="quiet")?>/.test(fam)
-     && /quietWhenNone\s+frame=\{\(panel\) => <Card label="This season, innings by innings" testid="passport-trend">/.test(pup));
+     && /quietWhenNone counts\s+frame=\{\(panel\) => <Card label="This season, innings by innings" testid="passport-trend">/.test(pup));
   ok("...and the panel returns nothing, frame and all, when quiet", /if \(quietWhenNone && quietWhenEmpty\(read\)\) return null;/.test(v));
   ok("Analytics does not: there a staff reader picked the boy, and the careful words stay", !/quietWhenNone/.test(read("../src/views/AnalyticsView.jsx"))
      && !/<SeasonTrend key=\{who\.id\}[^>]*quietWhenNone/.test(v));

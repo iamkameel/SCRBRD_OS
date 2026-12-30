@@ -32,8 +32,8 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
   const art = PICTURES[/** @type {keyof typeof PICTURES} */ (sceneOf(picture?.drawing) ?? scene)] ?? PICTURES.matches, foot = board ? OVERLAP : 0, cut = (art.bottom ?? 5) === 0;
   const tall = art.w < art.h, wide = Math.min(224, Math.round(art.width * (tall ? 1.28 : 1.14)));
   // A tall one stands in the middle of the room beside his picture; a wide one fills it.
-  // The words keep above the drawing, however many lines they take; short ones may stand beside the end of a raised bat.
-  const beside = facts.length > 0 && art.w > art.h ? 20 : 0, room = foot + (cut ? 0 : 10) + Math.round((wide * art.h) / art.w) - beside;
+  // The words keep above the drawing, however many lines they take; short ones may stand beside the end of a raised bat, not over the second man in Team's.
+  const beside = facts.length > 0 && art.w > art.h && art !== PICTURES.team ? 20 : 0, room = foot + (cut ? 0 : 10) + Math.round((wide * art.h) / art.w) - beside;
   return (
     <header data-testid={testid} style={{ marginTop: "10px" }}>
       <div style={{ position: "relative", minHeight: `${board ? 312 : 248}px`, borderRadius: T.radius.xxl, background: BAND_FIELD, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
