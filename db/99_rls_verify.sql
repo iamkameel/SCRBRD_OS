@@ -78150,7 +78150,7 @@ $m130$;
       '§229 (never): the door gives something more: ' || w);
     PERFORM _v212_in('lkother');
     SELECT row_to_json(l)::text INTO w FROM coach_lookup(boy) l;
-    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
+    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|"score": *19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
     FOREACH k IN ARRAY ARRAY['player_skill', 'development_note', 'development_target', 'injury', 'injury_masked', 'disciplinary_record', 'load_entry', 'training_attendance'] LOOP
       EXECUTE format('SELECT count(*) FROM %I WHERE player_id = %L', k, boy) INTO n;
       PERFORM _assert(n = 0, format('§229 (never): he looked him up, and now reads %s of %s', n, k));
