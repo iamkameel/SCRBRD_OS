@@ -191,8 +191,8 @@ try {
   const umar = await tid(sa.page, "match-officials-who").locator("option", { hasText: "Umar Stander" }).getAttribute("value");
   await tid(sa.page, "match-officials-who").selectOption(umar);
   await tid(sa.page, "match-officials-add").click();
-  await tid(sa.page, "match-officials-refused").waitFor({ timeout: 6000 });
-  ok("the umpire is not the scorer too", /can't both umpire and score/.test(await inner(sa.page, "match-officials-refused")));
+  await sa.page.waitForFunction(() => /Umar Stander is down as scorer/.test(document.querySelector('[data-testid="match-officials-done"]')?.textContent ?? ""), null, { timeout: 6000 });
+  ok("the umpire may be the scorer too", /Umpire · Umar Stander[\s\S]*Scorer · Umar Stander/.test(await inner(sa.page, "match-officials-down")), await inner(sa.page, "match-officials-down"));
   ok("the sheet does not run off the side, and its buttons are a thumb's size", (await fits(sa.page)) && (await small(sa.page, "match-officials")).length === 0, (await small(sa.page, "match-officials")).join(" "));
   await tid(sa.page, "match-officials").scrollIntoViewIfNeeded();
   await shot(sa.page, "3-sheet-full");

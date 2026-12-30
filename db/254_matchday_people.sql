@@ -21,6 +21,12 @@
 -- pen goes with the scorer's duty, as ever, and the umpire's yes to a result with the umpire's.
 -- What he filed before is not touched.
 --
+-- ── 2 · ONE PERSON MAY UMPIRE AND SCORE ─────────────────────────────
+-- "A coach/umpire out in the middle may score a match and umpire simultaneously. Circumstances
+-- will allow it for school and club cricket." (Kameel, 30 Dec 2026.) Two duties, each its own line
+-- and its own appointment, taken off apart. His yes to the result says "also scored it" wherever it
+-- is shown, and the director's acknowledgement is still the second pair of eyes.
+--
 -- TO PASTE: after db/253, as the schema owner, as ONE TRANSACTION, all of it or none:
 -- psql -1 -v ON_ERROR_STOP=1 -f, or the SQL Editor with the whole file in one run. BEFORE the API
 -- that lists it. Safe to paste twice. Its proof is db/99 §233.
@@ -164,7 +170,12 @@ BEGIN
     ('answer_words(text,text,text)', ' has you on its list of umpires. When it puts you on a match, the day, the time and the ground come to you here.',
      ' has you on its list of umpires. You see its matches and their scores now. When it puts you on one, the day, the time and the ground come to you here.'),
     -- The register is every umpire now, so one the officer has stopped (db/251) is not on the sheet to be put down: a gap, never why.
-    ('match_officials_sheet(uuid)', 'WHERE s.school_id = m.school_id AND s.retired_at IS NULL', 'WHERE s.school_id = m.school_id AND s.retired_at IS NULL AND NOT safeguarding_stops(s.person_id, s.school_id, NULL)')
+    ('match_officials_sheet(uuid)', 'WHERE s.school_id = m.school_id AND s.retired_at IS NULL', 'WHERE s.school_id = m.school_id AND s.retired_at IS NULL AND NOT safeguarding_stops(s.person_id, s.school_id, NULL)'),
+    ('match_official_add(uuid,text,text,uuid,text)', 'IF match_official_both(p_match, p_duty, v_person, v_own, v_union) THEN RETURN QUERY SELECT false, ''scorer_and_umpire'', NULL::uuid, false; RETURN; END IF;',
+     '-- db/254: one person may be down as both.'),
+    ('match_umpire_also(uuid,uuid)', 'AND s.school IS NOT NULL AND s.team IS NOT NULL) w', 'AND s.school IS NOT NULL AND s.team IS NOT NULL
+          -- db/254: he put balls in this match''s log.
+          UNION ALL SELECT ''also scored it'' WHERE EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = p_match AND b.scorer_user_id = p_user)) w')
   ) x(fn, a, b) LOOP
     SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = to_regprocedure(e.fn);
     IF NOT FOUND THEN RAISE EXCEPTION 'db/254: there is no %', e.fn; END IF;

@@ -74056,7 +74056,7 @@ $m130$;
   --   (adult)   only an adult, with a phone or an email; a child's or disabled address refused alike
   --   (waits)   no account is made for him; his first sign-in with the address links his duty
   --   (only)    what he is given is that duty on that match, and the sight of the school's (db/254)
-  --   (rules)   not himself; not twice; never the scorer and an umpire of one match
+  --   (rules)   not himself; not twice; one person may be the scorer and an umpire (db/254)
   --   (off)     one taken off leaves the others standing; he is told and no longer sees it
   --   (put)     a corrected address moves the duty to the right person; retiring empties the contact
   DECLARE
@@ -74088,7 +74088,8 @@ $m130$;
     PERFORM _assert(got = 'ok', format('§202 (waits): put on before he has signed in: %s', got));
     PERFORM _assert(_v212_sql('SELECT count(*) FROM app_user WHERE email = ''v222.ump@example.invalid''') = '0', '§202 (waits): an account was made for him');
     PERFORM _assert(_v222_add('umdos', m, 'umpire', 'school', _v222_rec(HOME, 'V222 Ump')) = 'already_down', '§202 (rules): down twice');
-    PERFORM _assert(_v222_add('umdos', m, 'scorer', 'school', _v222_rec(HOME, 'V222 Ump')) = 'scorer_and_umpire', '§202 (rules): the umpire scores');
+    PERFORM _assert(_v222_add('umdos', m, 'scorer', 'school', _v222_rec(HOME, 'V222 Ump')) = 'ok', '§202 (rules): the umpire can''t score too (db/254)');
+    PERFORM _v212_do(format('DELETE FROM match_official WHERE match_id = %L AND duty = ''scorer''', m));
     PERFORM _assert(_v222_add('umadmin', m, 'scorer', 'scorer', _v212_id('umscorer')) = 'ok linked', '§202 (only): the scorer is not linked');
     PERFORM _assert(_v222_add('umadmin', m2, 'scorer', 'scorer', _v212_id('umcoach')) = 'no_such_official', '§202 (keeper): somebody who is not a scorer here was asked');
 
@@ -74116,7 +74117,7 @@ $m130$;
     PERFORM _assert(_v222_add('umadmin', m2, 'umpire', 'school', _v222_rec(HOME, 'V222 Self')) = 'ok linked', '§202 (rules): nor may the administrator put him down');
     PERFORM _assert(_v222_save('umadmin', NULL, HOME, 'V222 Both', 'v212.umboth@example.invalid') = 'ok'
                 AND _v222_add('umadmin', m2, 'scorer', 'scorer', _v212_id('umboth')) = 'ok linked'
-                AND _v222_add('umadmin', m2, 'umpire', 'school', _v222_rec(HOME, 'V222 Both')) = 'scorer_and_umpire', '§202 (rules): one person scores and umpires, by two records');
+                AND _v222_add('umadmin', m2, 'umpire', 'school', _v222_rec(HOME, 'V222 Both')) = 'ok linked', '§202 (rules): one person can''t score and umpire, by two records (db/254)');
 
     -- (put) the address was somebody else's.
     PERFORM _assert(_v222_retire('umdos', _v222_rec(HOME, 'V222 Ump')) = 'still_down', '§202 (put): retired while he is down for a match');
@@ -78589,6 +78590,7 @@ $m130$;
   --   (sees)    the school's matches and no other's; no child's record, no staff, no training
   --   (acts)    at a match that isn't his: no pen, no takeover, no ball, no yes to a result, no books, no report on a boy
   --   (his)     put on, he may there and nowhere else; the pen is the scorer's duty; taken off, he sees it and may not
+  --   (both)    the umpire may be the scorer too: the pen is his, and his yes says "also scored it"
   --   (final)   it ends when the result is official, and is his again while that is open
   --   (stop)    the officer's stop covers him; (ends) register and role end together
   -- ┌── db/254 (section 233) ─────────────────────────────────────────
@@ -78646,6 +78648,15 @@ $m130$;
     PERFORM _assert(NOT app_can('discipline.write', sch, '1XI', boy, m1) AND NOT app_can('officiating.report', sch, '1XI', NULL, mdone), '§233 (his): put on one, he acts at another');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM scoring_claim(mlive, 'v254') x WHERE x.ok), '§233 (his): the umpire''s duty alone gives him the pen');
     INSERT INTO disciplinary_record (school_id, player_id, match_id, recorded_by, body) VALUES (sch, boy, mlive, app_user_id(), 'V254 said at his own');
+    -- (both) and the scorer of it: two duties, two appointments; the pen is his, and his yes to the result says he scored it
+    PERFORM _v212_in('uados'); SELECT * INTO d FROM match_official_add(mlive, 'scorer', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L AND person_id = %L', sch, _v212_id('uagrant'))))::uuid, NULL);
+    PERFORM _assert(d.ok AND d.linked, '§233 (both): the umpire was not put down as scorer: ' || coalesce(d.reason, 'not linked'));
+    PERFORM _assert(_v212_sql(format('SELECT match_umpire_also(%L, %L)', mlive, _v212_id('uagrant'))) IS NULL, '§233 (both): "scored it" before a ball');
+    PERFORM _v212_in('uagrant'); PERFORM _assert(EXISTS (SELECT 1 FROM scoring_claim(mlive, 'v254') x WHERE x.ok), '§233 (both): he can''t take the pen');
+    PERFORM _v212_do(format('INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, payload) VALUES (%L, %L, 1, 1, 0, %L, ''v254'', ''v254-1'', 1, now(), ''note'', ''{}'')', mlive, sch, _v212_id('uagrant')));
+    PERFORM _assert(_v212_sql(format('SELECT match_umpire_also(%L, %L)', mlive, _v212_id('uagrant'))) = 'also scored it' AND _v212_sql(format('SELECT match_umpire_also(%L, %L)', mlive, _v212_id('uasheet'))) IS NULL, '§233 (both): the words don''t say who scored');
+    PERFORM _v212_in('uados'); PERFORM _assert((SELECT x.ok FROM match_official_take_off(d.duty_id) x), '§233 (both): the pen''s duty can''t be taken off alone');
+    PERFORM _assert(_v212_sql(format('SELECT match_umpire_is(%L, %L)', mlive, _v212_id('uagrant')))::boolean, '§233 (both): he is not the umpire once he isn''t the scorer');
     PERFORM _v212_in('uados'); PERFORM _assert((SELECT x.ok FROM match_official_take_off(duty) x), '§233 (his): not taken off');
     PERFORM _v212_in('uagrant');
     PERFORM _assert(EXISTS (SELECT 1 FROM match WHERE id = mlive) AND NOT app_can('discipline.write', sch, '1XI', boy, mlive) AND NOT coalesce(_v212_sql(format('SELECT match_umpire_is(%L, %L)', mlive, app_user_id())), 'false')::boolean, '§233 (his): off it, he sees nothing of it, or acts');
