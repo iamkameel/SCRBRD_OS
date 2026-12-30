@@ -87,14 +87,15 @@ import { PadOpening } from "./padOpening.jsx";
 import { BattingOrderSheet, DeclareSheet, HandoverSheet, Innings2Sheet, InningsReviewSheet, NewOverSheet, NextInningsSheet, NoBallSheet, NotBoundarySheet, RevisionSheet, ShotSelectorSheet, WicketSheet, WideSheet } from "./sheets.jsx";
 import { firstInningsLead, inningsDecided, nextInningsPlan, twoInningsMatch } from "./twoInnings.js";
 import { INT_TEAMS } from "./teams.js";
-import { endOf, mayType, onlyNamedWords, sidesFor, sideWords } from "./side.js";
+import { endOf, keepersOf, mayType, onlyNamedWords, sidesFor, sideWords } from "./side.js";
 import { BallDot, Btn, CaptureProfilePicker, Card, GS, Glass, Lbl, Sheet } from "./ui.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 import { SoundKey, SoundSheet } from "./soundKey.jsx";
 import { useTalkingPad } from "./useTalkingPad.js";
 import { undoWords, entry } from "./prompts.js";
-import { KeeperSheet } from "./keeperSheet.jsx";
+import { GlovesSheet, KeeperSheet } from "./keeperSheet.jsx";
+import { glovesAsk, glovesOpen, keeperRows } from "./gloves.js";
 import { CaptainSheet } from "./captainSheet.jsx";
 import { chaseOvers, openingEvents } from "./opening.js";
 import { comingIn, noMoreBatters, sideOf, umpireCalls, undoTogether } from "./umpiresOver.js";
@@ -181,6 +182,7 @@ async function liveSides(cfg) {
   // comes from the check book's list, below).
   const hosts = cfg.schoolId && players ? players.filter((p) => !p.school_id || p.school_id === cfg.schoolId) : players;
   const sides = sidesFor({ players: hosts?.length || !cfg.schoolId ? hosts : null, squad, teamCode: cfg.teamCode ?? null });
+  for (const end of /** @type {const} */ (["home", "away"])) sides[end].keepers = keepersOf(squad, players, end);
   // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
   // check book's list, where the switch is on for the fixture, so the pen
   // and the check book pick from one list. Refused (the switch off), the pad
@@ -213,12 +215,13 @@ async function checkSides(cfg) {
 
 /**
  * What the pad keeps of the sides read (sidesFor): each end's source, the
- * home roster's reach, and each named side's twelfth man. Not the squads:
+ * home roster's reach, each named side's twelfth man and who keeps. Not the squads:
  * those are in the log, on innings_start.
  * @param {ReturnType<typeof sidesFor>} sides
  */
 const sideSourceOf = (sides) => ({ home: sides.home.source, away: sides.away.source, team: sides.home.team,
-  twelfth: { home: sides.home.twelfth ?? null, away: sides.away.twelfth ?? null } });
+  twelfth: { home: sides.home.twelfth ?? null, away: sides.away.twelfth ?? null },
+  keepers: { home: sides.home.keepers ?? [], away: sides.away.keepers ?? [] } });
 
 /**
  * The fixture's own row, read fresh: the toss as the server recorded it
@@ -2472,13 +2475,15 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       // Who the fielding captain chose to face after an obstruction that
       // stopped a catch (4th Edition, SCRBRD-113): the fold places him.
       ...(extra.facesNext?{facesNext:extra.facesNext}:{})});
+    // Who has the gloves, said with the wicket (gloves.js): named before the ball, so it is his.
+    const gloved=extra.keeper?[keeperEvent({keeper:extra.keeper})]:[];
     const before=inn;
-    const after=project(ev);
+    const after=project(...gloved,ev);
     const endedOver=after.bowler==null;   // by the sixth ball, or the umpire's count (Law 17.5)
     const endedInnings=after.complete;
     const stood=after.wickets>before.wickets; // a free hit can save the batter
 
-    emit(ev);
+    emit(...gloved,ev);
     talk.felt(stood?"wicket":"ball");
 
     setSelSeg(null);setSelShot(null);setScoringCtx(null);setModalCtx({});
@@ -2522,13 +2527,44 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // any point; he keeps from the next ball. The fielding side's squad to
   // choose from: a demonstration team's players, or the innings' fielding
   // squad (a real one is {id, name}; what the event carries is the id).
-  const addKeeper=id=>emit(keeperEvent({keeper:id}));
+  const addKeeper=id=>{const ev=keeperEvent({keeper:id});if(!lawsRefusal({innings,events},{...ev,innings:curIn}))emit(ev);};
   const keeperNow=keeperOf(inn);
   const fieldingChoices=()=>{
     const team=INT_TEAMS[inn?.bowlingTeamKey];
     return team?team.players.map(p=>({id:p.id??p.name,name:p.name})):(inn?.bowlingSquad||[]).map(entry);
   };
   const midOver=isMidOver(inn);
+  // The keeper picked to bowl, or his spell over (gloves.js; Kameel, 30 Dec
+  // 2026): the sheet the bowler was picked in asks who has the gloves, and the
+  // answer goes in the book with the bowler, in one tap. No answer is an
+  // answer too ("Not sure yet", or the sheet closed): the bowler goes in, and
+  // it is asked again with the next one. What was said of a spell is not asked twice.
+  const spellsSaid=useRef(new Set());
+  const sheetKeepers=()=>{
+    const team=INT_TEAMS[inn?.bowlingTeamKey];
+    if(team)return team.players.filter(p=>p.role==="WK").map(p=>p.id??p.name);
+    const e=fixtureEnd("bowling");
+    return e?(sideSource?.keepers?.[e]??[]):[];
+  };
+  const glovesRows=(bowlerId)=>keeperRows({inn,squad:fieldingChoices(),bowler:bowlerId,sheet:sheetKeepers()});
+  const nameHere=(id)=>[...(inn?.bowlers??[]),...fieldingChoices(),...(inn?.keepers??[])].find(p=>p.id===id)?.name??String(id);
+  const pickBowler=(bowlerId,reason,replaces=null)=>{
+    const ask=glovesAsk(inn,bowlerId,{midOver:replaces??midOver,answered:spellsSaid.current});
+    if(ask){setModalCtx(c=>({...c,gloves:{ask,bowlerId,reason,replaces}}));return;}
+    if(replaces!=null)recordReplacement(bowlerId,replaces);else addBowler(bowlerId,reason);
+    setModalCtx({});setModal(null);
+  };
+  const sayGloves=(id)=>{
+    const g=modalCtx?.gloves;
+    if(!g)return;
+    const on=g.replaces!=null?replacementEvent(curIn,g.bowlerId,g.replaces):bowlerEvent({bowler:g.bowlerId,...(g.reason?{reason:g.reason}:{})});
+    setModalCtx({});setModal(null);
+    if(padLock||lawsRefusal({innings,events},{...on,innings:curIn}))return;
+    if(g.ask.kind==="back")spellsSaid.current.add(g.ask.spell);
+    emit(on,...(id!=null&&id!==g.bowlerId?[keeperEvent({keeper:id})]:[]));
+  };
+  const gloves=modalCtx?.gloves?{ask:modalCtx.gloves.ask,bowlerName:nameHere(modalCtx.gloves.bowlerId),rows:glovesRows(modalCtx.gloves.bowlerId),
+    others:(inn?.bowlers??[]).filter(p=>p.id!==modalCtx.gloves.bowlerId),onKeeper:sayGloves,onOther:()=>setModalCtx(({gloves:_,...c})=>c)}:null;
   // The bowler sheet asks the question the server asks when the event
   // arrives — lawsRefusal() over the same two arrays this screen already
   // folds — so a bowler it offers is one the server will take. It used to
@@ -2961,6 +2997,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       );
     }
 
+    if(gloves&&modal!=="newOver"&&modal!=="bowler")return <GlovesSheet {...gloves} onClose={()=>sayGloves(null)}/>;
     if(modal==="suspend"||modal==="suspendReplace"||modal==="suspendReport")return (
       <SuspendSheet key={modal}
         view={modal==="suspendReplace"?"replace":modal==="suspendReport"?"report":"reason"}
@@ -2968,7 +3005,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         role={role} matchId={fixtureLive?matchId:null}
         undo={undoLog[undoAt]?.kind===KIND.BOWLER_SUSPENDED?undoKey("Not suspended?"):null}
         onSuspend={recordSuspension}
-        onReplace={recordReplacement}
+        onReplace={(id,midOverNow)=>pickBowler(id,undefined,midOverNow)}
         onClose={()=>setModal(null)}/>
     );
 
@@ -2987,7 +3024,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={endInningsRain} onClose={()=>setModal(null)}/>
     );
     if(modal==="keeper")return (
-      <KeeperSheet keeper={keeperNow} choices={fieldingChoices()} others={inn?.bowlers??[]}
+      <KeeperSheet keeper={keeperNow} choices={fieldingChoices().filter(p=>p.id!==inn?.bowler)} others={(inn?.bowlers??[]).filter(p=>p.id!==inn?.bowler)}
+        bowling={glovesOpen(inn)?.name??null}
         onKeeper={id=>{addKeeper(id);setModal(null);}}
         onClose={()=>setModal(null)}/>
     );
@@ -3044,8 +3082,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           capWordsFor={conditionsInfo?(balls)=>bowlerCapWords(conditionsInfo,balls):null}
           noteFor={soNotes?id=>soNotes.bowlers.get(id)??null:null} footer={soNoteWords}
           keeper={keeperNow} keeperChoices={fieldingChoices()} onKeeper={addKeeper}
+          gloves={gloves}
           onClose={()=>setModal(null)}
-          onConfirm={name=>{addBowler(name);setModal(null);}}/>
+          onConfirm={name=>pickBowler(name)}/>
       );
     }
 
@@ -3055,7 +3094,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
       const teamData=INT_TEAMS[bowlingTeamKey];
       // The keeper on the record is the WK (SCRBRD-126). A real squad is
       // {id, name}: entry() reads either shape, as the bowler sheet does.
-      const asKeeper=(p)=>keeperNow&&(p.id===keeperNow.id||p.name===keeperNow.name)?{...p,role:"WK"}:p;
+      // The man bowling is no keeper, whatever his squad says of him.
+      const asKeeper=(p)=>keeperNow&&(p.id===keeperNow.id||p.name===keeperNow.name)?{...p,role:"WK"}
+        :p.role==="WK"&&(p.id??p.name)===inn?.bowler?{...p,role:"BOWL"}:p;
       const fieldingSquad=teamData
         ?teamData.players.filter((_,i)=>i<11).map(p=>keeperNow&&p.role==="WK"&&p.name!==keeperNow.name?{...p,role:"FIELD"}:asKeeper(p))
         :(inn?.bowlingSquad||[]).map(p=>asKeeper({...entry(p),role:"BOWL"}));
@@ -3066,6 +3107,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           nonStriker={inn?.nonStriker!=null?{id:inn.nonStriker,name:inn.batsmen.find(b=>b.id===inn.nonStriker)?.name??String(inn.nonStriker)}:null}
           fieldingSquad={fieldingSquad}
           edition={lawsEdition({innings,events})}
+          gloves={glovesOpen(inn)?{rows:glovesRows(inn.bowler),others:(inn.bowlers??[]).filter(p=>p.id!==inn.bowler)}:null}
+          behind={modalCtx?.placement?.closePosition==="keeper"}
           keeper={keeperNow} twelfth={fieldingTwelfth} extra={modalCtx?.extra??null} freeHit={!!inn?.freeHit}
           onClose={()=>{setModal(null);setModalCtx({});setScoringCtx(null);setSelShot(null);resetHub();}}
           onConfirm={(mode,fielder,extra)=>{confirmWicket(mode,fielder,extra);}}/>
@@ -3121,8 +3164,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           onSuspended={midOver?()=>setModal("suspend"):null}
           midOver={midOver}
           keeper={keeperNow} keeperChoices={fieldingChoices()} onKeeper={addKeeper}
+          gloves={gloves}
           onClose={()=>setModal(null)}
-          onConfirm={(name,reason)=>{addBowler(name,reason);setModal(null);}}/>
+          onConfirm={pickBowler}/>
       );
     }
 

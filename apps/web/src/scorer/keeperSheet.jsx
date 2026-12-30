@@ -49,9 +49,10 @@ const small = () => ({
  * The fielding squad to choose from, the keeper now marked †, and a field for
  * a typed name. A name somebody in the innings already has is asked about:
  * `others` are those who are not among the choices (a bowler typed in).
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onPick: (id: string) => void}} p
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onPick: (id: string) => void, children?: any}} p
+ *   `children`: what else may be answered, under the list. A row's `note`: why he is near the top
  */
-export function KeeperChoices({ keeper, choices, others = [], onPick }) {
+export function KeeperChoices({ keeper, choices, others = [], onPick, children = null }) {
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState("");
   const name = typed.trim();
@@ -66,11 +67,13 @@ export function KeeperChoices({ keeper, choices, others = [], onPick }) {
             <button key={p.id} type="button" role="radio" aria-checked={on} data-testid="keeper-choice" data-id={p.id}
               onClick={() => onPick(p.id)} className="pressBtn os-state" style={choice(on)}>
               <span style={{ flex: 1, minWidth: 0 }}>{p.name}{on && <span aria-label="keeping wicket"> †</span>}</span>
+              {p.note && <span data-testid="keeper-note" style={{ fontSize: "12px", fontWeight: 600, color: T.content.secondary, flexShrink: 0 }}>{p.note}</span>}
               {on && <span aria-hidden="true"><Icon name="circle-check"/></span>}
             </button>
           );
         })}
       </div>
+      {children}
       <div style={{ display: "flex", gap: T.space.xs }}>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Keeper not in the squad…"
           aria-label="Keeper not in the squad" data-testid="keeper-typed"
@@ -86,6 +89,53 @@ export function KeeperChoices({ keeper, choices, others = [], onPick }) {
       {asked && asked === name && <WhichOfTheName name={name} people={people} side={choices} onPick={onPick}/>}
     </div>
   );
+}
+
+/** @typedef {{kind: "who" | "back", gave: {id: string, name: string}, keeper?: {id: string, name: string}}} Ask */
+
+/**
+ * Who has the gloves, as the keeper takes the ball or his spell ends (gloves.js;
+ * Kameel, 30 Dec 2026). The same sheet the bowler was picked in, turned to this
+ * one question; a tap records both. "Not sure yet" records the bowler and
+ * scoring goes on: it is asked again with the next one.
+ * @param {{ask: Ask, bowlerName: string, rows: {id: string, name: string, note?: string | null}[], others?: {id: string, name: string}[],
+ *   onKeeper: (id: string | null) => void, onOther?: (() => void) | null}} p
+ */
+export function GlovesQuestion({ ask, bowlerName, rows, others = [], onKeeper, onOther = null }) {
+  if (ask.kind === "back" && ask.keeper) {
+    const { gave, keeper } = ask;
+    return (
+      <div data-testid="gloves-back" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.sm }}>
+        <button type="button" data-testid="gloves-back-yes" onClick={() => onKeeper(gave.id)} className="pressBtn os-state" style={choice(false)}>Yes</button>
+        <button type="button" data-testid="gloves-back-no" onClick={() => onKeeper(null)} className="pressBtn os-state" style={choice(false)}>No, {keeper.name} stays</button>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="gloves-who" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.md }}>
+      <p data-testid="gloves-why" style={body()}>
+        {ask.gave.name === bowlerName ? `${bowlerName} is bowling, so somebody else has the gloves.` : `${ask.gave.name} gave up the gloves to bowl.`}
+      </p>
+      <KeeperChoices keeper={null} choices={rows} others={others} onPick={onKeeper}>
+        <button type="button" data-testid="gloves-not-sure" onClick={() => onKeeper(null)} className="pressBtn os-state" style={{ ...small(), width: "100%", minHeight: "48px" }}>Not sure yet</button>
+      </KeeperChoices>
+      {onOther && (
+        <button type="button" data-testid="gloves-other-bowler" onClick={onOther} className="pressBtn"
+          style={{ minHeight: px(T.floor.target), background: "none", border: "none", cursor: "pointer", fontFamily: T.type.body, fontSize: "14px",
+            fontWeight: 600, color: T.content.secondary, textDecoration: "underline", textUnderlineOffset: "3px" }}>
+          {bowlerName} isn't bowling
+        </button>
+      )}
+    </div>
+  );
+}
+/** The question itself, for the sheet's title. @param {Ask} ask */
+export const glovesTitle = (ask) => (ask.kind === "back" ? `${ask.gave.name} back behind the stumps?` : "Who's keeping now?");
+
+/** The same question on a sheet of its own: after the umpires' suspension, whose sheet is not the bowler's. @param {any} p */
+export function GlovesSheet({ onClose, ...p }) {
+  useTheme();
+  return <Sheet title={glovesTitle(p.ask)} onClose={onClose}><GlovesQuestion {...p}/></Sheet>;
 }
 
 /**
@@ -121,15 +171,16 @@ export function KeeperRow({ keeper, choices, others, onKeeper }) {
 /**
  * "Change keeper", from the pad's menu: the gloves change hands from the next
  * ball, at any point of an over.
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onKeeper: (id: string) => void, onClose: () => void}} p
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], bowling?: string | null, onKeeper: (id: string) => void, onClose: () => void}} p
+ *   `bowling`: who gave up the gloves to bowl, by name, with nobody named since
  */
-export function KeeperSheet({ keeper, choices, others, onKeeper, onClose }) {
+export function KeeperSheet({ keeper, choices, others, bowling = null, onKeeper, onClose }) {
   useTheme();
   return (
     <Sheet title="Wicket-keeper" onClose={onClose}>
       <div data-testid="keeper-sheet" style={{ paddingTop: T.space.md, display: "grid", gap: T.space.md }}>
         <p data-testid="keeper-sheet-now" style={body()}>
-          {keeper ? `${keeper.name} is keeping wicket.` : "Nobody has been named as keeping wicket."} The keeper you choose keeps from the next ball. A stumping is the wicket-keeper's alone.
+          {keeper ? `${keeper.name} is keeping wicket.` : bowling ? `${bowling} gave up the gloves to bowl, and nobody has been named since.` : "Nobody has been named as keeping wicket."} The keeper you choose keeps from the next ball. A stumping is the wicket-keeper's alone.
         </p>
         <KeeperChoices keeper={keeper} choices={choices} others={others} onPick={onKeeper}/>
       </div>

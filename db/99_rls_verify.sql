@@ -79371,8 +79371,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --   (same)     what is kept (career_fold) says what the views over the balls say, stale and kept; to his coach and to
   --              the owner. A coach of another school reads none of it.
   --   (rights)   the four functions run as their caller, and only the application may call them.
-  -- Falsified once in this copy, each alone: keeper_spells() ending a spell only at the next keeper → (bowls); without its
-  -- CASE → (mid); career_fold()'s rows of who kept from every keeper row → (same).
+  -- Falsified once in this copy, each alone: keeper_spells() ending a spell only at the next keeper → (bowls), at the first
+  -- innings' seventh ball; without its CASE → the same line, at the eleventh; career_fold()'s rows of who kept from every keeper row → (innings).
   DECLARE
     sch uuid; far uuid; k1 uuid; k2 uuid; k3 uuid; w uuid; a uuid; b uuid; m uuid; n integer; t text;
   BEGIN
