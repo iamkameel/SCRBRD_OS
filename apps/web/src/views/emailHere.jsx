@@ -12,6 +12,7 @@
  * device, or taps "Not now" on this one.
  */
 import { useCallback, useEffect, useState } from "react";
+import { Said } from "../ui/said.jsx";
 import { D, T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
@@ -122,7 +123,7 @@ export function EmailHere() {
           <Action testid="email-here-send" disabled={busy} onClick={async () => { if (await send()) setSaid("Sent."); }}>{lately(mine) ? "Send another link" : SEND_LINK}</Action>
         </div>
       )}
-      <p role="status" data-testid="email-here-said" style={text(T.content.primary)}>{said}</p>
+      <Said keep text={said} mark={said === "Sent." ? undefined : false} still={said !== "Sent."} testid="email-here-said" style={text(T.content.primary)}/>
     </section>
   );
 }

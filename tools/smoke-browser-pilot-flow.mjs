@@ -60,7 +60,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { openDetails, pickTab } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
-import { pickFixtureSide } from "./walk-fixture.mjs";
+import { pickFixtureSide, pickGround } from "./walk-fixture.mjs";
 
 const PORT = port(8903);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -317,6 +317,7 @@ try {
   await beat(office.page, 1200);
   const preview = await inner(office.page, "fixture-preview");
   ok("the preview names both sides as chosen", /1st XI/.test(preview) && /Westville Boys' High/.test(preview) && /3rd XI/.test(preview), preview);
+  ok("the ground is not known yet, and said", await pickGround(form));
   ok("he arranges it", await click(office.page, /Arrange Fixture/, 4000));
   await afterReads(office.page, 1200);
   ok("the form closes on success", !(await has(office.page, "fixture-preview")), await inner(office.page, "fixture-refused"));

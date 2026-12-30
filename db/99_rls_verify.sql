@@ -30156,10 +30156,10 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, members text) AS $$
   VALUES
     ('named', 'The shared gates (db/209): each asks for the step in its own marked line, and app_can_held() only to say what the step kept shut.',
-     'app_can:26608689724fa780c032fcd866ab9345 app_can_but_player:ef51f5f4f8dd5223a3238f55064934f5 app_can_but_scorer:ae4641a69569de397b6d1773cf53353b
+     'app_can:f42f5f5c235073669f0e73cd3c168f4f app_can_but_player:f54064377d54c159a0b792cda1d49d14 app_can_but_scorer:06945d51d0575dd9410fa67aca8ef209 app_holds:a9dbe5ad028c0e0fb7c9bf74231ab6cd
       app_may_grant:a44efdeb651291dc1aa2f0a7b61eed31 app_may_grant_at:b12b5bd642d9d52e85ce9b3101a9b07a account_principal_at:3786b55d71f1b0bce5b5daeaa4865c10'),
     ('named', 'The step itself (db/209): app_can() without it, the state, and the question it asks of one assignment.',
-     'app_can_held:877d74ddd15a0ac3a5cb4a3e7809d3c2 app_session_begin:e7b7d480f50da133f4ca354cd5fdf0b3 second_step_open:252783b6cbadbaca2749eed9cf3a5609'),
+     'app_can_held:5732630d36eae75ee7693991a7823d1e app_session_begin:e7b7d480f50da133f4ca354cd5fdf0b3 second_step_open:252783b6cbadbaca2749eed9cf3a5609'),
     ('named', 'Confirming a phone: it names user.invite only to find who is the office of a union, to tell them.',
      'second_step_confirm:ba0a9ad63021784de029f17bfa06def9'),
     ('named', 'Reading the staff list, and nothing else: app_can_held() for user.role.assign and user.invite alone.',
@@ -30289,7 +30289,11 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
     ('internal', 'Whether an adult may not be first-aider for a match, yes or no, for four doors that say who asks; and the sending of what a tap or the DSO''s page tells (db/239). Neither answers a caller.',
-     'first_aider_barred:c26d2be9fa539bbb69d3418333a77f1a first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
+     'first_aider_barred:fc0980a96e270236ddcc9d3583db554f first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
+    ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
+     'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
+    ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
+     'safeguarding_stop_refuses:4b539ae8c4a9941ef0c31ab3b082093d'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:2b7bb11ae9173fb6ffd93304b422097e
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558

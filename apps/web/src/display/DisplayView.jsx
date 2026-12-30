@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { T, GLOBAL_CSS } from "../design/tokens.js";
-import { Figure, useTurn } from "../ui/board.jsx";
+import { Figure, StrikeBat, useTurn } from "../ui/board.jsx";
 import { aboutWhom, boardInsights } from "../scorer/signals.js";
 import { teamOf, fieldingTeamOf, sidesOf, sideOfTeam } from "../lib/matchCentre.js";
 import { cardModel } from "../lib/matchCard.js";
@@ -293,7 +293,7 @@ function DisplayBoard({ match, state, shownRuns, moment, overSummary, paused, an
               over (PUBLIC_BY_TERMS §2.5; the public display alike). */}
           {props.batters.map((b, i) => (
             <span key={b.id ?? i} className="dv-batter" data-testid="display-batter" data-on-strike={!b.out && (!marked || b.onStrike) ? "true" : "false"} data-out={b.out || undefined}>
-              <span className="dv-mark" aria-hidden="true">●</span>
+              <StrikeBat on={!!b.onStrike} className="dv-mark"/>
               {b.onStrike && <span className="sr-only">on strike: </span>}
               {b.out && <span className="sr-only">out: </span>}
               <span className="dv-name">{b.name}</span> <Figure value={b.runs ?? 0}/><span className="dv-dim"> ({b.balls})</span>

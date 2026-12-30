@@ -191,8 +191,9 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  *   (Law 25.4.3; a `batters` event with `captainConsent`): each took his
  *   wicket back — out of `wickets`, `fow` and `nonBallWickets`, his line
  *   batting again. SQL does the same through ball_event_live (db/53).
- * @property {{bat1: string, bat2: string, runs: number, balls: number, wicket: number}[]} partnerships
- * @property {{runs: number, balls: number, bat1: string | null, bat2: string | null}} curPartner
+ * @property {Stand[]} partnerships
+ * @property {{runs: number, balls: number, bat1: string | null, bat2: string | null, shares: Record<string, number>}} curPartner
+ *   `shares`: what each of the pair has made off the bat in this stand, by his id
  * @property {BallLogEntry[]} ballLog
  * @property {{over: number, balls: BallLogEntry[], called?: true}[]} overLog  `called`: the
  *   umpire's count, not the sixth ball, ended it
@@ -251,6 +252,17 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  * @property {number | null} startOvers  SCRBRD-130 R2: the allotment its innings_start gave it
  * @property {{balls: number, wickets: number, from: number, to: number}[]} overCuts  SCRBRD-130 R2:
  *   the umpires' changes to the allotment made with no stop open, each at its position
+ */
+
+/**
+ * A stand that has ended. `runs` has the extras in, as a stand is reported;
+ * `runs1` and `runs2` are what each batter made of it off the bat, so
+ * `runs - runs1 - runs2` is its extras. `at1` and `at2` are their places in
+ * `batsmen` (-1: nobody at that end), never an id. `wicket` is the wicket it
+ * was for: one a batter retired hurt from ends with that wicket still
+ * standing, and `retired` is then his place in `batsmen`.
+ * @typedef {{bat1: string, bat2: string, runs: number, balls: number, wicket: number,
+ *   runs1: number, runs2: number, at1: number, at2: number, retired?: number}} Stand
  */
 
 /**
@@ -457,7 +469,7 @@ function inningsFolder(ctx = {}, carried = 0) {
     penaltyToFielding: 0, penaltyCarried: carried,
 
     batsmen: [], bowlers: [], fow: [], nonBallWickets: [], bowlerChanges: [], suspensions: [], retirements: [], resumedWithConsent: [],
-    partnerships: [], curPartner: { runs: 0, balls: 0, bat1: null, bat2: null },
+    partnerships: [], curPartner: { runs: 0, balls: 0, bat1: null, bat2: null, shares: {} },
     ballLog: [], overLog: [],
     // The umpire's count of an over (Law 17.5) and the side as it is (13.4).
     overReopened: false, overCalls: [],
@@ -618,6 +630,10 @@ function inningsFolder(ctx = {}, carried = 0) {
     inn.wickets -= 1;
     inn.fow = inn.fow.filter((x) => x !== w.fow).map((x) => (x.wickets > gone.wickets ? { ...x, wickets: x.wickets - 1 } : x));
     inn.nonBallWickets = inn.nonBallWickets.filter((x) => x !== w.nbw);
+    // The stands count the wickets that stand too; the one he left is a retirement's now.
+    const his = inn.batsmen.indexOf(b);
+    inn.partnerships = inn.partnerships.map((x) => (x.wicket > gone.wickets ? { ...x, wicket: x.wicket - 1 }
+      : x.wicket === gone.wickets && x.retired == null && (x.at1 === his || x.at2 === his) ? { ...x, retired: his } : x));
     b.status = BAT_STATUS.NOT_OUT;
     b.dismissal = null;
     inn.resumedWithConsent = [...inn.resumedWithConsent, { batter: id, over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6 }];
@@ -644,14 +660,18 @@ function inningsFolder(ctx = {}, carried = 0) {
   let partnerStartRuns = 0;
   const openPartnership = () => {
     partnerStartRuns = inn.runs;
-    inn.curPartner = { runs: 0, balls: 0, bat1: inn.striker, bat2: inn.nonStriker };
+    inn.curPartner = { runs: 0, balls: 0, bat1: inn.striker, bat2: inn.nonStriker, shares: {} };
   };
-  const closePartnership = () => {
+  /** @param {string | null} [retired]  who retired hurt, when that and no wicket ended it */
+  const closePartnership = (retired = null) => {
     const cp = inn.curPartner;
+    const at = (/** @type {string | null} */ id) => inn.batsmen.findIndex((b) => b.id === id);
     if (cp && (cp.runs > 0 || cp.balls > 0)) {
       inn.partnerships.push({
         bat1: nameOf(cp.bat1) ?? "?", bat2: nameOf(cp.bat2) ?? "?",
-        runs: cp.runs, balls: cp.balls, wicket: inn.wickets,
+        runs: cp.runs, balls: cp.balls, wicket: inn.wickets + (retired != null ? 1 : 0),
+        runs1: cp.shares[cp.bat1 ?? ""] ?? 0, runs2: cp.shares[cp.bat2 ?? ""] ?? 0, at1: at(cp.bat1), at2: at(cp.bat2),
+        ...(retired != null ? { retired: at(retired) } : {}),
       });
     }
   };
@@ -925,7 +945,7 @@ function inningsFolder(ctx = {}, carried = 0) {
           if (ev.batter != null && (inn.striker === ev.batter || inn.nonStriker === ev.batter)) {
             closePartnership();
             if (inn.striker === ev.batter) inn.striker = null; else inn.nonStriker = null;
-            inn.curPartner = { runs: 0, balls: 0, bat1: inn.striker, bat2: inn.nonStriker };
+            inn.curPartner = { runs: 0, balls: 0, bat1: inn.striker, bat2: inn.nonStriker, shares: {} };
             partnerStartRuns = inn.runs;
           }
           break;
@@ -935,9 +955,11 @@ function inningsFolder(ctx = {}, carried = 0) {
         // When he went, for the Laws' "may he resume yet?" (laws.mjs).
         inn.retirements.push({ batter: ev.batter ?? null, reason: String(ev.reason ?? "hurt"), out: false, wickets: fallen(),
                                over: overOf(inn), ballInOver: inn.overReopened ? fairInOver() : inn.balls % 6 });
-        closePartnership();
-        if (inn.striker === ev.batter) inn.striker = null;
-        if (inn.nonStriker === ev.batter) inn.nonStriker = null;
+        if (ev.batter != null && (inn.striker === ev.batter || inn.nonStriker === ev.batter)) {
+          closePartnership(ev.batter);
+          if (inn.striker === ev.batter) inn.striker = null; else inn.nonStriker = null;
+          openPartnership();
+        }
         break;
       }
 
@@ -1052,6 +1074,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         const at = inn.balls; // legal-ball index of this delivery, before it counts
         // Who stood where when it was bowled, for a choice of who faces next.
         const s0 = inn.striker, n0 = inn.nonStriker;
+        const hisBefore = bat?.runs ?? 0;
 
         // The one-run penalty for a wide/no-ball is applied here and only here,
         // so `value` never has to carry it and can never double-count it.
@@ -1136,6 +1159,8 @@ function inningsFolder(ctx = {}, carried = 0) {
         if (inn.curPartner) {
           inn.curPartner.runs = inn.runs - partnerStartRuns;
           if (fair) inn.curPartner.balls += 1;
+          const made = (bat?.runs ?? 0) - hisBefore;
+          if (bat && made) inn.curPartner.shares = { ...inn.curPartner.shares, [bat.id]: (inn.curPartner.shares[bat.id] ?? 0) + made };
         }
 
         const entry = logBall(ev, at);
@@ -1187,7 +1212,7 @@ function inningsFolder(ctx = {}, carried = 0) {
             if (survivor !== undefined && ev.outAt === RUN_OUT_END.STRIKER) { inn.striker = null; inn.nonStriker = survivor; }
             else if (survivor !== undefined && ev.outAt === RUN_OUT_END.BOWLER) { inn.striker = survivor; inn.nonStriker = null; }
             else if (inn.striker === outId) inn.striker = null; else inn.nonStriker = null;
-            inn.curPartner = { runs: 0, balls: 0, bat1: inn.striker, bat2: inn.nonStriker };
+            inn.curPartner = { runs: 0, balls: 0, bat1: inn.striker, bat2: inn.nonStriker, shares: {} };
             partnerStartRuns = inn.runs;
           } else {
             entry.freeHitSaved = true;

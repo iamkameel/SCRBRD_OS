@@ -1,4 +1,5 @@
 import { ROLES } from "../design/roles.js";
+import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { D, T, textOn } from "../design/tokens.js";
 import { mulberry32, strSeed } from "../lib/rng.js";
 import { holdsCapability } from "../rbac/index.js";
@@ -167,8 +168,8 @@ function PlayerProfileModal({ player, role, skills = {}, onClose, onFullProfile 
     player.born&&["Born",humanDob(player.born)], player.hometown&&["Hometown",player.hometown],
     player.houseAtSchool&&["House",player.houseAtSchool], player.height&&["Height",player.height],
     player.weight&&["Weight",player.weight],
-    player.batHand&&["Bats",player.batHand==="R"?"Right-hand":"Left-hand"],
-    player.bowlArm&&["Bowls",`${player.bowlArm==="R"?"Right":"Left"}-arm ${player.bowlStyle==="F"?"fast":player.bowlStyle==="M"?"medium":"spin"}`],
+    ["Bats",batWords(player.batHand)],
+    ["Bowls",bowlWords(player.bowlArm,player.bowlStyle)],
   ].filter(Boolean);
   const ct = player.careerTotals;
   return (

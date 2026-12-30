@@ -961,8 +961,8 @@ export default function SCRBRD_OS() {
   // fact about data the reader may not have.
   // A "Needs you" row that names one thing on the screen it opens (lib/fixNote.js): brought into view once drawn.
   useFix(page);
-  const { unread: unreadCounted } = useNotifications(role);
-  const unreadCount = unreadCounted ?? 0;
+  // Null while uncounted, so a badge can tell a first count from a number that changed.
+  const { unread: unreadCount } = useNotifications(role);
   // Invitations to leagues waiting for this person's answer. The API writes no
   // notification for one yet, so the navigation says so (lib/invitations.js).
   const invitesWaiting = useWaitingInvitations(`${appState}:${role}:${page}`);

@@ -14,7 +14,7 @@ const initInn=(bt,bw,squad,twelfthMan,teamKey,bowlingSquad,bowlingTeamKey)=>({
   extras:{wide:0,noBall:0,bye:0,legBye:0,penalty:0},
   batsmen:[],bowlers:[],fow:[],ballLog:[],overLog:[],
   partnerships:[], // [{bat1,bat2,runs,balls,startWicket}]
-  curPartner:{runs:0,balls:0,bat1:null,bat2:null}, // live partnership
+  curPartner:{runs:0,balls:0,bat1:null,bat2:null,shares:{}}, // live partnership
   striker:null,nonStriker:null,bowler:null,complete:false,
   squad:squad||[],
   twelfthMan:twelfthMan||null,
@@ -64,7 +64,11 @@ function seedInningsCore(rng,{team1,team2,runs,wickets,balls,squad1,squad2,compl
   const bowlNames=squad2.slice(6,10);
   const getBowler=n=>{let b=inn.bowlers.find(x=>x.name===n);if(!b){b={id:n,name:n,balls:0,runs:0,wickets:0,maidens:0,wides:0,noBalls:0};inn.bowlers=[...inn.bowlers,b];}return b;};
   const MODES=["Caught","Bowled","LBW","Caught"];
-  inn.curPartner={runs:0,balls:0,bat1:striker.id,bat2:nonStriker.id};
+  // The stand that ends, each boy's share beside it (the fold's Stand, replay.mjs).
+  const stand=(wicket)=>{const cp=inn.curPartner,at=b=>inn.batsmen.findIndex(x=>x.id===b.id);
+    return{bat1:striker.name,bat2:nonStriker.name,runs:cp.runs,balls:cp.balls,wicket,
+      runs1:cp.shares[striker.id]??0,runs2:cp.shares[nonStriker.id]??0,at1:at(striker),at2:at(nonStriker)};};
+  inn.curPartner={runs:0,balls:0,bat1:striker.id,bat2:nonStriker.id,shares:{}};
   let bow=null, overRuns=0;
   for(let i=0;i<balls;i++){
     const overN=Math.floor(i/6), bio=i%6;
@@ -75,7 +79,7 @@ function seedInningsCore(rng,{team1,team2,runs,wickets,balls,squad1,squad2,compl
       bow=getBowler(cand); overRuns=0;
     }
     if(widePos.has(i)){ // wide before this legal delivery
-      inn.runs+=1; inn.extras.wide+=1; bow.runs+=1; bow.wides++; overRuns+=1;
+      inn.runs+=1; inn.extras.wide+=1; inn.curPartner={...inn.curPartner,runs:inn.curPartner.runs+1}; bow.runs+=1; bow.wides++; overRuns+=1;
       logBallSeed(inn,{type:"Wd",value:0,shot:null,seg:null,zone:null,bowlerApproach:null,over:overN,ballInOver:bio,striker:striker.id,bowler:bow.id});
     }
     const isW=wkPos.has(i), v=isW?0:out[i];
@@ -91,16 +95,16 @@ function seedInningsCore(rng,{team1,team2,runs,wickets,balls,squad1,squad2,compl
       inn.fow=[...inn.fow,{runs:inn.runs,wickets:inn.wickets,batsman:striker.name,overs:fmtOv(inn.balls)}];
       logBallSeed(inn,ball);
       if(inn.curPartner.runs>0||inn.curPartner.balls>0){
-        inn.partnerships=[...inn.partnerships,{bat1:striker.name,bat2:nonStriker.name,runs:inn.curPartner.runs,balls:inn.curPartner.balls,wicket:inn.wickets}];
+        inn.partnerships=[...inn.partnerships,stand(inn.wickets)];
       }
       striker=mkBat(queue.shift());
       inn.batsmen=[...inn.batsmen,striker];
-      inn.curPartner={runs:0,balls:0,bat1:striker.id,bat2:nonStriker.id};
+      inn.curPartner={runs:0,balls:0,bat1:striker.id,bat2:nonStriker.id,shares:{}};
     }else{
       striker.runs+=v; striker.balls++;
       if(v===4)striker.fours++; if(v===6)striker.sixes++;
       inn.runs+=v; bow.runs+=v; overRuns+=v;
-      inn.curPartner={...inn.curPartner,runs:inn.curPartner.runs+v,balls:inn.curPartner.balls+1};
+      inn.curPartner={...inn.curPartner,runs:inn.curPartner.runs+v,balls:inn.curPartner.balls+1,shares:{...inn.curPartner.shares,[striker.id]:(inn.curPartner.shares[striker.id]??0)+v}};
       logBallSeed(inn,ball);
       if(v%2===1)[striker,nonStriker]=[nonStriker,striker];
     }
@@ -112,8 +116,7 @@ function seedInningsCore(rng,{team1,team2,runs,wickets,balls,squad1,squad2,compl
   inn.striker=striker.id; inn.nonStriker=nonStriker.id; inn.bowler=bow?bow.id:null;
   if(complete){
     inn.complete=true;
-    // close the live partnership for completed innings
-    if(inn.curPartner.balls>0)inn.partnerships=[...inn.partnerships,{bat1:striker.name,bat2:nonStriker.name,runs:inn.curPartner.runs,balls:inn.curPartner.balls,wicket:inn.wickets}];
+    // The last stand stays in curPartner, unbroken, as the fold leaves it.
   }
   return inn;
 }

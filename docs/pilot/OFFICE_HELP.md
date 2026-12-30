@@ -10,13 +10,15 @@ Follow "The load: the order" in `docs/pilot/PILOT_LOAD.md`.
 
 Tap **School**, then **People**, and scroll to **Import from a spreadsheet**. Under **What are you importing** choose **Players**. Parents are never imported here: they go on the **Family list**.
 
-Tap **Download the template**, fill it in, and save it as CSV. Under **CSV file** choose your file. Tap **Check**. It writes nothing and lists every line to fix. Fix it and **Check** again. **Import** works only after a clean **Check** of that same file. A boy 18 now or within 60 days: check his birth date in the register, then tick the box. Rows already at the school are updated, not duplicated.
+Tap **Download the template**, fill it in, and save it as CSV. Under **CSV file** choose your file. Tap **Check**. It writes nothing and lists lines to fix. **Import** needs a clean **Check** of the same file. A boy 18 now or within 60 days: check his birth date in the register, then tick the box. Rows already at the school are updated, not duplicated.
+
+Hand (`batting_style`) and arm (`bowling_arm`): R or L. Bowling (`bowling_style`): F pace, M medium, S spin. Blank if unknown.
 
 ## People
 
-**School**, then **People**. Under **Accounts**, tap **Enrol a person**. Fill in **Full name**, **Email** and **Role**. A coach or team manager also needs **Which side**. A parent's or pupil's account needs **Which child**. Umpires see every match and act in their own. Tick **Issue a sign-in code now** if the person signs in this week, then tap **Enrol**.
+**School**, then **People**. Under **Accounts**, tap **Enrol a person**. Fill in **Full name**, **Email** and **Role**. A coach or team manager also needs **Which side**. A parent's or pupil's account needs **Which child**. Umpires see every match, act in their own. Tick **Issue a sign-in code now** if the person signs in this week, then tap **Enrol**.
 
-The window **Sign-in code** shows the code once. Write it down and hand it over in person or by phone, never by email. For someone already on the list, tap **Sign-in code** on their row for a new one.
+The window **Sign-in code** shows the code once. Hand it over in person or by phone, never by email. For a new one, tap **Sign-in code** on their row.
 
 At the top, **Google sign-ins waiting for you** lists people who signed in with Google. Read both addresses. If it is them, tap **Confirm it is them**. If you are not sure, tap **Issue a code instead**, or **Decline**.
 

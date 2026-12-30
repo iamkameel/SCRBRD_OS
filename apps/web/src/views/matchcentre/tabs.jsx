@@ -20,59 +20,19 @@ import { officialLines } from "../../lib/scorerDesk.js";
 
 /**
  * The Match Centre's other five tabs (the Scorecard is scorecard.jsx).
- * Summary, Commentary and Partnerships live in tabs-core.jsx, which the
- * public page (SCRBRD-083) shares; they are re-exported here so the
+ * Summary and Commentary live in tabs-core.jsx, which the public page
+ * (SCRBRD-083) shares, and Partnerships, signed in, in stands.jsx; they are re-exported here so the
  * signed-in Match Centre imports its tabs from one place. Analytics and Match
  * details stay here: they draw per-player charts from placement and name the
  * officials, neither of which a public page shows. Every figure is the
  * fold's; every line of commentary is the shared generator's.
  */
-import { SummaryTab, CommentaryTab, PartnershipsTab, summaryIsResult } from "./tabs-core.jsx";
-export { SummaryTab, CommentaryTab, PartnershipsTab, summaryIsResult };
+import { SummaryTab, CommentaryTab, summaryIsResult } from "./tabs-core.jsx";
+import { FallStrip, StandsCard, StandsTab } from "./stands.jsx";
+export { SummaryTab, CommentaryTab, StandsTab, FallStrip, summaryIsResult };
 
 
 // ── Analytics ───────────────────────────────────────────
-
-/**
- * CRI-2.5: the innings' stands as a chart — one of the three every reader of
- * the Analytics tab has. The fold's partnerships (the stand still in, while
- * both are in, as the Partnerships tab adds it), each bar its runs against
- * the biggest, the pair named as the scorecard names them, and the figures
- * as a table behind "Show as table" (GA-I31).
- */
-function PartnershipChart({ inn }) {
-  const rows = (inn.partnerships ?? []).map((p) => ({ ...p, open: false }));
-  const cp = inn.curPartner;
-  const nm = (id) => inn.batsmen.find((b) => b.id === id)?.name;
-  const last = { bat1: nm(cp?.bat1) ?? "?", bat2: nm(cp?.bat2) ?? "?" };
-  const listed = rows.some((r) => r.bat1 === last.bat1 && r.bat2 === last.bat2 && r.runs === cp?.runs && r.balls === cp?.balls);
-  if (cp && cp.bat1 && cp.bat2 && (cp.runs > 0 || cp.balls > 0) && !listed) rows.push({ ...last, runs: cp.runs, balls: cp.balls, wicket: inn.wickets + 1, open: true });
-  const most = Math.max(1, ...rows.map((r) => r.runs));
-  const nth = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
-  const table = [{ caption: "Partnerships, wicket by wicket", columns: ["Wicket", "Pair", "Runs", "Balls"], text: [1],
-    rows: rows.map((r) => [`${nth(r.wicket)}${r.open ? " (unbroken)" : ""}`, `${r.bat1} and ${r.bat2}`, r.runs, r.balls]) }];
-  return (
-    <Panel testid="mc-partnership-chart" style={{ padding: `${T.space.md} ${T.space.md}` }}>
-      {!rows.length ? <Quiet>No partnership yet.</Quiet> : (
-        <ol aria-label={`Partnerships: ${rows.length}, the biggest ${most} runs`} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.sm }}>
-          {rows.map((r, i) => (
-            <li key={i} data-testid="mc-partnership-bar" data-runs={r.runs} style={{ display: "grid", gap: "2px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm, alignItems: "baseline", flexWrap: "wrap" }}>
-                <span style={{ ...T.role.body, fontSize: "14px", color: T.content.primary, minWidth: 0, overflowWrap: "anywhere" }}>{r.bat1} and {r.bat2}</span>
-                <span style={{ ...T.role.figure.sm, color: T.content.primary }}>{r.runs} <span style={{ color: T.content.secondary }}>({r.balls}){r.open ? " *" : ""}</span></span>
-              </div>
-              <div aria-hidden="true" style={{ height: "8px", borderRadius: T.radius.pill, background: T.fill.track, overflow: "hidden" }}>
-                <div style={{ width: `${Math.round((r.runs / most) * 100)}%`, height: "100%", background: T.sport.batting, borderRadius: T.radius.pill }}/>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-      <ChartTable testid="partnership-table" tables={table}/>
-    </Panel>
-  );
-}
-
 
 /**
  * `toBalls` (CRI-2.3): a Manhattan bar or a wagon-wheel area leads to the
@@ -151,7 +111,7 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
       </Sourced>
       <H>Partnerships</H>
       <Sourced line={ballsLine(scope, inn.balls ?? 0)} testid="source-line-partnership">
-        <PartnershipChart inn={inn}/>
+        <StandsCard inn={inn} testid="mc-partnership-chart" rowTestid="mc-partnership-bar"/>
       </Sourced>
       {full && (
       <div style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)", gap: T.space.md }}>

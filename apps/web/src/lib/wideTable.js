@@ -56,7 +56,6 @@ export const STANDINGS_COLUMNS = Object.freeze([
 /** The figures that stay beside the name on a phone, per table. */
 export const KEEP = Object.freeze({
   bat: Object.freeze(["R", "B"]),
-  bowl: Object.freeze(["O", "R", "W"]),
   standings: Object.freeze(["P", "Pts", "NRR"]),
 });
 

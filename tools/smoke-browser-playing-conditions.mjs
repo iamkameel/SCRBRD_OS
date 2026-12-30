@@ -32,7 +32,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
-import { pickFixtureSide } from "./walk-fixture.mjs";
+import { pickFixtureSide, pickGround } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -173,6 +173,7 @@ try {
   const format = await dos.page.locator('[data-testid="fixture-format"]').inputValue().catch(() => "");
   ok("...T20 at 25 overs", format === "T20" && overs === "25", `${format} ${overs}`);
   ok("the preview says so", /T20 · 25 overs/.test(await dos.page.locator('[data-testid="fixture-preview"]').innerText()));
+  ok("the ground is not known yet, and said", await pickGround(dos.page));
   ok("he arranges it", await click(dos.page, /Arrange Fixture/, 4000));
   await afterReads(dos.page, 1500);
   const [m] = await dbq(`select id, competition_id, format, overs from match where opponent = $1`, [OPPONENT]);

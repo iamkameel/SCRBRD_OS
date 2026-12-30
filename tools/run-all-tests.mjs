@@ -44,6 +44,7 @@ const SUITES = [
   ["push-phone","apps/web/test/push.test.mjs"],
   // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
   ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
+  ["said",     "apps/web/test/said.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
   // /app/demo (Kameel, 23 Dec 2026): its match, its invented names, the home side's name.
   ["demo-match","apps/web/test/demo-match.test.mjs"],
@@ -526,6 +527,9 @@ const SUITES = [
   ["pad-side-names", "apps/web/test/pad-side-names.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["pro-extras-parity", "apps/web/test/pro-extras-parity.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Renders the Board — always black, figures that flip (DESIGN_DIRECTION §1).
+  // The stands, the fall of wickets and a boy's five highest scores (28 Dec 2026):
+  // shares add to the stand, the stands to the total, over invented hard innings.
+  ["stands",   "apps/web/test/stands.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["board",    "apps/web/test/board.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // No emoji in the client outside a reasoned allow-list, every icon name
   // resolves, and the glyphs sit on Lucide's grid (DESIGN_DIRECTION §3.4).
@@ -660,6 +664,7 @@ const SUITES = [
   // Correcting an adult's name (db/203): the name rule and the route.
   ["account-rename", "services/api/write/account-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
+  ["playing-role", "apps/web/test/playing-role.test.mjs"],
   // A pupil leaving the school and coming back (db/180): the routes and the screen's words.
   ["roster-leave", "services/api/write/roster-leave.test.mjs"],
   ["player-leave", "apps/web/test/player-leave.test.mjs"],
