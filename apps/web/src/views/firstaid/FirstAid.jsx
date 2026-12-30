@@ -30,6 +30,7 @@ const h2 = () => ({ ...T.role.label, fontSize: "14px", color: T.content.secondar
 const ENDED = "Your first-aid duty for this match has ended. Thank you. Anything not yet sent will still be sent, if this phone has signal within a day.";
 const NOT_NOW = "You aren't down as first-aider for this match now. If a boy is hurt, tell his coach.";
 const ALONE = "No adult is down to be with you now, so you can't be the first-aider. The school has been told. If a boy is hurt, tell his coach.";
+const hurtWords = (/** @type {string | null | undefined} */ adult) => `You are hurt, so ${adult ?? "the adult with you"} sees to everything until you are back on. Rest.`;
 const CERT = "The school has no first-aid certificate of yours on record that covers this match, so you can't be its first-aider. The school has been told. If a boy is hurt, tell his coach.";
 
 /**
@@ -73,7 +74,7 @@ export function FirstAidDoor({ page = false, role = "" }) {
           <p style={{ ...p(), fontWeight: 700, overflowWrap: "anywhere" }}>{r.sides}</p>
           {r.state === "ended" ? <p style={p()}>{ENDED}</p>
             : r.state === "certificate" ? <p style={p()}>{CERT}</p>
-              : r.state === "alone" ? <p style={p()}>{ALONE}</p> : r.state === "off" ? <p style={p()}>{NOT_NOW}</p>
+              : r.state === "alone" ? <p style={p()}>{ALONE}</p> : r.state === "hurt" ? <p style={p()}>{hurtWords(r.adult)}</p> : r.state === "off" ? <p style={p()}>{NOT_NOW}</p>
                 : <p style={p()}>{hourWords(r.startsAt)}{r.ground ? `, ${r.ground}` : ""}. Your screen {r.state === "open" ? `is open until ${saClock(r.closesAt)}, and longer while the match is being scored` : `opens at ${hourWords(r.opensAt)}. Use the phone you will carry`}.</p>}
           {(r.state === "open" || r.state === "before") && <WithYou r={r}/>}
           {(r.state === "open" || r.state === "certificate") && <button type="button" className="os-state" style={main()} data-testid="first-aid-open" onClick={() => setOpen(r.matchId)}>Open the first-aid screen</button>}
@@ -101,7 +102,7 @@ function Day({ rows, onOpen, onLeft }) {
     <div data-testid="first-aid-day" data-state={told.state} style={{ display: "grid", gap: T.space.sm }}>
       <p style={{ ...p(), fontWeight: 700 }}>Every match of the school&apos;s on {new Date(told.startsAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Johannesburg" })}</p>
       <p style={p()}>{on ? `Open the match the boy is playing in. Your screen is open until ${saClock(on.closesAt)}, and longer while a match is being scored.`
-        : next ? `Your screen opens at ${hourWords(next.opensAt)}. Use the phone you will carry.` : told.state === "certificate" ? CERT : told.state === "alone" ? ALONE : told.state === "ended" ? ENDED.replace("this match", "the day") : NOT_NOW}</p>
+        : next ? `Your screen opens at ${hourWords(next.opensAt)}. Use the phone you will carry.` : told.state === "certificate" ? CERT : told.state === "alone" ? ALONE : told.state === "hurt" ? hurtWords(told.adult) : told.state === "ended" ? ENDED.replace("this match", "the day") : NOT_NOW}</p>
       {(on || next) && <WithYou r={on ?? next}/>}
       {list.map((r) => {
         const line = <><span style={{ display: "block" }}>{r.sides}</span><span style={{ display: "block", fontSize: "15px", fontWeight: 600, color: T.content.secondary }}>{[r.playing ? "In play" : hourWords(r.startsAt), r.ground ?? "ground to be confirmed"].join(" · ")}</span></>;
@@ -116,7 +117,7 @@ function Day({ rows, onOpen, onLeft }) {
 
 /** A pupil is never the first-aider alone (db/254): who is with him, by name. @param {{ r: any }} props */
 function WithYou({ r }) {
-  return r.pupil && r.adult ? <p data-testid="first-aid-with" style={{ ...p(), fontWeight: 600 }}>{r.adult} is with you, off the field.</p> : null;
+  return r.pupil && r.adult ? <p data-testid="first-aid-with" style={{ ...p(), fontWeight: 600 }}>{r.adult} is with you, off the field, and has the phone while you play.</p> : null;
 }
 
 /** "I'm leaving": asked once, and the keeper and the coach are told. @param {{ lineId: string, onLeft: () => void, words?: string }} props */
@@ -156,6 +157,8 @@ function FirstAidScreen({ who, duty, onClose }) {
       // Not the first-aider now, whatever the reason: the names go from the phone.
       dropSheet(who); setSheet(null); setBoy(null);
       setShut(Date.parse(closes.current) <= Date.now() ? ENDED : duty.state === "certificate" ? CERT : NOT_NOW);
+      // Why, where there is a reason of its own: he is hurt himself, or nobody is with him.
+      void api("/api/first-aid/mine").then((r) => { const now = r?.rows?.find((/** @type {any} */ x) => x.matchId === matchId); if (now?.state === "hurt") setShut(hurtWords(now.adult)); else if (now?.state === "alone") setShut(ALONE); }).catch(() => { /* what it says already stands */ });
     }), [who, matchId, duty.state]);
 
   useEffect(() => { void load(); void sendHurtSoon(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
@@ -199,7 +202,7 @@ function FirstAidScreen({ who, duty, onClose }) {
                 <ul data-testid="first-aid-rules" style={{ ...p(), fontSize: "18px", paddingLeft: "22px", display: "grid", gap: T.space.md }}>
                   <li>Record what you see and do.</li>
                   <li>There is nowhere to write what you think is wrong. That is for the school&apos;s medical staff.</li>
-                  {sheet.pupil && sheet.adult ? <li><strong>{sheet.adult} is with you.</strong> Fetch them first: never be alone with a boy who is hurt.</li>
+                  {sheet.pupil && sheet.adult ? <li><strong>{sheet.adult} is with you.</strong> Fetch them first: never be alone with a boy who is hurt. While you bat or field they have the phone, and if you are the one hurt they see to it.</li>
                     : <li>Stay in sight of another adult whenever you are with a boy.</li>}
                   <li>What you see here is private to this match{sheet.pupil ? ": tell none of your friends" : ""}. Don&apos;t wait for this phone to ring for help.</li>
                 </ul>

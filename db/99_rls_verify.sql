@@ -78856,17 +78856,18 @@ $m130$;
       PERFORM _assert((SELECT count(*) > 0 FROM _v212_rows_notes('A pupil first-aider needs an adult', sch)) AND (SELECT count(*) > 0 FROM _v212_rows_notes('No first-aider now', sch) n WHERE n.body LIKE 'V254 Bag is a pupil, and no adult is down beside him now.%'), '§233 (adult): the school is not told');
       PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_adult_set(ln, _v212_id('ubother')) = 'done', '§233 (adult): another is not named');
       PERFORM _as(_v212_id('ublad')); PERFORM _assert(first_aid_sheet(f1) IS NOT NULL, '§233 (pupil): with another adult, still shut');
-      -- eighteen, and playing: an adult is asked for, he is not kept off, and "somebody who isn't on SCRBRD" answers it; under eighteen it does not
+      -- his own sign-in closed: he is not one
+      PERFORM _v212_do(format('UPDATE pupil_signin_consent SET given_at = given_at - interval ''1 minute'' WHERE player_id = %L', lad)); PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (%L, ''no'', ''office'', ''V254'', %L)', lad, sch));
+      PERFORM _assert(NOT _v212_sql(format('SELECT first_aider_stands(%L)', ln))::boolean, '§233 (pupil): his sign-in closed, he is first-aider');
+      -- eighteen, and playing: an adult is asked for, his sign-in is his own again, he is not kept off, and "somebody who isn't on SCRBRD" answers it; under eighteen it does not
       PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_adult_set(ln, NULL) = 'adult_cannot', '§233 (grown): under eighteen, with nobody on SCRBRD beside him');
-      PERFORM _v212_do(format('UPDATE player SET born = sa_today() - 6800 WHERE id = %L', lad)); PERFORM _v212_do(format('UPDATE match_adult SET ended_at = now(), ended_by = %L WHERE line_id IS NOT NULL AND ended_at IS NULL', _v212_id('uados')));
+      PERFORM _v212_do(format('UPDATE player SET born = sa_today() - 6800 WHERE id = %L', lad));
+      PERFORM _v212_do(format('INSERT INTO player_born_change (player_id, school_id, was, became, how, by_id, by_office) VALUES (%L, %L, sa_today() - 6800, sa_today() - 6800, ''confirmed'', %L, true)', lad, sch, _v212_id('uados'))); PERFORM _v212_do(format('UPDATE match_adult SET ended_at = now(), ended_by = %L WHERE line_id IS NOT NULL AND ended_at IS NULL', _v212_id('uados')));
       IF _v212_sql(format('SELECT adult_by(%L, sa_today())', lad))::boolean THEN
         PERFORM _assert(_v212_sql(format('SELECT first_aider_stands(%1$L) || '' '' || first_aider_unanswered(%1$L)', ln)) = 'true true', '§233 (grown): kept off, or not asked about');
         PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_adult_set(ln, NULL) = 'done' AND NOT _v212_sql(format('SELECT first_aider_unanswered(%L)', ln))::boolean, '§233 (grown): "somebody not on SCRBRD" is no answer');
         PERFORM _assert((SELECT x.code FROM first_aider_put_on_pupil(f2, sch, lad, NULL, false, false, NULL, NULL, NULL, false) x) IN ('done', 'match_over', 'page_not_agreed'), '§233 (grown): not playing there, and an adult is demanded');
       ELSE RAISE EXCEPTION '§233 (grown): he did not turn eighteen'; END IF;
-      -- his own sign-in closed: he is not one
-      PERFORM _v212_do(format('UPDATE pupil_signin_consent SET given_at = given_at - interval ''1 minute'' WHERE player_id = %L', lad)); PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (%L, ''no'', ''office'', ''V254'', %L)', lad, sch));
-      PERFORM _assert(NOT _v212_sql(format('SELECT first_aider_stands(%L)', ln))::boolean, '§233 (pupil): his sign-in closed, he is first-aider');
     END;
 
     -- (side) everybody who runs a side is umpiring or scoring: asked the day before, of them and of whoever fills the duties; one tap, and asked no more

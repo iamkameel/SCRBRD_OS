@@ -35,7 +35,7 @@ export function AdultDoor({ rows, role, onChanged }) {
         return (
           <section key={r.id} aria-labelledby={`adult-${r.id}`} data-testid="adult-door" data-kind={r.kind} data-state={on.length ? "open" : next ? "before" : "off"} style={card()}>
             <h2 id={`adult-${r.id}`} style={h2()}>{beside ? `You are with ${r.aider}` : `You look after the ${r.team}`}</h2>
-            <p style={p()}>{beside ? `${r.aider} is a pupil, and is the first-aider. Stay off the field, and go to any boy who is hurt.` : "Their coach is umpiring or scoring, so you are the adult off the field."}</p>
+            <p style={p()}>{beside ? `${r.aider} is a pupil, and is the first-aider. Stay off the field, and go to any boy who is hurt. The phone is with you: whatever ${r.aider} is told, you are told, and you can record all of it.` : "Their coach is umpiring or scoring, so you are the adult off the field."}</p>
             <p style={p()}>{on.length ? `If a boy is hurt, say so here until ${saClock(on.at(-1)?.closesAt)}.` : next ? `Your screen opens at ${hourWords(next.opensAt)}. Use the phone you will carry.` : "You are down to umpire or score then, so you can't do this. The school has been asked for somebody else."}</p>
             {d.map((x) => {
               const line = <><span style={{ display: "block" }}>{x.sides}</span><span style={small()}>{[x.playing ? "In play" : hourWords(x.startsAt), x.ground ?? "ground to be confirmed"].join(" · ")}</span></>;
@@ -51,6 +51,7 @@ export function AdultDoor({ rows, role, onChanged }) {
         <FullPage titleId="adult-title" testid="adult-screen" view={at.matchId} back="‹ Close" backId="adult-back" onBack={() => { setOpen(null); onChanged(); }}>
           <h1 id="adult-title" tabIndex={-1} style={{ ...h2(), fontSize: "22px", outline: "none" }}>{at.sides}</h1>
           <Suspense fallback={<p role="status" style={p()}>Opening…</p>}><HurtOff match={{ id: at.matchId }} role={role} today={today} squad={at.boys ?? []} adult/></Suspense>
+          {at.theirs && <p data-testid="adult-theirs" style={p()}>A boy of the other side is hurt? Tell their coach. {at.theirs}.</p>}
         </FullPage>
       )}
     </>
@@ -105,6 +106,7 @@ function SideAdult({ r, onChanged }) {
       <h2 id={id} style={h2()}>{beside ? "Who is with the first-aider?" : done ? r.notHere ? `Somebody not on SCRBRD looks after the ${r.team}` : `${r.adult} looks after the ${r.team}` : `Who looks after the ${r.team}?`}</h2>
       <p style={p()}>{r.sides}, {hourWords(r.startsAt)}{r.ground ? `, ${r.ground}` : ""}</p>
       {r.why && <p data-testid="side-adult-why" style={p()}>{r.why}{done ? "" : beside ? " Choose an adult to stay with them, off the field." : " Tap the adult who is with the boys, off the field."}</p>}
+      {r.aider && <p data-testid="side-adult-aider" style={p()}>First-aider: {r.aider}.</p>}
       {done && r.notHere && <p style={p()}>If a boy is hurt, they tell the coach, who records it.</p>}
       {!asking ? <button type="button" className="os-state" style={plain()} data-testid="side-adult-change" onClick={() => setAgain(true)}>Change</button> : (
         <>
@@ -115,7 +117,7 @@ function SideAdult({ r, onChanged }) {
             <button key={a.id} type="button" className="os-state" disabled={busy} data-testid="side-adult-name" style={{ ...bigBtn(), overflowWrap: "anywhere" }} onClick={() => say(a.id)}>{a.name}<span style={small()}>{a.role}</span></button>
           ))}
           {!all && (adults?.length ?? 0) > SHOWN && <button type="button" className="os-state" style={plain()} data-testid="side-adult-all" onClick={() => setAll(true)}>Show all {adults?.length}</button>}
-          {!beside && !r.notHere && <button type="button" className="os-state" disabled={busy} style={bigBtn()} data-testid="side-adult-not-here" onClick={() => say(null)}>Somebody who isn&apos;t on SCRBRD</button>}
+          {(beside ? r.grown : !r.notHere) && <button type="button" className="os-state" disabled={busy} style={bigBtn()} data-testid="side-adult-not-here" onClick={() => say(null)}>Somebody who isn&apos;t on SCRBRD</button>}
           {again && <button type="button" className="os-state" style={plain()} onClick={() => { setAgain(false); setBad(""); }}>Keep it as it is</button>}
         </>
       )}

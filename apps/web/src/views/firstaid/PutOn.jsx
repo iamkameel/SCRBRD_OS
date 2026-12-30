@@ -16,6 +16,8 @@ import { useAdults } from "../../lib/useAdults.js";
  */
 const dayWords = (/** @type {string} */ d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Johannesburg" });
 const EMPTY = { pupil: false, playerId: "", adultId: "", name: "", email: "", adult: false, day: true, reference: "", issued: "", expires: "", seen: false };
+/** The adult beside a pupil of eighteen may be one SCRBRD doesn't know. */
+const NOT_HERE = "not-here";
 const NEEDS = ["certificate_needed", "certificate_dates", "certificate_short"];
 
 const refused = (/** @type {string | undefined} */ code, /** @type {string} */ name, /** @type {string} */ last) => ({
@@ -34,7 +36,7 @@ const refused = (/** @type {string | undefined} */ code, /** @type {string} */ n
   certificate_short: `That certificate doesn't cover ${last}. Record one that does, or choose someone else.`,
   pupil_signin: `${name} has no sign-in of their own yet. The school and a parent agree to it first.`,
   family_no: `${name}'s family has said no.`,
-  pupil_busy: `${name} is playing, umpiring or scoring then.`,
+  pupil_busy: `${name} is umpiring or scoring then.`,
   adult_needed: "Choose the adult who is with them.",
   adult_cannot: "That adult is umpiring or scoring then, or can't do it. Choose somebody else.",
   already_down: `${name} is down already.`,
@@ -66,7 +68,7 @@ export function FirstAiders({ match, ask = false }) {
     try {
       const r = await api(`/api/matches/${match.id}/first-aiders`, { method: "POST", body });
       if (r.ok) { setF(null); setCert(false); setDone(`${body.name.trim()} is down as first-aider${body.day ? " for the school's whole match day" : ""}. The safeguarding officer has been told${body.playerId ? ", and so have their parents if they are under eighteen" : ""}.`); }
-      else { setBad(refused(r.error, body.name.trim() || "This person", last)); if (NEEDS.includes(r.error)) { setCert(true); if (!f) setF({ ...EMPTY, ...body }); } }
+      else { setBad(refused(r.error, body.name.trim() || "This person", last)); if (r.error === "adult_needed") setF({ ...EMPTY, ...body, adultId: "", askAdult: true }); if (NEEDS.includes(r.error)) { setCert(true); if (!f) setF({ ...EMPTY, ...body }); } }
       await load();
     } catch (/** @type {any} */ e) { setBad(refused(e?.code, body.name.trim(), last)); } finally { setBusy(false); }
   };
@@ -129,7 +131,7 @@ export function FirstAiders({ match, ask = false }) {
                           {s.page === "waiting" && <p data-testid="first-aiders-page" style={words}>The safeguarding officer must agree to one page first.</p>}
                           <div><Btn size="sm" disabled={busy} data-testid="first-aider-new" onClick={() => (s.page === "waiting" ? put({ schoolId: s.schoolId, name: "", email: "" }, last) : (setBad(""), setDone(""), setCert(false), setF({ ...EMPTY, schoolId: s.schoolId })))}>{s.page === "waiting" ? "Ask the officer" : "Put one on"}</Btn></div></>)}
             {f?.schoolId === s.schoolId && (
-              <form noValidate data-testid="first-aider-form" style={{ display: "grid", gap: "8px" }} onSubmit={(e) => { e.preventDefault(); void put({ ...f, day: f.day && s.dayMatches > 1 }, last); }}>
+              <form noValidate data-testid="first-aider-form" style={{ display: "grid", gap: "8px" }} onSubmit={(e) => { e.preventDefault(); void put({ ...f, ...(f.pupil ? { adultId: f.adultId === NOT_HERE ? null : f.adultId || undefined } : {}), day: f.day && s.dayMatches > 1 }, last); }}>
                 <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
                   <legend style={{ ...words, fontWeight: 600, padding: 0 }}>Who</legend>
                   {[[false, "An adult"], [true, "A pupil with a first-aid certificate"]].map(([v, l]) => (
@@ -166,7 +168,7 @@ export function FirstAiders({ match, ask = false }) {
                 {no}
                 <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "8px" }}>
                   <Btn size="sm" variant="ghost" type="button" onClick={() => { setF(null); setBad(""); }}>Cancel</Btn>
-                  <Btn size="sm" type="submit" disabled={busy || (f.pupil ? !f.playerId || (f.minor && !f.adultId) : f.name.trim().length < 2 || !f.email.trim() || !f.adult)} data-testid="first-aider-save">{busy ? "Saving…" : "Put on"}</Btn>
+                  <Btn size="sm" type="submit" disabled={busy || (f.pupil ? !f.playerId || ((f.minor || f.playing || f.askAdult) && !f.adultId) : f.name.trim().length < 2 || !f.email.trim() || !f.adult)} data-testid="first-aider-save">{busy ? "Saving…" : "Put on"}</Btn>
                 </div>
               </form>
             )}
@@ -181,16 +183,17 @@ export function FirstAiders({ match, ask = false }) {
 const says = () => ({ fontFamily: "inherit", fontSize: "15px", lineHeight: 1.5, color: D.textPrimary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") });
 const picker = () => ({ minHeight: "48px", width: "100%", boxSizing: /** @type {const} */ ("border-box"), fontFamily: "inherit", fontSize: "16px", color: D.textPrimary, background: D.surf1, border: `1px solid ${D.border}`, borderRadius: "10px", padding: "0 12px" });
 
-/** The adult beside a pupil, off the field. @param {{ match: any, schoolId: string, day: boolean, value: string, onPick: (id: string) => void }} props */
-function AdultSelect({ match, schoolId, day, value, onPick }) {
+/** The adult beside a pupil, off the field. @param {{ match: any, schoolId: string, day: boolean, value: string, grown?: boolean, onPick: (id: string) => void }} props  `grown`: he is eighteen, so "somebody not on SCRBRD" will do */
+function AdultSelect({ match, schoolId, day, value, grown = false, onPick }) {
   const { adults, failed } = useAdults(match.id, schoolId, day);
   if (failed) return <p role="alert" style={says()}>Couldn&apos;t read who is free. Try again.</p>;
-  if (adults?.length === 0) return <p style={says()}>Nobody at the school is on SCRBRD and free then, so a pupil under eighteen can&apos;t be put on.</p>;
+  if (adults?.length === 0 && !grown) return <p style={says()}>Nobody at the school is on SCRBRD and free then, so a pupil under eighteen can&apos;t be put on.</p>;
   return (
     <label style={{ ...says(), display: "grid", gap: "4px" }}>The adult with them, off the field
       <select value={value} disabled={!adults} onChange={(e) => onPick(e.target.value)} data-testid="first-aider-beside" style={picker()}>
         <option value="">{adults ? "Choose…" : "Reading…"}</option>
         {(adults ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}, {a.role}</option>)}
+        {grown && adults && <option value={NOT_HERE}>Somebody who isn&apos;t on SCRBRD</option>}
       </select>
     </label>
   );
@@ -207,17 +210,18 @@ function PupilForm({ f, setF, match, schoolId, day, onCert }) {
   }, [match.id, schoolId]);
   if (failed) return <p role="alert" style={says()}>Couldn&apos;t read the pupils. Try again.</p>;
   if (boys?.length === 0) return <p data-testid="first-aider-no-pupils" style={says()}>No pupil has a sign-in of their own yet. The school and a parent agree to it first.</p>;
-  const pick = (/** @type {string} */ id) => { const b = boys?.find((x) => x.id === id); setF({ ...f, playerId: id, name: b?.name ?? "", minor: b?.minor === true, adultId: b?.minor ? f.adultId : "" }); onCert(!!b && !b.certified); };
+  const pick = (/** @type {string} */ id) => { const b = boys?.find((x) => x.id === id); setF({ ...f, playerId: id, name: b?.name ?? "", minor: b?.minor === true, playing: b?.playing === true, askAdult: false, adultId: b && (b.minor || (b.playing && f.adultId)) && f.adultId !== NOT_HERE ? f.adultId : "" }); onCert(!!b && !b.certified); };
   return (
     <>
       <p style={says()}>They see the names on both sheets, and record what happens to your school&apos;s boys. Their parents are told, and can say no.</p>
       <label style={{ ...says(), display: "grid", gap: "4px" }}>Pupil
         <select value={f.playerId} disabled={!boys} onChange={(e) => pick(e.target.value)} data-testid="first-aider-boy" style={picker()}>
           <option value="">{boys ? "Choose…" : "Reading…"}</option>
-          {(boys ?? []).map((b) => <option key={b.id} value={b.id} disabled={b.busy || b.familyNo}>{b.name}{b.team ? `, ${b.team}` : ""}{b.familyNo ? " (family said no)" : b.busy ? " (playing or on duty then)" : ""}</option>)}
+          {(boys ?? []).map((b) => <option key={b.id} value={b.id} disabled={b.busy || b.familyNo}>{b.name}{b.team ? `, ${b.team}` : ""}{b.familyNo ? " (family said no)" : b.busy ? " (umpiring or scoring then)" : b.playing ? " (playing)" : ""}</option>)}
         </select>
       </label>
-      {f.minor && <AdultSelect match={match} schoolId={schoolId} day={day} value={f.adultId} onPick={(id) => setF({ ...f, adultId: id })}/>}
+      {f.playing && <p data-testid="first-aider-playing" style={says()}>{f.name} is playing, so has no phone in the middle. The adult has it: they are told everything {f.name} is told, and can record all of it.</p>}
+      {(f.minor || f.playing || f.askAdult) && <AdultSelect match={match} schoolId={schoolId} day={day} grown={!f.minor} value={f.adultId} onPick={(id) => setF({ ...f, adultId: id })}/>}
     </>
   );
 }
@@ -227,18 +231,18 @@ function PupilDown({ d, match, schoolId, over, onChanged }) {
   const [open, setOpen] = useState(false);
   const [adultId, setAdultId] = useState("");
   const [bad, setBad] = useState("");
-  const put = () => api(`/api/first-aiders/${d.id}/adult`, { method: "POST", body: { adultId } }).then(() => { setOpen(false); setAdultId(""); setBad(""); onChanged(); }).catch((/** @type {any} */ e) => setBad(refused(e?.code, d.name, "")));
+  const put = () => api(`/api/first-aiders/${d.id}/adult`, { method: "POST", body: { adultId: adultId === NOT_HERE ? null : adultId } }).then(() => { setOpen(false); setAdultId(""); setBad(""); onChanged(); }).catch((/** @type {any} */ e) => setBad(refused(e?.code, d.name, "")));
   return (
     <div data-testid="first-aider-with" data-alone={d.alone} style={{ display: "grid", gap: "8px" }}>
-      <p style={{ ...says(), ...(d.alone ? { fontWeight: 600 } : {}) }}>{d.alone ? `A pupil, and no adult is with ${d.name} now, so they can't be first-aider. Choose one.` : d.adult ? `A pupil. ${d.adult} is with them, off the field.` : "A pupil of eighteen or more."}</p>
-      {!over && (d.alone || open) && (
+      <p style={{ ...says(), ...(d.alone || d.unanswered ? { fontWeight: 600 } : {}) }}>{d.alone ? `A pupil, and no adult is with ${d.name} now, so they can't be first-aider. Choose one.` : d.adult ? `A pupil${d.playing ? ", and playing" : ""}. ${d.adult} is with them, off the field${d.playing ? ", and has the phone" : ""}.` : d.unanswered ? `A pupil of eighteen or more, and playing, so has no phone in the middle. Who has it?` : "A pupil of eighteen or more."}</p>
+      {!over && (d.alone || d.unanswered || open) && (
         <>
-          <AdultSelect match={match} schoolId={schoolId} day={d.allDay} value={adultId} onPick={setAdultId}/>
+          <AdultSelect match={match} schoolId={schoolId} day={d.allDay} grown={d.grown} value={adultId} onPick={setAdultId}/>
           {bad && <p role="alert" style={{ ...says(), color: textOn(D.rose) }}>{bad}</p>}
           <div><Btn size="sm" disabled={!adultId} onClick={put} data-testid="first-aider-beside-save">Name them</Btn></div>
         </>
       )}
-      {!over && d.adult && !open && <div><Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="first-aider-beside-change">Change the adult</Btn></div>}
+      {!over && !d.alone && !d.unanswered && !open && <div><Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="first-aider-beside-change">{d.adult ? "Change the adult" : "Name an adult"}</Btn></div>}
     </div>
   );
 }

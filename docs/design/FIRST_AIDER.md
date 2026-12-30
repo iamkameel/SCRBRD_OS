@@ -57,7 +57,15 @@ certificate"). Put on by the same keeper, from the school's list, with a certifi
 own record and not as an adult's clearance, and his own sign-in open (the school's yes and a parent's). Under eighteen:
 "Yes, name an adult off the field." That adult is one of the school's own staff, not stopped, and neither umpiring nor
 scoring at any of those matches, asked again every time: with nobody beside him he is not first-aider, and the school is
-told. He is never one at a match he plays in, umpires or scores (the twelfth man may be), and never records himself. He
+told. He is never one at a match he umpires or scores, and never records himself.
+
+He may be playing: "The team coach is the umpire and one of the boys playing is the first aider." A boy batting or in the
+field has no phone on him, so the adult beside him has it: told of every reminder and every hurt boy when he is, and able
+to record all he can. When he is himself the one hurt, his screen rests until he is back on and all of it is the adult's.
+A boy of eighteen or more who plays is asked for an adult too, for the same reason; "Somebody who isn't on SCRBRD" is an
+answer there, and he is not kept off for want of one.
+
+He
 reads what an adult first-aider reads, less: only a boy who is off now or whom he recorded, and nothing of who has been
 told. His parents are told, and may say no: he is off every match, and nobody puts him on again that season until the
 parent who said it says yes.
