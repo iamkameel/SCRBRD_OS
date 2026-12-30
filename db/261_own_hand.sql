@@ -134,18 +134,18 @@ $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 
 /**
  * How he bats ('R', 'L'), what he bowls ('F', 'M', 'S', or 'none' where that is his answer) and with which arm; who set
- * each ('you', 'him', 'parent', 'coach', 'school'; NULL where it was there before db/261) and when; and whether this
+ * each ('you', 'him', 'parent', 'coach', 'school'; NULL where it was there before db/261) and on what day here; and whether this
  * reader may say. To whoever may say it, the parent who may not, the staff who may put it right and those who pick his side. To nobody else a row.
  */
 CREATE OR REPLACE FUNCTION player_hand(p_player uuid)
-RETURNS TABLE (bat text, bowl text, arm text, bat_by text, bat_at timestamptz, bowl_by text, bowl_at timestamptz, may boolean, why_not text) AS $$
+RETURNS TABLE (bat text, bowl text, arm text, bat_by text, bat_on text, bowl_by text, bowl_on text, may boolean, why_not text) AS $$
 #variable_conflict use_column
 DECLARE v_as text := own_hand_as(p_player);
 BEGIN
   RETURN QUERY
   SELECT p.batting_style,
          CASE WHEN p.bowling_style IS NULL AND p.bowling_arm IS NULL AND l.became = 'none' THEN 'none' ELSE p.bowling_style END,
-         p.bowling_arm, b.who, b.at, w.who, w.at, v_as IS NOT NULL AND v_as IN ('self', 'family'), CASE WHEN v_as = 'own_sign_in' THEN v_as END
+         p.bowling_arm, b.who, to_char(sa_date(b.at), 'YYYY-MM-DD'), w.who, to_char(sa_date(w.at), 'YYYY-MM-DD'), v_as IS NOT NULL AND v_as IN ('self', 'family'), CASE WHEN v_as = 'own_sign_in' THEN v_as END
     FROM player p
     LEFT JOIN LATERAL (SELECT c.became FROM player_hand_change c WHERE c.player_id = p.id AND c.what = 'bowl' ORDER BY c.id DESC LIMIT 1) l ON true
     LEFT JOIN LATERAL (SELECT * FROM (SELECT player_hand_who(c.by_id, c.by_kind) AS who, c.at, c.became FROM player_hand_change c WHERE c.player_id = p.id AND c.what = 'bat' ORDER BY c.id DESC LIMIT 1) z WHERE z.became IS NOT NULL) b ON true

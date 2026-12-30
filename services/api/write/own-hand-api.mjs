@@ -21,7 +21,7 @@ const STATUS = { moved: 409, own_sign_in: 403, not_found: 404, bad_answer: 422 }
 
 /** @param {any} client  @param {string} id */
 const handOf = async (client, id) => (await client.query(
-  `select bat, arm, bowl, bat_by as "batBy", bat_at as "batAt", bowl_by as "bowlBy", bowl_at as "bowlAt", may, why_not as "whyNot" from player_hand($1)`, [id])).rows[0] ?? null;
+  `select bat, arm, bowl, bat_by as "batBy", bat_on as "batOn", bowl_by as "bowlBy", bowl_on as "bowlOn", may, why_not as "whyNot" from player_hand($1)`, [id])).rows[0] ?? null;
 
 /** @param {RouteDeps} deps @returns {{ read: Handler, say: Handler }} */
 export function ownHandRoutes({ pool, secret }) {

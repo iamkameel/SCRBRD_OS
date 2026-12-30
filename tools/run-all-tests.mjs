@@ -477,6 +477,7 @@ const SUITES = [
   // not-outs, did not bat, scorebook innings, the table and spoken summary.
   ["profile-charts", "apps/web/test/profile-charts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["my-work", "apps/web/test/my-work.test.mjs"],
+  ["own-hand-web", "apps/web/test/own-hand.test.mjs"],
   ["career-page", "apps/web/test/career-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["career-story", "apps/web/test/career-story.test.mjs"],
   ["season-trend", "apps/web/test/season-trend.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

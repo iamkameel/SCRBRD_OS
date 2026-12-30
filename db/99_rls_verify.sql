@@ -80189,6 +80189,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(_v261_say('ohplat', small, 'bat', 'L') = 'not_found' AND _v261_say('ohsupport', small, 'bat', 'L') = 'not_found' AND _v261_is(small) = 'R L F', '§240 (never): a platform role or a support hour says it');
 
     -- (who)
+    PERFORM _as(_v212_id('ohboy'));
+    PERFORM _assert((SELECT h.bat_on = to_char(sa_today(), 'YYYY-MM-DD') AND h.bowl_on = h.bat_on FROM player_hand(a) h), '§240 (who): the day is not today''s, here');
     PERFORM _assert(_v261_told('ohboy', a) = 'L:you RS:you t' AND _v261_told('ohmum', small) = 'R:him LF:you t' AND _v261_told('ohdad', small) = 'R:him LF:parent t', '§240 (who): ' || _v261_told('ohboy', a) || ', ' || _v261_told('ohmum', small) || ', ' || _v261_told('ohdad', small));
     PERFORM _as(_v212_id('ohcoach'));
     UPDATE player SET batting_style = 'R' WHERE id = a;
