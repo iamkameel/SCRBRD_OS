@@ -23,6 +23,7 @@ import { drillCategoriesForSession } from "@scrbrd/scoring";
 import { REGISTER_STATES } from "../../lib/assessmentHistory.js";
 import { moved, minutesProblem, savePlan, saveRegister, PLAN_MAX_DRILLS } from "../../lib/trainingPlan.js";
 import { writeWords } from "../../lib/development.js";
+import { sessionTypeWord } from "../../lib/words.js";
 
 const tap = (extra = {}) => ({
   minHeight: "44px", minWidth: "44px", padding: "0 14px", borderRadius: D.pill, cursor: "pointer",
@@ -96,7 +97,7 @@ export function PlanEditor({ session, plan, drills, onClose, onDone }) {
             Show
             <select data-testid="plan-filter" value={filter} onChange={(e) => setFilter(e.target.value)}
               style={{ minHeight: "44px", padding: "0 10px", borderRadius: D.md, background: D.surf2, border: `1px solid ${D.border}`, color: D.textPrimary, fontFamily: D.body, fontSize:T.role.control.fontSize }}>
-              <option value="suits">Drills that suit a {session.type} session</option>
+              <option value="suits">Drills that suit a {sessionTypeWord(session.type).toLowerCase()} session</option>
               <option value="all">Every drill</option>
             </select>
           </label>

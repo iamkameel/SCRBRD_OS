@@ -23,6 +23,7 @@ import { readState, readStateFor } from "../lib/readState.js";
 import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList, changeWords } from "../lib/assessmentHistory.js";
 import { Strip, TargetLine, DotSheet, TargetModal, SincePanel, CoachingPoints, PointModal } from "./skills/History.jsx";
 import { clearHanded, handedToSkills, pointerOfScore } from "../lib/coachingPoint.js";
+import { roleText } from "../lib/playingRole.js";
 
 /**
  * The anchor sentence for a value, and whether anybody has approved it.
@@ -352,9 +353,9 @@ function SkillsView({ role, child = null, onNav = null }) {
               <Avatar name={selPlayer.name} size={52} color={D.violet}/>
               <div style={{flex:"1 1 180px",minWidth:0}}>
                 <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary}}>{selPlayer.name}</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>{[selPlayer.team,selPlayer.role,selPlayer.batHand&&`${selPlayer.batHand}HB`].filter(Boolean).join(" · ")}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>{[selPlayer.team,roleText(selPlayer.role),selPlayer.batHand&&`${selPlayer.batHand}HB`].filter(Boolean).join(" · ")}</div>
                 <div style={{display:"flex",gap:"6px"}}>
-                  <Badge color={D.sky}>{selPlayer.role}</Badge>
+                  {selPlayer.role&&<Badge color={D.sky}>{roleText(selPlayer.role)}</Badge>}
                 </div>
               </div>
               {skills&&(

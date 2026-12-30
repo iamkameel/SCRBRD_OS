@@ -21,6 +21,7 @@ import { resultsBySeason, resultsTotal, sessionsLedBy, sessionMix, hoursWords, w
 import { Avatar, Badge, Card, ReadState } from "../../ui/primitives.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { Section, Plain, Figure, FigureGrid, ResultRing, Bars, Hero, initialsFrom, useReadIf } from "./parts.jsx";
+import { roleText } from "../../lib/playingRole.js";
 
 const NEXT_SIDE = "1XI";
 
@@ -122,7 +123,7 @@ export default function CoachProfile({ c, players, training, seesFitness, onOpen
 
         <Section title={`The ${side ?? "side"} now`} icon="users" testId="coach-squad">
           {!squad.length ? <Plain>No player of the {side ?? "side"} is one you can open.</Plain>
-            : <PlayerChips players={squad.map((p) => ({ id: p.id, name: p.name, sub: p.role, dot: seesFitness ? fitnessColor(p.fitness) : null }))} onOpen={onOpenPlayer}/>}
+            : <PlayerChips players={squad.map((p) => ({ id: p.id, name: p.name, sub: roleText(p.role), dot: seesFitness ? fitnessColor(p.fitness) : null }))} onOpen={onOpenPlayer}/>}
         </Section>
 
         {Array.isArray(c.coachingCareer) && c.coachingCareer.length > 0 && (

@@ -3,6 +3,7 @@ import { D, textOn, themed } from "../design/tokens.js";
 import { useLive } from "../lib/live.js";
 import { Badge, EmptyState, Modal } from "../ui/primitives.jsx";
 import { Metric, MetricGroup, dash } from "../ui/data.jsx";
+import { roleText } from "../lib/playingRole.js";
 
 // ══════════════════════════════════════════════════════
 //  THE OPPOSITION DOSSIER
@@ -232,7 +233,7 @@ function OppositionDossier({ match, role, onClose }) {
                             {[p.battingStyle, p.bowlingStyle].filter(Boolean).join(" · ") || "style not recorded"}
                           </div>
                         </TD>
-                        <TD>{p.role ?? "—"}</TD>
+                        <TD>{roleText(p.role) || "—"}</TD>
                         <TD right mono>{p.batting.innings}</TD>
                         <TD right mono tone={D.textPrimary}>{p.batting.runs}</TD>
                         <TD right mono>{dash(p.batting.balls)}</TD>

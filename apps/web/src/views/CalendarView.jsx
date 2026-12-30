@@ -17,6 +17,7 @@ import { AGENDA_QUERY } from "../lib/agenda.js";
 import { useMedia } from "../ui/useMedia.js";
 import { WeekAgenda } from "./agenda/WeekAgenda.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
+import { sessionTypeWord } from "../lib/words.js";
 
 // ══════════════════════════════════════════════════════
 //  ANALYTICS VIEW
@@ -244,7 +245,7 @@ function CalendarView({ role, onNav }) {
               return (
                 <div key={i} style={{marginBottom:"12px",padding:"12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${typeCol}22`}}>
                   <div style={{display:"flex",gap:"6px",marginBottom:"6px"}}>
-                    <Badge color={typeCol}>{ev.type}</Badge>
+                    <Badge color={typeCol}>{sessionTypeWord(ev.type)}</Badge>
                     <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="dumbbell"/> Training</span>
                   </div>
                   <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,marginBottom:"3px"}}>{ev.title}</div>

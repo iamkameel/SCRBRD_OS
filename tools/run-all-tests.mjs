@@ -660,6 +660,7 @@ const SUITES = [
   ["account-rename", "services/api/write/account-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
   ["playing-role", "apps/web/test/playing-role.test.mjs"],
+  ["words-codes", "apps/web/test/words-codes.test.mjs"],
   // A pupil leaving the school and coming back (db/180): the routes and the screen's words.
   ["roster-leave", "services/api/write/roster-leave.test.mjs"],
   ["player-leave", "apps/web/test/player-leave.test.mjs"],

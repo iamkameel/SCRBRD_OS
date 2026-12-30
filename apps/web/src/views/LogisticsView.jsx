@@ -19,6 +19,7 @@ import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { textOn } from "../design/tokens.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { kitConditionWord, kitKindWord, vehicleConditionWord } from "../lib/words.js";
 
 // The lift records due for purge (SCRBRD-124 phase 2, db/76), for whoever oversees lifts (transport.lift.oversee):
 // on Transport since review SF4 of Slice 6, where the transport coordinator's menu already reaches, as well as on the
@@ -185,7 +186,7 @@ function LogisticsView({ role, section = null, onNav }) {
                             <div style={{width:"1px",height:"32px",background:D.border}}/>
                             <div>
                               <div style={{fontFamily:D.mono,fontSize:"12px",fontWeight:700,color:textOn(D.lime)}}>{vehicle.reg}</div>
-                              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{vehicle.description} · {vehicle.capacity} seats{vehicle.condition?<> · <span style={{color:textOn(condColor(vehicle.condition))}}>{vehicle.condition}</span></>:null}</div>
+                              <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{vehicle.description} · {vehicle.capacity} seats{vehicle.condition?<> · <span style={{color:textOn(condColor(vehicle.condition))}}>{vehicleConditionWord(vehicle.condition)}</span></>:null}</div>
                             </div>
                           </>
                         )}
@@ -341,7 +342,7 @@ function KitRegister({ role }) {
               <div style={{flex:1,minWidth:"170px"}}>
                 <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{eq.label}</div>
                 <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>
-                  {eq.kind} · {eq.out ?? 0} of {eq.quantity} out{eq.condition?` · ${eq.condition}`:""}
+                  {kitKindWord(eq.kind)} · {eq.out ?? 0} of {eq.quantity} out{eq.condition?` · ${kitConditionWord(eq.condition)}`:""}
                 </div>
               </div>
               {canKeep&&(
