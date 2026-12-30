@@ -11,8 +11,9 @@ import { T } from "../design/tokens.js";
  *
  * Its own style sheet, not the tokens', which the public pages carry too.
  */
-const out = `${T.motion.micro} ${T.motion.ease} forwards!important`;
-const CSS = `
+const css = () => {
+  const out = `${T.motion.micro} ${T.motion.ease} forwards!important`;
+  return `
 @media (prefers-reduced-motion:no-preference){
 :root:not([data-reduce-motion]) .os-menu{animation:osMenuIn ${T.motion.control} ${T.motion.ease}}
 @media (min-width:881px){
@@ -33,14 +34,19 @@ const CSS = `
 .os-gone.os-modal .os-modal-card{animation:osCardOut ${out}}
 @media (max-width:880px){.os-gone.os-modal .os-modal-card{animation-name:osSheetOut!important}}
 `;
-if (typeof document !== "undefined" && document.head) {
+};
+/** Added once, as the first menu, dialog or bars are put on the screen (before it is painted). */
+let added = false;
+function addSheet() {
+  if (added) return;
+  added = true;
   const sheet = document.createElement("style");
-  sheet.textContent = CSS;
+  sheet.textContent = css();
   document.head.appendChild(sheet);
 }
 
 const still = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.hasAttribute("data-reduce-motion");
-const MS = parseInt(T.motion.micro, 10);
+const ms = () => parseInt(T.motion.micro, 10);
 
 /** A picture of an element and nothing else: no name, role or test id, no taps, no focus. */
 function copyOf(node) {
@@ -64,7 +70,7 @@ function leave(node) {
     document.querySelectorAll(".os-gone").forEach((g) => g.remove());   // never more than one, however fast
     parent.appendChild(copy);
     (copy.querySelector(".os-modal-card") ?? copy).scrollTop = scrolled;
-    setTimeout(() => copy.remove(), MS + 40);
+    setTimeout(() => copy.remove(), ms() + 40);
   });
 }
 
@@ -79,18 +85,18 @@ function giveWay(node) {
   queueMicrotask(() => {
     const [kept, had] = above.find(([p]) => p.isConnected) ?? [];
     if (node.isConnected || !kept || kept.querySelector("[data-testid='skeleton']")) return;
-    for (const c of kept.children) if (!had.has(c)) c.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: MS });
+    for (const c of kept.children) if (!had.has(c)) c.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: ms() });
     Object.assign(copy.style, { position: "fixed", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, margin: "0", zIndex: String(over) });
     document.body.appendChild(copy);
-    copy.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: MS, fill: "forwards" });
-    setTimeout(() => copy.remove(), MS + 40);
+    copy.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: ms(), fill: "forwards" });
+    setTimeout(() => copy.remove(), ms() + 40);
   });
 }
 
 /** A callback ref that keeps `ref` as a plain one would, and hands the element to `going` as it is taken away. */
 function useGoing(going, ref) {
   return useCallback((node) => {
-    if (node) ref.current = node;
+    if (node) { addSheet(); ref.current = node; }
     else { going(ref.current); ref.current = null; }
   }, [going, ref]);
 }
