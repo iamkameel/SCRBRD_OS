@@ -84,7 +84,7 @@ CREATE OR REPLACE FUNCTION _v251_undo(t text) RETURNS text AS $$
   SELECT regexp_replace(regexp_replace(regexp_replace(t,
     ' AND \((\w+)\.role IN \(''guardian'', ''selfaccess'', ''player'', ''superadmin''\) OR coalesce\(\1\.school_id, p_school\) IS NULL OR coalesce\(\1\.school_id, p_school\) <> ALL \(ARRAY\(SELECT z\.school_id FROM safeguarding_suspension z WHERE z\.person_id = app_user_id\(\) AND z\.lifted_at IS NULL\)\)\)', '', 'g'),
     ' AND NOT (safeguarding_stops|assignment_stopped|i_am_stopped_at|stopped_at_match)\([^()]*\)', '', 'g'),
-    E'\\n[ ]*IF safeguarding_stops\\([^()]*\\) THEN RETURN[^\\n]*END IF;', '', 'g')
+    E'\\n[ ]*IF (safeguarding_stops|stopped_at_match)\\([^\\n]* THEN RETURN[^\\n]*END IF;', '', 'g')
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION _assert(cond boolean, msg text) RETURNS void AS $$
@@ -17322,7 +17322,9 @@ BEGIN
          || 'safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid),'
          -- db/213: safeguarding_union_phone() is dso_contacts()'s kind: the number his school's union
          -- publishes for safeguarding, which a closed account still reaches.
-         || 'safeguarding_share_open(uuid),safeguarding_union_phone(uuid),school_add_request_ask(text,text,text),'
+         -- db/251: safeguarding_suspend() is the safeguarding officer's alone (safeguarding_manager(), safeguarding_authority()), as
+         -- safeguarding_share() is; it reads who is a pupil so as to refuse one. §230 (never) and (pupil) prove it.
+         || 'safeguarding_share_open(uuid),safeguarding_suspend(uuid,uuid,uuid),safeguarding_union_phone(uuid),school_add_request_ask(text,text,text),'
          -- db/241: the platform owner's alone (identity_seal_refusal()), whose account no pupil holds. §221 (who) proves it.
          || 'school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[],uuid),'
          -- db/242: it refuses a pupil's account by name (person_is_pupil()), and says only whether he keeps the list. §222 (keeps) proves it.
@@ -17333,7 +17335,7 @@ BEGIN
          || 'scoring_sides(uuid),'
          -- db/251: stop_shuts_notice() is one restrictive policy's predicate about the caller's own notices, so it only
          -- narrows; suspension_status() says whether an adult's work is stopped, to himself, the principal and the
-         -- office, and no pupil is ever stopped. §230 (named) and (words) prove them.
+         -- office, and no pupil under eighteen is ever stopped. §230 (named) and (words) prove them.
          || 'scouting_consent_set(uuid,boolean),stop_shuts_notice(uuid,uuid,text,uuid),suspension_status(uuid,uuid)', format('§142 (writes): the ungated definers are now %s', v));
 
   ELSIF p_case = 'grants' THEN
@@ -78022,6 +78024,7 @@ $m130$;
     PERFORM _v212_role('dsman', 'coach', sch), _v212_role('dsman', 'coach', oth);
     ar := _v212_role('dsman', 'enquiry', sch);
     PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, valid_from) VALUES (%L, %L, 'enquiry', 'verified', %L, now(), sa_today() - 30)$q$, ar, mate, _v212_id('dsoff')));
+    PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (%L, ''yes'', ''enrolled'', ''V251'', %L)', mate, sch));
     PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, player_id) VALUES (%L, 'v212.dskid@example.invalid', 'V212 Dskid', 'none', %L)$q$, sch, mate));
     PERFORM _v212_role('dskid', 'selfaccess', sch);
 
