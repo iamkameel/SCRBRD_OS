@@ -45,11 +45,11 @@ export function leftWords(ms) {
   return `${n(Math.floor(h / 24), "day")} to go`;
 }
 
-const outline = {
+const outline = () => ({
   minHeight: px(T.floor.target), width: "100%", padding: `0 ${T.space.lg}`, borderRadius: "999px", cursor: "pointer",
   fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, background: "transparent",
   color: T.content.primary, border: `1px solid ${T.line.strong}`,
-};
+});
 
 /** One side's named team sheet, shut until asked for. A side the pad has no named sheet for says so. */
 function Sheet({ name, side, testid }) {
@@ -58,7 +58,7 @@ function Sheet({ name, side, testid }) {
   if (!list?.length) return <p data-testid={`${testid}-none`} style={{ ...T.role.body, margin: 0, color: T.content.secondary }}>{name}: team sheet not named yet</p>;
   return (
     <div>
-      <button type="button" className="pressBtn os-state" data-testid={testid} aria-expanded={open} onClick={() => setOpen((o) => !o)} style={outline}>
+      <button type="button" className="pressBtn os-state" data-testid={testid} aria-expanded={open} onClick={() => setOpen((o) => !o)} style={outline()}>
         {open ? "Hide" : "See"} the {name} team sheet
       </button>
       {open && <ol data-testid={`${testid}-list`} style={{ ...T.role.body, textAlign: "left", margin: `${T.space.sm} 0 0`, paddingLeft: "1.8em", color: T.content.primary }}>
@@ -100,7 +100,7 @@ export function PadWaiting({ opensAt, homeName, awayName, venue = null, sides = 
           <Sheet name={homeName} side={sides.home} testid="pad-opening-home-sheet"/>
           <Sheet name={awayName} side={sides.away} testid="pad-opening-away-sheet"/>
         </>}
-        {onPractice && <button type="button" className="pressBtn os-state" data-testid="pad-opening-practice" onClick={onPractice} style={outline}>Start a practice match</button>}
+        {onPractice && <button type="button" className="pressBtn os-state" data-testid="pad-opening-practice" onClick={onPractice} style={outline()}>Start a practice match</button>}
       </div>
     </div>
   );
