@@ -812,9 +812,11 @@ NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
 NO_STORE_ROUTES.add(pupilClaims.list);
+NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(familyList.list);
 NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
+NO_STORE_ROUTES.add(invites.pupils);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
@@ -1279,6 +1281,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/recognise$/,      "POST", pupilClaims.recognise],
   [/^\/api\/pupil-claims\/([^/]+)\/decline$/,        "POST", pupilClaims.decline],
   [/^\/api\/pupil-claims\/([^/]+)\/not-him$/,        "POST", pupilClaims.notHim],
+  [/^\/api\/pupil-claims\/([^/]+)\/coach$/,          "POST", pupilClaims.coach],
+  [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
+  [/^\/api\/family\/signins$/,                      "GET",  pupilClaims.asked],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
@@ -1305,6 +1310,8 @@ const PLAYER_ROUTES = [
   // request (POST /api/requests with `born`) is what claims a row.
   // Team invite links (db/196). /api/join/:token is signed out.
   [/^\/api\/invites$/,                              "POST", invites.make],
+  [/^\/api\/posters$/,                              "POST", invites.poster],
+  [/^\/api\/invites\/([^/]+)\/pupils$/,             "GET",  invites.pupils],
   [/^\/api\/invites\/([^/]+)\/renew$/,              "POST", invites.renew],
   [/^\/api\/invites\/([^/]+)\/withdraw$/,           "POST", invites.withdraw],
   [/^\/api\/invites\/([^/]+)\/resume$/,             "POST", invites.resume],
@@ -2066,7 +2073,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
-  pupilClaims.state,
+  pupilClaims.state, pupilClaims.asked,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,
@@ -2115,7 +2122,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // Team invite links (db/196): the side's holders at the school only, never a
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
-  invites.list, invites.requests, invites.open, invites.join,
+  invites.list, invites.requests, invites.pupils, invites.open, invites.join,
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.

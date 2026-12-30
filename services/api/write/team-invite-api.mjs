@@ -12,6 +12,9 @@
  *   POST /api/invites/:id/withdraw                Stop this link: its maker or the office
  *   POST /api/invites/:id/resume                  a paused link (Q4), its maker or the office
  *   GET  /api/schools/:id/invites                 the links each holder may hold, with counts
+ *   POST /api/posters { schoolId, teamCode, day? }  the office's poster for a side and a day (db/252): its own link,
+ *                                                 which ends by itself that night; withdraw and resume as a link's
+ *   GET  /api/invites/:id/pupils                  the boys waiting through it: a typed name, to the side's coach alone
  *   GET  /api/invites/:id/requests                the parents waiting through it (the side's coach, the office)
  *   POST /api/requests/:id/confirm { playerId }   Q2: the coach's one tap
  *   POST /api/invites/:id/decline { since }       Q4: the office's "Decline everything since …"
@@ -55,6 +58,7 @@ export const INVITE_REFUSALS = {
   not_permitted:        [403, "You cannot do that for this side."],
   team_invalid:         [422, "That is not a side's code."],
   no_such_side:         [404, "Your school has no side with that code."],
+  poster_day:           [422, "Choose today, or a day in the next two weeks."],
   no_season:            [422, "There is no current school season for the link to end with."],
   already_live:         [409, "This side already has a link. Share it, or make a new link."],
   already_withdrawn:    [409, "This link has already ended. Make a new one."],
@@ -79,6 +83,7 @@ export const INVITE_REFUSALS = {
 export const JOIN_WORDS = Object.freeze({
   ended:  "This link has ended. Ask your coach for a new one.",
   paused: "This link is paused for now. Ask your coach.",
+  early:  "This code opens on the day on the poster. Scan it again then.",
 });
 
 /** An (ok, reason) row as an answer, or a thrown refusal. @param {any} r @param {Record<string, unknown>} [extra] */
@@ -125,6 +130,10 @@ export const inviteRow = (r) => ({
   requests: r.requests, waiting: r.waiting, claims: r.claims, follows: r.follows,
 });
 
+/** A team_posters() row. @param {any} r */
+export const posterRow = (r) => ({ id: r.id, teamCode: r.team_code, token: r.token ?? null, state: r.state, worksOn: r.works_on,
+  requests: r.requests, waiting: r.waiting, claims: r.claims, answers: r.answers === true });
+
 /**
  * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
  * @returns {Record<string, Handler>}
@@ -156,6 +165,24 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       return made(r);
     }),
 
+    // POST /api/posters { schoolId, teamCode, day? }
+    poster: handle(async (client, req) => {
+      const b = req.body || {};
+      if (!UUID.test(String(b.schoolId ?? ""))) throw err("school_required", 400);
+      const day = b.day == null || b.day === "" ? null : String(b.day);
+      if (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw err("poster_day", 422, { detail: INVITE_REFUSALS.poster_day[1] });
+      const { rows: [r] } = await client.query(`select ok, reason, invite_id from team_poster_make($1, $2, $3::date)`,
+        [b.schoolId, String(b.teamCode ?? "").trim().toUpperCase().slice(0, 12), day]);
+      answer(r);
+      return { id: r.invite_id };
+    }),
+
+    // GET /api/invites/:id/pupils
+    pupils: handle(async (client, req) => {
+      const { rows } = await client.query(`select claim_id, typed_name, typed_year, sent_at from pupil_claims_for_coach($1)`, [idOf(req)]);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, name: r.typed_name, year: r.typed_year ?? null, sentAt: r.sent_at })) };
+    }),
+
     // POST /api/invites/:id/renew
     renew: handle(async (client, req) => {
       const { rows: [r] } = await client.query(
@@ -184,7 +211,9 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
         `select id, team_code, token, state, made_by_name, mine, made_at, ends_on::text as ends_on, withdrawn_at,
                 withdrawn_why, paused_at, requests, waiting, claims, follows
            from team_invite_list($1)`, [idOf(req)]);
-      return { rows: rows.map(inviteRow), ...starts(await parentStarts(client, idOf(req))) };
+      const { rows: posters } = await client.query(
+        `select id, team_code, token, state, works_on::text as works_on, requests, waiting, claims, answers from team_posters($1)`, [idOf(req)]);
+      return { rows: rows.map(inviteRow), posters: posters.map(posterRow), ...starts(await parentStarts(client, idOf(req))) };
     }),
 
     // GET /api/invites/:id/requests
@@ -226,6 +255,8 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
                                 from team_invite_open($1) o`, [token, PUPIL_FILES])
           : { rows: [{ state: "ended" }] };
         if (r?.state === "live") return res.json({ state: "live", schoolName: r.school_name, teamCode: r.team_code, ...starts(r.parent_starts === true) });
+        // Before a poster's day: the school and the side, so the office can check it, and nothing to do.
+        if (r?.state === "early") return res.json({ state: "early", schoolName: r.school_name, teamCode: r.team_code, words: JOIN_WORDS.early });
         const state = r?.state === "paused" ? "paused" : "ended";
         return res.json({ state, words: JOIN_WORDS[state] });
       } catch (/** @type {any} */ e) { return fail(res, e); }
@@ -237,7 +268,7 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       if (!TOKEN.test(token)) return { state: "ended", words: JOIN_WORDS.ended };
       const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code from team_invite_join($1)`, [token]);
       if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)) };
-      const state = r?.state === "paused" ? "paused" : "ended";
+      const state = r?.state === "paused" || r?.state === "early" ? /** @type {"paused" | "early"} */ (r.state) : "ended";
       return { state, words: JOIN_WORDS[state] };
     }),
 

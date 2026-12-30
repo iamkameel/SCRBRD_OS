@@ -44,6 +44,10 @@
  *   POST /api/pupil-claims/:id/not-him    db/169 (S10): "This account is not him", for a claim the office
  *                                         recognised (and a yes may have opened): its pupil roles end, its
  *                                         links go, the boy's yeses are closed, the claim is declined
+ *   POST /api/pupil-claims/:id/coach { playerId }  db/252: the coach of the side he came through, once. Whatever does
+ *                                         not match is `office_answers`, one answer for every reason
+ *   GET  /api/family/signins              db/252: "Is this him?", of her own children: { rows }
+ *   POST /api/pupil-claims/:id/family-not-him   her no: it ends, and the safeguarding officers are told, naming nobody
  *   POST /api/pupil-claims/clear { schoolId }   the accounts past their 30 days: { removed }
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
@@ -74,6 +78,9 @@ export const PUPIL_CLAIM_STATUS = Object.freeze({
   player_required: 422,
   not_a_claim: 409,
   not_recognised: 409,
+  // db/252: the coach's one answer for whatever does not match, and a boy of another side.
+  office_answers: 409,
+  not_on_side: 422,
   // db/249: the school's switch for a pupil's own request is off.
   a_parent_starts: 403,
 });
@@ -218,6 +225,26 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     notHim: handle(async (client, req) => {
       const { rows } = await client.query(`select * from pupil_claim_not_him($1)`, [idOf(req)]);
+      return verdict(rows[0]);
+    }),
+
+    coach: evenly(handle(async (client, req) => {
+      const id = idOf(req);
+      const player = String(req.body?.playerId ?? "");
+      if (!UUID.test(player)) throw err("player_required", 422);
+      const { rows } = await client.query(`select * from pupil_claim_coach_confirm($1, $2)`, [id, player]);
+      // A refusal is thrown, and a throw rolls back: his one go is kept, so this one is answered, not thrown.
+      return rows[0]?.reason === "office_answers" ? { ok: false, reason: "office_answers" } : verdict(rows[0]);
+    })),
+
+    asked: handle(async (client) => {
+      const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, you_said from pupil_signins_mine()`);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
+        sentOn: r.sent_on, schoolSaid: r.school_said === true, youSaid: r.you_said === true })) };
+    }),
+
+    familyNotHim: handle(async (client, req) => {
+      const { rows } = await client.query(`select * from pupil_claim_family_not_him($1)`, [idOf(req)]);
       return verdict(rows[0]);
     }),
 
