@@ -64,6 +64,20 @@ export function twelfthOf(rows, end) {
 }
 
 /**
+ * Who keeps wicket at one end, for the pad's question when the keeper bowls:
+ * the day's wicketkeeper on the sheet first, then whoever's own record says he
+ * keeps. Ids: the names are the side's.
+ * @param {any[] | null | undefined} rows  GET /api/read/match_squad rows
+ * @param {any[] | null | undefined} players  GET /api/read/players rows
+ * @param {"home" | "away"} end
+ * @returns {string[]}
+ */
+export function keepersOf(rows, players, end) {
+  const day = (rows ?? []).filter((r) => r && r.side === end && r.keeper === true && r.withdrawn !== true).map((r) => r.player_id);
+  return [...new Set([...day, ...(players ?? []).filter((p) => p?.playing_role === "keeper").map((p) => p.id)])];
+}
+
+/**
  * The roster as the pad has always read it: the team's players, else every
  * player the scorer may read. Null when there is no players read at all.
  * @param {any[] | null | undefined} players  GET /api/read/players rows

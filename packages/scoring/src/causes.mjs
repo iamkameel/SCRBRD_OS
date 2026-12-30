@@ -119,6 +119,7 @@ export const REFUSAL_CAUSE = Object.freeze({
   consent_not_retired_out: () => "The opposing captain's consent is only for a batter who retired out. Was it recorded for the wrong batter?",
   crease_occupied: () => "A batter who is not out was replaced. Was the wicket recorded first?",
   not_at_crease: () => "That batter is not in. Was it the other one?",
+  keeper_is_bowling: ({ inn, ev }) => `${foldName(inn, ev?.keeper, "The player named")} is bowling this over. Who had the gloves?`,
   // SCRBRD-126. No name: the keeper's is not one of the fold's batters or bowlers.
   stumped_not_keeper: () => "Only the wicket-keeper stumps a batter. Did the gloves change hands? Record the new keeper first.",
   // RECOGNITION R12 (P2). No name: a fielder is not one of the fold's batters or bowlers.

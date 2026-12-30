@@ -94,6 +94,7 @@ export const REFUSAL = Object.freeze({
   NOT_AT_CREASE:          "not_at_crease",          // dismissed / retiring batter is not batting
   // The wicket-keeper (SCRBRD-126). Law 39: a stumping is the keeper's.
   STUMPED_NOT_KEEPER:     "stumped_not_keeper",     // a stumping credited to a fielder who was not keeping
+  KEEPER_IS_BOWLING:      "keeper_is_bowling",      // the bowler on, named as the keeper in his own over
   // Who fielded the wicket (RECOGNITION R12, P2; FIELDED_DISMISSALS).
   FIELDERS_INVALID:       "fielders_invalid",       // not one this way out names, a name twice, or a batter at the crease
   CONSECUTIVE_OVERS:      "consecutive_overs",      // Law 17.6: not two overs, or parts, running
@@ -184,6 +185,7 @@ export const REFUSAL_TEXT = Object.freeze({
   not_at_crease: "that batter is not at the crease",
   // Law 39. No clause number in the words.
   stumped_not_keeper: "a stumping is the wicket-keeper's, and the fielder named was not the keeper at that ball",
+  keeper_is_bowling: "nobody keeps wicket and bowls at once, and the player named is bowling this over",
   // RECOGNITION R12 (P2). No clause number in the words.
   fielders_invalid: "a catch or a stumping names one fielder and a run out one or two, each once, and never a batter at the crease",
   consecutive_overs: "a bowler may not bowl two overs in a row",
@@ -399,9 +401,12 @@ export function lawsRefusal(match, ev) {
     // every change, mid-over included (a keeper hurt hands the gloves on
     // while the bowler bowls on). An innings must be open for him to keep
     // in; a later innings with play, or one from a paper scorebook, is
-    // refused above, as for everything at the crease.
+    // refused above, as for everything at the crease. The bowler on is not
+    // taken: nobody keeps and bowls at once. Between overs nobody is on, and
+    // he may have the gloves again (Kameel, 30 Dec 2026).
     case KIND.KEEPER:
-      return inn?.battingTeam == null ? REFUSAL.NO_INNINGS : null;
+      if (inn?.battingTeam == null) return REFUSAL.NO_INNINGS;
+      return typeof ev.keeper === "string" && ev.keeper !== "" && ev.keeper === inn.bowler ? REFUSAL.KEEPER_IS_BOWLING : null;
     case KIND.OVER_CALL:
       return inn?.battingTeam == null ? REFUSAL.NO_INNINGS : overCallRefusal(inn, ev);
     case KIND.BATTING_SIDE:

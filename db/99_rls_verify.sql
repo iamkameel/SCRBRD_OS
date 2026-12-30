@@ -22363,6 +22363,8 @@ BEGIN
                          'over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload) AS balls',
                          'CASE WHEN ball_counts_in_over(b.ball_type, b.payload) THEN 1 ELSE 0 END AS balls'),
                  '(b.kind = ANY (ARRAY[''ball''::text, ''over_call''::text]))', '(b.kind = ''ball''::text)');
+    -- db/259 credits nobody with a stumping off his own bowling: undone too.
+    t := replace(t, ' AND (NOT ((b.dismissal = ''stumped''::text) AND (f.ref = COALESCE((b.bowler_id)::text, (b.payload ->> ''bowler''::text), ''''::text))))', '');
     IF md5(ball_log_norm(t)) <> was->>v THEN
       RAISE EXCEPTION '§162 (setup): % undone is not the view db/186 replaced (md5 %)', v, md5(ball_log_norm(t));
     END IF;
@@ -32054,7 +32056,7 @@ CREATE OR REPLACE FUNCTION _v255_rules() RETURNS text AS $$
     SELECT p.proname::text AS name, p.prosrc AS body FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
        AND p.proname IN ('career_fold', 'ball_is_fair', 'ball_counts_in_over', 'ball_gives_free_hit', 'ball_is_wicket', 'ball_wicket_stands_after', 'dismissal_stands_on_free_hit', 'match_free_hits_apply', 'play_free_hit',
                          'free_hits_apply', 'ball_dismissed_batter', 'ball_retired_batter', 'ball_retirement_dismissal', 'retirement_resumed', 'ball_runs_off_bat', 'ball_runs_to_bowler', 'ball_boundary', 'ball_type_as_folded',
-                         'dismissal_is_bowlers', 'over_places', 'over_end_places', 'to_over_end', 'balls_since_the_umpires_word', 'ball_fielders_fit', 'keeper_at', 'keeper_is_fielder', 'innings_super_over',
+                         'dismissal_is_bowlers', 'over_places', 'over_end_places', 'to_over_end', 'balls_since_the_umpires_word', 'ball_fielders_fit', 'keeper_at', 'keeping_walk', 'keeper_is_fielder', 'innings_super_over',
                          'scorebook_is_count', 'scorebook_balls', 'match_verified', 'match_result_compute', 'innings_result_state')
     UNION ALL SELECT v, pg_get_viewdef(v::regclass) FROM unnest(ARRAY['ball_event_live', 'summary_batting_line', 'summary_bowling_line']) v) x
 $$ LANGUAGE sql STABLE;
@@ -32303,6 +32305,40 @@ CREATE OR REPLACE FUNCTION _v258_career(p_boy uuid) RETURNS text AS $$
                OR app_can('player.roster.read', p.school_id, '*'::text, p.id, '00000000-0000-0000-0000-000000000000'::uuid))))
 $$ LANGUAGE sql STABLE;
 -- └── db/258 (section 237) helpers ─────────────────────────────────────────
+
+-- ┌── db/259 (section 238) helpers ─────────────────────────────────────────
+-- The keeper who bowls. Its match is §234's kind (its _v255_event), at schools of their own (v212-cn, v212-cnv).
+CREATE OR REPLACE FUNCTION _v259_boy(p_name text) RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM player WHERE full_name = %L', 'V259 ' || p_name))::uuid $$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v259_short(p_ref text) RETURNS text AS $$
+  SELECT coalesce((SELECT lower(x.n) FROM unnest(ARRAY['One', 'Two', 'Three', 'Whale']) x(n) WHERE _v259_boy(x.n)::text = p_ref), p_ref, '-')
+$$ LANGUAGE sql STABLE;
+/** Who has the gloves at each ball of an innings, and who is on to bowl it, as whoever is signed in reads it. */
+CREATE OR REPLACE FUNCTION _v259_kept(p_match uuid, p_innings integer) RETURNS text AS $$
+  SELECT string_agg(_v259_short(k.keeper_ref) || '/' || _v259_short((SELECT w.ref FROM keeping_walk(b.match_id, b.innings, b.seq) w WHERE w.what = 'bowls')), ' ' ORDER BY b.seq)
+    FROM ball_event_live b LEFT JOIN LATERAL keeper_at(b.match_id, b.innings, b.seq) k ON true
+   WHERE b.match_id = p_match AND b.innings = p_innings AND b.kind = 'ball'
+$$ LANGUAGE sql STABLE;
+/** Each boy's line in the match, from the views the balls are read by and from what is kept: catches and stumpings as keeper, innings kept. */
+CREATE OR REPLACE FUNCTION _v259_line(p_match uuid) RETURNS text AS $$
+  SELECT string_agg(_v259_short(x.id::text) || ' ' || x.was || CASE WHEN x.was IS DISTINCT FROM x.now THEN ' BUT KEPT ' || coalesce(x.now, 'nothing') ELSE '' END, ', ' ORDER BY _v259_short(x.id::text)) FROM (
+    SELECT coalesce(a.player_id, k.player_id) AS id, a.f AS was, k.f AS now
+      FROM (SELECT a.player_id, concat_ws('/', count(*) FILTER (WHERE a.src = 'keeping' AND a.act = 'caught'), count(*) FILTER (WHERE a.src = 'keeping' AND a.act = 'stumped'),
+                   count(DISTINCT a.innings) FILTER (WHERE a.src = 'kept')) AS f FROM player_fielding_act a WHERE a.match_id = p_match GROUP BY 1) a
+      FULL JOIN (SELECT l.player_id, concat_ws('/', sum(l.keeping_catches), sum(l.stumpings), count(*) FILTER (WHERE l.kept)) AS f
+                   FROM kept_line l WHERE l.match_id = p_match AND l.fielded GROUP BY 1) k USING (player_id)) x
+$$ LANGUAGE sql STABLE;
+/** What the door says of an event: taken (and undone), or the name of the rule. */
+CREATE OR REPLACE FUNCTION _v259_door(p_match uuid, p_innings integer, p_kind text, p_type text, p_how text, p_bowl uuid, p_payload jsonb) RETURNS text AS $$
+DECLARE c text;
+BEGIN
+  BEGIN
+    PERFORM _v255_event(p_match, p_innings, p_kind, p_type, CASE WHEN p_kind = 'ball' THEN 0 END, NULL, p_bowl, p_how, p_payload);
+    RAISE EXCEPTION USING ERRCODE = 'V2590';
+  EXCEPTION WHEN SQLSTATE 'V2590' THEN RETURN 'taken';
+            WHEN check_violation THEN GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME; RETURN c;
+  END;
+END $$ LANGUAGE plpgsql;
+-- └── db/259 (section 238) helpers ─────────────────────────────────────────
 
 -- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
 /** Everything a person may do at a school: each capability, for each of two sides, for nobody in particular and for each boy named. */
@@ -79662,7 +79698,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v255_keep();
 
     -- (rules)
-    PERFORM _assert(_v255_rules() = '2fc53e27193735dcdc305d4e4c3961c9', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
+    PERFORM _assert(_v255_rules() = '4960f88507e1c6331b52d685ba5e061e', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/255 (section 234) ─────────────────────────────────────────
@@ -79825,6 +79861,106 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/258 (section 237) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§238 Nobody keeps wicket and bowls at once: each boy has the balls he kept (db/259)');
+  -- ┌── db/259 (section 238) ─────────────────────────────────────────
+  -- packages/scoring/test/keeper.test.mjs (B2) says the same of the fold; tools/smoke-fold-figures.mjs holds the two
+  -- to each other ball for ball over its generated logs.
+  --   (bowls)    from the change of bowler to somebody named nobody keeps, and nobody is credited: a stumping and a catch
+  --              off his own bowling are no keeper's, and an old phone's stumping that names him is nobody's.
+  --   (named)    from the ball after he is named, the new keeper has the wickets behind; the first when he is back.
+  --   (mid)      the bowler on, named as keeper in his over: not taken, whoever had the gloves keeps them. The door
+  --              refuses a new one. Between overs he is taken, and with the umpire's one more ball he is bowling again.
+  --   (void)     the change of bowler taken back gives the gloves back.
+  --   (innings)  an innings kept is one in which he had the gloves for a ball: not one he was named in and changed.
+  --   (same)     what is kept (career_fold) says what the views over the balls say, stale and kept; to his coach and to
+  --              the owner. A coach of another school reads none of it.
+  --   (rights)   keeping_walk() runs as its caller, and only the application may call it.
+  -- Falsified once in this copy, each alone: keeping_walk() without its last rule → (bowls), at the first innings' seventh
+  -- ball; taking any keeper row → the same line, at the eleventh; career_fold() without `balls > 0` → (innings).
+  DECLARE
+    sch uuid; far uuid; k1 uuid; k2 uuid; k3 uuid; w uuid; a uuid; b uuid; m uuid; n integer; t text;
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V259 Home', 'v212-cn'), (gen_random_uuid(), 'V259 Away', 'v212-cnv')$q$);
+    sch := _v212_school('cn'); far := _v212_school('cnv');
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at)
+      SELECT CASE WHEN n IN ('Batter', 'Mate') THEN %2$L::uuid ELSE %1$L::uuid END, '1XI', 'V259 ' || n, 'allrounder', sa_today() - 7000, now() - interval '3 years'
+        FROM unnest(ARRAY['One', 'Two', 'Three', 'Whale', 'Batter', 'Mate']) n$q$, sch, far));
+    k1 := _v259_boy('One'); k2 := _v259_boy('Two'); k3 := _v259_boy('Three'); w := _v259_boy('Whale'); a := _v259_boy('Batter'); b := _v259_boy('Mate');
+    PERFORM _v235_staff('ckscorer', 'scorer', sch, NULL), _v235_staff('cnown', 'coach', sch, '1XI'), _v235_staff('cnaway', 'coach', far, '1XI');
+    PERFORM _v212_do(format($q$INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+      VALUES (%L, '1XI', 'V259 Day', now() - interval '20 days', 'cricket', 'T20', 20, 'complete')$q$, sch));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch))::uuid;
+
+    PERFORM _v255_event(m, 0, 'innings_start', p_payload => jsonb_build_object('squad', '[]'::jsonb, 'bowlingSquad', jsonb_build_array(jsonb_build_object('id', k1, 'name', 'O One'),
+      jsonb_build_object('id', k2, 'name', 'T Two'), jsonb_build_object('id', k3, 'name', 'T Three'), jsonb_build_object('id', w, 'name', 'W Whale'))));
+    PERFORM _v255_event(m, 0, 'keeper', p_payload => jsonb_build_object('keeper', k3));                             -- named, and changed before a ball
+    PERFORM _v255_event(m, 0, 'keeper', p_payload => jsonb_build_object('keeper', k1));
+    PERFORM _v255_event(m, 0, 'bowler', p_bowl => w);
+    FOR i IN 1 .. 6 LOOP PERFORM _v255_event(m, 0, 'ball', 'run', 0, a, w, NULL, '{}', b); END LOOP;
+    PERFORM _v255_event(m, 0, 'bowler', p_bowl => k1);                                                               -- the keeper to bowl
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, k1, 'stumped', '{}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, k1, 'stumped', jsonb_build_object('fielder', 'O One', 'fielders', jsonb_build_array(k1)), b);   -- an old phone's
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, k1, 'caught', jsonb_build_object('fielder', k1), b);                -- caught and bowled
+    PERFORM _v255_event(m, 0, 'keeper', p_payload => jsonb_build_object('keeper', k2));
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, k1, 'stumped', jsonb_build_object('fielder', k2), b);
+    PERFORM _assert(_v259_door(m, 0, 'keeper', NULL, NULL, NULL, jsonb_build_object('keeper', k1)) = 'ball_event_keeper_is_bowling', '§238 (mid): the door takes the bowler on as the keeper');
+    PERFORM _assert(_v259_door(m, 0, 'ball', 'W', 'stumped', k1, jsonb_build_object('fielder', 'O One')) = 'ball_event_stumped_by_keeper', '§238 (named): a stumping by the bowler goes in beside a keeper');
+    PERFORM _v212_do('ALTER TABLE ball_event DISABLE TRIGGER ball_event_stumped_by_keeper');                         -- a log from before db/259
+    PERFORM _v255_event(m, 0, 'keeper', p_payload => jsonb_build_object('keeper', k1));
+    PERFORM _v212_do('ALTER TABLE ball_event ENABLE TRIGGER ball_event_stumped_by_keeper');
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, k1, 'caught', '{"fielder":"T Two"}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'run', 0, a, k1, NULL, '{}', b);                                               -- the over's sixth
+    PERFORM _assert(_v259_door(m, 0, 'keeper', NULL, NULL, NULL, jsonb_build_object('keeper', k1)) = 'taken', '§238 (mid): between overs he may not have the gloves');
+    PERFORM _v255_event(m, 0, 'bowler', p_bowl => w);
+    PERFORM _v255_event(m, 0, 'keeper', p_payload => jsonb_build_object('keeper', k1));                              -- back behind the stumps
+    PERFORM _v255_event(m, 0, 'ball', 'Wd', 0, a, w, 'stumped', '{}', b);
+    n := _v255_event(m, 0, 'bowler', p_bowl => k1, p_payload => '{"reason":"injury"}');
+    PERFORM _v255_event(m, 0, 'void', p_payload => jsonb_build_object('target', 'v255:' || m || ':' || n));          -- taken back
+    PERFORM _v255_event(m, 0, 'ball', 'run', 0, a, w, NULL, '{}', b);
+    -- The second innings: two balls, and the umpire called over; between overs the bowler has the gloves; then one more ball.
+    PERFORM _v255_event(m, 1, 'innings_start', p_payload => '{}');
+    PERFORM _v255_event(m, 1, 'keeper', p_payload => jsonb_build_object('keeper', k2));
+    PERFORM _v255_event(m, 1, 'bowler', p_bowl => k3);
+    FOR i IN 1 .. 2 LOOP PERFORM _v255_event(m, 1, 'ball', 'run', 0, a, k3, NULL, '{}', b); END LOOP;
+    PERFORM _v255_event(m, 1, 'over_call', p_bowl => k3, p_payload => '{"call":"over"}');
+    PERFORM _v255_event(m, 1, 'keeper', p_payload => jsonb_build_object('keeper', k3));
+    PERFORM _v255_event(m, 1, 'over_call', p_bowl => k3, p_payload => '{"call":"one_more"}');
+    PERFORM _v255_event(m, 1, 'ball', 'W', 0, a, k3, 'stumped', '{"notInOver":"umpires_count"}', b);
+    PERFORM _v255_event(m, 1, 'keeper', p_payload => jsonb_build_object('keeper', k3));
+    PERFORM _v255_event(m, 1, 'bowler', p_payload => '{"bowler":"A Typed Name"}');
+    PERFORM _v255_event(m, 1, 'ball', 'run', 0, a, NULL, NULL, '{"bowler":"A Typed Name"}', b);
+
+    FOR i IN 0 .. 1 LOOP
+      IF i = 1 THEN PERFORM _v255_keep(); END IF;
+      PERFORM _as(_v212_id('cnown'));
+      t := _v259_kept(m, 0);
+      -- (bowls), (named), (mid), (void): keeper/bowler at each ball.
+      PERFORM _assert(t = 'one/whale one/whale one/whale one/whale one/whale one/whale -/one -/one -/one two/one two/one two/one one/whale one/whale', '§238 (bowls): the first innings reads ' || t);
+      t := _v259_kept(m, 1);
+      PERFORM _assert(t = 'two/three two/three -/three three/A Typed Name', '§238 (mid): the second innings reads ' || t);
+      -- (innings) and (same): catches and stumpings as keeper, and innings kept.
+      t := _v259_line(m);
+      PERFORM _assert(t = 'one 0/1/1, three 0/0/1, two 1/1/2', '§238 (innings): the boys'' lines are ' || t);
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM fielding_credit c WHERE c.match_id = m AND c.act = 'stumping'), '§238 (bowls): somebody is credited with stumping a batter off his own bowling');
+      SELECT string_agg(_v259_short(c.player_id::text) || ' ' || concat_ws('/', c.matches, c.innings_kept, c.catches, c.stumpings), ', ' ORDER BY _v259_short(c.player_id::text)) INTO t FROM player_keeping_career c WHERE c.player_id IN (k1, k2, k3);
+      PERFORM _assert(t = 'one 1/1/0/1, three 1/1/0/0, two 1/2/1/1', '§238 (same): player_keeping_career reads ' || t);
+      SELECT concat_ws('/', c.wickets, c.balls_bowled) INTO t FROM kept_career c WHERE c.player_id = k1;
+      PERFORM _assert(t = '5/6', '§238 (bowls): his bowling is his: ' || coalesce(t, 'nothing'));
+      PERFORM _as(_v212_id('cnaway'));
+      PERFORM _assert(_v259_kept(m, 0) IS NULL AND _v259_line(m) IS NULL AND NOT EXISTS (SELECT 1 FROM keeping_walk(m, 0::smallint)),
+        '§238 (same): a coach of another school reads who kept');
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    -- (rights)
+    SELECT string_agg(p.oid::regprocedure::text, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+       AND p.proname = 'keeping_walk' AND NOT p.prosecdef AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
+       AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x WHERE x.grantee NOT IN (p.proowner, 'scrbrd_app'::regrole));
+    PERFORM _assert(t = 'keeping_walk(uuid,smallint,integer)', '§238 (rights): ' || coalesce(t, 'nothing'));
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/259 (section 238) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

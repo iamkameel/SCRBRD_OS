@@ -4,7 +4,7 @@
  * read is kept on the phone: the fixture's own row, both sides, the toss if it is made, and the playing conditions.
  * App.jsx starts it (keepWhileOpen); the pad (engine.jsx) and the sign-in page's card (auth/HeldMatches.jsx) read it.
  *
- * WHAT IS KEPT is what the pad itself shows and saves in its log once it opens: a name, an id and a batting hand, no
+ * WHAT IS KEPT is what the pad itself shows and saves in its log once it opens: a name, an id, a batting hand and who keeps, no
  * birth date, health or contact. Read by the pad's own reads (fixtureReads.js), so by its own permissions.
  *
  * HOW LONG. Refreshed while there is a signal. Thrown away when the match is over, moved out of the day or no longer

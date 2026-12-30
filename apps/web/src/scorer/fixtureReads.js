@@ -4,7 +4,7 @@
  */
 import { api, signedIn, PAD_TIMEOUT_MS } from "../lib/api.js";
 import { checkBookSides } from "../lib/checkBookApi.js";
-import { sidesFor } from "./side.js";
+import { keepersOf, sidesFor } from "./side.js";
 
 /** The players this person may read, or null with no answer. Several fixtures kept at once share one read (keptSides.js). */
 export const readPlayers = () => api("/api/read/players", { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null);
@@ -38,6 +38,7 @@ export async function liveSides(cfg, schoolPlayers = null) {
   // comes from the check book's list, below).
   const hosts = cfg.schoolId && players ? players.filter((p) => !p.school_id || p.school_id === cfg.schoolId) : players;
   const sides = sidesFor({ players: hosts?.length || !cfg.schoolId ? hosts : null, squad, teamCode: cfg.teamCode ?? null });
+  for (const end of /** @type {const} */ (["home", "away"])) sides[end].keepers = keepersOf(squad, players, end);
   // SECOND_SCORER §9 A3: an end with no side this pad can read takes the
   // check book's list, where the switch is on for the fixture, so the pen
   // and the check book pick from one list. Refused (the switch off), the pad

@@ -104,10 +104,11 @@ const ONE_TAP_MS = 100;
 
 /**
  * What one Undo takes back: usually the last event; two where one tap wrote
- * two: a batter and the side's number (comingIn), or a ball and the five
+ * two: a batter and the side's number (comingIn), a bowler and the keeper named
+ * with him, or a ball and the five
  * penalty runs it cost (deliberate short running, an offence on a ball). `shown`
  * is what the key names: the boy, not the number; the runs, said to be with
- * their ball.
+ * their ball; the bowler, not the gloves that changed hands with him.
  * @param {any[]} [log]  one innings' log
  * @returns {{count: 1 | 2, shown: any | null}}
  */
@@ -116,6 +117,8 @@ export function undoTogether(log = []) {
   if (!prev || !last || !Number.isFinite(prev.clientTs) || !(Math.abs(last.clientTs - prev.clientTs) < ONE_TAP_MS)) return { count: 1, shown: null };
   const two = [prev, last], of = (/** @type {string} */ kind) => two.find((e) => e.kind === kind);
   if (of(KIND.BATTERS) && two.some((e) => e.kind === KIND.BATTING_SIDE && e.size != null)) return { count: 2, shown: of(KIND.BATTERS) };
+  // The keeper picked to bowl and who has the gloves now, or his spell over and the gloves back: one answer, in one sheet.
+  if (prev.kind === KIND.BOWLER && last.kind === KIND.KEEPER) return { count: 2, shown: prev };
   if (of(KIND.BALL) && of(KIND.PENALTY)) return { count: 2, shown: { ...of(KIND.PENALTY), withBall: true } };
   return { count: 1, shown: null };
 }
