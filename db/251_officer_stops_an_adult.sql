@@ -199,14 +199,19 @@ CREATE POLICY notification_work_stopped ON notification FOR SELECT TO scrbrd_app
 -- ── 4. Every body that asks whether an assignment is paused ───────
 -- "… AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)"
 -- gains "AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)", in whatever words that body names them.
+-- app_can() is asked for every row of every read, so it and its copies (app_can_but_player(), app_can_but_scorer())
+-- carry the question's own words, not the call; db/99 §230 holds the two to one answer.
 DO $stops$
 DECLARE
   f record; v_def text; v_acl text;
-  asks constant text := '(NOT EXISTS\s*\(\s*SELECT 1\s+FROM duty_suspension (\w+)\s+WHERE \2\.assignment_id = (\w+)\.id\s+AND \2\.lifted_at IS NULL\s*\))(?! AND NOT safeguarding_stops)';
+  asks constant text := '(NOT EXISTS\s*\(\s*SELECT 1\s+FROM duty_suspension (\w+)\s+WHERE \2\.assignment_id = (\w+)\.id\s+AND \2\.lifted_at IS NULL\s*\))(?! AND (?:NOT safeguarding_stops|\(\w+\.role IN))';
+  gains constant text := '\1 AND NOT safeguarding_stops(\3.person_id, \3.school_id, \3.role)';
+  -- One read of his own open stops, for the statement's whole answer: all but the roles in §2 that go on counting.
+  inline constant text := '\1 AND (\3.role IN (''guardian'', ''selfaccess'', ''player'') OR \3.school_id IS NULL OR \3.school_id <> ALL (ARRAY(SELECT z.school_id FROM safeguarding_suspension z WHERE z.person_id = app_user_id() AND z.lifted_at IS NULL)))';
 BEGIN
-  FOR f IN SELECT p.oid, p.proacl::text AS acl FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+  FOR f IN SELECT p.oid, p.proname, p.proacl::text AS acl FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
             WHERE ns.nspname = 'public' AND p.prokind = 'f' AND p.prosrc ~ asks LOOP
-    v_def := regexp_replace(pg_get_functiondef(f.oid), asks, '\1 AND NOT safeguarding_stops(\3.person_id, \3.school_id, \3.role)', 'g');
+    v_def := regexp_replace(pg_get_functiondef(f.oid), asks, CASE WHEN f.proname IN ('app_can', 'app_can_but_player', 'app_can_but_scorer') THEN inline ELSE gains END, 'g');
     EXECUTE v_def;
     SELECT p.proacl::text INTO v_acl FROM pg_proc p WHERE p.oid = f.oid AND p.prosrc !~ asks;
     IF NOT FOUND OR v_acl IS DISTINCT FROM f.acl THEN RAISE EXCEPTION 'db/251: % did not take the question, or lost its rights', f.oid::regprocedure; END IF;
@@ -298,7 +303,7 @@ BEGIN
     IF (SELECT p.proacl::text FROM pg_proc p WHERE p.oid = to_regprocedure(e.fn)) IS DISTINCT FROM v_acl THEN RAISE EXCEPTION 'db/251: % lost its rights', e.fn; END IF;
   END LOOP;
   IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
-              WHERE ns.nspname = 'public' AND p.prosrc ~ 'duty_suspension (\w+)\s+WHERE \1\.assignment_id = \w+\.id' AND p.prosrc !~ 'safeguarding_stops\(') THEN
+              WHERE ns.nspname = 'public' AND p.prosrc ~ 'duty_suspension (\w+)\s+WHERE \1\.assignment_id = \w+\.id' AND p.prosrc !~ 'safeguarding_stops\(|safeguarding_suspension') THEN
     RAISE EXCEPTION 'db/251: a body that reads a paused assignment does not read a stop';
   END IF;
 END $edits$;
