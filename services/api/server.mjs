@@ -820,6 +820,9 @@ NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
+NO_STORE_ROUTES.add(firstAid.mine);
+NO_STORE_ROUTES.add(firstAid.pupils);
+NO_STORE_ROUTES.add(firstAid.adultChoices);
 // A new school's first office person: a code once, and an address (db/241).
 NO_STORE_ROUTES.add(requests.schoolAccept);
 NO_STORE_ROUTES.add(requests.schoolStarts);
@@ -1384,6 +1387,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "GET",  firstAid.school],
   [/^\/api\/matches\/([^/]+)\/first-aider-here$/,     "GET",  firstAid.here],
   [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "POST", firstAid.putOn],
+  // db/254: a pupil with the bag, his parents' word on it, and the adult off the field.
+  [/^\/api\/matches\/([^/]+)\/first-aider-pupils$/,   "GET",  firstAid.pupils],
+  [/^\/api\/first-aiders\/([^/]+)\/adult$/,           "POST", firstAid.adult],
+  [/^\/api\/first-aid\/family$/,                      "POST", firstAid.familySay],
+  [/^\/api\/match-adults\/([^/]+)\/leave$/,           "POST", firstAid.adultLeave],
+  [/^\/api\/matches\/([^/]+)\/adult-choices$/,        "GET",  firstAid.adultChoices],
+  [/^\/api\/matches\/([^/]+)\/side-adult$/,           "POST", firstAid.sideAdultSay],
   [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "GET",  firstAid.page],
   [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "POST", firstAid.answer],
   // A boy joins the roster one at a time, under the same authority as the
@@ -2029,6 +2039,9 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [firstAid.sheet,            { resource: "first_aid_sheet",     subject: "match" }],
   [firstAid.school,           { resource: "first_aiders",        subject: "match" }],
   [firstAid.here,             { resource: "first_aider_here",    subject: "match" }],
+  // db/254: which pupils could be first-aider, a parent's own child, the names on the sheet to the adult off the field, and the staff who could be.
+  [firstAid.pupils,           { resource: "first_aider_pupils",  subject: "match" }],
+  [firstAid.adultChoices,     { resource: "match_adult_choices", subject: "match" }],
   [firstAid.page,             { resource: "first_aid_page",      subject: "school" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each

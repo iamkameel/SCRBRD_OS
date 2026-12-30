@@ -173,7 +173,7 @@ RETURNS boolean AS $$
               ELSE side_reach_on(q.cap, p_school, p_team, '00000000-0000-0000-0000-000000000000'::uuid, sa_date(p_at))
                    OR (p_subject_kind = 'match' AND p_subject IS NOT NULL AND fixture_end_reach(q.cap, p_subject, p_school, p_team)) END
       OR (q.cap <> p_cap AND (app_can('news.team.read', p_school, '*', 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-                              OR (p_subject_kind = 'match' AND p_child IS NULL AND app_can('facility.read', p_school, p_team, '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid))))
+                              OR (p_subject_kind = 'match' AND p_child IS NULL AND app_can('facility.manage', p_school, p_team, '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid))))
     FROM (SELECT CASE WHEN p_cap IN ('news.read', 'fixture.read') THEN 'team.read' ELSE p_cap END AS cap) q
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -629,17 +629,21 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 /**
  * The sides with nobody off the field, today and in the next three days, and the pupils down as first-aider with no
- * adult beside them. Starts from who is down to umpire or score, not from every match.
+ * adult beside them. Starts from who is down to umpire or score, not from every match. p_me: only those he might answer for,
+ * so that nobody's Today pays for a school's whole Saturday.
  */
-CREATE OR REPLACE FUNCTION side_adults_owed(p_at timestamptz) RETURNS TABLE (kind text, match_id uuid, school_id uuid, team text, line_id uuid, who uuid[], on_day date) AS $$
+CREATE OR REPLACE FUNCTION side_adults_owed(p_at timestamptz, p_me uuid) RETURNS TABLE (kind text, match_id uuid, school_id uuid, team text, line_id uuid, who uuid[], on_day date) AS $$
   WITH fx AS MATERIALIZED (SELECT m.id, m.school_id, m.team_code, m.away_school_id, m.away_team_code, m.starts_at, sa_date(m.starts_at) AS on_day FROM match m
-     WHERE m.status = 'scheduled' AND m.promoted_from IS NULL AND m.starts_at > p_at AND m.starts_at < (sa_date(p_at) + 4)::timestamp AT TIME ZONE 'Africa/Johannesburg'),
+     WHERE m.status = 'scheduled' AND m.promoted_from IS NULL AND m.starts_at > p_at AND m.starts_at < (sa_date(p_at) + 4)::timestamp AT TIME ZONE 'Africa/Johannesburg'
+       AND (p_me IS NULL OR EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = p_me AND a.active AND a.school_id IN (m.school_id, m.away_school_id) AND a.role IN ('coach', 'assistantcoach', 'teammanager', 'sportsadmin', 'directorofsport', 'principal')))),
   busy AS MATERIALIZED (SELECT DISTINCT coalesce(o.person_id, k.person_id) AS id FROM match m JOIN match_official o ON o.match_id = m.id AND NOT o.withdrawn LEFT JOIN school_official k ON k.id = o.school_official_id
      WHERE m.starts_at > p_at - interval '5 days' AND m.starts_at < (sa_date(p_at) + 4)::timestamp AT TIME ZONE 'Africa/Johannesburg' AND m.status IN ('scheduled', 'live')),
   -- Each step kept: folded into one, the planner asks who runs a side again for every row.
   sides AS MATERIALIZED (SELECT DISTINCT fx.id, e.school, e.team, fx.on_day FROM fx CROSS JOIN LATERAL (VALUES (fx.school_id, fx.team_code), (fx.away_school_id, fx.away_team_code)) e(school, team)
      JOIN role_assignment a ON a.school_id = e.school AND (a.team_code = e.team OR a.team_code IS NULL) AND a.active AND a.role IN ('coach', 'assistantcoach', 'teammanager') JOIN busy b ON b.id = a.person_id
-     WHERE e.school IS NOT NULL AND e.team IS NOT NULL),
+     WHERE e.school IS NOT NULL AND e.team IS NOT NULL
+       AND (p_me IS NULL OR EXISTS (SELECT 1 FROM role_assignment i WHERE i.person_id = p_me AND i.active AND i.school_id = e.school
+              AND (i.role IN ('sportsadmin', 'directorofsport', 'principal') OR (i.role IN ('coach', 'assistantcoach', 'teammanager') AND (i.team_code = e.team OR i.team_code IS NULL)))))),
   alone AS MATERIALIZED (SELECT s.*, side_left(s.school, s.team, s.id) AS who FROM sides s)
   SELECT 'side', s.id, s.school, s.team, NULL::uuid, s.who, s.on_day FROM alone s JOIN school c ON c.id = s.school AND c.archived_at IS NULL
    WHERE cardinality(s.who) > 0 AND NOT side_adult_stands(s.school, s.team, s.id)
@@ -650,7 +654,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 /** Asked of him, and of whoever fills the duties there, the day before and again that morning (ask_stage()). Why carries who, and what they are down for. */
 CREATE OR REPLACE FUNCTION ask_side_adult(p_at timestamptz) RETURNS SETOF ask_row AS $$
-  WITH o AS MATERIALIZED (SELECT x.*, coalesce(x.line_id, x.match_id) AS item, to_char(x.on_day, 'FMDay FMDD FMMonth') AS day FROM side_adults_owed(p_at) x),
+  WITH o AS MATERIALIZED (SELECT x.*, coalesce(x.line_id, x.match_id) AS item, to_char(x.on_day, 'FMDay FMDD FMMonth') AS day FROM side_adults_owed(p_at, NULL) x),
   keepers AS MATERIALIZED (SELECT s.school_id, f.person_id FROM (SELECT DISTINCT o.school_id FROM o) s CROSS JOIN LATERAL ask_first(s.school_id, ARRAY['sportsadmin', 'directorofsport'], NULL) f WHERE f.role <> 'superadmin')
   SELECT 'side_adult', o.item, w.id, o.school_id, NULL::uuid, o.on_day::timestamp AT TIME ZONE 'Africa/Johannesburg', o.on_day,
          'You are down to ' || match_person_duty(w.id, o.match_id) || ' while the ' || o.team || ' play on ' || o.day || '.', NULL::integer
@@ -691,7 +695,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 /** What the caller is asked to answer, and what has been answered, for the matches still to come. */
 CREATE OR REPLACE FUNCTION side_adults_mine() RETURNS TABLE (kind text, match_id uuid, school_id uuid, team text, line_id uuid, sides text, starts_at timestamptz, ground text, why text, whole_day boolean, adult text, not_here boolean) AS $$
-  WITH open AS (SELECT o.kind, o.match_id, o.school_id, o.team, o.line_id, o.who FROM side_adults_owed(now()) o),
+  WITH open AS (SELECT o.kind, o.match_id, o.school_id, o.team, o.line_id, o.who FROM side_adults_owed(now(), app_user_id()) o),
   told AS (SELECT a.match_id, a.school_id, a.team_code, a.person_id FROM match_adult a JOIN match m ON m.id = a.match_id
             WHERE a.line_id IS NULL AND a.ended_at IS NULL AND a.for_day BETWEEN sa_today() AND sa_today() + 3 AND m.status = 'scheduled' AND m.starts_at > now() AND side_adult_stands(a.school_id, a.team_code, a.match_id))
   SELECT x.kind, m.id, x.school_id, x.team, x.line_id, coalesce(fixture_side_label(m.school_id, m.team_code), 'A side') || ' v ' || m.opponent, m.starts_at, g.name,
@@ -937,7 +941,7 @@ DECLARE
                                'umpire_role_on_register()', 'umpire_stop_lifted()',
                                'first_aid_day_lines(uuid)', 'first_aid_line_hours(uuid,timestamptz)', 'first_aid_leads(uuid)', 'first_aid_line_words(uuid)', 'first_aid_day_gone(uuid)', 'first_aid_day_staff(uuid)',
                                'first_aid_day_fill(uuid)', 'first_aid_day_moves()', 'first_aid_day_understood()',
-                               'pupil_account_boys(uuid)', 'match_person_out(uuid,uuid)', 'match_adult_may(uuid,uuid,uuid)', 'first_aider_adult(uuid)', 'first_aider_alone(uuid)', 'pupil_first_aider_may(uuid,uuid)', 'match_adults_at(uuid,text,uuid)', 'match_adult_here(uuid,text,uuid)', 'match_adult_tell(uuid)', 'match_adult_prompted(uuid,uuid,timestamptz)', 'pupil_own_account(uuid)', 'first_aid_family_no(uuid)', 'first_aider_adult_put(uuid,uuid)', 'first_aid_day_matches(uuid,uuid,boolean)', 'side_people(uuid,text,uuid)', 'side_left(uuid,text,uuid)', 'side_adult_stands(uuid,text,uuid)', 'match_person_duty(uuid,uuid)', 'side_adults_owed(timestamptz)', 'ask_side_adult(timestamptz)', 'side_adult_keeper(uuid,text,uuid)', 'match_adult_gone(uuid,text)', 'match_adult_stopped(uuid,uuid)'];
+                               'pupil_account_boys(uuid)', 'match_person_out(uuid,uuid)', 'match_adult_may(uuid,uuid,uuid)', 'first_aider_adult(uuid)', 'first_aider_alone(uuid)', 'pupil_first_aider_may(uuid,uuid)', 'match_adults_at(uuid,text,uuid)', 'match_adult_here(uuid,text,uuid)', 'match_adult_tell(uuid)', 'match_adult_prompted(uuid,uuid,timestamptz)', 'pupil_own_account(uuid)', 'first_aid_family_no(uuid)', 'first_aider_adult_put(uuid,uuid)', 'first_aid_day_matches(uuid,uuid,boolean)', 'side_people(uuid,text,uuid)', 'side_left(uuid,text,uuid)', 'side_adult_stands(uuid,text,uuid)', 'match_person_duty(uuid,uuid)', 'side_adults_owed(timestamptz,uuid)', 'ask_side_adult(timestamptz)', 'side_adult_keeper(uuid,text,uuid)', 'match_adult_gone(uuid,text)', 'match_adult_stopped(uuid,uuid)'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
