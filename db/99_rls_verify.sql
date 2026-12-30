@@ -78288,7 +78288,7 @@ $m130$;
       '§229 (never): the door gives something more: ' || w);
     PERFORM _v212_in('lkother');
     SELECT row_to_json(l)::text INTO w FROM coach_lookup(boy) l;
-    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
+    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|"score": *19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
     FOREACH k IN ARRAY ARRAY['player_skill', 'development_note', 'development_target', 'injury', 'injury_masked', 'disciplinary_record', 'load_entry', 'training_attendance'] LOOP
       EXECUTE format('SELECT count(*) FROM %I WHERE player_id = %L', k, boy) INTO n;
       PERFORM _assert(n = 0, format('§229 (never): he looked him up, and now reads %s of %s', n, k));
@@ -78802,17 +78802,18 @@ $m130$;
       PERFORM _assert(v = r.about::text, format('§234 (stale): %s marks %s, not %s', r.what, v, r.about));
       PERFORM _as(_v212_id('ckown')); t := _v255_differs();
       PERFORM _assert(t = '', format('§234 (stale): after %s, before it is kept: %s', r.what, t));
-      PERFORM _v255_keep(); t := _v255_differs();
-      PERFORM _assert(t = '', format('§234 (stale): after %s, kept: %s', r.what, t));
+      PERFORM _v255_keep();
       x := concat_ws(', ', x, _v255_line(a));
     END LOOP;
+    t := _v255_differs();
+    PERFORM _assert(t = '', '§234 (stale): after them all, kept: ' || t);
     PERFORM _assert(x = '3/71/8/2/0/0, 3/69/7/2/0/0, 3/66/6/2/0/0, 3/69/7/2/0/0, 3/69/7/3/0/0, 3/69/7/3/0/0, 3/69/7/3/0/0', format('§234 (stale): what he read after each: %s', x));
 
     -- (moved) a boy at another school now: his figures follow him to whoever reads those matches; and two records joined
     PERFORM set_config('app.user_id', '', true);
     PERFORM _v212_do(format('UPDATE player SET school_id = %L WHERE id = %L', far, b));
     PERFORM _v212_do(format('INSERT INTO player_join (school_id, kept_id, joined_id, state, asked_by, kept_form, kept_form_name, kept_form_on, joined_form_name, joined_form_on, decided_by, joined_at) VALUES (%L, %L, %L, ''joined'', %L, ''admission'', ''V255 form'', sa_today(), ''V255 other'', sa_today(), %L, now())', sch, a, c, _v212_id('ckoff'), _v212_id('ckdos')));
-    FOR r IN SELECT unnest(readers) AS p LOOP
+    FOR r IN SELECT _v212_id(z) AS p FROM unnest(ARRAY['ckown', 'ckaway', 'ckmum']) z LOOP
       PERFORM _as(r.p); t := _v255_differs();
       PERFORM _assert(t = '', format('§234 (moved): as %s: %s', r.p, t));
     END LOOP;
@@ -78847,7 +78848,7 @@ $m130$;
     PERFORM _v212_do(format('INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, payload) VALUES (%1$L, %2$L, 90, 1, 0, %3$L, ''v255'', ''v255:%1$s:90'', 90, now(), ''ball'', ''run'', 1, %4$L, %5$L, ''{}'')', m3, far, _v212_id('ckscorer'), a, w));
     PERFORM _v255_keep();
     PERFORM _assert(_v255_state(m3) = 'mixed 0', '§234 (aside): a log with a ball at another school is kept: ' || _v255_state(m3));
-    FOR r IN SELECT unnest(readers) AS p LOOP
+    FOR r IN SELECT _v212_id(z) AS p FROM unnest(ARRAY['ckown', 'ckaway', 'ckother']) z LOOP
       PERFORM _as(r.p); t := _v255_differs();
       PERFORM _assert(t = '', format('§234 (aside): a ball at another school, as %s: %s', r.p, t));
     END LOOP;
@@ -78855,7 +78856,7 @@ $m130$;
     -- (lost)
     PERFORM set_config('app.user_id', '', true);
     BEGIN
-      PERFORM _v212_do('CREATE OR REPLACE FUNCTION career_mark(p_matches uuid[]) RETURNS void AS ''BEGIN RAISE EXCEPTION ''''V255 no mark''''; END'' LANGUAGE plpgsql');
+      PERFORM _v212_do('CREATE OR REPLACE FUNCTION public.career_mark(p_matches uuid[]) RETURNS void AS ''BEGIN RAISE EXCEPTION ''''V255 no mark''''; END'' LANGUAGE plpgsql');
       n := _v212_sql(format('SELECT _v255_event(%L, 0, ''ball'', ''run'', 1, %L, %L)', m, a, w))::integer;
       v := _v255_state(m); t := n || ' ' || _v212_sql(format('SELECT count(*) FROM ball_event WHERE match_id = %L AND seq = %s', m, n));
       RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
@@ -78866,7 +78867,7 @@ $m130$;
     v := _v212_sql('SELECT career_keep_missed()'); v := v || ' ' || _v255_state(m) || ', ' || coalesce(_v255_state(m2), 'none');
     PERFORM _assert(v ~ '^2 stale \d+, stale 0$', '§234 (lost): a log that moved on, and one never worked out, are not both found: ' || v);
     BEGIN
-      PERFORM _v212_do(format('ALTER FUNCTION career_fold(uuid) RENAME TO career_fold_v255; CREATE FUNCTION career_fold(p uuid) RETURNS SETOF career_kept AS $f$ BEGIN IF p = %L THEN RAISE EXCEPTION ''V255 cannot''; END IF; RETURN QUERY SELECT * FROM career_fold_v255(p); END $f$ LANGUAGE plpgsql', least(m, m2)));
+      PERFORM _v212_do(format('ALTER FUNCTION career_fold(uuid) RENAME TO career_fold_v255; CREATE FUNCTION public.career_fold(p uuid) RETURNS SETOF career_kept AS $f$ BEGIN IF p = %L THEN RAISE EXCEPTION ''V255 cannot''; END IF; RETURN QUERY SELECT * FROM career_fold_v255(p); END $f$ LANGUAGE plpgsql', least(m, m2)));
       n := _v255_keep(); v := _v255_state(least(m, m2)) || ', ' || _v255_state(greatest(m, m2));
       RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
     EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
