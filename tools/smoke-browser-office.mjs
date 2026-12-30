@@ -708,7 +708,7 @@ try {
     await s.page.locator(`[data-testid="terms-missing-boy"][data-player="${silent[0].id}"] button`).click({ timeout: 6000 }).catch(() => {});
     await s.page.locator('[data-testid="guardian-links"][data-fix="here"]').waitFor({ timeout: 12000 }).catch(() => {});
     ok("a boy whose guardian has not agreed: his door opens his page at his guardian links", await pageNow(s.page) === "profiles"
-       && (await tid(s.page, "player-page-name").innerText().catch(() => "")).includes(silent[0].full_name)
+       && (await tid(s.page, "profile-head").innerText().catch(() => "")).includes(silent[0].full_name)
        && await tid(s.page, "guardian-links").getAttribute("data-fix").catch(() => null) === "here");
     ok("no console errors for the office's tiles", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();

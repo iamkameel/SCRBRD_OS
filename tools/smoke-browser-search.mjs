@@ -201,7 +201,7 @@ try {
   await clickIt(coach.page.locator('[data-testid="search-player"]', { hasText: "James Whitfield" }));
   await afterReads(coach.page, 1500);
   ok("a tap on the result opens his address", path(coach.page) === `/app/players/${WHITFIELD}`, path(coach.page));
-  ok("...and his profile, not the list", await coach.page.locator('[data-testid^="profile-tab-"]').count() > 0
+  ok("...and his profile, not the list", await coach.page.locator('[data-testid="player-page"] [data-testid="profile-head"]').count() === 1
      && (await textOf(tid(coach.page, "os-main"))).includes("James Whitfield"));
   ok("the box closed", await coach.page.locator(FIELD).count() === 0);
 

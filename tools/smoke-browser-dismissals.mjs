@@ -145,11 +145,10 @@ async function nav(page, label) {
 async function openCareer(page, playerId) {
   await page.locator(`[data-testid="roster-player-${playerId}"]`).first().click({ timeout: 6000 });
   await page.waitForTimeout(1200);
-  const tab = page.locator("button", { hasText: /^career$/i }).first();
-  await tab.click({ timeout: 4000 });
-  await page.waitForTimeout(1200);
+  await battingCard(page).waitFor({ timeout: 15000 }).catch(() => {});
+  await afterReads(page, 1500);
 }
-const battingCard = (page) => page.locator('[data-testid="dismissal-breakdown-batting"]');
+const battingCard = (page) => page.locator('[data-testid="passport-how-out"]');
 
 try {
   for (let i = 0; i < 60; i++) {
@@ -161,20 +160,20 @@ try {
   const coach = await open();
   ok("the coach signs in", await signIn(coach.page, /Coach/));
   ok("the profiles screen opens", await nav(coach.page, /Profiles/));
-  // Profiles, 3 Dec 2026: a boy's page opens on his Journey, which says each of its parts.
   await coach.page.locator(`[data-testid="roster-player-${BEKKER}"]`).first().click({ timeout: 6000 }).catch(() => {});
   await afterReads(coach.page, 2000);
-  const journey = coach.page.locator('[data-testid="profile-journey"]');
-  ok("his page opens on his Journey", await journey.count() === 1);
+  // 30 Dec 2026: the page he has himself, one scroll, his honours and his seasons on it once.
+  const journey = coach.page.locator('[data-testid="player-page"]');
+  ok("his page is the one he has himself: his banner, his board, his story", await journey.count() === 1 && await coach.page.locator('[data-testid="profile-head"], [data-testid="passport-board"]').count() === 2);
   const jt = await journey.innerText().catch(() => "");
-  ok("...his side now on the path, his season, and his fifty among the milestones",
-     /1XI/.test(jt) && await coach.page.locator('[data-testid^="journey-season-"]').count() >= 1 && /Fifty \(60\)/.test(jt), jt.slice(0, 300));
+  ok("...his side, his season, and his first fifty among the milestones, each once",
+     /1st XI/.test(jt) && await coach.page.locator('[data-testid="passport-season"]').count() >= 1 && (jt.match(/First fifty \(60\)/g) ?? []).length === 1 && await coach.page.locator('[data-testid="recognition-card"]').count() === 0, jt.slice(0, 300));
   ok("...no part of it under 12px", await journey.evaluate((el) => [...el.querySelectorAll("*")].every((e) => ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || parseFloat(getComputedStyle(e).fontSize) >= 12)));
   await openCareer(coach.page, BEKKER);
-  ok("the dismissals-by-method card is on the career tab", await battingCard(coach.page).count() === 1);
+  ok("the dismissals-by-method card is on his page", await battingCard(coach.page).count() === 1);
   const bekkerText = await battingCard(coach.page).innerText().catch(() => "");
   if (DEBUG) console.log("[debug] Bekker's card:\n" + bekkerText);
-  ok("...titled for what it shows", /DISMISSALS BY METHOD/.test(bekkerText));
+  ok("...titled for what it shows", /How he.s out/i.test(bekkerText));
   ok("...naming the real seeded method — bowled", /Bowled/.test(bekkerText));
   // Exactly one dismissal, seeded once, at ball 34 — not a count invented or
   // duplicated by a stray row from elsewhere in the seed.

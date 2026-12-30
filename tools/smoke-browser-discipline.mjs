@@ -146,7 +146,7 @@ async function openProfile(page, playerId) {
   await afterReads(page, 1500);
   return true;
 }
-const conductTab = (page) => tid(page, "profile-tab-conduct");
+const conductTab = (page) => tid(page, "boy-conduct-open");
 async function openConduct(page) {
   if (!(await conductTab(page).count())) return false;
   await conductTab(page).first().click({ timeout: 6000 });

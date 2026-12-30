@@ -206,12 +206,17 @@ try {
   const career = (await readRows(token, `career?playerId=${PILLAY}`))[0], lines = await readRows(token, `innings_by_season?playerId=${PILLAY}`);
   const figures = await readRows(token, `innings_figures?playerId=${PILLAY}`);
   {
-    // Who `matchups` answers, asked for him by name, before a chart is drawn from it.
-    const who = {};
-    for (const [k, email] of Object.entries({ himself: "pillay@example.invalid", parent: "parent@example.invalid", coach: "coach@example.invalid", office: "registrar@example.invalid", scorer: "scorer@example.invalid", spectator: "spectator@example.invalid", westville: "coach.wes@example.invalid", otherParent: "parent.whitfield@example.invalid" }))
-      who[k] = [...new Set((await readRows(await devToken(email), `matchups?batterId=${PILLAY}`)).map((m) => m.bowling_style ?? "?"))].sort().join("");
-    console.log("  matchups about him, the kinds of bowling each reader is given:", JSON.stringify(who));
-    ok("...nobody but himself, his family and his school's staff", !who.spectator && !who.westville && !who.otherParent && !!who.coach, JSON.stringify(who));
+    // Pace, medium and spin (db/258): worked out here from the balls themselves, and given alike to whoever reads his career.
+    const want = (await q(`select coalesce(case w.bowling_style when 'F' then 'pace' when 'M' then 'medium' when 'S' then 'spin' end, 'not recorded') as kind, count(*)::int as balls, sum(case when b.ball_type = 'run' then b.value else 0 end)::int as runs
+        from ball_event b left join player w on w.id = b.bowler_id where b.kind = 'ball' and b.striker_id = $1 group by 1 order by 1`, [PILLAY])).map((r) => `${r.kind} ${r.balls}/${r.runs}`).join(", ");
+    const who = /** @type {Record<string, string>} */ ({});
+    for (const [k, email] of Object.entries({ himself: "pillay@example.invalid", parent: "parent@example.invalid", coach: "coach@example.invalid", office: "registrar@example.invalid", mate: "mate@example.invalid", spectator: "spectator@example.invalid", westville: "coach.wes@example.invalid", otherParent: "parent.whitfield@example.invalid" })) {
+      const rows = await readRows(await devToken(email), `kinds_of_bowling?playerId=${PILLAY}`);
+      who[k] = rows.map((r) => `${r.kind} ${r.balls}/${r.runs}`).sort().join(", ");
+      if (k === "himself") ok("the read says the kind, the balls, the runs and the times out, and nothing else", rows.length > 1 && rows.every((r) => Object.keys(r).sort().join() === "balls,kind,player_id,runs,times_out"), JSON.stringify(rows[0]));
+    }
+    ok(`himself, his parent, his coach and the office are given the same, another school's bowlers with it (${want})`, /pace [1-9]/.test(want) && [who.himself, who.parent, who.coach, who.office].every((x) => x === want), JSON.stringify(who));
+    ok("...a team-mate, a follower, the other school's coach and another boy's parent are given nothing", !who.mate && !who.spectator && !who.westville && !who.otherParent, JSON.stringify(who));
   }
   ok(`three seasons of him are in the log (${lines.length} innings)`, lines.length >= 40 && new Set(lines.map((l) => l.season)).size >= 3);
 
@@ -284,7 +289,9 @@ try {
     ok("his coach's ratings as a shape, with their figures and no word that judges him", await tid(page, "profile-radar").count() === 1 && !/\b(poor|average|good|excellent)\b/i.test(await inner(page, "profile-radar")), await inner(page, "profile-radar"));
     ok("...his wickets by the same grid", (await tid(page, "schools-cell").evaluateAll((e) => e.map((x) => Number(x.getAttribute("data-v"))))).reduce((n, v) => n + v, 0) === Number(career.wickets));
     await tid(page, "schools-bat").click(); await tid(page, "schools-cell").first().click();
-    ok("against each kind of bowling is the staff's: he is given his own side's bowlers alone", await tid(page, "profile-kinds").count() === 0);
+    const kinds = await inner(page, "profile-kinds");
+    ok("against pace, medium and spin, his own: another school's bowlers in it, none of them named", await tid(page, "kinds-row").count() === 3 && Number(await page.locator('[data-kind="Pace"]').first().getAttribute("data-balls")) > 0 && !/Khumalo|Naidoo|Mkhize/.test(kinds) && /of the \d+ balls you faced have no bowling kind recorded/.test(kinds), kinds);
+    await chart(page, "profile-kinds", "his-own-pace-medium-spin-dark");
     await floors(page, "pupil-me", "his page with the charts, 390 dark");
     await chart(page, "profile-schools", "against-each-school-dark"); await chart(page, "profile-radar", "skills-shape-dark"); await chart(page, "profile-full", "career-in-full-dark");
     if (SHOTS) for (let i = 0; i < 3; i++) { await page.evaluate((y) => { (document.scrollingElement.scrollHeight > innerHeight + 50 ? document.scrollingElement : document.querySelector(".os-main")).scrollTop = y; }, i * 640); await page.waitForTimeout(400); await page.screenshot({ path: join(SHOTS, `player-screen-${i + 1}-390-dark.png`) }); }
@@ -309,7 +316,7 @@ try {
     await floors(page, "passport-sheet", `the quick look, ${scheme}`);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `scorecard-quick-look-390-${scheme}.png`) });
     await tid(page, "quick-whole-page").click({ timeout: 5000 }).catch(() => {}); await afterReads(page, 5000);
-    ok("...and opens his whole page", await tid(page, "profile-career").count() === 1 && pathOf(page) === `/app/players/${PILLAY}`, pathOf(page));
+    ok("...and opens his whole page", await tid(page, "player-page").count() === 1 && pathOf(page) === `/app/players/${PILLAY}`, pathOf(page));
     await ctx.close();
   }
   group("Old addresses, and one read that fails");
@@ -358,6 +365,7 @@ try {
     if (who === "parent") {
       await tid(page, "my-child").first().click(); await afterReads(page, 4000);
       ok("her child's card opens his career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10, await inner(page, "os-main").then((t) => t.slice(0, 200)));
+      ok("...and against pace, medium and spin, as he has it", await tid(page, "kinds-row").count() === 3 && /balls he faced/.test(await inner(page, "profile-kinds")), await inner(page, "profile-kinds"));
       ok("...in her words, not his", !/\bYou have made\b|\byour\b/i.test(await inner(page, "family-career")), (/.{0,40}\byour\b.{0,40}/i.exec(await inner(page, "family-career")) ?? [""])[0]);
       await floors(page, "family-career", "his career, as she has it"); await shot(page, "parent-his-career-390-dark");
     }
@@ -367,9 +375,10 @@ try {
       await afterReads(page, 5000);
       ok("the boy's page for his coach has his whole career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10);
       const kinds = await inner(page, "profile-kinds");
-      ok("his coach has him against each kind of bowling, no bowler named, and the balls with no kind said", await tid(page, "kinds-row").count() === 3 && /Pace\s+None recorded/.test(kinds) && !/Khumalo|Naidoo|Mkhize/.test(kinds) && /have no bowling kind recorded/.test(kinds), kinds);
+      ok("his coach has him against each kind of bowling, no bowler named, and the balls with no kind said", await tid(page, "kinds-row").count() === 3 && /Pace\s+[1-9]\d* runs?/.test(kinds) && !/Khumalo|Naidoo|Mkhize/.test(kinds) && /have no bowling kind recorded/.test(kinds), kinds);
       await chart(page, "profile-kinds", "against-pace-medium-spin-dark");
-      await floors(page, "profile-career", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-dark");
+      ok("...the page he has himself: his banner and his board, once, and what his coach needs under them", await tid(page, "profile-head").count() === 1 && await tid(page, "passport-board").count() === 1 && await tid(page, "boy-now").count() === 1 && await tid(page, "passport-honours").count() === 1 && await tid(page, "picture-change").count() === 0);
+      await floors(page, "player-page", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-dark");
     }
     await ctx.close();
   }

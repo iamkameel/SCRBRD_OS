@@ -709,23 +709,23 @@ try {
     const profile = async (page, id, mark) => {
       await (await destLocator(page, "profiles")).click({ timeout: WAIT }).catch(() => {});
       await page.locator(`[data-testid="roster-player-${id}"]`).first().click({ timeout: WAIT }).catch(() => {});
-      return until(page, (m) => new RegExp(m).test(document.querySelector('[data-testid="recognition-card"]')?.innerText ?? ""), mark);
+      return until(page, (m) => new RegExp(m).test(document.querySelector('[data-testid="profile-part-honours"]')?.innerText ?? ""), mark);
     };
-    const chips = (page) => page.$$eval('[data-testid="recognition-card"] [data-testid^="recognition-"]',
+    const chips = (page) => page.$$eval('[data-testid="passport-milestone"], [data-testid="passport-honour"], [data-testid="passport-honour-withdrawn"]',
       (els) => els.map((e) => ({ id: e.getAttribute("data-testid"), text: e.innerText.replace(/\s+/g, " ").trim(),
                                  px: parseFloat(getComputedStyle(e).fontSize) })));
 
     const d = await open();
     ok("the director of sport signs in", await signIn(d.page, /sarah@example\.invalid|Director/));
-    ok("...and opens Top Scorer's profile", await profile(d.page, TS, "Hundred \\(118\\)"));
+    ok("...and opens Top Scorer's profile", await profile(d.page, TS, "First hundred \\(118\\)"));
     const ts = await chips(d.page);
-    ok("his hundred says the scorer has not sealed it, in words beside a dashed star",
-       ts.some((c) => c.id === "recognition-milestone" && /Hundred \(118\)/.test(c.text) && /not yet sealed by the scorer/.test(c.text))
-       && await d.page.locator('[data-testid="recognition-card"] [data-sealed="false"]').count() >= 1, JSON.stringify(ts));
+    ok("his hundred says the scorer has not confirmed it, in words under an open star",
+       ts.some((c) => c.id === "passport-milestone" && /First hundred \(118\)/.test(c.text)) && /not yet confirmed/.test(await d.page.locator('[data-testid="passport-milestone-source"]').innerText().catch(() => ""))
+       && await d.page.locator('[data-testid="passport-milestones"] [data-sealed="false"]').count() >= 1, JSON.stringify(ts));
     ok("...nothing on the card under 12px", ts.every((c) => c.px >= 12), JSON.stringify(ts.map((c) => c.px)));
     ok("...and opens Whitfield's", await profile(d.page, WHITFIELD, "Full colours"));
     const wd = await chips(d.page);
-    ok("the director reads his withdrawn half colours, with its date", wd.some((c) => c.id === "recognition-withdrawn" && c.text.includes(`Half colours 2026 · withdrawn ${DMY}`)), JSON.stringify(wd));
+    ok("the director reads his withdrawn half colours, with its date", wd.some((c) => c.id === "passport-honour-withdrawn" && c.text.includes(`Half colours 2026 · withdrawn ${DMY}`)), JSON.stringify(wd));
     ok("...and never its reason", !wd.some((c) => /awarded in error|the walk/i.test(c.text)));
     ok("no console errors on the director's session", d.errors.length === 0, d.errors.join(" | "));
     await d.ctx.close().catch(() => {});

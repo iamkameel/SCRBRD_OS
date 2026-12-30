@@ -976,12 +976,10 @@ try {
     ok("the profiles screen opens", await nav(P, /Profiles/));
     await at(`roster-player-${WHITFIELD}`).first().click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(1200);
-    // A boy's page opens on his Journey (3 Dec 2026); the radar is on Overview.
-    await at("profile-tab-overview").first().click({ timeout: 4000 }).catch(() => {});
-    await P.waitForTimeout(600);
-    const prof = at("profile-skills-radar");
-    ok("his Profiles page draws the Overall radar", await prof.count() === 1 && await prof.locator('[data-testid="overall-radar-chart"]').count() === 1);
-    ok("...with the same overall again", await at("profile-overall-radar").getAttribute("data-overall").catch(() => null) === String(want?.overall));
+    const prof = at("profile-radar");
+    await prof.waitFor({ timeout: 15000 }).catch(() => {});
+    ok("his Profiles page draws his ratings as a shape", await prof.count() === 1 && await prof.locator('[data-testid="profile-skills-shape"]').count() === 1);
+    ok("...with the same overall again", (await said(prof)).includes(`${want?.overall} of 20`), await said(prof));
     await prof.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
     {
       const fl = await myFloors();
@@ -990,10 +988,9 @@ try {
     await shot(P, "profiles-overall");
     await at(`roster-player-${PILLAY_ID}`).first().click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(1000);
-    await at("profile-tab-overview").first().click({ timeout: 4000 }).catch(() => {});
-    await P.waitForTimeout(600);
+    await at("player-page-skills-read-state").waitFor({ timeout: 15000 }).catch(() => {});
     ok("...and a boy with no assessment is 'Not assessed yet' there too",
-       /Not assessed yet/.test(await said(at("profile-skills-read-state"))) && await P.locator('[data-testid="overall-radar-chart"]').count() === 0);
+       /Not assessed yet/.test(await said(at("player-page-skills-read-state"))) && await at("profile-radar").count() === 0);
     ok("no scoping refusals or page errors", C.refusals.length === 0 && C.errors.length === 0, C.errors.join(" | ").slice(0, 300));
     await C.ctx.close();
     await owner.query(`delete from player_skill where player_id = $1 and note = 'overall-radar walk'`, [CELE]).catch(() => {});
@@ -1623,8 +1620,9 @@ try {
     const row = c.page.locator('button:has-text("James Whitfield")').first();
     ok("the coach's roster lists the boy", await row.count() === 1);
     await row.click({ timeout: 8000 }); await c.page.waitForTimeout(2000);
-    const card = c.page.locator('[data-testid="recognition-card"]');
-    ok("the coach sees the recognition card", await card.count() === 1);
+    const card = c.page.locator('[data-testid="passport-honours"]');
+    await card.waitFor({ timeout: 15000 }).catch(() => {});
+    ok("the coach sees his honours and caps, once", await card.count() === 1 && await c.page.locator('[data-testid="recognition-card"]').count() === 0);
     if (await card.count() !== 1) console.log("    errors:", c.errors.join(" | ").slice(0, 300));
     const t = await card.innerText().catch(() => "");
     ok("...with his colours on it", /Full colours/.test(t));
@@ -3148,7 +3146,7 @@ try {
   // must say "—", never 0, and must not divide by them (no strike rate). It
   // says once, small, that the figures include a scorebook. Written last: it
   // adds a complete match to the school.
-  group("A boy whose only innings is a scorebook's, without balls, on his career tab");
+  group("A boy whose only innings is a scorebook's, without balls, on his page");
   {
     const owner = new pg.Pool({ connectionString: ownerUrl() });
     try {
@@ -3162,21 +3160,22 @@ try {
       ok("the profiles screen opens", await nav(c.page, /Profiles/));
       await c.page.locator(`[data-testid="roster-player-${PILLAY}"]`).first().click({ timeout: 4000 }).catch(() => {});
       await c.page.waitForTimeout(800);
-      await c.page.locator("button", { hasText: /^career$/i }).first().click({ timeout: 4000 }).catch(() => {});
+      await c.page.locator('[data-testid="profile-full"]').waitFor({ timeout: 15000 }).catch(() => {});
       await afterReads(c.page, 1400);
-      const fig = async (k) => (await c.page.locator(`[data-testid="career-${k}"]`).first().innerText({ timeout: 3000 }).catch(() => null))?.trim() ?? null;
+      const fig = async (k) => (await c.page.locator(`[data-testid="profile-full-batting"] [data-figure="${k}"]`).first().innerText({ timeout: 3000 }).catch(() => null))?.trim() ?? null;
       // Kameel, 16 Nov: "Show the average with its innings and dismissals, and 'balls not recorded'".
       ok("his 34 runs are counted: an average of 34 over his one dismissal, with its counts and the note",
-         await fig("batting-avg") === "34.00 · 1 inns, 1 out · balls not recorded", await fig("batting-avg"));
-      ok("balls faced is an em dash, not 0", await fig("balls-faced") === "—");
-      ok("fours and sixes are em dashes, not 0", await fig("fours") === "—" && await fig("sixes") === "—");
-      ok("the strike rate is not drawn either: no ball is recorded to divide by", await fig("strike-rate") === "balls not recorded");
-      const note = await c.page.locator('[data-testid="career-book-note"]').first().innerText({ timeout: 3000 }).catch(() => "");
-      ok("one short note says the figures include a scorebook, and balls are not recorded", /Includes 1 innings from a scorebook; balls not recorded in 1/.test(note));
+         await fig("Average") === "34.00 · 1 inns, 1 out · balls not recorded", await fig("Average"));
+      ok("balls faced says it is not recorded, not 0", await fig("Balls faced") === "not recorded");
+      ok("fours and sixes say so too, not 0", await fig("Fours") === "not recorded" && await fig("Sixes") === "not recorded");
+      ok("the strike rate is not drawn either: no ball is recorded to divide by", /not recorded/.test(await fig("Strike rate") ?? "") && !/\d/.test(await fig("Strike rate") ?? ""));
+      await c.page.locator('[data-testid="passport-board"] summary').first().click({ timeout: 4000 }).catch(() => {});
+      const note = await c.page.locator('[data-testid="passport-basis"]').first().innerText({ timeout: 3000 }).catch(() => "");
+      ok("one short note says the figures include a scorebook, and balls are not recorded", /1 of 1 innings came from a scorebook; for 1 of them the balls were not recorded/.test(note), note);
       await c.page.locator('[data-testid="passport-card-open"]').first().click({ timeout: 15000 }).catch(() => {});
       const passport = await c.page.locator('[data-testid="passport-card"]').first().innerText({ timeout: 3000 }).catch(() => "");
       ok("the passport's career line is sourced to the match record", /the match record/.test(passport) && !/the ball log/.test(passport));
-      ok("no console errors on the career tab", c.errors.length === 0);
+      ok("no console errors on his page", c.errors.length === 0);
       await c.ctx.close();
     } finally { await owner.end().catch(() => {}); }
   }
