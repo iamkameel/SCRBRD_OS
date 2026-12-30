@@ -71,7 +71,7 @@ const say = (table) => (/** @type {string | null | undefined} */ code) =>
 /** training_session.session_type (db/08). */
 export const SESSION_TYPES = Object.freeze({
   technical: "Technical", skills: "Skills", batting: "Batting", bowling: "Bowling",
-  fielding: "Fielding", fitness: "Fitness", "match-prep": "Match preparation",
+  fielding: "Fielding", fitness: "Fitness", "match-prep": "Match prep",
 });
 /** competition.comp_type (db/127). */
 export const COMPETITION_TYPES = Object.freeze({ league: "League", knockout: "Knockout cup", festival: "Festival" });
