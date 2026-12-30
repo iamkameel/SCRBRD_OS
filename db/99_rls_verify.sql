@@ -78006,7 +78006,7 @@ $m130$;
   BEGIN
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do('DELETE FROM second_step_switch');
-    PERFORM _v212_do('UPDATE feature_flag SET enabled = true, reason = ''Verify 230: '' || gen_random_uuid() WHERE NOT enabled AND key IN (''check_book'', ''lift_club'', ''officials'', ''injuries'')');
+    PERFORM _v212_do('UPDATE feature_flag SET enabled = true, reason = ''Verify 230: '' || gen_random_uuid() WHERE NOT enabled AND key IN (''check_book'', ''lift_club'', ''officials'', ''injuries'', ''broadcast'')');
     PERFORM _v212_do($q$INSERT INTO school (code, name, kind, province) VALUES ('v212-dsa', 'V251 Home', 'school', 'V251 Province'), ('v212-dsb', 'V251 Away', 'school', 'V251 Province'), ('v212-dsu', 'V251 Union', 'union', 'V251 Province')$q$);
     sch := _v212_school('dsa'); oth := _v212_school('dsb'); uni := _v212_school('dsu');
     PERFORM _v212_role('dsdso', 'dso', sch), _v212_role('dsuni', 'dso', uni), _v212_role('dsprin', 'principal', sch), _v212_role('dsoff', 'schooladmin', sch), _v212_role('dsdir', 'directorofsport', sch),
@@ -78037,6 +78037,7 @@ $m130$;
     PERFORM _v251_pen(mlive, 'dsman'), _v251_pen(maway, 'dsman');
     PERFORM _v212_do(format('INSERT INTO match_away_pen (match_id, school_id, away_school_id, holder_id) VALUES (%L, %L, %L, %L)', maway, oth, sch, _v212_id('dsman')));
     PERFORM _v212_do(format($q$INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (%L, %L, %L, 'home', 'v212-device')$q$, m2, sch, _v212_id('dsman')));
+    PERFORM _v212_do(format('INSERT INTO match_broadcast (match_id, school_id, published) VALUES (%L, %L, true)', m1, sch)); PERFORM _assert(_v212_sql(format('SELECT to_jsonb(b)::text FROM broadcast_state(%L) b', m1)) ~ 'Dsman', '§230 (before): the screen at the ground doesn''t name its umpire');
     -- First-aider at one today; and a number the school holds for him, and for its other driver under his name alone.
     mfa := _v251_match(sch, '1XI', 'V251 Today, first aid', '-1 hour', 'live');
     PERFORM _assert(_v239_page('dsdso', sch, true, p_day => now() - interval '1 hour') = 'done' AND _v239_on('dsdir', mfa, sch, 'dsman', '-10 300') = 'done', '§230 (before): he isn''t down as first-aider');
@@ -78067,6 +78068,9 @@ $m130$;
       '§230 (before): he holds no more than a parent does, so this proves nothing');
     PERFORM _v212_in('dsman');
     PERFORM _assert(EXISTS (SELECT 1 FROM my_match_duties()) AND EXISTS (SELECT 1 FROM trip x WHERE x.id = trip1) AND EXISTS (SELECT 1 FROM news_post p WHERE p.id = post) AND scoring_away_pen_mine(maway) AND trip_driver_now(trip1) = app_user_id() AND (SELECT count(*) FROM lift_offer) = 2 AND _v212_sql(format('SELECT team_invite_state(%L)', inv)) = 'live', format('§230 (before): the doors were shut already: duty %s bus %s post %s pen %s driver %s link %s', (SELECT count(*) FROM my_match_duties()), (SELECT count(*) FROM trip x WHERE x.id = trip1), (SELECT count(*) FROM news_post p WHERE p.id = post), scoring_away_pen_mine(maway), trip_driver_now(trip1), _v212_sql(format('SELECT team_invite_state(%L)', inv))));
+    -- He umpires at the other school too, on this one's side being there.
+    PERFORM _v212_role('dsman', 'official', oth), _v251_duty(maway, 'umpire', 'dsman'); was := _v251_can('dsman', oth, ARRAY[boy]);
+    PERFORM _assert(_v212_sql(format('SELECT match_umpire_is(%L, %L) AND check_book_umpire_is(%L, %L)', maway, _v212_id('dsman'), maway, _v212_id('dsman'))) = 'true', '§230 (before): he isn''t umpire at the other school');
     c := _v213_raise(sch, 'adult', _v212_id('dsman'), 'dsmum'); c2 := _v213_raise(sch, 'adult', _v212_id('dsdriv'), 'dsmum');
     PERFORM _assert(_v212_sql(format('SELECT tenant_id FROM safeguarding_concern WHERE id = %L', c2))::uuid = sch, '§230 (before): a concern about a driver isn''t the school''s');
     -- He runs sport and the office as well, so it is told upward too, and stays with the school's officer.
@@ -78097,9 +78101,9 @@ $m130$;
     PERFORM _assert(_v251_stop('dsdso', _v212_id('dsman'), sch, c) = 'already_stopped', '§230 (stop): stopped twice');
     PERFORM _assert(_v251_can('dsman', sch, ARRAY[boy, mate]) = mum, '§230 (stop): he may do other than the boy''s mother may: ' || coalesce((SELECT string_agg(x, ', ') FROM (SELECT unnest(string_to_array(_v251_can('dsman', sch, ARRAY[boy, mate]), E'\n')) EXCEPT SELECT unnest(string_to_array(mum, E'\n'))) y(x)), 'less'));
     PERFORM _assert(_v251_can('dsman', oth, ARRAY[boy]) = was, '§230 (stop): the other school he works at was touched');
-    PERFORM _v212_role('dsmum', 'coach', oth);                          -- What the other school gives him, given her: then the two read alike.
+    PERFORM _v212_role('dsmum', 'coach', oth), _v212_role('dsmum', 'official', oth);                          -- What the other school gives him, given her: then the two read alike.
     PERFORM _assert(_v251_reads('dsman') = _v251_reads('dsmum'), format('§230 (stop): he reads %s; the boy''s mother reads %s', _v251_reads('dsman'), _v251_reads('dsmum')));
-    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''coach''', _v212_id('dsmum')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role IN (''coach'', ''official'')', _v212_id('dsmum')));
     PERFORM _v212_in('dsman');
     PERFORM _assert(NOT app_can('medical.status.read', sch, '1XI', mate, NULL) AND app_can('player.profile.read', sch, 'U15A', boy, NULL) AND EXISTS (SELECT 1 FROM player_masked p WHERE p.id = boy) AND NOT EXISTS (SELECT 1 FROM player_masked p WHERE p.id = mate), '§230 (stop): his own boy, or another''s');
     -- (bus) It left with him at the wheel: transport can still reach him and marks it in, and he is told only then.
@@ -78157,6 +78161,8 @@ $m130$;
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM match_check_book WHERE match_id = %L AND closed_at IS NULL', m2)) = '0', '§230 (gaps): his second book stands open');
     PERFORM _v212_in('dsdir');
     PERFORM _assert(match_officials_sheet(m1)::text !~ 'Dsman' AND NOT EXISTS (SELECT 1 FROM match_official o WHERE o.match_id = m1), '§230 (gaps): the sheet still names him');
+    PERFORM _assert((SELECT s.line FROM match_scorers(m1) s) = 'none_yet', '§230 (gaps): the coach''s day says a scorer is on record: ' || coalesce((SELECT s.line FROM match_scorers(m1) s), 'nothing'));
+    PERFORM _assert(_v212_sql(format('SELECT to_jsonb(b)::text FROM broadcast_state(%L) b', m1)) !~ 'Dsman', '§230 (gaps): the screen at the ground still names him');
     PERFORM _assert(_v212_sql(format('SELECT string_agg(to_jsonb(x)::text, '' '') FROM ask_fixture(now()) x WHERE to_jsonb(x)::text ~ %L', m1)) IS NOT NULL, '§230 (gaps): SCRBRD doesn''t ask for somebody');
     PERFORM _v212_in('dsbus'); PERFORM _assert(trip_driver_name(trip1) IS NULL AND trip_driver_now(trip1) IS NULL, '§230 (gaps): the bus still shows him');
 
@@ -78195,6 +78201,7 @@ $m130$;
     PERFORM _assert(_v251_try(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (%L, %L, ''umpire'', ''V251'', %L)', maway, oth, _v212_id('dsman'))) LIKE 'refused: %', '§230 (match): the other school put him on it');
     PERFORM _v212_in('dsman');
     PERFORM _assert(app_can('scoring.start', oth, 'U15A', NULL, maway) AND (SELECT x.reason FROM scoring_claim(maway, 'v212-device') x) = 'no_capability' AND NOT scoring_pen_can('scoring.edit', maway), '§230 (match): the pen at the other school');
+    PERFORM _assert(_v212_sql(format('SELECT match_umpire_is(%L, %L) OR check_book_umpire_is(%L, %L) OR check_book_umpired(%L)', maway, _v212_id('dsman'), maway, _v212_id('dsman'), maway)) = 'false', '§230 (match): he settles its books as its umpire');
     -- Nor handed to him, a second book, the toss, a review, or a report on a player.
     PERFORM _assert((SELECT x.reason FROM scoring_claim_handover(maway, 'v212-device', '000000') x) = 'no_capability' AND (SELECT x.reason FROM scoring_verify_takeover(maway, 'v212-device', 0, 0, 0) x) = 'no_capability' AND check_book_side_of(maway) IS NULL, '§230 (match): the pen was handed to him, or a second book opened');
     FOREACH k IN ARRAY ARRAY['dsman', 'dsscorb'] LOOP

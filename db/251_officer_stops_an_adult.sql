@@ -412,6 +412,8 @@ BEGIN
     ('ask_fixture(timestamptz)', 't.school_id = e.school_id AND t.cancelled_at IS NULL', 't.school_id = e.school_id AND t.cancelled_at IS NULL AND NOT safeguarding_stops(t.driver_id, t.school_id, ''driver'')'),
     ('ask_words(text,text,integer,date,timestamptz,text)', 'and no transport is on record.', 'and no transport is on record, or nobody is down to drive it.'),
     ('match_officials_sheet(uuid)', 'WHERE o.match_id = m.id AND NOT o.withdrawn', 'WHERE o.match_id = m.id AND NOT o.withdrawn AND NOT stopped_at_match(o.person_id, o.match_id)'),
+    ('match_scorers(uuid)', 'o.duty = ''scorer'' AND NOT o.withdrawn', 'o.duty = ''scorer'' AND NOT o.withdrawn AND NOT stopped_at_match(o.person_id, o.match_id)'),
+    ('broadcast_state(uuid)', 'o.match_id = m.id AND NOT o.withdrawn AND o.duty IN (''umpire'',''third_umpire'')', 'o.match_id = m.id AND NOT o.withdrawn AND NOT stopped_at_match(o.person_id, o.match_id) AND o.duty IN (''umpire'',''third_umpire'')'),
     ('match_official_add(uuid,text,text,uuid,text)', 'IF v_person = app_user_id() THEN', 'IF stopped_at_match(v_person, m.id) THEN RETURN QUERY SELECT false, CASE WHEN safeguarding_stops(v_person, m.school_id, NULL) THEN stop_said(m.school_id, ''no_such_official'') ELSE ''not_on_this_match'' END, NULL::uuid, false; RETURN; END IF;
   IF v_person = app_user_id() THEN'),
     ('trip_driver_name(uuid)', 'WHERE t.id = p_trip AND app_user_id() IS NOT NULL', 'WHERE t.id = p_trip AND trip_driver_now(t.id) IS NOT NULL AND app_user_id() IS NOT NULL'),
@@ -470,6 +472,9 @@ BEGIN
     ('scoring_claim_handover(uuid,text,text)', 'IF NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match) THEN', 'IF i_am_stopped_at(p_match) OR NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match) THEN'),
     ('scoring_verify_takeover(uuid,text,integer,integer,integer)', 'IF NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)', 'IF i_am_stopped_at(p_match) OR NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)'),
     ('check_book_side_of(uuid)', 'WHEN app_user_id() IS NULL OR app_pad_scoped() THEN NULL', 'WHEN app_user_id() IS NULL OR app_pad_scoped() OR i_am_stopped_at(p_match) THEN NULL'),
+    -- Nor does he settle the books or hold the result as its umpire, by whichever school's or union's appointment.
+    ('match_umpire_is(uuid,uuid)', 'SELECT p_user IS NOT NULL AND p_match IS NOT NULL AND EXISTS (', 'SELECT p_user IS NOT NULL AND p_match IS NOT NULL AND NOT stopped_at_match(p_user, p_match) AND EXISTS ('),
+    ('check_book_umpire_is(uuid,uuid)', 'SELECT p_user IS NOT NULL AND CASE', 'SELECT p_user IS NOT NULL AND NOT stopped_at_match(p_user, p_match) AND CASE'),
     ('scoring_pen_can(text,uuid)', '  SELECT ', '  SELECT NOT i_am_stopped_at(p_match) AND '),
     ('scoring_away_pen_mine(uuid)', 'SELECT app_user_id() IS NOT NULL', 'SELECT app_user_id() IS NOT NULL AND NOT i_am_stopped_at(p_match)'),
     ('scoring_away_pen_may(uuid)', 'SELECT app_user_id() IS NOT NULL AND NOT app_pad_scoped()', 'SELECT app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND NOT i_am_stopped_at(p_match)'),
@@ -719,7 +724,7 @@ CREATE OR REPLACE FUNCTION safeguarding_stop_person(p_person uuid, p_school uuid
                  WHERE a.person_id = u.id AND a.school_id = p_school AND a.active AND a.fixture_id IS NULL AND a.role NOT IN ('guardian', 'selfaccess', 'player')
                    AND (a.valid_until IS NULL OR a.valid_until > sa_today()) AND (a.expires_at IS NULL OR a.expires_at > now())) w), '[]'),
     'duties', (SELECT count(*) FROM match_official o JOIN match m ON m.id = o.match_id
-                WHERE o.person_id = u.id AND o.school_id = p_school AND NOT o.withdrawn AND (m.status = 'live' OR (m.status = 'scheduled' AND sa_date(m.starts_at) >= sa_today())))
+                WHERE o.person_id = u.id AND p_school IN (m.school_id, m.away_school_id) AND NOT o.withdrawn AND (m.status = 'live' OR (m.status = 'scheduled' AND sa_date(m.starts_at) >= sa_today())))
             + (SELECT count(*) FROM match_first_aider l WHERE l.person_id = u.id AND l.school_id = p_school AND l.taken_off_at IS NULL AND l.for_day >= sa_today()),
     'trips', (SELECT count(*) FROM trip t JOIN match m ON m.id = t.match_id
                WHERE t.driver_id = u.id AND t.school_id = p_school AND t.cancelled_at IS NULL AND t.arrived_at IS NULL AND sa_date(coalesce(t.depart_at, m.starts_at)) >= sa_today()),
