@@ -26,7 +26,7 @@ import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
 import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
-import { heldTeams, holdsAsHeld, holdsForPlayer } from "../lib/held.js";
+import { heldTeams, holdsAsHeld, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
@@ -41,6 +41,7 @@ import { ColoursPanel } from "./colours.jsx";
 const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 // Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
+const LookupDoor = lazy(() => import("./profiles/lookup.jsx").then((m) => ({ default: m.LookupDoor })));
 import { clearAnswers, peekAnswers } from "../lib/cockpitNav.js";
 import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
@@ -296,7 +297,13 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // The boy's panel, opened from his row and drawn under it (until slice 24 gives him a page).
   // The demo's boys carry an age; a boy on record carries his date of birth, where the reader may read it.
   const age = selected?.age ?? ageOn(selected?.born);
-  const panel = selected ? (
+  // A boy of another side of the coach's school (db/250): who he is, and the one door to his figures and ratings.
+  const lookup = selected && onlyLooksUp(selected) ? (
+    <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading…"}} compact/>}>
+      <LookupDoor player={selected} onOpen={onOpenPlayer ? ()=>onOpenPlayer(selected.id) : null} onClose={()=>setSelectedId(null)}/>
+    </Suspense>
+  ) : null;
+  const panel = lookup ?? (selected ? (
           <Card sx={{padding:"16px"}} data-testid="squad-panel">
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:"14px"}}>
               <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
@@ -385,7 +392,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               );
             })()}
           </Card>
-  ) : null;
+  ) : null);
 
   // ── Slice 20: the side first, then its next fixture's answers, then the boys ──
   // The sides he holds lead the switch; the others are under "Other sides" (Q16).
@@ -475,7 +482,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const deskAside = (
     <div id="squad-desk-panel" data-testid="squad-desk-panel" style={{position:"sticky",top:T.space.lg,alignSelf:"start",minWidth:0,
       maxHeight:`calc(100vh - 2 * ${T.space.lg})`,overflowY:"auto",overscrollBehavior:"contain"}}>
-      {selected ? (
+      {lookup ?? (selected ? (
         <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
           <PlayerPage key={selected.id} player={selected} role={role} form="panel"
             skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsForPlayer(role,"player.development.read",selected.id)} onRetrySkills={retryRoster}
@@ -488,7 +495,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
       ) : team&&!sideEmpty&&(
         <p data-testid="squad-desk-none" style={{...T.role.body,fontSize:"14px",color:T.content.secondary,margin:0,padding:T.space.lg,
           border:`1px dashed ${T.line.normal}`,borderRadius:T.radius.lg}}>Choose a boy to see his page here.</p>
-      )}
+      ))}
     </div>
   );
 

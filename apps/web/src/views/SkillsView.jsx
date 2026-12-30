@@ -3,7 +3,7 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { useMedia } from "../ui/useMedia.js";
-import { heldRoles, holdsAsHeld, holdsForPlayer, ownRecordsOf } from "../lib/held.js";
+import { heldRoles, holdsAsHeld, holdsForPlayer, onlyLooksUp, ownRecordsOf } from "../lib/held.js";
 import { PLAYING_ROLES, showsRankings } from "../lib/seasonAwards.js";
 import { D, T } from "../design/tokens.js";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -212,7 +212,9 @@ function SkillsView({ role, child = null, onNav = null }) {
   // Presentation only: every read below is authorised again by the server.
   const skillsAnswered = !signedIn() || (skillsRead.live && !skillsRead.disabled);
   const { readable, assessed, listed } = skillsList(PLAYERS, SKILLS_MATRIX,
-    (id) => holdsForPlayer(role, "player.development.read", id) && (!child || id === child.id), skillsAnswered);
+    // Nor a boy a coach only looks up (db/250): this screen's reads do not answer for him, and "Not assessed yet"
+    // would be untrue. His ratings are on his own page.
+    (id) => holdsForPlayer(role, "player.development.read", id) && (!child || id === child.id) && !onlyLooksUp(PLAYERS.find((p) => p.id === id)), skillsAnswered);
   // Players with no assessment are listed too, after the assessed ones, and
   // say so: a coach looking for who still has to be assessed would otherwise
   // have to know to look for people who are not on the screen. Only once the

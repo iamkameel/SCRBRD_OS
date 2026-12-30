@@ -13,7 +13,7 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsForPlayer, ownRecordsOf } from "../lib/held.js";
+import { holdsForPlayer, onlyLooksUp, ownRecordsOf } from "../lib/held.js";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -659,7 +659,10 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
               "Recorded." note and anything typed into the account. It holds
               no hooks, so calling it keeps its children (ConductTab, the
               cards below it) mounted, with their state. */}
-          {selId&&selPlayer&&PlayerProfile({p:selPlayer})}
+          {selId&&selPlayer&&(onlyLooksUp(selPlayer)
+            // A coach of another side at his school: his figures and his ratings, and nothing else (db/250).
+            ? <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}><LookupPage key={selPlayer.id} player={selPlayer} role={role}/></Suspense>
+            : PlayerProfile({p:selPlayer}))}
           {selId&&selCoach&&!selPlayer&&(
             <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading the coach's profile…"}} compact/>}>
               <CoachProfileView key={selCoach.id} c={selCoach} players={PLAYERS} training={TRAINING_SESSIONS} seesFitness={seesFitness}
@@ -871,6 +874,8 @@ const StaffProfileView = lazy(() => import("./profiles/staff.jsx"));
 const SchoolsArea = lazy(() => import("./profiles/school.jsx"));
 // A player's page (slice 24c): its own chunk, which Squad at a desk takes as its panel (Stitch slice 28).
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
+// A boy a coach of another side looked up (db/250).
+const LookupPage = lazy(() => import("./profiles/lookup.jsx"));
 function PassportConsentPart({ player, role }) {
   const [open, setOpen] = useState(false);
   return (
