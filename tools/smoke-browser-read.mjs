@@ -2186,6 +2186,60 @@ try {
     await page.locator(`[data-testid="join-kind-${kind}"]`).click({ timeout: 4000 });
   };
 
+  // What every match must know: a boy's hand is put right later, on a phone, by whoever manages his profile.
+  group("The office puts a boy's hand and arm right, on her phone (390, then 320 light)");
+  {
+    const SHOTS = process.env.BROWSER_READ_SHOTS;
+    const tok = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "sarah@example.invalid", deviceId: "browser-read" }) })).json()).token;
+    const him = async () => (await (await fetch(`${API}/api/read/players`, { headers: { authorization: `Bearer ${tok}` } })).json())
+      .rows.find((r) => r.full_name === "Themba Smoke Mokoena");
+    ok("his hand and arm are not known", (await him())?.batting_style === null && (await him())?.bowling_arm === null);
+    for (const [at, opts, hand] of /** @type {[string, any, string][]} */ ([
+      ["390-dark", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: "dark" }, "Left"],
+      ["320-light", { viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true, colorScheme: "light" }, "Right"]])) {
+      const c = await open(opts);
+      await signIn(c.page, /Registrar|School Admin|registrar@example\.invalid/);
+      const tid = (id) => c.page.locator(`[data-testid="${id}"]`);
+      await nav(c.page, "Squad"); await afterReads(c.page, 1000);
+      if (SHOTS) {
+        await tid("squad-add").click({ timeout: 6000 });
+        await tid("add-player-hand").scrollIntoViewIfNeeded();
+        await c.page.screenshot({ path: `${SHOTS}/add-boy-${at}.png` });
+        await c.page.keyboard.press("Escape");
+      }
+      await c.page.locator("button", { hasText: "Themba Smoke Mokoena" }).first().click({ timeout: 6000 });
+      await c.page.locator('[data-testid="player-edit-profile"]').first().click({ timeout: 6000 });
+      await tid("edit-hand-bats").waitFor({ timeout: 8000 });
+      await tid("edit-hand-bats").getByRole("radio", { name: hand }).click({ timeout: 4000 });
+      await tid("edit-hand-bowls").getByRole("radio", { name: "Right arm" }).click({ timeout: 4000 });
+      await tid("edit-hand-bowls").getByRole("radio", { name: "Spin" }).click({ timeout: 4000 });
+      const f = await floors(c.page);
+      ok(`at ${at}: nothing under 12px, nothing tapped under 44px`, f.small.length === 0 && f.tiny.length === 0, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
+      if (SHOTS) { await tid("edit-style").scrollIntoViewIfNeeded(); await c.page.screenshot({ path: `${SHOTS}/edit-hand-${at}.png` }); }
+      await tid("edit-style-save").click({ timeout: 4000 });
+      await tid("edit-style").getByRole("status").waitFor({ timeout: 8000 }).catch(() => {});
+      const p = await him();
+      ok(`at ${at}: saved, and on his record`, p?.batting_style === hand[0] && p?.bowling_arm === "R" && p?.bowling_style === "S", JSON.stringify([p?.batting_style, p?.bowling_arm, p?.bowling_style]));
+      ok(`at ${at}: no console errors`, c.errors.length === 0, c.errors.join(" | "));
+      await c.ctx.close();
+      if (SHOTS) {
+        const d = await open(opts);
+        await signIn(d.page, /sarah@example\.invalid|Director/);
+        await nav(d.page, "Matches"); await afterReads(d.page, 1000);
+        await d.page.locator("button", { hasText: /Arrange a fixture/ }).first().click({ timeout: 6000 });
+        const ground = d.page.locator('[data-testid="fixture-ground"]');
+        await ground.waitFor({ timeout: 8000 });
+        await d.page.locator('[data-testid="fixture-submit"]').click({ timeout: 4000 });
+        await d.page.locator('[data-testid="fixture-refused"]').scrollIntoViewIfNeeded();
+        await d.page.screenshot({ path: `${SHOTS}/fixture-missing-${at}.png` });
+        await ground.scrollIntoViewIfNeeded();
+        await d.page.screenshot({ path: `${SHOTS}/fixture-ground-${at}.png` });
+        await d.ctx.close();
+      }
+    }
+  }
+
   group("The sign-in screen has one door: no role-tile sign-up");
   {
     const s = await open();
