@@ -954,6 +954,21 @@ mode's one-tap WIDE takes no runs and no wicket, as before. `replay.test.mjs` gr
   left to come in with an end empty, which is all out. Until the innings is confirmed.
 - **The public page never says who was absent.** db/218 does not select it.
 
+## Nobody keeps wicket and bowls at once (Kameel, 30 Dec 2026; db/259)
+
+"If a wicket keeper decides to bowl, then his wicketkeeper status must be attributed to the other player who's taking
+over as a keeper."
+
+- **From a `bowler` event naming the present keeper there is no keeper** until a `keeper` event names another, and
+  nobody is credited as one: the fold (replay.mjs `keeperBowls()`), db/259's `keeper_spells()` and the door alike, for
+  a log from an old phone and one stored long ago.
+- **A `keeper` event naming the bowler on is not taken** in his over (`keeper_is_bowling`); whoever has the gloves
+  keeps them. Between overs nobody is on, so he may have them again.
+- **An innings kept** is one in which he had the gloves for a ball, not one he was named in and changed.
+- **A stumping that names the man who bowled it** (an old phone's) stands, and is credited to nobody. It is not refused.
+- **The pad asks** (scorer/gloves.js): *Who's keeping now?* as the keeper is picked to bowl, and with each new bowler
+  until somebody is named; *Back behind the stumps?* once, when another bowler has his end. Nothing waits for an answer.
+
 ## Who fielded the wicket, and a no-ball's four all run (RECOGNITION R12, db/150)
 
 Kameel approved slice R12 on 11 Nov 2026 ("Yes, after the pad fixes").

@@ -2563,8 +2563,6 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     if(g.ask.kind==="back")spellsSaid.current.add(g.ask.spell);
     emit(on,...(id!=null&&id!==g.bowlerId?[keeperEvent({keeper:id})]:[]));
   };
-  const gloves=modalCtx?.gloves?{ask:modalCtx.gloves.ask,bowlerName:nameHere(modalCtx.gloves.bowlerId),rows:glovesRows(modalCtx.gloves.bowlerId),
-    others:[...(inn?.bowlers??[]),{id:modalCtx.gloves.bowlerId,name:nameHere(modalCtx.gloves.bowlerId)}],on:modalCtx.gloves.bowlerId,onKeeper:sayGloves,onOther:()=>setModalCtx(({gloves:_,...c})=>c)}:null;
   // The bowler sheet asks the question the server asks when the event
   // arrives — lawsRefusal() over the same two arrays this screen already
   // folds — so a bowler it offers is one the server will take. It used to
@@ -2839,6 +2837,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const typedAt=(end)=>{const e=fixtureEnd(end);return mayType(e&&sideSource?sideSource[e]:null);};
   const battingTyped=typedAt("batting"),bowlingTyped=typedAt("bowling");
   const fieldingTwelfth=(()=>{const e=fixtureEnd("bowling");return !bowlingTyped&&e?(sideSource?.twelfth?.[e]??null):null;})();
+  const gloves=modalCtx?.gloves?{ask:modalCtx.gloves.ask,bowlerName:nameHere(modalCtx.gloves.bowlerId),rows:glovesRows(modalCtx.gloves.bowlerId),
+    others:[...(inn?.bowlers??[]),{id:modalCtx.gloves.bowlerId,name:nameHere(modalCtx.gloves.bowlerId)}],on:modalCtx.gloves.bowlerId,onKeeper:sayGloves,onOther:()=>setModalCtx(({gloves:_,...c})=>c)}:null;
 
   /* ── Modal router ── */
   const renderModal=()=>{

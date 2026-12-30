@@ -146,6 +146,7 @@ try {
   };
 
   group("The innings opens: Cele keeps, and another opens the bowling");
+  if (await tid("scoring-blocked-fix").count()) await tap("scoring-blocked-fix");
   await batter(); await batter();
   await tap("keeper-open");
   await page.locator(`[data-testid="keeper-choice"][data-id="${CELE}"]`).click({ timeout: 6000 });
@@ -255,6 +256,7 @@ try {
   ok("no error on any page", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, /** @type {any} */ (e).stack);
+  if (SHOTS) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: join(SHOTS, "stopped-here.png") }).catch(() => {});
 } finally {
   await browser.close(); web.close(); api.kill(); await pool.end();
 }
