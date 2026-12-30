@@ -115,6 +115,7 @@ export function recordWords(l, day) {
  * rate as the board does (lib/figureWords.js rateWords: two places, the floor's words under 30 balls, a reason where
  * there is none). A count some innings did not record says "at least"; one no innings recorded says so.
  */
+const some = (/** @type {[string, string][]} */ rows) => rows.filter(([, v]) => v !== "0");
 const least = (/** @type {number | null} */ n, /** @type {boolean} */ some) => (n == null ? "not recorded" : some ? `at least ${n}` : String(n));
 /** @param {any} c  the career row  @param {any[]} seasons  @param {(kind: string, row: any) => { label: string, text: string, why?: string | null }} rate */
 export function careerInFull(c, seasons, rate) {
@@ -126,10 +127,11 @@ export function careerInFull(c, seasons, rate) {
     { title: "Batting", rows: [["Innings", String(c.innings)], ["Runs", String(c.runs)], ["Balls faced", least(c.ballsFaced, c.inningsWithoutBalls > 0)], ["Times out", String(c.dismissals)], r("avg"), r("sr"),
       ["Fours", least(c.fours, c.inningsWithoutBoundaries > 0)], ["Sixes", least(c.sixes, c.inningsWithoutBoundaries > 0)]] },
     ...(c.ballsBowled > 0 || c.wkts > 0 ? [{ title: "Bowling", rows: [["Wickets", String(c.wkts)], ["Balls bowled", String(c.ballsBowled)], ["Runs conceded", String(c.runsConceded)], r("bowlAvg"), r("econ"),
-      ["Wides", least(c.wides, c.bowlingWithoutExtras > 0)], ["No-balls", least(c.noBalls, c.bowlingWithoutExtras > 0)]] }] : []),
-    { title: "In the field", rows: [["Catches", String(add("catches"))], ["Run outs", String(add("runOuts"))],
-      ...(kept > 0 ? [["Innings kept wicket", String(kept)], ["Catches keeping wicket", String(add("keepingCatches"))], ["Stumpings", String(add("stumpings"))]] : [])] },
-  ];
+      ...some([["Wides", least(c.wides, c.bowlingWithoutExtras > 0)], ["No-balls", least(c.noBalls, c.bowlingWithoutExtras > 0)]])] }] : []),
+    // Nought in the field says nothing of him: the log names a catcher only where somebody recorded one.
+    { title: "In the field", rows: some([["Catches", String(add("catches"))], ["Run outs", String(add("runOuts"))],
+      ["Innings kept wicket", String(kept)], ["Catches keeping wicket", String(add("keepingCatches"))], ["Stumpings", String(add("stumpings"))]]) },
+  ].filter((g) => g.rows.length);
 }
 /** Every field of the career read this page leaves off the full list, and why (apps/web/test/career-page.test.mjs holds the two to the read). */
 export const NOT_IN_FULL = Object.freeze({

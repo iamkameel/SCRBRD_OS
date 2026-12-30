@@ -270,7 +270,10 @@ try {
     ok("one wheel, in his own words", await page.locator('[data-testid="wagon-analysis-wheel"]').count() === 1 && /Where you score/i.test(await inner(page, "profile-part-wheel")) && /Where you make contact/i.test(await inner(page, "profile-part-wheel")));
     const marks = await tid(page, "passport-milestone").allInnerTexts(), marksOf = await inner(page, "profile-full");
     ok("firsts and landmarks, each once, not every fifty", marks.filter((m) => /First fifty/.test(m)).length === 1 && marks.length <= 14 && ["First hundred", "First wicket", "500 runs", "1000 runs", "Best bowling"].every((w) => marks.some((m) => m.includes(w))), marks.join(" | "));
-    ok("every career figure in one place", await tid(page, "profile-full").count() === 1 && ["Balls faced", "Bowling average", "Balls bowled", "Times out", "Fours", "Catches"].every((k) => marksOf.includes(k.toUpperCase()) || marksOf.includes(k)), marksOf);
+    ok("every career figure in one place", await tid(page, "profile-full").count() === 1 && ["Balls faced", "Bowling average", "Balls bowled", "Times out", "Fours"].every((k) => marksOf.includes(k.toUpperCase()) || marksOf.includes(k)), marksOf);
+    const full = (/** @type {string} */ k) => tid(page, "profile-full").locator(`[data-figure="${k}"]`).first().innerText();
+    ok("...its runs, average and strike rate the board's own, and no row of noughts", await full("Runs") === await inner(page, "passport-runs") && (await inner(page, "passport-avg")).includes(await full("Average")) && (await inner(page, "passport-sr")).includes(await full("Strike rate"))
+       && !(await tid(page, "profile-full").locator("dd").allInnerTexts()).includes("0"), marksOf);
     await tid(page, "passport-card-open").click();
     const conf = await inner(page, "passport-card");
     ok("each line of his record says how it is known, in plain words", /Worked out from|Confirmed by/.test(conf) && !/\b(derived|verified|asserted|seeded)\b/i.test(conf), conf);
@@ -365,7 +368,7 @@ try {
       await afterReads(page, 5000);
       ok("the boy's page for his coach has his whole career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10);
       const kinds = await inner(page, "profile-kinds");
-      ok("his coach has him against each kind of bowling, no bowler named, and the balls with no kind said", await tid(page, "kinds-row").count() >= 1 && !/Khumalo|Naidoo|Mkhize/.test(kinds) && /have no bowling kind recorded/.test(kinds), kinds);
+      ok("his coach has him against each kind of bowling, no bowler named, and the balls with no kind said", await tid(page, "kinds-row").count() === 3 && /Pace\s+None recorded/.test(kinds) && !/Khumalo|Naidoo|Mkhize/.test(kinds) && /have no bowling kind recorded/.test(kinds), kinds);
       await chart(page, "profile-kinds", "against-pace-medium-spin-dark");
       await floors(page, "profile-career", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-dark");
     }

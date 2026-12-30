@@ -86,7 +86,7 @@ function Chart({ o, size, words }) {
  * @param {{ skills: Record<string, Record<string, number>> | null | undefined, size?: number, testId?: string }} props
  *   `skills` is one player's ratings by group, as useSkills() pivots them.
  */
-function OverallRadar({ skills, size = 124, testId = "overall-radar", plain = false }) {
+function OverallRadar({ skills, size = 124, testId = "overall-radar" }) {
   const o = overallOf(skills);
   if (o.overall == null) {
     return (
@@ -107,7 +107,7 @@ function OverallRadar({ skills, size = 124, testId = "overall-radar", plain = fa
       <div style={{ flex: "1 1 200px", minWidth: "150px", maxWidth: "420px" }}>
         <Figure unit={`/ ${RUBRIC_MAX} overall`}><span data-testid={`${testId}-overall`}>{o.overall.toFixed(1)}</span></Figure>
         <div style={{ fontFamily: D.body, fontSize: "14px", color: D.textPrimary, margin: "4px 0 12px" }}>
-          {plain ? null : bandOf(o.overall)}{o.complete ? `${plain ? "The" : " · the"} mean of the four groups` : `${plain ? "From" : " · from"} ${o.rated} of 4 groups`}
+          {bandOf(o.overall)}{o.complete ? " · the mean of the four groups" : ` · from ${o.rated} of 4 groups`}
         </div>
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "12px" }}>
           {o.axes.map((a) => (
