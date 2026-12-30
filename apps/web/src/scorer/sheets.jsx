@@ -141,7 +141,7 @@ function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true,wins=false}){
         </div>
         {/* Runs off the no ball */}
         <div>
-          <Lbl sx={{marginBottom:"8px"}}>Any Runs As Well?</Lbl>
+          <Lbl sx={{marginBottom:"8px"}}>Any Runs?</Lbl>
           {wins&&<WinsOnCall kind="Nb"/>}
           <div style={{display:"flex",gap:"6px"}}>
             {(wins?[0]:[0,1,2,3,4,5,6]).map(r=>(
@@ -241,7 +241,7 @@ function WideSheet({onConfirm,onClose,edition=3,wins=false}){
           </div>
         )}
         <div>
-          <Lbl sx={{marginBottom:"8px"}}>Did They Run As Well?</Lbl>
+          <Lbl sx={{marginBottom:"8px"}}>Did They Run?</Lbl>
           {wins&&<WinsOnCall kind="Wd"/>}
           <div style={{display:"flex",gap:"6px"}}>
             {(wins?[0]:x.runs).map(r=>(

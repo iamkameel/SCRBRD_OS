@@ -553,7 +553,7 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
   useEffect(() => { try { likelyRef.current?.focus({ preventScroll: true }); } catch { /* focus is a courtesy */ } }, [kind]);
   if (!x) return null;
   const isNb = kind === "Nb";
-  const question = isNb ? "No ball: any runs as well?" : kind === "Wd" ? "Wide: did they run as well?" : `${x.label}s: how many?`;
+  const question = isNb ? "No ball: any runs?" : kind === "Wd" ? "Wide: did they run?" : `${x.label}s: how many?`;
   return (
     <div role="group" aria-label={question} data-testid="extra-panel" data-kind={kind}
       style={{ display: "grid", gap: T.space.sm, background: T.surface.canvas }}>
