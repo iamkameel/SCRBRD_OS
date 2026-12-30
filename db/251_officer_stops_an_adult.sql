@@ -11,8 +11,8 @@
 -- there. role_assignment is not touched: lifting gives back what he held.
 --
 -- WHAT IT NEVER STOPS: his own child. The roles that are only about a child or about himself
--- (guardian, selfaccess, player, enquiry) go on counting. Driving other people's children on a
--- lift is stopped. A pupil's account is refused: this is for adults.
+-- (guardian, selfaccess, player) go on counting. Driving other people's children on a lift is
+-- stopped, and so is one coach's access to another's pupil (enquiry). A pupil's account is refused: this is for adults.
 --
 -- ONE QUESTION, ONE PLACE. safeguarding_stops(person, school, role) is what the stop covers.
 -- Every body that already asks "is this assignment paused?" (duty_suspension, db/34) asks it
@@ -92,7 +92,7 @@ CREATE TRIGGER safeguarding_suspension_not_emptied BEFORE TRUNCATE ON safeguardi
 CREATE OR REPLACE FUNCTION safeguarding_stops(p_person uuid, p_school uuid, p_role text) RETURNS boolean AS $$
 BEGIN
   IF p_person IS NULL OR p_school IS NULL
-     OR p_role IN ('guardian', 'selfaccess', 'player', 'enquiry') THEN RETURN false; END IF;
+     OR p_role IN ('guardian', 'selfaccess', 'player') THEN RETURN false; END IF;
   RETURN EXISTS (SELECT 1 FROM safeguarding_suspension z
                   WHERE z.person_id = p_person AND z.school_id = p_school AND z.lifted_at IS NULL);
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -168,6 +168,29 @@ CREATE TRIGGER trip_stop_refuses_change BEFORE UPDATE OF driver_id ON trip
 DROP POLICY IF EXISTS match_official_not_stopped ON match_official;
 CREATE POLICY match_official_not_stopped ON match_official AS RESTRICTIVE FOR SELECT TO scrbrd_app
   USING (NOT safeguarding_stops(person_id, school_id, 'official'));
+-- What a policy gives a man because his own name is on the row (what he wrote, asked, sent or was to drive).
+DO $own$
+DECLARE e record; p record; v_q text; v_w text; v_n text;
+BEGIN
+  FOR e IN SELECT * FROM (VALUES
+    ('news_post', 'news_post_read_own', 'author_id', 'school_id'),
+    ('news_post', 'news_post_update', 'author_id', 'school_id'),
+    ('access_request', 'access_request_read', 'requested_by', 'school_id'),
+    ('scoring_amendment', 'scoring_amendment_read', 'requested_by', 'school_id'),
+    ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', 'school_id'),
+    ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', 'match_away_school(match_id)'),
+    ('trip', 'trip_driver_own_read', 'driver_id', 'school_id')
+  ) x(tab, pol, col, at) LOOP
+    SELECT pg_get_expr(y.polqual, y.polrelid) AS q, pg_get_expr(y.polwithcheck, y.polrelid) AS w INTO p
+      FROM pg_policy y WHERE y.polrelid = to_regclass(e.tab) AND y.polname = e.pol;
+    IF NOT FOUND OR strpos(p.q, format('(%s = app_user_id())', e.col)) = 0 THEN RAISE EXCEPTION 'db/251: %.% does not read as it did', e.tab, e.pol; END IF;
+    CONTINUE WHEN strpos(p.q, format('safeguarding_stops(%s, %s,', e.col, e.at)) > 0;   -- a second paste
+    v_n := format('(%1$s = app_user_id() AND NOT safeguarding_stops(%1$s, %2$s, NULL))', e.col, e.at);
+    v_q := replace(p.q, format('(%s = app_user_id())', e.col), v_n);
+    v_w := replace(p.w, format('(%s = app_user_id())', e.col), v_n);
+    EXECUTE format('ALTER POLICY %I ON %I USING (%s)', e.pol, e.tab, v_q) || CASE WHEN v_w IS NOT NULL THEN format(' WITH CHECK (%s)', v_w) ELSE '' END;
+  END LOOP;
+END $own$;
 -- He reads his one notice while the stop stands, whatever else he still holds.
 DROP POLICY IF EXISTS notification_work_stopped ON notification;
 CREATE POLICY notification_work_stopped ON notification FOR SELECT TO scrbrd_app
@@ -239,7 +262,31 @@ BEGIN
     ('safeguarding_route(uuid,text,uuid)', 'IF person_live_at(p_subject_person, p_school, ARRAY[''dso''])', 'IF person_live_at(p_subject_person, p_school, ARRAY[''dso'']) OR stopped_as(p_subject_person, p_school, ARRAY[''dso''])'),
     ('safeguarding_route(uuid,text,uuid)', 'ELSIF v_kind <> ''dso''', 'ELSIF v_kind <> ''dso'' AND stopped_as(p_subject_person, p_school, ARRAY[''principal'', ''directorofsport'', ''schooladmin'', ''sportsadmin'']) THEN
       v_kind := ''leadership'';
-    ELSIF v_kind <> ''dso''')
+    ELSIF v_kind <> ''dso'''),
+    -- What names him and nobody else: his own duty, trip, lift, book or post is not his while he is stopped.
+    ('first_aid_understood(uuid)', 'x.taken_off_at IS NULL AND x.understood_at IS NULL', 'x.taken_off_at IS NULL AND NOT safeguarding_stops(x.person_id, x.school_id, NULL) AND x.understood_at IS NULL'),
+    ('first_aid_notice_is_mine(uuid,uuid)', 'l.person_id = app_user_id()', 'l.person_id = app_user_id() AND NOT safeguarding_stops(l.person_id, l.school_id, NULL)'),
+    ('lift_is_driver(lift_offer)', 'o.driver_id = app_user_id()', 'o.driver_id = app_user_id() AND NOT safeguarding_stops(o.driver_id, o.school_id, NULL)'),
+    ('lift_my_offers()', 'o.driver_id = app_user_id()', 'o.driver_id = app_user_id() AND NOT safeguarding_stops(o.driver_id, o.school_id, NULL)'),
+    ('trip_driven_matches()', 't.driver_id = app_user_id()', 't.driver_id = app_user_id() AND NOT safeguarding_stops(t.driver_id, t.school_id, ''driver'')'),
+    ('second_account_waiting(uuid)', 's.holder_user_id = app_user_id()', 's.holder_user_id = app_user_id() AND NOT safeguarding_stops(s.holder_user_id, s.school_id, NULL)'),
+    ('news_public_request(uuid)', 'IF n.author_id IS DISTINCT FROM app_user_id() OR', 'IF n.author_id IS DISTINCT FROM app_user_id() OR safeguarding_stops(n.author_id, n.school_id, NULL) OR'),
+    ('news_plan_discard(uuid)', 'n.author_id IS DISTINCT FROM v_me THEN', 'n.author_id IS DISTINCT FROM v_me OR safeguarding_stops(v_me, n.school_id, NULL) THEN'),
+    -- A lift already on the road when its driver was stopped is the overseers' to settle, seat by seat.
+    ('lift_exception_rows(uuid,uuid)', 'WHEN s.handover_kind IS NULL AND o.arrived_at IS NOT NULL AND', 'WHEN s.handover_kind IS NULL AND (o.arrived_at IS NOT NULL OR safeguarding_stops(o.driver_id, o.school_id, NULL)) AND'),
+    -- Whoever gives him something there is answered in words, before the refusal in §3.
+    ('duty_link(uuid)', '  INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id)', '  IF safeguarding_stops(d.person_id, d.school_id, v_role) THEN RETURN QUERY SELECT false, ''not_at_present'', NULL::uuid; RETURN; END IF;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id)'),
+    ('match_official_link(uuid)', 'match_school(d.match_id), NULL::uuid), false) THEN', 'match_school(d.match_id), NULL::uuid), false)
+     OR safeguarding_stops(d.person_id, d.school_id, duty_role(d.duty)) THEN'),
+    ('role_request_grant_as(uuid,uuid,text,uuid,text)', 'IF r.state <> ''pending'' THEN RETURN QUERY SELECT false, ''already_decided'', NULL::uuid; RETURN; END IF;', 'IF r.state <> ''pending'' THEN RETURN QUERY SELECT false, ''already_decided'', NULL::uuid; RETURN; END IF;
+  IF safeguarding_stops(r.person_id, r.school_id, r.role) THEN RETURN QUERY SELECT false, ''not_at_present'', NULL::uuid; RETURN; END IF;'),
+    ('access_request_decide(uuid,boolean,text,integer)', '  INSERT INTO role_assignment (person_id, role, school_id, team_code,', '  IF safeguarding_stops(r.requested_by, r.school_id, ''enquiry'') THEN RETURN QUERY SELECT false, ''not_at_present'', NULL::uuid; RETURN; END IF;
+  INSERT INTO role_assignment (person_id, role, school_id, team_code,'),
+    ('support_access_begin(uuid,text,text,text,integer)', '  v_until := now() + make_interval(mins => p_minutes);', '  IF safeguarding_stops(v_actor, p_school, p_role) THEN RETURN QUERY SELECT false, ''not_at_present'', NULL::uuid, NULL::timestamptz; RETURN; END IF;
+  v_until := now() + make_interval(mins => p_minutes);'),
+    -- A principal who is stopped confirms nobody, so he is not the one the switch needs.
+    ('second_step_turn_on(uuid,uuid)', 'a.role = ''principal'' AND a.school_id = p_school AND a.active', 'a.role = ''principal'' AND a.school_id = p_school AND a.active AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)')
   ) x(fn, a, b) LOOP
     SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = to_regprocedure(e.fn);
     IF NOT FOUND THEN RAISE EXCEPTION 'db/251: there is no %', e.fn; END IF;
@@ -300,20 +347,30 @@ BEGIN
       first_aid_match_words(r.item_id, p_school) || ': the side has no coach now. Name one on People.', 'high');
   END LOOP;
 
-  -- The pen he holds: every ball sent is kept, and the hold runs out now rather than in ninety seconds.
+  -- The pen he holds: every ball sent is kept, and the hold runs out now rather than in ninety seconds. A match the
+  -- away side's scorer keeps (db/195) goes back to the home side, which is who may take it from him.
   FOR r IN UPDATE scoring_session x SET lease_until = least(x.lease_until, now()) FROM match m
             WHERE m.id = x.match_id AND x.holder_user_id = p_person AND x.state <> 'idle' AND m.status IN ('scheduled', 'live')
               AND (m.school_id = p_school OR EXISTS (SELECT 1 FROM match_away_pen a WHERE a.match_id = m.id AND a.holder_id = p_person AND a.away_school_id = p_school AND a.handed_back_at IS NULL))
-            RETURNING m.id, m.team_code, m.away_team_code, m.school_id LOOP
-    v_say := CASE WHEN r.school_id = p_school THEN r.team_code ELSE r.away_team_code END;
-    PERFORM first_aid_send(first_aid_staff(p_school, NULL, NULL, ARRAY['directorofsport', 'sportsadmin']) || first_aid_staff(p_school, v_say, r.id, ARRAY['coach', 'assistantcoach', 'teammanager']),
-      p_school, r.id, NULL, 'The scoring needs somebody',
-      first_aid_match_words(r.id, p_school) || ': nobody is scoring now. The score so far is kept. Open the match and take over the scoring.', 'high');
+            RETURNING m.id, m.team_code, m.school_id LOOP
+    PERFORM first_aid_send(first_aid_staff(r.school_id, NULL, NULL, ARRAY['directorofsport', 'sportsadmin']) || first_aid_staff(r.school_id, r.team_code, r.id, ARRAY['coach', 'assistantcoach', 'teammanager']),
+      r.school_id, r.id, NULL, 'The scoring needs somebody',
+      first_aid_match_words(r.id, r.school_id) || ': nobody is scoring now. The score so far is kept. Open the match and take over the scoring.', 'high');
   END LOOP;
+  -- The second book he keeps: closed, so somebody else can open one at once.
+  UPDATE match_check_book b SET closed_at = now(), closed_why = 'closed' FROM match m
+   WHERE m.id = b.match_id AND b.keeper_id = p_person AND b.closed_at IS NULL AND p_school = CASE b.side WHEN 'home' THEN m.school_id ELSE m.away_school_id END;
 
   -- The lifts he offered to other people's children, in the words of any lift that ends.
-  FOR r IN SELECT o.id FROM lift_offer o WHERE o.driver_id = p_person AND o.school_id = p_school AND o.state IN ('open', 'closed') ORDER BY o.id LOOP
-    PERFORM lift_offer_end(r.id, 'cancelled', 'link_ended', NULL, false);
+  -- One already on the road is not cancelled under the children in it: the school is told to see them in.
+  FOR r IN SELECT o.id, o.match_id, o.team_code FROM lift_offer o WHERE o.driver_id = p_person AND o.school_id = p_school AND o.state IN ('open', 'closed') ORDER BY o.id LOOP
+    IF lift_on_the_road(r.id) THEN
+      PERFORM first_aid_send(ARRAY(SELECT f.person_id FROM ask_first(p_school, ARRAY['transportcoordinator', 'sportsadmin', 'schooladmin'], NULL) f)
+          || first_aid_staff(p_school, r.team_code, r.match_id, ARRAY['coach', 'teammanager']), p_school, r.match_id, NULL, 'A lift needs checking',
+        lift_offer_words(r.id) || ' has left. Phone the families now and make sure every child has arrived.', 'high');
+    ELSE
+      PERFORM lift_offer_end(r.id, 'cancelled', 'link_ended', NULL, false);
+    END IF;
   END LOOP;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -393,13 +450,15 @@ CREATE OR REPLACE FUNCTION safeguarding_stop_person(p_person uuid, p_school uuid
   SELECT jsonb_build_object('personId', u.id, 'name', u.name,
     'roles', coalesce((SELECT jsonb_agg(DISTINCT initcap(left(w.is, 1)) || substr(w.is, 2)) FROM (
                 SELECT role_words(a.role) || coalesce(', ' || a.team_code, '') AS is FROM role_assignment a
-                 WHERE a.person_id = u.id AND a.school_id = p_school AND a.active AND a.fixture_id IS NULL AND a.role NOT IN ('guardian', 'selfaccess', 'player', 'enquiry')
+                 WHERE a.person_id = u.id AND a.school_id = p_school AND a.active AND a.fixture_id IS NULL AND a.role NOT IN ('guardian', 'selfaccess', 'player')
                    AND (a.valid_until IS NULL OR a.valid_until > sa_today()) AND (a.expires_at IS NULL OR a.expires_at > now())) w), '[]'),
     'duties', (SELECT count(*) FROM match_official o JOIN match m ON m.id = o.match_id
                 WHERE o.person_id = u.id AND o.school_id = p_school AND NOT o.withdrawn AND (m.status = 'live' OR (m.status = 'scheduled' AND sa_date(m.starts_at) >= sa_today())))
             + (SELECT count(*) FROM match_first_aider l WHERE l.person_id = u.id AND l.school_id = p_school AND l.taken_off_at IS NULL AND l.for_day >= sa_today()),
     'trips', (SELECT count(*) FROM trip t JOIN match m ON m.id = t.match_id
                WHERE t.driver_id = u.id AND t.school_id = p_school AND t.cancelled_at IS NULL AND t.arrived_at IS NULL AND sa_date(coalesce(t.depart_at, m.starts_at)) >= sa_today()),
+    'lifts', (SELECT count(*) FROM lift_offer o WHERE o.driver_id = u.id AND o.school_id = p_school AND o.state IN ('open', 'closed')),
+    'liftsOnTheRoad', (SELECT count(*) FROM lift_offer o WHERE o.driver_id = u.id AND o.school_id = p_school AND o.state IN ('open', 'closed') AND lift_on_the_road(o.id)),
     'parent', EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = u.id AND a.school_id = p_school AND a.role = 'guardian' AND a.active),
     'pupil', safeguarding_not_an_adult(u.id))
     FROM app_user u WHERE u.id = p_person AND EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = u.id AND a.school_id = p_school)
@@ -416,7 +475,7 @@ BEGIN
     'named', safeguarding_stop_person(c.subject_person_id, c.school_id),
     'people', coalesce((SELECT jsonb_agg(safeguarding_stop_person(w.id, c.school_id) ORDER BY w.name, w.id) FROM (
                  SELECT DISTINCT u.id, u.name FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
-                  WHERE a.school_id = c.school_id AND a.active AND a.role NOT IN ('guardian', 'selfaccess', 'player', 'enquiry') AND u.id <> v_me
+                  WHERE a.school_id = c.school_id AND a.active AND a.role NOT IN ('guardian', 'selfaccess', 'player') AND u.id <> v_me
                     AND (a.valid_until IS NULL OR a.valid_until > sa_today()) AND (a.expires_at IS NULL OR a.expires_at > now())
                     AND NOT safeguarding_not_an_adult(u.id)
                     AND NOT safeguarding_stops(u.id, c.school_id, NULL)) w), '[]'),
