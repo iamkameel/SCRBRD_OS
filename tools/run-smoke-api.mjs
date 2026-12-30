@@ -981,7 +981,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
   // outcome and its effect where the next role reads it, the public page and
   // every view agreeing on the result, and matchday-check ready at the end.
-  "browser-matchday-kit"];
+  "browser-matchday-kit",
+  // The demonstration copy: three seasons of history pasted, a career read, and a match at one tap.
+  "browser-demo-start"];
 /** THE TOUR, a set of its own (`--tour`): CI runs it at night and by hand, never on a pull request, where its fourteen
  *  parts added about twenty minutes to each browser group. tools/check-doors.mjs still runs on every one. */
 const TOUR_WALKS = [
@@ -1032,7 +1034,7 @@ const DEFAULT_COST = 110;
 const WEIGHTS = {
   "browser-read": 1170, "browser-field-tap": 910, "browser-matchcentre": 720, "browser-cockpit": 590,
   "browser-narrow": 510, "browser-second-step": 490, "browser-boarding": 470, "browser-pupil": 420,
-  "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380,
+  "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380, "browser-demo-start": 120,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,

@@ -28,6 +28,8 @@ import { Icon } from "../ui/icons.jsx";
 //    the real thing.
 // ══════════════════════════════════════════════════════
 
+// The demonstration copy's "Start a demo match now": fetched only where development sign-in is on.
+const DemoStart = lazy(() => import("./DemoStart.jsx").then((m) => ({ default: m.DemoStart }), () => ({ default: () => null })));
 const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
 // The pilot's seeded people, mirroring db/98_seed_pilot.sql. A development
 // convenience, shown only when the server has dev login switched on — there is
@@ -36,6 +38,8 @@ const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepM
 const PILOT_ACCOUNTS = [
   { email: "scorer@example.invalid",  label: "Scorer",         role: "scorer" },
   { email: "coach@example.invalid",   label: "Head Coach",     role: "coach" },
+  // Made by the demo's history paste (tools/demo/history.mjs); stands in the demo match.
+  { email: "umpire@example.invalid",  label: "Umpire",         role: "official" },
   { email: "sarah@example.invalid",   label: "Director of Sport", role: "directorofsport" },
   { email: "parent@example.invalid",  label: "Parent",         role: "guardian" },
   // A pupil reading their OWN file. Self-access is a built, policy-enforced
@@ -193,6 +197,18 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
     setLoading(false);
   };
 
+  // One tap from the demo match's list: the same development sign-in the accounts below use.
+  const demoAs = async (address) => {
+    setLoading(true); setError("");
+    try {
+      const p = await signIn(address, keep);
+      onLogin(primaryRole(p), p?.user?.name || address, p);
+    } catch {
+      setError("Could not sign in. Check your connection and try again.");
+    }
+    setLoading(false);
+  };
+
   // Continue with Google: Google's token, once, to the exchange; the exchange
   // answers with SCRBRD's own token or with a state this screen draws
   // (lib/signin.js). Nothing here decides who the person is or what they may do.
@@ -303,6 +319,8 @@ function LoginPage({ onLogin, liveOnly: forPad = false, pageKept = false, ended 
             </button>
           )}
         </div>
+
+        {live === true && devLogin && !liveOnly && !ended && !waiting && <Suspense fallback={null}><DemoStart onPick={demoAs}/></Suspense>}
 
         <div style={{borderRadius:"18px",border:`1px solid ${T.line.normal}`,borderTop:`3px solid ${T.brand.accentText}`,background:T.surface.base,padding:"22px 18px"}}>
           {waiting && (
