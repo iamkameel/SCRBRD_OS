@@ -338,7 +338,7 @@ try {
        && /^Opens (tomorrow|on \w+) at \d\d:\d\d$/.test(await S.inner(`mc-score-${ids.future}-opens`)), await S.inner(`mc-score-${ids.future}-opens`));
     await S.tid(`mc-score-${ids.soon}`).first().click({ timeout: 4000 }).catch(() => {});
     ok(`${at}: 1. signed in, Start scoring on a scheduled fixture opens it at the toss`, await S.until(async () => (await S.tid("toss-sheet").count()) === 1, 10000), (await S.text()).slice(0, 300));
-    ok(`${at}: 1. ...for that fixture`, /Today Walk Future XI/.test(await S.text()), (await S.text()).slice(0, 300));
+    ok(`${at}: 1. ...for that fixture`, /Today Walk Soon XI/.test(await S.text()), (await S.text()).slice(0, 300));
     await S.ctx.close();
 
     // ── E: the director puts one right, from the row that asks him ──

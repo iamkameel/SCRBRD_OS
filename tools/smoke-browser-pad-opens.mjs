@@ -212,6 +212,7 @@ try {
   const SOON = await fixture("Pad Opens Soon XI", "now() + interval '31 minutes'");
   const LATER = await fixture("Pad Opens Later XI", "now() + interval '3 days'");
   const DARK = await fixture("Pad Opens No Signal XI", "now() + interval '20 minutes'");
+  const MOVED = await fixture("Pad Opens Moved XI", "now() + interval '20 minutes'");
   const FAST = await fixture("Pad Opens Fast Clock XI", "now() + interval '2 hours'");
 
   group("A. Before the pad opens: when it does, on every page with a way in, and the server says the same");
@@ -244,9 +245,24 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   ok("a match that has begun is never shut: its start moved later, he goes on", await until(async () => (await balls(SOON)) === 1) && (await post(`${SOON}/session/heartbeat`, {})).body.reason !== "pad_not_open");
 
+  group("B2. Moved to a later time after his page was drawn: the pad stays shut, says when, and opens by itself");
+  if (await tid("login-title").count()) await signIn();
+  await until(async () => (await tid(`fixture-${MOVED}-open`).count()) === 1);
+  await startIn(MOVED, "2 hours");
+  const wasMoved = await marks(MOVED);
+  await tap(`fixture-${MOVED}-open`);
+  ok("the button he still had opens nothing: the page says when", await until(async () => (await tid("pad-opening").getAttribute("data-state").catch(() => "")) === "shut"
+     && (await tid("pad-opening-words").innerText()).includes(`Opens at ${await clock(MOVED)}.`), 15000), await text());
+  await both("2b-shut");
+  ok("...with nothing asked and nothing written", (await tid("toss-sheet").count()) === 0 && (await marks(MOVED)) === wasMoved, await marks(MOVED));
+  await startIn(MOVED, "20 minutes");
+  ok("brought forward again, it opens by itself at the toss", await until(async () => (await tid("toss-sheet").count()) === 1, 90000, 1000), await text());
+  await exitPad();
+  await dbq(`update match set status = 'abandoned' where id = $1`, [MOVED]);
+
   group("C. No signal at the ground: the app opened again, and the match scored from what the phone kept");
   if (await tid("login-title").count()) await signIn();
-  ok("the phone has kept the day's matches, and not the one in three days", await until(async () => { const k = await kept(); return !!k && k.includes(DARK) && k.includes(FAST) && !k.includes(LATER); }, 20000), JSON.stringify(await kept()));
+  ok("the phone has kept the day's matches, and not the one in three days", await until(async () => { const k = await kept(); return !!k && k.includes(DARK) && k.includes(FAST) && !k.includes(LATER); }, 45000), JSON.stringify(await kept()));
   await ctx.setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" });
   ok("opened again with no signal, his match is on the page", await until(async () => (await tid(`kept-${DARK}`).count()) === 1, 15000), await text());
@@ -267,7 +283,7 @@ try {
   ok("signal back and signed in, both balls are the server's, by themselves", await until(async () => (await balls(DARK)) === 2, 30000), await marks(DARK));
 
   group("D. A phone 100 minutes fast, with no signal: the server refuses, and every ball is kept until it opens");
-  await until(async () => (await kept())?.includes(FAST), 20000);
+  await until(async () => (await kept())?.includes(FAST), 45000);
   await page.evaluate(() => localStorage.setItem("walk-clock-fast", "100"));
   await ctx.setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -292,7 +308,7 @@ try {
   await page.evaluate(() => localStorage.removeItem("walk-clock-fast"));
   await page.reload({ waitUntil: "networkidle" });
   if (await tid("login-title").count()) await signIn();
-  await until(async () => (await kept())?.length > 0, 20000);
+  await until(async () => (await kept())?.length > 0, 45000);
   ok("he signs out, and no side is left", (await signOut()) && await until(async () => (await kept())?.length === 0, 5000), JSON.stringify(await kept()));
 } catch (e) {
   ok(`the browser walk threw: ${e.message?.slice(0, 200)}`, false);

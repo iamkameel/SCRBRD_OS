@@ -6,6 +6,9 @@ import { api, signedIn, PAD_TIMEOUT_MS } from "../lib/api.js";
 import { checkBookSides } from "../lib/checkBookApi.js";
 import { sidesFor } from "./side.js";
 
+/** The players this person may read, or null with no answer. Several fixtures kept at once share one read (keptSides.js). */
+export const readPlayers = () => api("/api/read/players", { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null);
+
 /**
  * The squads for a fixture, from the server: each end's side as its coach
  * named it (`match_squad`, where the age and registration triggers live),
@@ -24,10 +27,10 @@ import { sidesFor } from "./side.js";
  * at the moment play starts. Each read fails on its own — a roster with no
  * sheet is still a roster, and the pad says which it got.
  */
-export async function liveSides(cfg) {
+export async function liveSides(cfg, schoolPlayers = null) {
   if (!cfg?.matchId || !signedIn()) return null;
   const [players, squad] = await Promise.all([
-    api("/api/read/players", { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
+    schoolPlayers ?? readPlayers(),
     api(`/api/read/match_squad?matchId=${encodeURIComponent(cfg.matchId)}`, { timeoutMs: PAD_TIMEOUT_MS }).then((r) => r.rows ?? null, () => null),
   ]);
   // SCORER_MISSING D1: the away pen reads his own school's players, never the host's: the home team's roster

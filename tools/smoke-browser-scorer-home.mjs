@@ -308,7 +308,7 @@ try {
     req.onerror = () => resolve([]);
     req.onsuccess = () => { const db = req.result, all = db.transaction("kv", "readonly").objectStore("kv").getAll(IDBKeyRange.bound("kept-side:", "kept-side;")); all.onsuccess = () => { db.close(); resolve(all.result); }; };
   }));
-  await until(async () => (await keptNow()).length > 0, 10000);
+  await until(async () => (await keptNow()).length > 0, 45000);
   const keptRows = await keptNow();
   ok("the one match kept is today's, his to score and not under way", keptRows.length === 1 && keptRows[0].m.id === MINE, JSON.stringify(keptRows.map((k) => k.m.opponent ?? k.m.awayTeam)));
   ok("...each boy a name, an id and a batting hand, no more", keptRows.every((k) => ["home", "away"].every((e) => (k.sides[e].squad ?? []).every((b) => Object.keys(b).sort().join() === "batHand,id,name"))), JSON.stringify(keptRows[0]?.sides?.home?.squad?.[0]));

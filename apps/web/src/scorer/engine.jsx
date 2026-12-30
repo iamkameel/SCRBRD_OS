@@ -334,6 +334,18 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const[openTry,setOpenTry]=useState(0);
   // The pad not open yet (lib/padOpens.js; db/253): when it is, in ms, while this fixture waits for it.
   const[opensAt,setOpensAt]=useState(null);
+  // While it waits the fixture is read again each minute: a match brought forward opens its pad by its new time.
+  useEffect(()=>{
+    if(!opensAt)return undefined;
+    const t=setInterval(()=>{liveFixtureRow(resume?.cfg).then((row)=>{
+      if(!row)return;
+      const w=padWait({live:true,startsAt:row.starts_at,tossWonBy:row.toss_won_by},clockNow());
+      setOpensAt(w?.at??null);
+      if(!w)setOpenTry((n)=>n+1);
+    },()=>{});},60e3);
+    return()=>clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the pad's cfg is fixed for its life
+  },[opensAt]);
   const[match,setMatch]=useState(null);
   // A Practice Match (lib/practice.js): the record kept beside its ball log, the
   // one the start screen offers to resume, and whether the pad is on one.
