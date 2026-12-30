@@ -43,14 +43,14 @@ import {
  * Awards tab sums his seasons for "every season" (seasonAwards.js
  * fieldingForSeason).
  */
-const KEPT_FIGURES = [
-  ...["bat_matches", "runs"].map((k) => `coalesce(c.${k}, 0) as ${k},`),
-  ...["balls_faced", "fours", "sixes"].map((k) => `case when c.player_id is null then 0 else c.${k} end as ${k},`),
-  ...["dismissals", "bowl_matches", "runs_conceded", "balls_bowled"].map((k) => `coalesce(c.${k}, 0) as ${k},`),
-  ...["wides", "no_balls"].map((k) => `case when c.player_id is null then 0 else c.${k} end as ${k},`),
-  ...["wickets", "innings_without_balls", "runs_without_balls", "innings_without_boundaries", "bowling_without_extras", "book_innings"]
-    .map((k) => `coalesce(c.${k}, 0) as ${k},`),
-].join("\n                  ");
+const kept = (/** @type {string[]} */ cols, /** @type {(k: string) => string} */ as) => cols.map((k) => `${as(k)} as ${k},`).join(" ");
+const NOUGHT = (/** @type {string} */ k) => `coalesce(c.${k}, 0)`;
+const OR_UNRECORDED = (/** @type {string} */ k) => `case when c.player_id is null then 0 else c.${k} end`;
+const KEPT_FIGURES = `${kept(["bat_matches", "runs"], NOUGHT)}
+                  ${kept(["balls_faced", "fours", "sixes"], OR_UNRECORDED)}
+                  ${kept(["dismissals", "bowl_matches", "runs_conceded", "balls_bowled"], NOUGHT)}
+                  ${kept(["wides", "no_balls"], OR_UNRECORDED)}`;
+const KEPT_PARTIAL = kept(["innings_without_balls", "runs_without_balls", "innings_without_boundaries", "bowling_without_extras", "book_innings"], NOUGHT);
 
 /**
  * ONE BOY'S FIGURES, TO WHOM (REACH-D2, closed by Kameel 7 Nov 2026, with
@@ -3805,6 +3805,8 @@ export const READ_QUERIES = {
            select p.id                                   as player_id,
                   p.full_name, p.team_code, p.school_id,
                   ${KEPT_FIGURES}
+                  coalesce(c.wickets, 0) as wickets,
+                  ${KEPT_PARTIAL}
                   coalesce(c.form, '{}')                 as form
              from player p
              -- One boy asked for, one boy's rows read (db/255).
@@ -3871,7 +3873,9 @@ export const READ_QUERIES = {
                   season,
                   season = (select school_season_of(now())) as current_season,
                   ${KEPT_FIGURES}
-                  c.catches, c.run_outs, c.keeping_catches, c.stumpings, c.innings_kept
+                  ${KEPT_PARTIAL}
+                  c.catches, c.run_outs, c.keeping_catches, c.stumpings, c.innings_kept,
+                  c.wickets
              from (select * from kept_career_season k
                     where ($1::text is null or k.season = $1) and ($2::uuid is null or k.player_id = $2::uuid)) c
              join player p on p.id = c.player_id

@@ -44,10 +44,11 @@ export function startCareerKeeper(pool, opts = {}) {
     try {
       if (turn % TURNS_A_LOOK === 0) await pool.query("select career_keep_missed() as n");
       turn++;                                       // a look that failed is asked again next turn
-      while (!stopped && kept < MOST_A_TURN) {
+      while (kept < MOST_A_TURN) {
         const { rows } = await pool.query("select career_keep(1) as n");
         if (!Number(rows?.[0]?.n ?? 0)) break;
         kept++;
+        if (stopped) break;
       }
       return kept;
     } catch (/** @type {any} */ e) {

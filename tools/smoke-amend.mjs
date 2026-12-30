@@ -27,6 +27,7 @@
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { keptDiffers } from "./kept-same.mjs";
 
 const PORT = port(8805);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -293,6 +294,8 @@ try {
   const inn5 = await q(`select player_id, runs, balls_faced from player_innings where match_id = $1 and innings = 5 order by player_id`, [MATCH]);
   ok("player_innings: A 5 off 2, B 2 off 1", inn5.map((r) => `${r.player_id === P_BAT ? "A" : "B"} ${r.runs}/${r.balls_faced}`).join(", ") === "A 5/2, B 2/1",
      JSON.stringify(inn5));
+  const keptBad = await keptDiffers(q, [P_BAT, P_B]);
+  ok("what is kept (db/255) follows the re-judging: as the views say it, on the spot and kept", keptBad.length === 0, keptBad.join("; "));
   ok("...the stamps themselves are as the pad wrote them (the log is append-only)",
      (await q(`select striker_id from ball_event where match_id = $1 and idempotency_key = 'f4-9202'`, [MATCH]))[0]?.striker_id === P_B);
   const rj = await q(`select count(*)::int n, bool_and(amendment_id = $2) mine from ball_event_rejudged where match_id = $1`, [MATCH, f4.body?.id]);
