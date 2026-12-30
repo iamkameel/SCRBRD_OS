@@ -25,6 +25,9 @@
 --                                    rows as before.
 --   ~ match_squad_age_eligible()     its two sentences say his group and no age.
 --                                    WHO IS REFUSED DOES NOT MOVE.
+--   ~ guardian_link_note()           (db/216) a safeguarding officer who also
+--                                    coaches a side reads the birth year of a boy
+--                                    of that side only. The office, as before.
 --
 -- NOTHING ELSE GIVES A DATE TO A SIDE'S COACH, and each was read: the list of
 -- boys over their side's group (db/240) and the audit log's corrections ask of
@@ -34,8 +37,8 @@
 -- that hold it do not move.
 --
 -- TO PASTE: after db/251, as the schema owner, as ONE TRANSACTION, all of it or
--- none. Safe to paste twice. After it, db/47, db/58 and db/240 are not to be
--- pasted again: each would undo part of it. Its proof is db/99 §237.
+-- none. Safe to paste twice. After it, db/47, db/58, db/216 and db/240 are not to
+-- be pasted again: each would undo part of it. Its proof is db/99 §237.
 
 SET lock_timeout = '10s';
 
@@ -43,7 +46,7 @@ DROP TABLE IF EXISTS pg_temp._v260_before;
 DO $guard$
 DECLARE v text;
 BEGIN
-  IF to_regprocedure('age_group_number(date,date,text)') IS NULL OR to_regclass('squad_over_age') IS NULL THEN
+  IF to_regprocedure('age_group_number(date,date,text)') IS NULL OR to_regclass('squad_over_age') IS NULL OR to_regprocedure('guardian_link_note(uuid)') IS NULL THEN
     RAISE EXCEPTION 'db/260 needs the files up to db/240: paste them first';
   END IF;
   IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'player_masked'::regclass), 'MEMBER') THEN
@@ -117,11 +120,20 @@ SELECT q.match_id, q.player_id, p.school_id, p.full_name, e.team_code, CASE q.si
 COMMENT ON VIEW squad_over_age IS 'db/240, db/260: a boy on the sheet of a coming fixture who is over its age group, and his group. A person takes him off.';
 
 
--- ── 3 · The sheet's refusal, in his group and not his age ──────────
+-- ── 3 · The sheet's refusal, in his group and not his age; and the year beside a link ──
 DO $words$
 DECLARE
-  v text := pg_get_functiondef('match_squad_age_eligible()'::regprocedure); r record;
+  v text := pg_get_functiondef('guardian_link_note(uuid)'::regprocedure); r record;
 BEGIN
+  -- The one other body that asked of any side: the same change as `born`'s.
+  IF strpos(v, 'app_can(''player.age.read'', p.school_id, p.team_code, p.id, NULL::uuid)') = 0 THEN
+    IF length(v) - length(replace(v, 'app_can(''player.age.read'', p.school_id, ''*''::text, p.id, NULL::uuid)', '')) <> length('app_can(''player.age.read'', p.school_id, ''*''::text, p.id, NULL::uuid)') THEN
+      RAISE EXCEPTION 'db/260: guardian_link_note() is not as db/216 left it; read what changed it before pasting';
+    END IF;
+    EXECUTE replace(v, 'app_can(''player.age.read'', p.school_id, ''*''::text, p.id, NULL::uuid)', 'app_can(''player.age.read'', p.school_id, p.team_code, p.id, NULL::uuid)');
+  END IF;
+
+  v := pg_get_functiondef('match_squad_age_eligible()'::regprocedure);
   IF strpos(v, 'db/260') > 0 THEN RETURN; END IF;
   FOR r IN SELECT * FROM (VALUES
     ($a$    RAISE EXCEPTION '% is % on 1 January and cannot play %: the limit is %',

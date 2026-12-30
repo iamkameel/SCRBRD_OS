@@ -20785,12 +20785,12 @@ BEGIN
     M28a := _v177_fixture('U15A', '2028-10-14'); M28b := _v177_fixture('U16A', '2028-10-14');
     FOR b IN SELECT y.id, y.nm FROM (VALUES (L, 'Verify Leapday Sheet'), (O, 'Verify Leapday Sheetnext')) y(id, nm) LOOP
       got := _v177_pick(M27a, b.id);
-      PERFORM _assert(got = format('23514 %s was 14 on 31 December 2026, so he is U15 and cannot play U14A', b.nm),
+      PERFORM _assert(got = format('23514 %s is U15 for 2027 and cannot play U14A', b.nm),
                       format('§152 (sheet): %s, the 2027 U14A sheet answers %s', b.nm, got));
       got := _v177_pick(M27b, b.id);
       PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2027 U15A sheet answers %s', b.nm, got));
       got := _v177_pick(M28a, b.id);
-      PERFORM _assert(got = format('23514 %s was 15 on 31 December 2027, so he is U16 and cannot play U15A', b.nm),
+      PERFORM _assert(got = format('23514 %s is U16 for 2028 and cannot play U15A', b.nm),
                       format('§152 (sheet): %s, the 2028 U15A sheet answers %s', b.nm, got));
       got := _v177_pick(M28b, b.id);
       PERFORM _assert(got = 'ok', format('§152 (sheet): %s, the 2028 U16A sheet answers %s', b.nm, got));
@@ -31895,6 +31895,17 @@ CREATE OR REPLACE FUNCTION _v248_sees() RETURNS text AS $$
 $$ LANGUAGE sql;
 -- └── db/248 (section 227) helpers ─────────────────────────────────────────
 
+-- ┌── db/260 (section 237) helper ──────────────────────────────────────────
+/** §237's boys as a person's roster has them: "OWN14" his date and his group, "own14" his group and no date, "own-" neither. */
+CREATE OR REPLACE FUNCTION _v260_reads(p_tag text) RETURNS text AS $$
+DECLARE s uuid := _v212_in(p_tag); t text;
+BEGIN
+  SELECT string_agg(CASE WHEN p.born IS NOT NULL THEN upper(substr(p.full_name, 6)) ELSE lower(substr(p.full_name, 6)) END || coalesce(g.age_group::text, '-'), ' ' ORDER BY p.full_name DESC)
+    INTO t FROM player_masked p LEFT JOIN player_age_groups() g ON g.player_id = p.id WHERE p.full_name LIKE 'V260 %';
+  RETURN coalesce(t, 'nobody');
+END $$ LANGUAGE plpgsql;
+-- └── db/260 (section 237) helper ──────────────────────────────────────────
+
 -- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
 /** Everything a person may do at a school: each capability, for each of two sides, for nobody in particular and for each boy named. */
 CREATE OR REPLACE FUNCTION _v251_can(p_tag text, p_school uuid, p_boys uuid[]) RETURNS text AS $$
@@ -32102,11 +32113,14 @@ BEGIN
   SELECT count(*) INTO n FROM player WHERE school_id = WES;
   PERFORM _assert(n = 0, 'coach reaches across the tenant boundary');
 
-  -- Columns still answer to the team. Age is roster-tier and readable across
-  -- the school — a coach considering a trial needs it, and so does anyone
-  -- avoiding a fifteen-year-old in a U13 side.
+  -- Columns still answer to the team, his date of birth with them (Kameel,
+  -- 30 Dec 2026: "Yes, own side only"; db/260). His age group is roster-tier —
+  -- a coach considering a trial needs it, and so does anyone avoiding a
+  -- fifteen-year-old in a U13 side.
   SELECT count(*) INTO n FROM player_masked WHERE team_code <> '1XI' AND born IS NOT NULL;
-  PERFORM _assert(n > 0, 'age is not readable across the roster — trials and eligibility both need it');
+  PERFORM _assert(n = 0, 'a coach reads the date of birth of a child in another side');
+  SELECT count(*) INTO n FROM player_masked p JOIN player_age_groups() g ON g.player_id = p.id WHERE p.team_code <> '1XI' AND g.age_group IS NOT NULL;
+  PERFORM _assert(n > 0, 'an age group is not readable across the roster — trials and eligibility both need it');
   -- Everything else is not.
   SELECT count(*) INTO n FROM player_masked WHERE team_code <> '1XI' AND address IS NOT NULL;
   PERFORM _assert(n = 0, 'a coach reads the home address of a child in another side');
@@ -77135,7 +77149,7 @@ $m130$;
   --   (words)   from 2 to 31 December an ask is about next year, and says he may still play this December; no refusal gives a birthday
   --   (captain) the mark comes off a boy on a sheet he is too old for, or not registered for, by the coach's own door; nothing else of his row moves
   --   (ends)    a visiting boy is judged, asked about and listed by his own school and side, and a corrected date reads the same
-  --   (guest)   the ask counts nobody its reader's list leaves out: a boy of another side is there for the sheet's coach, without his group
+  --   (guest)   the ask counts nobody its reader's list leaves out: a boy of another side is there for the sheet's coach, by his group (db/260) and with no date
   -- Broken by hand (26 Dec 2026):
   --   ">" made ">=" of the old age, "14 or under"      → (table) red
   --   the day moved to 1 July in age_group_day()       → (table) red, (bowling) green: a limit does not read it
@@ -77183,8 +77197,8 @@ $m130$;
     END LOOP;
     PERFORM _assert(k = 'U13A refuses, U14A refuses, U15A takes, 1XI takes, U17A refuses, ', format('§220 (sheet): %s', k));
     m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND team_code = ''U14A''', sch))::uuid;
-    PERFORM _assert(_v177_pick(m, one) = format('23514 V240 Over was 15 on 31 December %s, so he is U16 and cannot play U14A', y), format('§220 (sheet): %s', _v177_pick(m, one)));
-    PERFORM _assert(_v177_pick(m, two) = format('23514 V240 Fits was 14 on 31 December %s, so he is U15 and cannot play U14A', y), format('§220 (words): born on 1 January: %s', _v177_pick(m, two)));
+    PERFORM _assert(_v177_pick(m, one) = format('23514 V240 Over is U16 for %s and cannot play U14A', y + 1), format('§220 (sheet): %s', _v177_pick(m, one)));
+    PERFORM _assert(_v177_pick(m, two) = format('23514 V240 Fits is U15 for %s and cannot play U14A', y + 1), format('§220 (words): born on 1 January: %s', _v177_pick(m, two)));
     -- On it while his date said he fitted; the date put right without the office's door, he is found, and may be taken off.
     PERFORM _v212_do(format('UPDATE player SET born = make_date(%s, 5, 5) WHERE id = %L', y - 13, two));
     PERFORM _assert(_v177_pick(m, two) = 'ok', '§220 (sheet): a boy of his own group is refused');
@@ -77262,7 +77276,7 @@ $m130$;
     FOREACH t IN ARRAY ARRAY['U15A', 'U14A'] LOOP
       BEGIN PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) SELECT id, %L, ''away'' FROM match WHERE away_school_id = %L AND away_team_code = %L', two, sch, t)); k := k || 'ok, '; EXCEPTION WHEN check_violation THEN k := k || SQLERRM; END;
     END LOOP;
-    PERFORM _assert(k = format('ok, V240 Fits was 14 on 31 December %s, so he is U15 and cannot play U14A', y), format('§220 (ends): judged by the side he visits: %s', k));
+    PERFORM _assert(k = format('ok, V240 Fits is U15 for %s and cannot play U14A', y + 1), format('§220 (ends): judged by the side he visits: %s', k));
     PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side, selected_at) SELECT id, %L, ''away'', now() - interval ''1 day'' FROM match WHERE away_school_id = %L AND away_team_code = ''U14A''; ALTER TABLE match_squad ENABLE TRIGGER USER', two, sch));
     -- (guest) and a boy of the U13B beside him, whose date the U14A's coach may not read
     PERFORM _v212_do(format('UPDATE player SET team_code = ''U13B'' WHERE id = %L', one));
@@ -77273,7 +77287,7 @@ $m130$;
     FOREACH t IN ARRAY ARRAY['agcch', 'agoff', 'agc15', 'agoth', 'agsco'] LOOP
       PERFORM _v212_in(t); SELECT k || t || ' ' || coalesce(string_agg(q.full_name || ' ' || q.team_code || ' v ' || coalesce(q.opponent, '?') || ' ' || coalesce(q.own_group::text, '-'), '+' ORDER BY q.full_name), 'none') || ', ' INTO k FROM squad_over_age q WHERE q.full_name LIKE 'V240 %';
     END LOOP;
-    PERFORM _assert(k = 'agcch V240 Fits U14A v V240 Away U15A 15+V240 Over U14A v V240 Away U15A -, agoff V240 Fits U14A v V240 Away U15A 15+V240 Over U14A v V240 Away U15A 16, agc15 none, agoth none, agsco none, ', format('§220 (guest): %s', k));
+    PERFORM _assert(k = 'agcch V240 Fits U14A v V240 Away U15A 15+V240 Over U14A v V240 Away U15A 16, agoff V240 Fits U14A v V240 Away U15A 15+V240 Over U14A v V240 Away U15A 16, agc15 none, agoth none, agsco none, ', format('§220 (guest): %s', k));
     -- a corrected date reads his own end's side: U15 fits the U15A he is on, and not the U14A
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_do(format('UPDATE player SET born = make_date(%s, 5, 5) WHERE id = %L', y - 13, two));
@@ -78586,6 +78600,98 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/251 (section 230) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§237 A boy''s date of birth is his own side''s (db/260)');
+  --   (who)     every role that holds player.age.read, and what it reads of a boy of the U14A, of the 1st XI and of no side: his date, or his age group and no date, or nothing
+  --   (family)  a parent reads her own child's and the boy his own; a team-mate, a scorer, the officer and another school's coach read neither
+  --   (two)     a coach of two sides reads both
+  --   (ends)    a coach whose side ended yesterday reads nothing; one appointed today reads it today
+  --   (moves)   his date goes with him to his new side, and leaves the coach of the old one
+  --   (loan)    a boy on another side's sheet is his group to that side's coach, never his date; and the list of who is too old says his group
+  --   (words)   the refusal of a sheet says his group and no age, for 2026 and from 2027
+  --   (cap)     no group told is an age: below U9 is U9, over U19 is 20
+  --   (door)    a list or a function that asks player.age.read of any side is one of the two that tell a group
+  -- Broken by hand (30 Dec 2026): born put back to '*' in player_masked → (who), (two), (ends), (moves) and (loan) red
+  -- ┌── db/260 (section 237) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; oth uuid; a uuid; b uuid; c uuid; o uuid; m uuid; r record; t text; k text; y int := extract(year FROM sa_today())::int; v text;
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V260 Home', 'v212-a6'), (gen_random_uuid(), 'V260 Away', 'v212-b6')$q$);
+    sch := _v212_school('a6'); oth := _v212_school('b6');
+    PERFORM _v212_role('fdos', 'directorofsport', oth);
+    a := _v219_boy('bdown', sch, 'U14A'); b := _v219_boy('bdother', sch, '1XI'); c := _v219_boy('bdnone', sch, NULL); o := _v219_boy('bdaway', oth, 'U14A');
+    PERFORM _v212_do(format('UPDATE player SET full_name = ''V260 Own'', born = make_date(%s, 6, 14) WHERE id = %L', y - 14, a));
+    PERFORM _v212_do(format('UPDATE player SET full_name = ''V260 Other'', born = make_date(%s, 7, 15) WHERE id = %L', y - 17, b));
+    PERFORM _v212_do(format('UPDATE player SET full_name = ''V260 Noside'', born = make_date(%s, 8, 16) WHERE id = %L', y - 13, c));
+    PERFORM _v212_do(format('UPDATE player SET full_name = ''V260 Away'', born = make_date(%s, 9, 17) WHERE id = %L', y - 14, o));
+    -- (who)
+    FOR r IN SELECT rc.role, row_number() OVER (ORDER BY rc.role) AS i FROM role_capability rc WHERE rc.capability = 'player.age.read' AND rc.role NOT IN ('guardian', 'selfaccess') ORDER BY rc.role LOOP
+      t := 'bd' || r.role;
+      IF r.role IN ('coach', 'assistantcoach', 'teammanager') THEN
+        PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, %L, %L, ''none'', true)', sch, 'v212.' || t || '@example.invalid', 'V212 ' || t));
+        PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, %L, %L, ''U14A'', sa_today() - 30)', _v212_id(t), r.role, sch));
+      ELSE PERFORM _v212_role(t, r.role, CASE WHEN r.role <> 'superadmin' THEN sch END); END IF;
+      k := _v260_reads(t);
+      PERFORM _assert(k = CASE WHEN r.role IN ('coach', 'assistantcoach', 'teammanager') THEN 'OWN14 other17 noside13'
+                               WHEN r.role = 'superadmin' THEN 'OWN14 OTHER17 NOSIDE13 AWAY14' ELSE 'OWN14 OTHER17 NOSIDE13' END, format('§237 (who): %s reads %s', r.role, k));
+    END LOOP;
+    SELECT string_agg(rc.role, ' ' ORDER BY rc.role) INTO t FROM role_capability rc WHERE rc.capability = 'player.age.read';
+    PERFORM _assert(t = 'assistantcoach coach directorofsport fitness guardian medical principal schooladmin selfaccess sportsadmin superadmin teammanager', '§237 (who): a role more or fewer holds it: ' || t);
+
+    -- (family)
+    PERFORM _v212_role('bdoff', 'dso', sch), _v212_role('bdsco', 'scorer', sch), _v212_role('bdaway', 'coach', oth);
+    PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, ''v212.bdmate@example.invalid'', ''V212 Bdmate'', ''none'', true)', sch));
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''player'', %L, ''U14A'', sa_today() - 30)', _v212_id('bdmate'), sch));
+    k := '';
+    FOREACH t IN ARRAY ARRAY['pbdown', 'pbdother', 'bdaway', 'bdmate', 'bdsco', 'bdoff'] LOOP k := k || t || ' ' || _v260_reads(t) || ', '; END LOOP;
+    PERFORM _assert(k LIKE 'pbdown OWN14, pbdother OTHER17, bdaway away14, %' AND split_part(k, 'bdmate ', 2) !~ '[A-Z0-9]', format('§237 (family): %s', k));
+
+    -- (two), (ends), (moves)
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''coach'', %L, ''1XI'', sa_today())', _v212_id('bdcoach'), sch));
+    PERFORM _assert(_v260_reads('bdcoach') = 'OWN14 OTHER17 noside13', '§237 (two): of both his sides he reads ' || _v260_reads('bdcoach'));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L AND team_code = ''U14A''', _v212_id('bdcoach')));
+    PERFORM _assert(_v260_reads('bdcoach') = 'own14 OTHER17 noside13', '§237 (ends): his U14A ended, and he reads ' || _v260_reads('bdcoach'));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('bdassistantcoach')));
+    PERFORM _assert(_v260_reads('bdassistantcoach') = 'nobody', '§237 (ends): with no side he reads ' || _v260_reads('bdassistantcoach'));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''1XI'' WHERE id = %L', a));
+    PERFORM _assert(_v260_reads('bdcoach') = 'OWN14 OTHER17 noside13' AND _v260_reads('bdteammanager') = 'own14 other17 noside13', format('§237 (moves): the new side''s coach %s, the old one''s manager %s', _v260_reads('bdcoach'), _v260_reads('bdteammanager')));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''U14A'' WHERE id = %L', a));
+
+    -- (loan) the U14A's boy on the 1st XI's sheet, and the 1st XI's on the U14A's (the sheet's own rule set aside to put him there)
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) SELECT %L, x, ''V260 '' || x, (make_date(%s, 3, 1) + time ''12:00'') AT TIME ZONE ''Africa/Johannesburg'', ''T20'', 20, ''scheduled'' FROM unnest(ARRAY[''1XI'', ''U14A'']) x', sch, greatest(2027, y + 1)));
+    PERFORM _v212_do(format('ALTER TABLE match_squad DISABLE TRIGGER USER; INSERT INTO match_squad (match_id, player_id, side) SELECT q.id, CASE q.team_code WHEN ''1XI'' THEN %L::uuid ELSE %L::uuid END, ''home'' FROM match q WHERE q.school_id = %L; ALTER TABLE match_squad ENABLE TRIGGER USER', a, b, sch));
+    PERFORM _assert(_v260_reads('bdcoach') = 'own14 OTHER17 noside13' AND _v260_reads('bdteammanager') = 'OWN14 other17 noside13', format('§237 (loan): the 1st XI''s coach %s, the U14A''s manager %s', _v260_reads('bdcoach'), _v260_reads('bdteammanager')));
+    PERFORM _v212_in('bdteammanager');
+    SELECT string_agg(q.full_name || ' ' || coalesce(q.own_group::text, '-'), ', ') INTO t FROM squad_over_age q WHERE q.school_id = sch;
+    PERFORM _assert(t = 'V260 Other ' || 17 + greatest(2027, y + 1) - y, '§237 (loan): who is too old for the U14A''s sheet: ' || coalesce(t, 'nobody'));
+
+    -- (words)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    FOREACH k IN ARRAY ARRAY['2026-10-10 is too old to play U14A in 2026', '2027-03-01 is U18 for 2027 and cannot play U14A', '2030-03-01 is over U19 for 2030 and cannot play U14A'] LOOP
+      PERFORM _v212_do(format('UPDATE player SET born = ''2009-07-15'' WHERE id = %L', b));
+      m := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) VALUES (%L, ''U14A'', ''V260 W'', %L, ''T20'', 20, ''scheduled'') RETURNING id', sch, left(k, 10) || ' 12:00+02'))::uuid;
+      PERFORM _assert(_v177_pick(m, b) = '23514 V260 Other' || substr(k, 11), format('§237 (words): %s', _v177_pick(m, b)));
+    END LOOP;
+
+    -- (cap)
+    PERFORM _assert((SELECT string_agg(coalesce(age_group_told(d, '2027-05-05')::text, 'none'), ' ' ORDER BY i) FROM (VALUES (1, DATE '2020-05-05'), (2, '2018-05-05'), (3, '2013-05-05'), (4, '2008-05-05'), (5, '2007-05-05'), (6, '1999-05-05'), (7, NULL)) z(i, d))
+      = '9 9 14 19 20 20 none', '§237 (cap): a group told is his age');
+
+    -- (door)
+    SELECT string_agg(z.nm, ' ' ORDER BY z.nm) INTO t FROM (
+      SELECT p.proname::text AS nm, p.prosrc AS body FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_'
+      UNION ALL SELECT q.viewname::text, q.definition FROM pg_views q WHERE q.schemaname = 'public') z
+     WHERE z.body ~ 'player\.age\.read''(::text)?, [a-z_.]*school_id, ''\*''';
+    PERFORM _assert(t = 'player_age_groups squad_over_age', '§237 (door): asks for a boy''s age of any side, and a date of birth is his own side''s: ' || coalesce(t, 'none'));
+    PERFORM _assert(NOT has_function_privilege('public', 'player_age_groups()', 'EXECUTE') AND NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = 'player_age_groups()'::regprocedure), '§237 (door): player_age_groups() is not the caller''s own, or is anybody''s');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/260 (section 237) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
