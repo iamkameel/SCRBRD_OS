@@ -244,6 +244,10 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, p
 DROP TRIGGER IF EXISTS career_mark ON ball_event;
 CREATE TRIGGER career_mark AFTER INSERT ON ball_event REFERENCING NEW TABLE AS career_new_balls
   FOR EACH STATEMENT EXECUTE FUNCTION career_mark_balls();
+-- Nothing takes a ball out (ball_event_no_delete); where the owner does, by hand, the match is marked too.
+DROP TRIGGER IF EXISTS career_mark_gone ON ball_event;
+CREATE TRIGGER career_mark_gone AFTER DELETE ON ball_event REFERENCING OLD TABLE AS career_new_balls
+  FOR EACH STATEMENT EXECUTE FUNCTION career_mark_balls();
 DROP TRIGGER IF EXISTS career_mark ON ball_event_rejudged;
 CREATE TRIGGER career_mark AFTER INSERT OR UPDATE OR DELETE ON ball_event_rejudged FOR EACH ROW EXECUTE FUNCTION career_mark_row('match_id');
 -- Whether a free hit saves him is the playing conditions' and the format's; whether a finished match
