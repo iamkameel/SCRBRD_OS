@@ -61,7 +61,7 @@ Staff read "Staff? Join from the school's page". The staff register stays the on
 
 db/168 and db/169 hold unchanged. The link fills in his school and puts the side's code in his "year or team" list, which he may change (db/252). His claim goes through `pupil_claim_send()` and opens nothing:
 - the office or the family list recognises him;
-- his own sign-in waits for a guardian's yes or the office's form on file.
+- his own sign-in waits for a guardian's yes to that request, or the office's form on file, with a second person at the school where one person gave both halves (db/252).
 
 The coach's tap (Q2) never touches a pupil's claim, or a `player` request from an 18-year-old.
 

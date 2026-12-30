@@ -297,6 +297,8 @@ try {
                                           "family_register",
                                           // db/252: each go at a boy's two words, and the addresses that wait, as hashes: db/252's definers alone.
                                           "pupil_claim_go", "pupil_claim_wait",
+                                          // ...an account added by hand, the second person's yes to a page or to a link, and a link paused.
+                                          "pupil_added", "pupil_second_said", "guardian_link_word",
                                           // db/173: who wrote an ID number and when, never the number; the trigger's alone.
                                           "player_id_number_change",
                                           // db/175: every agreement of a guardian's terms; the trigger's and the owner's alone.

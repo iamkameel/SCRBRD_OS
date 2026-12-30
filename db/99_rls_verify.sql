@@ -24655,6 +24655,7 @@ BEGIN
   ELSIF p_case = 'body' THEN
     -- (body) The doors the application's by name, everything else nobody's;
     -- the old door the owner's alone; each body as db/188 wrote it.
+    -- db/252: pupil_signin_yes_stands() asks for the yes to this account and, where one is due, the second person's.
     FOR st IN SELECT * FROM (VALUES ('player_born_correct(uuid,date,text,text)', true), ('born_link_reopen(uuid)', true),
                                     ('born_item_settle(uuid,text,text)', true), ('born_followups(uuid,uuid)', true),
                                     ('born_links_to_review(uuid,uuid)', true), ('player_born_correct(uuid,date,text)', false),
@@ -24668,7 +24669,7 @@ BEGIN
     PERFORM _assert(md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'pupil_signin_in_force(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = '880755eb2f9d4a4105b9f149e186e7b2'
                     AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'pupil_signin_yes_stands(uuid)'::regprocedure)), '\s+', ' ', 'g'))
-                      = '0281f9a6141372ef7e5d30e74e4d396c'
+                      = '4ccd50d737c2ef315ca3e19208fc8d7f'
                     AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'player_born_record()'::regprocedure)), '\s+', ' ', 'g'))
                       = 'e9d194c98ab1046f0d6c6c832e986b1f'
                     AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'born_links_to_review(uuid,uuid)'::regprocedure)), '\s+', ' ', 'g'))
@@ -30211,7 +30212,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'born_followups:ce5b3f7b983ee66965e62841257d8b0e born_item_settle:c225de0b173f409a4accb32dc59b9e15 born_link_reopen:1da9a47a4de50ab92f0af2913cd34b4c
       born_links_to_review:f20a252c74253f60611ace30e5048df2 player_born_correct_preview:728c99e705a3232c8e3709f49e80a807'),
     ('named', 'pupil_claim_office() asks for the office, and it is about one waiting claim.',
-     'pupil_claim_not_him:5159e472f41b705ebcdadf89e24f0fad pupil_claim_recognise:a6f0d0af88120f12ea2aefcdfae97254'),
+     'pupil_claim_not_him:5159e472f41b705ebcdadf89e24f0fad pupil_claim_recognise:a22e2c62f470a100689312bb9d90702d'),
     ('named', 'match_award_holds() asks: it reads links only so that nobody honours his own child.',
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
@@ -30266,7 +30267,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Asked by the server about somebody who is not signed in: whether her standing allowed it.',
      'app_may_assign_at_for:61111ccdc3ccd117f303baa15b0c520f app_may_grant_at_for:af454400bd6230ada2944c4f9d802b38
       family_may_link_for:891e9bc83d487fa0c3651b2fd47f8140 register_role_over_ceiling:6ebf15674cd72be450bce1ec6b3cd8b1
-      role_request_grant_as:192552b98ef4e69b848c6cf54c402b9c team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
+      role_request_grant_as:7f0af51a21ba2a93c3578c3c2bb36ca5 team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
       team_invite_may_for:c899cd02e54d467620be5f7170d83b40 team_invite_office_for:f74a857aa6720c5fd0d0a3809ba97350
       scorebook_school_grant:499eccf2698ba3230efbf965887d0f4f'),
     ('internal', 'Whether a note''s author still coaches there, and whether a parent can read what he shares: yes or no (db/208).',
@@ -30304,15 +30305,21 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Whether an adult may not be first-aider for a match, yes or no, for four doors that say who asks; and the sending of what a tap or the DSO''s page tells (db/239). Neither answers a caller.',
      'first_aider_barred:fc0980a96e270236ddcc9d3583db554f first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
     ('named', 'A parent who works at the school, for the second person (db/252): each asks guardian_links_signer(), which asks app_can(''guardian.link.manage'') or safeguarding_reader(), before it answers or writes anything.',
-     'guardian_link_second_say:3e02d222fae8c076eeeb2263c435a216 guardian_links_second:d3e6d38868d29d67b5aa65b877cd27a1'),
+     'guardian_link_second_say:c7cb4d08360bec5b32f129b5a963ebe8 guardian_links_second:d3e6d38868d29d67b5aa65b877cd27a1'),
     ('itself', 'Her own answer to an account that says it is her child (db/252): it asks for the reader''s own link to him first.',
      'pupil_claim_family_not_him:6aa7d7936fe926162233530b2df42f7c'),
     ('internal', 'Who is the second person for a parent who works at the school, whether a link waits for one, the question SCRBRD asks, the links an officer who stops an adult is shown after safeguarding_stop_card() has asked who she is, and which of a parent''s own children''s pages have opened (db/252). None answers a caller.',
-     'ask_link_second:2f7beb45c9549a01a47553efb261e0c9 guardian_link_seconds:489987037d2c6383d2d871741f8f6536 guardian_link_waits:ee9cd37a9bd30e1886ab3f3660a2c75a guardian_links_by_hand:379319af4c8a80aa0f465afc2c88b8b3 pupil_pages_opened:8aa68183dc4dcbb303d3c7b804ce0fa0'),
+     'ask_link_second:2f7beb45c9549a01a47553efb261e0c9 guardian_link_seconds:b827dea4e215a05fa33d8f3af3648f31 guardian_link_waits:6a351f1768bbc687aa09078ce4d859cd guardian_links_by_hand:4b1dbaf9f4b7959f3562fe4756696d91 pupil_pages_opened:8aa68183dc4dcbb303d3c7b804ce0fa0'),
+    ('named', 'A stopped adult''s parent link, paused or let stand (db/252): it asks stop_may_lift() of the caller, which asks safeguarding_authority(''safeguarding.suspend''), as lifting the stop does.',
+     'guardian_link_officer_say:18ccc029675d95f1643d99ef24c73d09'),
+    ('trigger', 'Work given to an adult already linked as a parent by hand (db/252): his link waits for the second person, and nothing is returned.',
+     'guardian_link_waits_again:5f5d85012365b50bafee3f95032cb76c'),
+    ('internal', 'Whether a parent link needs the second person, and an account the school added by hand and whose it is, or is no longer (db/252). None answers a caller.',
+     'guardian_link_needs_second:39eebcf839bf3b3a1622861172368e74 pupil_added_his:9ffc8b15d956c68247c1c30479c58514 pupil_account_taken_back:52505b849e883a0f2efdcb75b84840b3'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
-     'safeguarding_stop_refuses:4b539ae8c4a9941ef0c31ab3b082093d'),
+     'safeguarding_stop_refuses:e7ad80671f098523ca5f4c34a8b0a286'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:2b7bb11ae9173fb6ffd93304b422097e
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -30322,10 +30329,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_live_link:a56a07876fbcf0f1388513186b608ae8 lift_self_accounts:5cb09cd35828cfb8c2dd4da72e66e4e4
       person_pupil_of_age:c3592f7289e27bfb898ec7be6edc8c93 player_assignment_disagreements:d229bd5302e7cd656fa6e0bb565dd5f9
       player_own_accounts:ccfc9f97449056c93c835e7704e82860 potm_is_the_boy:02ec806e8da84e1762c1d5aadd3e3531
-      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:0ee4763a9d91f1be92e1ffbdc56cc4e6
+      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:e04979e73df31d4f58e0c178c7dc1494
       pupil_signin_child_account:00798ea618e82fe239e326a058f6567e pupil_signin_is_pupils:a83da6862e6fa71bfea7b7c9fb23af6c
-      pupil_signin_my_link:47f6cee3dbf99f16985def32edbd5ab4 pupil_signin_open:6f27ebfc8b2d601c26d1b2ce5ac0b49f
-      pupil_signin_yes_stands:ac5d7ca686eed9532fe8e0eed5059fad recognition_self_players:a4f9c4c349b736e143c3d669111e088b')
+      pupil_signin_my_link:47f6cee3dbf99f16985def32edbd5ab4 pupil_signin_open:af1f489c62b5e92c5c698bf0401b45f6
+      pupil_signin_yes_stands:cbecc0c0e80d6619285ffd685daa5154 recognition_self_players:a4f9c4c349b736e143c3d669111e088b')
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION _v211_plain(p text) RETURNS text AS $$
@@ -68762,7 +68769,7 @@ $m130$;
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(_v209_undo(_v251_undo(p.prosrc))), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=3f232ea9efc4c54d6b0c178b0dc861e4,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=c951a0a24921939bf6a25819c18e2914',
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=3f232ea9efc4c54d6b0c178b0dc861e4,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=78723ab064da73624d0f28a8bd78bc7d',
       '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s, db/248''s and db/252''s; an enrolment, db/252''s)');
 
     -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.

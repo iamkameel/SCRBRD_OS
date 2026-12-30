@@ -156,7 +156,7 @@ async function floors(page, region) {
   }, region);
 }
 
-const OFFICE = "registrar@example.invalid";
+const OFFICE = "registrar@example.invalid", PRINCIPAL = "principal@example.invalid";
 const mail = (tag) => `walk.poster.${tag}.${RUN}@example.invalid`;
 const google = (tag, name) => idToken(`walk-poster-${tag}-${RUN}`, mail(tag), name);
 const wait = (page, id, ms = 10000) => tid(page, id).first().waitFor({ timeout: ms }).then(() => true, () => false);
@@ -318,7 +318,7 @@ try {
 
   group("4. That day and that night: two yeses, in either order");
   {
-    const PASS = { a: "Walk Alpha", b: "Walk Bravo", c: "Walk Charlie", d: "Walk Delta", e: "Walk Echo" };
+    const PASS = { a: "Walk Alpha", b: "Walk Bravo", c: "Walk Charlie", d: "Walk Delta", e: "Walk Echo", f: "Walk Foxtrot", g: "Walk Golf" };
     const born = (await q(`select (sa_today() - make_interval(years => 13, days => 90))::date::text d, (sa_today() - make_interval(years => 13, days => 91))::date::text w`))[0];
     const ids = {};
     for (const [k, n] of Object.entries(PASS)) ids[k] = (await q(`insert into player (school_id, team_code, full_name, surname, squad_no, playing_role, born) values ($1, $2, $3, $4, $5, 'batter', $6) returning id`, [HIL, SIDE, n, n.split(" ")[1], 210 + Object.keys(ids).length, born.d]))[0].id;
@@ -331,7 +331,7 @@ try {
     const [pa] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Father', 'guardian') returning id`, [HIL, mail("father")]);
     const [rp] = await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 30) returning id`, [pa.id, HIL]);
     await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [rp.id, ids.a, office]);
-    for (const k of ["a", "b", "d"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [ra.id, ids[k], office]);
+    for (const k of ["a", "b", "d", "f"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [ra.id, ids[k], office]);
 
     /** He scans, signs in and says who he is; his phone is left on his own page. */
     const boyAsks = async (k, date) => {
@@ -354,9 +354,9 @@ try {
     const c = await open("/", phone);
     ok("his coach signs in, and opens his side's boys on Squad", await devSignIn(c, mail("coach")) && await go(c.page, "squad") && await wait(c.page, "squad-invite-open") && /boys to confirm/.test(await tid(c.page, "squad-invite-open").innerText()) && await click(c.page, "squad-invite-open") && await wait(c.page, `boy-to-confirm-${A.id}`), await text(c.page));
     const list = await tid(c.page, "boys-to-confirm").innerText();
-    ok("he reads the names they typed, and no birthday or address", Object.values(PASS).filter((n) => n !== PASS.d).every((n) => list.includes(n)) && !/@|\d{4}-\d{2}|20\d\d/.test(list), list);
+    ok("he reads the names they typed, and no birthday or address", ["a", "b", "c", "e"].map((k) => PASS[k]).every((n) => list.includes(n)) && !/@|\d{4}-\d{2}|20\d\d/.test(list), list);
     ok("he is offered no poster to make", (await tid(c.page, "poster-make").count()) === 0 && (await tid(c.page, "poster-card").count()) === 1);
-    ok("nor any boy's two words, and he is asked for them", ![A, B, C, E].some((h) => list.toLowerCase().includes(h.words.toLowerCase())) && /What does his phone say\?/.test(list), list);
+    ok("nor any boy's two words, and he is asked for them", ![A, B, C, E].some((h) => list.toLowerCase().includes(h.words.toLowerCase())) && /What does his phone say\?/.test(list) && /Read them off his phone yourself\. If he rings you, be sure it's his voice\. Never take them by message\./.test(list), list);
     await look(c, '[data-testid="squad-invite"]', "4-coach-list");
     // What one phone says is no use for another; the first two letters bring the word up to tap.
     await tid(c.page, `boy-words-${A.id}`).fill(B.words); await c.page.selectOption(`[data-testid="boy-pick-${A.id}"]`, ids.a); await click(c.page, `boy-confirm-${A.id}`);
@@ -385,7 +385,8 @@ try {
     const ask = m.page.locator('[data-testid="signin-ask"]');
     const asked = await ask.allInnerTexts();
     ok("she is asked about her own two, and nobody else's", asked.length === 2 && asked.some((t) => t.includes(`Somebody signed in as ${PASS.a} at Hilton College`) && t.includes("Is this him?")) && asked.some((t) => t.includes(PASS.b)) && !/Charlie|Echo|Delta|Posterboy/.test(asked.join()), asked.join(" // "));
-    ok("nor is either phone's word on hers", ![A, B].some((h) => asked.join().toLowerCase().includes(h.words.toLowerCase())) && asked.every((t) => /What does his phone say\?/.test(t)));
+    ok("nor is either phone's word on hers", ![A, B].some((h) => asked.join().toLowerCase().includes(h.words.toLowerCase())) && asked.every((t) => /What does his phone say\?/.test(t) && /Never take them by message/.test(t)));
+    ok("she is told that the school's yes was not in person, of the one it has said yes to", asked.filter((t) => /The school has said yes, but not in person/.test(t)).length === 1 && asked.find((t) => /not in person/.test(t)).includes(PASS.a), asked.join(" // "));
     await look(m, '[data-testid="family-home"]', "4-mother-asked");
     const says = async (name, words) => { const card = ask.filter({ hasText: name }); await card.getByTestId("signin-ask-two").fill(words); await card.getByTestId("signin-ask-yes").click(); };
     ok("with no words there is no yes to press", await ask.filter({ hasText: PASS.a }).getByTestId("signin-ask-yes").isDisabled());
@@ -423,7 +424,7 @@ try {
     // His father said nothing, and reads which account it opened for. He shuts it.
     const f = await open("/", phone);
     ok("his father signs in, and is told his page opened, and for which account", await devSignIn(f, mail("father")) && await wait(f.page, "signin-opened") && /Alpha's own page opened on/.test(await tid(f.page, "signin-opened").innerText())
-      && /for the account w\.\.\.@example\.invalid/.test(await tid(f.page, "signin-opened").innerText()) && !(await text(f.page)).includes(mail("boy-a")), await text(f.page));
+      && / at \d\d:\d\d[\s\S]*for the account wal\.\.\.@example\.invalid[\s\S]*Ask him whether his page opened today/.test(await tid(f.page, "signin-opened").innerText()) && !(await text(f.page)).includes(mail("boy-a")), await text(f.page));
     await look(f, '[data-testid="family-home"]', "4-father-opened");
     const told = (await q(`select title, body from notification where recipient_id = $1 order by published_at desc limit 1`, [pa.id]))[0];
     ok("his notice names no child", told?.title === "Your child's own page has opened" && !/Alpha|Walk/.test(told.body), JSON.stringify(told));
@@ -431,6 +432,29 @@ try {
     await look(f, '[data-testid="signin-opened"]', "4-father-not-him");
     ok("...and it is shut at once", await click(f.page, "signin-opened-no-yes") && await wait(f.page, "signin-ask-done") && /no longer opens/.test(await tid(f.page, "signin-ask-said").innerText())
       && (await q(`select count(*)::int n from role_assignment a join app_user u on u.id = a.person_id where u.email = $1 and a.active`, [mail("boy-a")]))[0].n === 0, await text(f.page));
+    const shut = await q(`select n.recipient_id, n.body from notification n where n.title = 'Your child''s own page was shut' and n.subject_person_id = $1`, [ids.a]);
+    ok("his mother is told that it was shut, by a parent or guardian, and no name", shut.length === 1 && shut[0].recipient_id === ma.id && /by a parent or guardian today/.test(shut[0].body) && !/Walk|Alpha/.test(shut[0].body), JSON.stringify(shut));
+    ok("the office is told who shut it", (await q(`select body from notification where school_id = $1 and title = 'A pupil''s page was shut by his family' order by published_at desc limit 1`, [HIL]))[0]?.body.startsWith("Walk Father says"));
+
+    // An account the office adds by hand: his mother reads which, and her yes to it opens it. With no parent on SCRBRD, a second person.
+    const live = async (tag) => (await q(`select count(*)::int n from assignment_subject g join role_assignment a on a.id = g.assignment_id join app_user u on u.id = a.person_id where u.email = $1 and g.relationship = 'self' and g.consent_state = 'granted'`, [mail(tag)]))[0].n === 1;
+    const byHand = async (k, more = {}) => call("/api/users", { method: "POST", token: await login(OFFICE), body: { email: mail(`hand-${k}`), name: PASS[k], role: "player", schoolId: HIL, teamCode: SIDE, playerId: ids[k], ...more } });
+    const hf = await byHand("f", { formOnFile: true, formSignedBy: "Walk Mother" });
+    ok("the office adds one by hand, with the form, and is told that his parent says yes to it first", hf.status === 200 && hf.body?.pageWaits === "parent" && !(await live("hand-f")), JSON.stringify(hf));
+    await m.page.reload({ waitUntil: "networkidle" }); if (!(await wait(m.page, "signin-ask", 4000))) await devSignIn(m, mail("mother"));
+    ok("his mother is asked about that account, by its address, and for no words", await wait(m.page, "signin-ask") && /Is wal\.\.\.@example\.invalid (Walk )?Foxtrot's own account\?/.test(await tid(m.page, "signin-ask").innerText()) && /B Naicker at Hilton College added it/.test(await tid(m.page, "signin-ask").innerText())
+      && (await tid(m.page, "signin-ask-two").count()) === 0, await text(m.page));
+    await look(m, '[data-testid="family-home"]', "4-mother-added");
+    ok("...and her yes opens it", await click(m.page, "signin-ask-yes") && await wait(m.page, "signin-ask-done") && /own page is open on his phone/.test(await tid(m.page, "signin-ask-said").innerText()) && await live("hand-f"), await text(m.page));
+    const hg = await byHand("g", { formOnFile: true, formSignedBy: "Walk Guardian" });
+    ok("with no parent on SCRBRD, a second person at the school is next", hg.status === 200 && hg.body?.pageWaits === "second" && !(await live("hand-g")), JSON.stringify(hg));
+    const pr = await open("/", phone);
+    ok("the principal is asked, on Today", await devSignIn(pr, PRINCIPAL) && await wait(pr.page, "ask-open-page_second", 15000) && await click(pr.page, "ask-open-page_second") && await wait(pr.page, "second-page-row"), await text(pr.page));
+    const page2 = pr.page.locator('[data-testid="second-page-row"]').filter({ hasText: "Golf" });
+    ok("...with the boy, the address and who did the first half", /B Naicker added the account and recorded the signed form, signed by Walk Guardian/.test(await page2.innerText()) && !(await page2.innerText()).includes(mail("hand-g")), await page2.innerText());
+    await look(pr, '[data-testid="asks-mine"]', "4-second-page");
+    ok("...and a yes opens it", await page2.getByTestId("second-page-yes").click().then(() => wait(pr.page, "second-page-said")) && await live("hand-g"), await text(pr.page));
+
     // A teacher the office linked as a parent by hand: the safeguarding officer says yes too, on Today.
     const [te] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Teacher', 'coach') returning id`, [HIL, mail("teacher")]);
     await q(`insert into role_assignment (person_id, role, school_id, team_code, valid_from) values ($1, 'assistantcoach', $2, 'U15A', sa_today() - 30)`, [te.id, HIL]);
@@ -442,7 +466,20 @@ try {
     ok("...by name, with the boy, who linked them and what they do here", /Is Walk Teacher a parent of Walk Echo\?/.test(await mine.innerText()) && /Assistant Coach/.test(await mine.innerText()) && !(await mine.innerText()).includes(mail("teacher")), await mine.innerText());
     await look(d, '[data-testid="asks-mine"]', "4-second-person");
     ok("...and says yes", await mine.getByTestId("second-person-yes").click().then(() => wait(d.page, "second-person-said")) && (await q(`select g.verification_state s from assignment_subject g join role_assignment a on a.id = g.assignment_id where a.person_id = $1 and a.role = 'guardian'`, [te.id]))[0]?.s === "verified", await text(d.page));
-    const all = [A, B, C, Dd, E, c, m, f, d];
+    // She suspends him: the link stands as it was until she pauses it.
+    await q(`with n as (insert into notification (school_id, scope_level, kind, title, body) values ($1, 'school', 'system', 'Walk', 'Walk') returning id)
+      insert into safeguarding_suspension (person_id, school_id, held_at, set_by, notice_id) select $2, $1, $1, (select id from app_user where email = 'dso@example.invalid'), n.id from n`, [HIL, te.id]);
+    const linkIs = async () => (await q(`select g.verification_state s from assignment_subject g join role_assignment a on a.id = g.assignment_id where a.person_id = $1 and a.role = 'guardian'`, [te.id]))[0]?.s;
+    ok("she suspends him, and his own child's link is as it was", await go(d.page, "safeguarding") && await wait(d.page, "sg-stop-link", 15000) && /The stop leaves these as they are/.test(await tid(d.page, "sg-stop-links").first().innerText()) && await linkIs() === "verified", await text(d.page));
+    const his = d.page.locator('[data-testid="sg-stopped"]').filter({ hasText: "Walk Teacher" });
+    await look(d, '[data-testid="sg-stopped-now"]', "4-stop-links");
+    await his.getByTestId("sg-link-pause").click();
+    ok("she pauses it, and the page keeps who and when", await his.getByTestId("sg-stop-link-word").filter({ hasText: /Paused by .* on / }).waitFor({ timeout: 10000 }).then(() => true, () => false) && await linkIs() === "pending", await his.innerText());
+    await look(d, '[data-testid="sg-stopped-now"]', "4-stop-paused");
+    await his.getByTestId("sg-link-stand").click();
+    ok("...and lets it stand again", await his.getByTestId("sg-stop-link-word").filter({ hasText: /Let stand by .* on / }).waitFor({ timeout: 10000 }).then(() => true, () => false) && await linkIs() === "verified", await his.innerText());
+    await q(`update safeguarding_suspension set lifted_at = now(), lifted_by = set_by, lift_note = 'Walk done' where person_id = $1`, [te.id]);
+    const all = [A, B, C, Dd, E, c, m, f, d, pr];
     ok("no page errors", all.every((h) => !h.errors.length), all.flatMap((h) => h.errors).join(" | "));
     for (const h of all) await h.ctx.close();
   }

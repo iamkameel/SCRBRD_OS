@@ -32,7 +32,7 @@ function Waiting({ school, path, id, words }) {
     if (busy) return;
     setBusy(true); setSaid(null);
     try {
-      await api(`${path}/${r.id}`, { method: "POST", body: { yes } });
+      await words.say(r.id, yes);
       setSaid({ ok: true, words: yes ? words.yes(r) : words.no(r) });
       setSure(null); await read();
     } catch (/** @type {any} */ e) { setSaid({ ok: false, words: stepNeeded(e) ? "Touch your phone first, then say it again. Nothing was changed." : e?.detail ?? "That did not go through. Nothing was changed." }); }
@@ -65,6 +65,7 @@ function Waiting({ school, path, id, words }) {
 }
 
 const PARENT = Object.freeze({
+  say: (/** @type {string} */ id, /** @type {boolean} */ yes) => api(`/api/parent-links-second/${id}`, { method: "POST", body: { yes } }),
   title: (/** @type {any} */ r) => `Is ${r.parent} a parent of ${r.player}?`,
   facts: (/** @type {any} */ r) => `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.parent} signs in as ${r.address}${r.worksAs.length ? ` and is here as ${r.worksAs.join(", ")}` : ""}. Linked by ${r.madeBy} on ${dayWords(r.madeOn)}.`,
   check: "Check it against the school's own file. A yes opens what any parent reads: his health details, whom to ring, his matches.",
@@ -74,6 +75,7 @@ const PARENT = Object.freeze({
   no: (/** @type {any} */ r) => `Not confirmed. ${r.parent} is not linked to ${r.player}, and the office is told.`,
 });
 const PAGE = Object.freeze({
+  say: (/** @type {string} */ id, /** @type {boolean} */ yes) => api(`/api/pupil-seconds/${id}`, { method: "POST", body: { yes } }),
   title: (/** @type {any} */ r) => `Is ${r.address} ${r.player}'s own account?`,
   facts: (/** @type {any} */ r) => `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.firstBy} ${r.inPerson ? "said that he was there in person" : "added the account"} and recorded the signed form${r.signedBy ? `, signed by ${r.signedBy}` : ""}${r.signedOn ? ` on ${dayWords(r.signedOn)}` : ""}.`,
   check: "See him and his phone yourself, and the form. A yes opens his own page to that account: his team, his matches, his record.",
