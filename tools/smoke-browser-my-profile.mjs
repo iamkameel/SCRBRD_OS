@@ -182,9 +182,8 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   for (let x = 0; x < 6; x++) await ev(1, "ball", { type: "run", value: 4 });
   await ev(1, "innings_end", { payload: { reason: "overs_complete", confirmed: { runs: hilton + 24, wickets, balls: seq - 1 } } });
   await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20, target: hilton + 25 } });
-  await ev(2, "keeper", { payload: { keeper: WHITFIELD } });
   let theirs = 0, down = 0, faced = 0;
-  // He holds one catch in five, two in one match, and is in two run outs; a team-mate keeps wicket.
+  // He holds one catch in five, two in one match, and is in two run outs.
   const held = [...(n % 5 === 1 ? ["caught"] : []), ...(n === 21 ? ["caught"] : []), ...(n % 20 === 7 ? ["run_out"] : [])];
   for (const out of held) { down++; faced++; await ev(2, "ball", { type: "W", value: 0, out, payload: { fielder: PILLAY, fielders: [PILLAY] } }); }
   if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); if (w) down++; else theirs += b % 3; faced++; await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
