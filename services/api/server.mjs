@@ -2132,6 +2132,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.
   parentLinks.note, parentLinks.links,
+  // The parents who wait for a second person (db/252): the school's own safeguarding officer or principal, by name.
+  parentLinks.second,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The boarding house (db/233): the school's own office, never a platform-wide key or

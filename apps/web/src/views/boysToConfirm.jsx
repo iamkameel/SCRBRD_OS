@@ -35,9 +35,12 @@ export function BoysToConfirm({ invites, players, school, team, onChanged }) {
   const from = invites.join();
   useEffect(() => {
     let off = false;
-    Promise.all(from.split(",").filter(Boolean).map((id) => api(`/api/invites/${id}/pupils`)))
-      .then((all) => { if (!off) { setRows(all.flatMap((r) => r?.rows ?? [])); setFailed(false); } }, () => { if (!off) setFailed(true); });
-    return () => { off = true; };
+    const read = (/** @type {boolean} */ again) => Promise.all(from.split(",").filter(Boolean).map((id) => api(`/api/invites/${id}/pupils`)))
+      .then((all) => { if (!off) { setRows(all.flatMap((r) => r?.rows ?? [])); setFailed(false); } }, () => { if (!off && !again) setFailed(true); });
+    read(false);
+    // He stands beside the poster: each boy who has just sent his name comes up by himself. What the coach has typed stays.
+    const every = from ? setInterval(() => { if (document.visibilityState === "visible") read(true); }, 10_000) : undefined;
+    return () => { off = true; clearInterval(every); };
   }, [from, nonce]);
   const confirm = async (r) => {
     const two = bothWords(typed[r.id]);
