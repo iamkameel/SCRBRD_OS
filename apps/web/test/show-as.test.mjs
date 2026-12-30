@@ -29,7 +29,7 @@ group("What he is here, in words");
   ok("a coach of a side, and a parent", w([{ role: "coach", team: "U15A", ...A }, { role: "guardian", liveSubjects: ["p1"], ...A }]) === "Coach, U15A · Parent of 1", w([{ role: "coach", team: "U15A", ...A }, { role: "guardian", liveSubjects: ["p1"], ...A }]));
   ok("one role once, with each of its sides", w([{ role: "coach", team: "U15A", ...A }, { role: "coach", team: "U14B", ...A }]) === "Coach, U15A and U14B");
   ok("the school too, where he is at more than one", w([{ role: "coach", team: "U15A", ...A }, { role: "guardian", subjects: ["p1", "p2"], ...B }]) === "Coach, U15A, Hilton College · Parent of 2");
-  ok("the office by its school", w([{ role: "schooladmin", ...A }]) === "School Admin, Hilton College");
+  ok("the office by its school", w([{ role: "schooladmin", ...A }]) === "School office, Hilton College");
   ok("a pupil's two are one role", rolesHeld([{ role: "player", team: "1XI", ...A }, { role: "selfaccess", subjects: ["p1"], ...A }]).map((r) => `${r.key}:${r.roles}:${r.words}`).join() === "player:player,selfaccess:Pupil");
   ok("the owner", w([{ role: "superadmin", school: null }]) === "Owner");
   ok("a role the shell does not know is not offered", rolesHeld([{ role: "nobody" }]).length === 0);
