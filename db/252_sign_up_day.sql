@@ -955,7 +955,10 @@ CREATE OR REPLACE FUNCTION guardian_needs_second(p_person uuid, p_player uuid, p
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   -- He holds, or held this season, a staff or volunteer role at the boy's school, and the school's own list did not have his
   -- address beside the boy: put there by somebody else than whoever makes the link (p_by), on a day before it (p_day).
-  SELECT EXISTS (SELECT 1 FROM player p CROSS JOIN LATERAL season_for(sa_today(), 'school') s
+  -- One the officer has paused waits, whatever else has changed, until somebody says that it stands.
+  SELECT coalesce((SELECT w.what = 'pause' FROM guardian_link_word w JOIN assignment_subject g ON g.id = w.link_id JOIN role_assignment a ON a.id = g.assignment_id
+                    WHERE a.person_id = p_person AND g.player_id = p_player ORDER BY w.at DESC, w.id DESC LIMIT 1), false)
+    OR EXISTS (SELECT 1 FROM player p CROSS JOIN LATERAL season_for(sa_today(), 'school') s
      WHERE p.id = p_player AND (
        EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = p_person AND a.school_id = p.school_id AND a.role NOT IN ('guardian', 'player', 'selfaccess', 'spectator', 'enquiry')
                   AND ((a.active AND coalesce(a.valid_until, 'infinity') > s.starts_on AND coalesce(sa_date(a.expires_at), 'infinity') >= s.starts_on) OR (NOT a.active AND coalesce(sa_date(a.revoked_at), a.valid_until) >= s.starts_on)))
@@ -1008,8 +1011,6 @@ RETURNS TABLE (person_id uuid, role text) LANGUAGE sql STABLE ROWS 2 SECURITY DE
   SELECT f.person_id, f.role
     FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian' AND a.active JOIN player p ON p.id = g.player_id
    CROSS JOIN LATERAL ask_first(p.school_id, ARRAY['dso', 'principal'], ARRAY[coalesce(g.created_by, a.created_by), a.person_id]
-     -- nor whoever gave him the role that came after it
-     || ARRAY(SELECT DISTINCT x.created_by FROM role_assignment x WHERE x.person_id = a.person_id AND x.school_id = p.school_id AND x.role NOT IN ('guardian', 'player', 'selfaccess', 'spectator', 'enquiry') AND x.created_at > g.created_at AND x.created_by IS NOT NULL)
      || ARRAY(SELECT DISTINCT x.person_id FROM role_assignment x WHERE x.school_id = p.school_id AND x.role IN ('dso', 'principal') AND x.active AND guardian_link_family_ever(g.player_id, x.person_id))) f
    WHERE g.id = p_link AND g.verification_state = 'pending' AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND guardian_link_needs_second(g.id)
      -- One he is suspended from is with the officer who suspended him.
