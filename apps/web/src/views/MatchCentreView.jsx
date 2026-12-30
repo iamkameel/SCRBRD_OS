@@ -11,8 +11,9 @@ import { couldAskProMode, profile, reachesEverySchool, schoolsWhere } from "../l
 import { ENTERABLE, mayEnterScoring, mayChangeFixture } from "../lib/enterScoring.js";
 import { DESK_FILTERS, emptyWords, inFilter as inDeskFilter, isDeskReader } from "../lib/scorerDesk.js";
 import { appointmentOf } from "../lib/scorerHome.js";
-import { Btn, Card, ReadState } from "../ui/primitives.jsx";
+import { Btn, Card, EmptyState, ReadState } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
+import { takeArrange } from "../lib/arrangeNav.js";
 import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScores, resultSaidOf } from "../lib/matchCard.js";
 import { useLiveFolds } from "../lib/liveFolds.js";
@@ -176,7 +177,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // this is read even when it will not be used, for the reason canScore()'s
   // own comment gives: getting it wrong shows a button that then says no.
   const fixtureSchools = schoolsWhere("fixture.create");
-  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(takeArrange);
   // Same courtesy, for the amend side: which schools this person could move a
   // fixture for at all. The host/away distinction inside that is not visible
   // to the client (match.school_id means "the host", never "us" — see the
@@ -372,12 +373,25 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   return (
     <div className="os-page">
       <PageBand picture={nothingYet ? "toss" : filter === "complete" ? "scoreboard" : "matches"} title="Matches" line={liveNow ? `${liveNow} live now` : null}
-        action={mayArrange ? <Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>
+        action={nothingYet ? null : mayArrange ? <Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>
           : mayPractise ? <Btn onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn> : null}
         // The pad's own start screen, for a match that is no fixture on this list (its own, or an international).
         // Only for a role that may score at all. Quiet beside "Arrange a fixture": a page has one filled button.
-        more={mayArrange&&mayPractise ? <Btn variant="ghost" onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn> : null}/>
-      <div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
+        more={!nothingYet&&mayArrange&&mayPractise ? <Btn variant="ghost" onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn> : null}/>
+      {/* No match at all: one thing to say, and the button that does something about it. The filters and the two
+          "nothing here" cards would only repeat it. */}
+      {nothingYet&&(
+        <Card data-testid="mc-nomatches">
+          <EmptyState title="No matches arranged yet."
+            sub={mayArrange ? "Arrange the first one and it shows here, with the team sheet and the score."
+              : "The first one shows here when the school office or the director of sport arranges it."}
+            action={(mayArrange||mayPractise) ? <div style={{display:"flex",gap:"10px",flexWrap:"wrap"}}>
+              {mayArrange&&<Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>}
+              {mayPractise&&<Btn variant={mayArrange?"ghost":undefined} onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn>}
+            </div> : null}/>
+        </Card>
+      )}
+      {!nothingYet&&<div style={{display:"flex",gap:"6px",marginBottom:"20px",flexWrap:"wrap",alignItems:"center"}}>
         {FILTERS.map(({key:f,label})=>(
           <button key={f} onClick={()=>{setFilter(f);setTeamFilter(null);}} data-testid={`mc-filter-${f}`} aria-pressed={filter===f&&!teamFilter} className="pressBtn" style={{minHeight:"44px",
             padding:"5px 14px",borderRadius:D.pill,border:`1px solid ${filter===f&&!teamFilter?D.chosenEdge:D.border}`,
@@ -397,7 +411,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             display:"flex",alignItems:"center",gap:"5px",
           }}>{teamFilter}&apos;s results <span aria-hidden="true">✕</span></button>
         )}
-      </div>
+      </div>}
       {scheduleOpen&&(
         <AddFixtureModal fixtureSchools={fixtureSchools} grounds={GROUNDS} matches={MATCHES}
           onClose={()=>setScheduleOpen(false)}
@@ -453,7 +467,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
             list — no live match, no fixture of this status, or a team
             filter with nothing to show — it points at what the list's own
             read already has: the next fixtures and the last results. */}
-        {filtered.length===0&&(["ok","empty"].includes(matchesSaid.state)
+        {!nothingYet&&filtered.length===0&&(["ok","empty"].includes(matchesSaid.state)
           ? (desk && emptyWords(filter)
             ? <Card data-testid="mc-desk-empty"><p style={{...T.role.body,color:T.content.secondary,margin:0}}>{emptyWords(filter)}</p></Card>
             : <NoMatchesPanel matches={MATCHES} filter={filter} teamFilter={teamFilter} onOpen={openFixture}/>)

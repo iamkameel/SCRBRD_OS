@@ -3,7 +3,8 @@ import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { useState } from "react";
 import { D, T, inkOn, px, textOn } from "../design/tokens.js";
 import { dateStr, humanWhen, today } from "../lib/format.js";
-import { Badge, Btn, Card, ReadState } from "../ui/primitives.jsx";
+import { Badge, Btn, Card, EmptyState, ReadState } from "../ui/primitives.jsx";
+import { askArrange } from "../lib/arrangeNav.js";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useWeather } from "../lib/live.js";
 import { combineReads, isModuleOff } from "../lib/readState.js";
@@ -107,6 +108,21 @@ function CalendarView({ role, onNav }) {
   };
 
   const selEvents = selDay ? (byDate[selDay] || []) : [];
+
+  // Read, and nothing at all on it: say so once, not an empty week under "Earlier" and "Later".
+  if (calendarOk && MATCHES.length === 0 && (trainingOff || TRAINING_SESSIONS.length === 0)) {
+    return (
+      <div className="os-page" data-testid="calendar" data-view={view}>
+        {band(null)}
+        <Card data-testid="calendar-empty">
+          <EmptyState title="Nothing on the calendar yet."
+            sub={trainingOff ? "Matches show here when the school office or the director of sport arranges them."
+              : "Matches show here when the school office or the director of sport arranges them, and training when a coach plans it."}
+            action={arrange && <Btn onClick={() => { askArrange(); arrange.onClick(); }} data-testid={arrange.testid}>{arrange.label}</Btn>}/>
+        </Card>
+      </div>
+    );
+  }
 
   if (view === "week") {
     return (

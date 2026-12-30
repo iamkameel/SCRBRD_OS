@@ -8,7 +8,7 @@ import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx
 import { ChangeSession } from "./training/ChangeSession.jsx";
 import { D, T, px, textOn } from "../design/tokens.js";
 import { dateStr, humanDay, humanWhen, today } from "../lib/format.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, ReadState, Select } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
@@ -109,7 +109,7 @@ function TrainingView({ role }) {
     <div className="os-page">
       <datalist id="training-places">{[...new Set(GROUNDS.map(g=>g.name))].map(n=><option key={n} value={n}/>)}</datalist>
       <PageBand picture={view === "drills" ? "coaching" : "training"} title="Training" line={next ? humanWhen(next.date, next.time || null) : null}
-        action={canEdit&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
+        action={canEdit&&!(view==="schedule"&&scheduleSaid.state==="empty")&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
       <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",width:"fit-content",flexWrap:"wrap",marginBottom:"16px",background:D.surf2,borderRadius:"26px",padding:"3px",border:`1px solid ${D.border}`}}>
         {parts.map(v=>(
           <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
@@ -124,7 +124,15 @@ function TrainingView({ role }) {
 
       {view==="schedule"&&LOAD.length>0&&<LoadPanel rows={LOAD} role={role}/>}
 
-      {view==="schedule"&&scheduleSaid.state!=="ok"&&(
+      {view==="schedule"&&scheduleSaid.state==="empty"&&(
+        <Card data-testid="training-empty">
+          <EmptyState title="No training planned yet."
+            sub={canEdit ? "Plan the first session and the side sees when and where." : "A session shows here when a coach plans it."}
+            action={canEdit&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
+        </Card>
+      )}
+
+      {view==="schedule"&&!["ok","empty"].includes(scheduleSaid.state)&&(
         <Card sx={{marginBottom:"12px"}}><ReadState read={scheduleSaid} icon="calendar" testId="training-read-state" onRetry={()=>setSessionNonce(n=>n+1)}/></Card>
       )}
 

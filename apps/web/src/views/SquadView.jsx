@@ -5,7 +5,7 @@ import { D, T, textOn } from "../design/tokens.js";
 import { ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
+import { EmptyState, Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { readLive, useLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
@@ -532,8 +532,14 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         )}
         {sideEmpty&&(
           <div data-testid="squad-empty" style={{display:"grid",gap:T.space.md}}>
-            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>{PLAYERS.length===0&&!addButton?"No player is shown to this account. A side's names are for its coaches, its families and the school's office.":"No players in this side yet"}</p>
-            {addButton}
+            <Card>
+              {!addButton&&!holdsCapability(role,"player.profile.read")
+                ? <EmptyState title="No names to show you." sub="A side's names are for its coaches, its families and the school's office."/>
+                : <EmptyState title="No players in this side yet."
+                    sub={addButton ? "Add the first one here, or bring in the school's list under School, then People."
+                      : "The school office or the director of sport adds them."}
+                    action={addButton}/>}
+            </Card>
           </div>
         )}
         <div className="os-squad">
