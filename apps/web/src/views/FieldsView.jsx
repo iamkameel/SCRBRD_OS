@@ -169,7 +169,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
       {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
       <Card><EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" title="No grounds yet."
         sub={addSchools.length>0 ? "Add the school's ground. Its pitches and reports go under it." : "The school office or the groundskeeper adds them."}
-        action={addControl || null} /></Card>
+        action={addSchools.length>0 ? <Btn data-testid="add-ground-open" aria-expanded={adding} onClick={()=>setAdding(a=>!a)}>Add ground</Btn> : null} /></Card>
     </div>
   );
 
