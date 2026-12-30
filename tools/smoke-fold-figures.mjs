@@ -205,7 +205,7 @@ const fieldingIds = (/** @type {any} */ at) => {
 const OFF_WIDE = ["run_out", "stumped", "hit_wicket", "obstructing_field"];
 const OFF_NO_BALL = ["run_out", "hit_twice", "obstructing_field"];
 const gen = { suspensions: 0, splitOvers: 0, hurtReturns: 0, padRetires: 0, padMidOver: 0, padReturns: 0, hurtWaits: 0, hurtRefused: 0,
-              consentReturns: 0, notInOver: 0, keepers: 0, keeperChanges: 0, keeperMidOver: 0, keeperUndone: 0,
+              consentReturns: 0, notInOver: 0, keepers: 0, keeperChanges: 0, keeperMidOver: 0, keeperUndone: 0, keeperNotTaken: 0,
               catchByRef: 0, catchByName: 0, catchOther: 0, stumpByRef: 0, stumpByName: 0, stumpNobody: 0,
               offWide: 0, offNoBall: 0,
               fieldersCatch: 0, fieldersKeeperCatch: 0, fieldersStump: 0, fieldersRunOut: 0, fieldersRunOutTwo: 0, fieldersTyped: 0,
@@ -295,8 +295,10 @@ function builder(no, overs, o = {}) {
       }
       if (pendingKeeper) {
         const before = now();
-        const k = push({ kind: "keeper", keeper: pendingKeeper.id });
-        if (pendingKeeper.undo) { push({ kind: "void", target: k.id }); gen.keeperUndone++; }
+        // The bowler on is not taken as the keeper (db/259): the pad is refused, and writes nothing.
+        const k = pendingKeeper.id === before.bowler ? null : push({ kind: "keeper", keeper: pendingKeeper.id });
+        if (k == null) gen.keeperNotTaken++;
+        else if (pendingKeeper.undo) { push({ kind: "void", target: k.id }); gen.keeperUndone++; }
         else {
           if (before.keeper == null) gen.keepers++; else gen.keeperChanges++;
           if (before.balls % 6 > 0) gen.keeperMidOver++;
@@ -754,6 +756,43 @@ function keeperEdge(/** @type {number} */ no) {
   return b.ev;
 }
 
+/**
+ * The keeper who bowls, written out (Kameel, 30 Dec 2026; db/259). Each ball's
+ * keeper is told beside it, and each row a log from before db/259 may hold.
+ */
+function keeperBowls(/** @type {number} */ no) {
+  const [K2, K1, K3] = KEEPER_SQUAD, B = WES_1XI[0];
+  const b = builder(no, 20, { order: [P1, P2, P3, ...OTHERS, ...TYPED], bowling: [B],
+                              start: { battingTeam: "Keeper Bowls XI", bowlingTeam: "Gloves XI", bowlingSquad: KEEPER_SQUAD } });
+  /** @type {string[]} */ const keeps = [];   // who has the gloves at each ball, as cricket has it
+  const put = (/** @type {any} */ e) => { const x = { id: `ff-${++eventNo}`, innings: no, ...e }; b.ev.push(x); return x; };
+  const bowl = (/** @type {string} */ bowler) => put({ kind: "bowler", bowler });
+  const keep = (/** @type {string} */ keeper) => put({ kind: "keeper", keeper });
+  const ball = (/** @type {string} */ keeper, /** @type {any} */ e = { type: "run", value: 0 }) => { b.deliver(e); b.fill(); keeps.push(keeper); };
+  const over = (/** @type {string} */ keeper, n = 6) => { for (let i = 0; i < n; i++) ball(keeper); };
+  keep(K3.id);                                                                            // named, and changed before a ball: he never kept
+  keep(K1.id); bowl(B); over(K1.id);
+  bowl(K1.id);                                                                            // the keeper to bowl, and nobody said to keep
+  ball("-", { type: "W", value: 0, dismissal: "stumped" });
+  ball("-", { type: "W", value: 0, dismissal: "stumped", fielder: K1.name, fielders: [K1.id] });   // an old phone's: he stumped nobody off his own bowling
+  ball("-", { type: "W", value: 0, dismissal: "caught", fielder: K1.id });                // caught and bowled: not as keeper
+  keep(K2.id);                                                                            // somebody says, mid-over
+  ball(K2.id, { type: "W", value: 0, dismissal: "stumped", fielder: K2.id });
+  keep(K1.id);                                                                            // the bowler on: not taken
+  ball(K2.id, { type: "W", value: 0, dismissal: "caught", fielder: K2.name });
+  ball(K2.id);
+  bowl(B); over(K2.id);
+  bowl(K1.id); over(K2.id, 4); put({ kind: "over_call", call: "over" });                  // four balls, and the umpire called over
+  keep(K1.id);                                                                            // between overs he is taken
+  put({ kind: "over_call", call: "one_more" });                                           // and has one more ball to bowl
+  ball("-", { type: "run", value: 0, notInOver: "umpires_count" });
+  keep(K1.id); bowl(B); ball(K1.id, { type: "Wd", value: 0, dismissal: "stumped", fielder: K1.id }); over(K1.id);
+  const slip = bowl(K1.id); put({ kind: "void", target: slip.id });                       // taken back: he has the gloves again
+  bowl(K2.id); over(K1.id); keep(K2.id); bowl(B);
+  over(K2.id, 3); bowl(K2.id); b.ev[b.ev.length - 1].reason = "injury"; over("-", 3);      // the keeper finishes an over
+  return { log: b.ev, keeps };
+}
+
 // Recognition R1: a hundred brought up from 98 by a six (104 not out), and a
 // five-for with a hat-trick in it — bowled, caught, a wide between (neither
 // makes nor breaks one), lbw; then a run out (not his), a stumping off a
@@ -827,7 +866,9 @@ function expected(byInnings) {
       if (k.stumpings) e.keeperDis.set(`${no}|${k.id}|stumped`, k.stumpings);
       if (!isId(k.id)) continue;
       const c = at(e.keeping, k.id, () => ({ matches: 1, innings: 0, catches: 0, stumpings: 0 }));
-      c.innings++; c.catches += k.catches; c.stumpings += k.stumpings;
+      // An innings kept is one he had the gloves in for a ball (db/259).
+      if (inn.ballLog.some((/** @type {any} */ x) => x.keeperId === k.id)) c.innings++;
+      c.catches += k.catches; c.stumpings += k.stumpings;
     }
     e.live.set(no, { runs: inn.runs, wickets: inn.wickets, balls: inn.balls });
     e.totals.runs += inn.runs; e.totals.wickets += inn.wickets; e.totals.balls += inn.balls;
@@ -1024,6 +1065,8 @@ async function verifyExpects() {
  * failure leaves it where it stood.
  * @param {any[][]} logs
  */
+// A log holding a keeper row db/259's door refuses, written as a database from before it holds them.
+/** @type {Set<any[]>} */ const asBefore259 = new Set();
 async function writeLogs(logs, scorer, matchId = MATCH) {
   const c = await pool.connect();
   try {
@@ -1047,7 +1090,10 @@ async function writeLogs(logs, scorer, matchId = MATCH) {
         values.push(`(${row.map((_, i) => `$${params.length + i + 1}`).join(",")})`);
         params.push(...row);
       }
+      const lift = asBefore259.has(log);
+      if (lift) await c.query("alter table ball_event disable trigger ball_event_stumped_by_keeper");
       await c.query(`insert into ball_event (${cols.join(",")}) values ${values.join(",")}`, params);
+      if (lift) await c.query("alter table ball_event enable trigger ball_event_stumped_by_keeper");
     }
     if (door) await c.query(`alter table ball_event enable trigger ${DOOR}`);
     await c.query("COMMIT");
@@ -1243,6 +1289,11 @@ try {
   const keeperNo = no;
   edgeInnings.push({ no, what: "the wicket-keeper: named, his catch by name, a free hit's saved stumping, the gloves changed mid-over" });
   logs.push(keeperEdge(no));
+  no++;
+  const bowlsNo = no, bowls = keeperBowls(no);
+  edgeInnings.push({ no, what: "the keeper who bowls: nobody keeping, somebody named, his gloves back, one more ball, a change taken back" });
+  logs.push(bowls.log);
+  asBefore259.add(bowls.log);
   no++;
   const recognitionNo = no;
   edgeInnings.push({ no, what: "a hundred from 98 by a six; a five-for with a hat-trick across a wide, a run out and a stumping off a wide" });
@@ -1618,6 +1669,27 @@ try {
        lawless.length === 0 && withKeeper >= 5 && nobody >= 1, show(lawless));
     const wantEdge = byInnings.get(keeperNo)?.keepers.map((/** @type {any} */ k) => `${k.name}:${k.catches}/${k.stumpings}`).join(" ");
     ok("the written-out case: Keeper 1 one catch, Keeper 2 one catch and two stumpings", wantEdge === "Keeper 1:1/0 Keeper 2:1/2", wantEdge);
+    // The keeper who bowls (db/259): ball for ball, the fold, SQL and what was written out.
+    {
+      const inn = byInnings.get(bowlsNo);
+      ok("the keeper who bowls: each ball's keeper in the fold is the one written out", JSON.stringify(inn.ballLog.map((/** @type {any} */ x) => x.keeperId ?? "-")) === JSON.stringify(bowls.keeps),
+         JSON.stringify(inn.ballLog.map((/** @type {any} */ x) => x.keeperId ?? "-")));
+      ok("...he never kept who was named and changed before a ball, and each has his own",
+         inn.keepers.map((/** @type {any} */ k) => `${k.name}:${k.catches}/${k.stumpings}`).join(" ") === `${KEEPER_SQUAD[1].name}:0/1 ${KEEPER_SQUAD[0].name}:1/1`, JSON.stringify(inn.keepers));
+      const spells = [...byInnings].reduce((n, [, x]) => n + x.glovesGiven.length, 0);
+      ok(`...not vacuous: a keeper gave up the gloves to bowl ${spells} times, and the bowler on was not taken ${gen.keeperNotTaken} times`, spells >= 8 && gen.keeperNotTaken >= 1);
+      const at = new Map((await q(`select b.seq, k.keeper_ref, bowler_on(b.match_id, b.innings, b.seq) as on_to_bowl
+                                     from ball_event_live b left join lateral keeper_at(b.match_id, b.innings, b.seq) k on true
+                                    where b.match_id = $1 and b.kind = 'ball'`, [MATCH])).map((r) => [r.seq, r]));
+      const bad = [...byInnings].flatMap(([n, x]) => x.ballLog.filter((/** @type {any} */ y) => (at.get(y.seq)?.keeper_ref ?? null) !== (y.keeperId ?? null))
+        .map((/** @type {any} */ y) => `${n}/${y.seq}: fold ${y.keeperId ?? "-"}, SQL ${at.get(y.seq)?.keeper_ref ?? "-"}`));
+      ok(`keeper_at() is the fold's keeper at every ball of every innings (${at.size})`, bad.length === 0 && at.size > 500, show(bad));
+      const on = [...byInnings].flatMap(([n, x]) => x.ballLog.filter((/** @type {any} */ y) => (at.get(y.seq)?.on_to_bowl ?? null) !== (y.bowlerId ?? null))
+        .map((/** @type {any} */ y) => `${n}/${y.seq}: fold ${y.bowlerId ?? "-"}, SQL ${at.get(y.seq)?.on_to_bowl ?? "-"}`));
+      ok("bowler_on() is the fold's bowler at every ball", on.length === 0, show(on));
+      ok("nobody keeps to his own bowling, in either", [...at.values()].every((r) => r.keeper_ref == null || r.keeper_ref !== r.on_to_bowl)
+         && [...byInnings.values()].every((x) => x.ballLog.every((/** @type {any} */ y) => y.keeperId == null || y.keeperId !== y.bowlerId)));
+    }
     const gotDis = new Map((await q(`select innings, keeper_ref, dismissal, count(*)::int n from keeper_dismissal where match_id = $1
                                       group by innings, keeper_ref, dismissal`, [MATCH]))
       .map((r) => [`${r.innings}|${r.keeper_ref}|${r.dismissal}`, r.n]));

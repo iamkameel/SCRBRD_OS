@@ -6446,6 +6446,27 @@ In this order:
 2. **The API,** whose `services/api/expected-migrations.json` lists 258.
 <!-- ── end db/258 ── -->
 
+<!-- ── db/259: when the keeper bowls ── -->
+#### When the keeper bowls, somebody else has the gloves (db/259)
+
+`db/259_keeper_who_bowls.sql`. Not pasted yet. A keeper named to bowl stayed the keeper on the record, so a stumping or a catch behind off
+his own bowling was his as keeper too. Now nobody keeps and bowls at once: from the change of bowler there is no keeper until somebody is
+named, and an innings kept is one in which he had the gloves for a ball.
+
+- **Stored balls are not touched.** They read by the rule, and every match is worked out again at the end of the paste (about a twentieth
+  of a second each). Its last notice says how many matches read differently: none of the demonstration's 72.
+- No table, column, capability, policy or trigger is added. Four functions are, for the application, as its caller.
+- An old phone's ball is never refused for this. A bowler named as the keeper in his own over is, in words.
+- Its proof is db/99 §238.
+
+In this order:
+
+1. **Paste it after db/258, as the schema owner, as one transaction,** with no match live. It can be pasted twice. It stops with a message,
+   having changed nothing, if a function or view it edits is not the one it expects. The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 259.
+3. **The web app,** which asks who is keeping when the keeper is picked to bowl.
+<!-- ── end db/259 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
