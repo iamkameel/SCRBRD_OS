@@ -135,7 +135,7 @@ async function openFixture(opponent) {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if (new RegExp(name, "i").test(card.textContent || "")) { b.click(); return true; }
     }
     return false;
@@ -200,9 +200,11 @@ try {
   await exitScorer();
   // Its match is ten days off. Its pad is shut until 30 minutes before (Kameel, 30 Dec 2026; db/253), where it used to
   // open and the sheet asked whether he meant it.
-  ok("a match that is not today does not open", !(await openFixture("Kearsney")) && await tid(`mc-score-${KEARSNEY}`).count() === 0 && await tid("toss-sheet").count() === 0);
+  await page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
+  await afterReads(page, 1200);
+  ok("a match that is not today has no way in", await tid(`mc-score-${KEARSNEY}`).count() === 0 && await tid("toss-sheet").count() === 0);
   ok("...and its card says when it does", /^Opens on .+ at \d\d:\d\d$/.test(await tid(`mc-score-${KEARSNEY}-opens`).first().innerText().catch(() => "")), await tid(`mc-score-${KEARSNEY}-opens`).first().innerText().catch(() => ""));
-  await padOpensOn(KEARSNEY);
+  await padOpensOn(MICHAELHOUSE, KEARSNEY);
   await page.locator("nav button", { hasText: /Today/ }).first().click({ timeout: 6000 });
   await afterReads(page, 1200);
   ok("the fixture opens on the pad", await openFixture("Kearsney"));

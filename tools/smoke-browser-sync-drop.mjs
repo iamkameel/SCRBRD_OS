@@ -255,7 +255,7 @@ const openFixture = async () => {
     const isBtn = (/** @type {Element} */ b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = /** @type {Element} */ (b);
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if (/Michaelhouse/i.test(card.textContent || "")) { /** @type {HTMLElement} */ (b).click(); return true; }
     }
     return false;
