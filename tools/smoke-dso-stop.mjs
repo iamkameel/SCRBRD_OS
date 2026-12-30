@@ -91,7 +91,8 @@ try {
   const live = await mk("Stop Today", "-20 minutes", "live"), next = await mk("Stop Saturday", "3 days", "scheduled");
   await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'A Wessels', $3)`, [next, HIL, id.scorer]);
   const bus = (await q(`insert into trip (match_id, school_id, driver_id, depart_at, return_at) values ($1, $2, $3, now() + interval '3 days', now() + interval '3 days 6 hours') returning id`, [next, HIL, id.driver]))[0].id;
-  const out = (await q(`insert into trip (match_id, school_id, driver_id, depart_at, departed_at, return_at) values ($1, $2, $3, now() - interval '20 minutes', now() - interval '20 minutes', now() + interval '4 hours') returning id`, [live, HIL, id.driver]))[0].id;
+  // It left today, whatever the hour: twenty minutes ago is yesterday just after midnight, and the card counts today's on.
+  const out = (await q(`insert into trip (match_id, school_id, driver_id, depart_at, departed_at, return_at) values ($1, $2, $3, greatest(now() - interval '20 minutes', sa_today()::timestamp at time zone 'Africa/Johannesburg'), greatest(now() - interval '20 minutes', sa_today()::timestamp at time zone 'Africa/Johannesburg'), now() + interval '4 hours') returning id`, [live, HIL, id.driver]))[0].id;
   const away = (await q(`insert into match (school_id, away_school_id, team_code, away_team_code, opponent, starts_at, format, overs, status) values ($1, $2, '1XI', '1XI', 'Stop Away', now() + interval '4 days', 'T20', 20, 'scheduled') returning id`, [WES, HIL]))[0].id;
   const DEV = "device-stop-scorer", DEV2 = "device-stop-coach";
   const post = (token, device, epoch, seq, payloads) => send(`/api/matches/${live}/events`, token, { events: payloads.map((payload, i) => ({ epoch, deviceId: device, idempotencyKey: `${device}:${epoch}:${seq + i}`, clientSeq: seq + i, clientTs: Date.now(), innings: 0, payload })) });
