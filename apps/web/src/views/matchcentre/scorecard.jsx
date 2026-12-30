@@ -24,7 +24,8 @@ import { useMedia } from "../../ui/useMedia.js";
  * Centre passes what only it has — `opens` (the row opens), `profileOf`
  * (the reader's own profile of a player, by his roster read and role) and
  * `Wheel` (a batter's wagon wheel, which needs the placement the public log
- * never carries) — and the public page (src/public/) passes none of them.
+ * never carries), and `Fall` (the fall of wickets as a strip, stands.jsx,
+ * where the public page keeps the list below) — and the public page (src/public/) passes none of them.
  * So the public bundle can use this tab without pulling the role model, the
  * profile screens or the scorer's charts into its entry.
  */
@@ -32,6 +33,7 @@ import { useMedia } from "../../ui/useMedia.js";
 // Each figure column's width; the name takes the rest.
 const BAT_W = { "R": "36px", "B": "32px", "4s": "30px", "6s": "28px", "SR": "62px" };
 const BOWL_W = { O: "36px", M: "28px", R: "36px", W: "28px", Econ: "62px" };
+const BOWL_W_PHONE = { O: "34px", M: "18px", R: "26px", W: "18px", Econ: "44px" };
 // Where a figure is a button to its balls (Q9, signed in), its column is 44px, the tap floor.
 const TAP_W = "44px";
 
@@ -62,10 +64,10 @@ function HeadRow({ cols, heads, label, icon }) {
  * then 44px (COLS_TAP), the tap floor. The figure is underlined, never a
  * colour alone.
  */
-function Figs({ values, strong = 0, tap = null }) {
+function Figs({ values, strong = 0, bold = false, tap = null }) {
   return values.map((v, i) => (
     <span key={i} role="cell" style={{ ...T.role.figure.sm, textAlign: "right", color: i === strong ? T.content.primary : T.content.secondary,
-      fontWeight: i === strong ? 500 : 400 }}>
+      fontWeight: i === strong ? (bold ? 700 : 500) : 400 }}>
       {tap?.at === i ? (
         <button type="button" onClick={tap.on} aria-label={tap.label} data-testid={tap.id} className="os-state"
           style={{ width: "100%", minHeight: "44px", padding: 0, border: "none", borderRadius: T.radius.sm, background: "transparent", cursor: "pointer",
@@ -266,15 +268,13 @@ function BatterRow({ b, inn, open, onToggle, full = true, commentaryLine, onBall
  * wickets. `idx` is its place in the match's list of innings (the log's
  * innings number): the scorecard of a match innings, or of a super over's.
  */
-function InningsBody({ match, innings, idx, commentary, events, opens, profileOf, passportOf, Wheel, focus, focusLabel, toBall = null, restore = null, figureTap = null }) {
+function InningsBody({ match, innings, idx, commentary, events, opens, profileOf, passportOf, Wheel, Fall = null, focus, focusLabel, toBall = null, restore = null, figureTap = null }) {
   // CRI-1.5: back from the Commentary, the row the reader had open is open again.
   const [openId, setOpenId] = useState(() => (restore?.innings === idx ? restore.openId ?? null : null));
-  // Slice 24b: a bowler's row open on a phone (his maidens and economy), one at a time.
-  const [openBowl, setOpenBowl] = useState(/** @type {string | null} */ (null));
-  // Slice 24b: on a phone the name and the figures that matter stay in the row; the rest open in it, for every reader.
+  // Slice 24b: on a phone the name and the figures that matter stay in a batter's row; the rest open in it, for every
+  // reader. A bowler's five are all in his (Kameel, 28 Dec 2026: overs, maidens, runs, wickets, economy).
   const narrow = useMedia(PHONE_TABLE_QUERY);
   const batFold = foldColumns(BAT_COLUMNS, KEEP.bat, narrow);
-  const bowlFold = foldColumns(BOWL_COLUMNS, KEEP.bowl, narrow);
   const inningsSel = idx;
   const inn = innings[idx];
   const side = teamOf(match, inn);
@@ -290,7 +290,7 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
   const tapsBat = !!figureTap && inn.batsmen.some((b) => figureTap("bat", b, idx));
   const tapsBowl = !!figureTap && inn.bowlers.some((bw) => figureTap("bowl", bw, idx));
   const cols = gridOf(batFold.shown, tapsBat ? { ...BAT_W, R: TAP_W } : BAT_W);
-  const bowlCols = gridOf(bowlFold.shown, tapsBowl ? { ...BOWL_W, R: TAP_W } : BOWL_W);
+  const bowlCols = gridOf(BOWL_COLUMNS, { ...(narrow ? BOWL_W_PHONE : BOWL_W), ...(tapsBowl ? { R: TAP_W } : {}) });
   const rowOpens = opens || batFold.folded.length > 0;
   return (
     <div>
@@ -365,20 +365,19 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
       {inn.bowlers.length > 0 && (
         <CardTable label="Bowling" testid="mc-bowling" outer={{ marginTop: T.space.lg }}
           style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, overflow: "hidden" }}>
-          <HeadRow cols={bowlCols} label="Bowling" icon="ball" heads={bowlFold.shown}/>
+          <HeadRow cols={bowlCols} label="Bowling" icon="ball" heads={BOWL_COLUMNS}/>
           {inn.bowlers.map((bw) => {
             const nm = <>{bw.name}{focus?.has(bw.id) && focusLabel && <FocusTag label={focusLabel}/>}</>;
             const figs = figureTap?.("bowl", bw, idx);
             const all = [oversOf(bw.balls), bw.maidens, bw.runs, bw.wickets, econ(bw.runs, bw.balls)];
-            const at = (k) => bowlFold.shown.findIndex((c) => c.key === k);
             const lit = focus?.has(bw.id);
             const rowStyle = { display: "grid", gridTemplateColumns: bowlCols, gap: T.space.xs, alignItems: "center",
               padding: `${T.space.sm} ${T.space.md}`, minHeight: "44px" };
-            const figures = <Figs values={bowlFold.shown.map((c) => all[c.at])} strong={at("W")}
-              tap={figs && at("R") >= 0 && { at: at("R"), on: (e) => figs(e, openId), id: "mc-bowl-balls", label: `Balls bowled by ${bw.name}, ${bw.wickets} for ${bw.runs}, in the commentary` }}/>;
+            const figures = <Figs values={all} strong={3} bold
+              tap={figs && { at: 2, on: (e) => figs(e, openId), id: "mc-bowl-balls", label: `Balls bowled by ${bw.name}, ${bw.wickets} for ${bw.runs}, in the commentary` }}/>;
             const nameStyle = { ...T.role.body, fontSize: "15px", fontWeight: 600, color: T.content.primary, minWidth: 0,
               display: "flex", alignItems: "center", gap: T.space.xs, flexWrap: "wrap" };
-            if (!bowlFold.folded.length) return (
+            return (
             <div key={bw.id} role="row" data-testid="mc-bowl-row" data-focus={lit ? "true" : undefined}
               style={{ ...rowStyle, borderBottom: `1px solid ${T.line.subtle}`,
               ...(lit ? { background: T.surface.interactive, ...focusEdge(true) } : {}) }}>
@@ -387,33 +386,6 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
                 {passportOf(bw.id, bw.name, nm) ?? nm}
               </span>
               {figures}
-            </div>
-            );
-            // Slice 24b, on a phone: his name opens the row to his maidens and economy, and his passport where this reader may read it.
-            const open = openBowl === bw.id;
-            const passport = passportOf(bw.id, bw.name);
-            return (
-            <div key={bw.id} role="rowgroup" data-testid="mc-bowl-row" data-focus={lit ? "true" : undefined}
-              style={{ borderBottom: `1px solid ${T.line.subtle}`, ...(lit ? { background: T.surface.interactive, ...focusEdge(true) } : {}) }}>
-              <div role="row" style={rowStyle}>
-                <span role="rowheader" style={{ minWidth: 0, display: "block" }}>
-                  <button type="button" onClick={() => setOpenBowl(open ? null : bw.id)} aria-expanded={open} data-testid="mc-bowl-open" className="os-state"
-                    style={{ cursor: "pointer", minWidth: 0, minHeight: "44px", width: "100%", display: "flex", alignItems: "center", padding: 0,
-                      background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
-                    <span style={{ ...nameStyle, width: "100%" }}>
-                      {nm}
-                      <Icon name="chevron-down" style={{ marginLeft: "auto", color: T.content.tertiary, transform: open ? "rotate(180deg)" : "none" }}/>
-                    </span>
-                  </button>
-                </span>
-                {figures}
-              </div>
-              {open && (
-                <div data-testid="mc-bowl-detail" style={{ padding: `0 ${T.space.md} ${T.space.md}`, display: "grid", gap: T.space.md }}>
-                  <FoldedFigs folded={bowlFold.folded} values={all} testid="mc-bowl-folded"/>
-                  {passport && <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>{passport}</div>}
-                </div>
-              )}
             </div>
             );
           })}
@@ -436,7 +408,7 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
         </CardTable>
       )}
 
-      {fow.length > 0 && (
+      {Fall ? <Fall inn={inn}/> : fow.length > 0 && (
         <div data-testid="mc-fow" style={{ marginTop: T.space.lg, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, overflow: "hidden" }}>
           <div style={{ ...T.role.label, color: T.content.secondary, padding: `${T.space.sm} ${T.space.md}`, borderBottom: `1px solid ${T.line.normal}`,
             display: "flex", gap: T.space.xs, alignItems: "center" }}>
@@ -511,7 +483,7 @@ function SuperOverBlock({ pair, ...rest }) {
  * Commentary at his balls alone. The public page passes none: a per-boy list
  * of balls is a player page in all but name (PUBLIC_DATA A4, L7).
  */
-export function ScorecardTab({ match, innings, commentary, events, inningsSel, setInningsSel, opens = false, profileOf = () => null, passportOf = () => null, Wheel = null, focus = null, focusLabel = null,
+export function ScorecardTab({ match, innings, commentary, events, inningsSel, setInningsSel, opens = false, profileOf = () => null, passportOf = () => null, Wheel = null, Fall = null, focus = null, focusLabel = null,
                                toBall = null, restore = null, onRestored = null, figureTap = null }) {
   const at = useRef(/** @type {HTMLElement | null} */ (null));
   // Once, as the tab is drawn again: the page back where the reader left it.
@@ -527,7 +499,7 @@ export function ScorecardTab({ match, innings, commentary, events, inningsSel, s
   const sel = innings[inningsSel] && !isSuperOver(innings[inningsSel]) ? inningsSel : Math.max(0, innings.findIndex((x) => x && !isSuperOver(x)));
   const inn = innings[sel];
   if (!inn) return <Quiet testid="mc-scorecard-empty">Nothing has been scored yet.</Quiet>;
-  const body = { match, innings, commentary, events, opens, profileOf, passportOf, Wheel, focus, focusLabel, toBall, restore, figureTap };
+  const body = { match, innings, commentary, events, opens, profileOf, passportOf, Wheel, Fall, focus, focusLabel, toBall, restore, figureTap };
   return (
     <section ref={at} data-testid="mc-scorecard" aria-label="Scorecard">
       <InningsToggle match={match} innings={innings} inningsSel={sel} setInningsSel={setInningsSel}/>

@@ -341,6 +341,16 @@ export function SubLine({ text, state = null, size = "16px", testid = "board-sta
   ));
 }
 
+/**
+ * The bat beside the batter on strike (Kameel, 28 Dec 2026: it was a dot). A
+ * shape as well as a colour; the words "on strike" are the caller's, hidden
+ * beside it, so a reader who hears the board is told too. The other batter
+ * keeps the room for it, so a change of strike moves neither name.
+ */
+export const StrikeBat = ({ on, style = {}, ...rest }) => (
+  <Icon name="bat" fill="currentColor" strokeWidth={2} data-testid={on ? "strike-bat" : undefined} {...rest} style={{ ...style, visibility: on ? "visible" : "hidden" }}/>
+);
+
 export function Board({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, insight, compact = false,
   size = "pad", testid = "board", extra = null, lastWicket, updated, estimate = null, tags = [], hushed = false }) {
   // On the pad the total is figure.board, 56 on a phone and 72 on a tablet;
@@ -411,7 +421,7 @@ export function Board({ team, total, wickets, overs, sub, state = null, batters 
                   <span key={b.name} data-testid={`${testid}-batter`} data-on-strike={b.onStrike ? "true" : undefined} data-out={b.out || undefined}
                     style={{ ...T.role.figure.sm, color: lit ? B.figure : B.dim, overflowWrap: "anywhere" }}>
                     {/* The on-strike marker is a shape as well as a colour, and is said. */}
-                    <span aria-hidden="true" style={{ color: b.onStrike ? B.lime : "transparent", marginRight: T.space.xs }}>●</span>
+                    <StrikeBat on={!!b.onStrike} style={{ color: B.lime, marginRight: T.space.xs }}/>
                     {b.onStrike && <span className="sr-only">on strike: </span>}
                     {b.out && <span className="sr-only">out: </span>}
                     <span style={{ fontFamily: T.type.body }}>{b.name}</span>{" "}

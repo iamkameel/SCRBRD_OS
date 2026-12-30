@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { batHandOf } from "@scrbrd/scoring";
 import { T, inkOn, px } from "../design/tokens.js";
-import { Figure, Over, SubLine } from "../ui/board.jsx";
+import { Figure, Over, StrikeBat, SubLine } from "../ui/board.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { padPlace } from "./delivery.js";
 import { placeWords } from "./field.js";
@@ -140,7 +140,7 @@ function PadScore({ team, total, wickets, overs, sub, state = null, batters = []
   const over = <Over marks={thisOver} toCome={toCome} last={lastOver} size="pad"/>;
   const batter = (b) => b && (
     <span key={b.name} data-testid="board-batter" data-on-strike={b.onStrike ? "true" : undefined} data-out={b.out || undefined} style={{ color: !b.out && (!marked || b.onStrike) ? B.figure : B.dim }}>
-      <span aria-hidden="true" style={{ color: b.onStrike ? B.lime : "transparent", marginRight: "3px" }}>●</span>
+      <StrikeBat on={!!b.onStrike} style={{ color: B.lime, marginRight: "3px" }}/>
       {b.onStrike && <span className="sr-only">on strike: </span>}
       {b.out && <span className="sr-only">out: </span>}
       <span style={words}>{b.name}</span> {fig(b.runs ?? 0, b.balls)}
