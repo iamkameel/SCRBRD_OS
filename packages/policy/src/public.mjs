@@ -417,6 +417,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // an adult's (who a child's parent or coach is), who corrected it and why.
   // account_rename()'s and player_name_follows()'s alone; never public as a whole.
   account_name_change: "N4",
+  // db/252: which account a school made a boy's own by hand, and who said so. Nobody's but the school's and the family's.
+  pupil_added: "N4",
   // db/230: an address put right on an account nobody had signed in to, before and after.
   account_address_change: "N4",
   // db/232: a child's identity number, sealed, with the six digits that may be

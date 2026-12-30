@@ -484,6 +484,8 @@ const HAND_WRITTEN_SINCE_47 = {
   availability_answer_told: {},
   // db/203: the name on a boy's sign-in before and after his record was corrected is never public as a whole (N4).
   account_name_change: {},
+  // db/252: an account added by hand as a boy's own, waiting for a yes to it, is never public as a whole (N4).
+  pupil_added: {},
   // db/255: what each match was worked out to, a line for each player. Figures a scorecard shows, and none of N1 to N5;
   // nothing is granted on it, and a public page reads the match's own score as before, under its own consent.
   career_kept: {

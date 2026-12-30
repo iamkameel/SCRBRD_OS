@@ -15384,6 +15384,11 @@ BEGIN
     SELECT x.ok, x.reason INTO ok_, why FROM pupil_signin_office_set(BOY, true, 'V163 Signer', sa_today() - 7) x;
     PERFORM _assert(ok_, format('§141 (ask): the office could not record the signed form (%s)', coalesce(why, '?')));
     PERFORM _as(KID);
+    SELECT s.state INTO v FROM my_pupil_state() s;
+    PERFORM _assert(v = 'school_next', format('§141 (ask): one person at the office knew him and recorded the form, and his state reads %s', v));
+    -- db/252: and a second person at the school says so too.
+    PERFORM _v252_second_claim(BOY);
+    PERFORM _as(KID);
     SELECT s.state || '|' || coalesce(s.keep_until::text, '-') INTO v FROM my_pupil_state() s;
     PERFORM _assert(v = 'open|-', format('§141 (ask): enrolled, his state reads %s', v));
     PERFORM _assert(app_enrolled(), '§141 (ask): enrolled, he is not enrolled');
@@ -15575,6 +15580,7 @@ BEGIN
     PERFORM _as(REG);
     PERFORM pupil_claim_recognise(_v168_claim_id(KID2), BOY, NULL, true);
     PERFORM pupil_signin_office_set(BOY, true, 'V163 Signer', sa_today() - 7);   -- db/169 (Q12): recognised, then the tick
+    PERFORM _v252_second_claim(BOY);   -- db/252: and a second person
     PERFORM _v168_age(KID2, 60);
     PERFORM _assert(pupil_claim_clear(HIL) = 0 AND _v168_purge() = 0, '§141 (keep): an opened account was removed');
     PERFORM _assert(_v168_left(KID2) LIKE 'row|true|%', format('§141 (keep): the opened account is %s', _v168_left(KID2)));
@@ -32014,6 +32020,16 @@ BEGIN
   PERFORM _as(d);
   SELECT coalesce(x.reason, 'ok') INTO got FROM page_second_say(q, true) x;
   PERFORM _assert(got = 'ok', format('the second person is told %s', got));
+  PERFORM set_config('app.user_id', was, true);
+END $$ LANGUAGE plpgsql;
+/** And to an account the office recognised as this boy, whose form it recorded: the school's principal, whoever was signed in stays so (section 141). */
+CREATE OR REPLACE FUNCTION _v252_second_claim(p_boy uuid) RETURNS void AS $$
+DECLARE r uuid; d uuid; was text := current_setting('app.user_id', true); got text;
+BEGIN
+  SELECT x.r::uuid, x.d::uuid INTO r, d FROM (SELECT split_part(v, ' ', 1) AS r, split_part(v, ' ', 2) AS d FROM _v212_sql(format('SELECT c.request || '' '' || (SELECT a.person_id FROM role_assignment a WHERE a.school_id = c.school_id AND a.role = ''principal'' AND a.active ORDER BY a.created_at, a.id LIMIT 1) FROM pupil_claim c WHERE c.player_id = %L', p_boy)) v) x;
+  PERFORM _as(d);
+  SELECT coalesce(x.reason, 'ok') INTO got FROM page_second_say(r, true) x;
+  PERFORM _assert(got = 'ok', format('the principal, second, is told %s', got));
   PERFORM set_config('app.user_id', was, true);
 END $$ LANGUAGE plpgsql;
 /** A boy of the school with his mother linked and agreed, where p_mum says so (section 235). */
@@ -72025,7 +72041,8 @@ $m130$;
       PERFORM _v209_install(false);
       PERFORM _assert(before = after, format('§187 (off): a %s reads otherwise: %s', k,
         (SELECT string_agg(b.key, ', ') FROM jsonb_each_text(before) b WHERE after->>b.key IS DISTINCT FROM b.value)));
-      PERFORM _assert(got = want AND (got = _v209_guarded(k) OR k IN ('guardian', 'selfaccess', 'enquiry')), format('§187 (off): a %s is answered %s, not %s', k, got, want));
+      -- An umpire acts at a match he is on (db/254), and none is asked about here.
+      PERFORM _assert(got = want AND (got = _v209_guarded(k) OR k IN ('guardian', 'selfaccess', 'enquiry', 'official')), format('§187 (off): a %s is answered %s, not %s', k, got, want));
       z := jsonb_set(z, ARRAY[k, 'reads'], after);
     END LOOP;
 
@@ -75642,6 +75659,7 @@ $m130$;
     -- (load): the wrong boy's load, taken back by who recorded it or may record it for him; kept, and in no figure
     PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''workload_monitoring'', %L, true, ''verify db/229'')', sch));
     v1 := _v212_sql(format('INSERT INTO role_assignment (person_id, role, school_id, valid_from) VALUES (%L, ''selfaccess'', %L, sa_today() - 30) RETURNING id', _v212_id('sboy'), sch));
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);   -- nobody signed in: one added by hand by staff waits for a second person (db/252)
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_by, valid_from)
       VALUES (%L, %L, ''self'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), %3$L, sa_today() - 30)', v1, boy, _v212_id('xprincipal')));
     PERFORM _as(_v212_id('xfitness'));
@@ -80156,6 +80174,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v212_role('bdoff', 'dso', sch), _v212_role('bdsco', 'scorer', sch), _v212_role('bdaway', 'coach', oth);
     PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, ''v212.bdmate@example.invalid'', ''V212 Bdmate'', ''none'', true)', sch));
     PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''player'', %L, ''U14A'', sa_today() - 30)', _v212_id('bdmate'), sch));
+    -- Nobody signed in: an account added by hand by a member of staff waits for the second person (db/252).
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_role('bdhimself', 'selfaccess', sch);
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from) SELECT ra.id, %L, ''self'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), sa_today() - 1 FROM role_assignment ra WHERE ra.person_id = %L', a, _v212_id('fdos'), _v212_id('bdhimself')));
     k := '';
