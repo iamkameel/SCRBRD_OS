@@ -1,7 +1,7 @@
 // The demo history's generator: what it promises before anything is pasted.
 import { createHash } from "node:crypto";
 import { deriveInnings } from "@scrbrd/scoring";
-import { history, historyFiles, PILLAY, LAST_DAY } from "./history.mjs";
+import { history, historyFiles, HONOURS, PILLAY, LAST_DAY } from "./history.mjs";
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) pass += 1; else { fail += 1; console.error("FAIL", name, extra ?? ""); } };
@@ -35,13 +35,21 @@ ok("R Pillay: one hundred", hundreds === 1, hundreds);
 ok("ducks, five-fors, run outs, wides, no balls, placed shots", ducks > 0 && fives > 2 && runOuts > 0 && wides > 50 && noBalls > 20 && placed > 2000, { ducks, fives, runOuts, wides, noBalls, placed });
 ok("the same every run", JSON.stringify(history()[5].events) === JSON.stringify(all[5].events));
 
+ok("nobody bowls who is not on the sheet", all.every((m) => [0, 1].every((i) => {
+  const field = (i === 0) === (m.first === "home") ? m.awaySide : m.homeSide;
+  return m.events.every((e) => e.innings !== i || e.bowler == null || field.order.includes(e.bowler));
+})));
+ok("each honour is dated on a match he played", HONOURS.every(([, , season, day]) => day.startsWith(season)
+  && all.some((m) => m.day === day && [m.homeSide, m.awaySide].some((x) => x.order.includes(PILLAY)))));
+
 const files = historyFiles();
+ok("two files, 110 KB together at most", files.length === 2 && files.reduce((n, [, sql]) => n + Buffer.byteLength(sql), 0) <= 110 * 1024);
 for (const [name, sql] of files) {
   const body = /\$scrbrd_paste\$\n([\s\S]*)\n\$scrbrd_paste\$/.exec(sql)?.[1] ?? "";
   ok(`${name}: its md5 is the one it checks`, sql.includes(`'${createHash("md5").update(body).digest("hex")}'`));
-  ok(`${name}: small enough to paste`, sql.length < 200_000, sql.length);
   ok(`${name}: refuses a real account`, body.includes("email NOT LIKE '%@example.invalid'"));
-  ok(`${name}: every address is invented`, [...body.matchAll(/[\w.]+@[\w.-]+/g)].every(([a]) => a.endsWith("@example.invalid")));
+  // (not in the ball strings, where '@' is a digit)
+  ok(`${name}: every address is invented`, [...body.replace(/\$d\$[\s\S]*?\$d\$/, "").matchAll(/[\w.]+@[\w.-]+/g)].every(([a]) => a.endsWith("@example.invalid")));
 }
 
 console.log(`demo history: ${pass} passed, ${fail} failed`);

@@ -5,10 +5,14 @@
  *
  *   node tools/demo/history.mjs <out-dir>
  *
- * Writes history-00.sql (the added players and two officials), then
- * history-01.sql, -02.sql, … : paste them into scrbrd-demo's SQL Editor in
- * order. Each file is one statement, one transaction, and checks its own text
- * by md5 before running. Pasting a file twice adds nothing.
+ * Writes history-1.sql and history-2.sql: paste them into scrbrd-demo's SQL
+ * Editor in that order. Each file is one statement, one transaction, and
+ * checks its own text by md5 before running. Pasting a file twice adds
+ * nothing. The first also adds the invented players and two officials; the
+ * second also adds R Pillay's honours.
+ *
+ * The balls travel as compact strings, one per innings (see encode()), and a
+ * plpgsql block in the same file writes them out as ball_event rows.
  *
  * A file refuses a database that holds any account outside @example.invalid
  * (production does), and one without the 330 invented players and R Pillay.
@@ -20,15 +24,15 @@
  * matches when career_keep_match() is there. Without db/255 the reads work, and
  * are slow with this much history: paste db/255 first.
  *
- * The balls are built with the pad's own constructors and toRow(), so each row
- * is one the pad could have sent. Triggers that raise notices are switched off
+ * The balls are built with the pad's own constructors, and the rows are the
+ * ones toRow() would have made of them. Triggers that raise notices are switched off
  * for the length of each file (no phone is told about a match of 2024).
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   inningsStart, batters, bowler, ball, keeper, sealInnings, deriveInnings,
-  placementFromTap, toRow, BALL_TYPE,
+  placementFromTap, BALL_TYPE,
 } from "@scrbrd/scoring";
 
 export const HIL = "11111111-1111-1111-1111-111111111111";
@@ -272,7 +276,8 @@ export function history() {
     const hilPlays = home === "HIL" || awayOurs === "HIL";
     if (hilPlays) { hilNo += 1; if (hilNo !== 17 && hilNo !== 33 && pi < PILLAY_PLAN.length) pillayPlan = PILLAY_PLAN[pi++]; }
     const hilSide = home === "HIL" ? homeSide : awayOurs === "HIL" ? awaySide : null;
-    if (hilSide && !pillayPlan) { const sub = SIDES.HIL.bench.find((x) => !hilSide.order.includes(x)); hilSide.order = hilSide.order.map((x) => (x === PILLAY ? sub : x)); }
+    let stoodIn = null;
+    if (hilSide && !pillayPlan) { stoodIn = SIDES.HIL.bench.find((x) => !hilSide.order.includes(x)); hilSide.order = hilSide.order.map((x) => (x === PILLAY ? stoodIn : x)); }
     // Who bats first: Hilton where R Pillay is to make a big score.
     let first = rng() < 0.5 ? homeSide : awaySide;
     if (hilSide && pillayPlan && pillayPlan[0] >= 35) first = hilSide;
@@ -295,32 +300,104 @@ export function history() {
     return {
       ...f, overs, home, away: awayOurs, opponent: oppName, homeSide, awaySide, t0,
       toss: first === homeSide ? ["home", "bat"] : ["away", "bat"],
-      events: [...one.log, ...two.log], first: first === homeSide ? "home" : "away",
+      // Where he is left off the sheet, the overs drawn for R Pillay are bowled by the man in his place: a
+      // wicket in a match he did not play would be in his career and not in his caps.
+      events: [...one.log, ...two.log].map((e) => (stoodIn && e.bowler === PILLAY ? { ...e, bowler: stoodIn } : e)), first: first === homeSide ? "home" : "away",
       id: `de500000-0000-4000-8000-${String(f.m).padStart(12, "0")}`,
     };
   });
 }
 
+// ── The compact form ──
+/** 90 characters: printable ASCII without ' \ $ (quoting) and | (kept free). */
+export const ALPHABET = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => !"'\\$|".includes(c)).join("");
+/** A ball's kind is a letter's place in this list: lower case unplaced, upper case placed. */
+const CODES = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "B1", "B2", "B4", "L1", "w0", "w1", "n0", "n1", "n4", "Wb", "Wc", "Wl", "Ws", "Wr"];
+const SHOTS = ["fwd_def", "leave", "drive", "loft", "slog", "pull", "cut", "flick", "glance", "sweep"];
+const DISMISSALS = { bowled: "Wb", caught: "Wc", lbw: "Wl", stumped: "Ws", run_out: "Wr" };
+const TYPE_CODE = { [BALL_TYPE.RUN]: "r", [BALL_TYPE.BYE]: "B", [BALL_TYPE.LEG_BYE]: "L", [BALL_TYPE.WIDE]: "w", [BALL_TYPE.NO_BALL]: "n" };
+/** Our own players, each a character in the files: [ref, name]; a blank name is read from the player table. */
+const ROSTER = [...new Set(Object.values(SIDES).flatMap((s) => [...s.xi, ...s.bench]))];
+
+const must = (cond, what) => { if (!cond) throw new Error(`the compact form cannot hold ${what}`); };
+const chr = (n) => { must(n >= 0 && n < ALPHABET.length, `the number ${n}`); return ALPHABET[n]; };
+const digits = (n, width) => {
+  must(Number.isInteger(n) && n >= 0 && n < 90 ** width, `the number ${n}`);
+  let out = "";
+  for (let i = width - 1; i >= 0; i--) out += ALPHABET[Math.floor(n / 90 ** i) % 90];
+  return out;
+};
+
+/**
+ * One innings' balls as a string. Tokens:
+ *   *ab  both batters come in      +a  a new striker     -a  a new non-striker
+ *   .a   a new over, by bowler a (the batters change ends, except at the first)
+ *   ~    before a ball: the batters are the other way round from expected
+ *   =ab  before a ball: these two are at the crease (no event)
+ *   else a ball: its letter; a placed one then its shot and point; a catch,
+ *        stumping or run out then its fielder.
+ * Batters are places in the batting order, bowlers and fielders in the
+ * fielding side's. The batters are expected to cross on an odd value.
+ */
+export function encode(events, bat, field) {
+  let out = "", s = null, ns = null, b = null, overs = 0;
+  const at = (side, ref) => { const i = side.order.indexOf(ref); must(i >= 0, `${ref}, who is not on the sheet`); return i; };
+  for (const e of events) {
+    if (e.kind === "batters") {
+      if (e.striker != null && e.nonStriker != null) { s = at(bat, e.striker); ns = at(bat, e.nonStriker); out += `*${chr(s)}${chr(ns)}`; }
+      else if (e.striker != null) { s = at(bat, e.striker); out += `+${chr(s)}`; }
+      else { ns = at(bat, e.nonStriker); out += `-${chr(ns)}`; }
+    } else if (e.kind === "bowler") {
+      b = at(field, e.bowler); out += `.${chr(b)}`;
+      if (overs++) [s, ns] = [ns, s];
+    } else {
+      must(e.kind === "ball", e.kind);
+      const x = at(bat, e.striker), y = at(bat, e.nonStriker);
+      if (x !== s || y !== ns) { out += x === ns && y === s ? "~" : `=${chr(x)}${chr(y)}`; s = x; ns = y; }
+      must(at(field, e.bowler) === b, "a bowler changed within an over");
+      const code = e.type === BALL_TYPE.WICKET ? DISMISSALS[e.dismissal] : `${TYPE_CODE[e.type]}${e.value}`;
+      const k = CODES.indexOf(code);
+      must(k >= 0, `the ball ${e.type} ${e.value} ${e.dismissal ?? ""}`);
+      must(e.value === (code === "Wr" ? 1 : e.type === BALL_TYPE.WICKET ? 0 : Number(code.slice(1))), `the value of ${code}`);
+      const placed = e.shot != null;
+      let letter = String.fromCharCode(97 + k);
+      if (placed) letter = letter.toUpperCase();
+      out += letter;
+      if (placed) {
+        const shot = SHOTS.indexOf(e.shot), r = Math.round(e.radius * 100);
+        must(shot >= 0 && Number.isInteger(e.theta) && e.closePosition == null && e.placementSource === "point", "that placement");
+        const runs = e.type === BALL_TYPE.WICKET ? 2 : e.value;   // a catch is placed as a two
+        if (runs === 0 || runs >= 4) { must(r === (runs ? 95 : 25), `a radius of ${r}`); out += digits(e.theta * 10 + shot, 2); }
+        else { must(r >= 45 && r <= 75, `a radius of ${r}`); out += digits((e.theta * 31 + r - 45) * 10 + shot, 3); }
+      }
+      if (e.dismissal === "caught" || e.dismissal === "stumped" || e.dismissal === "run_out") out += chr(at(field, e.fielder));
+      if (e.dismissal === "run_out") must(e.dismissed === e.nonStriker && e.outAt === "bowler_end", "that run out");
+      if (e.value % 2 && e.type !== BALL_TYPE.WICKET) [s, ns] = [ns, s];
+    }
+  }
+  return out;
+}
+
+/** A match as seven lines: what it was, the two team sheets, and for each innings its balls and its seal. */
+function matchLines(mt) {
+  const sheet = (side) => (side.hosted ? side.order.map((id) => chr(ROSTER.indexOf(id))).join("") : side.order.join(","));
+  const first = mt.first === "home" ? mt.homeSide : mt.awaySide;
+  const second = first === mt.homeSide ? mt.awaySide : mt.homeSide;
+  const lines = [
+    [mt.m, mt.day, mt.overs, mt.home[0], mt.away ? mt.away[0] : "-", mt.first[0], mt.away ? "" : mt.opponent].join(";"),
+    sheet(mt.homeSide), sheet(mt.awaySide),
+  ];
+  [[first, second], [second, first]].forEach(([bat, field], innings) => {
+    const evs = mt.events.filter((e) => e.innings === innings);
+    const [start, keep] = evs, end = evs.at(-1);
+    must(start.kind === "innings_start" && keep.kind === "keeper" && keep.keeper === field.keeper && end.kind === "innings_end", "that innings");
+    lines.push(encode(evs.slice(2, -1), bat, field), [end.reason, end.confirmed.runs, end.confirmed.wickets, end.confirmed.balls].join(","));
+  });
+  return lines;
+}
+
 // ── The SQL ──
 const lit = (v) => (v == null ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
-
-/** A match's rows, small: [kind, innings, ball_type, value, striker, non-striker, bowler, rest], players as numbers into `refs`. */
-export function pack(match) {
-  const refs = [];
-  const ref = (id) => { if (id == null) return 0; let i = refs.indexOf(id); if (i < 0) i = refs.push(id) - 1; return i + 1; };
-  const rows = match.events.map((ev) => {
-    const r = toRow(ev);
-    const { kind, innings, client_ts, ball_type, value, striker_id, non_striker_id, bowler_id, payload, ...cols } = r;
-    const rest = {};
-    for (const [k, v] of Object.entries(cols)) if (v != null) rest[k] = v;
-    const p = {};
-    for (const [k, v] of Object.entries(payload)) if (v != null && v !== false && k !== "id") p[k] = v;
-    if (Object.keys(p).length) rest.payload = p;
-    rest.ts = Math.round((ev.clientTs - match.t0) / 1000);
-    return [kind === "ball" ? 0 : kind, innings, ball_type, value, ref(striker_id), ref(non_striker_id), ref(bowler_id), rest];
-  });
-  return { refs, rows };
-}
 
 /** The demo-only test every file opens with. */
 const GUARD = `DO $demo$
@@ -334,26 +411,39 @@ BEGIN
   END IF;
 END $demo$;`;
 
-/** history-00: the added players and the two officials' accounts. */
-function setupSql() {
-  return `${GUARD}
-SELECT set_config('app.effective_on', '2024-01-15', true);
+/** The added players and the two officials' accounts, before any match. */
+const SETUP = `SELECT set_config('app.effective_on', '2024-01-15', true);
 INSERT INTO player (id, school_id, team_code, full_name, squad_no, playing_role, batting_style, bowling_style, born) VALUES
-  ${ADDED.map(([n, name, role, bat, bowl, born]) => `('${added(n)}', '${HIL}', '1XI', ${lit(name)}, ${n + 5}, ${lit(role)}, ${lit(bat)}, ${lit(bowl)}, ${lit(born)})`).join(",\n  ")}
+  ${ADDED.map(([n, name, role, bat, bowl, born]) => `('${added(n)}','${HIL}','1XI',${lit(name)},${n + 5},${lit(role)},${lit(bat)},${lit(bowl)},${lit(born)})`).join(",\n  ")}
   ON CONFLICT (id) DO NOTHING;
 SELECT set_config('app.effective_on', '', true);
 UPDATE player SET bowling_style = 'S' WHERE id = '${PILLAY}' AND bowling_style IS NULL;
 INSERT INTO app_user (id, school_id, email, name, role) VALUES
-  ('${UMPIRE}', '${HIL}', 'umpire@example.invalid', 'N Pillai (Umpire)', 'official'),
-  ('${SCORER2}', '${WES}', 'scorer2@example.invalid', 'Second Scorer (demo)', 'scorer')
+  ('${UMPIRE}','${HIL}','umpire@example.invalid','N Pillai (Umpire)','official'),
+  ('${SCORER2}','${WES}','scorer2@example.invalid','Second Scorer (demo)','scorer')
   ON CONFLICT DO NOTHING;
 INSERT INTO role_assignment (id, person_id, role, school_id, team_code)
 SELECT v.a::uuid, u.id, v.r, v.s::uuid, NULL FROM (VALUES
-  ('de400000-0000-4000-a000-000000000001', 'umpire@example.invalid', 'official', '${HIL}'),
-  ('de400000-0000-4000-a000-000000000002', 'scorer2@example.invalid', 'scorer', '${WES}')) AS v(a, e, r, s)
+  ('de400000-0000-4000-a000-000000000001','umpire@example.invalid','official','${HIL}'),
+  ('de400000-0000-4000-a000-000000000002','scorer2@example.invalid','scorer','${WES}')) AS v(a, e, r, s)
   JOIN app_user u ON u.email = v.e
  WHERE NOT EXISTS (SELECT 1 FROM role_assignment x WHERE x.person_id = u.id AND x.role = v.r);`;
-}
+
+/**
+ * R Pillay's honours. His milestones and caps need no rows: they are read from
+ * the balls and the team sheets. An honour is somebody's decision, so it is
+ * written, dated on the match that earned it. [kind, name, season, date, citation]
+ */
+export const HONOURS = [
+  ["half_colours", null, "2024", "2024-11-09", "A hundred and a hat-trick in one match."],
+  ["colours", null, "2025", "2025-11-22", "Twenty-five matches for the 1st XI."],
+  ["award", "All-rounder of the season", "2026", "2026-12-16", "Passed one thousand career runs."],
+];
+const HONOUR_SQL = `INSERT INTO honour (player_id, school_id, kind, name, season_id, citation, awarded_on)
+SELECT '${PILLAY}', '${HIL}', v.k, v.n, s.id, v.c, v.d::date FROM (VALUES
+  ${HONOURS.map((h) => `(${[h[0], h[1], h[2], h[3], h[4]].map(lit).join(",")})`).join(",\n  ")}) AS v(k, n, y, d, c)
+  JOIN season s ON s.level = 'school' AND s.label = v.y
+ WHERE NOT EXISTS (SELECT 1 FROM honour h WHERE h.player_id = '${PILLAY}' AND h.kind = v.k AND h.season_id = s.id AND h.name IS NOT DISTINCT FROM v.n);`;
 
 /** Triggers that would raise a notice about a match of years ago, switched off for the length of one file. */
 const QUIET = {
@@ -361,67 +451,171 @@ const QUIET = {
     "ball_event_award_review", "ball_event_hurt_prompt", "ball_event_match_decided"],
   match_official: ["match_official_told_on"],
 };
-const quiet = (how) => Object.entries(QUIET).map(([t, list]) => list.map((n) =>
-  `DO $q$ BEGIN IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = '${n}' AND tgrelid = '${t}'::regclass) THEN ALTER TABLE ${t} ${how} TRIGGER ${n}; END IF; END $q$;`).join("\n")).join("\n");
+// One statement: a trigger this database does not have is passed over.
+const quiet = (how) => `DO $q$ DECLARE r record; BEGIN
+  FOR r IN SELECT tgrelid::regclass::text AS t, tgname FROM pg_trigger WHERE ${Object.entries(QUIET).map(([t, list]) =>
+    `(tgrelid = '${t}'::regclass AND tgname IN (${list.map(lit).join(",")}))`).join("\n      OR ")}
+  LOOP EXECUTE format('ALTER TABLE %s ${how} TRIGGER %I', r.t, r.tgname); END LOOP;
+END $q$;`;
 
-/** One match's statement: nothing at all when it is already there. */
-function matchSql(mt) {
-  const { refs, rows } = pack(mt);
-  const data = JSON.stringify(rows);
-  const ours = [mt.home, mt.away].filter(Boolean);
-  const school = SIDES[mt.home].school;
-  const ground = mt.home === "HIL" ? HIL_GROUND : WES_GROUND;
-  const sheet = [["home", mt.homeSide], ["away", mt.awaySide]].filter(([, s]) => s.code);
-  // The umpire stood in one in six; scorer@ scored all but one in five.
-  const umpired = mt.m % 6 === 1;
-  const scorer = mt.m % 5 === 0 ? SCORER2 : SCORER;
-  const confirmer = school === HIL ? DOS_HIL : OFFICE_WES;
-  return `-- ${mt.day} · ${SIDES[mt.home].label} v ${mt.opponent}
-DO $m$
+/**
+ * The block that writes the matches out. Each match is seven lines of `d` (see
+ * matchLines() and encode()); ids, clock times, names, the toss, the scorer and
+ * the confirmer all follow from the match's number and its two sides.
+ */
+const expand = (data) => {
+  const side = (code) => SIDES[code];
+  const place = (code, who) => ROSTER.indexOf(side(code)[who]);
+  return `DO $x$
 DECLARE
-  m uuid := '${mt.id}';
-  refs uuid[] := ARRAY[${refs.map(lit).join(",")}]::uuid[];
-  t0 timestamptz := '${new Date(mt.t0).toISOString()}';
-  txt text := $d$${data}$d$;
-  i int; g uuid := '${ground}';
+  d text[] := string_to_array($d$${data}$d$, E'\\n');
+  abc constant text := '${ALPHABET}';
+  codes constant text[] := '{${CODES.join(",")}}';
+  shots constant text[] := '{${SHOTS.join(",")}}';
+  roster constant uuid[] := '{${ROSTER.join(",")}}';
+  typed constant text[] := ARRAY[${ROSTER.map((id) => lit(NAMES[id] ?? "")).join(",")}];
+  h text[]; m int; mid uuid; t0 timestamptz; ov int; g uuid; scorer uuid; school uuid; away uuid; opp text;
+  homes text[]; aways text[]; bats text[]; flds text[]; bnames text[]; fnames text[]; bkey text; fkey text; bcode text; fcode text;
+  st text; ev jsonb[]; ln int; inn int; base int; n int; i int; L int; c text; k int; code text; placed boolean; runs int; v int; num bigint;
+  s int; ns int; b int; nb int; target int; e jsonb; pl jsonb; fin text[];
 BEGIN
-  IF EXISTS (SELECT 1 FROM match WHERE id = m) THEN RETURN; END IF;
-  IF t0 >= now() THEN RAISE EXCEPTION 'a history match must be in the past'; END IF;
-  -- db/133: no two on one ground at once. Where it is taken, the fixture has no ground.
-  IF EXISTS (SELECT 1 FROM match x WHERE x.ground_id = g AND x.starts_at BETWEEN t0 - interval '10 hours' AND t0 + interval '10 hours') THEN g := NULL; END IF;
-  INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-  VALUES (m, '${school}', '1XI', ${mt.away ? `'${SIDES[mt.away].school}', '1XI'` : "NULL, NULL"}, ${lit(mt.opponent)}, g, t0, 'cricket', '${mt.overs === 50 ? "one_day" : "T20"}', ${mt.overs}, 'complete');
-  INSERT INTO match_toss (match_id, school_id, won_by, decision, called_at) VALUES (m, '${school}', '${mt.toss[0]}', '${mt.toss[1]}', t0);
-  ${sheet.map(([side, s]) => `INSERT INTO match_squad (match_id, player_id, side, batting_no, captain, keeper, selected_at)
-  SELECT m, v.p, '${side}', v.n, v.p = '${s.captain}'::uuid, v.p = '${s.keeper}'::uuid, t0 - interval '2 days'
-    FROM unnest(ARRAY[${s.order.map(lit).join(",")}]::uuid[]) WITH ORDINALITY AS v(p, n);`).join("\n  ")}
-  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, appointed_at)
-  SELECT m, '${school}', d.duty, u.name, u.id, t0 - interval '3 days'
-    FROM (VALUES ('scorer', '${scorer}'::uuid)${umpired ? `, ('umpire', '${UMPIRE}'::uuid)` : ""}) d(duty, who) JOIN app_user u ON u.id = d.who;
-  -- the Westville boys' names are on the player rows here
-  FOR i IN 1 .. coalesce(array_length(refs, 1), 0) LOOP
-    txt := replace(txt, '"$' || refs[i] || '"', to_jsonb((SELECT full_name FROM player WHERE id = refs[i]))::text);
+  FOR ln IN 0 .. array_length(d, 1) / 7 - 1 LOOP
+    h := string_to_array(d[ln * 7 + 1], ';');
+    m := h[1]; mid := ('de500000-0000-4000-8000-' || lpad(h[1], 12, '0'))::uuid; ov := h[3];
+    IF EXISTS (SELECT 1 FROM match x WHERE x.id = mid) THEN CONTINUE; END IF;
+    t0 := (h[2] || CASE WHEN ov = 50 THEN ' 07:30Z' ELSE ' 12:00Z' END)::timestamptz;
+    IF t0 >= now() THEN RAISE EXCEPTION 'a history match must be in the past'; END IF;
+    school := CASE h[4] WHEN 'H' THEN '${HIL}' ELSE '${WES}' END;
+    away := CASE h[5] WHEN 'H' THEN '${HIL}' WHEN 'W' THEN '${WES}' END;
+    opp := CASE h[5] WHEN 'H' THEN ${lit(side("HIL").label)} WHEN 'W' THEN ${lit(side("WES").label)} ELSE h[7] END;
+    g := CASE h[4] WHEN 'H' THEN '${HIL_GROUND}' ELSE '${WES_GROUND}' END;
+    -- db/133: no two on one ground at once. Where it is taken, the fixture has no ground.
+    IF EXISTS (SELECT 1 FROM match x WHERE x.ground_id = g AND x.starts_at BETWEEN t0 - interval '10 hours' AND t0 + interval '10 hours') THEN g := NULL; END IF;
+    INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
+    VALUES (mid, school, '1XI', away, CASE WHEN away IS NOT NULL THEN '1XI' END, opp, g, t0, 'cricket', CASE WHEN ov = 50 THEN 'one_day' ELSE 'T20' END, ov, 'complete');
+    INSERT INTO match_toss (match_id, school_id, won_by, decision, called_at) VALUES (mid, school, CASE h[6] WHEN 'h' THEN 'home' ELSE 'away' END, 'bat', t0);
+    -- The two sheets: our own as characters of the roster, an invented side's as names.
+    SELECT array_agg(roster[strpos(abc, q.ch)]::text ORDER BY q.o) INTO homes FROM regexp_split_to_table(d[ln * 7 + 2], '') WITH ORDINALITY q(ch, o);
+    IF h[5] = '-' THEN aways := string_to_array(d[ln * 7 + 3], ',');
+    ELSE SELECT array_agg(roster[strpos(abc, q.ch)]::text ORDER BY q.o) INTO aways FROM regexp_split_to_table(d[ln * 7 + 3], '') WITH ORDINALITY q(ch, o); END IF;
+    INSERT INTO match_squad (match_id, player_id, side, batting_no, captain, keeper, selected_at)
+    SELECT mid, v2.p::uuid, v2.sd, v2.o, v2.p::uuid = roster[1 + CASE v2.c WHEN 'H' THEN ${place("HIL", "captain")} ELSE ${place("WES", "captain")} END],
+           v2.p::uuid = roster[1 + CASE v2.c WHEN 'H' THEN ${place("HIL", "keeper")} ELSE ${place("WES", "keeper")} END], t0 - interval '2 days'
+      FROM (SELECT p, o, 'home' AS sd, h[4] AS c FROM unnest(homes) WITH ORDINALITY u(p, o)
+            UNION ALL SELECT p, o, 'away', h[5] FROM unnest(aways) WITH ORDINALITY u(p, o) WHERE h[5] <> '-'
+            ORDER BY sd DESC, o) v2;
+    -- scorer@ scored all but one in five; the umpire stood in one in six.
+    scorer := CASE WHEN m % 5 = 0 THEN '${SCORER2}' ELSE '${SCORER}' END;
+    INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, appointed_at)
+    SELECT mid, school, q.duty, u.name, u.id, t0 - interval '3 days'
+      FROM (VALUES ('scorer', scorer), ('umpire', CASE WHEN m % 6 = 1 THEN '${UMPIRE}'::uuid END)) q(duty, who) JOIN app_user u ON u.id = q.who;
+
+    ev := '{}'; target := NULL;
+    FOR inn IN 0 .. 1 LOOP
+      IF (inn = 0) = (h[6] = 'h') THEN bats := homes; bcode := h[4]; flds := aways; fcode := h[5]; bkey := '1XI'; fkey := opp;
+      ELSE bats := aways; bcode := h[5]; flds := homes; fcode := h[4]; bkey := opp; fkey := '1XI'; END IF;
+      -- A sheet's names: ours from the roster (or the player's row), an invented side's are its refs.
+      SELECT array_agg(coalesce(nullif(typed[array_position(roster::text[], u.p)], ''), (SELECT full_name FROM player WHERE id::text = u.p), u.p) ORDER BY u.o)
+        INTO bnames FROM unnest(bats) WITH ORDINALITY u(p, o);
+      SELECT array_agg(coalesce(nullif(typed[array_position(roster::text[], u.p)], ''), (SELECT full_name FROM player WHERE id::text = u.p), u.p) ORDER BY u.o)
+        INTO fnames FROM unnest(flds) WITH ORDINALITY u(p, o);
+      base := CASE WHEN inn = 0 THEN 60 WHEN ov = 50 THEN 14400 ELSE 7200 END;
+      pl := jsonb_build_object('battingTeam', bkey, 'bowlingTeam', fkey, 'teamKey', bkey, 'bowlingTeamKey', fkey, 'overs', ov,
+        'squad', (SELECT jsonb_agg(jsonb_build_object('id', bats[q], 'name', bnames[q]) ORDER BY q) FROM generate_subscripts(bats, 1) q),
+        'bowlingSquad', CASE WHEN fcode = '-' THEN '[]'::jsonb ELSE
+          (SELECT jsonb_agg(jsonb_build_object('id', flds[q], 'name', fnames[q]) ORDER BY q) FROM generate_subscripts(flds, 1) q) END);
+      IF target IS NOT NULL THEN pl := pl || jsonb_build_object('target', target); END IF;
+      ev := ev || jsonb_build_object('kind', 'innings_start', 'innings', inn, 'ts', base + 25, 'capture_profile', 'full', 'payload', pl);
+      ev := ev || jsonb_build_object('kind', 'keeper', 'innings', inn, 'ts', base + 50, 'payload', jsonb_build_object('keeper',
+        CASE fcode WHEN 'H' THEN roster[${1 + place("HIL", "keeper")}]::text WHEN 'W' THEN roster[${1 + place("WES", "keeper")}]::text ELSE flds[4] END));
+      st := d[ln * 7 + 4 + inn * 2]; L := length(st); i := 1; n := 2; s := NULL; ns := NULL; b := NULL;
+      WHILE i <= L LOOP
+        c := substr(st, i, 1); i := i + 1;
+        IF c = '~' THEN k := s; s := ns; ns := k;
+        ELSIF c = '=' THEN s := strpos(abc, substr(st, i, 1)); ns := strpos(abc, substr(st, i + 1, 1)); i := i + 2;
+        ELSE
+          e := '{}'; pl := '{}';
+          IF c IN ('*', '+', '-', '.') THEN
+            -- Who comes in: the columns hold ids, a typed name rides in the payload.
+            IF c = '.' THEN
+              nb := strpos(abc, substr(st, i, 1)); i := i + 1;
+              IF b IS NOT NULL THEN k := s; s := ns; ns := k; END IF;
+              b := nb;
+              IF fcode = '-' THEN pl := jsonb_build_object('bowler', flds[b]); ELSE e := jsonb_build_object('bowler_id', flds[b]); END IF;
+              e := e || jsonb_build_object('kind', 'bowler');
+            ELSE
+              IF c IN ('*', '+') THEN
+                s := strpos(abc, substr(st, i, 1)); i := i + 1;
+                IF bcode = '-' THEN pl := pl || jsonb_build_object('striker', bats[s]); ELSE e := e || jsonb_build_object('striker_id', bats[s]); END IF;
+              END IF;
+              IF c IN ('*', '-') THEN
+                ns := strpos(abc, substr(st, i, 1)); i := i + 1;
+                IF bcode = '-' THEN pl := pl || jsonb_build_object('nonStriker', bats[ns]); ELSE e := e || jsonb_build_object('non_striker_id', bats[ns]); END IF;
+              END IF;
+              e := e || jsonb_build_object('kind', 'batters');
+            END IF;
+          ELSE
+            k := ascii(lower(c)) - 96; placed := c <> lower(c); code := codes[k];
+            runs := CASE WHEN left(code, 1) = 'W' THEN CASE WHEN code = 'Wr' THEN 1 ELSE 0 END ELSE substr(code, 2)::int END;
+            e := jsonb_build_object('kind', 'ball', 'value', runs,
+              'ball_type', CASE left(code, 1) WHEN 'r' THEN '${BALL_TYPE.RUN}' WHEN 'B' THEN '${BALL_TYPE.BYE}' WHEN 'L' THEN '${BALL_TYPE.LEG_BYE}'
+                                             WHEN 'w' THEN '${BALL_TYPE.WIDE}' WHEN 'n' THEN '${BALL_TYPE.NO_BALL}' ELSE '${BALL_TYPE.WICKET}' END);
+            IF bcode = '-' THEN pl := jsonb_build_object('striker', bats[s], 'nonStriker', bats[ns]);
+            ELSE e := e || jsonb_build_object('striker_id', bats[s], 'non_striker_id', bats[ns]); END IF;
+            IF fcode = '-' THEN pl := pl || jsonb_build_object('bowler', flds[b]); ELSE e := e || jsonb_build_object('bowler_id', flds[b]); END IF;
+            IF placed THEN
+              -- The shot and where it went: theta, and the radius where the runs leave it open.
+              v := CASE WHEN left(code, 1) = 'W' THEN 2 ELSE runs END;
+              num := 0;
+              FOR k IN 1 .. CASE WHEN v = 0 OR v >= 4 THEN 2 ELSE 3 END LOOP num := num * 90 + strpos(abc, substr(st, i, 1)) - 1; i := i + 1; END LOOP;
+              e := e || jsonb_build_object('shot', shots[num % 10 + 1], 'placement_source', 'point', 'capture_profile', 'full');
+              num := num / 10;
+              IF v = 0 THEN v := 25; ELSIF v >= 4 THEN v := 95; ELSE v := 45 + num % 31; num := num / 31; END IF;
+              e := e || jsonb_build_object('theta', num, 'radius', round(v / 100.0, 2), 'seg', round(num / 30.0)::int % 12,
+                'zone', CASE WHEN v >= 84 THEN 'boundary' WHEN v > 45 THEN 'outer' ELSE 'inner' END);
+            END IF;
+            IF left(code, 1) = 'W' THEN
+              e := e || jsonb_build_object('dismissal', CASE code WHEN 'Wb' THEN 'bowled' WHEN 'Wc' THEN 'caught' WHEN 'Wl' THEN 'lbw' WHEN 'Ws' THEN 'stumped' ELSE 'run_out' END);
+              IF code IN ('Wc', 'Ws', 'Wr') THEN pl := pl || jsonb_build_object('fielder', flds[strpos(abc, substr(st, i, 1))]); i := i + 1; END IF;
+              IF code = 'Wr' THEN
+                pl := pl || jsonb_build_object('outAt', 'bowler_end');
+                IF bcode = '-' THEN pl := pl || jsonb_build_object('dismissed', bats[ns]); ELSE e := e || jsonb_build_object('dismissed_id', bats[ns]); END IF;
+              END IF;
+            END IF;
+            IF left(code, 1) <> 'W' AND runs % 2 = 1 THEN k := s; s := ns; ns := k; END IF;
+          END IF;
+          n := n + 1;
+          ev := ev || (e || jsonb_build_object('innings', inn, 'ts', base + 25 * n, 'payload', pl));
+        END IF;
+      END LOOP;
+      fin := string_to_array(d[ln * 7 + 5 + inn * 2], ',');
+      ev := ev || jsonb_build_object('kind', 'innings_end', 'innings', inn, 'ts', base + 25 * (n + 1), 'payload',
+        jsonb_build_object('reason', fin[1], 'confirmed', jsonb_build_object('runs', fin[2]::int, 'wickets', fin[3]::int, 'balls', fin[4]::int)));
+      target := fin[2]::int + 1;
+    END LOOP;
+
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq,
+                            client_ts, server_ts, kind, ball_type, value, striker_id, non_striker_id, bowler_id,
+                            dismissed_id, dismissal, shot, seg, zone, theta, radius, placement_source, capture_profile, payload)
+    SELECT mid, school, q.o, 1, x.innings, scorer, 'history-pad', 'hist-' || m || '-' || q.o, q.o,
+           t0 + (q.r->>'ts')::int * interval '1 second', t0 + (q.r->>'ts')::int * interval '1 second',
+           x.kind, x.ball_type, x.value, x.striker_id, x.non_striker_id, x.bowler_id,
+           x.dismissed_id, x.dismissal, x.shot, x.seg, x.zone, x.theta, x.radius, x.placement_source, x.capture_profile, x.payload
+      FROM unnest(ev) WITH ORDINALITY q(r, o), LATERAL jsonb_populate_record(NULL::ball_event, q.r - 'ts') x
+     ORDER BY q.o;
+    -- The result, confirmed by the home school: never by the hand that scored it.
+    INSERT INTO match_result_confirmation (match_id, head_seq, result_hash, confirmed_by, confirmed_at, confirmed_as, window_closes_at)
+    SELECT mid, match_head_seq(mid), r.result_hash, CASE h[4] WHEN 'H' THEN '${DOS_HIL}'::uuid ELSE '${OFFICE_WES}'::uuid END,
+           t0 + interval '1 day', 'home_school', t0 + interval '8 days'
+      FROM match_result_compute(mid) r;
+    IF to_regprocedure('career_keep_match(uuid)') IS NOT NULL THEN PERFORM career_keep_match(mid); END IF;
   END LOOP;
-  INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq,
-                          client_ts, server_ts, kind, ball_type, value, striker_id, non_striker_id, bowler_id,
-                          dismissed_id, dismissal, shot, seg, zone, theta, radius, placement_source, placement_null, close_position,
-                          contact, trajectory, capture_profile, payload)
-  SELECT m, '${school}', e.n, 1, (e.r->>1)::smallint, '${scorer}', 'history-pad', 'hist-${mt.m}-' || e.n, e.n,
-         t0 + ((e.r->7->>'ts')::int * interval '1 second'), t0 + ((e.r->7->>'ts')::int * interval '1 second'),
-         CASE WHEN e.r->>0 = '0' THEN 'ball' ELSE e.r->>0 END, x.ball_type, x.value,
-         refs[nullif((e.r->>4)::int, 0)], refs[nullif((e.r->>5)::int, 0)], refs[nullif((e.r->>6)::int, 0)],
-         x.dismissed_id, x.dismissal, x.shot, x.seg, x.zone, x.theta, x.radius, x.placement_source, x.placement_null,
-         x.close_position, x.contact, x.trajectory, x.capture_profile, coalesce(e.r->7->'payload', '{}'::jsonb)
-    FROM jsonb_array_elements(txt::jsonb) WITH ORDINALITY AS e(r, n),
-         LATERAL jsonb_populate_record(NULL::ball_event,
-           (e.r->7) - 'ts' - 'payload' || jsonb_build_object('ball_type', e.r->2, 'value', e.r->3)) x;
-  -- The result, confirmed by the home school: never by the hand that scored it.
-  INSERT INTO match_result_confirmation (match_id, head_seq, result_hash, confirmed_by, confirmed_at, confirmed_as, window_closes_at)
-  SELECT m, match_head_seq(m), r.result_hash, '${confirmer}', t0 + interval '1 day', 'home_school', t0 + interval '8 days'
-    FROM match_result_compute(m) r;
-  IF to_regprocedure('career_keep_match(uuid)') IS NOT NULL THEN PERFORM career_keep_match(m); END IF;
-END $m$;`;
-}
+END $x$;`;
+};
+
+/** A generated block without its comments and indenting: every byte is pasted by hand. The data lines are left as they are. */
+const thin = (sql) => sql.split(/(\$d\$[\s\S]*?\$d\$)/).map((part, i) => (i % 2 ? part
+  : part.replace(/^\s*--.*\n/gm, "").replace(/^[ \t]+/gm, ""))).join("");
 
 /** One paste: the whole text, checked by md5, run as one statement. */
 export function wrap(name, inner) {
@@ -439,23 +633,21 @@ END $scrbrd_wrap$;
 `;
 }
 
-/** Every file, in paste order: [name, sql]. */
-export function historyFiles({ maxBytes = 170_000 } = {}) {
-  const files = [["history-00.sql", wrap("history-00", setupSql())]];
-  let batch = [], size = 0;
-  const flush = () => {
-    if (!batch.length) return;
-    const name = `history-${String(files.length).padStart(2, "0")}`;
-    files.push([`${name}.sql`, wrap(name, `${GUARD}\n${quiet("DISABLE")}\n${batch.join("\n")}\n${quiet("ENABLE")}`)]);
-    batch = []; size = 0;
-  };
-  for (const mt of history()) {
-    const s = matchSql(mt);
-    if (size + s.length > maxBytes) flush();
-    batch.push(s); size += s.length;
-  }
-  flush();
-  return files;
+/** The two files, in paste order: [name, sql]. The matches are shared so the files come out about the same size. */
+export function historyFiles() {
+  const blocks = history().map((mt) => matchLines(mt).join("\n"));
+  const half = blocks.reduce((n, b) => n + b.length, 0) / 2;
+  let cut = 0;
+  for (let n = 0; n < half; cut++) n += blocks[cut].length;
+  const data = (list) => list.join("\n");
+  const file = (n, ...parts) => [`history-${n}.sql`, wrap(`history-${n}`, thin(parts.join("\n")))];
+  const after = `DO $p$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM player WHERE id = '${added(1)}') THEN RAISE EXCEPTION 'Paste history-1 first. Nothing was changed.'; END IF;
+END $p$;`;
+  return [
+    file(1, GUARD, SETUP, quiet("DISABLE"), expand(data(blocks.slice(0, cut))), quiet("ENABLE")),
+    file(2, GUARD, after, quiet("DISABLE"), expand(data(blocks.slice(cut))), HONOUR_SQL, quiet("ENABLE")),
+  ];
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -464,6 +656,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   mkdirSync(out, { recursive: true });
   for (const [name, sql] of historyFiles()) {
     writeFileSync(`${out}/${name}`, sql);
-    console.log(`${out}/${name}  ${(sql.length / 1024).toFixed(0)} KB`);
+    console.log(`${out}/${name}  ${(Buffer.byteLength(sql) / 1024).toFixed(1)} KB`);
   }
 }
