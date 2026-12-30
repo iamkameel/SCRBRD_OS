@@ -29,6 +29,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5393), API_PORT = port(8893), API = `http://127.0.0.1:${API_PORT}`;
 const MATCH = "77777777-0000-0000-0000-000000000002";   // 1XI v Michaelhouse: nothing scored in the seed
@@ -81,6 +82,7 @@ async function phone(width = 390, height = 844) {
 
 try {
   for (let i = 0; i < 80; i++) { try { if ((await (await fetch(`${API}/api/health`)).json()).db === "ok") break; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); }
+  await padOpensOn(MATCH);   // the pad opens 30 minutes before the match (db/253)
   await q(`insert into match_toss (match_id, school_id, won_by, decision) select id, school_id, 'home', 'bowl' from match where id = $1 on conflict (match_id) do nothing`, [MATCH]);
   const names = Object.fromEntries((await q(`select id, full_name from player where id = any($1)`, [[1, 2, 3, 4, 5].map(player)])).map((r) => [r.id, r.full_name]));
 

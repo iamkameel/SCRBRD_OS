@@ -29,6 +29,7 @@ import { HURT } from "./fixture-hurt.mjs";
 import { destByWord } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5441), API_PORT = port(8987), API = `http://127.0.0.1:${API_PORT}`;
 const SHOTS = process.env.MATCHDAY_SHOTS || "matchday-shots";
@@ -157,7 +158,7 @@ try {
   await floors(b.page, "adult-door", "the adult's card, before"); await shot(b.page, "2-adult-before", "adult-door"); await leave(b, "the adult, before");
 
   group("3. The day: the boy with the bag, and the adult beside him");
-  await q(`update match set starts_at = now() - interval '20 minutes', status = 'live' where id = $1`, [M]); await q(`update match set starts_at = now() + interval '1 minute' where id = $1`, [M2]);
+  await q(`update match set starts_at = ${sqlAgo("20 minutes")}, status = 'live' where id = $1`, [M]); await q(`update match set starts_at = now() + interval '1 minute' where id = $1`, [M2]);
   await q(`update match_first_aider set for_day = sa_today(), taken_off_at = null, taken_off_by = null, taken_off_how = null, put_on_at = now() - interval '1 day'`); await q(`update match_adult set for_day = sa_today()`);
   let bag = await as("mate@example.invalid");
   ok("his Home has the bag, and who is with him", await says(bag.page, "first-aid-door", /You are the first-aider[\s\S]*is with you, off the field/), await text(tid(bag.page, "os-main")));

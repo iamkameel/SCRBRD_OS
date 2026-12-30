@@ -450,7 +450,7 @@ try {
   await q(`update match set status = 'scheduled' where id = $1 and status <> 'scheduled'`, [M]);
   await setMatch(day.at); await q(`update match_first_aider set for_day = sa_today() + 1 where taken_off_at is null and match_id = $1`, [M]);
   for (const season of new Set([(await q(`select school_season_of($1) s`, [day.at]))[0].s])) await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by)
-    select $1, 'first_aider_page', $2, 1, true, $3, (select id from app_user where email = 'dso@example.invalid') where not exists (select 1 from safeguarding_register where school_id = $1 and season = $2 and withdrawn_at is null)`, [HIL, season, SENTENCE]);
+    select $1, 'first_aider_page', $2, first_aid_page_version(), true, $3, (select id from app_user where email = 'dso@example.invalid') where not exists (select 1 from safeguarding_register where school_id = $1 and season = $2 and withdrawn_at is null)`, [HIL, season, SENTENCE]);
   ok("told once the day before", (await remind(0, "05:30")) === 0 && (await remind(0, "09:00")) === 1 && (await remind(0, "12:00")) === 0);
   f = await aider();
   ok("signed in, they read it first: the match, the time, who to report to and the way in", await says(f.page, "no-school-notices", /You are the first-aider tomorrow[\s\S]* v Westville Boys' High.*, \w+ \d+ \w+ at 14:00[\s\S]*Report to C Hendricks\. Your screen opens at 12:00/) && await says(f.page, "first-aid-door", /You are the first-aider[\s\S]*Your screen opens at 12:00/), await f.page.innerText("body"));
