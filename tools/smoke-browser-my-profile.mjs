@@ -273,6 +273,27 @@ try {
     await shot(page, "player-whole-page-390-dark");
     await ctx.close();
   }
+  group("The scorecard's quick look: Profile, his picture, his board, and his whole page");
+  for (const scheme of ["dark", "light"]) {
+    const { ctx, page } = await open(390, `/app/matches/${made.matches[made.matches.length - 1]}`, scheme);
+    await signIn(page, "coach@example.invalid"); await afterReads(page, 5000);
+    await page.locator('button, [role="tab"]', { hasText: /^Scorecard$/ }).first().click({ timeout: 5000 }).catch(() => {});
+    await afterReads(page, 2500);
+    const row = page.locator('[data-testid="mc-bat-row"]', { hasText: /Pillay/ }).first();
+    await row.locator("button").first().click({ timeout: 6000 }).catch(() => {});
+    const link = page.locator('[data-testid="mc-passport-open"]').first();
+    await link.waitFor({ timeout: 6000 }).catch(() => {});
+    ok(`${scheme}: the row's link says Profile, and there is one way to him, not two`, /^Profile/.test((await link.innerText().catch(() => "")).trim()) && await page.locator("button", { hasText: /^Open profile$/ }).count() === 0, await link.innerText().catch(() => "none"));
+    await link.click({ timeout: 5000 }).catch(() => {});
+    await tid(page, "quick-board").waitFor({ timeout: 12000 }).catch(() => {});
+    ok("...it opens on his name, his drawing and his board", /Pillay/.test(await inner(page, "passport-sheet-name")) && await tid(page, "passport-sheet").locator("img").count() === 1 && (await inner(page, "quick-board")).includes(String(career.runs)), await inner(page, "quick-board"));
+    ok("...and says passport nowhere", !/passport/i.test(await inner(page, "passport-sheet")));
+    await floors(page, "passport-sheet", `the quick look, ${scheme}`);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `scorecard-quick-look-390-${scheme}.png`) });
+    await tid(page, "quick-whole-page").click({ timeout: 5000 }).catch(() => {}); await afterReads(page, 5000);
+    ok("...and opens his whole page", await tid(page, "profile-career").count() === 1 && pathOf(page) === `/app/players/${PILLAY}`, pathOf(page));
+    await ctx.close();
+  }
   group("Old addresses, and one read that fails");
   for (const at of ["/passport", "/me", "/app/passport"]) {
     const { ctx, page } = await open(390, at);

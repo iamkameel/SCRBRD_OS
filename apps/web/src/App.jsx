@@ -29,6 +29,7 @@ import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
+import { ProfileDoor } from "./lib/openProfile.js";
 import { navOff, resetFeatures, resetSports, shownPersonaOf, useFeatures, useNav } from "./lib/features.js";
 import { showAs, shownAs, shownRoles, useShownAs } from "./lib/showAs.js";
 import { holdsAsHeld } from "./lib/held.js";
@@ -1229,7 +1230,7 @@ export default function SCRBRD_OS() {
                 {as && shown === home && <Suspense fallback={null}><ShowingAs role={role} onShow={handleShow}/></Suspense>}
                 {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
                 {shown === home && home !== "myhome" && signedIn() && <Suspense fallback={null}><FirstAidDoor page/></Suspense>}
-                <BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider>
+                <ProfileDoor.Provider value={{ reach, go: setPage, player: (id) => openThing("players", id) }}><BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider></ProfileDoor.Provider>
               </ErrorBoundary>
             </Suspense>
           </main>
