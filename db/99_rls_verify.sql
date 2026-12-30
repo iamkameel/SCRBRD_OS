@@ -78621,6 +78621,8 @@ $m130$;
   --   (day)     one first-aider for the school's match day: its matches, its hours, told and taken off once; his name to its coaches
   --   (notices) an umpire reads what is sent to him and nothing of a side; its coach, manager, player and parent read theirs as before
   --   (pupil)   a pupil with the bag: his certificate, his sign-in, an adult beside him at every match; his parents' no; less on his screen
+  --   (playing) he is in the eleven throughout: the adult is reminded with him, and told and trusted with everything while he is the one hurt
+  --   (grown)   eighteen and playing: an adult asked for, and "somebody who isn't on SCRBRD" will do
   --   (adult)   the one off the field: told with no name, reads and records at that match alone, and nobody else of the school does
   --   (side)    its staff all in the middle or scoring: asked the day before and that morning, answered in one tap, asked no more
   --   (quick)   500 boys and sixty matches: asked in under a second
@@ -78776,7 +78778,7 @@ $m130$;
     -- (pupil) a pupil with the bag: an adult beside him, his parents told, and less on his screen
     DECLARE
       dd date := sa_today() + 12; at1 timestamptz := (dd + time '08:00') AT TIME ZONE 'Africa/Johannesburg'; lad uuid; one uuid; two uuid; f1 uuid; f2 uuid; ln uuid; j jsonb; r record; s uuid;
-      say constant text := 'SELECT x.code FROM first_aider_put_on_pupil(%L, %L, %L, %L, %L, %L, sa_today() - 100, sa_today() + 200, true) x';
+      say constant text := 'SELECT x.code FROM first_aider_put_on_pupil(%L, %L, %L, %L, false, %L, %L, sa_today() - 100, sa_today() + 200, true) x';
       down constant text := 'SELECT coalesce(string_agg(m.opponent, '' '' ORDER BY m.starts_at), ''none'') FROM match_first_aider l JOIN match m ON m.id = l.match_id WHERE l.person_id = %L AND l.taken_off_at IS NULL AND first_aider_stands(l.id)';
     BEGIN
       PERFORM _v235_staff('ublad', 'player', sch, 'U15A'); PERFORM _v235_staff('ubadult', 'teammanager', sch, 'U14A'), _v235_staff('ubother', 'coach', sch, 'U14A');
@@ -78790,14 +78792,16 @@ $m130$;
       PERFORM _as(_v212_id('uados'));
       EXECUTE format(say, f1, sch, lad, _v212_id('ubadult'), true, 'SJA 1') INTO t; PERFORM _assert(t = 'pupil_signin', '§233 (pupil): with no sign-in of his own: ' || t);
       PERFORM _v254_own('ublad', lad), _v254_parent('ubmum', lad, sch, 'uados');
+      -- "One of the boys playing is the first aider": he is in the eleven throughout
+      PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES (%L, %L, ''home'', 4)', f1, lad));
       PERFORM _as(_v212_id('uados'));
       EXECUTE format(say, f1, sch, lad, NULL, true, 'SJA 1') INTO t; PERFORM _assert(t = 'adult_needed', '§233 (pupil): alone: ' || t);
       EXECUTE format(say, f1, sch, lad, _v212_id('unplay'), true, 'SJA 1') INTO t; PERFORM _assert(t = 'adult_cannot', '§233 (pupil): another pupil beside him: ' || t);
       EXECUTE format(say, f1, sch, lad, _v212_id('ubadult'), true, NULL) INTO t; PERFORM _assert(t = 'certificate_needed', '§233 (pupil): with no certificate: ' || t);
       PERFORM _assert(_v239_on('uados', f1, sch, 'ublad', '-10 300') = 'cannot', '§233 (pupil): put on as an adult');
-      PERFORM _assert((SELECT x.code FROM first_aider_put_on_pupil(f1, sch, lad, _v212_id('ubadult'), true, 'SJA 1', sa_today() - 100, dd - 1, true) x) = 'certificate_short', '§233 (pupil): a certificate that runs out');
+      PERFORM _assert((SELECT x.code FROM first_aider_put_on_pupil(f1, sch, lad, _v212_id('ubadult'), false, true, 'SJA 1', sa_today() - 100, dd - 1, true) x) = 'certificate_short', '§233 (pupil): a certificate that runs out');
       PERFORM _v212_in('uacoach'); EXECUTE format(say, f1, sch, lad, _v212_id('ubadult'), true, 'SJA 1') INTO t; PERFORM _assert(t = 'not_permitted' AND NOT EXISTS (SELECT 1 FROM first_aider_pupils(f1, sch)), '§233 (pupil): a coach puts him on, or reads who could be');
-      PERFORM _as(_v212_id('uados')); PERFORM _assert((SELECT string_agg(x.name || x.minor || x.certified || x.busy, ' ') FROM first_aider_pupils(f1, sch) x WHERE x.id = lad) = 'V254 Bagtruefalsefalse', '§233 (pupil): the list');
+      PERFORM _as(_v212_id('uados')); PERFORM _assert((SELECT string_agg(x.name || x.minor || x.certified || x.busy || x.playing, ' ') FROM first_aider_pupils(f1, sch) x WHERE x.id = lad) = 'V254 Bagtruefalsefalsetrue', '§233 (pupil): the list');
       EXECUTE format(say, f1, sch, lad, _v212_id('ubadult'), true, 'SJA 1') INTO t; PERFORM _assert(t = 'done' AND _v212_sql(format(down, _v212_id('ublad'))) = 'P1 P2', '§233 (pupil): not down for the day: ' || t || ' ' || _v212_sql(format(down, _v212_id('ublad'))));
       PERFORM _assert(_v212_sql(format('SELECT count(*) FROM adult_clearance c WHERE c.person_id = %L', _v212_id('ublad'))) = '0' AND _v212_sql(format('SELECT count(*) FROM pupil_first_aid_certificate c WHERE c.player_id = %L', lad)) = '1', '§233 (pupil): his certificate is an adult''s clearance');
       PERFORM _assert((SELECT count(*) = 1 AND bool_and(n.body LIKE 'V254 Bag, a pupil, with V212 Ubadult beside him, is down%') FROM _v212_rows_notes('A first-aider is down', sch) n WHERE n.body LIKE 'V254 Bag%'), '§233 (pupil): the officer is not told what he is, and who is beside him');
@@ -78824,21 +78828,42 @@ $m130$;
       j := first_aid_sheet(f1); PERFORM _assert(jsonb_array_length(j -> 'hurt') = 1 AND j #> '{hurt,0,parentsTold}' = 'null', '§233 (pupil): he is told whether the parents were');
       -- the coach's own record of another boy, who went back on, is not the pupil's to read; his own name is not on his sheet
       PERFORM _v212_in('uacoach'); s := gen_random_uuid(); PERFORM hurt_off_say(s, f1, two, 'off', 60000); PERFORM hurt_off_say(gen_random_uuid(), f1, two, 'back_on', 0);
-      PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side, twelfth) VALUES (%L, %L, ''home'', true)', f1, lad));
       PERFORM _as(_v212_id('ublad')); j := first_aid_sheet(f1); PERFORM _assert(jsonb_array_length(j -> 'hurt') = 1 AND NOT j::text LIKE '%V254 Bag%', '§233 (pupil): he reads a boy who is back on, or taps himself');
       PERFORM _assert((SELECT x.code FROM first_aid_say(gen_random_uuid(), f1, lad, 'off', 0) x) = 'not_permitted', '§233 (pupil): he records himself');
       PERFORM _assert(NOT EXISTS (SELECT 1 FROM hurt_off_list(f1)) AND NOT EXISTS (SELECT 1 FROM hurt_off_steps(f1)) AND NOT EXISTS (SELECT 1 FROM injury), '§233 (pupil): he reads the record itself');
       -- the adult beside him: told with no name, reads it, records what follows; so does nobody else of the school
-      PERFORM _v212_in('ubadult'); PERFORM _assert((SELECT count(*) = 1 AND bool_and(n.body LIKE '%The first-aider, V254 Bag, is with him. Go to them now.%' AND n.body NOT LIKE '%V254 Hurt%') FROM notification n WHERE n.title = 'Hurt, off the field'), '§233 (adult): not told, or told his name');
+      PERFORM _v212_in('ubadult'); PERFORM _assert((SELECT count(*) = 2 AND count(*) FILTER (WHERE n.body LIKE '%The first-aider, V254 Bag, is with him. Go to them now.%') = 1 AND bool_and(n.body NOT LIKE '%V254 Hurt%' AND n.body NOT LIKE '%V254 Fine%') FROM notification n WHERE n.title = 'Hurt, off the field'), '§233 (adult): not told, or told his name');
       PERFORM _assert((SELECT count(*) FROM hurt_off_list(f1)) = 2 AND (SELECT jsonb_array_length(x.boys) FROM my_match_adult() x WHERE x.match_id = f1) = 3, '§233 (adult): does not read who is hurt');
       PERFORM _assert((SELECT x.code FROM first_aid_say(gen_random_uuid(), f1, one, 'ambulance', 0) x) = 'done' AND (SELECT count(*) FROM hurt_off_list(f2)) = 0 AND (SELECT x.code FROM hurt_off_say(gen_random_uuid(), f2, one, 'off', 0) x) = 'not_permitted', '§233 (adult): can''t record what follows, or can elsewhere');
       PERFORM _v212_in('ubother'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM hurt_off_list(f1)) AND (SELECT x.code FROM hurt_off_say(gen_random_uuid(), f1, one, 'off', 0) x) = 'not_permitted' AND NOT EXISTS (SELECT 1 FROM my_match_adult()), '§233 (adult): any coach of the school is one');
+      -- he is reminded, and so is the adult with the phone, at the same moment; both go together
+      PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+      PERFORM _v212_do(format('UPDATE match SET starts_at = %L, status = ''scheduled'' WHERE id = %L', _v238_at(1, '14:00'), f1)); PERFORM _v212_do(format('UPDATE match_first_aider SET for_day = sa_today() + 1 WHERE match_id = %L AND taken_off_at IS NULL', f1));
+      IF school_season_of(_v238_at(1)) <> school_season_of(now()) THEN PERFORM _as(_v212_id('uadso')); PERFORM first_aid_page_answer(sch, school_season_of(_v238_at(1)), 2, true, 'He does not go back on today.'); PERFORM app_session_begin(NULL, NULL, NULL, NULL); END IF;
+      PERFORM _v212_do(format('SELECT first_aid_remind_at(%L)', _v238_at(0, '09:00')));
+      PERFORM _assert((SELECT count(*) = 2 AND count(DISTINCT n.published_at) = 1 AND string_agg(n.title, ', ' ORDER BY n.title) = 'You are the first-aider tomorrow, You are with the first-aider tomorrow' FROM (SELECT * FROM _v212_rows_notes('You are the first-aider tomorrow', sch) UNION ALL SELECT * FROM _v212_rows_notes('You are with the first-aider tomorrow', sch)) n WHERE n.recipient_id IN (_v212_id('ublad'), _v212_id('ubadult'))), '§233 (playing): he is reminded, and the adult with the phone is not');
+      PERFORM _v212_do(format('UPDATE match SET starts_at = now() - interval ''10 minutes'', status = ''live'' WHERE id = %L', f1)); PERFORM _v212_do(format('UPDATE match_first_aider SET for_day = sa_today() WHERE match_id = %L AND taken_off_at IS NULL', f1));
+      -- he is the one hurt: the adult is told that it is him, records it, and has the bag; back on, it is his again
+      PERFORM _v212_in('uacoach'); PERFORM _assert((SELECT string_agg(x.name || coalesce(', ' || x.adult, ''), '') FROM first_aiders_here(f1) x) = 'V254 Bag, V212 Ubadult', '§233 (playing): the coach in the middle does not read who it is');
+      PERFORM _assert((SELECT x.code FROM hurt_off_say(gen_random_uuid(), f1, lad, 'off', 0) x) = 'done', '§233 (playing): he can''t be recorded');
+      PERFORM _v212_in('ubadult'); PERFORM _assert(EXISTS (SELECT 1 FROM notification n WHERE n.title = 'Hurt, off the field' AND n.body LIKE '%He is the first-aider: go to him, and you have the bag now.%' AND n.body NOT LIKE '%V254%'), '§233 (playing): hurt himself, and the adult is not told');
+      PERFORM _as(_v212_id('ublad')); PERFORM _assert(first_aid_sheet(f1) IS NULL AND (SELECT x.state FROM my_first_aid() x WHERE x.match_id = f1) = 'hurt' AND (SELECT x.code FROM first_aid_say(gen_random_uuid(), f1, two, 'off', 0) x) = 'not_permitted' AND _v212_sql(format('SELECT first_aider_stands(%L)', ln))::boolean, '§233 (playing): hurt, he sees to others');
+      PERFORM _v212_in('ubadult'); PERFORM _assert((SELECT x.code FROM first_aid_say(gen_random_uuid(), f1, lad, 'head', 0) x) = 'done' AND (SELECT x.code FROM hurt_off_say(gen_random_uuid(), f1, lad, 'back_on', 0) x) = 'done', '§233 (playing): the adult can''t do for him what he does for others');
+      PERFORM _as(_v212_id('ublad')); PERFORM _assert(first_aid_sheet(f1) IS NOT NULL AND NOT first_aid_sheet(f1)::text LIKE '%V254 Bag%', '§233 (playing): back on, still shut, or he reads his own');
       -- stopped by the officer, or he can't: the pupil's screen shuts at once, and the school is told
       PERFORM _v212_in('ubadult'); PERFORM _assert(match_adult_leave((SELECT x.id FROM my_match_adult() x WHERE x.match_id = f1)) = 'done', '§233 (adult): he can''t leave'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM hurt_off_list(f1)), '§233 (adult): gone, and he reads it still');
       PERFORM _as(_v212_id('ublad')); PERFORM _assert(first_aid_sheet(f1) IS NULL AND (SELECT x.state FROM my_first_aid() x WHERE x.match_id = f1) = 'alone' AND (SELECT x.code FROM first_aid_say(gen_random_uuid(), f1, two, 'off', 0) x) = 'not_permitted', '§233 (pupil): alone, he goes on');
       PERFORM _assert((SELECT count(*) > 0 FROM _v212_rows_notes('A pupil first-aider needs an adult', sch)) AND (SELECT count(*) > 0 FROM _v212_rows_notes('No first-aider now', sch) n WHERE n.body LIKE 'V254 Bag is a pupil, and no adult is down beside him now.%'), '§233 (adult): the school is not told');
       PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_adult_set(ln, _v212_id('ubother')) = 'done', '§233 (adult): another is not named');
       PERFORM _as(_v212_id('ublad')); PERFORM _assert(first_aid_sheet(f1) IS NOT NULL, '§233 (pupil): with another adult, still shut');
+      -- eighteen, and playing: an adult is asked for, he is not kept off, and "somebody who isn't on SCRBRD" answers it; under eighteen it does not
+      PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_adult_set(ln, NULL) = 'adult_cannot', '§233 (grown): under eighteen, with nobody on SCRBRD beside him');
+      PERFORM _v212_do(format('UPDATE player SET born = sa_today() - 6800 WHERE id = %L', lad)); PERFORM _v212_do(format('UPDATE match_adult SET ended_at = now(), ended_by = %L WHERE line_id IS NOT NULL AND ended_at IS NULL', _v212_id('uados')));
+      IF _v212_sql(format('SELECT adult_by(%L, sa_today())', lad))::boolean THEN
+        PERFORM _assert(_v212_sql(format('SELECT first_aider_stands(%1$L) || '' '' || first_aider_unanswered(%1$L)', ln)) = 'true true', '§233 (grown): kept off, or not asked about');
+        PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_adult_set(ln, NULL) = 'done' AND NOT _v212_sql(format('SELECT first_aider_unanswered(%L)', ln))::boolean, '§233 (grown): "somebody not on SCRBRD" is no answer');
+        PERFORM _assert((SELECT x.code FROM first_aider_put_on_pupil(f2, sch, lad, NULL, false, false, NULL, NULL, NULL, false) x) IN ('done', 'match_over', 'page_not_agreed'), '§233 (grown): not playing there, and an adult is demanded');
+      ELSE RAISE EXCEPTION '§233 (grown): he did not turn eighteen'; END IF;
       -- his own sign-in closed: he is not one
       PERFORM _v212_do(format('UPDATE pupil_signin_consent SET given_at = given_at - interval ''1 minute'' WHERE player_id = %L', lad)); PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (%L, ''no'', ''office'', ''V254'', %L)', lad, sch));
       PERFORM _assert(NOT _v212_sql(format('SELECT first_aider_stands(%L)', ln))::boolean, '§233 (pupil): his sign-in closed, he is first-aider');
