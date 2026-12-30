@@ -78258,7 +78258,7 @@ $m130$;
        AND p.tablename <> 'notification';
     PERFORM _assert(t IS NULL, '§230 (whole): a policy gives him a row by his own name, and does not ask: ' || t);
     -- app_can() and its copies say in their own words what safeguarding_stops() says: the same roles go on counting.
-    FOREACH k IN ARRAY ARRAY['app_can', 'app_can_but_player', 'app_can_but_scorer', 'safeguarding_stops'] LOOP
+    FOREACH k IN ARRAY ARRAY['app_can', 'app_can_held', 'app_can_but_player', 'app_can_but_scorer', 'safeguarding_stops'] LOOP
       PERFORM _assert((SELECT bool_and(p.prosrc ~ 'role IN \(''guardian'', ''selfaccess'', ''player''\)' AND p.prosrc ~ 'safeguarding_suspension z') FROM pg_proc p WHERE p.proname = k AND p.pronamespace = 'public'::regnamespace), format('§230 (whole): %s() stops other roles', k));
     END LOOP;
     DROP TABLE _v251_list;
