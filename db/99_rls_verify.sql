@@ -17250,6 +17250,9 @@ BEGIN
     -- pupil is asked only about himself, and only while pupil_signin_open() says so (§218 (whom)).
     -- identity_numbers_plain_count() is a count, and the platform owner's alone (app_is_platform_wide(), second_step_roles()).
     PERFORM _assert(v = 'asks_mine(),auth_identity_sign_in(text,text,text,text),boarder_end(uuid,date),boarder_put_right(uuid,uuid,text,date,date),boarder_set(uuid,uuid,text,date),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
+         -- db/250: coach_lookup() answers only where coach_lookup_open() says yes, which asks app_can('player.lookup.read') of the
+         -- caller and refuses a pupil by name; app_user_id() only asks whether Skills is on for him. §229 (no) proves it.
+         || 'coach_lookup(uuid),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
