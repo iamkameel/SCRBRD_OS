@@ -6301,7 +6301,7 @@ In this order:
 <!-- ── db/248: people hear back, and an umpire can sign up ── -->
 #### People hear back, and an umpire can sign up (db/248)
 
-`db/248_people_hear_back.sql`. Somebody who asked is told when he is answered: a role he asked for, a pupil's claim, a
+`db/248_people_hear_back.sql` (#611). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Somebody who asked is told when he is answered: a role he asked for, a pupil's claim, a
 school he asked SCRBRD to add. One notice to him alone, that never says who decided. A yes to somebody who asked to
 umpire puts him on the school's register of officials, with no role: he sees the matches he is put on. Waiting requests
 are asked about daily of somebody who may grant them.
@@ -6318,7 +6318,7 @@ In this order:
 <!-- ── db/249: the switch for a pupil's own request ── -->
 #### The switch for a pupil's own request (db/249)
 
-`db/249_pupil_files_himself.sql`. One row in `feature_flag`: "Pupils ask for their own sign-in", on by default, so nothing
+`db/249_pupil_files_himself.sql` (#611). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. One row in `feature_flag`: "Pupils ask for their own sign-in", on by default, so nothing
 changes when it is pasted.
 
 - **On,** a pupil under 18 may tell his school who he is, as now. **Off,** a parent starts it: the server refuses his request
