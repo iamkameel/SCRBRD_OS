@@ -6351,6 +6351,7 @@ can stop an adult working at that school, and lift it with a note (`docs/design/
 - It rewrites the functions that decide what a person may do, by one rule, and stops with a message, having changed nothing,
   if one of them does not read as it expects. A later migration that adds a function reading `role_assignment` asks
   `safeguarding_stops()` too, or gives its reason in db/99 §230, which fails otherwise.
+- **A later file that replaces one of the functions db/251 rewrites is followed by db/251 again,** in the same release.
 - Its proof is db/99 §230.
 
 In this order:

@@ -171,7 +171,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 /** A trip's driver, while he may drive it. One whose bus has left stays its driver to whoever runs transport, until it is marked arrived: they have to reach him. */
 CREATE OR REPLACE FUNCTION trip_driver_now(p_trip uuid) RETURNS uuid AS $$
   SELECT t.driver_id FROM trip t WHERE t.id = p_trip AND (NOT safeguarding_stops(t.driver_id, t.school_id, 'driver')
-     OR (t.departed_at IS NOT NULL AND t.arrived_at IS NULL AND t.cancelled_at IS NULL AND t.driver_id IS DISTINCT FROM app_user_id()
+     OR (t.departed_at IS NOT NULL AND t.arrived_at IS NULL AND t.cancelled_at IS NULL AND t.driver_id IS DISTINCT FROM app_user_id() AND NOT app_pad_scoped()
          AND app_can('transport.manage', t.school_id, match_team(t.match_id), NULL, t.match_id)))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
