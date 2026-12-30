@@ -245,8 +245,9 @@ function Hands({ kind, hands, best, unread, self, against, open }) {
       <section style={{ ...face(), background: `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${first} 13%, transparent), transparent 70%), ${T.surface.raised}` }} data-testid="story-hands" aria-label={name}>
         <h3 style={title()}>{name}</h3>
         <div style={{ display: "flex", alignItems: "center", gap: T.space.xl, marginTop: T.space.sm }}>
-          <span style={{ fontFamily: T.type.body, fontSize: "clamp(48px, 18vw, 70px)", lineHeight: 0.95, fontWeight: 700, letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums", color: first }}>{hands.a + hands.b}</span>
+          <span style={{ fontFamily: T.type.body, fontSize: "clamp(48px, 18vw, 70px)", lineHeight: 0.95, fontWeight: 700, letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums", color: first }}>{hands.a + hands.b || hands.kept}</span>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "4px" }}>
+            {!(hands.a + hands.b) && <li data-testid="story-hands-kept" style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 600, color: T.content.primary }}>innings with the gloves, and no catch or stumping yet</li>}
             {[hands.a, hands.b].map((v, k) => v > 0 && (
               <li key={of[k][0]} data-testid={`story-hands-${k ? "b" : "a"}`} style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 600, color: T.content.primary, display: "flex", alignItems: "center", gap: T.space.sm }}>
                 <span aria-hidden="true" style={{ width: "12px", height: "12px", borderRadius: "3px", background: k ? second : first, flexShrink: 0 }}/>{said(v, k)}
@@ -254,7 +255,7 @@ function Hands({ kind, hands, best, unread, self, against, open }) {
             ))}
           </ul>
         </div>
-        {keep && hands.kept > 0 && <p style={{ ...quiet(), marginTop: T.space.sm }}>in {hands.kept} innings with the gloves</p>}
+        {keep && hands.kept > 0 && hands.a + hands.b > 0 && <p style={{ ...quiet(), marginTop: T.space.sm }}>in {hands.kept} innings with the gloves</p>}
         <details style={{ ...quiet(), fontSize: "14px" }}>
           <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `${T.space.xs} 0 -${T.space.md}`, display: "flex", alignItems: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
           <p style={{ margin: `${T.space.sm} 0 0` }}>{keep

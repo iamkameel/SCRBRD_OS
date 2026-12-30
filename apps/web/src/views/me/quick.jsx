@@ -36,7 +36,7 @@ export function QuickBoard({ id, role }) {
   if (read.loading && !c) return <div role="status" aria-label="Loading his figures" style={{ height: "150px", borderRadius: T.radius.lg, background: T.board.face }}/>;
   if (!c || !(c.innings > 0 || c.ballsBowled > 0)) return null;
   const rate = (/** @type {string} */ k) => { const r = rateWords(k, c); return { k: r.label, v: r.why ?? r.text, words: !!(r.why || r.held) }; };
-  const figs = [{ k: "Runs", v: c.runs, words: false }, { k: "Wickets", v: c.wkts, words: false }, { k: "Innings", v: c.innings, words: false }, rate("avg"), rate("sr"), ...(c.ballsBowled > 0 ? [rate("econ")] : [])];
+  const figs = [{ k: "Runs", v: c.runs, words: false }, ...(c.ballsBowled > 0 ? [{ k: "Wickets", v: c.wkts, words: false }] : []), { k: "Innings", v: c.innings, words: false }, rate("avg"), rate("sr"), ...(c.ballsBowled > 0 ? [rate("econ")] : [])];
   return (
     <section aria-label="Career figures" data-testid="quick-board" style={{ background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.lg, padding: T.space.lg, display: "grid", gap: T.space.md }}>
       <dl style={{ margin: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: T.space.md, textAlign: "center" }}>

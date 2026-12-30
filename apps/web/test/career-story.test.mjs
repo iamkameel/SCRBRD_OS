@@ -1,6 +1,6 @@
 /** My profile's drawings (lib/careerStory.js) and its picture (lib/personPicture.js): what is drawn is what the innings say. */
 import { existsSync } from "node:fs";
-import { bestDay, bestHands, flagsOf, handsOf, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
+import { bestDay, bestHands, doneOf, flagsOf, handsOf, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
 import { CRICKETERS, goodPicture, keptPicture, pictureByPlay, pictureByScene } from "../src/lib/personPicture.js";
 
 let pass = 0, fail = 0;
@@ -37,9 +37,15 @@ ok("nothing credited is nothing to draw, never a nought", handsOf([{ season: "20
 const inField = [{ matchId: "a", startsAt: "2025-02-01", catches: 2, runOuts: 0, keepingCatches: 2, stumpings: 1 }, { matchId: "b", startsAt: "2026-02-01", catches: 1, runOuts: 1, keepingCatches: 0, stumpings: 0 }, { matchId: "c", startsAt: "2026-03-01", catches: 1, runOuts: 0, keepingCatches: 1, stumpings: 0 }];
 ok("his best match in the field is the most he had a hand in, the later of two level", bestHands(inField, "field")?.row.matchId === "b" && bestHands(inField, "keep")?.row.matchId === "a" && bestHands(inField, "keep")?.b === 1);
 ok("...and none until a match has two", bestHands(inField.slice(2), "field") === null && bestHands([], "keep") === null);
-ok("the parts he can turn to: batting and fielding for all, bowling once he has bowled, keeping once he keeps",
-  partsOf({ role: "batter", bowl: [], kept: false }).join() === "bat,field" && partsOf({ role: "allrounder", bowl, kept: false }).join() === "bat,bowl,field" && partsOf({ role: "allrounder", bowl, kept: true }).join() === "bat,bowl,field,keep"
-  && partsOf({ role: "keeper", bowl: [], kept: false }).join() === "bat,keep,field" && partsOf({ role: "keeper", bowl, kept: true }).join() === "bat,keep,bowl,field");
+const order = (/** @type {any} */ role, bowls = false, keeps = false) => partsOf({ role, bowls, keeps }).join();
+ok("the parts he can turn to: batting and fielding for all, a keeper's gloves from the start, bowling for a bowler or an all-rounder once he has", order("batter") === "bat,field" && order("keeper") === "bat,keep,field" && order("keeper", false, true) === "bat,keep,field"
+  && order("bowler") === "bat,field" && order("bowler", true) === "bat,bowl,field" && order("allrounder", true) === "bat,bowl,field" && order(null, true) === "bat,bowl,field");
+ok("what he was asked to do on a day comes last: a keeper's over, a batter's, anybody's gloves", order("keeper", true, true) === "bat,keep,field,bowl" && order("batter", true) === "bat,field,bowl" && order("batter", false, true) === "bat,field,keep" && order("bowler", true, true) === "bat,bowl,field,keep" && order("batter", true, true) === "bat,field,bowl,keep");
+ok("a keeper's page, and a batter's, opens on what it did, whatever he takes with the ball", leadsWith("keeper", [], bowl) === "bat" && leadsWith("keeper", bat, bowl) === "bat" && leadsWith("batter", [], bowl) === "bat");
+const done = (/** @type {any[] | null} */ b, /** @type {any[]} */ s, career = {}) => JSON.stringify(doneOf({ bowl: b, seasons: s, career }));
+ok("he has bowled from the first ball, a wide with it, and kept from the innings he is handed the gloves; undone, he has not", done([{ balls: 0 }], []) === '{"bowls":true,"keeps":false}' && done([], [{ inningsKept: 1 }]) === '{"bowls":false,"keeps":true}' && done([], [{ inningsKept: 0 }], { ballsBowled: 0 }) === '{"bowls":false,"keeps":false}');
+ok("...and a reader given no innings of his goes by the figures he has", done(null, [], { ballsBowled: 6 }) === '{"bowls":true,"keeps":false}');
+ok("an innings kept with nothing caught is still kept", JSON.stringify(handsOf([{ season: "2026", inningsKept: 1 }], "keep")) === '{"a":0,"b":0,"kept":1,"rows":[]}');
 ok("every cricketer is cut from a drawing we have, once, and says what it is", CRICKETERS.every((c) => existsSync(new URL(`../src/assets/pictures/${c.from}.webp`, import.meta.url)) && c.words.length > 5) && new Set(CRICKETERS.map((c) => c.id)).size === CRICKETERS.length);
 ok("what he starts with can be drawn, whatever he does", ["batter", "bowler", "allrounder", "keeper", null].every((r) => goodPicture(pictureByPlay(r))) && ["coaching", "officials", "scorer", "groundstaff", "pavilion"].every((s) => goodPicture(pictureByScene(s))));
 ok("a kept choice this version cannot draw is no choice", goodPicture({ drawing: "nobody", ground: "gold" }) === null && goodPicture({ drawing: "opener", ground: "#ff0000" }) === null && goodPicture("opener") === null && keptPicture(null) === null);

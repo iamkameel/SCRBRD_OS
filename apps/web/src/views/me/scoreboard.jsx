@@ -37,18 +37,20 @@ const Said = ({ n, one, many, testid }) => <span style={{ whiteSpace: "nowrap" }
  * HIS CAREER ON THE BOARD: his runs on flaps, the largest thing on the page (a bowler's wickets, where they are what he is
  * for), then the bat in gold, the ball in blue, and the rest in a line.
  * @param {{ career: any, careerRead: any, board: any, cap: any, retry: () => void, blocked: boolean, self: boolean, leads: "bat" | "bowl",
- *   whose: string, since: string | null, capDay: boolean, team: string, field: any, keep: any, keeper: boolean, under?: boolean }} p
+ *   whose: string, since: string | null, capDay: boolean, team: string, field: any, keep: any, keeper: boolean, parts: ("bat" | "bowl" | "field" | "keep")[], trade?: boolean, under?: boolean }} p
  *   `field`, `keep`: his fielding and his keeping (lib/careerStory.js handsOf()), null where there is none, and then no row
+ *   `parts`: what he has done, in the order the page turns to it (lib/careerStory.js partsOf): a row for each, his lead first
+ *   `trade`: bowling is his own craft, so its row keeps its place while his figures are read
  *   `under`: it stands under the banner, over its lower edge
  */
-export function Scoreboard({ career, careerRead, board, cap, team, retry, blocked, self, leads, whose, since, capDay, field, keep, keeper, under = false }) {
+export function Scoreboard({ career, careerRead, board, cap, team, retry, blocked, self, leads, whose, since, capDay, field, keep, keeper, parts, trade = true, under = false }) {
   const said = readState(careerRead, { what: self ? "your career figures" : "his career figures" });
   const good = said.state === "ok" || said.state === "empty", zero = good && !career;
   const runs = career ? career.runs : zero ? 0 : null, wkts = career ? career.wkts : zero ? 0 : null;
   const [turn] = useState(() => !turned.has(whose)), known = runs != null;
   useEffect(() => { if (known) turned.add(whose); }, [known, whose]);
   const bat = leads === "bat", big = bat ? runs : wkts, innings = !bat ? board.bowled : blocked ? career?.innings ?? null : board.innings;
-  const bowled = career?.ballsBowled > 0, line = { ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg };
+  const line = { ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg };
   const lined = (/** @type {boolean} */ first) => (first ? row() : line);
   // One row, one craft, one colour, and the craft he leads with first: under a bowler's wickets an average is his bowling average.
   const withBat = (
@@ -59,22 +61,24 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
       {bat && <Rate k="Strike rate" r={career ? rateWords("sr", career) : null} ink={INK.bat} testid="passport-sr"/>}
     </dl>
   );
-  const withBall = (!career || bowled || !bat || wkts > 0) && !(keeper && !bowled) && (
+  const withBall = (parts.includes("bowl") || !bat || (!career && trade)) && (
     <dl key="bowl" data-testid="passport-with-ball" style={lined(!bat)}>
       {bat && <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/>}
       {!blocked && board.best !== null && <Fig k="Best" v={board.best} ink={INK.bowl} testid="profile-best"/>}
       {!bat && <Rate k="Average" say="Average" r={career ? rateWords("bowlAvg", career) : null} ink={INK.bowl} testid="passport-bowl-avg"/>}
-      {(bowled || !career) && <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>}
+      <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>
     </dl>
   );
-  // A keeper's gloves, else anybody's hands: one row, and none for one who has nothing in it.
-  const hands = keep ?? field, withHands = hands && (
-    <dl key="hands" data-testid="passport-hands" style={line}>
-      {hands.a > 0 && <Fig k={keep ? (hands.a === 1 ? "Catch behind" : "Caught behind") : hands.a === 1 ? "Catch" : "Catches"} v={hands.a} ink={INK.field} testid="profile-catches"/>}
-      {hands.b > 0 && <Fig k={keep ? (hands.b === 1 ? "Stumping" : "Stumpings") : hands.b === 1 ? "Run out" : "Run outs"} v={hands.b} ink={INK.field} testid="profile-hands-b"/>}
-      {keep && hands.kept > 0 && <Fig k="Innings kept" v={hands.kept} ink={INK.field} testid="profile-kept"/>}
+  // The field and the gloves are two rows, each its own counts. A keeper's gloves stand for both, as they always have; one asked to keep for a day keeps his catches in the field where they were.
+  const hands = (/** @type {any} */ h, /** @type {boolean} */ gloves) => h && (gloves || h.a + h.b > 0) && (
+    <dl key={gloves ? "keep" : "field"} data-testid={gloves ? "passport-gloves" : "passport-hands"} style={line}>
+      {h.a > 0 && <Fig k={gloves ? (h.a === 1 ? "Catch behind" : "Caught behind") : h.a === 1 ? "Catch" : "Catches"} v={h.a} ink={INK.field} testid={gloves ? "profile-caught-behind" : "profile-catches"}/>}
+      {h.b > 0 && <Fig k={gloves ? (h.b === 1 ? "Stumping" : "Stumpings") : h.b === 1 ? "Run out" : "Run outs"} v={h.b} ink={INK.field} testid={gloves ? "profile-stumpings" : "profile-hands-b"}/>}
+      {gloves && h.kept > 0 && <Fig k="Innings kept" v={h.kept} ink={INK.field} testid="profile-kept"/>}
     </dl>
   );
+  const drawn = { bat: withBat, bowl: withBall, field: !(keeper && keep) && hands(field, false), keep: hands(keep, true) };
+  const order = /** @type {("bat" | "bowl" | "field" | "keep")[]} */ ([...new Set([leads, ...parts, ...(trade ? ["bowl"] : [])])]);
   return (
     <section data-testid="passport-board" aria-label={self ? "Your career figures" : "Career figures"}
       style={{ position: "relative", ...(under ? { margin: `-${OVERLAP + 12}px 10px 4px` } : null), background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.xl, padding: T.space.lg, display: "grid", gap: T.space.lg,
@@ -86,7 +90,7 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
           {bat ? (big === 1 ? "run" : "runs") : big === 1 ? "wicket" : "wickets"} in <span data-testid="profile-innings">{innings ?? "…"}</span> innings{since && <> <span data-testid="profile-since">{since}</span></>}
         </p>
       </div>
-      {!bat ? [withBall, withBat, withHands] : keeper ? [withBat, withHands, withBall] : [withBat, withBall, withHands]}
+      {order.map((k) => drawn[k])}
       <div style={{ ...T.role.body, lineHeight: 1.55, color: T.board.dim, borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
         <p style={{ margin: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0 14px", color: T.board.figure }}>
           {!blocked && board.matches > 0 && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}

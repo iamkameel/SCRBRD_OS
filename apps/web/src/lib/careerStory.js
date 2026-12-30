@@ -77,16 +77,19 @@ export function shotsOf(shots, row) {
   return { shots: his, fours: all ? his.filter((s) => Number(s.value) === 4).length : null, sixes: all ? his.filter((s) => Number(s.value) === 6).length : null };
 }
 
-/** Which half of the game his page opens on: a bowler's with the ball, everyone else's with the bat. @param {string | null | undefined} role @param {any[]} bat @param {any[]} bowl */
+/** What he is there for: a keeper and a batter are asked to bowl on a day; for anybody else the ball is his own craft too. */
+export const bowlsByTrade = (/** @type {string | null | undefined} */ role) => !/^(bat|keep)/i.test(role ?? "");
+/** Which half of the game his page opens on: a bowler's with the ball, everyone else's with the bat; a keeper's over does not change his. @param {string | null | undefined} role @param {any[]} bat @param {any[]} bowl */
 export function leadsWith(role, bat, bowl) {
   const w = (bowl ?? []).some((r) => r.wickets > 0);
-  return (/bowl/i.test(role ?? "") && w) || (!(bat ?? []).length && w) ? "bowl" : "bat";
+  return (/bowl/i.test(role ?? "") && w) || (bowlsByTrade(role) && !(bat ?? []).length && w) ? "bowl" : "bat";
 }
 
 /**
  * What he did in the field or behind the stumps, season by season, oldest first, from career_by_season's own counts
  * (db/150, db/68): `a` his catches, `b` his run outs or his stumpings. A catch he took keeping is one of his catches in
- * the field's count too, as it is in the season's tables. A season with neither is not in it; null with none at all.
+ * the field's count too, as it is in the season's tables. A season with neither is not in it; null with none at all,
+ * and an innings behind the stumps that brought him neither is still an innings he kept.
  * @param {any[]} seasons @param {"field" | "keep"} kind
  */
 export function handsOf(seasons, kind) {
@@ -95,7 +98,7 @@ export function handsOf(seasons, kind) {
     .sort((x, y) => x.season.localeCompare(y.season));
   const sum = (/** @type {"a" | "b" | "kept"} */ k) => rows.reduce((t, r) => t + r[k], 0);
   const all = { a: sum("a"), b: sum("b"), kept: sum("kept") };
-  return all.a + all.b > 0 ? { ...all, rows: rows.filter((r) => r.a + r.b > 0) } : null;
+  return all.a + all.b + all.kept > 0 ? { ...all, rows: rows.filter((r) => r.a + r.b > 0) } : null;
 }
 
 /**
@@ -110,14 +113,25 @@ export function bestHands(matches, kind) {
 }
 
 /**
- * The parts of the game his page can be turned to, in the order he would want them: a keeper's gloves before his
- * bowling. Batting and fielding are everybody's; bowling is his once he has bowled, keeping once he keeps.
- * @param {{ role: string | null | undefined, bowl: any[], kept: boolean }} p
+ * What he has done with the ball and with the gloves, asked once and told to every part of the page, so that the tab, the
+ * board's row, the season's lines, Career in full and the schools' switch come together, and go together if the ball
+ * that brought them is undone (Kameel, 30 Dec 2026: "only when that happens, then those stats become relevant").
+ * @param {{ bowl: any[] | null, seasons: any[], career: any }} p  `bowl`: null for a reader who is given no innings of his
+ */
+export function doneOf({ bowl, seasons, career }) {
+  return { bowls: bowl ? bowl.length > 0 : Number(career?.ballsBowled ?? 0) > 0 || Number(career?.wkts ?? 0) > 0,
+    keeps: (seasons ?? []).some((s) => s.inningsKept > 0 || s.keepingCatches > 0 || s.stumpings > 0) };
+}
+
+/**
+ * The parts of the game his page can be turned to: his own craft first, then the field, which is everybody's, then what
+ * he was asked to do on a day, once he has done it. A keeper's gloves are his from the start.
+ * @param {{ role: string | null | undefined, bowls: boolean, keeps: boolean }} p
  * @returns {("bat" | "bowl" | "field" | "keep")[]}
  */
-export function partsOf({ role, bowl, kept }) {
-  const keeps = kept || /keep/i.test(role ?? ""), bowls = (bowl ?? []).length > 0;
-  return /** @type {any} */ (["bat", /keep/i.test(role ?? "") && "keep", bowls && "bowl", "field", keeps && !/keep/i.test(role ?? "") && "keep"].filter(Boolean));
+export function partsOf({ role, bowls, keeps }) {
+  const keeper = /keep/i.test(role ?? ""), trade = bowlsByTrade(role);
+  return /** @type {any} */ (["bat", keeper && "keep", trade && bowls && "bowl", "field", !trade && bowls && "bowl", !keeper && keeps && "keep"].filter(Boolean));
 }
 
 /**
