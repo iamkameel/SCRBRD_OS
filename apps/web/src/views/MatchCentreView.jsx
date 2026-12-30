@@ -366,10 +366,12 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     );
   }
   const liveNow = MATCHES.filter((m) => m.status === "live" && kindOf(m, nowMs) === "live").length;
+  // No fixture at all, and the list was read: the two captains at the toss, not a match being played.
+  const nothingYet = MATCHES.length === 0 && ["ok","empty"].includes(matchesSaid.state);
   const mayArrange = holdsCapability(role,"fixture.create"), mayPractise = canScore(role) && !!onOpenScorer;
   return (
     <div className="os-page">
-      <PageBand picture="matches" title="Matches" line={liveNow ? `${liveNow} live now` : null}
+      <PageBand picture={nothingYet ? "toss" : filter === "complete" ? "scoreboard" : "matches"} title="Matches" line={liveNow ? `${liveNow} live now` : null}
         action={mayArrange ? <Btn onClick={()=>setScheduleOpen(true)}>Arrange a fixture</Btn>
           : mayPractise ? <Btn onClick={()=>onOpenScorer(null)} data-testid="mc-pad-start">Practice match</Btn> : null}
         // The pad's own start screen, for a match that is no fixture on this list (its own, or an international).

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { T } from "../design/tokens.js";
+import { PageBand } from "../ui/pageBand.jsx";
 import { CaptureProfilePicker } from "./ui.jsx";
 import { TossChoice, TossConfirm } from "./toss.jsx";
 import { NEXT_WORDS, SETUP_STEPS, tossAnswer, tossIndex } from "../lib/matchSetup.js";
@@ -122,11 +123,13 @@ export function SetupToss({ home, away, toss, bat, onChange, onConfirm }) {
     onChange(tossIndex(next));
   };
   return (
-    <section style={S.card()} aria-label="The toss" data-testid="setup-toss">
-      <h2 style={S.h2()}>The toss</h2>
+    <section aria-label="The toss" data-testid="setup-toss">
+      <PageBand picture="toss" title="The toss" line="Who won it?"/>
+      <div style={S.card()}>
       <TossChoice home={home} away={away} wonBy={half.wonBy} decision={half.decision}
         onWonBy={(wonBy) => set({ wonBy })} onDecision={(decision) => set({ decision })}/>
       <TossConfirm home={home} away={away} wonBy={half.wonBy} decision={half.decision} onConfirm={onConfirm}/>
+      </div>
     </section>
   );
 }

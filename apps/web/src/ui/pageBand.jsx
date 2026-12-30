@@ -3,7 +3,9 @@ import { NIGHT_LIME } from "../auth/NightTop.jsx";
 
 // The top of a page people open for the cricket: its name, one short line, its main button, and a player doing
 // what the page is about (Kameel, 28 Dec 2026: less to read, more of the game). For Matches, Team, Training,
-// Calendar, Competitions, Officials, Skills, Analytics and a family's matches.
+// Calendar, Competitions, Officials, Skills, Analytics, a family's matches, the scorer's Today, a scorebook's import and
+// the toss of a practice match (before there is a match to read); the equipment, the grounds and the groundskeeper's day,
+// the drills, the results, and a newsfeed with nothing on it yet (Kameel, 29 Dec 2026).
 // Never on the pad, a live score, an injury, a discipline or a safeguarding screen: those are read, not looked at.
 //
 // The pictures are finished ones, flattened, of nobody in particular: no real pupil, no school's crest or kit.
@@ -19,6 +21,14 @@ const PICTURES = {
   skills: { src: new URL("../assets/pictures/skills.webp", import.meta.url).href, w: 418, h: 489, width: 139, right: 14, bottom: 5 },
   officials: { src: new URL("../assets/pictures/officials.webp", import.meta.url).href, w: 336, h: 414, width: 112, right: 35, edge: 8, bottom: 0, narrow: 196 },
   analytics: { src: new URL("../assets/pictures/analytics.webp", import.meta.url).href, w: 514, h: 405, width: 171, right: 0, bottom: 0 },
+  scorer: { src: new URL("../assets/pictures/scorer.webp", import.meta.url).href, w: 621, h: 416, width: 207, right: 4, bottom: 0, narrow: 150 },
+  scoreboard: { src: new URL("../assets/pictures/scoreboard.webp", import.meta.url).href, w: 649, h: 430, width: 216, right: 8, bottom: 0 },
+  pavilion: { src: new URL("../assets/pictures/pavilion.webp", import.meta.url).href, w: 558, h: 428, width: 186, right: 8, bottom: 3 },
+  drinks: { src: new URL("../assets/pictures/drinks.webp", import.meta.url).href, w: 445, h: 404, width: 148, right: 6, bottom: 0, words: "min(190px, calc(100% - 118px))" },
+  coaching: { src: new URL("../assets/pictures/coaching.webp", import.meta.url).href, w: 671, h: 415, width: 224, right: 0, bottom: 0 },
+  groundstaff: { src: new URL("../assets/pictures/groundstaff.webp", import.meta.url).href, w: 538, h: 455, width: 179, right: 7, bottom: 0 },
+  kitbag: { src: new URL("../assets/pictures/kitbag.webp", import.meta.url).href, w: 531, h: 419, width: 166, right: 8, bottom: 10, narrow: 176 },
+  toss: { src: new URL("../assets/pictures/toss.webp", import.meta.url).href, w: 657, h: 417, width: 219, right: 4, bottom: 0, narrow: 150 },
   family: { src: new URL("../assets/pictures/family.webp", import.meta.url).href, w: 476, h: 448, width: 159, right: 8, bottom: 0, words: "min(180px, calc(100% - 132px))" },
 };
 

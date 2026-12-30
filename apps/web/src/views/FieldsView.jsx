@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, textOn } from "../design/tokens.js";
-import { Avatar, Badge, Btn, Card, EmptyState, Modal, ReadState, Select, SectionHeader } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Modal, ReadState, Select } from "../ui/primitives.jsx";
 import { readLive, useLive, useRows } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { readState } from "../lib/readState.js";
@@ -12,6 +12,7 @@ import { GroundOffers } from "./groundoffers.jsx";
 import { VenueParCard } from "./venuePar.jsx";   // SCRBRD-130 R3
 import { PutGroundRight, RetiredGrounds } from "./grounds/PutGroundRight.jsx";
 import { AddGroundButton, AddGroundForm } from "./addground.jsx";
+import { PageBand } from "../ui/pageBand.jsx";
 import { HomeBar } from "../shell/HomeBar.jsx";   // GA-I30
 import { sidesOf } from "../lib/matchCentre.js";
 import { humanDay } from "../lib/format.js";
@@ -159,7 +160,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   // became asynchronous.
   if (!selGround) return (
     <div className="os-page">
-      <SectionHeader title="Fields & Pitch Profiles" sub="Ground management, pitch preparation and surface data" color={D.teal} actions={addControl}/>
+      <PageBand picture="groundstaff" title="Fields" line="Grounds and pitches" more={addControl}/>
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addForm}
       {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
@@ -169,8 +170,8 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
 
   return (
     <div className="os-page">
-      <SectionHeader title="Fields & Pitch Profiles" sub="Ground management, pitch preparation and surface data" color={D.teal}
-        actions={<>{addControl}{canEdit&&<Btn size="sm" data-testid="open-pitch-report" onClick={()=>setReportOpen(true)}>Report the pitch</Btn>}</>}/>
+      <PageBand picture="groundstaff" title="Fields" line="Grounds and pitches" more={addControl}
+        action={canEdit&&<Btn data-testid="open-pitch-report" onClick={()=>setReportOpen(true)}>Report the pitch</Btn>}/>
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addressRefused&&(
         <Card sx={{padding:"14px 16px",marginBottom:"16px"}} data-testid="address-refused">

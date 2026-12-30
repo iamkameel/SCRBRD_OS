@@ -79,7 +79,7 @@ function AnalyticsView({ role }) {
 
   return (
     <div className="os-page">
-      <PageBand picture="analytics" title="Analytics"
+      <PageBand picture="analytics" title="Stats"
         line={scored?.team===teamFilter&&scored.n>0 ? `${scored.n} ${scored.n===1?"match":"matches"} this season` : teamFilter ? teamLabel(teamFilter) : null}/>
       <div style={{display:"flex",gap:"6px",marginBottom:"16px",flexWrap:"wrap"}}>
         <div role="group" aria-label="Team" data-testid="analytics-teams" style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>

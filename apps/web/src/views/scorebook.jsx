@@ -15,6 +15,7 @@ import {
   nameOfRef, pruneTyped, readCellOf, refusalWords, refusalsByCell, refusalsOf, removePage, rowPaths, settleTyped, setPath, shiftChecked,
   startedYet, tickProgress, titleOf, uploadPage, cellWords, workedOn, getPath,
 } from "../lib/scorebook.js";
+import { PageBand } from "../ui/pageBand.jsx";
 import { CardEditor, CardReader, rosterGroups, styles } from "./scorebookcard.jsx";
 
 /**
@@ -854,8 +855,7 @@ export function ScorebookImportView({ importId, match, onClose }) {
         <Badge color={state === "confirmed" ? T.semantic.positive : state === "abandoned" ? T.semantic.critical : T.semantic.warning} data-testid="sb-state">{STATE_SHORT[state]}</Badge>
       </div>
       <header style={{ display: "grid", gap: T.space.xs, marginBottom: T.space.lg }}>
-        <h1 style={{ ...S.h3, fontSize: "22px" }} data-testid="sb-title">Scorebook import</h1>
-        <p style={S.body}>{titleOf(sides)}</p>
+        <PageBand picture="scorer" as="h1" titleTestid="sb-title" title="Scorebook import" line={titleOf(sides)}/>
         <p style={S.meta} data-testid="sb-state-words">{STATE_WORDS[state]}</p>
       </header>
 

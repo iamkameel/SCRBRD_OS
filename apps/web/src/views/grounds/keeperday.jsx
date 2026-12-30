@@ -32,6 +32,7 @@ import { saClock, saDate } from "../../lib/saTime.js";
 import { dayWords } from "../../lib/league.js";
 import { sidesLine } from "../../lib/matchCentre.js";
 import { Badge, Card, EmptyState } from "../../ui/primitives.jsx";
+import { PageBand } from "../../ui/pageBand.jsx";
 import {
   clashesOn, closuresOn, dayLoad, downFor, groundStatus, groundWords, isOff, minutesWords, nextAfter, onGround, severalDays, standsAt, untilTonight, weekFrom,
 } from "../../lib/groundsDay.js";
@@ -353,10 +354,7 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
 
   return (
     <div className="os-page" data-testid="dayof-groundskeeper" style={{ maxWidth: "480px" }}>
-      <h1 style={{ fontFamily: D.head, fontSize: "22px", fontWeight: 800, color: D.textPrimary, margin: "0 0 4px" }}>
-        {day === today ? "Today's grounds" : "Your grounds"}
-      </h1>
-      <p data-testid="gk-day-words" style={sayStyle({ marginBottom: "6px" })}>{dayWords(day)}</p>
+      <PageBand picture="groundstaff" as="h1" title={day === today ? "Today's grounds" : "Your grounds"} line={<span data-testid="gk-day-words">{dayWords(day)}</span>}/>
       <p data-testid="gk-who-is-told" style={sayStyle({ fontWeight: 700, marginBottom: "4px" })}>Your word on a ground goes to the school and both sides. The rest is for the school's record.</p>
       <p data-testid="gk-school-sees" style={sayStyle({ marginBottom: "14px" })}>The school sees what you record here, with your name.</p>
 

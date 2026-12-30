@@ -152,8 +152,8 @@ try {
   await dbq(`insert into scoring_session (match_id, school_id, state, epoch, holder_user_id, holder_device, lease_until)
              values ($1, $2, 'active', 1, $3, 'dev-another-phone', now() + interval '2 hours')`, [OTHER, HIL, COACH_ID]);
   made.sessions.push(OTHER);
-  // Today, later on: the one he scores.
-  const MINE = await fixture("Home Walk Resume XI", "now() + interval '2 hours'");
+  // Today, later on: the one he scores. Today still, late in the evening: a match of tomorrow's is asked about before its toss (scorer/toss.jsx).
+  const MINE = await fixture("Home Walk Resume XI", "least(now() + interval '2 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg')");
 
   const S = await open();
   const { page, ctx } = S;
