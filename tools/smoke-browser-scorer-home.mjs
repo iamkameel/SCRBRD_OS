@@ -137,10 +137,10 @@ try {
 
   // ── The walk's own fixtures, written as the owner, as the seed writes them ──
   const scorer = (await dbq(`select id, name from app_user where email = 'scorer@example.invalid'`))[0];
-  const fixture = async (opponent, startsSql, status = "scheduled") => {
+  const fixture = async (opponent, startsSql, status = "scheduled", ground = GROUND) => {
     const id = (await dbq(
       `insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
-       values ($1, '1XI', $2, $3, ${startsSql}, 'T20', 20, $4) returning id`, [HIL, opponent, GROUND, status]))[0].id;
+       values ($1, '1XI', $2, $3, ${startsSql}, 'T20', 20, $4) returning id`, [HIL, opponent, ground, status]))[0].id;
     made.matches.push(id);
     return id;
   };
@@ -149,7 +149,7 @@ try {
   await dbq(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', $3, $4)`,
     [APPT, HIL, scorer.name, scorer.id]);
   // Live, and another device holds the token with a lease that outlasts the walk.
-  const OTHER = await fixture("Home Walk Other Device XI", sqlAgo("1 hour"), "live");
+  const OTHER = await fixture("Home Walk Other Device XI", sqlAgo("1 hour"), "live", null);   // on no ground: after 22:00 the next one starts before this one's hours are over
   await dbq(`insert into scoring_session (match_id, school_id, state, epoch, holder_user_id, holder_device, lease_until)
              values ($1, $2, 'active', 1, $3, 'dev-another-phone', now() + interval '2 hours')`, [OTHER, HIL, COACH_ID]);
   made.sessions.push(OTHER);
