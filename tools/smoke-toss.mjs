@@ -107,6 +107,33 @@ try {
   ok("and it is the correction that stands", fixed.body?.batsFirst === "home");
   ok("still one row", (await q(`select 1 from match_toss where match_id = $1`, [m])).length === 1);
 
+  group("Not before the pad opens, 30 minutes before the match (db/253)");
+  const early = await newMatch();
+  const startsIn = (/** @type {string} */ t) => q(`update match set starts_at = now() + $2::interval where id = $1`, [early, t]);
+  const claim = async (/** @type {string} */ token) => (await api(`/api/matches/${early}/session/claim`, { method: "POST", token, body: { device: "device-toss" } })).body;
+  const written = async () => (await q(`select (select count(*) from match_toss where match_id = $1) + (select count(*) from scoring_session where match_id = $1) + (select count(*) from ball_event where match_id = $1) as n`, [early]))[0].n;
+  await startsIn("31 minutes");
+  const shutToss = await callToss(early, scorer, "home", "bat");
+  ok("31 minutes before, the toss is refused and says when", shutToss.status === 409 && shutToss.body?.error === "pad_not_open" && shutToss.body?.opensInMs > 0 && shutToss.body?.opensInMs <= 60e3);
+  const shutPen = await claim(scorer);
+  ok("...and so is the pen", shutPen?.ok === false && shutPen?.reason === "pad_not_open" && !!shutPen?.opensAt);
+  const told = await claim(parent);
+  ok("a parent is refused as ever, and not told the time", told?.ok !== true && told?.reason !== "pad_not_open" && !told?.opensAt);
+  ok("nothing is written", Number(await written()) === 0);
+  await startsIn("29 minutes");
+  ok("29 minutes before, both are taken", (await claim(scorer))?.ok === true && (await callToss(early, scorer, "home", "bat")).status === 200);
+  await startsIn("7 days");
+  ok("moved a week on, it is shut again", (await callToss(early, scorer, "home", "bowl")).body?.error === "pad_not_open");
+  await startsIn("20 minutes");
+  const penNow = await claim(scorer);
+  const bowled = await api(`/api/matches/${early}/events`, { method: "POST", token: scorer, body: { events: [
+    { kind: "innings_start", battingTeam: "1XI", squad: [1, 2, 3].map((n) => ({ id: `h${n}`, name: `h${n}` })), bowlingSquad: [1, 2, 3].map((n) => ({ id: `a${n}`, name: `a${n}` })), overs: 1 },
+    { kind: "batters", striker: "h1", nonStriker: "h2" }, { kind: "bowler", bowler: "a1" }, { kind: "ball", type: "run", value: 1 },
+  ].map((payload, i) => ({ epoch: penNow?.epoch, innings: 0, clientSeq: i + 1, idempotencyKey: `early-${early}-${i}`, clientTs: Date.now(), deviceId: "device-toss", payload })) } });
+  ok("a ball is bowled", bowled.body?.accepted?.length === 4);
+  await startsIn("7 days");
+  ok("a match that has begun is never shut", (await claim(scorer))?.ok === true);
+
   group("Once play starts the toss is settled");
   // The precondition is a delivery in the log, inserted directly: this is
   // about what the trigger does once one exists, not about how it got there.
