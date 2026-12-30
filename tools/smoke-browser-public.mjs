@@ -227,12 +227,12 @@ try {
       passport: !!el.querySelector('[data-testid="mc-passport-open"]'), profile: /Open profile/.test(el.textContent) })).catch(() => null);
     ok("24b, public at 390: ...and nothing else: no run counts, wheel, commentary line, profile or passport",
        !!extra && !extra.counts && !extra.wheel && !extra.line && !extra.passport && !extra.profile, JSON.stringify(extra));
-    await tid(nv.page, "mc-bowl-open").first().click({ timeout: 4000 }).catch(() => {});
-    await nv.page.waitForTimeout(300);
-    const bowled = tid(nv.page, "mc-bowl-detail").first();
-    const bw = await bowled.innerText().catch(() => "");
-    ok("24b, public at 390: a bowler's row opens to Maidens and Economy rate, and no passport",
-       /Maidens/.test(bw) && /Economy rate/.test(bw) && await bowled.locator('[data-testid="mc-passport-open"]').count() === 0, bw);
+    const bowled = tid(nv.page, "mc-bowl-row").first();
+    const bw = await bowled.locator('[role="cell"]').allInnerTexts();
+    ok("24b, public at 390: a bowler's five figures are in his row, and no passport",
+       bw.length === 5 && await nv.page.locator('[data-testid="mc-bowling"] [data-testid="mc-passport-open"]').count() === 0, bw.join(" "));
+    ok("...and no strip, share or list of scores that only a signed-in reader has",
+       await nv.page.locator('[data-testid="mc-fow-place"], [data-testid="stand-share"], [data-testid*="top-scores"]').count() === 0);
     const over = await nv.page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
     ok("24b, public at 390: the page never scrolls sideways", over <= 0, `${over}px`);
     const nb = await text(nv.page);

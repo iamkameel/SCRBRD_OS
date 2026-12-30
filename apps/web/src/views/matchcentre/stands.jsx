@@ -30,10 +30,16 @@ const noStands = (inn) => (inn.summarised
   ? "This innings came from the scorebook. The book has no balls, so who made what in each stand is not known."
   : "No partnership yet. The first one shows here as soon as a ball is bowled.");
 
-/** One of the pair: his whole name, and his runs in this stand. */
-function Half({ who, right = false, strong }) {
+/** One of the pair: his whole name, his runs in this stand, and behind them the band as long as those runs. */
+function Half({ who, most, right = false, strong }) {
+  const hue = (/** @type {number} */ pct) => `color-mix(in srgb, ${litColor("bat")} ${pct}%, transparent)`;
   return (
-    <span style={{ display: "grid", gap: "1px", alignContent: "center", minWidth: 0, textAlign: right ? "right" : "left", padding: `0 ${T.space.sm}` }}>
+    <span style={{ position: "relative", isolation: "isolate", display: "grid", gap: "1px", alignContent: "center", minWidth: 0, textAlign: right ? "right" : "left", padding: `0 ${T.space.sm}` }}>
+      {who.runs > 0 && (
+        <span aria-hidden="true" data-testid="stand-share" style={{ position: "absolute", zIndex: -1, top: 0, bottom: 0, [right ? "left" : "right"]: 0, width: `${Math.max(3, (who.runs / most) * 100)}%`,
+          background: `linear-gradient(to ${right ? "right" : "left"},${strong ? `${hue(12)},${hue(34)}` : `${T.chart.quietA},${T.chart.quietB}`})`,
+          borderRadius: right ? `0 ${T.radius.sm} ${T.radius.sm} 0` : `${T.radius.sm} 0 0 ${T.radius.sm}` }}/>
+      )}
       <span style={{ fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.25, fontWeight: 500, color: T.content.primary, overflowWrap: "anywhere" }}>{who.name}</span>
       <span style={{ ...fig, fontFamily: T.type.body, fontSize: "17px", lineHeight: 1.2, fontWeight: strong ? 700 : 600, color: T.content.primary }}>{who.runs}</span>
     </span>
@@ -46,27 +52,19 @@ function Half({ who, right = false, strong }) {
  * innings, so the big stand is the big shape and a lopsided one leans.
  */
 function StandLine({ r, most, lit, testid }) {
-  const side = (/** @type {number} */ runs) => `${Math.max(runs > 0 ? 1.5 : 0, (runs / most) * 50)}%`;
-  const wash = lit ? `color-mix(in srgb, ${litColor("bat")} 34%, transparent)` : T.chart.quietB;
-  const faint = lit ? `color-mix(in srgb, ${litColor("bat")} 12%, transparent)` : T.chart.quietA;
-  const band = (/** @type {"left" | "right"} */ to, /** @type {number} */ runs) => (
-    <span aria-hidden="true" data-testid={`stand-${to}`} style={{ position: "absolute", top: 0, bottom: 0, [to === "left" ? "right" : "left"]: "50%", width: side(runs),
-      background: `linear-gradient(to ${to},${faint},${wash})`, borderRadius: to === "left" ? `${T.radius.sm} 0 0 ${T.radius.sm}` : `0 ${T.radius.sm} ${T.radius.sm} 0` }}/>
-  );
   const note = r.open ? "still together" : r.unbroken ? "unbroken" : r.retired ? `ended when ${r.retired} retired` : null;
   return (
     <li data-testid={testid} data-runs={r.runs} data-lit={lit || undefined} style={{ padding: `${T.space.sm} 0`, borderTop: `1px solid ${T.chart.rule}` }}>
       <p style={{ ...small(), margin: `0 0 ${T.space.xs}`, textAlign: "center" }}>{nth(r.wicket)} wicket{note && <>, <span style={{ color: T.content.primary, fontWeight: 600 }}>{note}</span></>}</p>
-      <div style={{ position: "relative", isolation: "isolate", minHeight: "56px", display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", alignItems: "stretch" }}>
-        <span aria-hidden="true" style={{ position: "absolute", inset: 0, zIndex: -1 }}>{band("left", r.one.runs)}{band("right", r.two.runs)}</span>
-        <Half who={r.one} strong={lit}/>
-        <span style={{ display: "grid", alignContent: "center", justifyItems: "center", minWidth: "64px", padding: "4px 6px", borderRadius: T.radius.sm, background: T.surface.raised, boxShadow: `inset 0 0 0 1px ${T.chart.rule}` }}>
+      <div style={{ minHeight: "56px", display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", alignItems: "stretch" }}>
+        <Half who={r.one} most={most} strong={lit}/>
+        <span style={{ display: "grid", alignContent: "center", justifyItems: "center", minWidth: "64px", padding: "4px 6px" }}>
           <span className="sr-only">Together: </span>
           <span style={{ ...fig, fontFamily: T.type.body, fontSize: "20px", lineHeight: 1.1, fontWeight: 700, color: T.content.primary }}>{r.runs}</span>
           <span style={{ ...small(), ...fig, whiteSpace: "nowrap" }}>{count(r.balls, "ball", "balls")}</span>
           {r.extras > 0 && <span style={{ ...small(), ...fig, whiteSpace: "nowrap" }}>{count(r.extras, "extra", "extras")}</span>}
         </span>
-        <Half who={r.two} right strong={lit}/>
+        <Half who={r.two} most={most} right strong={lit}/>
       </div>
     </li>
   );
@@ -166,7 +164,7 @@ export function FallStrip({ inn }) {
               return (
                 <li key={i} data-testid="mc-fow-place">
                   <button type="button" className="pressBtn os-state" aria-pressed={on} aria-label={`${nth(p.n)} wicket: ${said(p)}`} onClick={() => setAt(on ? null : p.n)}
-                    style={{ display: "grid", justifyItems: "center", gap: "3px", width: "100%", minHeight: `${T.floor.target}px`, padding: "2px 0", margin: 0, border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}>
+                    style={{ display: "grid", justifyItems: "center", gap: "3px", width: "100%", minHeight: `${T.floor.target}px`, padding: 0, margin: 0, border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}>
                     {dot}
                     <span style={{ ...fig, fontFamily: T.type.body, fontSize: "16px", lineHeight: 1.2, fontWeight: 600, color: T.content.primary }}>{score(p)}</span>
                     <span style={{ ...small(), ...fig, lineHeight: 1.2 }}>{over(p)}</span>

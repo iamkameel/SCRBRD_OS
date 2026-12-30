@@ -348,7 +348,7 @@ export function SubLine({ text, state = null, size = "16px", testid = "board-sta
  * keeps the room for it, so a change of strike moves neither name.
  */
 export const StrikeBat = ({ on, style = {}, ...rest }) => (
-  <Icon name="bat" fill="currentColor" strokeWidth={2} data-testid={on ? "strike-bat" : undefined} {...rest} style={{ ...style, visibility: on ? "visible" : "hidden" }}/>
+  <Icon name="bat" size="1.15em" fill="currentColor" strokeWidth={2} data-testid={on ? "strike-bat" : undefined} {...rest} style={{ ...style, visibility: on ? "visible" : "hidden" }}/>
 );
 
 export function Board({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, insight, compact = false,

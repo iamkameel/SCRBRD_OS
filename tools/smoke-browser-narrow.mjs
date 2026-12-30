@@ -405,10 +405,9 @@ try {
       await page.waitForTimeout(300);
       const folded = await page.locator('[data-testid="mc-bat-folded"]').first().innerText().catch(() => "");
       ok("390 scorecard: his row opens to Fours, Sixes and Strike rate", /Fours/.test(folded) && /Sixes/.test(folded) && /Strike rate/.test(folded), folded);
-      await page.locator('[data-testid="mc-bowl-open"]').first().click({ timeout: 4000 }).catch(() => {});
-      await page.waitForTimeout(300);
-      const bowled = await page.locator('[data-testid="mc-bowl-folded"]').first().innerText().catch(() => "");
-      ok("390 scorecard: a bowler's row opens to Maidens and Economy rate", /Maidens/.test(bowled) && /Economy rate/.test(bowled), bowled);
+      const bowled = await page.locator('[data-testid="mc-bowl-row"]').first().locator('[role="cell"]').allInnerTexts();
+      const bowlHeads = await page.locator('[data-testid="mc-bowling"] [role="columnheader"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")).filter(Boolean));
+      ok("390 scorecard: a bowler's five figures are all in his row, maidens and economy too", bowled.length === 5 && bowlHeads.join() === "Overs,Maidens,Runs conceded,Wickets,Economy rate", `${bowled.join(" ")} / ${bowlHeads.join()}`);
       const after = await pageFits('[data-testid="mc-bat-open"]');
       ok("390 scorecard: rows open, still no sideways page scroll", after.over <= 0, `${after.over}px`);
       await check(page, "Daylight @390 coach", "scorecard-folded");
