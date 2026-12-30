@@ -126,7 +126,7 @@ const exchange = (tok) => call("/api/auth/firebase", { method: "POST", body: { i
 // ── The browser ──
 const pages = [];
 /** A fresh context (so a fresh session) with the walk's Google wired in: set `h.next` before pressing the button. */
-async function open({ viewport = DESK, scheme = "light" } = {}) {
+async function open({ viewport = DESK, scheme = "light", live = false } = {}) {
   const ctx = await browser.newContext({ viewport, colorScheme: scheme, ...(viewport.width < 500 ? { isMobile: true, hasTouch: true } : {}) });
   await offline(ctx);
   const h = { ctx, next: null, requests: [], errors: [], posts: [] };
@@ -145,6 +145,8 @@ async function open({ viewport = DESK, scheme = "light" } = {}) {
     h.requests.push(`${r.method()} ${u.pathname}`);
     if (r.method() === "POST" && u.pathname === "/api/requests") { try { h.posts.push(JSON.parse(r.postData() ?? "{}")); } catch { /* not json */ } }
   });
+  // As a school sees it: the pilot accounts off, which the page reads from the server's own health line.
+  if (live) await page.route("**/api/health", async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), auth: "token_only" } }); });
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)}; window.__SCRBRD_TEST_GOOGLE__ = () => window.__walkGoogle();`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
   pages.push(h);
@@ -234,6 +236,27 @@ try {
 
   // ── 1 · The sign-in screen ──────────────────────────────────────
   group("1. The sign-in screen: the button, the signed paragraph, the SDK only when pressed");
+  // The school's code waits behind one line where the pilot accounts are off (Kameel, 30 Dec 2026: "tuck it away").
+  for (const viewport of [{ width: 360, height: 740 }, DESK]) {
+    const h = await open({ viewport, scheme: "dark", live: true }), at = `(${viewport.width} wide)`;
+    await click(h.page, /Get Started|Log In/, 5000);
+    await h.page.waitForSelector('[data-testid="google-button"]', { timeout: 6000 }).catch(() => {});
+    const line = tid(h.page, "login-use-code"), boxes = () => h.page.locator("#login-email, #login-password").count();
+    ok(`Google is the one way in on show, and the code waits behind one line ${at}`, (await tid(h.page, "google-button").count()) === 1 && (await boxes()) === 0
+      && (await h.page.locator("button", { hasText: /^Sign In$/ }).count()) === 0 && sentence(await line.innerText().catch(() => "")) === "No Google account? Use a code from your school", await text(h.page));
+    const f = await floors(h.page, "body");
+    ok(`...nothing under 12px, nothing tapped under 44px ${at}`, !f.small.length && !f.tiny.length, JSON.stringify(f));
+    if (process.env.SHOTS) await h.page.screenshot({ path: join(process.env.SHOTS, `login-tucked-${viewport.width}.png`) });
+    await line.click({ timeout: 5000 }).catch(() => {});
+    ok(`...one tap opens both boxes, with the email ready to type ${at}`, (await boxes()) === 2 && (await line.count()) === 0
+      && (await h.page.waitForFunction(() => document.activeElement?.id === "login-email", null, { timeout: 2000 }).then(() => true, () => false)));
+    await h.page.locator("#login-email").fill("nobody@example.invalid"); await h.page.locator("#login-password").fill("WRONG-CODE");
+    await click(h.page, /^Sign In$/, 5000); await h.page.waitForTimeout(1200);
+    ok(`...and a wrong code leaves them open, with what was typed ${at}`, (await boxes()) === 2 && (await h.page.locator("#login-email").inputValue()) === "nobody@example.invalid" && !(await inShell(h.page)));
+    if (process.env.SHOTS) await h.page.screenshot({ path: join(process.env.SHOTS, `login-code-${viewport.width}.png`) });
+    ok(`...with no page errors ${at}`, h.errors.length === 0, h.errors.join(" | "));
+    await h.ctx.close();
+  }
   const NEW_UID = `walkb-new-${RUN}`, NEW_EMAIL = `walk.newcomer.${RUN}@example.invalid`;
   {
     const h = await open({ viewport: PHONE });
