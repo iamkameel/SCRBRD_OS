@@ -4,11 +4,12 @@
  * person who tapped it: kept under his id, and never while somebody else is signed in.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { D, textOn } from "../../design/tokens.js";
+import { D, T, textOn } from "../../design/tokens.js";
 import { api, signedIn } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
 import { readOnce } from "../../lib/live.js";
 import { saClock } from "../../lib/saTime.js";
+import { Said } from "../../ui/said.jsx";
 import { refreshGroundWords } from "../../lib/groundWord.js";
 import { refreshKeepOff } from "../../lib/keepOff.js";
 import { keptFor, landedFor, onKept, sendKept, stillToSend } from "../../lib/groundKept.js";
@@ -109,12 +110,12 @@ export function Where({ entry, sent, name, onRetry, onDrop }) {
       </div>
     );
   }
-  if (entry) return <p role="status" data-testid={`${name}-kept`} style={sayStyle({ fontWeight: 600 })}><Picture name="smartphone" size={18}/> Kept on this phone at {saClock(entry.at)}. Not sent yet.</p>;
-  if (!sent) return null;
-  const stood = (sent.stood ?? []).map((/** @type {string} */ k) => FIELD_WORDS[k] ?? k);
+  // One line that says where it is: "Kept on this phone" turns over to "Sent" while he watches.
+  const stood = (sent?.stood ?? []).map((/** @type {string} */ k) => FIELD_WORDS[k] ?? k);
+  const text = entry ? `Kept on this phone at ${saClock(entry.at)}. Not sent yet.`
+    : sent ? `Sent.${stood.length > 0 ? ` Somebody recorded this after you did, so theirs was left: ${stood.join(", ")}.` : ""}` : "";
   return (
-    <p role="status" data-testid={`${name}-saved`} style={sayStyle({ fontWeight: 600 })}>
-      <Picture name="check" size={18}/> Sent.{stood.length > 0 && ` Somebody recorded this after you did, so theirs was left: ${stood.join(", ")}.`}
-    </p>
+    <Said text={text} testid={`${name}-${entry ? "kept" : "saved"}`} style={sayStyle({ fontWeight: 600 })}
+      mark={entry ? <Picture name="smartphone" size={18}/> : <span style={{ color: T.brand.accentText }}><Picture name="check" size={18}/></span>}/>
   );
 }

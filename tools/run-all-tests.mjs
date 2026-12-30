@@ -44,6 +44,7 @@ const SUITES = [
   ["push-phone","apps/web/test/push.test.mjs"],
   // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
   ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
+  ["said",     "apps/web/test/said.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["home-routing","apps/web/test/home-routing.test.mjs"],
   // /app/demo (Kameel, 23 Dec 2026): its match, its invented names, the home side's name.
   ["demo-match","apps/web/test/demo-match.test.mjs"],
