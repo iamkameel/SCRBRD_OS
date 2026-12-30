@@ -19,6 +19,7 @@
 --
 --   keeper_spells(match, innings)   who had the gloves, and from which row to
 --                                   which: read by all that follows
+--   keepers_of(match, innings)      who had the gloves for a ball of it
 --   bowler_on(match, innings, seq)  who was on to bowl when that row was written
 --   keeper_at()                     reads keeper_spells(); its name is as it was
 --   ball_event_stumped_by_keeper()  the door: refuses a `keeper` row naming the
@@ -40,7 +41,7 @@
 -- kept career figures changed.
 --
 -- TO PASTE: after db/258, as the schema owner, as one run. Safe to paste twice.
--- It works out every match again, about a fiftieth of a second each. No table,
+-- It works out every match again, about a twentieth of a second each. No table,
 -- policy or trigger is added. Its proof is db/99 §238.
 
 SET lock_timeout = '10s';
@@ -118,6 +119,15 @@ $$ LANGUAGE sql STABLE PARALLEL SAFE ROWS 4;
 COMMENT ON FUNCTION keeper_spells(uuid, smallint) IS
   'db/259: who kept wicket in an innings, from the row after `seq` up to `until`. Nobody keeps and bowls at once.';
 
+-- Who kept in an innings: whoever had the gloves for a ball of it. Its own
+-- statement (the SET keeps it so), an innings at a time: folded into a career
+-- view it was planned over every ball there is, and compiled for longer than it ran.
+CREATE OR REPLACE FUNCTION keepers_of(p_match uuid, p_innings smallint) RETURNS SETOF text AS $$
+  SELECT DISTINCT k.ref FROM keeper_spells(p_match, p_innings) k
+   WHERE EXISTS (SELECT 1 FROM ball_event_live g
+                  WHERE g.match_id = p_match AND g.innings = p_innings AND g.kind = 'ball' AND g.seq > k.seq AND (k.until IS NULL OR g.seq <= k.until))
+$$ LANGUAGE sql STABLE PARALLEL SAFE ROWS 2 SET jit = off;
+
 -- ── 2 · What reads it, by exact replacement ────────────────────────
 DO $edits$
 DECLARE e record; v_src text; v_acl text; i integer;
@@ -152,9 +162,8 @@ $q$, $q$      FROM b WHERE b.kind = 'keeper' AND jsonb_typeof(b.payload -> 'keep
      ARRAY[$q$AND ball_fielders_fit(b.payload -> 'fielders', b.dismissal)
        AND NOT (b.dismissal = 'stumped' AND f.ref = coalesce(b.bowler_id::text, b.payload ->> 'bowler', ''))   -- db/259
 $q$, $q$      -- db/259: whoever had the gloves for a ball.
-      FROM (SELECT DISTINCT g.innings FROM b g WHERE g.kind = 'keeper') i CROSS JOIN LATERAL keeper_spells(p_match, i.innings) k
-     WHERE k.ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-       AND EXISTS (SELECT 1 FROM b g WHERE g.innings = i.innings AND g.kind = 'ball' AND g.seq > k.seq AND (k.until IS NULL OR g.seq <= k.until))$q$,
+      FROM (SELECT DISTINCT g.innings FROM b g WHERE g.kind = 'keeper') i CROSS JOIN LATERAL keepers_of(p_match, i.innings) k(ref)
+     WHERE k.ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'$q$,
        $q$SELECT i.innings, k.ref::uuid, NULL$q$])) v(fn, was, a, b) LOOP
     SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
     CONTINUE WHEN position(e.b[1] IN v_src) > 0;   -- a second paste
@@ -172,8 +181,7 @@ END $edits$;
 -- The views as PostgreSQL writes them, spaces folded; only the lines named change.
 DO $views$
 DECLARE e record; v_def text; v_acl text; v_opt text[];
-  kept constant text := $q$ FROM (SELECT DISTINCT g.match_id, g.innings FROM ball_event_career g WHERE g.kind = 'keeper') b CROSS JOIN LATERAL keeper_spells(b.match_id, b.innings) k WHERE $q$;
-  a_ball constant text := $q$EXISTS (SELECT 1 FROM ball_event_live g WHERE g.match_id = b.match_id AND g.innings = b.innings AND g.kind = 'ball' AND g.seq > k.seq AND (k.until IS NULL OR g.seq <= k.until))$q$;
+  kept constant text := $q$ FROM (SELECT DISTINCT g.match_id, g.innings FROM ball_event_career g WHERE g.kind = 'keeper') b CROSS JOIN LATERAL keepers_of(b.match_id, b.innings) k(ref)$q$;
   an_id constant text := $q$k.ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'$q$;
 BEGIN
   FOR e IN SELECT * FROM (VALUES
@@ -182,12 +190,13 @@ BEGIN
      $q$ball_fielders_fit((b.payload -> 'fielders'::text), b.dismissal) AND NOT (b.dismissal = 'stumped' AND f.ref = coalesce(b.bowler_id::text, b.payload ->> 'bowler', '')) AND $q$),
     ('player_fielding_act', '2927ef64bada23ee5331212f9b8e66ca',
      $q$SELECT ((b.payload ->> 'keeper'::text))::uuid AS uuid, b.match_id, b.innings, NULL::text, 'kept'::text FROM ball_event_career b WHERE ((b.kind = 'keeper'::text) AND (jsonb_typeof((b.payload -> 'keeper'::text)) = 'string'::text) AND ((b.payload ->> 'keeper'::text) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text))$q$,
-     $q$SELECT k.ref::uuid AS uuid, b.match_id, b.innings, NULL::text, 'kept'::text$q$ || kept || an_id || ' AND ' || a_ball),
+     $q$SELECT k.ref::uuid AS uuid, b.match_id, b.innings, NULL::text, 'kept'::text$q$ || kept || ' WHERE ' || an_id),
     ('player_keeping_career', '16f9ebde1520dd5cdbe5312005679c1a',
      $q$SELECT CASE WHEN (((b.payload ->> 'keeper'::text) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text) AND (jsonb_typeof((b.payload -> 'keeper'::text)) = 'string'::text)) THEN ((b.payload ->> 'keeper'::text))::uuid ELSE NULL::uuid END AS player_id, b.match_id, b.innings, true AS kept, NULL::text AS dismissal FROM ball_event_career b WHERE (b.kind = 'keeper'::text)$q$,
-     $q$SELECT CASE WHEN $q$ || an_id || $q$ THEN k.ref::uuid END AS player_id, b.match_id, b.innings, true AS kept, NULL::text AS dismissal$q$ || kept || a_ball)) v(name, was, a, b) LOOP
-    v_def := ball_log_norm(pg_get_viewdef(e.name::regclass));
-    CONTINUE WHEN CASE e.name WHEN 'fielding_credit' THEN v_def ~ 'b\.payload ->> ''bowler''' ELSE v_def ~ 'keeper_spells' END;   -- a second paste
+     $q$SELECT CASE WHEN $q$ || an_id || $q$ THEN k.ref::uuid END AS player_id, b.match_id, b.innings, true AS kept, NULL::text AS dismissal$q$ || kept)) v(name, was, a, b) LOOP
+    -- A database restored from a dump writes an unnamed text column's own name out.
+    v_def := replace(ball_log_norm(pg_get_viewdef(e.name::regclass)), '::text AS text', '::text');
+    CONTINUE WHEN CASE e.name WHEN 'fielding_credit' THEN v_def ~ 'b\.payload ->> ''bowler''' ELSE v_def ~ 'keepers_of' END;   -- a second paste
     IF md5(v_def) <> e.was THEN RAISE EXCEPTION 'db/259: % is not the view this file was written against (md5 %)', e.name, md5(v_def); END IF;
     IF (length(v_def) - length(replace(v_def, e.a, ''))) / length(e.a) <> 1 THEN RAISE EXCEPTION 'db/259: % does not say once: %', e.name, e.a; END IF;
     SELECT c.relacl::text, c.reloptions INTO v_acl, v_opt FROM pg_class c WHERE c.oid = e.name::regclass;
@@ -203,7 +212,7 @@ END $views$;
 DO $grants$
 DECLARE f text; r text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['bowler_still_on(uuid,smallint,integer,integer)', 'bowler_on(uuid,smallint,integer)', 'keeper_spells(uuid,smallint)'] LOOP
+  FOREACH f IN ARRAY ARRAY['bowler_still_on(uuid,smallint,integer,integer)', 'bowler_on(uuid,smallint,integer)', 'keeper_spells(uuid,smallint)', 'keepers_of(uuid,smallint)'] LOOP
     FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
       CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %s', f, r);
