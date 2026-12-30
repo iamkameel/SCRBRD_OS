@@ -990,7 +990,7 @@ try {
       await h.ctx.close();
 
       const row = await asksOf("umpire"), o = await open({ viewport: PHONE, scheme: "dark" });
-      ok("the office signs in on a phone", (await devSignIn(o, "registrar@example.invalid")) && (await settingsTab(o.page, "users")));
+      ok("the office signs in on a phone", (await devSignIn(o, "registrar@example.invalid")) && (await settingsTab(o.page, "roles")));
       await tid(o.page, `request-grant-${row?.id}`).waitFor({ timeout: 10000 }).catch(() => {});
       ok("...is told what its yes does, and that he must be 18", /Granting puts him on your list of umpires\. He sees only the matches he is put on\. Grant it if you know him and he is 18 or older\./.test(await tid(o.page, `request-umpire-${row?.id}`).innerText().catch(() => "")));
       await tid(o.page, `request-grant-${row?.id}`).scrollIntoViewIfNeeded(); await shot(o.page, "office-umpire-390-dark");

@@ -470,7 +470,7 @@ function AnsweredNotices({ match = false, onDoor }) {
   const markAll = async () => { for (const n of unread) await open(n.id); };
   const go = async (/** @type {string} */ id, /** @type {string} */ door) => {
     setProblem("");
-    try { await open(id); await onDoor?.(door); }
+    try { await onDoor?.(door); await open(id); }   // read once its door has opened
     catch { setProblem("That would not open. Sign out, then sign in again."); }
   };
   const gotIt = <Btn onClick={() => { void markAll(); }} data-testid="no-school-notices-read">Got it</Btn>;
