@@ -76463,6 +76463,7 @@ $m130$;
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM bowling_breach WHERE bowler_id = %L AND kind = ''day'' AND overs = 13', K)) = '1', '§216 (holds): over the limit by the sum, and nobody told');
 
     -- (family)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);   -- his account was opened long ago, and not by anybody's hand today (db/252)
     PERFORM _v212_role('him', 'selfaccess', HIL);
     PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, valid_from)
       SELECT a.id, %L, 'self', 'verified', %L, now() - interval '30 days', sa_today() - 30 FROM role_assignment a WHERE a.person_id = %L$q$, K, _v212_id('o1'), _v212_id('him')));
@@ -78738,8 +78739,9 @@ $m130$;
     SCH uuid := gen_random_uuid(); z jsonb := '{}'; b jsonb := '{}'; k text; r record; got text; n int; TOK text; FAM text; PID uuid; FID uuid; YID uuid; q uuid; a uuid; a2 uuid; w text;
     BORN date := (sa_today() - interval '13 years 100 days')::date;
   BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);   -- nobody left signed in by the section before
     PERFORM _v216_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''V252'', ''Verify Poster High'')', SCH));
-    FOREACH k IN ARRAY ARRAY['office', 'office2', 'dso', 'principal', 'coach', 'other', 'teacher', 'plain', 'mum', 'dad', 'stranger', 'asker', 'thabo', 'friend', 'nodate', 'wrong', 'late', 'own', 'twina', 'twinb', 'nextboy', 'again', 'again0', 'mate', 'mate0', 'next', 'season', 'gone1', 'gone2', 'gone3', 'byhand', 'lone', 'declined', 'loose', 'loose2', 'nobody', 'today', 'father', 'fathera'] LOOP
+    FOREACH k IN ARRAY ARRAY['office', 'office2', 'dso', 'principal', 'coach', 'other', 'teacher', 'plain', 'mum', 'dad', 'stranger', 'asker', 'thabo', 'friend', 'nodate', 'wrong', 'late', 'own', 'twina', 'twinb', 'nextboy', 'again', 'again0', 'mate', 'mate0', 'moved', 'next', 'season', 'gone1', 'gone2', 'gone3', 'byhand', 'lone', 'declined', 'loose', 'loose2', 'nobody', 'today', 'father', 'fathera'] LOOP
       z := z || jsonb_build_object(k, gen_random_uuid());
       PERFORM _v216_do(format('INSERT INTO app_user (id, email, name, role) VALUES (%L, %L, %L, ''none'')', z->>k, 'v252.' || k || '@example.invalid', 'V252 ' || k));
     END LOOP;
@@ -79221,6 +79223,18 @@ $m130$;
     PERFORM _as((z->>'dso')::uuid);
     SELECT x.ok::text INTO got FROM page_second_say(a, true) x;
     PERFORM _assert(got = 'true' AND _v169_open((z->>'lone')::uuid), '§235 (enrolled): a second person said yes, and it is shut');
+    -- Added to the wrong boy, ended, and added to the right one: what waited for the first holds up nothing of the second's, and
+    -- while the account is still the first boy's it stays shut.
+    b := b || jsonb_build_object('Slip', _v252_boy(SCH, 'Slip', BORN, NULL)); b := b || jsonb_build_object('Right', _v252_boy(SCH, 'Right', BORN, a2));
+    got := _v252_adds('moved', 'player', SCH, 'U14A', (b->>'Slip')::uuid);
+    PERFORM _assert(got = 'ok' AND NOT _v169_open((z->>'moved')::uuid), format('§235 (moved): the first is open: %s', got));
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', z->>'moved')); PERFORM _v212_do(format('UPDATE app_user SET player_id = NULL WHERE id = %L', z->>'moved'));
+    got := _v252_adds('moved', 'player', SCH, 'U14A', (b->>'Right')::uuid);
+    PERFORM _assert(got = 'ok' AND NOT _v169_open((z->>'moved')::uuid), format('§235 (moved): the second opened with no yes to it: %s', got));
+    a := _v212_sql(format('SELECT w.id FROM pupil_added w WHERE w.user_id = %L AND w.player_id = %L', z->>'moved', b->>'Right'))::uuid;
+    PERFORM _as((z->>'mum')::uuid);
+    SELECT x.ok || ':' || x.is_open INTO got FROM pupil_claim_family_yes(a, NULL) x;
+    PERFORM _assert(got = 'true:true' AND _v169_open((z->>'moved')::uuid), format('§235 (moved): her yes, and the right boy''s page is shut: %s', got));
 
     PERFORM _v216_do(format('CREATE TEMP TABLE _v252_n ON COMMIT DROP AS SELECT t.* FROM notification t WHERE t.school_id = %L AND t.kind = ''safeguarding''', SCH));
     PERFORM _v216_do('GRANT SELECT ON _v252_n TO PUBLIC');

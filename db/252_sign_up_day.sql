@@ -1365,8 +1365,9 @@ $b$),
                 AND (adult_by(p_player, sa_today()) OR EXISTS (SELECT 1 FROM pupil_claim c WHERE c.player_id = p_player AND c.state = 'recognised')) THEN$b$),
     ('pupil_signin_open(uuid)', '590a130087e0c0ec9ddbc2f8b7831e8a',
      $a$  IF v_any THEN RETURN true; END IF;$a$,
-     $b$  -- db/252: added by hand, and nobody has said yes to it yet.
-  IF v_any THEN RETURN NOT EXISTS (SELECT 1 FROM pupil_added w WHERE w.user_id = p_account AND w.settled_at IS NULL); END IF;$b$),
+     $b$  -- db/252: added by hand, and nobody has said yes to it yet. What waited for a boy this account is no longer holds nothing up.
+  IF v_any THEN RETURN NOT EXISTS (SELECT 1 FROM pupil_added w WHERE w.user_id = p_account AND w.settled_at IS NULL
+                                      AND (pupil_added_his(w.id) OR EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_account AND u.player_id = w.player_id))); END IF;$b$),
     ('role_request_answer_told()', 'f012e4b6235185d335b293594aabd782',
      $a$WHERE c.user_id = NEW.person_id)$a$,
      $b$WHERE c.user_id = NEW.person_id AND c.state IN ('with_office', 'recognised', 'open'))$b$),
