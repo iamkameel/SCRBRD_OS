@@ -78611,7 +78611,7 @@ $m130$;
   --   (words)   the refusal of a sheet says his group and no age, for 2026 and from 2027
   --   (cap)     no group told is an age: below U9 is U9, over U19 is 20
   --   (door)    a list or a function that asks player.age.read of any side is one of the two that tell a group
-  -- Broken by hand (30 Dec 2026): born put back to '*' in player_masked → (who), (two), (ends), (moves) and (loan) red
+  -- Broken by hand (30 Dec 2026): born put back to any side in player_masked → (who) red; guardian_link_note() put back → (door) red
   -- ┌── db/260 (section 237) ─────────────────────────────────────────
   DECLARE
     sch uuid; oth uuid; a uuid; b uuid; c uuid; o uuid; m uuid; r record; t text; k text; y int := extract(year FROM sa_today())::int; v text;
@@ -78643,9 +78643,11 @@ $m130$;
     PERFORM _v212_role('bdoff', 'dso', sch), _v212_role('bdsco', 'scorer', sch), _v212_role('bdaway', 'coach', oth);
     PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role, active) VALUES (%L, ''v212.bdmate@example.invalid'', ''V212 Bdmate'', ''none'', true)', sch));
     PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''player'', %L, ''U14A'', sa_today() - 30)', _v212_id('bdmate'), sch));
+    PERFORM _v212_role('bdhimself', 'selfaccess', sch);
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from) SELECT ra.id, %L, ''self'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), sa_today() - 1 FROM role_assignment ra WHERE ra.person_id = %L', a, _v212_id('fdos'), _v212_id('bdhimself')));
     k := '';
-    FOREACH t IN ARRAY ARRAY['pbdown', 'pbdother', 'bdaway', 'bdmate', 'bdsco', 'bdoff'] LOOP k := k || t || ' ' || _v260_reads(t) || ', '; END LOOP;
-    PERFORM _assert(k LIKE 'pbdown OWN14, pbdother OTHER17, bdaway away14, %' AND split_part(k, 'bdmate ', 2) !~ '[A-Z0-9]', format('§237 (family): %s', k));
+    FOREACH t IN ARRAY ARRAY['pbdown', 'pbdother', 'bdhimself', 'bdaway', 'bdmate', 'bdsco', 'bdoff'] LOOP k := k || t || ' ' || _v260_reads(t) || ', '; END LOOP;
+    PERFORM _assert(k LIKE 'pbdown OWN14, pbdother OTHER17, bdhimself OWN14, bdaway away14, %' AND split_part(k, 'bdmate ', 2) !~ '[A-Z0-9]', format('§237 (family): %s', k));
 
     -- (two), (ends), (moves)
     PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, ''coach'', %L, ''1XI'', sa_today())', _v212_id('bdcoach'), sch));

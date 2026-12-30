@@ -6386,6 +6386,29 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/260: a coach reads the birth dates of his own side ── -->
+#### A coach reads the birth dates of his own side (db/260)
+
+`db/260_birth_dates_own_side.sql`. Not pasted yet. A coach, an assistant coach and a team manager read the exact date of birth of the
+boys of the sides they work with now, and the age group of every other boy at the school (Kameel, 30 Dec 2026: "Yes, own side only.").
+
+- **Everybody else reads what they read before:** the family, the office, the principal, the director of sport, the sports administrator
+  and medical staff. The safeguarding officer still reads none.
+- **Who may play for a side does not change.** A sheet that refuses a boy says his group, "is U15 for 2027 and cannot play U14A", and no
+  longer his age on a day.
+- No table, column or policy changes. It rebuilds one view (`player_masked`), replaces two functions and one list by an exact, checked
+  change, and adds two functions. It stops with a message, having changed nothing, if one of them does not read as it expects.
+- **db/47, db/58, db/216 and db/240 are not to be pasted again after it.** Each would undo part of it; paste this one again if one is.
+- Its proof is db/99 §237.
+
+In this order:
+
+1. **Paste it after db/251, as the schema owner, as one transaction.** It needs nothing of db/251's, and can be pasted twice. The app
+   that is live goes on working: another side's boy has no date on it, and no group until step 3.
+2. **The API**, whose `services/api/expected-migrations.json` lists 260. Not before the paste: it reads a function this adds.
+3. **The web app.**
+<!-- ── end db/260 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

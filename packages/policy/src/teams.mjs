@@ -240,9 +240,10 @@ export function cutoffFor(seasonYear) {
  * depends on the LEVEL — see CUTOFF_MONTH above.
  *
  * Returns null when the date of birth is unknown — which is a real state, not
- * an edge case: `born` is masked behind player.age.read, so a caller without
- * it receives NULL and must not be handed an eligibility answer computed from
- * nothing.
+ * an edge case: `born` is masked behind player.age.read on the boy's own side,
+ * so a coach of another side receives NULL and must not be handed an
+ * eligibility answer computed from nothing. The server sends him the boy's
+ * group instead (`age_group`, db/260), and judges the sheet itself.
  *
  * @param {Date|string|number|null|undefined} born
  * @param {Date|string|number} [onDate]
@@ -290,8 +291,8 @@ export function ageGroupOf(born, onDate = new Date(), level = "school") {
 /**
  * May a boy of this age group play for this side? A U14 side takes nobody whose
  * group is above U14; younger is playing up, and normal. An open side has no
- * limit. Null when his group is unknown (his date is masked behind
- * player.age.read), never a guess.
+ * limit. Null when his group is unknown, never a guess. Another side's boy has
+ * no date here and a group all the same: the server's own (db/260).
  *
  * @param {number|null|undefined} group  ageGroupOf()'s number, not his age
  * @param {unknown} code
