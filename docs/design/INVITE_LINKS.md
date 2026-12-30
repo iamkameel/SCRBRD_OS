@@ -59,7 +59,7 @@ Staff read "Staff? Join from the school's page". The staff register stays the on
 
 ## 5 · A pupil tapping it
 
-db/168 and db/169 hold unchanged. The link fills in his school and puts the side's code in his "year or team" box, which he may edit. His claim goes through `pupil_claim_send()` and opens nothing:
+db/168 and db/169 hold unchanged. The link fills in his school and puts the side's code in his "year or team" list, which he may change (db/252). His claim goes through `pupil_claim_send()` and opens nothing:
 - the office or the family list recognises him;
 - his own sign-in waits for a guardian's yes or the office's form on file.
 

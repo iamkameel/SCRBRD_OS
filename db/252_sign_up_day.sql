@@ -437,9 +437,11 @@ BEGIN
   SELECT * INTO c FROM pupil_claim x WHERE x.id = p_claim FOR UPDATE;
   SELECT * INTO l FROM pupil_signin_my_link(v_boy);
   -- One answer for whatever is not hers to answer, a request that is not there among them.
-  IF l.link_id IS NULL OR NOT l.agreed OR NOT EXISTS (SELECT 1 FROM pupil_signins_asked(v_me) a WHERE a.claim_id = p_claim AND a.player_id = v_boy) THEN
+  IF l.link_id IS NULL OR NOT EXISTS (SELECT 1 FROM pupil_signins_asked(v_me) a WHERE a.claim_id = p_claim AND a.player_id = v_boy) THEN
     RETURN QUERY SELECT false, 'not_permitted'::text, NULL::integer, false, NULL::text; RETURN;
   END IF;
+  IF NOT l.agreed THEN RETURN QUERY SELECT false, 'terms_not_agreed'::text, NULL::integer, false, NULL::text; RETURN; END IF;
+  IF (SELECT p.born IS NULL FROM player p WHERE p.id = v_boy) THEN RETURN QUERY SELECT false, 'no_date_of_birth'::text, NULL::integer, false, NULL::text; RETURN; END IF;
   IF NOT pupil_claim_her_yes(c.id, v_me) THEN
     v_left := pupil_claim_tries(c.request, 'parent', v_me);
     IF v_left = 0 THEN RETURN QUERY SELECT false, 'words_used_up'::text, 0, false, NULL::text; RETURN; END IF;
