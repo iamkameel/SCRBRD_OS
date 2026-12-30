@@ -80130,6 +80130,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       _v212_id('ohmum'), small, _v212_id('ohdad'), small, _v212_id('ohmum2'), a, _v212_id('ohpaused'), small, _v212_id('ohplat'), small, _v212_id('ohsupport'), small));
 
     PERFORM _v212_do(format('DELETE FROM pupil_signin_consent WHERE player_id IN (%L, %L)', small, nosign));   -- the fixtures' yes, where this section runs alone
+    PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) SELECT p.id, ''yes'', ''enrolled'', ''db/99 fixture'', p.school_id FROM player p
+                              WHERE p.id IN (%L, %L, %L, %L, %L) AND NOT EXISTS (SELECT 1 FROM pupil_signin_consent c WHERE c.player_id = p.id)', a, twin, mate, gone, cut));
 
     -- (three)
     was := _v261_rest(a);
