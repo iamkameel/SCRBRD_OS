@@ -167,9 +167,9 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addForm}
       {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
-      <EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" title="No grounds yet."
+      <Card><EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" title="No grounds yet."
         sub={addSchools.length>0 ? "Add the school's ground. Its pitches and reports go under it." : "The school office or the groundskeeper adds them."}
-        action={addControl || null} />
+        action={addControl || null} /></Card>
     </div>
   );
 

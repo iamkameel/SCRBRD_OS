@@ -212,10 +212,10 @@ function LogisticsView({ role, section = null, onNav }) {
                 </Card>
               );
             })}
-            {upcomingTransport.length===0&&(
+            {/* Whoever books sees "Book a bus" above, which says what to do; the rest are told who does it. */}
+            {upcomingTransport.length===0&&!mayBook&&(
               <Card data-testid="transport-none">
-                <EmptyState title="No buses booked yet."
-                  sub={mayBook ? "Add a vehicle above, then book a bus to a match." : "The transport coordinator or the school office books them for matches."}/>
+                <EmptyState title="No buses booked yet." sub="The transport coordinator or the school office books them for matches."/>
               </Card>
             )}
           </div>

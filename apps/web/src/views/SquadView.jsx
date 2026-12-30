@@ -416,11 +416,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const notNow = useCallback(() => setAdded(null), []);
   const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
   // Quiet at the head of the list; the filled button only when the side is empty.
-  const addButton = canEdit ? (
+  const addButton = canEdit ? (sideEmpty ? <div><Btn data-testid="squad-add" onClick={openAdd}>Add a player</Btn></div> :
     <div><button type="button" className="pressBtn os-state" data-testid="squad-add" onClick={openAdd} style={{
       minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",...T.role.control,
-      background:sideEmpty?T.content.primary:"transparent",color:sideEmpty?T.surface.canvas:T.content.primary,
-      border:`1px solid ${sideEmpty?T.content.primary:T.line.strong}`,fontWeight:sideEmpty?700:500}}>Add a player</button></div>
+      background:"transparent",color:T.content.primary,
+      border:`1px solid ${T.line.strong}`,fontWeight:500}}>Add a player</button></div>
   ) : null;
   const side = onOpenTeam && team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
 

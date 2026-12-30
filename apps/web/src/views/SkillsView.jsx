@@ -292,10 +292,10 @@ function SkillsView({ role, child = null, onNav = null }) {
   if (!selPlayer) return (
     <div className={child?undefined:"os-page"}>
       {!child&&<PageBand picture="skills" title="Skills"/>}
-      <EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
+      <Card><EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
         what="your players" onRetry={retry} icon="target" message={child?"His skills could not be read.":undefined}
         title={child?undefined:"No players to assess yet."}
-        sub={child?undefined:"Skills start once the school office or the director of sport has put players in your side."} />
+        sub={child?undefined:"Skills start once the school office or the director of sport has put players in your side."} /></Card>
     </div>
   );
 
