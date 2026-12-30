@@ -357,7 +357,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
         </Card>
         {(bowl?.length ?? 0) > 5 && best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
       </>)]]),
-    ...(blocked || !((bat?.length ?? 0) + (bowl?.length ?? 0)) ? [] : [["schools", "Schools", "Against each school", <AgainstSchools key="s" bat={bat ?? []} bowl={bowl ?? []} self={self}
+    ...(blocked || !((bat?.length ?? 0) + (bowl?.length ?? 0)) ? [] : [["schools", "Schools", "Against each school", <AgainstSchools key="s" bat={bat ?? []} bowl={bowl ?? []} opens={opens} self={self}
       opponent={(r) => (byId.has(r.matchId) ? opponentOf(byId.get(r.matchId), { school: boy.school, team: boy.team }) : null)}
       row={(k) => (k === "bat" ? batRow(Math.max(1, ...(bat ?? []).map((r) => r.runs))) : bowlRow("schools-bowl-row"))}/>]]),
     ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first} bat={bat ?? []} bowl={bowl ?? []} against={(r) => (byId.has(r.matchId) ? against(r) : "")}/>],

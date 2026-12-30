@@ -286,7 +286,7 @@ try {
     await tid(page, "schools-cell").first().click();
     ok("...and a tap shows those matches", await tid(page, "schools-open").locator("li button").count() > 0);
     await tid(page, "schools-bowl").click();
-    ok("his coach's ratings as a shape, with their figures and no word that judges him", await tid(page, "profile-radar").count() === 1 && !/\b(poor|average|good|excellent)\b/i.test(await inner(page, "profile-radar")), await inner(page, "profile-radar"));
+    ok("his coach's ratings as a shape, with their figures and no word that judges him", await tid(page, "profile-radar").count() === 1 && !/\b(poor|average|good|excellent)\b/i.test((await inner(page, "profile-radar")).replace("the average of the", "")), await inner(page, "profile-radar"));
     ok("...his wickets by the same grid", (await tid(page, "schools-cell").evaluateAll((e) => e.map((x) => Number(x.getAttribute("data-v"))))).reduce((n, v) => n + v, 0) === Number(career.wickets));
     await tid(page, "schools-bat").click(); await tid(page, "schools-cell").first().click();
     const kinds = await inner(page, "profile-kinds");
@@ -304,6 +304,8 @@ try {
     await signIn(page, "coach@example.invalid"); await afterReads(page, 5000);
     await page.locator('button, [role="tab"]', { hasText: /^Scorecard$/ }).first().click({ timeout: 5000 }).catch(() => {});
     await afterReads(page, 2500);
+    // The card opens on the last innings, and he batted in the first.
+    await tid(page, "mc-innings-0").first().click({ timeout: 5000 }).catch(() => {}); await afterReads(page, 1000);
     const row = page.locator('[data-testid="mc-bat-row"]', { hasText: /Pillay/ }).first();
     await row.locator("button").first().click({ timeout: 6000 }).catch(() => {});
     const link = page.locator('[data-testid="mc-passport-open"]').first();

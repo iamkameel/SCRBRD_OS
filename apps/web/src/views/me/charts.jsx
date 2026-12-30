@@ -18,11 +18,11 @@ const head = () => ({ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.3
 
 /**
  * Against each school: his opponents down the side, his seasons across.
- * @param {{ bat: any[], bowl: any[], opponent: (r: any) => string | null, self: boolean, row: (kind: "bat" | "bowl") => (r: any) => import("react").ReactNode }} p
+ * @param {{ bat: any[], bowl: any[], opens?: "bat" | "bowl", opponent: (r: any) => string | null, self: boolean, row: (kind: "bat" | "bowl") => (r: any) => import("react").ReactNode }} p
  *   `row` draws one innings as the page's own lists do, with its way to the scorecard
  */
-export function AgainstSchools({ bat, bowl, opponent, self, row }) {
-  const [kind, setKind] = useState(/** @type {"bat" | "bowl"} */ (bat.length ? "bat" : "bowl")), [all, setAll] = useState(false);
+export function AgainstSchools({ bat, bowl, opens = "bat", opponent, self, row }) {
+  const [picked, setKind] = useState(/** @type {"bat" | "bowl" | null} */ (null)), kind = picked ?? (opens === "bowl" && bowl.length ? "bowl" : bat.length ? "bat" : "bowl"), [all, setAll] = useState(false);
   const [open, setOpen] = useState(/** @type {string | null} */ (null));
   const runs = kind === "bat", rows = runs ? bat : bowl;
   const g = againstSchools(rows, opponent, (r) => (runs ? r.runs : r.wickets ?? 0));

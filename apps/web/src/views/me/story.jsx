@@ -175,7 +175,8 @@ function Skyline({ kind, line, words, against, open }) {
   const nth = new Map(seasons.map((s, k) => [s.season, k])), left = (/** @type {{ i: number, season: string }} */ p) => x0 + p.i * step + (nth.get(p.season) ?? 0) * between + (step - wide) / 2;
   // As tall as his own best needs: a bowler's sixteen is not a line along the floor of a hundred.
   const most = Math.max(bat ? (best <= 25 ? 25 : best <= 50 ? 50 : 100) : 5, best), y = (/** @type {number} */ v) => base - (v / most) * (base - top);
-  const top1 = line.reduce((m, p) => (p.v > m.v ? p : m), line[0]), rich = (/** @type {{ v: number }} */ p) => p.v >= (bat ? 100 : 5), on = at == null ? null : line[at] ?? null;
+  // Level on wickets, the one that cost fewer runs is his best, as it is on the board.
+  const top1 = line.reduce((m, p) => (p.v > m.v || (!bat && p.v === m.v && (p.row.conceded ?? 1e9) < (m.row.conceded ?? 1e9)) ? p : m), line[0]), rich = (/** @type {{ v: number }} */ p) => p.v >= (bat ? 100 : 5), on = at == null ? null : line[at] ?? null;
   const [deep, b] = bat ? [T.chart.batA, T.chart.batB] : [T.chart.bowlA, T.chart.bowlB], a = `color-mix(in srgb, ${deep} 40%, ${b})`, figure = (/** @type {any} */ p) => (bat ? `${p.v}${p.row.out ? "" : "*"}` : `${p.v}`);
   return (
     <section style={face()} data-testid="story-skyline" aria-label={words.all}>

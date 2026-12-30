@@ -621,14 +621,14 @@ function ShotSpider({inn,playerId=null,title="Reach by direction"}){
               fill={`${D.indigo}30`} stroke={D.indigo} strokeWidth="1.5" strokeLinejoin="round"/>
             {p.directions.map((d,i)=>{
               const[x,y]=pts[i];const[lx,ly]=at(d.mid,R_BND+15);const side=(lx-CX)/(R_BND+15),down=(ly-CY)/(R_BND+15);
-              const lines=`${d.label}${d.shots?` ${d.shots}`:""}`.replace(/ (\d+)$/,"\u00a0$1").split(" ");
+              const lines=[...d.label.replace(/^backward /,"backward|").split("|"),...(d.shots?[String(d.shots)]:[])];
               return(<g key={d.key} data-testid={`spider-axis-${d.key}`} data-shots={d.shots} data-reach={d.reach==null?"":d.reach.toFixed(2)} data-x={lx.toFixed(1)}>
                 {d.shots>0&&<circle cx={x} cy={y} r="3.5" fill={D.indigo} stroke={T.field.ground} strokeWidth="1.5">
                   <title>{`${d.label}: ${d.shots} shot${d.shots===1?"":"s"}, reach ${Math.round(d.reach*100)}% of the rope, ${d.runs} run${d.runs===1?"":"s"}`}</title>
                 </circle>}
                 <text className="spider-name" y={ly} textAnchor={side>0.2?"start":side<-0.2?"end":"middle"} dominantBaseline="middle" fontFamily={D.body}
                   fill={d.shots?D.textSecondary:D.textMuted} fontWeight={d.key===p.strongest?700:400}>
-                  {lines.map((w,k)=><tspan key={k} x={lx} dy={k?"1.15em":`${(((down-1)/2)*(lines.length-1)*1.15).toFixed(2)}em`}>{k?" ":""}{w}</tspan>)}
+                  {lines.map((w,k)=><tspan key={k} x={lx} dy={k?"1.15em":`${(((down-1)/2)*(lines.length-1)*1.15).toFixed(2)}em`}>{w}</tspan>)}
                 </text>
               </g>);
             })}
