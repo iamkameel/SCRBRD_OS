@@ -6,6 +6,7 @@ import { basisWords } from "../../lib/compare.js";
 import { rateWords } from "../../lib/figureWords.js";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { readState } from "../../lib/readState.js";
+import { teamLabel } from "@scrbrd/policy/teams";
 import { OVERLAP } from "./banner.jsx";
 
 /** The board's own three inks: gold for what the bat made, blue for the ball, pink for his hands. The board is black in both themes, so they do not switch. */
@@ -25,7 +26,7 @@ function Fig({ k, v, ink, testid, words = false, held = undefined }) {
     </div>
   );
 }
-const Rate = ({ r, k, ink, testid }) => <Fig k={r?.label ?? k} ink={ink} testid={testid} v={!r ? null : r.why ?? r.text} words={!!r && !!(r.held || r.why)} held={r?.held ? "true" : "false"}/>;
+const Rate = ({ r, k, ink, testid, say = undefined }) => <Fig k={say ?? r?.label ?? k} ink={ink} testid={testid} v={!r ? null : r.why ?? r.text} words={!!r && !!(r.held || r.why)} held={r?.held ? "true" : "false"}/>;
 
 const row = () => ({ margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.md });
 /** "4 fifties": the number for a test to read, then its noun. */
@@ -47,10 +48,21 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
   useEffect(() => { if (known) turned.add(whose); }, [known, whose]);
   const bat = leads === "bat", big = bat ? runs : wkts, innings = !bat ? board.bowled : blocked ? career?.innings ?? null : board.innings;
   const bowled = career?.ballsBowled > 0, line = { ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg };
+  const lined = (/** @type {boolean} */ first) => (first ? row() : line);
+  // One row, one craft, one colour, and the craft he leads with first: under a bowler's wickets an average is his bowling average.
+  const withBat = (
+    <dl key="bat" data-testid="passport-with-bat" style={lined(bat)}>
+      {!bat && <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
+      {!blocked && <Fig k="Highest" v={board.innings === 0 ? "None yet" : board.highest} words={board.innings === 0} ink={INK.bat} testid="profile-highest"/>}
+      <Rate k="Average" r={career ? rateWords("avg", career) : null} ink={INK.bat} testid="passport-avg"/>
+      {bat && <Rate k="Strike rate" r={career ? rateWords("sr", career) : null} ink={INK.bat} testid="passport-sr"/>}
+    </dl>
+  );
   const withBall = (!career || bowled || !bat || wkts > 0) && !(keeper && !bowled) && (
-    <dl key="bowl" style={line}>
-      {bat ? <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/> : <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
+    <dl key="bowl" data-testid="passport-with-ball" style={lined(!bat)}>
+      {bat && <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/>}
       {!blocked && board.best !== null && <Fig k="Best" v={board.best} ink={INK.bowl} testid="profile-best"/>}
+      {!bat && <Rate k="Average" say="Average" r={career ? rateWords("bowlAvg", career) : null} ink={INK.bowl} testid="passport-bowl-avg"/>}
       {(bowled || !career) && <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>}
     </dl>
   );
@@ -73,12 +85,7 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
           {bat ? (big === 1 ? "run" : "runs") : big === 1 ? "wicket" : "wickets"} in <span data-testid="profile-innings">{innings ?? "…"}</span> innings{since && <> <span data-testid="profile-since">{since}</span></>}
         </p>
       </div>
-      <dl style={row()}>
-        {!blocked && <Fig k="Highest" v={board.innings === 0 ? "None yet" : board.highest} words={board.innings === 0} ink={INK.bat} testid="profile-highest"/>}
-        <Rate k="Average" r={career ? rateWords("avg", career) : null} ink={INK.bat} testid="passport-avg"/>
-        <Rate k="Strike rate" r={career ? rateWords("sr", career) : null} ink={INK.bat} testid="passport-sr"/>
-      </dl>
-      {keeper ? [withHands, withBall] : [withBall, withHands]}
+      {!bat ? [withBall, withBat, withHands] : keeper ? [withBat, withHands, withBall] : [withBat, withBall, withHands]}
       <div style={{ ...T.role.body, lineHeight: 1.55, color: T.board.dim, borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
         <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: "0 14px", color: T.board.figure }}>
           {!blocked && board.matches > 0 && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}
@@ -91,7 +98,8 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
             <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `0 0 -${T.space.md}`, display: "flex", alignItems: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
             <p style={{ margin: `${T.space.sm} 0 0` }}>
               {career && <span data-testid="passport-basis">{basisWords(career)}</span>}{career && cap && " "}
-              {cap && <span>Cap {cap.capNo} for the {team}{capDay ? `, first on the team sheet ${dayMonthYear(cap.firstOn)}` : ""}.</span>}
+              {board.matches > 0 && <span data-testid="profile-matches-basis">Matches are every one {self ? "you were" : "he was"} on the team sheet for or {self ? "are" : "is"} in the scorer&apos;s book of, for any side, whether {self ? "you" : "he"} batted, bowled or neither. </span>}
+              {cap && <span>Caps are those for the {teamLabel(team)}: cap {cap.capNo}{capDay ? `, first on the team sheet ${dayMonthYear(cap.firstOn)}` : ""}.</span>}
             </p>
           </details>
         )}

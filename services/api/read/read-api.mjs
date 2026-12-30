@@ -3826,7 +3826,13 @@ export const READ_QUERIES = {
                   ${KEPT_FIGURES}
                   coalesce(c.wickets, 0) as wickets,
                   ${KEPT_PARTIAL}
-                  coalesce(c.form, '{}')                 as form
+                  coalesce(c.form, '{}')                 as form,
+                  -- Every match he played, for the one boy asked for: on the team sheet (team_appearance, what a
+                  -- cap is counted from, for every side he has played for), or in the log of a match with no sheet.
+                  -- To those whose figures he is; the team-mate a card names is given what he was.
+                  case when $1::uuid is not null and ${REACH_FAMILY_OR_STAFF} then
+                    (select count(*)::int from (select a.match_id from team_appearance a where a.player_id = $1::uuid
+                                                 union select l.match_id from kept_line l where l.player_id = $1::uuid and (l.bat or l.bowl or l.fielded)) x) end as matches_played
              from player p
              -- One boy asked for, one boy's rows read (db/255).
              left join (select * from kept_career k where $1::uuid is null or k.player_id = $1::uuid) c on c.player_id = p.id

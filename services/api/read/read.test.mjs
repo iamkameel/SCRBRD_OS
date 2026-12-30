@@ -434,6 +434,8 @@ group("A. REACH-D2 (Kameel, 7 and 11 Nov 2026): a boy's figures across matches a
   ok("career: one row a boy, under the gate or the one team-mate named, narrowed by ?playerId=",
      flat(READ_QUERIES.career.text).includes(`where ($1::uuid is null or p.id = $1::uuid) and (${g} or ${flat(reachOneMate(1))}) order by p.full_name`)
      && READ_QUERIES.career.params?.({}).join() === "" && READ_QUERIES.career.params?.({}).length === 1);
+  ok("career: the matches he played are the team sheets' (what a cap counts) and the log's, for the one boy asked for, and never told to a team-mate",
+     flat(READ_QUERIES.career.text).includes(`case when $1::uuid is not null and ${g} then (select count(*)::int from (select a.match_id from team_appearance a where a.player_id = $1::uuid union select l.match_id from kept_line l where l.player_id = $1::uuid and (l.bat or l.bowl or l.fielded)) x) end as matches_played`));
   ok("dismissal_breakdown: one row set, both sides of it, all of it under the gate",
      flat(READ_QUERIES.dismissal_breakdown.text).includes(`join kept_dismissal d on d.player_id = p.id where ${g} order by`)
      && !/union/i.test(READ_QUERIES.dismissal_breakdown.text.replace(/--[^\n]*/g, "")));

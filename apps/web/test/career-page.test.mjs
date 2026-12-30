@@ -16,8 +16,8 @@ ok("out with no way recorded says out, not a guess", howOutWords(bat[1]) === "ou
 ok("only the innings he bowled in", bowl.length === 4 && !bowl.some((f) => f.matchId === "a"));
 ok("the best with the ball: wickets, then runs; none without a wicket", bestWithBall(bowl).map((f) => f.matchId).join() === "g,b,e".replace("b,e", "e,b"));
 ok("a book with no runs says the wickets alone", figureOf(figs[4]) === "4 wickets" && figureOf(figs[1]) === "3/21");
-const board = boardOf({ career: { runs: 270, wkts: 10 }, seasons: [{ catches: 2 }, { catches: 3 }], bat, bowl });
-ok("the board", board.matches === 7 && board.innings === 4 && board.bowled === 4 && board.highest === "104*" && board.fifties === 1 && board.hundreds === 2 && board.catches === 5, board);
+const board = boardOf({ career: { runs: 270, wkts: 10, matches: 9 }, seasons: [{ catches: 2 }, { catches: 3 }], bat, bowl });
+ok("the board", board.matches === 9 && board.innings === 4 && board.bowled === 4 && board.highest === "104*" && board.fifties === 1 && board.hundreds === 2 && board.catches === 5, board);
 const waiting = boardOf({ career: null, seasons: null, bat: null, bowl: null });
 ok("a read not in yet is null, never nought", Object.values(waiting).every((v) => v === null), waiting);
 ok("since the first match he has", sinceWords(firstDay([bat, bowl])) === "Matches since March 2024", sinceWords(firstDay([bat, bowl])));

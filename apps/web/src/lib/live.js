@@ -1314,6 +1314,8 @@ export function asCareer(r) {
     team: r.team_code,
     school: r.school_id,
     innings: Number(r.bat_matches),
+    // Every match he played, batted or not; null on a roster's rows, where nobody was asked for by name.
+    matches: opt(r.matches_played),
     runs, ballsFaced: balls, fours: opt(r.fours), sixes: opt(r.sixes),
     // How partial the record is (player_unrecorded_figures, summed by the
     // read): a boundary count is "at least" when an innings did not record one.

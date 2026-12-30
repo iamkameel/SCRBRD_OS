@@ -48,14 +48,16 @@ const FIRST = 10;
 /** While his side is playing, his innings are asked for again this often: the read is his whole career's, so not every ball. */
 const AGAIN_MS = 45_000;
 const hand = (/** @type {string | null | undefined} */ h) => (h === "L" ? "Left-hand bat" : h === "R" ? "Right-hand bat" : null);
-const bowls = (/** @type {any} */ b) => {
-  const words = b.bowlArm && b.bowlStyle ? bowlWords(b.bowlArm, b.bowlStyle) : null;
-  return words ? `Bowls ${words.toLowerCase()}` : null;
+/** How he bowls, in the words there are: "Bowls right-arm fast", "Bowls fast" where nobody has said the arm; null where nothing is known. */
+export const bowls = (/** @type {any} */ b) => {
+  const pace = { F: "fast", M: "medium", S: "spin" }[/** @type {"F"} */ (b.bowlStyle)];
+  return b.bowlArm && pace ? `Bowls ${bowlWords(b.bowlArm, b.bowlStyle).toLowerCase()}` : pace ? `Bowls ${pace}` : b.bowlArm === "R" ? "Bowls right-arm" : b.bowlArm === "L" ? "Bowls left-arm" : null;
 };
-/** Who he is on the field, in a line or two: his shirt and how he bats, then what else he does. A keeper is said first to be one. */
-const factsOf = (/** @type {any} */ b, /** @type {string | null} */ captain) => {
-  const shirt = b.squadNo != null && b.squadNo !== "" ? `Shirt ${b.squadNo}` : null, keeps = /keep/i.test(b.role ?? "") ? "Wicket-keeper" : null;
-  return (keeps ? [[captain, shirt, keeps], [hand(b.batHand), bowls(b)]] : [[captain, shirt, hand(b.batHand)], [bowls(b)]]).map((l) => l.filter(Boolean).join(" · "));
+/** Who he is on the field, in a line or two: his shirt and what he does first, a keeper's gloves and a bowler's bowling before the bat. */
+export const factsOf = (/** @type {any} */ b, /** @type {string | null} */ captain) => {
+  const shirt = b.squadNo != null && b.squadNo !== "" ? `Shirt ${b.squadNo}` : null, bat = hand(b.batHand), ball = bowls(b);
+  const lines = /keep/i.test(b.role ?? "") ? [[captain, shirt, "Wicket-keeper"], [bat, ball]] : /bowl/i.test(b.role ?? "") && ball ? [[captain, shirt, ball], [bat]] : [[captain, shirt, bat], [ball]];
+  return lines.map((l) => l.filter(Boolean).join(" · "));
 };
 const answered = (/** @type {any} */ read) => ["ok", "empty"].includes(readState(read, { what: "" }).state);
 const waiting = (/** @type {any} */ read) => read.loading && !read.rows.length;

@@ -43,9 +43,9 @@ export const figureOf = (f) => (f.conceded == null ? `${f.wickets ?? 0} ${f.wick
 export function boardOf({ career, seasons, bat, bowl }) {
   const top = bat?.length ? [...bat].sort((a, b) => b.runs - a.runs || Number(a.out) - Number(b.out))[0] : null;
   const best = bowl?.length ? [...bowl].sort(better)[0] : null;
-  const played = bat && bowl ? new Set([...bat, ...bowl].map((r) => r.matchId)).size : null;
   return {
-    matches: played,
+    // The server's count: a match he was on the sheet for and neither batted nor bowled in is a match he played.
+    matches: career?.matches ?? null,
     innings: bat ? bat.length : null,
     bowled: bowl ? bowl.length : null,
     runs: career ? career.runs : null,
@@ -136,7 +136,7 @@ export function careerInFull(c, seasons, rate) {
 }
 /** Every field of the career read this page leaves off the full list, and why (apps/web/test/career-page.test.mjs holds the two to the read). */
 export const NOT_IN_FULL = Object.freeze({
-  id: "who he is", name: "on the band", team: "on the band", school: "on the band", live: "not a figure",
+  id: "who he is", matches: "on the board, with what counts as one", name: "on the band", team: "on the band", school: "on the band", live: "not a figure",
   form: "every innings is listed, newest first", bookInnings: "said under the board, with what the figures rest on",
   inningsWithoutBalls: "said as \"at least\"", runsWithoutBalls: "taken off before the strike rate, as before", inningsWithoutBoundaries: "said as \"at least\"", bowlingWithoutExtras: "said as \"at least\"",
 });

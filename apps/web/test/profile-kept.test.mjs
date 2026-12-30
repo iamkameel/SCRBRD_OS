@@ -14,10 +14,10 @@ const src = (/** @type {string} */ f) => readFileSync(new URL(`../src/${f}`, imp
 const NOW = [
   // The Passport's board and its five tabs.
   ["his name, school and side", "views/me/career.jsx", "lines={[[boy.schoolName, boy.team && teamLabel(boy.team)]"],
-  ["the hand he bats with, his shirt and what he bowls", "views/me/career.jsx", "[[captain, shirt, hand(b.batHand)], [bowls(b)]]"],
+  ["the hand he bats with, his shirt and what he bowls", "views/me/career.jsx", "[[captain, shirt, bat], [ball]]"],
   ["runs", "views/me/scoreboard.jsx", 'testid="passport-runs"'], ["wickets", "views/me/scoreboard.jsx", 'testid="passport-wickets"'],
   ["average", "views/me/scoreboard.jsx", 'testid="passport-avg"'], ["strike rate", "views/me/scoreboard.jsx", 'testid="passport-sr"'], ["economy", "views/me/scoreboard.jsx", 'testid="passport-econ"'],
-  ["caps, and the day of the first", "views/me/scoreboard.jsx", "Cap {cap.capNo} for the {team}"], ["what the figures rest on, a scorebook's innings with them", "views/me/scoreboard.jsx", "basisWords(career)"],
+  ["caps, and the day of the first", "views/me/scoreboard.jsx", "Caps are those for the {teamLabel(team)}: cap {cap.capNo}"], ["what the figures rest on, a scorebook's innings with them", "views/me/scoreboard.jsx", "basisWords(career)"],
   ["each season's batting and bowling", "views/me/career.jsx", 'testid="passport-season-bowl"'], ["the season innings by innings", "views/me/career.jsx", 'testid="passport-trend"'],
   ["how he is out", "views/me/career.jsx", 'testId="passport-how-out"'], ["how he takes wickets", "views/me/career.jsx", 'testId="passport-how-wickets"'],
   ["the wagon wheel, where he meets the ball and which way it goes", "views/me/career.jsx", "<CareerWagonWheel player="],
@@ -62,6 +62,18 @@ ok("...nor his figures, his form or his highest scores a second time", !/figureL
 ok("a part behind a tap is not there until it is opened, so it asks for nothing", src("views/me/fold.jsx").includes("{open && <div"));
 {
   const { createElement: h } = await import("react"), { renderToStaticMarkup } = await import("react-dom/server");
+  const { Scoreboard } = await import("../src/views/me/scoreboard.jsx"), { factsOf } = await import("../src/views/me/career.jsx"), { asCareer } = await import("../src/lib/live.js");
+  const career = asCareer({ player_id: "p", runs: 56, bat_matches: 9, balls_faced: 70, dismissals: 4, bowl_matches: 35, runs_conceded: 903, balls_bowled: 833, wickets: 26, matches_played: 37 });
+  const board = (/** @type {"bat" | "bowl"} */ leads, keep = null) => renderToStaticMarkup(h(Scoreboard, /** @type {any} */ ({ career, careerRead: { rows: [career], loading: false, error: null, live: true }, retry: () => {}, blocked: false, self: true, leads, whose: "p", since: null, capDay: false, team: "1XI",
+    cap: { appearances: 35, capNo: 4, firstOn: "2024-01-20" }, field: null, keep, keeper: !!keep, board: { matches: career.matches, innings: 9, bowled: 35, highest: "16*", best: "3/28", fifties: 0, hundreds: 0 } })));
+  const rows = (/** @type {string} */ html) => [...html.matchAll(/<dl data-testid="passport-(with-bat|with-ball|hands)"[\s\S]*?<\/dl>/g)].map((m) => `${m[1]}: ${[...m[0].matchAll(/<dd[^>]*>([^<]*)<\/dd><dt[^>]*>([^<]*)/g)].map((x) => `${x[2]} ${x[1]}`).join(", ")}`);
+  const b = board("bowl"), blue = [...b.matchAll(/<dl data-testid="passport-with-ball"[\s\S]*?<\/dl>/g)][0]?.[0] ?? "";
+  ok("a bowler's board: his bowling first, one craft to a row, so an average under his wickets is his bowling average", rows(b).join(" | ") === "with-ball: Best 3/28, Average 34.73, Economy 6.50 | with-bat: Runs 56, Highest 16*, Average 14.00", rows(b));
+  ok("...each row one colour", !blue.includes("#ffd166") && blue.includes("#8ab8ff") && /in <span data-testid="profile-innings">35<\/span> innings/.test(b));
+  ok("a batter's and a keeper's as they were", rows(board("bat")).join(" | ") === "with-bat: Highest 16*, Average 14.00, Strike rate 80.00 | with-ball: Wickets 26, Best 3/28, Economy 6.50" && rows(board("bat", /** @type {any} */ ({ a: 9, b: 5, kept: 42 }))).map((r) => r.split(":")[0]).join() === "with-bat,hands,with-ball", rows(board("bat")));
+  ok("matches are every one he played, said, with what a cap is", />37<\/span> matches/.test(b) && /on the team sheet for or are in the scorer/.test(b) && /Caps are those for the 1st XI: cap 4\./.test(b));
+  const facts = (/** @type {any} */ o) => factsOf({ squadNo: 9, batHand: "R", ...o }, null).join(" | ");
+  ok("a bowler's banner says how he bowls first, in the words there are", facts({ role: "bowler", bowlStyle: "F", bowlArm: "R" }) === "Shirt 9 · Bowls right-arm fast | Right-hand bat" && facts({ role: "bowler", bowlStyle: "F" }) === "Shirt 9 · Bowls fast | Right-hand bat" && facts({ role: "allrounder", bowlStyle: "S" }) === "Shirt 9 · Right-hand bat | Bowls spin" && facts({ role: "bowler" }) === "Shirt 9 · Right-hand bat | ", [facts({ role: "bowler", bowlStyle: "F" }), facts({ role: "bowler" })]);
   const { Honours } = await import("../src/views/me/career.jsx").then((m) => ({ Honours: m.HonourLine }));
   const said = (/** @type {any} */ r) => renderToStaticMarkup(h(Honours, { h: r })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   ok("a cap: its number, his games and his first day", said({ family: "cap", kind: "cap", label: "1XI cap #7 · 12 appearances", on: "2025-02-08", isPublic: true }) === "1XI cap #7 · 12 appearances · first 8 Feb 2025", said({ family: "cap", kind: "cap", label: "1XI cap #7 · 12 appearances", on: "2025-02-08", isPublic: true }));

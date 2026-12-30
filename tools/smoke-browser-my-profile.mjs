@@ -218,6 +218,9 @@ try {
     ok(`himself, his parent, his coach and the office are given the same, another school's bowlers with it (${want})`, /pace [1-9]/.test(want) && [who.himself, who.parent, who.coach, who.office].every((x) => x === want), JSON.stringify(who));
     ok("...a team-mate, a follower, the other school's coach and another boy's parent are given nothing", !who.mate && !who.spectator && !who.westville && !who.otherParent, JSON.stringify(who));
   }
+  // Every match he played: the team sheets' (what a cap counts) and the log's; never fewer than his caps, nor than he batted in.
+  const played = (await q(`select count(*)::int as n from (select match_id from team_appearance where player_id = $1 union select match_id from career_kept where player_id = $1 and (bat or bowl or fielded)) x`, [PILLAY]))[0].n, capped = (await q("select coalesce(max(appearances), 0)::int as n from team_cap where player_id = $1", [PILLAY]))[0].n;
+  ok(`the matches he played are all of them (${career.matches_played}), never fewer than his caps (${capped})`, career.matches_played === played && played >= capped && played >= new Set(lines.map((l) => l.match_id)).size, `${career.matches_played} ${played} ${capped}`);
   ok(`three seasons of him are in the log (${lines.length} innings)`, lines.length >= 40 && new Set(lines.map((l) => l.season)).size >= 3);
 
   group("The boy: his whole career, one tap from the menu, at 390");
