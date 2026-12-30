@@ -62,7 +62,7 @@ export const COMPARE_FIELDS = Object.freeze([
 export const NEVER_COMPARED = Object.freeze([
   "score", "skills", "rating", "ratings", "notes", "note", "body", "coachingPoint", "targets",
   "fitness", "injury", "injuries", "medical", "rtw", "workload", "load", "acwr", "wellness",
-  "availability", "reason", "born", "dob", "dateOfBirth", "age", "ageBand", "age_band",
+  "availability", "reason", "born", "dob", "dateOfBirth", "age", "ageBand", "age_band", "ageGroup", "age_group",
   "discipline", "matter", "conduct", "address", "guardian", "idNumber", "id_number", "idKind", "id_kind", "idCountry", "id_country",
   "height", "weight",
 ]);

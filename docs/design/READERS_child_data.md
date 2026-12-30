@@ -32,7 +32,7 @@ Sensitivity is `capabilities.mjs:487-600`'s scale: 0 public, 1 internal, 2 restr
 | # | class | what it holds | level | table (capability) |
 |---|---|---|---|---|
 | A | **Roster identity** | name, team, playing role, styles, age group | 1 | `player` masked row (`player.profile.read`; roster-wide under `player.roster.read`, `tables.mjs:124-139`) |
-| A2 | **Date of birth** | `born`, exact age | 2 | `player.born` (`player.age.read`) |
+| A2 | **Date of birth** | `born`, exact age | 2 | `player.born` (`player.age.read`, on the boy's own side; db/260) |
 | A3 | **ID number** | `id_number` | 4 | `player.id_number` (`player.identity.read`) |
 | A4 | **Contact and home** | email, phone, address, guardian text, hometown, boarding house | 2 | `player.*` (`player.pii.read`) |
 | A5 | **Body measures** | height, weight | 3 | `player.height/weight` (`player.biometric.read`) |
@@ -126,10 +126,13 @@ Nobody else. Agreed everywhere.
 | parent | yes, all four | her own child (`player.pii/age/identity/biometric.read`) | `roles.mjs:401-416` |
 | pupil | yes, all four | himself through `selfaccess`; **not** his own emergency contacts (L) | `roles.mjs:386-396`; `STEP4_parent_pupil.md:643` |
 | office | yes, all four | school-wide; the only staff reader of the ID number | `roles.mjs:214-215`; `tables.mjs:147-152` |
-| coach, assistant, manager, director, principal, sportsadmin | DOB only | `player.age.read`; roster-wide for selection | `tables.mjs:164-168` |
+| coach, assistant, manager | DOB only | a boy of a side they work with now. Of any other boy at the school, his age group (U13 … U19, over U19) and nothing that gives his age: no date, year or age in years | `tables.mjs` (`player.born`); `player_age_groups()`, db/260 |
+| director, principal, sportsadmin | DOB only | `player.age.read`, held for the whole school | `tables.mjs` (`player.born`) |
 | physio, S&C | DOB and body measures | clinical inputs | `roles.mjs:436-439, 458-460` |
 | DSO | **no**, by standing | reaches a family only through `safeguarding_family()` on an open concern, logged; the age band is computed inside the referral | `SAFEGUARDING_DSO.md:142-148, 499-505`; `roles.mjs:517-519` |
 | other school, analyst, media, scorer, spectator, public | never | N1, N4 | `PUBLIC_DATA.md:73-78`; `SCRBRD-136-137_away_visibility.md:154` |
+
+**30 Dec 2026, Kameel · whose birth dates a coach reads.** Asked "Should a coach see exact birth dates only for his own side's boys?", the answer was "Yes, own side only." A coach, an assistant coach and a team manager read the date of birth of the boys of the sides they work with now, and of nobody else: of any other boy at the school they read his age group. It starts the day they are given the side and stops the day they leave it, and a boy who moves side takes his date with him. A boy lent to another side for a match stays on his own: that match's coach reads his group. A boy too old for a side is still said to be too old, by his group ("is U15 for 2027 and cannot play U14A"), so picking a side needs no date. Nobody else changed: the family, the office, the principal, the director of sport, the sports administrator and medical staff read what they read before, and the Safeguarding Officer none.
 
 **A corrected date of birth, and what followed it** (`player_born_change`, db/172; the item table, `player_born_change_item`, db/188). Both tables are closed: read only through the doors named here. REDATING §3.5.
 

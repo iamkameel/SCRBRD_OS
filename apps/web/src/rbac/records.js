@@ -77,6 +77,8 @@ function maskMap(resource) {
   // masking `born` while Postgres carried on doing it.
   for (const [cap, cols] of Object.entries(table ? maskedColumns(table) : {}))
     for (const col of cols) out[col] = cap;
+  // The mock rows carry an age beside the date, and it is masked with it.
+  if (out.born) out.age = out.born;
   // The mock data uses camelCase where the table uses lowercase.
   if (out.houseatschool) out.houseAtSchool = out.houseatschool;
   return out;

@@ -4,7 +4,7 @@ import { roleColor, roleText, roleWord } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { ROLES } from "../design/roles.js";
 import { D, T, inkOn, px } from "../design/tokens.js";
-import { fitnessColor, humanDob, humanDay } from "../lib/format.js";
+import { ageGroupWords, fitnessColor, humanDob, humanDay } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { filterRecord } from "../rbac/records.js";
@@ -158,7 +158,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
       const about = {
         note: p.bio || null,
         rows: /** @type {[string, any][]} */ ([
-          ["Plays as", roleWord(p.role)], ["Bats", p.battingPos ? `No. ${p.battingPos}` : null], ["Born", p.born ? humanDob(p.born) : null],
+          ["Plays as", roleWord(p.role)], ["Bats", p.battingPos ? `No. ${p.battingPos}` : null], ["Born", p.born ? humanDob(p.born) : null], ["Age group", p.born ? null : ageGroupWords(p.ageGroup)],
           ["Height", p.height], ["Weight", p.weight], ["Height and weight", covered ? <CoveredField from={CAREER.players}/> : null],
           ["Home town", p.hometown], ["School house", p.houseAtSchool],
         ]).filter(([, v]) => v),
@@ -257,7 +257,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                       the same fields, each only where his read carries it. */}
                   {p.bio&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5,marginBottom:"6px"}}>{p.bio}</div>}
                   {[
-                    ...(p.born?[["Born", humanDob(p.born)]]:[]),
+                    ...(p.born?[["Born", humanDob(p.born)]]:ageGroupWords(p.ageGroup)?[["Age group", ageGroupWords(p.ageGroup)]]:[]),
                     ...(p.height?[["Height", p.height]]:[]),
                     ...(p.weight?[["Weight", p.weight]]:[]),
                     // Kept shut by the second sign-in step: said once, for the two together.

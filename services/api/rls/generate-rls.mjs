@@ -966,11 +966,23 @@ export const REANCHOR_FILE = "39_match_anchor_helpers.sql";
  * subqueries they were, whatever tables.mjs says today.
  * @param {string} table @param {TableDef} def @returns {TableDef}
  */
-const asShippedIn09 = (table, def) => withoutLaterMasks(table, REANCHORED_IN_39.includes(table)
+const asShippedIn09 = (table, def) => bornAnySide(table, withoutLaterMasks(table, REANCHORED_IN_39.includes(table)
   ? { ...def, anchors: { ...def.anchors,
       school: `(SELECT m.school_id FROM match m WHERE m.id = ${table}.match_id)`,
       team:   `(SELECT m.team_code FROM match m WHERE m.id = ${table}.match_id)` } }
-  : def);
+  : def));
+
+/**
+ * db/09 shipped a boy's date of birth to every coach at his school. Since
+ * db/260 it is his own side's (Kameel, 30 Dec 2026), as tables.mjs says, and
+ * db/09 is still emitted as it shipped. Never retires.
+ * @param {string} table @param {TableDef} def @returns {TableDef}
+ */
+function bornAnySide(table, def) {
+  if (table !== "player") return def;
+  const { "player.age.read": born, ...masked } = def.masked ?? {};
+  return { ...def, masked, maskedAnyTeam: { "player.age.read": born } };
+}
 
 /**
  * Fixture-anchored tables whose anchor follows the row's SIDE since a later
@@ -1036,7 +1048,8 @@ export function sidedPolicies(file) {
  * @type {Readonly<Record<string, { file: string, masked: Record<string, string[]> }>>}
  */
 export const MASKED_SINCE_09 = Object.freeze({
-  player: { file: "58_player_fitness_masked.sql", masked: { "medical.status.read": ["fitness"] } },
+  // db/58 masked it; db/260 is the file that rebuilds the view now.
+  player: { file: "260_birth_dates_own_side.sql", masked: { "medical.status.read": ["fitness"] } },
   // GA-I19 (db/111): the injury row's four new sensitive columns, each on the
   // tier D3 places it. db/111 rebuilds injury_masked with db/09's five and
   // these, so a column the table gains never reaches a reader unmasked.
@@ -1216,10 +1229,8 @@ function tablePolicies() {
  *   masked        — anchored to the row's own team. A coach unmasks their
  *                   own squad and nothing else.
  *   maskedAnyTeam — the team dimension does not apply. Anyone holding the
- *                   capability anywhere in the school reads it, which is
- *                   what a school-wide roster needs: every coach can see
- *                   how old a boy is, and only his own coach can see his
- *                   home address.
+ *                   capability anywhere in the school reads it. (How db/09
+ *                   shipped a boy's date of birth; his own side's since db/260.)
  *
  * Exported for rls.test.mjs, which holds a hand-written rebuild of a view
  * (MASKED_SINCE_09) to the table's current list, verbatim.

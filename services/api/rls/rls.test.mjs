@@ -439,11 +439,15 @@ ok("guardian details are gated by player.pii.read",
    /\('guardian', 'player\.pii\.read', /.test(SQL));
 
 // The two mask groups, and the difference between them. A column in
-// `maskedAnyTeam` is evaluated with the team dimension switched off, which is
-// what lets every coach at the school read an age while only a boy's own coach
-// reads his address. Getting these two the wrong way round is invisible in the
-// generated SQL unless something checks.
-ok("age is masked against ANY team — the roster tier",
+// `maskedAnyTeam` is evaluated with the team dimension switched off. db/09
+// shipped a boy's date of birth that way, to every coach at his school; it is
+// his own side's since db/260 (Kameel, 30 Dec 2026), which D2 above holds to
+// the file that rebuilds the view. Getting the two the wrong way round is
+// invisible in the generated SQL unless something checks.
+ok("a date of birth is his own side's as it runs, and no column of a boy is left to any side",
+   maskPairs("player", TABLES.player).includes("('born', 'player.age.read', 'player.team_code')")
+   && !/\*/.test(maskPairs("player", TABLES.player)));
+ok("...and db/09 is still emitted with it against ANY team, as it shipped",
    /\('born', 'player\.age\.read', '''\*''::text'\)/.test(SQL));
 ok("a home address is masked against the row's OWN team",
    /\('address', 'player\.pii\.read', 'player\.team_code'\)/.test(SQL));

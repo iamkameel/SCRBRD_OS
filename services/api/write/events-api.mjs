@@ -1500,8 +1500,10 @@ export function whyNot(e) {
   if (e.constraint === "player_joined") return "joined";
   if (/: not registered to play/.test(said)) return "terms";
   if (/: no date of birth on record/.test(said)) return "no_birthday";
-  // From 2027 "was 14 on 31 December 2026, so he is U15 and cannot play U14A" (db/240); a 2026 sheet keeps db/08's words.
-  if (/ on (?:31 December \d{4}, so he(?: is U\d+ and)?|1 January and) cannot play /.test(said)) return "too_old";
+  // "is U15 for 2027 and cannot play U14A", and of a 2026 sheet "is too old to play U14A in 2026" (db/260); the second
+  // line is what a database without db/260 says.
+  if (/ is (?:(?:U\d+|over U19) for \d{4} and cannot play|too old to play) /.test(said)
+      || / on (?:31 December \d{4}, so he(?: is U\d+ and)?|1 January and) cannot play /.test(said)) return "too_old";
   return "other";
 }
 
@@ -1522,7 +1524,7 @@ export function whyNot(e) {
  * of six.
  *
  * The trigger's own message is returned verbatim. It names the boy and the
- * reason — "is 14 on 1 January and cannot play U13A: the limit is 13" — and a
+ * reason — "is U14 for 2027 and cannot play U13A", his group and never an age — and a
  * coach who is told only "invalid" has to guess which of eleven names is the
  * problem.
  * @param {RouteDeps} deps @returns {Record<string, IdHandler>}  /matches/:id/squad

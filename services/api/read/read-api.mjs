@@ -496,7 +496,9 @@ export const READ_QUERIES = {
     // The roster read. Every coach at the school sees every child in outline;
     // what they see OF each one is decided per column, per row, by the masking
     // view — a coach unmasks their own squad and reads a name, a side and an
-    // age for everybody else.
+    // age group for everybody else: a date of birth is his own side's (Kameel,
+    // 30 Dec 2026; db/260). age_group is that group for this year, 15 for U15
+    // and 20 for over U19, from player_age_groups().
     //
     // address, guardian and id_number are selected DELIBERATELY. They were
     // omitted, which meant an assertion that "a coach cannot read a home
@@ -511,7 +513,7 @@ export const READ_QUERIES = {
     // the caller is of each boy. id_number is what is still in the plain column.
     text: `select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
-                  pm.born, pm.hometown, pm.height, pm.weight,           -- masked per role
+                  pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,           -- masked per role
                   pm.address, pm.guardian,                           -- masked per role
                   case when n.kind is null then pm.id_number when n.shown is not null then n.shown || '0000000' end as id_number,
                   coalesce(n.kind, case when pm.id_number is not null then 'sa_id' end) as id_kind,
@@ -520,6 +522,7 @@ export const READ_QUERIES = {
              from player_masked pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
+             left join player_age_groups() ag on ag.player_id = pm.id
             order by pm.full_name`,
   },
   injuries: {
@@ -4268,7 +4271,7 @@ export const READ_QUERIES = {
             order by current_team, full_name`,
   },
 
-  /** A boy on the sheet of a coming fixture he is too old for (db/240): a person takes him off. The same readers. */
+  /** A boy on the sheet of a coming fixture he is too old for (db/240), and his group (db/260): a person takes him off. The same readers, and whoever picks that side. */
   over_age_sheets: {
     text: `select match_id, player_id, school_id, full_name, team_code, opponent, starts_at, own_group
              from squad_over_age

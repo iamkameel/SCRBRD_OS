@@ -402,7 +402,7 @@ try {
   await afterReads(d.page, 1200);
   const refused = await inner(d.page, `pick-note-${boy.old}`);
   ok("the screen is still open", await tid(d.page, "pick-side").count() === 1);
-  ok("the trigger's own words are beside him", /Verify Pick Old (is \d+ on 1 January and cannot play U14A: the limit is 14|was \d+ on 31 December \d{4}, so he (is U\d+ and )?cannot play U14A)/.test(refused), refused);
+  ok("the trigger's own words are beside him", /Verify Pick Old is (too old to play U14A in 2026|(U\d+|over U19) for \d{4} and cannot play U14A)/.test(refused), refused);
   ok("...and no other boy carries it", await d.page.locator('[data-testid^="pick-note-"]').count() === 1);
   ok("...and the foot says nothing was saved", /Nothing was saved/.test(await inner(d.page, "pick-side-said")));
   ok("one request was made, and it was refused", d.posts.length === 1);
@@ -481,7 +481,7 @@ try {
   // not name it, is a bare 403 and never the trigger's sentence with his name.
   for (const [who, tok] of [["the other coach", other], ["the parent", mum]]) {
     const probe = await call(`/api/matches/${M}/squad`, { method: "POST", token: tok, body: { side: "home", players: [{ playerId: boy.old, battingNo: 1 }] } });
-    ok(`${who}'s post of the too-old boy is a 403 that names nobody`, probe.status === 403 && !/Verify Pick Old|on 1 January|on 31 December/.test(JSON.stringify(probe)), JSON.stringify(probe));
+    ok(`${who}'s post of the too-old boy is a 403 that names nobody`, probe.status === 403 && !/Verify Pick Old|on 1 January|on 31 December|too old|is U\d+/.test(JSON.stringify(probe)), JSON.stringify(probe));
   }
   const signedOut = await call(`/api/matches/${M}/squad`, { method: "POST", body: { side: "home", players: lineup } });
   ok("signed out, it is a 401", signedOut.status === 401, JSON.stringify(signedOut));
@@ -634,7 +634,7 @@ try {
   await tid(u.page, "pick-side-save").click();
   await afterReads(u.page, 1200);
   const refused8 = await inner(u.page, `pick-note-${ELDER}`);
-  ok("the trigger's own words are beside him", /Verify Up Elder (is \d+ on 1 January and cannot play U14A: the limit is 14|was \d+ on 31 December \d{4}, so he (is U\d+ and )?cannot play U14A)/.test(refused8), refused8);
+  ok("the trigger's own words are beside him", /Verify Up Elder is (too old to play U14A in 2026|(U\d+|over U19) for \d{4} and cannot play U14A)/.test(refused8), refused8);
   ok("...nobody else carries a note, the screen stays open, one request was made", await u.page.locator('[data-testid^="pick-note-"]').count() === 1 && await tid(u.page, "pick-side").count() === 1 && u.posts.length === 1);
   ok("...and the foot says nothing was saved", /Nothing was saved/.test(await inner(u.page, "pick-side-said")));
   ok("nothing was saved or withdrawn: the side stands row for row", JSON.stringify(await side(M2)) === JSON.stringify(before8)
