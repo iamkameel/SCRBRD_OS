@@ -278,8 +278,8 @@ try {
   await shot(vera2.page, "11-another-match-320");
   const [{ player_id: BOY }] = await q("select player_id from match_squad where match_id = $1 limit 1", [LIVE]).then((r) => r.length ? r : q("select id as player_id from player where school_id = $1 and team_code = '1XI' limit 1", [HIL]));
   const balls = (await q("select count(*)::int as n from ball_event where match_id = $1", [LIVE]))[0].n;
-  const claim = await call(`/api/matches/${LIVE}/session/claim`, veraTok, {});
-  ok("the server refuses her the pen", claim.status === 403 || claim.body?.ok === false, JSON.stringify(claim));
+  const pen = await call(`/api/matches/${LIVE}/session/claim`, veraTok, {});
+  ok("the server refuses her the pen", pen.status === 403 || pen.body?.ok === false, JSON.stringify(pen));
   const report = await call(`/api/players/${BOY}/discipline`, veraTok, { matchId: LIVE, body: "Not hers to say" });
   ok("...a report on a boy there", report.status === 403, JSON.stringify(report));
   const yes = await call(`/api/matches/${LIVE}/confirm`, veraTok, {});
