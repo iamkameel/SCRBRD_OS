@@ -13,6 +13,7 @@ import { holdsAsHeld } from "../lib/held.js";
 import { requestFix } from "../lib/fixNote.js";
 import { personaOf, useNav } from "../lib/features.js";
 import { ownRecordId } from "../lib/family.js";
+import { noticeKindWord, urgentWord } from "../lib/words.js";
 import { byDay, followSubject, schoolNames, schoolOf, subjectLink, timeWords } from "../lib/noticeList.js";
 import { DayHeading, ReportButton, SchoolLine, SubjectLink, UnreadDot, UnreadWord } from "./noticeParts.jsx";
 
@@ -210,10 +211,10 @@ function NotificationsView({ role, onNav = null }) {
                   {isOpen && sentence && <p data-testid="notice-sentence" style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,margin:0}}>{sentence}</p>}
                   {onNav && link && <SubjectLink link={link} onFollow={() => followSubject(link, onNav)}/>}
                   {/* A pupil reads a notice's own sentence; its priority and kind are not drawn as chips (redesign slice 16a). */}
-                  {persona !== "pupil" && (
+                  {persona !== "pupil" && (urgentWord(n) || noticeKindWord(n.type)) && (
                     <div style={{display:"flex",gap:"5px",marginTop:"6px",alignItems:"center",flexWrap:"wrap"}}>
-                      <Badge color={uc(n.urgency)}>{n.urgency}</Badge>
-                      <Badge color={D.textMuted}>{n.type}</Badge>
+                      {urgentWord(n) && <Badge color={D.rose}>{urgentWord(n)}</Badge>}
+                      {noticeKindWord(n.type) && <Badge color={D.textMuted}>{noticeKindWord(n.type)}</Badge>}
                     </div>
                   )}
                   {/* Report (D11): a quiet text button at the notice's foot, one tap. */}

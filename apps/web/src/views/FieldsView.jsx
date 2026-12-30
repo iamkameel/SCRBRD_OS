@@ -24,6 +24,8 @@ import { GroundStripsCard } from "./grounds/strips.jsx";   // the strips of the 
 import { GroundRoutineCard } from "./grounds/routine.jsx";   // the ground staff's own routine, and what stops the work (db/247)
 import { GroundLogCard } from "./grounds/logcard.jsx";   // what the ground staff did, when and by whom (db/231)
 import { KeepOffLine } from "../ui/groundWordLine.jsx";
+import { SURFACES } from "../lib/groundStrips.js";
+import { plainCode } from "../lib/words.js";
 
 // The cracks on a strip's drawing are decoration, fixed by the strip's number:
 // the same strip draws the same cracks every time. They used to be
@@ -364,7 +366,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
                     <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>PITCH SUMMARY</div>
                     {strips.map((p,i)=>(
                       <div key={i} style={{padding:"7px 0",borderBottom:`1px solid ${D.border}`,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-                        <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Strip {p.num} — {p.surface}</span>
+                        <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Strip {p.num} — {SURFACES.find((s)=>s.value===p.surface)?.word ?? plainCode(p.surface)}</span>
                         <Badge color={condC(p.condition)}>{p.condition}</Badge>
                       </div>
                     ))}

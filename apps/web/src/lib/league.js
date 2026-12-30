@@ -30,9 +30,7 @@ export const LEAGUE_FORMATS = [
 
 /** The competition sheet's kinds: comp_type's closed list (db/127), each with its words. */
 export const COMP_TYPES = [
-  { value: COMP_TYPE.LEAGUE, label: "League" },
-  { value: COMP_TYPE.KNOCKOUT, label: "Knockout cup" },
-  { value: COMP_TYPE.FESTIVAL, label: "Festival" },
+  ...[COMP_TYPE.LEAGUE, COMP_TYPE.KNOCKOUT, COMP_TYPE.FESTIVAL].map((value) => ({ value, label: competitionWord(value) })),
 ];
 
 export const LEVELS = [
@@ -178,6 +176,7 @@ export function leagueSetupState({ entrants, sets }) {
 // does not carry this whole module into every visitor's first download
 // (29 Oct, the entry trim: ~11 KB).
 import { invitationsWaiting, invitationsWords } from "./invitationCount.js";
+import { competitionWord } from "./words.js";
 export { invitationsWaiting, invitationsWords };
 
 // ── Checklist rows (wizard, step 3) ───────────────────────────────

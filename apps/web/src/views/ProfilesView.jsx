@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState, useEffect } from "react";
-import { roleColor } from "../lib/playingRole.js";
+import { roleColor, roleText } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { ROLES } from "../design/roles.js";
 import { D, T, inkOn, px, textOn, themed } from "../design/tokens.js";
@@ -30,6 +30,8 @@ import { staffDutyWord } from "../lib/personProfile.js";
 import { useMedia } from "../ui/useMedia.js";
 import { CantSeePage } from "../ui/cantSee.jsx";
 import { teamsOf } from "../lib/teamContext.js";
+import { phaseWord } from "../lib/injury.js";
+import { plainCode } from "../lib/words.js";
 
 // ══════════════════════════════════════════════════════
 //  SETTINGS / RBAC VIEW
@@ -258,7 +260,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                   {inj&&(
                     <div style={{marginTop:"10px",padding:"8px 10px",background:D.rose+"0a",borderRadius:D.sm,border:`1px solid ${D.rose}22`}}>
                       <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.roseText,letterSpacing:"0.08em",marginBottom:"3px"}}>CURRENT INJURY</div>
-                      <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{isCovered(injuriesRead, "medical.nature.read") ? <CoveredField from={injuriesRead}/> : <>{inj.type} · {inj.phase}</>}</div>
+                      <div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{isCovered(injuriesRead, "medical.nature.read") ? <CoveredField from={injuriesRead}/> : <>{inj.type} · {phaseWord(inj.phase) ?? plainCode(inj.phase)}</>}</div>
                       <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>RTW: {inj.rtw}</div>
                     </div>
                   )}
@@ -583,7 +585,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                             </div>
                             <div style={{minWidth:0}}>
                               <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:selId===p.id?600:400,color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</div>
-                              <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{p.role}{p.cap?` · ${p.cap.toUpperCase()}`:""}</div>
+                              <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{[roleText(p.role),p.cap?.toUpperCase()].filter(Boolean).join(" · ")}</div>
                             </div>
                           </div>
                         </button>

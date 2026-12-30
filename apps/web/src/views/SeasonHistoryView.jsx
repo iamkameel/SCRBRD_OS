@@ -7,6 +7,7 @@ import { Badge, Card, EmptyState, StatusDot } from "../ui/primitives.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { SRC_ENTERED, SRC_RESULTS, seasonWindow } from "../lib/sourceWords.js";
 import { sidesLine } from "../lib/matchCentre.js";
+import { competitionWord } from "../lib/words.js";
 
 /**
  * The Season History Archive — up11.
@@ -149,7 +150,7 @@ function SeasonCompetition({ comp, role, season }) {
       <div style={{ padding: "12px 16px", borderBottom: ladder.length ? `1px solid ${D.border}` : "none", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontFamily: D.head, fontSize: "13px", fontWeight: 700, color: D.textPrimary }}>{comp.name}</div>
-          <div style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>{comp.type} · {comp.format} · {comp.ageGroup}</div>
+          <div style={{ fontFamily: D.mono, fontSize: "12px", color: D.textMuted, marginTop: "2px" }}>{competitionWord(comp.type)} · {comp.format} · {comp.ageGroup}</div>
           {ladder.length > 0 && (
             <div style={{ marginTop: "6px" }}>
               <SourceLine testid={`source-line-season-ladder-${comp.id}`}

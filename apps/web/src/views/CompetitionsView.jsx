@@ -16,6 +16,7 @@ import { heldRoles } from "../lib/features.js";
 import { ALL_SEASONS, rankingMethod, showsRankings } from "../lib/seasonAwards.js";
 import { sidesLine } from "../lib/matchCentre.js";
 import { onCompetitionAsked, takeCompetition } from "../lib/competitionNav.js";
+import { competitionWord } from "../lib/words.js";
 
 // The league wizard (SCRBRD-127) and the fixture planner (SCRBRD-123) are opened
 // from here and are the largest screens in this view, so they load when first
@@ -123,7 +124,7 @@ function CompetitionsView({ role, homeBar = null }) {
             background:comp?.id===c.id?D.amber+"14":"transparent",cursor:"pointer",textAlign:"left",
           }}>
             <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:comp?.id===c.id?600:400,color:comp?.id===c.id?D.textPrimary:D.textSecondary}}>{c.name}</div>
-            <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px",textTransform:"uppercase"}}>{c.type} · {c.format} · {c.ageGroup}</div>
+            <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted,marginTop:"2px",textTransform:"uppercase"}}>{competitionWord(c.type)} · {c.format} · {c.ageGroup}</div>
           </button>
         ))}
       </div>
@@ -139,7 +140,7 @@ function CompetitionsView({ role, homeBar = null }) {
                   </div>
                 </div>
                 <Badge color={comp.active?D.emerald:D.textMuted}>{comp.active?"Active":"Inactive"}</Badge>
-                <Badge color={D.sky}>{comp.type}</Badge>
+                <Badge color={D.sky}>{competitionWord(comp.type)}</Badge>
               </div>
               {comp.live&&(showFinish||canPlan)&&(
                 <div style={{padding:"12px 16px",borderBottom:`1px solid ${D.border}`,display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>

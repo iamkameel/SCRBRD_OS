@@ -10,6 +10,7 @@ import { Icon, isIcon } from "../ui/icons.jsx";
 import { observedStamp } from "../lib/weatherStamp.js";
 import { humanDob } from "../lib/format.js";
 import { rowRate } from "../lib/compare.js";
+import { roleText } from "../lib/playingRole.js";
 
 // ══════════════════════════════════════════════════════
 //  MATCH CENTRE VIEW
@@ -185,7 +186,7 @@ function PlayerProfileModal({ player, role, skills = {}, onClose, onFullProfile 
           </div>
           <div style={{display:"flex",gap:"5px",flexWrap:"wrap",marginTop:"4px"}}>
             <Pill color={D.indigo}>{player.team}</Pill>
-            <Pill color={D.violet}>{player.role}</Pill>
+            {player.role&&<Pill color={D.violet}>{roleText(player.role)}</Pill>}
             {player.age&&<Pill color={D.textMuted}>{player.age} yrs</Pill>}
             {/* His fitness is his health (K3): only for a role reading the injury status tier. */}
             {player.fitness&&holdsCapability(role,"medical.status.read")&&<Pill color={player.fitness==="fit"?D.emerald:D.rose}>{player.fitness}</Pill>}

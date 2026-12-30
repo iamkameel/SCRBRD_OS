@@ -21,6 +21,8 @@ import { resultsBySeason, resultsTotal, sessionsLedBy, sessionMix, hoursWords, w
 import { Avatar, Badge, Card, ReadState } from "../../ui/primitives.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { Section, Plain, Figure, FigureGrid, ResultRing, Bars, Hero, initialsFrom, useReadIf } from "./parts.jsx";
+import { roleText } from "../../lib/playingRole.js";
+import { sessionTypeWord } from "../../lib/words.js";
 
 const NEXT_SIDE = "1XI";
 
@@ -105,7 +107,7 @@ export default function CoachProfile({ c, players, training, seesFitness, onOpen
             <div style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)", gap: "12px" }}>
               <Card sx={{ padding: "14px" }}>
                 <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "10px" }}>{led.length} {led.length === 1 ? "session" : "sessions"} · {hoursWords(minutes)}, by type</div>
-                <Bars testId="coach-session-mix" color={D.violet} items={mix.map((m) => ({ key: m.type, label: m.type.replace(/-/g, " "), value: m.n, note: `${m.n} · ${hoursWords(m.minutes)}` }))}/>
+                <Bars testId="coach-session-mix" color={D.violet} items={mix.map((m) => ({ key: m.type, label: sessionTypeWord(m.type), value: m.n, note: `${m.n} · ${hoursWords(m.minutes)}` }))}/>
               </Card>
               <Card sx={{ padding: "14px" }}>
                 <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted, marginBottom: "8px" }}>Most recent</div>
@@ -122,7 +124,7 @@ export default function CoachProfile({ c, players, training, seesFitness, onOpen
 
         <Section title={`The ${side ?? "side"} now`} icon="users" testId="coach-squad">
           {!squad.length ? <Plain>No player of the {side ?? "side"} is one you can open.</Plain>
-            : <PlayerChips players={squad.map((p) => ({ id: p.id, name: p.name, sub: p.role, dot: seesFitness ? fitnessColor(p.fitness) : null }))} onOpen={onOpenPlayer}/>}
+            : <PlayerChips players={squad.map((p) => ({ id: p.id, name: p.name, sub: roleText(p.role), dot: seesFitness ? fitnessColor(p.fitness) : null }))} onOpen={onOpenPlayer}/>}
         </Section>
 
         {Array.isArray(c.coachingCareer) && c.coachingCareer.length > 0 && (
