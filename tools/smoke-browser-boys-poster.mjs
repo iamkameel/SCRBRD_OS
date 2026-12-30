@@ -368,7 +368,13 @@ try {
     ok("she is asked about her own two, and nobody else's", asked.length === 2 && asked.some((t) => t.includes(`Somebody signed in as ${PASS.a} at Hilton College`) && t.includes("Is this him?")) && asked.some((t) => t.includes(PASS.b)) && !/Charlie|Echo|Delta|Posterboy/.test(asked.join()), asked.join(" // "));
     await look(m, '[data-testid="family-home"]', "4-mother-asked");
     const before = signedIn(A);
+    // He is writing to the safeguarding officers when the second yes comes: his words are never taken from under him.
+    ok("he opens the form to raise a concern", await click(A.page, "pupil-raise") && await wait(A.page, "sg-account"));
+    await tid(A.page, "sg-account").fill("Walk words, half written");
     ok("she says yes, and reads that it is open", await ask.filter({ hasText: PASS.a }).getByTestId("signin-ask-yes").click().then(() => wait(m.page, "signin-ask-done")) && /own page is open on his phone/.test(await tid(m.page, "signin-ask-said").innerText()), await text(m.page));
+    await A.page.waitForTimeout(24000);
+    ok("what he is writing is still there", (await tid(A.page, "sg-account").inputValue().catch(() => "gone")) === "Walk words, half written");
+    await A.page.getByRole("button", { name: "Cancel" }).click(); await wait(A.page, "pupil-basic");
     ok("the second yes opens his page on the phone in his hand", await hisOwn(A), await text(A.page));
     await afterReads(A.page, 1500);
     ok("...with no second sign-in, and it is his", signedIn(A) === before && before === 1 && /Alpha/.test(await text(A.page)), `${before} ${signedIn(A)} ${await text(A.page)}`);

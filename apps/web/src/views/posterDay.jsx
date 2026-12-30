@@ -40,7 +40,8 @@ export function PosterDay({ schoolId, schoolName, team, posters, isOffice, paren
   const [which, setWhich] = useState(/** @type {"today" | "tomorrow" | "other"} */ ("today"));
   const [other, setOther] = useState("");
   const [busy, setBusy] = useState(false), [said, setSaid] = useState("");
-  const [openId, setOpenId] = useState(/** @type {string | null} */ (null)), [ask, setAsk] = useState(/** @type {string | null} */ (null));
+  const [openId, setOpenId] = useState(/** @type {string | null} */ (null));
+  const [ask, setAsk] = useState(/** @type {string | null} */ (null));
   const back = useRef(/** @type {string | null} */ (null));
   const day = which === "today" ? today : which === "tomorrow" ? addDays(today, 1) : other;
   const shown = posters.find((p) => p.id === openId && p.token) ?? null;
