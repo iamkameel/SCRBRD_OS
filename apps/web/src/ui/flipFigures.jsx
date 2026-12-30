@@ -1,7 +1,8 @@
 /**
  * A FIGURE ON FLAPS: the scoreboard's own tiles, as the logo is (ui/flipBoard.js), with figures cut in the same shape as
  * its letters. They stand blank until the figure is known, turn over to it once, and are then still: under "reduce
- * motion", and wherever `turn` is false, they are simply there. A screen reader hears the figure and none of the turning.
+ * motion", and wherever `turn` is false, they are simply there. They stand in the middle of what holds them, however many
+ * there are, so the middle never moves while they turn (Kameel, 30 Dec 2026). A screen reader hears the figure and none of the turning.
  */
 import { useId } from "react";
 import { FLIP_CSS, FLIP_MS } from "./flipBoard.js";
@@ -33,7 +34,7 @@ export function FlipFigures({ value, ink, turn = true, tile = 80, blanks = 3 }) 
   const figures = value == null ? Array.from({ length: blanks }, () => "") : [...String(value)];
   const { turn: ms, gap } = FLIP_MS, n = figures.length;
   return (
-    <span aria-hidden="true" data-testid="flip-figures" data-turn={turn && value != null ? "true" : "false"} style={{ display: "block", maxWidth: `${n * tile}px` }}>
+    <span aria-hidden="true" data-testid="flip-figures" data-turn={turn && value != null ? "true" : "false"} style={{ display: "block", maxWidth: `${n * tile}px`, margin: "0 auto" }}>
       <style>{FLIP_CSS}</style>
       <svg width="0" height="0" style={{ position: "absolute" }}><defs>
         <linearGradient id={`${id}-face`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f1f1f"/><stop offset=".5" stopColor="#303030"/><stop offset=".505" stopColor="#383836"/><stop offset="1" stopColor="#2c2c2a"/></linearGradient>

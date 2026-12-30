@@ -28,7 +28,8 @@ function Fig({ k, v, ink, testid, words = false, held = undefined }) {
 }
 const Rate = ({ r, k, ink, testid, say = undefined }) => <Fig k={say ?? r?.label ?? k} ink={ink} testid={testid} v={!r ? null : r.why ?? r.text} words={!!r && !!(r.held || r.why)} held={r?.held ? "true" : "false"}/>;
 
-const row = () => ({ margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.md });
+/** Even columns, as many as there are figures: the middle one of three stands on the flaps' own centre line, and two stand either side of it. */
+const row = () => ({ margin: 0, display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)", gap: T.space.md, textAlign: /** @type {const} */ ("center") });
 /** "4 fifties": the number for a test to read, then its noun. */
 const Said = ({ n, one, many, testid }) => <span style={{ whiteSpace: "nowrap" }}><span data-testid={testid}>{n ?? "…"}</span> {n === 1 ? one : many}</span>;
 
@@ -81,13 +82,13 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
       <div>
         <span data-testid={bat ? "passport-runs" : "passport-wickets"} className="sr-only">{big ?? ""}</span>
         {(big != null || !good) && !(!good && said.state !== "loading") && <FlipFigures value={big} ink={INK[leads]} turn={turn} blanks={4}/>}
-        <p style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 500, color: T.board.figure, margin: `${T.space.sm} 0 0`, textWrap: "balance" }}>
+        <p style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 500, color: T.board.figure, margin: `${T.space.sm} 0 0`, textAlign: "center", textWrap: "balance" }}>
           {bat ? (big === 1 ? "run" : "runs") : big === 1 ? "wicket" : "wickets"} in <span data-testid="profile-innings">{innings ?? "…"}</span> innings{since && <> <span data-testid="profile-since">{since}</span></>}
         </p>
       </div>
       {!bat ? [withBall, withBat, withHands] : keeper ? [withBat, withHands, withBall] : [withBat, withBall, withHands]}
       <div style={{ ...T.role.body, lineHeight: 1.55, color: T.board.dim, borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
-        <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: "0 14px", color: T.board.figure }}>
+        <p style={{ margin: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0 14px", color: T.board.figure }}>
           {!blocked && board.matches > 0 && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}
           {!blocked && board.fifties > 0 && <Said n={board.fifties} one="fifty" many="fifties" testid="profile-fifties"/>}
           {!blocked && board.hundreds > 0 && <Said n={board.hundreds} one="hundred" many="hundreds" testid="profile-hundreds"/>}
@@ -95,7 +96,7 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
         </p>
         {(career || cap) && (
           <details style={{ fontSize: "14px" }}>
-            <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `0 0 -${T.space.md}`, display: "flex", alignItems: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
+            <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `0 0 -${T.space.md}`, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
             <p style={{ margin: `${T.space.sm} 0 0` }}>
               {career && <span data-testid="passport-basis">{basisWords(career)}</span>}{career && cap && " "}
               {board.matches > 0 && <span data-testid="profile-matches-basis">Matches are every one {self ? "you were" : "he was"} on the team sheet for or {self ? "are" : "is"} in the scorer&apos;s book of, for any side, whether {self ? "you" : "he"} batted, bowled or neither. </span>}

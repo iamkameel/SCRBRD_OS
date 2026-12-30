@@ -39,15 +39,15 @@ export function QuickBoard({ id, role }) {
   const figs = [{ k: "Runs", v: c.runs, words: false }, { k: "Wickets", v: c.wkts, words: false }, { k: "Innings", v: c.innings, words: false }, rate("avg"), rate("sr"), ...(c.ballsBowled > 0 ? [rate("econ")] : [])];
   return (
     <section aria-label="Career figures" data-testid="quick-board" style={{ background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.lg, padding: T.space.lg, display: "grid", gap: T.space.md }}>
-      <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: T.space.md }}>
+      <dl style={{ margin: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: T.space.md, textAlign: "center" }}>
         {figs.map((f) => (
-          <div key={f.k} style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }}>
+          <div key={f.k} style={{ display: "grid", gap: "2px", width: `calc((100% - 2 * ${T.space.md}) / 3)`, minWidth: 0, alignContent: "start" }}>
             <dd style={{ ...(f.words ? { ...T.role.body, fontSize: "14px", color: T.board.dim } : { ...T.role.figure.md, fontSize: "24px", color: T.board.figure }), margin: 0, order: 1 }}>{f.v}</dd>
             <dt style={{ ...T.role.label, color: T.board.dim, order: 2, overflowWrap: "anywhere" }}>{f.k}</dt>
           </div>
         ))}
       </dl>
-      <p style={{ ...T.role.body, fontSize: "14px", color: T.board.dim, margin: 0 }}>{basisWords(c)}</p>
+      <p style={{ ...T.role.body, fontSize: "14px", color: T.board.dim, margin: 0, textAlign: "center" }}>{basisWords(c)}</p>
     </section>
   );
 }

@@ -61,7 +61,7 @@ export default function BoyPage({ player: p, role, skills, skillsRead, mayReadSk
     </>
   );
   return (
-    <article data-testid="player-page" data-form="page" aria-label={p.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, width: "100%", maxWidth: "720px", minWidth: 0 }}>
+    <article data-testid="player-page" data-form="page" aria-label={p.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, width: "100%", maxWidth: "720px", minWidth: 0, margin: "0 auto" }}>
       <CareerPage boy={p} role={role} captain={p.cap === "c" ? "Captain" : p.cap ? "Vice-captain" : null} onOpenMatch={onOpenMatch} now={now}
         skills={mayReadSkills ? <Card testid="player-page-skills" label={groups.length ? "Each skill" : undefined}><SkillScores groups={groups} said={said} onRetry={onRetrySkills}/></Card> : null}
         more={[["about", "About him", "About him", kept]]}/>

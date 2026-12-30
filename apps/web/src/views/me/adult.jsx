@@ -29,7 +29,7 @@ const count = (/** @type {number} */ n, /** @type {string} */ one, /** @type {st
 function Figures({ of, testid, label }) {
   return (
     <dl data-testid={testid} aria-label={label} style={{ margin: 0, background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.lg, padding: T.space.lg,
-      display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(76px, 1fr))", gap: T.space.md }}>
+      display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(76px, 1fr))", gap: T.space.md, textAlign: "center" }}>
       {of.map(([k, v]) => (
         <div key={k} style={{ display: "grid", gap: "2px", minWidth: 0 }}>
           <dd data-figure={k} style={{ ...T.role.figure.lg, color: T.board.figure, margin: 0, order: 1 }}>{v}</dd>

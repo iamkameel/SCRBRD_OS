@@ -301,6 +301,28 @@ try {
     await shot(page, "player-whole-page-390-dark");
     await ctx.close();
   }
+  group("The flaps stand in the middle of the board, one figure or five, still or turning");
+  for (const [runs, width] of [[7, 390], [26, 390], [283, 390], [1021, 390], [12345, 390], [283, 320], [12345, 320], [1021, 360], [7, 1366], [1021, 1366]]) {
+    const { ctx, page } = await open(width, "/app/me", "dark");
+    await ctx.route(/\/api\/read\/career\?/, async (r) => { const a = await r.fetch(), b = await a.json(); for (const x of b.rows ?? []) x.runs = runs; await r.fulfill({ response: a, json: b }); });
+    // The furthest the middle of the flaps has been from the middle of the board, on every frame from the first they are drawn.
+    await page.evaluate(() => { const w = /** @type {any} */ (window); w.__off = 0; w.__seen = 0; const mid = (/** @type {Element} */ e) => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; };
+      const look = () => { const f = document.querySelector('[data-testid="flip-figures"]'), b = document.querySelector('[data-testid="passport-board"]'); if (f && b) { w.__seen++; w.__off = Math.max(w.__off, Math.abs(mid(f) - mid(b))); } requestAnimationFrame(look); }; look(); });
+    await signIn(page, "pillay@example.invalid");
+    await page.locator('[data-testid="flip-figures"] .fb-1').nth(String(runs).length - 1).waitFor({ timeout: 25000 }).catch(() => {});
+    await page.waitForFunction((n) => document.querySelectorAll('[data-testid="flip-figures"] .fb-1').length === n && document.querySelector('[data-testid="passport-runs"]')?.textContent !== "", String(runs).length, { timeout: 25000 }).catch(() => {});
+    await afterReads(page, 1800);
+    const at = await page.evaluate(() => { const box = (/** @type {Element | null} */ e) => { const b = e?.getBoundingClientRect(); return b ? { x: b.left + b.width / 2, l: b.left, r: b.right } : null; };
+      const board = document.querySelector('[data-testid="passport-board"]'), row = board?.querySelector('[data-testid="passport-with-bat"]'), line = board?.querySelector("p"), words = document.createRange(); if (line) words.selectNodeContents(line);
+      return { board: box(board), page: box(board?.closest('[data-testid="pupil-me"]') ?? null), flaps: box(document.querySelector('[data-testid="flip-figures"]')), line: line ? words.getBoundingClientRect().left + words.getBoundingClientRect().width / 2 : null, column: box(row?.children[1] ?? null), columns: row?.children.length,
+        n: document.querySelectorAll('[data-testid="flip-figures"] .fb-1').length, off: /** @type {any} */ (window).__off, seen: /** @type {any} */ (window).__seen }; });
+    const near = (/** @type {number | null | undefined} */ x) => x != null && at.board != null && Math.abs(x - at.board.x) <= 1;
+    ok(`${runs} at ${width}: ${at.n} flaps, their middle within 1px of the board's`, at.n === String(runs).length && near(at.flaps?.x) && at.flaps.l >= at.board.l && at.flaps.r <= at.board.r, JSON.stringify(at));
+    ok("...and on every frame they turned", at.seen > 10 && at.off <= 1, `${at.off} over ${at.seen}`);
+    ok("...the line under them, the middle column and the page on the same line", near(at.line) && at.columns === 3 && near(at.column?.x) && near(at.page?.x), JSON.stringify(at));
+    await ctx.close();
+  }
+
   group("The scorecard's quick look: Profile, his picture, his board, and his whole page");
   for (const scheme of ["dark", "light"]) {
     const { ctx, page } = await open(390, `/app/matches/${made.matches[made.matches.length - 1]}`, scheme);
