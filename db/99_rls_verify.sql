@@ -17275,6 +17275,9 @@ BEGIN
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
          -- as a guardian and a boy who has an account as a pupil (db/99 §149 (pupil), (match)).
          || 'dso_contacts(uuid),emergency_contact_stamp(),equipment_issue_fits(),'
+         -- db/254: family_first_aid() reads a parent's own agreed links (hurt_off_parents()), and my_match_adult() what the caller is named
+         -- for, asking match_adult_may() of him, which refuses a pupil. §233 (pupil), (adult) and (side) prove both.
+         || 'family_first_aid(),'
          -- db/216 (25 Dec): the office's page of parent links. family_register_line() asks pupil_claim_office(),
          -- which asks app_can('guardian.link.manage'); the mark's two and the request's note ask
          -- guardian_link_mark_keeper(), and the week's three guardian_links_reader(): each is that office
@@ -17310,7 +17313,7 @@ BEGIN
          -- asks app_can('player.note.write') of the caller (the gate closes it); note_share_notice_reach()
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
-         || 'my_lifts(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+         || 'my_lifts(),my_match_adult(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
           -- db/236: player_join_may_decide() asks player_born_office() and app_can('guardian.link.manage'); app_user_id()
           -- only tells the asker from the decider, and stamps who. §216 (two) proves it.
           || 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean),'

@@ -3,7 +3,7 @@ import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { saClock } from "../../lib/saTime.js";
 import { hourWords } from "../../lib/firstAid.js";
-import { FullPage, bigBtn, mainBtn as main } from "./FullPage.jsx";
+import { FullPage, bigBtn, mainBtn } from "./FullPage.jsx";
 import { useAdults } from "../../lib/useAdults.js";
 
 const HurtOff = lazy(() => import("../cockpit/HurtOff.jsx"));
@@ -25,7 +25,7 @@ const small = () => ({ display: "block", fontSize: "15px", fontWeight: 600, colo
 /** @param {{ rows: any[], role: string, onChanged: () => void }} props */
 export function AdultDoor({ rows, role, onChanged }) {
   const [open, setOpen] = useState(/** @type {string | null} */ (null));
-  const at = rows.find((r) => r.matchId === open && r.state === "open");
+  const at = rows.find((r) => r.matchId === open && r.state === "open"), today = true;
   const duties = [...new Set(rows.map((r) => r.id))].map((id) => rows.filter((r) => r.id === id));
   return (
     <>
@@ -49,7 +49,7 @@ export function AdultDoor({ rows, role, onChanged }) {
       {at && (
         <FullPage titleId="adult-title" testid="adult-screen" view={at.matchId} back="‹ Close" backId="adult-back" onBack={() => { setOpen(null); onChanged(); }}>
           <h1 id="adult-title" tabIndex={-1} style={{ ...h2(), fontSize: "22px", outline: "none" }}>{at.sides}</h1>
-          <Suspense fallback={<p role="status" style={p()}>Opening…</p>}><HurtOff match={{ id: at.matchId }} role={role} today squad={at.boys ?? []} adult/></Suspense>
+          <Suspense fallback={<p role="status" style={p()}>Opening…</p>}><HurtOff match={{ id: at.matchId }} role={role} today={today} squad={at.boys ?? []} adult/></Suspense>
         </FullPage>
       )}
     </>
@@ -65,7 +65,7 @@ function CantDoIt({ id, onDone }) {
     <div role="group" aria-label="I can't do it" style={{ display: "grid", gap: T.space.sm }}>
       <p style={p()}>The school is told at once, and asked for somebody else.</p>
       {bad && <p role="alert" style={{ ...p(), color: T.semantic.criticalText }}>That didn&apos;t go. Tell the school yourself, and try again when there&apos;s signal.</p>}
-      <button type="button" className="os-state" style={main()} data-testid="adult-leave-yes" onClick={() => api(`/api/match-adults/${id}/leave`, { method: "POST", body: {} }).then(onDone).catch(() => setBad(true))}>Yes, tell them</button>
+      <button type="button" className="os-state" style={mainBtn()} data-testid="adult-leave-yes" onClick={() => api(`/api/match-adults/${id}/leave`, { method: "POST", body: {} }).then(onDone).catch(() => setBad(true))}>Yes, tell them</button>
       <button type="button" className="os-state" style={plain()} onClick={() => setSure(false)}>I can do it</button>
     </div>
   );
@@ -153,7 +153,7 @@ function ChildAid({ rows, onChanged }) {
         : !sure ? <button type="button" className="os-state" style={bigBtn()} data-testid="family-aid-no" onClick={() => setSure(true)}>I&apos;d rather {name} didn&apos;t</button> : (
           <div role="group" aria-label="Say no" style={{ display: "grid", gap: T.space.sm }}>
             <p style={p()}>{name} comes off every match now, and stays off until you say yes. The school is told the family said no.</p>
-            <button type="button" className="os-state" style={main()} disabled={busy} data-testid="family-aid-no-yes" onClick={() => say(false)}>Yes, take {name} off</button>
+            <button type="button" className="os-state" style={mainBtn()} disabled={busy} data-testid="family-aid-no-yes" onClick={() => say(false)}>Yes, take {name} off</button>
             <button type="button" className="os-state" style={plain()} onClick={() => setSure(false)}>Leave it</button>
           </div>
         )}

@@ -472,6 +472,8 @@ const HAND_WRITTEN_SINCE_47 = {
   // db/238: every column is never public, by table.
   ask_item: {},
   contact_check: {},
+  // db/254: a pupil's first-aid certificate is never public as a whole (N4).
+  pupil_first_aid_certificate: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
   // db/226: that a boy came off hurt in a match, when, and how it ended, is never public as a whole (N2).

@@ -156,7 +156,7 @@ try {
   group("3. The day: the boy with the bag, and the adult beside him");
   await q(`update match set starts_at = now() - interval '20 minutes', status = 'live' where id = $1`, [M]); await q(`update match set starts_at = now() + interval '1 minute' where id = $1`, [M2]);
   await q(`update match_first_aider set for_day = sa_today(), taken_off_at = null, taken_off_by = null, taken_off_how = null, put_on_at = now() - interval '1 day'`); await q(`update match_adult set for_day = sa_today()`);
-  const bag = await as("mate@example.invalid");
+  let bag = await as("mate@example.invalid");
   ok("his Home has the bag, and who is with him", await says(bag.page, "first-aid-door", /You are the first-aider[\s\S]*is with you, off the field/), await text(tid(bag.page, "os-main")));
   await floors(bag.page, "first-aid-door", "his card"); await shot(bag.page, "3-pupil-home", "first-aid-door");
   await bag.page.locator('[data-testid="first-aid-day-match"][data-playing="true"]').click(); await afterReads(bag.page, 500);
@@ -187,7 +187,7 @@ try {
   group("4. He can't stay");
   await tid(u14.page, "adult-back").click(); await tid(u14.page, "adult-leave").click(); await tid(u14.page, "adult-leave-yes").click();
   ok("his card goes", await until(async () => (await tid(u14.page, "adult-door").count()) === 0)); await leave(u14, "the adult beside him");
-  await tid(bag.page, "first-aid-back").click(); await bag.page.reload({ waitUntil: "networkidle" }); await afterReads(bag.page, 1500);
+  await leave(bag, "the pupil"); bag = await as("mate@example.invalid");
   ok("the pupil is not first-aider alone, and is told what to do", await says(bag.page, "first-aid-door", /No adult is down to be with you now[\s\S]*tell his coach/), await text(tid(bag.page, "os-main")));
   await shot(bag.page, "4-pupil-alone", "first-aid-door");
   d = await as("sarah@example.invalid");
@@ -196,15 +196,15 @@ try {
   await until(async () => (await tid(d.page, "first-aider-beside").locator("option").count()) > 1);
   await tid(d.page, "first-aider-beside").selectOption({ index: 1 }); await tid(d.page, "first-aider-beside-save").click();
   ok("named", await says(d.page, "first-aider-with", /is with them, off the field/), await text(tid(d.page, "first-aiders"))); await leave(d, "the director, again");
-  await bag.page.reload({ waitUntil: "networkidle" }); await afterReads(bag.page, 1500);
+  await leave(bag, "the pupil, alone"); bag = await as("mate@example.invalid");
   ok("and his screen is open again", (await bag.page.locator('[data-testid="first-aid-day"][data-state="open"]').count()) === 1, await text(tid(bag.page, "first-aid-door")));
 
   group("5. His mother says no");
   m = await as(mum); await tid(m.page, "family-aid-no").click(); await tid(m.page, "family-aid-no-yes").click();
   ok("he is off everything", await says(m.page, "family-aid", /isn't a first-aider[\s\S]*You said no/) && (await q(`select 1 from match_first_aider where taken_off_at is null`)).length === 0, await text(tid(m.page, "family-aid")));
   await shot(m.page, "5-parent-no", "family-aid");
-  await bag.page.reload({ waitUntil: "networkidle" }); await afterReads(bag.page, 1500);
-  ok("his Home says he isn't one now", !/Open the match the boy is playing in/.test(await text(tid(bag.page, "os-main")))); await leave(bag, "the pupil");
+  await leave(bag, "the pupil, with another adult"); bag = await as("mate@example.invalid");
+  ok("his Home says he isn't one now", /tell his coach/.test(await text(tid(bag.page, "first-aid-door"))) && !/Open the match the boy is playing in/.test(await text(tid(bag.page, "os-main"))), await text(tid(bag.page, "first-aid-door"))); await leave(bag, "the pupil");
   await tid(m.page, "family-aid-yes").click(); ok("her yes takes it back, and puts him on nothing", await until(async () => (await tid(m.page, "family-aid").count()) === 0) && (await q(`select 1 from match_first_aider where taken_off_at is null`)).length === 0);
   await leave(m, "his mother, again");
 } catch (e) {

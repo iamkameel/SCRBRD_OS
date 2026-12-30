@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { D, textOn } from "../../design/tokens.js";
+import { D, T, textOn } from "../../design/tokens.js";
 import { Btn, Card, Input } from "../../ui/primitives.jsx";
 import { api } from "../../lib/api.js";
 import { lockedAct } from "../../lib/secondStep.js";
@@ -77,7 +77,7 @@ export function FirstAiders({ match, ask = false }) {
   };
   const tick = (/** @type {string} */ key, /** @type {string} */ label) => (
     <label style={{ ...words, display: "flex", gap: "10px", alignItems: "center", minHeight: "44px" }}>
-      <input type="checkbox" checked={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.checked })} data-testid={`first-aider-${key}`} style={{ width: "20px", height: "20px", flexShrink: 0 }}/>{label}
+      <input type="checkbox" checked={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.checked })} data-testid={`first-aider-${key}`} style={{ width: "20px", height: "20px", flexShrink: 0, accentColor: T.brand.accentText }}/>{label}
     </label>
   );
 
@@ -134,7 +134,7 @@ export function FirstAiders({ match, ask = false }) {
                   <legend style={{ ...words, fontWeight: 600, padding: 0 }}>Who</legend>
                   {[[false, "An adult"], [true, "A pupil with a first-aid certificate"]].map(([v, l]) => (
                     <label key={String(v)} style={{ ...words, display: "flex", gap: "10px", alignItems: "center", minHeight: "44px" }}>
-                      <input type="radio" name="first-aider-who" checked={f.pupil === v} onChange={() => { setBad(""); setCert(false); setF({ ...EMPTY, schoolId: f.schoolId, day: f.day, pupil: v }); }} data-testid={v ? "first-aider-pupil" : "first-aider-grown"} style={{ width: "20px", height: "20px", flexShrink: 0 }}/>{l}
+                      <input type="radio" name="first-aider-who" checked={f.pupil === v} onChange={() => { setBad(""); setCert(false); setF({ ...EMPTY, schoolId: f.schoolId, day: f.day, pupil: v }); }} data-testid={v ? "first-aider-pupil" : "first-aider-grown"} style={{ width: "20px", height: "20px", flexShrink: 0, accentColor: T.brand.accentText }}/>{l}
                     </label>
                   ))}
                 </fieldset>
@@ -147,7 +147,7 @@ export function FirstAiders({ match, ask = false }) {
                     <legend style={{ ...words, fontWeight: 600, padding: 0 }}>First-aider for</legend>
                     {[[true, `All ${s.dayMatches} of the school's matches on ${dayWords(s.day)}`], [false, "This match only"]].map(([v, l]) => (
                       <label key={String(v)} style={{ ...words, display: "flex", gap: "10px", alignItems: "center", minHeight: "44px" }}>
-                        <input type="radio" name="first-aider-for" checked={f.day === v} onChange={() => setF({ ...f, day: v })} data-testid={v ? "first-aider-day" : "first-aider-one"} style={{ width: "20px", height: "20px", flexShrink: 0 }}/>{l}
+                        <input type="radio" name="first-aider-for" checked={f.day === v} onChange={() => setF({ ...f, day: v })} data-testid={v ? "first-aider-day" : "first-aider-one"} style={{ width: "20px", height: "20px", flexShrink: 0, accentColor: T.brand.accentText }}/>{l}
                       </label>
                     ))}
                   </fieldset>
@@ -177,17 +177,18 @@ export function FirstAiders({ match, ask = false }) {
   );
 }
 
-const words = { fontFamily: "inherit", fontSize: "15px", lineHeight: 1.5, color: D.textPrimary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") };
-const picker = { minHeight: "48px", width: "100%", boxSizing: /** @type {const} */ ("border-box"), fontFamily: "inherit", fontSize: "16px", color: D.textPrimary, background: D.surf1, border: `1px solid ${D.border}`, borderRadius: "10px", padding: "0 12px" };
+// Asked as it draws, never at load: the theme changes under them.
+const says = () => ({ fontFamily: "inherit", fontSize: "15px", lineHeight: 1.5, color: D.textPrimary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") });
+const picker = () => ({ minHeight: "48px", width: "100%", boxSizing: /** @type {const} */ ("border-box"), fontFamily: "inherit", fontSize: "16px", color: D.textPrimary, background: D.surf1, border: `1px solid ${D.border}`, borderRadius: "10px", padding: "0 12px" });
 
 /** The adult beside a pupil, off the field. @param {{ match: any, schoolId: string, day: boolean, value: string, onPick: (id: string) => void }} props */
 function AdultSelect({ match, schoolId, day, value, onPick }) {
   const { adults, failed } = useAdults(match.id, schoolId, day);
-  if (failed) return <p role="alert" style={words}>Couldn&apos;t read who is free. Try again.</p>;
-  if (adults?.length === 0) return <p style={words}>Nobody at the school is on SCRBRD and free then, so a pupil under eighteen can&apos;t be put on.</p>;
+  if (failed) return <p role="alert" style={says()}>Couldn&apos;t read who is free. Try again.</p>;
+  if (adults?.length === 0) return <p style={says()}>Nobody at the school is on SCRBRD and free then, so a pupil under eighteen can&apos;t be put on.</p>;
   return (
-    <label style={{ ...words, display: "grid", gap: "4px" }}>The adult with them, off the field
-      <select value={value} disabled={!adults} onChange={(e) => onPick(e.target.value)} data-testid="first-aider-beside" style={picker}>
+    <label style={{ ...says(), display: "grid", gap: "4px" }}>The adult with them, off the field
+      <select value={value} disabled={!adults} onChange={(e) => onPick(e.target.value)} data-testid="first-aider-beside" style={picker()}>
         <option value="">{adults ? "Choose…" : "Reading…"}</option>
         {(adults ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}, {a.role}</option>)}
       </select>
@@ -204,14 +205,14 @@ function PupilForm({ f, setF, match, schoolId, day, onCert }) {
     api(`/api/matches/${match.id}/first-aider-pupils?schoolId=${schoolId}`).then((r) => { if (!off) setBoys(r?.rows ?? []); }).catch(() => { if (!off) setFailed(true); });
     return () => { off = true; };
   }, [match.id, schoolId]);
-  if (failed) return <p role="alert" style={words}>Couldn&apos;t read the pupils. Try again.</p>;
-  if (boys?.length === 0) return <p data-testid="first-aider-no-pupils" style={words}>No pupil has a sign-in of their own yet. The school and a parent agree to it first.</p>;
+  if (failed) return <p role="alert" style={says()}>Couldn&apos;t read the pupils. Try again.</p>;
+  if (boys?.length === 0) return <p data-testid="first-aider-no-pupils" style={says()}>No pupil has a sign-in of their own yet. The school and a parent agree to it first.</p>;
   const pick = (/** @type {string} */ id) => { const b = boys?.find((x) => x.id === id); setF({ ...f, playerId: id, name: b?.name ?? "", minor: b?.minor === true, adultId: b?.minor ? f.adultId : "" }); onCert(!!b && !b.certified); };
   return (
     <>
-      <p style={words}>They see the names on both sheets, and record what happens to your school&apos;s boys. Their parents are told, and can say no.</p>
-      <label style={{ ...words, display: "grid", gap: "4px" }}>Pupil
-        <select value={f.playerId} disabled={!boys} onChange={(e) => pick(e.target.value)} data-testid="first-aider-boy" style={picker}>
+      <p style={says()}>They see the names on both sheets, and record what happens to your school&apos;s boys. Their parents are told, and can say no.</p>
+      <label style={{ ...says(), display: "grid", gap: "4px" }}>Pupil
+        <select value={f.playerId} disabled={!boys} onChange={(e) => pick(e.target.value)} data-testid="first-aider-boy" style={picker()}>
           <option value="">{boys ? "Choose…" : "Reading…"}</option>
           {(boys ?? []).map((b) => <option key={b.id} value={b.id} disabled={b.busy || b.familyNo}>{b.name}{b.team ? `, ${b.team}` : ""}{b.familyNo ? " (family said no)" : b.busy ? " (playing or on duty then)" : ""}</option>)}
         </select>
@@ -229,11 +230,11 @@ function PupilDown({ d, match, schoolId, over, onChanged }) {
   const put = () => api(`/api/first-aiders/${d.id}/adult`, { method: "POST", body: { adultId } }).then(() => { setOpen(false); setAdultId(""); setBad(""); onChanged(); }).catch((/** @type {any} */ e) => setBad(refused(e?.code, d.name, "")));
   return (
     <div data-testid="first-aider-with" data-alone={d.alone} style={{ display: "grid", gap: "8px" }}>
-      <p style={{ ...words, ...(d.alone ? { fontWeight: 600 } : {}) }}>{d.alone ? `A pupil, and no adult is with ${d.name} now, so they can't be first-aider. Choose one.` : d.adult ? `A pupil. ${d.adult} is with them, off the field.` : "A pupil of eighteen or more."}</p>
+      <p style={{ ...says(), ...(d.alone ? { fontWeight: 600 } : {}) }}>{d.alone ? `A pupil, and no adult is with ${d.name} now, so they can't be first-aider. Choose one.` : d.adult ? `A pupil. ${d.adult} is with them, off the field.` : "A pupil of eighteen or more."}</p>
       {!over && (d.alone || open) && (
         <>
           <AdultSelect match={match} schoolId={schoolId} day={d.allDay} value={adultId} onPick={setAdultId}/>
-          {bad && <p role="alert" style={{ ...words, color: textOn(D.rose) }}>{bad}</p>}
+          {bad && <p role="alert" style={{ ...says(), color: textOn(D.rose) }}>{bad}</p>}
           <div><Btn size="sm" disabled={!adultId} onClick={put} data-testid="first-aider-beside-save">Name them</Btn></div>
         </>
       )}
