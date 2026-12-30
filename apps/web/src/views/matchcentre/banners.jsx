@@ -63,7 +63,7 @@ export function PreTossCard({ match, weather }) {
  * today — only this, after the fact — so that is what this says, honestly,
  * rather than inventing a countdown nobody typed.
  */
-export function RevisionBanner({ notice }) {
+export function RevisionBanner({ notice, art = null }) {
   if (!notice) return null;
   return (
     <div data-testid="mc-revision" role="status" style={{ display: "flex", alignItems: "flex-start", gap: T.space.sm,
@@ -74,6 +74,7 @@ export function RevisionBanner({ notice }) {
         <span style={{ ...T.role.label, color: T.semantic.warning }}>{notice.label}</span>
         <span style={{ ...T.role.body, color: T.content.primary }}>{notice.text}</span>
       </div>
+      {art}
     </div>
   );
 }

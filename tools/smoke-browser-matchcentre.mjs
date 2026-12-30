@@ -75,7 +75,7 @@ import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
-import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters, bowler, inningsStart, revision, sealInnings, placementFromTap,
+import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters, bowler, inningsStart, revision, sealInnings, placementFromTap, playStopped, inningsEnd,
   scenarioOf, voidEvent, boundaryHit, batHandOf, BALL_TYPE } from "@scrbrd/scoring";
 import { buildMatchCentreFixture, buildLongFixture, writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
 import { correctionsOf, withCorrectionLines } from "../apps/web/src/lib/corrections.js";
@@ -313,7 +313,38 @@ try {
   ok(`the scenario panel projects to the cut: "At their rate so far (${revCrr} an over): ${revRate} off 14 overs (revised from 20)"`,
      revOwn === `At their rate so far (${revCrr} an over): ${revRate} off 14 overs (revised from 20)`, revOwn);
   ok("no console errors (revision)", revS.errors.length === 0, revS.errors.join(" | "));
+  ok("a revision is not a stop: no rain drawing", await tid(revS.page, "mc-rain-art").count() === 0);
   await revS.ctx.close();
+
+  // The rain drawing: only where the scorer's own stop says rain, beside the words, under the score.
+  /** @param {any[]} events */
+  const more = async (events) => { const at = revLog.length; const added = events.map((e) => addRev(e)); await writeEvents(q, revId, added, at); };
+  /** @param {string} name @param {string} words */
+  const rainShows = async (name, words) => {
+    for (const [width, scheme] of /** @type {const} */ ([[390, "dark"], [320, "light"]])) {
+      const s = await open({ viewport: { width, height: 844 }, scheme });
+      await signIn(s.page, /sarah@example\.invalid|Director/);
+      await openMatch(s.page, revId);
+      await tid(s.page, "mc-rain-art").waitFor({ timeout: 8000 }).catch(() => {});
+      const said = (await tid(s.page, "mc-revision").innerText().catch(() => "")).replace(/\n/g, " | ");
+      const at = await s.page.evaluate(() => {
+        const art = /** @type {HTMLImageElement | null} */ (document.querySelector('[data-testid="mc-rain-art"]'));
+        const score = document.querySelector('[data-testid="mc-title"]')?.parentElement;
+        return art && score ? { alt: art.getAttribute("alt"), loaded: art.complete && art.naturalWidth > 0, width: Math.round(art.getBoundingClientRect().width),
+          under: art.getBoundingClientRect().top >= score.getBoundingClientRect().bottom, sideways: document.documentElement.scrollWidth > innerWidth } : null;
+      });
+      ok(`${name}, at ${width}: the drawing beside "${words}", decorative, small, under the score`,
+         said.includes(words) && !!at && at.alt === "" && at.loaded && at.width <= 96 && at.under && !at.sideways, `${said} ${JSON.stringify(at)}`);
+      if (process.env.RAIN_SHOTS) await s.page.screenshot({ path: `${process.env.RAIN_SHOTS}/rain-${name.split(" ")[0]}-${width}-${scheme}.png` });
+      await s.ctx.close();
+    }
+  };
+  await more([playStopped({ reason: "rain" })]);
+  await rainShows("stopped for rain", "Rain stopped play");
+  const down = deriveMatch(revLog).innings[0];
+  await more([inningsEnd({ reason: "abandoned", confirmed: { runs: down.runs, wickets: down.wickets, balls: down.balls } })]);
+  await q(`update match set status = 'complete' where id = $1`, [revId]);
+  await rainShows("ended by rain", "Rain ended the match.");
   // Done with it: taken out of "live" so the later "nothing live" screenshot
   // still shows the true empty state rather than this one fixture.
   await q(`update match set status = 'complete' where id = $1`, [revId]);
