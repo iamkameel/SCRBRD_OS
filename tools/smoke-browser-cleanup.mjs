@@ -305,7 +305,8 @@ try {
   ok("Edit Profile opens", await ep.count() === 1);
   ok("...offering the side and who to ring", await tid(dir.page, "edit-side").count() === 1 && await tid(dir.page, "edit-contacts").count() === 1);
   const epText = await ep.innerText();
-  ok("...and nothing no route can change", !/Squad No|Playing Role|Batting Hand|Bowling|Injury/i.test(epText), epText.slice(0, 200));
+  ok("...how he bats and what he bowls, which have a route of their own", await tid(dir.page, "edit-hand-bats").count() === 1 && await tid(dir.page, "edit-hand-bowls").count() === 1);
+  ok("...and nothing no route can change", !/Squad No|Playing Role|Injury/i.test(epText), epText);
   const ef = await floors(dir.page, "edit-profile");
   ok("Edit Profile keeps the floors", ef.small.length === 0 && ef.tiny.length === 0, [...ef.small, ...ef.tiny].join(" · "));
   const side = tid(dir.page, "edit-side-select");
