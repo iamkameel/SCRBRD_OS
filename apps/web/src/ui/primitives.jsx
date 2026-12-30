@@ -5,6 +5,7 @@ import { radarGeometry, radarSummary } from "../lib/radar.js";
 import { readState } from "../lib/readState.js";
 import { Icon, isIcon } from "./icons.jsx";
 import { Covered } from "./covered.jsx";
+import { useGivesWay, useLeaves } from "./arrive.js";
 
 // ══════════════════════════════════════════════════════
 //  PRIMITIVE COMPONENTS
@@ -180,6 +181,7 @@ const Pill = ({ children, color=D.indigo, onClick }) => (
 const Modal = ({ title, children, onClose, width="520px" }) => {
   const headingId = useId();
   const card = useRef(null);
+  const backdrop = useRef(null), leaves = useLeaves(backdrop);
   // Held in a ref, not read at close time: by then the opener may be gone
   // (it is often a row that the dialog's own save has just re-rendered).
   const opener = useRef(null);
@@ -203,7 +205,7 @@ const Modal = ({ title, children, onClose, width="520px" }) => {
   }, []);
 
   return (
-  <div className="os-modal" data-testid="modal-backdrop"
+  <div ref={leaves} className="os-modal" data-testid="modal-backdrop"
     onMouseDown={(e)=>{ if (e.target === e.currentTarget) onClose?.(); }}
     style={{position:"fixed",inset:0,background:T.glass.scrim,display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:"20px"}}>
     <div className="os-modal-card" ref={card} role="dialog" aria-modal="true" aria-labelledby={headingId} tabIndex={-1}
@@ -370,7 +372,9 @@ const ReadState = ({ read, onRetry, icon, compact = false, onBoard = false, test
       role={bad ? "alert" : state === "loading" ? "status" : undefined}
       style={{ padding: compact ? "10px 14px" : "16px", textAlign: "left",
                fontFamily: D.body, fontSize: "13px", lineHeight: 1.5, color: ink,
-               display: "flex", flexDirection: "column", alignItems: "stretch", gap: "10px" }}>
+               display: "flex", flexDirection: "column", alignItems: "stretch", gap: "10px",
+               // Room is held while a whole part of a page loads, so what follows it does not jump as it arrives.
+               ...(state === "loading" && !compact && { minHeight: "160px", boxSizing: "border-box" }) }}>
       {state === "loading" && <Skeleton rows={compact ? 1 : 3} onBoard={onBoard}/>}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
         {!compact && state !== "loading" && (
@@ -396,15 +400,18 @@ const ReadState = ({ read, onRetry, icon, compact = false, onBoard = false, test
  * prefers-reduced-motion: no-preference. aria-hidden: the sentence beside it
  * (role="status" on its region) is what is announced.
  */
-const Skeleton = ({ rows = 3, onBoard = false, lead = false }) => (
-  <div aria-hidden="true" data-testid="skeleton" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+const Skeleton = ({ rows = 3, onBoard = false, lead = false }) => {
+  const bars = useRef(null), givesWay = useGivesWay(bars);
+  return (
+  <div ref={givesWay} aria-hidden="true" data-testid="skeleton" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
     {lead && <div className="os-skel" style={{ height: "64px", borderRadius: D.lg, background: onBoard ? T.board.dim : D.surf2, opacity: 0.5 }}/>}
     {Array.from({ length: rows }, (_, i) => (
       <div key={i} className="os-skel" style={{ height: "14px", width: i === rows - 1 && rows > 1 ? "60%" : "100%",
         borderRadius: D.sm ?? "6px", background: onBoard ? T.board.dim : D.surf2, opacity: onBoard ? 0.35 : 1 }}/>
     ))}
   </div>
-);
+  );
+};
 
 /**
  * Nothing to show — and WHICH nothing.

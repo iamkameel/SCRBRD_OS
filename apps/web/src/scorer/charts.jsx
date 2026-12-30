@@ -303,7 +303,7 @@ function BatsmanChart({inn}){
                 <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textPrimary}}>{b.runs}<span style={{color:D.textMuted,fontSize:"12px"}}> ({b.balls}b · SR {sr})</span></span>
               </div>
               <div style={{height:"6px",borderRadius:"3px",background:D.surf2,overflow:"hidden"}}>
-                <div style={{height:"100%",width:(pct*100)+"%",borderRadius:"3px",background:col,transition:"width .5s ease"}}/>
+                <div style={{height:"100%",width:(pct*100)+"%",borderRadius:"3px",background:col,transition:"width .28s ease"}}/>
               </div>
             </div>
           );

@@ -884,7 +884,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
    then a grid that fills the width; each card rises in once. Reduced motion:
    no movement at all (below). */
 @keyframes newsIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.os-news-in{animation:newsIn .36s cubic-bezier(.22,1,.36,1) backwards}
+.os-news-in{animation:newsIn .28s cubic-bezier(.22,1,.36,1) backwards}
 .os-news-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px}
 .os-news-lead{display:grid;grid-template-columns:minmax(0,1fr)}
 @media (min-width:900px){.os-news-lead{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
@@ -911,7 +911,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 .pressBtn:not(:disabled):active{transform:scale(0.96)}
 /* A ball arriving in its place in the over (ui/board.jsx Over): once, as it is bowled. */
 @keyframes osBallIn{from{transform:scale(.3);opacity:0}}
-.os-ball-in{animation:osBallIn .32s cubic-bezier(.23,1.4,.32,1)}
+.os-ball-in{animation:osBallIn .28s cubic-bezier(.23,1.4,.32,1)}
 .card-hover{transition:transform .2s ease,box-shadow .2s ease}
 @media (hover: hover){.card-hover:hover{transform:translateY(-1px);box-shadow:${T.elevation.lg}!important}}
 /* A card that opens something (ui/primitives.jsx Card with onClick): a native
@@ -928,7 +928,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 @keyframes spin{to{transform:rotate(360deg)}}
 .live-dot{width:6px;height:6px;border-radius:50%;background:${T.brand.green};animation:livePulse 1.2s ease infinite}
 @keyframes livePulse{0%,100%{box-shadow:0 0 0 0 ${T.brand.green}66}50%{box-shadow:0 0 0 6px transparent}}
-.skill-bar{transition:width .6s cubic-bezier(.34,1.56,.64,1)}
+.skill-bar{transition:width .28s cubic-bezier(.34,1.56,.64,1)}
 /* A history strip's hairline draws in 200ms; under reduced motion it is simply there (GA-I26a §4.4). */
 @keyframes hairDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .os-hair{stroke-dasharray:1;animation:hairDraw .2s ease-out both}
