@@ -84,7 +84,7 @@ export function landmarks({ miles, bat, bowl, sealed }) {
   const first = (/** @type {string} */ kind, /** @type {(m: any) => string} */ words) => { const m = old.find((x) => x.kind === kind); if (m) out.push({ key: `first-${kind}`, words: words(m), matchId: m.matchId, opponent: m.opponent, on: m.on, sealed: sealed(m) }); };
   first("fifty", (m) => `First fifty (${m.value})`);
   first("hundred", (m) => `First hundred (${m.value})`);
-  first("five_for", () => "First five wickets in an innings");
+  first("five_for", (m) => `First five-for (${m.value} wickets)`);
   first("hat_trick", () => "First hat-trick");
   for (const m of old) if (["career_runs", "career_wickets", "caps"].includes(m.kind)) out.push({ key: `${m.kind}-${m.value}`, words: m.kind === "career_runs" ? `${m.value} runs` : m.kind === "career_wickets" ? `${m.value} wickets` : `${m.value} caps`, matchId: m.matchId, opponent: m.opponent, on: m.on, sealed: sealed(m) });
   const line = (/** @type {string} */ key, /** @type {string} */ words, /** @type {any} */ r) => out.push({ key, words, matchId: r.matchId, opponent: null, on: String(r.startsAt ?? "").slice(0, 10) || null, sealed: null });

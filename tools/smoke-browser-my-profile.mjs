@@ -113,6 +113,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** The whole page in one picture: the shell scrolls inside, so the window is made as tall as what is in it. */
 const shot = async (page, name) => {
   if (!SHOTS) return;
+  await page.waitForFunction(() => !document.querySelector('[data-testid="profile-shape"]'), null, { timeout: 20000 }).catch(() => {});
   const size = page.viewportSize();
   const tall = await page.evaluate(() => { const m = document.querySelector(".os-main"); return Math.ceil(Math.max(m?.scrollHeight ?? 0, document.documentElement.scrollHeight) + 120); });
   await page.setViewportSize({ width: size.width, height: Math.min(9000, Math.max(size.height, tall)) });

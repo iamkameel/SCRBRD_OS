@@ -193,6 +193,7 @@ function Honours({ boy, role, matches, self, first, bat, bowl, against }) {
           <Line key={m.key} testid="passport-milestone">
             {m.sealed != null && <SealMark sealed={m.sealed} testid="passport-milestone-seal"/>}{" "}
             <strong style={{ fontWeight: 600 }}>{m.words}</strong>{m.opponent ? ` · v ${m.opponent}` : m.matchId && against({ matchId: m.matchId }) ? ` · ${against({ matchId: m.matchId })}` : ""}{m.on ? ` · ${dayMonthYear(m.on)}` : ""}
+            {m.sealed === false && miles.some((x) => x.sealed) && <span className="sr-only"> · not yet confirmed</span>}
           </Line>))}
           {miles.some((m) => m.sealed === false) && <Line quiet testid="passport-milestone-source">{miles.some((m) => m.sealed) ? "Those with an open star are counted" : "Counted"} from the scorer&apos;s book; not yet confirmed.</Line>}
         </> : <NoneOr read={read} what={`${your} milestones`} none={`No milestones yet. They show here when ${you} ${self ? "reach" : "reaches"} one.`} onRetry={again} testid="passport-milestones-none"/>}

@@ -1,5 +1,5 @@
 // My profile's figures (lib/careerPage.js): worked out from rows already read, a missing figure said and never nought.
-import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, sinceWords } from "../src/lib/careerPage.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, landmarks, sinceWords } from "../src/lib/careerPage.js";
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ saw = undefined) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, saw ?? ""); } };
 const L = (/** @type {string} */ matchId, /** @type {number} */ runs, /** @type {boolean} */ out, /** @type {string} */ day) => ({ matchId, innings: 1, runs, out, startsAt: `${day}T08:00:00Z`, ballsFaced: 10 });
@@ -21,5 +21,8 @@ ok("a read not in yet is null, never nought", Object.values(waiting).every((v) =
 ok("since the first match he has", sinceWords(firstDay([bat, bowl])) === "Matches since March 2024", sinceWords(firstDay([bat, bowl])));
 ok("...or his first cap, where that is earlier; and nothing with neither", sinceWords(firstDay([bat], "2023-09-04")) === "Matches since September 2023" && sinceWords(firstDay([[], null])) === null);
 ok("a new boy, and a boy who is not", isNew({ career: { runs: 0, wkts: 0, innings: 0 }, seasons: [], bat: [], bowl: [] }) && !isNew({ career: null, seasons: [], bat, bowl: [] }));
+const M = (/** @type {string} */ kind, /** @type {number} */ value, /** @type {string} */ on) => ({ kind, value, on, matchId: on, opponent: "Hill" });
+const marks = landmarks({ miles: [M("fifty", 51, "2025-02-08"), M("fifty", 67, "2024-02-17"), M("hundred", 104, "2025-02-01"), M("career_runs", 500, "2025-03-01")], bat, bowl, sealed: () => false }).map((m) => m.words);
+ok("firsts and landmarks, not every fifty, with his first wicket and his bests", marks.length === 6 && ["First fifty (67)", "First hundred (104)", "500 runs", "First wicket", "Highest score, 104*", "Best bowling, 4 wickets"].every((w) => marks.includes(w)), marks);
 console.log(`\nCAREER PAGE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
