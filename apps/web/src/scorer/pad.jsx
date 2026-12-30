@@ -9,7 +9,7 @@ import { boardFromInnings } from "./boardData.js";
 import { useSideName } from "./sideNames.js";
 import { WagonWheel } from "./panels.jsx";
 import { ALL_SHOTS_FLAT, CONTACTS, SHOT_ROWS } from "./shots.js";
-import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
+import { EXTRAS, NB_DEFAULT, NB_FROM, NB_TYPES, extraCall, extraFace, extraOf, nbFreeHit, nbNotBoundary, runsWords, winsOnCall, winsOnCallWords } from "./extras.js";
 import { BACK, useBack } from "./backStep.js";
 import { useSwipe } from "./padSwipe.js";
 import { TAP_GAP_MS, isSecondTap, landedAt } from "./tapGuard.js";
@@ -553,7 +553,7 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
   useEffect(() => { try { likelyRef.current?.focus({ preventScroll: true }); } catch { /* focus is a courtesy */ } }, [kind]);
   if (!x) return null;
   const isNb = kind === "Nb";
-  const question = isNb ? "No ball: runs completed?" : kind === "Wd" ? "Wide: runs taken?" : `${x.label}s: how many?`;
+  const question = isNb ? "No ball: any runs?" : kind === "Wd" ? "Wide: did they run?" : `${x.label}s: how many?`;
   return (
     <div role="group" aria-label={question} data-testid="extra-panel" data-kind={kind}
       style={{ display: "grid", gap: T.space.sm, background: T.surface.canvas }}>
@@ -624,15 +624,15 @@ function ExtraRuns({ kind, onRuns, onCancel, fourth = false, freeHits = true, wi
       <div data-testid="extra-runs" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit,minmax(${px(T.floor.target)},1fr))`,
         gap: x.runs.length > 6 ? "2px" : T.space.xs }}>
         {(over ? [0] : x.runs).map((n) => {
-          const likely = n === x.likely;
+          const likely = n === x.likely, face = extraFace(kind, n);
           return (
             <button key={n} ref={likely ? likelyRef : undefined} type="button" data-testid={`extra-run-${n}`} data-likely={likely || undefined}
               aria-label={`${runsWords(kind, n)}${isNb && nbNotBoundary(nb, n) ? ", not a boundary" : ""}${wicket ? ", then the wicket" : likely ? " (the usual)" : ""}`}
               className="pressBtn os-state" onClick={() => onRuns(n, nb, wicket)}
               style={{ ...keyBase("56px"), ...T.role.figure.md, fontSize: "24px",
                 ...(likely ? { background: T.light.action, color: T.light.actionInk, border: `2px solid ${T.light.actionEdge}` } : {}) }}>
-              {/* The wide is one already: a bare 1 reads as the wide itself. */}
-              {kind === "Wd" ? `+${n}` : n}
+              {/* The call is a run already: the key says what the score goes up by, and the runs taken under it. */}
+              {face ? <span style={{ display: "grid", lineHeight: 1.05 }}>{face.adds}<span style={{ ...T.role.body, fontSize: "12px", lineHeight: 1.2, whiteSpace: "nowrap" }}>{face.off}</span></span> : n}
             </button>
           );
         })}
