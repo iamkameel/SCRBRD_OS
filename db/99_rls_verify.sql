@@ -76560,6 +76560,8 @@ $m130$;
     sch uuid; oth uuid; one uuid; two uuid; bare uuid; far uuid; i int; k text; t text; m uuid;
   BEGIN
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    -- (run alone: the older sections' fixtures give every boy a yes to his own sign-in until §141 ends that)
+    PERFORM _v169_legacy_drop();
     PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V238 Home', 'v212-a8'), (gen_random_uuid(), 'V238 Away', 'v212-b8')$q$);
     sch := _v212_school('a8'); oth := _v212_school('b8');
     PERFORM _v212_role('fdos', 'directorofsport', oth);
