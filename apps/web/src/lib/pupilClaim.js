@@ -173,7 +173,8 @@ export const OFFICE_STATE_WORDS = Object.freeze({
   yes_waits: "A parent's yes is in: his account waits for you to open it",
   // db/252: another account says it is the same boy; and a parent has used her three goes at his two words.
   two_ask: "A parent's yes is in, but another account is waiting in his name: decline the one that is not him",
-  words_out: "His parent gave the wrong two words three times: see him, then give him two new words",
+  words_out: "His parents gave the wrong two words three times each: see him, then give him two new words",
+  second_person: "One person here said he was there and recorded the form: a second person says yes next, and SCRBRD has asked them",
 });
 
 /** db/176: the office's button on a claim whose yes is in force, and what it says after. */
@@ -183,7 +184,7 @@ export const OPEN_WAITING = Object.freeze({
 });
 
 /** What the office is told before it decides. */
-export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he is at this school. His own page shows two words: ask him for them, there or on the phone, or tap \"He is here with me\". Recognising him matches his account to his place on your list: it opens nothing, not his team, his matches or his record. His own page opens when a parent or guardian says yes in SCRBRD, or when you record that the school has their signed consent form. If you do not know him, decline: the school's safeguarding officers are told that a claim was declined, without his name. An account is kept 30 days from its last claim, or from your answer.";
+export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he is at this school. His own page shows two words: ask him for them, there or on the phone and never by message, or tap \"He is here with me\". Recognising him matches his account to his place on your list: it opens nothing, not his team, his matches or his record. His own page opens when a parent or guardian says yes in SCRBRD, or when you record that the school has their signed consent form. If you do not know him, decline: the school's safeguarding officers are told that a claim was declined, without his name. An account is kept 30 days from its last claim, or from your answer.";
 
 const OFFICE_FALLBACK = "That did not go through. Try again.";
 /** Each refusal of recognise and decline, in the office's words. */

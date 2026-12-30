@@ -57,12 +57,14 @@ const SAYS = {
     how: "It takes two people: somebody has asked, and you are the second." }),
   link_second: (a) => ({ fact: count(a.n, "A parent who works here: yes or no?", "parents who work here: yes or no?"),
     how: "Somebody at the school linked them by hand, and it takes two people. Until you say yes they read nothing of the boy." }),
+  page_second: (a) => ({ fact: count(a.n, "A pupil's own page: yes or no?", "pupils' own pages: yes or no?"),
+    how: "One person at the school did both halves of it, and it takes two people. It is shut until you say yes." }),
   age_sheet: (a) => ({ fact: count(a.n, "A boy is too old for a sheet he is on", "boys are too old for a sheet they are on"),
     how: "Open the coming fixture, change the side, and take him off it. Until then the side can't be changed." }),
 };
 
 /** Answered under its own row on Today (views/recordjoin.jsx), and on no other page. */
-const HERE = new Set(["join_decide", "join_undo", "link_second"]);
+const HERE = new Set(["join_decide", "join_undo", "link_second", "page_second"]);
 
 /** Why it has come to him, where it isn't plainly his. @param {Ask} a */
 const whyYou = (a) => (a.why === "principal" && a.kind.startsWith("join") ? "one person holds the office's job" : a.why === "owner" || a.why === "superadmin" ? "nobody at the school can" : a.why === "added" ? "you added him" : null);

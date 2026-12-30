@@ -74,7 +74,7 @@ export function BoysToConfirm({ invites, players, school, team, onChanged }) {
           return (
             <div key={r.id} data-testid={`boy-to-confirm-${r.id}`} style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${D.border}` }}>
               <div style={{ fontFamily: D.body, fontSize: "16px", fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere" }}>{r.name}{r.year && <span style={{ fontWeight: 400, color: D.textSecondary }}> · {r.year}</span>}</div>
-              <TwoWords value={typed[r.id] ?? ""} disabled={!!busy} invalid={!!bad} testid={`boy-words-${r.id}`} hint={`On ${r.name}'s own SCRBRD page.`}
+              <TwoWords value={typed[r.id] ?? ""} disabled={!!busy} invalid={!!bad} testid={`boy-words-${r.id}`}
                 onChange={(v) => { setTyped((m) => ({ ...m, [r.id]: v })); if (bad) setSaid((m) => m.filter((x) => x.id !== r.id)); }}/>
               <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
                 <select aria-label={`Who is ${r.name} on ${team}?`} value={pick[r.id] ?? ""} data-testid={`boy-pick-${r.id}`} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.value }))}

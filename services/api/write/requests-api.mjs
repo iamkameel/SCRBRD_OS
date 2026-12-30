@@ -21,7 +21,7 @@
  */
 import { runAsPrincipal, issueLoginCode } from "../auth/auth-db.mjs";
 import { COOLDOWN_WORDS, PUPIL_WAITING_WORDS } from "./register-api.mjs";
-import { formOf, recordFormOnFile } from "./pupil-signin-api.mjs";
+import { formOf, pageWaits, recordFormOnFile } from "./pupil-signin-api.mjs";
 import { bornOf, familyClaim } from "./family-register-api.mjs";
 import { readIdentityNumber } from "@scrbrd/policy/identity-number";
 /** @import { IdentityKeeper } from "./identity-number-api.mjs" */
@@ -302,7 +302,7 @@ export function requestRoutes({ pool, secret, numbers }) {
         // the boy as player_already_has_an_account. A refusal here rolls the
         // grant back with it.
         if (b.formOnFile === true && player && PUPIL_ROLES.includes(f.role)) await recordFormOnFile(client, player, formOf(b));
-        const out = { userId: r.user_id, assignmentId: r.assignment_id, ...(r.reason === "second_person" ? { waits: true } : {}) };
+        const out = { userId: r.user_id, assignmentId: r.assignment_id, ...(r.reason === "second_person" ? { waits: true } : {}), ...(player && PUPIL_ROLES.includes(f.role) ? await pageWaits(client, player) : {}) };
         if (b.withCode !== true) return out;
         try {
           const { code, expiresAt } = await issueLoginCode(client, secret, { email });
@@ -473,12 +473,11 @@ export function requestRoutes({ pool, secret, numbers }) {
         // refusal of the tick rolls the grant back with it. N12: for a
         // pupil's role only, and for the boy the grant itself recorded on the
         // request (the grant door writes the player it used), not the one sent.
-        if (b.grant === true && b.formOnFile === true) {
-          const { rows: [q] } = await client.query(
-            `select r.player_id as player, r.role from role_request r where r.id = $1`, [req.params.id]);
-          if (q?.player && PUPIL_ROLES.includes(q.role)) await recordFormOnFile(client, q.player, formOf(b));
-        }
-        return { id: req.params.id, state: b.grant ? "granted" : "declined", assignmentId: r.assignment_id, ...(r.reason === "second_person" ? { waits: true } : {}) };
+        const { rows: [q] } = b.grant === true ? await client.query(
+          `select r.player_id as player, r.role from role_request r where r.id = $1`, [req.params.id]) : { rows: [] };
+        const boy = q?.player && PUPIL_ROLES.includes(q.role) ? q.player : null;
+        if (boy && b.formOnFile === true) await recordFormOnFile(client, boy, formOf(b));
+        return { id: req.params.id, state: b.grant ? "granted" : "declined", assignmentId: r.assignment_id, ...(r.reason === "second_person" ? { waits: true } : {}), ...(boy ? await pageWaits(client, boy) : {}) };
       });
     }),
   };

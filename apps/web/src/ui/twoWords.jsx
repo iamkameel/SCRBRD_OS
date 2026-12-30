@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { T } from "../design/tokens.js";
-import { couldBe, pickWord, capital } from "../lib/twoWords.js";
+import { READ_THEM, couldBe, pickWord, capital } from "../lib/twoWords.js";
 
 // ══════════════════════════════════════════════════════
 //  THE TWO WORDS ON HIS PHONE  (db/252; lib/twoWords.js)
@@ -11,7 +11,7 @@ import { couldBe, pickWord, capital } from "../lib/twoWords.js";
 // ══════════════════════════════════════════════════════
 
 /** @param {{ value: string, onChange: (v: string) => void, onEnter?: () => void, label?: string, hint?: string, disabled?: boolean, invalid?: boolean, testid?: string }} p */
-export function TwoWords({ value, onChange, onEnter, label = "What does his phone say?", hint = "Two words, on his own SCRBRD page.", disabled = false, invalid = false, testid = "two-words" }) {
+export function TwoWords({ value, onChange, onEnter, label = "What does his phone say?", hint = READ_THEM, disabled = false, invalid = false, testid = "two-words" }) {
   const id = useId();
   const could = couldBe(value);
   const small = { ...T.role.body, color: T.content.secondary, margin: 0 };
@@ -46,7 +46,7 @@ export function ShowWords({ words }) {
       <div data-testid="pupil-words-two" style={{ fontFamily: "'Syne',sans-serif", fontSize: "clamp(32px, 11vw, 48px)", fontWeight: 800, lineHeight: 1.12, overflowWrap: "anywhere" }}>
         <span style={{ display: "block" }}>{two[0]}</span> <span style={{ display: "block" }}>{two[1]}</span>
       </div>
-      <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "14px", lineHeight: 1.45 }}>They type these two words to say yes to you. Not with them? Read the words out over the phone. Nobody else needs them.</div>
+      <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "14px", lineHeight: 1.45 }}>They type these two words to say yes to you. Not with them? Ring them and read the words out. Never send them in a message, and nobody else needs them.</div>
     </div>
   );
 }

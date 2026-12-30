@@ -34,6 +34,7 @@ export const GUARDED = {
   "/api/players/:id/public-name": { covers: ["guardian.link.manage", "player.public.withhold"] },
   "/api/players/:id/parent-links-note": { covers: ["guardian.link.manage", "safeguarding.concern.read"] },
   "/api/pupil-claims": { covers: ["guardian.link.manage"] },
+  "/api/pupil-seconds": { covers: ["guardian.link.manage", "safeguarding.concern.read"] },
   "/api/read/access_log": { covers: ["safeguarding.concern.read"] },
   "/api/read/accounts": { covers: ["guardian.link.manage"] },
   "/api/read/child_links": { covers: ["guardian.link.manage", "user.role.assign"] },

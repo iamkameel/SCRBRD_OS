@@ -13,7 +13,7 @@ import { SECOND_PERSON, decideWords, decidedWords } from "../lib/decideWords.js"
 import { Icon } from "../ui/icons.jsx";
 import { PeoplePanel } from "./people.jsx";
 import { ColoursPanel } from "./colours.jsx";
-import { FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
+import { ADDED_WAITS, FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
 import { FormOnFileFields } from "./enrol.jsx";
 import { familyLineWords } from "../lib/familyList.js";
 import { linkNoteWords } from "../lib/parentLinks.js";
@@ -381,7 +381,7 @@ function RequestsPanel({ role, players }) {
     try {
       const out = await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: sides[0] ?? null, ...(grant && sides.length > 1 ? { teamCodes: sides } : {}),
         ...(grant && form[r.id]?.on === true ? { formOnFile: true, formSignedBy: (form[r.id].by ?? "").trim() || undefined, formSignedOn: form[r.id].date || undefined } : {}) } });
-      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: out?.waits ? SECOND_PERSON : decidedWords(grant, label, sides) } }));
+      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: out?.waits ? SECOND_PERSON : ADDED_WAITS(out?.pageWaits, r.name ?? "him") ?? decidedWords(grant, label, sides) } }));
     } catch (e) {
       setSaid((m) => ({ ...m, [r.id]: { ok: false, text: decideWords(e) } }));
       // Refused for want of the second sign-in step alone: the row, and what was chosen on it, stay.

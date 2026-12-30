@@ -813,6 +813,7 @@ NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
+NO_STORE_ROUTES.add(pupilClaims.seconds);
 NO_STORE_ROUTES.add(familyList.list);
 NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
@@ -1287,6 +1288,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
   [/^\/api\/pupil-claims\/([^/]+)\/new-words$/,      "POST", pupilClaims.newWords],
   [/^\/api\/family\/signins$/,                      "GET",  pupilClaims.asked],
+  [/^\/api\/pupil-seconds$/,                       "GET",  pupilClaims.seconds],
+  [/^\/api\/pupil-seconds\/([^/]+)$/,              "POST", pupilClaims.secondSay],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
@@ -1646,6 +1649,7 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/stops$/,    "POST", safeguarding.stop],
   [/^\/api\/safeguarding\/stops$/,                       "GET",  safeguarding.stops],
   [/^\/api\/safeguarding\/stops\/([^/]+)\/lift$/,        "POST", safeguarding.stopLift],
+  [/^\/api\/safeguarding\/parent-links\/([^/]+)$/,         "POST", safeguarding.linkSay],
   [/^\/api\/safeguarding\/shares$/,                      "GET",  safeguarding.shares],
   [/^\/api\/safeguarding\/shares\/([^/]+)$/,             "GET",  safeguarding.shareOpen],
   [/^\/api\/safeguarding\/shares\/([^/]+)\/revoke$/,     "POST", safeguarding.shareRevoke],
@@ -2078,7 +2082,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
-  pupilClaims.state, pupilClaims.asked,
+  pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,

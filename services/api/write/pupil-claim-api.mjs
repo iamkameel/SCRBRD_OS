@@ -52,6 +52,9 @@
  *   GET  /api/family/signins              db/252: "Is this him?", of her own children: { rows }, and { opened }, the pages of the last 30 days
  *   POST /api/pupil-claims/:id/family-yes { words }   her yes to that request
  *   POST /api/pupil-claims/:id/family-not-him   her no: it ends, or the page shuts, and the safeguarding officers are told, naming nobody
+ *                                         `asked: true` where she said it before of this boy, inside 90 days: the office looks, and nothing shuts
+ *   GET  /api/pupil-seconds               db/252: the pages one person at the school did both halves of, for the second person: { rows }
+ *   POST /api/pupil-seconds/:id { yes }   that person's yes, or no
  *   POST /api/pupil-claims/clear { schoolId }   the accounts past their 30 days: { removed }
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
@@ -260,11 +263,11 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
     })),
 
     asked: handle(async (client) => {
-      const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, you_said, tries, turned_away_on::text from pupil_signins_mine()`);
-      const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, until::text from pupil_signins_opened()`);
+      const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, school_how, you_said, tries, turned_away_on::text, address, added_by from pupil_signins_mine()`);
+      const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, opened_time, until::text from pupil_signins_opened()`);
       return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
-        sentOn: r.sent_on, schoolSaid: r.school_said === true, youSaid: r.you_said === true, tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
-        opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, until: r.until })) };
+        sentOn: r.sent_on, schoolSaid: r.school_said === true, schoolHow: r.school_how ?? null, address: r.address ?? null, addedBy: r.added_by ?? null, youSaid: r.you_said === true, tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
+        opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, openedTime: r.opened_time, until: r.until })) };
     }),
 
     familyYes: handle(async (client, req) => {
@@ -275,6 +278,18 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     familyNotHim: handle(async (client, req) => {
       const { rows } = await client.query(`select * from pupil_claim_family_not_him($1)`, [idOf(req)]);
+      return { ...verdict(rows[0]), ...(rows[0]?.reason === "office_asked" ? { asked: true } : {}) };
+    }),
+
+    seconds: handle(async (client) => {
+      const { rows } = await client.query(`select request, school_id, player_name, team_code, address, first_name, in_person, signed_by, signed_on::text, asked_on::text from pages_second()`);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.request, schoolId: r.school_id, player: r.player_name, team: r.team_code, address: r.address, firstBy: r.first_name,
+        inPerson: r.in_person === true, signedBy: r.signed_by ?? null, signedOn: r.signed_on ?? null, askedOn: r.asked_on })) };
+    }),
+
+    secondSay: handle(async (client, req) => {
+      if (typeof req.body?.yes !== "boolean") throw err("bad_request", 400);
+      const { rows } = await client.query(`select * from page_second_say($1, $2)`, [idOf(req), req.body.yes]);
       return verdict(rows[0]);
     }),
 

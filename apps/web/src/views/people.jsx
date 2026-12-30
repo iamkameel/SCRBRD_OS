@@ -19,6 +19,7 @@ import { ENROL_MESSAGE, EnrolModal, FormBtn, IssuedCodeModal, grantableFor, issu
 import { EndRoleButton } from "./endrole.jsx";
 // Account lifecycle slice 1 (db/85): disabling and enabling an account, decided by the server.
 import { SECOND_PERSON } from "../lib/decideWords.js";
+import { ADDED_WAITS } from "../lib/ownSignin.js";
 import { AccountButton } from "./accountactive.jsx";
 // db/203: correcting an adult's name, decided by the server.
 import { SignInsButton } from "./accountsignins.jsx";
@@ -209,7 +210,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
     const person = dialog?.person;
     setDialog(null);
     setIssued(issuedFrom(out, name));
-    setNotice(out?.waits ? `${name}: ${SECOND_PERSON}` : person
+    setNotice(out?.waits ? `${name}: ${SECOND_PERSON}` : out?.pageWaits ? ADDED_WAITS(out.pageWaits, name) : person
       ? `Added ${label(granted)}${team ? ` (${team})` : ""} to ${name}'s account.`
       : `Opened an account for ${name} as ${label(granted)}${team ? ` (${team})` : ""}.`);
     setNonce((n) => n + 1);

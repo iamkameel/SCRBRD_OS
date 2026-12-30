@@ -54,7 +54,7 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
   const [declining, setDeclining] = useState(false);
   const [notHim, setNotHim] = useState(false);
   // db/169 (S10): a claim matched to a boy (recognised, opened, or closed again) can be taken back.
-  const matched = ["recognised", "yes_waits", "two_ask", "words_out", "open", "closed"].includes(c.state) && !!c.playerId;
+  const matched = ["recognised", "yes_waits", "two_ask", "second_person", "words_out", "open", "closed"].includes(c.state) && !!c.playerId;
   const searchId = useId(), pickId = useId();
   const matches = rosterMatches(players, school, q);
   const waiting = c.state === "with_office";
@@ -80,7 +80,7 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
             <option value="">Choose…</option>
             {matches.map((p) => <option key={p.id} value={p.id}>{p.name}{p.team ? ` (${p.team})` : ""}</option>)}
           </select>
-          {!here && <TwoWords value={two} onChange={setTwo} disabled={busy} testid="pupil-claim-words" hint="Two words, on his own SCRBRD page. He can read them to you over the phone."/>}
+          {!here && <TwoWords value={two} onChange={setTwo} disabled={busy} testid="pupil-claim-words"/>}
           <label style={{ ...sub(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", color: D.textPrimary, fontWeight: 600 }}>
             <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} data-testid="pupil-claim-here" style={{ width: "22px", height: "22px", flex: "none" }}/>
             He is here with me. The record keeps that you said so.

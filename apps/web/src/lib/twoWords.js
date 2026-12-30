@@ -11,6 +11,9 @@ export const WORDS = Object.freeze(["airport", "anchor", "apple", "arrow", "bask
   "rainbow", "river", "rocket", "sandwich", "shadow", "spider", "telescope", "tiger", "tomato", "tractor", "trumpet", "umbrella", "violin", "volcano", "walnut",
   "whistle", "window", "yellow", "zebra"]);
 
+/** Under every field that takes them. */
+export const READ_THEM = "Read them off his phone yourself. If he rings you, be sure it's his voice. Never take them by message.";
+
 const parts = (/** @type {string} */ typed) => String(typed ?? "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
 export const capital = (/** @type {string} */ w) => w.charAt(0).toUpperCase() + w.slice(1);
 
@@ -38,7 +41,7 @@ export function missWords(r, who = "parent") {
     return `That isn't what his phone says. Look at it again with him.${left}`;
   }
   if (r?.reason === "words_used_up") {
-    return who === "office" ? "Three goes, and none was what his phone says. See him yourself, or give him two new words."
+    return who === "office" ? "Three goes, and none was what his phone says. Somebody else at the office takes it from here: they see him, or give him two new words."
       : "That was the third go, so the school office takes it from here. If you don't know who signed in, tap \"Not him\".";
   }
   return null;

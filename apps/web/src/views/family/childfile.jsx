@@ -36,7 +36,7 @@ import { useTodo } from "./todo.jsx";
 import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { TopScores } from "../topscores.jsx";
-import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
+import { ADDED_WAITS, OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 import { HurtPast } from "../firstaid/HurtPast.jsx";
@@ -495,14 +495,14 @@ export function Consents({ child, role, nonce = 0, onChanged }) {
  */
 export function OwnSignIn({ child, name, w }) {
   const [state, setState] = useState(/** @type {any} */ (undefined));
-  const [account, setAccount] = useState(/** @type {any} */ (null));
+  const [account, setAccount] = useState(/** @type {any} */ (null)), [waits, setWaits] = useState(/** @type {string | null} */ (null));
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   useEffect(() => {
     let off = false;
     api(`/api/players/${child.id}/own-signin`)
-      .then((r) => { if (!off) { setState(r?.ownSignIn ?? null); setAccount(r?.account ?? null); } })
+      .then((r) => { if (!off) { setState(r?.ownSignIn ?? null); setAccount(r?.account ?? null); setWaits(r?.pageWaits ?? null); } })
       .catch(() => { if (!off) setState(null); });
     return () => { off = true; };
   }, [child.id, nonce]);
@@ -526,6 +526,7 @@ export function OwnSignIn({ child, name, w }) {
             <Line quiet>Until you say yes, {name} sees only the public pages and his school&apos;s safeguarding contacts. You may stop it at any time, and from eighteen it is his.</Line>
           )}
           {state.held && !said && <Line testid="own-signin-held">{heldWords(true, name)}</Line>}
+          {waits && <Line testid="own-signin-added">{ADDED_WAITS(waits, name)}</Line>}
           {state.canAllow && accountWords(account, w.place) && (
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
