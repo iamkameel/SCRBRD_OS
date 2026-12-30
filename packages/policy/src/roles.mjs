@@ -97,6 +97,13 @@ export const SECOND_STEP_EXEMPT = Object.freeze([
  */
 export const SUPERADMIN_RECOGNITION_CARVE = Object.freeze(ALL_CAPABILITIES.filter((c) => c.startsWith("recognition.")));
 
+/**
+ * Everything the owner's key goes without, beside `safeguarding.*`: the
+ * recognition carve, and player.lookup.read (db/250), which is a school's own
+ * coach looking up a boy there and nobody else's.
+ */
+export const SUPERADMIN_CARVE = Object.freeze([...SUPERADMIN_RECOGNITION_CARVE, "player.lookup.read"]);
+
 const READ_TEAM = ["team.read", "fixture.read", "player.profile.read", "news.read", "facility.read", "competition.read"];
 
 // A bundle is written as a list because that reads well, but it MEANS a set:
@@ -161,7 +168,7 @@ const BUNDLES = {
   // policy false for any platform-wide assignment, as db/57 cuts the
   // safeguarding tables. Support reaches a school as one of its roles for an
   // hour (db/22), audited, which is enough to fix a wrong row.
-  superadmin: ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_RECOGNITION_CARVE.includes(c)),
+  superadmin: ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_CARVE.includes(c)),
 
   // ── Platform ──
   // Operating the platform is not a licence to read a school's confidential
@@ -354,6 +361,10 @@ const BUNDLES = {
     "team.manage", "team.training.run",
     "player.performance.read", "player.performance.write",
     "player.development.read", "player.development.write",
+    // db/250 (Kameel, 29 Dec 2026: "A coach from the same school can see
+    // ratings"): any boy at his school, his figures and ratings alone, through
+    // coach_lookup(). The assistant coach and the managers do not hold it.
+    "player.lookup.read",
     "player.note.read", "player.note.write",
     "medical.status.read", "medical.nature.read",
     "player.age.read", "player.roster.read", "player.emergency.read",

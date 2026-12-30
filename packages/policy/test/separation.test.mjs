@@ -42,7 +42,7 @@
  *
  *   node packages/policy/test/separation.test.mjs
  */
-import { ROLES, ROLE_CAPABILITIES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, SUPERADMIN_RECOGNITION_CARVE, boundaries, mayGrantRole,
+import { ROLES, ROLE_CAPABILITIES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, SUPERADMIN_CARVE, SUPERADMIN_RECOGNITION_CARVE, boundaries, mayGrantRole,
          RESULT_CONFIRM_EXCLUDED_ROLES, RESULT_CONFIRMING_ROLES, roleConfirmsResult, penRefusal } from "../src/roles.mjs";
 import { ALL_CAPABILITIES, LEVEL, SENSITIVE, PLATFORM_ONLY } from "../src/capabilities.mjs";
 import { readdirSync, readFileSync } from "node:fs";
@@ -327,7 +327,7 @@ group("SG  Nobody but a DSO reads a safeguarding concern");
   ok("safeguarding.* is held by dso and by no other role — the owner's key included",
      wrong.length === 0, wrong.map((c) => `${c}: ${holders(c).join(",")}`).join(" · "));
   ok("the owner's key holds every capability outside safeguarding.* (and recognition's D7 carve-out)",
-     ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_RECOGNITION_CARVE.includes(c))
+     ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_CARVE.includes(c))
        .every((c) => caps("superadmin").includes(c)));
   const kept = [...ALL_CAPABILITIES.filter((c) => /^(medical|discipline|scoring)\./.test(c)),
                 "user.role.assign", "player.pii.read", "player.emergency.read", "player.age.read",
