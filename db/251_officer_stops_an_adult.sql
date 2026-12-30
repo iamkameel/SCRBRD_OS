@@ -779,6 +779,45 @@ CREATE OR REPLACE FUNCTION safeguarding_stops_under() RETURNS TABLE (id uuid, pe
    ORDER BY z.set_at DESC, z.id
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- ── 8b. The asking, each thing once ───────────────────────────────
+-- Two bodies of db/238 did work that grew with the square of a school. ask_identity() asked whether a boy's own sign-in is
+-- open of every account there is, for every boy: 300 boys were 100,000 questions, every hour. asks_told_at() read all that is
+-- open again for every notice that stands. Each is found once now, by its index. Who is asked, of what and when is as it was.
+DO $once$
+DECLARE e record; v_src text; v_acl text; i integer;
+BEGIN
+  FOR e IN SELECT * FROM (VALUES
+    ('ask_identity(uuid)',
+     ARRAY[$a$  who AS (
+    SELECT b.*, g.person_id, 'parent'::text AS why$a$,
+           $a$SELECT b.*, u.id, 'self' FROM boy b JOIN app_user u ON u.player_id = b.id AND u.active WHERE pupil_signin_open(u.id)$a$],
+     ARRAY[$b$  his AS MATERIALIZED (SELECT b.*, u.id AS account FROM boy b JOIN app_user u ON u.player_id = b.id AND u.active),
+  who AS (
+    SELECT b.*, g.person_id, 'parent'::text AS why$b$,
+           $b$SELECT h.id, h.school_id, h.armed, h.account, 'self' FROM his h WHERE pupil_signin_open(h.account)$b$]),
+    ('asks_told_at(timestamptz,boolean)',
+     ARRAY[$a$  v_open ask_row[]; r record;$a$,
+           $a$  v_open := ARRAY(SELECT o FROM ask_open(p_at, NULL) o);
+$a$,
+           $a$NOT EXISTS (SELECT 1 FROM ask_item i JOIN unnest(v_open) o ON o.kind = i.kind AND o.item_id = i.item_id AND o.person_id = i.person_id AND o.armed = i.armed WHERE i.ask_id = a.id)$a$],
+     ARRAY[$b$  v_open ask_row[]; v_standing uuid[]; r record;$b$,
+           $b$  v_open := ARRAY(SELECT o FROM ask_open(p_at, NULL) o);
+  -- The askings with something in them still open. OFFSET 0: one look in ask_item_asked for each, however it is counted.
+  v_standing := ARRAY(SELECT DISTINCT x.ask_id FROM unnest(v_open) o CROSS JOIN LATERAL (SELECT i.ask_id FROM ask_item i
+                       WHERE i.kind = o.kind AND i.item_id = o.item_id AND i.person_id = o.person_id AND i.armed = o.armed OFFSET 0) x);
+$b$,
+           $b$NOT EXISTS (SELECT 1 FROM unnest(v_standing) s(ask_id) WHERE s.ask_id = a.id)$b$])) v(fn, a, b) LOOP
+    SELECT replace(pg_get_functiondef(p.oid), E'\r', ''), p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
+    CONTINUE WHEN strpos(v_src, e.b[cardinality(e.b)]) > 0;               -- a second paste
+    FOR i IN 1 .. cardinality(e.a) LOOP
+      IF (length(v_src) - length(replace(v_src, e.a[i], ''))) / length(e.a[i]) <> 1 THEN RAISE EXCEPTION 'db/251: % does not say once: %', e.fn, e.a[i]; END IF;
+      v_src := replace(v_src, e.a[i], e.b[i]);
+    END LOOP;
+    EXECUTE v_src;
+    IF (SELECT p.proacl::text FROM pg_proc p WHERE p.oid = e.fn::regprocedure) IS DISTINCT FROM v_acl THEN RAISE EXCEPTION 'db/251: % lost its rights', e.fn; END IF;
+  END LOOP;
+END $once$;
+
 -- ── 9. Who may call what, and nobody reads the row itself ─────────
 DO $grants$
 DECLARE

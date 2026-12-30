@@ -6375,6 +6375,8 @@ can stop an adult working at that school, and lift it with a note (`docs/design/
   A generated file that re-creates `app_can()`, `app_holds()` or `app_may_grant()` writes `decisionsNow()`
   (`services/api/rls/generate-rls.mjs`), which carries the question; db/99 §230 and `rls.test.mjs` hold the two alike.
 - **A bus on the road:** whoever runs transport can ring its driver and mark it as in, on Logistics, for every bus.
+- **The hourly reminders** (`asks_told_at()`, `ask_identity()`, db/238) are corrected in it too: they looked at every account for
+  every boy, so a big school's hour took minutes. Who is reminded, and when, is as it was.
 - Its proof is db/99 §230.
 
 In this order:
