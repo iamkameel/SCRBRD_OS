@@ -50,6 +50,11 @@ const bowls = (/** @type {any} */ b) => {
   const words = b.bowlArm && b.bowlStyle ? bowlWords(b.bowlArm, b.bowlStyle) : null;
   return words ? `Bowls ${words.toLowerCase()}` : null;
 };
+/** Who he is on the field, in a line or two: his shirt and how he bats, then what else he does. A keeper is said first to be one. */
+const factsOf = (/** @type {any} */ b, /** @type {string | null} */ captain) => {
+  const shirt = b.squadNo != null && b.squadNo !== "" ? `Shirt ${b.squadNo}` : null, keeps = /keep/i.test(b.role ?? "") ? "Wicket-keeper" : null;
+  return (keeps ? [[captain, shirt, keeps], [hand(b.batHand), bowls(b)]] : [[captain, shirt, hand(b.batHand)], [bowls(b)]]).map((l) => l.filter(Boolean).join(" · "));
+};
 const answered = (/** @type {any} */ read) => ["ok", "empty"].includes(readState(read, { what: "" }).state);
 const waiting = (/** @type {any} */ read) => read.loading && !read.rows.length;
 
@@ -311,7 +316,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   return (
     <FoldSources.Provider value={true}>
       {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
-        facts={[[captain, boy.squadNo != null && boy.squadNo !== "" ? `Shirt ${boy.squadNo}` : null, hand(boy.batHand)].filter(Boolean).join(" · "), bowls(boy)]}
+        facts={factsOf(boy, captain)}
         own={pictureByPlay(boy.role)} whose={boy.id} change={self} board={!fresh}/>}
       {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} field={handsOf(seasons, "field")} keep={handsOf(seasons, "keep")} keeper={/keep/i.test(boy.role ?? "")} under={head}
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}

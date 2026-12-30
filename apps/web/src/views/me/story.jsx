@@ -201,7 +201,7 @@ function Skyline({ kind, line, words, against, open }) {
               </g>
             );
           })}
-          {line.filter((p) => (rich(p) || (p.v === best && best > 0 && !line.some(rich))) && p !== on).map((p) => <Label key={p.key} strong x={Math.min(w - 14, left(p) + wide / 2)} y={y(p.v) - 7} textAnchor="middle">{figure(p)}</Label>)}
+          {line.filter((p) => (rich(p) || (p === top1 && best > 0 && !line.some(rich))) && p !== on).map((p) => <Label key={p.key} strong x={Math.min(w - 14, left(p) + wide / 2)} y={y(p.v) - 7} textAnchor="middle">{figure(p)}</Label>)}
           {on && on.v > 0 && <Label strong x={Math.min(w - 14, left(on) + wide / 2)} y={y(on.v) - 7} textAnchor="middle">{figure(on)}</Label>}
           <Years seasons={seasons} top={top} base={base} edge={null} mid={(s) => (left(line[s.from]) + left(line[s.to]) + wide) / 2}/>
         </Drawing>
@@ -221,11 +221,11 @@ const WORDS = (/** @type {boolean} */ self) => ({
 
 /** What he did in the field or behind the stumps: the two things it is made of, the sum large, and each season's beside the next. */
 function Hands({ kind, hands, self }) {
-  const [box, w] = useWidth(334), keep = kind === "keep", first = T.chart.fieldB, second = T.chart.fieldA;
+  const [box, w] = useWidth(334), keep = kind === "keep", first = T.chart.fieldB, second = `color-mix(in srgb, ${T.chart.fieldA} 65%, ${T.chart.fieldB})`;
   const of = keep ? [["catch behind", "catches behind"], ["stumping", "stumpings"]] : [["catch", "catches"], ["run out", "run outs"]];
   const said = (/** @type {number} */ n, /** @type {number} */ k) => `${n} ${of[k][n === 1 ? 0 : 1]}`;
-  const H = 190, base = H - 28, top = 28, n = hands.rows.length, most = Math.max(4, ...hands.rows.map((r) => r.a + r.b)), wide = Math.min(76, (w - 16 * (n - 1)) / n);
-  const step = (w - wide * n) / Math.max(1, n), x = (/** @type {number} */ i) => step / 2 + i * (wide + step), tall = (/** @type {number} */ v) => (v / most) * (base - top);
+  const H = 184, base = H - 28, top = 28, n = hands.rows.length, most = Math.max(4, ...hands.rows.flatMap((r) => [r.a, r.b])), wide = 19, room = w / n;
+  const mid = (/** @type {number} */ i) => room * (i + 0.5), tall = (/** @type {number} */ v) => (v / most) * (base - top);
   const name = keep ? "Behind the stumps" : "In the field";
   return (
     <>
@@ -257,11 +257,12 @@ function Hands({ kind, hands, self }) {
               <line x1="0" x2={w} y1={base} y2={base} stroke={T.chart.rule}/>
               {hands.rows.map((r, i) => (
                 <g key={r.season} data-testid="story-hands-season">
-                  {/* The second on top of the first, a hair apart: the two add up to the figure over them. */}
-                  {r.a > 0 && <rect x={x(i)} y={base - tall(r.a)} width={wide} height={tall(r.a)} rx="3" fill={first}/>}
-                  {r.b > 0 && <rect x={x(i)} y={base - tall(r.a + r.b)} width={wide} height={tall(r.b) - (r.a > 0 ? 2 : 0)} rx="3" fill={second}/>}
-                  <text x={x(i) + wide / 2} y={base - tall(r.a + r.b) - 8} textAnchor="middle" fontFamily={T.type.body} fontSize="16" fontWeight="700" fill={T.content.primary}>{r.a + r.b}</text>
-                  <Label x={x(i) + wide / 2} y={base + 20} textAnchor="middle">{r.season}</Label>
+                  {/* His two things side by side, each with its own count; one he has none of is not drawn. */}
+                  {[[r.a, first], [r.b, second]].filter(([v]) => v).map(([v, fill], k, both) => {
+                    const x = mid(i) + (k - both.length / 2) * (wide + 7) + 3.5;
+                    return <g key={k}><rect x={x} y={base - tall(Number(v))} width={wide} height={tall(Number(v))} rx="1.5" fill={String(fill)}/><Label strong x={x + wide / 2} y={base - tall(Number(v)) - 7} textAnchor="middle">{v}</Label></g>;
+                  })}
+                  <Label x={mid(i)} y={base + 20} textAnchor="middle">{r.season}</Label>
                 </g>
               ))}
             </Drawing>

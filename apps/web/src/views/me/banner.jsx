@@ -29,7 +29,8 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
   const [choosing, setChoosing] = useState(false);
   const picture = (picked?.of === whose ? picked?.picture : null) ?? keptPicture(whose) ?? own;
   const art = PICTURES[scene] ?? PICTURES.matches, foot = board ? OVERLAP : 0, cut = (art.bottom ?? 5) === 0;
-  const wide = Math.min(224, Math.round(art.width * 1.14));
+  const tall = art.w < art.h, wide = Math.min(224, Math.round(art.width * (tall ? 1.28 : 1.14)));
+  // A tall one stands in the middle of the room beside his picture; a wide one fills it.
   // The words keep above the drawing, however many lines they take; short ones may stand beside the end of a raised bat.
   const beside = facts.length > 0 && art.w > art.h ? 20 : 0, room = foot + (cut ? 0 : 10) + Math.round((wide * art.h) / art.w) - beside;
   return (
@@ -38,7 +39,7 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: T.radius.xxl, overflow: "hidden", pointerEvents: "none" }}>
           <div style={{ position: "absolute", right: "-34%", bottom: `${foot - 190}px`, width: "126%", height: "370px", borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: BAND_LIGHTER }}/>
           <img src={art.src} alt="" width={art.w} height={art.h} decoding="async"
-            style={{ position: "absolute", right: cut ? 0 : "10px", bottom: `${cut ? foot : foot + 10}px`, width: `min(${wide}px, calc(100% - 142px))`, height: "auto" }}/>
+            style={{ position: "absolute", right: tall ? `max(10px, calc((100% - ${128 + wide}px) / 2))` : cut ? 0 : "10px", bottom: `${cut ? foot : foot + 10}px`, width: `min(${wide}px, calc(100% - 142px))`, height: "auto" }}/>
         </div>
         <div style={{ position: "relative", padding: "20px 20px 0", minWidth: 0 }}>
           <h1 style={{ fontFamily: T.type.head, fontSize: nameSize(name), lineHeight: 1.05, fontWeight: 700, letterSpacing: "-0.01em", color: "#ffffff", margin: 0, overflowWrap: "anywhere" }}>{name}</h1>
