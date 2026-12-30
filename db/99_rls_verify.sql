@@ -79193,7 +79193,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v255_keep();
 
     -- (rules)
-    PERFORM _assert(_v255_rules() = 'a2ecfbad0b8dd08932e5d46db00cecff', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
+    PERFORM _assert(_v255_rules() = '4960f88507e1c6331b52d685ba5e061e', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/255 (section 234) ─────────────────────────────────────────
