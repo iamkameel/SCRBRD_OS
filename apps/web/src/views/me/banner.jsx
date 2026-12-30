@@ -52,7 +52,7 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
           {lines.filter(Boolean).map((l) => l.replace(/\b\d+XI\b/g, (t) => teamLabel(t))).map((l) => <p key={l} style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 600, color: NIGHT_LIME, margin: "6px 0 0" }}>{l}</p>)}
           {!facts.length ? null : onFacts ? (
             <button type="button" className="pressBtn" onClick={onFacts} data-testid="hand-change"
-              style={{ ...words, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", margin: 0, padding: 0, border: 0, background: "none", textAlign: "left", cursor: "pointer" }}>
+              style={{ ...words, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", margin: "3px -6px 0", padding: "2px 6px", borderRadius: T.radius.md, border: 0, background: "none", textAlign: "left", cursor: "pointer" }}>
               <span style={{ minWidth: 0 }}>{said}<span className="sr-only">. Tap to change it.</span></span>
               <span aria-hidden="true" style={{ flex: "0 0 auto", display: "grid", placeItems: "center", width: "30px", height: "30px", borderRadius: "50%", background: "rgba(255,255,255,.16)", color: NIGHT_LIME, fontSize: "15px" }}><Icon name="pencil"/></span>
             </button>
