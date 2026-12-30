@@ -1034,6 +1034,8 @@ export default function SCRBRD_OS() {
             // title bar (step 2 of the redesign), floating on its setup and
             // result screens. It used to float over the pad's bar from here.
             onExit={closePad}
+            // The waiting screen's "Start a practice match": the pad's own start screen, as Matches' button opens it.
+            onPractice={() => { setScorerEntry(null); setScorerMatchId(null); setScorerResume(null); }}
             // SECOND_SCORER C2: "Keep the check book" on the other-phone screen
             // reopens this pad as the match's check book (opened on the server first).
             onKeepCheckBook={() => setScorerResume((r) => (r?.cfg ? { ...r, cfg: { ...r.cfg, checkBook: true, restored: undefined } } : r))}

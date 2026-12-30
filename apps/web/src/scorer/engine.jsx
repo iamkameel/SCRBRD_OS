@@ -318,7 +318,7 @@ function SyncPill({ sync, storage, onOpenHeld, onOpenWait=null }) {
 // Centre or restored after a reload (App.jsx puts `live` on its cfg). The
 // demo's seeded fixtures and a match started on the setup screen have none.
 const isLiveFixture=(cfg)=>cfg?.live===true&&!!cfg?.matchId&&!isPracticeId(cfg.matchId);
-function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null,onStartAgain=null}={}){
+function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=null,padEntry=null,onJoinSchool=null,backTo=null,onKeepCheckBook=null,onStartAgain=null,onPractice=null}={}){
   // The demo (/app/demo, demo/index.jsx): a match under way with no id, so
   // nothing is saved, queued or sent, and never the start screen, which reads
   // this phone's matches and asks the server. `onStartAgain` puts it back.
@@ -334,6 +334,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const[openTry,setOpenTry]=useState(0);
   // The pad not open yet (lib/padOpens.js; db/253): when it is, in ms, while this fixture waits for it.
   const[opensAt,setOpensAt]=useState(null);
+  // What the waiting screen may say of the fixture while it is shut: the two sides as read, and the ground.
+  const[waitInfo,setWaitInfo]=useState(null);
   // While it waits the fixture is read again each minute: a match brought forward opens its pad by its new time.
   useEffect(()=>{
     if(!opensAt)return undefined;
@@ -1140,12 +1142,12 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           const [read, own, kept] = await Promise.all([checkBook ? checkSides(resume.cfg) : liveSides(resume.cfg), liveFixtureRow(resume.cfg), fixtureLive ? keptFor(id) : null]);
           if (cancelled) return;
           const row = own ?? kept?.row ?? null;
-          // Never before the pad opens, however it was reached: it says when, and opens by itself (PadOpening).
-          const wait = fixtureLive ? padWait({ live: true, startsAt: row?.starts_at ?? resume.cfg.startsAt, tossWonBy: row?.toss_won_by }, clockNow()) : null;
-          if (wait) { setOpensAt(wait.at); return; }
           // No signal: the sides this phone kept beforehand (keptSides.js), and the pad says they are.
           const fromKept = !!kept && (!read || read.home.source === null || read.home.source === "unread");
           const sides = fromKept ? kept.sides : read;
+          // Never before the pad opens, however it was reached: it says when, and opens by itself (PadOpening).
+          const wait = fixtureLive ? padWait({ live: true, startsAt: row?.starts_at ?? resume.cfg.startsAt, tossWonBy: row?.toss_won_by }, clockNow()) : null;
+          if (wait) { setWaitInfo({ sides, venue: row?.ground ?? null }); setOpensAt(wait.at); return; }
           if (fromKept && !fresh && kept.fold) applyFold(kept.fold);
           const toss = tossFromRow(row);
           // What the fixture asks, from the row just read, not the list the
@@ -3344,7 +3346,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // Not open yet: by the phone's clock before anything is read (opensAt), or by the server's answer to a pad with nothing
   // on it (its clock ran fast, or the match was moved). Balls already here keep their pad, and its banner says so.
   const shutTill=screen==="opening"?opensAt:padStatus?.opensAt&&!events.some(l=>l?.length)?Date.parse(padStatus.opensAt):null;
-  if(shutTill)return (<><GS/><ExitBar onExit={onExit} to={backTo}/><PadOpening cfg={resume?.cfg} opensAt={shutTill}
+  if(shutTill)return (<><GS/><ExitBar onExit={onExit} to={backTo}/><PadOpening cfg={resume?.cfg} opensAt={shutTill} wait={waitInfo} onPractice={onPractice}
     onOpen={()=>{if(screen==="opening"){setOpensAt(null);setOpenTry(t=>t+1);}else syncRef.current?.attach("open");}}/></>);
   if(screen==="opening")return (<><GS/>{!openFailed&&<ExitBar onExit={onExit} to={backTo}/>}<PadOpening cfg={resume?.cfg} failed={openFailed} backTo={backTo} onExit={onExit}
     onRetry={()=>{setOpenFailed(false);setOpenTry(t=>t+1);}}/></>);

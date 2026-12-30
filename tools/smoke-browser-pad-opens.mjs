@@ -257,6 +257,9 @@ try {
   ok("the button he still had opens nothing: the page says when", await until(async () => (await tid("pad-opening").getAttribute("data-state").catch(() => "")) === "shut"
      && (await tid("pad-opening-words").innerText()).includes(`Opens at ${await clock(MOVED)}.`), 15000), await text());
   await both("2b-shut");
+  ok("...on the flaps, with what is left and what he can do meanwhile", (await tid("pad-opening-flaps").getAttribute("data-time")) === (await clock(MOVED))
+     && / to go$/.test(await tid("pad-opening-left").innerText()) && (await tid("pad-opening-practice").count()) === 1
+     && (await tid("pad-opening-away-sheet-none").count()) === 1, await text());
   ok("...with nothing asked and nothing written", (await tid("toss-sheet").count()) === 0 && (await marks(MOVED)) === wasMoved, await marks(MOVED));
   await startIn(MOVED, "29 minutes");
   ok("brought forward again, it opens by itself at the toss", await until(async () => (await tid("toss-sheet").count()) === 1, 90000, 1000), await text());
