@@ -292,7 +292,7 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
               }}>{q.label}</button>
             ))}
           </div>
-          <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:"10px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:"0 10px"}}>
             <Input label="Date" value={date} onChange={setDate} type="date"/>
             <Input label="Time" value={time} onChange={setTime} type="time"/>
           </div>
@@ -332,7 +332,7 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
               <div style={{display:"flex",flexDirection:"column",gap:"8px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,borderTop:`1px solid ${D.border}`,paddingTop:"12px"}}>
                 <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>When</span>
                   <span>{date ? new Date(`${date}T${time}`).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—"}</span></div>
-                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Ground</span><span style={{textAlign:"right"}}>{ground?.name ?? (groundId==="none" ? "Not known yet" : "—")}</span></div>
+                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Ground</span><span style={{textAlign:"right"}}>{ground?.name ?? (groundId==="none" ? "Not known yet" : "Not chosen yet")}</span></div>
                 <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Format</span><span>{format} · {overs} overs</span></div>
               </div>
             </Card>

@@ -199,10 +199,15 @@ try {
   {
     const office  = await login("registrar@example.invalid");      // schooladmin, Hilton
     const wesHead = await login("registrar.wes@example.invalid");  // schooladmin, Westville
-    const pupil   = await login("player@example.invalid");         // a pupil
     const hilton = "11111111-1111-1111-1111-111111111111";
     const [boy] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born)
        values ($1, '1XI', 'Walkroster Hander', 979, 'batter', current_date - interval '16 years') returning id`, [hilton]);
+    // The boy himself, signed in as a pupil of the side: not even his own hand.
+    const [self] = await q(`insert into app_user (school_id, email, name, role, player_id)
+       values ($1, 'walkroster.hander@example.invalid', 'Walkroster Hander', 'player', $2) returning id`, [hilton, boy.id]);
+    await q(`insert into role_assignment (person_id, role, school_id, team_code) values ($1, 'player', $2, '1XI')`, [self.id, hilton]);
+    const pupil = await login("walkroster.hander@example.invalid");
+    ok("the pupil is signed in", !!pupil);
     const style = (token, body, id = boy.id) => api(`/api/players/${id}/style`, { method: "POST", token, body });
     const now = async () => (await q(`select batting_style h, bowling_arm a, bowling_style s, team_code t, full_name n from player where id = $1`, [boy.id]))[0];
 
@@ -217,13 +222,15 @@ try {
     ok("a key sent empty is not known, a key left out is left alone", one.status === 200 && cleared.h === "L" && cleared.a === null && cleared.s === null);
     ok("a value outside the three letters is refused", (await style(office, { battingStyle: "X" })).body?.error === "batting_style_invalid");
     ok("nothing sent is nothing to change", (await style(office, {})).status === 400);
-    for (const [who, token] of [["a parent", parent], ["a pupil", pupil], ["a coach of his own side", first], ["another school's office", wesHead], ["another school's coach", await login("coach.wes.1xi@example.invalid")]]) {
+    for (const [who, token] of [["a parent", parent], ["a pupil", pupil], ["a coach of his own side", first], ["another school's office", wesHead], ["another school's coach", await login("coach.wes@example.invalid")]]) {
       const r = await style(token, { battingStyle: "R" });
       ok(`${who} is refused, with nothing written`, r.status === 403 && r.body?.error === "not_permitted" && (await now()).h === "L", `${r.status} ${JSON.stringify(r.body)}`);
     }
     const unsigned = await style(null, { battingStyle: "R" });
     ok("signed out is refused", unsigned.status === 401 || unsigned.status === 403);
     ok("an id that is not a player's is refused", (await style(office, { battingStyle: "R" }, "not-a-uuid")).status === 403);
+    await q(`delete from role_assignment where person_id = $1`, [self.id]).catch(() => {});
+    await q(`delete from app_user where id = $1`, [self.id]).catch(() => {});
     await q(`delete from player where id = $1`, [boy.id]).catch(() => {});
   }
 
