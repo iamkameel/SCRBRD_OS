@@ -403,18 +403,18 @@ export default function SCRBRD_OS() {
   const handleLogin = (r, n, p) => {
     // Signed in again over a page whose time ran out: the same person's is as he left it. Anybody else's never is.
     const kept = coverFor.current;
+    const stop = !!p?.workStops?.length && (!p.assignments.length || !stopRead(p));
     coverFor.current = null; setEnded(false);
     if (kept && p?.user?.id === kept) {
       setCovered(false); carryOn();
       const held = (p.assignments ?? []).map((/** @type {any} */ a) => a.role);
-      if (!loginForPad && (appState === "pending" ? !held.length : held.includes(role))) { setUserName(n || userName); return; }
+      if (!stop && !loginForPad && (appState === "pending" ? !held.length : held.includes(role))) { setUserName(n || userName); return; }
     } else if (kept) { setCovered(false); throwPageAway(); resetFeatures(); resetSports(); resetNotifications(); }
     if (!signedIn()) choseDemo();
     if (padLeft) { setPadLeft(false); setPadDirect(false); setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null); }
     if (followAsk && signedIn()) askFollow(followAsk);
     setFollowAsk(null); dropFollowAsk();
     lookedAt.current = Date.now();
-    const stop = !!p?.workStops?.length && (!p.assignments.length || !stopRead(p));
     setStopped(stop ? { p, pad: scorerOpen } : null);
     if (stop) { setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null); setLoginForPad(false); }
     // Signed in with nothing: an account whose requests are still with the
