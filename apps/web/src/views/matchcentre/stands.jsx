@@ -107,10 +107,13 @@ export function StandsCard({ inn, title = "Partnerships", source = null, testid 
     rows: rows.map((r) => [`${nthOf(r.wicket)}${r.unbroken ? " (unbroken)" : r.retired ? " (retired)" : ""}`, r.one.name, r.one.runs, r.two.name, r.two.runs, r.extras, r.runs, r.balls]) }];
   return (
     <ChartFrame title={title} figure={big.runs} unit={big.runs === 1 ? "run" : "runs"} say={say} source={source} data-testid={testid}>
-      <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {rows.map((r) => <StandLine key={r.key} r={r} most={most} lit={r === big && big.runs > 0} testid={rowTestid}/>)}
-      </ol>
-      <Foot inn={inn}/>
+      {/* No wider than a pair can be read across: at a desk a name would stand a hand's width from its band. */}
+      <div style={{ maxWidth: "680px" }}>
+        <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          {rows.map((r) => <StandLine key={r.key} r={r} most={most} lit={r === big && big.runs > 0} testid={rowTestid}/>)}
+        </ol>
+        <Foot inn={inn}/>
+      </div>
       <ChartTable testid="partnership-table" tables={table}/>
     </ChartFrame>
   );
@@ -166,7 +169,7 @@ export function FallStrip({ inn }) {
               return (
                 <li key={i} data-testid="mc-fow-place">
                   <button type="button" className="pressBtn os-state" aria-pressed={on} aria-label={`${nthOf(p.n)} wicket: ${said(p)}`} onClick={() => setAt(on ? null : p.n)}
-                    style={{ display: "grid", justifyItems: "center", gap: "3px", width: "100%", minHeight: `${T.floor.target}px`, padding: 0, margin: 0, border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}>
+                    style={{ display: "grid", justifyItems: "center", gap: "3px", width: "100%", minHeight: `${T.floor.target}px`, padding: 0, margin: 0, border: 0, borderRadius: T.radius.sm, background: "transparent", color: "inherit", cursor: "pointer" }}>
                     {dot}
                     <span style={{ ...fig, fontFamily: T.type.body, fontSize: "16px", lineHeight: 1.2, fontWeight: 600, color: T.content.primary }}>{score(p)}</span>
                     <span style={{ ...small(), ...fig, lineHeight: 1.2 }}>{over(p)}</span>
