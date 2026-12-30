@@ -373,6 +373,11 @@ try {
     const P = h.page;
     await P.waitForSelector('[data-testid="pupil-safeguarding"]', { timeout: 8000 }).catch(() => {});
     ok("he is recognised", (await tid(P, "pupil-basic").getAttribute("data-state")) === "recognised");
+    // db/248: he was told. The card that leads his page is the answer, marked new, and seeing it is reading it.
+    ok("...and his school's answer leads the page, marked new", await tid(P, "pupil-answer-new").waitFor({ timeout: 6000 }).then(() => true, () => false) && /Your school knows this is you\./.test(await tid(P, "pupil-state").innerText()));
+    if (process.env.UNDER18_SHOTS) { await P.waitForTimeout(700); await P.screenshot({ path: join(process.env.UNDER18_SHOTS, "boy-known-390-dark.png") }); }
+    const notes = (await call("/api/read/notifications", { token: (await exchange(idToken(KID_UID, KID_EMAIL))).body?.token })).body?.rows ?? [];
+    ok("...one notice, the system's own, naming his school and nobody", notes.length === 1 && notes[0].kind === "system" && notes[0].title === "Your school knows you" && notes[0].read === true && !/Rosterboy|registrar/i.test(notes[0].body), JSON.stringify(notes));
     await holdsTheTable(P, { recognised: true, label: "recognised" });
     const tok = (await exchange(idToken(KID_UID, KID_EMAIL))).body?.token;
     ok("recognised, his session still holds no role", (await call("/api/session", { token: tok })).body?.assignments?.length === 0);

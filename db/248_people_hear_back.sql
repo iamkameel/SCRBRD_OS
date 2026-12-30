@@ -61,8 +61,8 @@ END $guard$;
 /** p_at: the school's name, or the one he typed. p_as: the role he asked for, in words. */
 CREATE OR REPLACE FUNCTION answer_words(p_what text, p_at text, p_as text DEFAULT NULL) RETURNS TABLE (title text, body text) AS $$
   SELECT v.t, v.b FROM (VALUES
-    ('role_yes', 'You''re in', p_at || ' said yes. You''re there as ' || p_as || '. Open SCRBRD and your school is waiting for you.'),
-    ('role_no', 'The school has answered your request', p_at || ' didn''t say yes to ' || p_as || ' this time. If you think that''s a mistake, speak to the school''s office. You can ask again.'),
+    ('role_yes', 'You''re in', p_at || ' said yes. You''re there as ' || p_as || '. Today shows you what comes next.'),
+    ('role_no', 'The school has answered your request', p_at || ' didn''t say yes to you as ' || p_as || ' this time. If you think that''s a mistake, speak to the school''s office. You can ask again.'),
     ('umpire_yes', 'You''re on the umpires'' list', p_at || ' has you on its list of umpires. When it puts you on a match, the day, the time and the ground come to you here.'),
     ('pupil_known', 'Your school knows you', p_at || ' knows this is you. One thing is left: a parent or guardian says yes under Family in SCRBRD, or gives the office the school''s signed consent form. Then your own page opens.'),
     ('pupil_open', 'Your own page is open', 'Your own page at ' || p_at || ' is open. Sign out, then sign in again, to see it.'),
@@ -112,7 +112,7 @@ BEGIN
   ELSE
     PERFORM answer_notice_write(NEW.person_id, NEW.school_id, NEW.id,
       CASE WHEN NEW.state = 'declined' THEN 'role_no' WHEN NEW.role = 'official' AND NEW.assignment_id IS NULL THEN 'umpire_yes' ELSE 'role_yes' END,
-      NULL, CASE WHEN pupil THEN 'your own page' WHEN NEW.role = 'official' THEN 'an umpire' ELSE role_words(NEW.role) END);
+      NULL, CASE WHEN NEW.role = 'official' THEN 'an umpire' ELSE role_words(NEW.role) END);
   END IF;
   RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;

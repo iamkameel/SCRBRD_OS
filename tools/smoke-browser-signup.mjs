@@ -309,9 +309,9 @@ try {
     await google(h, idToken(`walkb-who-${RUN}`, `walk.who.${RUN}@example.invalid`, "Walk Follower"));
     ok("a person with nothing yet is asked who they are", await tid(P, "who-are-you").waitFor({ timeout: 10000 }).then(() => true, () => false));
     const said = await tid(P, "who-are-you").innerText();
-    ok("...five answers and a way to skip, and no answer for a pupil", (await P.locator('[data-testid="who-are-you"] button').count()) === 6 && !/I am a pupil/i.test(said));
+    ok("...six answers and a way to skip, and no answer for a pupil", (await P.locator('[data-testid="who-are-you"] button').count()) === 7 && !/I am a pupil/i.test(said));
     ok("...a pupil is told his school shows him the code, with a match to watch beside it", /Play for a school\? Your school will show you a code to scan\./.test(said) && (await tid(P, "who-watch").getAttribute("href")) === "/");
-    ok("...an umpire is told the school adds him", /If you umpire, the school adds you\./.test(said));
+    ok("...an umpire is told he asks a school, and his matches come to him", /Ask a school to put you on its umpires' list\. Your matches then come to you\./.test(said));
     ok("...and it fits: no sideways scroll, nothing under 44px to tap", await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth
        && [...document.querySelectorAll('[data-testid="who-are-you"] button, [data-testid="who-are-you"] a')].every((e) => e.getBoundingClientRect().height >= 43.5)));
     const focused = () => P.evaluate(() => document.activeElement?.id ?? "");
@@ -323,13 +323,13 @@ try {
     await again(); await tid(P, "who-coach").click({ timeout: 4000 });
     ok("I coach or work at a school: the join form, and nothing chosen for them", (await tid(P, "who-now").innerText()).includes("I work at the school") && (await P.locator('[data-testid^="join-kind-"][aria-pressed="true"]').count()) === 0);
     await again(); await tid(P, "who-score").click({ timeout: 4000 }); await P.waitForTimeout(200);
-    ok("I score or umpire: told to start a match on this phone, just above", (await focused()) === "who-title" && /ask the school's office to add you/.test(await tid(P, "who-now").innerText()));
+    ok("I score: told to start a match on this phone, just above", (await focused()) === "who-title" && /Start a match above/.test(await tid(P, "who-now").innerText()));
     await again(); await tid(P, "who-follow").click({ timeout: 4000 });
     await P.locator('[data-testid^="join-school-"][aria-pressed]').first().click({ timeout: 4000 }).catch(() => {});
     ok("I just want to follow: a school's Follow, with nothing asked of the school", (await tid(P, "join-kind-follower").getAttribute("aria-pressed")) === "true" && (await tid(P, "join-follow").count()) === 1);
     await again(); await tid(P, "who-school").click({ timeout: 4000 });
     ok("I run a school's cricket: the ask, focused, and no message promised", await P.waitForFunction(() => document.activeElement?.id === "school-ask-title", null, { timeout: 5000 }).then(() => true, () => false)
-       && /No message is sent, so look here again\./.test(await tid(P, "who-now").innerText()));
+       && /We tell you here when it is answered\./.test(await tid(P, "who-now").innerText()));
     await again(); await tid(P, "who-skip").click({ timeout: 4000 }); await P.waitForTimeout(200);
     ok("Skip this: the question goes, the screen is whole", (await tid(P, "who-are-you").count()) === 0 && (await tid(P, "join-school").count()) === 1 && (await focused()) === "no-school-title");
     const pool = new pg.Pool({ connectionString: ownerUrl() });
@@ -901,6 +901,139 @@ try {
     ok("no page errors on the office's screens", o.errors.length === 0, o.errors.join(" | "));
     ok("no page errors on the DSO's or the paused account's", D.errors.length + A.errors.length === 0, [...D.errors, ...A.errors].join(" | "));
     await o.ctx.close(); await D.ctx.close(); await A.ctx.close();
+  }
+
+  // ── 7 · Everybody who asked hears back ──────────────────────────
+  group("7. A coach, a parent, an umpire and somebody whose school is not here each ask on a phone, are answered, and read it");
+  {
+    const officeTok = (await call("/api/auth/dev-login", { method: "POST", body: { email: "registrar@example.invalid", deviceId: "device-signup-browser" } })).body?.token;
+    const platTok = (await call("/api/auth/dev-login", { method: "POST", body: { email: "platform@example.invalid", deviceId: "device-signup-browser" } })).body?.token;
+    const shot = async (page, name) => { if (process.env.SIGNUP_SHOTS) { await page.waitForTimeout(700); await page.screenshot({ path: join(process.env.SIGNUP_SHOTS, `${name}.png`) }); } };
+    const who = (tag) => ({ uid: `walkb-${tag}-${RUN}`, email: `walk.${tag}.${RUN}@example.invalid` });
+    const phone = async (tag, o = {}) => {
+      const h = await open({ viewport: PHONE, scheme: "dark", ...o });
+      await toLogin(h); await google(h, idToken(who(tag).uid, who(tag).email, { name: `Walk ${tag[0].toUpperCase()}${tag.slice(1)}` }), 2200);
+      return h;
+    };
+    const fits = async (page, what) => {
+      const f = await floors(page, '[data-testid="no-school-notices"]');
+      ok(`${what}: 12px, 44px and no sideways scroll`, f.small.length === 0 && f.tiny.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), [...f.small, ...f.tiny].join(" | "));
+    };
+    /** Signed in again on a phone: what stands first on the no-school screen. */
+    const reads = async (tag, o) => {
+      const h = await phone(tag, o);
+      await tid(h.page, "no-school-notice").first().waitFor({ timeout: 10000 }).catch(() => {});
+      return { h, P: h.page, said: sentence(await tid(h.page, "no-school-notices").innerText().catch(() => "")) };
+    };
+    const first = (page) => page.evaluate(() => { const y = (s) => document.querySelector(`[data-testid="${s}"]`)?.getBoundingClientRect().top ?? 1e9; return y("no-school-notices") < Math.min(y("join-school"), y("no-school-requests"), innerHeight); });
+    const asksOf = async (tag) => (await call("/api/read/role_requests", { token: officeTok })).body?.rows?.find((r) => r.email === who(tag).email && r.state === "pending");
+    const answer = async (tag, body) => call(`/api/requests/${(await asksOf(tag))?.id}/decide`, { method: "POST", token: officeTok, body });
+    const pickSchool = async (P) => { await tid(P, `join-school-${HIL}`).click({ timeout: 8000 }); };
+
+    // A coach asks. One is let in, one is not.
+    for (const tag of ["coachin", "coachout"]) {
+      const h = await phone(tag), P = h.page;
+      await tid(P, "who-coach").click({ timeout: 8000 }); await pickSchool(P); await tid(P, "join-kind-staff").click();
+      await tid(P, "join-staff-role").waitFor({ timeout: 8000 }); await tid(P, "join-staff-role").selectOption("coach");
+      ok(`${tag}: an umpire is not among what somebody does at the school`, (await tid(P, "join-staff-role").locator('option[value="official"]').count()) === 0);
+      await tid(P, "join-send").click(); await tid(P, "join-sent").waitFor({ timeout: 8000 });
+      ok(`${tag}: nothing is said before the answer`, (await tid(P, "no-school-notices").count()) === 0);
+      await h.ctx.close();
+    }
+    const yes = await answer("coachin", { grant: true, teamCode: "U15A" }), no = await answer("coachout", { grant: false, note: "the office's own note" });
+    ok("the office says yes to one and no to the other", yes.status === 200 && no.status === 200, JSON.stringify([yes, no]));
+    {
+      const h = await phone("coachin"), P = h.page;
+      ok("the coach let in signs in to the school", await P.waitForFunction(() => !!document.querySelector('[data-testid="os-main"], [data-testid="persona-bar"]'), null, { timeout: 10000 }).then(() => true, () => false));
+      await go(P, "notifications");
+      const told = sentence(await text(P));
+      ok("...and Notices says he is in, at which school, as what", /You're in/.test(told) && /said yes\. You're there as Coach\. Today shows you what comes next\./.test(told), told.slice(0, 400));
+      await shot(P, "coach-in-notices-390-dark"); await h.ctx.close();
+    }
+    {
+      const { h, P, said } = await reads("coachout");
+      ok("the coach not let in reads it first on the page, with what to do", (await first(P)) && /^The school has answered your request .* didn't say yes to you as Coach this time\. If you think that's a mistake, speak to the school's office\. You can ask again\./.test(said), said);
+      ok("...and never who answered", !/registrar|Walk Office|the office's own note/i.test(said));
+      await fits(P, "the answer"); await shot(P, "coach-no-390-dark");
+      await tid(P, "no-school-notice-requests").click();
+      ok("its one door is his own list, focused", await P.waitForFunction(() => document.activeElement?.id === "no-school-requests-h", null, { timeout: 4000 }).then(() => true, () => false));
+      ok("...and opening it is reading it", await P.waitForFunction(() => !document.querySelector('[data-testid="no-school-notices"]'), null, { timeout: 5000 }).then(() => true, () => false));
+      await h.ctx.close();
+    }
+
+    // A parent: the same words for a yes and a no (Q15).
+    {
+      const h = await phone("mum"), P = h.page;
+      await tid(P, "who-parent").click({ timeout: 8000 }); await pickSchool(P);
+      await tid(P, "join-child").fill("Walk Nobody"); await tid(P, "join-relationship").selectOption("Mother"); await tid(P, "join-send").click(); await tid(P, "join-sent").waitFor({ timeout: 8000 });
+      await h.ctx.close();
+      ok("the office answers the parent", (await answer("mum", { grant: false })).status === 200);
+      const r = await reads("mum");
+      ok("the parent reads that the school has answered, and not what", (await first(r.P)) && /^The school has answered your request The office at .* has answered your request to be linked to a child\. Open SCRBRD to see its answer\. See your requests Got it$/.test(r.said), r.said);
+      await fits(r.P, "her answer"); await shot(r.P, "parent-answered-390-dark"); await r.h.ctx.close();
+    }
+
+    // An umpire asks, the office says yes on its own phone, and he is on the list and in nothing else.
+    {
+      const h = await phone("umpire"), P = h.page;
+      await tid(P, "who-umpire").click({ timeout: 8000 });
+      ok("I umpire: the join form, focused", await P.waitForFunction(() => document.activeElement?.id === "join-school-title", null, { timeout: 5000 }).then(() => true, () => false));
+      await pickSchool(P);
+      ok("...with I umpire chosen, and what the yes does said first", (await tid(P, "join-kind-umpire").getAttribute("aria-pressed")) === "true" && /your name and email go on its list of umpires/.test(await tid(P, "join-form-umpire").innerText()));
+      ok("...and nothing to send until he says he is 18 or older", await tid(P, "join-send").isDisabled());
+      await tid(P, "join-umpire-adult").check();
+      const f = await floors(P, '[data-testid="join-school"]');
+      ok("...12px, 44px and no sideways scroll", f.small.length === 0 && f.tiny.length === 0 && await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth), [...f.small, ...f.tiny].join(" | "));
+      await tid(P, "join-form-umpire").scrollIntoViewIfNeeded(); await shot(P, "umpire-asks-390-dark");
+      await tid(P, "join-send").click(); await tid(P, "join-sent").waitFor({ timeout: 8000 });
+      ok("...sent, and told his matches will come to him", /Once it says yes you are on its list of umpires/.test(await tid(P, "join-sent").innerText()));
+      await h.ctx.close();
+
+      const row = await asksOf("umpire"), o = await open({ viewport: PHONE, scheme: "dark" });
+      ok("the office signs in on a phone", (await devSignIn(o, "registrar@example.invalid")) && (await settingsTab(o.page, "users")));
+      await tid(o.page, `request-grant-${row?.id}`).waitFor({ timeout: 10000 }).catch(() => {});
+      ok("...is told what its yes does, and that he must be 18", /Granting puts him on your list of umpires\. He sees only the matches he is put on\. Grant it if you know him and he is 18 or older\./.test(await tid(o.page, `request-umpire-${row?.id}`).innerText().catch(() => "")));
+      await tid(o.page, `request-grant-${row?.id}`).scrollIntoViewIfNeeded(); await shot(o.page, "office-umpire-390-dark");
+      await tid(o.page, `request-grant-${row?.id}`).click({ timeout: 5000 });
+      await tid(o.page, `request-done-${row?.id}`).waitFor({ timeout: 8000 }).catch(() => {});
+      ok("...and says yes, and what comes next", /On your list of umpires, and told\. The director of sport puts him on a match/.test(await tid(o.page, `request-done-${row?.id}`).innerText().catch(() => "")));
+      await o.ctx.close();
+
+      const r = await reads("umpire");
+      ok("he reads that he is on the list, and how a match reaches him", (await first(r.P)) && /^You're on the umpires' list .* has you on its list of umpires\. When it puts you on a match, the day, the time and the ground come to you here\. Got it$/.test(r.said), r.said);
+      const tok = (await exchange(idToken(who("umpire").uid, who("umpire").email))).body?.token;
+      ok("...and holds no role, and reads no match of the school's", (await call("/api/session", { token: tok })).body?.assignments?.length === 0 && ((await call("/api/read/matches", { token: tok })).body?.rows ?? []).length === 0);
+      await fits(r.P, "his answer"); await shot(r.P, "umpire-yes-390-dark"); await r.h.ctx.close();
+      const small = await reads("umpire", { viewport: { width: 320, height: 640 }, scheme: "light" });
+      await fits(small.P, "his answer at 320, in daylight"); await shot(small.P, "umpire-yes-320-light");
+      await tid(small.P, "no-school-notices-read").click();
+      ok("Got it, and it is gone", await small.P.waitForFunction(() => !document.querySelector('[data-testid="no-school-notices"]'), null, { timeout: 5000 }).then(() => true, () => false));
+      await small.h.ctx.close();
+    }
+
+    // Somebody whose school is not here: one is added, one is not.
+    for (const [tag, name] of [["asker", `Walk Valley ${RUN}`], ["askerno", `Walk Nowhere ${RUN}`]]) {
+      const h = await phone(tag), P = h.page;
+      await tid(P, "who-school").click({ timeout: 8000 }); await tid(P, "school-ask-name").fill(name); await tid(P, "school-ask-town").fill("Walkville");
+      await tid(P, "school-ask-job").selectOption("teacher"); await tid(P, "school-ask-send").click(); await tid(P, "school-request-open").waitFor({ timeout: 8000 });
+      ok(`${tag}: told he will be told`, /We tell you here when it is answered/.test(await tid(P, "school-request-open").innerText()));
+      await h.ctx.close();
+      const mine = (await call("/api/read/school_add_requests", { token: platTok })).body?.rows?.find((r) => (r.school_name ?? r.schoolName) === name);
+      const a = await call(`/api/school-requests/${mine?.id}/decide`, { method: "POST", token: platTok, body: { state: tag === "asker" ? "added" : "declined" } });
+      ok(`${tag}: SCRBRD answers`, a.status === 200, JSON.stringify(a));
+      const r = await reads(tag);
+      if (tag === "asker") {
+        ok("added: he reads that it is here, and where to find it", (await first(r.P)) && r.said === `Your school is on SCRBRD You asked for ${name}, and it's here. Find it under Join a school and say what you do there. Its office answers you. Find your school Got it`, r.said);
+        await fits(r.P, "added"); await shot(r.P, "school-added-390-dark"); await tid(r.P, "no-school-notice-find").click();
+        ok("...its door is the list of schools, focused", await r.P.waitForFunction(() => document.activeElement?.id === "join-school-title", null, { timeout: 5000 }).then(() => true, () => false));
+      } else {
+        ok("not added: he reads it, warmly, with what he can do", (await first(r.P)) && r.said.startsWith(`About the school you asked for SCRBRD could not add ${name} this time.`) && !/Platform Ops/.test(r.said), r.said);
+        await fits(r.P, "not added"); await shot(r.P, "school-no-390-dark"); await tid(r.P, "no-school-notice-ask").click();
+        ok("...its door is the note, open again", await tid(r.P, "school-ask").waitFor({ timeout: 5000 }).then(() => true, () => false));
+      }
+      ok(`${tag}: no page errors`, r.h.errors.length === 0, r.h.errors.join(" | "));
+      await r.h.ctx.close();
+    }
   }
 } catch (e) {
   fail++;

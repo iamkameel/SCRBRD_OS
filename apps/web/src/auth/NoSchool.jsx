@@ -355,7 +355,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
         <div data-testid="join-form-umpire">
           <div role="note" style={{ ...text(14), marginBottom: "12px" }}>{`If ${school?.name ?? "the school"} says yes, your name and email go on its list of umpires. You see the matches it puts you on, and nothing else of the school's.`}</div>
           <label style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: px(T.floor.target), marginBottom: "12px", cursor: "pointer", ...text(14, T.content.primary) }}>
-            <input type="checkbox" checked={form.adult === "yes"} onChange={(e) => set("adult", e.target.checked ? "yes" : "")} data-testid="join-umpire-adult" style={{ width: "22px", height: "22px", flexShrink: 0 }}/>
+            <input type="checkbox" checked={form.adult === "yes"} onChange={(e) => set("adult", e.target.checked ? "yes" : "")} data-testid="join-umpire-adult" style={{ width: "22px", height: "22px", flexShrink: 0, accentColor: T.light.action }}/>
             I am 18 or older
           </label>
           <Field label="Anything the school should know (optional)" hint="For example, your panel or grade, or who asked you.">{(id) => (
@@ -473,20 +473,22 @@ function AnsweredNotices({ match = false, onDoor }) {
     try { await open(id); await onDoor?.(door); }
     catch { setProblem("That would not open. Sign out, then sign in again."); }
   };
+  const gotIt = <Btn onClick={() => { void markAll(); }} data-testid="no-school-notices-read">Got it</Btn>;
+  const row = { display: "flex", flexWrap: "wrap", gap: "10px" };
   return (
     <div data-testid="no-school-notices" role="status" style={{ ...card(), margin: "8px 0 16px", borderTop: `3px solid ${T.brand.accentText}` }}>
       {unread.map((n, i) => {
         const door = match ? null : ANSWERED[/** @type {keyof typeof ANSWERED} */ (n.title)];
         return (
-          <div key={n.id} data-testid="no-school-notice" style={{ marginBottom: "14px", paddingTop: i ? "14px" : 0, borderTop: i ? `1px solid ${T.line.normal}` : "none" }}>
+          <div key={n.id} data-testid="no-school-notice" style={{ marginBottom: i < unread.length - 1 || !(door && unread.length === 1) ? "14px" : 0, paddingTop: i ? "14px" : 0, borderTop: i ? `1px solid ${T.line.normal}` : "none" }}>
             <div style={{ fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, lineHeight: 1.25, color: T.content.primary, marginBottom: "4px" }}>{n.title}</div>
             {n.body && <div style={{ ...text(14), overflowWrap: "anywhere" }}>{n.body}</div>}
-            {door && <Btn kind="primary" onClick={() => { void go(n.id, door); }} data-testid={`no-school-notice-${door}`} style={{ marginTop: "12px" }}>{DOOR_WORDS[door]}</Btn>}
+            {door && <div style={{ ...row, marginTop: "14px" }}><Btn kind="primary" onClick={() => { void go(n.id, door); }} data-testid={`no-school-notice-${door}`}>{DOOR_WORDS[door]}</Btn>{unread.length === 1 && gotIt}</div>}
           </div>
         );
       })}
-      {problem && <div role="alert" style={{ ...text(13, T.semantic.criticalText), marginBottom: "10px" }}>{problem}</div>}
-      <Btn onClick={() => { void markAll(); }} data-testid="no-school-notices-read">Got it</Btn>
+      {problem && <div role="alert" style={{ ...text(13, T.semantic.criticalText), margin: "10px 0" }}>{problem}</div>}
+      {!(unread.length === 1 && !match && ANSWERED[/** @type {keyof typeof ANSWERED} */ (unread[0].title)]) && gotIt}
     </div>
   );
 }

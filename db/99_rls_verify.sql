@@ -6669,7 +6669,7 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
     -- out again here, exactly as db/176 writes it, on db/92's clock. Answered
     -- only while db/108's block is in the body, so the md5 says both.
     WHEN 'grant_md5' THEN (SELECT CASE WHEN position(k.b108 IN p.prosrc) > 0 THEN
-          md5(replace(replace(replace(replace(replace(replace(replace(replace(p.prosrc, 'sa_today()', 'current_date'),
+          md5(replace(replace(replace(replace(replace(replace(replace(replace(replace(p.prosrc, 'sa_today()', 'current_date'),
           -- db/206's reading of eighteen, put back as the raw date's
           'adult_by(v_player, current_date)', 'majority_on(v_born) <= current_date'), 'adult_on(v_player)', 'majority_on(v_born)'),
           'IF r.role IN (''guardian'', ''selfaccess'', ''enquiry'', ''player'') AND v_player IS NULL THEN',
@@ -6680,7 +6680,9 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
           '''self'', ''verified'', p_decider, now(), ''granted'', ''popia-2026-01'', now(), p_decider);'),
           k.b108, ''), k.p176, ''),
           -- db/197's own-request refusal, taken out again, as db/197 writes it
-          k.p197, '')) END
+          k.p197, ''),
+          -- db/248's way for somebody who asked to umpire, taken out again
+          k.p248, '')) END
        FROM pg_proc p,
             (SELECT '  -- db/108: a pupil is a pupil OF A SIDE (role_assignment_player_team_scoped).' || chr(10)
                  || '  -- No side named by the request or the decider: his own side on the roster,' || chr(10)
@@ -6707,7 +6709,8 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
                  || '                      WHERE pa.person_id = r.person_id AND pa.active AND ps.relationship = ''self'') THEN' || chr(10)
                  || '    RETURN QUERY SELECT false, ''pupil_needs_his_roster_row'', NULL::uuid; RETURN;' || chr(10)
                  || '  END IF;' || chr(10) AS p176,
-                    '  -- db/197 (Kameel, 16 Dec 2026): nobody grants himself a role at a school;' || chr(10) || '  -- somebody else decides. A union''s principal naming himself its selector' || chr(10) || '  -- (db/124 Q7) stands as decided there, and nothing else at a union.' || chr(10) || '  IF r.person_id = p_decider AND NOT (r.role = ''unionselector'' AND institution_is_union(r.school_id)) THEN' || chr(10) || '    RETURN QUERY SELECT false, ''own_request'', NULL::uuid; RETURN;' || chr(10) || '  END IF;' || chr(10) AS p197) k
+                    '  -- db/197 (Kameel, 16 Dec 2026): nobody grants himself a role at a school;' || chr(10) || '  -- somebody else decides. A union''s principal naming himself its selector' || chr(10) || '  -- (db/124 Q7) stands as decided there, and nothing else at a union.' || chr(10) || '  IF r.person_id = p_decider AND NOT (r.role = ''unionselector'' AND institution_is_union(r.school_id)) THEN' || chr(10) || '    RETURN QUERY SELECT false, ''own_request'', NULL::uuid; RETURN;' || chr(10) || '  END IF;' || chr(10) AS p197,
+                    '  -- db/248: somebody who asked to umpire, answered by a person: the school''s register, and his own matches alone.' || chr(10) || '  IF r.role = ''official'' AND NOT r.asked_unverified AND p_decider IS NOT DISTINCT FROM app_user_id() THEN' || chr(10) || '    RETURN QUERY SELECT * FROM umpire_request_grant(p_request, p_decider, p_note); RETURN;' || chr(10) || '  END IF;' || chr(10) AS p248) k
       WHERE p.oid = to_regprocedure('role_request_grant_as(uuid,uuid,text,uuid,text)'))
     WHEN 'child_md5' THEN (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('my_child_fixtures()'))
   END
@@ -77710,11 +77713,11 @@ $m130$;
     q := _v248_ask('hbcoach', 'coach', sch, 'U15A');
     PERFORM _assert(_v248_sent('hbcoach') = 'nothing' AND _v248_answer('hboffice', q, true, 'V248 the reason') = 'yes', '§227 (role): the yes');
     t := _v238_reads('hbcoach');
-    PERFORM _assert(t = 'You''re in. V248 Home said yes. You''re there as Coach. Open SCRBRD and your school is waiting for you.', '§227 (role): the yes reads: ' || t);
+    PERFORM _assert(t = 'You''re in. V248 Home said yes. You''re there as Coach. Today shows you what comes next.', '§227 (role): the yes reads: ' || t);
     q := _v248_ask('hbno', 'teammanager', sch, '1XI');
     PERFORM _assert(_v248_answer('hboffice', q, false, 'V248 the reason') = 'no', '§227 (role): the no');
     t := _v238_reads('hbno');
-    PERFORM _assert(t LIKE 'The school has answered your request. V248 Home didn''t say yes to Team Manager this time.%' AND t !~ 'Hboffice|V212|reason', '§227 (role): the no reads: ' || t);
+    PERFORM _assert(t LIKE 'The school has answered your request. V248 Home didn''t say yes to you as Team Manager this time.%' AND t !~ 'Hboffice|V212|reason', '§227 (role): the no reads: ' || t);
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = app_user_id()), '§227 (role): he holds something, so this proves nothing of somebody with no school');
     FOREACH k IN ARRAY ARRAY['hboffice', 'hbhead', 'hbdso', 'hbcoach', 'hboth', 'hbmum'] LOOP PERFORM _assert(_v238_reads(k) NOT LIKE '%Team Manager%', format('§227 (role): %s reads his answer', k)); END LOOP;
 
@@ -77786,7 +77789,7 @@ $m130$;
     PERFORM _v212_in('hbdos'); SELECT x.ok, x.linked, x.reason INTO d FROM match_official_add(m, 'umpire', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L', sch)))::uuid, NULL) x;
     PERFORM _assert(d.ok AND d.linked, '§227 (umpire): not put on: ' || coalesce(d.reason, 'not linked'));
     PERFORM _v212_in('hbump'); PERFORM _assert(_v248_sees() = '1 matches, 0 balls, 0 boys, 0 sheets' AND (SELECT count(*) FROM my_match_duties()) = 1, '§227 (umpire): his match: ' || _v248_sees());
-    q := _v248_ask('hbumpno', 'official', sch); PERFORM _assert(_v248_answer('hboffice', q, false) = 'no' AND _v238_reads('hbumpno') LIKE '%didn''t say yes to an umpire this time%', '§227 (umpire): the no reads: ' || _v238_reads('hbumpno'));
+    q := _v248_ask('hbumpno', 'official', sch); PERFORM _assert(_v248_answer('hboffice', q, false) = 'no' AND _v238_reads('hbumpno') LIKE '%didn''t say yes to you as an umpire this time%', '§227 (umpire): the no reads: ' || _v238_reads('hbumpno'));
     -- a boy's account, whatever it asked
     PERFORM _v248_new('hbyoung'); q := _v248_ask('hbyoung', 'official', sch);
     PERFORM _v212_do(format('INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, ''V248 Young'', ''U15A'', sa_today() - 5300)', sch)); PERFORM _v212_do(format('UPDATE app_user SET player_id = (SELECT id FROM player WHERE full_name = ''V248 Young'') WHERE id = %L', _v212_id('hbyoung')));
