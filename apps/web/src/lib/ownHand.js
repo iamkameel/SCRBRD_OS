@@ -57,4 +57,4 @@ export function lastSetWords(h, who) {
 }
 
 /** His row with what he has just said on it, so his page says it at once. @param {any} boy @param {Hand | null} h */
-export const withHand = (boy, h) => (h ? { ...boy, batHand: h.bat, bowlArm: h.arm, bowlStyle: h.bowl === "none" ? null : h.bowl } : boy);
+export const withHand = (boy, h) => (h ? { ...boy, batHand: h.bat, bowlArm: h.arm, bowlStyle: h.bowl === "none" ? null : h.bowl, noBowl: h.bowl === "none" } : boy);

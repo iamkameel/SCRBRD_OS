@@ -28,7 +28,7 @@ ok("beside his facts: only what somebody else set, the last of them", lastSetWor
   && lastSetWords(H({ batBy: "you", batOn: on, bowlBy: "coach", bowlOn: "2026-12-30" }), { self: true }) === "Set by your coach, 30 Dec" && lastSetWords(H({ batBy: "you", batOn: on }), { self: true }) === null && lastSetWords(null, {}) === null);
 
 const boy = { id: "x", name: "Sam", batHand: "R", bowlArm: "R", bowlStyle: "F" };
-ok("his page says what he has just said", JSON.stringify(withHand(boy, H({ bat: "L", bowl: "none" }))) === JSON.stringify({ ...boy, batHand: "L", bowlArm: null, bowlStyle: null }) && withHand(boy, null) === boy);
+ok("his page says what he has just said", JSON.stringify(withHand(boy, H({ bat: "L", bowl: "none" }))) === JSON.stringify({ ...boy, batHand: "L", bowlArm: null, bowlStyle: null, noBowl: true }) && withHand(boy, null) === boy);
 
 const p = { id: "x", school: "h", team: "1XI" };
 ok("his side's coach and the office are told who set it", toldOfHand(p, [{ role: "coach", school: "h", team: "1XI" }]) && toldOfHand(p, [{ role: "schooladmin", school: "h" }]));

@@ -830,6 +830,7 @@ NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
+NO_STORE_ROUTES.add(ownHand.read);
 NO_STORE_ROUTES.add(firstAid.mine);
 NO_STORE_ROUTES.add(firstAid.pupils);
 NO_STORE_ROUTES.add(firstAid.adultChoices);
@@ -2041,6 +2042,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   // Migration B (db/169): a boy's own sign-in, yes or no and who gave it, read by
   // his family and the office (neither door answers the key; logged all the same).
   [ownSignin.state,           { resource: "pupil_own_signin" }],
+  // db/261: how a boy bats and bowls and who set it, to himself, his family and his side's staff.
+  [ownHand.read,              { resource: "player_hand" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
