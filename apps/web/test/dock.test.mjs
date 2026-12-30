@@ -38,7 +38,7 @@ const ROWS = [
   ["scorer, analyst, medical, media", ["scorer", "analyst", "medical", "media"], "Today · Matches · Team"],
   ["official, competition admin, scout: no Team, which could hold nobody for them", ["official", "competitionadmin", "scout"], "Today · Matches"],
   ["parent", ["guardian"], "Home · Matches · Notices · Family"],
-  ["pupil", ["player"], "Home · Matches · Passport · Me"],
+  ["pupil", ["player"], "Home · Matches · My profile"],
   ["spectator, signed in", ["spectator"], "Today · Matches"],
   ["platform admin", ["platformadmin"], "Today · Competitions · School · Platform"],
   ["groundkeeper", ["facilities"], "Today · Matches · Fields"],
@@ -53,9 +53,9 @@ for (const [row, roles, want] of ROWS) {
   for (const r of roles) ok(`${row}: ${r} → ${want}`, words(held(r)) === want, words(held(r)));
 }
 ok("the parent's slots are her bar's own keys", keys(["guardian"]) === "children · fixtures · notices · family");
-ok("the pupil's slots are his bar's own keys", keys(["player", "selfaccess"]) === "myhome · mymatches · passport · me");
-ok("a pupil who is captain: captaincy is an honour, not a role, so his dock is the pupil's", words(["player", "selfaccess"]) === "Home · Matches · Passport · Me");
-ok("a pupil who scores keeps the pupil's four (Q2, decided 13 Nov)", words(["player", "selfaccess", "scorer"]) === "Home · Matches · Passport · Me");
+ok("the pupil's slots are his bar's own keys", keys(["player", "selfaccess"]) === "myhome · mymatches · me");
+ok("a pupil who is captain: captaincy is an honour, not a role, so his dock is the pupil's", words(["player", "selfaccess"]) === "Home · Matches · My profile");
+ok("a pupil who scores keeps the pupil's three (Q2, decided 13 Nov)", words(["player", "selfaccess", "scorer"]) === "Home · Matches · My profile");
 ok("a parent who scores keeps the parent's four", words(["guardian", "scorer"]) === "Home · Matches · Notices · Family");
 ok("the director's five are keyed as the menu's (nav-<key> and mnav-<key> agree)", keys(["directorofsport"]) === "dashboard · matches · squad · logistics · staff");
 ok("the principal's fourth is Fields, keyed fields", keys(["principal"]) === "dashboard · matches · squad · fields · staff");
@@ -146,7 +146,7 @@ ok("...its icon in the primary ink, never the role's colour (which fails contras
 ok("...and no More", !c.includes("mnav-more") && !c.includes("drawer"));
 ok("the director: five slots", ids(draw("directorofsport")).join() === "dashboard,matches,squad,logistics,staff");
 ok("the parent: her four", ids(draw("guardian", "children")).join() === "children,fixtures,notices,family");
-ok("the pupil: his four", ids(draw("player", "myhome")).join() === "myhome,mymatches,passport,me");
+ok("the pupil: his three", ids(draw("player", "myhome")).join() === "myhome,mymatches,me");
 ok("SuperAdmin: four", ids(draw("superadmin")).join() === "dashboard,matches,staff,platform");
 ok("an unknown role: nothing drawn", draw("nobody") === "");
 const inv = draw("coach", "matches", 3);

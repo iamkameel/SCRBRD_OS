@@ -839,21 +839,21 @@ ok("a coach who is also a parent gets both menus",
 
 group("The persona apps: four destinations each, never wider than the map (step 4 G12)");
 // §2.0: the parent's bar is Home · Matches · Notices · Family and the pupil's
-// Home · Matches · Passport · Me, four items and no drawer.
+// Home · Matches · My profile, three items and no drawer.
 const label = (keys) => keys.map((k) => NAV_META[k]?.label).join(" · ");
 ok(`the parent's bar is ${label(ROLES.guardian.nav)}`,
    label(ROLES.guardian.nav) === "Home · Matches · Notices · Family" && ROLES.guardian.nav.length === 4);
 ok(`the pupil's bar is ${label(ROLES.player.nav)}`,
-   label(ROLES.player.nav) === "Home · Matches · Passport · Me" && ROLES.player.nav.length === 4);
+   label(ROLES.player.nav) === "Home · Matches · My profile" && ROLES.player.nav.length === 3);
 ok("each persona's bar is a group of its own, so the rail draws one section and no empty heading",
    groupNav(ROLES.guardian.nav).length === 1 && groupNav(ROLES.player.nav).length === 1);
 // A persona is the SET of roles held, never one badge.
 ok("a guardian, twice over (two schools), is the family persona", personaFor(["guardian", "guardian"]) === "family");
 ok("a player without his own record is not the pupil persona", personaFor(["player"]) === null);
 // EXPERIENCE_PASS Q2 (decided 13 Nov): appointed to score, a pupil or a parent keeps his own app.
-ok("a pupil who also scores keeps the pupil's app: the same four items, no fifth",
+ok("a pupil who also scores keeps the pupil's app: the same three items, no fourth",
    personaFor(["player", "selfaccess", "scorer"]) === "pupil"
-   && label(navForRoles(["player", "selfaccess", "scorer"])) === "Home · Matches · Passport · Me");
+   && label(navForRoles(["player", "selfaccess", "scorer"])) === "Home · Matches · My profile");
 ok("a parent who also scores keeps the family's app: the same four items",
    personaFor(["guardian", "scorer"]) === "family" && label(navForRoles(["guardian", "scorer"])) === "Home · Matches · Notices · Family");
 ok("scoring alone is no persona, and a scorer who is also a coach keeps the staff menu",

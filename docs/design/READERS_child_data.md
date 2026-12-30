@@ -186,6 +186,8 @@ What the log never carries about a boy: age, limit, injury, reason, note (`SCRBR
 | scorer, medical, fitness, media, scout, enquiry, spectator, official | never | none holds either capability, or holds it only on a fixture | `read.test.mjs` |
 | other school, public | never | other school fails both arms; no token, no public route | §B5 |
 
+**How he was out, and what he bowled, innings by innings (`innings_figures`; My profile, 30 Dec 2026).** Exactly the readers of `innings_by_season` above: one boy named per read, the same gate word for word (`read.test.mjs` holds the texts equal; `tools/smoke-trend.mjs` asks both as every reader). It gives the way he was out alone ("caught") and his balls, runs and wickets with the ball; no bowler's, catcher's or other child's name, and nothing of where a ball went or how it was met. Every reader of it already reads the same on the match's scorecard and in his season's figures.
+
 `side_season` is team-level: a side's completed limited-overs matches, for and against, for anyone signed in who may read the side's fixtures (a reader at the other school gets only the fixtures his side played against this one); never public (Q10).
 
 Agreed, with one decided asymmetry worth saying plainly: a pupil reads a team-mate's season figures and a parent does not (`REACH_parent_pupil.md:373`, the alternative taken). Skills, ratings, health, load, availability, age and discipline never enter a comparison (`GA-I24-I25_compare_and_combine.md:39`).

@@ -16,6 +16,7 @@ import { personaOf, sportsOn, useFeatures, useSports } from "../lib/features.js"
 import { keepsConsentInSettings } from "../lib/family.js";
 import { EighteenCard, HealthConsentSection } from "./healthconsent.jsx";
 import { canScore, holdsCapability } from "../rbac/index.js";
+import { askAbout } from "../lib/meDoor.js";
 import { decidesFor, ownRecordsOf, passportConsentReader, readsScoutingOf } from "../lib/held.js";
 import { unionReadLines, unionReadWords } from "../lib/unionReads.js";
 import { api, signedIn } from "../lib/api.js";
@@ -212,8 +213,8 @@ function OwnSettings({ role, onSignOut, onNav }) {
         </div>
       )}
       {passportMoved && (
-        <MovedRow testid="passport-moved" title="Passport" words="Where your record may travel is on your Me now."
-          open="Open Me" onOpen={onNav ? () => onNav("me") : null}/>
+        <MovedRow testid="passport-moved" title="Share my record" words="Where your record may travel is on My profile now, under About me."
+          open="Open My profile" onOpen={onNav ? () => { askAbout(); onNav("me"); } : null}/>
       )}
       <div {...(tabs.length > 1 ? { role: "tabpanel", "aria-labelledby": `settings-tab-${shown}` } : {})} id={`settings-panel-${shown}`}>
         {shown === "me" && <MeTab role={role} onSignOut={onSignOut} onNav={onNav}/>}
@@ -1721,4 +1722,4 @@ function RoadmapTab() {
 
 // PassportTab (with ScoutingConsentSection inside it) is reached from the
 // family app's Consents (step 4 P7d) as well as from here.
-export { OwnPassport, PassportTab, SettingsView };
+export { MyClearancesSection, OwnPassport, PassportTab, SettingsView };

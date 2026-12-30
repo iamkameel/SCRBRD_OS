@@ -1,0 +1,382 @@
+/**
+ * A PLAYER'S WHOLE CAREER ON ONE PAGE (Kameel, 30 Dec 2026: "I couldn't show them a players entire career").
+ *
+ * One scroll, no hidden tabs: who he is, his figures on the board, the match he is in, every season, every innings he
+ * has batted and every one he has bowled in, his best, his honours, how he gets out, his wheel. The row under the
+ * header jumps to each part. The same page for the boy himself, his family and the staff who may open him: every
+ * block asks a read that already answers that reader, and is left out, or says why, where it does not. No figure here
+ * is wider than the read behind it, no block compares him with another boy, and nothing calls a figure good or bad.
+ *
+ * Speed is part of it: the header is drawn from what the page was handed, each block has its own shape while it
+ * loads and arrives alone, and one that fails says so with Try again and takes nothing else down.
+ */
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { T } from "../../design/tokens.js";
+import { useBoyRead, useLive } from "../../lib/live.js";
+import { opponentOf } from "../../lib/family.js";
+import { withOpponents } from "../../lib/matchCentre.js";
+import { dayMonthYear, honourWords, isSealed, isWithdrawn, provenanceOf, seasonOnce } from "../../lib/recognitionWords.js";
+import { humanDay } from "../../lib/format.js";
+import { readState } from "../../lib/readState.js";
+import { basisWords } from "../../lib/compare.js";
+import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, outWords, sinceWords } from "../../lib/careerPage.js";
+import { ReadState } from "../../ui/primitives.jsx";
+import { Bar } from "../../ui/charts/kit.jsx";
+import { Icon } from "../../ui/icons.jsx";
+import { SealMark } from "../../ui/sealMark.jsx";
+import { Action, Card, Line, NoneOr } from "../family/parts.jsx";
+import { PersonalBests } from "../family/bests.jsx";
+import { TopScoresList, titleFor } from "../topscores.jsx";
+import { topScores } from "../../lib/stands.js";
+import { SeasonTrend } from "../seasontrend.jsx";
+import { Face } from "../../shell/MyCard.jsx";
+
+const CareerWagonWheel = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
+const DismissalMethodCard = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.DismissalMethodCard })));
+
+/** How many innings are drawn before "Show all". */
+const FIRST = 10;
+/** While his side is playing, his innings are asked for again this often: the read is his whole career's, so not every ball. */
+const AGAIN_MS = 45_000;
+const hand = (/** @type {string | null | undefined} */ h) => (h === "L" ? "Left-hand bat" : h === "R" ? "Right-hand bat" : null);
+const bowls = (/** @type {any} */ b) => {
+  const words = [b.bowlArm === "L" ? "left-arm" : b.bowlArm === "R" ? "right-arm" : null, b.bowlStyle].filter(Boolean).join(" ");
+  return words ? `Bowls ${words.toLowerCase()}` : null;
+};
+const answered = (/** @type {any} */ read) => ["ok", "empty"].includes(readState(read, { what: "" }).state);
+const waiting = (/** @type {any} */ read) => read.loading && !read.rows.length;
+
+/** A block's own shape while its read is coming: its size, on its own surface, and nothing written on it but for a reader who listens. */
+export function Shape({ tall = 88, rows = 1, what }) {
+  return (
+    <div role="status" aria-label={`Loading ${what}`} data-testid="profile-shape" style={{ display: "grid", gap: T.space.sm }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} aria-hidden="true" style={{ display: "block", height: `${tall}px`, borderRadius: T.radius.md, background: T.surface.interactive, opacity: 1 - i * 0.18 }}/>
+      ))}
+    </div>
+  );
+}
+
+/** One figure on the board: the figure, and its name under it. */
+function Fig({ k, v, testid, main = false }) {
+  return (
+    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }}>
+      <dd data-testid={testid} style={{ ...(main ? T.role.figure.lg : T.role.figure.md), color: T.board.figure, margin: 0, order: 1, fontVariantNumeric: "tabular-nums" }}>
+        {v ?? <span aria-hidden="true" style={{ display: "inline-block", width: "36px", height: "0.8em", borderRadius: "4px", background: T.board.rule }}/>}
+      </dd>
+      <dt style={{ ...T.role.label, color: T.board.dim, order: 2, overflowWrap: "anywhere" }}>{k}</dt>
+    </div>
+  );
+}
+/** A rate on the board: to two places, or the words that stand in its place with their reason (lib/figureWords.js). */
+function Rate({ r, testid }) {
+  return (
+    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }} data-testid={testid} data-held={r?.held ? "true" : "false"}>
+      <dd style={{ ...(r && (r.held || r.why) ? { ...T.role.body, fontSize: "14px", color: T.board.dim } : { ...T.role.figure.md, color: T.board.figure }), margin: 0, order: 1, fontVariantNumeric: "tabular-nums" }}>
+        {!r ? <span aria-hidden="true" style={{ display: "inline-block", width: "44px", height: "0.8em", borderRadius: "4px", background: T.board.rule }}/> : r.why ?? r.text}
+      </dd>
+      <dt style={{ ...T.role.label, color: T.board.dim, order: 2 }}>{r?.label ?? ""}</dt>
+    </div>
+  );
+}
+const grid = (/** @type {number} */ min) => ({ margin: 0, display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: `${T.space.md} ${T.space.md}` });
+
+/** His career on the board: figures first, the ones a scorecard would lead with largest. */
+function Board({ career, careerRead, board, cap, team, retry, blocked, self }) {
+  const said = readState(careerRead, { what: self ? "your career figures" : "his career figures" });
+  const good = said.state === "ok" || said.state === "empty";
+  const zero = good && !career;
+  return (
+    <section data-testid="passport-board" aria-label={self ? "Your career figures" : "Career figures"}
+      style={{ background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.lg, padding: T.space.lg, display: "grid", gap: T.space.lg }}>
+      <dl style={grid(84)}>
+        <Fig main k="Runs" v={career ? career.runs : zero ? 0 : null} testid="passport-runs"/>
+        <Fig main k="Wickets" v={career ? career.wkts : zero ? 0 : null} testid="passport-wickets"/>
+        {!blocked && <Fig main k="Highest" v={board.innings === 0 ? "None yet" : board.highest} testid="profile-highest"/>}
+        {!blocked && board.best !== null && <Fig main k="Best bowling" v={board.best} testid="profile-best"/>}
+      </dl>
+      <dl style={{ ...grid(84), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
+        {!blocked && <Fig k="Matches" v={board.matches} testid="profile-matches"/>}
+        <Fig k="Innings" v={blocked ? career?.innings ?? null : board.innings} testid="profile-innings"/>
+        {!blocked && <Fig k="Fifties" v={board.fifties} testid="profile-fifties"/>}
+        {!blocked && <Fig k="Hundreds" v={board.hundreds} testid="profile-hundreds"/>}
+        <Fig k="Catches" v={board.catches} testid="profile-catches"/>
+        {cap && <Fig k="Caps" v={cap.appearances ?? cap.capNo} testid="passport-caps"/>}
+        <Rate r={career ? rateWords("avg", career) : null} testid="passport-avg"/>
+        <Rate r={career ? rateWords("sr", career) : null} testid="passport-sr"/>
+        {(career?.ballsBowled > 0 || !career) && <Rate r={career ? rateWords("econ", career) : null} testid="passport-econ"/>}
+      </dl>
+      {(career || cap) && (
+        <p style={{ ...T.role.body, fontSize: "14px", color: T.board.dim, margin: 0 }}>
+          {career && <span data-testid="passport-basis">{basisWords(career)}</span>}
+          {career && cap && " "}
+          {cap && <span>Cap {cap.capNo} · {team} · first played {humanDay(cap.firstOn)}</span>}
+        </p>
+      )}
+      {!good && said.state !== "loading" && <ReadState compact onBoard read={said} onRetry={retry} testId="passport-career-read-state"/>}
+    </section>
+  );
+}
+
+/** A figure, what it was made of, and the way to that scorecard. */
+function LineRow({ big, sub, title, small, value, max, kind, onOpen, testid, data }) {
+  const inner = (
+    <span style={{ display: "grid", gridTemplateColumns: "minmax(58px, auto) minmax(0, 1fr) auto", gap: `6px ${T.space.md}`, alignItems: "center", width: "100%", textAlign: "left" }}>
+      <span style={{ fontFamily: T.type.body, fontSize: "24px", lineHeight: 1.1, fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", color: T.content.primary, whiteSpace: "nowrap" }}>{big}{sub}</span>
+      <span style={{ display: "grid", gap: "1px", minWidth: 0 }}>
+        <span style={{ fontFamily: T.type.body, fontSize: "15px", lineHeight: 1.3, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{title}</span>
+        <span style={{ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, overflowWrap: "anywhere" }}>{small}</span>
+      </span>
+      {onOpen ? <Icon name="chevron-down" style={{ transform: "rotate(-90deg)", color: T.content.tertiary }}/> : <span/>}
+      <span style={{ gridColumn: "1 / -1" }}><Bar value={value} max={max} kind={kind} lit/></span>
+    </span>
+  );
+  const box = { display: "flex", alignItems: "center", width: "100%", minHeight: `${T.floor.target}px`, padding: `${T.space.sm} 0`, background: "transparent", border: "none", color: "inherit" };
+  return (
+    <li data-testid={testid} {...data}>
+      {onOpen ? <button type="button" onClick={onOpen} className="os-state" style={{ ...box, cursor: "pointer" }}>{inner}</button> : <span style={box}>{inner}</span>}
+    </li>
+  );
+}
+
+/** A long list, ten first, then all of it. The count is in the button, so nobody wonders how many there are. */
+function Long({ rows, draw, noun, testid }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ul data-testid={testid} style={{ listStyle: "none", margin: 0, padding: 0 }}>{(all ? rows : rows.slice(0, FIRST)).map(draw)}</ul>
+      {rows.length > FIRST && (
+        <div><Action testid={`${testid}-all`} onClick={() => setAll(!all)}>{all ? `Show the last ${FIRST}` : `Show all ${rows.length}${noun ? ` ${noun}` : ""}`}</Action></div>
+      )}
+    </>
+  );
+}
+
+/** Each season, newest first: his runs and his wickets as bars on their own scales, and the figures under them. */
+function Seasons({ rows, voice }) {
+  const runs = Math.max(1, ...rows.map((s) => s.runs ?? 0)), wkts = Math.max(1, ...rows.map((s) => s.wkts ?? 0));
+  return rows.map((s) => {
+    const said = seasonLine(s, voice);
+    return (
+      <div key={s.season ?? "?"} data-testid="passport-season" data-season={s.season} style={{ display: "grid", gap: "6px", padding: `${T.space.sm} 0`, borderTop: `1px solid ${T.line.subtle}` }}>
+        <h3 style={{ ...T.role.title.md, fontSize: "16px", color: T.content.primary, margin: 0 }}>{s.season}{s.currentSeason && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}> · this season</span>}</h3>
+        {s.innings > 0 && <><Bar value={s.runs} max={runs} kind="bat" lit/>
+          <p data-testid="passport-season-bat" style={{ ...T.role.body, fontSize: "15px", color: T.content.primary, margin: 0 }}>{said.bat}</p></>}
+        {s.ballsBowled > 0 && <><Bar value={s.wkts ?? 0} max={wkts} kind="bowl" lit/>
+          <p data-testid="passport-season-bowl" style={{ ...T.role.body, fontSize: "15px", color: T.content.primary, margin: 0 }}>{said.bowl} · {said.econ}</p></>}
+        {(s.catches > 0 || s.runOuts > 0) && <Line quiet>{[s.catches > 0 && `${s.catches} ${s.catches === 1 ? "catch" : "catches"}`, s.runOuts > 0 && `${s.runOuts} ${s.runOuts === 1 ? "run out" : "run outs"}`].filter(Boolean).join(" · ")}</Line>}
+      </div>
+    );
+  });
+}
+
+/** Caps, honours and firsts: what he was given, and each milestone with the match it came in. */
+function Honours({ boy, role, matches, self, first }) {
+  const [nonce, setNonce] = useState(0);
+  const read = useLive("recognition", role, nonce, { playerId: boy.id });
+  const rec = withOpponents(read.rows, matches), miles = rec.filter((r) => r.family === "milestone"), honours = rec.filter((r) => r.family !== "milestone");
+  const again = () => setNonce((n) => n + 1), your = self ? "your" : "his", you = self ? "you" : "he";
+  if (waiting(read)) return <Shape what={`${your} honours`} tall={72} rows={2}/>;
+  return (
+    <>
+      <Card label="Honours and caps" testid="passport-honours">
+        {honours.length ? honours.map((h, i) => (isWithdrawn(h)
+          ? <Line key={`${h.family}-${h.kind}-${i}`} quiet testid="passport-honour-withdrawn">{honourWords(h)}</Line>
+          : <Line key={`${h.family}-${h.kind}-${i}`}>{h.label}{seasonOnce(h) ? ` · ${seasonOnce(h)}` : h.season ? "" : h.on ? ` · ${humanDay(h.on)}` : ""}</Line>
+        )) : <NoneOr read={read} what={`${your} honours`} none={`No honours yet. They show here when ${you} ${self ? "earn" : "earns"} one.`} onRetry={again} testid="passport-honours-none"/>}
+      </Card>
+      <Card label="Firsts and milestones" testid="passport-milestones">
+        {miles.length ? miles.map((m, i) => {
+          const said = provenanceOf(m);
+          return (
+            <Line key={`${m.kind}-${i}`} testid="passport-milestone">
+              <SealMark sealed={isSealed(m)} testid="passport-milestone-seal"/>{" "}
+              {m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDay(m.on)}` : ""}
+              {said.length > 0 && <span style={{ color: T.content.secondary }} data-testid="passport-milestone-source"> · {said.join(" · ")}</span>}
+            </Line>
+          );
+        }) : <NoneOr read={read} what={`${your} milestones`} none={`No milestones yet. They show here when ${you} ${self ? "reach" : "reaches"} one.`} onRetry={again} testid="passport-milestones-none"/>}
+      </Card>
+      <PersonalBests role={role} playerId={boy.id} who={self ? "Your" : `${first}'s`} testid="passport-bests"/>
+    </>
+  );
+}
+
+/** A boy who has not played on SCRBRD yet: what this page becomes, in words. Never a wall of dashes. */
+function NewBoy({ self, first }) {
+  const it = [["bat", "Every innings", self ? "Your score, the balls you faced and how you were out, from your first match on." : `${first}'s score, the balls he faced and how he was out, from his first match on.`],
+    ["target", "Every spell", self ? "Your overs, your runs and your wickets." : "His overs, his runs and his wickets."],
+    ["award", "Firsts and honours", self ? "Your first cap, your first wicket, your first fifty." : "His first cap, his first wicket, his first fifty."]];
+  return (
+    <Card weight="lead" testid="profile-new">
+      <h2 style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>{self ? "Your career starts with your first match" : `${first}'s career starts with his first match`}</h2>
+      <Line>As soon as a scorer puts {self ? "you" : "him"} in a match on SCRBRD, it is kept here, for as long as {self ? "you play" : "he plays"}.</Line>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.md }}>
+        {it.map(([icon, head, words]) => (
+          <li key={head} style={{ display: "grid", gridTemplateColumns: "24px minmax(0, 1fr)", gap: T.space.md }}>
+            <span aria-hidden="true" style={{ fontSize: "20px", color: T.brand.accentText, display: "flex", paddingTop: "2px" }}><Icon name={icon}/></span>
+            <span style={{ display: "grid", gap: "2px" }}><strong style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{head}</strong><Line quiet>{words}</Line></span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** A part of the page: its heading, where the jump links land, and what is in it. */
+export function Part({ id, title, children }) {
+  return (
+    <section id={`profile-${id}`} aria-labelledby={`profile-${id}-h`} data-testid={`profile-part-${id}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, scrollMarginTop: "64px", paddingTop: T.space.md }}>
+      <h2 id={`profile-${id}-h`} tabIndex={-1} style={{ ...T.role.title.md, color: T.content.primary, margin: 0, outline: "none" }}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** The jump links: under the header, and kept at the top while the page is read. They scroll sideways where they do not fit. */
+export function Jumps({ to }) {
+  const go = (/** @type {string} */ id) => {
+    const h = document.getElementById(`profile-${id}-h`);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    h?.closest("section")?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    h?.focus({ preventScroll: true });
+  };
+  if (to.length < 2) return null;
+  return (
+    <nav aria-label="On this page" data-testid="profile-jumps" style={{ position: "sticky", top: 0, zIndex: 2, background: T.surface.canvas, borderBottom: `1px solid ${T.line.normal}` }}>
+      <div style={{ display: "flex", gap: T.space.xs, overflowX: "auto", scrollbarWidth: "none" }}>
+        {to.map(([id, word]) => (
+          <button key={id} type="button" onClick={() => go(id)} data-testid={`profile-jump-${id}`} className="os-state"
+            style={{ flex: "0 0 auto", minHeight: "44px", minWidth: "44px", padding: `0 ${T.space.md}`, background: "transparent", border: "none", cursor: "pointer", color: T.content.secondary, ...T.role.control, fontSize: "15px" }}>{word}</button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+/** Who he is, at once: from the row the page was handed, before any figure has come. */
+export function ProfileHead({ name, lines, facts = [], since = null, testid = "profile-head", children }) {
+  return (
+    <header data-testid={testid} style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: T.space.md, alignItems: "start" }}>
+      <Face name={name} size={56}/>
+      <div style={{ display: "grid", gap: "4px", minWidth: 0 }}>
+        <h1 style={{ ...T.role.title.lg, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{name}</h1>
+        {lines.filter(Boolean).map((l) => <Line key={l}>{l}</Line>)}
+        {facts.filter(Boolean).length > 0 && <Line quiet>{facts.filter(Boolean).join(" · ")}</Line>}
+        <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "20px" }}>{since}</span>
+        {children}
+      </div>
+    </header>
+  );
+}
+
+/**
+ * The page.
+ * @param {{ boy: any, role: string, self?: boolean, captain?: string | null, head?: boolean, onOpenMatch?: ((id: string) => void) | null,
+ *   now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
+ *   boy      his row in the players read, as this reader has it
+ *   captain  "Captain" or "Vice-captain", where this reader is told it
+ *   head     false where the screen around it has already said who he is
+ *   now      the match he is in, drawn by the caller; `more`: parts of the caller's own: id, jump word, heading, body
+ */
+export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [] }) {
+  const [nonce, setNonce] = useState(0);
+  const again = () => setNonce((n) => n + 1);
+  const careerAll = useLive("career", role, nonce, { playerId: boy.id });
+  const seasonsAll = useLive("career_by_season", role, nonce, { playerId: boy.id });
+  const lineRead = useBoyRead("innings_by_season", role, boy.id, nonce);
+  const figRead = useBoyRead("innings_figures", role, boy.id, nonce);
+  const { rows: matches } = useLive("matches", role, nonce);
+  const { rows: caps } = useLive("caps", role, 0, { teamCode: boy.team });
+  const breakdown = useLive("dismissal_breakdown", role);
+  const career = careerAll.rows.find((r) => r.id === boy.id) ?? null;
+  const seasons = seasonsAll.rows.filter((r) => r.id === boy.id).sort((a, b) => String(b.season ?? "").localeCompare(String(a.season ?? "")));
+  const cap = caps.find((r) => r.playerId === boy.id) ?? null;
+  // What a read last gave is kept while it is asked again, and while a second try fails.
+  const kept = useRef(/** @type {{ of: string, bat: any[] | null, figs: any[] | null }} */ ({ of: boy.id, bat: null, figs: null }));
+  if (kept.current.of !== boy.id) kept.current = { of: boy.id, bat: null, figs: null };
+  if (answered(lineRead)) kept.current.bat = lineRead.rows;
+  if (answered(figRead)) kept.current.figs = figRead.rows;
+  const lines = kept.current.bat, figs = kept.current.figs;
+  const bat = lines ? battingLines(lines, figs ?? []) : null, bowl = figs ? bowlingLines(figs) : null;
+  const live = new Set(matches.filter((m) => m.status === "live").map((m) => m.id));
+  const playing = live.size > 0 && (bat ?? []).some((r) => live.has(r.matchId));
+  useEffect(() => {
+    if (!playing) return undefined;
+    const t = setInterval(() => { if (!document.hidden) again(); }, AGAIN_MS);
+    return () => clearInterval(t);
+  }, [playing]);
+
+  const his = self ? "your" : "his", he = self ? "you" : "he", voice = self ? "self" : "family", first = String(boy.name ?? "").trim().split(/\s+/)[0] || "He";
+  const done = answered(careerAll) && answered(seasonsAll) && answered(lineRead) && answered(figRead);
+  // A reader whose school figures are his to read, and whose innings lines are not (READERS_child_data.md): those parts are not drawn.
+  const blocked = done && !bat?.length && !bowl?.length && !!career && (career.innings > 0 || career.ballsBowled > 0);
+  const fresh = done && !blocked && isNew({ career, seasons, bat: bat ?? [], bowl: bowl ?? [] });
+  const board = boardOf({ career, seasons: answered(seasonsAll) ? seasons : null, bat, bowl });
+  const byId = new Map(matches.map((m) => [m.id, m]));
+  const against = (/** @type {any} */ r) => { const m = byId.get(r.matchId); return m ? `v ${opponentOf(m, { school: boy.school, team: boy.team })}` : "Opponent not on your fixtures"; };
+  const open = (/** @type {any} */ r) => (onOpenMatch && byId.has(r.matchId) ? () => onOpenMatch(r.matchId) : null);
+  const ballsOf = (/** @type {number | null} */ n) => (n == null ? "balls not recorded" : `${n} ${n === 1 ? "ball" : "balls"}`);
+  const batRow = (/** @type {any} */ max) => (/** @type {any} */ r) => (
+    <LineRow key={`${r.matchId}:${r.innings}`} testid="profile-innings-row" data={{ "data-runs": r.runs }} big={r.runs} sub={!r.out && <><span aria-hidden="true">*</span><span className="sr-only"> not out</span></>}
+      title={against(r)} small={[ballsOf(r.ballsFaced), live.has(r.matchId) && !r.out ? "in now" : outWords(r), r.startsAt ? dayMonthYear(r.startsAt) : null].filter(Boolean).join(" · ")}
+      value={r.runs} max={max} kind="bat" onOpen={open(r)}/>
+  );
+  const bowlRow = (/** @type {string} */ id) => (/** @type {any} */ r) => (
+    <LineRow key={`${r.matchId}:${r.innings}`} testid={id} data={{ "data-wickets": r.wickets ?? 0 }} big={figureOf(r)} sub={null} title={against(r)}
+      small={[r.balls == null ? "overs not recorded" : `${oversWords(r.balls)} ${r.balls === 6 ? "over" : "overs"}`, r.startsAt ? dayMonthYear(r.startsAt) : null].filter(Boolean).join(" · ")}
+      value={r.wickets ?? 0} max={Math.max(1, ...(bowl ?? []).map((b) => b.wickets ?? 0))} kind="bowl" onOpen={open(r)}/>
+  );
+  const best = bestWithBall(bowl ?? []), tops = bat?.length ? topScores(bat, live) : null;
+  const parts = /** @type {[string, string, string, import("react").ReactNode][]} */ (fresh ? [] : [
+    ["seasons", "Seasons", "Season by season", (
+      <>
+        <Card testid="profile-seasons">
+          {waiting(seasonsAll) ? <Shape what={`${his} seasons`} tall={64} rows={3}/> : seasons.length ? <Seasons rows={seasons} voice={voice}/>
+            : <NoneOr read={seasonsAll} what={`${his} seasons`} none={`No seasons yet. When ${he} ${self ? "play" : "plays"} a match it shows here.`} onRetry={again} testid="passport-season-none"/>}
+        </Card>
+        {(bat?.length ?? 0) > 0 && <SeasonTrend role={role} playerId={boy.id} who={self ? "You" : first} self={self} bare quietWhenNone
+          frame={(panel) => <Card label="This season, innings by innings" testid="passport-trend">{panel}</Card>}/>}
+      </>)],
+    ...(blocked ? [] : [["batting", "Batting", "Every innings", (
+      <>
+        <Card testid="profile-batting">
+          {bat?.length ? <Long testid="profile-innings-list" rows={bat} draw={batRow(Math.max(1, ...bat.map((r) => r.runs)))} noun="innings"/>
+            : !bat && waiting(lineRead) ? <Shape what={`${his} innings`} tall={52} rows={5}/>
+            : <NoneOr read={lineRead} what={`${his} innings`} none={`${self ? "You have" : "He has"} not batted yet.`} onRetry={again} testid="profile-batting-none"/>}
+        </Card>
+        {tops && <Card label={titleFor(bat?.length ?? 0)} testid="passport-top-scores-card"><TopScoresList five={tops.five} under={tops.under} fixture={(id) => byId.get(id) ?? null} onOpenMatch={onOpenMatch} testid="passport-top-scores"/></Card>}
+      </>)],
+    ["bowling", "Bowling", "Every time with the ball", (
+      <>
+        <Card testid="profile-bowling">
+          {bowl?.length ? <Long testid="profile-bowling-list" rows={bowl} draw={bowlRow("profile-bowling-row")} noun=""/>
+            : !bowl && waiting(figRead) ? <Shape what={`${his} bowling`} tall={52} rows={3}/>
+            : <NoneOr read={figRead} what={`${his} bowling`} none={`${self ? "You have" : "He has"} not bowled yet.`} onRetry={again} testid="profile-bowling-none"/>}
+        </Card>
+        {best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
+      </>)]]),
+    ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first}/>],
+    ["out", "How out", self ? "How you get out, and how you get wickets" : "How he gets out, and how he gets wickets", (
+      <Suspense fallback={<Shape what="how out" tall={120}/>}>
+        <DismissalMethodCard title={self ? "How you're out" : "How he's out"} testId="passport-how-out" color={T.sport.batting} live={breakdown} playerId={boy.id} side="batting" emptyMessage={self ? "You have not been out yet." : "He has not been out yet."}/>
+        <DismissalMethodCard title={self ? "How you take wickets" : "How he takes wickets"} testId="passport-how-wickets" color={T.sport.bowling} live={breakdown} playerId={boy.id} side="bowling" emptyMessage="No wickets yet."/>
+      </Suspense>)],
+    ["wheel", "Wheel", "Wagon wheel", <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role}/></Suspense>],
+  ]);
+  if (skills) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", skills]);
+  parts.push(...more);
+  return (
+    <>
+      {head && <ProfileHead name={boy.name} lines={[[boy.schoolName, boy.team].filter(Boolean).join(" · ")]}
+        facts={[captain, boy.squadNo != null && boy.squadNo !== "" ? `Number ${boy.squadNo}` : null, hand(boy.batHand), bowls(boy)]}
+        since={fresh ? null : sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))}/>}
+      <Jumps to={parts.map(([id, word]) => [id, word])}/>
+      {now}
+      {fresh ? <NewBoy self={self} first={first}/>
+        : <Board career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self}/>}
+      {parts.map(([id, , title, body]) => <Part key={id} id={id} title={title}>{body}</Part>)}
+    </>
+  );
+}

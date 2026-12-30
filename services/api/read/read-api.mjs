@@ -4074,6 +4074,89 @@ export const READ_QUERIES = {
   },
 
   /**
+   * HOW HE WAS OUT, AND WHAT HE BOWLED, INNINGS BY INNINGS (My profile;
+   * Kameel, 30 Dec 2026: a player's entire career on one page).
+   *
+   * The two things innings_by_season does not say of a match innings: the way
+   * a boy was out in it, and his balls, runs and wickets with the ball. One
+   * row per match innings he was out in or bowled in, for one named boy.
+   *
+   * THE GATE IS innings_by_season's, WORD FOR WORD (read.test.mjs holds the
+   * two texts equal, and the trend walk every reader): himself, his family,
+   * or the coaching and analytics staff of his side; a pupil never reads a
+   * team-mate's; a match-only assignment, a pad's credential and a support
+   * hour get what innings_by_season gives them.
+   *
+   * NOBODY ELSE IS IN IT. `how_out` is the way alone ("caught"), from the
+   * closed vocabulary: no bowler, no catcher, no name but his own, nothing of
+   * where a ball went or how it was met. The page links to the scorecard.
+   *
+   * The definitions are the career's own (player_dismissal_breakdown, db/186;
+   * player_bowling_career, db/218), kept to one boy and grouped by innings, so
+   * the rows sum to `career`. A figure a scorebook left out is NULL, never 0.
+   * Leaves as no file, as innings_by_season does.
+   */
+  innings_figures: {
+    text: `with bat as (
+             select x.match_id, x.innings, max(x.how_out) as how_out
+               from (select b.match_id, b.innings, b.dismissal as how_out
+                       from ball_event_career_free_hit b
+                      where b.kind = 'ball' and ball_is_wicket(b.ball_type, b.dismissal)
+                        and ball_dismissed_batter(b.striker_id, b.dismissed_id, b.payload) = $1
+                        and ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)
+                     union all
+                     select b.match_id, b.innings, ball_retirement_dismissal(b.kind, b.ball_type, b.dismissal, b.payload)
+                       from ball_event_career b
+                      where ball_retired_batter(b.kind, b.ball_type, b.dismissal, b.payload) = $1
+                     union all
+                     select s.match_id, s.innings, s.how_out
+                       from summary_batting_line s
+                      where s.is_dismissal and s.player_id = $1) x
+              group by x.match_id, x.innings),
+           bowl as (
+             select x.match_id, x.innings, sum(x.balls) as balls_bowled, sum(x.runs) as runs_conceded, sum(x.wickets) as wickets
+               from (select b.match_id, b.innings,
+                            over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload) as balls,
+                            ball_runs_to_bowler(b.ball_type, b.value::integer, b.payload) as runs,
+                            case when ball_is_wicket(b.ball_type, b.dismissal) and dismissal_is_bowlers(b.dismissal)
+                                  and ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)
+                                 then 1 else 0 end as wickets
+                       from ball_event_career_free_hit b
+                      where b.kind in ('ball', 'over_call') and b.bowler_id = $1
+                     union all
+                     select w.match_id, w.innings, w.legal_balls, w.runs, w.wickets
+                       from summary_bowling_line w where w.player_id = $1) x
+              group by x.match_id, x.innings)
+           select p.id as player_id, m.id as match_id, i.innings, m.starts_at,
+                  school_season_of(m.starts_at)                                    as season,
+                  school_season_of(m.starts_at) = (select school_season_of(now())) as current_season,
+                  i.how_out,
+                  i.bowled,
+                  i.balls_bowled::int                                              as balls_bowled,
+                  i.runs_conceded::int                                             as runs_conceded,
+                  i.wickets::int                                                   as wickets
+             from (select match_id, innings, bat.how_out, bowl.match_id is not null as bowled,
+                          bowl.balls_bowled, bowl.runs_conceded, bowl.wickets
+                     from bat full join bowl using (match_id, innings)) i
+             join player p on p.id = $1
+             join match m on m.id = i.match_id
+             -- The side he played for in this match: his school's end of it.
+             cross join lateral (
+               select case when m.school_id = p.school_id then m.team_code
+                           when m.away_school_id = p.school_id then m.away_team_code end as team) his
+            where true
+              -- innings_by_season's per-boy gate (B5, Q7), and no other.
+              and (is_family_of(p.id)
+                   or ((select not app_reader_is_pupil())
+                       and (app_can('player.roster.read', p.school_id, p.team_code, p.id, NULL::uuid)
+                            or app_can('player.roster.read', p.school_id, his.team, p.id, NULL::uuid)
+                            or app_can('analytics.read', p.school_id, p.team_code, p.id, NULL::uuid)
+                            or app_can('analytics.read', p.school_id, his.team, p.id, NULL::uuid))))
+            order by m.starts_at, i.match_id, i.innings`,
+    params: q => [uuidParam(q, "playerId", true)],
+  },
+
+  /**
    * A SIDE'S SEASON, MATCH BY MATCH (GA-I23 slice 2, B1;
    * docs/design/SCENARIO_AND_TREND_design.md §B2.1, §B4, Q10).
    *
@@ -4899,6 +4982,7 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   career_by_season: [],
   // The same innings `career`'s form guide reads, one boy at a time.
   innings_by_season: [],
+  innings_figures: [],
   dismissal_breakdown: [],
   skills:   ["score"],
   users:    ["email"],
