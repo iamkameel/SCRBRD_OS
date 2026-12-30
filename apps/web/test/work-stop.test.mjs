@@ -36,6 +36,7 @@ ok("one of a thing", /^1 school trip still to come needs somebody else/.test(sto
 ok("several", /^2 match or first aid duties, 1 school trip and 3 lifts still to come need somebody else/.test(stopsWords({ ...p, duties: 2, trips: 1, lifts: 3 }, "S")[1]));
 ok("a parent keeps a child's page, and only a parent is told so", /own child/.test(staysWords({ ...p, parent: true }).join()) && !/child/.test(staysWords(p).join()));
 ok("children in the car now", onTheRoadWords(p) === null && /in A Person's car now/.test(onTheRoadWords({ ...p, liftsOnTheRoad: 1 }) ?? ""));
+ok("...is not one that needs somebody else", stopsWords({ ...p, trips: 1, busOnTheRoad: 1 }, "S").length === 1);
 ok("a bus he is driving now", busWords(p) === null && /is driving a school bus now.*told only then/.test(busWords({ ...p, busOnTheRoad: 1 }) ?? ""));
 ok("above the school: told where he isn't the one named, or runs the office; not otherwise", aboveWords(p, true, ["W Above"]) === null && /^W Above, .* is told .* not why/.test(aboveWords(p, false, ["W Above"]) ?? "")
   && /may be told/.test(aboveWords({ ...p, roles: ["Principal"] }, true, ["W Above"]) ?? "") && aboveWords(p, false, []) === null);

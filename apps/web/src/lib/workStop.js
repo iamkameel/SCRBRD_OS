@@ -16,8 +16,10 @@ const listed = (/** @type {string[]} */ xs) => (xs.length < 2 ? xs.join("") : `$
 
 /** What stops, before the press. @param {StopPerson} p @param {string} school @returns {string[]} */
 export function stopsWords(p, school) {
-  const down = [...several(p.duties, "match or first aid duty", "match or first aid duties"), ...several(p.trips, "school trip", "school trips"), ...several(p.lifts, "lift", "lifts")];
-  const n = p.duties + p.trips + p.lifts;
+  // One already on the road is said on its own (busWords, onTheRoadWords): nobody takes it over.
+  const trips = Math.max(0, p.trips - (p.busOnTheRoad ?? 0)), lifts = Math.max(0, p.lifts - p.liftsOnTheRoad);
+  const down = [...several(p.duties, "match or first aid duty", "match or first aid duties"), ...several(trips, "school trip", "school trips"), ...several(lifts, "lift", "lifts")];
+  const n = p.duties + trips + lifts;
   return [
     !p.roles.length ? `Lifts for other children, and any work at ${school}, from the moment you press Stop. ${p.name} holds no work there now.`
       : `Everything ${p.name} does with children at ${school}, from the moment you press Stop. SCRBRD closes to them for this school.`,

@@ -149,7 +149,7 @@ try {
     ok("transport: never why", !WHY.test(await text(page)) && !/suspend|by the DSO/i.test(await text(page)));
     await shot(page, "17-transport-rings", `trip-card-${M}`);
     await tap("#trip-in-open"); await tap("#trip-in-yes");
-    await shows("it is in, and nobody is down to drive it", /The bus is in/);
+    await shows("it is in, and nobody is down to drive it", /Nobody is down as its driver.*The bus is in/);
     ok("transport: his name is gone from it", await until(async () => !/Themba Ngcobo/.test(await tid(page, `trip-card-${M}`).innerText())), await tid(page, `trip-card-${M}`).innerText());
     await shot(page, "18-nobody-down", `trip-card-${M}`);
   });
