@@ -42,6 +42,7 @@ import { ballLine } from "../../lib/correctionEffect.js";
 import { CorrectedChip, StaleLine } from "./corrected.jsx";
 import { CorrectionsSheet, pendingWords } from "./corrections.jsx";
 import { StateLabel } from "../../ui/stateLabel.jsx";
+import { PadGate } from "../../ui/padGate.jsx";
 import { TabStrip, panelLabel } from "./tabStrip.jsx";
 import { NARROW_PX, homeTab, tabOr } from "../../lib/matchTabs.js";
 import { scoresItHere } from "../../lib/enterScoring.js";
@@ -765,6 +766,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             (question 7) it is narrower still: "Open scorer", only where he is the one scoring (scoresItHere), and
             quiet, since his page's lead is the Coach tab. */}
         {opensPen && (
+          <PadGate match={match} testid="mc-enter-scoring">
           <button type="button" onClick={() => onOpenScorer(match)} className="pressBtn os-state" data-testid="mc-enter-scoring"
             style={staff
               ? { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
@@ -775,6 +777,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
                 border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
             <Icon name="pencil"/> {opensScorer ? (staff ? "Open scorer" : "Enter scoring") : scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
           </button>
+          </PadGate>
         )}
         {takesPen && !scorersRead?.awayPenMine && (
           <span data-testid="mc-take-pen-why" style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>
@@ -782,12 +785,14 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           </span>
         )}
         {keepsCheck && !scorersRead?.awayPenMine && (
+          <PadGate match={match} testid="mc-keep-check-book">
           <button type="button" onClick={keepCheck} className="pressBtn os-state" data-testid="mc-keep-check-book"
             style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
               background: "transparent", color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
               cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
             <Icon name="scorebook"/> {checkMay?.mine ? "Open the check book" : "Keep the check book"}
           </button>
+          </PadGate>
         )}
         {checkError && <span role="alert" data-testid="mc-check-book-error" style={{ fontFamily: T.type.body, fontSize: "14px", color: T.content.primary }}>{checkError}</span>}
         <PageTools phone={phone} big={bigOffered ? () => setBig(true) : null}

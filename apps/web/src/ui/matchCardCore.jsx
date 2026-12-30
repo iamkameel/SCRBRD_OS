@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { cardModel } from "../lib/matchCard.js";
 import { freshnessWords } from "../lib/announce.js";
 import { Icon } from "./iconCore.jsx";
+import { PadGate } from "./padGate.jsx";
 
 /**
  * THE MATCH CARD's drawing (redesign slices 1 and 2). Import the card from
@@ -63,10 +64,11 @@ const SIZE = {
 // Functions, not constants: a token read at import time keeps the theme it was read under (design.test.mjs).
 const small = () => ({ ...T.role.label, textTransform: "none", letterSpacing: 0, fontWeight: 500, color: T.content.secondary });
 
-/** A 44px pill: the card's action. @param {{a: any, primary: boolean}} p */
+/** A 44px pill: the card's action. `a.pad`: the fixture whose pad it opens, so before that it says when. @param {{a: any, primary: boolean}} p */
 function ActionButton({ a, primary }) {
   if (!a) return null;
   if (!a.onClick) return a; // a node handed in whole
+  if (a.pad) return <PadGate match={a.pad} testid={a.testid}><ActionButton a={{ ...a, pad: null }} primary={primary}/></PadGate>;
   return (
     <button type="button" className="pressBtn" data-testid={a.testid} aria-label={a.aria} onClick={(e) => { e.stopPropagation(); a.onClick(e); }}
       style={{

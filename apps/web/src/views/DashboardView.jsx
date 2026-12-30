@@ -312,7 +312,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                 ? { label: live && couldConfirmResult(liveMatch.schoolId, liveMatch.homeTeam) ? "Confirm the result" : openMatch ? openWords(liveMatch) : "Match Centre",
                     onClick: () => (openMatch ? openMatch(liveMatch) : onNav && onNav("matches")), testid: "day-now-open" }
                 : nowAction ?? (holds("scoring.edit")
-                ? { label: "Resume scoring", onClick: () => onOpenScorer && onOpenScorer(liveMatch), testid: "day-now-open" }
+                ? { label: "Resume scoring", pad: liveMatch, onClick: () => onOpenScorer && onOpenScorer(liveMatch), testid: "day-now-open" }
                 // A spectator's one action on a live match is "Watch" (§2.2); everyone else's names the match.
                 : { label: fan ? "Watch" : openMatch ? openWords(liveMatch) : "Match Centre", aria: fan ? `Watch ${openWords(liveMatch).replace(/^Open /, "")}` : undefined,
                     onClick: () => (openMatch ? openMatch(liveMatch) : onNav && onNav("matches")), testid: "day-now-open" })}
@@ -705,7 +705,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   const logHere = useLogOnThisPhone(nowAction && onOpenScorer ? liveMatch.id : null);
   const dutyHere = useDutyScorerHere(nowAction && onOpenScorer ? liveMatch.id : null, signedIn() ? profile()?.user?.id ?? null : null);
   const nowAlso = nowAction && onOpenScorer && scoresItHere(assignments, liveMatch, { onThisPhone: logHere, appointedByDuty: dutyHere })
-    ? { label: "Open scorer", testid: "day-now-scorer", onClick: () => onOpenScorer(liveMatch) } : null;
+    ? { label: "Open scorer", testid: "day-now-scorer", pad: liveMatch, onClick: () => onOpenScorer(liveMatch) } : null;
 
   const followedBlock = showFollowed
     ? <div className="os-page" data-testid="today-followed"><FollowedSchools followed={followed} lead={followedFirst}/></div> : null;

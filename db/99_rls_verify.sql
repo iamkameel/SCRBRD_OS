@@ -31903,6 +31903,80 @@ CREATE OR REPLACE FUNCTION _v251_unasked() RETURNS SETOF text AS $$
                               (SELECT count(*) FROM regexp_matches(x.body, '\m(?:safeguarding_stops|assignment_stopped|stopped_at_match|person_live_at|i_am_stopped|i_am_stopped_at)\(|FROM safeguarding_suspension z WHERE z\.person_id', 'g')) AS asks) n
    WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.proname !~ '^_' AND x.body ~ 'role_assignment\M' AND (n.asks = 0 OR n.reads > n.asks)
 $$ LANGUAGE sql STABLE;
+-- ── db/253 (section 231): the pad opens 30 minutes before the match ──
+-- The sections before §231 score matches set days ahead, and what they prove is something else. For them the question is
+-- answered "open"; §231 puts back db/253's own answer first, checks it is the one that shipped, and asks every door.
+CREATE TEMP TABLE _v253_shipped ON COMMIT DROP AS
+  SELECT pg_get_functiondef(p.oid) AS def, md5(p.prosrc) AS body FROM pg_proc p WHERE p.oid = 'pad_shut(uuid)'::regprocedure;
+CREATE OR REPLACE FUNCTION pad_shut(p_match uuid) RETURNS boolean AS $$ SELECT false $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v253_real() RETURNS boolean AS $$
+DECLARE d text; b text;
+BEGIN
+  SELECT x.def, x.body INTO d, b FROM pg_temp._v253_shipped x;
+  EXECUTE d;
+  RETURN (SELECT md5(p.prosrc) = b AND p.prosrc ~ 'pad_opens_at' FROM pg_proc p WHERE p.oid = 'pad_shut(uuid)'::regprocedure);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The match set to start so far from now, with nothing on it but what `p_keep` says. */
+CREATE OR REPLACE FUNCTION _v253_at(p_match uuid, p_in interval, p_keep boolean DEFAULT false) RETURNS void AS $$
+BEGIN
+  UPDATE match SET starts_at = now() + p_in WHERE id = p_match;
+  IF NOT p_keep THEN
+    DELETE FROM scoring_session WHERE match_id = p_match; DELETE FROM match_toss WHERE match_id = p_match;
+    DELETE FROM match_check_book WHERE match_id = p_match; DELETE FROM match_away_pen WHERE match_id = p_match;
+  END IF;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** What stands on it: sessions, toss, away pen, check book, balls, set-aside balls, audit rows, notices of the match. */
+CREATE OR REPLACE FUNCTION _v253_marks(p_match uuid) RETURNS text AS $$
+  SELECT concat_ws('/', (SELECT count(*) FROM scoring_session WHERE match_id = p_match), (SELECT count(*) FROM match_toss WHERE match_id = p_match),
+    (SELECT count(*) FROM match_away_pen WHERE match_id = p_match), (SELECT count(*) FROM match_check_book WHERE match_id = p_match),
+    (SELECT count(*) FROM ball_event WHERE match_id = p_match), (SELECT count(*) FROM ball_event_quarantine WHERE match_id = p_match),
+    (SELECT count(*) FROM scoring_audit WHERE match_id = p_match), (SELECT count(*) FROM notification WHERE subject_kind = 'match' AND subject_id = p_match AND title LIKE 'The away side%'))
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v253_session(p_match uuid, p_state text, p_who uuid, p_device text, p_lease interval) RETURNS void AS $$
+  DELETE FROM scoring_session WHERE match_id = p_match;
+  INSERT INTO scoring_session (match_id, school_id, state, epoch, holder_user_id, holder_device, lease_until, handover_code, claimant_user_id, claimant_device)
+  VALUES (p_match, match_school(p_match), p_state::session_state, 1, p_who, p_device, now() + p_lease,
+          CASE WHEN p_state <> 'active' THEN '123456' END, CASE WHEN p_state = 'verifying' THEN p_who END, CASE WHEN p_state = 'verifying' THEN 'v253' END);
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** A toss, a ball or a set-aside ball as this person, straight at the table: 'ok', or the constraint or the state it is refused by. */
+CREATE OR REPLACE FUNCTION _v253_write(p_what text, p_match uuid) RETURNS text AS $$
+DECLARE c text; st text;
+BEGIN
+  IF p_what = 'toss' THEN
+    INSERT INTO match_toss (match_id, school_id, won_by, decision, called_by) VALUES (p_match, match_school(p_match), 'home', 'bat', app_user_id());
+  ELSIF p_what = 'aside' THEN
+    INSERT INTO ball_event_quarantine (match_id, school_id, submitted_epoch, scorer_user_id, device_id, idempotency_key, body, fingerprint, kind)
+    VALUES (p_match, match_school(p_match), 1, app_user_id(), app_device_id(), 'v253:' || gen_random_uuid(), '{}', 'x', 'late');
+  ELSE
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, payload)
+    VALUES (p_match, match_school(p_match), 1, 1, 0, app_user_id(), app_device_id(), 'v253:' || gen_random_uuid(), 1, now(), p_what,
+            CASE WHEN p_what = 'ball' THEN 'run' END, CASE WHEN p_what = 'ball' THEN 1 END, '{}');
+  END IF;
+  RETURN 'ok';
+EXCEPTION WHEN OTHERS THEN
+  GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME, st = RETURNED_SQLSTATE;
+  RETURN coalesce(nullif(c, ''), st);
+END $$ LANGUAGE plpgsql;
+/** What each door answers him with, in order: claim, take-over, handover, its check, the toss, set up, a ball, a ball set aside. */
+CREATE OR REPLACE FUNCTION _v253_doors(p_match uuid, p_who uuid, p_other uuid) RETURNS text AS $$
+DECLARE o text[] := '{}'; r record;
+BEGIN
+  PERFORM _as(p_who); PERFORM set_config('app.device_id', 'v253', true);
+  SELECT * INTO r FROM scoring_claim(p_match, 'v253'); o := o || coalesce(r.reason, 'ok');
+  PERFORM _v253_session(p_match, 'active', p_other, 'v253-other', '-1 minute');
+  SELECT * INTO r FROM scoring_takeover(p_match, 'v253', 1); o := o || coalesce(r.reason, 'ok');
+  PERFORM _v253_session(p_match, 'handover_pending', p_other, 'v253-other', '1 minute');
+  SELECT * INTO r FROM scoring_claim_handover(p_match, 'v253', '123456'); o := o || coalesce(r.reason, 'ok');
+  PERFORM _v253_session(p_match, 'verifying', p_who, 'v253-other', '1 minute');
+  SELECT * INTO r FROM scoring_verify_takeover(p_match, 'v253', 0, 0, 0); o := o || coalesce(r.reason, 'ok');
+  o := o || _v253_write('toss', p_match);
+  PERFORM _v253_session(p_match, 'active', p_who, 'v253', '1 minute');
+  o := o || _v253_write('aside', p_match);
+  RETURN array_to_string(o, ' ');
+END $$ LANGUAGE plpgsql;
+-- └── db/253 ──
+
 -- └── db/251 (section 230) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
@@ -31912,6 +31986,7 @@ SET ROLE scrbrd_app;
 -- Surface the closing NOTICE. Without this the file sets client_min_messages
 -- to warning and a fully green run prints nothing at all, which is
 -- indistinguishable from a run that silently did no work.
+
 SET client_min_messages = notice;
 
 DO $$
@@ -78395,6 +78470,101 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/251 (section 230) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§231 The pad opens 30 minutes before the match, never earlier (db/253)');
+  -- ── 231. "scorers should only be allowed to enter a match 30 minutes before the match. never earlier!" (Kameel, 30 Dec 2026) ──
+  -- Rows are _v195_stage()'s, invented; the clock is never moved, the match's own time is.
+  --   (real)     the doors are asked with db/253's own pad_shut(), and every one of them asks it
+  --   (shut)     at 31 minutes, whoever he is, each door answers pad_not_open and nothing is written: the scorer, the coach,
+  --              the director of sport, SCRBRD's own; with nobody told that the away side has the pen
+  --   (away)     the away side's scorer: no pen, no notice, no check book; and his own pen, taken, does not open a match moved on
+  --   (open)     at 29 minutes each door answers as it did
+  --   (stranger) one who may not score it is answered as ever, and is not told the time
+  --   (begun)    a ball, or a toss on the day, and it is never shut, however late the match is moved; a toss for another day does not open it
+  DECLARE
+    y jsonb; M uuid; HOME uuid; AW uuid; own uuid; q uuid; t text; b text; r record; n integer;
+    shut constant text := 'pad_not_open pad_not_open pad_not_open pad_not_open pad_not_open pad_not_open';
+  BEGIN
+    PERFORM _assert(_v253_real(), '§231 (real): the question is not the one that shipped');
+    SELECT count(*) INTO n FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ 'pad_shut\('
+      AND p.proname IN ('scoring_claim', 'scoring_takeover', 'scoring_claim_handover', 'scoring_verify_takeover', 'scoring_away_pen_take',
+                        'scoring_away_pen_toss', 'pad_resume_toss', 'check_book_open', 'pad_opens_first');
+    PERFORM _assert(n = 9, format('§231 (real): %s of the nine doors ask it', n));
+    -- And no other function gives the pen, a toss or a book without asking. scoring_lease_check() only keeps a lease he already holds.
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_'
+      AND p.prosrc ~* 'state\s*=\s*''(active|verifying)''[^;]*(epoch|claimant_user_id)\s*=|insert into match_(toss|away_pen|check_book)\M' AND p.prosrc !~ 'pad_shut\(' AND p.proname <> 'scoring_lease_check';
+    PERFORM _assert(t IS NULL, '§231 (real): gives the pen, a toss or a book and does not ask when the pad opens: ' || t);
+    SELECT count(*) INTO n FROM pg_trigger g WHERE g.tgfoid = 'pad_opens_first()'::regprocedure AND g.tgenabled <> 'D';
+    PERFORM _assert(n = 3, format('§231 (real): the trigger stands on %s tables, not three', n));
+    y := _v195_stage('253'); M := (y->>'M3')::uuid; HOME := (y->>'home')::uuid; AW := (y->>'away')::uuid;
+
+    -- (shut)
+    FOREACH q IN ARRAY ARRAY[HOME, (y->>'hc')::uuid, (y->>'ds')::uuid] LOOP
+      PERFORM _v253_at(M, '31 minutes'); b := _v253_marks(M);
+      t := _v253_doors(M, q, (y->>'pen')::uuid);
+      PERFORM _assert(t = shut, format('§231 (shut): at 31 minutes the doors answer %s', t));
+      PERFORM _v253_at(M, '31 minutes');
+      PERFORM _assert(_v253_marks(M) = b, format('§231 (shut): refused, and it left %s where there was %s', _v253_marks(M), b));
+      SELECT * INTO r FROM pad_opening(M);
+      PERFORM _assert(r.shut AND r.opens_at = now() + interval '1 minute' AND r.opens_in_ms = 60000, format('§231 (shut): it is told %s', r));
+    END LOOP;
+    SELECT u.id INTO own FROM app_user u WHERE u.id = '88888888-0000-0000-0000-000000000001';
+    IF own IS NOT NULL THEN
+      PERFORM _v253_at(M, '31 minutes'); PERFORM _as(own); PERFORM set_config('app.device_id', 'v253', true);
+      SELECT * INTO r FROM scoring_claim(M, 'v253');
+      PERFORM _assert(NOT r.ok, '§231 (shut): SCRBRD''s own claimed it early');
+    END IF;
+    -- Set up or a ball, with a session from before the match was moved.
+    PERFORM _v253_session(M, 'active', HOME, 'v253', '1 minute'); PERFORM _as(HOME); PERFORM set_config('app.device_id', 'v253', true);
+    PERFORM _assert(_v253_write('innings_start', M) = 'pad_not_open' AND _v253_write('ball', M) = 'pad_not_open', '§231 (shut): the innings or a ball was written early');
+
+    -- (away)
+    PERFORM _v253_at(M, '31 minutes'); b := _v253_marks(M); PERFORM _as(AW); PERFORM set_config('app.device_id', 'v253', true);
+    PERFORM _assert(NOT scoring_away_pen_take(M), '§231 (away): he took the pen early');
+    SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(NOT r.ok AND _v253_marks(M) = b, format('§231 (away): early, he left %s where there was %s', _v253_marks(M), b));
+    SELECT * INTO r FROM check_book_open(M, 'v253');
+    PERFORM _assert(NOT r.ok AND r.reason IN ('pad_not_open', 'not_permitted') AND _v253_marks(M) = b, format('§231 (away): the check book opened early (%s)', r.reason));
+    PERFORM _v253_at(M, '29 minutes');
+    PERFORM _assert(NOT scoring_away_pen_take(M), '§231 (away): he took the pen before the start: the floor stood in for his own rule');
+    PERFORM _v253_at(M, '-1 minute'); SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(r.ok, format('§231 (away): at the start he is refused (%s)', r.reason));
+    PERFORM _v253_at(M, '31 minutes', true); SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(NOT r.ok AND r.reason = 'pad_not_open', format('§231 (away): the match moved on, his pen opened it (%s)', r.reason));
+    BEGIN PERFORM scoring_away_pen_toss(M, 'home', 'bat'); t := 'ok'; EXCEPTION WHEN check_violation THEN GET STACKED DIAGNOSTICS t = CONSTRAINT_NAME; END;
+    PERFORM _assert(t = 'pad_not_open', format('§231 (away): his toss, early: %s', t));
+
+    -- (stranger)
+    FOREACH q IN ARRAY ARRAY[(y->>'third')::uuid, (y->>'spect')::uuid, (y->>'pupil')::uuid] LOOP
+      PERFORM _v253_at(M, '31 minutes'); PERFORM _as(q); PERFORM set_config('app.device_id', 'v253', true);
+      SELECT * INTO r FROM scoring_claim(M, 'v253');
+      PERFORM _assert(NOT r.ok AND r.reason = 'no_capability' AND _v253_write('toss', M) = '42501' AND NOT EXISTS (SELECT 1 FROM pad_opening(M)),
+        format('§231 (stranger): told something of the time (%s, %s)', r.reason, _v253_write('toss', M)));
+    END LOOP;
+
+    -- (open)
+    PERFORM _v253_at(M, '29 minutes'); t := _v253_doors(M, HOME, (y->>'pen')::uuid);
+    PERFORM _assert(t = 'ok ok ok ok ok ok', format('§231 (open): at 29 minutes the doors answer %s', t));
+    PERFORM _v253_at(M, '30 minutes'); PERFORM _as(HOME); SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(r.ok, '§231 (open): shut at 30 minutes exactly');
+
+    -- (begun) A toss for a day the match was moved from; a toss on the day; then a ball.
+    PERFORM _v253_at(M, '29 minutes'); PERFORM _as(HOME); PERFORM set_config('app.device_id', 'v253', true);
+    PERFORM _assert(_v253_write('toss', M) = 'ok', '§231 (begun): no toss at 29 minutes');
+    PERFORM _v253_at(M, '7 days', true); SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(NOT r.ok AND r.reason = 'pad_not_open', '§231 (begun): a toss for another day opened the pad a week early');
+    IF (now() + interval '2 hours') AT TIME ZONE 'Africa/Johannesburg' < (sa_today() + 1)::timestamp THEN
+      PERFORM _v253_at(M, '2 hours', true); SELECT * INTO r FROM scoring_claim(M, 'v253');
+      PERFORM _assert(r.ok, format('§231 (begun): the toss made, a start moved back on the day shut him out (%s)', r.reason));
+    END IF;
+    PERFORM _v253_at(M, '1 minute'); SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(r.ok AND _v253_write('ball', M) = 'ok', '§231 (begun): no ball could be written');
+    PERFORM _v253_at(M, '7 days', true); SELECT * INTO r FROM scoring_claim(M, 'v253');
+    PERFORM _assert(r.ok AND (SELECT holds FROM scoring_lease_check(M, 'v253', r.epoch)), format('§231 (begun): a ball in the log, and moving the match shut him out (%s)', r.reason));
+    PERFORM set_config('app.device_id', '', true);
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/253 (section 231) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
