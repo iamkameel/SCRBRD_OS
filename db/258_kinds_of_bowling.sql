@@ -20,11 +20,14 @@
 -- of his this reader reads (kept_innings, under the reader's own row security),
 -- so these figures and his career's are of the same matches.
 --
--- THE SAME BALL RULES as the match-ups: the career log (no super over, no ball
--- undone, a corrected ball as corrected), a ball faced is ball_is_fair(), runs
--- are ball_runs_off_bat(), and he is out to a bowler only by a way that is the
+-- THE BALL RULES are his career's (db/255) and the match-ups': the career log
+-- (no super over, no ball undone, a corrected ball as corrected), runs are
+-- ball_runs_off_bat(), and he is out to a bowler only by a way that is the
 -- bowler's, on a wicket that stands (not on a free hit), and only if it is he
--- who is out. A scorebook's card has no balls, so it is not here.
+-- who is out. He faced every ball but a wide, a no-ball too, as his career
+-- counts them: the match-ups leave a no-ball out, and beside "balls faced" on
+-- the same page that would be a ball missing. A scorebook's card has no balls,
+-- so it is not here.
 --
 -- TO PASTE: after db/257, as the schema owner, as one run. Safe to paste twice.
 -- No table, policy or existing function changes. Its proof is db/99 §237.
@@ -55,7 +58,7 @@ BEGIN
   RETURN QUERY
   SELECT k.kind, k.balls, k.runs, k.times_out
     FROM (SELECT CASE w.bowling_style WHEN 'F' THEN 'pace' WHEN 'M' THEN 'medium' WHEN 'S' THEN 'spin' ELSE 'not recorded' END AS kind,
-                 (count(*) FILTER (WHERE ball_is_fair(b.ball_type, b.payload)))::integer AS balls,
+                 (count(*) FILTER (WHERE b.ball_type <> 'Wd'))::integer AS balls,
                  coalesce(sum(ball_runs_off_bat(b.ball_type, b.value, b.payload)), 0)::integer AS runs,
                  (count(*) FILTER (WHERE dismissal_is_bowlers(b.dismissal)
                                      AND ball_dismissed_batter(b.striker_id, b.dismissed_id, b.payload) = b.striker_id

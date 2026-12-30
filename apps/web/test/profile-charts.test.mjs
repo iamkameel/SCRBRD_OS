@@ -10,12 +10,12 @@ ok("a season they did not meet is empty, never nought", g.rows[0].cells[0] === n
 ok("a match whose opponent he cannot see is counted, not guessed", g.unknown === 1 && g.top === 80);
 ok("out for nought is a figure", againstSchools([L("Hill", "2026", 0)], (r) => r.who, (r) => r.runs).rows[0].cells[0]?.v === 0);
 ok("deeper for more, and the least still drawn", depthOf(80, 80) === 20 && depthOf(0, 80) === 1 && depthOf(0, 0) === 1);
-const M = (/** @type {string | null} */ bowlingStyle, /** @type {number} */ balls, /** @type {number} */ runs, /** @type {number} */ dismissals) => ({ bowlerName: "A Boy", bowlerId: "b", bowlingStyle, balls, runs, dismissals });
-const k = againstKinds([M("F", 20, 25, 1), M("F", 16, 11, 0), M("S", 12, 9, 2), M(null, 10, 4, 0)], 100);
-ok("each kind of bowling added up, pace, medium, then spin, the one he has not faced too", k.rows.map((r) => `${r.kind} ${r.balls} ${r.runs} ${r.outs}`).join() === "Pace 36 36 1,Medium 0 0 0,Spin 12 9 2", k.rows);
+const M = (/** @type {string} */ kind, /** @type {number} */ balls, /** @type {number} */ runs, /** @type {number} */ timesOut) => ({ kind, balls, runs, timesOut });
+const k = againstKinds([M("pace", 36, 36, 1), M("spin", 12, 9, 2), M("not recorded", 10, 4, 0)], 100);
+ok("pace, medium, then spin, the one he has not faced too", k.rows.map((r) => `${r.kind} ${r.balls} ${r.runs} ${r.outs}`).join() === "Pace 36 36 1,Medium 0 0 0,Spin 12 9 2", k.rows);
 ok("a rate over the floor alone", k.rows[0].sr === 100 && k.rows[2].sr === null && k.floor === 30);
-ok("the balls nobody's kind is recorded for are said", k.said === 48 && k.unsaid === 52 && againstKinds([], null).unsaid === null);
-ok("no bowler is in it", !/A Boy|bowlerId|"b"/.test(JSON.stringify(k)));
+ok("the balls nobody's kind is recorded for are said, a scorebook's with them", k.said === 48 && k.unsaid === 52);
+ok("...from the read alone while his career is not in", againstKinds([M("pace", 6, 2, 0), M("not recorded", 10, 4, 0)], null).unsaid === 10 && againstKinds([], null).said === 0);
 ok("a radar from three groups", enoughForRadar({ rated: 3 }) && !enoughForRadar({ rated: 2 }) && !enoughForRadar(null));
 console.log(`\nPROFILE CHARTS: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

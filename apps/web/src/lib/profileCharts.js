@@ -32,25 +32,18 @@ export function againstSchools(rows, opponent, value) {
 /** A square's depth on the grid's own scale (ui/charts/kit.jsx stepOf, nought to twenty), from its share of his most. @param {number} v @param {number} top */
 export const depthOf = (v, top) => (top > 0 ? Math.max(1, (v / top) * 20) : 1);
 
-const KIND = Object.freeze({ F: "Pace", M: "Medium", S: "Spin" });
+const KIND = Object.freeze({ pace: "Pace", medium: "Medium", spin: "Spin" });
 /**
- * His batting against each kind of bowling, from `matchups`: the balls, the runs and the times that bowling got him
- * out, all three kinds always, and a strike rate only over the floor every rate in SCRBRD keeps. A bowler whose kind nobody recorded is in no
- * row, and his balls are counted in `unsaid`, with those the read could not give a bowler for.
- * @param {any[]} matchups  this batter's rows  @param {number | null} faced  every ball he has faced, from his career
+ * His batting against each kind of bowling, from kinds_of_bowling (db/258): the balls, the runs and the times that
+ * bowling got him out, all three kinds always, and a strike rate only over the floor every rate in SCRBRD keeps. The
+ * balls with no kind recorded, and those of a scorebook, which keeps no balls, are counted in `unsaid`.
+ * @param {any[]} kinds  this batter's rows  @param {number | null} faced  every ball he has faced, from his career
  */
-export function againstKinds(matchups, faced) {
-  const by = new Map();
-  for (const m of matchups ?? []) {
-    const k = KIND[/** @type {keyof typeof KIND} */ (String(m.bowlingStyle ?? "").trim().toUpperCase())];
-    if (!k) continue;
-    const o = by.get(k) ?? { kind: k, balls: 0, runs: 0, outs: 0 };
-    o.balls += Number(m.balls) || 0; o.runs += Number(m.runs) || 0; o.outs += Number(m.dismissals) || 0;
-    by.set(k, o);
-  }
-  const rows = Object.values(KIND).map((k) => { const o = by.get(k) ?? { kind: k, balls: 0, runs: 0, outs: 0 }; return { ...o, sr: o.balls >= COMPARE_FLOOR ? (o.runs * 100) / o.balls : null }; });
+export function againstKinds(kinds, faced) {
+  const of = (/** @type {string} */ k) => (kinds ?? []).find((r) => r.kind === k) ?? { balls: 0, runs: 0, timesOut: 0 };
+  const rows = Object.entries(KIND).map(([k, word]) => { const r = of(k); return { kind: word, balls: r.balls, runs: r.runs, outs: r.timesOut, sr: r.balls >= COMPARE_FLOOR ? (r.runs * 100) / r.balls : null }; });
   const said = rows.reduce((n, r) => n + r.balls, 0);
-  return { rows, said, unsaid: faced == null ? null : Math.max(0, faced - said), floor: COMPARE_FLOOR };
+  return { rows, said, unsaid: Math.max(of("not recorded").balls, (faced ?? 0) - said), floor: COMPARE_FLOOR };
 }
 
 /** The groups a coach has rated him in. A radar is drawn for three or more. @param {any} o  lib/radar.js overallOf() */

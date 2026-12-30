@@ -32255,6 +32255,37 @@ CREATE OR REPLACE FUNCTION _v257_words() RETURNS text AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/257 (section 236) helpers ─────────────────────────────────────────
 
+-- ┌── db/258 (section 237) helpers ─────────────────────────────────────────
+-- Kinds of bowling. Its matches are §234's kind (its _v255_event), at schools of their own (v212-cm, v212-cmv).
+CREATE OR REPLACE FUNCTION _v258_boy(p_name text) RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM player WHERE full_name = %L', 'V258 ' || p_name))::uuid $$ LANGUAGE sql;
+/** The API's read of one boy, its own text (read.test.mjs holds the two to each other), as whoever is signed in. */
+CREATE OR REPLACE FUNCTION _v258_read(uuid) RETURNS TABLE (player_id uuid, kind text, balls integer, runs integer, times_out integer) AS $$
+/* kinds_of_bowling:begin */
+select p.id as player_id, k.kind, k.balls, k.runs, k.times_out
+             from player p
+            cross join lateral kinds_of_bowling(p.id,
+              (select coalesce(array_agg(distinct i.match_id), '{}') from kept_innings i where i.player_id = $1 and i.bat)) k
+            where p.id = $1
+              and (is_family_of(p.id)
+              or ((select not app_reader_is_pupil())
+                  and (app_can('player.profile.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
+                       or app_can('player.roster.read', p.school_id, '*'::text, p.id, '00000000-0000-0000-0000-000000000000'::uuid))))
+/* kinds_of_bowling:end */
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION _v258_said(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(r.kind || ' ' || r.balls || '/' || r.runs || '/' || r.times_out, ', '), 'nothing') FROM _v258_read(p_boy) r
+$$ LANGUAGE sql STABLE;
+/** What career reads of him for whoever is signed in, a team-mate's Compare aside: balls, runs, and the times a bowler got him out; null where it gives no row. */
+CREATE OR REPLACE FUNCTION _v258_career(p_boy uuid) RETURNS text AS $$
+  SELECT coalesce(c.balls_faced, 0) || '/' || coalesce(c.runs, 0) || '/' || (SELECT coalesce(sum(d.count), 0) FROM kept_dismissal d WHERE d.player_id = p.id AND d.side = 'batting' AND dismissal_is_bowlers(d.dismissal))
+    FROM player p LEFT JOIN kept_career c ON c.player_id = p.id
+   WHERE p.id = p_boy
+     AND (is_family_of(p.id) OR ((SELECT NOT app_reader_is_pupil())
+          AND (app_can('player.profile.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
+               OR app_can('player.roster.read', p.school_id, '*'::text, p.id, '00000000-0000-0000-0000-000000000000'::uuid))))
+$$ LANGUAGE sql STABLE;
+-- └── db/258 (section 237) helpers ─────────────────────────────────────────
+
 -- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
 /** Everything a person may do at a school: each capability, for each of two sides, for nobody in particular and for each boy named. */
 CREATE OR REPLACE FUNCTION _v251_can(p_tag text, p_school uuid, p_boys uuid[]) RETURNS text AS $$
@@ -79204,6 +79235,91 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/257 (section 236) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§237 Pace, medium and spin: one boy, to who reads his career (db/258)');
+  -- ┌── db/258 (section 237) ─────────────────────────────────────────
+  --   (rules)    a day against another school: a no-ball he faced whose runs were byes, a wide, a free hit that saves him, a
+  --              run out, a ball undone, a super over, a bowler with no kind on record and one who is only a typed name.
+  --   (who)      himself, his mother, his side's coach, another side's coach, the director, the office and a scorer are each given
+  --              him exactly where career gives him; a team-mate, another boy's mother, the other school's coach, a
+  --              follower, a scout, nobody and a pad's credential are given nothing, asked by the read or straight out.
+  --   (matches)  the balls, the runs and the times out are his career's, for each of them; the scorer of one match has that
+  --              match, and the coach of another side, who reads neither, no line.
+  --   (named)    kind, balls, runs, times out, and nothing else; the bowlers are still nobody his coach may read.
+  -- Falsified once in this copy, each alone: the gate taken out of the function → (who) straight out; the reader's
+  -- matches replaced by every match → (matches), the scorer of one; the kind read as the caller → (rules).
+  DECLARE
+    sch uuid; far uuid; a uuid; b uuid; f uuid; md uuid; sp uuid; nk uuid; m uuid; old uuid; n integer; r record; t text; c text; yes text := ''; no text := '';
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V258 Home', 'v212-cm'), (gen_random_uuid(), 'V258 Away', 'v212-cmv')$q$);
+    sch := _v212_school('cm'); far := _v212_school('cmv');
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, bowling_style, bowling_arm, born, created_at)
+      SELECT CASE WHEN n IN ('Batter', 'Mate') THEN %1$L::uuid ELSE %2$L::uuid END, '1XI', 'V258 ' || n, 'allrounder', k, CASE WHEN k IS NOT NULL THEN 'R' END, sa_today() - 7000, now() - interval '3 years'
+        FROM (VALUES ('Batter', 'S'), ('Mate', 'F'), ('Quick', 'F'), ('Steady', 'M'), ('Turner', 'S'), ('Unsaid', NULL)) z(n, k)$q$, sch, far));
+    a := _v258_boy('Batter'); b := _v258_boy('Mate'); f := _v258_boy('Quick'); md := _v258_boy('Steady'); sp := _v258_boy('Turner'); nk := _v258_boy('Unsaid');
+    PERFORM _v235_staff('ckscorer', 'scorer', sch, NULL), _v235_staff('cmown', 'coach', sch, '1XI'), _v235_staff('cmother', 'coach', sch, 'U15A'), _v235_staff('cmaway', 'coach', far, '1XI'), _v235_staff('cmdos', 'directorofsport', sch, NULL),
+            _v235_staff('cmoff', 'schooladmin', sch, NULL), _v235_staff('cmmum', 'guardian', sch, NULL), _v235_staff('cmmum2', 'guardian', sch, NULL), _v235_staff('cmone', 'scorer', sch, NULL),
+            _v235_staff('cmboy', 'player', sch, '1XI'), _v235_staff('cmboy', 'selfaccess', sch, NULL), _v235_staff('cmmate', 'player', sch, '1XI'), _v235_staff('cmmate', 'selfaccess', sch, NULL);
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) SELECT r.id, z.boy, z.rel, ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment r JOIN (VALUES (%L::uuid, ''guardian'', %L::uuid, ''parent''), (%L, ''guardian'', %L, ''parent''), (%L, ''selfaccess'', %L, ''self''), (%L, ''selfaccess'', %L, ''self'')) z(who, role, boy, rel) ON z.who = r.person_id AND z.role = r.role',
+      _v212_id('cmoff'), _v212_id('cmmum'), a, _v212_id('cmmum2'), b, _v212_id('cmboy'), a, _v212_id('cmmate'), b));
+    PERFORM _v212_do(format($q$INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+      VALUES (%1$L, '1XI', %2$L, '1XI', 'V258 Day', now() - interval '20 days', 'cricket', 'T20', 20, 'complete'), (%1$L, '1XI', %2$L, '1XI', 'V258 Old', now() - interval '400 days', 'cricket', 'T20', 20, 'complete')$q$, sch, far));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND starts_at > now() - interval ''100 days''', sch))::uuid; old := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND starts_at < now() - interval ''100 days''', sch))::uuid;
+    PERFORM _v212_do(format('UPDATE role_assignment SET fixture_id = %L WHERE person_id = %L', m, _v212_id('cmone')));
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side) SELECT q, p, ''home'' FROM unnest(%L::uuid[]) q, unnest(%L::uuid[]) p', ARRAY[m, old], ARRAY[a, b]));
+    PERFORM _v255_event(m, 0, 'innings_start');
+    PERFORM _v255_event(m, 0, 'ball', 'run', 4, a, f, NULL, '{"boundary":4}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'Nb', 2, a, f, NULL, '{"nbRuns":"byes"}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'Wd', 1, a, f, NULL, '{}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, f, 'lbw', '{}', b);                    -- the free hit saves him
+    PERFORM _v255_event(m, 0, 'ball', 'run', 3, a, md, NULL, '{}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, md, 'caught', '{}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'run', 1, a, sp, NULL, '{}', b);
+    n := _v255_event(m, 0, 'ball', 'run', 6, a, sp, NULL, '{"boundary":6}', b);
+    PERFORM _v255_event(m, 0, 'void', p_payload => jsonb_build_object('target', 'v255:' || m || ':' || n));
+    PERFORM _v255_event(m, 0, 'ball', 'W', 1, a, sp, 'run_out', '{}', b);               -- nobody's kind got him out
+    PERFORM _v255_event(m, 0, 'ball', 'run', 2, a, nk, NULL, '{}', b);
+    PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, NULL, 'bowled', '{"bowlerName":"A Typed Name"}', b);
+    PERFORM _v255_event(m, 1, 'innings_start', p_payload => '{"superOver":1}');
+    PERFORM _v255_event(m, 1, 'ball', 'run', 6, a, f, NULL, '{"boundary":6}', b);
+    PERFORM _v255_event(old, 0, 'innings_start');
+    PERFORM _v255_event(old, 0, 'ball', 'run', 1, a, sp, NULL, '{}', b);
+
+    -- (rules), fresh and kept
+    FOR i IN 0 .. 1 LOOP
+      IF i = 1 THEN PERFORM _v255_keep(); END IF;
+      PERFORM _as(_v212_id('cmown')); t := _v258_said(a);
+      PERFORM _assert(t = 'pace 3/4/0, medium 2/3/1, spin 3/3/0, not recorded 2/2/1', '§237 (rules): ' || t);
+    END LOOP;
+    -- (named)
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM player p WHERE p.id IN (f, md, sp, nk)), '§237 (named): his coach reads a bowler of the other school');
+    SELECT string_agg(DISTINCT z.k, ',' ORDER BY z.k) INTO t FROM kinds_of_bowling(a, ARRAY[m, old]) x, jsonb_object_keys(to_jsonb(x)) z(k);
+    PERFORM _assert(t = 'balls,kind,runs,times_out', '§237 (named): it answers ' || t);
+
+    -- (who) and (matches)
+    FOR r IN SELECT z AS tag, _v212_id(z) AS person FROM unnest(ARRAY['cmboy', 'cmmum', 'cmown', 'cmother', 'cmdos', 'cmoff', 'cmone', 'cmmate', 'cmmum2', 'cmaway']) z
+             UNION ALL SELECT array_to_string(q.roles, '+'), q.person FROM _v186_people(_v186_spectator()) q UNION ALL SELECT 'nobody', NULL LOOP
+      PERFORM set_config('app.user_id', coalesce(r.person::text, ''), true);
+      c := _v258_career(a);
+      SELECT sum(x.balls) || '/' || sum(x.runs) || '/' || sum(x.times_out) INTO t FROM _v258_read(a) x;
+      PERFORM _assert(t IS NOT DISTINCT FROM nullif(c, '0/0/0'), format('§237 (matches): %s reads a career of %s and kinds that come to %s', r.tag, coalesce(c, 'nothing'), coalesce(t, 'nothing')));
+      SELECT count(*) INTO n FROM kinds_of_bowling(a, ARRAY[m, old]);
+      PERFORM _assert((n > 0) = (c IS NOT NULL), format('§237 (who): asked straight out, %s is given %s lines, and career %s', r.tag, n, coalesce(c, 'nothing')));
+      IF c IS NULL THEN no := no || r.tag || ' '; ELSE yes := yes || r.tag || ' ' || c || ' '; END IF;
+    END LOOP;
+    PERFORM _assert(yes = 'cmboy 10/12/2 cmmum 10/12/2 cmown 10/12/2 cmother 0/0/0 cmdos 10/12/2 cmoff 10/12/2 cmone 9/11/2 ', '§237 (who): given to ' || yes);
+    PERFORM _assert(no ~ '^cmmate cmmum2 cmaway .*spectator.* nobody $', '§237 (who): not given to ' || no);
+    PERFORM _as(_v212_id('cmown')); PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true);
+    n := (SELECT count(*) FROM _v258_read(a)) + (SELECT count(*) FROM kinds_of_bowling(a, ARRAY[m, old]));
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+    PERFORM _assert(n = 0, '§237 (who): a pad''s credential is given him');
+    PERFORM _assert((SELECT p.prosecdef FROM pg_proc p WHERE p.oid = 'kinds_of_bowling(uuid,uuid[])'::regprocedure)
+                    AND NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x WHERE p.oid = 'kinds_of_bowling(uuid,uuid[])'::regprocedure AND x.grantee NOT IN (p.proowner, 'scrbrd_app'::regrole)),
+      '§237 (who): somebody but the application may call it');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/258 (section 237) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

@@ -262,13 +262,13 @@ export function ProfileHead({ name, picture = "matches", lines, facts = [], sinc
 /**
  * The page.
  * @param {{ boy: any, role: string, self?: boolean, captain?: string | null, head?: boolean, onOpenMatch?: ((id: string) => void) | null,
- *   kinds?: boolean, now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
+ *   now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
  *   boy      his row in the players read, as this reader has it
  *   captain  "Captain" or "Vice-captain", where this reader is told it
  *   head     false where the screen around it has already said who he is
  *   now      the match he is in, drawn by the caller; `more`: parts of the caller's own: id, jump word, heading, body
  */
-export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [], kinds = false }) {
+export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [] }) {
   const [nonce, setNonce] = useState(0);
   const again = () => setNonce((n) => n + 1);
   const careerAll = useLive("career", role, nonce, { playerId: boy.id });
@@ -341,8 +341,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
             : <NoneOr read={lineRead} what={`${his} innings`} none={`${self ? "You have" : "He has"} not batted yet.`} onRetry={again} testid="profile-batting-none"/>}
         </Card>
         {tops && <Card label={titleFor(bat?.length ?? 0)} testid="passport-top-scores-card"><TopScoresList five={tops.five} under={tops.under} fixture={(id) => byId.get(id) ?? null} onOpenMatch={onOpenMatch} testid="passport-top-scores"/></Card>}
-        {/* The staff's alone (views/me/charts.jsx says why). */}
-        {kinds && !!bat?.length && <AgainstKinds boy={boy} role={role} career={career} self={self}/>}
+        {!!bat?.length && <AgainstKinds boy={boy} role={role} career={career} self={self}/>}
       </>)],
     ["bowling", "Bowling", "Every time with the ball", (
       <>

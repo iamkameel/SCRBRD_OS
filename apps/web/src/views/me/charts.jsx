@@ -6,12 +6,12 @@
  */
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
-import { useLive, useSkills } from "../../lib/live.js";
+import { useBoyRead, useSkills } from "../../lib/live.js";
 import { RUBRIC_MAX, overallOf } from "../../lib/radar.js";
 import { againstKinds, againstSchools, depthOf, enoughForRadar } from "../../lib/profileCharts.js";
 import { rateWords } from "../../lib/figureWords.js";
 import { Bar, GridCell, GridKey } from "../../ui/charts/kit.jsx";
-import { Action, Card, Line } from "../family/parts.jsx";
+import { Action, Card, Line, NoneOr } from "../family/parts.jsx";
 
 const EIGHT = 8;
 const head = () => ({ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.3, fontWeight: 600, color: T.content.secondary, padding: "0 0 4px" });
@@ -71,14 +71,11 @@ export function AgainstSchools({ bat, bowl, opponent, self, row }) {
   );
 }
 
-/**
- * Against pace, medium and spin: from `matchups`, asked for this one batter, under its own rule. The staff's page alone:
- * a row needs a bowler this reader may read, so a boy is answered for the bowlers of his own side and his parent for
- * none (tools/smoke-browser-my-profile.mjs prints who is given what), which drawn for them would be a wrong picture.
- */
+/** Against pace, medium and spin: kinds_of_bowling (db/258), given to whoever reads his career, and naming no bowler. */
 export function AgainstKinds({ boy, role, career, self }) {
-  const { rows } = useLive("matchups", role, 0, { batterId: boy.id });
-  const k = againstKinds(rows.filter((m) => m.batterId === boy.id), career?.ballsFaced ?? null), max = Math.max(1, ...k.rows.map((r) => r.runs));
+  const [nonce, setNonce] = useState(0), read = useBoyRead("kinds_of_bowling", role, boy.id, nonce);
+  const k = againstKinds(read.rows, career?.ballsFaced ?? null), max = Math.max(1, ...k.rows.map((r) => r.runs));
+  if (read.error && !read.rows.length) return <Card label="Against pace, medium and spin" testid="profile-kinds-unread"><NoneOr read={read} what="the kinds of bowling" none="" onRetry={() => setNonce(nonce + 1)} testid="profile-kinds-none"/></Card>;
   if (!k.said) return null;
   return (
     <Card label="Against pace, medium and spin" testid="profile-kinds">
@@ -93,7 +90,7 @@ export function AgainstKinds({ boy, role, career, self }) {
             <Line quiet>{r.outs === 0 ? "Never out to it" : `Out ${r.outs === 1 ? "once" : r.outs === 2 ? "twice" : `${r.outs} times`}`} · {r.sr != null ? `strike rate ${rateWords("sr", { sr: r.sr, ballsFaced: r.balls }).text}` : `too few balls for a strike rate (${k.floor} or more)`}</Line>
           </>}
         </div>))}
-      <Line quiet testid="kinds-unsaid">{k.unsaid == null ? "Some balls have no bowling kind recorded." : k.unsaid > 0 ? `${k.unsaid} of the ${k.said + k.unsaid} balls ${self ? "you" : "he"} faced have no bowling kind recorded, so they are not here.` : `Every ball ${self ? "you" : "he"} faced is here.`} Run outs are not counted: no bowler got {self ? "you" : "him"} out.</Line>
+      <Line quiet testid="kinds-unsaid">{k.unsaid > 0 ? `${k.unsaid} of the ${k.said + k.unsaid} balls ${self ? "you" : "he"} faced have no bowling kind recorded, so they are not here.` : `Every ball ${self ? "you" : "he"} faced is here.`} Run outs are not counted: no bowler got {self ? "you" : "him"} out.</Line>
     </Card>
   );
 }
