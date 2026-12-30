@@ -23,47 +23,34 @@ import {
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
 
 /**
- * A career figure the scorebook did not record stays NULL (SCRBRD-120 D12,
- * db/64): balls faced, fours, sixes, and a bowler's wides and no-balls are
- * `sum()` without a coalesce in the career views, so NULL means "nothing
- * behind this figure was recorded". Only a player with NO row in the view
- * (he has not batted, or bowled) reads 0, which is a fact. `alias` is the
- * left-joined view; `alias.player_id is null` says there was no row.
+ * A boy's figures, from kept_career or kept_career_season joined as `c`
+ * (db/255): worked out once a match and kept there, by the same definitions
+ * the player_* views use, and read by whoever reads the match's balls.
+ *
+ * A figure the scorebook did not record stays NULL (SCRBRD-120 D12, db/64):
+ * balls faced, fours, sixes, and a bowler's wides and no-balls. NULL means
+ * "nothing behind this figure was recorded"; a player who has not batted, or
+ * bowled, reads 0, which is a fact, and so does one with no row at all.
+ *
+ * Then how partial his record is: the innings with no balls and the runs in
+ * them, so a strike rate can be taken over the innings whose balls are known;
+ * the innings with no fours or sixes, so a boundary count reads "at least";
+ * the bowling rows with no wides or no-balls. `book_innings` is how many of
+ * his batting innings came from a scorebook, for the screens' one-line note.
+ *
+ * The by-season read adds his fielding and keeping (RECOGNITION R12, db/150):
+ * catches and run outs where a wicket names him, and his keeping record. The
+ * Awards tab sums his seasons for "every season" (seasonAwards.js
+ * fieldingForSeason).
  */
-const UNRECORDED_ZERO = (/** @type {string} */ alias, /** @type {string} */ col) =>
-  `case when ${alias}.player_id is null then 0 else ${alias}.${col} end as ${col},`;
-
-/**
- * How partial a player's record is, from player_unrecorded_figures joined as
- * `unrec` (summed over seasons for a lifetime read): the innings with no balls
- * and the runs in them, so a strike rate can be taken over the innings whose
- * balls are known; the innings with no fours or sixes, so a boundary count
- * reads "at least"; the bowling rows with no wides or no-balls. `book_innings`
- * (from `book`, over summary_batting_line) is how many of his batting innings
- * came from a scorebook, for the screens' one-line note.
- */
-/**
- * A boy's fielding and keeping (RECOGNITION R12, db/150), from the fielding
- * view joined as `fld`: catches and run outs where a wicket names him, and
- * his keeping record. Nought where he has no row — a count of acts, and a
- * wicket that names nobody is nobody's (the Awards tab says so). On the
- * by-season read only: the lifetime `career` read's estimated cost crossed
- * PostgreSQL's JIT optimisation threshold with the keeping record joined
- * (seven seconds compiling on the demo season), so the Awards tab sums a
- * boy's seasons for "every season" instead (seasonAwards.js
- * fieldingForSeason). player_fielding_career is there for a reader of one boy.
- */
-const FIELDING_COLUMNS = `coalesce(fld.catches, 0)::int         as catches,
-                  coalesce(fld.run_outs, 0)::int        as run_outs,
-                  coalesce(fld.keeping_catches, 0)::int as keeping_catches,
-                  coalesce(fld.stumpings, 0)::int       as stumpings,
-                  coalesce(fld.innings_kept, 0)::int    as innings_kept,`;
-
-const UNRECORDED_COLUMNS = `coalesce(unrec.innings_without_balls, 0)::int      as innings_without_balls,
-                  coalesce(unrec.runs_without_balls, 0)::int         as runs_without_balls,
-                  coalesce(unrec.innings_without_boundaries, 0)::int as innings_without_boundaries,
-                  coalesce(unrec.bowling_without_extras, 0)::int     as bowling_without_extras,
-                  coalesce(book.batting_innings, 0)::int             as book_innings,`;
+const KEPT_FIGURES = [
+  ...["bat_matches", "runs"].map((k) => `coalesce(c.${k}, 0) as ${k},`),
+  ...["balls_faced", "fours", "sixes"].map((k) => `case when c.player_id is null then 0 else c.${k} end as ${k},`),
+  ...["dismissals", "bowl_matches", "runs_conceded", "balls_bowled"].map((k) => `coalesce(c.${k}, 0) as ${k},`),
+  ...["wides", "no_balls"].map((k) => `case when c.player_id is null then 0 else c.${k} end as ${k},`),
+  ...["wickets", "innings_without_balls", "runs_without_balls", "innings_without_boundaries", "bowling_without_extras", "book_innings"]
+    .map((k) => `coalesce(c.${k}, 0) as ${k},`),
+].join("\n                  ");
 
 /**
  * ONE BOY'S FIGURES, TO WHOM (REACH-D2, closed by Kameel 7 Nov 2026, with
@@ -2828,7 +2815,7 @@ export const READ_QUERIES = {
   milestones: {
     text: `select ms.player_id, p.full_name, p.team_code, ms.kind, milestone_label(ms.kind, ms.value) as label,
                   ms.value, ms.match_id, ms.innings, ms.opponent, ms.played_on
-             from player_milestone ms
+             from kept_milestone ms
              join player p on p.id = ms.player_id
             where ($1::text is null or p.team_code = $1)
               and ($2::uuid is null or ms.player_id = $2)
@@ -3817,53 +3804,11 @@ export const READ_QUERIES = {
     text: `with ${REACH_SELF_CTES}
            select p.id                                   as player_id,
                   p.full_name, p.team_code, p.school_id,
-                  coalesce(bat.matches, 0)               as bat_matches,
-                  coalesce(bat.runs, 0)                  as runs,
-                  ${UNRECORDED_ZERO("bat", "balls_faced")}
-                  ${UNRECORDED_ZERO("bat", "fours")}
-                  ${UNRECORDED_ZERO("bat", "sixes")}
-                  coalesce(d.dismissals, 0)              as dismissals,
-                  coalesce(bowl.matches, 0)              as bowl_matches,
-                  coalesce(bowl.runs_conceded, 0)        as runs_conceded,
-                  coalesce(bowl.legal_balls, 0)          as balls_bowled,
-                  ${UNRECORDED_ZERO("bowl", "wides")}
-                  ${UNRECORDED_ZERO("bowl", "no_balls")}
-                  coalesce(bowl.wickets, 0)              as wickets,
-                  ${UNRECORDED_COLUMNS}
-                  coalesce(f.form, '{}')                 as form
+                  ${KEPT_FIGURES}
+                  coalesce(c.form, '{}')                 as form
              from player p
-             left join player_batting_career bat on bat.player_id = p.id
-             left join player_dismissals      d   on d.player_id  = p.id
-             left join player_bowling_career  bowl on bowl.player_id = p.id
-             left join (select z.player_id,
-                               sum(z.innings_without_balls)      as innings_without_balls,
-                               sum(z.runs_without_balls)         as runs_without_balls,
-                               sum(z.innings_without_boundaries) as innings_without_boundaries,
-                               sum(z.bowling_without_extras)     as bowling_without_extras
-                          from player_unrecorded_figures z group by z.player_id) unrec
-                    on unrec.player_id = p.id
-             left join (select b.player_id, count(*) as batting_innings
-                          from summary_batting_line b where b.player_id is not null
-                         group by b.player_id) book
-                    on book.player_id = p.id
-             -- The form guide: the last eight innings, most recent first.
-             -- Folded to one row per player BEFORE the join, because it is a
-             -- different grain — one row per innings — and joining it raw
-             -- would multiply the career totals above by the innings played.
-             -- One pass over player_innings for every player (db/49), not a
-             -- LATERAL per player: that was a scan of the ball log per player,
-             -- quadratic in a school's size. A tie in ended_at is broken by
-             -- match and innings, so the same log always reads the same.
-             left join (
-               select r.player_id,
-                      array_agg(r.runs order by r.ended_at desc, r.match_id desc, r.innings desc) as form
-                 from (select i.player_id, i.runs, i.ended_at, i.match_id, i.innings,
-                              row_number() over (partition by i.player_id
-                                                 order by i.ended_at desc, i.match_id desc, i.innings desc) as n
-                         from player_innings i) r
-                where r.n <= 8
-                group by r.player_id
-             ) f on f.player_id = p.id
+             -- One boy asked for, one boy's rows read (db/255).
+             left join (select * from kept_career k where $1::uuid is null or k.player_id = $1::uuid) c on c.player_id = p.id
             where ($1::uuid is null or p.id = $1::uuid)
               and (${REACH_FAMILY_OR_STAFF}
                    or ${reachOneMate(1)})
@@ -3884,8 +3829,8 @@ export const READ_QUERIES = {
    * clock.
    *
    * A RESOURCE OF ITS OWN, NOT A PARAMETER ON `career`, for three reasons.
-   *   - `career` stays what it was, row for row (db/49 made it one pass over
-   *     the log, and proves the answer did not move). Stats-Magic, the squad,
+   *   - `career` stays what it was, row for row (db/255 reads it from what is
+   *     kept, and db/99 §234 proves the answer did not move). Stats-Magic, the squad,
    *     profile, analytics and competition screens, and the walks that prove
    *     it against the fold (smoke-browser-pad-laws, smoke-dismissals,
    *     smoke-summary) keep the exact query they were proven against, and
@@ -3898,8 +3843,8 @@ export const READ_QUERIES = {
    *   - A read is one statement. `career` with an optional season would be
    *     two computations behind one text, one of them always wasted.
    *
-   * THE SAME SCOPE AS `career`, AND NOTHING NEW TO DECIDE. The three views are
-   * security_invoker over ball_event_live, match and player (db/44), so the
+   * THE SAME SCOPE AS `career`, AND NOTHING NEW TO DECIDE. The view is
+   * security_invoker over the kept lines and match (db/255), so the
    * figures cover exactly the deliveries this reader may see, and a player
    * appears only when this reader may read the player — the lifetime views'
    * rule, row for row. No module owns it, as none owns `career`. For every
@@ -3907,7 +3852,7 @@ export const READ_QUERIES = {
    * (db/99 §21, and the Awards walk checks it through this route).
    *
    * No form guide: a season's is not what the Awards tab ranks on, and
-   * player_innings is not this file's to re-slice.
+   * kept_innings is not this file's to re-slice.
    *
    * WHOSE (REACH-D2, and the two exceptions Kameel kept on 11 Nov 2026): a
    * boy's season row only where his figures are this reader's
@@ -3925,44 +3870,11 @@ export const READ_QUERIES = {
                   p.full_name, p.team_code, p.school_id,
                   season,
                   season = (select school_season_of(now())) as current_season,
-                  coalesce(bat.matches, 0)               as bat_matches,
-                  coalesce(bat.runs, 0)                  as runs,
-                  ${UNRECORDED_ZERO("bat", "balls_faced")}
-                  ${UNRECORDED_ZERO("bat", "fours")}
-                  ${UNRECORDED_ZERO("bat", "sixes")}
-                  coalesce(dis.dismissals, 0)            as dismissals,
-                  coalesce(bowl.matches, 0)              as bowl_matches,
-                  coalesce(bowl.runs_conceded, 0)        as runs_conceded,
-                  coalesce(bowl.legal_balls, 0)          as balls_bowled,
-                  ${UNRECORDED_ZERO("bowl", "wides")}
-                  ${UNRECORDED_ZERO("bowl", "no_balls")}
-                  ${UNRECORDED_COLUMNS}
-                  ${FIELDING_COLUMNS}
-                  coalesce(bowl.wickets, 0)              as wickets
-             from (select * from player_batting_by_season    where $1::text is null or season = $1) bat
-             -- USING merges the keys, so a player who only bowled in a season
-             -- still has one row for it, and each view is computed once.
-             full join (select * from player_dismissals_by_season where $1::text is null or season = $1) dis
-               using (player_id, season)
-             full join (select * from player_bowling_by_season    where $1::text is null or season = $1) bowl
-               using (player_id, season)
-             -- RECOGNITION R12 (db/150): a boy who only fielded or kept in a
-             -- season has his row for it too.
-             full join (select * from player_fielding_by_season   where $1::text is null or season = $1) fld
-               using (player_id, season)
-             join player p on p.id = player_id
-             -- Aliased apart from the merged key: a second bare season would
-             -- be ambiguous in the ON clause and in the select list above.
-             left join (select z.player_id as unrec_player, z.season as unrec_season,
-                               z.innings_without_balls, z.runs_without_balls,
-                               z.innings_without_boundaries, z.bowling_without_extras
-                          from player_unrecorded_figures z) unrec
-                    on unrec.unrec_player = p.id and unrec.unrec_season = season
-             left join (select b.player_id as book_player, school_season_of(b.played_at) as book_season,
-                               count(*) as batting_innings
-                          from summary_batting_line b where b.player_id is not null
-                         group by 1, 2) book
-                    on book.book_player = p.id and book.book_season = season
+                  ${KEPT_FIGURES}
+                  c.catches, c.run_outs, c.keeping_catches, c.stumpings, c.innings_kept
+             from (select * from kept_career_season k
+                    where ($1::text is null or k.season = $1) and ($2::uuid is null or k.player_id = $2::uuid)) c
+             join player p on p.id = c.player_id
             where ($2::uuid is null or p.id = $2::uuid)
               and (${REACH_FAMILY_OR_STAFF}
                    or ${REACH_CAPTAIN_ARM}
@@ -3977,14 +3889,14 @@ export const READ_QUERIES = {
    *
    * One row per innings he batted: runs, balls faced, out or not out, oldest
    * first by the match's start (below; not by ended_at, which a late sync
-   * moves). Over player_innings (db/87), the view `career`'s form guide
+   * moves). Over kept_innings (db/255), the innings `career`'s form guide
    * reads, joined to `match` for the season by the one rule (db/44) and to
-   * `player` for the name. Nothing is stored and nothing is cached: both
-   * views skip a void and its target, so a corrected ball is gone from the
-   * next read (GA-I36 §3).
+   * `player` for the name. A void or a correction marks its match in the
+   * ball's own transaction, so a corrected ball is gone from the next read
+   * (GA-I36 §3).
    *
    * THE SCOPE IS `career`'s, ROW FOR ROW, AND THEN NARROWED PER BOY.
-   * player_innings is security_invoker over ball_event_career, and `match`
+   * kept_innings is security_invoker over the kept lines, and `match`
    * and `player` are policed, so a row comes back only where `career` would
    * give this reader the same innings. On top of that, and only ever
    * narrowing it (an AND, never an OR), the boy himself is gated, from day
@@ -4024,7 +3936,7 @@ export const READ_QUERIES = {
    * side's worth of innings lines in one answer.
    *
    * `source` says where an innings came from: `scored` (the ball log) or
-   * `scorebook` (a summary card, db/63/64, whose batting row player_innings
+   * `scorebook` (a summary card, db/63/64, whose batting row kept_innings
    * carries as its own row). An innings is the scorebook's where the
    * innings was summarised, the rule innings_result_state() reads. A
    * scorebook innings may have no balls (`balls_faced` NULL, never 0).
@@ -4048,18 +3960,15 @@ export const READ_QUERIES = {
                   i.runs::int                                                      as runs,
                   i.balls_faced::int                                               as balls_faced,
                   coalesce(i.out, false)                                           as out,
-                  case when exists (select 1 from ball_event_career e
-                                     where e.match_id = i.match_id and e.innings = i.innings
-                                       and e.kind = 'innings_summary')
-                       then 'scorebook' else 'scored' end                          as source
-             from player_innings i
+                  case when i.booked then 'scorebook' else 'scored' end            as source
+             from kept_innings i
              join player p on p.id = i.player_id
              join match m on m.id = i.match_id
              -- The side he played for in this match: his school's end of it.
              cross join lateral (
                select case when m.school_id = p.school_id then m.team_code
                            when m.away_school_id = p.school_id then m.away_team_code end as team) his
-            where i.player_id = $1
+            where i.player_id = $1 and i.bat
               and ($2::text is null or school_season_of(m.starts_at) = $2)
               -- The per-boy gate (B5, Q7), asked for each innings row: one
               -- boy per read, a season's innings, so a few dozen asks.
@@ -4152,8 +4061,8 @@ export const READ_QUERIES = {
    * How a boy is out, and how a bowler takes wickets — by method.
    *
    * `career` above has `dismissals` and `wickets` as single counts.
-   * player_dismissal_breakdown / player_wicket_breakdown (db/26) are the same
-   * scope, GROUPed one dimension further. Same tenant-scoping discipline as
+   * kept_dismissal (db/255; db/26 the definition) is the same scope,
+   * GROUPed one dimension further. Same tenant-scoping discipline as
    * `career`: no module owns this (see OWNER_OF_READ — `career` has none
    * either), because the actual gate is not a switch, it is the RLS this
    * already inherits from ball_event_live (security_invoker, fixture.read)
@@ -4187,15 +4096,9 @@ export const READ_QUERIES = {
    */
   dismissal_breakdown: {
     text: `select p.id as player_id, p.full_name, p.team_code, p.school_id,
-                  'batting'::text as side, d.dismissal, d.dismissals as count
+                  d.side, d.dismissal, d.count
              from player p
-             join player_dismissal_breakdown d on d.player_id = p.id
-            where ${REACH_FAMILY_OR_STAFF}
-           union all
-           select p.id as player_id, p.full_name, p.team_code, p.school_id,
-                  'bowling'::text as side, w.dismissal, w.wickets as count
-             from player p
-             join player_wicket_breakdown w on w.player_id = p.id
+             join kept_dismissal d on d.player_id = p.id
             where ${REACH_FAMILY_OR_STAFF}
             order by full_name, side, dismissal nulls last`,
   },
