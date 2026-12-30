@@ -19,6 +19,9 @@ const SUITES = [
   ["pool-errors", "services/api/pool-errors.test.mjs"],
   // Dev login starts only on the pilot seed's database, never production's (17 Dec 2026).
   ["dev-login-guard", "services/api/dev-login-guard.test.mjs"],
+  // The demo copy's invented history.
+  ["demo-history", "tools/demo/history.test.mjs"],
+  ["demo-api", "services/api/write/demo-api.test.mjs"],
   // A remote database is reached encrypted and its certificate checked, whatever the string says (db-tls.mjs).
   ["db-tls", "services/api/db-tls.test.mjs"],
   // Browser protections (17 Dec 2026): HSTS, framing, nosniff, the CSP report-only, firebase.json the same.

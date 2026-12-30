@@ -157,6 +157,7 @@ import { sheetRoutes } from "./read/sheet-api.mjs";
 import { logPlatformRead, isPlatformReader } from "./read/platform-reads.mjs";
 import { groundNamesRoutes } from "./read/ground-names-api.mjs";
 import { listingRoutes } from "./write/listing-api.mjs";
+import { demoRoutes } from "./write/demo-api.mjs";
 import { platformPublicRoutes } from "./write/platform-public-api.mjs";
 import { controlLogRoutes } from "./read/control-log-api.mjs";
 import { publicNameRoutes } from "./write/public-name-api.mjs";
@@ -768,6 +769,9 @@ const groundNames = groundNamesRoutes({ pool, secret: SECRET, initials: PUBLIC_I
  */
 const NO_STORE_ROUTES = new Set([groundNames.read, contactParent.open]);
 const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The login page's "Start a demo match now": refused unless dev login is on and no account is a real one.
+const demo = demoRoutes({ pool, devLoginOn: () => DEV && process.env.ALLOW_DEV_LOGIN === "1",
+  onChange: (note) => publicSite.changed(note) });
 // The platform's two public switches (db/179): the pages, and one school's hold.
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
   onSwitch: () => afterCommit(() => publicSite.switchChanged()),
@@ -862,6 +866,8 @@ async function devLogin(body, agent) {
 /** @type {Record<string, ExactHandler>} */
 const EXACT = {
   "POST /api/auth/dev-login": async (body, req) => devLogin(body, req.headers?.["user-agent"]),
+  "GET /api/demo/match": async () => demo.read(),
+  "POST /api/demo/match": async (body) => demo.start(body),
 
   // The owner's own way back in — see owner-recovery-api.mjs. Off by
   // default (501) until OWNER_RECOVERY_SECRET is set on this server.

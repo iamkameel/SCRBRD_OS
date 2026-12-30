@@ -18,6 +18,21 @@ We know the app can score a match. It was rehearsed end to end on the demo with 
 
 Two to three weeks apart, so what match 1 finds is fixed before match 2.
 
+## What goes in, and what waits
+
+Decided by Kameel on 30 December 2026: SCRBRD declares on 15 January.
+
+Finished before match 1:
+
+1. The safeguarding officer's stop, the match charts, and a wide that says what it scores.
+2. My profile for every role, with a player's whole career.
+3. Match day and getting boys in: the pad opens 30 minutes before the start, umpires, first-aiders, sign-up day, a boy with no email address, a parent who signs up a child from home, and who can see one boy's detailed shot data after a match.
+4. A full dress rehearsal: a whole match day, played by every role on a phone.
+
+After the pilot: the newsfeed for each role, fitness tests, the playing areas' charts, and session by session.
+
+From 15 January a new idea goes on the list for after the pilot, unless without it a match can't be scored or a child is at risk.
+
 ## What is tested, step by step
 
 **Must** fails the pilot if it doesn't work. **Real** is used for real, with the school's usual way beside it.
