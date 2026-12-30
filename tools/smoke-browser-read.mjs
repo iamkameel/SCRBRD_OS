@@ -199,8 +199,11 @@ try {
   await coach.page.locator('[data-testid="roster-player-aaaaaaaa-0000-0000-0000-000000000005"]').first().click({ timeout: 4000 }).catch(() => {});
   await coach.page.waitForTimeout(1500);
   const passportCard = coach.page.locator('[data-testid="passport-card"]');
-  ok("the boy's passport is on his profile", await passportCard.count() === 1);
-  ok("...every line derived, verified, asserted or seeded", await passportCard.count() === 1 && /derived|verified|asserted|seeded/i.test(await passportCard.innerText()));
+  await passportCard.waitFor({ timeout: 15000 }).catch(() => {});
+  ok("who confirmed the boy's record is on his profile", await passportCard.count() === 1);
+  await coach.page.locator('[data-testid="passport-card-open"]').click({ timeout: 4000 }).catch(() => {});
+  ok("...every line with how it is known, in words", await passportCard.count() === 1 && await passportCard.locator('[data-testid^="passport-"]:not([data-testid="passport-card-open"])').evaluateAll((els) =>
+    els.length > 0 && els.every((e) => /Worked out from|Confirmed by|not confirmed yet/.test(e.textContent ?? ""))));
 
   ok("no screen asked the browser to scope for it" +
      (coach.refusals.length ? ` — ${coach.refusals[0].slice(0, 120)}` : ""),
@@ -3170,6 +3173,7 @@ try {
       ok("the strike rate is not drawn either: no ball is recorded to divide by", await fig("strike-rate") === "balls not recorded");
       const note = await c.page.locator('[data-testid="career-book-note"]').first().innerText({ timeout: 3000 }).catch(() => "");
       ok("one short note says the figures include a scorebook, and balls are not recorded", /Includes 1 innings from a scorebook; balls not recorded in 1/.test(note));
+      await c.page.locator('[data-testid="passport-card-open"]').first().click({ timeout: 15000 }).catch(() => {});
       const passport = await c.page.locator('[data-testid="passport-card"]').first().innerText({ timeout: 3000 }).catch(() => "");
       ok("the passport's career line is sourced to the match record", /the match record/.test(passport) && !/the ball log/.test(passport));
       ok("no console errors on the career tab", c.errors.length === 0);

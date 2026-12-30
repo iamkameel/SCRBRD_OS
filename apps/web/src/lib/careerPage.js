@@ -84,7 +84,7 @@ export function landmarks({ miles, bat, bowl, sealed }) {
   const first = (/** @type {string} */ kind, /** @type {(m: any) => string} */ words) => { const m = old.find((x) => x.kind === kind); if (m) out.push({ key: `first-${kind}`, words: words(m), matchId: m.matchId, opponent: m.opponent, on: m.on, sealed: sealed(m) }); };
   first("fifty", (m) => `First fifty (${m.value})`);
   first("hundred", (m) => `First hundred (${m.value})`);
-  first("five_for", () => "First five wickets in an innings");
+  first("five_for", (m) => `First five-for (${m.value} wickets)`);
   first("hat_trick", () => "First hat-trick");
   for (const m of old) if (["career_runs", "career_wickets", "caps"].includes(m.kind)) out.push({ key: `${m.kind}-${m.value}`, words: m.kind === "career_runs" ? `${m.value} runs` : m.kind === "career_wickets" ? `${m.value} wickets` : `${m.value} caps`, matchId: m.matchId, opponent: m.opponent, on: m.on, sealed: sealed(m) });
   const line = (/** @type {string} */ key, /** @type {string} */ words, /** @type {any} */ r) => out.push({ key, words, matchId: r.matchId, opponent: null, on: String(r.startsAt ?? "").slice(0, 10) || null, sealed: null });
@@ -95,3 +95,45 @@ export function landmarks({ miles, bat, bowl, sealed }) {
   if (best) line("best", `Best bowling, ${figureOf(best)}`, best);
   return out.sort((a, b) => byDay(b, a));
 }
+
+/**
+ * One line of his record, in plain words: how it is known, by whom, when and at which school. The read's own word
+ * (derived, verified, asserted, seeded) is never shown. `day` words a date.
+ * @param {{ on?: string | null, source?: string | null, recordedBy?: string | null, confidence?: string | null }} l @param {(d: string) => string} day
+ */
+export function recordWords(l, day) {
+  const by = l.recordedBy === "the ball log" ? "the scorer's book" : l.recordedBy, on = l.on ? ` on ${day(l.on)}` : "";
+  const how = l.confidence === "derived" ? `Worked out from ${by ?? "the match record"}${l.on ? `, first${on}` : ""}`
+    : l.confidence === "verified" ? `Confirmed by ${by ?? "the school"}${on}`
+    : l.confidence === "asserted" ? `As told by ${by ?? "the school"}${on}, not confirmed yet`
+    : `Entered by the school${on}, not confirmed yet`;
+  return [how, l.source].filter(Boolean).join(" · ");
+}
+
+/**
+ * CAREER IN FULL: every figure the career read gives, in one place, batting then bowling then fielding. `rate` words a
+ * rate as the board does (lib/figureWords.js rateWords: two places, the floor's words under 30 balls, a reason where
+ * there is none). A count some innings did not record says "at least"; one no innings recorded says so.
+ */
+const least = (/** @type {number | null} */ n, /** @type {boolean} */ some) => (n == null ? "not recorded" : some ? `at least ${n}` : String(n));
+/** @param {any} c  the career row  @param {any[]} seasons  @param {(kind: string, row: any) => { label: string, text: string, why?: string | null }} rate */
+export function careerInFull(c, seasons, rate) {
+  if (!c) return [];
+  const r = (/** @type {string} */ k) => { const w = rate(k, c); return [w.label, w.why ? `${w.text} (${w.why})` : w.text]; };
+  const add = (/** @type {string} */ k) => (seasons ?? []).reduce((n, s) => n + (s[k] ?? 0), 0);
+  const kept = add("inningsKept");
+  return [
+    { title: "Batting", rows: [["Innings", String(c.innings)], ["Runs", String(c.runs)], ["Balls faced", least(c.ballsFaced, c.inningsWithoutBalls > 0)], ["Times out", String(c.dismissals)], r("avg"), r("sr"),
+      ["Fours", least(c.fours, c.inningsWithoutBoundaries > 0)], ["Sixes", least(c.sixes, c.inningsWithoutBoundaries > 0)]] },
+    ...(c.ballsBowled > 0 || c.wkts > 0 ? [{ title: "Bowling", rows: [["Wickets", String(c.wkts)], ["Balls bowled", String(c.ballsBowled)], ["Runs conceded", String(c.runsConceded)], r("bowlAvg"), r("econ"),
+      ["Wides", least(c.wides, c.bowlingWithoutExtras > 0)], ["No-balls", least(c.noBalls, c.bowlingWithoutExtras > 0)]] }] : []),
+    { title: "In the field", rows: [["Catches", String(add("catches"))], ["Run outs", String(add("runOuts"))],
+      ...(kept > 0 ? [["Innings kept wicket", String(kept)], ["Catches keeping wicket", String(add("keepingCatches"))], ["Stumpings", String(add("stumpings"))]] : [])] },
+  ];
+}
+/** Every field of the career read this page leaves off the full list, and why (apps/web/test/career-page.test.mjs holds the two to the read). */
+export const NOT_IN_FULL = Object.freeze({
+  id: "who he is", name: "on the band", team: "on the band", school: "on the band", live: "not a figure",
+  form: "every innings is listed, newest first", bookInnings: "said under the board, with what the figures rest on",
+  inningsWithoutBalls: "said as \"at least\"", runsWithoutBalls: "taken off before the strike rate, as before", inningsWithoutBoundaries: "said as \"at least\"", bowlingWithoutExtras: "said as \"at least\"",
+});

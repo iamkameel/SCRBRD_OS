@@ -224,8 +224,8 @@ export function ClosedChildCard({ child, role, w, kids, onAgreed }) {
             </>
           )}
           <OpenRow onClick={() => toggle("passport")} testid={`family-closed-open-passport-${child.id}`}>
-            <span style={{ ...T.role.body, fontWeight: 600 }}>Passport</span>
-            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{name}&apos;s record, made to outlive a school</span>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Share his record</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{name}&apos;s cricket record, and who may see it after this school</span>
           </OpenRow>
           {panel === "passport" && <PassportTab role={role} only={[child]}/>}
           <OpenRow onClick={() => toggle("consents")} testid={`family-closed-open-consents-${child.id}`}>

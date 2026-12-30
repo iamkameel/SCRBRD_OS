@@ -99,7 +99,7 @@ const YourPhone = lazy(() => import("./yourphone.jsx").then((m) => ({ default: m
 const passportOnMe = (role) => personaOf(role) === "pupil";
 const OWN_TABS = [
   { id: "me",       label: "Me",       hint: "This device, what reaches you, and how you sign in" },
-  { id: "passport", label: "Passport", hint: "Where my record may travel", offered: (role) => ownRecordsOf().size > 0 && !passportOnMe(role) },
+  { id: "passport", label: "Share my record", hint: "Where my record may travel", offered: (role) => ownRecordsOf().size > 0 && !passportOnMe(role) },
 ];
 
 // ── Small shared pieces ────────────────────────────────
@@ -517,7 +517,7 @@ function PeopleTab({ role, users, players, noAccount, gapsRead, noDob, linkEnded
             On a roster, no account — {noAccount.length} of {players.length}
           </div>
           <div style={{ ...SUB(), marginBottom: "10px" }}>
-            These people appear in Squad and Profiles and hold a passport, but cannot sign in.
+            These people appear in Squad and Profiles and have their own page, but cannot sign in.
             An account is what links the two: without one, nobody can read their own record.
             {pupilsHere ? " Choose somebody to open an account for them." : ""}
           </div>
@@ -1279,7 +1279,7 @@ function PassportTab({ role, only = null, self = false, ofAge = false }) {
   return (
     <>
       <Panel data-testid="passport-tab">
-      <CardHead title="Passport"
+      <CardHead title={self ? "Share my record" : "Share his record"}
         sub="A boy's cricket record stays with his school until his family names another school, his provincial union or CSA Schools. Only his cricket record travels: nothing medical, no files, no notes. At a union only its named selectors and schools cricket manager open it, and each time is listed here. A family can take a name back at any time."/>
       {hisToSay && <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "12px" }}>
         {!self && <select value={playerId} onChange={(e) => setPlayerId(e.target.value)} aria-label="Which player" style={sel}>

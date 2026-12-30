@@ -510,7 +510,7 @@ try {
     const mine = s.page.locator('[data-testid="mc-bat-row"][data-focus="true"]');
     await mine.locator('[data-testid="mc-bat-open"]').click({ timeout: 4000 });
     ok("CRI-3.2 (N1): his Passport button is named with his name for a screen reader",
-       await mine.locator('[data-testid="mc-passport-open"]').getAttribute("aria-label") === "Passport, R Pillay");
+       await mine.locator('[data-testid="mc-passport-open"]').getAttribute("aria-label") === "Profile, R Pillay");
     await sheetChecks(s.page, mine.locator('[data-testid="mc-passport-open"]'), ok, { who: "CRI-3.2, the pupil", name: /^R Pillay$/ });
     await mine.locator('[data-testid="mc-bat-open"]').click({ timeout: 4000 });
   }
@@ -595,7 +595,8 @@ try {
   {
     // R4 (D6, §7): where each mark came from, in words beside its mark.
     const miles = await inner(s.page, "passport-milestones");
-    ok("R4: his five-for says the scorer has not sealed it yet", new RegExp(`Five-for \\(5 wickets\\) · v Verify R4 XI · ${worded(saDay(Date.parse(R4_AT))).dow} ${worded(saDay(Date.parse(R4_AT))).day} ${worded(saDay(Date.parse(R4_AT))).month}( ${worded(saDay(Date.parse(R4_AT))).year})? · not yet sealed by the scorer`).test(miles), miles);
+    const five = worded(saDay(Date.parse(R4_AT)));
+    ok("R4: his first five-for, and that the scorer has not confirmed it yet", new RegExp(`First five-for \\(5 wickets\\) · v Verify R4 XI · ${five.day} ${five.month} ${five.year}`).test(miles) && /not yet confirmed/.test(miles), miles);
     ok("...beside a dashed star, hidden from a screen reader (the words say it)",
        await s.page.locator('[data-testid="passport-milestone-seal"][data-sealed="false"][aria-hidden="true"]').count() >= 1);
     // D3, D4: his withdrawn honour stays on his own passport, its date and no reason.

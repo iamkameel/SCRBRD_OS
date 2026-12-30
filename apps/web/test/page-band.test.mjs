@@ -33,7 +33,7 @@ const drawn = [...files("views"), ...files("scorer")].filter((f) => /<PageBand/.
 ok("the scorer's Today: no picture when something needs them first", /sections\.includes\("p0"\) \? \(\s*<div[\s\S]{0,900}\) : \([\s\S]{0,200}<PageBand picture="scorer"/.test(src("views/ScorerHomeView.jsx")));
 ok("on those pages and no other: never the pad, a live score, an injury, a discipline or a safeguarding screen",
   drawn.join() === ["scorer/matchSetup.jsx", ...["AnalyticsView", "CalendarView", "CompetitionsView", "FieldsView", "LogisticsView", "MatchCentreView",
-    "NewsView", "OfficialsView", "ScorerHomeView", "SkillsView", "SquadView", "TrainingView", "family/matches", "grounds/keeperday", "scorebook"].map((v) => `views/${v}.jsx`)].join(), drawn);
+    "NewsView", "OfficialsView", "ScorerHomeView", "SkillsView", "SquadView", "TrainingView", "family/matches", "grounds/keeperday", "me/career", "me/quick", "scorebook"].map((v) => `views/${v}.jsx`)].join(), drawn);
 
 console.log(`\nPAGE BAND: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

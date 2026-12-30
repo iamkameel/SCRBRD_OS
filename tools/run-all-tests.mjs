@@ -471,8 +471,9 @@ const SUITES = [
   // GA-I23 slice 2 (B2): one boy's season innings by innings, from
   // innings_by_season: the rolling five, the 6-innings and 30-ball floors,
   // not-outs, did not bat, scorebook innings, the table and spoken summary.
+  ["profile-charts", "apps/web/test/profile-charts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["my-work", "apps/web/test/my-work.test.mjs"],
-  ["career-page", "apps/web/test/career-page.test.mjs"],
+  ["career-page", "apps/web/test/career-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["career-story", "apps/web/test/career-story.test.mjs"],
   ["season-trend", "apps/web/test/season-trend.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The three solo-test screens, over routes that already existed: the office

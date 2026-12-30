@@ -23,7 +23,8 @@ const KEY = "scrbrd:show-as";
 const ONE = Object.freeze({ selfaccess: "player" });
 /** The word people use, where the role's own label is an office's. */
 const WORD = Object.freeze({ superadmin: "Owner", guardian: "Parent", player: "Pupil", platformadmin: "SCRBRD platform",
-  official: "Umpire", finance: "Bursar", facilities: "Ground staff" });
+  official: "Umpire", finance: "Bursar", facilities: "Ground staff", competitionadmin: "League administrator",
+  fitness: "Fitness coach", schooladmin: "School office", sportsadmin: "Sports office" });
 
 const list = (/** @type {string[]} */ xs) => (xs.length < 2 ? xs.join("") : xs.length > 3 ? `${xs[0]} and ${xs.length - 1} more` : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const distinct = (/** @type {any[]} */ xs) => [...new Set(xs.filter(Boolean))];

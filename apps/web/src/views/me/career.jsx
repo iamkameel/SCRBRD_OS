@@ -18,16 +18,19 @@ import { withOpponents } from "../../lib/matchCentre.js";
 import { dayMonthYear, honourWords, isSealed, isWithdrawn, seasonOnce } from "../../lib/recognitionWords.js";
 import { humanDay } from "../../lib/format.js";
 import { readState } from "../../lib/readState.js";
-import { oversWords, seasonLine } from "../../lib/figureWords.js";
-import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, landmarks, sinceWords } from "../../lib/careerPage.js";
+import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, careerInFull, figureOf, firstDay, isNew, howOutWords, landmarks, recordWords, sinceWords } from "../../lib/careerPage.js";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { SealMark } from "../../ui/sealMark.jsx";
-import { Action, Card, Line, NoneOr } from "../family/parts.jsx";
+import { Action, Card, Line, NoneOr, OpenRow } from "../family/parts.jsx";
+import { isCovered } from "../../lib/secondStep.js";
+import { CoveredWhere } from "../../ui/covered.jsx";
 import { PersonalBests } from "../family/bests.jsx";
 import { TopScoresList, titleFor } from "../topscores.jsx";
 import { topScores } from "../../lib/stands.js";
 import { SeasonTrend } from "../seasontrend.jsx";
+import { AgainstKinds, AgainstSchools, SkillsShape, useRadar } from "./charts.jsx";
 import { FoldSources } from "../../ui/sourceLine.jsx";
 import { ProfileBanner } from "./banner.jsx";
 import { Scoreboard } from "./scoreboard.jsx";
@@ -141,12 +144,56 @@ function Honours({ boy, role, matches, self, first, bat, bowl, against }) {
           <Line key={m.key} testid="passport-milestone">
             {m.sealed != null && <SealMark sealed={m.sealed} testid="passport-milestone-seal"/>}{" "}
             <strong style={{ fontWeight: 600 }}>{m.words}</strong>{m.opponent ? ` · v ${m.opponent}` : m.matchId && against({ matchId: m.matchId }) ? ` · ${against({ matchId: m.matchId })}` : ""}{m.on ? ` · ${dayMonthYear(m.on)}` : ""}
+            {m.sealed === false && miles.some((x) => x.sealed) && <span className="sr-only"> · not yet confirmed</span>}
           </Line>))}
           {miles.some((m) => m.sealed === false) && <Line quiet testid="passport-milestone-source">{miles.some((m) => m.sealed) ? "Those with an open star are counted" : "Counted"} from the scorer&apos;s book; not yet confirmed.</Line>}
         </> : <NoneOr read={read} what={`${your} milestones`} none={`No milestones yet. They show here when ${you} ${self ? "reach" : "reaches"} one.`} onRetry={again} testid="passport-milestones-none"/>}
       </Card>
       <PersonalBests role={role} playerId={boy.id} who={self ? "Your" : `${first}'s`} testid="passport-bests"/>
+      <RecordLines boy={boy} role={role} self={self}/>
     </>
+  );
+}
+
+/** Each line of his record with who confirmed it and when: a tap away, because the figures themselves are above. */
+function RecordLines({ boy, role, self }) {
+  const [nonce, setNonce] = useState(0);
+  const [open, setOpen] = useState(false);
+  const read = useLive("passport", role, nonce, { playerId: boy.id });
+  if (isCovered(read)) return <Card testid="passport-card"><CoveredWhere from={read} compact onRetry={() => setNonce((n) => n + 1)} testId="passport-covered"/></Card>;
+  if (!read.rows.length) return null;
+  const sure = read.rows.filter((l) => l.confidence === "verified").length;
+  return (
+    <Card testid="passport-card">
+      <OpenRow testid="passport-card-open" onClick={() => setOpen(!open)}>
+        <span style={{ fontWeight: 600 }}>Who confirmed {self ? "your" : "his"} record</span>
+        <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{read.rows.length} {read.rows.length === 1 ? "line" : "lines"}{sure ? `, ${sure} confirmed by a person` : ", from the match record"}</span>
+      </OpenRow>
+      {open && read.rows.map((l, i) => (
+        <div key={`${l.family}-${l.label}-${i}`} data-testid={`passport-${l.family}`} style={{ display: "grid", gap: "2px", padding: `${T.space.sm} 0`, borderTop: `1px solid ${T.line.subtle}` }}>
+          <Line><strong style={{ fontWeight: 600 }}>{l.label}</strong>{l.value ? ` · ${l.value}` : ""}</Line>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, overflowWrap: "anywhere" }}>{recordWords(l, dayMonthYear)}</span>
+        </div>))}
+    </Card>
+  );
+}
+
+/** Every career figure in one quiet place, batting, bowling, then the field (lib/careerPage.js careerInFull). */
+function InFull({ career, seasons }) {
+  return (
+    <Card label="Career in full" testid="profile-full" weight="quiet">
+      {careerInFull(career, seasons, rateWords).map((g) => (
+        <section key={g.title} aria-label={g.title} data-testid={`profile-full-${g.title.toLowerCase().replace(/ /g, "-")}`} style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.xs }}>
+          <h3 style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{g.title}</h3>
+          <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))", gap: T.space.md }}>
+            {g.rows.map(([k, v]) => (
+              <div key={k} style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }}>
+                <dd data-figure={k} style={{ ...(/^[\d.]+$/.test(v) ? { ...T.role.figure.md, color: T.content.primary } : { ...T.role.body, fontSize: "14px", color: T.content.secondary }), margin: 0, order: 1 }}>{v}</dd>
+                <dt style={{ ...T.role.label, color: T.content.secondary, order: 2 }}>{k}</dt>
+              </div>))}
+          </dl>
+        </section>))}
+    </Card>
   );
 }
 
@@ -215,13 +262,13 @@ export function ProfileHead({ name, picture = "matches", lines, facts = [], sinc
 /**
  * The page.
  * @param {{ boy: any, role: string, self?: boolean, captain?: string | null, head?: boolean, onOpenMatch?: ((id: string) => void) | null,
- *   now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
+ *   kinds?: boolean, now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
  *   boy      his row in the players read, as this reader has it
  *   captain  "Captain" or "Vice-captain", where this reader is told it
  *   head     false where the screen around it has already said who he is
  *   now      the match he is in, drawn by the caller; `more`: parts of the caller's own: id, jump word, heading, body
  */
-export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [] }) {
+export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [], kinds = false }) {
   const [nonce, setNonce] = useState(0);
   const again = () => setNonce((n) => n + 1);
   const careerAll = useLive("career", role, nonce, { playerId: boy.id });
@@ -232,6 +279,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const { rows: matches } = useLive("matches", role, nonce);
   const { rows: caps } = useLive("caps", role, 0, { teamCode: boy.team });
   const breakdown = useLive("dismissal_breakdown", role);
+  const radar = useRadar(role, boy.id);
   const shots = useLive("player_shot_points", role, 0, { playerId: boy.id });
   const placed = shots.rows.some((r) => r.theta != null || r.seg != null);
   const career = careerAll.rows.find((r) => r.id === boy.id) ?? null;
@@ -281,6 +329,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
           {waiting(seasonsAll) ? <Shape what={`${his} seasons`} tall={64} rows={3}/> : seasons.length ? <Seasons rows={seasons} voice={voice}/>
             : <NoneOr read={seasonsAll} what={`${his} seasons`} none={`No seasons yet. When ${he} ${self ? "play" : "plays"} a match it shows here.`} onRetry={again} testid="passport-season-none"/>}
         </Card>
+        {career && <InFull career={career} seasons={seasons}/>}
         {(bat?.length ?? 0) > 0 && <SeasonTrend role={role} playerId={boy.id} who={self ? "You" : first} self={self} bare quietWhenNone
           frame={(panel) => <Card label="This season, innings by innings" testid="passport-trend">{panel}</Card>}/>}
       </>)],
@@ -292,6 +341,8 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
             : <NoneOr read={lineRead} what={`${his} innings`} none={`${self ? "You have" : "He has"} not batted yet.`} onRetry={again} testid="profile-batting-none"/>}
         </Card>
         {tops && <Card label={titleFor(bat?.length ?? 0)} testid="passport-top-scores-card"><TopScoresList five={tops.five} under={tops.under} fixture={(id) => byId.get(id) ?? null} onOpenMatch={onOpenMatch} testid="passport-top-scores"/></Card>}
+        {/* The staff's alone (views/me/charts.jsx says why). */}
+        {kinds && !!bat?.length && <AgainstKinds boy={boy} role={role} career={career} self={self}/>}
       </>)],
     ["bowling", "Bowling", "Every time with the ball", (
       <>
@@ -302,6 +353,9 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
         </Card>
         {(bowl?.length ?? 0) > 5 && best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
       </>)]]),
+    ...(blocked || !((bat?.length ?? 0) + (bowl?.length ?? 0)) ? [] : [["schools", "Schools", "Against each school", <AgainstSchools key="s" bat={bat ?? []} bowl={bowl ?? []} self={self}
+      opponent={(r) => (byId.has(r.matchId) ? opponentOf(byId.get(r.matchId), { school: boy.school, team: boy.team }) : null)}
+      row={(k) => (k === "bat" ? batRow(Math.max(1, ...(bat ?? []).map((r) => r.runs))) : bowlRow("schools-bowl-row"))}/>]]),
     ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first} bat={bat ?? []} bowl={bowl ?? []} against={(r) => (byId.has(r.matchId) ? against(r) : "")}/>],
     ["out", "How out", self ? "How you get out, and how you get wickets" : "How he gets out, and how he gets wickets", (
       <Suspense fallback={<Shape what="how out" tall={120}/>}>
@@ -312,7 +366,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       ? <Card key="w" testid="profile-wheel-none"><Line>No shots placed yet. When a scorer marks where {self ? "your" : "his"} shots go, they are drawn here.</Line></Card>
       : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role} one self={self}/></Suspense>],
   ]);
-  if (skills) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", skills]);
+  if (skills || radar) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", <>{skills}{radar && <SkillsShape skills={radar} self={self}/>}</>]);
   parts.push(...more);
   return (
     <FoldSources.Provider value={true}>
