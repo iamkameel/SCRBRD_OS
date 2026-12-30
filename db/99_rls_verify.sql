@@ -79247,7 +79247,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --              match, and the coach of another side, who reads neither, no line.
   --   (named)    kind, balls, runs, times out, and nothing else; the bowlers are still nobody his coach may read.
   -- Falsified once in this copy, each alone: the gate taken out of the function → (who) straight out; the reader's
-  -- matches replaced by every match → (matches), the scorer of one; the kind read as the caller → (rules).
+  -- matches replaced by every match → (matches), the coach of another side; the kind read as the caller → (rules).
   DECLARE
     sch uuid; far uuid; a uuid; b uuid; f uuid; md uuid; sp uuid; nk uuid; m uuid; old uuid; n integer; r record; t text; c text; yes text := ''; no text := '';
   BEGIN

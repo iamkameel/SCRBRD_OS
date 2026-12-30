@@ -173,7 +173,8 @@ function Skyline({ kind, line, words, against, open }) {
   const H = 204, base = H - 28, top = 26, x0 = 28, between = seasons.length > 1 ? Math.min(14, 60 / seasons.length) : 0;
   const step = Math.min(26, (w - x0 - between * (seasons.length - 1)) / n), wide = Math.max(1.5, step * 0.72);
   const nth = new Map(seasons.map((s, k) => [s.season, k])), left = (/** @type {{ i: number, season: string }} */ p) => x0 + p.i * step + (nth.get(p.season) ?? 0) * between + (step - wide) / 2;
-  const most = Math.max(bat ? 100 : 5, best), y = (/** @type {number} */ v) => base - (v / most) * (base - top);
+  // As tall as his own best needs: a bowler's sixteen is not a line along the floor of a hundred.
+  const most = Math.max(bat ? (best <= 25 ? 25 : best <= 50 ? 50 : 100) : 5, best), y = (/** @type {number} */ v) => base - (v / most) * (base - top);
   const top1 = line.reduce((m, p) => (p.v > m.v ? p : m), line[0]), rich = (/** @type {{ v: number }} */ p) => p.v >= (bat ? 100 : 5), on = at == null ? null : line[at] ?? null;
   const [deep, b] = bat ? [T.chart.batA, T.chart.batB] : [T.chart.bowlA, T.chart.bowlB], a = `color-mix(in srgb, ${deep} 40%, ${b})`, figure = (/** @type {any} */ p) => (bat ? `${p.v}${p.row.out ? "" : "*"}` : `${p.v}`);
   return (
@@ -186,7 +187,7 @@ function Skyline({ kind, line, words, against, open }) {
             <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={base} y2={top}><stop offset="0" stopColor={a}/><stop offset="1" stopColor={b}/></linearGradient>
             <linearGradient id={`${id}r`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={base} y2={top}><stop offset="0" stopColor={a}/><stop offset="0.45" stopColor={b}/><stop offset="1" stopColor={b}/></linearGradient>
           </defs>
-          {(bat ? [50, 100] : most <= 5 ? [5] : [5, most]).map((v) => <Level key={v} y={y(v)} x1={x0 - 2} x2={w}>{v}</Level>)}
+          {(bat ? (most <= 25 ? [25] : most <= 50 ? [25, 50] : [50, 100]) : most <= 5 ? [5] : [5, most]).map((v) => <Level key={v} y={y(v)} x1={x0 - 2} x2={w}>{v}</Level>)}
           <line x1={x0 - 2} x2={w} y1={base} y2={base} stroke={T.chart.rule}/>
           {line.map((p) => {
             const x = left(p), up = y(p.v), chosen = p === on || (!bat && !on && p === top1), fill = chosen ? T.chart.target : `url(#${id}${rich(p) ? "r" : ""})`, edge = chosen ? T.chart.target : b;
@@ -313,7 +314,7 @@ function Half({ kind, parts, onKind }) {
  *   `matches`: the same, a match a row; `unread`: what to say where that read failed. `coming`: his shots are still being read
  */
 export function Story({ bat, bowl, shots, coming = false, seasons, matches, unread = null, hand, opens, parts, self, against, open }) {
-  const [part, setPart] = useState(/** @type {"bat" | "bowl" | "field" | "keep"} */ (opens)), kind = parts.includes(part) ? part : parts[0];
+  const [part, setPart] = useState(/** @type {"bat" | "bowl" | "field" | "keep" | null} */ (null)), kind = part && parts.includes(part) ? part : parts.includes(opens) ? opens : parts[0];
   const turn = <Half kind={kind} parts={parts} onKind={setPart}/>, box = { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md };
   if (kind === "field" || kind === "keep") {
     const hands = handsOf(seasons, kind);

@@ -59,10 +59,10 @@ function SideBlock({ side, role, several }) {
   const seasons = resultsBySeason(read.rows), all = resultsTotal(seasons);
   return (
     <Card label={several && side.schoolName ? `${teamLabel(side.team)} · ${side.schoolName}` : teamLabel(side.team)} testid="my-side">
-      {waiting(read) ? <Shape what={`${side.team}'s results`} tall={64} rows={2}/> : !seasons.length
-        ? <NoneOr read={read} what={`${side.team}'s results`} none={`No finished match yet. ${side.team}'s results show here after the first one.`} onRetry={() => setNonce((n) => n + 1)} testid="my-side-none"/>
+      {waiting(read) ? <Shape what={`${teamLabel(side.team)}'s results`} tall={64} rows={2}/> : !seasons.length
+        ? <NoneOr read={read} what={`${teamLabel(side.team)}'s results`} none={`No finished match yet. The ${teamLabel(side.team)}'s results show here after the first one.`} onRetry={() => setNonce((n) => n + 1)} testid="my-side-none"/>
         : <>
-          <Figures testid="my-side-figures" label={`${side.team}'s results`} of={[["Matches", all.played], ["Won", all.won], ["Lost", all.lost], ...(all.other ? [["Other", all.other]] : [])]}/>
+          <Figures testid="my-side-figures" label={`${teamLabel(side.team)}'s results`} of={[["Matches", all.played], ["Won", all.won], ["Lost", all.lost], ...(all.other ? [["Other", all.other]] : [])]}/>
           {seasons.map((s) => (
             <div key={s.season} data-testid="my-side-season" style={{ display: "grid", gap: "6px", paddingTop: T.space.sm }}>
               <Line><strong style={{ fontWeight: 600 }}>{s.season}</strong> · {count(s.played, "match", "matches")} · won {s.won} · lost {s.lost}{s.other ? ` · other ${s.other}` : ""}</Line>
@@ -141,7 +141,7 @@ function Children({ role, onNav }) {
   return <div data-testid="my-children" style={{ display: "grid", gap: T.space.sm }}>{kids.map((k) => (
     <OpenRow key={k.id} tone={T.brand.green} testid="my-child" onClick={() => { doorTo(k.id, "career"); onNav("family"); }}>
       <span style={{ fontWeight: 600 }}>{k.name}</span>
-      <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[k.schoolName, k.team].filter(Boolean).join(" · ")}</span>
+      <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[k.schoolName, k.team && teamLabel(k.team)].filter(Boolean).join(" · ")}</span>
       <span style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.brand.accentText }}>{callName(k.name, k.knownAs)}&apos;s career</span>
     </OpenRow>))}</div>;
 }

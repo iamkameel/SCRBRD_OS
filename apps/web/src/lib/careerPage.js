@@ -47,6 +47,7 @@ export function boardOf({ career, seasons, bat, bowl }) {
   return {
     matches: played,
     innings: bat ? bat.length : null,
+    bowled: bowl ? bowl.length : null,
     runs: career ? career.runs : null,
     wickets: career ? career.wkts : null,
     highest: top ? `${top.runs}${top.out ? "" : "*"}` : null,

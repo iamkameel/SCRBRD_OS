@@ -839,7 +839,7 @@ function DismissalMethodCard({ title, testId, color, live, playerId, side, empty
   if (!signedIn()) {
     return (
       <Card sx={{padding:"14px"}} data-testid={testId}>
-        <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"12px"}}>{title}</div>
+        <div style={{...T.role.label,color:T.content.secondary,marginBottom:"12px"}}>{title}</div>
         <EmptyState message="Sign in to see dismissal analysis — it is derived from live match data."/>
       </Card>
     );
@@ -854,7 +854,7 @@ function DismissalMethodCard({ title, testId, color, live, playerId, side, empty
     (a.method===null)-(b.method===null) || b.count-a.count);
   return (
     <Card sx={{padding:"14px"}} data-testid={testId}>
-      <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"12px"}}>{title}</div>
+      <div style={{...T.role.label,color:T.content.secondary,marginBottom:"12px"}}>{title}</div>
       {loading ? <EmptyState loading what="dismissals"/>
        : error ? <EmptyState error={error} what="dismissals" onRetry={onRetry}/>
        : !sorted.length ? <EmptyState message={emptyMessage}/>
@@ -862,9 +862,9 @@ function DismissalMethodCard({ title, testId, color, live, playerId, side, empty
           const pct = total>0 ? Math.round((r.count/total)*100) : 0;
           return (
             <div key={r.method ?? "unrecorded"} style={{marginBottom:"9px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginBottom:"3px"}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontFamily:D.body,fontSize:"14px",color:D.textPrimary,marginBottom:"3px"}}>
                 <span>{dismissalMethodLabel(r.method)}</span>
-                <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{r.count} · {pct}%</span>
+                <span style={{fontVariantNumeric:"tabular-nums",color:T.content.secondary}}>{r.count} · {pct}%</span>
               </div>
               <div style={{height:"6px",borderRadius:D.pill,background:D.surf2,overflow:"hidden"}}>
                 <div style={{height:"100%",width:`${pct}%`,borderRadius:D.pill,background:color}}/>

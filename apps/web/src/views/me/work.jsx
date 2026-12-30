@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
+import { teamLabel } from "@scrbrd/policy/teams";
 import { useLive } from "../../lib/live.js";
 import { usePlaces } from "../../lib/homeNav.js";
 import { readState } from "../../lib/readState.js";
@@ -42,7 +43,7 @@ function SideRow({ role, school, team, onOpen }) {
   if (waiting(read)) return <Shape what={`${team}'s season`} tall={56}/>;
   return (
     <OpenRow tone={now ? T.sport.batting : T.brand.green} testid="work-side" onClick={() => onOpen("teams", teamId(school, team))}>
-      <span style={{ fontWeight: 600 }}>{team}</span>
+      <span style={{ fontWeight: 600 }}>{teamLabel(team)}</span>
       <span style={small()}>{now ? `This season: ${now.played} ${now.played === 1 ? "match" : "matches"} · won ${now.won} · lost ${now.lost}${now.other ? ` · other ${now.other}` : ""}` : "No finished match yet this season"}</span>
     </OpenRow>
   );

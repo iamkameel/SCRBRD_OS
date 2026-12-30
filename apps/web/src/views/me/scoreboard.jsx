@@ -45,7 +45,7 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
   const runs = career ? career.runs : zero ? 0 : null, wkts = career ? career.wkts : zero ? 0 : null;
   const [turn] = useState(() => !turned.has(whose)), known = runs != null;
   useEffect(() => { if (known) turned.add(whose); }, [known, whose]);
-  const bat = leads === "bat", big = bat ? runs : wkts, innings = blocked ? career?.innings ?? null : board.innings;
+  const bat = leads === "bat", big = bat ? runs : wkts, innings = !bat ? board.bowled : blocked ? career?.innings ?? null : board.innings;
   const bowled = career?.ballsBowled > 0, line = { ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg };
   const withBall = (!career || bowled || !bat || wkts > 0) && !(keeper && !bowled) && (
     <dl key="bowl" style={line}>
