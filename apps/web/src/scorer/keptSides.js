@@ -26,10 +26,10 @@ const EVERY = 10 * 60e3;
 
 /** @typedef {{who: string, m: any, row: any, sides: any, fold: any, at: number}} Kept */
 
-/** Is this fixture one to keep, at `now`? @param {any} m @param {number} now */
+/** Is this fixture one to keep, at `now`? Not once it is under way: its log is the server's, and a pad started here beside it would be a second one. @param {any} m @param {number} now */
 export function keepsNow(m, now) {
   const t = startOf(m);
-  return !!m?.id && m.status !== "complete" && t != null && t - now <= BEFORE && now - t < AFTER;
+  return !!m?.id && m.status === "upcoming" && t != null && t - now <= BEFORE && now - t < AFTER;
 }
 
 /**

@@ -299,8 +299,19 @@ try {
      (await attr("prep-squad", "data-state")) === "missing" && /the coach sets this/.test(await tid("prep-squad").innerText().catch(() => "")));
   ok("...the ground is on the fixture", (await attr("prep-ground", "data-state")) === "ok");
   ok("...a friendly needs no published conditions", (await attr("prep-conditions", "data-state")) === "ok");
-  const childReads = reads.filter((r) => /\/api\/read\/(players|readiness|availability|match_squad|roster_on|injuries|career)/.test(r));
-  ok("nothing about a child was read for the home (no roster, sheet, availability or injury read)", childReads.length === 0, childReads.join(", "));
+  // The sides of the match he scores today, and no other, are read to be kept for a ground with no signal (db/253;
+  // scorer/keptSides.js): what the pad itself reads and saves. The home draws none of it, and nothing more is asked.
+  const childReads = reads.filter((r) => /\/api\/read\/(readiness|availability|roster_on|injuries|career)/.test(r));
+  ok("nothing about a child's health, availability or record was read for the home", childReads.length === 0, childReads.join(", "));
+  const keptNow = () => page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open("scrbrd", 1);
+    req.onerror = () => resolve([]);
+    req.onsuccess = () => { const db = req.result, all = db.transaction("kv", "readonly").objectStore("kv").getAll(IDBKeyRange.bound("kept-side:", "kept-side;")); all.onsuccess = () => { db.close(); resolve(all.result); }; };
+  }));
+  await until(async () => (await keptNow()).length > 0, 10000);
+  const keptRows = await keptNow();
+  ok("the one match kept is today's, his to score and not under way", keptRows.length === 1 && keptRows[0].m.id === MINE, JSON.stringify(keptRows.map((k) => k.m.opponent ?? k.m.awayTeam)));
+  ok("...each boy a name, an id and a batting hand, no more", keptRows.every((k) => ["home", "away"].every((e) => (k.sides[e].squad ?? []).every((b) => Object.keys(b).sort().join() === "batHand,id,name"))), JSON.stringify(keptRows[0]?.sides?.home?.squad?.[0]));
 
   // Redesign slice 13 (DESIGN_DIRECTION §3.4 Flow E): one screen, before any toss sheet.
   group("A2. He opens the match another phone holds: who is scoring, the code, the score; nothing claimed");
