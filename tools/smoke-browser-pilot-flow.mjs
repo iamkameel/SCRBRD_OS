@@ -405,6 +405,8 @@ try {
   await beat(sc.page);
   await openBtn.first().click({ timeout: 5000 });
   ok("the pad asks the toss", await until(sc.page, () => !!document.querySelector('[data-testid="toss-sheet"]'), 10000), (await text(sc.page)).slice(0, 400));
+  // Moved an hour on, late in the evening the match is tomorrow's: the pad asks first, and he means it.
+  if (await tid(sc.page, "toss-anyway").count()) await tap(sc.page, "toss-anyway");
   await tap(sc.page, "toss-won-home"); await tap(sc.page, "toss-decision-bat");
   await beat(sc.page);
   await tap(sc.page, "toss-confirm");

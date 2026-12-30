@@ -170,7 +170,7 @@ async function seed() {
     ?? (await q(`insert into school (code, name, kind, province) values ('TOURKZN', 'Tour KZN Union', 'union', 'KwaZulu-Natal') returning id`))[0].id;
   // Today's fixture, its side named, on the Oval; later today, so it is still to come.
   const day = (await q(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
-    values ($1, '1XI', 'Tour Day XI', $2, now() + interval '3 hours', 'T20', 20, 'scheduled') returning id`, [HIL, OVAL]))[0].id;
+    values ($1, '1XI', 'Tour Day XI', $2, least(now() + interval '3 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), 'T20', 20, 'scheduled') returning id`, [HIL, OVAL]))[0].id;
   /** @type {Record<string, string>} */
   const who = {};
   for (const [role, t] of Object.entries(TOUR)) {

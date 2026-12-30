@@ -108,7 +108,7 @@ function TrainingView({ role }) {
   return (
     <div className="os-page">
       <datalist id="training-places">{[...new Set(GROUNDS.map(g=>g.name))].map(n=><option key={n} value={n}/>)}</datalist>
-      <PageBand picture="training" title="Training" line={next ? humanWhen(next.date, next.time || null) : null}
+      <PageBand picture={view === "drills" ? "coaching" : "training"} title="Training" line={next ? humanWhen(next.date, next.time || null) : null}
         action={canEdit&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
       <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",width:"fit-content",flexWrap:"wrap",marginBottom:"16px",background:D.surf2,borderRadius:"26px",padding:"3px",border:`1px solid ${D.border}`}}>
         {parts.map(v=>(
