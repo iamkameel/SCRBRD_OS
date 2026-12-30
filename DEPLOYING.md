@@ -6298,6 +6298,26 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 247.
 <!-- ── end db/247 ── -->
 
+<!-- ── db/250: a coach looks up a boy at his school ── -->
+#### A coach looks up a boy at his school (db/250)
+
+`db/250_coach_looks_up_a_boy.sql`. Not pasted yet.
+
+- **Any coach at a boy's school can look him up:** his match figures as his own side's coach reads them, and where each skill
+  stands with its day, on one page (Kameel, 29 Dec 2026). No note, target, injury, load, conduct or contact.
+- One capability more, `player.lookup.read`, held by the coach alone, and one function that asks it, `coach_lookup()`. No
+  table, column or policy changes, and nobody else reads more or less than before.
+- Every look is logged against the boy at his school. The app that is live goes on working.
+- **The numbers 248 and 249 belong to two other branches.** This needs neither: paste it before or after either of them.
+- Its proof is db/99 §229, and the walk `browser-coach-lookup`.
+
+In this order:
+
+1. **Paste it after db/247, as the schema owner, as one transaction.** It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists it.
+3. **The web app.** Before the API it would say his figures could not be read; nothing else changes.
+<!-- ── end db/250 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

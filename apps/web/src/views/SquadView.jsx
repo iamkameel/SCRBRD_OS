@@ -418,6 +418,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   };
   const rowProps = (p, answer, group) => ({
     player: p, answer, group, ...rowExtras(p, { statusTier: seesFitness, loadOn, mark: rowMark(p), injured, careerFailed }),
+    // A boy he only looks up: this read holds none of his side's matches, so "No innings yet" would be untrue.
+    ...(onlyLooksUp(p) ? { figure: null } : {}),
     open: selected?.id === p.id,
     onOpen: () => { setSelected(selected?.id === p.id ? null : p); setAct(null); },
     panel: !desk && selected?.id === p.id ? panel : null, asideId: desk ? "squad-desk-panel" : null,

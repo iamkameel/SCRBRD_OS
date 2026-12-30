@@ -9,7 +9,7 @@
  */
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
-import { bookNote, humanDate, humanDay } from "../../lib/format.js";
+import { bookNote, humanDob } from "../../lib/format.js";
 import { useBoyRead } from "../../lib/live.js";
 import { readState } from "../../lib/readState.js";
 import { FIGURE_WORDS, figureLines, formWords, monogramOf, sideWords } from "../../lib/playerPage.js";
@@ -100,7 +100,7 @@ export default function LookupPage({ player: p, role }) {
                 {him.last.map((i, n) => (
                   <li key={n} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: `0 ${T.space.md}`, padding: `${T.space.sm} 0`, borderTop: n ? `1px solid ${T.line.subtle}` : "none" }}>
                     <span style={{ ...body(), fontVariantNumeric: "tabular-nums" }}>{formWords(i)}</span>
-                    <span style={quiet()}>{humanDay(i.on)}</span>
+                    <span style={quiet()}>{humanDob(i.on)}</span>
                   </li>
                 ))}
               </ol>
@@ -109,13 +109,14 @@ export default function LookupPage({ player: p, role }) {
           {him.ratings === null ? <p data-testid="lookup-ratings-off" style={quiet()}>Skills is switched off at your school, so his ratings are not shown.</p>
            : !him.ratings.length ? (
             <ChartFrame title="His ratings" data-testid="lookup-unrated"><p style={quiet()}>Nobody has rated him yet.</p></ChartFrame>
-           ) : groupsOf(him.ratings).map((g) => (
-            <ChartFrame key={g.key} title={radarLabelOf(g.key)} say={`His coach's score for each skill, out of ${RUBRIC_MAX}, and the day it was given.`} data-testid={`lookup-ratings-${g.key}`}>
+           ) : groupsOf(him.ratings).map((g, n) => (
+            <ChartFrame key={g.key} title={radarLabelOf(g.key)}
+              say={n ? null : `His ratings: his coach's score for each skill, out of ${RUBRIC_MAX}, and the day it was given.`} data-testid={`lookup-ratings-${g.key}`}>
               <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.lg }}>
                 {g.items.map((s) => (
                   <li key={s.metric} data-testid={`lookup-rating-${s.metric}`} style={{ display: "grid", gap: T.space.xs }}>
                     <BarRow label={radarLabelOf(s.metric)} text={s.score} value={s.score} max={RUBRIC_MAX}/>
-                    <span style={{ ...quiet(), fontSize: "13px" }}>{humanDate(s.on)}</span>
+                    <span style={{ ...quiet(), fontSize: "13px" }}>{humanDob(s.on)}</span>
                   </li>
                 ))}
               </ul>

@@ -116,7 +116,16 @@ const floors = (page) => page.evaluate(() => {
   if (document.documentElement.scrollWidth > innerWidth) bad.push(`page ${document.documentElement.scrollWidth}`);
   return bad;
 });
-const shot = async (page, name) => { if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); } };
+/** The whole page in one picture, the menu at its foot: the phone made as tall as the page. */
+const shot = async (page, name) => {
+  if (!SHOTS) return;
+  const was = page.viewportSize();
+  await mkdir(SHOTS, { recursive: true });
+  await page.setViewportSize({ width: was.width, height: Math.max(was.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  await page.setViewportSize(was);
+};
 
 try {
   for (let i = 0; i < 60; i++) { try { const r = await fetch(`${API}/api/health`); if ((await r.json()).db === "ok") break; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); }
@@ -176,7 +185,7 @@ try {
   ok("the one line says whose the notes are", (await textOf(tid(a.page, "lookup-line"))) === "You see his figures and ratings. His own coaches keep their notes.");
   ok("his figures, with what they were made from", new RegExp(`${row.runs} runs`).test(await textOf(tid(a.page, "lookup-bat"))), await textOf(tid(a.page, "lookup-figures")));
   ok("his last innings, with their days", (await tid(a.page, "lookup-form").locator("li").count()) === row.last_innings.length && row.last_innings.length > 0);
-  ok("his ratings, each with its score and its day", /3\s*\n?\s*\d{1,2} \w{3}/.test((await textOf(tid(a.page, "lookup-rating-againstPace"))).replace(/\w{3}, |\w{3} (?=\d)/, "")) && /14/.test(await textOf(tid(a.page, "lookup-rating-shotRange"))), await textOf(tid(a.page, "lookup-ratings-technical")));
+  ok("his ratings, each with its score and its day", /3\s+\d{1,2} \w{3} 20\d\d$/.test((await textOf(tid(a.page, "lookup-rating-againstPace"))).trim()) && /14/.test(await textOf(tid(a.page, "lookup-rating-shotRange"))), await textOf(tid(a.page, "lookup-ratings-technical")));
   const colours = await a.page.$$eval('[data-testid^="lookup-rating-"] span[aria-hidden="true"] > span', (els) => [...new Set(els.map((e) => e.style.background))]);
   ok("a 3 is drawn in the colour of a 16", colours.length === 1, colours.join(" / "));
   ok("no verdict on him, and nothing he may not read", !/excellent|poor|average\b(?! \d)|weak|improv|declin|focus|target|injur|ankle|quiet|absent|born|\bage \d/i.test(page), page);
@@ -199,6 +208,7 @@ try {
   await tid(a.page, "squad-lookup").waitFor({ timeout: 6000 }).catch(() => {});
   ok("his card there has one door, and no figure, availability or skill of its own", (await tid(a.page, "squad-lookup").count()) === 1 && (await tid(a.page, "squad-panel").count()) === 0
      && (await tid(a.page, "squad-lookup").locator("button").count()) === 2, await textOf(tid(a.page, "squad-rows")));
+  ok("...and no row of theirs says he has no innings", !/No innings/.test(await textOf(tid(a.page, "squad-rows"))));
   await shot(a.page, "squad-card-390-dark");
   await tid(a.page, "squad-lookup-open").click({ timeout: 6000 }).catch(() => {});
   await tid(a.page, "lookup-ratings-technical").waitFor({ timeout: 10000 }).catch(() => {});
