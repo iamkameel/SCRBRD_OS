@@ -238,5 +238,6 @@
   "247_ground_routine.sql",
   "248_people_hear_back.sql",
   "249_pupil_files_himself.sql",
-  "251_officer_stops_an_adult.sql"
+  "251_officer_stops_an_adult.sql",
+  "253_pad_opens.sql"
 ]
