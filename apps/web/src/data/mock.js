@@ -757,4 +757,8 @@ const GROUNDS = [
   },
 ];
 
+// The demonstration's players were written with short forms; the database's own words from here on.
+const PLAYING_ROLE = { BAT: "batter", BOWL: "bowler", ALL: "allrounder", WK: "keeper" };
+for (const p of PLAYERS) p.role = PLAYING_ROLE[p.role] ?? p.role;
+
 export { COACHES, COMPETITIONS, GROUNDS, INJURIES, LEAGUE_TEAMS, MATCHES, NOTIFICATIONS, PLAYERS, SKILLS_MATRIX, STAFF, TRAINING_SESSIONS, USERS_INITIAL, WEATHER };

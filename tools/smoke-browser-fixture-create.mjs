@@ -32,7 +32,7 @@ import { join, extname } from "node:path";
 import { appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
-import { pickFixtureSide } from "./walk-fixture.mjs";
+import { pickFixtureSide, pickGround } from "./walk-fixture.mjs";
 import { backToList, openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(5295);
@@ -179,7 +179,11 @@ try {
   ok("a quick-date chip sets the date", await click(dos.page, /Next Saturday/, 3000));
   const preview = await dos.page.locator('[data-testid="fixture-preview-away"]').innerText();
   ok("the preview names the away school and its team", /Westville Boys' High/.test(preview) && /4th XI/.test(preview), preview);
-  ok("the checklist marks all three done", ((await dos.page.locator('[data-testid="fixture-checklist"]').innerText()).match(/✓/g) || []).length === 3);
+  ok("the ground is not chosen for him", await dos.page.locator('[data-testid="fixture-ground"]').inputValue() === "");
+  await click(dos.page, /Arrange Fixture/, 4000);
+  ok("pressed without it, the button says what is missing", /Still to choose: the ground\./.test(await dos.page.locator('[data-testid="fixture-refused"]').innerText().catch(() => "")));
+  ok("\"Not known yet\" is a choice of its own", await pickGround(dos.page));
+  ok("the checklist marks all four done", ((await dos.page.locator('[data-testid="fixture-checklist"]').innerText()).match(/✓/g) || []).length === 4);
 
   ok("he arranges it", await click(dos.page, /Arrange Fixture/, 4000));
   await afterReads(dos.page, 1500);
@@ -212,6 +216,7 @@ try {
   await pickFixtureSide(dos.page, "home", { ageGroup: "Open", team: "1XI" });
   ok("the away side may be his own school too", await pickFixtureSide(dos.page, "away", { school: "Hilton College", ageGroup: "Open", team: "1XI" }));
   await click(dos.page, /This Saturday|Next Saturday/, 3000);
+  await pickGround(dos.page);
   ok("he tries to arrange Hilton 1XI against Hilton 1XI", await click(dos.page, /Arrange Fixture/, 4000));
   await dos.page.waitForTimeout(1200);
   const refused = dos.page.locator('[data-testid="fixture-refused"]');

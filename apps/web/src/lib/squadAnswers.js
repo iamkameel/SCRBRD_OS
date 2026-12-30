@@ -171,6 +171,18 @@ const PACE = Object.freeze({ F: "fast", M: "medium", S: "spin" });
 // The live vocabulary (playing_role's CHECK), and the demonstration's.
 const ROLE = Object.freeze({ batter: "batter", BAT: "batter", bowler: "bowler", BOWL: "bowler", allrounder: "allrounder", ALL: "allrounder", keeper: "keeper", WK: "keeper" });
 
+/** How he bats, said honestly when nobody has said. @param {string | null | undefined} hand */
+export const batWords = (hand) => hand === "R" ? "Right-hand" : hand === "L" ? "Left-hand" : "Hand not known yet";
+
+/** What he bowls: the arm and the pace, each only where recorded. @param {string | null | undefined} arm @param {string | null | undefined} style */
+export function bowlWords(arm, style) {
+  const a = ARM[/** @type {keyof typeof ARM} */ (arm ?? "")], p = PACE[/** @type {keyof typeof PACE} */ (style ?? "")];
+  if (a && p) return `${a} ${p}`;
+  if (a) return `${a}, pace or spin not known yet`;
+  if (p) return `${p[0].toUpperCase()}${p.slice(1)}, arm not known yet`;
+  return "Not known yet";
+}
+
 /**
  * His role in words: "Right-hand bat", "Right-arm fast", "Wicketkeeper",
  * "All-rounder, left-arm spin". Never the short forms. Null when the roster
@@ -183,7 +195,7 @@ export function roleWords(p) {
   const pace = PACE[/** @type {keyof typeof PACE} */ (p?.bowlStyle ?? "")];
   const bowling = arm && pace ? `${arm} ${pace}` : null;
   switch (role) {
-    case "batter": return p.batHand === "L" ? "Left-hand bat" : p.batHand === "R" ? "Right-hand bat" : "Batter";
+    case "batter": return p.batHand === "L" ? "Left-hand bat" : p.batHand === "R" ? "Right-hand bat" : "Batter, hand not known yet";
     case "keeper": return "Wicketkeeper";
     case "bowler": return bowling ?? "Bowler";
     case "allrounder": return bowling ? `All-rounder, ${bowling.toLowerCase()}` : "All-rounder";
