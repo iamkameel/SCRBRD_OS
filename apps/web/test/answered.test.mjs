@@ -28,7 +28,7 @@ ok("...and every one a screen knows is written", known.every((t) => rows.some((r
 ok("a pupil's are his own view's, and nobody else's", rows.every((r) => r.what.startsWith("pupil_") === PUPIL_ANSWERED.includes(r.title)));
 ok("a no to a pupil says what his card says, word for word", rows.find((r) => r.what === "pupil_no")?.body === `'${stateWords({ state: "declined" }).line}'`, rows.find((r) => r.what === "pupil_no")?.body);
 ok("none names who decided", rows.every((r) => !/decided by|the principal|the director|safeguarding/i.test(r.body)));
-ok("each says what happens next, in words", rows.every((r) => /Open|When|Then|Sign out|speak|ask|Find/.test(r.body)));
+ok("each says what happens next, in words", rows.every((r) => /Today|When|Then|Sign out|speak|ask|Find/.test(r.body)));
 const doors = Object.values(ANSWERED).filter(Boolean);
 const screen = read("../src/auth/NoSchool.jsx");
 ok("every door has its words, and the screen opens it", doors.every((d) => d && Object.hasOwn(DOOR_WORDS, d)) && ["open", "find", "ask"].every((d) => screen.includes(`door === "${d}"`)));

@@ -1002,6 +1002,7 @@ try {
       const r = await reads("umpire");
       ok("he reads that he is on the list, and how a match reaches him", (await first(r.P)) && /^You're on the umpires' list .* has you on its list of umpires\. When it puts you on a match, the day, the time and the ground come to you here\. Got it$/.test(r.said), r.said);
       const tok = (await exchange(idToken(who("umpire").uid, who("umpire").email))).body?.token;
+      ok("...and the page says whose list he is on, after the notice too", /You are on the umpires' list at .*Your matches come to you once it puts you on one\./.test(sentence(await text(r.P))));
       ok("...and holds no role, and reads no match of the school's", (await call("/api/session", { token: tok })).body?.assignments?.length === 0 && ((await call("/api/read/matches", { token: tok })).body?.rows ?? []).length === 0);
       await fits(r.P, "his answer"); await shot(r.P, "umpire-yes-390-dark"); await r.h.ctx.close();
       const small = await reads("umpire", { viewport: { width: 320, height: 640 }, scheme: "light" });
@@ -1038,6 +1039,8 @@ try {
 } catch (e) {
   fail++;
   console.log("  ✗ the walk threw:", e);
+  const last = pages.at(-1)?.page;
+  if (last && !last.isClosed()) console.log("    on the page:", sentence(await text(last).catch(() => "")).slice(0, 400));
 } finally {
   await browser.close();
   web.close();

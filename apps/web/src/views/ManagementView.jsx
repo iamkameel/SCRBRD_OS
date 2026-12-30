@@ -416,7 +416,7 @@ function RequestsPanel({ role, players }) {
             {/* REACH R-G (Kameel, 4 Nov 2026): what granting a follower opens, in one line. By the
                 bundle, not the role's name (§21.1): the role that reads every side's posts. */}
             {roleGrants(r.role, "news.team.read")&&<div data-testid={`request-spectator-reach-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>He'll see every match and every team's posts, but no player's stats or passport.</div>}
-            {r.role==="official"&&<div data-testid={`request-umpire-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Granting puts him on your list of umpires. He sees only the matches he is put on. Grant it if you know him and he is 18 or older.</div>}
+            {roleGrants(r.role, "officiating.report")&&<div data-testid={`request-umpire-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Granting puts him on your list of umpires. He sees only the matches he is put on. Grant it if you know him and he is 18 or older.</div>}
             {/* db/174: what the family list found, for the office. Never the date she typed. */}
             {familyLineWords(r.familyLine)&&<div data-testid={`request-family-line-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{familyLineWords(r.familyLine)}</div>}
             {/* db/216: the boy the request names is linked by the office only, or a link to him ended before. Never why. */}
@@ -447,8 +447,10 @@ function RequestsPanel({ role, players }) {
           {needsSide(r)&&(
             <SidesField id={r.id} teams={teamsAt(r.school)} value={side[r.id] ?? []} disabled={!!busy} onChange={(v)=>setSide((p)=>({...p,[r.id]:v}))}/>
           )}
+          <div style={{display:"flex",gap:"10px"}}>
           <button onClick={()=>decide(r,true)} disabled={!ready(r)||!!busy} data-testid={`request-grant-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:"none",cursor:"pointer",background:D.emerald+"22",color:D.emerald,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Grant</button>
           <button onClick={()=>decide(r,false)} disabled={!!busy} data-testid={`request-decline-${r.id}`} className="pressBtn" style={{padding:"5px 16px",minHeight:"44px",borderRadius:D.pill,border:`1px solid ${D.border}`,cursor:"pointer",background:"transparent",color:D.textMuted,fontFamily:D.head,fontSize:"12px",fontWeight:700}}>Decline</button>
+          </div>
           {said[r.id]&&line(r.id, said[r.id])}
         </div>
       ))}
