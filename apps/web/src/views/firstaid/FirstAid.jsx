@@ -66,7 +66,7 @@ export function FirstAidDoor({ page = false, role = "" }) {
   const days = [...new Set(rows.map((r) => r.dayId).filter(Boolean))].map((d) => rows.filter((r) => r.dayId === d));
   const door = (rows.length > 0 || lost) && (
     <section aria-labelledby="first-aid-h" data-testid="first-aid-door" style={{ display: "grid", gap: T.space.md, marginBottom: T.space.lg, padding: T.space.lg, background: T.surface.raised, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.lg }}>
-      <h2 id="first-aid-h" style={{ fontFamily: T.type.body, fontSize: "20px", fontWeight: 700, color: T.content.primary, margin: 0 }}>{rows.length ? "You are the first-aider" : "First aid"}</h2>
+      <h2 id="first-aid-h" style={{ fontFamily: T.type.body, fontSize: "20px", fontWeight: 700, color: T.content.primary, margin: 0 }}>{rows.some((r) => r.state === "open" || r.state === "before") ? "You are the first-aider" : "First aid"}</h2>
       {!duty && <NotSaved who={who} kept={kept}/>}
       {alone.map((r) => (
         <div key={r.id} data-testid="first-aid-duty" data-state={r.state} style={{ display: "grid", gap: T.space.sm }}>

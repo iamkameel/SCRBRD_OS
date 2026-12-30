@@ -188,7 +188,7 @@ try {
   await tid(u14.page, "adult-back").click(); await tid(u14.page, "adult-leave").click(); await tid(u14.page, "adult-leave-yes").click();
   ok("his card goes", await until(async () => (await tid(u14.page, "adult-door").count()) === 0)); await leave(u14, "the adult beside him");
   await leave(bag, "the pupil"); bag = await as("mate@example.invalid");
-  ok("the pupil is not first-aider alone, and is told what to do", await says(bag.page, "first-aid-door", /No adult is down to be with you now[\s\S]*tell his coach/), await text(tid(bag.page, "os-main")));
+  ok("the pupil is not first-aider alone, and is told what to do", await says(bag.page, "first-aid-door", /^First aid[\s\S]*No adult is down to be with you now[\s\S]*tell his coach/), await text(tid(bag.page, "os-main")));
   await shot(bag.page, "4-pupil-alone", "first-aid-door");
   d = await as("sarah@example.invalid");
   ok("the director is told, and names another on the match", (await q(`select 1 from notification where title = 'A pupil first-aider needs an adult'`)).length > 0); await atMatch(d.page);
