@@ -52,7 +52,7 @@ ok("the sub-line", textOf(out).includes("Need 45 off 34 · CRR 9.91"));
 }
 ok("both batters, with runs and balls", out.includes("D Erasmus") && out.includes("R Pillay") && out.includes("(12)"));
 ok("the on-strike marker, and it is said as well as drawn",
-   /data-on-strike="true"[^>]*>.*?●/.test(out) && out.includes("on strike: ") && (out.match(/data-on-strike="true"/g) ?? []).length === 1);
+   /data-on-strike="true"[^>]*><svg[^>]*data-testid="strike-bat"/.test(out) && (out.match(/data-testid="strike-bat"/g) ?? []).length === 1 && out.includes("on strike: ") && (out.match(/data-on-strike="true"/g) ?? []).length === 1);
 ok("the bowler's figures", out.includes("K Naidoo") && out.includes("1/31") && out.includes("(3.2)"));
 ok("this over, ball by ball, and said in words to a screen reader",
    out.includes('<span class="sr-only">This over: dot, dot, 4 runs, 1 run, 5 runs, 3 runs, dot, 3 runs</span>')
@@ -67,7 +67,7 @@ group("The striker lit, the other end dim (§10.3)");
   const st = tag("D Erasmus"), ns = tag("R Pillay");
   ok("the striker's name and figures are board.figure", colourIn(st.match(/style="[^"]*"/)[0], T.board.figure), st.slice(0, 160));
   ok("...the non-striker's board.dim", colourIn(ns.match(/style="[^"]*"/)[0], T.board.dim), ns.slice(0, 160));
-  ok("...and the ● stays, so it is not colour alone", /data-on-strike="true"[^>]*>.*?●/.test(out));
+  ok("...and the bat stays, so it is not colour alone", /data-on-strike="true"[^>]*><svg[^>]*data-testid="strike-bat"/.test(out));
   const none = html(h(Board, { ...PROPS, batters: PROPS.batters.map((b) => ({ ...b, onStrike: false })) }));
   ok("with no striker known, neither end is dimmed",
      (none.match(/data-testid="board-batter" style="[^"]*"/g) ?? []).every((s) => colourIn(s, T.board.figure)));

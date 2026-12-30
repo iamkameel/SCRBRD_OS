@@ -8,7 +8,7 @@
  *                 passes `onOpenPage` for "Open his page" and its own `load` mark).
  *
  * Top to bottom: his name, side and role in words; his answer for the next fixture; his figures in the reader's
- * voice with their counts; his form, last innings first, each a link to its match; for those who may read them, his
+ * voice with their counts; his form, last innings first, each a link to its match; his five highest scores; for those who may read them, his
  * load chip and his skills snapshot (the coach's score per skill, no total); last, the actions for those who can
  * do them ("Set availability", "Edit profile").
  *
@@ -36,6 +36,7 @@ import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { ReadState } from "../../ui/primitives.jsx";
 import { PlayerAvailability, stateOf, useUpcoming, vs } from "../availability.jsx";
 import { EditProfile, mayEditProfile } from "../playeredit.jsx";
+import { TopScores } from "../topscores.jsx";
 import { useReadIf } from "./parts.jsx";
 
 // Read at render, never at import: the tokens follow the theme (design.test).
@@ -215,6 +216,10 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
           )}
         </Part>
       )}
+
+      {/* His highest scores, under innings_by_season's own gate as his form is; nothing where that read gives nothing. */}
+      <TopScores role={role} playerId={p.id} onOpenMatch={onOpenMatch}
+        frame={(title, body) => <Part title={title} testid="player-page-top-scores">{body}</Part>}/>
 
       {/* His load, for the coach of his side and staff who hold the load read; nobody else asks. */}
       {loadView !== "none" && (
