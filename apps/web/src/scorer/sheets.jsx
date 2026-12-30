@@ -1112,7 +1112,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
       {gloves&&(isStumped||mode===DISMISSAL.CAUGHT)&&(isStumped||asksGloves?(
         <section data-testid="wicket-gloves" aria-label="Who's keeping now?" style={{marginBottom:"12px"}}>
           <Lbl sx={{marginBottom:"8px"}}>Who's keeping now?</Lbl>
-          <KeeperChoices keeper={has} choices={gloves.rows} others={gloves.others} onPick={saysGloves}/>
+          <KeeperChoices keeper={has} choices={gloves.rows} others={gloves.others} on={gloves.on} onPick={saysGloves}/>
         </section>
       ):(
         <button type="button" data-testid="wicket-caught-behind" aria-pressed={!!has&&fielder===has.name} onClick={()=>has?setFielder(has.name):setAsksGloves(true)} className="pressBtn" style={{

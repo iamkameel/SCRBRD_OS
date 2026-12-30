@@ -565,6 +565,8 @@ const SUITES = [
   ["scorer-day", "apps/web/test/scorer-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Where "Start scoring" opens the pad, for one fixture: the demonstration's sample at the toss (Kameel, 17 Dec 2026).
   ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Kameel, 30 Dec 2026: when the keeper bowls, who has the gloves; and is he back behind the stumps?
+  ["gloves", "apps/web/test/gloves.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 22: the pad's menu by what happened, one pure function of the innings state, each handler pinned.
   ["tap-sound", "apps/web/test/tap-sound.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["match-day", "apps/web/test/match-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

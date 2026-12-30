@@ -49,10 +49,10 @@ const small = () => ({
  * The fielding squad to choose from, the keeper now marked †, and a field for
  * a typed name. A name somebody in the innings already has is asked about:
  * `others` are those who are not among the choices (a bowler typed in).
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onPick: (id: string) => void, children?: any}} p
- *   `children`: what else may be answered, under the list. A row's `note`: why he is near the top
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onPick: (id: string) => void, on?: string | null, children?: any}} p
+ *   `on`: who is bowling this over, so cannot have the gloves whoever types his name. `children`: what else may be answered, under the list. A row's `note`: why he is near the top
  */
-export function KeeperChoices({ keeper, choices, others = [], onPick, children = null }) {
+export function KeeperChoices({ keeper, choices, others = [], onPick, on = null, children = null }) {
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState("");
   const name = typed.trim();
@@ -86,7 +86,7 @@ export function KeeperChoices({ keeper, choices, others = [], onPick, children =
           Keeps
         </button>
       </div>
-      {asked && asked === name && <WhichOfTheName name={name} people={people} side={choices} onPick={onPick}/>}
+      {asked && asked === name && <WhichOfTheName name={name} people={people} side={choices} may={(p) => p.id !== on} onPick={onPick}/>}
     </div>
   );
 }
@@ -98,10 +98,10 @@ export function KeeperChoices({ keeper, choices, others = [], onPick, children =
  * Kameel, 30 Dec 2026). The same sheet the bowler was picked in, turned to this
  * one question; a tap records both. "Not sure yet" records the bowler and
  * scoring goes on: it is asked again with the next one.
- * @param {{ask: Ask, bowlerName: string, rows: {id: string, name: string, note?: string | null}[], others?: {id: string, name: string}[],
+ * @param {{ask: Ask, bowlerName: string, rows: {id: string, name: string, note?: string | null}[], others?: {id: string, name: string}[], on?: string | null,
  *   onKeeper: (id: string | null) => void, onOther?: (() => void) | null}} p
  */
-export function GlovesQuestion({ ask, bowlerName, rows, others = [], onKeeper, onOther = null }) {
+export function GlovesQuestion({ ask, bowlerName, rows, others = [], on = null, onKeeper, onOther = null }) {
   if (ask.kind === "back" && ask.keeper) {
     const { gave, keeper } = ask;
     return (
@@ -116,7 +116,7 @@ export function GlovesQuestion({ ask, bowlerName, rows, others = [], onKeeper, o
       <p data-testid="gloves-why" style={body()}>
         {ask.gave.name === bowlerName ? `${bowlerName} is bowling, so somebody else has the gloves.` : `${ask.gave.name} gave up the gloves to bowl.`}
       </p>
-      <KeeperChoices keeper={null} choices={rows} others={others} onPick={onKeeper}>
+      <KeeperChoices keeper={null} choices={rows} others={others} on={on} onPick={onKeeper}>
         <button type="button" data-testid="gloves-not-sure" onClick={() => onKeeper(null)} className="pressBtn os-state" style={{ ...small(), width: "100%", minHeight: "48px" }}>Not sure yet</button>
       </KeeperChoices>
       {onOther && (
@@ -171,10 +171,10 @@ export function KeeperRow({ keeper, choices, others, onKeeper }) {
 /**
  * "Change keeper", from the pad's menu: the gloves change hands from the next
  * ball, at any point of an over.
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], bowling?: string | null, onKeeper: (id: string) => void, onClose: () => void}} p
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], on?: string | null, bowling?: string | null, onKeeper: (id: string) => void, onClose: () => void}} p
  *   `bowling`: who gave up the gloves to bowl, by name, with nobody named since
  */
-export function KeeperSheet({ keeper, choices, others, bowling = null, onKeeper, onClose }) {
+export function KeeperSheet({ keeper, choices, others, on = null, bowling = null, onKeeper, onClose }) {
   useTheme();
   return (
     <Sheet title="Wicket-keeper" onClose={onClose}>
@@ -182,7 +182,7 @@ export function KeeperSheet({ keeper, choices, others, bowling = null, onKeeper,
         <p data-testid="keeper-sheet-now" style={body()}>
           {keeper ? `${keeper.name} is keeping wicket.` : bowling ? `${bowling} gave up the gloves to bowl, and nobody has been named since.` : "Nobody has been named as keeping wicket."} The keeper you choose keeps from the next ball. A stumping is the wicket-keeper's alone.
         </p>
-        <KeeperChoices keeper={keeper} choices={choices} others={others} onPick={onKeeper}/>
+        <KeeperChoices keeper={keeper} choices={choices} others={others} on={on} onPick={onKeeper}/>
       </div>
     </Sheet>
   );

@@ -2527,7 +2527,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // any point; he keeps from the next ball. The fielding side's squad to
   // choose from: a demonstration team's players, or the innings' fielding
   // squad (a real one is {id, name}; what the event carries is the id).
-  const addKeeper=id=>{const ev=keeperEvent({keeper:id});if(!lawsRefusal({innings,events},{...ev,innings:curIn}))emit(ev);};
+  const addKeeper=id=>emit(keeperEvent({keeper:id}));
   const keeperNow=keeperOf(inn);
   const fieldingChoices=()=>{
     const team=INT_TEAMS[inn?.bowlingTeamKey];
@@ -2564,7 +2564,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     emit(on,...(id!=null&&id!==g.bowlerId?[keeperEvent({keeper:id})]:[]));
   };
   const gloves=modalCtx?.gloves?{ask:modalCtx.gloves.ask,bowlerName:nameHere(modalCtx.gloves.bowlerId),rows:glovesRows(modalCtx.gloves.bowlerId),
-    others:(inn?.bowlers??[]).filter(p=>p.id!==modalCtx.gloves.bowlerId),onKeeper:sayGloves,onOther:()=>setModalCtx(({gloves:_,...c})=>c)}:null;
+    others:[...(inn?.bowlers??[]),{id:modalCtx.gloves.bowlerId,name:nameHere(modalCtx.gloves.bowlerId)}],on:modalCtx.gloves.bowlerId,onKeeper:sayGloves,onOther:()=>setModalCtx(({gloves:_,...c})=>c)}:null;
   // The bowler sheet asks the question the server asks when the event
   // arrives — lawsRefusal() over the same two arrays this screen already
   // folds — so a bowler it offers is one the server will take. It used to
@@ -3024,9 +3024,9 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         onConfirm={endInningsRain} onClose={()=>setModal(null)}/>
     );
     if(modal==="keeper")return (
-      <KeeperSheet keeper={keeperNow} choices={fieldingChoices().filter(p=>p.id!==inn?.bowler)} others={(inn?.bowlers??[]).filter(p=>p.id!==inn?.bowler)}
+      <KeeperSheet keeper={keeperNow} choices={fieldingChoices().filter(p=>p.id!==inn?.bowler)} others={inn?.bowlers??[]} on={inn?.bowler??null}
         bowling={glovesOpen(inn)?.name??null}
-        onKeeper={id=>{addKeeper(id);setModal(null);}}
+        onKeeper={id=>{if(id!==inn?.bowler)addKeeper(id);setModal(null);}}
         onClose={()=>setModal(null)}/>
     );
 
@@ -3107,7 +3107,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           nonStriker={inn?.nonStriker!=null?{id:inn.nonStriker,name:inn.batsmen.find(b=>b.id===inn.nonStriker)?.name??String(inn.nonStriker)}:null}
           fieldingSquad={fieldingSquad}
           edition={lawsEdition({innings,events})}
-          gloves={glovesOpen(inn)?{rows:glovesRows(inn.bowler),others:(inn.bowlers??[]).filter(p=>p.id!==inn.bowler)}:null}
+          gloves={glovesOpen(inn)?{rows:glovesRows(inn.bowler),others:inn.bowlers??[],on:inn.bowler}:null}
           behind={modalCtx?.placement?.closePosition==="keeper"}
           keeper={keeperNow} twelfth={fieldingTwelfth} extra={modalCtx?.extra??null} freeHit={!!inn?.freeHit}
           onClose={()=>{setModal(null);setModalCtx({});setScoringCtx(null);setSelShot(null);resetHub();}}
