@@ -46332,7 +46332,7 @@ $v49$;
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'app_may_grant_at_for(uuid,text,uuid)', 'EXECUTE')
                     AND NOT has_function_privilege('scrbrd_app', 'app_may_assign_at_for(uuid,uuid)', 'EXECUTE'),
       '§73 (door): the application may ask about somebody else''s authority');
-    PERFORM _assert((SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'app_may_grant_at_for(uuid,text,uuid)'::regprocedure)
+    PERFORM _assert((SELECT _v251_undo(p.prosrc) FROM pg_proc p WHERE p.oid = 'app_may_grant_at_for(uuid,text,uuid)'::regprocedure)
                     = replace(replace(_v209_undo((SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'app_may_grant_at(text,uuid)'::regprocedure)),
                                       'SELECT NOT app_pad_scoped() AND EXISTS (',
                                       'SELECT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_person AND u.active) AND EXISTS ('),
