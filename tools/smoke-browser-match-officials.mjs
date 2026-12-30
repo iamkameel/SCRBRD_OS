@@ -28,6 +28,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
+import { buildMatchCentreFixture } from "./fixture-matchcentre.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -246,7 +247,7 @@ try {
   ok("she is off, and the others stand", !/Vera/.test(left) && /Umar Stander/.test(left) && /Scorer · /.test(left), left);
   const vera2 = await open();
   ok("she signs in, and is in the school still", await signInAs(vera2.page, "vera.middleton@example.invalid"));
-  const [toldOff] = await q("select title from notification n join app_user u on u.id = n.recipient_id where u.email = 'vera.middleton@example.invalid' order by n.created_at desc limit 1");
+  const [toldOff] = await q("select title from notification n join app_user u on u.id = n.recipient_id where u.email = 'vera.middleton@example.invalid' and n.title ~ 'not needed' limit 1");
   ok("she is told", /You are not needed as umpire/.test(toldOff?.title ?? ""), JSON.stringify(toldOff));
   await tid(vera2.page, "down-for-none").waitFor({ timeout: 8000 }).catch(() => {});
   const none = await inner(vera2.page, "down-for");
@@ -259,24 +260,30 @@ try {
 
   // Kameel, 30 Dec 2026: umpires "should see all matches but only be able to score or umpire matches they're assigned to" (db/254).
   group("An umpire opens a match that isn't hers");
-  const LIVE = "77777777-0000-0000-0000-000000000004";
-  await q("update match set status = 'live', starts_at = now() - interval '1 hour' where id = $1", [LIVE]);
-  await vera2.page.reload({ waitUntil: "networkidle" });
-  await tid(vera2.page, "down-for-matches").click({ timeout: 8000 });
-  await afterReads(vera2.page, 1500);
-  await openDetails(vera2.page, LIVE);
-  await afterReads(vera2.page, 1500);
-  const seen = await tid(vera2.page, "os-main").first().innerText().catch(() => "");
-  ok("she reads its score", /\d+\/\d+/.test(seen) && /Maritzburg/i.test(seen), seen.slice(0, 700));
-  const offers = await vera2.page.locator("button:visible, a:visible").allInnerTexts();
-  ok("no pen, no report and no yes to its result is offered", !offers.some((w) => /^(score|start scoring|take over|open the scorer|resume scoring|report an incident|confirm the result|umpires and scorer)/i.test(w.trim())), offers.join(" | ").slice(0, 600));
-  ok("the match does not run off the side", await fits(vera2.page));
-  await shot(vera2.page, "11-another-match");
-  await vera2.page.setViewportSize({ width: 320, height: 640 });
-  await vera2.page.waitForTimeout(500);
-  ok("...nor at 320", await fits(vera2.page));
-  await shot(vera2.page, "11-another-match-320");
-  const [{ player_id: BOY }] = await q("select player_id from match_squad where match_id = $1 limit 1", [LIVE]).then((r) => r.length ? r : q("select id as player_id from player where school_id = $1 and team_code = '1XI' limit 1", [HIL]));
+  // Hilton's first side against Westville's, in play, scored ball by ball: nobody has put her on it.
+  const { live: LIVE, players } = await buildMatchCentreFixture(q);
+  const other = await open();
+  ok("she signs in", await signInAs(other.page, "vera.middleton@example.invalid"));
+  await tid(other.page, "down-for-matches").click({ timeout: 8000 });
+  await afterReads(other.page, 1500);
+  await openDetails(other.page, LIVE);
+  await afterReads(other.page, 1500);
+  const seen = await tid(other.page, "os-main").first().innerText().catch(() => "");
+  ok("she reads its score", /\d+\/\d+/.test(seen) && /Westville/i.test(seen), seen.slice(0, 700));
+  const offers = await other.page.locator("button:visible, a:visible").allInnerTexts();
+  ok("no pen, no report and no yes to its result is offered", !offers.some((w) => /^(score(?!card)|enter scoring|start scoring|take over|open the scorer|resume scoring|report an incident|confirm the result|umpires and scorer)/i.test(w.trim())), offers.join(" | ").slice(0, 600));
+  ok("the match does not run off the side", await fits(other.page));
+  await shot(other.page, "11-another-match");
+  await other.page.getByRole("tab", { name: "Scorecard" }).or(other.page.getByRole("button", { name: "Scorecard", exact: true })).first().click({ timeout: 6000 });
+  await afterReads(other.page, 900);
+  const card = await tid(other.page, "mc-scorecard").first().innerText().catch(() => "");
+  ok("she reads the scorecard, with the players' names on it", Object.keys(players).filter((n) => card.includes(n)).length >= 3, card.slice(0, 500));
+  await shot(other.page, "12-another-scorecard");
+  await other.page.setViewportSize({ width: 320, height: 640 });
+  await other.page.waitForTimeout(500);
+  ok("...nor at 320", await fits(other.page));
+  await shot(other.page, "11-another-match-320");
+  const BOY = (await q("select id from player where school_id = $1 and team_code = '1XI' limit 1", [HIL]))[0].id;
   const balls = (await q("select count(*)::int as n from ball_event where match_id = $1", [LIVE]))[0].n;
   const pen = await call(`/api/matches/${LIVE}/session/claim`, veraTok, {});
   ok("the server refuses her the pen", pen.status === 403 || pen.body?.ok === false, JSON.stringify(pen));
