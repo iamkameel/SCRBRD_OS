@@ -144,7 +144,7 @@ try {
   await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'umpire', $3, $4)`, [M, HIL, coach.name, coach.id]);
   let c = await as("coach@example.invalid");
   ok("his Today asks him, and says why", await says(c.page, "side-adult", /Who looks after the 1XI\?[\s\S]*You are down to umpire\./), await text(tid(c.page, "os-main")));
-  ok("he isn't offered himself, nor a pupil", !new RegExp(`${coach.name}|Bekker`).test(await text(tid(c.page, "side-adult"))));
+  ok("he isn't offered himself, nor a pupil", !new RegExp(`${coach.name}|Bekker`).test((await tid(c.page, "side-adult-name").allInnerTexts()).join()));
   ok("and who the first-aider is, with whom", await says(c.page, "side-adult-aider", /First-aider: T Bekker, with .+\./));
   await floors(c.page, "side-adult", "the question"); await shot(c.page, "2-coach-asked", "side-adult");
   const named = tid(c.page, "side-adult-name").filter({ hasText: two.name });
