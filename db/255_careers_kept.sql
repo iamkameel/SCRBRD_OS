@@ -28,8 +28,8 @@
 -- match's balls: match_log_open is ball_event_live's own question of the match
 -- (db/224), word for word, and the check below refuses if it is not. When that
 -- question is not pinned (ball_log_pinned()), for a pad's credential, and for
--- a log with balls at another school, nothing kept is used and the fold runs
--- under the reader's own row security. A match's start and a season come from
+-- a log with balls at another school, nothing kept is used for a reader under
+-- row security and the fold runs under it. A match's start and a season come from
 -- match under the reader's own row security, as before.
 --
 -- A LATER FILE that changes what a figure is (a function career_fold() reads,
@@ -376,18 +376,21 @@ CREATE OR REPLACE FUNCTION career_kept_answers() RETURNS boolean AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- ── 5 · The lines the caller reads ─────────────────────────────────
+-- What is kept answers the owner always, and so a function that runs as him: he is under no policy, so the pinning and
+-- the pad's narrowing are not about him, and what a ball fires inside a pad's session reads kept rows. It is asked
+-- here, as the caller, and not in career_kept_answers(), which is always the owner.
 CREATE OR REPLACE VIEW career_line WITH (security_invoker = false, security_barrier = true) AS
 SELECT k.*, o.starts_at
   FROM career_kept k
   JOIN career_match c ON c.match_id = k.match_id AND NOT c.stale
   JOIN match_log_open o ON o.match_id = k.match_id
- WHERE (SELECT career_kept_answers())
+ WHERE (SELECT career_kept_answers() OR NOT row_security_active('ball_event'::regclass))
 UNION ALL
 SELECT f.*, m.starts_at
   FROM career_match c
   JOIN match m ON m.id = c.match_id
  CROSS JOIN LATERAL career_fold(c.match_id) f
- WHERE CASE WHEN NOT (SELECT career_kept_answers()) THEN true
+ WHERE CASE WHEN NOT (SELECT career_kept_answers() OR NOT row_security_active('ball_event'::regclass)) THEN true
             WHEN NOT c.stale THEN false
             ELSE c.mixed OR EXISTS (SELECT 1 FROM match_log_open o WHERE o.match_id = c.match_id) END;
 COMMENT ON VIEW career_line IS

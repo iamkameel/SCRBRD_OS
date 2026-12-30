@@ -32020,6 +32020,10 @@ CREATE OR REPLACE FUNCTION _v255_state(p_match uuid) RETURNS text AS $$
   SELECT CASE WHEN c.mixed THEN 'mixed' WHEN c.stale THEN 'stale' ELSE 'kept' END || ' ' || (SELECT count(*) FROM career_kept k WHERE k.match_id = p_match)
     FROM career_match c WHERE c.match_id = p_match
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** His runs in a match, as a function that runs as the owner reads them: what a ball fires inside a pad's session. */
+CREATE OR REPLACE FUNCTION _v255_as_owner(p_match uuid, p_boy uuid) RETURNS bigint AS $$
+  SELECT sum(i.runs) FROM kept_innings i WHERE i.match_id = p_match AND i.player_id = p_boy AND i.bat
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v255_keep() RETURNS integer AS $$ SELECT career_keep(100000) $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** His line as this reader reads it: matches, runs, balls, out, wickets, conceded. */
 CREATE OR REPLACE FUNCTION _v255_line(p_boy uuid) RETURNS text AS $$
@@ -78957,7 +78961,8 @@ $m130$;
   --   (moved)    a boy who changed school, and two records joined.
   --   (who)      a reader of no ball of his reads no figure of his, kept or fresh; nothing kept is anybody's to read.
   --   (aside)    a log with a ball at another school, a pad's credential, and policies that are not the pinned ones:
-  --              nothing kept answers, and the figures are still the reference's.
+  --              nothing kept answers such a reader, and the figures are still the reference's. It answers the owner
+  --              still, whoever is signed in: what a ball fires inside a pad's session folds no match but its own.
   --   (lost)     a mark that cannot be made loses no ball, and is found; one log that cannot be worked out keeps no other waiting.
   --   (rules)    what a figure is worked out by is what the kept rows were worked out by.
   DECLARE
@@ -79062,12 +79067,26 @@ $m130$;
     -- (aside)
     PERFORM _as(_v212_id('ckown'));
     PERFORM _assert(career_kept_answers(), '§234 (aside): nothing kept answers, so none of the above was read from it');
-    PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.pad_match', m::text, true); t := _v255_differs(); v := (NOT career_kept_answers())::text;
-    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.pad_match', '', true);
-    PERFORM _assert(t = '' AND v = 'true', format('§234 (aside): a pad''s credential: %s %s', v, t));
+PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true); t := _v255_differs();
+    v := NOT career_kept_answers() AND EXISTS (SELECT 1 FROM kept_innings) AND NOT EXISTS (SELECT 1 FROM kept_innings y WHERE y.match_id <> m);
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+    PERFORM _assert(t = '' AND v = 'true', format('§234 (aside): a pad''s credential reads its own match, off its balls: %s %s', v, t));
+    BEGIN
+      -- The kept row is made to say a thousand more than the balls do, so each answer says where it came from.
+      PERFORM _v212_do(format('UPDATE career_kept SET runs = runs + 1000 WHERE match_id = %L AND player_id = %L AND bat', m, a));
+      v := 'coach ' || (_v255_state(m) ~ '^kept') || (SELECT sum(y.runs) > 1000 FROM kept_innings y WHERE y.match_id = m AND y.player_id = a) || (_v255_as_owner(m, a) > 1000);
+      PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true);
+      v := v || ', pad ' || (SELECT sum(y.runs) > 1000 FROM kept_innings y WHERE y.match_id = m AND y.player_id = a) || (_v255_as_owner(m, a) > 1000);
+      PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+      PERFORM _v212_do('UPDATE ball_log_pin SET fingerprint = ''v255''');
+      v := v || ', unpinned ' || (SELECT sum(y.runs) > 1000 FROM kept_innings y WHERE y.match_id = m AND y.player_id = a) || (_v255_as_owner(m, a) > 1000);
+      PERFORM _assert(NOT career_kept_answers(), '§234 (aside): kept figures answer under policies nobody pinned');
+      RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
+    EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
+    END;
+    PERFORM _assert(v = 'coach truetruetrue, pad falsetrue, unpinned falsetrue', '§234 (aside): whose answer came from what is kept, the reader''s then the owner''s: ' || v);
     BEGIN
       PERFORM _v212_do('UPDATE ball_log_pin SET fingerprint = ''v255''');
-      PERFORM _assert(NOT career_kept_answers(), '§234 (aside): kept figures answer under policies nobody pinned');
       t := _v255_differs();
       RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
     EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
@@ -79113,7 +79132,8 @@ $m130$;
   -- ┌── db/257 (section 236) ─────────────────────────────────────────
   --   (marks)    one day scored twice, ball by ball, by the functions as they are and as they stood before db/257: the same
   --              marks raised and taken back at the same ball, and the same words to his family, with a ball undone, sent
-  --              twice, sent late, given to the other batter and back, and a six of another day taken away.
+  --              twice, sent late, given to the other batter and back, and a six of another day taken away. And once more
+  --              through a pad's credential.
   --   (rows)     a coach's look-up, the passport and the honours, for each kind of reader and boy, before the match is kept and
   --              after: the rows they were, every column, and nobody given one who was given none.
   --   (words)    a match's class and its sealing, worked out once, say what fixture_class() and milestone_seal_at() say.
@@ -79136,14 +79156,16 @@ $m130$;
     PERFORM _v212_sql(format('SELECT _v255_book(id, %L, %L)::text FROM match WHERE school_id = %L AND starts_at < now() - interval ''25 days''', b, w, sch));
 
     -- (marks)
-    FOR i IN 0 .. 1 LOOP
+    FOR i IN 0 .. 2 LOOP
       BEGIN
+        IF i = 2 THEN PERFORM _as(_v212_id('clscorer')); PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', day::text, true); END IF;
         t := _v212_sql(format('SELECT to_json(_v257_day(%L, %L, %L, %L, %L, %L, %L))', i = 0, old, day, a, b, w, k));
         RAISE EXCEPTION 'undo' USING ERRCODE = 'V2570';
       EXCEPTION WHEN SQLSTATE 'V2570' THEN NULL;
       END;
       IF i = 0 THEN SELECT array_agg(q.x ORDER BY q.nth) INTO was FROM json_array_elements_text(t::json) WITH ORDINALITY q(x, nth);
       ELSE SELECT array_agg(q.x ORDER BY q.nth) INTO got FROM json_array_elements_text(t::json) WITH ORDINALITY q(x, nth); END IF;
+      IF i = 2 THEN PERFORM _assert(got = was, '§236 (marks): through a pad''s credential the marks are others: ' || array_to_string(got, E'\n')); END IF;
     END LOOP;
     FOR i IN 1 .. cardinality(was) LOOP
       PERFORM _assert(got[i] = was[i], format('§236 (marks): step %s was "%s" and is "%s"', i, was[i], got[i]));
