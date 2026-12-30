@@ -881,7 +881,7 @@ try {
   {
     // Two more 1XI fixtures, unscored and with no toss: the coach asks Pro mode for each.
     const fixture = async (opp) => (await dbq(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-                            select school_id, team_code, $2, least(now() + interval '3 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), sport, format, overs, 'scheduled'
+                            select school_id, team_code, $2, least(now() + interval '25 minutes', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), sport, format, overs, 'scheduled'
                               from match where id = $1 returning id`, [MATCH, opp]))[0].id;
     const OPP = "Pro Mode Invitational XI", OPP2 = "Pro Mode Late XI";
     const PRO = await fixture(OPP), PRO2 = await fixture(OPP2);

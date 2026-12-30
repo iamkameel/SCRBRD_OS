@@ -28,6 +28,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -277,6 +278,7 @@ try {
 
   group("After the match he confirms the result, on his phone");
   const st = await token("scorer@example.invalid", "walk-pad");
+  await padOpensOn(M);   // the day comes: a pad opens 30 minutes before its match (db/253)
   const claim = await call(`/api/matches/${M}/session/claim`, st, { device: "walk-pad" });
   const xi = (p, name) => ["01", "02", "03", "04", "05"].slice(0, p === "a" ? 5 : 2).map((n) => ({ id: `${p.repeat(8)}-0000-0000-0000-0000000000${n}`, name: `${name} ${n}` }));
   let n = 0, took = 0;
