@@ -1,4 +1,5 @@
 
+import { roleColor, roleWord } from "../lib/playingRole.js";
 import { useState } from "react";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { fitnessColor, humanDay } from "../lib/format.js";
@@ -175,7 +176,7 @@ function AnalyticsView({ role }) {
               </thead>
               <tbody>
                 {players.map((p,i)=>{
-                  const rCol = p.role==="BAT"?D.sky:p.role==="BOWL"?D.violet:p.role==="ALL"?D.emerald:D.amber;
+                  const rCol = roleColor(p.role);
                   return (
                     <tr key={p.id} style={{borderTop:`1px solid ${D.border}`,background:i%2===0?"transparent":D.surf2+"44"}}>
                       <td style={{padding:"10px 12px"}}>
@@ -187,8 +188,8 @@ function AnalyticsView({ role }) {
                           </div>
                         </div>
                       </td>
-                      <td style={{padding:"10px 12px",textAlign:"center"}}><Badge color={rCol}>{p.role}</Badge></td>
-                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:p.batHand==="L"?D.amber:D.sky}}>{p.batHand}HB</td>
+                      <td style={{padding:"10px 12px",textAlign:"center"}}><Badge color={rCol}>{roleWord(p.role)??"—"}</Badge></td>
+                      <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:p.batHand==="L"?D.amber:D.sky}}>{p.batHand?`${p.batHand}HB`:"—"}</td>
                       <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",fontWeight:500,color:rowRate(p,"avg").held?D.textMuted:D.textPrimary}}>{rowRate(p,"avg").text}</td>
                       <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:rowRate(p,"sr").held?D.textMuted:D.textPrimary}}>{rowRate(p,"sr").text}</td>
                       <td style={{padding:"10px 12px",textAlign:"center",fontFamily:D.mono,fontSize:"12px",color:p.wkts?D.textPrimary:D.textMuted}}>{p.wkts||"—"}</td>

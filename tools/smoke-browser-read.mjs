@@ -40,7 +40,7 @@ import { bookCard, writeBookInnings } from "./book-innings.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
 import { boyPanel, destByWord, destLocator, openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
-import { pickFixtureSide } from "./walk-fixture.mjs";
+import { pickFixtureSide, pickGround } from "./walk-fixture.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4326);
@@ -1697,7 +1697,12 @@ try {
     // row should show its "done" mark, not just some of them.
     const checklistText = await c.page.locator('[data-testid="fixture-checklist"]').innerText().catch(() => "");
     const checkMarks = (checklistText.match(/✓/g) || []).length;
-    ok("the checklist marks every requirement done once the form is complete", checkMarks === 3);
+    ok("...the ground is the one thing left: nothing was chosen for her", checkMarks === 3 && await c.page.locator('[data-testid="fixture-ground"]').inputValue() === "");
+    await click(c.page, /Arrange Fixture/, 4000);
+    ok("...pressed without it, the button says what is missing", /Still to choose: the ground\./.test(await c.page.locator('[data-testid="fixture-refused"]').innerText().catch(() => "")));
+    ok("\"Not known yet\" is a choice of its own", await pickGround(c.page));
+    ok("the checklist marks every requirement done once the form is complete",
+       ((await c.page.locator('[data-testid="fixture-checklist"]').innerText().catch(() => "")).match(/✓/g) || []).length === 4);
 
     ok("he arranges it", await click(c.page, /Arrange Fixture/, 4000));
     await afterReads(c.page, 1500);
@@ -2034,15 +2039,16 @@ try {
     ok("...and becomes his name the moment it is typed, as his row will say it",
        (await preview.innerText()).includes("Sipho Zulu"));
 
-    // Bowling fields are for a bowler or an allrounder — hidden for the
-    // batter this form defaults to, so a keeper is never asked for an arm he
-    // does not bowl with.
-    ok("no bowling arm is offered to a batter", await c.page.locator('[role="radiogroup"][aria-label="Bowling arm"]').count() === 0);
+    // Nothing is chosen for him, and both are asked of every boy.
+    ok("no batting hand is chosen for him", await c.page.locator('[role="radiogroup"][aria-label="Bats"] [aria-checked="true"]').count() === 0);
+    ok("...nor a bowling arm, asked of a batter too",
+       await c.page.locator('[role="radiogroup"][aria-label="Bowls with"]').count() === 1
+       && await c.page.locator('[role="radiogroup"][aria-label="Bowls with"] [aria-checked="true"]').count() === 0);
+    ok("...pace or spin waits for an arm", await c.page.locator('[role="radiogroup"][aria-label="Pace, medium or spin"]').count() === 0);
+    ok("...and his row will say the hand is not known", (await preview.innerText()).includes("Batter, hand not known yet"));
     await modal.locator("select").nth(2).selectOption("bowler");   // selects, in DOM order: Squad No, Team, Role
-    await c.page.waitForTimeout(200);
-    ok("...and appears the moment the role says bowler", await c.page.locator('[role="radiogroup"][aria-label="Bowling arm"]').count() === 1);
-    await c.page.locator('[role="radiogroup"][aria-label="Bowling arm"] button', { hasText: "Left" }).click({ timeout: 4000 });
-    await c.page.locator('[role="radiogroup"][aria-label="Bowling pace or spin"] button', { hasText: "Spin" }).click({ timeout: 4000 });
+    await c.page.locator('[role="radiogroup"][aria-label="Bowls with"] button', { hasText: "Left arm" }).click({ timeout: 4000 });
+    await c.page.locator('[role="radiogroup"][aria-label="Pace, medium or spin"] button', { hasText: "Spin" }).click({ timeout: 4000 });
     await c.page.waitForTimeout(200);
     ok("the preview reflects an arm independent of his batting hand, in words (slice 20)",
        (await preview.innerText()).includes("Left-arm spin"));
@@ -2079,8 +2085,8 @@ try {
     const p = await (await fetch(`${API}/api/read/players`, { headers: { authorization: `Bearer ${tok}` } }))
       .json().then((j) => j.rows.find((r) => r.full_name === "Sipho Zulu"));
     ok("he is really on the roster", !!p);
-    ok("...with the arm and pace/spin captured as independent facts, not folded into one style string",
-       p?.batting_style === "R" && p?.bowling_arm === "L" && p?.bowling_style === "S");
+    ok("...with the arm and spin as independent facts, and no hand nobody chose",
+       p?.batting_style === null && p?.bowling_arm === "L" && p?.bowling_style === "S");
     ok("no console errors", c.errors.length === 0);
     await c.ctx.close();
   }
@@ -2179,6 +2185,60 @@ try {
     if (await hil.count()) await hil.click({ timeout: 4000 });
     await page.locator(`[data-testid="join-kind-${kind}"]`).click({ timeout: 4000 });
   };
+
+  // What every match must know: a boy's hand is put right later, on a phone, by whoever manages his profile.
+  group("The office puts a boy's hand and arm right, on her phone (390, then 320 light)");
+  {
+    const SHOTS = process.env.BROWSER_READ_SHOTS;
+    const tok = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "sarah@example.invalid", deviceId: "browser-read" }) })).json()).token;
+    const him = async () => (await (await fetch(`${API}/api/read/players`, { headers: { authorization: `Bearer ${tok}` } })).json())
+      .rows.find((r) => r.full_name === "Themba Smoke Mokoena");
+    ok("his hand and arm are not known", (await him())?.batting_style === null && (await him())?.bowling_arm === null);
+    for (const [at, opts, hand] of /** @type {[string, any, string][]} */ ([
+      ["390-dark", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: "dark" }, "Left"],
+      ["320-light", { viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true, colorScheme: "light" }, "Right"]])) {
+      const c = await open(opts);
+      await signIn(c.page, /Registrar|School Admin|registrar@example\.invalid/);
+      const tid = (id) => c.page.locator(`[data-testid="${id}"]`);
+      await nav(c.page, "Squad"); await afterReads(c.page, 1000);
+      if (SHOTS) {
+        await tid("squad-add").click({ timeout: 6000 });
+        await tid("add-player-hand").scrollIntoViewIfNeeded();
+        await c.page.screenshot({ path: `${SHOTS}/add-boy-${at}.png` });
+        await c.page.keyboard.press("Escape");
+      }
+      await c.page.locator("button", { hasText: "Themba Smoke Mokoena" }).first().click({ timeout: 6000 });
+      await c.page.locator('[data-testid="player-edit-profile"]').first().click({ timeout: 6000 });
+      await tid("edit-hand-bats").waitFor({ timeout: 8000 });
+      await tid("edit-hand-bats").getByRole("radio", { name: hand }).click({ timeout: 4000 });
+      await tid("edit-hand-bowls").getByRole("radio", { name: "Right arm" }).click({ timeout: 4000 });
+      await tid("edit-hand-bowls").getByRole("radio", { name: "Spin" }).click({ timeout: 4000 });
+      const f = await floors(c.page);
+      ok(`at ${at}: nothing under 12px, nothing tapped under 44px`, f.small.length === 0 && f.tiny.length === 0, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
+      if (SHOTS) { await tid("edit-style").scrollIntoViewIfNeeded(); await c.page.screenshot({ path: `${SHOTS}/edit-hand-${at}.png` }); }
+      await tid("edit-style-save").click({ timeout: 4000 });
+      await tid("edit-style").getByRole("status").waitFor({ timeout: 8000 }).catch(() => {});
+      const p = await him();
+      ok(`at ${at}: saved, and on his record`, p?.batting_style === hand[0] && p?.bowling_arm === "R" && p?.bowling_style === "S", JSON.stringify([p?.batting_style, p?.bowling_arm, p?.bowling_style]));
+      ok(`at ${at}: no console errors`, c.errors.length === 0, c.errors.join(" | "));
+      await c.ctx.close();
+      if (SHOTS) {
+        const d = await open(opts);
+        await signIn(d.page, /sarah@example\.invalid|Director/);
+        await nav(d.page, "Matches"); await afterReads(d.page, 1000);
+        await d.page.locator("button", { hasText: /Arrange a fixture/ }).first().click({ timeout: 6000 });
+        const ground = d.page.locator('[data-testid="fixture-ground"]');
+        await ground.waitFor({ timeout: 8000 });
+        await d.page.locator('[data-testid="fixture-submit"]').click({ timeout: 4000 });
+        await d.page.locator('[data-testid="fixture-refused"]').scrollIntoViewIfNeeded();
+        await d.page.screenshot({ path: `${SHOTS}/fixture-missing-${at}.png` });
+        await ground.scrollIntoViewIfNeeded();
+        await d.page.screenshot({ path: `${SHOTS}/fixture-ground-${at}.png` });
+        await d.ctx.close();
+      }
+    }
+  }
 
   group("The sign-in screen has one door: no role-tile sign-up");
   {

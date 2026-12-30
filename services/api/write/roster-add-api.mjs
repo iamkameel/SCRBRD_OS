@@ -168,5 +168,45 @@ export function rosterAddRoutes({ pool, secret, numbers }) {
         res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error"), ...(e.others ? { others: e.others } : {}) });
       }
     },
+
+    // POST /api/players/:id/style { battingStyle?, bowlingArm?, bowlingStyle? }
+    //
+    // Putting a hand or an arm right after he was added. A key that is sent is
+    // written (null or "" is "not known"); a key left out is left alone. THE
+    // ROUTE WRITES THOSE THREE COLUMNS AND NOTHING ELSE. Who may is
+    // player_update's answer (db/09, player.profile.manage, as add above): an
+    // empty result is the refusal.
+    style: async (req, res) => {
+      try {
+        const b = req.body || {};
+        const sent = ["battingStyle", "bowlingArm", "bowlingStyle"].filter((k) => b[k] !== undefined);
+        if (!sent.length) throw err("nothing_to_change");
+        const battingStyle = oneOf(b.battingStyle, HAND, "batting_style_invalid");
+        const bowlingArm = oneOf(b.bowlingArm, HAND, "bowling_arm_invalid");
+        const bowlingStyle = oneOf(b.bowlingStyle, PACE, "bowling_style_invalid");
+        if (!UUID.test(String(req.params.id))) throw err("not_permitted", 403);
+        const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
+          // A support session looks; it does not put a child's record right.
+          const { rows: [s] } = await client.query(`select app_support_access_id() is not null as under`);
+          if (s?.under) throw err("not_under_support", 403);
+          const { rows } = await client.query(
+            `update player
+                set batting_style = case when $2::boolean then $3 else batting_style end,
+                    bowling_arm   = case when $4::boolean then $5 else bowling_arm end,
+                    bowling_style = case when $6::boolean then $7 else bowling_style end
+              where id = $1
+             returning id, batting_style, bowling_arm, bowling_style`,
+            [req.params.id, sent.includes("battingStyle"), battingStyle, sent.includes("bowlingArm"), bowlingArm,
+             sent.includes("bowlingStyle"), bowlingStyle]);
+          if (!rows.length) throw err("not_permitted", 403);
+          const r = rows[0];
+          return { playerId: r.id, battingStyle: r.batting_style, bowlingArm: r.bowling_arm, bowlingStyle: r.bowling_style };
+        });
+        res.json(out);
+      } catch (/** @type {any} */ e) {
+        const status = e.code === "42501" ? 403 : (e.status || 500);
+        res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      }
+    },
   };
 }
