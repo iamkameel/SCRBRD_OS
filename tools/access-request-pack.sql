@@ -2,7 +2,7 @@
 -- (docs/pilot/ACCESS_REQUEST_RUNBOOK.md section 6). Read only. Run by SCRBRD at the school's written ask;
 -- the school notes the read in the request's entry.
 -- Put in the child's id, the asker's account id ('' if he or she has no account), and the id of the
--- school that was asked. Needs db/254 on the database it is run on.
+-- school that was asked. Needs db/261 on the database it is run on.
 -- `held`: the lines about his date of birth the information officer holds back, by the code each carries in
 -- the draft: '{a1b2c3d4.2}', or '{a1b2c3d4.2,a1b2c3d4.4}'. Such a line is left out; a code that is none of
 -- his stops the run.
@@ -43,6 +43,9 @@ select x.* from ask, lateral (
       case l.taken_off_how when 'family' then 'taken off: the family said no' when 'left' then 'he could not do it' when 'moved' then 'the match moved' when 'school' then 'taken off by the school' when 'safeguarding' then 'taken off by the school' end)
     from match_first_aider l join match m on m.id = l.match_id where l.person_id in (select id from app_user where player_id = boy)
   union all select 'first-aid certificate', c.issued_on, concat_ws(', ', c.reference, 'runs out ' || c.expires_on, 'seen by the school ' || c.seen_at::date) from pupil_first_aid_certificate c where c.player_id = boy
+  -- db/261: how he bats and bowls, who said so (never a name) and when.
+  union all select 'how he bats and bowls', c.at::date, concat_ws(', ', case c.what when 'bat' then 'bats' when 'arm' then 'bowling arm' else 'bowls' end, coalesce(c.became, 'not known'),
+      'said by ' || case c.by_kind when 'self' then 'the pupil' when 'family' then case when c.by_id::text = asker then 'you' else 'a guardian' end else 'the school' end) from player_hand_change c where c.player_id = boy
   union all select 'Corrections to his date of birth', c.on_day, c.code || ' ' || c.line from born_corrections_pack(boy, school, held) c
   union all select 'name or ID corrected', c.at::date, 'ID number, ' || c.how from player_id_number_change c where c.player_id = boy
   -- db/232: never the number, which nobody reads: its kind, its country, its first six, who gave it, and each use.

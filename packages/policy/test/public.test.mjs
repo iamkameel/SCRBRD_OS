@@ -474,6 +474,8 @@ const HAND_WRITTEN_SINCE_47 = {
   contact_check: {},
   // db/254: a pupil's first-aid certificate is never public as a whole (N4).
   pupil_first_aid_certificate: {},
+  // db/261: who said how a boy bats and bowls, and when, is never public as a whole (N4).
+  player_hand_change: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
   // db/226: that a boy came off hurt in a match, when, and how it ended, is never public as a whole (N2).

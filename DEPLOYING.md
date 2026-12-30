@@ -6540,6 +6540,26 @@ In this order:
 3. **The web app.**
 <!-- ── end db/260 ── -->
 
+<!-- ── db/261: a player says how he bats and bowls ── -->
+#### A player says how he bats and bowls (db/261)
+
+`db/261_own_hand.sql`. Not pasted yet. A player says for himself which hand he bats with, what he bowls and with which arm (Kameel, 30 Dec
+2026). Where he has no sign-in of his own, a parent whose link to him is live says it; the day he has one, it is his.
+
+- **db/256 is unused.** There is no such file, and nothing is missing.
+- It moves three columns of `player` and no other. Nobody else is given anything: the office, the director of sport and the sports
+  administrator put it right as they do now, and a coach still can't.
+- **Who said it, and when, is kept from now on,** in one new closed table (`player_hand_change`), whoever changed it: a change by the
+  school was kept nowhere until now. "I don't bowl" is kept there too, so he isn't asked again.
+- It adds one table, one trigger on `player` and six functions, and changes nothing that is there. Its proof is db/99 §240.
+
+In this order:
+
+1. **Paste it after db/260, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 261. Not before the paste: it reads a function this adds.
+3. **The web app**, which asks him on My profile.
+<!-- ── end db/261 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

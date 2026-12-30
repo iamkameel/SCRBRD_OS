@@ -674,6 +674,7 @@ const SUITES = [
   ["register-api", "services/api/write/register-api.test.mjs"],
   // Correcting a player's name: the rule, and full_name the only column written.
   ["roster-rename", "services/api/write/roster-rename.test.mjs"],
+  ["own-hand", "services/api/write/own-hand-api.test.mjs"],
   // Correcting an adult's name (db/203): the name rule and the route.
   ["account-rename", "services/api/write/account-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],

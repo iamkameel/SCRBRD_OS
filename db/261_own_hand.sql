@@ -8,8 +8,10 @@
 -- WHO. The boy himself, on his own live sign-in; or, where he has none, a
 -- parent on a live, verified link to him. The day he has a sign-in of his own
 -- the parent is refused, and told why. Nobody else, by this door: never under a
--- pad's credential, a support hour or a platform role. His coach goes on
--- putting it right as before (player_update, POST /api/players/:id/style).
+-- pad's credential, a support hour or a platform role. Whoever holds
+-- player.profile.manage (the office, the director of sport, the sports
+-- administrator; NOT a coach) goes on putting it right as before (player_update,
+-- POST /api/players/:id/style). No role is given anything here.
 -- A boy the caller may not touch answers as one that is not there.
 --
 -- WHAT. batting_style, bowling_arm and bowling_style of `player`, one answer at
@@ -17,7 +19,7 @@
 -- where that has moved since, nothing is written and he is shown what it is now.
 --
 --   + player_hand_change       who moved which of the three, when, from what to
---                              what. A coach's change was kept nowhere; from now
+--                              what. A change by the school was kept nowhere; from now
 --                              on it is here too, by a trigger. Closed: read by
 --                              player_hand() alone, and never by anybody's name.
 --                              "I don't bowl" is kept here, as an answer: the
@@ -65,7 +67,7 @@ CREATE INDEX IF NOT EXISTS player_hand_change_boy ON player_hand_change (player_
 ALTER TABLE player_hand_change ENABLE ROW LEVEL SECURITY;
 COMMENT ON TABLE player_hand_change IS 'db/261: who said how a boy bats and bowls, and when. Closed: player_hand() alone reads it.';
 
-/** A change by anybody's door but his own (his coach's, the office's, an import's) is kept too. */
+/** A change by anybody's door but his own (the office's, the director's, an import's) is kept too. */
 CREATE OR REPLACE FUNCTION player_hand_record() RETURNS trigger AS $$
 DECLARE v_me uuid := app_user_id(); v_kind text;
 BEGIN
@@ -133,7 +135,7 @@ $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 /**
  * How he bats ('R', 'L'), what he bowls ('F', 'M', 'S', or 'none' where that is his answer) and with which arm; who set
  * each ('you', 'him', 'parent', 'coach', 'school'; NULL where it was there before db/261) and when; and whether this
- * reader may say. To whoever may say it, the parent who may not, and the staff who may put it right. To nobody else a row.
+ * reader may say. To whoever may say it, the parent who may not, the staff who may put it right and those who pick his side. To nobody else a row.
  */
 CREATE OR REPLACE FUNCTION player_hand(p_player uuid)
 RETURNS TABLE (bat text, bowl text, arm text, bat_by text, bat_at timestamptz, bowl_by text, bowl_at timestamptz, may boolean, why_not text) AS $$
@@ -149,7 +151,9 @@ BEGIN
     LEFT JOIN LATERAL (SELECT * FROM (SELECT player_hand_who(c.by_id, c.by_kind) AS who, c.at, c.became FROM player_hand_change c WHERE c.player_id = p.id AND c.what = 'bat' ORDER BY c.id DESC LIMIT 1) z WHERE z.became IS NOT NULL) b ON true
     LEFT JOIN LATERAL (SELECT * FROM (SELECT player_hand_who(c.by_id, c.by_kind) AS who, c.at FROM player_hand_change c WHERE c.player_id = p.id AND c.what <> 'bat' ORDER BY c.id DESC LIMIT 1) z
                         WHERE p.bowling_style IS NOT NULL OR p.bowling_arm IS NOT NULL OR l.became = 'none') w ON true
-   WHERE p.id = p_player AND (v_as IS NOT NULL OR app_can('player.profile.manage', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid));
+   WHERE p.id = p_player AND (v_as IS NOT NULL OR (NOT app_reader_is_pupil()
+          AND (app_can('player.profile.manage', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)
+               OR app_can('team.select', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid))));
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- ── 4 · One answer ─────────────────────────────────────────────────

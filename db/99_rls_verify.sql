@@ -32351,6 +32351,27 @@ BEGIN
 END $$ LANGUAGE plpgsql;
 -- └── db/260 (section 237) helper ──────────────────────────────────────────
 
+-- ┌── db/261 (section 240) helpers ─────────────────────────────────────────
+/** What somebody answers when he says it, having seen what stands (or `p_seen`): the door's one word. */
+CREATE OR REPLACE FUNCTION _v261_say(p_tag text, p_boy uuid, p_what text, p_to text, p_seen jsonb DEFAULT NULL) RETURNS text AS $$
+DECLARE v jsonb := coalesce(p_seen, _v212_sql(format('SELECT jsonb_build_object(''bat'', p.batting_style, ''arm'', p.bowling_arm, ''bowl'', p.bowling_style) FROM player p WHERE p.id = %L', p_boy))::jsonb);
+BEGIN PERFORM _as(_v212_id(p_tag)); RETURN player_hand_say(p_boy, p_what, p_to, v); END $$ LANGUAGE plpgsql;
+/** The three facts as the table has them: bat, arm, bowling. */
+CREATE OR REPLACE FUNCTION _v261_is(p_boy uuid) RETURNS text AS $$
+  SELECT _v212_sql(format('SELECT concat_ws('' '', coalesce(batting_style, ''-''), coalesce(bowling_arm, ''-''), coalesce(bowling_style, ''-'')) FROM player WHERE id = %L', p_boy))
+$$ LANGUAGE sql;
+/** What a person is told of him: each fact and who set it; may he say; or why not. */
+CREATE OR REPLACE FUNCTION _v261_told(p_tag text, p_boy uuid) RETURNS text AS $$
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  RETURN coalesce((SELECT concat_ws(' ', coalesce(h.bat, '-') || ':' || coalesce(h.bat_by, '-'), coalesce(h.arm, '-') || coalesce(h.bowl, '-') || ':' || coalesce(h.bowl_by, '-'), h.may, h.why_not) FROM player_hand(p_boy) h), 'nothing');
+END $$ LANGUAGE plpgsql;
+/** Everything on his row but the three. */
+CREATE OR REPLACE FUNCTION _v261_rest(p_boy uuid) RETURNS text AS $$
+  SELECT _v212_sql(format('SELECT (to_jsonb(p) - ''batting_style'' - ''bowling_arm'' - ''bowling_style'')::text FROM player p WHERE id = %L', p_boy))
+$$ LANGUAGE sql;
+-- └── db/261 (section 240) helpers ─────────────────────────────────────────
+
 -- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
 /** Everything a person may do at a school: each capability, for each of two sides, for nobody in particular and for each boy named. */
 CREATE OR REPLACE FUNCTION _v251_can(p_tag text, p_school uuid, p_boys uuid[]) RETURNS text AS $$
@@ -80070,6 +80091,152 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/260 (section 239) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§240 A player says how he bats and bowls (db/261)');
+  --   (three)    his three facts move and no other column of his row; an answer that is none is refused
+  --   (self)     he says it; a team-mate, a boy of his name, one whose link was ended or whose own yes does not stand, and a
+  --              boy who has left are answered as if he were not there, as are a coach, another boy's mother and nobody
+  --   (family)   a parent on a live, verified link says it for a boy with no sign-in; the day he has one she is refused, in one
+  --              word that says why; and a paused, pending, rejected, unagreed, ended, not yet begun or enquirer's link is no link
+  --   (never)    under a pad's credential, a support hour or a platform role, though it is his own mother
+  --   (there)    a boy the caller may not touch answers the word an id nobody has answers
+  --   (who)      who set it and when, told to him, his mother, his coach and the office, by no name; the school's change is told too, and a coach
+  --              without player.profile.manage still makes none; nobody else is told
+  --   (seen)     an answer to what is no longer so writes nothing; the same answer twice is done, and kept once
+  --   (none)     "I don't bowl" is kept as an answer, and gone when the school writes a style
+  --   (stale)    the kinds of bowling and the bowling limits read what he says at once, as they do the school's
+  --   (rights)   the application may call two functions and read no row of who said what; anon may call none
+  -- ┌── db/261 (section 240) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; far uuid; a uuid; small uuid; mate uuid; twin uuid; gone uuid; cut uuid; nosign uuid; day uuid; r record; t text; was text; nobody constant uuid := '00000000-0000-0000-0000-0000000000ff';
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V261 Home', 'v212-oh'), (gen_random_uuid(), 'V261 Away', 'v212-oha')$q$);
+    sch := _v212_school('oh'); far := _v212_school('oha');
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, squad_no, born, created_at)
+      SELECT CASE WHEN o THEN %2$L::uuid ELSE %1$L::uuid END, '1XI', 'V261 ' || n, 'allrounder', 7, sa_today() - d, now() - interval '3 years'
+        FROM (VALUES ('Boy', 7000, false), ('Boy', 7000, true), ('Small', 4000, false), ('Mate', 7000, false), ('Gone', 7000, false), ('Cut', 7000, false), ('Nosign', 4000, false)) z(n, d, o)$q$, sch, far));
+    a := _v212_sql(format('SELECT id FROM player WHERE full_name = ''V261 Boy'' AND school_id = %L', sch))::uuid; twin := _v212_sql(format('SELECT id FROM player WHERE full_name = ''V261 Boy'' AND school_id = %L', far))::uuid;
+    small := _v212_sql('SELECT id FROM player WHERE full_name = ''V261 Small'''); mate := _v212_sql('SELECT id FROM player WHERE full_name = ''V261 Mate'''); gone := _v212_sql('SELECT id FROM player WHERE full_name = ''V261 Gone''');
+    cut := _v212_sql('SELECT id FROM player WHERE full_name = ''V261 Cut'''); nosign := _v212_sql('SELECT id FROM player WHERE full_name = ''V261 Nosign''');
+    PERFORM _v235_staff('ohoff', 'schooladmin', sch, NULL), _v235_staff('ohcoach', 'coach', sch, '1XI'), _v235_staff('ohboth', 'coach', sch, '1XI'), _v235_staff('ohboth', 'directorofsport', sch, NULL), _v235_staff('ohother', 'coach', sch, 'U15A'), _v235_staff('ohfar', 'coach', far, '1XI'), _v235_staff('ohscorer', 'scorer', sch, NULL);
+    FOR r IN SELECT * FROM (VALUES ('ohboy', a, sch), ('ohtwin', twin, far), ('ohmate', mate, sch), ('ohgone', gone, sch), ('ohcut', cut, sch), ('ohnosign', nosign, sch)) z(tag, boy, s) LOOP
+      PERFORM _v235_staff(r.tag, 'player', r.s, '1XI'), _v235_staff(r.tag, 'selfaccess', r.s, NULL);
+      PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', r.boy, _v212_id(r.tag)));
+    END LOOP;
+    PERFORM _v235_staff(x, 'guardian', sch, NULL) FROM unnest(ARRAY['ohmum', 'ohdad', 'ohmum2', 'ohpaused', 'ohplat', 'ohsupport']) x;
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from) SELECT r.id, z.boy, CASE r.role WHEN ''guardian'' THEN ''parent'' ELSE ''self'' END, ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), sa_today() - 30 FROM role_assignment r JOIN (VALUES (%L::uuid, %L::uuid), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L), (%L, %L)) z(who, boy) ON z.who = r.person_id WHERE r.role IN (''guardian'', ''selfaccess'')',
+      _v212_id('ohoff'), _v212_id('ohboy'), a, _v212_id('ohtwin'), twin, _v212_id('ohmate'), mate, _v212_id('ohgone'), gone, _v212_id('ohcut'), cut, _v212_id('ohnosign'), nosign,
+      _v212_id('ohmum'), small, _v212_id('ohdad'), small, _v212_id('ohmum2'), a, _v212_id('ohpaused'), small, _v212_id('ohplat'), small, _v212_id('ohsupport'), small));
+
+    PERFORM _v212_do(format('DELETE FROM pupil_signin_consent WHERE player_id IN (%L, %L)', small, nosign));   -- the fixtures' yes, where this section runs alone
+
+    -- (three)
+    was := _v261_rest(a);
+    PERFORM _assert(_v261_say('ohboy', a, 'bat', 'L') = 'done' AND _v261_say('ohboy', a, 'bowl', 'S') = 'done' AND _v261_say('ohboy', a, 'arm', 'R') = 'done' AND _v261_is(a) = 'L R S', '§240 (three): he said left, spin, right arm, and it is ' || _v261_is(a));
+    FOR r IN SELECT * FROM (VALUES ('bat', 'RHB'), ('bat', NULL), ('bat', 'none'), ('arm', 'S'), ('bowl', 'X'), ('team_code', 'U19A'), ('full_name', 'L'), (NULL, 'L')) z(what, val) LOOP
+      PERFORM _assert(_v261_say('ohboy', a, r.what, r.val) = 'bad_answer', format('§240 (three): %s %s is taken', r.what, r.val));
+    END LOOP;
+    PERFORM _assert(_v261_is(a) = 'L R S' AND _v261_rest(a) = was, '§240 (three): something else on his row moved');
+
+    -- (self), and (there): the same word an id nobody has is answered
+    PERFORM _assert(_v261_say('ohboy', nobody, 'bat', 'R', '{}') = 'not_found', '§240 (there): an id nobody has');
+    PERFORM _v212_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, sa_today() - 1, ''finished'', %L)', gone, sch, _v212_id('ohoff')));
+    PERFORM _v212_do(format('UPDATE assignment_subject SET verification_state = ''revoked'', valid_until = sa_today() WHERE player_id = %L', cut));
+    FOR r IN SELECT * FROM (VALUES ('ohmate', a), ('ohtwin', a), ('ohboy', twin), ('ohboy', mate), ('ohgone', gone), ('ohcut', cut), ('ohnosign', nosign), ('ohcoach', a), ('ohother', a), ('ohoff', a), ('ohscorer', a), ('ohmum', a), ('ohmum', mate), ('ohmum2', small)) z(who, boy) LOOP
+      t := _v261_is(r.boy);
+      PERFORM _assert(_v261_say(r.who, r.boy, 'bat', 'R', '{"bat": "L"}') = 'not_found' AND _v261_is(r.boy) = t, format('§240 (self): %s says it for %s', r.who, r.boy));
+      PERFORM _assert(_v261_told(r.who, r.boy) = CASE WHEN r.who IN ('ohcoach', 'ohoff') THEN 'L:him RS:him f' ELSE 'nothing' END, format('§240 (there): %s is told %s of %s', r.who, _v261_told(r.who, r.boy), r.boy));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(player_hand_say(a, 'bat', 'R', '{"bat": "L"}') = 'not_found' AND NOT EXISTS (SELECT 1 FROM player_hand(a)), '§240 (self): nobody signed in says it');
+    PERFORM _v212_do(format('UPDATE app_user SET active = false WHERE id = %L', _v212_id('ohboy')));
+    PERFORM _assert(_v261_say('ohboy', a, 'bat', 'R') = 'not_found', '§240 (self): an account switched off says it');
+    PERFORM _v212_do(format('UPDATE app_user SET active = true WHERE id = %L', _v212_id('ohboy')));
+
+    -- (family)
+    was := _v261_rest(small);
+    PERFORM _assert(_v261_say('ohmum', small, 'bat', 'R') = 'done' AND _v261_say('ohmum', small, 'bowl', 'F') = 'done' AND _v261_say('ohmum', small, 'arm', 'L') = 'done' AND _v261_is(small) = 'R L F' AND _v261_rest(small) = was, '§240 (family): his mother can''t say it for him: ' || _v261_is(small));
+    PERFORM _assert(_v261_say('ohmum2', a, 'bat', 'R') = 'own_sign_in' AND _v261_is(a) = 'L R S' AND _v261_told('ohmum2', a) = 'L:him RS:him f own_sign_in', '§240 (family): he has a sign-in, and his mother is told ' || _v261_told('ohmum2', a));
+    FOR r IN SELECT * FROM (VALUES ('verification_state = ''pending'''), ('verification_state = ''rejected'''), ('verification_state = ''revoked'''), ('consent_state = ''pending'', consent_at = NULL, consent_version = NULL'), ('valid_until = sa_today()'), ('valid_from = sa_today() + 1'), ('relationship = ''enquiry''')) z(put) LOOP
+      BEGIN
+        PERFORM _v212_do(format('UPDATE assignment_subject g SET %s FROM role_assignment q WHERE q.id = g.assignment_id AND q.person_id = %L', r.put, _v212_id('ohdad')));
+        t := _v261_say('ohdad', small, 'bat', 'L') || ' ' || _v261_told('ohdad', small);
+        RAISE EXCEPTION USING ERRCODE = 'V2610';
+      EXCEPTION WHEN SQLSTATE 'V2610' THEN NULL; END;
+      PERFORM _assert(t = 'not_found nothing', format('§240 (family): a link with %s is answered %s', r.put, t));
+    END LOOP;
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) VALUES (%L, ''1XI'', ''V261 Day'', now(), ''T20'', 20, ''live'')', sch)); day := _v212_sql('SELECT id FROM match WHERE opponent = ''V261 Day''');
+    PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (%L, %L, ''scorer'', ''V212 Ohpaused'', %L)', day, sch, _v212_id('ohpaused')));
+    PERFORM _v212_do(format('INSERT INTO duty_suspension (duty_id, assignment_id, school_id, suspended_by, reason) SELECT o.id, q.id, %L, %L, ''V261 a conversation first'' FROM match_official o, role_assignment q WHERE o.match_id = %L AND q.person_id = %L', sch, _v212_id('ohoff'), day, _v212_id('ohpaused')));
+    PERFORM _assert(_v261_say('ohpaused', small, 'bat', 'L') = 'not_found' AND _v261_told('ohpaused', small) = 'nothing', '§240 (family): a paused parent says it');
+    -- the day he has one
+    PERFORM _v235_staff('ohsmall', 'player', sch, '1XI');
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', small, _v212_id('ohsmall')));
+    PERFORM _v212_do(format('DELETE FROM pupil_signin_consent WHERE player_id = %L', small));
+    PERFORM _assert(_v261_say('ohmum', small, 'bat', 'L') = 'done', '§240 (family): an account he can''t open yet stops his mother');
+    PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, link_id, terms_version, school_id) SELECT %1$L, ''yes'', ''guardian'', %2$L, g.id, ''popia-2026-01'', %3$L FROM assignment_subject g JOIN role_assignment q ON q.id = g.assignment_id WHERE q.person_id = %2$L', small, _v212_id('ohmum'), sch));
+    PERFORM _assert(_v261_say('ohmum', small, 'bat', 'R') = 'own_sign_in' AND _v261_is(small) = 'L L F' AND _v261_say('ohsmall', small, 'bat', 'R') = 'done', '§240 (family): the day he has a sign-in it is not his to say');
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = NULL, active = false WHERE id = %L', _v212_id('ohsmall')));
+
+    -- (never)
+    PERFORM _as(_v212_id('ohmum')); PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', day::text, true);
+    PERFORM _assert(player_hand_say(small, 'bat', 'L', '{"bat": "R"}') = 'not_found' AND NOT EXISTS (SELECT 1 FROM player_hand(small)), '§240 (never): a pad''s credential says it');
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+    PERFORM _assert(_v261_told('ohplat', small) LIKE '% t' AND _v261_told('ohsupport', small) LIKE '% t', '§240 (never): the two were no parents to begin with');
+    PERFORM _v212_role('ohplat', 'platformadmin', NULL);
+    PERFORM _v212_do(format('WITH q AS (INSERT INTO role_assignment (person_id, role, school_id, active, valid_from, expires_at) VALUES (%1$L, ''directorofsport'', %2$L, true, sa_today(), now() + interval ''1 hour'') RETURNING id) INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) SELECT %1$L, %2$L, ''directorofsport'', ''V261 an hour of support for the verifier'', q.id, now() + interval ''1 hour'' FROM q', _v212_id('ohsupport'), sch));
+    PERFORM _assert(_v261_say('ohplat', small, 'bat', 'L') = 'not_found' AND _v261_say('ohsupport', small, 'bat', 'L') = 'not_found' AND _v261_is(small) = 'R L F', '§240 (never): a platform role or a support hour says it');
+
+    -- (who)
+    PERFORM _assert(_v261_told('ohboy', a) = 'L:you RS:you t' AND _v261_told('ohmum', small) = 'R:him LF:you t' AND _v261_told('ohdad', small) = 'R:him LF:parent t', '§240 (who): ' || _v261_told('ohboy', a) || ', ' || _v261_told('ohmum', small) || ', ' || _v261_told('ohdad', small));
+    PERFORM _as(_v212_id('ohcoach'));
+    UPDATE player SET batting_style = 'R' WHERE id = a;
+    PERFORM _assert(_v261_is(a) = 'L R S', '§240 (who): a coach who holds no player.profile.manage moved it');
+    PERFORM _as(_v212_id('ohboth'));
+    UPDATE player SET batting_style = 'R' WHERE id = a;
+    PERFORM _assert(_v261_told('ohboy', a) = 'R:coach RS:you t' AND _v261_told('ohboth', a) = 'R:you RS:him f' AND _v261_told('ohcoach', a) = 'R:coach RS:him f' AND _v261_told('ohmum2', a) = 'R:coach RS:him f own_sign_in', '§240 (who): his coach put it right, and he is told ' || _v261_told('ohboy', a));
+    PERFORM _as(_v212_id('ohoff'));
+    UPDATE player SET bowling_arm = 'L' WHERE id = a;
+    PERFORM _assert(_v261_told('ohboy', a) = 'R:coach LS:school t', '§240 (who): the office put it right, and he is told ' || _v261_told('ohboy', a));
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(concat_ws('' '', c.what, coalesce(c.was, ''-''), coalesce(c.became, ''-''), c.by_kind), '', '' ORDER BY c.id) FROM player_hand_change c WHERE c.player_id = %L AND c.at > now() - interval ''1 hour''', a))
+      = 'bat - L self, bowl - S self, arm - R self, bat L R coach, arm R L school', '§240 (who): what is kept');
+
+    -- (seen)
+    PERFORM _assert(_v261_say('ohboy', a, 'bat', 'L', '{"bat": null}') = 'moved' AND _v261_say('ohboy', a, 'arm', 'R', '{}') = 'moved' AND _v261_say('ohboy', a, 'bowl', 'none', '{"bowl": "S", "arm": "R"}') = 'moved' AND _v261_say('ohboy', a, 'bat', 'L', NULL::jsonb) = 'done',
+      '§240 (seen): an answer to what he no longer sees is written, or one to what he does is not');
+    PERFORM _assert(_v261_say('ohboy', a, 'bat', 'L') = 'done' AND _v212_sql(format('SELECT count(*) FROM player_hand_change c WHERE c.player_id = %L AND c.what = ''bat''', a)) = '3' AND _v261_is(a) = 'L L S', '§240 (seen): the same answer twice is kept twice');
+
+    -- (none)
+    PERFORM _assert(_v261_say('ohboy', a, 'bowl', 'none') = 'done' AND _v261_is(a) = 'L - -' AND _v261_told('ohboy', a) = 'L:you -none:you t', '§240 (none): he doesn''t bowl, and is told ' || _v261_told('ohboy', a));
+    PERFORM _assert(_v261_say('ohboy', a, 'bowl', 'F', '{"bowl": null}') = 'moved' AND _v261_say('ohboy', a, 'bowl', 'none', '{"bowl": "none"}') = 'done', '§240 (none): it is not an answer that stands');
+    PERFORM _as(_v212_id('ohboth'));
+    UPDATE player SET bowling_style = 'M' WHERE id = a;
+    PERFORM _assert(_v261_told('ohboy', a) = 'L:you -M:coach t', '§240 (none): his coach has him bowling, and he is told ' || _v261_told('ohboy', a));
+    PERFORM _as(_v212_id('ohboth'));
+    UPDATE player SET bowling_style = NULL WHERE id = a;
+    PERFORM _assert(_v261_told('ohboy', a) = 'L:you --:- t', '§240 (none): not known again, and he is told ' || _v261_told('ohboy', a));
+
+    -- (stale)
+    t := '';
+    FOR r IN SELECT * FROM (VALUES ('M'), ('S')) z(k) LOOP
+      PERFORM _v261_say('ohboy', a, 'bowl', r.k);
+      PERFORM set_config('app.user_id', '', true);
+      t := t || r.k || _v212_sql(format('SELECT count(*) FROM bowling_directive_for(%L, sa_today()) x WHERE x.pace', a)) || ' ';
+    END LOOP;
+    PERFORM _assert(t = 'M1 S0 ', '§240 (stale): the bowling limits read ' || t);
+    PERFORM _assert((SELECT p.prosrc ~ 'w\.bowling_style' FROM pg_proc p WHERE p.oid = 'kinds_of_bowling(uuid,uuid[])'::regprocedure) AND NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_name IN ('career_kept', 'career_match') AND c.column_name ~ 'style|arm|hand'),
+      '§240 (stale): a kept figure holds a bowler''s style');
+
+    -- (rights)
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'player_hand_change', 'SELECT') AND NOT has_table_privilege('scrbrd_app', 'player_hand_change', 'INSERT') AND (SELECT q.relrowsecurity FROM pg_class q WHERE q.oid = 'player_hand_change'::regclass)
+      AND NOT EXISTS (SELECT 1 FROM pg_policy q WHERE q.polrelid = 'player_hand_change'::regclass), '§240 (rights): who said what is anybody''s to read');
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^(own_hand|player_hand)' AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE');
+    PERFORM _assert(t = 'player_hand player_hand_say', '§240 (rights): the application may call ' || t);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, pg_roles g WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^(own_hand|player_hand)' AND g.rolname IN ('anon', 'authenticated') AND has_function_privilege(g.oid, p.oid, 'EXECUTE')), '§240 (rights): anon may call one');
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/261 (section 240) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
