@@ -30199,7 +30199,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'born_followups:ce5b3f7b983ee66965e62841257d8b0e born_item_settle:c225de0b173f409a4accb32dc59b9e15 born_link_reopen:1da9a47a4de50ab92f0af2913cd34b4c
       born_links_to_review:f20a252c74253f60611ace30e5048df2 player_born_correct_preview:728c99e705a3232c8e3709f49e80a807'),
     ('named', 'pupil_claim_office() asks for the office, and it is about one waiting claim.',
-     'pupil_claim_not_him:5159e472f41b705ebcdadf89e24f0fad pupil_claim_recognise:913bc36a1c976acf35a0768b6d8ce9c9'),
+     'pupil_claim_not_him:5159e472f41b705ebcdadf89e24f0fad pupil_claim_recognise:a6f0d0af88120f12ea2aefcdfae97254'),
     ('named', 'match_award_holds() asks: it reads links only so that nobody honours his own child.',
      'match_award:542c2846df5089269461ac9dc318db6b'),
     ('named', 'passport_union_reader_at() asks: it lists the boys whose family said yes to that union.',
@@ -30254,7 +30254,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Asked by the server about somebody who is not signed in: whether her standing allowed it.',
      'app_may_assign_at_for:61111ccdc3ccd117f303baa15b0c520f app_may_grant_at_for:af454400bd6230ada2944c4f9d802b38
       family_may_link_for:891e9bc83d487fa0c3651b2fd47f8140 register_role_over_ceiling:6ebf15674cd72be450bce1ec6b3cd8b1
-      role_request_grant_as:3ae7b4adadc727e3e25f4d7164d1322c team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
+      role_request_grant_as:192552b98ef4e69b848c6cf54c402b9c team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
       team_invite_may_for:c899cd02e54d467620be5f7170d83b40 team_invite_office_for:f74a857aa6720c5fd0d0a3809ba97350
       scorebook_school_grant:499eccf2698ba3230efbf965887d0f4f'),
     ('internal', 'Whether a note''s author still coaches there, and whether a parent can read what he shares: yes or no (db/208).',
@@ -30285,12 +30285,18 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
      'hurt_off_carers:3c900ba525b60c018667757e68382944 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'Who is asked about somebody waiting to be let in (db/238, db/248): it reads which role may grant which, and asks the first who may.',
-     'ask_waiting:1e8fe276311d0f5a6569467dc1e486cd'),
+     'ask_waiting:1988eb55a66371791c2b8c6e8f907011'),
     ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
     ('internal', 'Whether an adult may not be first-aider for a match, yes or no, for four doors that say who asks; and the sending of what a tap or the DSO''s page tells (db/239). Neither answers a caller.',
      'first_aider_barred:fc0980a96e270236ddcc9d3583db554f first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
+    ('named', 'A parent who works at the school, for the second person (db/252): each asks guardian_links_signer(), which asks app_can(''guardian.link.manage'') or safeguarding_reader(), before it answers or writes anything.',
+     'guardian_link_second_say:3e02d222fae8c076eeeb2263c435a216 guardian_links_second:d3e6d38868d29d67b5aa65b877cd27a1'),
+    ('itself', 'Her own answer to an account that says it is her child (db/252): it asks for the reader''s own link to him first.',
+     'pupil_claim_family_not_him:6aa7d7936fe926162233530b2df42f7c'),
+    ('internal', 'Who is the second person for a parent who works at the school, whether a link waits for one, the question SCRBRD asks, the links an officer who stops an adult is shown after safeguarding_stop_card() has asked who she is, and which of a parent''s own children''s pages have opened (db/252). None answers a caller.',
+     'ask_link_second:2f7beb45c9549a01a47553efb261e0c9 guardian_link_seconds:489987037d2c6383d2d871741f8f6536 guardian_link_waits:ee9cd37a9bd30e1886ab3f3660a2c75a guardian_links_by_hand:379319af4c8a80aa0f465afc2c88b8b3 pupil_pages_opened:8aa68183dc4dcbb303d3c7b804ce0fa0'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
@@ -30304,10 +30310,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_live_link:a56a07876fbcf0f1388513186b608ae8 lift_self_accounts:5cb09cd35828cfb8c2dd4da72e66e4e4
       person_pupil_of_age:c3592f7289e27bfb898ec7be6edc8c93 player_assignment_disagreements:d229bd5302e7cd656fa6e0bb565dd5f9
       player_own_accounts:ccfc9f97449056c93c835e7704e82860 potm_is_the_boy:02ec806e8da84e1762c1d5aadd3e3531
-      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:a402f3a9960ab0d4e1e0f847a6a1454c
+      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:0ee4763a9d91f1be92e1ffbdc56cc4e6
       pupil_signin_child_account:00798ea618e82fe239e326a058f6567e pupil_signin_is_pupils:a83da6862e6fa71bfea7b7c9fb23af6c
       pupil_signin_my_link:47f6cee3dbf99f16985def32edbd5ab4 pupil_signin_open:6f27ebfc8b2d601c26d1b2ce5ac0b49f
-      pupil_signin_yes_stands:a26141d5bf0b20275ff35d590608e084 recognition_self_players:a4f9c4c349b736e143c3d669111e088b')
+      pupil_signin_yes_stands:ac5d7ca686eed9532fe8e0eed5059fad recognition_self_players:a4f9c4c349b736e143c3d669111e088b')
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION _v211_plain(p text) RETURNS text AS $$
@@ -71718,7 +71724,10 @@ $m130$;
     PERFORM _as((z->>'office')::uuid);
     PERFORM guardian_link_establish((z->>'head')::uuid, BOY, 'parent');
     PERFORM _another_made_it(BOY);
-    PERFORM guardian_link_verify((z->>'head')::uuid, BOY, NULL, NULL);
+    SELECT v.reason INTO why FROM guardian_link_verify((z->>'head')::uuid, BOY, NULL, NULL) v;
+    PERFORM _assert(why = 'second_person_needed', format('§188 (head): the office verified the principal''s own link: %s', why));
+    PERFORM _as((z->>'dso')::uuid);   -- db/252: he works there, so the safeguarding officer is the second person
+    PERFORM guardian_link_second_say(_v216_link((z->>'head')::uuid, BOY), true);
     PERFORM _assert(_v210_sent(z, LINKED, 'V210 Head was %') = 'aunt dad dos mum', format('§188 (head): of the principal''s own link, sent to "%s"', _v210_sent(z, LINKED, 'V210 Head was %')));
 
     -- (code)
