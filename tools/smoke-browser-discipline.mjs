@@ -200,8 +200,8 @@ try {
     ok("the demo's profiles screen opens", await nav(d.page, "profiles"));
     await d.page.locator('[data-testid^="roster-player-"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 1200);
-    ok("a demo school administrator is drawn the tab (the gate is by capability)", await conductTab(d.page).count() === 1);
-    await conductTab(d.page).first().click({ timeout: 6000 }).catch(() => {});
+    ok("a demo school administrator is drawn the tab (the gate is by capability)", await tid(d.page, "profile-tab-conduct").count() === 1);
+    await tid(d.page, "profile-tab-conduct").first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 800);
     ok("...which says to sign in", await tid(d.page, "conduct-signed-out").count() === 1);
     ok("...and invents no matter", await d.page.locator('[data-testid^="conduct-matter-"]').count() === 0);

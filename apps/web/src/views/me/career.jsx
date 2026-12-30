@@ -207,14 +207,14 @@ function InFull({ career, seasons, bowls }) {
 }
 
 /** A boy who has not played on SCRBRD yet: what this page becomes, in words. Never a wall of dashes. */
-function NewBoy({ self, first }) {
+function NewBoy({ self, first, played = false }) {
   const it = [["bat", "Every innings", self ? "Your score, the balls you faced and how you were out, from your first match on." : `${first}'s score, the balls he faced and how he was out, from his first match on.`],
     ["target", "Every spell", self ? "Your overs, your runs and your wickets." : "His overs, his runs and his wickets."],
     ["award", "Firsts and honours", self ? "Your first cap, your first wicket, your first fifty." : "His first cap, his first wicket, his first fifty."]];
   return (
     <Card weight="lead" testid="profile-new">
-      <h2 style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>{self ? "Your career starts with your first match" : `${first}'s career starts with his first match`}</h2>
-      <Line>As soon as a scorer puts {self ? "you" : "him"} in a match, it is kept here, for as long as {self ? "you play" : "he plays"}.</Line>
+      <h2 style={{ ...T.role.title.md, color: T.content.primary, margin: 0 }}>{played ? (self ? "Your figures start with your first innings or over" : `${first}'s figures start with his first innings or over`) : self ? "Your career starts with your first match" : `${first}'s career starts with his first match`}</h2>
+      <Line>{played ? `${self ? "You have" : "He has"} been on the team sheet. ` : ""}As soon as a scorer puts {self ? "you" : "him"} in {played ? "to bat or bowl" : "a match"}, it is kept here, for as long as {self ? "you play" : "he plays"}.</Line>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.md }}>
         {it.map(([icon, head, words]) => (
           <li key={head} style={{ display: "grid", gridTemplateColumns: "24px minmax(0, 1fr)", gap: T.space.md }}>
@@ -338,7 +338,8 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       value={r.wickets ?? 0} max={Math.max(1, ...(bowl ?? []).map((b) => b.wickets ?? 0))} kind="bowl" onOpen={open(r)}/>
   );
   const best = bestWithBall(bowl ?? []), tops = bat?.length ? topScores(bat, live) : null;
-  const parts = /** @type {[string, string, string, import("react").ReactNode][]} */ (fresh ? [] : [
+  const honoursPart = /** @type {[string, string, string, import("react").ReactNode]} */ (["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first} bat={bat ?? []} bowl={bowl ?? []} against={(r) => (byId.has(r.matchId) ? against(r) : "")}/>]);
+  const parts = /** @type {[string, string, string, import("react").ReactNode][]} */ (fresh ? (honoured.rows.length ? [honoursPart] : []) : [
     ["seasons", "Seasons", "Season by season", (
       <>
         <Card testid="profile-seasons">
@@ -371,7 +372,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
     ...(blocked || !((bat?.length ?? 0) + (bowl?.length ?? 0)) ? [] : [["schools", "Schools", "Against each school", <AgainstSchools key="s" bat={bat ?? []} bowl={bowl ?? []} opens={opens} self={self}
       opponent={(r) => (byId.has(r.matchId) ? opponentOf(byId.get(r.matchId), { school: boy.school, team: boy.team }) : null)}
       row={(k) => (k === "bat" ? batRow(Math.max(1, ...(bat ?? []).map((r) => r.runs))) : bowlRow("schools-bowl-row"))}/>]]),
-    ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first} bat={bat ?? []} bowl={bowl ?? []} against={(r) => (byId.has(r.matchId) ? against(r) : "")}/>],
+    honoursPart,
     ["out", "How out", `How ${self ? "you get" : "he gets"} out${withBall ? `, and how ${self ? "you get" : "he gets"} wickets` : ""}`, (
       <Suspense fallback={<Shape what="how out" tall={120}/>}>
         <DismissalMethodCard title={self ? "How you're out" : "How he's out"} testId="passport-how-out" color={T.sport.batting} live={breakdown} playerId={boy.id} side="batting" emptyMessage={self ? "You have not been out yet." : "He has not been out yet."}/>
@@ -392,7 +393,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
       {now}
-      {fresh ? <NewBoy self={self} first={first}/> : blocked ? null
+      {fresh ? <NewBoy self={self} first={first} played={(career?.matches ?? 0) > 0}/> : blocked ? null
         : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} coming={waiting(shots)} hand={boy.batHand} opens={opens} self={self} against={against} open={open}
           seasons={seasons} matches={fieldRead.rows} unread={answered(fieldRead) || waiting(fieldRead) ? null : <Card testid="story-hands-unread"><NoneOr read={fieldRead} what={`${his} matches in the field`} none="" onRetry={again} testid="story-hands-none"/></Card>}
           parts={turns}/>

@@ -734,8 +734,8 @@ try {
     ok("the 1XI coach signs in", await signIn(c.page, /coach@example\.invalid|Coach/));
     ok("...and opens Whitfield's profile", await profile(c.page, WHITFIELD, "Full colours"));
     const cw = await chips(c.page);
-    ok("the coach's card has his colours and no withdrawn honour (D3)", cw.some((x) => x.id === "recognition-honour")
-       && !cw.some((x) => x.id === "recognition-withdrawn" || /withdrawn/.test(x.text)), JSON.stringify(cw));
+    ok("the coach's card has his colours and no withdrawn honour (D3)", cw.some((x) => x.id === "passport-honour" && /Full colours/.test(x.text))
+       && !cw.some((x) => x.id === "passport-honour-withdrawn" || /withdrawn/.test(x.text)), JSON.stringify(cw));
     ok("no console errors on the coach's session", c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close().catch(() => {});
   }

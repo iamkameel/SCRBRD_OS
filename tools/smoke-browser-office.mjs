@@ -173,7 +173,7 @@ try {
     // What the dock leaves out is in the header's Menu, which lists all her homes: Logistics and Family among them.
     await tap(dm.page, "header-account", 400);
     const sheet = (await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getAttribute("data-testid")))).filter((x) => !x?.startsWith("menu-open-"));
-    ok("...and in the Menu: Raise a concern, her seven homes, Settings, Sign out", sheet.join() === "nav-safeguarding,nav-dashboard,nav-matches,nav-squad,nav-logistics,nav-staff,nav-children,nav-family,nav-settings,header-signout", sheet.join());
+    ok("...and in the Menu: My profile, Raise a concern, her seven homes, Settings, Sign out", sheet.join() === "menu-me,nav-safeguarding,nav-dashboard,nav-matches,nav-squad,nav-logistics,nav-staff,nav-children,nav-family,nav-settings,header-signout", sheet.join());
     const tall = await dm.page.$$eval('[data-testid="header-account-menu"] [role="menuitem"]', (els) => els.map((e) => e.getBoundingClientRect().height));
     ok("...each 44px to tap", tall.length >= sheet.length && tall.every((hgt) => hgt >= 44), tall.join());
     await tap(dm.page, "nav-logistics", 1500);
@@ -281,8 +281,8 @@ try {
     // The Menu holds Settings and Sign out, for her as for everybody (Kameel, 26 Dec 2026).
     await tap(s.page, "header-account", 400);
     const menuNow = (await inner(s.page, "header-account-menu")).replace(/\s+/g, " ").trim();
-    ok("the Menu says who she is, then Raise a concern, her four homes, light or dark, Settings and Sign out",
-       /Parent of 1 Raise a concern Home Matches Notices Family Light or dark .*Same as my phone Settings Sign out$/i.test(menuNow), menuNow);
+    ok("the Menu says who she is, then My profile, Raise a concern, her four homes, light or dark, Settings and Sign out",
+       /Parent of 1 My profile Raise a concern Home Matches Notices Family Light or dark .*Same as my phone Settings Sign out$/i.test(menuNow), menuNow);
     await tap(s.page, "nav-settings", 2500);
     const read = asked.slice(before).filter((u) => /\/api\/read\/(users|staff|coaches|dob_gaps|sign_in_claims)\b/.test(u));
     ok("the Menu opens her own Settings", await pageNow(s.page) === "settings" && await tid(s.page, "own-settings").count() === 1);

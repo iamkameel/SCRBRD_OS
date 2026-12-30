@@ -182,7 +182,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
         </Suspense>
       );
     }
-    const tabs = ["journey","overview","career","form","vs opponents","development"];
+    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsConduct(role)?["conduct"]:[])];
 
     return (
       <div style={{flex:1,minWidth:0,display:"grid",gridTemplateColumns:desk?"320px minmax(0,1fr)":"minmax(0,1fr)",gap:"16px",alignItems:"start"}}>
@@ -446,6 +446,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
               )}
             </div>
           )}
+
+          {tab==="conduct"&&readsConduct(role)&&<ConductTab player={p} role={role}/>}
 
           {/* DEVELOPMENT TAB */}
           {tab==="development"&&(
