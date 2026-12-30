@@ -25,6 +25,7 @@
  */
 import { kindOf } from "./matchDay.js";
 import { humanWhen } from "./format.js";
+import { saDate } from "./saTime.js";
 
 /** @type {readonly { value: string, label: string }[]} */
 export const VEHICLE_KINDS = Object.freeze([
@@ -180,6 +181,18 @@ export function returnOpen(trip, now) {
   if (!trip.departedAt || trip.state === "cancelled") return false;
   const left = new Date(trip.departedAt).getTime();
   return now <= Math.max(left, trip.returnAt ? new Date(trip.returnAt).getTime() : left + 12 * 3600e3) + 6 * 3600e3;
+}
+
+/**
+ * Was due to leave yesterday, nobody said it left, and it may still be out: before it was due back, or twelve
+ * hours from leaving where no time was given. It stays on the driver's Today past midnight, so he can still say
+ * "We've left" (trip_mark() asks no date). Who may read the trip is unchanged.
+ * @param {{ departAt?: string | null, departedAt?: string | null, returnAt?: string | null, state?: string }} trip @param {number} now
+ */
+export function stillToLeave(trip, now) {
+  if (trip.state !== "scheduled" || trip.departedAt || !trip.departAt) return false;
+  if (saDate(trip.departAt) !== saDate(new Date(now - 24 * 3600e3).toISOString())) return false;
+  return now < (trip.returnAt ? new Date(trip.returnAt).getTime() : new Date(trip.departAt).getTime() + 12 * 3600e3);
 }
 
 /**

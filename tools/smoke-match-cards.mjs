@@ -25,6 +25,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { retireMatches } from "./retire-match.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { cardInnings } from "../services/api/write/match-cards.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const PORT = port(8962);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -78,7 +79,7 @@ try {
   const [two] = await q(`insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High', now() - interval '2 days', 'cricket', 'T20', 20, 'complete') returning id`, [HIL, WES]);
   const [live] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-    values ($1, 'U16A', 'Match Cards Live XI', now() - interval '30 minutes', 'cricket', 'T20', 20, 'live') returning id`, [HIL]);
+    values ($1, 'U16A', 'Match Cards Live XI', ${sqlAgo("30 minutes")}, 'cricket', 'T20', 20, 'live') returning id`, [HIL]);
   made.push(two.id, live.id);
   const ownerId = (await q(`select id from app_user where lower(email) = 'owner@example.invalid'`))[0].id;
   // The rows carry no match id (db/167 keeps only the children's): each read starts from none of the key's, so

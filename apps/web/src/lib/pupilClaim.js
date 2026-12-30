@@ -79,6 +79,8 @@ export const CLAIM_WORDS = Object.freeze({
   ask_your_school_office: "This account cannot send a pupil's claim. Ask your school office.",
   already_recognised: "Your school already knows this is you.",
   already_answered: "The school has already answered. Ask the school office.",
+  // db/249: the school has a parent start it.
+  a_parent_starts: "At this school a parent starts this. Ask your parent to sign up on SCRBRD and type your name. Nothing you typed was kept.",
   not_signed_in: "You were signed out. Sign in again to send it.",
   missing_token: "You were signed out. Sign in again to send it.",
   token_expired: "You were signed out. Sign in again to send it.",

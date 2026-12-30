@@ -56,7 +56,7 @@ import { retireMatches } from "./retire-match.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { seasonInHand } from "@scrbrd/policy/teams";
-import { hoursAgoThisSeason } from "./walk-fixture.mjs";
+import { hoursAgoThisSeason, msAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4371);
 const API_PORT = port(8911);
@@ -468,7 +468,7 @@ try {
     let order = await s.page.locator('[data-testid="family-home-body"] > *').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
     ok("nothing live: the next fixture leads, under his name", order[1] === "next-fixture" && !order.includes("live-card"), order.join());
     await s.ctx.close();
-    await match({ status: "live", startsAt: at(-1), opponent: "Slice Four Live XI" });
+    await match({ status: "live", startsAt: new Date(msAgo(3600e3)).toISOString(), opponent: "Slice Four Live XI" });
     const t = await open();
     await signIn(t.page, "parent@example.invalid");
     await tid(t.page, "live-card").first().waitFor({ timeout: 12000 }).catch(() => {});

@@ -1593,6 +1593,11 @@ async function signupWalk(theme) {
     await page.locator('[data-testid="join-kind-parent"]').click({ timeout: 4000 }).catch(() => {});
     ok("the parent's form and the request it sent are on the screen", await page.locator('[data-testid="join-form-parent"]').count() === 1 && await page.locator('[data-testid="request-pending"]').count() === 1);
     await check(page, "signupnoschool", '[data-testid="pending-requests"]');
+    // The umpire's (db/248), ticked.
+    await page.locator('[data-testid="join-kind-umpire"]').click({ timeout: 4000 }).catch(() => {});
+    await page.locator('[data-testid="join-umpire-adult"]').check({ timeout: 4000 }).catch(() => {});
+    ok("the umpire's form is on the screen, and ready to send", await page.locator('[data-testid="join-form-umpire"]').count() === 1 && await page.locator('[data-testid="join-send"]').isEnabled().catch(() => false));
+    await check(page, "signupumpire", '[data-testid="join-school"]');
     await ctx.close();
 
     // Me, as a coach.

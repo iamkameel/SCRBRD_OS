@@ -94,6 +94,17 @@ try {
   ok("who phoned, and the number he typed", made?.phone_number === "033 555 0142" && made?.phoned_by === own && made?.kind === "school" && made?.born_confirm_only === true, JSON.stringify(made));
   ok("broadcast, scouting and the lift club off, nothing public", (await q(`select feature_enabled('broadcast', $1, null) or feature_enabled('scouting', $1, null) or feature_enabled('lift_club', $1, null) or public_school_listed($1) as on`, [made.id]))[0].on === false);
 
+  // db/248: whoever asked hears back: one added, one declined, each once, and the one he was put in charge of says so.
+  const told = await q(`select n.title, n.body, s.name as school from notification n left join school s on s.id = n.school_id where n.recipient_id = $1 order by n.published_at, n.title`, [asker]);
+  const heard = (/** @type {RegExp} */ re) => told.filter((/** @type {any} */ n) => re.test(n.body)).length;
+  ok("the person who asked is told of the one added, by its own name, once", told.some((/** @type {any} */ n) => n.title === "Your school is on SCRBRD" && n.school === "Northfield Boys' High" && /You asked for Northfield Boys' High, and it's here\. Find it under Join a school/.test(n.body)) && heard(/Northfield/) === 1, JSON.stringify(told));
+  ok("...and of the one declined, never by whom", heard(/could not add Verify Nowhere this time/) === 1 && !told.some((/** @type {any} */ n) => /Dana|Fourie|Zanele/.test(n.body)));
+  ok("...and that he is in the office of the one that named him", heard(/it's here, with you in its office/) === 1, JSON.stringify(told));
+  await job("asker", "signs in, and reads it in Notices", async (page) => {
+    await tid(page, "topbar-alerts").first().click({ timeout: 8000 });
+    await shows("Notices", /Your school is on SCRBRD/);
+  });
+
   group("Its first office person");
   await job("first", "signs in with the code, and is led through the first evening", async (page) => {
     ok("first: Today is hers, at an empty school", await until(async () => /List your staff.*Bring in your pupils.*Make your teams.*Add your first fixture/s.test(await text(page))), await text(page));

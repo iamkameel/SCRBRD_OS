@@ -8,6 +8,7 @@ import { confirmerWord, confirmerWords, onStep, whoIsAsked } from "../lib/second
 import { clockWords, confirmsOthers, dayOf, inThrees, isOwner, oneByOne, passWithCode, passWithPhone, saidOf, setUpPhone, step } from "../lib/phoneStep.js";
 import { StepAsk, CodeForm, StepButton, StepSaid, stepField } from "../ui/stepAsk.jsx";
 import { SECOND_STEP_EXEMPT } from "@scrbrd/policy/roles";
+import { OwnerSecret } from "./phoneFirst.jsx";
 
 const P = () => ({ margin: 0, fontFamily: D.body, fontSize: "14px", lineHeight: 1.55, color: D.textPrimary });
 const SMALL = () => ({ ...P(), fontSize: "12px", color: D.textSecondary });
@@ -90,8 +91,9 @@ export function YourPhone({ onSignOut }) {
         {state === "asking" && !said && <p role="status" style={SMALL()}>Asking the server…</p>}
         {state === "none" && <>
           <p style={P()}>You use the same fingerprint, face or PIN that unlocks your phone. SCRBRD never sees it. A touch opens children's private records for 15 minutes.</p>
-          <p style={P()}>At the end you are shown six numbers. {owner ? "Another owner confirms them on a call, or you type your own secret on the Platform page." : roles.length > 1 ? "Read them out when you are rung." : `Read them out when ${confirmer} rings you.`}</p>
+          <p style={P()}>At the end you are shown six numbers. {owner ? "Another owner confirms them on a call, or you type your phone's secret from paper, here." : roles.length > 1 ? "Read them out when you are rung." : `Read them out when ${confirmer} rings you.`}</p>
           {roles.length > 1 && <Roles roles={roles}/>}
+          {owner && <p style={{ ...P(), fontWeight: 700 }}>Have the paper with your phone's secret beside you before you start, and do it in one sitting. If you sign out, refresh or close SCRBRD before the end, you start again.</p>}
           <span><StepButton first busy={busy === "set-up"} testId="phone-set-up" onClick={setUp}>Set up this phone</StepButton></span>
           <p style={SMALL()}>On an office computer, choose its own fingerprint, face or PIN, or choose a phone and scan the square with it.</p>
         </>}
@@ -109,6 +111,7 @@ export function YourPhone({ onSignOut }) {
             <Roles roles={roles}/>
             {waits.length > 0 && <p style={SMALL()}>Six numbers are good for one role. Show new digits for each call.</p>}
           </> : <p style={P()} data-testid="phone-who">{waitsWords(roles[0])}</p>}
+          {owner && state === "waiting" && <OwnerSecret onDone={read}/>}
           <div style={ROW}>
             <StepButton first={!shown} busy={busy === "digits"} testId="phone-new-digits" onClick={does("digits", async () => { setShown(await touched("digits")); })}>Show new digits</StepButton>
             <StepButton testId="phone-check" onClick={read}>Has it been confirmed?</StepButton>
@@ -131,7 +134,7 @@ export function YourPhone({ onSignOut }) {
 const cap = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Whose call one role waits for. @param {import("../lib/secondStep.js").StepRole | undefined} r */
-const waitsWords = (r) => r && isOwner([r]) ? "Another owner confirms it. If there is none, type your secret on the Platform page." : (!r || confirmerWord(r.confirmer) ? `Waiting for ${confirmerWord(r?.confirmer) ?? "whoever confirms you"} to ring you and confirm it.`
+const waitsWords = (r) => r && isOwner([r]) ? "Another owner confirms it. If there is none, type your phone's secret from paper." : (!r || confirmerWord(r.confirmer) ? `Waiting for ${confirmerWord(r?.confirmer) ?? "whoever confirms you"} to ring you and confirm it.`
   : "Nobody can confirm it today. Tell SCRBRD's owner.");
 /** One line for each role the step asks: which, where, and confirmed or whose call it waits for. @param {{ roles: import("../lib/secondStep.js").StepRole[] }} p */
 const Roles = ({ roles }) => (

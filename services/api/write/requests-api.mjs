@@ -26,6 +26,7 @@ import { bornOf, familyClaim } from "./family-register-api.mjs";
 import { readIdentityNumber } from "@scrbrd/policy/identity-number";
 /** @import { IdentityKeeper } from "./identity-number-api.mjs" */
 import { inviteTag } from "./team-invite-api.mjs";
+import { PUPIL_FILES, starts } from "./pupil-files.mjs";
 import { NO_CODE_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs):
@@ -162,8 +163,9 @@ export function requestRoutes({ pool, secret, numbers }) {
   };
 
   return {
-    // GET /api/schools — id and name, for choosing one.
-    schools: handle(async () => ({ rows: (await pool.query(`select * from public_schools()`)).rows })),
+    // GET /api/schools — id and name, for choosing one; and `parentStarts` where a pupil under 18 may not send his own request (db/249).
+    schools: handle(async () => ({ rows: (await pool.query(`select s.id, s.name, feature_enabled($1, s.id, null) as own from public_schools() s`, [PUPIL_FILES])).rows
+      .map((r) => ({ id: r.id, name: r.name, ...starts(r.own !== true) })) })),
 
     // POST /api/requests { role, schoolId, teamCode?, playerId?, note?, born?, idNumber?, idKind?, idCountry?, invite? } — a signed-in person asks for another role
     //

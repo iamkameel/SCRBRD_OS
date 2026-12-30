@@ -80,6 +80,7 @@ import { NEVER_ON_THE_COCKPIT } from "../apps/web/src/lib/cockpitNever.js";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { pickTab, tabIds } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
+import { sqlAgo, msAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4380);
 const API_PORT = port(8980);
@@ -322,8 +323,8 @@ try {
   const mk = async (status, startsAt) => (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
      values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, 'cricket', 'T20', 20, $4) returning id`, [HIL, WES, startsAt, status]))[0].id;
-  const FIELD = await mk("live", new Date(Date.now() - 3 * 3600e3).toISOString());
-  const BAT = await mk("live", new Date(Date.now() - 2 * 3600e3).toISOString());
+  const FIELD = await mk("live", new Date(msAgo(3 * 3600e3)).toISOString());
+  const BAT = await mk("live", new Date(msAgo(2 * 3600e3) + 1000).toISOString());
   for (const m of [FIELD, BAT]) {
     await fixConditions(q, m);
     await q(`insert into match_squad (match_id, player_id, side, batting_no) values
@@ -1228,7 +1229,7 @@ try {
     // log with no innings_start) these are the coach's last three.
     const FIN = (await q(
       `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', now() - interval '10 minutes', 'cricket', 'T20', 2, 'live') returning id`, [HIL, WES]))[0].id;
+       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', ${sqlAgo("10 minutes")}, 'cricket', 'T20', 2, 'live') returning id`, [HIL, WES]))[0].id;
     const { inningsStart, inningsEnd, batters, bowler, ball, voidEvent, BALL_TYPE } = await import("@scrbrd/scoring");
     const hil = ["whitfield", "bekker", "naidoo", "seven"].map((k) => ({ id: ids[k], name: names[k] }));
     const opp = ["Opp Alpha", "Opp Bravo", "Opp Charlie"].map((n) => ({ id: n, name: n }));

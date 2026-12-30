@@ -268,6 +268,16 @@ export const FEATURES = {
     kind: "feature", label: "Family list links at once",
     reads: [],
   },
+  // db/249: may a pupil under 18 tell his school who he is, and ask for his
+  // own sign-in? ON by default. Off, a parent starts it instead: POST
+  // /api/pupil/claim refuses and keeps nothing, and his screen shows a code for
+  // his parent to scan. Asked for the school he names
+  // (services/api/write/pupil-claim-api.mjs). Owns no read: a request already
+  // with an office stays there, and the office still answers it.
+  pupil_files_himself: {
+    kind: "feature", label: "Pupils ask for their own sign-in",
+    reads: [],
+  },
 };
 
 /**

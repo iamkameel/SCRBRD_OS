@@ -30,7 +30,10 @@
  *                                           ownSignIn: { pupil, open } }  (db/169: state 'closed' when a
  *                                           no closed his page again)
  *   POST /api/pupil/claim { schoolId, name, year?, born?, invite? }   { ok: true, invite } or { error } (db/174: `born` tries
- *                                         the family list; db/196: `invite`, a team link's token, tags the claim)
+ *                                         the family list; db/196: `invite`, a team link's token, tags the claim).
+ *                                         `a_parent_starts` where the school's switch for it is off (db/249): asked
+ *                                         first, so nothing he typed is written. Every answer
+ *                                         takes CLAIM_MS, so its time says nothing of what was matched.
  *   POST /api/pupil/remove                his own account, now (only an account that is nothing but a claim);
  *                                         an account kept for a safeguarding concern answers not_a_claim,
  *                                         the same as any other account (re-review S3(a): whoever holds his
@@ -47,6 +50,7 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { safeErr } from "../log-safe.mjs";
 import { bornOf } from "./family-register-api.mjs";
 import { inviteTagClaim } from "./team-invite-api.mjs";
+import { parentStarts } from "./pupil-files.mjs";
 /** @import { RouteDeps, Handler } from "../api-types.mjs" */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,7 +74,12 @@ export const PUPIL_CLAIM_STATUS = Object.freeze({
   player_required: 422,
   not_a_claim: 409,
   not_recognised: 409,
+  // db/249: the school's switch for a pupil's own request is off.
+  a_parent_starts: 403,
 });
+
+/** How long his request takes to be answered, whatever was found: well over the slowest of them. */
+export const CLAIM_MS = 700;
 
 /** A my_pupil_state() row, as his screen reads it. @param {any} r */
 export const pupilState = (r) => (r ? {
@@ -102,8 +111,8 @@ export const officeClaim = (r) => ({
   knownAt: r.known_at ? new Date(r.known_at).toISOString() : null,
 });
 
-/** @param {RouteDeps} deps @returns {Record<string, Handler>} */
-export function pupilClaimRoutes({ pool, secret }) {
+/** @param {RouteDeps & { claimMs?: number }} deps @returns {Record<string, Handler>} */
+export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
   const err = (/** @type {string} */ code, /** @type {number} */ status) => Object.assign(new Error(code), { code, status });
   /** @param {(client: any, req: any) => Promise<unknown>} fn @returns {Handler} */
   const handle = (fn) => async (req, res) => {
@@ -116,6 +125,19 @@ export function pupilClaimRoutes({ pool, secret }) {
       console.error("pupil claim →", safeErr(e));
       res.status(500).json({ error: "error" });
     }
+  };
+  /**
+   * The same time for every answer: a name on the school's list, one that is
+   * not, an address the office listed. Held after the transaction, never in it.
+   * @param {Handler} route @returns {Handler}
+   */
+  const evenly = (route) => async (req, res) => {
+    const until = new Promise((done) => { setTimeout(done, claimMs); });
+    let status = 200, /** @type {unknown} */ body;
+    const held = { status: (/** @type {number} */ s) => { status = s; return held; }, json: (/** @type {unknown} */ b) => { body = b; } };
+    await route(req, /** @type {any} */ (held));
+    await until;
+    res.status(status).json(body);
   };
   /** (ok, reason) → the answer, or a refusal with its status. @param {any} r */
   const verdict = (r) => {
@@ -153,7 +175,7 @@ export function pupilClaimRoutes({ pool, secret }) {
       return { claim, ownSignIn };
     }),
 
-    claim: handle(async (client, req) => {
+    claim: evenly(handle(async (client, req) => {
       const b = req.body || {};
       const school = schoolOf(b.schoolId);
       const name = typeof b.name === "string" ? b.name.slice(0, 200) : "";
@@ -161,10 +183,11 @@ export function pupilClaimRoutes({ pool, secret }) {
       // db/174: his date of birth, if he typed one, tries the family list; it is
       // compared in the database and dropped (never stored, never logged).
       const born = bornOf(b.born);
+      if (await parentStarts(client, school)) throw err("a_parent_starts", 403);
       const { rows } = await client.query(`select * from pupil_claim_send($1, $2, $3, $4::date)`, [school, name, year, born]);
       const out = verdict(rows[0]);
       return b.invite == null ? out : { ...out, invite: await inviteTagClaim(client, b.invite) };
-    }),
+    })),
 
     removeSelf: handle(async (client) => {
       const { rows } = await client.query(`select * from pupil_claim_remove_self()`);

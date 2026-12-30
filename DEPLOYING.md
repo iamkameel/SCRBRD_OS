@@ -6298,6 +6298,45 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 247.
 <!-- ── end db/247 ── -->
 
+<!-- ── db/248: people hear back, and an umpire can sign up ── -->
+#### People hear back, and an umpire can sign up (db/248)
+
+`db/248_people_hear_back.sql` (#611). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Somebody who asked is told when he is answered: a role he asked for, a pupil's claim, a
+school he asked SCRBRD to add. One notice to him alone, that never says who decided. A yes to somebody who asked to
+umpire puts him on the school's register of officials, with no role: he sees the matches he is put on. Waiting requests
+are asked about daily of somebody who may grant them.
+
+- `notification.school_id` may be empty for a system notice to one named person, and for nothing else.
+- Its proof is db/99 §227.
+
+In this order:
+
+1. **Paste it after db/247, as the schema owner, as one run,** and before db/249. It can be pasted twice.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 248 and 249.
+<!-- ── end db/248 ── -->
+
+<!-- ── db/249: the switch for a pupil's own request ── -->
+#### The switch for a pupil's own request (db/249)
+
+`db/249_pupil_files_himself.sql` (#611). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. One row in `feature_flag`: "Pupils ask for their own sign-in", on by default, so nothing
+changes when it is pasted.
+
+- **On,** a pupil under 18 may tell his school who he is, as now. **Off,** a parent starts it: the server refuses his request
+  and writes nothing he typed, and his screen shows a code for his parent to scan. Requests already with an office stay there.
+- **Who turns it:** the platform, on Modules, for every school ("Default off") or for one ("Revoke here"), with a reason. A
+  school may hide it for itself, and can't turn it on against the platform.
+- **A school added on a screen (db/241) starts with it off,** as with every switch it can do without. Grant it there first if
+  its boys are to use a side's poster.
+- Its proof is db/99 §228.
+
+In this order:
+
+1. **Paste it after db/248, as the schema owner, as one transaction.** It needs nothing of db/248's. It can be pasted again:
+   what the switch was turned to is kept.
+2. **The API**, whose `services/api/expected-migrations.json` lists 249. Not before the paste: a switch that isn't there
+   reads as off.
+<!-- ── end db/249 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -15,7 +15,7 @@ export const PHONED_LABEL = "I have phoned the school on this number, and it wan
 export const PHONED_KEPT = "Your name, the time and this number are kept.";
 export const OFFICE_WORDS = "The person the school named when you rang. They let everybody else in, so be sure of the address.";
 /** What db/241 starts a school with. */
-export const STARTS_WORDS = "It starts closed. Nothing of it is public, no pupil's name shows without his family's yes, and and everything it can do without is off until you grant it on Modules: broadcast, scouting, the lift club, boarding and more. Nothing is copied from another school.";
+export const STARTS_WORDS = "It starts closed. Nothing of it is public, no pupil's name shows without his family's yes, and everything it can do without is off until you grant it on Modules: broadcast, scouting, the lift club, boarding and more. Nothing is copied from another school.";
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const digits = (/** @type {string} */ s) => s.replace(/[^0-9]/g, "").length;
@@ -45,7 +45,7 @@ const WORDS = {
   office_name_required: "Type the office person's name.",
   email_invalid: "Type the office person's email address.",
   pass_first: "Touch your own phone first, then press it again.",
-  not_confirmed: "Set up and confirm your own phone first: your name, Settings, Your phone. Nothing was added.",
+  not_confirmed: "Set up and confirm your own phone first, here. Nothing was added.",
   not_permitted: "Only the owner adds a school, signed in as himself. Nothing was added.",
   no_such_request: "That request is not on the record.",
   own_request: "That is your own request. Somebody else at SCRBRD answers it.",

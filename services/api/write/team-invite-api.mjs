@@ -16,7 +16,8 @@
  *   POST /api/requests/:id/confirm { playerId }   Q2: the coach's one tap
  *   POST /api/invites/:id/decline { since }       Q4: the office's "Decline everything since …"
  *   GET  /api/join/:token                         SIGNED OUT: { state, schoolName, teamCode } and nothing
- *                                                 else; behind a per-address limiter; noindex, no-store,
+ *                                                 else, but parentStarts where a pupil there may not
+ *                                                 send his own request (db/249); behind a per-address limiter; noindex, no-store,
  *                                                 no-referrer
  *   GET  /api/join/:token/school                  signed in: the same, with schoolId (the form's prefill)
  *   POST /api/join/:token/follow                  "I just want to follow matches": one follow counted
@@ -28,6 +29,7 @@
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { RateLimit, limitAddress } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
+import { PUPIL_FILES, parentStarts, starts } from "./pupil-files.mjs";
 
 const OFFICE_FINISHES = "The school office finishes this one. You do not need to do anything more.";
 /** @import { RouteDeps, ApiRequest, ApiResponse, Handler } from "../api-types.mjs" */
@@ -182,7 +184,7 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
         `select id, team_code, token, state, made_by_name, mine, made_at, ends_on::text as ends_on, withdrawn_at,
                 withdrawn_why, paused_at, requests, waiting, claims, follows
            from team_invite_list($1)`, [idOf(req)]);
-      return { rows: rows.map(inviteRow) };
+      return { rows: rows.map(inviteRow), ...starts(await parentStarts(client, idOf(req))) };
     }),
 
     // GET /api/invites/:id/requests
@@ -218,9 +220,12 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       const token = tokenOf(req);
       try {
         const { rows: [r] } = TOKEN.test(token)
-          ? await pool.query(`select state, school_name, team_code from team_invite_open($1)`, [token])
+          // The link's school is known here by its name alone: of two of one name, both must have it on.
+          ? await pool.query(`select o.state, o.school_name, o.team_code,
+                                     exists (select 1 from public_schools() s where s.name = o.school_name and not feature_enabled($2, s.id, null)) as parent_starts
+                                from team_invite_open($1) o`, [token, PUPIL_FILES])
           : { rows: [{ state: "ended" }] };
-        if (r?.state === "live") return res.json({ state: "live", schoolName: r.school_name, teamCode: r.team_code });
+        if (r?.state === "live") return res.json({ state: "live", schoolName: r.school_name, teamCode: r.team_code, ...starts(r.parent_starts === true) });
         const state = r?.state === "paused" ? "paused" : "ended";
         return res.json({ state, words: JOIN_WORDS[state] });
       } catch (/** @type {any} */ e) { return fail(res, e); }
@@ -231,7 +236,7 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       const token = tokenOf(req);
       if (!TOKEN.test(token)) return { state: "ended", words: JOIN_WORDS.ended };
       const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code from team_invite_join($1)`, [token]);
-      if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code };
+      if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)) };
       const state = r?.state === "paused" ? "paused" : "ended";
       return { state, words: JOIN_WORDS[state] };
     }),

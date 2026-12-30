@@ -435,16 +435,59 @@ try {
     await tid(s.page, "setup-list").first().waitFor({ timeout: 12000 }).catch(() => {});
     await afterReads(s.page, 2000);
     const lines = async () => s.page.$$eval('[data-testid="setup-row"]', (els) => els.map((e) => e.getAttribute("data-key"))).catch(() => []);
-    ok("Today leads with the set-up list: staff, pupils, teams, the first fixture, what is public", (await lines()).join() === "staff,pupils,teams,fixture,public", (await lines()).join());
-    ok("...each with the office as owner", /The office/.test(await inner(s.page, "setup-list")));
+    ok("Today leads with the set-up list, in a first evening's order", (await lines()).join() === "dso,staff,pupils,teams,ground,fixture,public", (await lines()).join());
+    ok("...each says whose it is: the office, and the safeguarding officer the principal's", /The office/.test(await inner(s.page, "setup-list"))
+       && /The principal/.test(await s.page.locator('[data-testid="setup-row"][data-key="dso"]').innerText().catch(() => "")));
     const listOrder = await s.page.evaluate(() => {
       const l = document.querySelector('[data-testid="setup-list"]'); const n = document.querySelector('[data-testid="day-next"]');
       return l && n ? l.getBoundingClientRect().top < n.getBoundingClientRect().top : !!l;
     });
     ok("...above the day sheet's next fixture", listOrder);
+    // The registrar on her own phone, from signing in: the ground's line, the form it opens, a name, and the line is gone.
+    for (const [width, colorScheme] of /** @type {const} */ ([[390, "dark"], [320, "light"]])) {
+      const m = await open(width, "/", { colorScheme });
+      const shot = async (/** @type {string} */ name, fullPage = false) => { if (process.env.SHOTS) await m.page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}-${colorScheme}.png`, fullPage }); };
+      await signIn(m.page, "office.walk.new@example.invalid");
+      await tid(m.page, "setup-list").first().waitFor({ timeout: 12000 }).catch(() => {});
+      await afterReads(m.page, 2000);
+      await shot("setup", true);
+      await tid(m.page, "setup-open-ground").click({ timeout: 4000 }).catch(() => {});
+      await tid(m.page, "add-ground-name").waitFor({ timeout: 8000 }).catch(() => {});
+      await afterReads(m.page, 2000);
+      await shot("setup-ground");
+      if (width === 390) {
+        await tid(m.page, "add-ground-name").fill("Office Walk Phone Oval");
+        await tid(m.page, "add-ground-save").click({ timeout: 4000 }).catch(() => {});
+        await tid(m.page, "add-ground-added").waitFor({ timeout: 8000 }).catch(() => {});
+        await tid(m.page, "mnav-dashboard").click({ timeout: 4000 }).catch(() => {});
+        await tid(m.page, "setup-list").first().waitFor({ timeout: 8000 }).catch(() => {});
+        await afterReads(m.page, 2000);
+        ok("on her phone she adds the ground from the list, and the line is gone",
+           await m.page.locator('[data-testid="setup-row"]').count() > 0 && await m.page.locator('[data-testid="setup-row"][data-key="ground"]').count() === 0);
+        await q(`delete from ground where school_id = $1`, [school.id]);
+      }
+      await m.ctx.close();
+    }
     // (The shell reads the account directory at sign-in for every staff screen, as before; the list adds nothing.)
     const forList = asked.filter((u) => /\/api\/register\/|\/listing\b|\/api\/read\/(staff|school_register)\b/.test(u));
     ok("...and opening Today read nothing for it (the register, the listing, the staff)", forList.length === 0, forList.join(" "));
+
+    await tap(s.page, "setup-open-dso", 3000);
+    ok("'Appoint your safeguarding officer' opens School, People", await pageNow(s.page) === "staff" && await tid(s.page, "people-search").getAttribute("data-fix") === "here");
+    const [dso] = await q(`insert into app_user (school_id, email, name, role) values ($1, 'office.walk.dso@example.invalid', 'Office Walk Officer', 'staff') returning id`, [school.id]);
+    made.users.push(dso.id);
+    const [da] = await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'dso', $2) returning id`, [dso.id, school.id]);
+    made.assignments.push(da.id);
+    await tap(s.page, "nav-dashboard", 3500);
+    ok("...once one is appointed, the line goes", !(await lines()).includes("dso") && (await lines()).includes("staff"), (await lines()).join());
+
+    await tap(s.page, "setup-open-ground", 3000);
+    ok("'Add your ground' opens Fields with the form up, on the name", await pageNow(s.page) === "fields" && await tid(s.page, "add-ground-name").getAttribute("data-fix") === "here");
+    await tid(s.page, "add-ground-name").fill("Office Walk Oval");
+    await tid(s.page, "add-ground-save").click({ timeout: 4000 }).catch(() => {});
+    await tid(s.page, "add-ground-added").waitFor({ timeout: 8000 }).catch(() => {});
+    await tap(s.page, "nav-dashboard", 3500);
+    ok("...once the school has a ground, the line goes", !(await lines()).includes("ground"), (await lines()).join());
 
     await tap(s.page, "setup-open-staff", 3000);
     ok("'List your staff' opens School, People at the register", await pageNow(s.page) === "staff" && await tid(s.page, "register-panel").getAttribute("data-fix") === "here");
@@ -800,6 +843,7 @@ try {
   for (const p of await retireMatches(q, made.matches)) { fail++; console.log("  ✗ teardown:", p); }
   await q(`delete from school_register where id = any($1)`, [made.register]).catch(() => {});
   await q(`delete from player where id = any($1)`, [made.players]).catch(() => {});
+  await q(`delete from ground where school_id = any($1)`, [made.schools]).catch(() => {});
   await q(`delete from public_listing where school_id = any($1)`, [made.schools]).catch(() => {});
   await q(`delete from role_assignment where id = any($1)`, [made.assignments]).catch(() => {});
   await q(`delete from app_user where id = any($1)`, [made.users]).catch(() => {});

@@ -68,8 +68,8 @@ The principal and the first safeguarding officer also bring a list of phone numb
 | 1 | Three settings on Render, as `DEPLOYING.md` §3c and §3d say: `SECOND_STEP_RP_ID`, `SECOND_STEP_ORIGINS`, and `OWNER_KEY_SECRET_HASH`. The secret itself goes on paper only. Set on production on 27 Dec 2026: check with step 2. The secret is good once, so he brings the paper | 0 |
 | 2 | Open `https://app.scrbrd.co.za/api/health`. It must say `"second_step":"configured"` | 1 |
 | 3 | Put the union's safeguarding number in (`DEPLOYING.md`, db/213). No screen does this. It is what an officer sees when she is locked out | 5 |
-| 4 | His own phone: sign in, then **Menu** (three lines, top right; on a computer, the cog beside his name), **Settings**, **Your phone**, **Set up this phone**. Don't sign out, refresh or close the page | 3 |
-| 5 | On the same page, straight away: **Platform**, type the secret from the paper, **Confirm my phone** | 2 |
+| 4 | His own phone: sign in, then **Menu** (three lines, top right; on a computer, the cog beside his name), **Settings**, **Your phone**, **Set up this phone**. Have the paper with the secret beside him first. Don't sign out, refresh or close the page | 3 |
+| 5 | On the same page, straight away: type the secret from the paper, **Confirm my phone**. Anything on **Platform** that needs his phone also takes him through steps 4 and 5 where he is, and back to the button he pressed | 2 |
 | 6 | **Your phone** again: **Show eight codes to print**, then write them down or print them, then **I have them** | 3 |
 | 7 | Make a new secret and put its hash on Render. The old one is used up, and without a new one his next lost phone has no way back | 15 |
 

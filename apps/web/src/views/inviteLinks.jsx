@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { sideChoices } from "../lib/schoolSides.js";
-import { qrMatrix, qrPath } from "../lib/qr.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { Btn, Card, Select } from "../ui/primitives.jsx";
+import { QrCode } from "../ui/qrCode.jsx";
 import { STATE_WORDS, countsLine, mayConfirmAt, endsLine, inviteUrl, inviteWords, linkFor, shareMessage, sinceOf, whatsappUrl } from "../lib/invites.js";
+
+const InvitePoster = lazy(() => import("./invitePoster.jsx").then((m) => ({ default: m.InvitePoster })));
 
 // ══════════════════════════════════════════════════════
 //  INVITE PARENTS  (docs/design/INVITE_LINKS.md §7, §10)
@@ -44,18 +46,6 @@ async function copyText(text) {
     document.body.removeChild(ta);
     return done;
   } catch { return false; }
-}
-
-/** The QR as one SVG, on white so a scanner reads it in either theme. @param {{ url: string }} p */
-function Qr({ url }) {
-  const qr = useMemo(() => qrPath(qrMatrix(url)), [url]);
-  return (
-    <svg data-testid="invite-qr" viewBox={`0 0 ${qr.size} ${qr.size}`} width="176" height="176" role="img" aria-label="QR code for the team's link"
-      shapeRendering="crispEdges" style={{ display: "block", maxWidth: "100%", borderRadius: T.radius.md }}>
-      <rect width={qr.size} height={qr.size} fill="#ffffff"/>
-      <path d={qr.d} fill="#000000"/>
-    </svg>
-  );
 }
 
 /** A link-styled control at 44px, for what is an address and not an action (WhatsApp). */
@@ -121,13 +111,14 @@ function Waiting({ link, players, school, team, onChanged }) {
 
 /**
  * One side's link: made, shown, shared, counted, stopped or renewed.
- * @param {{ schoolId: string, schoolName: string, team: string, row: any, rowsRead: boolean, mayConfirm: boolean, isOffice: boolean, players: any[], onChanged: () => void }} p
+ * @param {{ schoolId: string, schoolName: string, team: string, row: any, rowsRead: boolean, mayConfirm: boolean, isOffice: boolean, parentStarts: boolean, players: any[], onChanged: () => void }} p
  */
-function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOffice, players, onChanged }) {
+function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOffice, parentStarts, players, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");        // a refusal, in the route's words
   const [copied, setCopied] = useState(false);
   const [ask, setAsk] = useState(/** @type {null | "renew" | "withdraw" | "decline"} */ (null));
+  const [poster, setPoster] = useState(false);
   const [since, setSince] = useState("");
   const [done, setDone] = useState("");
   const live = row && (row.state === "live" || row.state === "paused");
@@ -171,13 +162,18 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
           {row.state === "paused" && <p role="status" data-testid="invite-paused" style={{ ...lineSt(), color: D.textPrimary }}>Paused: too many asked in one day. Nobody is tagged or confirmed through it until it is resumed.</p>}
           <p data-testid="invite-counts" style={smallSt()}>{countsLine(row)}</p>
           <div style={{ display: "flex", gap: T.space.lg, flexWrap: "wrap", alignItems: "flex-start" }}>
-            {url && <Qr url={url}/>}
+            {url && <QrCode url={url} label="QR code for the team's link" testId="invite-qr" radius={T.radius.md}/>}
             <div style={{ flex: 1, minWidth: "200px", display: "grid", gap: T.space.sm }}>
               {url && <p data-testid="invite-url" style={{ ...smallSt(), overflowWrap: "anywhere", color: D.textPrimary }}>{url}</p>}
               <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
                 <Btn size="sm" data-testid="invite-copy" onClick={copy}>{copied ? "Copied" : "Copy link"}</Btn>
                 {url && <a href={whatsappUrl(message, url)} target="_blank" rel="noopener noreferrer" data-testid="invite-whatsapp" style={linkBtn()}>Share to WhatsApp</a>}
               </div>
+              {url && row.state === "live" && <>
+                <p style={smallSt()}>For the boys, at school: a poster to print, or to fill a hall's screen.</p>
+                <div><Btn size="sm" variant="ghost" data-testid="invite-poster" onClick={() => setPoster(true)}>Boys' poster</Btn></div>
+              </>}
+              {poster && url && <Suspense fallback={<p role="status" style={smallSt()}>Drawing the poster…</p>}><InvitePoster schoolName={schoolName} team={team} url={url} endsOn={row.endsOn} parentStarts={parentStarts} onClose={() => setPoster(false)}/></Suspense>}
               <p role="status" style={smallSt()}>{copied ? "The link is copied." : ""}</p>
             </div>
           </div>
@@ -235,14 +231,14 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
  */
 export function InvitePanel({ schoolId, schoolName = "your school", teams, team = null, role, players = [] }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useState(""), [parentStarts, setParentStarts] = useState(false);
   const [nonce, setNonce] = useState(0);
   const sides = useMemo(() => [...new Set((teams ?? []).filter(Boolean))], [teams]);
   const [chosen, setChosen] = useState(team && sides.includes(team) ? team : sides[0] ?? null);
   useEffect(() => { if (!chosen || !sides.includes(chosen)) setChosen(team && sides.includes(team) ? team : sides[0] ?? null); }, [sides, team, chosen]);
   useEffect(() => {
     let off = false;
-    api(`/api/schools/${schoolId}/invites`).then((r) => { if (!off) { setRows(r?.rows ?? []); setFailed(""); } })
+    api(`/api/schools/${schoolId}/invites`).then((r) => { if (!off) { setRows(r?.rows ?? []); setParentStarts(r?.parentStarts === true); setFailed(""); } })
       .catch((e) => { if (!off) { setRows([]); setFailed(inviteWords(e)); } });
     return () => { off = true; };
   }, [schoolId, nonce]);
@@ -254,7 +250,7 @@ export function InvitePanel({ schoolId, schoolName = "your school", teams, team 
       {sides.length > 1 && <Select label="Side" value={chosen ?? ""} onChange={setChosen} options={sides} data-testid="invite-side"/>}
       {failed && <p role="alert" data-testid="invite-read-failed" style={{ ...smallSt(), color: T.semantic.criticalText }}>{failed}</p>}
       {chosen && <SideLink key={chosen} schoolId={schoolId} schoolName={schoolName} team={chosen} row={linkFor(rows ?? [], chosen)} rowsRead={rows !== null}
-        mayConfirm={mayConfirm} isOffice={isOffice} players={players} onChanged={() => setNonce((n) => n + 1)}/>}
+        mayConfirm={mayConfirm} isOffice={isOffice} parentStarts={parentStarts} players={players} onChanged={() => setNonce((n) => n + 1)}/>}
     </div>
   );
 }

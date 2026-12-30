@@ -8,6 +8,7 @@ import { contactDoorWords, contactTargets } from "../lib/contactParent.js";
 import { profile } from "../lib/session.js";
 import { BentoCard } from "../ui/surfaces.jsx";
 import { useQueue } from "./cockpit/useQueue.js";
+import { useLive } from "../lib/live.js";
 import { doorsFor } from "./queueDoors.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { holdsAsHeld } from "../lib/held.js";
@@ -79,7 +80,8 @@ export function needsYouRows(q, assignments = null) {
  * own side; the names are a tap deeper.
  *
  * The set-up list (EXPERIENCE_PASS §1.9, §2.7; Slice 6) leads it for a school with no fixtures yet: drawn from the
- * same queue rows and the rows Today already reads (`matchesAnswered`, `players`), with no read of its own.
+ * same queue rows and the rows Today already reads (`matchesAnswered`, `players`), and, only while it is up, the
+ * grounds and the role assignments (lib/setupList.js).
  *
  * @param {{ role: string, matches: any[], onNav: (page: string, section?: string | null) => void,
  *           matchesAnswered?: boolean, players?: any[] }} p
@@ -98,7 +100,7 @@ export function NeedsYou({ role, matches, onNav, matchesAnswered = false, player
 function SetupList({ lines, onNav }) {
   const line = { ...T.role.body, color: T.content.secondary, margin: 0 };
   const go = (/** @type {import("../lib/setupList.js").SetupLine} */ l) => () => {
-    if (l.door.fix) requestFix({ page: l.door.page, find: [l.door.fix] });
+    if (l.door.fix) requestFix({ page: l.door.page, find: [l.door.fix], click: l.door.click, then: l.door.then ? [l.door.then] : undefined });
     onNav(l.door.page, l.door.section ?? null);
   };
   return (
@@ -138,13 +140,19 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players })
   // expected and the clearance register are read on To resolve, when somebody taps for them.
   const q = useQueue({ matches, assignments, now, onOpen: true });
   const byId = useMemo(() => new Map(matches.map((m) => [m.id, m])), [matches]);
+  // The set-up list's own two reads: asked only while there is no fixture, and only of one who may act on the line.
+  const may = (/** @type {string} */ c) => holdsAsHeld(role, c, shownRoles());
+  const settingUp = matchesAnswered && matches.length === 0 && reach.includes("staff");
+  const grounds = useLive(settingUp && reach.includes("fields") && may("facility.manage") ? "grounds" : null, role);
+  const roles = useLive(settingUp && may("user.role.assign") ? "assignments" : null, role);
+  const answered = (/** @type {{ rows: any[], live: boolean, loading: boolean, error: any }} */ r) => (r.live && !r.loading && !r.error ? r.rows : null);
   if (!q.reader) return null;
   const doorOf = doorsFor({ nav: reach, byId, assignments, onNav });
   const rows = needsYouRows(q, assignments);
   const failed = q.header.failed ?? 0;
   // The set-up list (Slice 6): only for a school with no fixtures, and only once the fixtures read has answered.
   const officeRowsOpen = q.offices.flatMap((o) => o.rows ?? []).filter((r) => r.state === "open");
-  const setup = setupLines({ reach, mayDo: (c) => holdsAsHeld(role, c, shownRoles()),
+  const setup = setupLines({ reach, mayDo: may, grounds: answered(grounds), assignments: answered(roles),
     matches: { answered: matchesAnswered, count: matches.length }, players,
     parentsWaiting: officeRowsOpen.filter((r) => /:O1P$/.test(r.id)).reduce((n, r) => n + r.count, 0),
     claimsWaiting: officeRowsOpen.filter((r) => r.rule === "O2").reduce((n, r) => n + r.count, 0),
