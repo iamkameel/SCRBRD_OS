@@ -400,7 +400,7 @@ try {
       ok("390 scorecard: every name holds inside the screen", sc.n > 0 && sc.out.length === 0, `${sc.n} names; out: ${sc.out.join(" · ")}`);
       const heads = await page.$$eval('[data-testid="mc-scorecard"] [role="columnheader"][aria-label]', (els) => els.map((e) => `${e.textContent.trim()}=${e.getAttribute("aria-label")}`));
       ok("390 scorecard: R and B beside the name, each head with its full name", heads.includes("R=Runs") && heads.includes("B=Balls faced") && !heads.some((h) => /^(4s|6s|SR)=/.test(h)), heads.join(" "));
-      ok("390 scorecard: the bowling keeps O, R and W", heads.includes("O=Overs") && heads.includes("W=Wickets") && !heads.some((h) => /^(M|Econ)=/.test(h)), heads.join(" "));
+      ok("390 scorecard: the bowling keeps all five, each head with its full name (28 Dec 2026)", ["O=Overs", "M=Maidens", "R=Runs conceded", "W=Wickets", "Econ=Economy rate"].every((h) => heads.includes(h)), heads.join(" "));
       await page.locator('[data-testid="mc-bat-open"]').first().click({ timeout: 4000 }).catch(() => {});
       await page.waitForTimeout(300);
       const folded = await page.locator('[data-testid="mc-bat-folded"]').first().innerText().catch(() => "");

@@ -156,7 +156,7 @@ export function FallStrip({ inn }) {
         <p data-testid="mc-fow-none" style={{ ...sum(), margin: 0 }}>{lost > 0 ? `The scorebook says ${count(lost, "wicket", "wickets")} fell, but not when.` : "No wicket has fallen."}</p>
       ) : (
         <>
-          <style>{`.fowStrip{grid-template-columns:repeat(5,minmax(0,1fr))}@media (min-width:600px){.fowStrip{grid-template-columns:repeat(${Math.max(5, places.length)},minmax(0,1fr))}}`}</style>
+          <style>{`.fowStrip{grid-template-columns:repeat(5,minmax(0,1fr))}@media (max-width:299.98px){.fowStrip{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}}@media (min-width:600px){.fowStrip{grid-template-columns:repeat(${Math.max(5, places.length)},minmax(0,1fr))}}`}</style>
           <ol className="fowStrip" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", rowGap: T.space.md }}>
             {places.map((p, i) => {
               const on = p != null && p === open;
