@@ -172,7 +172,9 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   let seq = 0;
   const ev = (inns, kind, f = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload, theta, radius, placement_source, capture_profile)
     values ($1,$2,$3,1,$4,$5,'walk-pad',$6,$3,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, [id, HIL, ++seq, inns, U, `walk-${n}-${seq}`, day, kind, f.type ?? null, f.value ?? null, f.striker ?? null, f.bowler ?? null, f.out ?? null, f.payload ?? {}, f.at ?? null, f.at == null ? null : 0.8, f.at == null ? null : "point", f.at == null ? null : "full"]);
-  await ev(1, "innings_start", { payload: { battingTeam: "Hilton", teamKey: "home", overs: 20 } });
+  // His side is on the sheet of it, so the scorecard has his row.
+  await ev(1, "innings_start", { payload: { battingTeam: "Hilton", teamKey: "home", overs: 20, squad: [{ id: PILLAY, name: "R Pillay" }, { id: WHITFIELD, name: "James Whitfield" }], bowlingSquad: [] } });
+  await ev(1, "batters", { striker: PILLAY, payload: { nonStriker: WHITFIELD } });
   let left = SCORES[n % SCORES.length];
   while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY, bowler: by(seq), at: (n * 47 + seq * 71) % 360 }); left -= v; }
   const way = WAYS[n % WAYS.length];
@@ -219,7 +221,7 @@ try {
     ok("...a team-mate, a follower, the other school's coach and another boy's parent are given nothing", !who.mate && !who.spectator && !who.westville && !who.otherParent, JSON.stringify(who));
   }
   // Every match he played: the team sheets' (what a cap counts) and the log's; never fewer than his caps, nor than he batted in.
-  const played = (await q(`select count(*)::int as n from (select match_id from team_appearance where player_id = $1 union select match_id from career_kept where player_id = $1 and (bat or bowl or fielded)) x`, [PILLAY]))[0].n, capped = (await q("select coalesce(max(appearances), 0)::int as n from team_cap where player_id = $1", [PILLAY]))[0].n;
+  const played = (await q(`select count(*)::int as n from (select match_id from team_appearance where player_id = $1 union select match_id from ball_event where kind = 'ball' and (striker_id = $1 or bowler_id = $1 or payload -> 'fielders' ? $1::text)) x`, [PILLAY]))[0].n, capped = (await q("select coalesce(max(appearances), 0)::int as n from team_cap where player_id = $1", [PILLAY]))[0].n;
   ok(`the matches he played are all of them (${career.matches_played}), never fewer than his caps (${capped})`, career.matches_played === played && played >= capped && played >= new Set(lines.map((l) => l.match_id)).size, `${career.matches_played} ${played} ${capped}`);
   ok(`three seasons of him are in the log (${lines.length} innings)`, lines.length >= 40 && new Set(lines.map((l) => l.season)).size >= 3);
 
@@ -410,48 +412,6 @@ try {
     await ctx.close();
   }
 
-  group("A keeper asked to bowl an over, and a batter handed the gloves, while the match is played");
-  {
-    const CELE = "aaaaaaaa-0000-0000-0000-000000000004", WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001", day = "d0d0d0d0-0000-4000-8000-0000000000d1";
-    const role = Object.fromEntries((await q("select id, playing_role from player where id = any($1::uuid[])", [[CELE, WHITFIELD]])).map((r) => [r.id, r.playing_role]));
-    ok("the two boys: a keeper and a batter", role[CELE] === "keeper" && role[WHITFIELD] === "batter", JSON.stringify(role));
-    made.matches.push(day);
-    await q("insert into match (id, school_id, team_code, opponent, starts_at, status, sport, format, overs) values ($1, $2, '1XI', 'Riverside', now() - interval '1 hour', 'live', 'cricket', 'T20', 20)", [day, HIL]);
-    let seq = 0;
-    const ball = (kind, type = null, value = null, bowler = null, payload = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, bowler_id, payload)
-      values ($1, $2, $3, 1, 1, $4, 'walk-day', $5, $3, now(), $6, $7, $8, $9, $10)`, [day, HIL, ++seq, U, `walk-day-${seq}`, kind, type, value, bowler, payload]);
-    await ball("innings_start", null, null, null, { battingTeam: "Riverside", teamKey: "away", overs: 20 });
-    /** What the page says he does: the tabs, the board's rows, the season, Career in full, the jumps, what it opens on and his headline. */
-    const says = (page) => page.evaluate(() => { const all = (/** @type {string} */ s) => [...document.querySelectorAll(s)], id = (/** @type {string} */ x) => document.querySelector(`[data-testid="${x}"]`);
-      return { tabs: all('[data-testid^="story-half-"]').map((e) => e.textContent).join(), rows: all('[data-testid="passport-board"] > dl').map((e) => (e.getAttribute("data-testid") ?? "").replace("passport-", "")).join(), season: `${all('[data-testid="passport-season-bowl"]').length}/${all('[data-testid="passport-season-keep"]').length}`,
-        full: all('[data-testid^="profile-full-"] h3').map((e) => e.textContent).join(), jump: !!id("profile-jump-bowling"), out: !!id("passport-how-wickets"), kind: id("story")?.getAttribute("data-kind") ?? "", runs: id("passport-runs")?.textContent ?? "" }; });
-    const until = async (page, /** @type {(s: any) => boolean} */ want) => { let s = await says(page); for (let i = 0; i < 80 && !want(s); i++) { await page.waitForTimeout(1000); s = await says(page); } return s; };
-    const his = await open(390, `/app/players/${CELE}`, "dark"), bat = await open(320, `/app/players/${WHITFIELD}`, "light");
-    for (const p of [his, bat]) { await signIn(p.page, "coach@example.invalid"); await tid(p.page, "passport-board").waitFor({ timeout: 25000 }).catch(() => {}); await afterReads(p.page, 5000); }
-    const k0 = await says(his.page), b0 = await says(bat.page);
-    ok("before: a keeper's page says nothing of bowling, a batter's nothing of keeping or bowling", !/Bowling/.test(k0.tabs + k0.full) && !k0.rows.includes("with-ball") && k0.season.startsWith("0/") && !k0.jump && !k0.out && !/Keeping|Bowling/.test(b0.tabs + b0.full) && !/gloves|with-ball/.test(b0.rows), JSON.stringify([k0, b0]));
-    await ball("keeper", null, null, null, { keeper: WHITFIELD }); await ball("ball", "run", 1, CELE);
-    const k1 = await until(his.page, (s) => /Bowling/.test(s.tabs)), b1 = await until(bat.page, (s) => /Keeping/.test(s.tabs));
-    ok("his first ball, with the match still on and the page not reloaded: the tab, the board's row, the season, Career in full and the headings together", /,Bowling$/.test(k1.tabs) && /with-ball$/.test(k1.rows) && k1.season.startsWith("1/") && /Batting,Bowling/.test(k1.full) && k1.jump && k1.out, JSON.stringify(k1));
-    ok("...what he is for stays first, and his headline as it was", k1.kind === k0.kind && k1.runs === k0.runs && k1.tabs.startsWith(k0.tabs), JSON.stringify([k0, k1]));
-    ok("the gloves for an innings: the tab last, a row of its own, and the season's line", /,Keeping$/.test(b1.tabs) && /gloves$/.test(b1.rows) && b1.season.endsWith("/1") && b1.kind === b0.kind && b1.runs === b0.runs, JSON.stringify([b0, b1]));
-    ok("...the innings counted, and no catch made of it", (await inner(bat.page, "profile-kept")) === "1" && await tid(bat.page, "profile-caught-behind").count() === 0);
-    const last = `walk-day-${seq}`; await ball("void", null, null, null, { target: last });
-    const k2 = await until(his.page, (s) => !/Bowling/.test(s.tabs));
-    ok("the only ball undone: every one of them gone again", JSON.stringify(k2) === JSON.stringify(k0), JSON.stringify([k0, k2]));
-    for (const v of [0, 1, 0, 4, 0, 1]) await ball("ball", "run", v, CELE);
-    await until(his.page, (s) => /Bowling/.test(s.tabs));
-    ok("one over: counts, and no rate made of six balls nor a sentence in its place", (await inner(his.page, "passport-econ")) === "1" && /1\s*Over\b/.test(await inner(his.page, "passport-with-ball")) && !/a guide, not a figure/.test(await inner(his.page, "player-page")) && (await inner(his.page, "passport-wickets")) === "0" && (await inner(his.page, "profile-best")) === "0/6", await inner(his.page, "passport-with-ball"));
-    await his.page.setViewportSize({ width: 320, height: 844 }); await his.page.waitForTimeout(500);
-    const fit = await tid(his.page, "story-half").locator("button").evaluateAll((bs) => bs.map((b) => { const w = document.createRange(); w.selectNodeContents(b); const t = w.getBoundingClientRect(), r = b.getBoundingClientRect(); return { word: b.textContent, w: Math.round(r.width), h: Math.round(r.height), in: t.left >= r.left - 0.5 && t.right <= r.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 }; }));
-    ok("four parts at 320: each word whole in its button, each 44 to tap", fit.length === 4 && fit.every((f) => f.in && f.w >= 44 && f.h >= 44), JSON.stringify(fit));
-    await tid(his.page, "story-half-bowl").click(); await tid(bat.page, "story-half-keep").click(); await his.page.waitForTimeout(500);
-    ok("turned to it, his one over is there for what it is, and so is the one innings with the gloves", /bowling so far\s+0\/6\s+in 1 over/i.test(await inner(his.page, "story-best")) && /innings with the gloves/.test(await inner(bat.page, "story-hands")), `${await inner(his.page, "story-best")} | ${await inner(bat.page, "story-hands")}`);
-    await floors(his.page, "player-page", "a keeper who bowled, 320 dark"); await floors(bat.page, "player-page", "a batter who kept, 320 light");
-    ok("no error on either page", his.errors.length + bat.errors.length === 0, [...his.errors, ...bat.errors].join(" | "));
-    await his.ctx.close(); await bat.ctx.close();
-  }
-
   group("Every other role: My profile first in the menu, one tap, and a part about their own work");
   const made2 = /** @type {string[]} */ ([]);
   /** The login page's people, by the address the seed has for each role; a role with nobody in it is given somebody for this walk. */
@@ -514,6 +474,48 @@ try {
       } else ok("his parent has his card", false, (await inner(page, "my-profile")).slice(0, 200));
       await ctx.close();
     } finally { await q("update player set full_name = $2 where id = $1", [WHITFIELD, was]); }
+  }
+
+  group("A keeper asked to bowl an over, and a batter handed the gloves, while the match is played");
+  {
+    const CELE = "aaaaaaaa-0000-0000-0000-000000000004", WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001", day = "d0d0d0d0-0000-4000-8000-0000000000d1";
+    const role = Object.fromEntries((await q("select id, playing_role from player where id = any($1::uuid[])", [[CELE, WHITFIELD]])).map((r) => [r.id, r.playing_role]));
+    ok("the two boys: a keeper and a batter", role[CELE] === "keeper" && role[WHITFIELD] === "batter", JSON.stringify(role));
+    made.matches.push(day);
+    await q("insert into match (id, school_id, team_code, opponent, starts_at, status, sport, format, overs) values ($1, $2, '1XI', 'Riverside', now() - interval '1 hour', 'live', 'cricket', 'T20', 20)", [day, HIL]);
+    let seq = 0;
+    const ball = (kind, type = null, value = null, bowler = null, payload = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, bowler_id, payload)
+      values ($1, $2, $3, 1, 1, $4, 'walk-day', $5, $3, now(), $6, $7, $8, $9, $10)`, [day, HIL, ++seq, U, `walk-day-${seq}`, kind, type, value, bowler, payload]);
+    await ball("innings_start", null, null, null, { battingTeam: "Riverside", teamKey: "away", overs: 20 });
+    /** What the page says he does: the tabs, the board's rows, the season, Career in full, the jumps, what it opens on and his headline. */
+    const says = (page) => page.evaluate(() => { const all = (/** @type {string} */ s) => [...document.querySelectorAll(s)], id = (/** @type {string} */ x) => document.querySelector(`[data-testid="${x}"]`);
+      return { tabs: all('[data-testid^="story-half-"]').map((e) => e.textContent).join(), rows: all('[data-testid="passport-board"] > dl').map((e) => (e.getAttribute("data-testid") ?? "").replace("passport-", "")).join(), season: `${all('[data-testid="passport-season-bowl"]').length}/${all('[data-testid="passport-season-keep"]').length}`,
+        full: all('[data-testid^="profile-full-"] h3').map((e) => e.textContent).join(), jump: !!id("profile-jump-bowling"), out: !!id("passport-how-wickets"), kind: id("story")?.getAttribute("data-kind") ?? "", runs: id("passport-runs")?.textContent ?? "" }; });
+    const until = async (page, /** @type {(s: any) => boolean} */ want) => { let s = await says(page); for (let i = 0; i < 80 && !want(s); i++) { await page.waitForTimeout(1000); s = await says(page); } return s; };
+    const his = await open(390, `/app/players/${CELE}`, "dark"), bat = await open(320, `/app/players/${WHITFIELD}`, "light");
+    for (const p of [his, bat]) { await signIn(p.page, "coach@example.invalid"); await tid(p.page, "passport-board").waitFor({ timeout: 25000 }).catch(() => {}); await afterReads(p.page, 5000); }
+    const whole = (/** @type {any} */ s) => s.full !== "" && s.kind !== "" && s.runs !== "", k0 = await until(his.page, whole), b0 = await until(bat.page, whole);
+    ok("before: a keeper's page says nothing of bowling, a batter's nothing of keeping or bowling", !/Bowling/.test(k0.tabs + k0.full) && !k0.rows.includes("with-ball") && k0.season.startsWith("0/") && !k0.jump && !k0.out && !/Keeping|Bowling/.test(b0.tabs + b0.full) && !/gloves|with-ball/.test(b0.rows), JSON.stringify([k0, b0]));
+    await ball("keeper", null, null, null, { keeper: WHITFIELD }); await ball("ball", "run", 1, CELE);
+    const k1 = await until(his.page, (s) => /Bowling/.test(s.tabs)), b1 = await until(bat.page, (s) => /Keeping/.test(s.tabs));
+    ok("his first ball, with the match still on and the page not reloaded: the tab, the board's row, the season, Career in full and the headings together", /,Bowling$/.test(k1.tabs) && /with-ball$/.test(k1.rows) && k1.season.startsWith("1/") && /Batting,Bowling/.test(k1.full) && k1.jump && k1.out, JSON.stringify(k1));
+    ok("...what he is for stays first, and his headline as it was", k1.kind === k0.kind && k1.runs === k0.runs && k1.tabs.startsWith(k0.tabs), JSON.stringify([k0, k1]));
+    ok("the gloves for an innings: the tab last, a row of its own, and the season's line", /,Keeping$/.test(b1.tabs) && /gloves$/.test(b1.rows) && b1.season.endsWith("/1") && b1.kind === b0.kind && b1.runs === b0.runs, JSON.stringify([b0, b1]));
+    ok("...the innings counted, and no catch made of it", (await inner(bat.page, "profile-kept")) === "1" && await tid(bat.page, "profile-caught-behind").count() === 0);
+    const last = `walk-day-${seq}`; await ball("void", null, null, null, { target: last });
+    const k2 = await until(his.page, (s) => !/Bowling/.test(s.tabs));
+    ok("the only ball undone: every one of them gone again", JSON.stringify(k2) === JSON.stringify(k0), JSON.stringify([k0, k2]));
+    for (const v of [0, 1, 0, 4, 0, 1]) await ball("ball", "run", v, CELE);
+    await until(his.page, (s) => /Bowling/.test(s.tabs));
+    ok("one over: counts, and no rate made of six balls nor a sentence in its place", (await inner(his.page, "passport-econ")) === "1" && /1\s*Over\b/.test(await inner(his.page, "passport-with-ball")) && !/a guide, not a figure/.test(await inner(his.page, "player-page")) && (await inner(his.page, "passport-wickets")) === "0" && (await inner(his.page, "profile-best")) === "0/6", await inner(his.page, "passport-with-ball"));
+    await his.page.setViewportSize({ width: 320, height: 844 }); await his.page.waitForTimeout(500);
+    const fit = await tid(his.page, "story-half").locator("button").evaluateAll((bs) => bs.map((b) => { const w = document.createRange(); w.selectNodeContents(b); const t = w.getBoundingClientRect(), r = b.getBoundingClientRect(); return { word: b.textContent, w: Math.round(r.width), h: Math.round(r.height), in: t.left >= r.left - 0.5 && t.right <= r.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 }; }));
+    ok("four parts at 320: each word whole in its button, each 44 to tap", fit.length === 4 && fit.every((f) => f.in && f.w >= 44 && f.h >= 44), JSON.stringify(fit));
+    await tid(his.page, "story-half-bowl").click(); await tid(bat.page, "story-half-keep").click(); await his.page.waitForTimeout(500);
+    ok("turned to it, his one over is there for what it is, and so is the one innings with the gloves", /bowling so far\s+0\/6\s+in 1 over/i.test(await inner(his.page, "story-best")) && /innings with the gloves/.test(await inner(bat.page, "story-hands")), `${await inner(his.page, "story-best")} | ${await inner(bat.page, "story-hands")}`);
+    await floors(his.page, "player-page", "a keeper who bowled, 320 dark"); await floors(bat.page, "player-page", "a batter who kept, 320 light");
+    ok("no error on either page", his.errors.length + bat.errors.length === 0, [...his.errors, ...bat.errors].join(" | "));
+    await his.ctx.close(); await bat.ctx.close();
   }
 } catch (e) {
   fail++; console.log("  ✗ the walk stopped:", e?.stack ?? e);
