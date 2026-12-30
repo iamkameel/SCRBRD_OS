@@ -109,7 +109,7 @@ const exchange = (tok, extra = {}) => api("/api/auth/firebase", { method: "POST"
  * self-read §4.2 allows), its own sign-ins, and an aggregate over nothing
  * (one row of zeros and nulls — the summary, a coverage count) are not data.
  */
-const sweep = async (token, email) => {
+const sweep = async (token, email, told = null) => {
   const leaks = [];
   for (const resource of Object.keys(READ_QUERIES)) {
     const r = await api(`/api/read/${resource}`, { token });
@@ -119,7 +119,9 @@ const sweep = async (token, email) => {
       const own = ((resource === "users" || resource === "accounts") && rows.length === 1 && rows[0].email === email)
         // His own notice settings: a pupil's account (db/168's third case of
         // person_is_pupil()) has quiet hours on, about no child (db/120).
-        || (resource === "my_notification_prefs" && rows.every((x) => x.subject_player_id === null && x.player_name === null));
+        || (resource === "my_notification_prefs" && rows.every((x) => x.subject_player_id === null && x.player_name === null))
+        // The one answer he was told of (db/248), by its title, about nobody else.
+        || (told !== null && resource === "notifications" && rows.length === 1 && rows[0].title === told && rows[0].kind === "system" && rows[0].subject_person_id === null);
       const nothing = rows.every((x) => Object.values(x).every((v) => v === null || v === 0 || v === false || v === ""
                                                                   || (Array.isArray(v) && v.length === 0)));
       if (!own && !nothing) leaks.push(`${resource}: ${JSON.stringify(rows).slice(0, 200)}`);
@@ -408,8 +410,11 @@ try {
     s = await api("/api/pupil/state", { token: kid });
     ok("recognised: his state, and his school's card is his (Q8)", s.body?.claim?.state === "recognised" && s.body?.claim?.safeguarding === true, s.body);
     ok("...still never the roster's name for him", !/Rosterboy|U15A/.test(JSON.stringify(s.body)), s.body);
-    leaks = await sweep(kid, KID_EMAIL);
-    ok("recognised and waiting, every read resource answers him empty or refuses", leaks.length === 0, leaks);
+    const heard = (await api("/api/read/notifications", { token: kid })).body?.rows ?? [];
+    ok("...and he is told, once, in his school's name and nobody's (db/248)", heard.length === 1 && heard[0].title === "Your school knows you" && !/Rosterboy|U15A|registrar/i.test(JSON.stringify(heard)), heard);
+    await api("/api/notifications/read-all", { method: "POST", token: kid });
+    leaks = await sweep(kid, KID_EMAIL, "Your school knows you");
+    ok("recognised and waiting, every read resource answers him empty or refuses, but for that", leaks.length === 0, leaks);
     ok("...and his session holds no role", (await api("/api/session", { token: kid })).body?.assignments?.length === 0);
     r = await api("/api/safeguarding/contacts", { token: kid });
     ok("he reads Hilton's safeguarding officers by name", r.status === 200 && r.body?.rows?.length > 0 && r.body.rows.every((x) => x.schoolId === HIL) && r.body.rows.some((x) => x.name), r.body);

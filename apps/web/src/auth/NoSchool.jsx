@@ -5,8 +5,8 @@ import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { profile } from "../lib/session.js";
 import {
-  KINDS, RELATIONSHIPS, REQUEST_STATE_WORDS, STAFF_ROLES,
-  EXTRA_MAX, CHILD_MAX, YEAR_MAX, BORN_FIELD, buildRequest, familyWords, joinWords, sentWords, spectatorAsk, withdrawWords, withdrew,
+  KINDS, RELATIONSHIPS, REQUEST_STATE_WORDS, WORK_ROLES,
+  EXTRA_MAX, CHILD_MAX, YEAR_MAX, BORN_FIELD, buildRequest, familyWords, joinWords, sentWords, spectatorAsk, umpiresListOf, withdrawWords, withdrew,
 } from "../lib/joinSchool.js";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168): the claim form, and the basic view.
 import { CLAIM_FORM, NAME_MAX, YEAR_MAX as CLAIM_YEAR_MAX, buildClaim, claimWords } from "../lib/pupilClaim.js";
@@ -20,6 +20,7 @@ import { NightTop, NIGHT_LIME, nightHead } from "./NightTop.jsx";
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { useNotifications } from "../lib/notifications.js";
+import { ANSWERED, DOOR_WORDS, isAnswer } from "../lib/answered.js";
 import { linkWords } from "../lib/linkWords.js";
 // A team's invite link (INVITE_LINKS.md): the token kept across the Google redirect, and the words for a link that has ended.
 import { dropForParent, dropToken, forParent, keepForParent, keptFor, keptToken, schoolIn } from "../lib/invites.js";
@@ -144,7 +145,7 @@ function HelpLine() {
  *
  * `kindFirst` "parent" (the home page's "My child plays", EXPERIENCE_PASS §2.6
  * step 2) starts the form with "parent or guardian" chosen, and "follower"
- * with "I just want to follow". Only those: a member of staff is never sent to
+ * with "I just want to follow", and "umpire" with "I umpire". Only those: a member of staff is never sent to
  * the register's check by a link.
  *
  * `onAskSchool(typed)` (Q22, db/158): the person's school is not in the list,
@@ -163,7 +164,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
   // and, for a pupil, the side; it grants nothing (D3): the request below is the ordinary one, tagged with the link.
   const [schoolId, setSchoolId] = useState(invite?.schoolId ?? (schools.length === 1 ? schools[0].id : schools.some((s) => s.id === schoolFirst) ? schoolFirst : null));
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState(invite?.as ?? (kindFirst === "parent" || kindFirst === "follower" ? kindFirst : null));
+  const [kind, setKind] = useState(invite?.as ?? (["parent", "follower", "umpire"].includes(kindFirst ?? "") ? kindFirst : null));
   // The code said who this is: one line says it back, and the rest of the list is a tap away.
   const [kindsOpen, setKindsOpen] = useState(!invite?.as), [askParent, setAskParent] = useState(false);
   // His parent's code chose the school: named in one line, not somewhere in a list.
@@ -333,8 +334,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
               <Btn data-testid="join-kind-change" onClick={() => setKindsOpen(true)}>That is not me</Btn>
             </div>
           )}
-          {kindsOpen && (invite ? KINDS.filter((k) => k.id !== "staff") : KINDS).map((k) => <Choice key={k.id} on={kind === k.id} title={k.label} hint={k.hint} data-testid={`join-kind-${k.id}`} onClick={() => { setKind(k.id); setProblem(""); }}/>)}
-          {invite && kindsOpen && <div data-testid="join-invite-staff" style={text(13)}>Staff? Join from the school's page, not from a team's link.</div>}
+          {kindsOpen && (invite ? KINDS.filter((k) => k.id !== "staff" && k.id !== "umpire") : KINDS).map((k) => <Choice key={k.id} on={kind === k.id} title={k.label} hint={k.hint} data-testid={`join-kind-${k.id}`} onClick={() => { setKind(k.id); setProblem(""); }}/>)}
+          {invite && kindsOpen && <div data-testid="join-invite-staff" style={text(13)}>Staff or an umpire? Join from the school's page, not from a team's link.</div>}
         </div>
       )}
 
@@ -370,9 +371,21 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
           <Field label="What do you do at the school?">{(id) => (
             <select id={id} value={form.role} onChange={(e) => set("role", e.target.value)} style={input()} data-testid="join-staff-role">
               <option value="">Choose…</option>
-              {STAFF_ROLES.map((r) => <option key={r} value={r}>{ROLES[r]?.label ?? r}</option>)}
+              {WORK_ROLES.map((r) => <option key={r} value={r}>{ROLES[r]?.label ?? r}</option>)}
             </select>)}</Field>
           <Field label="Anything the office should know (optional)" hint="For example, which side you coach.">{(id) => (
+            <input id={id} value={form.extra} maxLength={EXTRA_MAX} onChange={(e) => set("extra", e.target.value)} style={input()} autoComplete="off"/>)}</Field>
+        </div>
+      )}
+
+      {schoolId && kind === "umpire" && (
+        <div data-testid="join-form-umpire">
+          <div role="note" style={{ ...text(14), marginBottom: "12px" }}>{`If ${school?.name ?? "the school"} says yes, your name and email go on its list of umpires. You see the matches it puts you on, and nothing else of the school's.`}</div>
+          <label htmlFor="join-umpire-adult" style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: px(T.floor.target), marginBottom: "12px", cursor: "pointer", ...text(14, T.content.primary) }}>
+            <input id="join-umpire-adult" type="checkbox" checked={form.adult === "yes"} onChange={(e) => set("adult", e.target.checked ? "yes" : "")} data-testid="join-umpire-adult" style={{ width: "22px", height: "22px", flexShrink: 0, accentColor: T.light.action }}/>
+            I am 18 or older
+          </label>
+          <Field label="Anything the school should know (optional)" hint="For example, your panel or grade, or who asked you.">{(id) => (
             <input id={id} value={form.extra} maxLength={EXTRA_MAX} onChange={(e) => set("extra", e.target.value)} style={input()} autoComplete="off"/>)}</Field>
         </div>
       )}
@@ -475,30 +488,42 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
  * (slice 3b, Q8) leads while one of its schools is live, and sits after Now
  * otherwise. An empty section says in one line what will appear there.
  */
-/** db/161's title (school_answered_words()): with an umpire's own (db/219, first on the page), the notices this block draws. */
-export const ANSWERED_TITLE = "The school has answered your request";
-
 /**
- * The office's answer to her request (Q15, db/161): "The school has answered
- * your request", the same words for a yes and a no. Her requests list above
- * says which. That notice, unread, and an umpire's own; any other notice of hers is the
- * Notices screen's. "Mark as read" marks the ones shown, and nothing else.
+ * What the person has been told and has not read, first on the page: the
+ * answer to something they asked (db/161, db/248), each with its one door; or
+ * (`match`) by name, about a match they are to umpire (db/219; the last role
+ * may go with it). A parent's says the same for a yes and a no, and her
+ * requests list says which (Q15). Any other notice is the Notices screen's.
+ * "Got it" marks the ones shown, and nothing else.
+ * @param {{ match?: boolean, onDoor?: (door: string) => Promise<void> | void }} p
  */
-function AnsweredNotices({ match = false }) {
+function AnsweredNotices({ match = false, onDoor }) {
   const { rows, open } = useNotifications("spectator");
-  // `match`: instead, by name, that he is taken off a match he was to umpire (db/219); his last role may go with it.
-  const unread = rows.filter((n) => n.type === "system" && !n.read && (match ? n.subjectKind === "match" : n.title === ANSWERED_TITLE));
+  const [problem, setProblem] = useState("");
+  const unread = rows.filter((n) => n.type === "system" && !n.read && (match ? n.subjectKind === "match" : isAnswer(n)));
   if (!unread.length) return null;
   const markAll = async () => { for (const n of unread) await open(n.id); };
+  const go = async (/** @type {string} */ id, /** @type {string} */ door) => {
+    setProblem("");
+    try { await onDoor?.(door); await open(id); }   // read once its door has opened
+    catch { setProblem("That would not open. Sign out, then sign in again."); }
+  };
+  const gotIt = <Btn onClick={() => { void markAll(); }} data-testid="no-school-notices-read">Got it</Btn>;
+  const row = { display: "flex", flexWrap: "wrap", gap: "10px" };
   return (
-    <div data-testid="no-school-notices" role="status" style={{ margin: match ? "8px 0" : "8px 0 0", padding: "12px 14px", border: `1px solid ${T.line.normal}`, borderRadius: "12px", background: T.fill.panel }}>
-      {unread.map((n) => (
-        <div key={n.id} data-testid="no-school-notice" style={{ marginBottom: "8px" }}>
-          <div style={{ ...text(14, T.content.primary), fontWeight: 600 }}>{n.title}</div>
-          {n.body && <div style={text(13, T.content.secondary)}>{n.body}</div>}
-        </div>
-      ))}
-      <Btn onClick={() => { void markAll(); }} data-testid="no-school-notices-read">Got it</Btn>
+    <div data-testid="no-school-notices" role="status" style={{ ...card(), margin: "8px 0 16px", borderTop: `3px solid ${T.brand.accentText}` }}>
+      {unread.map((n, i) => {
+        const door = match ? null : ANSWERED[/** @type {keyof typeof ANSWERED} */ (n.title)];
+        return (
+          <div key={n.id} data-testid="no-school-notice" style={{ marginBottom: i < unread.length - 1 || !(door && unread.length === 1) ? "14px" : 0, paddingTop: i ? "14px" : 0, borderTop: i ? `1px solid ${T.line.normal}` : "none" }}>
+            <div style={{ fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, lineHeight: 1.25, color: T.content.primary, marginBottom: "4px" }}>{n.title}</div>
+            {n.body && <div style={{ ...text(14), overflowWrap: "anywhere" }}>{n.body}</div>}
+            {door && <div style={{ ...row, marginTop: "14px" }}><Btn kind="primary" onClick={() => { void go(n.id, door); }} data-testid={`no-school-notice-${door}`}>{DOOR_WORDS[door]}</Btn>{unread.length === 1 && gotIt}</div>}
+          </div>
+        );
+      })}
+      {problem && <div role="alert" style={{ ...text(13, T.semantic.criticalText), margin: "10px 0" }}>{problem}</div>}
+      {!(unread.length === 1 && !match && ANSWERED[/** @type {keyof typeof ANSWERED} */ (unread[0].title)]) && gotIt}
     </div>
   );
 }
@@ -514,6 +539,8 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // rule, said here without importing it: that module draws the match centre and the scoring package
   // into this screen's first load, which a slow phone feels before the sign-in screen appears).
   const waiting = rows.filter((r) => r.mine && r.state === "pending" && PERSONA_NAV.family.roles.includes(r.role));
+  // A school has him on its umpires' list (db/248): he holds no role until it puts him on a match.
+  const listed = umpiresListOf(rows);
   // Red-team S4: a link the office set up itself (an offline form) and ended, or did not verify, has no
   // request on the list above; with her role gone with it she is here, and her answered notice must point at
   // something. Her own links, in Family's words (lib/familyLinks' rule, my_links), are said here too.
@@ -601,6 +628,15 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     // The card's own heading, or, skipped, the page's: the button that was pressed has gone.
     setTimeout(() => (document.getElementById("who-title") ?? document.getElementById("no-school-title"))?.focus(), 0);
   };
+  // An answer's one door (lib/answered.js).
+  const answerDoor = async (/** @type {string} */ door) => {
+    if (door === "open") { await onJoined?.(); return; }
+    if (door === "find") { setAskJoin((n) => n + 1); return; }
+    if (door === "ask") { setAskSchool(""); return; }
+    const h = document.getElementById("no-school-requests-h");
+    h?.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    h?.focus({ preventScroll: true });
+  };
   const sentSome = rows.length > 0 || askRows.length > 0 || followed.schools.length > 0;
   const reading = asked.loading || schoolAsks.loading || followed.loading;
   // The note, where "Not in the list?" opens it; for somebody who runs a school's cricket, straight under his answer.
@@ -680,8 +716,10 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         <div style={{ maxWidth: "520px", margin: "0 auto", padding: "16px 16px 24px" }}>
         <Suspense fallback={null}><FirstAidDoor/></Suspense>
         <AnsweredNotices match/>
-        <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. You are not at a school yet.</div>
-        <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>
+        <AnsweredNotices onDoor={answerDoor}/>
+        <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. {listed ? `You are on the umpires' list at ${listed.schoolName ?? "a school"}.` : "You are not at a school yet."}</div>
+        {listed ? <div data-testid="no-school-umpire" style={{ ...text(14), marginBottom: "20px" }}>Your matches come to you once it puts you on one. You can score a match on this phone meanwhile.</div>
+          : <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>}
 
         {first && join}
 
@@ -708,7 +746,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         {who !== "school" && note}
 
         <div style={{ marginBottom: "16px" }} data-testid="no-school-requests">
-            <h2 style={{ margin: "0 0 8px", fontFamily: FONT.head, fontSize: "16px", fontWeight: 800, color: T.content.primary }}>Your requests</h2>
+            <h2 id="no-school-requests-h" tabIndex={-1} style={{ margin: "0 0 8px", fontFamily: FONT.head, fontSize: "16px", fontWeight: 800, color: T.content.primary, outline: "none" }}>Your requests</h2>
             {withdrawProblem && <div role="alert" data-testid="withdraw-problem" style={{ ...text(13, T.semantic.criticalText), padding: "10px 12px", borderRadius: "8px", background: clr(T.semantic.critical, 0.1), border: `1px solid ${clr(T.semantic.critical, 0.2)}`, marginBottom: "8px" }}>{withdrawProblem}</div>}
             {rows.length === 0 && askRows.length === 0 && linkLines.length === 0 && !asked.loading && !schoolAsks.loading && <div data-testid="no-school-requests-none" style={text(14)}>A request you send to a school shows here, with the school's answer.</div>}
             {rows.map((r) => (
@@ -734,8 +772,6 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
                 <Suspense fallback={null}><WaitingTerms schoolName={schoolName}/></Suspense>
               </div>
             ))}
-            {/* Q15: the office's answer, said in a notice with the same words for yes and no; the list above says which. */}
-            <AnsweredNotices/>
         </div>
 
         <HelpLine/>
