@@ -187,15 +187,18 @@ END $$;
 
 CREATE OR REPLACE FUNCTION pupil_signins_asked(p_person uuid)
 RETURNS TABLE (claim_id uuid, person_id uuid, player_id uuid, school_id uuid, armed timestamptz) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT c.id, g.person_id, g.player_id, c.school_id, c.last_claim_at
-    FROM ask_parents(p_person) g
-    JOIN player p ON p.id = g.player_id
-    JOIN pupil_claim c ON c.school_id = p.school_id AND ((c.state = 'recognised' AND c.player_id = g.player_id) OR (c.state = 'with_office' AND c.match_id = g.player_id))
-    JOIN app_user u ON u.id = c.user_id AND u.active
-   WHERE g.agreed AND (p_person IS NULL OR g.person_id = p_person) AND c.user_id <> g.person_id
-     AND lift_cuts_ok(c.school_id) AND NOT adult_by(p.id, sa_today())
-     AND NOT pupil_signin_child_account(g.person_id) AND NOT pupil_claim_held(c.user_id) AND NOT pupil_account_opened(c.user_id)
-     AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
+  -- The requests first, then their parents: what is dear to ask is asked of those few alone.
+  WITH c AS MATERIALIZED (
+    SELECT x.id, x.user_id, x.school_id, x.last_claim_at, CASE x.state WHEN 'recognised' THEN x.player_id ELSE x.match_id END AS boy
+      FROM pupil_claim x WHERE (x.state = 'recognised' AND x.player_id IS NOT NULL) OR (x.state = 'with_office' AND x.match_id IS NOT NULL)),
+  j AS MATERIALIZED (
+    SELECT c.*, g.person_id FROM c JOIN ask_parents(p_person) g ON g.player_id = c.boy AND g.agreed AND g.person_id <> c.user_id
+     WHERE p_person IS NULL OR g.person_id = p_person)
+  SELECT j.id, j.person_id, j.boy, j.school_id, j.last_claim_at
+    FROM j JOIN player p ON p.id = j.boy AND p.school_id = j.school_id JOIN app_user u ON u.id = j.user_id AND u.active
+   WHERE lift_cuts_ok(j.school_id) AND NOT adult_by(j.boy, sa_today())
+     AND NOT pupil_signin_child_account(j.person_id) AND NOT pupil_claim_held(j.user_id) AND NOT pupil_account_opened(j.user_id)
+     AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = j.boy AND d.returned_on IS NULL AND d.left_on <= sa_today())
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_signins_mine()
