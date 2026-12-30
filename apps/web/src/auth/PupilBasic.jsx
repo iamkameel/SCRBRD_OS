@@ -8,7 +8,7 @@ import { useNotifications } from "../lib/notifications.js";
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { REMOVE_WORDS, keepWords, stateWords } from "../lib/pupilClaim.js";
-import { ParentCode } from "./ParentCode.jsx";
+import { PARENT_CODE, ParentCode } from "./ParentCode.jsx";
 import { ShowWords } from "../ui/twoWords.jsx";
 import { SIGNIN_WAITS, correctedWords } from "@scrbrd/policy/date-of-birth";
 
@@ -218,7 +218,7 @@ export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpe
             {notOpen && <p role="alert" style={{ ...text(14, T.content.primary), margin: "8px 0 0" }}>It could not be opened just now. Try again, or ask your school office.</p>}
           </div>}
           {/* His parent's part starts from his phone: a code with the school in it, and nothing of him. */}
-          {to && ["with_office", "recognised"].includes(claim.state) && <div style={{ marginTop: "12px" }}><Btn kind="primary" data-testid="pupil-show-parent" onClick={() => setShowing(true)}>Show this to your parent</Btn></div>}
+          {to && ["with_office", "recognised"].includes(claim.state) && <div style={{ marginTop: "12px" }}><Btn data-testid="pupil-show-parent" onClick={() => setShowing(true)}>{PARENT_CODE}</Btn></div>}
           {keep && <div data-testid="pupil-keep" style={{ ...text(13), marginTop: "8px" }}>{keep}</div>}
         </section>
 

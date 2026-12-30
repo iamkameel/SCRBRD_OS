@@ -234,12 +234,12 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
     if (!c.ok) { setProblem(c.problem); return; }
     setBusy(true); setProblem("");
     try {
-      await post("/api/pupil/claim", { method: "POST", body: { ...c.body, ...via } });
+      const r = await post("/api/pupil/claim", { method: "POST", body: { ...c.body, ...via } });
       const to = { schoolId, token: invite?.token ?? null, teamCode: invite?.teamCode ?? null };
       keepForParent(to);
       if (invite) dropToken();
       setBusy(false);
-      onClaimed?.({ schoolName: school?.name ?? "", to });
+      onClaimed?.({ schoolName: school?.name ?? "", to, words: r?.words ?? null });
       return;
     } catch (e) { setProblem(claimWords(e)); }
     setBusy(false);
@@ -580,7 +580,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   const [pupil, setPupil] = useState(/** @type {any} */ (undefined));
   const [pupilNonce, setPupilNonce] = useState(0);
   // His request is sent: his thanks, before anything is read again.
-  const [thanks, setThanks] = useState(/** @type {{ schoolName: string, to: import("../lib/invites.js").ParentTo } | null} */ (null));
+  const [thanks, setThanks] = useState(/** @type {{ schoolName: string, to: import("../lib/invites.js").ParentTo, words: string | null } | null} */ (null));
   // The school a boy's code named for his parent (/app?door=parent&school=…): read once, and it leaves the address.
   const [schoolFirst] = useState(() => { try { return schoolIn(window.location.search); } catch { return null; } });
   useEffect(() => {

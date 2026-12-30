@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { parentUrl } from "../lib/invites.js";
 import { QrCode } from "../ui/qrCode.jsx";
+import { ShowWords } from "../ui/twoWords.jsx";
 import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -21,6 +22,9 @@ const words = (size = 15, color = T.content.primary) => ({ margin: 0, fontFamily
 const pill = { width: "100%", minHeight: "48px", padding: "12px 20px", borderRadius: "999px", boxSizing: /** @type {const} */ ("border-box"), cursor: "pointer", fontFamily: FONT.head, fontSize: "14px", fontWeight: 700 };
 export const mainPill = () => ({ ...pill, border: "none", background: T.light.action, color: T.light.actionInk, boxShadow: `inset 0 0 0 1px ${T.light.actionEdge}` });
 export const quietPill = () => ({ ...pill, background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary });
+
+/** The button on his page and on his thanks: the code is for a parent who has yet to join. */
+export const PARENT_CODE = "Parent not on SCRBRD yet? Show a code";
 
 /**
  * @param {{ schoolName: string, to: import("../lib/invites.js").ParentTo, asks?: boolean, onDone?: (() => void) | null }} p
@@ -67,9 +71,10 @@ export function ParentCode({ schoolName, to, asks = false, onDone = null }) {
  * What a boy reads once his request is sent: the same words whatever he typed,
  * from his answer alone. Nothing is asked of the server for it, so it can say
  * nothing about whether anybody was found.
- * @param {{ schoolName: string, to: import("../lib/invites.js").ParentTo, onDone: () => void }} p
+ * His two words (db/252) are his own request's, so his coach beside the poster can read them now.
+ * @param {{ schoolName: string, to: import("../lib/invites.js").ParentTo, words?: string | null, onDone: () => void }} p
  */
-export function PupilThanks({ schoolName, to, onDone }) {
+export function PupilThanks({ schoolName, to, words: two = null, onDone }) {
   const [showing, setShowing] = useState(false);
   const head = useRef(/** @type {HTMLHeadingElement | null} */ (null));
   useEffect(() => { if (!showing) head.current?.focus(); }, [showing]);
@@ -79,9 +84,10 @@ export function PupilThanks({ schoolName, to, onDone }) {
       <NightTop width={420}><h1 ref={head} tabIndex={-1} style={{ ...nightHead, color: NIGHT_LIME }}>Thanks</h1></NightTop>
       <div style={{ maxWidth: "420px", margin: "0 auto", padding: "20px 16px 32px", boxSizing: "border-box", display: "grid", gap: "16px" }}>
         <p role="status" data-testid="pupil-thanks-words" style={{ ...words(17), fontWeight: 600 }}>Your school and your parent will check. Nothing opens until they do.</p>
-        <p style={words(15, T.content.secondary)}>Your parent does their part on their own phone. Show them the code now, or later: it is on your page here.</p>
-        <button type="button" className="pressBtn" data-testid="pupil-thanks-parent" onClick={() => setShowing(true)} style={mainPill()}>Show this to your parent</button>
-        <button type="button" className="pressBtn" data-testid="pupil-thanks-done" onClick={onDone} style={quietPill()}>Later</button>
+        {two && <ShowWords words={two}/>}
+        <p style={words(15, T.content.secondary)}>Your parent does their part on their own phone. Your two words, and a code for a parent who is not on SCRBRD yet, stay on your page here.</p>
+        <button type="button" className="pressBtn" data-testid="pupil-thanks-parent" onClick={() => setShowing(true)} style={quietPill()}>{PARENT_CODE}</button>
+        <button type="button" className="pressBtn" data-testid="pupil-thanks-done" onClick={onDone} style={quietPill()}>Go to my page</button>
       </div>
     </main>
   );

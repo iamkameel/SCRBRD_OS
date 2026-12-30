@@ -29,7 +29,7 @@
  *                                           saidOn, sentOn, keepUntil, safeguarding },
  *                                           ownSignIn: { pupil, open } }  (db/169: state 'closed' when a
  *                                           no closed his page again); `words`, his request's own two, on his own page and in no other answer
- *   POST /api/pupil/claim { schoolId, name, year?, born?, invite? }   { ok: true, invite } or { error } (db/174: `born` tries
+ *   POST /api/pupil/claim { schoolId, name, year?, born?, invite? }   { ok: true, words, invite } or { error } (db/174: `born` tries
  *                                         the family list; db/196: `invite`, a team link's token, tags the claim).
  *                                         `a_parent_starts` where the school's switch for it is off (db/249): asked
  *                                         first, so nothing he typed is written. Every answer
@@ -165,7 +165,7 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
     throw err(code, PUPIL_CLAIM_STATUS[code] ?? 422);
   };
   /** A go's answer: a miss with the tries left, or the verdict. @param {any} r */
-  const went = (r) => (KEPT_GOES.includes(r?.reason) ? { ok: false, reason: String(r.reason), tries: r.tries ?? null } : verdict(r));
+  const went = (r) => (KEPT_GOES.includes(r?.reason) ? { ok: false, reason: String(r.reason), ...(r.tries == null ? {} : { tries: Number(r.tries) }) } : verdict(r));
   const idOf = (/** @type {any} */ req) => {
     const id = String(req.params?.id ?? "");
     if (!UUID.test(id)) throw err("not_permitted", 403);
@@ -208,7 +208,8 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       if (await parentStarts(client, school)) throw err("a_parent_starts", 403);
       const { rows } = await client.query(`select * from pupil_claim_send($1, $2, $3, $4::date)`, [school, name, year, born]);
       const out = verdict(rows[0]);
-      return b.invite == null ? out : { ...out, invite: await inviteTagClaim(client, b.invite) };
+      const { rows: [w] } = await client.query(`select my_pupil_words() as words`);
+      return { ...out, words: w?.words ?? null, ...(b.invite == null ? {} : { invite: await inviteTagClaim(client, b.invite) }) };
     })),
 
     removeSelf: handle(async (client) => {
