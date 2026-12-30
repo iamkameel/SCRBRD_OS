@@ -48,7 +48,7 @@ export function useOwnHand(id, asks) {
       if (e?.code !== "own_sign_in") setNote({ kind: e?.code === "moved" ? "moved" : "lost", what });
     } finally { sending.current = false; setBusy(null); }
   }, [id, hand]);
-  return { hand, say, busy, note };
+  return { hand, say, busy, note, quiet: () => setNote(null) };
 }
 
 /** The ball as each is bowled: long lines behind a fast one, short behind a medium one, a turn round a spinner's. */

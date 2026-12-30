@@ -142,14 +142,14 @@ const forget = async (id) => {
 };
 const on = async (id) => (await q("select batting_style || '/' || coalesce(bowling_style, '-') || '/' || coalesce(bowling_arm, '-') as s from player where id = $1", [id]))[0]?.s;
 const day = (await q("select to_char(sa_today(), 'FMDD Mon') as d"))[0].d;
-const [{ id: DLAMINI }] = await q("select p.id from player p join assignment_subject g on g.player_id = p.id join role_assignment a on a.id = g.assignment_id join app_user u on u.id = a.person_id where u.email = 'sarah@example.invalid' and p.full_name = 'K Dlamini'");
-const before = await q("select id, batting_style as b, bowling_arm as a, bowling_style as s from player where id = any($1)", [[PILLAY, DLAMINI]]);
-const kept = await q("select * from player_hand_change where player_id = any($1)", [[PILLAY, DLAMINI]]);
+const JAMES = "aaaaaaaa-0000-0000-0000-000000000001";   // J Whitfield: his parent signs in, he does not
+const before = await q("select id, batting_style as b, bowling_arm as a, bowling_style as s from player where id = any($1)", [[PILLAY, JAMES]]);
+const kept = await q("select * from player_hand_change where player_id = any($1)", [[PILLAY, JAMES]]);
 const post = async (email, id, path, body) => { const r = await fetch(`${API}/api/players/${id}/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await devToken(email)}` }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
 
 try {
   for (let i = 0; i < 60; i++) { if (await fetch(`${API}/api/health`).then(() => true, () => false)) break; await new Promise((r) => setTimeout(r, 300)); }
-  await forget(PILLAY); await forget(DLAMINI);
+  await forget(PILLAY); await forget(JAMES);
 
   group("A boy is asked, on his own phone");
   const him = await open(390, "/app");
@@ -173,11 +173,12 @@ try {
     ok("answered, the card is gone and what he said is kept", await tid(p, "ask-hand").count() === 0 && await on(PILLAY) === "L/S/L" && /Saved/.test(await inner(p, "hand-saved")), await on(PILLAY));
     ok("...and the top of his page says all of it", /Left-hand bat/.test(await inner(p, "profile-head")) && /Bowls left-arm spin/.test(await inner(p, "profile-head")), await inner(p, "profile-head"));
     await tid(p, "hand-change").click(); await tid(p, "change-hand").waitFor({ timeout: 5000 });
+    ok("...and no old \"Saved\" on it", await tid(p, "saved-arm").count() === 0);
     ok("the same line opens what he said, and that he said it, with the day", (await inner(p, "set-by-bat")) === `Set by you, ${day}` && await tid(p, "hand-bowl-S").getAttribute("aria-pressed") === "true", await inner(p, "set-by-bat"));
     await floors(p, "change-hand", "changing it, 390 dark"); await shot(p, "change-390-dark");
     await say(p, "bowl", "none");
     ok("he doesn't bowl after all: kept, said so, and no arm to ask", await on(PILLAY) === "L/-/-" && await tid(p, "change-arm").count() === 0 && /Saved/.test(await inner(p, "saved-bowl")), await on(PILLAY));
-    await p.keyboard.press("Escape"); await p.reload({ waitUntil: "networkidle" }); await tid(p, "profile-head").waitFor({ timeout: 20000 }).catch(() => {}); await afterReads(p, 4000);
+    await p.keyboard.press("Escape"); await p.goto(`http://localhost:${WEB_PORT}/app`, { waitUntil: "networkidle" }); await signIn(p, "pillay@example.invalid"); await toProfile(p); await tid(p, "profile-head").waitFor({ timeout: 20000 }).catch(() => {}); await afterReads(p, 4000);
     ok("opened again, he is not asked again", await tid(p, "ask-hand").count() === 0 && /Doesn't bowl/.test(await inner(p, "profile-head")), await inner(p, "profile-head"));
   }
 
@@ -187,7 +188,7 @@ try {
     const mine = await post("pillay@example.invalid", PILLAY, "hand", { what: "bat", to: "R", seen: { bat: "L", arm: null, bowl: "none" }, fullName: "Somebody Else", teamCode: "U13A", squadNo: 99 });
     const after = JSON.stringify((await q("select to_jsonb(p) - 'batting_style' - 'bowling_arm' - 'bowling_style' - 'updated_at' as r from player p where id = $1", [PILLAY]))[0].r);
     ok("a name and a side sent with it move nothing", mine.status === 200 && row === after && await on(PILLAY) === "R/-/-", JSON.stringify(mine));
-    const other = await post("pillay@example.invalid", DLAMINI, "hand", { what: "bat", to: "R", seen: {} }), nobody = await post("pillay@example.invalid", "aaaaaaaa-0000-4000-8000-0000000000ff", "hand", { what: "bat", to: "R", seen: {} });
+    const other = await post("pillay@example.invalid", JAMES, "hand", { what: "bat", to: "R", seen: {} }), nobody = await post("pillay@example.invalid", "aaaaaaaa-0000-4000-8000-0000000000ff", "hand", { what: "bat", to: "R", seen: {} });
     ok("another boy is a boy who is not there", other.status === 404 && JSON.stringify(other) === JSON.stringify(nobody), JSON.stringify([other, nobody]));
     ok("his coach doesn't say it either", (await post("coach@example.invalid", PILLAY, "hand", { what: "bat", to: "L", seen: { bat: "R", arm: null, bowl: "none" } })).status === 404);
   }
@@ -196,7 +197,6 @@ try {
   {
     const c = await open(390, `/app/players/${PILLAY}`), p = c.page;
     ok("the coach signs in", await signIn(p, "coach@example.invalid"));
-    if (!(await tid(p, "profile-head").count())) await p.goto(`http://localhost:${WEB_PORT}/app/players/${PILLAY}`, { waitUntil: "networkidle" });
     await tid(p, "hand-set-by").waitFor({ timeout: 20000 }).catch(() => {});
     ok("right-hand bat, doesn't bowl, set by him", /Right-hand bat/.test(await inner(p, "profile-head")) && /Doesn't bowl/.test(await inner(p, "profile-head")) && (await inner(p, "hand-set-by")) === `Set by him, ${day}`, `${pathOf(p)} ${await inner(p, "profile-head")}`);
     ok("...and nothing asks the coach, or lets him change it here", await tid(p, "ask-hand").count() === 0 && await tid(p, "hand-change").count() === 0);
@@ -206,7 +206,8 @@ try {
   group("The office puts it right, and he reads who did");
   {
     const p = him.page;
-    await tid(p, "hand-change").click(); await tid(p, "change-hand").waitFor({ timeout: 5000 });
+    await p.goto(`http://localhost:${WEB_PORT}/app`, { waitUntil: "networkidle" }); await signIn(p, "pillay@example.invalid"); await toProfile(p);
+    await tid(p, "hand-change").click({ timeout: 15000 }); await tid(p, "change-hand").waitFor({ timeout: 5000 });
     const right = await post("registrar@example.invalid", PILLAY, "style", { battingStyle: "L", bowlingArm: "R", bowlingStyle: "M" });
     ok("the office corrects it as it always could", right.status === 200 && await on(PILLAY) === "L/M/R", JSON.stringify(right));
     await say(p, "bat", "R");
@@ -240,21 +241,21 @@ try {
   group("A parent says it for a boy with no sign-in, and is told why not for one who has one");
   {
     const c = await open(390, "/app"), p = c.page;
-    ok("she signs in", await signIn(p, "sarah@example.invalid"));
-    await p.evaluate(() => { history.pushState(null, "", "/app/family"); dispatchEvent(new PopStateEvent("popstate")); }); await afterReads(p, 3000);
-    await tid(p, `family-open-career-${DLAMINI}`).click({ timeout: 15000 }).catch(() => {}); await tid(p, "ask-hand").waitFor({ timeout: 15000 }).catch(() => {});
-    ok("his page asks her about him, in her words", /How does K Dlamini bat\?|How does \w+ bat\?/.test(await inner(p, "ask-hand")), `${pathOf(p)} ${await inner(p, "ask-hand")}`);
+    ok("she signs in", await signIn(p, "parent.whitfield@example.invalid"));
+    await toProfile(p);
+    await tid(p, "my-child").first().click({ timeout: 15000 }).catch(() => {}); await tid(p, "ask-hand").waitFor({ timeout: 15000 }).catch(() => {});
+    ok("his page asks her about him, in her words", /How does James bat\?/.test(await inner(p, "ask-hand")), `${pathOf(p)} ${await inner(p, "ask-hand")}`);
     await floors(p, "ask-hand", "a parent is asked, 390 dark"); await shot(p, "parent-asked-390-dark");
     await say(p, "bat", "R"); ok("...and he doesn't bowl, not I", /He doesn't bowl/.test(await inner(p, "ask-hand")) && !/\bI don't/.test(await inner(p, "ask-hand"))); await say(p, "bowl", "M"); await say(p, "arm", "R");
-    ok("kept, as said by a parent", await on(DLAMINI) === "R/M/R" && (await q("select string_agg(distinct by_kind, ',') as k from player_hand_change where player_id = $1", [DLAMINI]))[0].k === "family", await on(DLAMINI));
+    ok("kept, as said by a parent", await on(JAMES) === "R/M/R" && (await q("select string_agg(distinct by_kind, ',') as k from player_hand_change where player_id = $1", [JAMES]))[0].k === "family", await on(JAMES));
     ok("...and the page is right", await tid(p, "ask-hand").count() === 0 && /Bowls right-arm medium/.test(await inner(p, "profile-head")), await inner(p, "profile-head"));
     ok("no error", c.errors.length === 0, c.errors.join(" | ")); await c.ctx.close();
   }
   {
     const c = await open(390, "/app"), p = c.page;
     await signIn(p, "parent@example.invalid");
-    await p.evaluate(() => { history.pushState(null, "", "/app/family"); dispatchEvent(new PopStateEvent("popstate")); }); await afterReads(p, 3000);
-    await tid(p, `family-open-career-${PILLAY}`).click({ timeout: 15000 }).catch(() => {}); await tid(p, "hand-his-own").waitFor({ timeout: 15000 }).catch(() => {});
+    await toProfile(p);
+    await tid(p, "my-child").first().click({ timeout: 15000 }).catch(() => {}); await tid(p, "hand-his-own").waitFor({ timeout: 15000 }).catch(() => {});
     ok("she is not asked: he has his own sign-in, and says it himself", await tid(p, "ask-hand").count() === 0 && /has his own sign-in, so he says this himself/.test(await inner(p, "hand-his-own")), await inner(p, "hand-his-own"));
     await floors(p, "family-career", "a parent told why not, 390 dark"); await shot(p, "parent-why-not-390-dark");
     const sent = await post("parent@example.invalid", PILLAY, "hand", { what: "bat", to: "R", seen: { bat: null, arm: null, bowl: null } });

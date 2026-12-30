@@ -400,7 +400,7 @@ export function CareerPage({ boy: row, role, self = false, captain = null, head 
       {head && <ProfileHead picture={pictureOfPlayer(drawn)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
         facts={factsOf(boy, captain)}
         own={pictureByPlay(drawn)} whose={boy.id} change={self} board={!fresh}
-        onFacts={(self || family) && own.hand && (own.hand.bat || own.hand.bowl || own.hand.arm) ? () => setChanging(true) : null} factsSet={lastSetWords(own.hand, { self, family })}/>}
+        onFacts={(self || family) && own.hand && (own.hand.bat || own.hand.bowl || own.hand.arm) ? () => { own.quiet(); setChanging(true); } : null} factsSet={lastSetWords(own.hand, { self, family })}/>}
       {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} field={field} keep={keep} batted={batted} settled={settled || !(waiting(lineRead) || waiting(figRead) || waiting(seasonsAll))} keeper={/keep/i.test(boy.role ?? "")} parts={turns} trade={bowlsByTrade(boy.role)} under={head}
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
