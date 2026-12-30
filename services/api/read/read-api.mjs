@@ -1017,11 +1017,17 @@ export const READ_QUERIES = {
                   a.created_at, a.created_by, g.name as granted_by_name,
                   a.revoked_at, a.revoked_by, r.name as revoked_by_name,
                   assignment_suspended(a.id) as suspended,
+                  -- db/251: "suspended by the DSO", and since when: the
+                  -- principal's, the office's and his own to read. Null to
+                  -- anybody else, and never why.
+                  ws.since as work_stopped_since,
                   rq.decided_note as granted_note
              from role_assignment a
              left join app_user p on p.id = a.person_id
              left join app_user g on g.id = a.created_by
              left join app_user r on r.id = a.revoked_by
+             left join lateral suspension_status(a.person_id, a.school_id) ws
+               on ws.suspended and a.role not in ('guardian', 'selfaccess', 'player')
              -- The request it answered, if any, as role_request's own policy
              -- lets this reader see it: a register grant's note says "from
              -- the staff register, row …, uploaded …" (db/92), for People's
@@ -2005,7 +2011,7 @@ export const READ_QUERIES = {
                                else 'arranged' end as state
                      from trip tr
                      left join vehicle v  on v.id  = tr.vehicle_id
-                     left join app_user du on du.id = tr.driver_id) t
+                     left join app_user du on du.id = trip_driver_now(tr.id)) t
             where t.match_id = $1
             union all
            select 'ground', '', 'recorded', coalesce(r.surface, ''), r.reported_at, null::text, null::text
@@ -2182,8 +2188,10 @@ export const READ_QUERIES = {
     text: `select t.id, t.match_id, t.school_id,
                   t.vehicle_id, v.registration, v.description as vehicle_description,
                   v.capacity, v.kind,
-                  t.driver_id,
-                  coalesce(du.name, case when t.driver_id is not null then trip_driver_name(t.id) end) as driver_name,
+                  now_drives.id as driver_id,
+                  coalesce(du.name, case when now_drives.id is not null then trip_driver_name(t.id) end) as driver_name,
+                  -- His number, to whoever runs transport, while the bus is on the road (db/251).
+                  trip_driver_phone(t.id) as driver_phone,
                   t.depart_at, t.return_at, t.pickup, t.seats_taken, t.notes,
                   t.departed_at, t.arrived_at, t.cancelled_at,
                   t.arranged_at,
@@ -2195,7 +2203,9 @@ export const READ_QUERIES = {
                        else 'scheduled' end            as state
              from trip t
              left join vehicle v  on v.id = t.vehicle_id
-             left join app_user du on du.id = t.driver_id
+             -- Whoever may drive it now (db/251): a bus whose driver can't has none.
+             left join lateral (select trip_driver_now(t.id) as id) now_drives on true
+             left join app_user du on du.id = now_drives.id
             where ($1::uuid is null or t.match_id = $1)
             order by t.depart_at nulls last`,
     params: q => [q?.matchId || null],
@@ -4877,6 +4887,8 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   hurt_off: ["off_at"], hurt_off_past: ["off_at"],
   emergency_contacts: ["phone", "phone_alt", "email"],
   trip_contacts:      ["phone", "phone_alt", "email"],
+  // db/251: a driver's own number, to whoever runs transport, while his bus is on the road.
+  trips:              ["driver_phone"],
   // A certificate's own number is enough to impersonate its holder at the
   // next school that asks for it. Logged like a phone number is.
   clearance_register: ["reference"],

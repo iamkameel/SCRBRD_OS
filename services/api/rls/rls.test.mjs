@@ -11,8 +11,9 @@ import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SECOND_STEP_EXEMPT
 import { TABLES, referencedCapabilities, isCapabilityExpression, maskedColumns } from "@scrbrd/policy/tables";
 import { ALL_CAPABILITIES, LEVEL, SECOND_STEP, SECOND_STEP_ACTS, SENSITIVE, isCapability } from "@scrbrd/policy/capabilities";
 import { TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
-import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, GRANTED_SINCE_01, SECOND_STEP_SINCE_01, afterSecondStep, secondStepFlags, secondStepExempt, secondStepActs, secondStepList, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction } from "./generate-rls.mjs";
+import { main, authz, policies, timeBox, suspension, matchAnchors, REANCHORED_IN_39, REANCHOR_FILE, SIDED_SINCE_39, sidedPolicies, WITHDRAWN_SINCE_01, ADDED_SINCE_01, GRANTED_SINCE_01, SECOND_STEP_SINCE_01, afterSecondStep, secondStepFlags, secondStepExempt, secondStepActs, secondStepList, ROLES_ADDED_SINCE_01, TEAM_SCOPED_SINCE_01, MASKED_SINCE_09, TABLES_ADDED_SINCE_09, NARROWED_SINCE, GENERATED_BEGIN, GENERATED_END, tablesAddedIn, spliceTablesAdded, maskPairs, decisionFunction, decisionsNow, bodyOf } from "./generate-rls.mjs";
 import { GRANTABLE_ROLES } from "@scrbrd/policy/roles";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -524,6 +525,27 @@ ok("no app_role\\(\\) remains",    !/app_role\(\)/.test(SQL));
      /git diff --exit-code db\/01_authz\.sql db\/09_rls_policies\.sql db\/23_authz_time_box\.sql db\/35_authz_suspension\.sql/.test(ci));
   const onDisk = join(here, "../../../db/35_authz_suspension.sql");
   ok("db/35 on disk is what the generator emits", existsSync(onDisk) && readFileSync(onDisk, "utf8") === running);
+}
+
+// ── What the generator writes today is what runs ──
+// decisionsNow() carries every line added by hand since db/35, the
+// safeguarding officer's stop (db/251) among them. db/99 §230 (whole) holds
+// the three bodies in the catalog to the md5s below, so a file that changes
+// one of them and not the generator, or the generator and not the database,
+// fails here or there.
+{
+  const now = decisionsNow();
+  const verify = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../db/99_rls_verify.sql"), "utf8");
+  const pinned = (/** @type {string} */ sql, /** @type {string} */ fn) =>
+    verify.includes(`${fn}=${createHash("md5").update(bodyOf(sql, fn)).digest("hex")}`);
+  const stop = /FROM safeguarding_suspension z WHERE z\.person_id = app_user_id\(\) AND z\.lifted_at IS NULL|AND NOT safeguarding_stops\(a\.person_id, a\.school_id, a\.role\)/;
+  for (const fn of ["app_can", "app_holds", "app_may_grant"]) {
+    ok(`${fn}(): the generator writes the body db/99 finds in the database`, pinned(now, fn));
+    ok(`...which asks about a stop beside the pause`, stop.test(bodyOf(now, fn)) && /duty_suspension s/.test(bodyOf(now, fn)));
+    ok(`...and one written without the question is not that body`, !pinned(now.replace(new RegExp(stop.source, "g"), "AND true"), fn));
+    ok(`...for the application alone`, new RegExp(`GRANT EXECUTE ON FUNCTION ${fn}\\([^)]*\\) TO scrbrd_app;`).test(now) && !/TO PUBLIC/.test(now));
+  }
+  ok("each pinned to a search_path in its own definition", (now.match(/SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;/g) || []).length === 3);
 }
 
 // ── db/39: fixture anchors through the definer helpers, where they run ──

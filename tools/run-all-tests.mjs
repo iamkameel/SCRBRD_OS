@@ -439,6 +439,7 @@ const SUITES = [
   // words, one job list, the note's three fields, and where the screens draw it.
   ["school-ask", "apps/web/test/school-ask.test.mjs"],
   ["answered", "apps/web/test/answered.test.mjs"],
+  ["work-stop", "apps/web/test/work-stop.test.mjs"],
   ["school-sides", "apps/web/test/school-sides.test.mjs"],
   // GA-I21: one label for demo / practice / read only — and, with the official
   // result (db/114), provisional / under review / official, the state the
@@ -709,6 +710,8 @@ const SUITES = [
   // stripped without a decoder, and the private store's two backends.
   ["page-image", "services/api/io/page-image.test.mjs"],
   ["write",    "services/api/write/write.test.mjs"],
+  // The officer stops an adult (db/251): the words each door answers with, his own session, and the queries that ask.
+  ["dso-stop", "services/api/write/dso-stop.test.mjs"],
   // The squad route's checks before the database and its answers to a
   // database refusal (checkSquadBody, squadRefusal), db/192's among them.
   ["squad-route", "services/api/write/squad-route.test.mjs"],

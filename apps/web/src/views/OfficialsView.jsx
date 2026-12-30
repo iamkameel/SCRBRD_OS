@@ -11,6 +11,7 @@ import { schoolsWhere } from "../lib/session.js";
 import { resolveBirthDate, PLAUSIBLE_YEARS_OFFICIAL, BIRTH_DATE_MESSAGE, DUTY_SIGNIN_CLOSED } from "@scrbrd/policy/date-of-birth";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
+import { NOT_AT_PRESENT } from "../lib/workStop.js";
 
 // ══════════════════════════════════════════════════════
 //  OFFICIALS — who is on the panel, and who actually stood
@@ -71,6 +72,7 @@ const DUTY = themed(() => ({
 const DUTY_REFUSAL = {
   get second_step_needed() { return lockedAct(); },
   not_permitted:       "Only the school office can do that for this duty.",
+  not_at_present:      NOT_AT_PRESENT,
   reason_required:     "Say why — the reason is kept with the record.",
   reason_too_long:     "Keep the reason under 2,000 characters.",
   no_account:          "This official has no account here, so there is no authority to link.",

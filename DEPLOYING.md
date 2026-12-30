@@ -6357,6 +6357,33 @@ In this order:
 3. **The web app.** Before the API it would say his figures could not be read; nothing else changes.
 <!-- ── end db/250 ── -->
 
+<!-- ── db/251: the safeguarding officer can stop an adult's work ── -->
+#### The safeguarding officer can stop an adult's work (db/251)
+
+`db/251_officer_stops_an_adult.sql`. Not pasted yet. The school's safeguarding officer, or the province's where the matter is held there,
+can stop an adult working at that school, and lift it with a note (`docs/design/SAFEGUARDING_DSO.md` §5).
+
+- **From the next request on** nothing he holds at that school counts, and nothing new can be given him there. His own
+  child's side of the app stays, and so does any other school. No role is ended: lifting gives everything back.
+- **What is left with nobody on it** (a match to score or umpire, a bus, a side, a lift) is told to those who fill it, as
+  needing somebody. A live match keeps every ball, and somebody else can take the pen at once.
+- **Who sees it:** the officer; "suspended by the DSO", and since when, to the principal, the office and himself.
+- It rewrites the functions that decide what a person may do, by one rule, and stops with a message, having changed nothing,
+  if one of them does not read as it expects. A later migration that adds a function reading `role_assignment` asks
+  `safeguarding_stops()` too, or gives its reason in db/99 §230, which fails otherwise.
+- **A later file that replaces one of the functions db/251 rewrites is followed by db/251 again,** in the same release.
+  A generated file that re-creates `app_can()`, `app_holds()` or `app_may_grant()` writes `decisionsNow()`
+  (`services/api/rls/generate-rls.mjs`), which carries the question; db/99 §230 and `rls.test.mjs` hold the two alike.
+- **A bus on the road:** whoever runs transport can ring its driver and mark it as in, on Logistics, for every bus.
+- Its proof is db/99 §230.
+
+In this order:
+
+1. **Paste it after db/249, and after db/250 where that is in the release, as the schema owner, as one transaction.** It can
+   be pasted twice. Pasting an earlier file again after it needs this one again after that. Choose an hour with no match live.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
+<!-- ── end db/251 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

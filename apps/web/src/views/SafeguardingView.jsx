@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { WeekLinksPanel } from "./parentLinks.jsx";
 import { FirstAidPageCard } from "./firstaid/PageCard.jsx";
+import { StopCard, StoppedNow } from "./safeguardingStop.jsx";
 import { T, inkOn } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
@@ -107,6 +108,7 @@ const REFUSAL = {
   no_such_person: "Choose somebody to share it with.",
   recipient_is_subject: "Not the person the concern is about.",
   recipient_is_pupil: "Not a pupil: a DSO tells a child in person, not through a notice.",
+  recipient_is_stopped: "Their work at this school is stopped, so nothing is shared with them while it is.",
   what_invalid: "Choose what to share.",
   no_child_named: "No child is named in this concern.",
   open_until_out_of_range: "Share it for at most thirty days, from now.",
@@ -309,6 +311,8 @@ function SafeguardingLive({ role }) {
 
       {/* db/239: the page she reads before a first-aider can be put on; drawn for the school's own officer alone. */}
       {isDso && schoolsWhere("safeguarding.authorise").map((x) => <FirstAidPageCard key={x.id} school={x}/>)}
+
+      {isDso && <StoppedNow s={s} nonce={nonce}/>}
 
       {(isDso || inbox.rows.length > 0) && (
         <section style={s.card} aria-labelledby="sg-inbox-h" data-testid="sg-inbox">
@@ -627,6 +631,7 @@ function Concern({ id, role, onBack }) {
 
       {/* A printed code reads a concern. Notes, sharing and closing are the phone's. */}
       {open && <CoveredWhere from={c} only={["safeguarding.concern.manage"]} onRetry={again} testId="sg-act-covered"/>}
+      {c.canManage && <StopCard s={s} concernId={c.id} onDone={again}/>}
       {open && c.canManage && <Assign c={c} onDone={again}/>}
       {open && c.subjectPlayer && <Family {...family}/>}
       <Notes c={c} onDone={again}/>
@@ -712,7 +717,7 @@ function Notes({ c, onDone }) {
     catch (e) { setSaid(say(e)); }
   };
   const KIND_LABEL = { raised: "Raised", assigned: "Assigned", shared: "Shared", share_revoked: "Share ended",
-                       position_of_trust_set: "Position of trust", closed: "Closed", ...Object.fromEntries(NOTE_KIND) };
+                       position_of_trust_set: "Position of trust", closed: "Closed", suspended: "Work stopped", suspension_lifted: "Stop lifted", ...Object.fromEntries(NOTE_KIND) };
   return (
     <div style={s.card} data-testid="sg-notes">
       <h2 style={s.h2}>What has been done</h2>

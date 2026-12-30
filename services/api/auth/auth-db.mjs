@@ -211,12 +211,19 @@ export async function sessionProfile(pool, secret, bearer) {
           -- display only, since every read is refused regardless, but a
           -- screen that says "you are at Hilton" when you are not is wrong.
           and (a.expires_at  is null or a.expires_at  >  now())
+          -- db/251: what he holds where his work is stopped counts for nothing,
+          -- so it is not drawn. What is only his own child's stays.
+          and not assignment_stopped(a.id)
         group by a.id, s.name
         order by a.role`, [principal.userId]);
+    // db/251: the schools where his work is stopped, and since when. Said to
+    // himself alone, so his app can tell him rather than look empty.
+    const { rows: stops } = await client.query(`select school_id, school_name, since from my_work_stops()`);
     return {
       user: me[0] ? { id: me[0].id, name: me[0].name, email: me[0].email } : null,
       deviceId: principal.deviceId,
       ...(closed ? { ownSignInClosed: true } : {}),
+      ...(stops.length ? { workStops: stops.map(w => ({ school: w.school_id, schoolName: w.school_name, since: w.since })) } : {}),
       assignments: assignments.map(a => ({
         id: a.id, role: a.role,
         school: a.school_id, schoolName: a.school_name,
@@ -240,10 +247,15 @@ export async function sessionProfile(pool, secret, bearer) {
 // ── Per-request: verify token, run the query under the person's identity ──
 /**
  * A record closed into the boy's other one takes nothing new (db/236). Said one
- * way by every door: 409 record_joined, whichever table refused.
+ * way by every door: 409 record_joined, whichever table refused. So is work
+ * given to somebody who can't be given any at that school now (db/251): 409
+ * not_at_present, the same for a role, a duty and a trip, and never why.
  * @param {any} e
  */
-const recordJoined = (e) => (e?.code === "23514" && e.constraint === "player_joined" ? Object.assign(new Error("record_joined"), { status: 409 }) : e);
+const saidOnce = (e) => (e?.code !== "23514" ? e
+  : e.constraint === "player_joined" ? Object.assign(new Error("record_joined"), { status: 409 })
+  : e.constraint === "not_at_present" ? Object.assign(new Error("not_at_present"), { status: 409 })
+  : e);
 
 /**
  * Use this from route handlers instead of touching the pool directly.
@@ -282,13 +294,13 @@ export async function runAsPrincipal(pool, secret, bearer, fn) {
   // joins the unit's transaction instead of committing on its own.
   const unit = units.getStore();
   if (unit && unit.state.open && unit.pool === pool && typeof bearer === "string" && bearer === unit.bearer) {
-    return unit.nest((/** @type {Db} */ c) => fn(c, principal)).catch((/** @type {any} */ e) => { throw recordJoined(e); });
+    return unit.nest((/** @type {Db} */ c) => fn(c, principal)).catch((/** @type {any} */ e) => { throw saidOnce(e); });
   }
   const client = await pool.connect();          // one dedicated connection
   try {
     return await withPrincipal(client, principal, (c) => fn(c, principal));
   } catch (/** @type {any} */ e) {
-    throw recordJoined(e);
+    throw saidOnce(e);
   } finally {
     noteStep(principal);
     client.release();
