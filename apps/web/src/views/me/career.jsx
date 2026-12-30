@@ -49,13 +49,13 @@ const FIRST = 10;
 const AGAIN_MS = 45_000;
 const hand = (/** @type {string | null | undefined} */ h) => (h === "L" ? "Left-hand bat" : h === "R" ? "Right-hand bat" : null);
 /** How he bowls, in the words there are: "Bowls right-arm fast", "Bowls fast" where nobody has said the arm; null where nothing is known. */
-export const bowls = (/** @type {any} */ b) => {
+export const howHeBowls = (/** @type {any} */ b) => {
   const pace = { F: "fast", M: "medium", S: "spin" }[/** @type {"F"} */ (b.bowlStyle)];
   return b.bowlArm && pace ? `Bowls ${bowlWords(b.bowlArm, b.bowlStyle).toLowerCase()}` : pace ? `Bowls ${pace}` : b.bowlArm === "R" ? "Bowls right-arm" : b.bowlArm === "L" ? "Bowls left-arm" : null;
 };
 /** Who he is on the field, in a line or two: his shirt and what he does first, a keeper's gloves and a bowler's bowling before the bat. */
 export const factsOf = (/** @type {any} */ b, /** @type {string | null} */ captain) => {
-  const shirt = b.squadNo != null && b.squadNo !== "" ? `Shirt ${b.squadNo}` : null, bat = hand(b.batHand), ball = bowls(b);
+  const shirt = b.squadNo != null && b.squadNo !== "" ? `Shirt ${b.squadNo}` : null, bat = hand(b.batHand), ball = howHeBowls(b);
   const lines = /keep/i.test(b.role ?? "") ? [[captain, shirt, "Wicket-keeper"], [bat, ball]] : /bowl/i.test(b.role ?? "") && ball ? [[captain, shirt, ball], [bat]] : [[captain, shirt, bat], [ball]];
   return lines.map((l) => l.filter(Boolean).join(" · "));
 };
@@ -318,7 +318,10 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const blocked = done && !bat?.length && !bowl?.length && !!career && (career.innings > 0 || career.ballsBowled > 0);
   const fresh = done && !blocked && isNew({ career, seasons, bat: bat ?? [], bowl: bowl ?? [] });
   const board = boardOf({ career, seasons: answered(seasonsAll) ? seasons : null, bat, bowl });
-  const opens = leadsWith(boy.role, bat ?? [], bowl ?? []);
+  const field = handsOf(seasons, "field"), keep = handsOf(seasons, "keep"), settled = !!bat && !!bowl && answered(careerAll) && !waiting(seasonsAll);
+  // He has not batted only once every read has said so: until then the board keeps its batting row's place.
+  const batted = !settled || bat.length > 0 || Number(career?.innings ?? 0) > 0;
+  const opens = leadsWith(boy.role, settled && batted ? [true] : bat ?? [], blocked && !batted ? [{ wickets: career?.wkts ?? 0, balls: career?.ballsBowled ?? 0 }] : bowl ?? [], settled ? { field, keep } : {});
   // Asked once: what he has done with the ball and the gloves, for every part below.
   const { bowls, keeps } = doneOf({ bowl: blocked ? null : bowl ?? [], seasons, career }), turns = partsOf({ role: boy.role, bowls, keeps });
   // Nobody's page says anything of bowling until he has bowled, in a jump link or a heading; a read that failed is still said.
@@ -389,7 +392,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
         facts={factsOf(boy, captain)}
         own={pictureByPlay(boy.role)} whose={boy.id} change={self} board={!fresh}/>}
-      {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} field={handsOf(seasons, "field")} keep={handsOf(seasons, "keep")} keeper={/keep/i.test(boy.role ?? "")} parts={turns} trade={bowlsByTrade(boy.role)} under={head}
+      {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} field={field} keep={keep} batted={batted} settled={settled || !(waiting(lineRead) || waiting(figRead) || waiting(seasonsAll))} keeper={/keep/i.test(boy.role ?? "")} parts={turns} trade={bowlsByTrade(boy.role)} under={head}
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
       {now}

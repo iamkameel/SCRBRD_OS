@@ -1,6 +1,6 @@
 /** My profile's drawings (lib/careerStory.js) and its picture (lib/personPicture.js): what is drawn is what the innings say. */
 import { existsSync } from "node:fs";
-import { bestDay, bestHands, doneOf, flagsOf, handsOf, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
+import { bestDay, bestHands, doneOf, flagsOf, handsOf, leadFigure, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
 import { CRICKETERS, goodPicture, keptPicture, pictureByPlay, pictureByScene } from "../src/lib/personPicture.js";
 
 let pass = 0, fail = 0;
@@ -41,7 +41,12 @@ const order = (/** @type {any} */ role, bowls = false, keeps = false) => partsOf
 ok("the parts he can turn to: batting and fielding for all, a keeper's gloves from the start, bowling for a bowler or an all-rounder once he has", order("batter") === "bat,field" && order("keeper") === "bat,keep,field" && order("keeper", false, true) === "bat,keep,field"
   && order("bowler") === "bat,field" && order("bowler", true) === "bat,bowl,field" && order("allrounder", true) === "bat,bowl,field" && order(null, true) === "bat,bowl,field");
 ok("what he was asked to do on a day comes last: a keeper's over, a batter's, anybody's gloves", order("keeper", true, true) === "bat,keep,field,bowl" && order("batter", true) === "bat,field,bowl" && order("batter", false, true) === "bat,field,keep" && order("bowler", true, true) === "bat,bowl,field,keep" && order("batter", true, true) === "bat,field,bowl,keep");
-ok("a keeper's page, and a batter's, opens on what it did, whatever he takes with the ball", leadsWith("keeper", [], bowl) === "bat" && leadsWith("keeper", bat, bowl) === "bat" && leadsWith("batter", [], bowl) === "bat");
+ok("a keeper's page, and a batter's, opens on the bat once he has batted, whatever he takes with the ball", leadsWith("keeper", bat, bowl) === "bat" && leadsWith("batter", bat, bowl) === "bat" && leadsWith("batter", bat, bowl, { keep: { a: 1, b: 1, kept: 1 } }) === "bat");
+const one = { a: 0, b: 1, kept: 1 }, none = { a: 0, b: 0, kept: 1 };
+ok("until he bats it leads with what he has done: his wickets, his stumping, his catch, the innings he kept, the balls he bowled", leadsWith("batter", [], bowl) === "bowl" && leadsWith("batter", [], [], { keep: one }) === "keep" && leadsWith("keeper", [], bowl, { keep: one }) === "keep"
+  && leadsWith("batter", [], [], { field: { a: 1, b: 0, kept: 0 }, keep: none }) === "field" && leadsWith("batter", [], [], { keep: none }) === "keep" && leadsWith("batter", [], [{ wickets: 0, balls: 6 }]) === "bowl" && leadsWith("batter", [], []) === "bat");
+const lead = (/** @type {any} */ l, c = {}, /** @type {any} */ h = null) => { const f = leadFigure(l, { runs: 0, wkts: 0, innings: 0, ballsBowled: 0, ...c }, h); return `${f.n} ${f.noun}`; };
+ok("...in words that are true of it", [lead("keep", {}, one), lead("keep", {}, none), lead("keep", {}, { a: 2, b: 1, kept: 3 }), lead("field", {}, { a: 1, b: 0 }), lead("bowl", { wkts: 1, ballsBowled: 6 }), lead("bowl", { ballsBowled: 8 }), lead("bowl", { innings: 2 }), lead("bat", { runs: 1 })].join() === "1 stumping,1 innings kept,3 caught behind and stumped,1 catch,1 wicket,8 balls bowled,0 wickets,1 run");
 const done = (/** @type {any[] | null} */ b, /** @type {any[]} */ s, career = {}) => JSON.stringify(doneOf({ bowl: b, seasons: s, career }));
 ok("he has bowled from the first ball, a wide with it, and kept from the innings he is handed the gloves; undone, he has not", done([{ balls: 0 }], []) === '{"bowls":true,"keeps":false}' && done([], [{ inningsKept: 1 }]) === '{"bowls":false,"keeps":true}' && done([], [{ inningsKept: 0 }], { ballsBowled: 0 }) === '{"bowls":false,"keeps":false}');
 ok("...and a reader given no innings of his goes by the figures he has", done(null, [], { ballsBowled: 6 }) === '{"bowls":true,"keeps":false}');

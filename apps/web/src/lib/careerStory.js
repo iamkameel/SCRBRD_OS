@@ -79,10 +79,34 @@ export function shotsOf(shots, row) {
 
 /** What he is there for: a keeper and a batter are asked to bowl on a day; for anybody else the ball is his own craft too. */
 export const bowlsByTrade = (/** @type {string | null | undefined} */ role) => !/^(bat|keep)/i.test(role ?? "");
-/** Which half of the game his page opens on: a bowler's with the ball, everyone else's with the bat; a keeper's over does not change his. @param {string | null | undefined} role @param {any[]} bat @param {any[]} bowl */
-export function leadsWith(role, bat, bowl) {
+/**
+ * Which part of the game his page opens on, and his board leads with: a bowler's the ball, everyone else's the bat; a
+ * keeper's over does not change his. Until he has batted it is what he has done instead, and never a nought: his wickets,
+ * a dismissal behind the stumps, a catch, then the balls he bowled or the innings he kept; a keeper's gloves first.
+ * @param {string | null | undefined} role @param {any[]} bat @param {any[]} bowl
+ * @param {{ field?: any, keep?: any }} [hands]  handsOf(), once every figure is read
+ * @returns {"bat" | "bowl" | "field" | "keep"}
+ */
+export function leadsWith(role, bat, bowl, { field = null, keep = null } = {}) {
   const w = (bowl ?? []).some((r) => r.wickets > 0);
-  return (/bowl/i.test(role ?? "") && w) || (bowlsByTrade(role) && !(bat ?? []).length && w) ? "bowl" : "bat";
+  if ((bat ?? []).length) return /bowl/i.test(role ?? "") && w ? "bowl" : "bat";
+  const gloves = !!keep && keep.a + keep.b > 0;
+  if (gloves && /keep/i.test(role ?? "")) return "keep";
+  return w ? "bowl" : gloves ? "keep" : field ? "field" : keep ? "keep" : (bowl ?? []).some((r) => r.balls > 0) ? "bowl" : "bat";
+}
+/**
+ * The one figure a board leads with, and its noun.
+ * @param {"bat" | "bowl" | "field" | "keep"} leads @param {any} career @param {any} hands  handsOf() for `leads`
+ * @returns {{ n: number, noun: string, of: "runs" | "wickets" | "balls" | "hands" }}
+ */
+export function leadFigure(leads, career, hands) {
+  const said = (/** @type {number} */ n, /** @type {string} */ one, /** @type {string} */ many) => ({ n, noun: n === 1 ? one : many });
+  if (leads === "bat") return { ...said(career?.runs ?? 0, "run", "runs"), of: "runs" };
+  if (leads === "bowl") return career && !career.wkts && !career.innings ? { ...said(career.ballsBowled, "ball bowled", "balls bowled"), of: "balls" } : { ...said(career?.wkts ?? 0, "wicket", "wickets"), of: "wickets" };
+  const { a = 0, b = 0, kept = 0 } = hands ?? {}, keep = leads === "keep";
+  const say = !(a + b) ? said(kept, "innings kept", "innings kept") : !b ? said(a, keep ? "catch behind" : "catch", keep ? "caught behind" : "catches") : !a ? said(b, keep ? "stumping" : "run out", keep ? "stumpings" : "run outs")
+    : said(a + b, "", keep ? "caught behind and stumped" : "catches and run outs");
+  return { ...say, of: "hands" };
 }
 
 /**

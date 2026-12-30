@@ -241,14 +241,14 @@ export const RATES_START = "An average, a strike rate and an economy start from 
  * economy gives way to his overs, the average to the times he was out, the strike rate to the balls he faced, the bowling
  * average to the runs he gave away. Balls a scorebook did not keep are no count, and are said as they were.
  * @param {"avg" | "sr" | "econ" | "bowlAvg"} kind  @param {Record<string, any>} row
- * @returns {{ label: string, text: string, words: boolean, count: boolean }}  `words`: a reason, not a figure. `count`: a count in the rate's place
+ * @returns {{ label: string, text: string, words: boolean, count: boolean, none: boolean }}  `words`: a reason, not a figure. `count`: a count in the rate's place. `none`: not a ball for it to rest on, so nothing to draw
  */
 export function rateOrCount(kind, row) {
   const r = rateWords(kind, row), balls = Number((kind === "econ" || kind === "bowlAvg" ? row?.ballsBowled : row?.ballsFaced) ?? 0);
-  if (!r.held || /not recorded/.test(r.text)) return { label: r.label, text: r.why ?? r.text, words: !!r.why || /not recorded/.test(r.text), count: false };
+  if (!r.held || /not recorded/.test(r.text)) return { label: r.label, text: r.why ?? r.text, words: !!r.why || /not recorded/.test(r.text), count: false, none: false };
   const [label, text] = kind === "econ" ? [balls === 6 ? "Over" : "Overs", oversWords(balls)] : kind === "avg" ? [Number(row?.dismissals ?? 0) === 1 ? "Time out" : "Times out", String(Number(row?.dismissals ?? 0))]
     : kind === "sr" ? [balls === 1 ? "Ball faced" : "Balls faced", String(balls)] : [Number(row?.runsConceded ?? 0) === 1 ? "Run conceded" : "Runs conceded", String(Number(row?.runsConceded ?? 0))];
-  return { label, text, words: false, count: true };
+  return { label, text, words: false, count: true, none: balls === 0 };
 }
 
 /** A rate's words inside a sentence: "average 23.00 · …" (Kameel, 9 Dec, as he wrote the season line). @param {string} w */
