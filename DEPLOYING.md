@@ -6360,7 +6360,7 @@ In this order:
 <!-- ── db/251: the safeguarding officer can stop an adult's work ── -->
 #### The safeguarding officer can stop an adult's work (db/251)
 
-`db/251_officer_stops_an_adult.sql`. Not pasted yet. The school's safeguarding officer, or the province's where the matter is held there,
+`db/251_officer_stops_an_adult.sql` (#614). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. The school's safeguarding officer, or the province's where the matter is held there,
 can stop an adult working at that school, and lift it with a note (`docs/design/SAFEGUARDING_DSO.md` §5).
 
 - **From the next request on** nothing he holds at that school counts, and nothing new can be given him there. His own
