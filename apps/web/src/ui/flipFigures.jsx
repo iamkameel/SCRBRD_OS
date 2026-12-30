@@ -19,6 +19,7 @@ const CUT = {
   7: "M58 56H188V108L138 256H90L140 100H58Z",
   8: "M88 56H160L188 86V142L174 156L188 170V228L160 256H88L58 228V170L72 156L58 142V86ZM102 98V134H144V98ZM102 178V214H144V178Z",
   9: "M88 56H160L188 86V228L160 256H88L58 228V198H102V212H144V178H86L58 150V86ZM102 100V134H144V100Z",
+  ":": "M102 98H146V142H102ZM102 172H146V216H102Z",
 };
 
 function Leaf({ id, c, ink }) {
@@ -26,8 +27,8 @@ function Leaf({ id, c, ink }) {
 }
 
 /**
- * @param {{ value: number | null, ink: string, turn?: boolean, tile?: number, blanks?: number }} p
- *   `ink`: the colour of the figures. `tile`: the widest a tile may be, in pixels. `blanks`: how many stand blank while it is not known.
+ * @param {{ value: number | string | null, ink: string, turn?: boolean, tile?: number, blanks?: number }} p
+ *   `value`: a figure, or a time such as "09:00", whose colon does not turn. `ink`: the colour of the figures. `tile`: the widest a tile may be, in pixels. `blanks`: how many stand blank while it is not known.
  */
 export function FlipFigures({ value, ink, turn = true, tile = 80, blanks = 3 }) {
   const id = `ff${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -43,7 +44,7 @@ export function FlipFigures({ value, ink, turn = true, tile = 80, blanks = 3 }) 
       </defs></svg>
       <span className="fb" key={value == null ? "blank" : "on"} style={{ "--fb-w": "100%", width: "100%", aspectRatio: `${n * 254}/314`, borderRadius: "8px" }}>
         {figures.map((c, i) => {
-          const seen = turn && c !== "" ? ["", String((Number(c) + 7) % 10), String((Number(c) + 4) % 10), c] : [c], last = seen.length - 1, start = 120 + i * gap;
+          const seen = turn && c !== "" && c !== ":" ? ["", String((Number(c) + 7) % 10), String((Number(c) + 4) % 10), c] : [c], last = seen.length - 1, start = 120 + i * gap;
           return (
             <span key={i} className="fb-1" style={{ perspective: "110px" }}>
               {/* As the logo's: the tops lie one on another and fall in turn; the bottoms come down over the one before, and the last lands. */}

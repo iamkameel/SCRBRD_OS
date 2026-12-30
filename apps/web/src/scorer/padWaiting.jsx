@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { T, px } from "../design/tokens.js";
-import { FLIP_CSS, FLIP_MS } from "../ui/flipBoard.js";
+import { FlipFigures } from "../ui/flipFigures.jsx";
 import { clockNow } from "../lib/serverClock.js";
 import { saClock } from "../lib/saTime.js";
 import { opensWords } from "../lib/padOpens.js";
@@ -12,28 +12,6 @@ import { opensWords } from "../lib/padOpens.js";
  */
 const TOSS = new URL("../assets/pictures/toss.webp", import.meta.url).href;
 const FIELD = "#0f5a37", LIGHTER = "#1f7a4a";   // the band's own two greens, by night and by day
-
-// ── The flaps: ui/flipBoard.js's tiles and its falling halves, with a figure where the logo has a letter. ──
-const face = (c) => `<rect width="254" height="314" fill="#050505"/><rect x="6" y="10" width="236" height="296" rx="14" fill="url(#pw-face)" stroke="#000" stroke-width="4"/>`
-  + `<rect x="10" y="14" width="228" height="288" rx="11" fill="none" stroke="#5a5a58" stroke-width="1.5" opacity=".65"/>`
-  + (c ? `<text x="124" y="232" text-anchor="middle" font-family="'DM Mono',monospace" font-weight="500" font-size="216" fill="#e8e8e5">${c}</text>` : "");
-const tile = (c) => `<svg viewBox="0 0 254 314" aria-hidden="true">${face(c)}</svg>`;
-/** The board's insides for a time such as "20:39": each tile turns from blank through two others to its own. */
-export function flapTiles(time) {
-  const { turn, gap, blank } = FLIP_MS;
-  const defs = `<svg class="fb-defs" width="0" height="0" aria-hidden="true"><defs><linearGradient id="pw-face" x1="0" y1="0" x2="0" y2="1">`
-    + `<stop offset="0" stop-color="#1f1f1f"/><stop offset=".5" stop-color="#303030"/><stop offset=".505" stop-color="#383836"/><stop offset="1" stop-color="#2c2c2a"/></linearGradient></defs></svg>`;
-  return defs + [...time].map((c, i) => {
-    const seen = c === ":" ? [c] : ["", String((+c + 3) % 10), String((+c + 7) % 10), c], last = seen.length - 1, start = blank + i * gap;
-    let halves = "";
-    for (let k = last; k >= 0; k--) halves += `<span class="fb-t"${k < last ? ` style="animation:fb-fall ${turn}ms ${start + k * turn}ms cubic-bezier(.55,.06,.9,.5) both"` : ""}>${tile(seen[k])}</span>`;
-    for (let k = 0; k <= last; k++) {
-      const how = k === last ? `fb-land ${Math.round(turn * 1.9)}ms` : `fb-down ${turn}ms`;
-      halves += `<span class="fb-b"${k ? ` style="animation:${how} ${Math.round(start + (k - 1) * turn + turn * 0.55)}ms ${k === last ? "linear" : "ease-out"} both"` : ""}>${tile(seen[k])}</span>`;
-    }
-    return `<span class="fb-1">${halves}<svg class="fb-p" viewBox="0 0 254 314" aria-hidden="true"><path d="M8 157.5H240" stroke="#0a0a0a" stroke-width="4"/></svg></span>`;
-  }).join("");
-}
 
 /** "24 minutes to go", "1 hour 5 minutes to go", "1 day to go". Rounded up, so it never says nothing is left. @param {number} ms */
 export function leftWords(ms) {
@@ -78,15 +56,10 @@ export function PadWaiting({ opensAt, homeName, awayName, venue = null, sides = 
   const whole = opensWords(opensAt, now);
   // "Opens tomorrow at 09:00" above the flaps reads "The pad opens tomorrow at".
   const above = time && whole.endsWith(time) ? `The pad ${whole.charAt(0).toLowerCase()}${whole.slice(1, -time.length).trim()}` : "The pad opens 30 minutes before the match";
-  const board = useMemo(() => (time ? { __html: flapTiles(time) } : null), [time]);
   return (
     <div style={{ maxWidth: "24rem", width: "100%", margin: "0 auto", display: "grid", gap: T.space.md, textAlign: "center", justifyItems: "center" }}>
       <p aria-hidden="true" style={{ ...T.role.body, margin: 0, fontWeight: 600, color: T.content.secondary }}>{above}</p>
-      {board && <>
-        <style>{FLIP_CSS}</style>
-        <span className="fb" key={time} aria-hidden="true" data-testid="pad-opening-flaps" data-time={time}
-          style={/** @type {any} */ ({ "--fb-w": "min(100%, 280px)", aspectRatio: `${5 * 254} / 314` })} dangerouslySetInnerHTML={board}/>
-      </>}
+      {time && <div key={time} data-testid="pad-opening-flaps" data-time={time} style={{ width: "min(100%, 280px)" }}><FlipFigures value={time} ink="#e8e8e5" tile={56}/></div>}
       <p data-testid="pad-opening-left" style={{ margin: 0, fontFamily: T.type.mono, fontSize: "14px", color: T.content.secondary }}>{leftWords(opensAt - now)}</p>
       {words}
       {venue && <p data-testid="pad-opening-venue" style={{ ...T.role.body, margin: "-8px 0 0", color: T.content.secondary }}>{venue}</p>}
