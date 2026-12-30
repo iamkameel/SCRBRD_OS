@@ -77665,10 +77665,11 @@ $m130$;
   --   (kept)   a request sent before is as it was, and the office still answers it
   --   (paste)  pasted again, it stays where it was turned
   DECLARE
-    HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES uuid; PLAT constant uuid := '88888888-0000-0000-0000-000000000014';
+    HIL constant uuid := '11111111-1111-1111-1111-111111111111'; WES constant uuid := '22222222-2222-2222-2222-222222222222'; PLAT constant uuid := '88888888-0000-0000-0000-000000000014';
     SW constant text := 'pupil_files_himself'; who text; was text; n int;
   BEGIN
-    WES := _v212_sql(format('SELECT id FROM school WHERE kind = ''school'' AND id <> %L ORDER BY code LIMIT 1', HIL))::uuid;
+    -- §218 and §220 shut every school but their own: these two are open again.
+    PERFORM _v212_do(format('UPDATE school SET archived_at = NULL WHERE id IN (%L, %L)', HIL, WES));
     PERFORM _v212_role('s228off', 'schooladmin', HIL), _v212_role('s228coach', 'coach', HIL), _v212_role('s228mum', 'spectator', HIL);
     PERFORM _v212_do('INSERT INTO app_user (school_id, email, name, role, active) VALUES (NULL, ''v212.s228boy@example.invalid'', ''V228 Boy'', ''none'', true)');
 
@@ -77678,7 +77679,8 @@ $m130$;
 
     -- (kept), first half: a boy asks while it is on.
     PERFORM _v212_in('s228boy');
-    PERFORM _assert((SELECT c.ok FROM pupil_claim_send(HIL, 'V228 Boy', 'Grade 9') c), '§228 (kept): he could not ask while it was on, so nothing after proves anything');
+    SELECT coalesce(c.reason, 'sent') INTO was FROM pupil_claim_send(HIL, 'V228 Boy', 'Grade 9') c;
+    PERFORM _assert(was = 'sent', '§228 (kept): he could not ask while it was on, so nothing after proves anything: ' || was);
     was := _v212_sql(format('SELECT md5(c::text) FROM pupil_claim c WHERE c.user_id = %L', _v212_id('s228boy')));
 
     -- (up): nobody else moves it.
