@@ -31850,6 +31850,11 @@ CREATE OR REPLACE FUNCTION _v251_words(p_mark uuid[], p_not uuid) RETURNS text A
   SELECT coalesce(string_agg(n.title || ' ' || n.body, ' | '), '') FROM notification n WHERE n.id <> ALL (p_mark) AND n.recipient_id IS DISTINCT FROM p_not
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v251_mark() RETURNS uuid[] AS $$ SELECT coalesce(array_agg(n.id), '{}') FROM notification n $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** A notice to one person, as the system writes one. */
+CREATE OR REPLACE FUNCTION _v251_say(p_tag text, p_school uuid, p_title text, p_subject text DEFAULT 'system', p_needs text DEFAULT 'news.read') RETURNS uuid AS $$
+  INSERT INTO notification (school_id, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id)
+  VALUES (p_school, 'school', 'system', 'medium', p_title, 'V251 the words', p_needs, false, p_subject, gen_random_uuid(), _v212_id(p_tag)) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** A match, and somebody down for a duty on it, as the owner. */
 CREATE OR REPLACE FUNCTION _v251_match(p_school uuid, p_team text, p_name text, p_in interval, p_status text DEFAULT 'scheduled', p_away uuid DEFAULT NULL) RETURNS uuid AS $$
   INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status, away_school_id, away_team_code)
@@ -77963,6 +77968,7 @@ $m130$;
   --   (stop)    at once he may do, and reads, what his boy's other parent does and nothing more; the other school he works at is untouched
   --   (doors)   the pen, the bus, the lift, his duty, his invite link, his own posts and requests, a share, a push and an email
   --   (gaps)    the match, the bus, the side and the lift are told as needing somebody, never whose place it was or why; the score is kept and the pen taken over; the away side's pen goes back to the home side
+  --   (named)   nothing told him about his work before or since, on the screen, by push or by email; what he is asked as a parent, he is
   --   (new)     a role, a duty, a trip, a yes to a request, another school's coach's access, a support session, a longer end date and a register row give nothing
   --   (words)   "suspended" to himself, the principal and the office; nothing to anybody else; the log says nothing; his one notice and no other
   --   (kept)    never changed, deleted or emptied; read by nobody; the concern's purge leaves it
@@ -78019,7 +78025,11 @@ $m130$;
     inv := _v212_sql(format('INSERT INTO team_invite (school_id, team_code, token, made_by, ends_on) VALUES (%L, ''1XI'', team_invite_new_token(), %L, sa_today() + 14) RETURNING id', sch, _v212_id('dsman')))::uuid;
     PERFORM _v212_do(format($q$INSERT INTO device_push_token (person_id, token, platform) VALUES (%L, 'v251-the-drivers-own-phone-in-his-pocket', 'android'), (%L, 'v251-his-own-phone-in-his-own-pocket', 'android')$q$, _v212_id('dsdriv'), _v212_id('dsman')));
 
+    PERFORM _v251_say('dsman', sch, 'V251 a side to coach'), _v251_say('dsman', sch, 'V251 your duty', 'match', 'fixture.read');
+    PERFORM _v212_do(format('INSERT INTO ask_notice (id, kind, person_id, school_id, why, n, notice_id, at) VALUES (gen_random_uuid(), ''identity'', %L, %L, ''parent'', 1, %L, now())', _v212_id('dsman'), sch, _v251_say('dsman', sch, 'V251 asked as a parent')));
+
     -- (before)
+    PERFORM _v212_in('dsman'); PERFORM _assert((SELECT count(*) FROM my_notifications x WHERE x.title LIKE 'V251 %') = 3, '§230 (before): he does not read what he is told');
     full_ := _v251_can('dsman', sch, ARRAY[boy, mate]); mum := _v251_can('dsmum', sch, ARRAY[boy, mate]); mumr := _v251_reads('dsmum'); was := _v251_can('dsman', oth, ARRAY[boy]);
     PERFORM _assert(length(full_) > length(mum) * 2 AND full_ ~ 'scoring.edit 1XI' AND full_ ~ 'transport.drive' AND full_ ~ 'medical.details.read' AND mum ~ 'player.profile.read' AND _v251_reads('dsman') <> mumr AND was ~ 'team.select 1XI',
       '§230 (before): he holds no more than a parent does, so this proves nothing');
@@ -78097,6 +78107,16 @@ $m130$;
 
     PERFORM _assert(_v212_sql(format('SELECT string_agg(o.state, '' '' ORDER BY o.meet_at DESC) FROM lift_offer o WHERE o.id IN (%L, %L)', lift1, lift2)) IN ('cancelled open', 'cancelled closed') AND _v251_told(mark) ~ 'dsbus: A lift needs checking', '§230 (gaps): the lifts: ' || _v251_told(mark));
     PERFORM _v212_in('dsbus'); PERFORM _assert((SELECT string_agg(e.kind, ',') FROM lift_exceptions(sch, NULL) e WHERE e.offer_id = lift2) = 'not_handed_over', '§230 (gaps): the lift on the road isn''t the school''s to see in');
+
+    -- (named) What was told him about his work before, and what is told him after, is shut while the stop stands; a parent's is not.
+    PERFORM _v212_in('dsman'); t := (SELECT string_agg(x.title, ', ' ORDER BY x.title) FROM notification x WHERE x.recipient_id = app_user_id());
+    PERFORM _assert(t = 'V251 asked as a parent, Your assignments are suspended', '§230 (named): he reads ' || coalesce(t, 'nothing'));
+    mark := _v251_mark();
+    PERFORM _v212_in('dsbus'); PERFORM _v212_do(format('UPDATE trip SET depart_at = depart_at + interval ''1 hour'' WHERE id = %L', trip1));
+    PERFORM _assert(_v251_told(mark) ~ 'dsman: ', '§230 (named): nothing was written to the driver, so this proves nothing');
+    PERFORM _v212_in('dsman');
+    PERFORM _assert((SELECT string_agg(x.title, ', ' ORDER BY x.title) FROM notification x WHERE x.recipient_id = app_user_id()) = t
+      AND NOT EXISTS (SELECT 1 FROM unnest(_v251_mark()) n(id) WHERE n.id <> ALL (mark) AND notice_may_reach(app_user_id(), n.id)), '§230 (named): he is told about the bus');
 
     -- (new)
     PERFORM _assert(_v251_try(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''teammanager'', %L, ''U15A'')', _v212_id('dsman'), sch)) = 'refused: not_at_present', '§230 (new): a role');

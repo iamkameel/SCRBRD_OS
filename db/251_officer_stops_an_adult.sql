@@ -134,6 +134,19 @@ CREATE OR REPLACE FUNCTION stop_notice_is_mine(p_notice uuid) RETURNS boolean AS
     WHERE z.notice_id = p_notice AND z.person_id = app_user_id() AND z.lifted_at IS NULL)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+/**
+ * A notice named to a man who is stopped at its school, which his own child's side of the app would otherwise still show
+ * him: a duty, a bus, a link he made, a side to coach. Shut while the stop stands, unless it is the stop's own, about his
+ * account or his own link, or asked of him as a parent. One that names a child is as that child is to him (app_can()).
+ */
+CREATE OR REPLACE FUNCTION stop_shuts_notice(p_notice uuid, p_school uuid, p_title text, p_subject uuid) RETURNS boolean AS $$
+  SELECT safeguarding_stops(app_user_id(), p_school, NULL)
+     AND NOT (stop_notice_is_mine(p_notice) OR role_end_notice_is_mine(p_notice) OR account_enable_notice_is_mine(p_notice) OR account_name_notice_is_mine(p_notice)
+              OR guardian_link_ending_notice_is_mine(p_notice) OR player_departure_notice_is_mine(p_notice) OR born_notice_is_mine(p_notice)
+              OR (p_title = ANY (answer_titles()) AND school_answer_subject_is_mine(p_subject))
+              OR EXISTS (SELECT 1 FROM ask_notice a WHERE a.notice_id = p_notice AND a.person_id = app_user_id() AND (a.kind = 'terms' OR a.why IN ('parent', 'self'))))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 3. Nothing new is given him there ─────────────────────────────
 /** One refusal for a role, a duty and a trip, in words that say nothing of why. */
 CREATE OR REPLACE FUNCTION safeguarding_stop_refuses() RETURNS trigger AS $$
@@ -169,6 +182,9 @@ CREATE TRIGGER trip_stop_refuses_change BEFORE UPDATE OF driver_id ON trip
 DROP POLICY IF EXISTS match_official_not_stopped ON match_official;
 CREATE POLICY match_official_not_stopped ON match_official AS RESTRICTIVE FOR SELECT TO scrbrd_app
   USING (NOT safeguarding_stops(person_id, school_id, 'official'));
+DROP POLICY IF EXISTS notification_not_his_work ON notification;
+CREATE POLICY notification_not_his_work ON notification AS RESTRICTIVE FOR SELECT TO scrbrd_app
+  USING (recipient_id IS DISTINCT FROM app_user_id() OR subject_person_id IS NOT NULL OR NOT stop_shuts_notice(id, school_id, title, subject_id));
 -- What a policy gives a man because his own name is on the row (what he wrote, asked, sent or was to drive).
 DO $own$
 DECLARE e record; p record; v_q text; v_w text; v_n text;
@@ -514,7 +530,7 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['safeguarding_stops(uuid,uuid,text)', 'assignment_stopped(uuid)', 'my_work_stops()', 'suspension_status(uuid,uuid)', 'trip_driver_now(uuid)',
-    'stop_notice_is_mine(uuid)', 'safeguarding_suspend(uuid,uuid,uuid)', 'safeguarding_suspension_lift(uuid,text)', 'safeguarding_stop_card(uuid)', 'safeguarding_stops_open()'];
+    'stop_notice_is_mine(uuid)', 'stop_shuts_notice(uuid,uuid,text,uuid)', 'safeguarding_suspend(uuid,uuid,uuid)', 'safeguarding_suspension_lift(uuid,text)', 'safeguarding_stop_card(uuid)', 'safeguarding_stops_open()'];
   own constant text[] := ARRAY['safeguarding_suspension_kept()', 'safeguarding_stop_refuses()', 'stopped_as(uuid,uuid,text[])', 'safeguarding_gaps_told(uuid,uuid)',
     'safeguarding_not_an_adult(uuid)', 'safeguarding_stop_person(uuid,uuid)'];
 BEGIN
