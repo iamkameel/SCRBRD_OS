@@ -31591,7 +31591,7 @@ $$ LANGUAGE sql VOLATILE SET search_path = pg_catalog, public, pg_temp;
 -- ┌── db/239 (section 219) helpers ──────────────────────────────────────
 -- A first-aider for one match. Its people are §190's kind (every tag here starting fa); each asks as the person named.
 CREATE OR REPLACE FUNCTION _v239_page(p_tag text, p_school uuid, p_agree boolean, p_words text DEFAULT 'He does not go back on, and a doctor sees him.', p_day timestamptz DEFAULT now()) RETURNS text AS $$
-  SELECT _as(_v212_id(p_tag)); SELECT first_aid_page_answer(p_school, extract(year FROM sa_date(p_day))::text, 1, p_agree, p_words)
+  SELECT _as(_v212_id(p_tag)); SELECT first_aid_page_answer(p_school, extract(year FROM sa_date(p_day))::text, 2, p_agree, p_words)
 $$ LANGUAGE sql;
 /** Put one on: `p_cert` is "from to" in days from today, or NULL where none is typed. */
 CREATE OR REPLACE FUNCTION _v239_on(p_tag text, p_match uuid, p_school uuid, p_who text, p_cert text DEFAULT NULL, p_seen boolean DEFAULT true) RETURNS text AS $$
