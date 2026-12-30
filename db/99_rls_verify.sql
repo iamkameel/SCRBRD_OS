@@ -74051,7 +74051,7 @@ $m130$;
   --             its coach, the visiting school's director, a league or an umpire of another match
   --   (adult)   only an adult, with a phone or an email; a child's or disabled address refused alike
   --   (waits)   no account is made for him; his first sign-in with the address links his duty
-  --   (only)    what he is given is that duty on that match, and nothing else
+  --   (only)    what he is given is that duty on that match, and the sight of the school's (db/254)
   --   (rules)   not himself; not twice; never the scorer and an umpire of one match
   --   (off)     one taken off leaves the others standing; he is told and no longer sees it
   --   (put)     a corrected address moves the duty to the right person; retiring empties the contact
@@ -74095,9 +74095,9 @@ $m130$;
     PERFORM _v220_nobody();
     PERFORM _assert(_v212_sql('SELECT outcome FROM auth_identity_sign_in(''google.com'', ''v222-ump'', ''v222.ump@example.invalid'', ''V222 Ump'') AS r(outcome, u)') = 'new_account', '§202 (waits): the sign-in was refused');
     PERFORM _v212_do('UPDATE app_user SET email = ''v212.umump@example.invalid'' WHERE email = ''v222.ump@example.invalid''');
-    got := _v212_sql(format('SELECT string_agg(role || '' '' || (school_id = %L AND fixture_id = %L)::text, '','') FROM role_assignment WHERE person_id = %L', HOME, m, _v212_id('umump')));
-    PERFORM _assert(got = 'official true', format('§202 (only): his sign-in gave him %s', got));
-    PERFORM _assert(_v222_mine('umump') = 'umpire v V222 Away 1XI' AND _v222_matches('umump') = 'V222 Away 1XI', format('§202 (only): he is down for %s and reads %s', _v222_mine('umump'), _v222_matches('umump')));
+    got := _v212_sql(format('SELECT string_agg(role || '' '' || CASE WHEN fixture_id = %2$L THEN ''the match'' WHEN fixture_id IS NULL AND team_code IS NULL THEN ''the school'' ELSE ''else'' END, '','' ORDER BY fixture_id NULLS FIRST) FROM role_assignment WHERE person_id = %3$L AND school_id = %1$L', HOME, m, _v212_id('umump')));
+    PERFORM _assert(got = 'official the school,official the match', format('§202 (only): his sign-in gave him %s', got));
+    PERFORM _assert(_v222_mine('umump') = 'umpire v V222 Away 1XI' AND _v222_matches('umump') = 'V222 Away 1XI, V222 Two', format('§202 (only): he is down for %s and reads %s', _v222_mine('umump'), _v222_matches('umump')));
     PERFORM _assert(_v212_sql(format('SELECT match_umpire_is(%L, %L)', m, _v212_id('umump'))) = 'true', '§202 (waits): he can''t confirm');
     PERFORM _assert(_v222_sheet('umump', m) IS NULL AND _v222_off('umump', m, 'V212 Umscorer') = 'not_permitted', '§202 (keeper): the umpire of a match runs its sheet');
     PERFORM _assert(_v222_sheet('umump', m2) IS NULL AND _v222_add('umump', m2, 'umpire', 'name', NULL, 'V222 Nobody') = 'not_permitted', '§202 (keeper): an umpire of another match put somebody down');
@@ -74124,7 +74124,7 @@ $m130$;
     -- (off) one off, and the other stands.
     PERFORM _assert(_v222_off('umvisit', m, 'V222 Umpire') = 'not_permitted' AND _v222_off('umcoach', m, 'V222 Umpire') = 'not_permitted', '§202 (keeper): somebody else took him off');
     PERFORM _assert(_v222_off('umdos', m, 'V222 Umpire') = 'ok', '§202 (off): the director did not take him off');
-    PERFORM _assert(_v222_mine('umold') = 'nothing' AND _v219_reads('umold', m) LIKE '%You are not needed as umpire%', '§202 (off): he still sees it, or was not told');
+    PERFORM _assert(_v222_mine('umold') = 'nothing' AND _v219_reads('umold', m) LIKE '%You are not needed as umpire%', '§202 (off): he is still down, or was not told');
     PERFORM _assert(_v222_mine('umscorer') = 'scorer v V222 Away 1XI', '§202 (off): the scorer went with him');
     PERFORM _assert(_v222_retire('umadmin', _v222_rec(HOME, 'V222 Umpire')) = 'ok'
                 AND _v212_sql(format('SELECT count(*) FROM school_official WHERE full_name = ''V222 Umpire'' AND email IS NULL AND phone IS NULL AND retired_at IS NOT NULL')) = '1', '§202 (put): retiring kept his contact');
@@ -77957,13 +77957,13 @@ $m130$;
     PERFORM _assert(_v248_answer('hboffice', q, true) = 'yes' AND _v212_sql(format('SELECT state || '' '' || (assignment_id IS NULL) FROM role_request WHERE id = %L', q)) = 'granted true', '§227 (umpire): the yes');
     PERFORM _assert(_v212_sql(format('SELECT string_agg(o.full_name || '' '' || o.email || '' '' || (o.adult_by = %L), '','') FROM school_official o WHERE o.person_id = %L AND o.school_id = %L AND o.retired_at IS NULL', _v212_id('hboffice'), _v212_id('hbump'), sch)) = 'V248 Hbump v212.hbump@example.invalid true', '§227 (umpire): not on the register');
     PERFORM _v212_in('hbump');
-    PERFORM _assert(NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = app_user_id()) AND _v248_sees() = was, '§227 (umpire): the yes opened the school: ' || _v248_sees());
-    PERFORM _assert(_v238_reads('hbump') LIKE 'You''re on the umpires'' list. V248 Home has you on its list of umpires. When it puts you on a match%', '§227 (umpire): reads: ' || _v238_reads('hbump'));
+    PERFORM _assert((SELECT string_agg(a.role || ' ' || (a.team_code IS NULL AND a.fixture_id IS NULL AND a.active), ',') FROM role_assignment a WHERE a.person_id = app_user_id()) = 'official true' AND _v248_sees() = '2 matches, 0 balls, 0 boys, 0 sheets', '§227 (umpire): he sees the school''s matches, and more or less: ' || _v248_sees());   -- db/254
+    PERFORM _assert(_v238_reads('hbump') LIKE 'You''re on the umpires'' list. V248 Home has you on its list of umpires. You see its matches and their scores now. When it puts you on one%', '§227 (umpire): reads: ' || _v238_reads('hbump'));
     -- asked again, and said yes to again: once on the register
     q2 := _v248_ask('hbump', 'official', sch); PERFORM _assert(_v248_answer('hbdos', q2, true) = 'yes' AND _v212_sql(format('SELECT count(*) FROM school_official WHERE school_id = %L', sch)) = '1', '§227 (umpire): on the register twice');
     PERFORM _v212_in('hbdos'); SELECT x.ok, x.linked, x.reason INTO d FROM match_official_add(m, 'umpire', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L', sch)))::uuid, NULL) x;
     PERFORM _assert(d.ok AND d.linked, '§227 (umpire): not put on: ' || coalesce(d.reason, 'not linked'));
-    PERFORM _v212_in('hbump'); PERFORM _assert(_v248_sees() = '1 matches, 0 balls, 0 boys, 0 sheets' AND (SELECT count(*) FROM my_match_duties()) = 1, '§227 (umpire): his match: ' || _v248_sees());
+    PERFORM _v212_in('hbump'); PERFORM _assert(_v248_sees() = '2 matches, 0 balls, 0 boys, 0 sheets' AND (SELECT count(*) FROM my_match_duties()) = 1, '§227 (umpire): his match: ' || _v248_sees());
     q := _v248_ask('hbumpno', 'official', sch); PERFORM _assert(_v248_answer('hboffice', q, false) = 'no' AND _v238_reads('hbumpno') LIKE '%didn''t say yes to you as an umpire this time%', '§227 (umpire): the no reads: ' || _v238_reads('hbumpno'));
     -- a boy's account, whatever it asked
     PERFORM _v248_new('hbyoung'); q := _v248_ask('hbyoung', 'official', sch);
@@ -78545,7 +78545,7 @@ $m130$;
       ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'availability_answer_told email_address_failed hurt_off_carers login_code_told pending_claim_declined_notice player_join_seconds result_official_notices result_query_cleared_notice'),
       ('what a school has on its books, for the office and the platform', 'audit_log school_official_account school_side_stands school_starts'),
       ('the platform''s own, at no school', 'access_log_platform_reader app_is_platform_wide log_platform_read owner_recovery_issue platform_role_of result_confirm_platform role_request_platform_notice second_step_confirmer second_step_lone_owner second_step_only_owner'),
-      ('ends or keeps an assignment, and gives nothing', 'login_code_guardian_withdraw match_official_link_guard match_official_withdraw_revokes role_assignment_ends_code_sessions role_assignment_expiry_backed role_assignment_expiry_check role_assignment_expiry_kept support_access_end'),
+      ('ends or keeps an assignment, and gives nothing', 'login_code_guardian_withdraw match_official_link_guard match_official_withdraw_revokes role_assignment_ends_code_sessions role_assignment_expiry_backed role_assignment_expiry_check role_assignment_expiry_kept school_official_sees support_access_end umpire_role_on_register'),
       ('a support session narrows its reader: to ask here would open what it shuts', 'app_support_access_id support_access_live'),
       ('his sign-in, his switches and his own answers: he may still open the app', 'auth_identity_sign_in my_feature_enabled school_add_request_ask school_answer_subject_is_mine second_step_log stay_limits'),
       ('its grant is refused in words by role_request_grant_as()', 'register_claim'),
@@ -78575,10 +78575,109 @@ $m130$;
     DROP TABLE _v251_list;
     -- What the generator writes (decisionsNow()) is what runs: rls.test.mjs holds it to the same three. Change both or neither.
     SELECT string_agg(p.proname || '=' || md5(replace(p.prosrc, E'\r', '')), ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.oid IN ('app_can(text,uuid,text,uuid,uuid)'::regprocedure, 'app_holds(text)'::regprocedure, 'app_may_grant(text)'::regprocedure);
-    PERFORM _assert(t = 'app_can=2839312614a95ba5b10cbb04bceff74f app_holds=d6094d1fc7ec7271124440f4566f6da2 app_may_grant=9f3a4e517c576671da5c7a748cd5c7e3', '§230 (whole): services/api/rls writes another body than the one that runs: ' || t);
+    PERFORM _assert(t = 'app_can=8304e1344d6509f6007bb185d173168f app_holds=8bd8489474cff0953365b7150a2359c3 app_may_grant=9f3a4e517c576671da5c7a748cd5c7e3', '§230 (whole): services/api/rls writes another body than the one that runs: ' || t);
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/251 (section 230) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§233 Who stands where at a school match (db/254)');
+  --   (umpire)  the office's, the director's and the one who asked are one: the role for the school, and the register, once each
+  --   (sees)    the school's matches and no other's; no child's record, no staff, no training
+  --   (acts)    at a match that isn't his: no pen, no takeover, no ball, no yes to a result, no books, no report on a boy
+  --   (his)     put on, he may there and nowhere else; the pen is the scorer's duty; taken off, he sees it and may not
+  --   (final)   it ends when the result is official, and is his again while that is open
+  --   (stop)    the officer's stop covers him; (ends) register and role end together
+  -- ┌── db/254 (section 233) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; oth uuid; m1 uuid; m2 uuid; mlive uuid; mdone uuid; boy uuid; own uuid; duty uuid; a uuid; q uuid; ps uuid; c uuid; cc uuid; t text; k text; n int; d record; ids uuid[];
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('DELETE FROM second_step_switch');
+    PERFORM _v212_do('UPDATE feature_flag SET enabled = true, reason = ''Verify 233: '' || gen_random_uuid() WHERE NOT enabled AND key IN (''officials'', ''injuries'')');
+    PERFORM _v212_do('INSERT INTO school (code, name, kind, province) VALUES (''v212-ua'', ''V254 Home'', ''school'', ''Gauteng''), (''v212-ub'', ''V254 Other'', ''school'', ''Gauteng'')');
+    sch := _v212_school('ua'); oth := _v212_school('ub');
+    PERFORM _v212_role('uaoff', 'schooladmin', sch), _v212_role('uados', 'directorofsport', sch), _v212_role('uadso', 'dso', sch), _v212_role('uascor', 'scorer', sch), _v212_role('uacoach', 'coach', sch), _v212_role('ubdos', 'directorofsport', oth);
+    boy := _v212_sql(format('INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, ''V254 Boy'', ''1XI'', sa_today() - 5900) RETURNING id', sch))::uuid;
+    m1 := _v251_match(sch, '1XI', 'V254 One', '2 days'); m2 := _v251_match(sch, 'U15A', 'V254 Two', '3 days'); mlive := _v251_match(sch, '1XI', 'V254 Live', '-1 hour', 'live'); mdone := _v251_match(sch, '1XI', 'V254 Done', '-5 hours', 'live');
+    PERFORM _v251_match(oth, '1XI', 'V254 Theirs', '2 days');
+
+    -- (umpire: one and the same) by the office's grant, by the director's sheet, and by asking (§227): the role for the school, and the register
+    PERFORM _v212_role('uagrant', 'official', sch, _v212_id('uaoff'));
+    PERFORM _assert(_v212_sql(format('SELECT o.full_name || '' '' || o.email || '' '' || (o.adult_by = %L) FROM school_official o WHERE o.school_id = %L AND o.person_id = %L AND o.retired_at IS NULL', _v212_id('uaoff'), sch, _v212_id('uagrant'))) = 'V212 Uagrant v212.uagrant@example.invalid true', '§233 (umpire): the office''s umpire is not on the register');
+    PERFORM _v212_do('INSERT INTO app_user (school_id, email, name, role) SELECT id, ''v212.uasheet@example.invalid'', ''V212 Uasheet'', ''none'' FROM school WHERE code = ''v212-ua''');
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''spectator'', %L)', _v212_id('uasheet'), oth));
+    PERFORM _v212_in('uados'); SELECT x.ok, x.reason, x.id INTO d FROM school_official_save(NULL, sch, 'V254 Sheet', 'v212.uasheet@example.invalid', NULL, true) x; own := d.id;
+    PERFORM _assert(d.ok, '§233 (umpire): not added: ' || coalesce(d.reason, ''));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM role_assignment a WHERE a.person_id = %L AND a.role = ''official'' AND a.active AND a.school_id = %L AND a.team_code IS NULL AND a.fixture_id IS NULL', _v212_id('uasheet'), sch)) = '1', '§233 (umpire): the director''s umpire holds no role');
+    PERFORM _v212_do(format('SELECT umpire_role_give(%L, %L)', _v212_id('uasheet'), sch));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM role_assignment a WHERE a.person_id = %L AND a.role = ''official'' AND a.active', _v212_id('uasheet'))) = '1', '§233 (umpire): given twice');
+
+    -- (sees) the school's matches and no other school's, and nothing a match does not need
+    FOREACH k IN ARRAY ARRAY['uagrant', 'uasheet'] LOOP
+      PERFORM _v212_in(k);
+      PERFORM _assert((SELECT count(*) FROM match WHERE school_id = sch) = 4 AND NOT EXISTS (SELECT 1 FROM match WHERE opponent = 'V254 Theirs' AND school_id = oth) = (k = 'uagrant'), format('§233 (sees): %s reads other matches than the school''s', k));
+      SELECT string_agg(c.name, ' ' ORDER BY c.name) INTO t FROM capability c WHERE app_can(c.name, sch, '*', '00000000-0000-0000-0000-000000000000', m1);
+      PERFORM _assert(t = 'fixture.read news.read', format('§233 (sees): %s may, at a match that is not his: %s', k, coalesce(t, 'nothing')));
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM player) AND NOT EXISTS (SELECT 1 FROM injury) AND NOT EXISTS (SELECT 1 FROM disciplinary_record) AND NOT EXISTS (SELECT 1 FROM training_session) AND NOT EXISTS (SELECT 1 FROM staff)
+        AND NOT EXISTS (SELECT 1 FROM match_squad), format('§233 (sees): %s reads a child or the staff', k));
+    END LOOP;
+
+    -- (acts) at a match that isn't his, each act is refused: the pen, the takeover, the toss, a ball, the yes to a result, the books, the conduct report
+    PERFORM _v212_in('uagrant');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM scoring_claim(mlive, 'v254') x WHERE x.ok), '§233 (acts): he takes the pen of a match that isn''t his');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM scoring_takeover(mlive, 'v254', 0) x WHERE x.ok), '§233 (acts): he takes it over');
+    PERFORM _assert(NOT app_can('scoring.edit', sch, '1XI', NULL, mlive) AND NOT coalesce(_v212_sql(format('SELECT match_umpire_is(%L, %L)', mlive, app_user_id())), 'false')::boolean AND NOT coalesce(_v212_sql(format('SELECT check_book_umpire_is(%L, %L)', mlive, app_user_id())), 'false')::boolean, '§233 (acts): he scores or umpires it');
+    PERFORM _assert(NOT app_can('officiating.report', sch, '1XI', NULL, mlive) AND NOT app_can('discipline.write', sch, '1XI', boy, mlive) AND NOT app_can('discipline.write', sch, '1XI', boy, NULL) AND NOT app_holds('discipline.write') AND NOT app_holds('officiating.report'), '§233 (acts): he reports on it');
+    BEGIN
+      INSERT INTO disciplinary_record (school_id, player_id, match_id, recorded_by, body) VALUES (sch, boy, mlive, app_user_id(), 'V254 not his to say');
+      PERFORM _assert(false, '§233 (acts): he reports a boy at a match that isn''t his');
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+    -- (his) put on it, he may; taken off, he sees it still and may not
+    PERFORM _v212_in('uados');
+    SELECT x.ok, x.linked, x.duty_id, x.reason INTO d FROM match_official_add(mlive, 'umpire', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L AND person_id = %L', sch, _v212_id('uagrant'))))::uuid, NULL) x; duty := d.duty_id;
+    PERFORM _assert(d.ok AND d.linked, '§233 (his): not put on: ' || coalesce(d.reason, 'not linked'));
+    PERFORM _v212_in('uagrant');
+    PERFORM _assert(app_can('discipline.write', sch, '1XI', boy, mlive) AND app_can('officiating.report', sch, '1XI', NULL, mlive) AND _v212_sql(format('SELECT match_umpire_is(%L, %L)', mlive, app_user_id()))::boolean AND app_holds('discipline.write'), '§233 (his): he may not act at his own match');
+    PERFORM _assert(NOT app_can('discipline.write', sch, '1XI', boy, m1) AND NOT app_can('officiating.report', sch, '1XI', NULL, mdone), '§233 (his): put on one, he acts at another');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM scoring_claim(mlive, 'v254') x WHERE x.ok), '§233 (his): the umpire''s duty alone gives him the pen');
+    INSERT INTO disciplinary_record (school_id, player_id, match_id, recorded_by, body) VALUES (sch, boy, mlive, app_user_id(), 'V254 said at his own');
+    PERFORM _v212_in('uados'); PERFORM _assert((SELECT x.ok FROM match_official_take_off(duty) x), '§233 (his): not taken off');
+    PERFORM _v212_in('uagrant');
+    PERFORM _assert(EXISTS (SELECT 1 FROM match WHERE id = mlive) AND NOT app_can('discipline.write', sch, '1XI', boy, mlive) AND NOT coalesce(_v212_sql(format('SELECT match_umpire_is(%L, %L)', mlive, app_user_id())), 'false')::boolean, '§233 (his): off it, he sees nothing of it, or acts');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM disciplinary_record WHERE match_id = %L', mlive)) = '1', '§233 (his): what he filed is gone');
+
+    -- (final) his acts end when the result is official, and come back while it is open again
+    PERFORM _v212_in('uados');
+    SELECT x.duty_id INTO duty FROM match_official_add(mdone, 'umpire', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L AND person_id = %L', sch, _v212_id('uagrant'))))::uuid, NULL) x;
+    PERFORM _v212_do(format('INSERT INTO match_result_confirmation (match_id, confirmed_as, confirmed_by, head_seq, result_hash, window_closes_at) SELECT %L, ''home_school'', %L, match_head_seq(%L), c.result_hash, now() + interval ''1 day'' FROM match_result_compute(%L) c', mdone, _v212_id('uados'), mdone, mdone));
+    PERFORM _v212_in('uagrant');
+    PERFORM _assert(NOT app_can('discipline.write', sch, '1XI', boy, mdone) AND NOT app_can('officiating.report', sch, '1XI', NULL, mdone) AND EXISTS (SELECT 1 FROM match WHERE id = mdone), '§233 (final): he acts after the result is official');
+    PERFORM _v212_do(format('UPDATE match_result_confirmation SET withdrawn_at = now(), withdrawn_by = %L, withdrawn_note = ''V254 said by mistake'' WHERE match_id = %L', _v212_id('uados'), mdone));
+    PERFORM _v212_in('uagrant'); PERFORM _assert(app_can('discipline.write', sch, '1XI', boy, mdone), '§233 (final): not while it is open again');
+
+    -- (stop) the officer's stop covers him: he sees nothing there and is given nothing; lifted, he has what the register owes him
+    PERFORM _v212_in('uadso');
+    PERFORM _v212_do(format('INSERT INTO safeguarding_suspension (person_id, school_id, held_at, set_by, notice_id) VALUES (%L, %L, %L, %L, gen_random_uuid())', _v212_id('uasheet'), sch, sch, _v212_id('uadso')));
+    PERFORM _v212_in('uasheet'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM match WHERE school_id = sch), '§233 (stop): stopped, he sees the matches');
+    PERFORM _v212_do(format('UPDATE safeguarding_suspension SET lifted_at = now(), lifted_by = %L, lift_note = ''V254 done'' WHERE person_id = %L', _v212_id('uadso'), _v212_id('uasheet')));
+    PERFORM _v212_in('uasheet'); PERFORM _assert((SELECT count(*) FROM match WHERE school_id = sch) = 4, '§233 (stop): lifted, he doesn''t');
+
+    -- (ends) off the register, the role ends; the role ended, he is off what is still to come, and off the register
+    PERFORM _v212_in('uados'); PERFORM _assert((SELECT x.ok FROM school_official_retire(own) x), '§233 (ends): not retired');
+    PERFORM _v212_in('uasheet'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM match WHERE school_id = sch), '§233 (ends): retired, he still sees the matches');
+    PERFORM _v212_in('uados');
+    PERFORM match_official_add(m2, 'umpire', 'school', (_v212_sql(format('SELECT id FROM school_official WHERE school_id = %L AND person_id = %L', sch, _v212_id('uagrant'))))::uuid, NULL);
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''official'' AND fixture_id IS NULL AND active', _v212_id('uagrant')));
+    PERFORM _assert(_v212_sql(format('SELECT (SELECT count(*) FROM match_official WHERE match_id = %L AND NOT withdrawn) || '' '' || (SELECT count(*) FROM school_official WHERE school_id = %L AND person_id = %L AND retired_at IS NULL)', m2, sch, _v212_id('uagrant'))) = '0 0', '§233 (ends): his role ended, he is still down, or still on the list');
+    PERFORM _v212_in('uagrant'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM match WHERE id = m1), '§233 (ends): ended, he sees the matches');
+
+    -- (whole) nobody but the functions themselves may call these
+    SELECT string_agg(f, ' ') INTO t FROM unnest(ARRAY['umpire_acts(uuid,uuid)', 'umpire_role_give(uuid,uuid)', 'umpire_put_on_register(uuid,uuid,uuid)']) f WHERE has_function_privilege('scrbrd_app', f, 'EXECUTE');
+    PERFORM _assert(t IS NULL, '§233 (whole): the application may call ' || t);
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/254 (section 233) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

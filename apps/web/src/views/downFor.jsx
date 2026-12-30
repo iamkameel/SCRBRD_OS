@@ -11,15 +11,23 @@ import { DUTY_WORDS } from "../lib/dutyWords.js";
  * What an umpire is down for, first on his Today (db/222): the match, the time
  * and the ground, and at the end of it "Confirm the result", which opens the
  * match where the confirm is (matchcentre/official.jsx). Names nobody.
- * @param {{role: string, onNav: (page: string) => void}} props
+ * An umpire down for nothing yet is told what he sees and what he waits for (db/254).
+ * @param {{role: string, umpire?: boolean, onNav: (page: string) => void}} props
  */
-export function DownFor({ role, onNav }) {
+export function DownFor({ role, umpire = false, onNav }) {
   const read = useLive("my_match_duties", role);
   const line = { ...T.role.body, color: D.textSecondary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") };
   if (read.error || (read.loading && !read.rows.length)) {
     return <BentoCard level="a" title="You are down for" data-testid="down-for"><ReadState read={readState(read, { what: "your matches" })} compact/></BentoCard>;
   }
-  if (!read.rows.length) return null;
+  if (!read.rows.length) return !umpire ? null : (
+    <BentoCard level="a" title="You are down for" data-testid="down-for">
+      <div style={{ display: "grid", gap: "12px", justifyItems: "start" }}>
+        <p style={line} data-testid="down-for-none">No match yet. You see your school's matches and their scores. You umpire or score only the ones it puts you on, and each comes to you here.</p>
+        <Btn size="sm" variant="ghost" onClick={() => onNav("matches")} data-testid="down-for-matches">See the matches</Btn>
+      </div>
+    </BentoCard>
+  );
   return (
     <BentoCard level="a" title="You are down for" data-testid="down-for">
       <div style={{ display: "grid", gap: "16px" }}>

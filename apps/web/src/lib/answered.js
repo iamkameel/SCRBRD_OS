@@ -9,7 +9,7 @@
 export const ANSWERED = Object.freeze({
   "The school has answered your request": "requests",
   "You're in": "open",
-  "You're on the umpires' list": null,
+  "You're on the umpires' list": "open",
   "Your school is on SCRBRD": "find",
   "About the school you asked for": "ask",
 });

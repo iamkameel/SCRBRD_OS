@@ -155,7 +155,7 @@ export function MatchOfficials({ match }) {
             <Input label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} data-testid="school-umpire-name"/>
             <Input label="Email they sign in to Google with" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} data-testid="school-umpire-email"/>
             <Input label="Phone" type="tel" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} data-testid="school-umpire-phone"/>
-            <p style={{ ...quiet(), marginBottom: "8px" }}>Only your school's director of sport and sports administrators see the email and phone. Without an email they can't sign in to confirm a result.</p>
+            <p style={{ ...quiet(), marginBottom: "8px" }}>Only your school's director of sport and sports administrators see the email and phone. Without an email they can't sign in. Signed in, they see all your school's matches and their scores, and umpire or score only the ones you put them on.</p>
             {!form.id && <label style={{ ...words(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px" }}>
               <input type="checkbox" checked={form.adult} onChange={(e) => setForm({ ...form, adult: e.target.checked })} data-testid="school-umpire-adult" style={{ width: "20px", height: "20px", flexShrink: 0 }}/>
               This person is 18 or over

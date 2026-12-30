@@ -717,7 +717,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
       news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
       lead={<>
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
-        {(assignments ?? []).some((a) => a.fixture) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} onNav={onNav}/></div></Suspense>}
+        {((signedIn() && umpire) || (assignments ?? []).some((a) => a.fixture)) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} umpire={umpire} onNav={onNav}/></div></Suspense>}
       </>}
       doors={led ? { noNext: leagueOnly, drawn: <Suspense fallback={null}><FirstDoors role={role} matches={MATCHES} matchesRead={matchesRead} day={dateStr(today)} onNav={onNav} onOpenPlayer={onOpenPlayer}
         decided={liveMatch && decidedOn(liveMatch, liveInnings?.length ? { innings: liveInnings, result: liveScore.result, conditions: liveScore.conditions } : null) ? liveMatch.id : null}/></Suspense> } : null}

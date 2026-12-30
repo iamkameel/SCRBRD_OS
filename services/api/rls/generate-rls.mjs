@@ -47,7 +47,7 @@
  * given argument set rather than once per row.
  */
 
-import { GRANTABLE_ROLES, ROLE_CAPABILITIES, ROLES, SCORING_ROLES, SECOND_STEP_EXEMPT, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, unknownCapabilities } from "@scrbrd/policy/roles";
+import { GRANTABLE_ROLES, MATCH_ONLY, ROLE_CAPABILITIES, ROLES, SCORING_ROLES, SECOND_STEP_EXEMPT, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, unknownCapabilities } from "@scrbrd/policy/roles";
 import { TABLES, isCapabilityExpression } from "@scrbrd/policy/tables";
 import { teamCodeCheck } from "@scrbrd/policy/teams";
 import { ALL_CAPABILITIES, PLATFORM_ONLY, SECOND_STEP, SECOND_STEP_ACTS } from "@scrbrd/policy/capabilities";
@@ -369,6 +369,10 @@ GRANT EXECUTE ON FUNCTION app_holds(text) TO PUBLIC;
  */
 const DECISIONS = ["app_can", "app_holds", "app_may_grant"];
 const PAUSED = "WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)";
+const ASKED = "AND rc.capability = p_capability";
+/** @param {string} at */
+const ownMatch = (at) => `\n       -- db/254: an umpire acts at a match he is on, until its result is official.\n${Object.entries(MATCH_ONLY)
+  .map(([role, caps]) => `       AND (a.role <> '${role}' OR rc.capability NOT IN (${caps.map((c) => `'${c}'`).join(", ")}) OR ${at})`).join("\n")}`;
 const AGREED = "AND (a.role <> 'guardian' OR g.consent_state = 'granted' OR (g.consent_state = 'withdrawn' AND g.consent_at IS NOT NULL) OR g.relationship IN ('self', 'enquiry'))";
 const NOBODY = ANY.uuid;
 /** @type {{ by: string, in: string[], from: string, to: string }[]} */
@@ -435,6 +439,9 @@ export const RUNNING_SINCE_35 = [
   { by: "db/251", in: ["app_can"], from: PAUSED,
     to: `${PAUSED} AND (a.role IN ('guardian', 'selfaccess', 'player', 'superadmin') OR coalesce(a.school_id, p_school) IS NULL OR coalesce(a.school_id, p_school) <> ALL (ARRAY(SELECT z.school_id FROM safeguarding_suspension z WHERE z.person_id = app_user_id() AND z.lifted_at IS NULL)))` },
   { by: "db/251", in: ["app_holds", "app_may_grant"], from: PAUSED, to: `${PAUSED} AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)` },
+  // What an umpire may do only at a match of his own (roles.mjs MATCH_ONLY).
+  { by: "db/254", in: ["app_can"], from: ASKED, to: `${ASKED}${ownMatch("umpire_acts(a.fixture_id, p_fixture)")}` },
+  { by: "db/254", in: ["app_holds"], from: ASKED, to: `${ASKED}${ownMatch("a.fixture_id IS NOT NULL")}` },
 ];
 
 /** One function's body, as the catalog keeps it (pg_proc.prosrc). @param {string} sql @param {string} fn */
@@ -558,6 +565,8 @@ export const WITHDRAWN_SINCE_01 = {
   // READERS_child_data (Kameel, 21 Oct 2026); db/116 withdraws all three.
   // Q16: a child's own ID number is never drawn on his screen.
   selfaccess: [{ after: "player.age.read", capability: "player.identity.read" }],
+  // An umpire sees matches, and nothing of a side that a match does not need (Kameel, 30 Dec 2026); db/254.
+  official: [{ after: "fixture.read", capability: "team.read" }],
   // Q12: the coordinator reads a trip's manifest on the day, through
   // trip_contacts() and transport.manifest.read, never the school's contacts.
   transportcoordinator: [{ after: "transport.manage", capability: "player.emergency.read" }],
