@@ -61,7 +61,8 @@ export function listingRoutes({ pool, secret, onChange }) {
                             and a.team_code is null and a.fixture_id is null
                             and (a.valid_from is null or a.valid_from <= sa_today())
                             and (a.valid_until is null or a.valid_until > sa_today())
-                            and (a.expires_at is null or a.expires_at > now())) as at_school,
+                            and (a.expires_at is null or a.expires_at > now())
+                            and not assignment_stopped(a.id)) as at_school,
                   app_acts_for_platform() as acts_for_platform,
                   l.listed, l.set_at, l.held_at
              from school s

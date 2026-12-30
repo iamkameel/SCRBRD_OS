@@ -68,14 +68,15 @@ const group = (/** @type {string} */ t) => console.log("\n" + t);
  * table-generation model because they were never meant to be generated from
  * it. Treating "not in tables.mjs" as "not implemented" would have filed four
  * real gates as promises nobody kept. This greps the actual SQL for the
- * capability inside one of those two calls — a real, checkable signal, not a
+ * capability inside one of those two calls, or inside safeguarding_authority(),
+ * which asks app_can() of a safeguarding capability (db/57) — a real, checkable signal, not a
  * rubber stamp — and folds it into the same `referenced` set.
  */
 const DB_DIR = join(import.meta.dirname, "../../../db");
 const dbSource = readdirSync(DB_DIR).filter((f) => f.endsWith(".sql"))
   .map((f) => readFileSync(join(DB_DIR, f), "utf8")).join("\n");
 const handGated = new Set(
-  ALL_CAPABILITIES.filter((c) => new RegExp(`app_(can|holds)\\(\\s*'${c.replace(/\./g, "\\.")}'`).test(dbSource)));
+  ALL_CAPABILITIES.filter((c) => new RegExp(`(?:app_(?:can|holds)|safeguarding_authority)\\(\\s*'${c.replace(/\./g, "\\.")}'`).test(dbSource)));
 
 const referenced = new Set([...referencedCapabilities(), ...handGated]);
 
@@ -97,12 +98,6 @@ const NOT_YET_IMPLEMENTED = {
   "invoice.manage": "The same from the writing end, held by finance alone — no " +
     "table for it to raise or reconcile a row in, so the write side is " +
     "exactly as unimplemented as the read side.",
-  // Safeguarding phase 1 (db/57) creates the capability with the `dso` role,
-  // as SAFEGUARDING_DSO §9.1 lists it, so that phase 2 is a table and its
-  // functions rather than a catalogue change as well.
-  "safeguarding.suspend": "Held by dso alone since db/57 and gating nothing yet: " +
-    "safeguarding_suspension, safeguarding_suspend() and the liveness clause in " +
-    "the decision functions are SAFEGUARDING_DSO phase 2 (§5, §9.2).",
   // SCRBRD-110 phase 1 (db/60) creates both with the `fitness` role, so the
   // role is whole when it is appointed (§6.1); their tables come later.
   "wellness.read": "Created by db/60 with the fitness role and gating nothing yet: " +

@@ -34,6 +34,7 @@ const STATUS = {
   duty_withdrawn: 409, already_linked: 409, already_suspended: 409, not_suspended: 409,
   duty_suspended: 409, not_linked: 409, assignment_not_live: 409, own_duty: 403,
   no_account: 422,
+  not_at_present: 409,   // db/251: he can't be given work here now
   // db/166 (SCRBRD-144): an appointment is stored while Officials is off for
   // the fixture's school, and linked to nothing until it is on.
   officials_off: 409,
