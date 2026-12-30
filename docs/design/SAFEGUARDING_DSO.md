@@ -861,8 +861,10 @@ receipt and the reporter's references, plus the inbox and a concern's page for a
 - **The 24- and 72-hour clocks stop** when the concern closes or a DSO records `ndso_informed`.
 - **A share to a pupil is refused** (`recipient_is_pupil`). SG-9 keeps a private notice to a pupil for the system
   alone, and a share's notice is a DSO's.
-- **`safeguarding.suspend` gates nothing yet.** The capability ships with the role as this section lists, and
-  `sensitivity.test.mjs` records it as not yet implemented until phase 2.
+- **`safeguarding.suspend` ships with the role** as this section lists, and is asked by db/251 (§5), which stops an adult
+  and lifts it. Where the code has the last word on §5: the roles only about a child of his own or about himself
+  (`guardian`, `selfaccess`, `player`) go on counting; `enquiry`, one coach's access to another's pupil, does not; a
+  pupil's account is refused; and db/99 §230 fails when a later function reads `role_assignment` without asking.
 
 ### 9.2 Phase 2 — Suspension and the DSO register (P1)
 
