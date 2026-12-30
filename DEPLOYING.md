@@ -6384,6 +6384,24 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/254: who stands where at a school match ── -->
+#### Who stands where at a school match (db/254)
+
+`db/254_matchday_people.sql`. Not pasted yet. Every umpire a school has said yes to sees its matches, live scores and
+scorecards, and acts as umpire only at a match he is put on, until its result is official.
+
+- **Umpires already there:** one with the role for the whole school goes on the school's list of umpires, and one on the
+  list with an account is given the role. What anybody filed is untouched.
+- **A later file that replaces app_can(), app_can_held(), app_can_but_player(), app_can_but_scorer() or app_holds()**
+  carries the db/254 line (`services/api/rls/generate-rls.mjs`); db/99 §230 and `rls.test.mjs` hold the two alike.
+- Its proof is db/99 §233.
+
+In this order:
+
+1. **Paste it after db/253, as the schema owner, as one transaction.** It can be pasted twice.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 254.
+<!-- ── end db/254 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

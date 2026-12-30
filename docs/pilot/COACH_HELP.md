@@ -38,6 +38,8 @@ Tap **Training**. **Bowlers' load this week** gives each bowler one word and his
 
 **Our bowlers this week** on the Coach tab shows the same, for your side.
 
+An umpire: whether he asked to join, or the office gave him the role, he is on your school's list of umpires. He sees all your matches and their scores, and nothing about a boy. He umpires or scores only a match he is put on: on the fixture, **Umpires and scorer**, by the director of sport or the sports administrator. Taken off it, he still sees it. End his role and he is off the list, and off every match still to come.
+
 You see only what your role may see. For an injured boy the app says he is restricted and when he is back. It never says why.
 
 Trouble? Call [who to call].

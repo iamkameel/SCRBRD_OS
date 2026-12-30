@@ -46,6 +46,7 @@ import { ROLES, ROLE_CAPABILITIES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCO
          RESULT_CONFIRM_EXCLUDED_ROLES, RESULT_CONFIRMING_ROLES, roleConfirmsResult, penRefusal } from "../src/roles.mjs";
 import { ALL_CAPABILITIES, LEVEL, SENSITIVE, PLATFORM_ONLY } from "../src/capabilities.mjs";
 import { TABLES } from "../src/tables.mjs";
+import { ANY_SCOPE, may } from "../src/authorize.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -484,6 +485,19 @@ ok("...nor a medical file",
 // this asymmetry stops being true is the day that design decision stops being
 // necessary — and the day it is reversed in the other direction, by somebody
 // taking the write away, an umpire silently cannot file an incident at all.
+// Kameel, 30 Dec 2026 (db/254): umpires "should see all matches but only be able to score or umpire matches they're assigned to".
+{
+  const school = { role: "official", school: "A" }, his = { role: "official", school: "A", fixture: "m1" };
+  const at = (/** @type {any[]} */ held, /** @type {string} */ capability, /** @type {string} */ fixture, school = "A") =>
+    may({ assignments: held, capability, resource: { school, team: "1XI", person: ANY_SCOPE, fixture } });
+  ok("an umpire of the school sees each of its matches, and no other school's", at([school], "fixture.read", "m1") && at([school], "fixture.read", "m2") && !at([school], "fixture.read", "m9", "B"));
+  for (const c of ["officiating.report", "discipline.write"]) {
+    ok(`...and holds ${c} at none of them until he is put on one`, !at([school], c, "m1") && !at([school], c, "m2"));
+    ok("...then there, and nowhere else", at([school, his], c, "m1") && !at([school, his], c, "m2"));
+    ok("...which is not so of a director, whose it is for the school", c === "officiating.report" || at([{ role: "directorofsport", school: "A" }], c, "m2"));
+  }
+  ok("what an umpire reads is what a spectator reads, and less", caps("official").filter((c) => c.includes(".read")).every((c) => caps("spectator").includes(c)));
+}
 ok("the official files a disciplinary record and cannot read one",
    caps("official").includes("discipline.write") && !caps("official").includes("discipline.read"));
 ok("...and the two ends of it are held by different sets of roles",
