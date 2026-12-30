@@ -14,7 +14,7 @@ import { resultsBySeason, sessionsLedBy } from "../../lib/personProfile.js";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { humanDay } from "../../lib/format.js";
 import { teamId } from "../../lib/things.js";
-import { teamOrder } from "../../lib/myWork.js";
+import { hereSince, teamOrder } from "../../lib/myWork.js";
 import { DsoCard } from "../family/dso.jsx";
 import { Card, Line, NoneOr, OpenRow } from "../family/parts.jsx";
 import { Shape } from "./career.jsx";
@@ -171,7 +171,7 @@ export const hasWork = (roles) => roles.some((r) => !OWN.includes(r) && (!FOLLOW
 /** @param {{ role: string, roles: string[], name: string, assignments: any[], schools: [string, string][], reach: string[], onNav: (k: string) => void, onOpen: (kind: string, id: string) => void }} p */
 export function Work({ role, roles, name, assignments, schools, reach, onNav, onOpen }) {
   const has = (/** @type {string[]} */ of) => roles.some((r) => of.includes(r)), reaches = (/** @type {string} */ k) => reach.includes(k), ids = schools.map(([id]) => id), p = { role, name, onNav, onOpen, reaches, schools: ids };
-  const since = String(assignments.find((a) => a.role === "dso")?.from ?? "").slice(0, 10) || null;
+  const since = hereSince(assignments, "dso");
   const own = [
     has(["superadmin", "platformadmin"]) && <Owner key="owner" {...p}/>,
     has(OFFICE) && <School key="school" {...p}/>,

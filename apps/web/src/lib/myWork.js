@@ -17,9 +17,9 @@ export function sidesLed(assignments) {
   return [...seen.values()].sort((a, b) => a.team.localeCompare(b.team));
 }
 
-/** The first day of any role he holds today, as SCRBRD has it; null where none says. @param {any[]} assignments */
-export function hereSince(assignments) {
-  const days = (assignments ?? []).map((a) => String(a?.from ?? "").slice(0, 10)).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort();
+/** The first day of any role he holds today, as SCRBRD has it; null where none says. `only`: of that one role. @param {any[]} assignments @param {string | null} [only] */
+export function hereSince(assignments, only = null) {
+  const days = (assignments ?? []).filter((a) => !only || a?.role === only).map((a) => String(a?.from ?? "").slice(0, 10)).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort();
   return days[0] ?? null;
 }
 
