@@ -32108,6 +32108,147 @@ BEGIN
   END LOOP;
   RETURN o;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- coach_lookup() as db/250 shipped it, letter for letter (its hash is asked below): what the look-up is held to.
+CREATE OR REPLACE FUNCTION _v257_old_coach_lookup(p_player uuid)
+ RETURNS TABLE(player_id uuid, full_name text, team_code text, bat_matches bigint, runs bigint, balls_faced bigint, fours bigint, sixes bigint, dismissals bigint, bowl_matches bigint, runs_conceded bigint, balls_bowled bigint, wides bigint, no_balls bigint, wickets bigint, innings_without_balls bigint, runs_without_balls bigint, innings_without_boundaries bigint, bowling_without_extras bigint, book_innings bigint, last_innings jsonb, ratings_on boolean, ratings jsonb)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_boy player%ROWTYPE;
+  v_his uuid[];
+  v_on  boolean;
+BEGIN
+  IF NOT coach_lookup_open(p_player) THEN RETURN; END IF;
+  SELECT * INTO v_boy FROM player p WHERE p.id = p_player;
+  v_on := feature_enabled('skills', v_boy.school_id, app_user_id());
+
+  -- The matches his own side's coach reads: the side he is on today, at either end.
+  SELECT coalesce(array_agg(m.id), '{}') INTO v_his FROM match m
+   WHERE (m.school_id = v_boy.school_id AND m.team_code = v_boy.team_code)
+      OR (m.away_school_id = v_boy.school_id AND m.away_team_code = v_boy.team_code);
+
+  -- On the record before a line is given.
+  PERFORM log_restricted_read('coach_lookup', ARRAY[p_player],
+            CASE WHEN v_on THEN ARRAY['figures', 'ratings'] ELSE ARRAY['figures'] END, v_boy.school_id);
+
+  RETURN QUERY
+  WITH log AS MATERIALIZED (
+    SELECT b.*, ball_is_wicket(b.ball_type, b.dismissal)
+                AND ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball) AS falls
+      FROM ball_event_career_free_hit b WHERE b.match_id = ANY (v_his)
+  ),
+  books AS MATERIALIZED (SELECT s.* FROM summary_batting_line s WHERE s.match_id = ANY (v_his) AND s.player_id = p_player),
+  spells AS MATERIALIZED (SELECT w.* FROM summary_bowling_line w WHERE w.match_id = ANY (v_his) AND w.player_id = p_player),
+  -- Who was out to it: the batter the wicket names, and one who retired.
+  gone AS MATERIALIZED (
+    SELECT l.match_id, who.id
+      FROM log l CROSS JOIN LATERAL (
+        SELECT CASE WHEN l.kind = 'ball' AND l.falls THEN ball_dismissed_batter(l.striker_id, l.dismissed_id, l.payload) END AS fell,
+               ball_retired_batter(l.kind, l.ball_type, l.dismissal, l.payload) AS retired) w
+     CROSS JOIN LATERAL (VALUES (w.fell), (nullif(w.retired, w.fell))) who(id)
+     WHERE who.id = p_player
+  ),
+  bat AS (
+    SELECT count(*) AS n, count(DISTINCT x.match_id) AS matches, sum(x.runs) AS runs, sum(x.balls) AS balls, sum(x.fours) AS fours, sum(x.sixes) AS sixes
+      FROM (SELECT l.match_id,
+                   ball_runs_off_bat(l.ball_type, l.value::integer, l.payload) AS runs,
+                   CASE WHEN l.ball_type <> 'Wd' THEN 1 ELSE 0 END AS balls,
+                   CASE WHEN l.ball_type IN ('run', 'Nb') AND ball_boundary(l.ball_type, l.value::integer, l.payload) = 4 THEN 1 ELSE 0 END AS fours,
+                   CASE WHEN l.ball_type IN ('run', 'Nb') AND ball_boundary(l.ball_type, l.value::integer, l.payload) = 6 THEN 1 ELSE 0 END AS sixes
+              FROM log l WHERE l.kind = 'ball' AND l.striker_id = p_player
+            UNION ALL SELECT g.match_id, 0, 0, 0, 0 FROM gone g
+            UNION ALL SELECT s.match_id, s.runs, s.balls, s.fours, s.sixes FROM books s) x
+  ),
+  bowl AS (
+    SELECT count(*) AS n, count(DISTINCT x.match_id) AS matches, sum(x.runs) AS runs, sum(x.balls) AS balls,
+           sum(x.wides) AS wides, sum(x.no_balls) AS no_balls, sum(x.wickets) AS wickets
+      FROM (SELECT l.match_id,
+                   ball_runs_to_bowler(l.ball_type, l.value::integer, l.payload) AS runs,
+                   over_places(l.match_id, l.innings, l.seq, l.kind, l.ball_type, l.payload) AS balls,
+                   CASE WHEN l.ball_type = 'Wd' THEN 1 ELSE 0 END AS wides,
+                   CASE WHEN l.ball_type = 'Nb' THEN 1 ELSE 0 END AS no_balls,
+                   CASE WHEN l.falls AND dismissal_is_bowlers(l.dismissal) THEN 1 ELSE 0 END AS wickets
+              FROM log l WHERE l.kind IN ('ball', 'over_call') AND l.bowler_id = p_player
+            UNION ALL SELECT w.match_id, w.runs, w.legal_balls, w.wides, w.no_balls, w.wickets FROM spells w) x
+  ),
+  part AS (
+    SELECT count(*) AS inns,
+           count(*) FILTER (WHERE s.balls IS NULL) AS no_balls_kept,
+           coalesce(sum(s.runs) FILTER (WHERE s.balls IS NULL), 0) AS runs_no_balls,
+           count(*) FILTER (WHERE s.fours IS NULL OR s.sixes IS NULL) AS no_boundaries,
+           count(*) FILTER (WHERE s.is_dismissal) AS outs
+      FROM books s
+  )
+  SELECT v_boy.id, v_boy.full_name, v_boy.team_code,
+         bat.matches, coalesce(bat.runs, 0)::bigint,
+         -- A figure no scorebook kept stays NULL; a boy with no row at all reads 0 (db/64).
+         CASE WHEN bat.n = 0 THEN 0 ELSE bat.balls END::bigint,
+         CASE WHEN bat.n = 0 THEN 0 ELSE bat.fours END::bigint,
+         CASE WHEN bat.n = 0 THEN 0 ELSE bat.sixes END::bigint,
+         (SELECT count(*) FROM gone) + part.outs,
+         bowl.matches, coalesce(bowl.runs, 0)::bigint, coalesce(bowl.balls, 0)::bigint,
+         CASE WHEN bowl.n = 0 THEN 0 ELSE bowl.wides END::bigint,
+         CASE WHEN bowl.n = 0 THEN 0 ELSE bowl.no_balls END::bigint,
+         coalesce(bowl.wickets, 0)::bigint,
+         part.no_balls_kept, part.runs_no_balls::bigint, part.no_boundaries,
+         (SELECT count(*) FROM spells w WHERE w.wides IS NULL OR w.no_balls IS NULL), part.inns,
+         -- His last eight, newest first by the match's start, with the day and no match to open.
+         (SELECT coalesce(jsonb_agg(jsonb_build_object('on', y.day, 'runs', y.runs, 'balls', y.balls_faced, 'out', y.out) ORDER BY y.n), '[]')
+            FROM (SELECT sa_date(m.starts_at) AS day, i.runs, i.balls_faced, coalesce(i.out, false) AS out,
+                         row_number() OVER (ORDER BY m.starts_at DESC, i.match_id DESC, i.innings DESC) AS n
+                    FROM player_innings i JOIN match m ON m.id = i.match_id
+                   WHERE i.player_id = p_player AND i.match_id = ANY (v_his)) y WHERE y.n <= 8),
+         v_on,
+         -- Where he stands: the newest score of each skill that was not taken back, and its day.
+         CASE WHEN v_on THEN
+           (SELECT coalesce(jsonb_agg(jsonb_build_object('category', z.category, 'metric', z.metric, 'score', z.score, 'on', z.assessed_on)
+                                      ORDER BY z.category, z.metric), '[]')
+              FROM (SELECT DISTINCT ON (s.category, s.metric) s.category, s.metric, s.score, s.assessed_on
+                      FROM player_skill s WHERE s.player_id = p_player AND s.withdrawn_at IS NULL
+                     ORDER BY s.category, s.metric, s.assessed_on DESC, s.id DESC) z) END
+    FROM bat, bowl, part;
+END $function$;
+-- The passport and the honours as they stood before db/255 and db/257, by undoing what those two put in; refused unless the
+-- text comes out as the body they were written against.
+DO $v257_old$
+DECLARE e record; t text; i integer;
+BEGIN
+  FOR e IN SELECT * FROM (VALUES
+    ('passport', '0c84518fe58ecfacad3ce7ee6b49a0d3',
+     ARRAY['FROM kept_innings i WHERE i.player_id = p_player AND i.bat)', 'FROM kept_innings f WHERE f.player_id = p_player AND f.bowled)', 'FROM kept_milestone m '],
+     ARRAY['FROM player_innings i WHERE i.player_id = p_player)', 'FROM bowler_innings_figures f WHERE f.player_id = p_player)', 'FROM player_milestone m ']),
+    ('recognition', '247dd8218ef35c6fd692c9d28fd42176',
+     ARRAY[E'    rx AS MATERIALIZED (\n      SELECT d.match_id, r.decision_applied, r.outcome, r.play_outcome, r.innings\n        FROM (SELECT DISTINCT ms.match_id FROM ms) d LEFT JOIN LATERAL match_result_compute(d.match_id) r ON true),\n',
+           E'FROM rx d\n        LEFT JOIN LATERAL fixture_class_of(d.match_id, d.decision_applied, d.outcome, d.play_outcome, d.innings) f ON true),',
+           'milestone_sealed_of(g.match_id, g.grain, g.innings, rx.innings)', ' g JOIN rx ON rx.match_id = g.match_id)', 'FROM kept_milestone '],
+     ARRAY['', E'FROM (SELECT DISTINCT ms.match_id FROM ms) d\n        LEFT JOIN LATERAL fixture_class(d.match_id) f ON true),', 'milestone_seal_at(g.match_id, g.grain, g.innings)', ' g)', 'FROM player_milestone '])) v(fn, was, a, b) LOOP
+    t := replace(pg_get_functiondef((e.fn || '(uuid)')::regprocedure), 'FUNCTION public.' || e.fn || '(', 'FUNCTION public._v257_old_' || e.fn || '(');
+    FOR i IN 1 .. cardinality(e.a) LOOP t := replace(t, e.a[i], e.b[i]); END LOOP;
+    EXECUTE t;
+    EXECUTE format('GRANT EXECUTE ON FUNCTION public._v257_old_%s(uuid) TO scrbrd_app', e.fn);
+    IF (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = ('public._v257_old_' || e.fn || '(uuid)')::regprocedure) <> e.was THEN RAISE EXCEPTION '§236 (setup): % undone is not the body it replaced', e.fn; END IF;
+  END LOOP;
+  IF (SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = '_v257_old_coach_lookup(uuid)'::regprocedure) <> '33889deef955cf5dac4a876e1fdf47e5' THEN RAISE EXCEPTION '§236 (setup): the look-up here is not db/250''s'; END IF;
+END $v257_old$;
+GRANT EXECUTE ON FUNCTION _v257_old_coach_lookup(uuid) TO scrbrd_app;
+/** What this reader is given about a boy by one of the three, now and before; the rows, when they are the same. */
+CREATE OR REPLACE FUNCTION _v257_same(p_fn text, p_boy uuid) RETURNS integer AS $$
+DECLARE a text; b text; n integer;
+BEGIN
+  EXECUTE format('SELECT count(*), coalesce(string_agg(to_jsonb(x)::text, E''\n'' ORDER BY to_jsonb(x)::text), '''') FROM %I($1) x', p_fn) INTO n, a USING p_boy;
+  EXECUTE format('SELECT coalesce(string_agg(to_jsonb(x)::text, E''\n'' ORDER BY to_jsonb(x)::text), '''') FROM %I($1) x', '_v257_old_' || p_fn) INTO b USING p_boy;
+  PERFORM _assert(a = b, format('§236 (rows): %s of %s, as %s: was %s; is %s', p_fn, p_boy, coalesce(nullif(current_setting('app.user_id', true), ''), 'nobody'), left(b, 700), left(a, 700)));
+  RETURN n;
+END $$ LANGUAGE plpgsql;
+/** The matches whose class or whose sealing the kept-once words say otherwise than the functions they stand for. */
+CREATE OR REPLACE FUNCTION _v257_words() RETURNS text AS $$
+  SELECT count(*) || ' ' || coalesce(string_agg(m.match_id::text, ' ') FILTER (WHERE (SELECT to_jsonb(f) FROM fixture_class(m.match_id) f) IS DISTINCT FROM (SELECT to_jsonb(f) FROM fixture_class_of(m.match_id, r.decision_applied, r.outcome, r.play_outcome, r.innings) f)
+           OR EXISTS (SELECT 1 FROM unnest(ARRAY['fifty', 'career_runs', 'caps']) g, generate_series(0, 1) i WHERE milestone_seal_at(m.match_id, g, i::smallint) IS DISTINCT FROM milestone_sealed_of(m.match_id, g, i::smallint, r.innings))), '')
+    FROM (SELECT c.match_id FROM career_match c ORDER BY c.match_id LIMIT 60) m LEFT JOIN LATERAL match_result_compute(m.match_id) r ON true
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/257 (section 236) helpers ─────────────────────────────────────────
 
 -- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
@@ -78973,7 +79114,11 @@ $m130$;
   --   (marks)    one day scored twice, ball by ball, by the functions as they are and as they stood before db/257: the same
   --              marks raised and taken back at the same ball, and the same words to his family, with a ball undone, sent
   --              twice, sent late, given to the other batter and back, and a six of another day taken away.
+  --   (rows)     a coach's look-up, the passport and the honours, for each kind of reader and boy, before the match is kept and
+  --              after: the rows they were, every column, and nobody given one who was given none.
+  --   (words)    a match's class and its sealing, worked out once, say what fixture_class() and milestone_seal_at() say.
   DECLARE
+    r record; f text; n integer; given jsonb := '{}'; none jsonb := '{}';
     sch uuid; far uuid; a uuid; b uuid; w uuid; k uuid; old uuid; day uuid; was text[]; got text[]; i integer; t text;
   BEGIN
     PERFORM set_config('app.user_id', '', true);
@@ -79006,6 +79151,31 @@ $m130$;
     t := array_to_string(was, E'\n');
     PERFORM _assert(cardinality(got) = 45 AND t ~ 'undo: career_runs 500 today 0 back' AND t ~ 'old: career_runs 500 today 0 back' AND t ~ 'career_wickets 25 today 0 back' AND t ~ 'fifty 52 today 0 back' AND t ~ 'five_for 5 today 0 back'
                     AND t ~ 'twice: career_runs 500 today 0,' AND t ~ 'V255''s first fifty 52 v ', '§236 (cover): the day does not raise and take back what it is about: ' || t);
+
+    -- (rows) on that day's log, as it is left
+    PERFORM _v212_sql(format('SELECT cardinality(_v257_day(false, %L, %L, %L, %L, %L, %L))', old, day, a, b, w, k)), _v235_staff('clother', 'coach', sch, '1XI'), _v235_staff('claway', 'coach', far, 'U15A'), _v235_staff('cldos', 'directorofsport', sch, NULL);
+    FOR i IN 0 .. 1 LOOP
+      IF i = 1 THEN PERFORM _v212_sql('SELECT career_keep(100000)'); END IF;
+      FOR r IN SELECT p.person, x.boy FROM (SELECT _v212_id(z) AS person FROM unnest(ARRAY['clown', 'clother', 'claway', 'cldos', 'cloff', 'clmum', 'clscorer']) z UNION SELECT q.person FROM _v186_people(_v186_spectator()) q UNION SELECT NULL) p
+                 CROSS JOIN unnest(ARRAY[a, w, 'aaaaaaaa-0000-0000-0000-000000000001'::uuid]) x(boy)
+                WHERE i = 0 OR p.person IN (_v212_id('clown'), _v212_id('clother'), _v212_id('clmum')) LOOP
+        PERFORM set_config('app.user_id', coalesce(r.person::text, ''), true);
+        FOREACH f IN ARRAY ARRAY['coach_lookup', 'passport', 'recognition'] LOOP
+          n := _v257_same(f, r.boy);
+          IF n > 0 THEN given := jsonb_set(given, ARRAY[f], to_jsonb(coalesce((given ->> f)::integer, 0) + 1)); ELSE none := jsonb_set(none, ARRAY[f], to_jsonb(coalesce((none ->> f)::integer, 0) + 1)); END IF;
+        END LOOP;
+      END LOOP;
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT bool_and((given ->> z)::integer >= 4 AND (none ->> z)::integer >= 4) FROM unnest(ARRAY['coach_lookup', 'passport', 'recognition']) z), format('§236 (cover): given to %s, and not to %s', given, none));
+    PERFORM _as(_v212_id('clother'));
+    PERFORM _assert((SELECT l.runs || '/' || l.wickets FROM coach_lookup(a) l) = '520/0', '§236 (cover): his figures by the look-up: ' || (SELECT l.runs || '/' || l.wickets FROM coach_lookup(a) l));
+
+    -- (words)
+    PERFORM set_config('app.user_id', '', true); t := _v257_words();
+    PERFORM _assert(t ~ '^[1-9]\d* $', '§236 (words): said otherwise of: ' || t);
+    PERFORM _assert((SELECT bool_and(NOT has_function_privilege('scrbrd_app', z, 'EXECUTE')) FROM unnest(ARRAY['career_mark_first()', 'career_kept_stands(uuid)', 'career_runs_off_bat(uuid)', 'career_wickets_taken(uuid)', 'fixture_class_of(uuid,boolean,text,text,jsonb)', 'milestone_sealed_of(uuid,text,smallint,jsonb)']) z),
+      '§236 (who): the application may call what works a career out');
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/257 (section 236) ─────────────────────────────────────────

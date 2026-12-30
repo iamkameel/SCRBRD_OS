@@ -120,10 +120,116 @@ BEGIN
   END LOOP;
 END $edits$;
 
+-- ── 2 · A coach's look-up ──────────────────────────────────────────
+-- coach_lookup() (db/250): who may ask, what is logged before a line is given, whose matches count and the columns are
+-- as they were. Only where the figures come from is new: his own kept lines, not every ball of his side.
+DO $lookup$
+DECLARE v_src text; v_acl text; i integer; j integer;
+  e record;
+BEGIN
+  SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = 'coach_lookup(uuid)'::regprocedure;
+  IF position('FROM kept_line l' IN v_src) > 0 THEN RETURN; END IF;   -- a second paste
+  IF md5(v_src) <> '33889deef955cf5dac4a876e1fdf47e5' THEN RAISE EXCEPTION 'db/257: coach_lookup() is not the body this file was written against (md5 %)', md5(v_src); END IF;
+  v_src := pg_get_functiondef('coach_lookup(uuid)'::regprocedure);
+  i := position('  WITH log AS MATERIALIZED (' IN v_src); j := position('  SELECT v_boy.id,' IN v_src);
+  IF i = 0 OR j < i THEN RAISE EXCEPTION 'db/257: coach_lookup() does not read as expected'; END IF;
+  v_src := left(v_src, i - 1) || $new$  WITH mine AS MATERIALIZED (SELECT l.* FROM kept_line l WHERE l.player_id = p_player AND l.match_id = ANY (v_his)),
+  bat AS (
+    SELECT count(*) AS n, count(DISTINCT x.match_id) AS matches, sum(x.runs) AS runs, sum(x.balls) AS balls, sum(x.fours) AS fours, sum(x.sixes) AS sixes
+      FROM mine x WHERE x.bat
+  ),
+  bowl AS (
+    SELECT count(*) AS n, count(DISTINCT x.match_id) AS matches, sum(x.conceded) AS runs, sum(x.legal_balls) AS balls,
+           sum(x.wides) AS wides, sum(x.no_balls) AS no_balls, sum(x.wickets) AS wickets
+      FROM mine x WHERE x.bowl
+  ),
+  part AS (
+    SELECT count(*) FILTER (WHERE s.bat) AS inns,
+           count(*) FILTER (WHERE s.bat AND s.balls IS NULL) AS no_balls_kept,
+           coalesce(sum(s.runs) FILTER (WHERE s.bat AND s.balls IS NULL), 0) AS runs_no_balls,
+           count(*) FILTER (WHERE s.bat AND (s.fours IS NULL OR s.sixes IS NULL)) AS no_boundaries,
+           count(*) FILTER (WHERE s.bowl AND (s.wides IS NULL OR s.no_balls IS NULL)) AS no_extras
+      FROM mine s WHERE s.card
+  )
+$new$ || substr(v_src, j);
+  FOR e IN SELECT * FROM (VALUES
+    ('(SELECT count(*) FROM gone) + part.outs,', '(SELECT coalesce(sum(x.outs), 0) FROM mine x)::bigint,'),
+    ('(SELECT count(*) FROM spells w WHERE w.wides IS NULL OR w.no_balls IS NULL), part.inns,', 'part.no_extras, part.inns,'),
+    (E'FROM player_innings i JOIN match m ON m.id = i.match_id\n                   WHERE i.player_id = p_player AND i.match_id = ANY (v_his)',
+     E'FROM kept_innings i JOIN match m ON m.id = i.match_id\n                   WHERE i.player_id = p_player AND i.bat AND i.match_id = ANY (v_his)')) v(a, b) LOOP
+    IF (length(v_src) - length(replace(v_src, e.a, ''))) / length(e.a) <> 1 THEN RAISE EXCEPTION 'db/257: coach_lookup() does not say once: %', e.a; END IF;
+    v_src := replace(v_src, e.a, e.b);
+  END LOOP;
+  EXECUTE v_src;
+  IF (SELECT p.proacl::text FROM pg_proc p WHERE p.oid = 'coach_lookup(uuid)'::regprocedure) IS DISTINCT FROM v_acl THEN RAISE EXCEPTION 'db/257: coach_lookup() lost its rights'; END IF;
+END $lookup$;
+
+-- ── 3 · The passport, and 4 · the honours ──────────────────────────
+-- A milestone's class, its day of sealing and whether its figure stands each worked the match's result out again,
+-- for every mark. It is worked out once a match here, and these two say of it what fixture_class() (db/142) and
+-- milestone_seal_at() (db/140) say: db/99 §236 (same words) holds each pair alike.
+CREATE OR REPLACE FUNCTION fixture_class_of(p_match uuid, p_applied boolean, p_outcome text, p_play_outcome text, p_innings jsonb)
+RETURNS TABLE (fixture_class text, no_board text) AS $$
+  SELECT CASE WHEN m.competition_id IS NULL THEN 'friendly'
+              WHEN c.comp_type = 'festival' THEN 'festival'
+              ELSE 'competitive' END,
+         CASE WHEN p_applied AND p_outcome IS DISTINCT FROM p_play_outcome THEN 'decided_off_field'
+              WHEN p_outcome IS NULL OR p_outcome = 'in_progress' THEN NULL
+              WHEN p_outcome = 'abandoned' THEN 'abandoned'
+              WHEN p_outcome = 'no_result' THEN 'no_result'
+              WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(p_innings) i WHERE i->>'revised_target' IS NOT NULL) THEN 'adjusted_target'
+         END
+    FROM match m LEFT JOIN competition c ON c.id = m.competition_id
+   WHERE m.id = p_match
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION milestone_sealed_of(p_match uuid, p_grain text, p_innings smallint, p_result jsonb) RETURNS timestamptz AS $$
+  SELECT CASE
+    WHEN p_grain IN ('fifty', 'hundred', 'five_for', 'hat_trick') THEN
+      CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(p_result) i WHERE (i->>'innings')::smallint = p_innings AND (i->>'sealed')::boolean IS TRUE)
+           THEN (SELECT max(b.server_ts) FROM ball_event_live b WHERE b.match_id = p_match AND b.innings = p_innings AND b.kind = 'innings_end') END
+    ELSE
+      CASE WHEN (SELECT m.status = 'complete' FROM match m WHERE m.id = p_match) AND jsonb_array_length(p_result) > 0
+                AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_result) i WHERE (i->>'sealed')::boolean IS NOT TRUE)
+           THEN (SELECT max(b.server_ts) FROM ball_event_live b WHERE b.match_id = p_match AND b.kind = 'innings_end') END
+  END
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+DO $edits$
+DECLARE e record; v_src text; v_acl text; i integer;
+BEGIN
+  FOR e IN SELECT * FROM (VALUES
+    ('passport(uuid)', '0c84518fe58ecfacad3ce7ee6b49a0d3',
+     ARRAY['FROM player_innings i WHERE i.player_id = p_player)', 'FROM bowler_innings_figures f WHERE f.player_id = p_player)', 'FROM player_milestone m '],
+     ARRAY['FROM kept_innings i WHERE i.player_id = p_player AND i.bat)', 'FROM kept_innings f WHERE f.player_id = p_player AND f.bowled)', 'FROM kept_milestone m ']),
+    -- db/255's body.
+    ('recognition(uuid)', 'bff1f53a343deaa5114d54835a926c2b',
+     ARRAY[E'    mx AS MATERIALIZED (', E'FROM (SELECT DISTINCT ms.match_id FROM ms) d\n        LEFT JOIN LATERAL fixture_class(d.match_id) f ON true),',
+           'sa_date(milestone_seal_at(g.match_id, g.grain, g.innings)) AS sealed_on', E'                FROM ms) g)'],
+     ARRAY[E'    rx AS MATERIALIZED (\n      SELECT d.match_id, r.decision_applied, r.outcome, r.play_outcome, r.innings\n        FROM (SELECT DISTINCT ms.match_id FROM ms) d LEFT JOIN LATERAL match_result_compute(d.match_id) r ON true),\n    mx AS MATERIALIZED (',
+           E'FROM rx d\n        LEFT JOIN LATERAL fixture_class_of(d.match_id, d.decision_applied, d.outcome, d.play_outcome, d.innings) f ON true),',
+           'sa_date(milestone_sealed_of(g.match_id, g.grain, g.innings, rx.innings)) AS sealed_on', E'                FROM ms) g JOIN rx ON rx.match_id = g.match_id)'])) v(fn, was, a, b) LOOP
+    SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
+    CONTINUE WHEN position(e.b[1] IN v_src) > 0;   -- a second paste
+    IF md5(v_src) <> e.was THEN RAISE EXCEPTION 'db/257: % is not the body this file was written against (md5 %)', e.fn, md5(v_src); END IF;
+    v_src := pg_get_functiondef(e.fn::regprocedure);
+    FOR i IN 1 .. cardinality(e.a) LOOP
+      IF (length(v_src) - length(replace(v_src, e.a[i], ''))) / length(e.a[i]) <> 1 THEN RAISE EXCEPTION 'db/257: % does not say once: %', e.fn, e.a[i]; END IF;
+      v_src := replace(v_src, e.a[i], e.b[i]);
+    END LOOP;
+    EXECUTE v_src;
+    IF (SELECT p.proacl::text FROM pg_proc p WHERE p.oid = e.fn::regprocedure) IS DISTINCT FROM v_acl THEN RAISE EXCEPTION 'db/257: % lost its rights', e.fn; END IF;
+  END LOOP;
+END $edits$;
+
+-- Compiling the honours' statement (JIT) took four times as long as running it.
+ALTER FUNCTION recognition(uuid) SET jit = off;
+
 -- ── 9 · Who may call what ──────────────────────────────────────────
 DO $grants$
 DECLARE f text; r text;
-  own constant text[] := ARRAY['career_mark_first()', 'career_kept_stands(uuid)', 'career_runs_off_bat(uuid)', 'career_wickets_taken(uuid)'];
+  own constant text[] := ARRAY['career_mark_first()', 'career_kept_stands(uuid)', 'career_runs_off_bat(uuid)', 'career_wickets_taken(uuid)',
+                               'fixture_class_of(uuid,boolean,text,text,jsonb)', 'milestone_sealed_of(uuid,text,smallint,jsonb)'];
 BEGIN
   FOREACH f IN ARRAY own LOOP
     FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
