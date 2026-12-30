@@ -19,6 +19,7 @@
  */
 import { spawn } from "node:child_process";
 import pg from "pg";
+import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 
 const PORT = port(8901), BASE = `http://127.0.0.1:${PORT}`;
@@ -82,16 +83,16 @@ try {
   await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'A Wessels', $3)`, [next, HIL, id.scorer]);
   const bus = (await q(`insert into trip (match_id, school_id, driver_id, depart_at, return_at) values ($1, $2, $3, now() + interval '3 days', now() + interval '3 days 6 hours') returning id`, [next, HIL, id.driver]))[0].id;
   const DEV = "device-stop-scorer", DEV2 = "device-stop-coach";
-  const ball = (token, device, epoch, seq, payload) => send(`/api/matches/${live}/events`, token, { events: [{ epoch, deviceId: device, idempotencyKey: `${device}:${epoch}:${seq}`, clientSeq: seq, clientTs: Date.now(), innings: 0, payload }] });
+  const post = (token, device, epoch, seq, payloads) => send(`/api/matches/${live}/events`, token, { events: payloads.map((payload, i) => ({ epoch, deviceId: device, idempotencyKey: `${device}:${epoch}:${seq + i}`, clientSeq: seq + i, clientTs: Date.now(), innings: 0, payload })) });
   const claim = await send(`/api/matches/${live}/session/claim`, who.scorer, { device: DEV });
   ok("he takes the pen", claim.body?.ok === true, said(claim));
   const epoch = claim.body?.epoch;
-  const run = (n) => ({ type: "run", value: n, striker: P[0], nonStriker: P[1], bowler: P[2] });
-  const first = await ball(who.scorer, DEV, epoch, 1, run(4));
-  ok("and scores", first.status === 200 && (first.body?.accepted?.length ?? 0) + (first.body?.acked?.length ?? 0) > 0 || first.body?.ok === true, said(first));
+  const run = (value) => ball({ type: BALL_TYPE.RUN, value });
+  const first = await post(who.scorer, DEV, epoch, 1, [inningsStart({ innings: 0, battingTeam: "HIL", bowlingTeam: "STP", oversLimit: 20 }), batters({ striker: P[0], nonStriker: P[1] }), bowler({ bowler: P[2] }), run(4)]);
+  ok("and scores", first.status === 200 && first.body?.accepted?.length === 4, said(first));
   const balls = async () => Number((await q(`select count(*) from ball_event where match_id = $1`, [live]))[0].count);
   const kept = await balls();
-  ok("...one ball", kept >= 1, String(kept));
+  ok("...the start, two batters, a bowler and a four", kept === 4, String(kept));
 
   const before = {};
   for (const k of ["scorer", "coach", "driver", "teacher", "parent", "other"]) before[k] = await phone(who[k]);
@@ -127,13 +128,13 @@ try {
   ok("stopped", r.status === 200 && !!r.body?.id, said(r));
   r = await stop("scorer");
   ok("once", r.status === 422 && r.body?.error === "already_stopped", said(r));
-  const late = await ball(who.scorer, DEV, epoch, 2, run(6));
-  ok("his next ball is refused", late.status === 403 || (late.body?.ok !== true && !(late.body?.accepted?.length)), said(late));
+  const late = await post(who.scorer, DEV, epoch, 5, [run(6)]);
+  ok("his next ball is refused", late.status === 403 || (late.status === 200 && late.body.accepted.length === 0), said(late));
   ok("every ball he sent is kept, and no more", (await balls()) === kept);
   ok("the pad on his phone can't take the pen again", (await send(`/api/matches/${live}/session/claim`, who.scorer, { device: DEV })).body?.ok !== true);
   const over = await send(`/api/matches/${live}/session/claim`, who.coach, { device: DEV2, takeover: true, epoch });
   ok("the coach takes the pen at once", over.body?.ok === true && over.body.epoch === epoch + 1, said(over));
-  ok("...and scores", (await ball(who.coach, DEV2, epoch + 1, 1, run(1))).status === 200 && (await balls()) === kept + 1);
+  ok("...and scores", (await post(who.coach, DEV2, epoch + 1, 1, [run(1)])).body?.accepted?.length === 1 && (await balls()) === kept + 1);
   ok("the sheet has nobody to score on Saturday", !JSON.stringify((await api(`/api/matches/${next}/officials/sheet`, { token: who.office })).body).includes("Wessels"));
 
   group("The coach's, the driver's and the teacher's phones, still signed in");
@@ -145,7 +146,8 @@ try {
   const t = await phone(who.teacher);
   ok("the teacher keeps her own child, here and at his other school, and no other's", t.children === before.teacher.children && t.players > 0 && t.players < before.teacher.players && /guardian/.test(t.roles) && !/coach|directorofsport/.test(t.roles) && t.stops?.length === 1, JSON.stringify(t));
   const notices = await read("notifications", who.coach);
-  ok("one notice, in the design's words", notices.length === 1 && /^Your assignments at .+ are suspended by the DSO\. Contact the DSO\.$/.test(notices[0].body), JSON.stringify(notices).slice(0, 400));
+  const opened = await send(`/api/notifications/${notices[0]?.id}/read`, who.coach);
+  ok("one notice, in the design's words", notices.length === 1 && notices[0].title === "Your assignments are suspended" && /"Your assignments at [^"]+ are suspended by the DSO\. Contact the DSO\."/.test(JSON.stringify(opened.body)), `${JSON.stringify(notices).slice(0, 300)} ${said(opened)}`);
   ok("the driver can't mark the bus, or read who is on it", (await send(`/api/trips/${bus}/mark`, who.driver, { event: "departed" })).status >= 400 && (await read(`trip_contacts?tripId=${bus}`, who.driver)).length === 0);
 
   group("What everybody else sees");
@@ -156,9 +158,11 @@ try {
     ok(`${k}: his account says since when, and nothing else`, !!row?.work_stopped_since && !/concern|safeguard|ZEBRA/i.test(JSON.stringify(row)), JSON.stringify(row));
   }
   ok("the office reads the others as they were", (await read("assignments", who.office)).filter((a) => a.work_stopped_since).every((a) => [id.scorer, id.coach, id.driver, id.teacher].includes(a.person_id) && a.role !== "guardian"));
+  // `suspended` false and `work_stopped_since` null are every reader's own rows, and say nothing.
+  const SAYS = /.{0,60}(suspend(?!ed":false)|suspension|work_stopped_since":"|by the DSO|workStops|ZEBRA).{0,60}/i;
   for (const k of ["other", "parent", "pupil", "outsider", "watcher"]) {
     const all = JSON.stringify([await read("notifications", who[k]), await read("assignments", who[k]), await read("matches", who[k]), await read("trips", who[k]), (await api("/api/session", { token: who[k] })).body]);
-    ok(`${k}: not a word`, !/suspen|stopped_since":"|by the DSO|workStops|ZEBRA/i.test(all), all.match(/.{60}(suspen|by the DSO|workStops|ZEBRA).{60}/i)?.[0]);
+    ok(`${k}: not a word`, !SAYS.test(all), all.match(SAYS)?.[0]);
   }
   const told = JSON.stringify([await read("notifications", who.head), await read("notifications", who.office)]);
   ok("no notice in the office or to the principal says it either", !/suspen|by the DSO|ZEBRA/i.test(told));
