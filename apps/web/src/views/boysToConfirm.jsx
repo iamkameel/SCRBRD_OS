@@ -2,16 +2,20 @@ import { useEffect, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { coachSaid } from "../lib/invites.js";
+import { bothWords } from "../lib/twoWords.js";
+import { TwoWords } from "../ui/twoWords.jsx";
 import { Btn, Card } from "../ui/primitives.jsx";
 
 // ══════════════════════════════════════════════════════
 //  THE BOYS A COACH MAY CONFIRM  (db/252)
 //
-//  A boy signed in from the side's poster or link and typed his name. His coach
-//  picks him on the side, once: SCRBRD checks that name and the birthday the boy
-//  typed against the school's record, and takes the coach's yes only where both
-//  are the one boy's. The coach is never shown the birthday, and whatever does
-//  not match is told to him in one sentence, whatever the reason: the office's.
+//  A boy signed in from the side's poster on its day and typed his name. His
+//  coach asks what his phone says, and picks him on the side: SCRBRD checks the
+//  two words, then that name and the birthday the boy typed against the school's
+//  record, and takes the coach's yes only where both are the one boy's. Three
+//  goes at the words, one at who he is. Nothing here says which birthday was
+//  typed, and whatever does not match is told to him in one sentence, whatever
+//  the reason: the office's.
 //
 //  A yes here opens nothing by itself: his parent says yes too.
 // ══════════════════════════════════════════════════════
@@ -20,11 +24,11 @@ const smallSt = () => ({ fontFamily: D.body, fontSize: "14px", lineHeight: 1.5, 
 
 /**
  * @param {{ invites: string[], players: { id: string, name: string, team?: string, school?: string }[], school: string, team: string, onChanged: () => void }} p
- *   `invites`: the side's live link and its posters he may still answer for
+ *   `invites`: the side's posters he may still answer for
  */
 export function BoysToConfirm({ invites, players, school, team, onChanged }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null)), [failed, setFailed] = useState(false);
-  const [pick, setPick] = useState(/** @type {Record<string, string>} */ ({}));
+  const [pick, setPick] = useState(/** @type {Record<string, string>} */ ({})), [typed, setTyped] = useState(/** @type {Record<string, string>} */ ({}));
   const [said, setSaid] = useState(/** @type {{ id: string, name: string, words: string, over: boolean }[]} */ ([]));
   const [busy, setBusy] = useState(/** @type {string | null} */ (null)), [nonce, setNonce] = useState(0);
   const boys = players.filter((p) => p.team === team && (!p.school || p.school === school)).sort((a, b) => a.name.localeCompare(b.name));
@@ -36,14 +40,16 @@ export function BoysToConfirm({ invites, players, school, team, onChanged }) {
     return () => { off = true; };
   }, [from, nonce]);
   const confirm = async (r) => {
-    if (busy || !pick[r.id]) return;
+    const two = bothWords(typed[r.id]);
+    if (busy || !pick[r.id] || !two) return;
     setBusy(r.id);
-    let code = "";
-    try { const x = await api(`/api/pupil-claims/${r.id}/coach`, { method: "POST", body: { playerId: pick[r.id] } }); code = x?.ok === false ? x.reason : "ok"; }
+    let code = "", tries = null;
+    try { const x = await api(`/api/pupil-claims/${r.id}/coach`, { method: "POST", body: { playerId: pick[r.id], words: two } }); code = x?.ok === false ? x.reason : "ok"; tries = x?.tries ?? null; }
     catch (e) { code = /** @type {any} */ (e)?.code ?? "failed"; }
     // His one go is used, or somebody else has answered: the boy leaves the list, and what was said of him stays.
     const over = ["ok", "office_answers", "already_answered"].includes(code);
-    setSaid((m) => [...m.filter((x) => x.id !== r.id), { id: r.id, name: r.name, words: coachSaid(code), over }]);
+    setSaid((m) => [...m.filter((x) => x.id !== r.id), { id: r.id, name: r.name, words: coachSaid(code, tries), over }]);
+    if (code === "words_wrong") setTyped((m) => ({ ...m, [r.id]: "" }));
     setBusy(null);
     if (over) { setRows((m) => (m ?? []).filter((x) => x.id !== r.id)); onChanged(); }
   };
@@ -52,26 +58,28 @@ export function BoysToConfirm({ invites, players, school, team, onChanged }) {
       <div style={{ display: "grid", gap: T.space.md }}>
         <div style={{ display: "grid", gap: T.space.xs }}>
           <h3 style={{ margin: 0, ...T.role.title.md, color: T.content.primary }}>Boys to confirm</h3>
-          <p style={smallSt()}>Each signed in and typed this name. Choose who he is on your side. SCRBRD checks it with the school&apos;s record, and you have one go at each. His page opens when his parent says yes too.</p>
+          <p style={smallSt()}>Each signed in from your poster and typed this name. Ask to see his phone, type its two words, and choose who he is on your side. His page opens when his parent says yes too.</p>
         </div>
         {failed && <div style={{ display: "grid", gap: T.space.sm, justifyItems: "start" }}><p role="alert" style={{ ...smallSt(), color: T.semantic.criticalText }}>Couldn&apos;t read who is waiting just now.</p><Btn size="sm" variant="ghost" onClick={() => setNonce((n) => n + 1)}>Try again</Btn></div>}
         {!failed && rows === null && <p role="status" style={smallSt()}>Reading who is waiting…</p>}
         <div role="status" style={{ display: "grid", gap: T.space.sm }}>
           {said.filter((x) => x.over).map((x) => <p key={x.id} data-testid="boy-confirm-said" style={{ ...smallSt(), color: D.textPrimary, overflowWrap: "anywhere" }}><strong>{x.name}</strong>: {x.words}</p>)}
         </div>
-        {!failed && rows?.length === 0 && <p data-testid="boys-to-confirm-none" style={smallSt()}>{said.some((x) => x.over) ? "Nobody else is waiting." : "Nobody is waiting. A boy who signs in from your side's poster or link is listed here."}</p>}
+        {!failed && rows?.length === 0 && <p data-testid="boys-to-confirm-none" style={smallSt()}>{said.some((x) => x.over) ? "Nobody else is waiting." : "Nobody is waiting. A boy who signs in from your side's poster is listed here."}</p>}
         {(rows ?? []).map((r) => {
           const bad = said.find((x) => x.id === r.id && !x.over);
           return (
             <div key={r.id} data-testid={`boy-to-confirm-${r.id}`} style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${D.border}` }}>
               <div style={{ fontFamily: D.body, fontSize: "16px", fontWeight: 600, color: D.textPrimary, overflowWrap: "anywhere" }}>{r.name}{r.year && <span style={{ fontWeight: 400, color: D.textSecondary }}> · {r.year}</span>}</div>
+              <TwoWords value={typed[r.id] ?? ""} disabled={!!busy} invalid={!!bad} testid={`boy-words-${r.id}`} hint={`On ${r.name}'s own SCRBRD page.`}
+                onChange={(v) => { setTyped((m) => ({ ...m, [r.id]: v })); if (bad) setSaid((m) => m.filter((x) => x.id !== r.id)); }}/>
               <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center" }}>
                 <select aria-label={`Who is ${r.name} on ${team}?`} value={pick[r.id] ?? ""} data-testid={`boy-pick-${r.id}`} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.value }))}
                   style={{ flex: "1 1 180px", minWidth: 0, maxWidth: "320px", minHeight: "44px", background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm, padding: "4px 10px", fontFamily: D.body, fontSize: "16px", color: D.textPrimary }}>
                   <option value="">Which boy?</option>
                   {boys.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
-                <Btn data-testid={`boy-confirm-${r.id}`} disabled={!pick[r.id] || !!busy} onClick={() => confirm(r)}>{busy === r.id ? "Checking…" : "Yes, it is him"}</Btn>
+                <Btn data-testid={`boy-confirm-${r.id}`} disabled={!pick[r.id] || !bothWords(typed[r.id]) || !!busy} onClick={() => confirm(r)}>{busy === r.id ? "Checking…" : "Yes, it is him"}</Btn>
               </div>
               {bad && <p role="alert" style={{ ...smallSt(), color: T.semantic.criticalText }}>{bad.words}</p>}
             </div>

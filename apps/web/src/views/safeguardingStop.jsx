@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { aboveWords, busWords, liftRefused, onTheRoadWords, ownerWords, staysWords, stopRefused, stopsWords, toldWords } from "../lib/workStop.js";
+import { dayWords } from "../lib/pupilClaim.js";
 import { Covered } from "../ui/covered.jsx";
 
 /**
@@ -13,7 +14,7 @@ import { Covered } from "../ui/covered.jsx";
  * stopped. So the card asks the server which it is, says that it is asking, and keeps asking until it knows.
  *
  * @typedef {import("../lib/workStop.js").StopPerson} Person
- * @typedef {{ id: string, personId: string, name: string, since: string, by: string, liftedAt?: string | null, liftedBy?: string | null, note?: string | null, schoolName?: string }} Stop
+ * @typedef {{ id: string, personId: string, name: string, since: string, by: string, liftedAt?: string | null, liftedBy?: string | null, note?: string | null, schoolName?: string, links?: { id: string, name: string, side: string | null, since: string, by: string | null, waits: boolean }[] }} Stop
  */
 
 const when = (/** @type {string | null | undefined} */ t) => (t ? new Date(t).toLocaleString("en-ZA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
@@ -88,6 +89,13 @@ function Stopped({ s, stop, school, still, onLifted }) {
         <p style={s.small}>Since {when(stop.since)} · set by {stop.by}</p>
       </div>
       <p style={s.body}>All work with children at {school} is closed to {stop.name}.</p>
+      {!!stop.links?.length && (
+        <div data-testid="sg-stop-links">
+          <div style={s.fieldLabel}>Linked as a parent by hand</div>
+          <p style={s.small}>The stop leaves these as they are. Check each: is this {stop.name}&apos;s own child? If not, the office ends the link on People.</p>
+          <ul style={s.list}>{stop.links.map((l) => <li key={l.id} style={{ ...s.body, color: T.content.primary }}>{l.name}{l.side ? `, ${l.side}` : ""}: since {dayWords(l.since)}{l.by ? `, by ${l.by}` : ""}{l.waits ? ". Not confirmed yet" : ""}</li>)}</ul>
+        </div>
+      )}
       {!open && <div style={s.row}><button type="button" className="pressBtn" style={s.other} data-testid="sg-lift-open" onClick={() => setOpen(true)}>Lift the stop</button></div>}
       {open && <>
         <div>

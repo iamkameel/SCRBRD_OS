@@ -526,11 +526,11 @@ export function OwnSignIn({ child, name, w }) {
             <Line quiet>Until you say yes, {name} sees only the public pages and his school&apos;s safeguarding contacts. You may stop it at any time, and from eighteen it is his.</Line>
           )}
           {state.held && !said && <Line testid="own-signin-held">{heldWords(true, name)}</Line>}
-          {state.canAllow && !state.inForce && accountWords(account, w.place) && (
+          {state.canAllow && accountWords(account, w.place) && (
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {state.canAllow && !(state.yours && state.held) && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
+            {state.canAllow && !account && !(state.yours && state.held) && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
             {state.canStop && <Action disabled={busy} onClick={() => answer(false)} testid="own-signin-stop">Stop his own sign-in</Action>}
           </div>
         </>

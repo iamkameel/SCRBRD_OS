@@ -711,7 +711,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
          actor_words(coalesce(g.created_by, a.created_by)), sa_date(g.created_at)
     FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian' AND a.active
     JOIN player p ON p.id = g.player_id JOIN school s ON s.id = p.school_id JOIN app_user u ON u.id = a.person_id
-   WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND g.verification_state = 'pending' AND person_live_at(app_user_id(), p.school_id, ARRAY['dso', 'principal'])
+   WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND g.verification_state = 'pending' AND coalesce(guardian_links_signer(p.school_id), false)
      AND EXISTS (SELECT 1 FROM guardian_link_seconds(g.id) q WHERE q.person_id = app_user_id() AND q.role IN ('dso', 'principal'))
    ORDER BY g.created_at, g.id
 $$;
@@ -722,7 +722,7 @@ DECLARE v_me uuid := app_user_id(); g assignment_subject%ROWTYPE; v_who uuid; v_
 BEGIN
   IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text; RETURN; END IF;
   SELECT * INTO g FROM assignment_subject x WHERE x.id = p_link FOR UPDATE;
-  IF p_yes IS NULL OR NOT FOUND OR NOT EXISTS (SELECT 1 FROM guardian_link_seconds(p_link) q WHERE q.person_id = v_me AND q.role IN ('dso', 'principal')) THEN
+  IF p_yes IS NULL OR NOT FOUND OR NOT coalesce(guardian_links_signer(player_school(g.player_id)), false) OR NOT EXISTS (SELECT 1 FROM guardian_link_seconds(p_link) q WHERE q.person_id = v_me AND q.role IN ('dso', 'principal')) THEN
     RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
   END IF;
   SELECT a.person_id INTO v_who FROM role_assignment a WHERE a.id = g.assignment_id;
@@ -762,12 +762,12 @@ RETURNS SETOF ask_row LANGUAGE sql STABLE ROWS 20 SECURITY DEFINER SET search_pa
    WHERE NOT pupil_claim_her_yes(a.claim_id, a.person_id) AND pupil_claim_tries(c.request, 'parent', a.person_id) > 0
 $$;
 
-CREATE OR REPLACE FUNCTION ask_link_second()
+CREATE OR REPLACE FUNCTION ask_link_second(p_me uuid)
 RETURNS SETOF ask_row LANGUAGE sql STABLE ROWS 5 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT 'link_second', g.id, q.person_id, p.school_id, NULL::uuid, g.created_at, NULL::date, q.role, NULL::integer
     FROM assignment_subject g JOIN player p ON p.id = g.player_id JOIN school s ON s.id = p.school_id AND s.archived_at IS NULL
    CROSS JOIN LATERAL guardian_link_seconds(g.id) q
-   WHERE g.verification_state = 'pending'
+   WHERE g.verification_state = 'pending' AND (p_me IS NULL OR p.school_id IN (SELECT ask_schools(p_me)))
 $$;
 
 CREATE OR REPLACE FUNCTION ask_add_school()
@@ -936,6 +936,10 @@ $b$),
     RETURN QUERY SELECT false, 'answer_his_request', NULL::uuid; RETURN;
   END IF;
   -- db/92: the grant half is$b$),
+    ('decide_role_request(uuid,boolean,text,uuid,text)', NULL,
+     $a$  RETURN QUERY SELECT * FROM role_request_grant_as(p_request, app_user_id(), p_note, p_player, p_team);$a$,
+     $b$  RETURN QUERY SELECT x.ok, CASE WHEN x.ok AND guardian_link_waits(x.assignment_id) THEN 'second_person' ELSE x.reason END, x.assignment_id
+    FROM role_request_grant_as(p_request, app_user_id(), p_note, p_player, p_team) x;$b$),
     ('role_request_grant_as(uuid,uuid,text,uuid,text)', '9a96b4ce0356a7d7d9b5899dd0f3ff2b',
      $a$ELSE 'enquiry' END, 'verified', p_decider, now(), 'pending', p_decider,$a$,
      $b$ELSE 'enquiry' END,
@@ -967,6 +971,10 @@ $a$,
   IF guardian_link_waits(v_asg) THEN RETURN QUERY SELECT true, 'second_person'::text, v_asg; RETURN; END IF;
   SELECT u.name INTO v_who FROM app_user u WHERE u.id = r.person_id;
 $b$),
+    ('school_answered_notice()', 'abf9e3e61e2f5ae743a279c3d59fd0c4',
+     $a$  PERFORM school_answered_notice_write($a$,
+     $b$  IF NEW.state = 'granted' AND guardian_link_waits(NEW.assignment_id) THEN RETURN NULL; END IF;   -- db/252: told once the second person has answered
+  PERFORM school_answered_notice_write($b$),
     ('safeguarding_stop_card(uuid)', 'e195394445e5d01346cc4a24e557a0d5',
      $a$'here', z.concern_id IS NOT DISTINCT FROM c.id)$a$,
      $b$'here', z.concern_id IS NOT DISTINCT FROM c.id,
@@ -979,7 +987,7 @@ $b$),
      $b$pupil_claim_office_next(c.id))$b$),
     ('ask_open(timestamptz,uuid)', '96b5beecf4e14b208f701bad50a4a65e',
      $a$UNION ALL SELECT * FROM ask_side_coach() WHERE p_me IS NULL$a$,
-     $b$UNION ALL SELECT * FROM ask_signin_him() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_add_school() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_link_second() WHERE p_me IS NULL
+     $b$UNION ALL SELECT * FROM ask_signin_him() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_add_school() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_link_second(p_me)
           UNION ALL SELECT * FROM ask_side_coach() WHERE p_me IS NULL$b$),
     ('ask_stage(text,timestamptz,date,timestamptz)', '5924153b2c1786cd8298dc0e135f6edf',
      $a$    WHEN p_kind = 'waiting' THEN greatest(0, d)
@@ -1032,7 +1040,7 @@ DECLARE
     'pupil_claim_wait_put(uuid,text)', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_school_said(uuid)', 'pupil_claim_back(uuid)', 'pupil_claim_coach_gone()', 'pupil_claim_rival(uuid,uuid)',
     'pupil_claim_yes_counts(uuid)', 'pupil_claim_school_next(uuid)', 'pupil_claim_words_out(uuid)', 'pupil_claim_office_next(uuid)', 'pupil_claims_settle(uuid)', 'pupil_office_first(uuid)',
     'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_claim_address(uuid)', 'guardian_needs_second(uuid,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
-    'guardian_links_by_hand(uuid,uuid)', 'ask_signin_him()', 'ask_link_second()', 'ask_add_school()'];
+    'guardian_links_by_hand(uuid,uuid)', 'ask_signin_him()', 'ask_link_second(uuid)', 'ask_add_school()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

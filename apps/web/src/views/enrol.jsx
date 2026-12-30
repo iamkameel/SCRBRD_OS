@@ -76,6 +76,7 @@ export const ENROL_MESSAGE = {
   // db/197 (16 Dec 2026): nobody gives himself a role at a school.
   own_request: "You cannot give yourself a role. Somebody else at the school does it.",
   // db/197: an account with no school yet, which signed up by itself, asks from its own account.
+  answer_his_request: "This account's own request is waiting under Pupil claims. Recognise him there, with the two words on his phone.",
   asks_from_own_account: "This person needs to ask for this role from their own account. Their request then waits in Requests for you.",
   // db/198 (Kameel, 17 Dec 2026): a guardian always signs in with her own Google account.
   guardian_signs_in_with_google: GUARDIAN_NO_CODE,

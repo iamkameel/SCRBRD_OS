@@ -9,6 +9,7 @@ import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { REMOVE_WORDS, keepWords, stateWords } from "../lib/pupilClaim.js";
 import { ParentCode } from "./ParentCode.jsx";
+import { ShowWords } from "../ui/twoWords.jsx";
 import { SIGNIN_WAITS, correctedWords } from "@scrbrd/policy/date-of-birth";
 
 // The raise form and its receipt are the safeguarding screen's own (views/
@@ -208,6 +209,7 @@ export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpe
           <h2 id="pupil-state-h" style={{ margin: "0 0 6px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>{words.title}</h2>
           <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{redated ? SIGNIN_WAITS : words.line}</div>
           {redated && <div data-testid="pupil-dob-corrected" style={{ ...text(14), marginTop: "8px" }}>{correctedWords(corrected, null)}</div>}
+          {claim.words && ["with_office", "recognised"].includes(claim.state) && <ShowWords words={claim.words}/>}
           {words.how && !redated && <div data-testid="pupil-state-how" style={{ ...text(14), marginTop: "8px" }}>{words.how}</div>}
           {/* db/169: a boy the office enrolled, whose page a no closed, sent no claim: nothing he typed to repeat. */}
           {claim.name && <div style={{ ...text(13), marginTop: "10px" }}>You said you are at <strong style={{ color: T.content.primary }}>{claim.schoolName}</strong>, as <span data-testid="pupil-typed-name" style={{ color: T.content.primary }}>{claim.name}</span>{claim.year ? <> ({claim.year})</> : null}.</div>}

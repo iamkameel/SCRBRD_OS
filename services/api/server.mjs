@@ -1283,7 +1283,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/decline$/,        "POST", pupilClaims.decline],
   [/^\/api\/pupil-claims\/([^/]+)\/not-him$/,        "POST", pupilClaims.notHim],
   [/^\/api\/pupil-claims\/([^/]+)\/coach$/,          "POST", pupilClaims.coach],
+  [/^\/api\/pupil-claims\/([^/]+)\/family-yes$/,     "POST", pupilClaims.familyYes],
   [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
+  [/^\/api\/pupil-claims\/([^/]+)\/new-words$/,      "POST", pupilClaims.newWords],
   [/^\/api\/family\/signins$/,                      "GET",  pupilClaims.asked],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
@@ -1325,6 +1327,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
+  [/^\/api\/parent-links-second$/,                "GET",  parentLinks.second],
+  [/^\/api\/parent-links-second\/([^/]+)$/,       "POST", parentLinks.secondSay],
   [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.links],
   [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],

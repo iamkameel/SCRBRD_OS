@@ -67,7 +67,7 @@ export function OfficeOwnSignIn({ player }) {
           {state.held && <p style={dNote(true)} data-testid="office-own-signin-held">{heldWords(true, player.name)}</p>}
           {!state.adult && state.bornKnown && !form.open && !asking && (
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              {state.yesHow !== "office" && <DBtn disabled={busy} onClick={() => setForm((f) => ({ ...f, open: true }))} testid="office-own-signin-form">{FORM_ON_FILE.label}</DBtn>}
+              <DBtn disabled={busy} onClick={() => setForm((f) => ({ ...f, open: true }))} testid="office-own-signin-form">{FORM_ON_FILE.label}</DBtn>
               {state.inForce && <DBtn quiet disabled={busy} onClick={() => setAsking(true)} testid="office-own-signin-withdraw">{OFFICE_WITHDRAW.button}</DBtn>}
               {state.held && <DBtn quiet disabled={busy} onClick={() => send({ retry: true }, `${player.name}'s account is open.`)} testid="office-own-signin-retry">{OFFICE_WITHDRAW.retry}</DBtn>}
             </div>

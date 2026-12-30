@@ -28,7 +28,7 @@
  *   GET  /api/pupil/state                 his own: { claim: null | { state, schoolId, schoolName, name, year,
  *                                           saidOn, sentOn, keepUntil, safeguarding },
  *                                           ownSignIn: { pupil, open } }  (db/169: state 'closed' when a
- *                                           no closed his page again)
+ *                                           no closed his page again); `words`, his request's own two, on his own page and in no other answer
  *   POST /api/pupil/claim { schoolId, name, year?, born?, invite? }   { ok: true, invite } or { error } (db/174: `born` tries
  *                                         the family list; db/196: `invite`, a team link's token, tags the claim).
  *                                         `a_parent_starts` where the school's switch for it is off (db/249): asked
@@ -39,15 +39,19 @@
  *                                         the same as any other account (re-review S3(a): whoever holds his
  *                                         phone learns nothing from it)
  *   GET  /api/pupil-claims?schoolId=      the office's Pupil claims list: { rows }
- *   POST /api/pupil-claims/:id/recognise { playerId }
+ *   POST /api/pupil-claims/:id/recognise { playerId, words } or { playerId, inPerson: true }   what his phone says, or he is there with
+ *                                         the office. A miss is kept, so it is answered, not thrown
+ *   POST /api/pupil-claims/:id/new-words  the office gives him two new words, and his parents three new tries
  *   POST /api/pupil-claims/:id/decline
  *   POST /api/pupil-claims/:id/not-him    db/169 (S10): "This account is not him", for a claim the office
  *                                         recognised (and a yes may have opened): its pupil roles end, its
  *                                         links go, the boy's yeses are closed, the claim is declined
- *   POST /api/pupil-claims/:id/coach { playerId }  db/252: the coach of the side he came through, once. Whatever does
- *                                         not match is `office_answers`, one answer for every reason
- *   GET  /api/family/signins              db/252: "Is this him?", of her own children: { rows }
- *   POST /api/pupil-claims/:id/family-not-him   her no: it ends, and the safeguarding officers are told, naming nobody
+ *   POST /api/pupil-claims/:id/coach { playerId, words }  db/252: the coach of the side whose poster he came through: three tries
+ *                                         at the two words, then one go at who he is. Whatever does not match is
+ *                                         `office_answers`, one answer for every reason
+ *   GET  /api/family/signins              db/252: "Is this him?", of her own children: { rows }, and { opened }, the pages of the last 30 days
+ *   POST /api/pupil-claims/:id/family-yes { words }   her yes to that request
+ *   POST /api/pupil-claims/:id/family-not-him   her no: it ends, or the page shuts, and the safeguarding officers are told, naming nobody
  *   POST /api/pupil-claims/clear { schoolId }   the accounts past their 30 days: { removed }
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
@@ -83,7 +87,15 @@ export const PUPIL_CLAIM_STATUS = Object.freeze({
   not_on_side: 422,
   // db/249: the school's switch for a pupil's own request is off.
   a_parent_starts: 403,
+  // db/252: four sends in a day; and the two words on his phone, not given.
+  sent_too_often: 429,
+  words_required: 422,
 });
+
+/** What a go at his two words may answer: kept by the database, so it goes back as an answer. A throw would roll it back. */
+const KEPT_GOES = Object.freeze(["words_wrong", "words_used_up", "office_answers"]);
+/** The words as typed, no longer than two could be. @param {unknown} v */
+const wordsOf = (v) => (typeof v === "string" ? v.slice(0, 100) : null);
 
 /** How long his request takes to be answered, whatever was found: well over the slowest of them. */
 export const CLAIM_MS = 700;
@@ -152,6 +164,8 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
     const code = r?.reason || "refused";
     throw err(code, PUPIL_CLAIM_STATUS[code] ?? 422);
   };
+  /** A go's answer: a miss with the tries left, or the verdict. @param {any} r */
+  const went = (r) => (KEPT_GOES.includes(r?.reason) ? { ok: false, reason: String(r.reason), tries: r.tries ?? null } : verdict(r));
   const idOf = (/** @type {any} */ req) => {
     const id = String(req.params?.id ?? "");
     if (!UUID.test(id)) throw err("not_permitted", 403);
@@ -179,7 +193,8 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
         claim = { state: "closed", schoolId: String(o.school_id), schoolName: String(o.school_name ?? ""), name: null, year: null,
                   saidOn: "", sentOn: "", keepUntil: null, safeguarding: true };
       }
-      return { claim, ownSignIn };
+      const { rows: [w] } = claim ? await client.query(`select my_pupil_words() as words`) : { rows: [] };
+      return { claim: claim && { ...claim, words: w?.words ?? null }, ownSignIn };
     }),
 
     claim: evenly(handle(async (client, req) => {
@@ -214,7 +229,12 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       const id = idOf(req);
       const player = String(req.body?.playerId ?? "");
       if (!UUID.test(player)) throw err("player_required", 422);
-      const { rows } = await client.query(`select * from pupil_claim_recognise($1, $2)`, [id, player]);
+      const { rows } = await client.query(`select * from pupil_claim_recognise($1, $2, $3, $4)`, [id, player, wordsOf(req.body?.words), req.body?.inPerson === true]);
+      return went(rows[0]);
+    }),
+
+    newWords: handle(async (client, req) => {
+      const { rows } = await client.query(`select * from pupil_claim_new_words($1)`, [idOf(req)]);
       return verdict(rows[0]);
     }),
 
@@ -232,15 +252,22 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       const id = idOf(req);
       const player = String(req.body?.playerId ?? "");
       if (!UUID.test(player)) throw err("player_required", 422);
-      const { rows } = await client.query(`select * from pupil_claim_coach_confirm($1, $2)`, [id, player]);
-      // A refusal is thrown, and a throw rolls back: his one go is kept, so this one is answered, not thrown.
-      return rows[0]?.reason === "office_answers" ? { ok: false, reason: "office_answers" } : verdict(rows[0]);
+      const { rows } = await client.query(`select * from pupil_claim_coach_confirm($1, $2, $3)`, [id, player, wordsOf(req.body?.words)]);
+      return went(rows[0]);
     })),
 
     asked: handle(async (client) => {
-      const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, you_said from pupil_signins_mine()`);
+      const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, you_said, tries, turned_away_on::text from pupil_signins_mine()`);
+      const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, until::text from pupil_signins_opened()`);
       return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
-        sentOn: r.sent_on, schoolSaid: r.school_said === true, youSaid: r.you_said === true })) };
+        sentOn: r.sent_on, schoolSaid: r.school_said === true, youSaid: r.you_said === true, tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
+        opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, until: r.until })) };
+    }),
+
+    familyYes: handle(async (client, req) => {
+      const { rows: [r] } = await client.query(`select * from pupil_claim_family_yes($1, $2)`, [idOf(req), wordsOf(req.body?.words)]);
+      const out = went(r);
+      return r?.ok ? { ok: true, open: r.is_open === true, held: r.held ?? null } : out;
     }),
 
     familyNotHim: handle(async (client, req) => {

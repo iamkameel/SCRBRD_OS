@@ -24,6 +24,7 @@ export const GUARDED = {
   "/api/export/players": { covers: ["player.biometric.read", "player.identity.read"] },
   "/api/family-list/:id": { covers: ["guardian.link.manage"] },
   "/api/family-list/:id/redact": { covers: ["guardian.link.manage"] },
+  "/api/parent-links-second": { covers: ["guardian.link.manage", "safeguarding.concern.read"] },
   "/api/parent-links/:id": { covers: ["guardian.link.manage", "safeguarding.concern.read"] },
   "/api/players/:id/date-of-birth/changes": { covers: ["guardian.link.manage"] },
   "/api/players/:id/identity-number/beside": { covers: ["guardian.link.manage"] },

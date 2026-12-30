@@ -9,7 +9,7 @@ import {
   EXTRA_MAX, CHILD_MAX, YEAR_MAX, BORN_FIELD, buildRequest, familyWords, joinWords, sentWords, spectatorAsk, umpiresListOf, withdrawWords, withdrew,
 } from "../lib/joinSchool.js";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168): the claim form, and the basic view.
-import { CLAIM_FORM, NAME_MAX, YEAR_MAX as CLAIM_YEAR_MAX, buildClaim, claimWords } from "../lib/pupilClaim.js";
+import { CLAIM_FORM, NAME_MAX, buildClaim, claimWords, yearChoices } from "../lib/pupilClaim.js";
 import { followProblem } from "../lib/follow.js";
 import { PupilBasic } from "./PupilBasic.jsx";
 import { CLAIM_WAITS } from "../lib/pupilClaim.js";
@@ -439,7 +439,10 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
               <Field label="Your name" hint="As the school would have it on its list.">{(id) => (
                 <input id={id} value={form.name} maxLength={NAME_MAX} onChange={(e) => set("name", e.target.value)} style={input()} autoComplete="name" data-testid="join-pupil-name"/>)}</Field>
               <Field label="Your year or team (optional)">{(id) => (
-                <input id={id} value={form.pyear} maxLength={CLAIM_YEAR_MAX} onChange={(e) => set("pyear", e.target.value)} style={input()} autoComplete="off" data-testid="join-pupil-year"/>)}</Field>
+                <select id={id} value={form.pyear} onChange={(e) => set("pyear", e.target.value)} style={input()} data-testid="join-pupil-year">
+                  <option value="">Not sure</option>
+                  {yearChoices(invite?.teamCode).map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>)}</Field>
               <Field label={BORN_FIELD.pupil} hint={BORN_FIELD.hint}>{(id) => (
                 <input id={id} type="date" value={form.pborn} onChange={(e) => set("pborn", e.target.value)} style={input()} autoComplete="off" data-testid="join-pupil-born"/>)}</Field>
               <div role="note" data-testid="join-pupil-keep" style={{ ...text(13), marginBottom: "14px" }}>{CLAIM_FORM.keep}</div>

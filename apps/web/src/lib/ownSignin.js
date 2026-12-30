@@ -55,6 +55,10 @@ export function heldWords(held, name) {
   if (!held) return null;
   if (held === "team_required") return `The yes is recorded, but ${name}'s account could not be opened yet: the school has no side for him on its list. Ask the school office to put him in a side, then try again.`;
   if (held === "player_has_an_account") return `The yes is recorded, but another account is already ${name}'s. Ask the school office.`;
+  // db/252: no yes to the account that waits: she gives the two words on his phone.
+  if (held === "his_words") return `Your yes is kept. An account is waiting in ${name}'s name: say yes to it with the two words on his phone, on the card at the top of Family.`;
+  // db/252: two accounts say they are him; a person looks.
+  if (held === "two_ask") return `The yes is recorded. Another account is waiting in ${name}'s name too, so somebody at the school office sorts them out first. SCRBRD reminds it every day.`;
   // db/176: the person who recognised his account at the office may no longer act for it; the office finishes it.
   if (held === "recogniser_lapsed") return `Your answer is kept. The school office must finish this: it opens ${name}'s account from its list.`;
   // db/176 (Kameel, 26 Nov 2026, Q7): an office person who is his own guardian does not open his account.
@@ -74,7 +78,7 @@ export function accountWords(a, place = "school") {
   if (!a?.typedName) return null;
   const year = a.typedYear ? `, ${a.typedYear}` : "";
   const when = a.recognisedOn ? ` on ${dayOf(a.recognisedOn)}` : "";
-  return `Your yes opens the account the ${place} office recognised as him${when}. It gave the name \u201c${a.typedName}\u201d${year}. If that is not him, ask the ${place} office before you say yes.`;
+  return `The ${place} recognised an account as him${when}. It gave the name \u201c${a.typedName}\u201d${year}. To say yes to it, use the card at the top of Family: it asks for the two words on his phone.`;
 }
 
 /** A day as the family reads it: 18 November 2026. @param {string} iso (a time, or a YYYY-MM-DD day) */
@@ -87,19 +91,24 @@ function dayOf(iso) {
 /**
  * db/252: an account signed in at the school with her child's name, and she is asked whether it is him. What he typed,
  * the school and the day; never how it was matched.
- * @param {{ typedName: string, typedYear?: string | null, sentOn?: string | null }} r @param {string} name @param {string} school
+ * @param {{ typedName: string, typedYear?: string | null, sentOn?: string | null, turnedAwayOn?: string | null }} r @param {string} name @param {string} school
  */
 export function signinAsked(r, name, school) {
   const when = r.sentOn ? ` on ${dayOf(r.sentOn)}` : "";
   return { title: `Somebody signed in as ${r.typedName} at ${school}${when}. Is this him?`,
-           line: `If ${name} did this at school, say yes. If you're not sure, ask him first. His own page opens once you and the school have both said yes, and you may stop it at any time.` };
+           line: `${r.turnedAwayOn ? `You or the school turned an account away on ${dayOf(r.turnedAwayOn)}, so look twice. ` : ""}Two words are on ${name}'s own page. Ask him to show you, or to read them to you over the phone. His page opens once you and the school have both said yes.` };
 }
 export const SIGNIN_ASK = Object.freeze({
-  /** @param {string} name @param {boolean} schoolSaid @param {string | null | undefined} held */
-  yesSaid: (name, schoolSaid, held) => heldWords(held, name)
-    ?? (schoolSaid ? `You said yes, and so has the school. ${name}'s own page is open on his phone.` : `You said yes. ${name}'s own page opens once the school has said yes too. There is nothing more for you to do.`),
+  /** @param {string} name @param {boolean} open @param {string | null | undefined} held */
+  yesSaid: (name, open, held) => heldWords(held, name)
+    ?? (open ? `You said yes, and so has the school. ${name}'s own page is open on his phone.` : `You said yes. ${name}'s own page opens once the school has said yes too. There is nothing more for you to do.`),
   sure: "This ends that request, and the school's safeguarding officers are told that an account was turned away, without a name. If you may be wrong, go back and ask him first.",
   noSaid: (/** @type {string} */ name) => `Thank you. That account has been turned away, and nothing about ${name} was opened.`,
+  usedUp: "The school office takes it from here: three goes were not what his phone says. If you don't know who signed in, tap \"Not him\".",
+  /** db/252: which account his page opened for, for 30 days. @param {string} name @param {{ address: string, openedOn: string, until: string }} r */
+  opened: (name, r) => ({ title: `${name}'s own page opened on ${dayOf(r.openedOn)}`, line: `It opened for the account ${r.address}. If that is ${name}'s, there is nothing to do. You can say "Not him" until ${dayOf(r.until)}.` }),
+  sureOpened: (/** @type {string} */ name) => `This shuts ${name}'s page on that account at once, and tells the school office and its safeguarding officers. If it is his, he starts again at the office.`,
+  shut: (/** @type {string} */ name) => `Thank you. That account no longer opens ${name}'s page. The school has been told and should ring you today.`,
   gone: "This one has been answered already.",
   unread: "Couldn't check whether anybody has signed in as your child. Try again in a moment.",
 });

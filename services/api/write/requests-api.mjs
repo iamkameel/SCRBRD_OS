@@ -62,6 +62,7 @@ const ENROL_STATUS = {
   own_request: 403,
   asks_from_own_account: 409,
   not_at_present: 409,   // db/251: he can't be given work here now
+  answer_his_request: 409,   // db/252: his own request waits under Pupil claims
 };
 
 // Ending a role (db/77, role_assignment_end()). Each refusal, its status and
@@ -301,7 +302,7 @@ export function requestRoutes({ pool, secret, numbers }) {
         // the boy as player_already_has_an_account. A refusal here rolls the
         // grant back with it.
         if (b.formOnFile === true && player && PUPIL_ROLES.includes(f.role)) await recordFormOnFile(client, player, formOf(b));
-        const out = { userId: r.user_id, assignmentId: r.assignment_id };
+        const out = { userId: r.user_id, assignmentId: r.assignment_id, ...(r.reason === "second_person" ? { waits: true } : {}) };
         if (b.withCode !== true) return out;
         try {
           const { code, expiresAt } = await issueLoginCode(client, secret, { email });
@@ -477,7 +478,7 @@ export function requestRoutes({ pool, secret, numbers }) {
             `select r.player_id as player, r.role from role_request r where r.id = $1`, [req.params.id]);
           if (q?.player && PUPIL_ROLES.includes(q.role)) await recordFormOnFile(client, q.player, formOf(b));
         }
-        return { id: req.params.id, state: b.grant ? "granted" : "declined", assignmentId: r.assignment_id };
+        return { id: req.params.id, state: b.grant ? "granted" : "declined", assignmentId: r.assignment_id, ...(r.reason === "second_person" ? { waits: true } : {}) };
       });
     }),
   };

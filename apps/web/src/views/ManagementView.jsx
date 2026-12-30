@@ -9,7 +9,7 @@ import { useLive } from "../lib/live.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { api, signedIn } from "../lib/api.js";
 import { humanDate } from "../lib/format.js";
-import { decideWords, decidedWords } from "../lib/decideWords.js";
+import { SECOND_PERSON, decideWords, decidedWords } from "../lib/decideWords.js";
 import { Icon } from "../ui/icons.jsx";
 import { PeoplePanel } from "./people.jsx";
 import { ColoursPanel } from "./colours.jsx";
@@ -379,9 +379,9 @@ function RequestsPanel({ role, players }) {
     setBusy(r.id);
     setSaid((m) => { const { [r.id]: _dropped, ...rest } = m; return rest; });
     try {
-      await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: sides[0] ?? null, ...(grant && sides.length > 1 ? { teamCodes: sides } : {}),
+      const out = await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: sides[0] ?? null, ...(grant && sides.length > 1 ? { teamCodes: sides } : {}),
         ...(grant && form[r.id]?.on === true ? { formOnFile: true, formSignedBy: (form[r.id].by ?? "").trim() || undefined, formSignedOn: form[r.id].date || undefined } : {}) } });
-      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: decidedWords(grant, label, sides) } }));
+      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: out?.waits ? SECOND_PERSON : decidedWords(grant, label, sides) } }));
     } catch (e) {
       setSaid((m) => ({ ...m, [r.id]: { ok: false, text: decideWords(e) } }));
       // Refused for want of the second sign-in step alone: the row, and what was chosen on it, stay.

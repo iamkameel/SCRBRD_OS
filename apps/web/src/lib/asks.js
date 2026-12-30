@@ -55,15 +55,17 @@ const SAYS = {
     how: "It takes two people: somebody has asked, and you are the second. Have his identity document in your hand." }),
   join_undo: (a) => ({ fact: count(a.n, "A join of two records is to be undone: yes or no?", "joins of two records are to be undone: yes or no?"),
     how: "It takes two people: somebody has asked, and you are the second." }),
+  link_second: (a) => ({ fact: count(a.n, "A parent who works here: yes or no?", "parents who work here: yes or no?"),
+    how: "Somebody at the school linked them by hand, and it takes two people. Until you say yes they read nothing of the boy." }),
   age_sheet: (a) => ({ fact: count(a.n, "A boy is too old for a sheet he is on", "boys are too old for a sheet they are on"),
     how: "Open the coming fixture, change the side, and take him off it. Until then the side can't be changed." }),
 };
 
 /** Answered under its own row on Today (views/recordjoin.jsx), and on no other page. */
-const HERE = new Set(["join_decide", "join_undo"]);
+const HERE = new Set(["join_decide", "join_undo", "link_second"]);
 
 /** Why it has come to him, where it isn't plainly his. @param {Ask} a */
-const whyYou = (a) => (a.why === "principal" && HERE.has(a.kind) ? "one person holds the office's job" : a.why === "owner" || a.why === "superadmin" ? "nobody at the school can" : a.why === "added" ? "you added him" : null);
+const whyYou = (a) => (a.why === "principal" && a.kind.startsWith("join") ? "one person holds the office's job" : a.why === "owner" || a.why === "superadmin" ? "nobody at the school can" : a.why === "added" ? "you added him" : null);
 
 /** By when, as the server says it. @param {Ask} a */
 const when = (a) => (!a.dueOn ? null : a.kind.startsWith("clearance") ? (a.n === 1 ? longDate(a.dueOn) : `the first on ${longDate(a.dueOn)}`)
@@ -103,6 +105,8 @@ const NOTICE = Object.freeze([
   ["Records that may be one boy", "dashboard", "Open them"],
   ["A join of two records is to be undone", "dashboard", "Open it"],
   ["Joins of two records are to be undone", "dashboard", "Open them"],
+  ["A parent link is waiting for you", "dashboard", "Open it"],
+  ["Parent links are waiting for you", "dashboard", "Open them"],
   ["No bus is booked", "logistics", "Open Transport"],
   ["A scorer or an umpire is not named", "officials", "Open Officials"],
   ["Playing conditions are not set", "competitions", "Open Competitions"],
@@ -115,7 +119,7 @@ const NOTICE = Object.freeze([
 ]);
 
 /** In a parent's app every ask is settled from Family; in a pupil's, from his Home. */
-const FAMILYS = ["An identity number is ", "The school's terms are waiting for you"];
+const FAMILYS = ["An identity number is ", "The school's terms are waiting for you", "Is this your child signing in?", "Your child's own page has opened"];
 
 /**
  * Where an ask's notice leads in this reader's app, or null: a notice that is not an ask, or a page his menu has not got.

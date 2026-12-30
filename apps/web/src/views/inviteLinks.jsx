@@ -7,6 +7,7 @@ import { profile, schoolsWhere } from "../lib/session.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { Btn, Card, Select } from "../ui/primitives.jsx";
 import { QrCode } from "../ui/qrCode.jsx";
+import { SECOND_PERSON } from "../lib/decideWords.js";
 import { PosterDay } from "./posterDay.jsx";
 import { BoysToConfirm } from "./boysToConfirm.jsx";
 import { STATE_WORDS, countsLine, mayConfirmAt, endsLine, inviteUrl, inviteWords, linkFor, shareMessage, sinceOf, whatsappUrl } from "../lib/invites.js";
@@ -74,8 +75,8 @@ function Waiting({ link, players, school, team, onChanged }) {
     if (busy || !pick[r.id]) return;
     setBusy(r.id);
     try {
-      await api(`/api/requests/${r.id}/confirm`, { method: "POST", body: { playerId: pick[r.id] } });
-      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: "Linked. The family's consent is still to come." } }));
+      const out = await api(`/api/requests/${r.id}/confirm`, { method: "POST", body: { playerId: pick[r.id] } });
+      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: out?.waits ? SECOND_PERSON : "Linked. The family's consent is still to come." } }));
       onChanged();
     } catch (e) { setSaid((m) => ({ ...m, [r.id]: { ok: false, text: inviteWords(e) } })); }
     setBusy(null);
@@ -238,9 +239,9 @@ export function InvitePanel({ schoolId, schoolName = "your school", teams, team 
   }, [schoolId, nonce]);
   const isOffice = holdsAsHeld(role, "user.invite");
   const mayConfirm = mayConfirmAt(profile()?.assignments ?? [], schoolId, chosen);
-  // The boys who came through his side's link, or through a poster he may still answer for (db/252).
+  // The boys who came through a poster he may still answer for (db/252). The side's own link is the parents' and the office's.
   const link = linkFor(rows ?? [], chosen), mine = posters.filter((p) => p.teamCode === chosen);
-  const answersFor = [...(link?.state === "live" ? [link.id] : []), ...mine.filter((p) => p.answers).map((p) => p.id)];
+  const answersFor = mine.filter((p) => p.answers).map((p) => p.id);
   if (!sides.length) return <p data-testid="invite-no-sides" style={lineSt()}>There is no side to make a link for yet.</p>;
   return (
     <div data-testid="invite-panel" style={{ display: "grid", gap: T.space.md }}>

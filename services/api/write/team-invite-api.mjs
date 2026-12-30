@@ -189,8 +189,8 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
 
     // GET /api/invites/:id/pupils
     pupils: handle(async (client, req) => {
-      const { rows } = await client.query(`select claim_id, typed_name, typed_year, sent_at from pupil_claims_for_coach($1)`, [idOf(req)]);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, name: r.typed_name, year: r.typed_year ?? null, sentAt: r.sent_at })) };
+      const { rows } = await client.query(`select claim_id, typed_name, typed_year, sent_at, tries from pupil_claims_for_coach($1)`, [idOf(req)]);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, name: r.typed_name, year: r.typed_year ?? null, sentAt: r.sent_at, tries: r.tries })) };
     }),
 
     // POST /api/invites/:id/renew
@@ -239,7 +239,7 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       if (!UUID.test(player)) throw err("not_on_side", 422, { detail: INVITE_REFUSALS.not_on_side[1] });
       const { rows: [r] } = await client.query(`select * from team_invite_confirm($1, $2)`, [idOf(req), player]);
       answer(r);
-      return { id: req.params.id, state: "granted", assignmentId: r.assignment_id };
+      return { id: req.params.id, state: "granted", assignmentId: r.assignment_id, waits: r.reason === "second_person" };
     }),
 
     // POST /api/invites/:id/decline { since }

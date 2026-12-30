@@ -11,6 +11,8 @@
  * school's or a side's.
  */
 
+import { missWords } from "./twoWords.js";
+
 /** A link's token: 16 random bytes, base64url, 22 characters. */
 export const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 const KEY = "scrbrd:invite";
@@ -69,8 +71,9 @@ export const countsLine = (r) => `${r.requests} requests · ${r.waiting} waiting
  * never said, and never to be guessed from the words.
  * @param {string} code
  */
-export function coachSaid(code) {
+export function coachSaid(code, tries = null) {
   if (code === "ok") return "Confirmed. His own page opens when his parent says yes too.";
+  if (code === "words_wrong") return missWords({ reason: code, tries }) ?? "";
   if (code === "office_answers") return "SCRBRD can't match this one: the office will answer.";
   if (code === "already_answered") return "Somebody has answered this one already.";
   if (code === "not_on_side") return "Choose a boy who is on your side now.";
