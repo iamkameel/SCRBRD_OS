@@ -32,7 +32,7 @@ import { FoldSources } from "../../ui/sourceLine.jsx";
 import { ProfileBanner } from "./banner.jsx";
 import { Scoreboard } from "./scoreboard.jsx";
 import { Story } from "./story.jsx";
-import { leadsWith } from "../../lib/careerStory.js";
+import { handsOf, leadsWith, partsOf } from "../../lib/careerStory.js";
 import { pictureByPlay, pictureByScene } from "../../lib/personPicture.js";
 import { bowlWords } from "../../lib/squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -313,13 +313,13 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
         facts={[[captain, boy.squadNo != null && boy.squadNo !== "" ? `Shirt ${boy.squadNo}` : null, hand(boy.batHand)].filter(Boolean).join(" · "), bowls(boy)]}
         own={pictureByPlay(boy.role)} whose={boy.id} change={self} board={!fresh}/>}
-      {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} under={head}
+      {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} field={handsOf(seasons, "field")} keep={handsOf(seasons, "keep")} keeper={/keep/i.test(boy.role ?? "")} under={head}
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
       {now}
       {fresh ? <NewBoy self={self} first={first}/> : blocked ? null
         : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} coming={waiting(shots)} hand={boy.batHand} opens={opens} self={self} against={against} open={open}
-          both={!!bat?.length && (bowl ?? []).some((r) => r.wickets > 0) && !/^(bat|keep)/i.test(boy.role ?? "")}/>
+          seasons={seasons} parts={partsOf({ role: boy.role, bowl: bowl ?? [], kept: seasons.some((s) => s.inningsKept > 0 || s.keepingCatches > 0 || s.stumpings > 0) })}/>
         : waiting(lineRead) || waiting(figRead) ? <Shape what={`${his} innings`} tall={290} rows={2}/> : null}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>
       {parts.map(([id, , title, body]) => <Part key={id} id={id} title={title}>{body}</Part>)}

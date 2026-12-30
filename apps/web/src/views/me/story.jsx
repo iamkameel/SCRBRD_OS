@@ -1,6 +1,7 @@
 /**
- * HIS CAREER IN THREE DRAWINGS (Kameel, 30 Dec 2026: "it needs some seasoning"): every run added up, his best day, and
- * every innings side by side. Gold with the bat, blue with the ball, lime for the one he has chosen. A nought and a low
+ * HIS CAREER IN DRAWINGS (Kameel, 30 Dec 2026: "it needs some seasoning"): every run added up, his best day, and
+ * every innings side by side. Gold with the bat, blue with the ball, pink in
+ * the field and behind the stumps, lime for the one he has chosen. A nought and a low
  * score are drawn as they are and never remarked on; nothing here compares him with anybody.
  *
  * A finger along the line or the bars reads the match under it, and the row beneath opens that scorecard. The same by
@@ -13,7 +14,7 @@ import { Icon } from "../../ui/icons.jsx";
 import { BAND_FIELD, BAND_LIGHTER } from "../../ui/pageBand.jsx";
 import { GROUND_COLOUR, MOUNT } from "../../ui/personPicture.jsx";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
-import { bestDay, flagsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../../lib/careerStory.js";
+import { bestDay, flagsOf, handsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../../lib/careerStory.js";
 import { howOutWords } from "../../lib/careerPage.js";
 import { CX, CY, R_BND, ballAngle, wagEnd } from "../../scorer/field.js";
 
@@ -218,32 +219,98 @@ const WORDS = (/** @type {boolean} */ self) => ({
   bowl: { line: "Every wicket, added up", best: self ? "Your best day with the ball" : "His best day with the ball", all: "Every time with the ball, side by side", of: (/** @type {number} */ n) => n1(n, "wicket") },
 });
 
-/** With the bat or with the ball: what all three drawings under it are of. Only for one who does both. */
-function Half({ kind, onKind }) {
+/** What he did in the field or behind the stumps: the two things it is made of, the sum large, and each season's beside the next. */
+function Hands({ kind, hands, self }) {
+  const [box, w] = useWidth(334), keep = kind === "keep", first = T.chart.fieldB, second = T.chart.fieldA;
+  const of = keep ? [["catch behind", "catches behind"], ["stumping", "stumpings"]] : [["catch", "catches"], ["run out", "run outs"]];
+  const said = (/** @type {number} */ n, /** @type {number} */ k) => `${n} ${of[k][n === 1 ? 0 : 1]}`;
+  const H = 190, base = H - 28, top = 28, n = hands.rows.length, most = Math.max(4, ...hands.rows.map((r) => r.a + r.b)), wide = Math.min(76, (w - 16 * (n - 1)) / n);
+  const step = (w - wide * n) / Math.max(1, n), x = (/** @type {number} */ i) => step / 2 + i * (wide + step), tall = (/** @type {number} */ v) => (v / most) * (base - top);
+  const name = keep ? "Behind the stumps" : "In the field";
   return (
-    <div role="group" aria-label="What is drawn below" data-testid="story-half" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px", padding: "4px", borderRadius: T.radius.pill, background: T.surface.raised, border: `1px solid ${T.line.normal}` }}>
-      {[["bat", "Batting"], ["bowl", "Bowling"]].map(([k, word]) => (
+    <>
+      <section style={{ ...face(), background: `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${first} 13%, transparent), transparent 70%), ${T.surface.raised}` }} data-testid="story-hands" aria-label={name}>
+        <h3 style={title()}>{name}</h3>
+        <div style={{ display: "flex", alignItems: "center", gap: T.space.xl, marginTop: T.space.sm }}>
+          <span style={{ fontFamily: T.type.body, fontSize: "clamp(48px, 18vw, 70px)", lineHeight: 0.95, fontWeight: 700, letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums", color: first }}>{hands.a + hands.b}</span>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "4px" }}>
+            {[hands.a, hands.b].map((v, k) => v > 0 && (
+              <li key={of[k][0]} data-testid={`story-hands-${k ? "b" : "a"}`} style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 600, color: T.content.primary, display: "flex", alignItems: "center", gap: T.space.sm }}>
+                <span aria-hidden="true" style={{ width: "12px", height: "12px", borderRadius: "3px", background: k ? second : first, flexShrink: 0 }}/>{said(v, k)}
+              </li>
+            ))}
+          </ul>
+        </div>
+        {keep && hands.kept > 0 && <p style={{ ...quiet(), marginTop: T.space.sm }}>in {hands.kept} innings with the gloves</p>}
+        <details style={{ ...quiet(), fontSize: "14px" }}>
+          <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `${T.space.xs} 0 -${T.space.md}`, display: "flex", alignItems: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
+          <p style={{ margin: `${T.space.sm} 0 0` }}>{keep
+            ? `From the matches where the scorer named the keeper. A wicket whose catcher was not named is not in ${self ? "your" : "his"} figures.`
+            : `From the matches where the scorer named the fielder. A wicket that names nobody is in nobody's figures. A run out counts for each fielder named in it, and a catch behind the stumps counts here too.`}</p>
+        </details>
+      </section>
+      {n > 1 && (
+        <section style={face()} data-testid="story-hands-seasons" aria-label={`${name}, season by season`}>
+          <h3 style={title()}>Season by season</h3>
+          <div style={{ marginTop: T.space.sm }}>
+            <Drawing box={box} width={w} height={H} role="img" aria-label={hands.rows.map((r) => `${r.season}: ${[r.a && said(r.a, 0), r.b && said(r.b, 1)].filter(Boolean).join(", ")}`).join(". ")}>
+              <line x1="0" x2={w} y1={base} y2={base} stroke={T.chart.rule}/>
+              {hands.rows.map((r, i) => (
+                <g key={r.season} data-testid="story-hands-season">
+                  {/* The second on top of the first, a hair apart: the two add up to the figure over them. */}
+                  {r.a > 0 && <rect x={x(i)} y={base - tall(r.a)} width={wide} height={tall(r.a)} rx="3" fill={first}/>}
+                  {r.b > 0 && <rect x={x(i)} y={base - tall(r.a + r.b)} width={wide} height={tall(r.b) - (r.a > 0 ? 2 : 0)} rx="3" fill={second}/>}
+                  <text x={x(i) + wide / 2} y={base - tall(r.a + r.b) - 8} textAnchor="middle" fontFamily={T.type.body} fontSize="16" fontWeight="700" fill={T.content.primary}>{r.a + r.b}</text>
+                  <Label x={x(i) + wide / 2} y={base + 20} textAnchor="middle">{r.season}</Label>
+                </g>
+              ))}
+            </Drawing>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Nothing yet in the part he has turned to: what will be here, and who puts it there. Never a nought. */
+function NothingYet({ kind, self }) {
+  const it = { bat: `${self ? "Your" : "His"} first innings shows here as soon as it is scored.`, field: `When the scorer names ${self ? "you" : "him"} in a catch or a run out, it shows here.`, keep: `When the scorer names ${self ? "you" : "him"} as the keeper, the catches and stumpings show here.` }[kind];
+  return <section style={face()} data-testid="story-none"><p style={quiet()}>{it}</p></section>;
+}
+
+const PART = { bat: "Batting", bowl: "Bowling", field: "Fielding", keep: "Keeping" };
+/** Which part of his game the drawings under it are of. */
+function Half({ kind, parts, onKind }) {
+  return (
+    <div role="group" aria-label="What is drawn below" data-testid="story-half" style={{ display: "grid", gridTemplateColumns: `repeat(${parts.length}, minmax(0, 1fr))`, gap: parts.length > 3 ? "0" : "4px", padding: "4px", borderRadius: T.radius.pill, background: T.surface.raised, border: `1px solid ${T.line.normal}` }}>
+      {parts.map((k) => (
         <button key={k} type="button" className="pressBtn os-state os-pick" aria-pressed={k === kind} data-selected={k === kind} onClick={() => onKind(k)} data-testid={`story-half-${k}`}
-          style={{ minHeight: `${T.floor.target}px`, borderRadius: T.radius.pill, cursor: "pointer", ...T.role.control, fontWeight: k === kind ? 600 : 500, color: k === kind ? T.content.primary : T.content.secondary,
-            background: k === kind ? T.light.chosen : "transparent", border: `1px solid ${k === kind ? T.light.chosenEdge : "transparent"}` }}>{word}</button>
+          style={{ minHeight: `${T.floor.target}px`, minWidth: `${T.floor.target}px`, padding: 0, borderRadius: T.radius.pill, cursor: "pointer", ...T.role.control, fontSize: parts.length > 3 ? "15px" : "16px", fontWeight: k === kind ? 600 : 500, color: k === kind ? T.content.primary : T.content.secondary,
+            background: k === kind ? T.light.chosen : "transparent", border: `1px solid ${k === kind ? T.light.chosenEdge : "transparent"}` }}>{PART[k]}</button>
       ))}
     </div>
   );
 }
 
 /**
- * @param {{ bat: any[], bowl: any[], shots: any[], coming?: boolean, hand: string | null, opens: "bat" | "bowl", both: boolean, self: boolean,
+ * @param {{ bat: any[], bowl: any[], shots: any[], coming?: boolean, seasons: any[],
+ *   hand: string | null, opens: "bat" | "bowl", parts: ("bat" | "bowl" | "field" | "keep")[], self: boolean,
  *   against: (r: any) => string, open: (r: any) => (() => void) | null }} p
- *   `opens`: which half is drawn first. `both`: he bats and bowls, so he may turn to the other. `coming`: his shots are still being read
+ *   `opens`: which part is drawn first. `parts`: those he may turn to. `seasons`: his season figures, which carry his fielding and his keeping. `coming`: his shots are still being read
  */
-export function Story({ bat, bowl, shots, coming = false, hand, opens, both, self, against, open }) {
-  const [half, setHalf] = useState(opens), kind = both ? half : opens, rows = kind === "bat" ? bat : bowl;
-  const line = runningTotal(rows, kind), best = bestDay(rows, kind), words = WORDS(self)[kind];
-  if (!line.length) return null;
+export function Story({ bat, bowl, shots, coming = false, seasons, hand, opens, parts, self, against, open }) {
+  const [part, setPart] = useState(/** @type {"bat" | "bowl" | "field" | "keep"} */ (opens)), kind = parts.includes(part) ? part : parts[0];
+  const turn = <Half kind={kind} parts={parts} onKind={setPart}/>, box = { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md };
+  if (kind === "field" || kind === "keep") {
+    const hands = handsOf(seasons, kind);
+    return <div data-testid="story" data-kind={kind} style={box}>{turn}{hands ? <Hands key={kind} kind={kind} hands={hands} self={self}/> : <NothingYet kind={kind} self={self}/>}</div>;
+  }
+  const rows = kind === "bat" ? bat : bowl, line = runningTotal(rows, kind), best = bestDay(rows, kind), words = WORDS(self)[kind];
+  if (!line.length) return <div data-testid="story" data-kind={kind} style={box}>{turn}<NothingYet kind={kind} self={self}/></div>;
   const p = { kind, line, words, against, open };
   return (
-    <div data-testid="story" data-kind={kind} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md }}>
-      {both && <Half kind={kind} onKind={setHalf}/>}
+    <div data-testid="story" data-kind={kind} style={box}>
+      {turn}
       {line.length > 1 && line[line.length - 1].total > 0 && <Arrive><CareerLine key={kind} {...p}/></Arrive>}
       {best && <Arrive><BestDay kind={kind} best={best} words={words} shots={shots} coming={coming} hand={hand === "L" ? "L" : "R"} against={against} open={open}/></Arrive>}
       {line.length > 1 && <Arrive><Skyline key={kind} {...p}/></Arrive>}

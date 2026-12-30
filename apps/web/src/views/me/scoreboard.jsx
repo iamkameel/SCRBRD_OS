@@ -8,8 +8,8 @@ import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { readState } from "../../lib/readState.js";
 import { OVERLAP } from "./banner.jsx";
 
-/** The board's own two inks: gold for what the bat made, blue for the ball. The board is black in both themes, so they do not switch. */
-const INK = { bat: "#ffd166", bowl: "#8ab8ff" };
+/** The board's own three inks: gold for what the bat made, blue for the ball, pink for his hands. The board is black in both themes, so they do not switch. */
+const INK = { bat: "#ffd166", bowl: "#8ab8ff", field: "#ff8cc6" };
 /** Whose board has turned over since the app was opened: it turns once, and never again on the way back to the page. */
 const turned = new Set();
 
@@ -35,17 +35,33 @@ const Said = ({ n, one, many, testid }) => <span style={{ whiteSpace: "nowrap" }
  * HIS CAREER ON THE BOARD: his runs on flaps, the largest thing on the page (a bowler's wickets, where they are what he is
  * for), then the bat in gold, the ball in blue, and the rest in a line.
  * @param {{ career: any, careerRead: any, board: any, cap: any, retry: () => void, blocked: boolean, self: boolean, leads: "bat" | "bowl",
- *   whose: string, since: string | null, capDay: boolean, team: string, under?: boolean }} p
+ *   whose: string, since: string | null, capDay: boolean, team: string, field: any, keep: any, keeper: boolean, under?: boolean }} p
+ *   `field`, `keep`: his fielding and his keeping (lib/careerStory.js handsOf()), null where there is none, and then no row
  *   `under`: it stands under the banner, over its lower edge
  */
-export function Scoreboard({ career, careerRead, board, cap, team, retry, blocked, self, leads, whose, since, capDay, under = false }) {
+export function Scoreboard({ career, careerRead, board, cap, team, retry, blocked, self, leads, whose, since, capDay, field, keep, keeper, under = false }) {
   const said = readState(careerRead, { what: self ? "your career figures" : "his career figures" });
   const good = said.state === "ok" || said.state === "empty", zero = good && !career;
   const runs = career ? career.runs : zero ? 0 : null, wkts = career ? career.wkts : zero ? 0 : null;
   const [turn] = useState(() => !turned.has(whose)), known = runs != null;
   useEffect(() => { if (known) turned.add(whose); }, [known, whose]);
   const bat = leads === "bat", big = bat ? runs : wkts, innings = blocked ? career?.innings ?? null : board.innings;
-  const bowled = career?.ballsBowled > 0;
+  const bowled = career?.ballsBowled > 0, line = { ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg };
+  const withBall = (!career || bowled || !bat || wkts > 0) && !(keeper && !bowled) && (
+    <dl key="bowl" style={line}>
+      {bat ? <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/> : <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
+      {!blocked && board.best !== null && <Fig k="Best" v={board.best} ink={INK.bowl} testid="profile-best"/>}
+      {(bowled || !career) && <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>}
+    </dl>
+  );
+  // A keeper's gloves, else anybody's hands: one row, and none for one who has nothing in it.
+  const hands = keep ?? field, withHands = hands && (
+    <dl key="hands" data-testid="passport-hands" style={line}>
+      {hands.a > 0 && <Fig k={keep ? (hands.a === 1 ? "Catch behind" : "Caught behind") : hands.a === 1 ? "Catch" : "Catches"} v={hands.a} ink={INK.field} testid="profile-catches"/>}
+      {hands.b > 0 && <Fig k={keep ? (hands.b === 1 ? "Stumping" : "Stumpings") : hands.b === 1 ? "Run out" : "Run outs"} v={hands.b} ink={INK.field} testid="profile-hands-b"/>}
+      {keep && hands.kept > 0 && <Fig k="Innings kept" v={hands.kept} ink={INK.field} testid="profile-kept"/>}
+    </dl>
+  );
   return (
     <section data-testid="passport-board" aria-label={self ? "Your career figures" : "Career figures"}
       style={{ position: "relative", ...(under ? { margin: `-${OVERLAP + 12}px 10px 4px` } : null), background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.xl, padding: T.space.lg, display: "grid", gap: T.space.lg,
@@ -62,19 +78,12 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
         <Rate k="Average" r={career ? rateWords("avg", career) : null} ink={INK.bat} testid="passport-avg"/>
         <Rate k="Strike rate" r={career ? rateWords("sr", career) : null} ink={INK.bat} testid="passport-sr"/>
       </dl>
-      {(!career || bowled || !bat || wkts > 0) && (
-        <dl style={{ ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg }}>
-          {bat ? <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/> : <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
-          {!blocked && board.best !== null && <Fig k="Best" v={board.best} ink={INK.bowl} testid="profile-best"/>}
-          {(bowled || !career) && <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>}
-        </dl>
-      )}
+      {keeper ? [withHands, withBall] : [withBall, withHands]}
       <div style={{ ...T.role.body, lineHeight: 1.55, color: T.board.dim, borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
         <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: "0 14px", color: T.board.figure }}>
           {!blocked && board.matches > 0 && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}
           {!blocked && board.fifties > 0 && <Said n={board.fifties} one="fifty" many="fifties" testid="profile-fifties"/>}
           {!blocked && board.hundreds > 0 && <Said n={board.hundreds} one="hundred" many="hundreds" testid="profile-hundreds"/>}
-          {board.catches > 0 && <Said n={board.catches} one="catch" many="catches" testid="profile-catches"/>}
           {cap && (cap.appearances ?? cap.capNo) > 0 && <Said n={cap.appearances ?? cap.capNo} one="cap" many="caps" testid="passport-caps"/>}
         </p>
         {(career || cap) && (

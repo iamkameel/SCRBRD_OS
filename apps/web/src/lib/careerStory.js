@@ -84,6 +84,32 @@ export function leadsWith(role, bat, bowl) {
 }
 
 /**
+ * What he did in the field or behind the stumps, season by season, oldest first, from career_by_season's own counts
+ * (db/150, db/68): `a` his catches, `b` his run outs or his stumpings. A catch he took keeping is one of his catches in
+ * the field's count too, as it is in the season's tables. A season with neither is not in it; null with none at all.
+ * @param {any[]} seasons @param {"field" | "keep"} kind
+ */
+export function handsOf(seasons, kind) {
+  const n = (/** @type {unknown} */ v) => Number(v ?? 0);
+  const rows = (seasons ?? []).map((s) => (kind === "keep" ? { season: String(s.season), a: n(s.keepingCatches), b: n(s.stumpings), kept: n(s.inningsKept) } : { season: String(s.season), a: n(s.catches), b: n(s.runOuts), kept: 0 }))
+    .sort((x, y) => x.season.localeCompare(y.season));
+  const sum = (/** @type {"a" | "b" | "kept"} */ k) => rows.reduce((t, r) => t + r[k], 0);
+  const all = { a: sum("a"), b: sum("b"), kept: sum("kept") };
+  return all.a + all.b > 0 ? { ...all, rows: rows.filter((r) => r.a + r.b > 0) } : null;
+}
+
+/**
+ * The parts of the game his page can be turned to, in the order he would want them: a keeper's gloves before his
+ * bowling. Batting and fielding are everybody's; bowling is his once he has bowled, keeping once he keeps.
+ * @param {{ role: string | null | undefined, bowl: any[], kept: boolean }} p
+ * @returns {("bat" | "bowl" | "field" | "keep")[]}
+ */
+export function partsOf({ role, bowl, kept }) {
+  const keeps = kept || /keep/i.test(role ?? ""), bowls = (bowl ?? []).length > 0;
+  return /** @type {any} */ (["bat", /keep/i.test(role ?? "") && "keep", bowls && "bowl", "field", keeps && !/keep/i.test(role ?? "") && "keep"].filter(Boolean));
+}
+
+/**
  * Where each flag flies: to the left of its pole, over what is behind it, or to the right where the left edge is too
  * near; clear of the line under it and of every flag before it.
  * @param {{ x: number, w: number }[]} flags  in order along the line, `w` the flag's width
