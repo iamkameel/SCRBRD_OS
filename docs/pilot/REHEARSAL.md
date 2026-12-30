@@ -20,7 +20,7 @@ Steps marked S need a fixture on a server. Production has no seed, and its roste
 
 ☐ Phone A: tap **Continue with Google**. Phone B: type your email and a fresh office code in **Sign-in code**, tap **Sign In**. Phone C: either. You should reach the app, not **Waiting for your school**. A code works once: note who issued it.
 
-☐ Tap **Matches** (in the menu, or on the bottom bar of a phone). The [date of the match] fixture is listed with **Start scoring** (or **Resume scoring** once live). Do not open it.
+☐ Tap **Matches** (in the menu, or on the bottom bar of a phone). The [date of the match] fixture is listed with the time its pad opens (30 minutes before the start), or **Start scoring** after that. Do not open it.
 
 ## 3. Pick the side (look only)
 

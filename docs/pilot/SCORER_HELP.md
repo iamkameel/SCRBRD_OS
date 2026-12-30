@@ -8,13 +8,13 @@ Open `app.scrbrd.co.za/app`. Tap **Continue with Google**, or type your email an
 
 ## Open the match
 
-Tap **Matches**. On the fixture tap **Resume scoring** if live, **Start scoring** if not. Answer the sheets: **The toss** (winner, then **Bat** or **Bowl**), openers, **Opening bowler**. If a bar says **Can't score yet**, tap its button.
+Tap **Matches**. On the fixture tap **Resume scoring** if live, **Start scoring** if not. The pad opens 30 minutes before the start. Answer: **The toss** (winner, then **Bat** or **Bowl**), openers, **Opening bowler**. If a bar says **Can't score yet**, tap its button.
 
 ## Score a ball
 
 **Shot**, **Field** (draw or tap), **Runs**. Swipe right goes back, left skips; start away from the edge (that's Back). One tap a ball: **Pad menu**, **Basic Scoring**.
 
-**0**: he hit it, no run. **Dot**: missed or left, recorded at once. Ran byes? First tap **Left** (shot) or **Missed** (field), then runs.
+**0**: he hit it, no run. **Dot**: missed or left, recorded at once. Byes? First **Left** (shot) or **Missed** (field), then runs.
 
 **Wide**, **No ball**, **Bye**, **Leg bye**: tap, then runs.
 
@@ -22,7 +22,7 @@ Tap **Matches**. On the fixture tap **Resume scoring** if live, **Start scoring*
 
 **Undo** takes back your last choice, then the last ball.
 
-Last ball wrong? Tap the small field on the board, change **Field** or **Shot**, **Save**.
+Last ball wrong? Tap the board's small field, change **Field** or **Shot**, **Save**.
 
 Sound: the speaker, **Taps** or **Taps and voice** (first on wifi).
 

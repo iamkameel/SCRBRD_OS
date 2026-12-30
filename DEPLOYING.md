@@ -6364,6 +6364,29 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/253: the pad opens 30 minutes before the match ── -->
+#### The pad opens 30 minutes before the match (db/253)
+
+`db/253_pad_opens.sql`. Kameel, 30 Dec 2026: "scorers should only be allowed to enter a match 30 minutes before the match.
+never earlier!"
+
+- **For everybody,** with no setting and no way round, by this database's clock: the claim, a take-over, a handover, the toss,
+  the check book, the away side's pen, and every ball. A Practice Match and a Pilot Match start when their scorer starts them.
+- **A match that has begun is never shut:** a ball in its log, or a toss on the day it is played. A toss made for a day the
+  match was then moved from opens nothing early.
+- **A match really played earlier** has its time changed first, by whoever may change the fixture. The pad then opens by the
+  new time, by itself.
+- It adds one question to eight functions as they stand, and stops with a message, having changed nothing, if one of them does
+  not read as it expects. **A later file that replaces one of them keeps the question;** db/99 §231 fails otherwise.
+
+In this order:
+
+1. **Paste it after db/251 (and db/252, where that is in the release), as the schema owner, as one transaction.** It can be
+   pasted twice.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 253. The app before it is refused early with a
+   word it does not know, and keeps every ball; so send the app the same hour.
+<!-- ── end db/253 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
