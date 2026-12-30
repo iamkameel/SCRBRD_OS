@@ -19,8 +19,8 @@ const Wait = () => <span aria-hidden="true" style={{ display: "inline-block", wi
 /** One figure and its name. A rate with a reason in its place says the reason, small. */
 function Fig({ k, v, ink, testid, words = false, held = undefined }) {
   return (
-    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "end" }} data-held={held}>
-      <dd data-testid={testid} style={{ order: 1, margin: 0, overflowWrap: "anywhere", ...(words ? { ...T.role.body, lineHeight: 1.3, color: T.board.figure } : { ...T.role.figure.lg, fontSize: "26px", letterSpacing: "-0.03em", color: ink }) }}>{v ?? <Wait/>}</dd>
+    <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }} data-held={held}>
+      <dd data-testid={testid} style={{ order: 1, margin: 0, overflowWrap: "anywhere", ...(words ? { ...T.role.body, lineHeight: 1.3, color: T.board.figure } : { ...T.role.figure.lg, fontSize: "min(26px, calc(10vw - 13px))", letterSpacing: "-0.03em", whiteSpace: "nowrap", color: ink }) }}>{v ?? <Wait/>}</dd>
       <dt style={{ ...T.role.body, fontSize: "14px", lineHeight: 1.3, color: T.board.dim, order: 2 }}>{k}</dt>
     </div>
   );
@@ -48,12 +48,12 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
   const bowled = career?.ballsBowled > 0;
   return (
     <section data-testid="passport-board" aria-label={self ? "Your career figures" : "Career figures"}
-      style={{ position: "relative", ...(under ? { margin: `-${OVERLAP + 12}px 10px 0` } : null), background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.xl, padding: T.space.lg, display: "grid", gap: T.space.lg,
-        boxShadow: under ? "0 14px 34px rgba(0,0,0,.36)" : "none" }}>
+      style={{ position: "relative", ...(under ? { margin: `-${OVERLAP + 12}px 10px 4px` } : null), background: T.board.face, border: `1px solid ${T.board.rule}`, borderRadius: T.radius.xl, padding: T.space.lg, display: "grid", gap: T.space.lg,
+        boxShadow: under ? T.elevation.lg : "none" }}>
       <div>
         <span data-testid={bat ? "passport-runs" : "passport-wickets"} className="sr-only">{big ?? ""}</span>
         {(big != null || !good) && !(!good && said.state !== "loading") && <FlipFigures value={big} ink={INK[leads]} turn={turn} blanks={4}/>}
-        <p style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 500, color: T.board.figure, margin: `${T.space.sm} 0 0` }}>
+        <p style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 500, color: T.board.figure, margin: `${T.space.sm} 0 0`, textWrap: "balance" }}>
           {bat ? (big === 1 ? "run" : "runs") : big === 1 ? "wicket" : "wickets"} in <span data-testid="profile-innings">{innings ?? "…"}</span> innings{since && <> <span data-testid="profile-since">{since}</span></>}
         </p>
       </div>
@@ -65,17 +65,17 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
       {(!career || bowled || !bat || wkts > 0) && (
         <dl style={{ ...row(), borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.lg }}>
           {bat ? <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/> : <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
-          {!blocked && board.best !== null && <Fig k="Best bowling" v={board.best} ink={INK.bowl} testid="profile-best"/>}
+          {!blocked && board.best !== null && <Fig k="Best" v={board.best} ink={INK.bowl} testid="profile-best"/>}
           {(bowled || !career) && <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>}
         </dl>
       )}
       <div style={{ ...T.role.body, lineHeight: 1.55, color: T.board.dim, borderTop: `1px solid ${T.board.rule}`, paddingTop: T.space.md }}>
         <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: "0 14px", color: T.board.figure }}>
-          {!blocked && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}
-          {!blocked && <Said n={board.fifties} one="fifty" many="fifties" testid="profile-fifties"/>}
-          {!blocked && <Said n={board.hundreds} one="hundred" many="hundreds" testid="profile-hundreds"/>}
+          {!blocked && board.matches > 0 && <Said n={board.matches} one="match" many="matches" testid="profile-matches"/>}
+          {!blocked && board.fifties > 0 && <Said n={board.fifties} one="fifty" many="fifties" testid="profile-fifties"/>}
+          {!blocked && board.hundreds > 0 && <Said n={board.hundreds} one="hundred" many="hundreds" testid="profile-hundreds"/>}
           {board.catches > 0 && <Said n={board.catches} one="catch" many="catches" testid="profile-catches"/>}
-          {cap && <Said n={cap.appearances ?? cap.capNo} one="cap" many="caps" testid="passport-caps"/>}
+          {cap && (cap.appearances ?? cap.capNo) > 0 && <Said n={cap.appearances ?? cap.capNo} one="cap" many="caps" testid="passport-caps"/>}
         </p>
         {(career || cap) && (
           <details style={{ fontSize: "14px" }}>

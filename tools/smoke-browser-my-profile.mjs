@@ -192,7 +192,7 @@ try {
     ok("his bar is Home, Matches, My profile", (await page.$$eval('[data-testid="mnav"] [data-testid^="mnav-"]', (e) => e.map((x) => x.textContent.trim()))).join() === "Home,Matches,My profile");
     ok("My profile is the menu's first line", await toProfile(page) === "menu-me");
     ok("...and opens his page, at its own address", await pageNow(page) === "me" && pathOf(page) === "/app/me", pathOf(page));
-    ok("his name, and since when", /Pillay/.test(await inner(page, "profile-head")) && /^Matches since \w+ 2024$/.test(await inner(page, "profile-since")), await inner(page, "profile-since"));
+    ok("his name, and since when", /Pillay/.test(await inner(page, "profile-head")) && /^since \w+ 2024$/.test(await inner(page, "profile-since")), await inner(page, "profile-since"));
     ok("the board has his runs and wickets, as the reads give them", await inner(page, "passport-runs") === String(career.runs) && await inner(page, "passport-wickets") === String(career.wickets), `${await inner(page, "passport-runs")} ${career.runs}`);
     ok("...his highest, his hundreds and his innings", /^\d+\*?$/.test(await inner(page, "profile-highest")) && await inner(page, "profile-hundreds") === String(lines.filter((l) => l.runs >= 100).length) && await inner(page, "profile-innings") === String(lines.length));
     ok("every season he has played", await tid(page, "passport-season").count() === new Set([...lines, ...figures].map((l) => l.season)).size);
@@ -222,7 +222,7 @@ try {
     // The three screens a person sees first, on a phone in the dark: the pictures Kameel is shown.
     const { ctx, page } = await open(390, "/app", "dark");
     await signIn(page, "pillay@example.invalid"); await toProfile(page); await afterReads(page, 5000);
-    ok("his band has a drawing, and every chart keeps what it rests on a tap away", await tid(page, "profile-head").locator("img").count() === 1 && await page.locator('[data-testid="pupil-me"] details').count() > 0);
+    ok("his band has a drawing, and every chart keeps what it rests on a tap away", await tid(page, "profile-head").locator("img").count() === 2 && await tid(page, "person-picture").count() === 1 && await page.locator('[data-testid="pupil-me"] details').count() > 0);
     ok("one wheel, in his own words", await page.locator('[data-testid="wagon-analysis-wheel"]').count() === 1 && /Where you score/i.test(await inner(page, "profile-part-wheel")) && /Where you make contact/i.test(await inner(page, "profile-part-wheel")));
     const marks = await tid(page, "passport-milestone").allInnerTexts();
     ok("firsts and landmarks, each once, not every fifty", marks.filter((m) => /First fifty/.test(m)).length === 1 && marks.length <= 14 && ["First hundred", "First wicket", "500 runs", "1000 runs", "Best bowling"].every((w) => marks.some((m) => m.includes(w))), marks.join(" | "));

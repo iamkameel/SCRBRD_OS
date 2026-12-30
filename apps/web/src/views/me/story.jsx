@@ -59,8 +59,8 @@ function Along({ xs, at, onAt, label, said, testid, children }) {
 
 /** The innings that is chosen, in a row that opens its scorecard; until then, how to choose one. One height, so nothing under it moves. */
 function Reads({ figure, head, small, open, hint, testid }) {
-  const box = { display: "flex", alignItems: "center", gap: T.space.md, width: "100%", minHeight: "48px", marginTop: T.space.md, padding: 0, background: "transparent", border: 0, textAlign: /** @type {const} */ ("left"), color: "inherit" };
-  if (head == null) return <p data-testid={testid} style={{ ...box, ...quiet(), marginTop: T.space.md }}>{hint}</p>;
+  const box = { display: "flex", alignItems: "center", gap: T.space.md, width: "100%", minHeight: "48px", margin: "6px 0 -4px", padding: 0, background: "transparent", border: 0, textAlign: /** @type {const} */ ("left"), color: "inherit" };
+  if (head == null) return <p data-testid={testid} style={{ ...box, ...quiet(), margin: box.margin, textWrap: "balance" }}>{hint}</p>;
   const inner = (
     <>
       <span style={{ fontFamily: T.type.body, fontSize: "26px", lineHeight: 1, fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", color: T.content.primary, minWidth: "44px" }}>{figure}</span>
@@ -87,7 +87,7 @@ function Years({ seasons, mid, edge, top, base }) {
 /** EVERY RUN, ADDED UP: one line from his first innings to his last, its seasons along the foot, a flag at each landmark. */
 function CareerLine({ kind, line, words, against, open }) {
   const [box, w] = useWidth(334), [at, setAt] = useState(/** @type {number | null} */ (null));
-  const H = 212, base = H - 28, top = 38, x0 = 4, x1 = w - 13, most = line[line.length - 1].total;
+  const H = 212, base = H - 28, top = 38, x0 = 6, x1 = w - 13, most = line[line.length - 1].total;
   const x = (/** @type {number} */ i) => (line.length === 1 ? (x0 + x1) / 2 : x0 + (i / (line.length - 1)) * (x1 - x0));
   const y = (/** @type {number} */ t) => base - (t / Math.max(1, most)) * (base - top);
   const pts = line.map((p) => ({ x: x(p.i), y: y(p.total) })), end = pts[pts.length - 1];
@@ -102,6 +102,7 @@ function CareerLine({ kind, line, words, against, open }) {
           <line x1={x0} x2={w} y1={base} y2={base} stroke={T.chart.rule}/>
           <Years seasons={seasons} top={top} base={base} edge={(i) => (x(i) + x(i - 1)) / 2} mid={(s) => Math.min(w - 16, Math.max(16, (x(s.from) + x(s.to)) / 2))}/>
           <Rising points={pts} kind={kind} base={base}/>
+          {on && <line x1={x(on.i)} x2={x(on.i)} y1={top - 26} y2={base} stroke={T.chart.target} strokeWidth="2"/>}
           {flags.map((f, k) => {
             const p = placed[k], py = y(line[f.i].total), mid = p.top + 10;
             return (
@@ -115,7 +116,7 @@ function CareerLine({ kind, line, words, against, open }) {
             );
           })}
           <Glow x={end.x} y={end.y} kind={kind}/><circle cx={end.x} cy={end.y} r="5" fill={lit}/>
-          {on && <><line x1={x(on.i)} x2={x(on.i)} y1={top - 30} y2={base} stroke={T.chart.target} strokeWidth="2"/><circle cx={x(on.i)} cy={y(on.total)} r="6" fill={T.chart.target} stroke={T.surface.raised} strokeWidth="2"/></>}
+          {on && <circle cx={x(on.i)} cy={y(on.total)} r="6" fill={T.chart.target} stroke={T.surface.raised} strokeWidth="2"/>}
         </Drawing>
       </Along>
       <Reads testid="story-line-reads" figure={on?.total} head={on && against(on.row)} small={on && `${words.of(on.v)} · ${dayMonthYear(on.row.startsAt)}`} open={on ? open(on.row) : null}
@@ -137,24 +138,24 @@ function SmallWheel({ shots, hand }) {
 }
 
 /** HIS BEST DAY, told as a scorecard says it, and where he hit it. */
-function BestDay({ kind, best, words, shots, hand, against, open }) {
+function BestDay({ kind, best, words, shots, coming, hand, against, open }) {
   const { row, figure } = best, bat = kind === "bat", seen = bat ? shotsOf(shots, row) : { shots: [], fours: null, sixes: null }, go = open(row);
   const edges = [seen.fours && `${seen.fours} ${seen.fours === 1 ? "four" : "fours"}`, seen.sixes && `${seen.sixes} ${seen.sixes === 1 ? "six" : "sixes"}`].filter(Boolean).join(" and ");
   const made = bat ? [howOutWords(row), row.ballsFaced ? `off ${row.ballsFaced} balls` : null].filter(Boolean).join(" ") : row.balls ? `in ${Math.floor(row.balls / 6)}${row.balls % 6 ? `.${row.balls % 6}` : ""} overs` : null;
-  const lit = litColor(kind);
+  const lit = litColor(kind), wheel = seen.shots.length > 0 || (bat && coming);
   const inner = (
     <>
       <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md }}>
         <span role="heading" aria-level={3} style={title()}>{words.best}</span>
         {go && <Icon name="chevron-down" style={{ transform: "rotate(-90deg)", color: T.content.tertiary }}/>}
       </span>
-      <span style={{ display: "grid", gridTemplateColumns: seen.shots.length ? "minmax(0, 1fr) minmax(0, 46%)" : "minmax(0, 1fr)", gap: T.space.md, alignItems: "center", marginTop: T.space.sm }}>
+      <span style={{ display: "grid", gridTemplateColumns: wheel ? "minmax(0, 1fr) minmax(0, 46%)" : "minmax(0, 1fr)", gap: T.space.md, alignItems: "center", marginTop: T.space.sm }}>
         <span style={{ display: "grid", gap: "2px", minWidth: 0 }}>
-          <span style={{ fontFamily: T.type.body, fontSize: "72px", lineHeight: 0.95, fontWeight: 700, letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums", color: lit, whiteSpace: "nowrap" }}>{figure}</span>
+          <span style={{ fontFamily: T.type.body, fontSize: "clamp(48px, 18vw, 70px)", lineHeight: 0.95, fontWeight: 700, letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums", color: lit, whiteSpace: "nowrap" }}>{figure}{bat && !row.out && <span aria-hidden="true">*</span>}</span>
           {made && <span style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 600, color: T.content.primary, marginTop: "6px" }}>{made}</span>}
           {edges && <span style={quiet()}>{edges}</span>}
         </span>
-        {seen.shots.length > 0 && <SmallWheel shots={seen.shots} hand={hand}/>}
+        {wheel && <SmallWheel shots={seen.shots} hand={hand}/>}
       </span>
       <span style={{ ...T.role.body, display: "block", lineHeight: 1.4, color: T.content.primary, marginTop: T.space.md }}>{against(row)}, {dayMonthYear(row.startsAt)}</span>
     </>
@@ -173,7 +174,7 @@ function Skyline({ kind, line, words, against, open }) {
   const nth = new Map(seasons.map((s, k) => [s.season, k])), left = (/** @type {{ i: number, season: string }} */ p) => x0 + p.i * step + (nth.get(p.season) ?? 0) * between + (step - wide) / 2;
   const most = Math.max(bat ? 100 : 5, best), y = (/** @type {number} */ v) => base - (v / most) * (base - top);
   const rich = (/** @type {{ v: number }} */ p) => p.v >= (bat ? 100 : 5), on = at == null ? null : line[at] ?? null;
-  const [deep, b] = bat ? [T.chart.batA, T.chart.batB] : [T.chart.bowlA, T.chart.bowlB], a = `color-mix(in srgb, ${deep} 52%, ${b})`, figure = (/** @type {any} */ p) => (bat ? `${p.v}${p.row.out ? "" : "*"}` : `${p.v}`);
+  const [deep, b] = bat ? [T.chart.batA, T.chart.batB] : [T.chart.bowlA, T.chart.bowlB], a = `color-mix(in srgb, ${deep} 40%, ${b})`, figure = (/** @type {any} */ p) => (bat ? `${p.v}${p.row.out ? "" : "*"}` : `${p.v}`);
   return (
     <section style={face()} data-testid="story-skyline" aria-label={words.all}>
       <h3 style={title()}>{words.all}</h3>
@@ -200,7 +201,7 @@ function Skyline({ kind, line, words, against, open }) {
             );
           })}
           {line.filter((p) => (rich(p) || (p.v === best && best > 0 && !line.some(rich))) && p !== on).map((p) => <Label key={p.key} strong x={Math.min(w - 14, left(p) + wide / 2)} y={y(p.v) - 7} textAnchor="middle">{figure(p)}</Label>)}
-          {on && <Label strong x={Math.min(w - 14, left(on) + wide / 2)} y={y(on.v) - 7} textAnchor="middle">{figure(on)}</Label>}
+          {on && on.v > 0 && <Label strong x={Math.min(w - 14, left(on) + wide / 2)} y={y(on.v) - 7} textAnchor="middle">{figure(on)}</Label>}
           <Years seasons={seasons} top={top} base={base} edge={null} mid={(s) => (left(line[s.from]) + left(line[s.to]) + wide) / 2}/>
         </Drawing>
       </Along>
@@ -231,11 +232,11 @@ function Half({ kind, onKind }) {
 }
 
 /**
- * @param {{ bat: any[], bowl: any[], shots: any[], hand: string | null, opens: "bat" | "bowl", both: boolean, self: boolean,
+ * @param {{ bat: any[], bowl: any[], shots: any[], coming?: boolean, hand: string | null, opens: "bat" | "bowl", both: boolean, self: boolean,
  *   against: (r: any) => string, open: (r: any) => (() => void) | null }} p
- *   `opens`: which half is drawn first. `both`: he bats and bowls, so he may turn to the other
+ *   `opens`: which half is drawn first. `both`: he bats and bowls, so he may turn to the other. `coming`: his shots are still being read
  */
-export function Story({ bat, bowl, shots, hand, opens, both, self, against, open }) {
+export function Story({ bat, bowl, shots, coming = false, hand, opens, both, self, against, open }) {
   const [half, setHalf] = useState(opens), kind = both ? half : opens, rows = kind === "bat" ? bat : bowl;
   const line = runningTotal(rows, kind), best = bestDay(rows, kind), words = WORDS(self)[kind];
   if (!line.length) return null;
@@ -244,7 +245,7 @@ export function Story({ bat, bowl, shots, hand, opens, both, self, against, open
     <div data-testid="story" data-kind={kind} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md }}>
       {both && <Half kind={kind} onKind={setHalf}/>}
       {line.length > 1 && line[line.length - 1].total > 0 && <Arrive><CareerLine key={kind} {...p}/></Arrive>}
-      {best && <Arrive><BestDay kind={kind} best={best} words={words} shots={shots} hand={hand === "L" ? "L" : "R"} against={against} open={open}/></Arrive>}
+      {best && <Arrive><BestDay kind={kind} best={best} words={words} shots={shots} coming={coming} hand={hand === "L" ? "L" : "R"} against={against} open={open}/></Arrive>}
       {line.length > 1 && <Arrive><Skyline key={kind} {...p}/></Arrive>}
     </div>
   );

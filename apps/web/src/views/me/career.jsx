@@ -34,6 +34,7 @@ import { Scoreboard } from "./scoreboard.jsx";
 import { Story } from "./story.jsx";
 import { opensOn } from "../../lib/careerStory.js";
 import { pictureByPlay, pictureByScene } from "../../lib/personPicture.js";
+import { bowlWords } from "../../lib/squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { callName, pictureOfPlayer } from "../../lib/myWork.js";
 
@@ -46,7 +47,7 @@ const FIRST = 10;
 const AGAIN_MS = 45_000;
 const hand = (/** @type {string | null | undefined} */ h) => (h === "L" ? "Left-hand bat" : h === "R" ? "Right-hand bat" : null);
 const bowls = (/** @type {any} */ b) => {
-  const words = [b.bowlArm === "L" ? "left-arm" : b.bowlArm === "R" ? "right-arm" : null, b.bowlStyle].filter(Boolean).join(" ");
+  const words = b.bowlArm && b.bowlStyle ? bowlWords(b.bowlArm, b.bowlStyle) : null;
   return words ? `Bowls ${words.toLowerCase()}` : null;
 };
 const answered = (/** @type {any} */ read) => ["ok", "empty"].includes(readState(read, { what: "" }).state);
@@ -197,10 +198,10 @@ export function Jumps({ to }) {
 }
 
 /** Who he is, at once, on the green with a player doing what he does: from the row the page was handed, before any figure has come. */
-export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, own = pictureByScene(picture), whose = null, change = false, board = false, testid = "profile-head" }) {
+export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, own = pictureByScene(picture), whose = null, change = false, board = false, adult = false, testid = "profile-head" }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.sm }}>
-      <ProfileBanner testid={testid} name={name} scene={picture} lines={lines.filter(Boolean)} facts={facts.filter(Boolean)} own={own} whose={whose} change={change} board={board}/>
+      <ProfileBanner testid={testid} name={name} scene={picture} lines={lines.filter(Boolean)} facts={facts.filter(Boolean)} own={own} whose={whose} change={change} board={board} adult={adult}/>
       {since != null && <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "21px" }}>{since}</span>}
     </div>
   );
@@ -310,14 +311,14 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   return (
     <FoldSources.Provider value={true}>
       {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
-        facts={[captain, boy.squadNo != null && boy.squadNo !== "" ? `Number ${boy.squadNo}` : null, hand(boy.batHand), bowls(boy)]}
+        facts={[[captain, boy.squadNo != null && boy.squadNo !== "" ? `Shirt ${boy.squadNo}` : null, hand(boy.batHand)].filter(Boolean).join(" · "), bowls(boy)]}
         own={pictureByPlay(boy.role)} whose={boy.id} change={self} board={!fresh}/>}
       {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} under={head}
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
       {now}
       {fresh ? <NewBoy self={self} first={first}/> : blocked ? null
-        : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} hand={boy.batHand} opens={opens} self={self} against={against} open={open}
+        : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} coming={waiting(shots)} hand={boy.batHand} opens={opens} self={self} against={against} open={open}
           both={!!bat?.length && (bowl ?? []).some((r) => r.wickets > 0) && !/^(bat|keep)/i.test(boy.role ?? "")}/>
         : waiting(lineRead) || waiting(figRead) ? <Shape what={`${his} innings`} tall={290} rows={2}/> : null}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>

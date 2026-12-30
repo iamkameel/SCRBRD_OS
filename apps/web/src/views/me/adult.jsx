@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
 import { signedIn } from "../../lib/api.js";
+import { teamLabel } from "@scrbrd/policy/teams";
 import { profile } from "../../lib/session.js";
 import { useLive } from "../../lib/live.js";
 import { humanDay } from "../../lib/format.js";
@@ -16,7 +17,6 @@ import { rolesHeld, whatHeIs } from "../../lib/showAs.js";
 import { doorTo } from "../../lib/family.js";
 import { dutyWord, officialRecord, resultsBySeason, resultsTotal, sessionsLedBy } from "../../lib/personProfile.js";
 import { KEEPS, STANDS, callName, pictureFor, hereSince, paperWords, sidesLed } from "../../lib/myWork.js";
-import { Bar } from "../../ui/charts/kit.jsx";
 import { Card, Line, NoneOr, OpenRow, Page } from "../family/parts.jsx";
 import { Jumps, Part, ProfileHead, Shape } from "./career.jsx";
 import { Work, hasWork } from "./work.jsx";
@@ -40,13 +40,25 @@ function Figures({ of, testid, label }) {
   );
 }
 
+/** A season as a row of squares, one a match, the newest on the right. The words above it say the same. */
+function Strip({ rows }) {
+  const ink = T.content.primary, fill = { won: ink, lost: "transparent" };
+  return (
+    <span aria-hidden="true" data-testid="my-side-strip" style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
+      {[...rows].sort((a, b) => String(a.startsAt ?? "").localeCompare(String(b.startsAt ?? ""))).map((r, i) => (
+        <span key={r.matchId ?? i} style={{ width: "16px", height: "16px", boxSizing: "border-box", borderRadius: T.radius.xs, border: `1.5px solid ${r.result === "won" ? ink : T.content.tertiary}`, background: fill[r.result] ?? `linear-gradient(135deg, ${T.content.tertiary} 50%, transparent 50%)` }}/>
+      ))}
+    </span>
+  );
+}
+
 /** One side he leads: its results, season by season, as the side's own page has them. */
 function SideBlock({ side, role, several }) {
   const [nonce, setNonce] = useState(0);
   const read = useLive("side_season", role, nonce, { schoolId: side.school, teamCode: side.team });
-  const seasons = resultsBySeason(read.rows), all = resultsTotal(seasons), max = Math.max(1, ...seasons.map((s) => s.played));
+  const seasons = resultsBySeason(read.rows), all = resultsTotal(seasons);
   return (
-    <Card label={several && side.schoolName ? `${side.team} · ${side.schoolName}` : side.team} testid="my-side">
+    <Card label={several && side.schoolName ? `${teamLabel(side.team)} · ${side.schoolName}` : teamLabel(side.team)} testid="my-side">
       {waiting(read) ? <Shape what={`${side.team}'s results`} tall={64} rows={2}/> : !seasons.length
         ? <NoneOr read={read} what={`${side.team}'s results`} none={`No finished match yet. ${side.team}'s results show here after the first one.`} onRetry={() => setNonce((n) => n + 1)} testid="my-side-none"/>
         : <>
@@ -54,10 +66,10 @@ function SideBlock({ side, role, several }) {
           {seasons.map((s) => (
             <div key={s.season} data-testid="my-side-season" style={{ display: "grid", gap: "6px", paddingTop: T.space.sm }}>
               <Line><strong style={{ fontWeight: 600 }}>{s.season}</strong> · {count(s.played, "match", "matches")} · won {s.won} · lost {s.lost}{s.other ? ` · other ${s.other}` : ""}</Line>
-              <Bar value={s.won} max={max} kind="bowl" lit/>
+              <Strip rows={read.rows.filter((r) => r.season === s.season && r.result)}/>
             </div>
           ))}
-          <Line quiet>Finished limited-overs matches. Other is a tie, a draw or no result.</Line>
+          <Line quiet>One square a match, the newest on the right: filled is won, open is lost, half is a tie, a draw or no result. Limited-overs matches only.</Line>
         </>}
     </Card>
   );
@@ -172,12 +184,12 @@ export function AdultProfile({ role, name, onNav, onOpen }) {
   if (staff && at.length && !roles.some((r) => ["superadmin", "platformadmin"].includes(r))) parts.push(["papers", "My papers", "My papers", <Papers key="p" role={role}/>]);
   parts.push(["account", "My account", "My account", (
     <div key="a" style={{ display: "grid", gap: T.space.sm }}>
-      <OpenRow tone={T.line.strong} testid="my-account-notices" onClick={() => onNav(parent && roles.length === 1 ? "notices" : "notifications")}><span style={{ fontWeight: 600 }}>Notices</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What SCRBRD has told you</span></OpenRow>
-      <OpenRow tone={T.line.strong} testid="my-account-settings" onClick={() => onNav("settings")}><span style={{ fontWeight: 600 }}>Settings</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>How you sign in, what reaches you, light or dark, your devices</span></OpenRow>
+      <OpenRow tone={T.line.strong} testid="my-account-notices" onClick={() => onNav(parent && roles.length === 1 ? "notices" : "notifications")}><span style={{ ...T.role.body, fontWeight: 600 }}>Notices</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What SCRBRD has told you</span></OpenRow>
+      <OpenRow tone={T.line.strong} testid="my-account-settings" onClick={() => onNav("settings")}><span style={{ ...T.role.body, fontWeight: 600 }}>Settings</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>How you sign in, what reaches you, light or dark, your devices</span></OpenRow>
     </div>)]);
   return (
     <Page testid="my-profile">
-      <ProfileHead whose={profile()?.user?.id ?? null} change={live} picture={pictureFor(roles.length ? roles : [role])} name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
+      <ProfileHead whose={profile()?.user?.id ?? null} change={live} adult picture={pictureFor(roles.length ? roles : [role])} name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
         since={since ? `Here since ${dayMonthYear(since)}` : null}/>
       {!live && <Card testid="my-profile-demo"><Line>Sign in to see your own page. The demo has no real people.</Line></Card>}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>

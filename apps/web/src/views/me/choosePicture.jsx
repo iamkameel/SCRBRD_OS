@@ -40,13 +40,15 @@ export function ChoosePicture({ name, whose, now, adult = false, onChosen, onClo
         </fieldset>
         <fieldset style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <legend style={legend()}>Colour</legend>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: T.space.md }}>
+          <div style={{ display: "flex", justifyContent: "space-between", margin: "0 -4px" }}>
             {GROUNDS.map((g) => {
               const on = g.id === ground;
               return (
                 <button key={g.id} type="button" className="pressBtn" aria-pressed={on} aria-label={g.name} onClick={() => setGround(g.id)} data-testid={`ground-${g.id}`}
-                  style={{ width: "44px", height: "44px", padding: 0, borderRadius: "50%", border: `1px solid ${T.line.strong}`, background: GROUND_COLOUR[g.id], cursor: "pointer", boxShadow: ring(on),
-                    color: g.id === "night" || g.id === "pitch" ? "#ffffff" : "#0b0f0a", fontSize: "20px", display: "grid", placeItems: "center" }}>{on && <Icon name="check"/>}</button>
+                  style={{ width: "44px", height: "44px", padding: "4px", border: 0, background: "none", borderRadius: "50%", cursor: "pointer" }}>
+                  <span style={{ display: "grid", placeItems: "center", boxSizing: "border-box", width: "36px", height: "36px", borderRadius: "50%", border: `1px solid ${T.line.strong}`, background: GROUND_COLOUR[g.id], boxShadow: ring(on, 2),
+                    color: g.id === "night" || g.id === "pitch" ? "#ffffff" : "#0b0f0a", fontSize: "18px" }}>{on && <Icon name="check"/>}</span>
+                </button>
               );
             })}
           </div>
