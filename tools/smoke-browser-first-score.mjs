@@ -349,7 +349,7 @@ try {
   await posButton("Home No. 1").click({ timeout: 3000 }); await page.waitForTimeout(600);
   await ensureBasic();
   await tap("key-wide");
-  ok("on a wide the keys say what they add: +0 first", (await tid("extra-run-0").innerText()).trim() === "+0" && (await tid("extra-run-1").innerText()).trim() === "+1");
+  ok("on a wide the keys say what the score goes up by: +1 first, though nobody ran", /^\+1\s+no run$/.test((await tid("extra-run-0").innerText()).trim()) && /^\+2\s+1 run$/.test((await tid("extra-run-1").innerText()).trim()), await tid("extra-run-0").innerText());
   await shotBoth("wide-keys");
   await tap("key-undo");
   ok("the chase is on: need 15 off 6", /Need 15 off 6/.test(await text()), (await text()).slice(0, 300));

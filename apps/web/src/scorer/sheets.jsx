@@ -16,7 +16,7 @@ import { calledIt } from "./calledIt.js";
 import { WhichOfTheName } from "./whichName.jsx";
 import { OFF_SIDE_ASK, OFF_SIDE_MARK, OFF_SIDE_WHY, offSide } from "./side.js";
 import { Proposal, useProposal } from "./rainSheet.jsx";
-import { extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
+import { extraFace, extraOf, NB_FROM, nbFreeHit, nbNotBoundary, winsOnCallWords } from "./extras.js";
 import { wicketAsks, wicketDetail, fielderRefs } from "./wicketAsks.js";
 
 /** A choice that is on, the way the pad marks one: the primary ink's ring on the interactive surface. Never a state hue. */
@@ -141,7 +141,7 @@ function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true,wins=false}){
         </div>
         {/* Runs off the no ball */}
         <div>
-          <Lbl sx={{marginBottom:"8px"}}>Runs Completed Off This Ball</Lbl>
+          <Lbl sx={{marginBottom:"8px"}}>Any Runs As Well?</Lbl>
           {wins&&<WinsOnCall kind="Nb"/>}
           <div style={{display:"flex",gap:"6px"}}>
             {(wins?[0]:[0,1,2,3,4,5,6]).map(r=>(
@@ -151,7 +151,7 @@ function NoBallSheet({onConfirm,onClose,edition=3,freeHits=true,wins=false}){
                 border:`1px solid ${runs===r?D.amber+"77":D.border}`,
                 background:runs===r?`${D.amber}1a`:D.surf2,
                 color:runs===r?D.amber:D.textMuted,transition:"background-color .2s, border-color .2s, color .2s, transform 150ms ease-out",
-              }}>{r}</button>
+              }}><span style={{display:"grid",lineHeight:1.15}}>{extraFace("Nb",r)?.adds}<span style={{fontSize:"12px",fontFamily:D.body,fontWeight:400,whiteSpace:"nowrap"}}>{extraFace("Nb",r)?.off}</span></span></button>
             ))}
           </div>
           <div style={{marginTop:"6px",color:D.textMuted,fontSize:"12px",fontFamily:D.body}}>
@@ -241,7 +241,7 @@ function WideSheet({onConfirm,onClose,edition=3,wins=false}){
           </div>
         )}
         <div>
-          <Lbl sx={{marginBottom:"8px"}}>Runs Taken Off This Wide</Lbl>
+          <Lbl sx={{marginBottom:"8px"}}>Did They Run As Well?</Lbl>
           {wins&&<WinsOnCall kind="Wd"/>}
           <div style={{display:"flex",gap:"6px"}}>
             {(wins?[0]:x.runs).map(r=>(
@@ -251,7 +251,7 @@ function WideSheet({onConfirm,onClose,edition=3,wins=false}){
                 border:`1px solid ${runs===r?D.orange+"77":D.border}`,
                 background:runs===r?`${D.orange}1a`:D.surf2,
                 color:runs===r?D.orange:D.textMuted,transition:"background-color .2s, border-color .2s, color .2s, transform 150ms ease-out",
-              }}>{`+${r}`}</button>
+              }}><span style={{display:"grid",lineHeight:1.15}}>{extraFace("Wd",r)?.adds}<span style={{fontSize:"12px",fontFamily:D.body,fontWeight:400,whiteSpace:"nowrap"}}>{extraFace("Wd",r)?.off}</span></span></button>
             ))}
           </div>
           <div style={{marginTop:"6px",color:D.textMuted,fontSize:"12px",fontFamily:D.body}}>
