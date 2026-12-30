@@ -1,7 +1,7 @@
 // My profile's figures (lib/careerPage.js): worked out from rows already read, a missing figure said and never nought.
 import { asCareer } from "../src/lib/live.js";
 import { rateWords } from "../src/lib/figureWords.js";
-import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, careerInFull, howOutWords, landmarks, NOT_IN_FULL, recordWords, sinceWords } from "../src/lib/careerPage.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, capOf, figureOf, firstDay, isNew, careerInFull, howOutWords, landmarks, NOT_IN_FULL, recordWords, sinceWords } from "../src/lib/careerPage.js";
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ saw = undefined) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, saw ?? ""); } };
 const L = (/** @type {string} */ matchId, /** @type {number} */ runs, /** @type {boolean} */ out, /** @type {string} */ day) => ({ matchId, innings: 1, runs, out, startsAt: `${day}T08:00:00Z`, ballsFaced: 10 });
@@ -18,6 +18,8 @@ ok("the best with the ball: wickets, then runs; none without a wicket", bestWith
 ok("a book with no runs says the wickets alone", figureOf(figs[4]) === "4 wickets" && figureOf(figs[1]) === "3/21");
 const board = boardOf({ career: { runs: 270, wkts: 10, matches: 9 }, seasons: [{ catches: 2 }, { catches: 3 }], bat, bowl });
 ok("the board", board.matches === 9 && board.innings === 4 && board.bowled === 4 && board.highest === "104*" && board.fifties === 1 && board.hundreds === 2 && board.catches === 5, board);
+ok("his cap for his side, from the honours read, and none for a side he has no cap in", JSON.stringify(capOf([{ family: "cap", sideCode: "U15A", value: 2, label: "U15A cap #2 · 9 appearances", on: "2024-02-01" }, { family: "cap", sideCode: "1XI", value: 414, label: "1XI cap #414 · 41 appearances", on: "2024-01-20" }], "1XI"))
+  === JSON.stringify({ capNo: 414, appearances: 41, firstOn: "2024-01-20" }) && capOf([], "1XI") === null);
 const waiting = boardOf({ career: null, seasons: null, bat: null, bowl: null });
 ok("a read not in yet is null, never nought", Object.values(waiting).every((v) => v === null), waiting);
 ok("since the first match he has", sinceWords(firstDay([bat, bowl])) === "Matches since March 2024", sinceWords(firstDay([bat, bowl])));

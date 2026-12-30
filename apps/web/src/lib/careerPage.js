@@ -4,6 +4,7 @@
  * apps/web/test/career-page.test.mjs proves it under plain node. It reads nothing and decides nobody's reach: a row
  * that did not come is not here, and a figure the scorebook left out stays null and is said, never drawn as nought.
  */
+import { appearancesOf } from "./journey.js";
 
 /** How a boy was out, in the words of a scorecard. @type {Record<string, string>} */
 const WAY = { bowled: "bowled", caught: "caught", lbw: "lbw", run_out: "run out", stumped: "stumped", hit_wicket: "hit wicket",
@@ -68,6 +69,12 @@ export function firstDay(lists, cap = null) {
 
 /** "Matches since March 2024". @param {Date | null} d */
 export const sinceWords = (d) => (d ? `Matches since ${d.toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" })}` : null);
+
+/** His cap for one side, from the recognition read: its number, his games in it and the day of the first; null with none. @param {any[]} rows @param {string | null | undefined} side */
+export function capOf(rows, side) {
+  const c = (rows ?? []).find((r) => r.family === "cap" && r.sideCode === side);
+  return c ? { capNo: c.value, appearances: appearancesOf(c.label), firstOn: c.on ?? null } : null;
+}
 
 /** Nothing on his record yet: he has batted in nothing, bowled in nothing and no season holds a row of his. */
 export const isNew = (/** @type {{ career: any, seasons: any[], bat: any[], bowl: any[] }} */ { career, seasons, bat, bowl }) =>

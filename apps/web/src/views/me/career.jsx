@@ -18,7 +18,7 @@ import { withOpponents } from "../../lib/matchCentre.js";
 import { dayMonthYear, honourWords, isSealed, isWithdrawn, seasonOnce } from "../../lib/recognitionWords.js";
 import { readState } from "../../lib/readState.js";
 import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
-import { battingLines, bestWithBall, boardOf, bowlingLines, careerInFull, figureOf, firstDay, isNew, howOutWords, landmarks, recordWords, sinceWords } from "../../lib/careerPage.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, capOf, careerInFull, figureOf, firstDay, isNew, howOutWords, landmarks, recordWords, sinceWords } from "../../lib/careerPage.js";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { SealMark } from "../../ui/sealMark.jsx";
@@ -284,14 +284,15 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const figRead = useBoyRead("innings_figures", role, boy.id, nonce);
   const fieldRead = useBoyRead("fielding_by_match", role, boy.id, nonce);
   const { rows: matches } = useLive("matches", role, nonce);
-  const { rows: caps } = useLive("caps", role, 0, { teamCode: boy.team });
+  // His caps from the read his honours are drawn from: the ledger of the whole side took a pupil ten seconds over three seasons.
+  const honoured = useLive("recognition", role, 0, { playerId: boy.id });
   const breakdown = useLive("dismissal_breakdown", role);
   const radar = useRadar(role, boy.id);
   const shots = useLive("player_shot_points", role, 0, { playerId: boy.id });
   const placed = shots.rows.some((r) => r.theta != null || r.seg != null);
   const career = careerAll.rows.find((r) => r.id === boy.id) ?? null;
   const seasons = seasonsAll.rows.filter((r) => r.id === boy.id).sort((a, b) => String(b.season ?? "").localeCompare(String(a.season ?? "")));
-  const cap = caps.find((r) => r.playerId === boy.id) ?? null;
+  const cap = capOf(honoured.rows, boy.team);
   // What a read last gave is kept while it is asked again, and while a second try fails.
   const kept = useRef(/** @type {{ of: string, bat: any[] | null, figs: any[] | null }} */ ({ of: boy.id, bat: null, figs: null }));
   if (kept.current.of !== boy.id) kept.current = { of: boy.id, bat: null, figs: null };
