@@ -26,8 +26,6 @@ const DB = ownerUrl();
 const DEBUG = !!process.env.PAD_OPENS_DEBUG;
 const SHOTS = process.env.PAD_OPENS_SHOTS;
 const HIL = "11111111-1111-1111-1111-111111111111";
-const WES = "22222222-2222-2222-2222-222222222222";
-const COACH_ID = "88888888-0000-0000-0000-000000000004";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
 
 let pass = 0, fail = 0;
@@ -205,14 +203,12 @@ try {
     req.onerror = () => resolve(null);
     req.onsuccess = () => { const db = req.result, k = db.transaction("kv", "readonly").objectStore("kv").getAllKeys(); k.onsuccess = () => { db.close(); resolve(k.result.map(String).filter((x) => x.startsWith("kept-side:")).map((x) => x.slice(10))); }; };
   }));
-  const theme = (t) => page.evaluate((x) => { document.documentElement.dataset.theme = x; }, t);
   const both = async (name) => { await shot(`${name}-a`); await page.emulateMedia({ colorScheme: "dark" }); await page.waitForTimeout(400); await shot(`${name}-dark`); await page.emulateMedia({ colorScheme: "light" }); await page.waitForTimeout(400); };
-  void theme;
 
   const SOON = await fixture("Pad Opens Soon XI", "now() + interval '31 minutes'");
   const LATER = await fixture("Pad Opens Later XI", "now() + interval '3 days'");
   const DARK = await fixture("Pad Opens No Signal XI", "now() + interval '20 minutes'");
-  const MOVED = await fixture("Pad Opens Moved XI", "now() + interval '20 minutes'");
+  const MOVED = await fixture("Pad Opens Moved XI", "now() + interval '29 minutes'");
   const FAST = await fixture("Pad Opens Fast Clock XI", "now() + interval '2 hours'");
 
   group("A. Before the pad opens: when it does, on every page with a way in, and the server says the same");
@@ -221,6 +217,7 @@ try {
   ok("his match is there, with when its pad opens and no button", await until(async () => (await tid(`fixture-${SOON}-open-opens`).count()) === 1)
      && (await tid(`fixture-${SOON}-open`).count()) === 0, await text());
   ok("...in South African time", (await tid(`fixture-${SOON}-open-opens`).innerText().catch(() => "")) === `Opens at ${await clock(SOON)}`, await tid(`fixture-${SOON}-open-opens`).innerText().catch(() => ""));
+  ok("one 29 minutes away has its button, and no words about when", (await tid(`fixture-${MOVED}-open`).count()) === 1 && (await tid(`fixture-${MOVED}-open-opens`).count()) === 0);
   const later = await tid(`fixture-${LATER}-open-opens`).innerText().catch(() => "");
   ok("one on another day says the day", new RegExp(`^Opens on \\w+day at ${await clock(LATER)}$`).test(later), later);
   await both("1-today");
@@ -237,13 +234,19 @@ try {
 
   group("B. At the time, the button is there by itself, and the pad opens");
   ok("the words become the button, with nobody touching the phone", await until(async () => (await tid(`fixture-${SOON}-open`).count()) === 1, 75000, 1000));
-  await shot("2-today-open");
+  await both("2-today-open");
   ok("he opens the pad, answers the toss and has the keys", await openPad(SOON));
   ok("...and a ball reaches the server", (await score("1")) && await until(async () => (await balls(SOON)) === 1, 15000));
   await exitPad();
   await startIn(SOON, "3 hours");
   await page.reload({ waitUntil: "networkidle" });
-  ok("a match that has begun is never shut: its start moved later, he goes on", await until(async () => (await balls(SOON)) === 1) && (await post(`${SOON}/session/heartbeat`, {})).body.reason !== "pad_not_open");
+  if (await tid("login-title").count()) await signIn();
+  await until(async () => (await tid(`resume-${SOON}-open`).count()) + (await tid(`now-live-${SOON}-open`).count()) + (await tid(`fixture-${SOON}-open`).count()) > 0);
+  const begun = await page.evaluate((id) => ["resume", "now-live", "fixture"].map((d) => `${d}-${id}-open`).find((d) => document.querySelector(`[data-testid="${d}"]`)) ?? null, SOON);
+  ok("a match that has begun is never shut: its start moved three hours on, its button is there", !!begun && (await page.locator(`[data-testid$="${SOON}-open-opens"]`).count()) === 0, await text());
+  if (begun) await tap(begun);
+  ok("...and he goes on scoring it, as the server agrees", await until(async () => (await tid("pad-menu").count()) === 1, 15000) && (await onPad()) && (await score("1")) && await until(async () => (await balls(SOON)) === 2, 15000), await text());
+  await exitPad();
 
   group("B2. Moved to a later time after his page was drawn: the pad stays shut, says when, and opens by itself");
   if (await tid("login-title").count()) await signIn();
@@ -255,7 +258,7 @@ try {
      && (await tid("pad-opening-words").innerText()).includes(`Opens at ${await clock(MOVED)}.`), 15000), await text());
   await both("2b-shut");
   ok("...with nothing asked and nothing written", (await tid("toss-sheet").count()) === 0 && (await marks(MOVED)) === wasMoved, await marks(MOVED));
-  await startIn(MOVED, "20 minutes");
+  await startIn(MOVED, "29 minutes");
   ok("brought forward again, it opens by itself at the toss", await until(async () => (await tid("toss-sheet").count()) === 1, 90000, 1000), await text());
   await exitPad();
   await dbq(`update match set status = 'abandoned' where id = $1`, [MOVED]);
@@ -303,10 +306,26 @@ try {
   ok("the match given its real time, the balls go by themselves", await until(async () => (await balls(FAST)) === 2, 90000, 1000), await marks(FAST));
   ok("...with none refused or set aside", /\/0\/\d+$/.test(await marks(FAST)), await marks(FAST));
 
-  group("E. Signed out, the phone keeps nothing of them");
+  group("E. A Practice Match and a Pilot Match start when he starts them, whatever his fixtures wait for");
   await exitPad();
   await page.evaluate(() => localStorage.removeItem("walk-clock-fast"));
   await page.reload({ waitUntil: "networkidle" });
+  if (await tid("login-title").count()) await signIn();
+  ok("his next fixture still says when", await until(async () => (await tid(`fixture-${LATER}-open-opens`).count()) === 1), await text());
+  await startPilot(page);
+  await onPad();
+  ok("a Practice Match is scored at once", (await score("1")) && !!(await recordOn(page, "practice")), await text());
+  await exitPad();
+  await pilotOn(dbq, ["scorer@example.invalid"]);
+  await page.reload({ waitUntil: "networkidle" });
+  if (await tid("login-title").count()) await signIn();
+  await until(async () => (await tid("scorer-start").getAttribute("data-state").catch(() => "")) === "pilot");
+  await startPilot(page);
+  await onPad();
+  ok("so is a Pilot Match", (await score("1")) && !!(await recordOn(page, "pilot")), await text());
+  await exitPad();
+
+  group("F. Signed out, the phone keeps nothing of them");
   if (await tid("login-title").count()) await signIn();
   await until(async () => (await kept())?.length > 0, 45000);
   ok("he signs out, and no side is left", (await signOut()) && await until(async () => (await kept())?.length === 0, 5000), JSON.stringify(await kept()));
@@ -314,6 +333,7 @@ try {
   ok(`the browser walk threw: ${e.message?.slice(0, 200)}`, false);
   if (DEBUG) console.log(e.stack?.split("\n").slice(0, 6).join("\n"));
 } finally {
+  await pilotOff(dbq).catch(() => {});
   for (const p of await retireMatches(dbq, made)) { fail++; console.log("  ✗ teardown:", p); }
   await browser.close();
   web.close();

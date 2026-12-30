@@ -27,8 +27,8 @@
 --
 -- TO PASTE: after db/251 (and db/252, where the release has it), as the schema owner, as ONE
 -- TRANSACTION: psql -1 -v ON_ERROR_STOP=1 -f, or the SQL Editor with the whole file in one run.
--- Before or after the API that lists it: until then the API answers as it did. Safe to paste
--- twice. Its proof is db/99 §231.
+-- BEFORE the API that lists it, which asks pad_opening() with every ball; the API before it goes on
+-- working. Safe to paste twice. Its proof is db/99 §231.
 
 SET lock_timeout = '10s';
 
