@@ -135,7 +135,7 @@ export const glovesTitle = (ask) => (ask.kind === "back" ? `${ask.gave.name} bac
 /** The same question on a sheet of its own: after the umpires' suspension, whose sheet is not the bowler's. @param {any} p */
 export function GlovesSheet({ onClose, ...p }) {
   useTheme();
-  return <Sheet title={glovesTitle(p.ask)} onClose={onClose}><GlovesQuestion {...p}/></Sheet>;
+  return <Sheet title={glovesTitle(p.ask)} accent={T.sport.fieldingText} onClose={onClose}><GlovesQuestion {...p}/></Sheet>;
 }
 
 /**

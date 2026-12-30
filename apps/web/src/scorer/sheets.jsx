@@ -1240,7 +1240,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
     ? choices.rows.filter(p=>String(p.name).toLowerCase().includes(filter.toLowerCase()))
     : choices.rows;
   // The keeper picked to bowl, or his spell over: this sheet asks who has the gloves (gloves.js), and one tap records both.
-  if(gloves)return <Sheet title={glovesTitle(gloves.ask)} accent={D.amber} onClose={()=>gloves.onKeeper(null)}><GlovesQuestion {...gloves}/></Sheet>;
+  if(gloves)return <Sheet title={glovesTitle(gloves.ask)} accent={T.sport.fieldingText} onClose={()=>gloves.onKeeper(null)}><GlovesQuestion {...gloves}/></Sheet>;
   return (
     <Sheet title={midOver?"Change of bowler":ovNum===0?"Opening bowler":`Over ${ovNum} complete`} accent={D.amber} onClose={onClose}>
       <div style={{paddingTop:"8px"}}>

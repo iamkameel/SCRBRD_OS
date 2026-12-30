@@ -70,10 +70,11 @@ async function phone(width = 390, height = 844) {
   const tap = async (/** @type {string} */ id) => { await tid(id).first().click({ timeout: 8000 }); await page.waitForTimeout(350); };
   const button = (/** @type {RegExp} */ re) => page.locator("button:not([disabled])", { hasText: re }).first();
   const press = async (/** @type {RegExp} */ re, ms = 4000) => { try { await button(re).click({ timeout: ms }); } catch { return false; } await page.waitForTimeout(300); return true; };
-  const signIn = async (/** @type {RegExp} */ who, path = "/") => {
+  const signIn = async (/** @type {RegExp | string} */ who, path = "/") => {
     await page.goto(`http://localhost:${WEB_PORT}${path}`, { waitUntil: "networkidle" });
     await press(/Get Started|Log In/, 8000); await page.waitForTimeout(500);
-    await press(who, 6000); await press(/^Sign In$/, 8000); await afterReads(page, 2000);
+    if (typeof who === "string") await page.locator("#login-email").fill(who); else await press(who, 6000);
+    await press(/^Sign In$/, 8000); await afterReads(page, 2000);
   };
   return { ctx, page, tid, tap, press, button, signIn, text: () => page.$eval("body", (el) => el.innerText) };
 }
@@ -238,7 +239,7 @@ try {
   ok("each kept in one innings and stumped one", kept[CELE] === "1/0/1" && kept[NEW] === "1/0/1", kept);
 
   const C = await phone();
-  await C.signIn(/Coach/);
+  await C.signIn("coach@example.invalid");
   for (const [id, who] of [[CELE, "the first keeper"], [NEW, "the one who took over"]]) {
     await C.page.goto(`http://localhost:${WEB_PORT}/app/players/${id}`, { waitUntil: "networkidle" }); await afterReads(C.page, 1800);
     const said = (await C.text()).replace(/\s+/g, " ");
