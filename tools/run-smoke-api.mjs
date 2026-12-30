@@ -443,6 +443,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-hurt-told",
   // A first-aider for one match (db/239): the officer's page, the keeper's part, his own screen with and without signal, the end of his hours.
   "browser-first-aid",
+  // Who stands where on a match day (db/254): a pupil with the bag, the adult beside him, and who looks after the side while its coach umpires.
+  "browser-matchday-people",
   // The same on a phone at 390: the parent, the office, the physio, the director and the owner.
   "browser-asks",
   // A school asked for becomes a school (db/241): the owner adds it, its first office person signs in with the code.
