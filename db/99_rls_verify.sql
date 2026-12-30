@@ -17317,10 +17317,12 @@ BEGIN
           -- db/243: player_join_holds() asks player_born_office(), or player_join_asks_me(), which asks pupil_claim_office() of the principal
           -- and that this one request waits for him; app_user_id() only finds who else may be the second. §223 (reads) proves it.
           || 'player_join_holds(uuid,uuid),'
-         || 'player_return(uuid,date,text),pupil_claim_not_him(uuid),'
+         -- db/252: pupil_claim_family_not_him() and pupil_signins_mine() answer a linked guardian who has agreed the terms,
+         -- and refuse a pupil's account by name (pupil_signin_child_account()). §231 (slot) proves it.
+         || 'player_return(uuid,date,text),pupil_claim_family_not_him(uuid),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
-         || 'pupil_signin_state(uuid),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
+         || 'pupil_signin_state(uuid),pupil_signins_mine(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
          || 'safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid),'
          -- db/213: safeguarding_union_phone() is dso_contacts()'s kind: the number his school's union
