@@ -4,7 +4,7 @@
  * The words (lib/playerPage.js): his side and role, the monogram (his number, never a photograph), his figures in
  * the reader's voice with the floor kept, his form last innings first with each match to link to, and his skills
  * as the coach's score per skill with nothing totalled. Then, rendered, the two forms of the one component: the
- * page and the 320 panel; "Open his page" only where the host offers it; the load chip and the skills only where
+ * page and the 320 panel; "Open his profile" only where the host offers it; the load chip and the skills only where
  * the host gives them; and the shared "You can't see this page" screen, whose words name nobody. Invented names only.
  *
  *   node --import ./tools/register-jsx.mjs apps/web/test/player-page.test.mjs
@@ -89,13 +89,13 @@ group("Rendered: the page and the panel");
     ok("no skills section for a reader the host gives none", !page.includes("player-page-skills"));
     ok("no fitness word for a reader without the status tier", !page.includes("player-page-fitness") && !/injured/i.test(page));
     ok("no load section when the host gives no mark and nobody may ask", !page.includes("player-page-load"));
-    ok("no \"Open his page\" on his page", !page.includes("player-page-open"));
+    ok("no \"Open his profile\" on his page", !page.includes("player-page-open"));
 
     const panel = renderToStaticMarkup(h(PlayerPage, { player: boy, role: "coach", form: "panel", onOpenPage: () => {}, onClose: () => {},
       mayReadSkills: true, skills: { technical: { footwork: 15, timing: 12 }, mental: { composure: 18 } },
       load: { restricted: false, chip: { text: "Steady · 14 overs this week", tone: "neutral", mark: false, word: "steady" } } }));
     ok("the panel form, 320 wide", /data-form="panel"/.test(panel) && /max-width:320px/.test(panel));
-    ok("\"Open his page\" where the host offers it, and a close", panel.includes("player-page-open") && panel.includes("Open his page") && panel.includes("player-page-close"));
+    ok("\"Open his profile\" where the host offers it, and a close", panel.includes("player-page-open") && panel.includes("Open his profile") && panel.includes("player-page-close"));
     ok("the host's load chip, with the decided sentence", panel.includes("Steady · 14 overs this week") && panel.includes("A guide to a conversation, not a diagnosis."));
     ok("his skills: each score, out of 20, no total or overall", panel.includes("Footwork") && />15</.test(panel) && panel.includes("Composure")
       && !/overall|total/i.test(panel.slice(panel.indexOf("player-page-skills"))));

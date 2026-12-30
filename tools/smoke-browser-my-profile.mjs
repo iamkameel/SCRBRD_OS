@@ -1,0 +1,294 @@
+/**
+ * MY PROFILE, END TO END IN A BROWSER (Kameel, 30 Dec 2026: "i wasn't able to find My Profile as a player or other
+ * users. I couldn't show them a players entire career").
+ *
+ * A boy with 40 innings over three seasons, written into the log as a scorer's pad writes them; then each person signs
+ * in on a phone 390 wide and opens My profile from the menu in one tap: the boy (his whole career), his parent (her own
+ * page, and his career), a coach (his page, and the boy's), a scorer, an umpire and the office. Then a boy with nothing
+ * yet, the widths from 320 to 1366 in both themes, a long name, and one read failing without taking the page down.
+ *
+ * Pictures: SHOTS=dir
+ */
+import { chromium } from "playwright-core";
+import { launchOptions } from "./chromium.mjs";
+import { offline } from "./offline-browser.mjs";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname } from "node:path";
+import pg from "pg";
+import { retireMatches } from "./retire-match.mjs";
+import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { afterReads, watchReads } from "./walk-wait.mjs";
+import { narrowAudit } from "./a11y-narrow.mjs";
+import { mkdirSync } from "node:fs";
+
+const WEB_PORT = port(4399);
+const API_PORT = port(8949);
+const API = `http://127.0.0.1:${API_PORT}`;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png" };
+const HIL = "11111111-1111-1111-1111-111111111111";
+const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";      // R Pillay, Hilton 1st XI; D Pillay's son
+const WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001";   // a team-mate
+const WES_BOY = "bbbbbbbb-0000-0000-0000-000000000001";     // a Westville boy
+const NOBODY = "cccccccc-0000-4000-8000-0000000000ff";      // an id that names nobody
+const made = { matches: /** @type {string[]} */ ([]) };
+
+let pass = 0, fail = 0;
+const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 400)}` : ""); } };
+const group = (t) => console.log("\n" + t);
+
+const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
+  env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development",
+         ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "walk-not-a-key", WEB_ORIGIN: `http://localhost:${WEB_PORT}` },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+const apiErr = [];
+apiProc.stderr.on("data", (d) => apiErr.push(d.toString()));
+
+const web = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x").pathname;
+  let body, type;
+  try {
+    const f = join("apps/web/dist", url === "/" ? "index.html" : url);
+    body = await readFile(f);
+    type = TYPES[extname(f)] ?? "application/octet-stream";
+  } catch {
+    body = await readFile("apps/web/dist/index.html");
+    type = "text/html";
+  }
+  res.writeHead(200, { "content-type": type });
+  res.end(body);
+});
+await new Promise((r) => web.listen(WEB_PORT, r));
+
+const pool = new pg.Pool({ connectionString: ownerUrl() });
+const q = async (t, p) => (await pool.query(t, p)).rows;
+const browser = await chromium.launch({ ...launchOptions() });
+
+async function open(width, path, scheme = "dark") {
+  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, colorScheme: scheme });
+  await offline(ctx);
+  const page = await ctx.newPage();
+  watchReads(page);
+  if (process.env.WALK_CPU_THROTTLE) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.WALK_CPU_THROTTLE) });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const t = m.text();
+    if (!/Failed to load resource/.test(t)) errors.push(`console.error: ${t}`);
+  });
+  const keyed = [];
+  // Reads only: the document itself is at the address.
+  page.on("request", (r) => { if (r.url().includes("/api/")) keyed.push(r.url()); });
+  await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  await page.goto(`http://localhost:${WEB_PORT}${path}`, { waitUntil: "networkidle" });
+  return { ctx, page, errors, keyed };
+}
+const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+const inner = (page, id) => tid(page, id).first().innerText({ timeout: 8000 }).catch(() => "");
+const click = async (page, re, ms = 4000) => {
+  const l = page.locator("button:not([disabled])", { hasText: re }).first();
+  if (!(await l.count())) return false;
+  try { await l.click({ timeout: ms }); } catch { return false; }
+  return true;
+};
+async function signIn(page, email) {
+  await click(page, /Get Started|Log In/, 5000);
+  await page.waitForTimeout(500);
+  await page.locator("#login-email").fill(email);
+  await click(page, /^Sign In$/, 5000);
+  const landed = await page.waitForSelector('[data-testid="os-main"]', { timeout: 20000 }).then(() => true, () => false);
+  await afterReads(page, 2500);
+  return landed;
+}
+const pageNow = (page) => tid(page, "os-main").getAttribute("data-page").catch(() => null);
+const pathOf = (page) => new URL(page.url()).pathname;
+const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+const devToken = async (email) => (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ email, deviceId: "profile-walk" }) })).json())?.token;
+const readRows = async (token, path) => (await (await fetch(`${API}/api/read/${path}`, { headers: { authorization: `Bearer ${token}` } })).json().catch(() => null))?.rows ?? [];
+
+const SHOTS = process.env.SHOTS ?? null;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** The whole page in one picture: the shell scrolls inside, so the window is made as tall as what is in it. */
+const shot = async (page, name) => {
+  if (!SHOTS) return;
+  const size = page.viewportSize();
+  const tall = await page.evaluate(() => { const m = document.querySelector(".os-main"); return Math.ceil(Math.max(m?.scrollHeight ?? 0, document.documentElement.scrollHeight) + 120); });
+  await page.setViewportSize({ width: size.width, height: Math.min(9000, Math.max(size.height, tall)) });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  await page.setViewportSize(size);
+};
+async function floors(page, root, label) {
+  const a = await narrowAudit(page, { root: `[data-testid="${root}"]` });
+  ok(`${label}: the page is there`, a.found);
+  ok(`${label}: nothing read under 12px, nothing tapped under 44px`, a.small.length === 0 && a.tiny.length === 0, [...a.small, ...a.tiny].join(" · "));
+  ok(`${label}: every word clears its contrast`, a.weak.length === 0, a.weak.join(" · "));
+  ok(`${label}: nothing sideways or off the screen`, !(await sideways(page)) && a.offscreen.length === 0, a.offscreen.join(" · "));
+}
+/** From wherever he is, on a phone: the Menu, then its first line. */
+async function toProfile(page) {
+  await tid(page, "header-account").click();
+  await tid(page, "header-account-menu").waitFor({ timeout: 5000 });
+  const first = await page.$eval('[data-testid="header-account-menu"] [role="menuitem"]', (e) => e.getAttribute("data-testid"));
+  await tid(page, "menu-me").click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.getAttribute("data-page") === "me", null, { timeout: 8000 }).catch(() => {});
+  await afterReads(page, 4000);
+  return first;
+}
+
+// He has been in this side since 2023: a pupil reads a match his membership of the side covers, and the seed's begins this year.
+const joined = await q("select id, valid_from::text as valid_from from team_membership where player_id = $1", [PILLAY]);
+await q("update team_membership set valid_from = '2023-01-10' where player_id = $1", [PILLAY]);
+// ── Three seasons of his cricket ─────────────────────────────────
+const SEASONS = [2024, 2025, 2026], PER = [12, 14, 14];
+const SCORES = [23, 0, 51, 8, 34, 12, 67, 4, 41, 19, 28, 104, 15, 9];
+const WAYS = ["bowled", "caught", "lbw", "run_out", null, "stumped", "caught"];
+const OPP = ["Hill College", "Valley High", "St Oswin's", "Riverside", "Northfield College and Preparatory School"];
+const U = (await q("select id from app_user where email = 'coach@example.invalid'"))[0].id;
+let n = 0, totalRuns = 0, totalWickets = 0;
+for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++) {
+  const day = new Date(Date.UTC(year, 1, 3 + i * 7, 8));
+  if (year === 2026 && day > new Date()) continue;
+  const id = `d0d0d0d0-0000-4000-8000-${String(n + 1).padStart(12, "0")}`;
+  made.matches.push(id);
+  await q("insert into match (id, school_id, team_code, opponent, starts_at, status, sport, format, overs) values ($1,$2,'1XI',$3,$4,'complete','cricket','T20',20)", [id, HIL, OPP[n % OPP.length], day]);
+  let seq = 0;
+  const ev = (inns, kind, f = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload)
+    values ($1,$2,$3,1,$4,$5,'walk-pad',$6,$3,$7,$8,$9,$10,$11,$12,$13,$14)`, [id, HIL, ++seq, inns, U, `walk-${n}-${seq}`, day, kind, f.type ?? null, f.value ?? null, f.striker ?? null, f.bowler ?? null, f.out ?? null, f.payload ?? {}]);
+  await ev(1, "innings_start", { payload: { battingTeam: "Hilton", teamKey: "home", overs: 20 } });
+  let left = SCORES[n % SCORES.length]; totalRuns += left;
+  while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY }); left -= v; }
+  const way = WAYS[n % WAYS.length];
+  if (way) await ev(1, "ball", { type: "W", value: 0, striker: PILLAY, out: way }); else await ev(1, "ball", { type: "run", value: 0, striker: PILLAY });
+  await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20 } });
+  if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); if (w) totalWickets++; await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
+}
+
+try {
+  const token = await devToken("pillay@example.invalid");
+  const career = (await readRows(token, `career?playerId=${PILLAY}`))[0], lines = await readRows(token, `innings_by_season?playerId=${PILLAY}`);
+  const figures = await readRows(token, `innings_figures?playerId=${PILLAY}`);
+  ok(`three seasons of him are in the log (${lines.length} innings)`, lines.length >= 40 && new Set(lines.map((l) => l.season)).size >= 3);
+
+  group("The boy: his whole career, one tap from the menu, at 390");
+  {
+    const { ctx, page, errors } = await open(390, "/app", "light");
+    ok("he signs in", await signIn(page, "pillay@example.invalid"));
+    ok("his bar is Home, Matches, My profile", (await page.$$eval('[data-testid="mnav"] [data-testid^="mnav-"]', (e) => e.map((x) => x.textContent.trim()))).join() === "Home,Matches,My profile");
+    ok("My profile is the menu's first line", await toProfile(page) === "menu-me");
+    ok("...and opens his page, at its own address", await pageNow(page) === "me" && pathOf(page) === "/app/me", pathOf(page));
+    ok("his name, and since when", /Pillay/.test(await inner(page, "profile-head")) && /^Matches since \w+ 2024$/.test(await inner(page, "profile-since")), await inner(page, "profile-since"));
+    ok("the board has his runs and wickets, as the reads give them", await inner(page, "passport-runs") === String(career.runs) && await inner(page, "passport-wickets") === String(career.wickets), `${await inner(page, "passport-runs")} ${career.runs}`);
+    ok("...his highest, his hundreds and his innings", /^\d+\*?$/.test(await inner(page, "profile-highest")) && await inner(page, "profile-hundreds") === String(lines.filter((l) => l.runs >= 100).length) && await inner(page, "profile-innings") === String(lines.length));
+    ok("every season he has played", await tid(page, "passport-season").count() === new Set([...lines, ...figures].map((l) => l.season)).size);
+    ok("ten innings, then a button that says how many", await tid(page, "profile-innings-row").count() === 10 && (await inner(page, "profile-innings-list-all")) === `Show all ${lines.length} innings`);
+    await shot(page, "player-first-390-light");
+    await tid(page, "profile-innings-list-all").click();
+    const rows = await tid(page, "profile-innings-row").allInnerTexts();
+    ok("...and every one of them, each with balls, how he was out and the day", rows.length === lines.length && rows.filter((r) => /ball/.test(r) && /\d{4}/.test(r)).length === rows.length, rows.find((r) => !/ball/.test(r)));
+    await shot(page, "player-whole-page-390-light");
+    ok("the ways out are a scorecard's words", ["bowled", "caught", "lbw", "run out", "not out", "stumped"].every((w) => rows.some((r) => r.includes(w))));
+    ok("his bowling, every time", (await tid(page, "profile-bowling-row").count()) === Math.min(10, figures.filter((f) => f.bowled).length) && await tid(page, "profile-best-row").count() === 5);
+    ok("nothing reads NaN, undefined or null", !/NaN|undefined|null/.test(await inner(page, "pupil-me")));
+    await floors(page, "pupil-me", "his page at 390, light");
+    await tid(page, "profile-jump-bowling").click(); await page.waitForTimeout(700);
+    ok("a jump link brings its part to the top", await page.evaluate(() => { const y = document.getElementById("profile-bowling-h").getBoundingClientRect().top; return y > 40 && y < 260; }));
+    ok("About me is folded, and opens", await tid(page, "me-health").count() === 0 && await tid(page, "me-about-open").click().then(() => true) && await tid(page, "me-health").count() === 1);
+    ok("...with Share my record in it", /Share my record/.test(await inner(page, "me-passport")));
+    await tid(page, "profile-innings-row").first().locator("button").click();
+    ok("an innings opens its scorecard", await page.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.getAttribute("data-page") === "mymatches", null, { timeout: 8000 }).then(() => true, () => false));
+    await afterReads(page, 2500);
+    ok("...that match, not the list", /Hill College|Valley High|Oswin|Riverside|Northfield/.test(await inner(page, "os-main")));
+    ok("no error in the console", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  group("Old addresses, and one read that fails");
+  for (const at of ["/passport", "/me", "/app/passport"]) {
+    const { ctx, page } = await open(390, at);
+    await signIn(page, "pillay@example.invalid");
+    ok(`${at} lands on My profile`, await pageNow(page) === "me" && pathOf(page) === "/app/me", `${await pageNow(page)} ${pathOf(page)}`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(390, "/app");
+    let down = true;
+    await page.route("**/api/read/innings_by_season**", (r) => (down ? r.abort() : r.continue()));
+    await signIn(page, "pillay@example.invalid"); await toProfile(page); await afterReads(page, 4000);
+    const part = tid(page, "profile-batting");
+    ok("his innings say they did not load, with a way to try again", await part.locator("button").count() > 0 && !/not batted/.test(await part.innerText()), await part.innerText());
+    ok("...and the rest of the page stands", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-bowling-row").count() > 0);
+    down = false; await part.locator("button").first().click(); await afterReads(page, 4000);
+    ok("tried again, they come", await tid(page, "profile-innings-row").count() === 10);
+    await ctx.close();
+  }
+
+  group("Every width, both themes");
+  for (const [w, scheme] of [[320, "light"], [320, "dark"], [768, "light"], [1366, "dark"], [1366, "light"]]) {
+    const { ctx, page } = await open(w, "/app/me", scheme);
+    await signIn(page, "pillay@example.invalid"); await afterReads(page, 4000);
+    if (w > 900) ok(`${w}: the card is first in the rail, and lit`, await tid(page, "rail-me").getAttribute("aria-current") === "page" && /My profile/.test(await inner(page, "rail-me")));
+    await floors(page, "pupil-me", `${w}, ${scheme}`);
+    await shot(page, `player-${w}-${scheme}`);
+    await ctx.close();
+  }
+
+  group("His parent, a coach, a scorer, an umpire and the office: each their own page, one tap from the menu");
+  const umpire = (await q("select u.email from role_assignment a join app_user u on u.id = a.person_id where a.role = 'official' and a.active limit 1"))[0]?.email;
+  for (const [who, email, wants] of [["parent", "parent@example.invalid", "my-children"], ["coach", "coach@example.invalid", "my-side-figures"], ["scorer", "scorer@example.invalid", "my-duties-next"],
+    ...(umpire ? [["umpire", umpire, "my-duties-next"]] : []), ["office", "registrar@example.invalid", "my-papers"]]) {
+    const { ctx, page, errors } = await open(390, "/app", "light");
+    if (!(await signIn(page, email))) { ok(`${who} signs in`, false, email); await ctx.close(); continue; }
+    ok(`${who}: My profile is the menu's first line, and opens`, await toProfile(page) === "menu-me" && await pageNow(page) === "me");
+    ok(`${who}: the page has what is his (${wants})`, await tid(page, wants).count() > 0, (await inner(page, "my-profile")).slice(0, 300));
+    ok(`${who}: his roles in words, and his account`, (await inner(page, "profile-head")).split("\n").filter(Boolean).length > 1 && await tid(page, "my-account-settings").count() === 1);
+    ok(`${who}: nothing reads NaN, undefined or null`, !/NaN|undefined|null/.test(await inner(page, "my-profile")));
+    await floors(page, "my-profile", who);
+    await shot(page, `${who}-own-390-light`);
+    ok(`${who}: no error in the console`, errors.length === 0, errors.join(" | "));
+    if (who === "parent") {
+      await tid(page, "my-child").first().click(); await afterReads(page, 4000);
+      ok("her child's card opens his career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10, await inner(page, "os-main").then((t) => t.slice(0, 200)));
+      ok("...in her words, not his", !/\bYou have made\b|\byour\b/i.test(await inner(page, "family-career")), (/.{0,40}\byour\b.{0,40}/i.exec(await inner(page, "family-career")) ?? [""])[0]);
+      await floors(page, "family-career", "his career, as she has it"); await shot(page, "parent-his-career-390-light");
+    }
+    if (who === "coach") {
+      await page.evaluate((id) => { window.history.pushState(null, "", `/app/players/${id}`); window.dispatchEvent(new PopStateEvent("popstate")); }, PILLAY);
+      await afterReads(page, 5000);
+      ok("the boy's page for his coach has his whole career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10);
+      await floors(page, "profile-career", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-light");
+    }
+    await ctx.close();
+  }
+
+  group("A boy who has not played, with a very long name");
+  {
+    const LONG = "Christopher-Bartholomew Nkosinathi van der Westhuizen-Mbatha";
+    const was = (await q("select full_name from player where id = $1", [WHITFIELD]))[0].full_name;
+    const has = (await readRows(await devToken("coach@example.invalid"), `innings_by_season?playerId=${WHITFIELD}`)).length;
+    ok(`(the seed gives him ${has} innings)`, has === 0);
+    await q("update player set full_name = $2 where id = $1", [WHITFIELD, LONG]);
+    try {
+      const { ctx, page } = await open(320, "/app", "light");
+      await signIn(page, "parent.whitfield@example.invalid"); await toProfile(page);
+      if (await tid(page, "my-child").count()) {
+        await tid(page, "my-child").first().click(); await afterReads(page, 4000);
+        ok("a kind page that says what will be here, and no dashes", await tid(page, "profile-new").count() === 1 && await tid(page, "passport-board").count() === 0 && !/—/.test(await inner(page, "family-career")));
+        await floors(page, "family-career", "the new boy at 320"); await shot(page, "new-boy-320-light");
+      } else ok("his parent has his card", false, (await inner(page, "my-profile")).slice(0, 200));
+      await ctx.close();
+    } finally { await q("update player set full_name = $2 where id = $1", [WHITFIELD, was]); }
+  }
+} catch (e) {
+  fail++; console.log("  ✗ the walk stopped:", e?.stack ?? e);
+} finally {
+  for (const m of joined) await q("update team_membership set valid_from = $2 where id = $1", [m.id, m.valid_from]).catch(() => {});
+  await retireMatches(pool, made.matches).catch((e) => console.log("retire:", e.message));
+  await browser.close(); web.close(); apiProc.kill(); await pool.end();
+}
+if (apiErr.length) console.log(apiErr.join("").split("\n").slice(0, 6).join("\n"));
+console.log(`\nMY PROFILE WALK: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

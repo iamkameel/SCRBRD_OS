@@ -165,6 +165,14 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             onChanged={retry} onLeft={()=>{ retry(); setSelId(null); onClearAddress?.(); }} onOpenMatch={onOpenMatch}/>
         </Suspense>
       <div data-testid="player-record" style={{minWidth:0}}>
+        {/* His whole career on one page: the page he and his family have, by this reader's own reads (Kameel, 30 Dec 2026). */}
+        {signedIn()&&(
+          <Suspense fallback={<ReadState read={{state:"loading",sentence:"Opening his career…"}} compact/>}>
+            <div data-testid="profile-career" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:"12px",marginBottom:"20px"}}>
+              <CareerPage key={p.id} boy={p} role={role} head={false} onOpenMatch={onOpenMatch}/>
+            </div>
+          </Suspense>
+        )}
         {/* What the school says about him, what he has earned, what happened.
             Read per boy under player.profile.read; empty means nothing, or
             nothing the reader may see, and either way no card. */}
@@ -867,6 +875,7 @@ function CoachNotesTab({ player, role }) {
 const CoachNotes = lazy(() => import("./skills/CoachNotes.jsx").then((m) => ({ default: m.CoachNotes })));
 
 // A boy's Journey tab (3 Dec 2026): its own chunk, read only when the tab is open.
+const CareerPage = lazy(() => import("./me/career.jsx").then((m) => ({ default: m.CareerPage })));
 const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
 // A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.
 const CoachProfileView = lazy(() => import("./profiles/coach.jsx"));

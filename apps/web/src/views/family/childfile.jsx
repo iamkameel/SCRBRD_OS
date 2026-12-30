@@ -77,7 +77,7 @@ export function useCorrectedOn(playerId) {
   return on;
 }
 
-export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
+export function ChildFileCard({ child, role, w, todo = null, onAgreed, onCareer = null }) {
   // A door from his Home's To-do list (GA-I20 A1) opens one panel here, once.
   const [panel, setPanel] = useState(() => takeDoor(child.id));
   const opened = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -108,6 +108,12 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
       {/* Q16: health monitoring's one-time ask, on his own file (it was Settings → Me's). */}
       <HealthConsentPrompt role={role} playerId={child.id} onChanged={() => setConsentNonce((n) => n + 1)}/>
       <div ref={opened} style={{ display: "grid", gap: T.space.xs }}>
+        {onCareer && hers && (
+          <OpenRow onClick={onCareer} testid={`family-open-career-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>{name}&apos;s career</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Every season, every innings, every wicket</span>
+          </OpenRow>
+        )}
         {/* GA-I20 A2 (N6, D7): the terms, read whole and agreed for her own link; agreed, the record's words. */}
         <OpenRow onClick={() => toggle("terms")} testid={`family-open-terms-${child.id}`}>
           <span style={{ ...T.role.body, fontWeight: 600 }}>{child.consent === "granted" ? `The ${w.place}'s terms`

@@ -155,7 +155,7 @@ try {
     parent: { email: "parent@example.invalid", screens: [["home", null], ["matches", "fixtures"], ["notices", "notices"], ["family", "family"]] },
     // N Cele's link is verified and the terms are not agreed (db/98): his section is the card, everywhere.
     gated: { email: "parent.cele@example.invalid", screens: [["home", null], ["matches", "fixtures"], ["family", "family"]] },
-    pupil: { email: "pillay@example.invalid", screens: [["home", null], ["matches", "mymatches"], ["passport", "passport"], ["me", "me"]] },
+    pupil: { email: "pillay@example.invalid", screens: [["home", null], ["matches", "mymatches"], ["me", "me"]] },
     scorer: { email: "scorer@example.invalid", screens: [["home", null]] },
     coach: { email: "coach@example.invalid", screens: [["dashboard", null], ["matches", "matches"]] },
   };

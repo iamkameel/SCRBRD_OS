@@ -224,7 +224,7 @@ try {
     await signIn(s.page, "pillay@example.invalid");
     ok("he signs in to the pupil's app: the persona header", (await tid(s.page, "persona-bar").count()) === 1);
     const items = await s.page.locator('[data-testid="mnav"] [data-testid^="mnav-"]:not([data-testid$="-badge"])').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-    ok("...with the four items, Home · Matches · Passport · Me, and no fifth", items.join() === "mnav-myhome,mnav-mymatches,mnav-passport,mnav-me", items.join());
+    ok("...with the three items, Home · Matches · My profile, and no fourth", items.join() === "mnav-myhome,mnav-mymatches,mnav-me", items.join());
     ok("...and no More and no staff destination", (await tid(s.page, "mnav-more").count()) === 0 && (await tid(s.page, "mnav-dashboard").count()) === 0);
     ok("he lands on his own Home", (await s.page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => "")) === "myhome");
     await tid(s.page, "appointed-card").first().waitFor({ timeout: 10000 }).catch(() => {});
@@ -245,7 +245,7 @@ try {
     const s = await open(390);
     await signIn(s.page, "pillay@example.invalid");
     const items = await s.page.locator('[data-testid="mnav"] [data-testid^="mnav-"]:not([data-testid$="-badge"])').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-    ok("a side-wide pupil scorer, no appointment: still the four items", items.join() === "mnav-myhome,mnav-mymatches,mnav-passport,mnav-me", items.join());
+    ok("a side-wide pupil scorer, no appointment: still the three items", items.join() === "mnav-myhome,mnav-mymatches,mnav-me", items.join());
     await tid(s.page, "appointed-card").first().waitFor({ timeout: 10000 }).catch(() => {});
     const row = s.page.locator(`[data-testid="appointed"][data-match="${toScore}"]`);
     const words = await row.locator('[data-testid="appointed-words"]').first().textContent({ timeout: 6000 }).catch(() => "");

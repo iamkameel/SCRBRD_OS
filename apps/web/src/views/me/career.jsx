@@ -264,7 +264,7 @@ export function ProfileHead({ name, lines, facts = [], since = null, testid = "p
         <h1 style={{ ...T.role.title.lg, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{name}</h1>
         {lines.filter(Boolean).map((l) => <Line key={l}>{l}</Line>)}
         {facts.filter(Boolean).length > 0 && <Line quiet>{facts.filter(Boolean).join(" · ")}</Line>}
-        <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "20px" }}>{since}</span>
+        {since != null && <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "21px" }}>{since}</span>}
         {children}
       </div>
     </header>
@@ -290,6 +290,8 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const { rows: matches } = useLive("matches", role, nonce);
   const { rows: caps } = useLive("caps", role, 0, { teamCode: boy.team });
   const breakdown = useLive("dismissal_breakdown", role);
+  const shots = useLive("player_shot_points", role, 0, { playerId: boy.id });
+  const placed = shots.rows.some((r) => r.theta != null || r.seg != null);
   const career = careerAll.rows.find((r) => r.id === boy.id) ?? null;
   const seasons = seasonsAll.rows.filter((r) => r.id === boy.id).sort((a, b) => String(b.season ?? "").localeCompare(String(a.season ?? "")));
   const cap = caps.find((r) => r.playerId === boy.id) ?? null;
@@ -355,7 +357,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
             : !bowl && waiting(figRead) ? <Shape what={`${his} bowling`} tall={52} rows={3}/>
             : <NoneOr read={figRead} what={`${his} bowling`} none={`${self ? "You have" : "He has"} not bowled yet.`} onRetry={again} testid="profile-bowling-none"/>}
         </Card>
-        {best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
+        {(bowl?.length ?? 0) > 5 && best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
       </>)]]),
     ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first}/>],
     ["out", "How out", self ? "How you get out, and how you get wickets" : "How he gets out, and how he gets wickets", (
@@ -363,7 +365,9 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
         <DismissalMethodCard title={self ? "How you're out" : "How he's out"} testId="passport-how-out" color={T.sport.batting} live={breakdown} playerId={boy.id} side="batting" emptyMessage={self ? "You have not been out yet." : "He has not been out yet."}/>
         <DismissalMethodCard title={self ? "How you take wickets" : "How he takes wickets"} testId="passport-how-wickets" color={T.sport.bowling} live={breakdown} playerId={boy.id} side="bowling" emptyMessage="No wickets yet."/>
       </Suspense>)],
-    ["wheel", "Wheel", "Wagon wheel", <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role}/></Suspense>],
+    ["wheel", "Wheel", "Wagon wheel", !placed && answered(shots)
+      ? <Card key="w" testid="profile-wheel-none"><Line>No shots placed yet. When a scorer marks where {self ? "your" : "his"} shots go, they are drawn here.</Line></Card>
+      : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role}/></Suspense>],
   ]);
   if (skills) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", skills]);
   parts.push(...more);
@@ -371,7 +375,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
     <>
       {head && <ProfileHead name={boy.name} lines={[[boy.schoolName, boy.team].filter(Boolean).join(" · ")]}
         facts={[captain, boy.squadNo != null && boy.squadNo !== "" ? `Number ${boy.squadNo}` : null, hand(boy.batHand), bowls(boy)]}
-        since={fresh ? null : sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))}/>}
+        since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null)) ?? (done ? null : "")}/>}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>
       {now}
       {fresh ? <NewBoy self={self} first={first}/>

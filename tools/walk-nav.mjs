@@ -184,3 +184,11 @@ export async function openSettingsRow(page, id, wait = 600) {
   await page.waitForTimeout(wait);
   return opened;
 }
+
+/** On My profile, open "About me", where a pupil's health, record, conduct and consents are folded. Opened already, it is left open. */
+export async function openAbout(page) {
+  const b = page.locator('[data-testid="me-about-open"]').first();
+  await b.waitFor({ timeout: 12000 }).catch(() => {});
+  if (await b.getAttribute("aria-expanded").catch(() => null) === "false") await b.click({ timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(600);
+}

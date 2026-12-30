@@ -4180,7 +4180,7 @@ try {
       ok("his Home: his last match in his own voice, 'You made 12 off 15, bowled'", mine === "You made 12 off 15, bowled", mine);
       ok("his Matches open", await nav(P.page, /^Matches$/));
       ok("...the played row in his voice", (await said(P.page, `played-line-${M}`)) === "You made 12 off 15, bowled", await said(P.page, `played-line-${M}`));
-      ok("his Passport opens", await nav(P.page, /^Passport$/));
+      ok("My profile opens", await nav(P.page, /^My profile$/));
       const basis = await said(P.page, "passport-basis");
       const faced = Number(basis.match(/(\d+) balls? faced/)?.[1] ?? NaN), bowled = Number(basis.match(/(\d+) balls? bowled/)?.[1] ?? NaN);
       const sr = await said(P.page, "passport-sr"), econ = await said(P.page, "passport-econ");

@@ -140,8 +140,9 @@ function Papers({ role }) {
     <Card testid="my-papers">
       {read.rows.length ? read.rows.map((c) => (
         <div key={c.id} data-testid="my-paper" data-status={c.status} style={{ display: "grid", gap: "2px", padding: `${T.space.xs} 0` }}>
-          <Line strong>{c.kindLabel}</Line>
-          <Line quiet>{paperWords(c, dayMonthYear)}{c.issuedOn ? ` · given ${dayMonthYear(c.issuedOn)}` : ""}{c.schoolName ? ` · ${c.schoolName}` : ""}</Line>
+          <Line strong>{String(c.kindLabel ?? "").replace(/^./, (x) => x.toUpperCase())}</Line>
+          <Line>{paperWords(c, dayMonthYear)}</Line>
+          <Line quiet>{[c.issuedOn ? `Given ${dayMonthYear(c.issuedOn)}` : null, c.schoolName].filter(Boolean).join(" · ")}</Line>
         </div>)) : <NoneOr read={read} what="your papers" none="No clearance or certificate on record yet. The school office adds yours when it has seen them." onRetry={() => setNonce((n) => n + 1)} testid="my-papers-none"/>}
     </Card>
   );
@@ -169,7 +170,7 @@ export function AdultProfile({ role, name, onNav, onOpen }) {
     </div>)]);
   return (
     <Page testid="my-profile">
-      <ProfileHead name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n)}
+      <ProfileHead name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
         since={since ? `Here since ${dayMonthYear(since)}` : null}/>
       {!live && <Card testid="my-profile-demo"><Line>Sign in to see your own page. The demo has no real people.</Line></Card>}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>

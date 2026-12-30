@@ -280,6 +280,13 @@ export function pendingWords(requests, now) {
 let _door = /** @type {{childId: string, panel: string} | null} */ (null);
 /** @param {string} childId  @param {string} panel */
 export function doorTo(childId, panel) { _door = { childId, panel }; }
+/** The child whose whole career a door asked for, once; the page it opens takes the card's place. @returns {string | null} */
+export function careerDoor() {
+  if (_door?.panel !== "career") return null;
+  const id = _door.childId;
+  _door = null;
+  return id;
+}
 /** The panel the last door asked for on this child's card, once. @param {string} childId */
 export function takeDoor(childId) {
   if (_door?.childId !== childId) return null;

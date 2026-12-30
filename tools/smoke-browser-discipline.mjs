@@ -36,7 +36,7 @@ import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { destLocator, openAbout } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4342);
@@ -377,7 +377,7 @@ try {
        await tid(s.page, "nav-profiles").count() === 0 && await conductTab(s.page).count() === 0);
     ok("his matter's account is not on his Home", !(await text(s.page)).includes(ACCOUNT));
     ok("...and the app has not asked for his record", s.reads.length === 0, s.reads.join(" "));
-    ok("his Me opens", await nav(s.page, "me"));
+    ok("his Me opens", await nav(s.page, "me")); await openAbout(s.page);
     ok("...where his conduct record is behind a tap, unread", await tid(s.page, "me-conduct-show").count() === 1
        && !(await text(s.page)).includes(ACCOUNT) && s.reads.length === 0, s.reads.join(" "));
     await tid(s.page, "me-conduct-show").click({ timeout: 4000 }).catch(() => {});

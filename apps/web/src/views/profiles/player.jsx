@@ -5,7 +5,7 @@
  *   form="page"   the whole width: his page at his own address (/app/players/<id>), and on a phone the page that
  *                 replaces the side panel.
  *   form="panel"  320 wide: beside a list at a desk (Profiles at 1366; Squad at a desk, Stitch slice 28, which
- *                 passes `onOpenPage` for "Open his page" and its own `load` mark).
+ *                 passes `onOpenPage` for "Open his profile" and its own `load` mark).
  *
  * Top to bottom: his name, side and role in words; his answer for the next fixture; his figures in the reader's
  * voice with their counts; his form, last innings first, each a link to its match; his five highest scores; for those who may read them, his
@@ -156,6 +156,8 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
           }}>✕</button>
         )}
       </header>
+      {/* First, not last: his whole career is one tap from the quick look (Kameel, 30 Dec 2026). */}
+      {onOpenPage && <div>{actionBtn("Open his profile", "player-page-open", onOpenPage, undefined, true)}</div>}
 
       {/* His answer for the next fixture. */}
       <Part title="Next fixture" testid="player-page-next">
@@ -259,12 +261,11 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       )}
 
       {/* What the reader can do, each only for a person who can do it; never in a demonstration. */}
-      {(mayAvail || mayEdit || onOpenPage) && (
+      {(mayAvail || mayEdit) && (
         <div data-testid="player-page-actions" style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${T.line.subtle}` }}>
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
             {mayAvail && actionBtn("Set availability", "player-page-set-availability", () => toggle("availability"), act === "availability")}
             {mayEdit && actionBtn("Edit profile", "player-page-edit-profile", () => toggle("edit"), act === "edit")}
-            {onOpenPage && actionBtn("Open his page", "player-page-open", onOpenPage, undefined, true)}
           </div>
           {act === "availability" && mayAvail && (
             <PlayerAvailability role={role} team={p.team} player={p}/>

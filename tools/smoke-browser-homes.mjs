@@ -162,7 +162,7 @@ try {
       "scorer@example.invalid": ["Today", "Matches", "Team"],
       "watcher@example.invalid": ["Today", "Matches"],
       "parent@example.invalid": ["Home", "Matches", "Notices", "Family"],
-      "pillay@example.invalid": ["Home", "Matches", "Passport", "Me"],
+      "pillay@example.invalid": ["Home", "Matches", "My profile"],
     };
     for (const [email, words] of Object.entries(want)) {
       const s = await open();

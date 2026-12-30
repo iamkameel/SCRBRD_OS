@@ -83,7 +83,7 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 import { pickTab, tabIds } from "./walk-tabs.mjs";
 import { rankingsOnScreen } from "./walk-rankings.mjs";
 import { rowLinks, sheetChecks } from "./walk-passport.mjs";
-import { destLocator, destByWord } from "./walk-nav.mjs";
+import { destLocator, destByWord, openAbout } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4366);
 const API_PORT = port(8966);
@@ -313,7 +313,7 @@ try {
                                                 card: bookCard(players), ours: "Hilton 1XI", opponent: "Verify Book XI",
                                                 squad: (await q(`select id, full_name as name from player where id = any($1::uuid[])`, [players])) });
 
-  group("The pupil's app: Home · Matches · Passport · Me");
+  group("The pupil's app: Home · Matches · My profile");
   const s = await open();
   // GA-I20 A1 (D12): what his own To-do list asks the server for.
   const asked = [];
@@ -321,7 +321,7 @@ try {
   ok("the pupil signs in, to his own app's header", await signIn(s.page));
   ok("...and lands on his Home", await tid(s.page, "os-main").getAttribute("data-page") === "myhome");
   const bar = await s.page.$$eval('[data-testid^="mnav-"]', (els) => els.map((e) => e.getAttribute("data-testid")));
-  ok("the bar is his four, in order, with no More", bar.join() === "mnav-myhome,mnav-mymatches,mnav-passport,mnav-me", bar.join());
+  ok("the bar is his three, in order, with no More", bar.join() === "mnav-myhome,mnav-mymatches,mnav-me", bar.join());
   ok("...and no drawer", await tid(s.page, "mnav-more").count() === 0 && await tid(s.page, "drawer").count() === 0);
 
   group("Home: his next fixture, his line on the sheet, his own answer — and no team-mate's");
@@ -544,7 +544,7 @@ try {
   const DMY = `${dayMonth(R4W_ON)} ${R4W_ON.slice(0, 4)}`;
 
   group("Passport: his figures, on the board; the Wheel tab");
-  ok("Passport opens", await go(s.page, "passport"));
+  ok("My profile opens", await go(s.page, "me"));
   // The board and the season tab say "Reading your career figures…" and
   // "Reading your seasons…" until career and career_by_season answer. go()
   // judges on a fixed 1.8 s, and those reads take longer than that here (as
@@ -558,7 +558,7 @@ try {
   ok("the board: his 34 runs from the scorebook innings", runsSaid.trim() === "34", `${runsSaid} · ${(await inner(s.page, "passport-board")).replace(/\n/g, " / ")}`);
   const boardSaid = await inner(s.page, "passport-board");
   ok("...and his average, figures first", /Average 34/.test(boardSaid), boardSaid.replace(/\n/g, " / "));
-  const seasonSaid = await inner(s.page, "passport-panel-season");
+  const seasonSaid = await inner(s.page, "profile-seasons");
   ok("the season tab carries his season", /34 runs/.test(seasonSaid), seasonSaid.replace(/\n/g, " / "));
   {
     // GA-I23 B2 (B5, Q7): his own season, innings by innings, through his
@@ -579,7 +579,6 @@ try {
   }
   {
     // Kameel, 28 Dec 2026: his highest scores, on his own Career tab; what there is, no empty row, no word of a rank.
-    await tid(s.page, "passport-tab-career").click({ timeout: 4000 }).catch(() => {});
     await tid(s.page, "passport-top-scores-row").first().waitFor({ timeout: 20000 }).catch(() => {});
     const want = (await readRows(await devToken("pillay@example.invalid"), `innings_by_season?playerId=${PILLAY}`)).map((r) => Number(r.runs)).sort((a, b) => b - a).slice(0, 5);
     const got = await tid(s.page, "passport-top-scores-row").evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-runs"))));
@@ -587,12 +586,10 @@ try {
     ok("his Career tab lists his highest scores, highest first, and only as many as he has", got.length > 0 && got.join() === want.join(), `${got.join()} want ${want.join()}`);
     ok("...with no team-mate named and no rank", !/Whitfield|Bekker|Naidoo|Cele/.test(said) && !/\b(rank|best|worst|1st|2nd)\b/i.test(said.replace(/1st XI/gi, "")), said.slice(0, 300));
   }
-  await tid(s.page, "passport-tab-wheel").click({ timeout: 4000 }).catch(() => {});
   await afterReads(s.page, 1500);
   ok("the Wheel tab draws his own wheel (SCRBRD-102)", await tid(s.page, "career-wagon-wheel").count() === 1);
-  await tid(s.page, "passport-tab-honours").click({ timeout: 4000 }).catch(() => {});
   await afterReads(s.page, 1200);
-  ok("the Honours tab draws", await tid(s.page, "passport-milestones").count() === 1 && await tid(s.page, "passport-honours").count() === 1);
+  ok("the honours part draws", await tid(s.page, "passport-milestones").count() === 1 && await tid(s.page, "passport-honours").count() === 1);
   {
     // R4 (D6, §7): where each mark came from, in words beside its mark.
     const miles = await inner(s.page, "passport-milestones");
@@ -624,7 +621,7 @@ try {
   ok(`...nothing tapped under 44px (${fp.tiny.length})`, fp.tiny.length === 0, fp.tiny.slice(0, 4).join(" · "));
 
   group("Me: his own injury record, the nature and the notes (selfaccess); his conduct only when he asks");
-  ok("Me opens", await go(s.page, "me"));
+  ok("Me opens, folded on My profile", await go(s.page, "me")); await openAbout(s.page);
   const health = await inner(s.page, "me-health");
   ok("his injury, by its nature", /Grade 2 hamstring strain/.test(health));
   ok("...and only his: no team-mate's", !/shoulder|Wrist/i.test(health));
@@ -716,7 +713,7 @@ try {
     await q(`delete from notification where id = $1`, [n17.id]);
   }
   group("No ordered list of team-mates is drawn for him (recognition R5b: D23, A15)");
-  for (const key of ["myhome", "mymatches", "passport", "me"]) {
+  for (const key of ["myhome", "mymatches", "me"]) {
     const opened = await go(s.page, key);
     const ranked = opened ? await rankingsOnScreen(s.page) : [];
     ok(`${key}: no list of players ordered by a figure`, opened && ranked.length === 0, opened ? ranked.join(" · ") : "did not open");
@@ -1609,7 +1606,7 @@ try {
           labels: [...el.querySelectorAll("[aria-label]")].map((n) => n.getAttribute("aria-label")).join(" ") } : null;
       }, root);
     };
-    const hisPage = async () => { const o = await open(); await signIn(o.page); await go(o.page, "me"); await afterReads(o.page, 1500); return o; };
+    const hisPage = async () => { const o = await open(); await signIn(o.page); await go(o.page, "me"); await openAbout(o.page); await afterReads(o.page, 1500); return o; };
     const herPage = async () => { const o = await open(); await signInAs(o.page, "parent@example.invalid"); await go(o.page, "family"); await afterReads(o.page, 1500); return o; };
     const openRow = async (page, k, who = PILLAY) => { await tid(page, `family-open-${k}-${who}`).click({ timeout: 6000 }).catch(() => {}); await afterReads(page, 1800); };
 

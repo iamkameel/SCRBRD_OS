@@ -121,7 +121,7 @@ const sentence = () => ({ margin: 0, fontFamily: T.type.body, fontSize: "14px", 
 const labelStyle = () => ({ fontFamily: T.type.body, fontSize: `${T.floor.read}px`, fontWeight: 600, color: T.content.secondary });
 const selectStyle = () => ({
   ...T.role.control, minHeight: `${T.floor.target}px`, padding: `0 ${T.space.md}`, borderRadius: T.radius.md,
-  border: `1px solid ${T.line.normal}`, background: T.surface.interactive, color: T.content.primary, maxWidth: "100%",
+  border: `1px solid ${T.content.tertiary}`, background: T.surface.interactive, color: T.content.primary, maxWidth: "100%",
 });
 
 // The axis figures stand in the first LEFT pixels; the dots keep PAD clear of every edge.
