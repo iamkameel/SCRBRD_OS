@@ -225,7 +225,8 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
 
   const ground = grounds.find(g=>g.id===groundId);
   const homeDone = sideComplete(homeSide), awayDone = sideComplete(away);
-  const ready = homeDone && awayDone && date;
+  // Said at the press, never a dead button. "none" is the chooser's own "Not known yet".
+  const missing = [!homeDone && "the home side", !awayDone && "the away side", !date && "the date", !groundId && "the ground"].filter(Boolean);
 
   // A hint only: the rule is the database's (db/133; Kameel, 4 Nov 2026 —
   // two fixtures on one ground at overlapping times are refused, no
@@ -234,12 +235,13 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
   const clash = date && ground && matches.some(m => m.venue===ground.name && m.date===date);
 
   const submit = async () => {
+    if (missing.length) { setSaid(`Still to choose: ${missing.join(", ")}.`); return; }
     setSaid(""); setBusy(true);
     try {
       await api("/api/fixtures", { method: "POST", body: {
         schoolId: homeSide.schoolId, teamCode: homeSide.teamCode,
         awaySchoolId: away.schoolId, awayTeamCode: away.teamCode,
-        groundId: groundId || null,
+        groundId: groundId === "none" ? null : groundId,
         startsAt: new Date(`${date}T${time}`).toISOString(),
         format, overs: Number(overs),
         ...(competitionId ? { competitionId } : {}),
@@ -265,6 +267,7 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
     { label: "Home side", done: homeDone },
     { label: "Away side", done: awayDone },
     { label: "Date", done: !!date },
+    { label: "Ground", done: !!groundId },
   ];
 
   return (
@@ -289,13 +292,13 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
               }}>{q.label}</button>
             ))}
           </div>
-          <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:"10px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:"0 10px"}}>
             <Input label="Date" value={date} onChange={setDate} type="date"/>
             <Input label="Time" value={time} onChange={setTime} type="time"/>
           </div>
 
-          <Select label="Venue" value={groundId} onChange={setGroundId}
-            options={[{value:"",label:"Not recorded"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
+          <Select label="Ground" value={groundId} onChange={(v)=>{ setGroundId(v); setSaid(""); }} data-testid="fixture-ground"
+            options={[{value:"",label:"Choose the ground"}, {value:"none",label:"Not known yet"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
           {clash&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.amber,marginTop:"-8px",marginBottom:"12px"}}>
             <Icon name="triangle-alert"/> Another fixture is already down for {ground.name} that day. Two fixtures cannot share a ground at the same time.</div>}
 
@@ -329,7 +332,7 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
               <div style={{display:"flex",flexDirection:"column",gap:"8px",fontFamily:D.body,fontSize:"12px",color:D.textSecondary,borderTop:`1px solid ${D.border}`,paddingTop:"12px"}}>
                 <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>When</span>
                   <span>{date ? new Date(`${date}T${time}`).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—"}</span></div>
-                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Venue</span><span style={{textAlign:"right"}}>{ground?.name ?? "Not recorded"}</span></div>
+                <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Ground</span><span style={{textAlign:"right"}}>{ground?.name ?? (groundId==="none" ? "Not known yet" : "Not chosen yet")}</span></div>
                 <div style={{display:"flex",justifyContent:"space-between",gap:"8px"}}><span style={{color:D.textMuted}}>Format</span><span>{format} · {overs} overs</span></div>
               </div>
             </Card>
@@ -347,7 +350,7 @@ function AddFixtureModal({ fixtureSchools, grounds, matches, onClose, onCreated 
       {said&&<div role="alert" data-testid="fixture-refused" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginTop:"14px"}}>{said}</div>}
       <div style={{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"16px"}}>
         <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-        <Btn onClick={submit} disabled={!ready||busy} data-testid="fixture-submit">{busy?"Arranging…":"Arrange Fixture"}</Btn>
+        <Btn onClick={submit} disabled={busy} data-testid="fixture-submit">{busy?"Arranging…":"Arrange Fixture"}</Btn>
       </div>
     </Modal>
   );
@@ -419,7 +422,7 @@ function RescheduleFixture({ match, role, grounds, onChanged, onNav = null }) {
   const save = () => {
     const body = {};
     if (postponed ? date && time : moved) body.startsAt = new Date(`${date}T${time}`).toISOString();
-    if (groundId) body.groundId = groundId;
+    if (groundId) body.groundId = groundId === "none" ? null : groundId;
     if (postponed) {
       // Back on is a new date, said whole: the day and the time.
       if (!body.startsAt) { setSaid("Give it a new date and a start time to put it back on."); return; }
@@ -446,7 +449,7 @@ function RescheduleFixture({ match, role, grounds, onChanged, onNav = null }) {
       const body = { status: "scheduled" };
       if (date && time) body.startsAt = new Date(`${date}T${time}`).toISOString();
       else if (date || time) { setSaid("Give both a date and a start time, or leave both empty to keep the start time."); setAsking(null); return; }
-      if (groundId) body.groundId = groundId;
+      if (groundId) body.groundId = groundId === "none" ? null : groundId;
       amend(body);
     };
     return (
@@ -459,8 +462,8 @@ function RescheduleFixture({ match, role, grounds, onChanged, onNav = null }) {
           <Input label="New date (optional)" value={date} onChange={setDate} type="date"/>
           <Input label="New time (optional)" value={time} onChange={setTime} type="time"/>
         </div>
-        <Select label="New venue" value={groundId} onChange={setGroundId}
-          options={[{value:"",label:"Leave as is"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
+        <Select label="New ground" value={groundId} onChange={setGroundId}
+          options={[{value:"",label:"Leave as is"}, {value:"none",label:"Not known yet"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
         {bus}
         {said&&<div role="alert" data-testid="fixture-reschedule-refused" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{said}</div>}
         {asking ? (
@@ -494,8 +497,8 @@ function RescheduleFixture({ match, role, grounds, onChanged, onNav = null }) {
         <Input label="New date" value={date} onChange={setDate} type="date"/>
         <Input label="New time" value={time} onChange={setTime} type="time"/>
       </div>
-      <Select label="New venue" value={groundId} onChange={setGroundId}
-        options={[{value:"",label:"Leave as is"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
+      <Select label="New ground" value={groundId} onChange={setGroundId}
+        options={[{value:"",label:"Leave as is"}, {value:"none",label:"Not known yet"}, ...grounds.map(g=>({value:g.id,label:g.name}))]}/>
       {bus}
       {said&&<div role="alert" data-testid="fixture-reschedule-refused" style={{fontFamily:D.body,fontSize:"12px",color:textOn(D.rose),marginBottom:"8px"}}>{said}</div>}
       {ask ? (

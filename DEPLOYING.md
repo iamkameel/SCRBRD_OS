@@ -6340,7 +6340,7 @@ In this order:
 <!-- ── db/250: a coach looks up a boy at his school ── -->
 #### A coach looks up a boy at his school (db/250)
 
-`db/250_coach_looks_up_a_boy.sql`. Not pasted yet.
+`db/250_coach_looks_up_a_boy.sql` (#612). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **Any coach at a boy's school can look him up:** his match figures as his own side's coach reads them, and where each skill
   stands with its day, on one page (Kameel, 29 Dec 2026). No note, target, injury, load, conduct or contact.
@@ -6360,7 +6360,7 @@ In this order:
 <!-- ── db/251: the safeguarding officer can stop an adult's work ── -->
 #### The safeguarding officer can stop an adult's work (db/251)
 
-`db/251_officer_stops_an_adult.sql`. The school's safeguarding officer, or the province's where the matter is held there,
+`db/251_officer_stops_an_adult.sql`. Not pasted yet. The school's safeguarding officer, or the province's where the matter is held there,
 can stop an adult working at that school, and lift it with a note (`docs/design/SAFEGUARDING_DSO.md` §5).
 
 - **From the next request on** nothing he holds at that school counts, and nothing new can be given him there. His own
@@ -6371,6 +6371,10 @@ can stop an adult working at that school, and lift it with a note (`docs/design/
 - It rewrites the functions that decide what a person may do, by one rule, and stops with a message, having changed nothing,
   if one of them does not read as it expects. A later migration that adds a function reading `role_assignment` asks
   `safeguarding_stops()` too, or gives its reason in db/99 §230, which fails otherwise.
+- **A later file that replaces one of the functions db/251 rewrites is followed by db/251 again,** in the same release.
+  A generated file that re-creates `app_can()`, `app_holds()` or `app_may_grant()` writes `decisionsNow()`
+  (`services/api/rls/generate-rls.mjs`), which carries the question; db/99 §230 and `rls.test.mjs` hold the two alike.
+- **A bus on the road:** whoever runs transport can ring its driver and mark it as in, on Logistics, for every bus.
 - Its proof is db/99 §230.
 
 In this order:

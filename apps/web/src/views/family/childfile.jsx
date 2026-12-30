@@ -35,6 +35,7 @@ import { BowlingLoad, ChildSkills, ConductRecord } from "./hesees.jsx";
 import { useTodo } from "./todo.jsx";
 import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
+import { TopScores } from "../topscores.jsx";
 import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
@@ -212,6 +213,8 @@ export function ClosedChildCard({ child, role, w, kids, onAgreed }) {
                 <SeasonTrend role={role} playerId={child.id} who={name} bare quietWhenNone
                   frame={(p) => <Card label="Innings by innings" testid={`family-closed-trend-${child.id}`} weight="quiet">{p}</Card>}/>
               )}
+              <TopScores role={role} playerId={child.id} testid={`family-closed-top-scores-${child.id}`}
+                frame={(title, body) => <Card label={title} weight="quiet">{body}</Card>}/>
             </>
           )}
           <OpenRow onClick={() => toggle("passport")} testid={`family-closed-open-passport-${child.id}`}>

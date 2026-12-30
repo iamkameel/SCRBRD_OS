@@ -21,12 +21,8 @@ group("The scorecard keeps R and B beside the name on a phone; 4s, 6s and SR ope
   ok("a missing figure reads a dash", foldedWords(f.folded, [1, 2, null]).startsWith("Fours –"));
 }
 
-group("The bowling keeps O, R and W; M and Econ open in the row");
-{
-  const f = foldColumns(BOWL_COLUMNS, KEEP.bowl, true);
-  ok("shown: O R W", keys(f.shown) === "O R W", keys(f.shown));
-  ok("folded: M Econ", keys(f.folded) === "M Econ", keys(f.folded));
-}
+group("The bowling folds nothing: overs, maidens, runs, wickets, economy (Kameel, 28 Dec 2026)");
+ok("no bowling fold is on offer, and the five are in the card's order", !("bowl" in KEEP) && keys(BOWL_COLUMNS) === "O M R W Econ", keys(BOWL_COLUMNS));
 
 group("The standings keep P, Pts and NRR; the results open in the row");
 {

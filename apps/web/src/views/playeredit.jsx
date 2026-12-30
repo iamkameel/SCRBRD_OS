@@ -7,6 +7,7 @@
  *
  *   - correcting his name          POST /api/players/:id/name (full_name only)
  *   - which side he plays for     POST /api/players/:id/team
+ *   - how he bats and what he bowls  POST /api/players/:id/style
  *   - a missing date of birth     POST /api/players/:id/date-of-birth
  *                                 (writes only where there is none)
  *   - correcting a recorded one   POST /api/players/:id/date-of-birth/correction
@@ -61,6 +62,7 @@ import { WhoToRing } from "./family/childfile.jsx";
 import { PublicNameStaff } from "./publicname.jsx";
 import { GuardianLinks } from "./guardianlink.jsx";
 import { FamilyLinks, mayFamilyLinks } from "./familylinks.jsx";
+import { HandFields } from "./handFields.jsx";
 import { LinkedByOffice } from "./parentLinks.jsx";
 import { officeHolds } from "../lib/session.js";
 import { OfficeOwnSignIn } from "./ownsignin.jsx";
@@ -140,6 +142,7 @@ export function EditProfile({ role, player, teams, onMoved, onRenamed, onLeft })
     <div data-testid="edit-profile" style={{ display: "grid", gap: "16px", marginTop: "12px", paddingTop: "12px", borderTop: `1px solid ${D.border}` }}>
       {mayManage && <EditName key={player.id} player={player} onRenamed={onRenamed}/>}
       {mayManage && <MoveSide player={player} teams={teams} onMoved={onMoved}/>}
+      {mayManage && <EditStyle key={`style-${player.id}`} player={player} onSaved={onRenamed}/>}
       {mayManage && <CaptureBirthday role={role} player={player}/>}
       {mayCorrectBirthday(role) && <CorrectBirthday player={player}/>}
       {mayCorrectBirthday(role) && <IdentityCard key={`${player.id} ${player.idGivenAt ?? ""} ${player.idSeenAt ?? ""}`} player={player}/>}
@@ -236,6 +239,32 @@ function MoveSide({ player, teams, onMoved }) {
       </select>
       <Go disabled={busy || to === player.team} onClick={move} testid="edit-side-save">Move him</Go>
       {said.text && <p role="alert" style={note(said.bad)}>{said.text}</p>}
+    </div>
+  );
+}
+
+/** How he bats and what he bowls, put right later. Only what was changed is sent. */
+function EditStyle({ player, onSaved }) {
+  const recorded = { battingStyle: player.batHand ?? "", bowlingArm: player.bowlArm ?? "", bowlingStyle: player.bowlStyle ?? "" };
+  const [kept, setKept] = useState(recorded);
+  const [v, setV] = useState(recorded);
+  const [said, setSaid] = useState({ text: "", bad: false });
+  const [busy, setBusy] = useState(false);
+  const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== kept[k]).map(([k, x]) => [k, x || null]));
+  const save = async () => {
+    setBusy(true); setSaid({ text: "", bad: false });
+    try {
+      await api(`/api/players/${player.id}/style`, { method: "POST", body: changed });
+      setKept(v); setSaid({ text: "Saved.", bad: false });
+      onSaved?.();
+    } catch (e) { setSaid({ text: words(e), bad: true }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div data-testid="edit-style">
+      <HandFields value={v} onChange={(next) => { setV(next); setSaid({ text: "", bad: false }); }} testid="edit-hand"/>
+      <Go disabled={busy || !Object.keys(changed).length} onClick={save} testid="edit-style-save">{busy ? "Saving…" : "Save batting and bowling"}</Go>
+      {said.text && <p role={said.bad ? "alert" : "status"} style={note(said.bad)}>{said.text}</p>}
     </div>
   );
 }

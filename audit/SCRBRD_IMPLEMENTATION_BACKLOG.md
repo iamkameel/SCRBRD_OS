@@ -3594,7 +3594,9 @@ keys: after the upgrade a re-offered, already-acknowledged ball reads as unsent 
   (#580, commit a9e47a10, db/221). Slices 2 to 7 are not built. **Partly done 2026-12-26:** slice 2, the log (db/231),
   and slice 3, the strips (db/234), are live (#584, commit 8cc4f677), without logging work on one strip alone; slices 4
   to 7 are not built. The driver reads the ground's name and who is on the bus, and can say he is home late (#582,
-  commit 1f7849ef, db/229).
+  commit 1f7849ef, db/229). **Partly done 2026-12-27:** work on one strip or net lane, and slice 4, the ground
+  staff's own routine, are live (#593, commit 432f2ea2, db/247). Slices 5 to 7 are not built. **2026-12-30:** a bus
+  due late the day before stays on its driver's Today past midnight (#611, commit 60449cb0).
 
 ### ~~SCRBRD-086~~ — CLOSED · Season awards need a season-scoped career read
 **Closed 2026-09-25** in `105e467` (#37): db/44 and the Awards season selector, as the build note below records. db/49 (`2534bda`, #38) later made the lifetime views one pass as well.
@@ -4055,6 +4057,8 @@ Check each against step 3c, and build what is missing:
 Names follow the Match Centre's public mode.
 
 ### SCRBRD-106 — A graphics pack: broadcast-style cards from the fold
+
+**Partly done 2026-12-27:** on the Match Centre and the ground display, cards for a batter out, a new batter and a new bowler, one table for the bowlers, how the innings was built at the break and, after the result, the summary and the side's runs by area (#594, commit f29502e0; parts of graphics 2, 3, 4 and 7). Sponsor slots, partnerships and leaderboards are not built.
 **Priority:** P2 · **Domain:** Front-end · **Type:** feature (Kameel's broadcast references, 2026-09-27)
 Each graphic is one component, drawn from the fold (partnerships, fow, phases.mjs, per-batter and per-bowler figures) and the career reads. They are used in four places:
 - the Match Centre;
@@ -4220,6 +4224,8 @@ The full list, ranked, with the clean-up plan and Kameel's decisions, is `audit/
 
 ### SCRBRD-133 — The immersive Match Centre and the ground display (2026-10-01)
 
+**Partly done 2026-12-27:** the score reacts to the ball: a batter out stays greyed until the next is named, the line under the batters answers the ball just bowled, and three cards, the innings break and the after-result screens are built (#594, commit f29502e0; `docs/design/TV_GRAPHICS.md` §7).
+
 **Decided (Kameel, 2026-10-02):** D1–D16 as the design recommends. Build G1 (the ground display, no migration) first, then G2 (par and pressure), then G3 (moving charts, moment cards, the over strip).
 
 **Built: G2, par and pressure, merged #88 (2026-10-08), with db/88.**
@@ -4324,6 +4330,10 @@ Kameel: to Fable. ADR 0003 keeps captain an attribute, so this is the same scree
 **Phase B decided (Kameel, 2026-10-14, "Approve all seven as recommended"), with #136:** PB-D1 the post, `db/96`; PB-D3 the side; PB-D4 "do not narrow" (by role); PB-D6 the list as code in packages/policy; PB-D8 the plan only, for now; PB-D9 the AI tone line out; PB-D11 the post's retention. Design: `docs/design/SCRBRD-138_phaseB.md`. Migration db/96. Built from 16 October.
 
 ### SCRBRD-140 — Sign-up with Google, and linking an account to a school (2026-10-02)
+
+**Partly done 2026-12-28:** Sign up on the front page, and one skippable "Who are you?" after it that grants nothing (#598, commit 85799959).
+
+**Partly done 2026-12-30:** whoever asked is told when they are answered, "I umpire" at sign-up (db/248), a poster for each side, a code a pupil shows a parent, and a school's switch for a parent to start a pupil's request (db/249) (#611, commit 60449cb0).
 
 **Partly done 2026-10-14:** SCRBRD-140 phase 2: the staff register and the request cooldown (db/92-93) (#140).
 
@@ -5149,6 +5159,8 @@ from where it sits on the three-phase pad.
 3. Every error says what happened and how to fix it.
 4. Loading states show the layout's shape (skeletons), not a blank screen.
 
+**Partly done 2026-12-28 (item 2):** pages with nothing on them say what is missing and who puts it there, with a button only for a person who can (#606, commit 8b525f57).
+
 ### SCRBRD-099 — Backfill handwritten scorecards into the historical record
 **Priority:** P2 · **Domain:** Scoring / history · **Type:** feature (Kameel, 2026-09-26: "a tool for
 inputting/scanning/photographing and back-dating handwritten scorecards into data that fits our model, to build a
@@ -5568,3 +5580,23 @@ Kameel decided all ten questions on 16 Dec 2026. He differed from the recommenda
 - #283 (merge commit 5a718b80, 2026-11-11): Design: role-based dashboard spec v1.1 (Kameel, 11 Nov).
 - #286 (merge commit 3b9cc820, 2026-11-11): CI uses the runner's own psql, with apt only as a retried fallback, and installs Chromium without apt when the Ubuntu mirrors can't be reached.
 - #277 (merge commit 65f52f02, 2026-11-11): The stageshow skill (Benji Taylor, MIT) in `.claude/skills`.
+
+## Merged 27–30 Dec 2026 with no backlog entry
+
+From the PR bodies; db/241 to db/249 are pasted on the demo and production (`DEPLOYING.md`). Entries these merges touch are marked partly done above; none is closed.
+
+- #588 (commit 91bafbe5): a school added from its request (db/241), the sides a school fields (db/242), and the principal as the second person with a reminder to a first-aider (db/243).
+- #589 (commit 7de47d73): the pad in three steps (shot, field, runs), and a side dragged into order.
+- #590 (commit c750753b): links and lists made in December run through the season to come (db/244), and a first-aider's screen stays on past midnight with the match (db/245).
+- #591 (commit 33d34bbc): the pad on a bad signal, and the phone's Back.
+- #592 (commit 870c6be6): the pad asks the shot, the bat and the runs apart; one over on every scoreboard (db/246).
+- #593 (commit 432f2ea2): the last ball put right on the pad (the ground routine is under SCRBRD-085).
+- #595 (commit e90d7292): the newsfeed design, decided (`docs/design/NEWSFEED.md`); not built yet.
+- #596 (commit af631828): the helps and runbooks checked against the app.
+- #597 (commit fd7cecec): four small fixes from walking SCRBRD as a new person.
+- #599 (commit 4388217b), #601 (commit 066507d8), #607 (commit 99606e54): the filled button, the pad's chosen steps and every chosen thing are lime.
+- #600 (commit 607dc197): the screens after Sign up look like the front page.
+- #602 (commit 6ac088e5), #608 (commit 19a6aa86), #610 (commit 91a1b243): pages open with a picture; one chart kit for Skills and Stats. #609 was replaced by #610 and not merged.
+- #603 (commit ab911fc6), #605 (commit 64917d54): the flip-board logo everywhere, drawn rather than a picture file.
+- #604 (commit caef59be): Kameel's standard, "premium for everybody", and the little details design.
+- #606 (commit 8b525f57): the invite page's new look, and words on empty pages.

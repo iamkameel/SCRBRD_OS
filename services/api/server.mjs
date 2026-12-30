@@ -1123,6 +1123,7 @@ const PLAYER_ROUTES = [
   // Correcting his name. Writes only player.full_name, under player_update
   // (db/09, player.profile.manage); see roster-api.mjs rename.
   [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
+  [/^\/api\/players\/([^/]+)\/style$/,          "POST", rosterAdd.style],
   // A pupil leaving the school, and coming back (db/180, ACCOUNT_LIFECYCLE
   // D7): the office's two doors, player_leave() and player_return().
   [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],

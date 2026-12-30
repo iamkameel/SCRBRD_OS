@@ -4,6 +4,7 @@ import { Btn, Card, Input, Select } from "../ui/primitives.jsx";
 import { api } from "../lib/api.js";
 import { lockedAct } from "../lib/secondStep.js";
 import { DUTY_WORDS } from "../lib/dutyWords.js";
+import { NOT_AT_PRESENT } from "../lib/workStop.js";
 
 /**
  * "Umpires and scorer" on a fixture (db/222; Kameel, 25 Dec 2026): who is
@@ -18,6 +19,7 @@ const REFUSED = {
   not_permitted: "Only the home school's director of sport or sports administrator can do this.",
   not_yourself: "You can't put yourself down. Ask the school's other appointer to do it.",
   officials_off: "Officials is switched off for the school. Turn it on in Settings, Modules.",
+  not_at_present: NOT_AT_PRESENT,
   match_over: "The match is over, so who stood in it stays as it is.",
   already_down: "Already down for this match.",
   scorer_and_umpire: "One person can't both umpire and score the same match.",
