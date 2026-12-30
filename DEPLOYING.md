@@ -6340,7 +6340,7 @@ In this order:
 <!-- ── db/250: a coach looks up a boy at his school ── -->
 #### A coach looks up a boy at his school (db/250)
 
-`db/250_coach_looks_up_a_boy.sql`. Not pasted yet.
+`db/250_coach_looks_up_a_boy.sql` (#612). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
 
 - **Any coach at a boy's school can look him up:** his match figures as his own side's coach reads them, and where each skill
   stands with its day, on one page (Kameel, 29 Dec 2026). No note, target, injury, load, conduct or contact.
