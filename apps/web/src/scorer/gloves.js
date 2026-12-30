@@ -46,7 +46,7 @@ export function spellOver(inn, bowler) {
  * What to ask as this bowler is picked, or null.
  * @param {any} inn  the folded innings, before his event
  * @param {string} bowler
- * @param {{midOver?: boolean, answered?: ReadonlySet<string>}} [o]  `answered`: spells already asked about
+ * @param {{midOver?: boolean, answered?: {has: (spell: string) => boolean}}} [o]  `answered`: spells he was said not to be back after
  * @returns {GlovesAsk | null}
  */
 export function glovesAsk(inn, bowler, { midOver = false, answered = new Set() } = {}) {

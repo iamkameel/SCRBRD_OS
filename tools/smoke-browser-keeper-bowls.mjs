@@ -9,8 +9,8 @@
  *   B  a stumping before anybody has said asks there and then; it is the new
  *      keeper's, and the wicket the bowler's.
  *   C  he bowls two overs; another bowler takes his end: "Back behind the
- *      stumps?", once. Yes, and the next stumping is his. No, and it is not
- *      asked again.
+ *      stumps?" Yes, and the next stumping is his. (Once for a spell, and
+ *      never for a No, is apps/web/test/gloves.test.mjs.)
  *   D  Undo takes the change of bowler and the gloves back together.
  *   E  what the phone sent, the server's fold, db/259's keeper_at() and both
  *      boys' career figures say the same; so do the scorecard and their pages.
@@ -245,7 +245,7 @@ try {
     const said = (await C.text()).replace(/\s+/g, " ");
     const keptSays = (await C.tid("profile-kept").first().innerText().catch(() => "")).replace(/\s+/g, " ");
     ok(`${who}'s page: one stumping, one innings kept`, /1/.test(keptSays) && /Stumping/i.test(said), keptSays || said.slice(0, 300));
-    if (SHOTS) { await C.tid("profile-kept").first().scrollIntoViewIfNeeded().catch(() => {}); await C.page.waitForTimeout(600); await C.page.screenshot({ path: join(SHOTS, `page-${id === CELE ? "first-keeper" : "took-over"}-390x844-dark.png`) }); }
+    if (SHOTS) { await C.tid("profile-kept").first().evaluate((e) => e.scrollIntoView({ block: "center" })).catch(() => {}); await C.page.waitForTimeout(600); await C.page.screenshot({ path: join(SHOTS, `page-${id === CELE ? "first-keeper" : "took-over"}-390x844-dark.png`) }); }
   }
   const C = await at(`/app/matches/${MATCH}`);
   await C.press(/^Scorecard$/); await C.page.locator('[role="tab"]', { hasText: /Scorecard/ }).first().click({ timeout: 4000 }).catch(() => {}); await C.page.waitForTimeout(900);

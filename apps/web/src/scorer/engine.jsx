@@ -2538,7 +2538,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   // 2026): the sheet the bowler was picked in asks who has the gloves, and the
   // answer goes in the book with the bowler, in one tap. No answer is an
   // answer too ("Not sure yet", or the sheet closed): the bowler goes in, and
-  // it is asked again with the next one. What was said of a spell is not asked twice.
+  // it is asked again with the next one. A No is not asked twice for the spell; a Yes taken back is.
   const spellsSaid=useRef(new Set());
   const sheetKeepers=()=>{
     const team=INT_TEAMS[inn?.bowlingTeamKey];
@@ -2549,7 +2549,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
   const glovesRows=(bowlerId)=>keeperRows({inn,squad:fieldingChoices(),bowler:bowlerId,sheet:sheetKeepers()});
   const nameHere=(id)=>[...(inn?.bowlers??[]),...fieldingChoices(),...(inn?.keepers??[])].find(p=>p.id===id)?.name??String(id);
   const pickBowler=(bowlerId,reason,replaces=null)=>{
-    const ask=glovesAsk(inn,bowlerId,{midOver:replaces??midOver,answered:spellsSaid.current});
+    const ask=glovesAsk(inn,bowlerId,{midOver:replaces??midOver,answered:{has:spell=>spellsSaid.current.has(`${curIn}:${spell}`)}});
     if(ask){setModalCtx(c=>({...c,gloves:{ask,bowlerId,reason,replaces}}));return;}
     if(replaces!=null)recordReplacement(bowlerId,replaces);else addBowler(bowlerId,reason);
     setModalCtx({});setModal(null);
@@ -2560,7 +2560,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const on=g.replaces!=null?replacementEvent(curIn,g.bowlerId,g.replaces):bowlerEvent({bowler:g.bowlerId,...(g.reason?{reason:g.reason}:{})});
     setModalCtx({});setModal(null);
     if(padLock||lawsRefusal({innings,events},{...on,innings:curIn}))return;
-    if(g.ask.kind==="back")spellsSaid.current.add(g.ask.spell);
+    if(g.ask.kind==="back"&&id==null)spellsSaid.current.add(`${curIn}:${g.ask.spell}`);
     emit(on,...(id!=null&&id!==g.bowlerId?[keeperEvent({keeper:id})]:[]));
   };
   // The bowler sheet asks the question the server asks when the event
