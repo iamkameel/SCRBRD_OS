@@ -9,6 +9,7 @@
  */
 import { LOCKED_ACT } from "./secondStep.js";
 import { ROLES } from "../design/roles.js";
+import { NOT_AT_PRESENT } from "./workStop.js";
 
 const UMPIRE_LABEL = ROLES.official.label;
 
@@ -18,6 +19,7 @@ export const DECIDE_WORDS = {
   second_step_needed: LOCKED_ACT,
   not_permitted: "You cannot answer this request.",
   // db/197: nobody grants himself a role at a school.
+  not_at_present: NOT_AT_PRESENT,
   own_request: "This is your own request. Somebody else at the school answers it.",
   // db/216: nor answers a request to be a parent of a boy he is a parent of.
   guardian_own_family: "You are family of this boy, so somebody else at the school answers this request.",

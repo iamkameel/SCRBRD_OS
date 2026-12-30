@@ -26,6 +26,7 @@
 import { kindOf } from "./matchDay.js";
 import { humanWhen } from "./format.js";
 import { saDate } from "./saTime.js";
+import { NOT_AT_PRESENT } from "./workStop.js";
 
 /** @type {readonly { value: string, label: string }[]} */
 export const VEHICLE_KINDS = Object.freeze([
@@ -302,6 +303,7 @@ export function transportWords(e) {
     kind_invalid: "Choose bus, minibus, van or car. Nothing was changed.",
     condition_invalid: "Choose one of the conditions on the list. Nothing was changed.",
     driver_not_offered: "He is not one of this school's drivers now. Reload the page and choose again. Nothing was changed.",
+    not_at_present: `${NOT_AT_PRESENT} Choose another driver. Nothing was changed.`,
     already_departed: "The bus has left, so this trip can't be changed. Nothing was changed.",
     time_invalid: "That is not a time. Nothing was changed.",
     nothing_to_change: "Nothing is different from what is booked. Nothing was changed.",

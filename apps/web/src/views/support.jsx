@@ -8,6 +8,7 @@ import { Badge, Btn, Card, EmptyState, Input, Select } from "../ui/primitives.js
 import { api, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { holdsCapability } from "../rbac/index.js";
+import { NOT_AT_PRESENT } from "../lib/workStop.js";
 
 /**
  * Support access, the platform side. SCRBRD-012, roadmap up23.
@@ -35,6 +36,7 @@ import { holdsCapability } from "../rbac/index.js";
 const REFUSAL = {
   get second_step_needed() { return lockedAct(); },
   not_permitted: "You do not hold support access. Only a platform administrator can begin or end a session.",
+  not_at_present: NOT_AT_PRESENT,
   school_unknown: "That school is not on the platform.",
   role_unknown: "Choose the role you will reach the school as.",
   role_not_supportable: "A platform role cannot be taken into a school. Support reaches a school as one of its own roles.",

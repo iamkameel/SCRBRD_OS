@@ -1138,6 +1138,9 @@ function asAssignment(r) {
            // Paused by the office (db/34): not live, but not revoked either.
            // authorize.mjs isActive() reads this beside `active`.
            suspended: r.suspended === true,
+           // The safeguarding officer stopped his work at this school (db/251), and since when. Sent to the principal,
+           // the office and himself alone; null to every other reader.
+           stoppedSince: r.work_stopped_since ?? null,
            live: true };
 }
 

@@ -54,14 +54,6 @@ export function liftRefused(code, name) {
   return `${name} is still stopped. ${why}`;
 }
 
-/** One stop the person's own session names. @typedef {{ school: string, schoolName: string, since: string }} WorkStop */
-
-/** The stops a session names, as one word: another school or another day is another word. */
-export const stopKeys = (/** @type {WorkStop[] | undefined | null} */ stops) => (stops ?? []).map((w) => `${w.school} ${w.since}`).sort().join("|");
-
-/** What a session holds, for telling one from the next. @param {any} p */
-export const heldKeys = (p) => (p?.assignments ?? []).map((/** @type {any} */ a) => a.id).sort().join("|");
-
 const FAMILY = ["guardian", "selfaccess", "player"];
 /**
  * What the stopped adult still has, in his own words: his child's page, his other schools. Empty when nothing is left.
@@ -76,3 +68,6 @@ export function leftWords(p) {
     ...[...new Set(work.map(school))].map((s) => `Your work at ${s}, as before.`),
   ];
 }
+
+/** "30 December". @param {string | null | undefined} since */
+export const sinceDay = (since) => (since ? new Date(since).toLocaleDateString("en-ZA", { day: "numeric", month: "long" }) : "");

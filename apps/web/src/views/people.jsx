@@ -8,7 +8,7 @@ import { useLive } from "../lib/live.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile, reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { humanDay } from "../lib/format.js";
-import { accountAction, disableIsOneWay, isParent, liveRoles, matchesPerson, mayActOn, mayCorrectEmail, mayIssueCode, mayRename, peopleWithRoles, schoolLabel } from "../lib/people.js";
+import { accountAction, disableIsOneWay, isParent, liveRoles, matchesPerson, mayActOn, mayCorrectEmail, mayIssueCode, mayRename, peopleWithRoles, schoolLabel, stopLines } from "../lib/people.js";
 import { PHONE_TABLE_QUERY } from "../lib/wideTable.js";
 import { useMedia } from "../ui/useMedia.js";
 import { Avatar } from "../ui/primitives.jsx";
@@ -314,6 +314,7 @@ export function PeoplePanel({ role, players, onDirectoryChanged, showAddUser = t
                 {linkedName(p) ? ` · account for ${linkedName(p)}` : ""}
                 {schoolLabel(p, people, schoolNames) ? ` · ${schoolLabel(p, people, schoolNames)}` : ""}
               </div>
+              {stopLines(p).map((x) => <div key={x} data-testid="work-stopped-since" style={{ fontFamily: D.body, fontSize: "13px", fontWeight: 700, color: D.textPrimary, marginTop: "2px" }}>{x}</div>)}
             </div>
             <ul aria-label={`Roles held by ${p.name}`} style={{ flex: "2 1 260px", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
               {p.roles.map((r) => <RoleChip key={r.key} r={r} person={p} linkedName={linkedName(p)}/>)}
