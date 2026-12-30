@@ -166,11 +166,13 @@ const scan = async (page, id) => {
   ok(`${id}: the code drawn is the address it says`, drawn === qrPath(qrMatrix(url)).d, url);
   return url;
 };
+/** The two words on a boy's own screen. */
+const hisWords = async (b) => (await tid(b.page, "pupil-words-two").innerText().catch(() => "")).replace(/\s+/g, " ").trim();
 const pathOf = (url) => { const u = new URL(url); return u.pathname + u.search; };
-/** 390 in the dark, 320 in the light, and the floors on both. */
+/** 390 in the dark and the light, 320 in the light, and the floors on each. */
 async function look(h, region, name) {
   const was = h.page.viewportSize();
-  for (const [tag, size, scheme] of [["390-dark", PHONE, "dark"], ["320-light", SMALL, "light"]]) {
+  for (const [tag, size, scheme] of [["390-dark", PHONE, "dark"], ["390-light", PHONE, "light"], ["320-light", SMALL, "light"]]) {
     await h.page.setViewportSize(size); await h.page.emulateMedia({ colorScheme: scheme }); await h.page.waitForTimeout(350);
     const f = await floors(h.page, region);
     ok(`${name}, ${tag}: 12px, 44px, no sideways scroll`, !f.small.length && !f.tiny.length && !f.wide, [...f.small, ...f.tiny, f.wide ? "sideways" : ""].join(" | "));
@@ -268,14 +270,16 @@ try {
     ok(`${tag}: he signs in`, await click(b.page, "join-link-google") && await wait(b.page, "join-kind-said"), await text(b.page));
     ok(`${tag}: the form is first, and knows the side and that he is a pupil`, /U14D/.test(await tid(b.page, "join-invite").innerText()) && /pupil/i.test(await tid(b.page, "join-kind-said").innerText()) && (await tid(b.page, "join-form-pupil").count()) === 1);
     await click(b.page, "join-pupil-minor");
-    ok(`${tag}: he is shown no list to pick from`, (await b.page.locator('[data-testid="join-pupil-under18"] select').count()) === 0 && !/Posterboy/.test(await text(b.page)));
+    ok(`${tag}: his year is a list, with his side chosen, and he is shown no list of boys`, (await b.page.locator('[data-testid="join-pupil-under18"] select').count()) === 1 && (await tid(b.page, "join-pupil-year").inputValue()) === SIDE && !/Posterboy/.test(await text(b.page)));
     if (tag === "listed") await look(b, '[data-testid="join-school"]', "2-boy-form");
     await tid(b.page, "join-pupil-name").fill(name);
     await tid(b.page, "join-pupil-born").fill(boy.born);
     const asked = b.requests.length;
     ok(`${tag}: he sends it`, await click(b.page, "join-pupil-send") && await wait(b.page, "pupil-thanks"), await text(b.page));
     await b.page.waitForTimeout(600);
-    thanks.push(await text(b.page));
+    const two = await hisWords(b);
+    ok(`${tag}: his two words are on his thanks, big enough to hold up`, /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(two) && await tid(b.page, "pupil-words-two").evaluate((el) => parseFloat(getComputedStyle(el).fontSize)) >= 32, two);
+    thanks.push((await text(b.page)).replace(/\s+/g, " ").replace(two, "TWO WORDS"));
     ok(`${tag}: nothing was read for his thanks but his own answer`, b.requests.slice(asked).join() === "POST /api/pupil/claim", b.requests.slice(asked).join());
     ok(`${tag}: his request is the school's, through the poster's link`, (await claimOf(tag))?.typed_name === name && !!(await claimOf(tag))?.invite_id, JSON.stringify(await claimOf(tag)));
     if (tag === "listed") await look(b, '[data-testid="pupil-thanks"]', "2-boy-thanks");
@@ -285,7 +289,8 @@ try {
     ok(`${tag}: ...nor has the screen`, !words.includes(name) && !words.includes(mail(tag)) && !words.includes(boy.born) && /Hilton College/.test(words), words);
     if (tag === "listed") { PARENT = url; await look(b, '[data-testid="parent-code"]', "2-boy-code"); }
     await click(b.page, "parent-code-done"); await click(b.page, "pupil-thanks-done");
-    ok(`${tag}: his own page has it too, for later`, await wait(b.page, "pupil-basic") && await click(b.page, "pupil-show-parent") && (await tid(b.page, "parent-code-qr").getAttribute("data-url")) === url);
+    ok(`${tag}: the same two are on his own page`, await wait(b.page, "pupil-words") && (await hisWords(b)) === two);
+    ok(`${tag}: his own page has the code too, for later`, await wait(b.page, "pupil-basic") && await click(b.page, "pupil-show-parent") && (await tid(b.page, "parent-code-qr").getAttribute("data-url")) === url);
     if (tag === "listed") { await click(b.page, "parent-code-done"); await look(b, '[data-testid="pupil-basic"]', "2-boy-page"); }
     ok(`${tag}: no page errors`, b.errors.length === 0, b.errors.join(" | "));
     if (tag === "listed") await b.ctx.close(); else thanks.later = b;
@@ -323,6 +328,9 @@ try {
     // His mother is on SCRBRD already, for three of them: linked, and the terms agreed.
     const [ma] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Mother', 'guardian') returning id`, [HIL, mail("mother")]);
     const [ra] = await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 30) returning id`, [ma.id, HIL]);
+    const [pa] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Father', 'guardian') returning id`, [HIL, mail("father")]);
+    const [rp] = await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 30) returning id`, [pa.id, HIL]);
+    await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [rp.id, ids.a, office]);
     for (const k of ["a", "b", "d"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [ra.id, ids[k], office]);
 
     /** He scans, signs in and says who he is; his phone is left on his own page. */
@@ -331,7 +339,8 @@ try {
       await wait(b.page, "join-link-google"); b.next = google(`boy-${k}`, "Walk Pupil"); await click(b.page, "join-link-google"); await wait(b.page, "join-kind-said"); await click(b.page, "join-pupil-minor");
       await tid(b.page, "join-pupil-name").fill(PASS[k]); if (date) await tid(b.page, "join-pupil-born").fill(date);
       ok(`${PASS[k]} asks`, await click(b.page, "join-pupil-send") && await wait(b.page, "pupil-thanks"), await text(b.page));
-      await click(b.page, "pupil-thanks-done"); await wait(b.page, "pupil-basic");
+      await click(b.page, "pupil-thanks-done"); await wait(b.page, "pupil-words");
+      b.words = await hisWords(b);
       b.id = (await q(`select c.id from pupil_claim c join app_user u on u.id = c.user_id where u.email = $1`, [mail(`boy-${k}`)]))[0]?.id;
       return b;
     };
@@ -347,8 +356,17 @@ try {
     const list = await tid(c.page, "boys-to-confirm").innerText();
     ok("he reads the names they typed, and no birthday or address", Object.values(PASS).filter((n) => n !== PASS.d).every((n) => list.includes(n)) && !/@|\d{4}-\d{2}|20\d\d/.test(list), list);
     ok("he is offered no poster to make", (await tid(c.page, "poster-make").count()) === 0 && (await tid(c.page, "poster-card").count()) === 1);
+    ok("nor any boy's two words, and he is asked for them", ![A, B, C, E].some((h) => list.toLowerCase().includes(h.words.toLowerCase())) && /What does his phone say\?/.test(list), list);
     await look(c, '[data-testid="squad-invite"]', "4-coach-list");
-    const confirm = async (h, k) => { await c.page.selectOption(`[data-testid="boy-pick-${h.id}"]`, ids[k]); await click(c.page, `boy-confirm-${h.id}`); await tid(c.page, `boy-to-confirm-${h.id}`).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    // What one phone says is no use for another; the first two letters bring the word up to tap.
+    await tid(c.page, `boy-words-${A.id}`).fill(B.words); await c.page.selectOption(`[data-testid="boy-pick-${A.id}"]`, ids.a); await click(c.page, `boy-confirm-${A.id}`);
+    ok("another boy's words are refused, with two goes left, and he stays on the list", await c.page.locator(`[data-testid="boy-to-confirm-${A.id}"] [role="alert"]`).filter({ hasText: "2 more tries" }).waitFor({ timeout: 8000 }).then(() => true, () => false), await tid(c.page, `boy-to-confirm-${A.id}`).innerText());
+    {
+      const [one, two] = A.words.toLowerCase().split(" "), box = tid(c.page, `boy-words-${A.id}`);
+      for (const w of [one, two]) { let k = 1; do { const was = (await box.inputValue()).replace(/[A-Za-z]*$/, ""); await box.fill(was + w.slice(0, k)); await c.page.waitForTimeout(60); k++; } while (k < w.length && !(await tid(c.page, `boy-words-${A.id}-${w}`).count())); await tid(c.page, `boy-words-${A.id}-${w}`).click(); }
+      ok("a letter or two, and a tap, for each word", (await box.inputValue()) === A.words && await tid(c.page, `boy-confirm-${A.id}`).isEnabled(), await box.inputValue());
+    }
+    const confirm = async (h, k) => { await tid(c.page, `boy-words-${h.id}`).fill(h.words); await c.page.selectOption(`[data-testid="boy-pick-${h.id}"]`, ids[k]); await click(c.page, `boy-confirm-${h.id}`); await tid(c.page, `boy-to-confirm-${h.id}`).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
       return (await tid(c.page, "boy-confirm-said").filter({ hasText: PASS[k] }).innerText().catch(() => "")).replace(`${PASS[k]}: `, ""); };
 
     // The school's yes first, then hers.
@@ -358,7 +376,8 @@ try {
     await look(c, '[data-testid="boys-to-confirm"]', "4-coach-said");
     ok("...and he has had his one go at each", (await tid(c.page, `boy-to-confirm-${C.id}`).count()) === 0 && (await tid(c.page, `boy-to-confirm-${E.id}`).count()) === 0 && (await tid(c.page, `boy-to-confirm-${B.id}`).count()) === 1);
     ok("the first boy's phone says so by itself, and is still not open", await state(A, "recognised"), await text(A.page));
-    ok("...and the other two read what every waiting boy reads", await state(C, "with_office") && (await tid(C.page, "pupil-state").innerText()).replace(PASS.c, "") === (await tid(E.page, "pupil-state").innerText()).replace(PASS.e, ""), `${await tid(C.page, "pupil-state").innerText()} // ${await tid(E.page, "pupil-state").innerText()}`);
+    const plain = async (h, name) => (await tid(h.page, "pupil-state").innerText()).replace(/\s+/g, " ").replace(name, "").replace(h.words, "");
+    ok("...and the other two read what every waiting boy reads", await state(C, "with_office") && (await plain(C, PASS.c)) === (await plain(E, PASS.e)), `${await tid(C.page, "pupil-state").innerText()} // ${await tid(E.page, "pupil-state").innerText()}`);
     await look(A, '[data-testid="pupil-basic"]', "4-boy-known");
 
     const m = await open("/", phone);
@@ -366,12 +385,18 @@ try {
     const ask = m.page.locator('[data-testid="signin-ask"]');
     const asked = await ask.allInnerTexts();
     ok("she is asked about her own two, and nobody else's", asked.length === 2 && asked.some((t) => t.includes(`Somebody signed in as ${PASS.a} at Hilton College`) && t.includes("Is this him?")) && asked.some((t) => t.includes(PASS.b)) && !/Charlie|Echo|Delta|Posterboy/.test(asked.join()), asked.join(" // "));
+    ok("nor is either phone's word on hers", ![A, B].some((h) => asked.join().toLowerCase().includes(h.words.toLowerCase())) && asked.every((t) => /What does his phone say\?/.test(t)));
     await look(m, '[data-testid="family-home"]', "4-mother-asked");
+    const says = async (name, words) => { const card = ask.filter({ hasText: name }); await card.getByTestId("signin-ask-two").fill(words); await card.getByTestId("signin-ask-yes").click(); };
+    ok("with no words there is no yes to press", await ask.filter({ hasText: PASS.a }).getByTestId("signin-ask-yes").isDisabled());
+    await says(PASS.a, B.words);
+    ok("the wrong two are refused, and nothing opens", await wait(m.page, "signin-ask-problem") && /isn't what his phone says.*2 more tries/.test(await tid(m.page, "signin-ask-problem").innerText()) && (await tid(A.page, "pupil-basic").count()) === 1, await text(m.page));
+    await look(m, '[data-testid="family-home"]', "4-mother-wrong");
     const before = signedIn(A);
     // He is writing to the safeguarding officers when the second yes comes: his words are never taken from under him.
     ok("he opens the form to raise a concern", await click(A.page, "pupil-raise") && await wait(A.page, "sg-account"));
     await tid(A.page, "sg-account").fill("Walk words, half written");
-    ok("she says yes, and reads that it is open", await ask.filter({ hasText: PASS.a }).getByTestId("signin-ask-yes").click().then(() => wait(m.page, "signin-ask-done")) && /own page is open on his phone/.test(await tid(m.page, "signin-ask-said").innerText()), await text(m.page));
+    ok("she says yes, and reads that it is open", await says(PASS.a, A.words).then(() => wait(m.page, "signin-ask-done")) && /own page is open on his phone/.test(await tid(m.page, "signin-ask-said").innerText()), await text(m.page));
     await A.page.waitForTimeout(24000);
     ok("what he is writing is still there", (await tid(A.page, "sg-account").inputValue().catch(() => "gone")) === "Walk words, half written");
     await A.page.getByRole("button", { name: "Cancel" }).click(); await wait(A.page, "pupil-basic");
@@ -381,7 +406,7 @@ try {
     await look(A, "body", "4-boy-in");
 
     // Hers first, then the school's.
-    ok("of the other she says yes first, and is told the school is still to come", await ask.filter({ hasText: PASS.b }).getByTestId("signin-ask-yes").click().then(() => wait(m.page, "signin-ask-waits")) && /opens once the school has said yes too/.test(await tid(m.page, "signin-ask-waits").innerText()), await text(m.page));
+    ok("of the other she says yes first, and is told the school is still to come", await says(PASS.b, B.words).then(() => wait(m.page, "signin-ask-waits")) && /opens once the school has said yes too/.test(await tid(m.page, "signin-ask-waits").innerText()), await text(m.page));
     await look(m, '[data-testid="family-home"]', "4-mother-waits");
     ok("...and it has not opened him", (await tid(B.page, "pupil-basic").count()) === 1);
     ok("his coach confirms him", (await confirm(B, "b")) === "Confirmed. His own page opens when his parent says yes too.");
@@ -395,7 +420,29 @@ try {
     await look(m, '[data-testid="signin-ask"]', "4-mother-not-him");
     ok("...and ends it", await click(m.page, "signin-ask-no-yes") && await wait(m.page, "signin-ask-done") && /turned away/.test(await tid(m.page, "signin-ask-said").innerText()) && (await tid(m.page, "signin-ask").count()) === 0, await text(m.page));
     ok("that phone reads that the school has answered, and not who said it", await state(Dd, "declined") && !/parent said|mother/i.test(await tid(Dd.page, "pupil-state").innerText()), await text(Dd.page));
-    const all = [A, B, C, Dd, E, c, m];
+    // His father said nothing, and reads which account it opened for. He shuts it.
+    const f = await open("/", phone);
+    ok("his father signs in, and is told his page opened, and for which account", await devSignIn(f, mail("father")) && await wait(f.page, "signin-opened") && /Alpha's own page opened on/.test(await tid(f.page, "signin-opened").innerText())
+      && /for the account w\.\.\.@example\.invalid/.test(await tid(f.page, "signin-opened").innerText()) && !(await text(f.page)).includes(mail("boy-a")), await text(f.page));
+    await look(f, '[data-testid="family-home"]', "4-father-opened");
+    const told = (await q(`select title, body from notification where recipient_id = $1 order by published_at desc limit 1`, [pa.id]))[0];
+    ok("his notice names no child", told?.title === "Your child's own page has opened" && !/Alpha|Walk/.test(told.body), JSON.stringify(told));
+    ok("\"Not him\" is asked once more", await click(f.page, "signin-opened-no") && /shuts Walk Alpha's page|shuts Alpha's page/.test(await tid(f.page, "signin-opened").innerText()), await tid(f.page, "signin-opened").innerText());
+    await look(f, '[data-testid="signin-opened"]', "4-father-not-him");
+    ok("...and it is shut at once", await click(f.page, "signin-opened-no-yes") && await wait(f.page, "signin-ask-done") && /no longer opens/.test(await tid(f.page, "signin-ask-said").innerText())
+      && (await q(`select count(*)::int n from role_assignment a join app_user u on u.id = a.person_id where u.email = $1 and a.active`, [mail("boy-a")]))[0].n === 0, await text(f.page));
+    // A teacher the office linked as a parent by hand: the safeguarding officer says yes too, on Today.
+    const [te] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Teacher', 'coach') returning id`, [HIL, mail("teacher")]);
+    await q(`insert into role_assignment (person_id, role, school_id, team_code, valid_from) values ($1, 'assistantcoach', $2, 'U15A', sa_today() - 30)`, [te.id, HIL]);
+    const put = await call("/api/users", { method: "POST", token: await login(OFFICE), body: { userId: te.id, name: "Walk Teacher", role: "guardian", schoolId: HIL, playerId: ids.e } });
+    ok("the office links a teacher as a parent, and is told it waits", put.status === 200 && put.body?.waits === true, JSON.stringify(put));
+    const d = await open("/", phone);
+    ok("the safeguarding officer is asked, on Today", await devSignIn(d, "dso@example.invalid") && await wait(d.page, "ask-open-link_second", 15000) && await click(d.page, "ask-open-link_second") && await wait(d.page, "second-person-row"), await text(d.page));
+    const mine = d.page.locator('[data-testid="second-person-row"]').filter({ hasText: "Walk Teacher" });
+    ok("...by name, with the boy, who linked them and what they do here", /Is Walk Teacher a parent of Walk Echo\?/.test(await mine.innerText()) && /Assistant Coach/.test(await mine.innerText()) && !(await mine.innerText()).includes(mail("teacher")), await mine.innerText());
+    await look(d, '[data-testid="asks-mine"]', "4-second-person");
+    ok("...and says yes", await mine.getByTestId("second-person-yes").click().then(() => wait(d.page, "second-person-said")) && (await q(`select g.verification_state s from assignment_subject g join role_assignment a on a.id = g.assignment_id where a.person_id = $1 and a.role = 'guardian'`, [te.id]))[0]?.s === "verified", await text(d.page));
+    const all = [A, B, C, Dd, E, c, m, f, d];
     ok("no page errors", all.every((h) => !h.errors.length), all.flatMap((h) => h.errors).join(" | "));
     for (const h of all) await h.ctx.close();
   }

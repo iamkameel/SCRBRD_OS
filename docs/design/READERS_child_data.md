@@ -629,10 +629,21 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
   (n...@gmail.com) in the notice.
 
 - **Sign-up day · Kameel: "his coach too once the birth-date check is built".** (db/252). The coach of the side a boy came
-  through reads the name and the year or side the boy typed, for as long as his request waits and the coach has not had his one
-  go at it. Never the address, the date of birth, or whether or why anything matched: whatever does not match reads the same
-  sentence. A parent linked to the one record it matches, whose terms are agreed, reads the same typed name, the day it was sent,
-  and whether the school has said yes. The office is told of each boy a coach confirms.
+  through on its poster's day reads the name and the year or side the boy typed, for as long as his request waits and the coach
+  has not used his goes at it. This screen gives him no address, no date of birth, and not whether or why anything matched:
+  whatever does not match reads the same sentence. A date of birth is not news to him, though: a coach already reads the full
+  name and the date of birth of every boy at his school (`player.age.read`, and A2 above), on Squad and on a profile. The boy's
+  two words are read on the boy's own page alone; whoever says yes types them, and neither the words nor what was typed is on any
+  other screen, in a notice or in a log. Every go is kept, with who and whether it was right, and three misses in a day tell the
+  office, naming the coach and no boy.
+  A parent linked to the one record it matches, whose terms are agreed, reads the same typed name, the day it was sent, and
+  whether the school has said yes. When his page opens, every such parent reads the account it opened for, masked, for 30 days.
+  The office is told of each boy a coach confirms.
+- **A parent who works at the school · Kameel, 30 Dec 2026: "Yes, a second person".** (db/252). A link made by hand for an adult
+  who holds, or held this season, a staff or volunteer role at the boy's school gives him nothing to read until the safeguarding
+  officer, or the principal where there is none or she made it, has confirmed it. Whoever confirms reads the boy's name and side,
+  the adult's name, what he does at the school, his address, masked, and who made the link. An officer who suspends an adult
+  reads the parent links he holds that somebody made by hand.
 
 ---
 

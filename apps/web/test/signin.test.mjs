@@ -301,9 +301,9 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
     // Q3 (db/173): before her yes, what the recognised account typed and the day.
     ok("Q3: the account's name, year and the day it was recognised",
        accountWords({ typedName: "R Pillay", typedYear: "Grade 10", recognisedOn: "2026-11-03" })
-         === "Your yes opens the account the school office recognised as him on 3 November 2026. It gave the name \u201cR Pillay\u201d, Grade 10. If that is not him, ask the school office before you say yes.");
+         === "The school recognised an account as him on 3 November 2026. It gave the name \u201cR Pillay\u201d, Grade 10. To say yes to it, use the card at the top of Family: it asks for the two words on his phone.");
     ok("Q3: no year typed, none said", !/,\s*\./.test(accountWords({ typedName: "R Pillay", typedYear: null, recognisedOn: "2026-11-03" }) ?? "")
-       && /the name \u201cR Pillay\u201d\. If/.test(accountWords({ typedName: "R Pillay", typedYear: null, recognisedOn: "2026-11-03" }) ?? ""));
+       && /the name \u201cR Pillay\u201d\. To say yes/.test(accountWords({ typedName: "R Pillay", typedYear: null, recognisedOn: "2026-11-03" }) ?? ""));
     ok("Q3: no account, no line", accountWords(null) === null && accountWords({ typedName: "", typedYear: null, recognisedOn: null }) === null);
     ok("own sign-in, closed: he sees what the public sees", /cannot sign in to his own page/.test(ownSigninWords(base, "Sipho")) && /public sees/.test(ownSigninWords(base, "Sipho")));
     ok("...hers: allowed by you, with the day, and she can stop it",

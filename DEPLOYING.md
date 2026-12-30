@@ -6386,18 +6386,25 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
-<!-- ── db/252: the poster's own link, one request, and the coach's yes ── -->
-#### Sign-up day: the poster's own link, one request, and the coach's yes (db/252)
+<!-- ── db/252: the poster's own link, his two words, and who says yes ── -->
+#### Sign-up day: the poster's own link, his two words, and who says yes (db/252)
 
 `db/252_sign_up_day.sql`. The office makes a poster for a side and a day. It has its own link, which opens on that day and
 ends by itself that night; the side's own link is untouched. A pupil's request keeps which one record on the school's list
-his name and date of birth both match, and never the date. The parents linked to that record are asked whether it is him,
-and a parent's yes and the school's yes open his page in either order. The side's coach may confirm him, once, only where
-the record he picks is the one that matches. Somebody asking for a school to be added is asked about daily, of the owner.
+his name and date of birth both match, and never the date. Each request has two plain words that only his own page shows, and
+a parent, the side's coach or the office gives them to say yes. A parent's yes and the school's yes to the same request open
+his page in either order; one given in advance opens nothing by itself. Every linked parent is told when it opens, and may shut
+it for 30 days. A parent who works at the school, linked by hand, waits for the safeguarding officer or the principal. Somebody
+asking for a school to be added is asked about daily, of the owner.
 
-- **Needs:** db/251. Paste it **before** the API that calls it.
+- **Needs:** db/251. Paste it **before** the API that calls it. Between the two, the office's Recognise and a parent's yes
+  answer that they need the two words, and nothing opens: paste and deploy together, with no sign-up day running.
+- **What is waiting when it is pasted:** each request gets two words, and the parent and the school are asked by them. A yes
+  given before stays on record as expected, and is asked for again. A page already open stays open. A year typed freely becomes
+  one of the list, or is left off.
 - **Safe to paste twice.** It stops, changing nothing, if a body it edits is not the one it was written against.
-- **Changes no capability, role or policy.** Its proof is db/99 §231.
+- **Adds two closed tables** (`pupil_claim_go`, `pupil_claim_wait`: no policy, no privilege) **and changes no capability, role
+  or policy.** Its proof is db/99 §231.
 <!-- ── end db/252 ── -->
 
 ### 5 · Cloud Run, the first time

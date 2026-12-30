@@ -102,5 +102,19 @@ ok("the office is offered every side's of its school, and none of another's", ho
 const { stateWords } = await import("../src/lib/pupilClaim.js");
 ok("both have said yes: he is told the school is next, and an unrecognised asker reads nothing of a parent", /The school is next/.test(stateWords({ state: "school_next", schoolName: "X" }).title) && !/parent/i.test(JSON.stringify(stateWords({ state: "with_office", schoolName: "X" }))));
 
+group("his two words (db/252)");
+const { WORDS, bothWords, couldBe, missWords, pickWord } = await import("../src/lib/twoWords.js");
+{
+  const sql = readFileSync(new URL("../../../db/252_sign_up_day.sql", import.meta.url), "utf8");
+  const held = [...(/FUNCTION pupil_words\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]/.exec(sql)?.[1] ?? "").matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  ok("the list a phone offers is the database's, word for word", held.length >= 60 && JSON.stringify(held) === JSON.stringify(WORDS), `${held.length} ${WORDS.length}`);
+  ok("no word is twice there, or starts another", new Set(WORDS).size === WORDS.length && !WORDS.some((a) => WORDS.some((b) => a !== b && b.startsWith(a))));
+  ok("both are taken in either order and however they are typed", bothWords(" River -  TIGER ") === "river tiger" && bothWords("river") === null && bothWords("river river") === null && bothWords("river tigress") === null && bothWords("") === null);
+  ok("two letters offer a few to tap, and what is tapped goes in", couldBe("ri").join() === "river" && pickWord("ri", "river") === "River " && pickWord("River ti", "tiger") === "River Tiger" && couldBe("River ").length === 0 && couldBe("").length === 0);
+  ok("a miss says what is left, and the third whose it is", /One more try/.test(missWords({ reason: "words_wrong", tries: 1 })) && /school office/.test(missWords({ reason: "words_used_up", tries: 0 })) && missWords({ reason: "office_answers" }) === null);
+  const { yearChoices } = await import("../src/lib/pupilClaim.js");
+  ok("his year is one of a list, his side first where the poster has one", yearChoices("U14A")[0] === "U14A" && yearChoices(null).length === 12 && yearChoices(null)[9] === "Grade 10");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

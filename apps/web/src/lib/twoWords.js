@@ -12,7 +12,7 @@ export const WORDS = Object.freeze(["airport", "anchor", "apple", "arrow", "bask
   "whistle", "window", "yellow", "zebra"]);
 
 const parts = (/** @type {string} */ typed) => String(typed ?? "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
-export const shown = (/** @type {string} */ w) => w.charAt(0).toUpperCase() + w.slice(1);
+export const capital = (/** @type {string} */ w) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** Both words, once two of the list are there; else null. @param {string} typed */
 export function bothWords(typed) {
@@ -29,7 +29,7 @@ export function couldBe(typed) {
 }
 
 /** The field once one of them is tapped. @param {string} typed @param {string} word */
-export const picked = (typed, word) => [...parts(typed).slice(0, -1), word].map(shown).join(" ") + (parts(typed).length < 2 ? " " : "");
+export const pickWord = (typed, word) => [...parts(typed).slice(0, -1), word].map(capital).join(" ") + (parts(typed).length < 2 ? " " : "");
 
 /** What a miss says, to whoever gave the words. @param {{ reason?: string, tries?: number | null }} r @param {"parent" | "office"} who */
 export function missWords(r, who = "parent") {

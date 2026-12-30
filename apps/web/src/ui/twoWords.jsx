@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { T } from "../design/tokens.js";
-import { couldBe, picked, shown } from "../lib/twoWords.js";
+import { couldBe, pickWord, capital } from "../lib/twoWords.js";
 
 // ══════════════════════════════════════════════════════
 //  THE TWO WORDS ON HIS PHONE  (db/252; lib/twoWords.js)
@@ -27,9 +27,9 @@ export function TwoWords({ value, onChange, onEnter, label = "What does his phon
       {could.length > 0 && !disabled && (
         <div role="group" aria-label="Words it could be" data-testid={`${testid}-could`} style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
           {could.map((w) => (
-            <button key={w} type="button" className="pressBtn os-state" data-testid={`${testid}-${w}`} onClick={() => { onChange(picked(value, w)); document.getElementById(id)?.focus(); }}
+            <button key={w} type="button" className="pressBtn os-state" data-testid={`${testid}-${w}`} onClick={() => { onChange(pickWord(value, w)); document.getElementById(id)?.focus(); }}
               style={{ minHeight: "44px", padding: `0 ${T.space.md}`, borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: T.surface.raised,
-                color: T.content.primary, ...T.role.control, fontSize: "16px", cursor: "pointer" }}>{shown(w)}</button>
+                color: T.content.primary, ...T.role.control, fontSize: "16px", cursor: "pointer" }}>{capital(w)}</button>
           ))}
         </div>
       )}
@@ -39,7 +39,7 @@ export function TwoWords({ value, onChange, onEnter, label = "What does his phon
 
 /** His own page's. @param {{ words: string }} p */
 export function ShowWords({ words }) {
-  const two = words.split(" ").map(shown);
+  const two = words.split(" ").map(capital);
   return (
     <div data-testid="pupil-words" style={{ margin: "14px 0 4px", padding: "18px 16px", borderRadius: "16px", background: T.light.action, color: T.light.actionInk, display: "grid", gap: "6px" }}>
       <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "15px", lineHeight: 1.4, fontWeight: 600 }}>Show this to your mum or dad and to your coach</div>

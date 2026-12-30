@@ -352,6 +352,8 @@ try {
     ok("...and the office is told recognising opens nothing", /opens nothing/.test(await tid(o.page, "pupil-claims").innerText()));
     await row.locator('[data-testid="pupil-claim-search"]').fill("Rosterboy");
     await row.locator('[data-testid="pupil-claim-pick"]').selectOption(BOY);
+    ok("with no words of his, there is nothing to press", await row.locator('[data-testid="pupil-claim-recognise"]').isDisabled());
+    await row.locator('[data-testid="pupil-claim-here"]').check();
     await row.locator('[data-testid="pupil-claim-recognise"]').click();
     await o.page.waitForSelector('[data-testid="pupil-claims-done"]', { timeout: 6000 }).catch(() => {});
     ok("recognised, in words", /Recognised Sipho Walker\. Nothing about him is opened by it\./.test(await tid(o.page, "pupil-claims-done").innerText().catch(() => "")));
