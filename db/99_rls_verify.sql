@@ -36505,9 +36505,11 @@ BEGIN
     -- counts, and no write. §209 (ground), (driver), (list) and (pad).
     -- first_aid_send (db/239): writes the word on a notice about a first-aider that names no boy; it asks nothing, and is
     -- the owner's own to call.
+    -- safeguarding_suspend (db/251): writes the word on the one notice to the man it stops, naming no child. Who may call
+    -- it is safeguarding_manager()'s, whose capability no credential holds: under pad scope there is no such concern.
     PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,first_aid_send,fixture_ground_name,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
                              || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,'
-                             || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
+                             || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,safeguarding_suspend,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,trip_driver_name,trip_fixture_driver_only,trip_manifest_state',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
 

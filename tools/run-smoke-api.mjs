@@ -339,6 +339,9 @@ const WALKS = [
   // reference; the DSO, and nobody else, reads it — and the log says so to
   // nobody else either.
   "safeguarding",
+  // The officer stops an adult (db/251): the scorer mid-match, the coach, the driver and a teacher with a child there, each
+  // on the phone already signed in; what everybody else sees of it, which is nothing; and everything back when it is lifted.
+  "dso-stop",
   // How a boy is out, and how a bowler takes wickets, by method rather than
   // as a single count.
   "dismissals",
