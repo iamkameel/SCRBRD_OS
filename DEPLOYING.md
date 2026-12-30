@@ -6352,6 +6352,9 @@ can stop an adult working at that school, and lift it with a note (`docs/design/
   if one of them does not read as it expects. A later migration that adds a function reading `role_assignment` asks
   `safeguarding_stops()` too, or gives its reason in db/99 §230, which fails otherwise.
 - **A later file that replaces one of the functions db/251 rewrites is followed by db/251 again,** in the same release.
+  A generated file that re-creates `app_can()`, `app_holds()` or `app_may_grant()` writes `decisionsNow()`
+  (`services/api/rls/generate-rls.mjs`), which carries the question; db/99 §230 and `rls.test.mjs` hold the two alike.
+- **A bus on the road:** whoever runs transport can ring its driver and mark it as in, on Logistics, for every bus.
 - Its proof is db/99 §230.
 
 In this order:

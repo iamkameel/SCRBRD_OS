@@ -4866,6 +4866,8 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   hurt_off: ["off_at"], hurt_off_past: ["off_at"],
   emergency_contacts: ["phone", "phone_alt", "email"],
   trip_contacts:      ["phone", "phone_alt", "email"],
+  // db/251: a driver's own number, to whoever runs transport, while his bus is on the road.
+  trips:              ["driver_phone"],
   // A certificate's own number is enough to impersonate its holder at the
   // next school that asks for it. Logged like a phone number is.
   clearance_register: ["reference"],

@@ -190,6 +190,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION trip_driver_phone(p_trip uuid) RETURNS text AS $$
   SELECT trip_driver_number(t.id) FROM trip t WHERE t.id = p_trip AND t.departed_at IS NOT NULL AND t.arrived_at IS NULL AND t.cancelled_at IS NULL
      AND app_user_id() IS NOT NULL AND t.driver_id IS DISTINCT FROM app_user_id() AND NOT app_pad_scoped()
+     AND app_support_access_id(t.school_id) IS NULL AND NOT app_is_platform_wide()   -- the school's own people
      AND app_can('transport.manage', t.school_id, match_team(t.match_id), NULL, t.match_id)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -683,6 +684,8 @@ BEGIN
   UPDATE safeguarding_suspension x SET lifted_at = now(), lifted_by = v_me, lift_note = v_note WHERE x.id = z.id;
   -- His one notice is over with it.
   UPDATE notification n SET expires_at = now() WHERE n.id = z.notice_id;
+  -- First-aider again where he can be: were he to go once more, those who keep the list are told once more.
+  UPDATE match_first_aider l SET gone_told_at = NULL WHERE l.person_id = z.person_id AND l.taken_off_at IS NULL AND l.gone_told_at IS NOT NULL AND first_aider_stands(l.id);
   INSERT INTO safeguarding_concern_note (concern_id, tenant_id, kind, body, written_by)
   SELECT c.id, c.tenant_id, 'suspension_lifted', (SELECT u.name FROM app_user u WHERE u.id = z.person_id) || '. ' || v_note, v_me
     FROM safeguarding_concern c WHERE c.id = z.concern_id;

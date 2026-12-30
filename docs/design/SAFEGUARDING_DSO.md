@@ -867,6 +867,9 @@ receipt and the reporter's references, plus the inbox and a concern's page for a
   - He can't be put on a match his school plays in, at either end. The other school is told only that he can't be put on it.
   - A pupil of eighteen or over who also works with children there is stopped in that work and plays on. Under eighteen, never.
   - SCRBRD's own staff are shut out of that school too. The owner alone can't be stopped by a school; the card says so and whom to phone.
+  - A bus he has left with keeps his name and his number, to whoever runs transport and to nobody else, until it is marked
+    in; transport can mark it. He is told he is suspended only then, or when its return time passes; the stop doesn't wait.
+    The number is the one the school holds on its staff list, and is shown for every bus on the road, stopped or not.
   - Nothing new of any role, nor a link to a child, is made for him while it stands. An officer appointed since can't lift it.
 - **`safeguarding.suspend` ships with the role** as this section lists, and is asked by db/251 (§5), which stops an adult
   and lifts it. Where the code has the last word on §5: the roles only about a child of his own or about himself

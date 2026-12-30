@@ -78264,6 +78264,7 @@ $m130$;
     PERFORM _v212_in('dsman');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_work_stops()) AND EXISTS (SELECT 1 FROM my_match_duties()) AND EXISTS (SELECT 1 FROM trip x WHERE x.id = trip1) AND EXISTS (SELECT 1 FROM news_post p WHERE p.id = post)
       AND NOT EXISTS (SELECT 1 FROM my_notifications x WHERE x.title = 'Your assignments are suspended'), format('§230 (lift): stops %s duties %s bus %s post %s notice %s', (SELECT count(*) FROM my_work_stops()), (SELECT count(*) FROM my_match_duties()), (SELECT count(*) FROM trip x WHERE x.id = trip1), (SELECT count(*) FROM news_post p WHERE p.id = post), (SELECT count(*) FROM my_notifications x WHERE x.title = 'Your assignments are suspended')));
+    PERFORM _assert(_v212_sql(format('SELECT gone_told_at IS NULL AND first_aider_stands(id) FROM match_first_aider WHERE id = %L', fa)) = 'true', '§230 (lift): he isn''t first-aider again');
     PERFORM _assert(_v251_status('dsprin', 'dsman', sch) = 'not' AND _v212_sql(format('SELECT team_invite_state(%L)', inv)) = 'live', '§230 (lift): his account, or his link');
     PERFORM _assert(_v251_try(format('UPDATE safeguarding_suspension SET lift_note = ''other'' WHERE id = %L', z)) LIKE 'refused%', '§230 (kept): a lifted one was rewritten');
 
