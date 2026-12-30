@@ -1,6 +1,6 @@
 // My profile's figures (lib/careerPage.js): worked out from rows already read, a missing figure said and never nought.
 import { asCareer } from "../src/lib/live.js";
-import { rateWords } from "../src/lib/figureWords.js";
+import { rateOrCount } from "../src/lib/figureWords.js";
 import { battingLines, bestWithBall, boardOf, bowlingLines, capOf, figureOf, firstDay, isNew, careerInFull, howOutWords, landmarks, NOT_IN_FULL, recordWords, sinceWords } from "../src/lib/careerPage.js";
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ saw = undefined) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, saw ?? ""); } };
@@ -34,11 +34,11 @@ ok("firsts and landmarks, not every fifty, with his first wicket and his bests",
     catches: 5, run_outs: 2, keeping_catches: 8, stumpings: 4, innings_kept: 9, innings_without_boundaries: 1, form: [1] });
   const SHOWN = { innings: "40", runs: "1221", ballsFaced: "511", fours: "at least 71", sixes: "at least 73", dismissals: "34", avg: "35.91", sr: "238.94", wkts: "17", ballsBowled: "168", runsConceded: "158", econ: "5.64", bowlAvg: "9.29",
     wides: "6", noBalls: "3", catches: "5", runOuts: "2", keepingCatches: "8", stumpings: "4", inningsKept: "9" };
-  const said = careerInFull(row, [row], rateWords).flatMap((g) => g.rows.map(([, v]) => v));
+  const said = careerInFull(row, [row], rateOrCount).flatMap((g) => g.rows.map(([, v]) => v));
   const missing = Object.keys(row).filter((k) => !Object.hasOwn(SHOWN, k) && !Object.hasOwn(NOT_IN_FULL, k));
   ok("every career field is drawn, or named as left out with its reason", missing.length === 0 && Object.values(NOT_IN_FULL).every((w) => w.length > 5), missing);
   ok("...and each one drawn has its figure", Object.entries(SHOWN).every(([, v]) => said.includes(v)), [said, Object.values(SHOWN).filter((v) => !said.includes(v))]);
-  ok("a rate under the floor, and one with no answer, say why; a figure the book left out says so", (() => { const w = careerInFull(asCareer({ player_id: "p", runs: 9, bat_matches: 1, balls_faced: 5, dismissals: 0, wickets: 0, balls_bowled: 0, runs_conceded: 0 }), [], rateWords); const v = w[0].rows.map(([, x]) => x); return w.length === 1 && v.some((x) => /guide/.test(x)) && v.filter((x) => x === "not recorded").length === 2 && !/NaN|undefined|null/.test(v.join()); })());
+  ok("a rate under the floor leaves its count standing; a figure the book left out says so", (() => { const w = careerInFull(asCareer({ player_id: "p", runs: 9, bat_matches: 1, balls_faced: 5, dismissals: 0, wickets: 0, balls_bowled: 0, runs_conceded: 0 }), [], rateOrCount); const v = w[0].rows.map(([, x]) => x); return w.length === 1 && !v.some((x) => /guide/.test(x)) && v.filter((x) => x === "not recorded").length === 2 && !/NaN|undefined|null/.test(v.join()); })());
   const day = () => "3 Feb 2026";
   ok("who confirmed a line, in plain words, never the read's own word", recordWords({ on: "x", recordedBy: "C Hendricks", source: "Hilton", confidence: "verified" }, day) === "Confirmed by C Hendricks on 3 Feb 2026 · Hilton"
      && ["derived", "asserted", "seeded", "verified"].every((c) => !recordWords({ confidence: c }, day).toLowerCase().includes(c)));

@@ -3,7 +3,7 @@ import { T } from "../../design/tokens.js";
 import { FlipFigures } from "../../ui/flipFigures.jsx";
 import { ReadState } from "../../ui/primitives.jsx";
 import { basisWords } from "../../lib/compare.js";
-import { rateWords } from "../../lib/figureWords.js";
+import { RATES_START, rateOrCount } from "../../lib/figureWords.js";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { readState } from "../../lib/readState.js";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -17,7 +17,7 @@ const turned = new Set();
 /** A figure still on its way: its own size, and nothing written on it. */
 const Wait = () => <span aria-hidden="true" style={{ display: "inline-block", width: "44px", height: "0.8em", borderRadius: "4px", background: T.board.rule }}/>;
 
-/** One figure and its name. A rate with a reason in its place says the reason, small. */
+/** One figure and its name. A rate with a reason in its place says the reason, small; one under the floor gives way to its count. */
 function Fig({ k, v, ink, testid, words = false, held = undefined }) {
   return (
     <div style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }} data-held={held}>
@@ -26,7 +26,7 @@ function Fig({ k, v, ink, testid, words = false, held = undefined }) {
     </div>
   );
 }
-const Rate = ({ r, k, ink, testid, say = undefined }) => <Fig k={say ?? r?.label ?? k} ink={ink} testid={testid} v={!r ? null : r.why ?? r.text} words={!!r && !!(r.held || r.why)} held={r?.held ? "true" : "false"}/>;
+const Rate = ({ r, k, ink, testid, say = undefined }) => <Fig k={r?.count ? r.label : say ?? r?.label ?? k} ink={ink} testid={testid} v={r ? r.text : null} words={!!r?.words} held={r?.count ? "true" : "false"}/>;
 
 /** Even columns, as many as there are figures: the middle one of three stands on the flaps' own centre line, and two stand either side of it. */
 const row = () => ({ margin: 0, display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)", gap: T.space.md, textAlign: /** @type {const} */ ("center") });
@@ -57,16 +57,16 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
     <dl key="bat" data-testid="passport-with-bat" style={lined(bat)}>
       {!bat && <Fig k="Runs" v={runs} ink={INK.bat} testid="passport-runs"/>}
       {!blocked && <Fig k="Highest" v={board.innings === 0 ? "None yet" : board.highest} words={board.innings === 0} ink={INK.bat} testid="profile-highest"/>}
-      <Rate k="Average" r={career ? rateWords("avg", career) : null} ink={INK.bat} testid="passport-avg"/>
-      {bat && <Rate k="Strike rate" r={career ? rateWords("sr", career) : null} ink={INK.bat} testid="passport-sr"/>}
+      <Rate k="Average" r={career ? rateOrCount("avg", career) : null} ink={INK.bat} testid="passport-avg"/>
+      {bat && <Rate k="Strike rate" r={career ? rateOrCount("sr", career) : null} ink={INK.bat} testid="passport-sr"/>}
     </dl>
   );
   const withBall = (parts.includes("bowl") || !bat || (!career && trade)) && (
     <dl key="bowl" data-testid="passport-with-ball" style={lined(!bat)}>
       {bat && <Fig k={wkts === 1 ? "Wicket" : "Wickets"} v={wkts} ink={INK.bowl} testid="passport-wickets"/>}
       {!blocked && board.best !== null && <Fig k="Best" v={board.best} ink={INK.bowl} testid="profile-best"/>}
-      {!bat && <Rate k="Average" say="Average" r={career ? rateWords("bowlAvg", career) : null} ink={INK.bowl} testid="passport-bowl-avg"/>}
-      <Rate k="Economy" r={career ? rateWords("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>
+      {!bat && <Rate k="Average" say="Average" r={career ? rateOrCount("bowlAvg", career) : null} ink={INK.bowl} testid="passport-bowl-avg"/>}
+      <Rate k="Economy" r={career ? rateOrCount("econ", career) : null} ink={INK.bowl} testid="passport-econ"/>
     </dl>
   );
   // The field and the gloves are two rows, each its own counts. A keeper's gloves stand for both, as they always have; one asked to keep for a day keeps his catches in the field where they were.
@@ -102,7 +102,7 @@ export function Scoreboard({ career, careerRead, board, cap, team, retry, blocke
           <details style={{ fontSize: "14px" }}>
             <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, margin: `0 0 -${T.space.md}`, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</summary>
             <p style={{ margin: `${T.space.sm} 0 0` }}>
-              {career && <span data-testid="passport-basis">{basisWords(career)}</span>}{career && cap && " "}
+              {career && <><span data-testid="passport-basis">{basisWords(career)}</span> <span data-testid="passport-floor">{RATES_START}</span></>}{career && cap && " "}
               {board.matches > 0 && <span data-testid="profile-matches-basis">Matches are every one {self ? "you were" : "he was"} on the team sheet for or {self ? "are" : "is"} in the scorer&apos;s book of, for any side, whether {self ? "you" : "he"} batted, bowled or neither. </span>}
               {cap && <span>Caps are those for the {teamLabel(team)}: cap {cap.capNo}{capDay ? `, first on the team sheet ${dayMonthYear(cap.firstOn)}` : ""}.</span>}
             </p>

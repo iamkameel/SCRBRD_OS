@@ -51,19 +51,20 @@ export const quietWhenEmpty = (read) => !read.loading && !read.error && (read.ro
 /**
  * The panel for one boy, read for him alone.
  * @param {{ role: string, playerId: string | null, who: string, self?: boolean, testid?: string, bare?: boolean,
- *   quietWhenNone?: boolean, frame?: ((panel: import("react").ReactNode) => import("react").ReactNode) | null }} props
+ *   quietWhenNone?: boolean, counts?: boolean, frame?: ((panel: import("react").ReactNode) => import("react").ReactNode) | null }} props
  *   who            the name the panel uses ("R Pillay"), or "You" on his own screen
  *   quietWhenNone  draw nothing, frame included, for a boy with no innings at all (the family screens)
+ *   counts         a rate under the floor gives way to a count, as My profile's board has it: the times he was out; his balls faced are there already
  *   frame          the card the panel sits in, so a quiet panel leaves no empty card behind
  */
-export function SeasonTrend({ role, playerId, who, self = false, testid = "season-trend", bare = false, quietWhenNone = false, frame = null }) {
+export function SeasonTrend({ role, playerId, who, self = false, testid = "season-trend", bare = false, quietWhenNone = false, counts = false, frame = null }) {
   const [nonce, setNonce] = useState(0);
   const read = useBoyRead("innings_by_season", role, playerId, nonce, signedIn());
   if (!signedIn() || !playerId) return null;
   if (quietWhenNone && quietWhenEmpty(read)) return null;
   // Keyed on the boy: nothing chosen for one boy is carried to the next.
   const panel = (
-    <SeasonTrendView key={playerId} rows={read.rows} who={who} self={self} testid={testid} bare={bare}
+    <SeasonTrendView key={playerId} rows={read.rows} who={who} self={self} testid={testid} bare={bare} counts={counts}
       said={readState(read, { what: self ? "your innings" : `${who}'s innings` })}
       onRetry={() => setNonce((n) => n + 1)}/>
   );
@@ -138,9 +139,10 @@ const H = 170, PAD = 18, LEFT = 22;
  * @param {() => void} [props.onRetry]
  * @param {string} [props.testid]
  * @param {boolean} [props.bare]          drawn inside another card (Analytics' picker), so no card or title of its own
+ * @param {boolean} [props.counts]        a count, not a sentence, in the place of a rate under the floor
  * @param {{ season?: string }} [props.initial]
  */
-export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid = "season-trend", bare = false, initial = {} }) {
+export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid = "season-trend", bare = false, counts = false, initial = {} }) {
   const [chosen, setChosen] = useState(/** @type {string | null} */ (initial.season ?? null));
   const sumId = useId();
   const [box, W] = useWidth();
@@ -191,8 +193,8 @@ export function SeasonTrendView({ rows, said, who, self = false, onRetry, testid
                   ["Innings", figs.innings],
                   ["Not out", figs.notOuts],
                   ["Balls faced", childRate(null, figs.ballsFaced).count],
-                  ["Average", figs.average == null ? (current ? "no average yet" : "no average") : avgR.held || /balls not recorded/.test(avgR.text) ? avgR.text : figs.average],
-                  ["Strike rate", figs.strikeRate == null ? "no balls recorded" : srR.held ? srR.text : figs.strikeRate],
+                  ...(counts && avgR.held && !/not recorded/.test(avgR.text) ? [["Times out", figs.dismissals]] : [["Average", figs.average == null ? (current ? "no average yet" : "no average") : avgR.held || /balls not recorded/.test(avgR.text) ? avgR.text : figs.average]]),
+                  ...(counts && srR.held && figs.strikeRate != null ? [] : [["Strike rate", figs.strikeRate == null ? "no balls recorded" : srR.held ? srR.text : figs.strikeRate]]),
                 ].map(([k, v]) => (
                   // The figure leads: his runs, large, and the rest beside each other under it.
                   <div key={k} style={k === "Runs" ? { gridColumn: "1 / -1" } : undefined}>

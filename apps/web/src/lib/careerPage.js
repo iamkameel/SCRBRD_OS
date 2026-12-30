@@ -120,22 +120,22 @@ export function recordWords(l, day) {
 
 /**
  * CAREER IN FULL: every figure the career read gives, in one place, batting then bowling then fielding. `rate` words a
- * rate as the board does (lib/figureWords.js rateWords: two places, the floor's words under 30 balls, a reason where
- * there is none). A count some innings did not record says "at least"; one no innings recorded says so.
+ * rate as the board does (lib/figureWords.js rateOrCount: two places, a reason where there is none). Under 30 balls the
+ * count a rate rests on is here already, and stands alone; the economy gives way to his overs. A count some innings did not record says "at least"; one no innings recorded says so.
  */
 const some = (/** @type {[string, string][]} */ rows) => rows.filter(([, v]) => v !== "0");
 const least = (/** @type {number | null} */ n, /** @type {boolean} */ some) => (n == null ? "not recorded" : some ? `at least ${n}` : String(n));
-/** @param {any} c  the career row  @param {any[]} seasons  @param {(kind: string, row: any) => { label: string, text: string, why?: string | null }} rate
+/** @param {any} c  the career row  @param {any[]} seasons  @param {(kind: string, row: any) => { label: string, text: string, count?: boolean }} rate
  *  @param {boolean} [bowls]  whether he has bowled a ball, a wide with it (lib/careerStory.js doneOf) */
 export function careerInFull(c, seasons, rate, bowls = c?.ballsBowled > 0 || c?.wkts > 0) {
   if (!c) return [];
-  const r = (/** @type {string} */ k) => { const w = rate(k, c); return [w.label, w.why ? `${w.text} (${w.why})` : w.text]; };
+  const r = (/** @type {string} */ k) => { const w = rate(k, c); return w.count && k !== "econ" ? [] : [[w.label, w.text]]; };
   const add = (/** @type {string} */ k) => (seasons ?? []).reduce((n, s) => n + (s[k] ?? 0), 0);
   const kept = add("inningsKept");
   return [
-    { title: "Batting", rows: [["Innings", String(c.innings)], ["Runs", String(c.runs)], ["Balls faced", least(c.ballsFaced, c.inningsWithoutBalls > 0)], ["Times out", String(c.dismissals)], r("avg"), r("sr"),
+    { title: "Batting", rows: [["Innings", String(c.innings)], ["Runs", String(c.runs)], ["Balls faced", least(c.ballsFaced, c.inningsWithoutBalls > 0)], ["Times out", String(c.dismissals)], ...r("avg"), ...r("sr"),
       ["Fours", least(c.fours, c.inningsWithoutBoundaries > 0)], ["Sixes", least(c.sixes, c.inningsWithoutBoundaries > 0)]] },
-    ...(bowls ? [{ title: "Bowling", rows: [["Wickets", String(c.wkts)], ["Balls bowled", String(c.ballsBowled)], ["Runs conceded", String(c.runsConceded)], r("bowlAvg"), r("econ"),
+    ...(bowls ? [{ title: "Bowling", rows: [["Wickets", String(c.wkts)], ["Balls bowled", String(c.ballsBowled)], ["Runs conceded", String(c.runsConceded)], ...r("bowlAvg"), ...r("econ"),
       ...some([["Wides", least(c.wides, c.bowlingWithoutExtras > 0)], ["No-balls", least(c.noBalls, c.bowlingWithoutExtras > 0)]])] }] : []),
     // Nought in the field says nothing of him: the log names a catcher only where somebody recorded one.
     { title: "In the field", rows: some([["Catches", String(add("catches"))], ["Run outs", String(add("runOuts"))],

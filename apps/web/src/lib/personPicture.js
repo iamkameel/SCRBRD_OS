@@ -35,8 +35,10 @@ export const CRICKETERS = Object.freeze([
 /** The colours behind it, by name: a picture's own, the same by night and by day. */
 export const GROUNDS = Object.freeze([["gold", "Gold"], ["sky", "Sky blue"], ["cream", "Cream"], ["clay", "Clay"], ["night", "Night blue"], ["pitch", "Pitch green"]].map(([id, name]) => ({ id, name })));
 
-/** What he has until he chooses: by how he plays, gold for a batter and blue for a bowler. @param {string | null | undefined} plays */
-export const pictureByPlay = (plays) => (/keep/i.test(plays ?? "") ? { drawing: "keeper", ground: "cream" } : /bowl/i.test(plays ?? "") ? { drawing: "bowler", ground: "sky" } : { drawing: "opener", ground: "gold" });
+/** The drawing a cricketer is cut from: the same one stands on his banner, so the face in the frame and the figure beside it are one person. Null for his initials. @param {string | null | undefined} drawing */
+export const sceneOf = (drawing) => CRICKETERS.find((c) => c.id === drawing)?.from ?? null;
+/** What he has until he chooses: the cricketer his page opens with (lib/myWork.js pictureOfPlayer), gold for a batter and blue for a bowler. @param {string | null | undefined} plays */
+export const pictureByPlay = (plays) => (/keep/i.test(plays ?? "") ? { drawing: "keeper", ground: "cream" } : /all/i.test(plays ?? "") ? { drawing: "sweeper", ground: "gold" } : /bowl/i.test(plays ?? "") ? { drawing: "bowler", ground: "sky" } : { drawing: "driver", ground: "gold" });
 /** ...and an adult's, by the drawing his page already opens with (lib/myWork.js pictureFor). @param {string} scene */
 export const pictureByScene = (scene) => ({ drawing: { coaching: "coach", officials: "umpire", scorer: "scorer", groundstaff: "keeperofgrounds" }[scene] ?? "initials", ground: { officials: "sky", scorer: "cream", groundstaff: "clay" }[scene] ?? "gold" });
 

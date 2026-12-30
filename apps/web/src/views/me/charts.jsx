@@ -87,10 +87,10 @@ export function AgainstKinds({ boy, role, career, self }) {
           </span>
           {r.balls > 0 && <>
             <Bar value={r.runs} max={max} kind="bat" lit/>
-            <Line quiet>{r.outs === 0 ? "Never out to it" : `Out ${r.outs === 1 ? "once" : r.outs === 2 ? "twice" : `${r.outs} times`}`} · {r.sr != null ? `strike rate ${rateWords("sr", { sr: r.sr, ballsFaced: r.balls }).text}` : `too few balls for a strike rate (${k.floor} or more)`}</Line>
+            <Line quiet>{r.outs === 0 ? "Never out to it" : `Out ${r.outs === 1 ? "once" : r.outs === 2 ? "twice" : `${r.outs} times`}`}{r.sr != null && ` · strike rate ${rateWords("sr", { sr: r.sr, ballsFaced: r.balls }).text}`}</Line>
           </>}
         </div>))}
-      <Line quiet testid="kinds-unsaid">{k.unsaid > 0 ? `${k.unsaid} of the ${k.said + k.unsaid} balls ${self ? "you" : "he"} faced have no bowling kind recorded, so they are not here.` : `Every ball ${self ? "you" : "he"} faced is here.`} Run outs are not counted: no bowler got {self ? "you" : "him"} out.</Line>
+      <Line quiet testid="kinds-unsaid">{k.unsaid > 0 ? `${k.unsaid} of the ${k.said + k.unsaid} balls ${self ? "you" : "he"} faced have no bowling kind recorded, so they are not here.` : `Every ball ${self ? "you" : "he"} faced is here.`} {k.rows.some((r) => r.balls > 0 && r.sr == null) && `A strike rate starts from ${k.floor} balls. `}Run outs are not counted: no bowler got {self ? "you" : "him"} out.</Line>
     </Card>
   );
 }

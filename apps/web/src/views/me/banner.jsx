@@ -3,7 +3,7 @@ import { T } from "../../design/tokens.js";
 import { BAND_FIELD, BAND_LIGHTER, PICTURES } from "../../ui/pageBand.jsx";
 import { MOUNT, PersonPicture } from "../../ui/personPicture.jsx";
 import { NIGHT_LIME } from "../../auth/NightTop.jsx";
-import { keptPicture } from "../../lib/personPicture.js";
+import { keptPicture, sceneOf } from "../../lib/personPicture.js";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { ChoosePicture } from "./choosePicture.jsx";
 
@@ -22,13 +22,14 @@ const nameSize = (/** @type {string} */ name) => {
  *
  * @param {{ name: string, scene: string, lines: string[], facts?: string[], own: { drawing: string, ground: string }, whose: string | null,
  *   change?: boolean, board?: boolean, adult?: boolean, testid?: string }} p
+ *   `scene`: the drawing on the green for one who shows his initials; a cricketer in the frame is the one on the green.
  *   `own`: the picture he has until he chooses one. `whose`: his id, which his choice is kept under. `change`: it is his to change.
  */
 export function ProfileBanner({ name, scene, lines, facts = [], own, whose, change = false, board = false, adult = false, testid }) {
   const [picked, setPicked] = useState(/** @type {{ of: string | null, picture: any } | null} */ (null));
   const [choosing, setChoosing] = useState(false);
   const picture = (picked?.of === whose ? picked?.picture : null) ?? keptPicture(whose) ?? own;
-  const art = PICTURES[scene] ?? PICTURES.matches, foot = board ? OVERLAP : 0, cut = (art.bottom ?? 5) === 0;
+  const art = PICTURES[/** @type {keyof typeof PICTURES} */ (sceneOf(picture?.drawing) ?? scene)] ?? PICTURES.matches, foot = board ? OVERLAP : 0, cut = (art.bottom ?? 5) === 0;
   const tall = art.w < art.h, wide = Math.min(224, Math.round(art.width * (tall ? 1.28 : 1.14)));
   // A tall one stands in the middle of the room beside his picture; a wide one fills it.
   // The words keep above the drawing, however many lines they take; short ones may stand beside the end of a raised bat.

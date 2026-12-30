@@ -441,7 +441,7 @@ try {
     ok("the only ball undone: every one of them gone again", JSON.stringify(k2) === JSON.stringify(k0), JSON.stringify([k0, k2]));
     for (const v of [0, 1, 0, 4, 0, 1]) await ball("ball", "run", v, CELE);
     await until(his.page, (s) => /Bowling/.test(s.tabs));
-    ok("one over: counts, and no rate made of six balls", /6 balls: a guide, not a figure/.test(await inner(his.page, "passport-econ")) && (await inner(his.page, "passport-wickets")) === "0" && (await inner(his.page, "profile-best")) === "0/6", await inner(his.page, "passport-with-ball"));
+    ok("one over: counts, and no rate made of six balls nor a sentence in its place", (await inner(his.page, "passport-econ")) === "1" && /1\s*Over\b/.test(await inner(his.page, "passport-with-ball")) && !/a guide, not a figure/.test(await inner(his.page, "player-page")) && (await inner(his.page, "passport-wickets")) === "0" && (await inner(his.page, "profile-best")) === "0/6", await inner(his.page, "passport-with-ball"));
     await his.page.setViewportSize({ width: 320, height: 844 }); await his.page.waitForTimeout(500);
     const fit = await tid(his.page, "story-half").locator("button").evaluateAll((bs) => bs.map((b) => { const w = document.createRange(); w.selectNodeContents(b); const t = w.getBoundingClientRect(), r = b.getBoundingClientRect(); return { word: b.textContent, w: Math.round(r.width), h: Math.round(r.height), in: t.left >= r.left - 0.5 && t.right <= r.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 }; }));
     ok("four parts at 320: each word whole in its button, each 44 to tap", fit.length === 4 && fit.every((f) => f.in && f.w >= 44 && f.h >= 44), JSON.stringify(fit));

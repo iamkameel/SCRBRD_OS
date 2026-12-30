@@ -17,7 +17,7 @@ import { isTheirs, opponentOf } from "../../lib/family.js";
 import { withOpponents } from "../../lib/matchCentre.js";
 import { dayMonthYear, honourWords, isSealed, isWithdrawn, seasonOnce } from "../../lib/recognitionWords.js";
 import { readState } from "../../lib/readState.js";
-import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
+import { oversWords, rateOrCount, seasonLine } from "../../lib/figureWords.js";
 import { battingLines, bestWithBall, boardOf, bowlingLines, capOf, careerInFull, figureOf, firstDay, isNew, howOutWords, landmarks, recordWords, sinceWords } from "../../lib/careerPage.js";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
@@ -111,14 +111,14 @@ function Long({ rows, draw, noun, testid }) {
 function Seasons({ rows, voice, bowledIn }) {
   const runs = Math.max(1, ...rows.map((s) => s.runs ?? 0)), wkts = Math.max(1, ...rows.map((s) => s.wkts ?? 0));
   return rows.map((s) => {
-    const said = seasonLine(s, voice);
+    const said = seasonLine(s, voice, { plain: true });
     return (
       <div key={s.season ?? "?"} data-testid="passport-season" data-season={s.season} style={{ display: "grid", gap: "6px", padding: `${T.space.sm} 0`, borderTop: `1px solid ${T.line.subtle}` }}>
         <h3 style={{ ...T.role.title.md, fontSize: "16px", color: T.content.primary, margin: 0 }}>{s.season}{s.currentSeason && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}> · this season</span>}</h3>
         {s.innings > 0 && <><Bar value={s.runs} max={runs} kind="bat" lit/>
           <p data-testid="passport-season-bat" style={{ ...T.role.body, fontSize: "15px", color: T.content.primary, margin: 0 }}>{said.bat}</p></>}
         {(s.ballsBowled > 0 || bowledIn.has(String(s.season))) && <><Bar value={s.wkts ?? 0} max={wkts} kind="bowl" lit/>
-          <p data-testid="passport-season-bowl" style={{ ...T.role.body, fontSize: "15px", color: T.content.primary, margin: 0 }}>{said.bowl ? `${said.bowl} · ${said.econ}` : "Bowled, and no ball that counts in an over yet"}</p></>}
+          <p data-testid="passport-season-bowl" style={{ ...T.role.body, fontSize: "15px", color: T.content.primary, margin: 0 }}>{said.bowl ? [said.bowl, said.econ].filter(Boolean).join(" · ") : "Bowled, and no ball that counts in an over yet"}</p></>}
         {(s.inningsKept > 0 || s.keepingCatches > 0 || s.stumpings > 0) && <p data-testid="passport-season-keep" style={{ ...T.role.body, fontSize: "15px", color: T.content.primary, margin: 0 }}>
           {[`Kept wicket in ${s.inningsKept} innings`, s.keepingCatches > 0 && `${s.keepingCatches} caught behind`, s.stumpings > 0 && `${s.stumpings} ${s.stumpings === 1 ? "stumping" : "stumpings"}`].filter(Boolean).join(" · ")}</p>}
         {(s.catches > 0 || s.runOuts > 0) && <Line quiet>{[s.catches > 0 && `${s.catches} ${s.catches === 1 ? "catch" : "catches"}`, s.runOuts > 0 && `${s.runOuts} ${s.runOuts === 1 ? "run out" : "run outs"}`].filter(Boolean).join(" · ")}</Line>}
@@ -191,7 +191,7 @@ function RecordLines({ boy, role, self }) {
 function InFull({ career, seasons, bowls }) {
   return (
     <Card label="Career in full" testid="profile-full" weight="quiet">
-      {careerInFull(career, seasons, rateWords, bowls).map((g) => (
+      {careerInFull(career, seasons, rateOrCount, bowls).map((g) => (
         <section key={g.title} aria-label={g.title} data-testid={`profile-full-${g.title.toLowerCase().replace(/ /g, "-")}`} style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.xs }}>
           <h3 style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, margin: 0 }}>{g.title}</h3>
           <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))", gap: T.space.md }}>
@@ -321,8 +321,8 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const opens = leadsWith(boy.role, bat ?? [], bowl ?? []);
   // Asked once: what he has done with the ball and the gloves, for every part below.
   const { bowls, keeps } = doneOf({ bowl: blocked ? null : bowl ?? [], seasons, career }), turns = partsOf({ role: boy.role, bowls, keeps });
-  // A keeper's page, and a batter's, says nothing of bowling until he has bowled; a read that failed is still said.
-  const withBall = bowls || bowlsByTrade(boy.role) || (!bowl && !waiting(figRead));
+  // Nobody's page says anything of bowling until he has bowled, in a jump link or a heading; a read that failed is still said.
+  const withBall = bowls || (!bowl && !waiting(figRead));
   const byId = new Map(matches.map((m) => [m.id, m]));
   const against = (/** @type {any} */ r) => { const m = byId.get(r.matchId); return m ? `v ${opponentOf(m, { school: boy.school, team: boy.team })}` : "Opponent not on your fixtures"; };
   const open = (/** @type {any} */ r) => (onOpenMatch && byId.has(r.matchId) ? () => onOpenMatch(r.matchId) : null);
@@ -346,7 +346,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
             : <NoneOr read={seasonsAll} what={`${his} seasons`} none={`No seasons yet. When ${he} ${self ? "play" : "plays"} a match it shows here.`} onRetry={again} testid="passport-season-none"/>}
         </Card>
         {career && <InFull career={career} seasons={seasons} bowls={bowls}/>}
-        {(bat?.length ?? 0) > 0 && <SeasonTrend role={role} playerId={boy.id} who={self ? "You" : first} self={self} bare quietWhenNone
+        {(bat?.length ?? 0) > 0 && <SeasonTrend role={role} playerId={boy.id} who={self ? "You" : first} self={self} bare quietWhenNone counts
           frame={(panel) => <Card label="This season, innings by innings" testid="passport-trend">{panel}</Card>}/>}
       </>)],
     ...(blocked ? [] : [["batting", "Batting", "Every innings", (
