@@ -354,8 +354,8 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
       {schoolId && kind === "umpire" && (
         <div data-testid="join-form-umpire">
           <div role="note" style={{ ...text(14), marginBottom: "12px" }}>{`If ${school?.name ?? "the school"} says yes, your name and email go on its list of umpires. You see the matches it puts you on, and nothing else of the school's.`}</div>
-          <label style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: px(T.floor.target), marginBottom: "12px", cursor: "pointer", ...text(14, T.content.primary) }}>
-            <input type="checkbox" checked={form.adult === "yes"} onChange={(e) => set("adult", e.target.checked ? "yes" : "")} data-testid="join-umpire-adult" style={{ width: "22px", height: "22px", flexShrink: 0, accentColor: T.light.action }}/>
+          <label htmlFor="join-umpire-adult" style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: px(T.floor.target), marginBottom: "12px", cursor: "pointer", ...text(14, T.content.primary) }}>
+            <input id="join-umpire-adult" type="checkbox" checked={form.adult === "yes"} onChange={(e) => set("adult", e.target.checked ? "yes" : "")} data-testid="join-umpire-adult" style={{ width: "22px", height: "22px", flexShrink: 0, accentColor: T.light.action }}/>
             I am 18 or older
           </label>
           <Field label="Anything the school should know (optional)" hint="For example, your panel or grade, or who asked you.">{(id) => (
