@@ -1065,9 +1065,10 @@ try {
     // offline demo list carries a "Player" too, and clicking that one would
     // sign in against mock data and prove nothing.
     if (await signIn(boy.page, /pillay@example\.invalid/)) {
-      // His ratings are on his Me screen now (step 4 S4), the pupil's own
-      // file; the coach's Skills screen is not his.
-      ok("his own file opens", await nav(boy.page, /^Me$/));
+      // His ratings are on My profile, the pupil's own file; the coach's
+      // Skills screen is not his.
+      ok("his own file opens", await nav(boy.page, /^My profile$/));
+      await boy.page.locator('[data-testid="me-ratings"]').waitFor({ timeout: 25000 }).catch(() => {});
       const t = await text(boy.page);
       ok("...with his ratings' place on it", /MY RATINGS/i.test(t));
       ok("no development notes reach the pupil's screen", !/DEVELOPMENT NOTES/i.test(t));
@@ -1821,17 +1822,19 @@ try {
       if (!(await wheel.count())) return null;
       const xs = await wheel.locator("line").evaluateAll(
         (els) => els.map((e) => Number(e.getAttribute("x2"))).filter(Number.isFinite));
-      return { wheel, xs, text: await wheel.innerText().catch(() => ""),
+      // What the figures rest on is folded under one line; opened, it says the rest.
+      await c.page.locator('[data-testid="source-line-wagon"] summary').click({ timeout: 4000 }).catch(() => {});
+      return { wheel, xs, said: (await wheel.locator('[aria-label^="Wagon wheel:"]').first().getAttribute("aria-label", { timeout: 4000 }).catch(() => "")) ?? "",
                line: (await c.page.locator('[data-testid="source-line-wagon"]').innerText().catch(() => "")).replace(/\s+/g, " ") };
     };
 
     // T Bekker — right-handed, seeded through the covers (theta ~300-330).
     const bekker = await sidesFor("aaaaaaaa-0000-0000-0000-000000000002");
-    ok("the wheel is drawn on the career tab", bekker !== null);
+    ok("the wheel is drawn on his page", bekker !== null);
     ok("...and it actually drew his shots", bekker && bekker.xs.length > 10);
-    ok("...saying how many it drew", bekker && /\d+ shown/.test(bekker.text));
+    ok("...saying how many it drew", bekker && /^Wagon wheel: (\d+) shots shown of \1 placed\./.test(bekker.said), bekker && bekker.said);
     ok("...under the shared source line: scored balls, the dates, and how many shots (GA-I22)",
-       bekker && /Source Scored balls/.test(bekker.line) && /Window \d{1,2} [A-Z][a-z]{2}/.test(bekker.line) && /Basis From \d+ shots with a position\./.test(bekker.line), bekker && bekker.line);
+       bekker && /Source Scored balls/.test(bekker.line) && /Window \d{1,2} [A-Z][a-z]{2}/.test(bekker.line) && Number(bekker.line.match(/From (\d+) shots with a position\./)?.[1]) === Number(bekker.said.match(/of (\d+) placed/)?.[1] ?? NaN), bekker && bekker.line);
     // Off side for a right-hander is screen-left of the centre line.
     const bekkerLeft = bekker ? bekker.xs.filter((x) => x < 150).length / bekker.xs.length : 0;
     ok(`...predominantly to one side of the ground (${Math.round(bekkerLeft * 100)}% left)`,
