@@ -1,6 +1,6 @@
 /** My profile's drawings (lib/careerStory.js) and its picture (lib/personPicture.js): what is drawn is what the innings say. */
 import { existsSync } from "node:fs";
-import { bestDay, flagsOf, handsOf, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
+import { bestDay, bestHands, flagsOf, handsOf, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
 import { CRICKETERS, goodPicture, keptPicture, pictureByPlay, pictureByScene } from "../src/lib/personPicture.js";
 
 let pass = 0, fail = 0;
@@ -34,6 +34,9 @@ const seasons = [{ season: "2026", catches: 5, runOuts: 1, keepingCatches: 4, st
 ok("his hands: each season he did something in, oldest first, and what they come to", JSON.stringify(handsOf(seasons, "field")) === JSON.stringify({ a: 7, b: 1, kept: 0, rows: [{ season: "2025", a: 2, b: 0, kept: 0 }, { season: "2026", a: 5, b: 1, kept: 0 }] }), JSON.stringify(handsOf(seasons, "field")));
 ok("...and behind the stumps, with the innings he kept", handsOf(seasons, "keep")?.a === 4 && handsOf(seasons, "keep")?.b === 2 && handsOf(seasons, "keep")?.kept === 6);
 ok("nothing credited is nothing to draw, never a nought", handsOf([{ season: "2026", catches: 0, runOuts: 0 }], "field") === null && handsOf([], "keep") === null);
+const inField = [{ matchId: "a", startsAt: "2025-02-01", catches: 2, runOuts: 0, keepingCatches: 2, stumpings: 1 }, { matchId: "b", startsAt: "2026-02-01", catches: 1, runOuts: 1, keepingCatches: 0, stumpings: 0 }, { matchId: "c", startsAt: "2026-03-01", catches: 1, runOuts: 0, keepingCatches: 1, stumpings: 0 }];
+ok("his best match in the field is the most he had a hand in, the later of two level", bestHands(inField, "field")?.row.matchId === "b" && bestHands(inField, "keep")?.row.matchId === "a" && bestHands(inField, "keep")?.b === 1);
+ok("...and none until a match has two", bestHands(inField.slice(2), "field") === null && bestHands([], "keep") === null);
 ok("the parts he can turn to: batting and fielding for all, bowling once he has bowled, keeping once he keeps",
   partsOf({ role: "batter", bowl: [], kept: false }).join() === "bat,field" && partsOf({ role: "allrounder", bowl, kept: false }).join() === "bat,bowl,field" && partsOf({ role: "allrounder", bowl, kept: true }).join() === "bat,bowl,field,keep"
   && partsOf({ role: "keeper", bowl: [], kept: false }).join() === "bat,keep,field" && partsOf({ role: "keeper", bowl, kept: true }).join() === "bat,keep,bowl,field");

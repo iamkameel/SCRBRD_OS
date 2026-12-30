@@ -80,7 +80,6 @@ const HELPERS = ["lib/phoneStep.js"];
 
 /** Named reads no screen asks for, each with why. @type {Record<string, string>} */
 const NO_READER = {
-  fielding_by_match: "db/255: My profile's fielding and keeping tabs draw it, in the build beside this one; take this line out when they land",
   live_score: "the score is folded from the ball log on the phone",
   shot_points: "the wagon wheel draws from the ball log; the stored points have no screen yet",
   shot_point_coverage: "goes with the stored points",

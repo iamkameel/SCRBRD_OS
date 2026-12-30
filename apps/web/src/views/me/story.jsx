@@ -14,7 +14,7 @@ import { Icon } from "../../ui/icons.jsx";
 import { BAND_FIELD, BAND_LIGHTER } from "../../ui/pageBand.jsx";
 import { GROUND_COLOUR, MOUNT } from "../../ui/personPicture.jsx";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
-import { bestDay, flagsOf, handsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../../lib/careerStory.js";
+import { bestDay, bestHands, flagsOf, handsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../../lib/careerStory.js";
 import { howOutWords } from "../../lib/careerPage.js";
 import { CX, CY, R_BND, ballAngle, wagEnd } from "../../scorer/field.js";
 
@@ -220,13 +220,24 @@ const WORDS = (/** @type {boolean} */ self) => ({
 });
 
 /** What he did in the field or behind the stumps: the two things it is made of, the sum large, and each season's beside the next. */
-function Hands({ kind, hands, self }) {
+function Hands({ kind, hands, best, unread, self, against, open }) {
   const [box, w] = useWidth(334), keep = kind === "keep", first = T.chart.fieldB, second = `color-mix(in srgb, ${T.chart.fieldA} 65%, ${T.chart.fieldB})`;
   const of = keep ? [["catch behind", "catches behind"], ["stumping", "stumpings"]] : [["catch", "catches"], ["run out", "run outs"]];
   const said = (/** @type {number} */ n, /** @type {number} */ k) => `${n} ${of[k][n === 1 ? 0 : 1]}`;
   const H = 184, base = H - 28, top = 28, n = hands.rows.length, most = Math.max(4, ...hands.rows.flatMap((r) => [r.a, r.b])), wide = 19, room = w / n;
   const mid = (/** @type {number} */ i) => room * (i + 0.5), tall = (/** @type {number} */ v) => (v / most) * (base - top);
-  const name = keep ? "Behind the stumps" : "In the field";
+  const name = keep ? "Behind the stumps" : "In the field", go = best && open(best.row);
+  const day = best && (
+    <>
+      <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md }}>
+        <span role="heading" aria-level={3} style={title()}>{self ? "Your" : "His"} best match {keep ? "with the gloves" : "in the field"}</span>
+        {go && <Icon name="chevron-down" style={{ transform: "rotate(-90deg)", color: T.content.tertiary }}/>}
+      </span>
+      <span style={{ ...T.role.body, display: "block", fontSize: "26px", lineHeight: 1.2, fontWeight: 700, letterSpacing: "-0.02em", color: first, marginTop: T.space.sm }}>{[best.a && said(best.a, 0), best.b && said(best.b, 1)].filter(Boolean).join(" and ")}</span>
+      <span style={{ ...T.role.body, display: "block", lineHeight: 1.4, color: T.content.primary, marginTop: "4px" }}>{against(best.row)}, {dayMonthYear(best.row.startsAt)}</span>
+    </>
+  );
+  const card = { ...face(), display: "block", width: "100%", boxSizing: /** @type {const} */ ("border-box"), textAlign: /** @type {const} */ ("left") };
   return (
     <>
       <section style={{ ...face(), background: `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${first} 13%, transparent), transparent 70%), ${T.surface.raised}` }} data-testid="story-hands" aria-label={name}>
@@ -249,6 +260,7 @@ function Hands({ kind, hands, self }) {
             : `From the matches where the scorer named the fielder. A wicket that names nobody is in nobody's figures. A run out counts for each fielder named in it, and a catch behind the stumps counts here too.`}</p>
         </details>
       </section>
+      {day ? (go ? <button type="button" className="pressBtn os-state" onClick={go} data-testid="story-hands-best" style={{ ...card, cursor: "pointer" }}>{day}</button> : <section data-testid="story-hands-best" style={card}>{day}</section>) : unread}
       {n > 1 && (
         <section style={face()} data-testid="story-hands-seasons" aria-label={`${name}, season by season`}>
           <h3 style={title()}>Season by season</h3>
@@ -294,17 +306,18 @@ function Half({ kind, parts, onKind }) {
 }
 
 /**
- * @param {{ bat: any[], bowl: any[], shots: any[], coming?: boolean, seasons: any[],
+ * @param {{ bat: any[], bowl: any[], shots: any[], coming?: boolean, seasons: any[], matches: any[], unread?: import("react").ReactNode,
  *   hand: string | null, opens: "bat" | "bowl", parts: ("bat" | "bowl" | "field" | "keep")[], self: boolean,
  *   against: (r: any) => string, open: (r: any) => (() => void) | null }} p
- *   `opens`: which part is drawn first. `parts`: those he may turn to. `seasons`: his season figures, which carry his fielding and his keeping. `coming`: his shots are still being read
+ *   `opens`: which part is drawn first. `parts`: those he may turn to. `seasons`: his season figures, which carry his fielding and his keeping.
+ *   `matches`: the same, a match a row; `unread`: what to say where that read failed. `coming`: his shots are still being read
  */
-export function Story({ bat, bowl, shots, coming = false, seasons, hand, opens, parts, self, against, open }) {
+export function Story({ bat, bowl, shots, coming = false, seasons, matches, unread = null, hand, opens, parts, self, against, open }) {
   const [part, setPart] = useState(/** @type {"bat" | "bowl" | "field" | "keep"} */ (opens)), kind = parts.includes(part) ? part : parts[0];
   const turn = <Half kind={kind} parts={parts} onKind={setPart}/>, box = { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md };
   if (kind === "field" || kind === "keep") {
     const hands = handsOf(seasons, kind);
-    return <div data-testid="story" data-kind={kind} style={box}>{turn}{hands ? <Hands key={kind} kind={kind} hands={hands} self={self}/> : <NothingYet kind={kind} self={self}/>}</div>;
+    return <div data-testid="story" data-kind={kind} style={box}>{turn}{hands ? <Hands key={kind} kind={kind} hands={hands} best={bestHands(matches, kind)} unread={unread} self={self} against={against} open={open}/> : <NothingYet kind={kind} self={self}/>}</div>;
   }
   const rows = kind === "bat" ? bat : bowl, line = runningTotal(rows, kind), best = bestDay(rows, kind), words = WORDS(self)[kind];
   if (!line.length) return <div data-testid="story" data-kind={kind} style={box}>{turn}<NothingYet kind={kind} self={self}/></div>;

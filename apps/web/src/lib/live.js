@@ -1383,6 +1383,10 @@ const asInningsFigures = (/** @type {any} */ r) => {
     howOut: r.how_out ?? null, bowled: r.bowled === true, balls: n(r.balls_bowled), conceded: n(r.runs_conceded), wickets: n(r.wickets) };
 };
 
+/** What he did in the field and behind the stumps in one match (fielding_by_match, db/255). */
+const asFieldingMatch = (/** @type {any} */ r) => ({ playerId: r.player_id, matchId: r.match_id, startsAt: r.starts_at ?? null, season: r.season ?? null,
+  catches: Number(r.catches ?? 0), runOuts: Number(r.run_outs ?? 0), keepingCatches: Number(r.keeping_catches ?? 0), stumpings: Number(r.stumpings ?? 0), kept: r.kept_wicket === true });
+
 function asSkill(r) {
   return { playerId: r.player_id, name: r.full_name, team: r.team_code,
            assessedOn: r.assessed_on, category: r.category, metric: r.metric,
@@ -1641,6 +1645,7 @@ const ADAPT = {
   side_season: asSideSeason,
   innings_by_season: asInnings,
   innings_figures: asInningsFigures,
+  fielding_by_match: asFieldingMatch,
   ratings: asRating,
   notes: asNote,
   dismissal_breakdown: asDismissalBreakdown,
@@ -1785,7 +1790,7 @@ export function liveResources() { return Object.keys(ADAPT); }
 // default ten seconds a pupil's passport said "Couldn't load your career
 // figures" of a read that was still on its way; these wait for it. Every other
 // read takes api.js's READ_TIMEOUT_MS (25 s since the demo of 3 Dec 2026).
-const SLOW_READS = new Set(["career", "career_by_season", "innings_by_season", "innings_figures", "milestones", "personal_bests", "record_boards"]);
+const SLOW_READS = new Set(["career", "career_by_season", "innings_by_season", "innings_figures", "fielding_by_match", "milestones", "personal_bests", "record_boards"]);
 const timeoutFor = (/** @type {string} */ resource) => (SLOW_READS.has(resource) ? 30000 : undefined);
 
 export async function readOnce(resource, query = "", { fresh = false } = {}) {

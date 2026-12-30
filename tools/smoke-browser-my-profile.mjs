@@ -167,7 +167,11 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   for (let x = 0; x < 6; x++) await ev(1, "ball", { type: "run", value: 4 });
   await ev(1, "innings_end", { payload: { reason: "overs_complete", confirmed: { runs: hilton + 24, wickets, balls: seq - 1 } } });
   await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20, target: hilton + 25 } });
+  await ev(2, "keeper", { payload: { keeper: WHITFIELD } });
   let theirs = 0, down = 0, faced = 0;
+  // He holds one catch in five, two in one match, and is in two run outs; a team-mate keeps wicket.
+  const held = [...(n % 5 === 1 ? ["caught"] : []), ...(n === 21 ? ["caught"] : []), ...(n % 20 === 7 ? ["run_out"] : [])];
+  for (const out of held) { down++; faced++; await ev(2, "ball", { type: "W", value: 0, out, payload: { fielder: PILLAY, fielders: [PILLAY] } }); }
   if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); if (w) down++; else theirs += b % 3; faced++; await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
   // They pass it two times in five, and fall short the rest.
   const goal = n % 5 < 2 ? hilton + 25 : Math.max(theirs, Math.floor((hilton + 24) / 2));
@@ -206,6 +210,18 @@ try {
     ok("the ways out are a scorecard's words", ["bowled", "caught", "lbw", "run out", "not out", "stumped"].every((w) => rows.some((r) => r.includes(w))));
     ok("his bowling, every time", (await tid(page, "profile-bowling-row").count()) === Math.min(10, figures.filter((f) => f.bowled).length) && await tid(page, "profile-best-row").count() === 5);
     ok("nothing reads NaN, undefined or null", !/NaN|undefined|null/.test(await inner(page, "pupil-me")));
+    {
+      // In the field: his season's figures, and his best match from the read of one boy, match by match.
+      const field = await readRows(token, `fielding_by_match?playerId=${PILLAY}`), sum = (/** @type {string} */ k) => field.reduce((t, r) => t + Number(r[k]), 0);
+      const bySeason = (await readRows(token, `career_by_season?playerId=${PILLAY}`)).reduce((t, r) => t + r.catches + r.run_outs, 0);
+      ok("his fielding a match a row comes to his seasons' (catches and run outs)", sum("catches") === 9 && sum("run_outs") === 2 && bySeason === 11, `${sum("catches")} ${sum("run_outs")} ${bySeason}`);
+      ok("the board has his catches", await inner(page, "profile-catches") === "9", await inner(page, "profile-catches"));
+      ok("he turns the page to Fielding; it offers no Keeping, as he has not kept", await tid(page, "story-half-field").click().then(() => true) && await tid(page, "story-half-keep").count() === 0);
+      ok("...his catches and run outs, and every season's", /9 catches/.test(await inner(page, "story-hands")) && /2 run outs/.test(await inner(page, "story-hands")) && await tid(page, "story-hands-season").count() === 3, await inner(page, "story-hands"));
+      ok("...his best match: two catches, with the side and the day", /2 catches/.test(await inner(page, "story-hands-best")) && /v .+\d{4}/.test(await inner(page, "story-hands-best")), await inner(page, "story-hands-best"));
+      await floors(page, "pupil-me", "his fielding at 390, light");
+      await tid(page, "story-half-bat").click();
+    }
     await floors(page, "pupil-me", "his page at 390, light");
     await tid(page, "profile-jump-bowling").click(); await page.waitForFunction(() => { const y = document.getElementById("profile-bowling-h").getBoundingClientRect().top; return y > 40 && y < 260; }, null, { timeout: 6000 }).catch(() => {});
     ok("a jump link brings its part to the top", await page.evaluate(() => { const y = document.getElementById("profile-bowling-h").getBoundingClientRect().top; return y > 40 && y < 260; }));

@@ -228,6 +228,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const seasonsAll = useLive("career_by_season", role, nonce, { playerId: boy.id });
   const lineRead = useBoyRead("innings_by_season", role, boy.id, nonce);
   const figRead = useBoyRead("innings_figures", role, boy.id, nonce);
+  const fieldRead = useBoyRead("fielding_by_match", role, boy.id, nonce);
   const { rows: matches } = useLive("matches", role, nonce);
   const { rows: caps } = useLive("caps", role, 0, { teamCode: boy.team });
   const breakdown = useLive("dismissal_breakdown", role);
@@ -324,7 +325,8 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       {now}
       {fresh ? <NewBoy self={self} first={first}/> : blocked ? null
         : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} coming={waiting(shots)} hand={boy.batHand} opens={opens} self={self} against={against} open={open}
-          seasons={seasons} parts={partsOf({ role: boy.role, bowl: bowl ?? [], kept: seasons.some((s) => s.inningsKept > 0 || s.keepingCatches > 0 || s.stumpings > 0) })}/>
+          seasons={seasons} matches={fieldRead.rows} unread={answered(fieldRead) || waiting(fieldRead) ? null : <Card testid="story-hands-unread"><NoneOr read={fieldRead} what={`${his} matches in the field`} none="" onRetry={again} testid="story-hands-none"/></Card>}
+          parts={partsOf({ role: boy.role, bowl: bowl ?? [], kept: seasons.some((s) => s.inningsKept > 0 || s.keepingCatches > 0 || s.stumpings > 0) })}/>
         : waiting(lineRead) || waiting(figRead) ? <Shape what={`${his} innings`} tall={290} rows={2}/> : null}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>
       {parts.map(([id, , title, body]) => <Part key={id} id={id} title={title}>{body}</Part>)}

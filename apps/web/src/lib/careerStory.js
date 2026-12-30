@@ -99,6 +99,17 @@ export function handsOf(seasons, kind) {
 }
 
 /**
+ * His best match in the field or behind the stumps: the most he had a hand in, the later one where two are level. Null
+ * until a match has two: one catch is said already, in his figures.
+ * @param {any[]} matches  fielding_by_match, one boy's @param {"field" | "keep"} kind
+ */
+export function bestHands(matches, kind) {
+  const of = (/** @type {any} */ m) => (kind === "keep" ? { a: m.keepingCatches, b: m.stumpings } : { a: m.catches, b: m.runOuts });
+  const top = (matches ?? []).map((m) => ({ row: m, ...of(m) })).sort((x, y) => y.a + y.b - x.a - x.b || String(y.row.startsAt ?? "").localeCompare(String(x.row.startsAt ?? "")))[0];
+  return top && top.a + top.b > 1 ? top : null;
+}
+
+/**
  * The parts of the game his page can be turned to, in the order he would want them: a keeper's gloves before his
  * bowling. Batting and fielding are everybody's; bowling is his once he has bowled, keeping once he keeps.
  * @param {{ role: string | null | undefined, bowl: any[], kept: boolean }} p
